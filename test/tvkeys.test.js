@@ -17,7 +17,7 @@ const make = (dir, name) => {
   return out;
 };
 
-test("the keyframe times of an MKV and an MP4, from their own index", async () => {
+test("the keyframe times of an MKV and an MP4, from their own index", { skip: !config.FFMPEG && "ffmpeg not found" }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-tvkeys-"));
   try {
     for (const name of ["k.mkv", "k.mp4"]) {
@@ -33,7 +33,7 @@ test("the keyframe times of an MKV and an MP4, from their own index", async () =
   }
 });
 
-test("an item: a library video by id; anything else answers no list", async () => {
+test("an item: a library video by id; anything else answers no list", { skip: !config.FFMPEG && "ffmpeg not found" }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-tvkeys-"));
   try {
     const f = make(dir, "i.mkv");
