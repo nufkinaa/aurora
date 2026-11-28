@@ -1,4 +1,4 @@
 {
-  "versionName": "5.9.10",
-  "notes": "Films with a damaged spot in the file now keep playing: the TV moves to the server's copy of the picture instead of stopping or waiting for a new encode. Please update."
+  "versionName": "5.9.11",
+  "notes": "Quicker resume and skips: a film you come back to shows its picture sooner, skips from the phone remote land twice as fast, and the next episode gets ready while Up next shows. Please update."
 }

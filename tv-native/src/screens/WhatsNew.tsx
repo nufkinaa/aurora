@@ -33,6 +33,15 @@ export const isNewCard = (f: {since?: string}) => !!f.since && cmpVersion(f.sinc
 
 type Feature = {since?: string; glyph: string; title: string; what: string; how: string; go?: {label: string; act: string}};
 export const FEATURES: Feature[] = [
+  // ---- 5.9.11: streaming round 2, quicker skips and resume, the same card, the same words, on the website ----
+  {
+    since: ROUND,
+    glyph: '⚡',
+    title: "Quicker skips and resume",
+    what: "Playing got quicker. Skips land sooner, and on the TV a film you come back to and the next episode start faster. On the website, a Wi-Fi drop or a network change no longer freezes the film for most of a minute.",
+    how: "Nothing to do: just press Play.",
+    go: {label: 'Go home', act: 'home'},
+  },
   // ---- 5.9.8: Pick together, fresh every night, the same card, the same words, on the website ----
   {
     since: ROUND,

@@ -3,6 +3,16 @@
 Shown inside the app under Preferences → What's new. Newest first; one
 "## version — date" heading per release, plain bullets under it.
 
+## 1.15.49 — 2026-11-29 (TV 5.9.11)
+
+Streaming round 2: measured against what Netflix and the big services aim for, then the gaps closed without any more encoding (encoder starts went down or stayed level in every case; the sound stays AAC 192k). Reports: docs/qa/streaming-round-2/web.md and tv.md.
+
+- **Website: a skip that needs nothing new lands at once.** A skip or a timeline click inside what is already loaded: 0.27–0.40 s → 0.01–0.16 s.
+- **Website: a connection that goes silent is asked again in seconds.** A router restart or a network change used to freeze the picture 41–57 s and step down onto an encode; now the load is asked again on the same quality (8 Mbit/s: 40.9 s frozen → 0, encoder starts 8 → 0). A file played as itself whose bytes stop is reopened at the same spot (15 s → 1.8 s frozen, encoder starts 10 → 0), and the player's emergency step-down waits while bytes have stopped. A 20 s Wi-Fi drop: 7.3 s frozen → 3.3 s, and back online the stream asks again at once.
+- **TV: resume lands on a keyframe** inside its usual few-seconds leeway, so the picture comes at once (warm resume 1.6–2.0 s → 1.2–1.3 s). The server answers the keyframe times (GET /api/tv/keyframes/:id, read from the file's own index).
+- **TV: skips from the phone remote** skip the 450 ms wait (0.8 s → 0.4 s); a start from the Google TV home row is 0.3 s quicker; the next episode warms up while Up next shows.
+- The website's "seek hold" (fewer encodes after a far seek, but far seeks 3.6–5.5 s → 6–8.4 s) is built and OFF; localStorage aurora-seek-hold=1 turns it on, waiting for elia's call.
+
 ## 1.15.48 — 2026-11-28 (TV 5.9.10)
 
 - **TV: a film with a damaged spot keeps playing.** When a file played as itself fails at the same spot twice (damaged bytes in the file, such as a missing download piece), the TV now moves to the server's copy of the picture (no encode) right away. A file that keeps failing also tries the copy before the full encode. On the Mi TV with the damaged 2.5-hour film: 34 s stalled and an encoder start before, 19 s and none after.

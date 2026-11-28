@@ -24,6 +24,14 @@ import { showReportSheet } from "../report.js";
 export const ROUND = "1.15.42";
 const NEW_FROM = ROUND;
 const FEATURES = [
+  // ---- 1.15.49 / TV 5.9.11: streaming round 2, quicker skips and resume (the same card, the same words, on the TV) ----
+  {
+    since: ROUND, cue: "tap", glyph: "⚡",
+    title: "Quicker skips and resume",
+    what: "Playing got quicker. Skips land sooner, and on the TV a film you come back to and the next episode start faster. On the website, a Wi-Fi drop or a network change no longer freezes the film for most of a minute.",
+    how: "Nothing to do: just press Play.",
+    go: { label: "Go home", to: "#/" },
+  },
   // ---- 1.15.47: fewer stops on a slow line (the website's player; web only; in this round's ribbon) ----
   {
     webOnly: true, since: ROUND, cue: "tap", glyph: "📶",
