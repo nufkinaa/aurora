@@ -27,7 +27,7 @@ import { normPick, pickOf, bestTrackIndex, audioPick, sameAudio, langOf } from "
 import { savedDelay, saveDelay } from "../subdelay.js";
 import { createAirplay } from "../airplay.js";
 import { registerPlayerTarget, takeRemoteStart, playerChanged, onDevices, getDevices, chooseDevice, playOn, ICONS as REMOTE_ICONS } from "../remote.js"; // [phone-remote]
-import { masterVariants as variantsOf, startRung, startStepDown, startStepUp, segmentAt, streamSaves, STREAM_WORTH_SEC, START_HEADROOM, decodeStalled, lineTimeOnly, deadSource, nativeStartUrl, fileNeedsBuffer, FILM_PEAK_RATIO, rungNeeds } from "../playstart.js";
+import { masterVariants as variantsOf, startRung, startStepDown, startStepUp, segmentAt, streamSaves, STREAM_WORTH_SEC, START_HEADROOM, decodeStalled, lineTimeOnly, deadSource, nativeStartUrl, fileNeedsBuffer, FILM_PEAK_RATIO, rungNeeds, seekHold } from "../playstart.js";
 // [player-options] night mode, dialogue boost, the look of subtitles (2026-10-19)
 import { readStyle, nextChoice, styleLabel, cueCss, cueShadow, cueBackdrop, CUE_VW, CUE_MIN_PX, RAISED_PCT, SUB_STYLE_KEYS, SUB_STYLE_NAMES, SUB_COLORS } from "../subStyle.js";
 import { audioFxFor, AUDIO_FX_KEYS, AUDIO_FX_NAMES, AUDIO_FX_NOTES } from "../audiofx.js";
@@ -514,6 +514,32 @@ const preLoaderFor = (Hls) => {
 // A fragment loader that tells hls.js about the line, not the server (see
 // lineTimeOnly): its load's start moves up when its first byte comes, before
 // hls.js's own rules look at it. One class per loader class.
+//
+// A LOAD THAT HAS GONE SILENT (2026-11-28, stream round 2). A segment whose
+// connection died under it — Wi-Fi gone and back, a router that restarted and
+// forgot the connection, a phone that changed networks — gets no reset and
+// no more bytes: hls.js waited out its whole 60 s timeout (set that long for
+// encodes that take a while to make) and then, having sampled a 60-second
+// "first byte", believed the line had become that slow and stepped down onto
+// a lighter rung: an encode, for a line that was fine again. Measured on the
+// rig: a 10-s network change on an 8 Mbit/s line, 60 s without a request,
+// then the 480p encode. So the loader watches its own progress: bytes that
+// stop for 6 s, or none at all after 8 s
+// on the film's own (copied) picture — which the server makes in well under
+// a second — and it gives the request up as a timeout, at once, on a stream
+// that has the time to ask again (hls.js asks again on a new request: the
+// same segment, the same rung). The dead wait is not the line's: the load's
+// numbers are cleared first, so hls.js learns nothing from it (its estimate
+// and its first-byte time stay what the line really did).
+const LOAD_SILENT_BODY_MS = 6000;
+const LOAD_GONE_QUIET_MS = 2000; // (no bytes this long: hls.js's emergency switch stands aside — see PatientAbr)
+const LOAD_SILENT_NONE_MS = 8000;
+// An encoded rung's first byte waits on its encoder (a few seconds; far more
+// on a saturated server), so its no-byte limit is longer — but not hls.js's 60
+// s: asked again, the server keeps making the segment and the new ask finds it
+// (rig: a 10-s network change on 3 Mbit/s on the 480p rung — the retry landed
+// on another dead connection and waited 60 s: 62 s frozen)
+const LOAD_SILENT_NONE_ENC_MS = 15000;
 const lineLoaders = new WeakMap();
 const lineFirstLoader = (Base) => {
   if (lineLoaders.has(Base)) return lineLoaders.get(Base);
@@ -521,8 +547,38 @@ const lineFirstLoader = (Base) => {
     load(context, config, callbacks) {
       const shift = () => { try { lineTimeOnly(this.stats); } catch {} };
       const wrapped = { ...callbacks };
-      if (callbacks && callbacks.onProgress) wrapped.onProgress = (...a) => { shift(); return callbacks.onProgress(...a); };
-      if (callbacks && callbacks.onSuccess) wrapped.onSuccess = (...a) => { shift(); return callbacks.onSuccess(...a); };
+      let over = false; // given up as silent: whatever the base loader says later is not heard
+      const quiet = (f) => (f ? (...a) => { if (!over) return f(...a); } : f);
+      for (const k of ["onError", "onTimeout", "onAbort"]) if (callbacks && callbacks[k]) wrapped[k] = quiet((...a) => { stopWatch(); return callbacks[k](...a); });
+      if (callbacks && callbacks.onProgress) wrapped.onProgress = quiet((...a) => { shift(); return callbacks.onProgress(...a); });
+      if (callbacks && callbacks.onSuccess) wrapped.onSuccess = quiet((...a) => { stopWatch(); shift(); return callbacks.onSuccess(...a); });
+      // the watch: only the film's own segments (an encoded rung's first byte is its encoder's business)
+      let watch = null;
+      const stopWatch = () => { if (watch) { clearInterval(watch); watch = null; } };
+      const url = String((context && context.url) || "");
+      const jit = /\/jit\//.test(url);
+      const copy = jit && !/[?&]v=h264-/.test(url);
+      // (an encoded rung's segment leaves the server whole once it is made, so a
+      // silence inside its body is the line's too; its first byte may wait on
+      // its encoder: LOAD_SILENT_NONE_ENC_MS)
+      if (jit && callbacks && callbacks.onTimeout) {
+        let seen = 0;
+        let since = performance.now();
+        watch = setInterval(() => {
+          const st = this.stats;
+          if (over || !st || st.aborted || (st.loading && st.loading.end)) return stopWatch();
+          const now = performance.now();
+          const got = st.loaded || 0;
+          if (got !== seen) { seen = got; since = now; return; }
+          if (now - since < (got > 0 ? LOAD_SILENT_BODY_MS : copy ? LOAD_SILENT_NONE_MS : LOAD_SILENT_NONE_ENC_MS)) return;
+          over = true;
+          stopWatch();
+          try { this.abortInternal(); } catch {}
+          // nothing learnt from a dead wait: no bytes, a first byte of a moment
+          try { st.loaded = 0; st.loading.first = 0; st.loading.start = now - 50; } catch {}
+          try { callbacks.onTimeout(st, context, null); } catch {}
+        }, 1000);
+      }
       return super.load(context, config, wrapped);
     }
   };
@@ -537,6 +593,24 @@ const lineFirstLoader = (Base) => {
 // up after 3.5 s for 480p, which the one encoder could not make (503), then
 // asked for again: the seek took 7.9 s where the segment took 3.5. The
 // fragment's own first-byte timeout (60 s) still applies.
+const SEEK_SNAP_MAX_S = 8; // (the seek-snap prototype, off)
+const SEEK_EDGE_S = 0.3; // (a seek this close to its segment's end: the next one — see seekSnapped)
+// a file played as itself whose fetch went silent (see fileKick)
+const FILE_SILENT_MS = 4000;
+const FILE_KICK_EVERY_MS = 15000;
+const FILE_KICK_HOLD_MS = 30000;
+// (off on this device with localStorage["aurora-seek-hold"] = "0": the trade it makes —
+// no encoder and the film's own picture, against a far seek that waits on the copy's
+// bigger segments — is elia's to confirm; docs/qa/streaming-round-2/web.md)
+const seekHoldOn = () => { try { return localStorage.getItem("aurora-seek-hold") !== "0"; } catch { return true; } };
+// the length of the segment of level `li` that holds media time `t` (0: not known)
+const fragSecAt = (h, li, t) => {
+  try {
+    const frags = h.levels[li].details.fragments;
+    const f = frags.find((x) => x.start <= t && x.start + x.duration > t) || frags[frags.length - 1];
+    return (f && f.duration) || 0;
+  } catch { return 0; }
+};
 let PatientAbr = null;
 const patientAbrFor = (Hls) => {
   if (PatientAbr) return PatientAbr;
@@ -551,6 +625,19 @@ const patientAbrFor = (Hls) => {
         const f = this.fragCurrent;
         const l = f && f.stats && f.stats.loading;
         if (l && !(l.first > 0)) return undefined; // nothing has come yet: the server is still making it
+        // Bytes that have STOPPED (2026-11-28, stream round 2): an outage, not a
+        // slow line — the loader's own watch gives that load up and asks again
+        // (lineFirstLoader). Judged here, the stall read as a line of a few
+        // hundred kbit/s, and the emergency switch reset hls.js's estimate to a
+        // lighter rung's rate: an encode, for a line that came back as it was
+        // (rig: Wi-Fi off 15 s on 8 Mbit/s — the estimate 7.4 → 3.0 Mbit/s, the
+        // 480p and 720p encodes, 4 encoder starts a play).
+        try {
+          const st = f.stats;
+          const t = performance.now();
+          if (st.__seen !== st.loaded) { st.__seen = st.loaded; st.__at = t; }
+          else if (t - (st.__at || t) >= LOAD_GONE_QUIET_MS) return undefined;
+        } catch {}
         // (the first byte has just come: the wait before it was the server's, not
         // the line's — the loader moves the load's start on its first chunk, and
         // this look can come between the answer and that chunk: measured, a
@@ -559,6 +646,34 @@ const patientAbrFor = (Hls) => {
         try { lineTimeOnly(f.stats); } catch {}
         return rule.apply(this, a);
       };
+    }
+    // a seek — or a buffer an outage or a seek emptied — does not step down
+    // onto an encode the line does not need (playstart.js seekHold: the line,
+    // as measured, carries the rung by its average and brings its segment in
+    // 4 s, on a one-codec ladder; a line that has really dropped has an
+    // estimate that says so)
+    get nextAutoLevel() {
+      const pick = super.nextAutoLevel;
+      try {
+        const h = this.hls;
+        const m = h && h.media;
+        if (!m || !h.levels || !seekHoldOn()) return pick;
+        const cur = h.loadLevel;
+        return seekHold({
+          seeking: true,
+          cur,
+          pick,
+          est: h.bandwidthEstimate || 0,
+          cap: h.autoLevelCapping,
+          fragSec: fragSecAt(h, cur, m.currentTime),
+          levels: h.levels.map((l) => ({ avg: l.averageBitrate || 0, peak: l.bitrate || 0, encoded: /[?&]v=h264-/.test(String(l.uri || l.url || "")), codec: String(l.videoCodec || "").slice(0, 4) })),
+        });
+      } catch {
+        return pick;
+      }
+    }
+    set nextAutoLevel(v) {
+      super.nextAutoLevel = v;
     }
   };
   return PatientAbr;
@@ -1729,9 +1844,19 @@ export const renderPlayer = async (root, { id }) => {
             levelLoadingTimeOut: 60000,
             levelLoadingMaxRetry: 8,
             levelLoadingRetryDelay: 2000,
-            fragLoadingTimeOut: 60000,
-            fragLoadingMaxRetry: 8,
-            fragLoadingRetryDelay: 2000,
+            // (fragLoadingTimeOut 60 s / MaxRetry 8 / RetryDelay 2 s, as a policy:
+            // the legacy keys set the same 2-s wait before asking again after a
+            // TIMEOUT too, where hls.js's own default asks again at once — and
+            // a load the line let go silent (lineFirstLoader) is one to ask
+            // again at once, on a new request)
+            fragLoadPolicy: {
+              default: {
+                maxTimeToFirstByteMs: 60000,
+                maxLoadTimeMs: 60000,
+                timeoutRetry: { maxNumRetry: 8, retryDelayMs: 0, maxRetryDelayMs: 0 },
+                errorRetry: { maxNumRetry: 8, retryDelayMs: 2000, maxRetryDelayMs: 8000 },
+              },
+            },
           });
           // The line, not the server: a segment's first-byte wait beyond a
           // round trip was the server making it (an encode, a swarm), and
@@ -2272,7 +2397,10 @@ export const renderPlayer = async (root, { id }) => {
   const fileDirectOk = () => !!item.videoUrl && audioIdx === 0 && !videoNeedsTranscode() && !audioNeedsRemux();
   // …back to it, at `at` (the viewer's Original; a jit stream the server
   // refused after it started — jitFallback). The picture holds meanwhile.
-  const backToFile = (at) => {
+  // `fresh`: under a new address (a kick: the browser keeps one loader per
+  // address, and the old one may still be waiting on a dead connection)
+  let fileKicks = 0;
+  const backToFile = (at, { fresh = false } = {}) => {
     ++hlsGen;
     clearTimeout(hlsRecoverTimer);
     if (hls) {
@@ -2298,7 +2426,8 @@ export const renderPlayer = async (root, { id }) => {
       try { video.currentTime = at; } catch {}
       tryPlay();
     }, { once: true });
-    video.src = airSrc(item.videoUrl);
+    const u = item.videoUrl;
+    video.src = airSrc(fresh ? `${u}${u.includes("?") ? "&" : "?"}k=${++fileKicks}` : u);
   };
   const applyQuality = (h, { auto = false } = {}) => {
     trail("play", { e: "quality", v: h === "auto" ? "auto" : h ? `${h}p` : "original", auto: auto || undefined }); // [report trail]
@@ -4023,7 +4152,8 @@ export const renderPlayer = async (root, { id }) => {
         : seekPreview != null
           ? seekPreview
           : effTime();
-    seekTo(base + dir * step);
+    // (landed at once — a skip inside the buffer: the picture shows where it went)
+    const landed = seekTo(base + dir * step, { viewer: true }) === "now" ? effTime() : null;
 
     const amount =
       skipAccum >= 60
@@ -4038,9 +4168,10 @@ export const renderPlayer = async (root, { id }) => {
       if (!scrubDragging && !scrubHover) scrubTip.classList.add("hidden");
     }, 700);
     // the picture where the skips are headed (when there are pictures)
-    if (scrubIdx && pendingSeek != null && !scrubDragging) {
+    const headed = pendingSeek != null ? pendingSeek : landed;
+    if (scrubIdx && headed != null && !scrubDragging) {
       const d = totalDuration();
-      if (d) showScrubTip(pendingSeek / d, pendingSeek);
+      if (d) showScrubTip(headed / d, headed);
     }
 
     updateScrubber();
@@ -5054,7 +5185,7 @@ export const renderPlayer = async (root, { id }) => {
   // The last seek handed to the element itself ({ target, at }) — read by the
   // "stream ended early" recovery, which must go where the viewer asked.
   let lastNativeSeek = null;
-  const commitSeek = () => {
+  const commitSeek = (click = false) => {
     seekDebounce = null;
     if (pendingSeek == null) return;
     const target = pendingSeek;
@@ -5163,11 +5294,59 @@ export const renderPlayer = async (root, { id }) => {
         return;
       }
     }
-    lastNativeSeek = { target, at: Date.now() };
-    video.currentTime = Math.max(0, target - clockBase);
+    const at = seekSnapped(target, click);
+    lastNativeSeek = { target: at, at: Date.now() };
+    video.currentTime = Math.max(0, at - clockBase);
     updateScrubber();
   };
-  const seekTo = (sec) => {
+  // PROTOTYPE, OFF (for elia: docs/qa/streaming-round-2/web.md, "for elia").
+  // A click on the timeline outside what is buffered lands on the start of
+  // the segment that holds the spot (the film's keyframe before it, at most
+  // SEEK_SNAP_MAX_S earlier): the first frame then needs the head of one
+  // segment, not everything from its keyframe to the spot. Visible (the
+  // picture starts a few seconds before the click), so only with
+  // localStorage["aurora-seek-snap"] = "1".
+  //
+  // …and, ON, A SEEK A BREATH BEFORE A SEGMENT'S END (2026-11-28, stream round
+  // 2): hls.js takes a position within 0.25 s of a fragment's end as the NEXT
+  // fragment (maxFragLookUpTolerance), loads it, finds the spot before what it
+  // got, and goes back for the whole previous segment — two segments for one
+  // seek (rig, 8 Mbit/s: 132 kB of one, then 2.2 MB of the other, 5.8 s to the
+  // picture). A target that close to the end of its segment lands at the
+  // start of the next one instead: at most SEEK_EDGE_S later, on its keyframe.
+  const seekSnapped = (target, click) => {
+    try {
+      if (!hls || !jitMode || party.current || seekBuffered(target)) return target;
+      const lv = hls.levels && hls.levels[hls.currentLevel >= 0 ? hls.currentLevel : hls.loadLevel];
+      const frags = lv && lv.details && lv.details.fragments;
+      const t = target - clockBase;
+      const k = frags ? frags.findIndex((x) => x.start <= t && x.start + x.duration > t) : -1;
+      if (k < 0) return target;
+      const f = frags[k];
+      const next = frags[k + 1];
+      if (next && f.start + f.duration - t < SEEK_EDGE_S) return next.start + clockBase + 0.02;
+      if (click && localStorage.getItem("aurora-seek-snap") === "1" && t - f.start <= SEEK_SNAP_MAX_S) return f.start + clockBase + 0.05;
+    } catch {}
+    return target;
+  };
+  // A seek the viewer made that costs no request (2026-11-28, stream round 2):
+  // the target is already buffered, on a stream that is not an offset job.
+  // Landing there is setting the clock, so the 250 ms that coalesce a burst
+  // of presses (each committed seek used to abort a fetch) buy nothing — an
+  // in-buffer skip took 440–660 ms to show its frame on the rig, now ~the
+  // decoder's own time. A scrubber click or release is one deliberate press:
+  // it lands at once too. Not in a watch party (its seeks are timed against
+  // the others), not on an offset transcode (its seeks restart a job; a jit
+  // stream is the whole film on one playlist, so its seeks are the clock's).
+  const seekBuffered = (target) => {
+    try {
+      const t = target - clockBase;
+      const b = video.buffered;
+      for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.1 && b.end(i) >= t + 0.5) return true;
+    } catch {}
+    return false;
+  };
+  const seekTo = (sec, { viewer = false, click = false } = {}) => {
     if (seekLocked()) return; // scrubber retargets wait for the landing too
     // (stall recovery) a seek is the viewer's own business: whatever was being
     // timed or held is void
@@ -5180,8 +5359,9 @@ export const renderPlayer = async (root, { id }) => {
     // seek aborts the open stream and re-anchors torrent piece priorities
     // server-side, so skip-spam used to fire a request per press.
     pendingSeek = target;
-    updateScrubber();
     clearTimeout(seekDebounce);
+    if (viewer && (!usingTranscode || jitMode) && !party.current && (click || seekBuffered(target))) { commitSeek(click); return "now"; }
+    updateScrubber();
     // 250ms: long enough to coalesce a remote's auto-repeat burst, short
     // enough that a single deliberate click feels immediate (was 450 — part
     // of the answer to "why does a skip take so long", 2026-08-26).
@@ -5281,7 +5461,7 @@ export const renderPlayer = async (root, { id }) => {
     scrubDragging = false;
     lastHapticT = null;
     scrubTip.classList.add("hidden");
-    if (scrubDragMoved) seekTo(scrubFrac(e) * totalDuration());
+    if (scrubDragMoved) seekTo(scrubFrac(e) * totalDuration(), { viewer: true, click: true });
   });
   scrubber.addEventListener("pointercancel", () => {
     if (!scrubDragging) return;
@@ -5306,7 +5486,7 @@ export const renderPlayer = async (root, { id }) => {
       return;
     }
     const d = totalDuration();
-    if (d) seekTo(scrubFrac(e) * d);
+    if (d) seekTo(scrubFrac(e) * d, { viewer: true, click: true });
   });
 
   // Hover tooltip with the time under the cursor
@@ -6573,6 +6753,45 @@ export const renderPlayer = async (root, { id }) => {
   let lineEst = null;
   let upsLeft = 2;
   let steppedUpAt = 0;
+  // A FILE WHOSE FETCH WENT SILENT (2026-11-28, stream round 2). Played as
+  // the file itself, the browser fetches it on one connection; when that
+  // connection dies under it (Wi-Fi gone and back, a router that forgot it)
+  // no byte comes and nothing says so — the picture froze, and the stall
+  // rule read the silence as a thin line and stepped down onto an ENCODE
+  // (rig: a 10-s network change on 8 Mbit/s, 15 s frozen, then 720p and
+  // 480p encodes, 5 encoder starts, for a line that was fine). The element's
+  // own "progress" says when bytes last came. Four seconds of none while it
+  // is loading and under 4 s of picture is left (Chrome keeps 2–6 s of a
+  // file; when it holds enough it stops asking and is no longer "loading"):
+  // the file is opened again at this very
+  // spot (backToFile — the frame held, a new request on a new connection),
+  // at most every 15 s; and meanwhile no step-down.
+  let fileProgressAt = Date.now();
+  video.addEventListener("progress", () => { fileProgressAt = Date.now(); });
+  const fileAhead = () => {
+    try {
+      const b = video.buffered;
+      const t = video.currentTime;
+      for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.25 && b.end(i) > t) return b.end(i) - t;
+    } catch {}
+    return 0;
+  };
+  const filePlaying = () => !hls && !usingTranscode && !jitMode && !!video.currentSrc && !item._local && !item._offline && !isTorrent && !onAir();
+  const fileSilent = (ms = FILE_SILENT_MS, ahead = 4) => filePlaying() && video.networkState === 2 && Date.now() - fileProgressAt >= ms && fileAhead() < ahead;
+  let fileKickAt = 0;
+  let fileKickN = 0;
+  const fileKick = setInterval(() => {
+    if (exited || !filePlaying() || video.paused || probing || seekWait || steppingDown || holdEl) return;
+    const now = Date.now();
+    if (!fileSilent() || now - fileKickAt < FILE_KICK_EVERY_MS || !fileDirectOk()) return;
+    fileKickAt = now;
+    fileProgressAt = now; // (a fresh start for the next look)
+    const at = video.currentTime || 0;
+    // the same address first; a second kick under a new one (the browser keeps
+    // one loader per address, and that one may be the dead one)
+    mark("file-kick", { at: Math.round(at), n: fileKickN + 1 });
+    backToFile(at, { fresh: fileKickN++ > 0 });
+  }, 1000);
   const stepDown = async (reason = "stalls") => {
     // on a ladder hls.js does the stepping, both ways
     if (ladderAsked) return;
@@ -6582,6 +6801,11 @@ export const renderPlayer = async (root, { id }) => {
     // which used to read as "the server can't spare an encode" and turned
     // automatic quality off for the rest of the film)
     if (onAir() || video.webkitCurrentPlaybackTargetIsWireless) return;
+    // a file whose fetch has gone SILENT is a dead connection, not a thin
+    // line: the file kick below asks again; an encode would not come sooner
+    // (…nor in the half minute after the file was opened again for that: the
+    // line is measured on the same dead sockets until they are let go)
+    if (fileSilent(3000) || (filePlaying() && Date.now() - fileKickAt < FILE_KICK_HOLD_MS)) { mark("step-down-held", { reason, silentMs: Date.now() - fileProgressAt }); return; }
     steppingDown = true;
     try {
       let kbps;
@@ -7246,6 +7470,23 @@ export const renderPlayer = async (root, { id }) => {
       stReset();
     }
   }, 1000);
+
+  // BACK ONLINE (2026-11-28, stream round 2). Wi-Fi switched off and on
+  // again: while the device is offline every segment request fails at once,
+  // and hls.js asks again on its back-off — 2, 4, then 8 s apart — so the
+  // line could be back for up to 8 s before anything was asked (measured on
+  // the rig: 15 s offline, the picture moving again only seconds after the
+  // device was back). The moment the browser says it is online, the stream
+  // asks for what it needs from where it plays. (Not under a seek, a rebuild
+  // or AirPlay; nothing when nothing is missing.)
+  const onOnline = () => {
+    try {
+      if (exited || !hls || probing || onAir() || hls.media !== video || !(hls.levels && hls.levels.length)) return;
+      mark("online", { at: Math.round(effTime()) });
+      hls.startLoad(video.currentTime || 0);
+    } catch {}
+  };
+  window.addEventListener("online", onOnline);
 
   // ---- Media Session (2026-10-07) ----
   // The lock screen, the notification shade, a headset's buttons, a
@@ -8208,6 +8449,8 @@ export const renderPlayer = async (root, { id }) => {
     document.removeEventListener("ui-back", onBack);
     document.removeEventListener("torrent-subs", onTorrentSubs);
     window.removeEventListener("keydown", onAnyInput, true);
+    window.removeEventListener("online", onOnline);
+    clearInterval(fileKick);
     document.removeEventListener("nav-move", onAnyInput);
     document.removeEventListener("media-key", onAnyInput);
     if (dockRO) dockRO.disconnect();
