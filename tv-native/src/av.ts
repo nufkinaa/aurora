@@ -19,7 +19,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {NativeModules} from 'react-native';
 import {isPhone} from './formFactor';
-import {buildReport, FRAME_RATE_SETTLE_MS, FRAME_RATE_WAIT_MS, Lies, mergeLies, NativeAv} from './avCaps';
+import {buildReport, FRAME_RATE_SETTLE_MS, FRAME_RATE_WAIT_MS, Lies, mergeLies, NativeAv, takesMultichannel} from './avCaps';
 
 type AvNative = {
   getCapabilities: () => Promise<NativeAv>;
@@ -34,6 +34,7 @@ const native = (): AvNative | null => (NativeModules as {AuroraAv?: AvNative}).A
 
 const LIES_KEY = 'aurora.av.lies';
 const CAPS_KEY = 'aurora.av.capsId';
+const MC_KEY = 'aurora.av.multichannel';
 
 // ---------------------------------------------------------------- the report
 let capsId: string | null = null;
@@ -44,6 +45,17 @@ let lastPost: ((r: unknown) => Promise<{id?: string}>) | null = null;
 /** The id of this box's report, for the reads that ask how a title plays
  *  (null until known — then the server answers without a decision). */
 export const currentCapsId = (): string | null => capsId;
+
+// [round 3] Does this box's sound output take more than two channels
+// (avCaps.ts takesMultichannel)? From this launch's report, else the last
+// launch's answer; false until either is known (stereo, as always).
+let multichannel: boolean | null = null;
+AsyncStorage.getItem(MC_KEY)
+  .then(v => {
+    if (multichannel == null && (v === '1' || v === '0')) multichannel = v === '1';
+  })
+  .catch(() => {});
+export const outputsMultichannel = (): boolean => multichannel === true;
 
 // The id the last launch was given: the same box says the same thing, so it
 // is the right id at once, before this launch's report has been answered.
@@ -78,6 +90,8 @@ export const reportCaps = (post: (r: unknown) => Promise<{id?: string}>, serverK
     try {
       const [caps, lies] = await Promise.all([n.getCapabilities(), loadLies()]);
       const report = buildReport(caps, lies, isPhone() ? 'phone' : 'tv');
+      multichannel = takesMultichannel(report.audio);
+      AsyncStorage.setItem(MC_KEY, multichannel ? '1' : '0').catch(() => {});
       const res = await post(report);
       if (res && typeof res.id === 'string' && /^[0-9a-f]{16}$/.test(res.id)) {
         capsId = res.id;

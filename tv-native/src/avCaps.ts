@@ -117,6 +117,18 @@ export const buildReport = (n: NativeAv | null | undefined, lies: Lies = {}, cli
   return out;
 };
 
+// ------------------------------------------------------------ the sound's channels
+// Streaming round 3: does this box put out more than two channels? Then the
+// server's copy and encodes may keep the film's own 5.1 (`&snd=mc`; the
+// server's media/sound.js). Read from the same report the server gets: the
+// output takes more than two PCM channels (AudioCapabilities' maxChannelCount
+// — the TV's own Dolby / DTS stage, a receiver, a soundbar), or it takes a
+// surround bitstream as it is. A box whose output is plain stereo answers no
+// and keeps the stereo it always had.
+const SURROUND_BITSTREAMS = ['ac3', 'eac3', 'eac3-joc', 'dts', 'dtshd', 'truehd'];
+export const takesMultichannel = (a: {passthrough?: string[]; maxChannels?: number} | null | undefined): boolean =>
+  !!a && ((typeof a.maxChannels === 'number' && a.maxChannels > 2) || (a.passthrough || []).some(x => SURROUND_BITSTREAMS.includes(x)));
+
 // ------------------------------------------------------------ the decision
 export type Play = {
   v?: number;

@@ -157,7 +157,7 @@ import {AUDIO_FX_KEYS, AUDIO_FX_NAMES, AUDIO_FX_NOTES} from '../audioFx';
 // ---- picture and sound (TV round 2026-10-19): the server's play decision,
 // refresh-rate matching, passthrough — avCaps.ts (rules), av.ts (native) ----
 import {armPlan, lieFrom, Play, preparedFor, profileFor, readPlay, silentLie, wantsFrameRate} from '../avCaps';
-import {currentCapsId, matchFrameRate, noteLie, restoreFrameRate, setPassthrough, setPlayerTuning} from '../av';
+import {currentCapsId, matchFrameRate, noteLie, outputsMultichannel, restoreFrameRate, setPassthrough, setPlayerTuning} from '../av';
 import {personNow} from '../personSync';
 // ---- end picture and sound ----
 import {track} from '../usage';
@@ -1301,11 +1301,16 @@ export default function Player({
   // keep the film's own sound in a copy or encode when this TV plays it (5.1
   // stays 5.1; E-AC-3 / AC-3 as they are) — the same id the title reads carry.
   // A server that does not read it ignores it.
+  // `snd=mc`: this box puts out more than two channels (av.ts
+  // outputsMultichannel) and the person did not choose "Surround sound: Stereo
+  // only" — the server's copy and encodes then keep the film's own 5.1
+  // (server media/sound.js; a film with two channels stays stereo there).
   const transcodeUrl = useCallback((base: string, ss: number, v: VCodec) => {
     const caps = currentCapsId();
+    const snd = outputsMultichannel() && personNow()?.surround !== 'stereo';
     return `${assetUrl(base)}/${Math.max(0, Math.floor(ss || 0))}/index.m3u8?v=${v}${
       audioIdxRef.current > 0 ? `&a=${audioIdxRef.current}` : ''
-    }${caps ? `&caps=${caps}` : ''}`;
+    }${caps ? `&caps=${caps}` : ''}${snd ? '&snd=mc' : ''}`;
   }, []);
 
   // THE SERVER IS BUSY (503 + Retry-After: no room in its encoder budget —
