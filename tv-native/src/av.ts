@@ -26,7 +26,7 @@ type AvNative = {
   matchFrameRate: (fps: number, waitMs: number, settleMs: number) => Promise<FrameRateResult>;
   restoreFrameRate: (delayMs: number) => void;
   setPassthrough: (on: boolean) => void;
-  setPlayerTuning?: (fastStartMs: number, fastStartRatioPct: number, bodyTimeoutMs: number, realBuffer: boolean) => void;
+  setPlayerTuning?: (fastStartMs: number, fastStartRatioPct: number, bodyTimeoutMs: number, realBuffer: boolean, bufferCap: boolean) => void;
 };
 export type FrameRateResult = {switched: boolean; reason?: string; fromHz?: number; toHz?: number; ms?: number; timedOut?: boolean};
 
@@ -143,13 +143,13 @@ export const setPassthrough = (on: boolean) => {
 };
 
 // ---------------------------------------------------------------- the player's own numbers
-// Streaming round 3: three choices made inside ExoPlayer (react-native-video's
+// Streaming round 3: choices made inside ExoPlayer (react-native-video's
 // patch reads them as system properties, the way it reads the passthrough):
 // the fast start, the silent-body timeout, the real buffer level. The server's
 // tuning sets them (playback/tuning.ts); a build without the native side
 // (older AvModule) simply has no such method.
-export const setPlayerTuning = (t: {fastStartMs: number; fastStartRatioPct: number; bodyTimeoutMs: number; realBuffer: boolean}) => {
+export const setPlayerTuning = (t: {fastStartMs: number; fastStartRatioPct: number; bodyTimeoutMs: number; realBuffer: boolean; bufferCap: boolean}) => {
   try {
-    native()?.setPlayerTuning?.(t.fastStartMs, t.fastStartRatioPct, t.bodyTimeoutMs, t.realBuffer);
+    native()?.setPlayerTuning?.(t.fastStartMs, t.fastStartRatioPct, t.bodyTimeoutMs, t.realBuffer, t.bufferCap);
   } catch {}
 };

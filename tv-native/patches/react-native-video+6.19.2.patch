@@ -108,7 +108,7 @@ index bb945fe7..af9f09e9 100644
          // Disable/enable scrubbing based on seekable
          val timeBar = playerView.findViewById<DefaultTimeBar?>(androidx.media3.ui.R.id.exo_progress)
 diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
-index e16ac96d..da91b940 100644
+index e16ac96d..74bde70a 100644
 --- a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
 +++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
 @@ -285,8 +285,17 @@ public class ReactExoplayerView extends FrameLayout implements
@@ -171,7 +171,7 @@ index e16ac96d..da91b940 100644
              ActivityManager activityManager = (ActivityManager) themedReactContext.getSystemService(ThemedReactContext.ACTIVITY_SERVICE);
              double maxHeap = config.getMaxHeapAllocationPercent() != BufferConfig.Companion.getBufferConfigPropUnsetDouble()
                      ? config.getMaxHeapAllocationPercent()
-@@ -592,6 +625,72 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -592,16 +625,110 @@ public class ReactExoplayerView extends FrameLayout implements
              availableHeapInBytes = (int) Math.floor(activityManager.getMemoryClass() * maxHeap * 1024 * 1024);
          }
  
@@ -193,7 +193,8 @@ index e16ac96d..da91b940 100644
 +        //  each at least aurora.start.fastRatioPct (1.5x) of real time.
 +        // Everything else is the stock rule, unchanged: a thin line still waits for
 +        // the full threshold, a rebuffer always does, fastMs 0 turns it off.
-+        @Override
+         @Override
+-        public boolean shouldContinueLoading(long playbackPositionUs, long bufferedDurationUs, float playbackSpeed) {
 +        public boolean shouldStartPlayback(androidx.media3.exoplayer.LoadControl.Parameters p) {
 +            if (super.shouldStartPlayback(p)) {
 +                auroraFastSaid = false;
@@ -231,20 +232,40 @@ index e16ac96d..da91b940 100644
 +        }
 +
 +        // Aurora: the first sample of the buffer after a start or a seek (for the
-+        // fast start above). Nothing else changes: the stock rule decides.
++        // fast start above), and THE MEMORY CAP. media3 1.8 calls only this
++        // overload: the three-argument one below (react-native-video's
++        // "DependingOnMemory" strategy, the cap the app sets for low-RAM TVs:
++        // maxHeapAllocationPercent / minBufferMemoryReservePercent) was never
++        // called, so a 40 Mbit/s film filled its full 50 s into the Java heap
++        // on a 2 GB TV. It is asked here now (aurora.buffer.cap, "0" = the old
++        // behaviour); when it allows, the stock rule decides as before.
 +        @Override
 +        public boolean shouldContinueLoading(androidx.media3.exoplayer.LoadControl.Parameters p) {
 +            if (auroraWaitSinceMs > 0 && auroraFillT0 == 0 && p.bufferedDurationUs > 0) {
 +                auroraFillB0 = Util.getPlayoutDurationForMediaDuration(p.bufferedDurationUs, p.playbackSpeed) / 1000;
 +                auroraFillT0 = android.os.SystemClock.elapsedRealtime();
 +            }
-+            return super.shouldContinueLoading(p);
++            // (the stock rule is always asked first: it keeps its own loading state)
++            boolean stock = super.shouldContinueLoading(p);
++            if (stock && !"0".equals(System.getProperty("aurora.buffer.cap", "1")) && !auroraMemoryAllows(p.bufferedDurationUs)) {
++                long now = android.os.SystemClock.elapsedRealtime();
++                if (now - auroraCapSaidAt > 10000) {
++                    auroraCapSaidAt = now;
++                    android.util.Log.i("AuroraBuffer", "memory cap: holding at " + (p.bufferedDurationUs / 1000) + " ms buffered, "
++                            + (getAllocator().getTotalBytesAllocated() / 1048576) + " MB of " + (availableHeapInBytes / 1048576) + " MB");
++                }
++                return false;
++            }
++            return stock;
 +        }
 +
-         @Override
-         public boolean shouldContinueLoading(long playbackPositionUs, long bufferedDurationUs, float playbackSpeed) {
++        private long auroraCapSaidAt = 0;
++
++        // react-native-video's memory rules (with the Aurora fixes noted inside):
++        // false = stop loading for now.
++        private boolean auroraMemoryAllows(long bufferedDurationUs) {
              if (bufferingStrategy == BufferingStrategy.BufferingStrategyEnum.DisableBuffering) {
-@@ -599,9 +698,17 @@ public class ReactExoplayerView extends FrameLayout implements
+                 return false;
              } else if (bufferingStrategy == BufferingStrategy.BufferingStrategyEnum.DependingOnMemory) {
                  // The goal of this algorithm is to pause video loading (increasing the buffer)
                  // when available memory on device become low.
@@ -263,7 +284,7 @@ index e16ac96d..da91b940 100644
                      return false;
                  }
                  long usedMemory = runtime.totalMemory() - runtime.freeMemory();
-@@ -609,9 +716,10 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -609,19 +736,27 @@ public class ReactExoplayerView extends FrameLayout implements
                  double minBufferMemoryReservePercent = source.getBufferConfig().getMinBufferMemoryReservePercent() != BufferConfig.Companion.getBufferConfigPropUnsetDouble()
                          ? source.getBufferConfig().getMinBufferMemoryReservePercent()
                          : ReactExoplayerView.DEFAULT_MIN_BUFFER_MEMORY_RESERVE;
@@ -277,7 +298,26 @@ index e16ac96d..da91b940 100644
                      // We don't have enough memory in reserve so we stop buffering to allow other components to use it instead
                      return false;
                  }
-@@ -730,8 +838,28 @@ public class ReactExoplayerView extends FrameLayout implements
+-                if (runtime.freeMemory() == 0) {
++                // Aurora: the same guard here (below the rebuffer threshold it always loads)
++                if (runtime.freeMemory() == 0 && mayStop) {
+                     DebugLog.w(TAG, "Free memory reached 0, forcing garbage collection");
+                     runtime.gc();
+                     return false;
+                 }
+             }
+-            // "default" case or normal case for "DependingOnMemory"
++            return true;
++        }
++
++        @Override
++        public boolean shouldContinueLoading(long playbackPositionUs, long bufferedDurationUs, float playbackSpeed) {
++            // (media3 1.8 never calls this overload; kept for an older media3)
++            if (!auroraMemoryAllows(bufferedDurationUs)) return false;
+             return super.shouldContinueLoading(playbackPositionUs, bufferedDurationUs, playbackSpeed);
+         }
+     }
+@@ -730,8 +865,28 @@ public class ReactExoplayerView extends FrameLayout implements
              this.bandwidthMeter = config.getBandwidthMeter();
          }
  
@@ -307,7 +347,7 @@ index e16ac96d..da91b940 100644
                          .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
                          .setEnableDecoderFallback(true)
                          .forceEnableMediaCodecAsynchronousQueueing();
-@@ -878,6 +1006,13 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -878,6 +1033,13 @@ public class ReactExoplayerView extends FrameLayout implements
          }
  
          boolean haveResumePosition = resumeWindow != C.INDEX_UNSET;
@@ -321,7 +361,7 @@ index e16ac96d..da91b940 100644
          if (haveResumePosition) {
              player.seekTo(resumeWindow, resumePosition);
              player.setMediaSource(mediaSource, false);
-@@ -2584,7 +2719,21 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2584,7 +2746,21 @@ public class ReactExoplayerView extends FrameLayout implements
      }
  
      public void seekTo(long positionMs) {

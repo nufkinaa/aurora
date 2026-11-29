@@ -39,7 +39,7 @@ test("a start may begin on a small buffer only when the line is plainly fast; a 
   // a start counts everything against the time since its first answer began (1.5x);
   // a seek only what GREW since the first sample after it (1.5x)
   assert.match(p, /\+\s+public boolean shouldContinueLoading\(androidx\.media3\.exoplayer\.LoadControl\.Parameters p\)/);
-  assert.match(p, /\+\s+return super\.shouldContinueLoading\(p\);/);
+  assert.match(p, /\+\s+return stock;/);
   assert.match(p, /\+\s+long t0 = DataSourceUtil\.getAuroraFirstTransferMs\(\);/);
   assert.match(p, /\+\s+if \(isNetwork && auroraFirstTransferMs == 0L\) auroraFirstTransferMs = /);
   assert.match(p, /\+\s+bandwidthMeter\?\.onBytesTransferred\(source, dataSpec, isNetwork, bytesTransferred\)/);
@@ -58,6 +58,15 @@ test("a body that goes silent after it began is cut at aurora.http.bodyTimeoutMs
 
 test("the app sets the properties from the server's tuning", () => {
   const kt = fs.readFileSync(path.join(__dirname, "..", "tv-native", "android", "app", "src", "main", "java", "com", "auroratv", "AvModule.kt"), "utf8");
-  for (const k of ["aurora.start.fastMs", "aurora.start.fastRatioPct", "aurora.http.bodyTimeoutMs", "aurora.buffer.real"]) assert.ok(kt.includes(`"${k}"`), k);
-  assert.match(kt, /fun setPlayerTuning\(fastStartMs: Double, fastStartRatioPct: Double, bodyTimeoutMs: Double, realBuffer: Boolean\)/);
+  for (const k of ["aurora.start.fastMs", "aurora.start.fastRatioPct", "aurora.http.bodyTimeoutMs", "aurora.buffer.real", "aurora.buffer.cap"]) assert.ok(kt.includes(`"${k}"`), k);
+  assert.match(kt, /fun setPlayerTuning\(fastStartMs: Double, fastStartRatioPct: Double, bodyTimeoutMs: Double, realBuffer: Boolean, bufferCap: Boolean\)/);
+});
+
+test("the low-RAM memory cap is asked from the overload media3 1.8 calls (aurora.buffer.cap), after the stock rule", () => {
+  const p = patch();
+  assert.match(p, /\+\s+boolean stock = super\.shouldContinueLoading\(p\);/);
+  assert.match(p, /\+\s+if \(stock && !"0"\.equals\(System\.getProperty\("aurora\.buffer\.cap", "1"\)\) && !auroraMemoryAllows\(p\.bufferedDurationUs\)\)/);
+  assert.match(p, /\+\s+private boolean auroraMemoryAllows\(long bufferedDurationUs\)/);
+  // never below the rebuffer threshold, in any of its three stops
+  assert.match(p, /\+\s+if \(runtime\.freeMemory\(\) == 0 && mayStop\)/);
 });

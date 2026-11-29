@@ -17,11 +17,11 @@ import {
 
 describe('the tuning', () => {
   test('this build: window 1.5 s, fast start on 1 s, an 8 s silent-body limit, the real buffer, taps at once', () => {
-    expect(TUNING_DEFAULTS).toMatchObject({seekWindowMs: 1500, fastStartMs: 1000, fastStartRatioPct: 150, bodyTimeoutMs: 8000, realBuffer: true, tapSeekNow: true});
+    expect(TUNING_DEFAULTS).toMatchObject({seekWindowMs: 1500, fastStartMs: 1000, fastStartRatioPct: 150, bodyTimeoutMs: 8000, realBuffer: true, tapSeekNow: true, bufferCap: true});
   });
   test('the server turns each off (0 / false), or tunes it inside its range', () => {
-    const off = applyTuning({seekWindowMs: 0, fastStartMs: 0, bodyTimeoutMs: 0, realBuffer: false, tapSeekNow: false});
-    expect(off).toMatchObject({seekWindowMs: 0, fastStartMs: 0, bodyTimeoutMs: 0, realBuffer: false, tapSeekNow: false});
+    const off = applyTuning({seekWindowMs: 0, fastStartMs: 0, bodyTimeoutMs: 0, realBuffer: false, tapSeekNow: false, bufferCap: false});
+    expect(off).toMatchObject({seekWindowMs: 0, fastStartMs: 0, bodyTimeoutMs: 0, realBuffer: false, tapSeekNow: false, bufferCap: false});
     expect(applyTuning({seekWindowMs: 800, fastStartMs: 1500, bodyTimeoutMs: 6000})).toMatchObject({seekWindowMs: 800, fastStartMs: 1500, bodyTimeoutMs: 6000});
   });
   test('anything odd keeps this build\'s value', () => {

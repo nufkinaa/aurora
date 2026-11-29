@@ -56,6 +56,9 @@ export type Tuning = {
   realBuffer: boolean;
   /** a D-pad tap on the bar seeks at once when that part is already loaded */
   tapSeekNow: boolean;
+  /** a low-RAM TV's buffer stops growing at its memory cap (BUFFER_CONFIG_LOW_RAM:
+   *  30 % of the heap class); false = media3 1.8's stock rule only, as before */
+  bufferCap: boolean;
 };
 
 /** What this build does when the server says nothing. */
@@ -71,6 +74,7 @@ export const TUNING_DEFAULTS: Tuning = {
   bodyTimeoutMs: 8000,
   realBuffer: true,
   tapSeekNow: true,
+  bufferCap: true,
 };
 
 /** PURE: the server's answer over the defaults; anything odd is ignored. */
@@ -100,6 +104,7 @@ export const applyTuning = (raw: unknown, base: Tuning = TUNING_DEFAULTS): Tunin
   if (body != null) out.bodyTimeoutMs = body;
   if (typeof r.realBuffer === 'boolean') out.realBuffer = r.realBuffer;
   if (typeof r.tapSeekNow === 'boolean') out.tapSeekNow = r.tapSeekNow;
+  if (typeof r.bufferCap === 'boolean') out.bufferCap = r.bufferCap;
   return out;
 };
 

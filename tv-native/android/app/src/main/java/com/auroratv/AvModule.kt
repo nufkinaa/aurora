@@ -272,11 +272,13 @@ class AvModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
   // a start waits, the silent-body timeout on each answer, the buffer level on
   // each progress event. Clamped here as well as in the app.
   @ReactMethod
-  fun setPlayerTuning(fastStartMs: Double, fastStartRatioPct: Double, bodyTimeoutMs: Double, realBuffer: Boolean) {
+  fun setPlayerTuning(fastStartMs: Double, fastStartRatioPct: Double, bodyTimeoutMs: Double, realBuffer: Boolean, bufferCap: Boolean) {
     System.setProperty("aurora.start.fastMs", fastStartMs.toLong().coerceIn(0L, 5000L).toString())
     System.setProperty("aurora.start.fastRatioPct", fastStartRatioPct.toLong().coerceIn(110L, 1000L).toString())
     System.setProperty("aurora.http.bodyTimeoutMs", bodyTimeoutMs.toLong().coerceIn(0L, 20000L).toString())
     System.setProperty("aurora.buffer.real", if (realBuffer) "1" else "0")
+    // the low-RAM memory cap (BUFFER_CONFIG_LOW_RAM), asked from the overload media3 1.8 calls
+    System.setProperty("aurora.buffer.cap", if (bufferCap) "1" else "0")
   }
 
   companion object {

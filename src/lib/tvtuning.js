@@ -43,7 +43,9 @@
 //                                // (the wait for the answer itself keeps 20 s); 0 = 20 s
 //     "realBuffer": true,        // the player reports the real buffered position
 //                                // (false: whole percents of the film, as before)
-//     "tapSeekNow": true         // a D-pad tap seeks at once when that part is loaded
+//     "tapSeekNow": true,        // a D-pad tap seeks at once when that part is loaded
+//     "bufferCap": true          // a low-RAM TV stops filling its buffer at its memory cap
+//                                // (30 % of the heap class; media3 1.8 had skipped it)
 //   }
 //
 // Anything else in the object is dropped; a value out of range is dropped
@@ -87,7 +89,7 @@ const RANGES = {
   fastStartRatioPct: [110, 1000],
   bodyTimeoutMs: [0, 20000],
 };
-const FLAGS = ["resumeAtSource", "resumeOnKey", "realBuffer", "tapSeekNow"];
+const FLAGS = ["resumeAtSource", "resumeOnKey", "realBuffer", "tapSeekNow", "bufferCap"];
 
 // PURE: whatever config.json holds -> what the app is told.
 const sanitize = (raw) => {
@@ -142,7 +144,7 @@ const renderFor = (raw, model) => {
 // The round-3 keys (seekWindowMs … tapSeekNow): docs/qa/streaming-round-3/tv.md.
 const DEFAULT_PLAYER = Object.freeze({
   startBufferMs: 2500, rebufferMs: 5000, resumeAtSource: true, resumeOnKey: true, seekSnapMs: 0,
-  seekWindowMs: 1500, fastStartMs: 1000, fastStartRatioPct: 150, bodyTimeoutMs: 8000, realBuffer: true, tapSeekNow: true,
+  seekWindowMs: 1500, fastStartMs: 1000, fastStartRatioPct: 150, bodyTimeoutMs: 8000, realBuffer: true, tapSeekNow: true, bufferCap: true,
 });
 
 // PURE: config.json's "tvPlayer" -> what the app is told: the defaults, with
