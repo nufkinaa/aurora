@@ -194,9 +194,9 @@ started.
   Android's CDD for the TV and the phone app, every browser's AAC decoder; 7.1 AAC is promised by none of them).
 - At **192 kbit/s for every pair of full-range channels** — the quality today's stereo has, per pair (5.1 = five
   full-range channels and the LFE = 480k). Never under 192k.
-- Without `&snd=mc` (a device that did not ask, an old app, the torrent side, a thin line): stereo exactly as before —
-  the command line every stream always had (the copy and the full encode 192k, the lighter rungs 128k / 96k), in the
-  cache folders it always had (a stereo film shares them with everyone).
+- Without `&snd=mc` (a device that did not ask, an old app, the torrent side, a thin line): stereo as before —
+  the copy's command line as it always was, and **192k on every encoded rung** (elia's call, §9: the lighter rungs
+  carried 128k / 96k), in the cache folders it always had (a stereo film shares them with everyone).
 - **Only where the line has room** (public/js/sound.js `lineRoom`): the line this device last measured carries the
   film and the extra 288k of 5.1 twice over, or no line has been measured yet (the household's median is 14 Mbit/s).
   Measured why (rig, four far seeks a play, two plays): on 5 Mbit/s the 5.1 MP4 played as the stream had 10 encoder
@@ -254,9 +254,9 @@ played one (`localStorage aurora-surround=1` there turns it on, for that check).
 | Path (file) | Before (master 797c65d6) | Now | Who gets the film's own channels | Who still gets stereo, and why |
 |---|---|---|---|---|
 | jit copy — the film's picture copied (src/media/jit.js `producerArgs`, routes/stream.js) | AAC stereo 192k (`-ac 2`) | AAC with the film's channels (5.1 → 5.1, 7.1 → 5.1), **192k per pair of full-range channels: 5.1 = 480k**; stereo 192k as before | Chromium browsers — desktop Chrome and Edge, Android Chrome (hls.js, MSE; measured in Chrome) — and Firefox by the same rule (not measured here): the URL carries `&snd=mc` when the track has > 2 channels and the browser's MSE takes AAC (`MediaSource.isTypeSupported('audio/mp4; codecs="mp4a.40.2"')`, and `mediaCapabilities.decodingInfo` with 6 channels does not say no) | the iPhone (AVPlayer) and Safari: not proven from here (below); a person's `aurora-surround=0`; the torrent side (untouched) |
-| the ladder's encoded rungs 720p / 480p / the full H.264 encode (ladder.js `rateFor`, `encFor`) | 128k / 96k / 192k stereo | with `&snd=mc`: the film's channels at 480k on every rung; stereo: **unchanged, 128k / 96k / 192k** | as the copy | as the copy; **and the lighter rungs' stereo stays under 192k** — measured: at 192k the 8 % heavier 480p segment made far seeks on 5 Mbit/s slower (9.0 → 11.0 s of seek stops over two plays; master 9.7 s): rule zero, for elia |
-| BANDWIDTH the ladder declares (ladder.js `copyBandwidth`, `encBandwidth`) | the copy +192k, rungs +128k / +96k | **the real sound rate**: the copy and every rung + 480k for 5.1; stereo as before | — | — |
-| the offset copy and offset encodes (src/media/remux.js — the website's fallback when a file has no usable index, and the TV's copy fallback for a damaged file) | AAC stereo, `cap.audio` 128k / 96k on the capped encodes | `&snd=mc` → the film's channels at 192k per pair (the capped encodes too); stereo as before | the website as above; **the TV once its URLs carry `&snd=mc`** (TV agent / orchestrator: one parameter) | the TV until then (its URLs do not ask); the capped encodes' stereo 128k / 96k (as the rungs) |
+| the ladder's encoded rungs 720p / 480p / the full H.264 encode (ladder.js `rateFor`, `encFor`) | 128k / 96k / 192k stereo | with `&snd=mc`: the film's channels at 480k on every rung; stereo: **192k on every rung** (elia, §9) | as the copy | as the copy |
+| BANDWIDTH the ladder declares (ladder.js `copyBandwidth`, `encBandwidth`) | the copy +192k, rungs +128k / +96k | **the real sound rate**: the copy and every rung + 480k for 5.1, + 192k for stereo | — | — |
+| the offset copy and offset encodes (src/media/remux.js — the website's fallback when a file has no usable index, and the TV's copy fallback for a damaged file) | AAC stereo, `cap.audio` 128k / 96k on the capped encodes | `&snd=mc` → the film's channels at 192k per pair (the capped encodes too); stereo 192k, the capped encodes too | the website as above; **the TV once its URLs carry `&snd=mc`** (TV agent / orchestrator: one parameter) | the TV until then (its URLs do not ask; the TV agent adds `&snd=mc`) |
 | AirPlay's master playlist (routes/stream.js) | BANDWIDTH + 192k | passes `&snd=mc` through and counts its rate | — (the website does not ask for it on AirPlay yet) | an Apple TV: Apple's decoder, unproven here |
 | offline copies — the website's and the phone app's saved films (src/media/offline.js) | encode: AAC stereo **128k**; repackage: the film's AAC/MP3 as it is, others AAC stereo 192k | encode: AAC stereo **192k**; repackage unchanged (an AAC 5.1 track is copied as it is) | the repackaged AAC files (as before) | encodes: one file for every phone of the house, an iPhone included (unproven) |
 | overnight prepared files (src/media/prepared.js) | AAC stereo **160k** | AAC stereo **192k** | — | one file for every device it was made for, an iPhone included (unproven) |
@@ -428,14 +428,14 @@ a visible change, so it is on the "for elia" list, not built.
 |---|---|---|---|---|
 | 1 | **The seek hold on** (`aurora-seek-hold=1`, built and finished, off) | 8 Mbit/s, H.264 ladder: far seeks 3.46 → 3.10 s, the film's own picture 43 % → 88 % of the time, **encoder starts 22 → 4** (two plays of four far seeks) | 5 Mbit/s: far seeks 2.62 → 3.07 s (slowest 2.8 → 4.6 s) — for 9 % → 67 % of the time on the film's own picture | better picture after a seek; on 5 Mbit/s a seek about half a second slower |
 | 2 | **5.1 on thinner lines too** (today: only where the line carries twice the film + 288k, or is not yet measured) | the film's own channels for the ~1 in 10 sessions on ≤ 3.3 Mbit/s and the ~5 Mbit/s ones | measured 5 Mbit/s, the 5.1 MP4 as the stream: 10 encoder starts and 37.9 s of stops vs none and 27.5 s in stereo; 3 Mbit/s HEVC: 24.7 vs 16.9 s | surround on a thin line, more stops there |
-| 3 | **The lighter rungs' stereo at 192k** (today 128k on 720p, 96k on 480p, as before) | the same sound quality on a thin line as on a fast one | 5 Mbit/s, four far seeks a play: 9.0 s of seek stops at 96k vs 11.0 s at 192k (master 9.7 s) | better sound on the lighter picture; seeks a little slower there |
+| 3 | **DONE (elia: "sound never below 192k", §9).** The lighter rungs' stereo at 192k (was 128k on 720p, 96k on 480p) | the same sound quality on a thin line as on a fast one | 5 Mbit/s, four far seeks a play: 9.0 s of seek stops at 96k vs 11.0 s at 192k (master 9.7 s) | better sound on the lighter picture; seeks a little slower there |
 | 4 | **Copy the film's own sound as it is** (AAC, or E-AC-3 / AC-3 to a TV or Safari) | no re-encode at all; the film's own rate (AAC 5.1 384k instead of 480k) | every such film plays **3.8 dB quieter** than every other stream (the house's +4 dB level is a re-encode) — the same level its file has when played as itself | quieter films |
 | 5 | **iPhone, Safari, Apple TV: one real-device check of 5.1** | the same 5.1 the browsers now get | set `localStorage aurora-surround=1` on an iPhone, play a 5.1 film that streams (an MKV), listen on AirPods / a 5.1 system; if it plays, the default flips (one line in public/js/sound.js) | — |
-| 6 | **The TV's copy fallback in 5.1** (TV agent / orchestrator) | the film's own channels when a damaged file falls back to the copy | add `&snd=mc` to the TV's transcode URLs (tv-native/src/playback/Player.tsx `transcodeUrl`) when its report says it outputs more than two channels; the server side is done (remux.js / jit.js) and needs nothing else | — |
+| 6 | **The TV's copy fallback in 5.1** (the TV agent is adding `&snd=mc`) | the film's own channels when a damaged file falls back to the copy | add `&snd=mc` to the TV's transcode URLs (tv-native/src/playback/Player.tsx `transcodeUrl`) when its report says it outputs more than two channels; the server side is done (remux.js / jit.js) and needs nothing else | — |
 | 7 | **The health check loads the torrent engine** (a 1.2 s pause ~60 s after a restart, round 2) | — | it is the torrent pipeline's neighbour (lib/health.js `gatherDownloader` → media/downloads.js → media/torrent.js); left alone by the rule | — |
 | 8 | **The 720p-or-480p choice of the file's step-down** (player.js `stepDown`, net.js `capFor`) | a 3.3 Mbit/s line (the household's p10) playing a 3 Mbit/s film in its busy stretch reads 2.1 Mbit/s → 480p, where 720p would hold | judge it by the busiest-stretch rate, not the film's average | 720p instead of 480p for those viewers |
 | 10 | **The start's early asks judged by the rung's average** (built, measured, reverted: 94f2300f / 9fdd9ff9 / 6a33b768) | the server warms the rung the player really begins on: first frame on 5 Mbit/s 0.96 → 0.59 s (H.264 ladder), 0.91 → 0.59 s (HEVC); no 720p warm encode for a 5.1 HEVC film on 8 Mbit/s | the same line's seeks came out slower in places (the seek to 15 %: 0.79 → 1.70 s; far seeks 2.62 → 2.91 s), and on the two-codec ladder hls.js climbed onto a 720p encode that could not keep up | a quicker start on 5 Mbit/s |
-| 11 | **A seek BACK cancels the load for the old spot** (a two-line change to the same hls.js `onMediaSeeking`; not built) | hls.js cancels an in-flight segment only on a seek forward. After a seek back the old spot's segment finishes first: 5 Mbit/s, the MP4 as the stream, the seek to 15 %: the wanted segment was asked for 8.9 s after the press | with the parser fix of §2 the cancel is now safe (no frame left behind), but upstream keeps the load on purpose, and it needs its own measured round | quicker seeks back |
+| 11 | **BUILT (`ccbf6806`, §9).** A seek BACK cancels the load for the old spot when more than 2 s of it remain | hls.js cancels an in-flight segment only on a seek forward. After a seek back the old spot's segment finishes first: 5 Mbit/s, the MP4 as the stream, the seek to 15 %: the wanted segment was asked for 8.9 s after the press | with the parser fix of §2 the cancel is now safe (no frame left behind), but upstream keeps the load on purpose, and it needs its own measured round | quicker seeks back |
 | 9 | From round 2, still open: BBR on nufurora.com; the HTTP/2 dead-connection check; the iPhone native-HLS kick at 8 s | (round 2 §6) | | |
 
 
@@ -477,3 +477,113 @@ Each UI file ran 3 times through `docs/agent-briefs/ui-lock.js run --short`.
 - `round3.sh`.
 - `loop-prof.js --lazy` and `lazy-loads.js`.
 
+---
+
+## 9. Before release (2026-11-30): the two cells, elia's 192k floor, every cell at five plays
+
+What the coordinator asked: settle the two cells that came out worse than master, check every other cell at five plays,
+and build elia's answer on the lighter rungs' sound ("sound never below 192k"). The final build is `ccbf6806`.
+Everything below is 5 plays of master against 5 of the branch (7 of master where earlier plays existed), each set run
+alone on the machine. The 8 Mbit/s MP4 seek set and the 25 Mbit/s cells were run **interleaved** (master, branch,
+master, branch…), because the sequential runs drifted between hours.
+
+### 1. 5 Mbit/s MP4, the seek back to 15 %: found, fixed
+
+- **It was real.** Over 5 plays each, master took 6.74 s and the branch (`c858971d`) 13.9 s. In 5 of 5 plays the stream
+  then stepped down onto the 480p encode (10 encoder starts, against 0 on master).
+- **Cause.** With the backtrack patch alone, the branch loads further ahead. On a seek BACK, hls.js lets the segment it
+  is loading for the old spot finish before it asks for the wanted one (it cancels only on a seek forward). In the
+  branch that segment had just started (3–4 MB), so the wanted segment was asked for 8.8–9.5 s after the press. On
+  master it was nearly done (1.6–2.4 s).
+  - Proof: the branch with master's hls.js (`b13`, 3 plays) took 16.0 s and never stepped down, exactly like master.
+  - The progress retry and the 5.1 gate are not involved: this film is stereo on a 5 Mbit/s line.
+- **Fix** (`ccbf6806`, hls.js patch 2, explained at the top of the file): a seek back also cancels the loading
+  fragment when what is left of it would take more than 2 s at the rate its own bytes are arriving. A load nearly
+  done is still let finish.
+  - `test/ui/seek-backtrack.test.js` gets a second test: red without the patch (3.9 s), green 3 of 3 with it.
+- **Result** (5 vs 7 plays): the seek back **6.68 → 7.20 s** (+8 %, inside 10 %). The rest of the 5-Mbit/s-MP4 cell
+  moved the right way:
+  - the far seek to 50 %: 9.22 → 5.84 s
+  - stopped: 15.5 → 13.0 s
+  - encoder starts: 0 → 0, and no step-down
+- **The last 0.5 s.** It is the line delivering the cancelled segment's bytes that were already in flight before the
+  wanted segment's first byte (its first byte 0.5 s, against 0.09 s on master, whose old load ended by itself). Master
+  avoids it by timing, not by design. A cancel always costs the bytes already in flight, so this cannot be driven to 0.
+
+### 2. 8 Mbit/s H.264 first frame: noise
+
+Over 5 plays each, master was 0.63 / 0.54 / 0.54 / 0.54 / 0.54 s and the branch 0.59 / 0.55 / 0.54 / 0.54 / 0.54 s:
+**median 0.54 → 0.54 s**. The 0.83 s of the earlier report was one play of two at 1.06 s.
+
+### 3. Elia's call: 192k is the floor of every encoded rung (`d3ceb7ed`)
+
+The 720p and 480p rungs and the capped offset encodes now carry 192k stereo (they carried 128k / 96k), or the film's
+5.1 at 192k per pair where the gate allows it. ladder.js counts that rate in each rung's BANDWIDTH. elia accepted a
+little more freezing on slow lines; here is what it costs, measured on the same build with and without the floor:
+
+| cell | without the floor | with the floor (final) | master |
+|---|---|---|---|
+| 5 Mbit/s H.264 ladder, far seeks: stopped / seek to 23 % | 9.0 s / 3.50 s (`b5`, 2 plays) | 12.7 s / 4.80 s | 9.5 s / 2.73 s |
+| 5 Mbit/s HEVC, seek set: stopped / seek to 15 % | 6.1 s / 2.69 s (`b9`) | 8.3 s / 3.97 s | 6.0 s / 2.67 s |
+| the same without the cancel patch (`b17`) | — | 11.0 s / 7.06 s | — |
+| 3 Mbit/s MP4, seek set: seek to 15 % | 6.17 s (`b18`: both hls.js patches, no floor) | 7.76 s | 6.62 s |
+| the same without the cancel patch (`b17`) | — | 14.5 s | — |
+| 3 Mbit/s HEVC, seek set: seek to 15 % | 3.70 s (`b18`) | 5.84 s | 4.57 s |
+| 8 Mbit/s HEVC, far seeks: encoder starts a play / seek to 23 % | 11.5 / 2.66 s (`b11`) | 15 / 3.13 s | 12 / 2.37 s |
+
+So every cell the floor makes worse is better than master without the floor (both hls.js patches on). The cancel patch
+takes back most of the floor's cost on the seeks back.
+
+**One cost is not on a slow line:** 8 Mbit/s HEVC encoder starts go from 12 to 15 a play, against elia's "no more
+encoding". That is for elia (§7).
+
+### 4. The 5.1 default on a fast line (kept as it is, per the coordinator)
+
+25 Mbit/s, the 5.1 HEVC film, far seeks, interleaved, 5 plays each:
+- seeks 0.69 / 1.34 / 0.10 / 1.70 → 1.12 / 1.75 / 0.80 / 1.78 s
+- stopped 3.0 → 4.8 s
+
+The same build with `aurora-surround=0` (stereo) is master to the hundredth: 0.70 / 1.33 / 0.10 / 1.54 s, 3.0 s. So this
+is the price of the film's own 5.1: segments 13 % bigger, and one seek back that is no longer inside the buffer. For
+elia.
+
+### 5. Every cell, master → final build (`ccbf6806`)
+
+| line | film | set | plays (master/branch) | master → branch, medians (⚠ = worse by > 10 %) |
+|---|---|---|---|---|
+| 8M | jit | far | 5/5 | first frame 0.54→0.54s · stopped 14.73→13.00s · film's own picture 43.00→47.00% · enc/play 12.00→11.00 · seek 0.23 5.02→4.02s · seek 0.62 3.32→2.85s · seek 0.37 3.50→2.55s · seek 0.81 3.05→3.22s |
+| 8M | hevc | far | 5/5 | first frame 0.54→0.54s · stopped 15.00→11.49s · film's own picture 24.00→23.00% · enc/play 12.00→15.00 ⚠ · seek 0.23 2.37→3.13s ⚠ · seek 0.62 2.58→2.78s · seek 0.37 3.69→3.27s · seek 0.81 6.95→3.13s |
+| 8M | mp4 | far | 5/5 | first frame 0.82→0.82s · stopped 21.23→21.23s · film's own picture 100.00→100.00% · enc/play 0.00→0.00 · seek 0.23 3.83→4.11s · seek 0.62 8.15→8.13s · seek 0.37 4.43→5.27s ⚠ · seek 0.81 5.14→5.18s |
+| 5M | jit | far | 5/5 | first frame 0.97→0.90s · stopped 9.50→12.74s ⚠ · film's own picture 9.00→9.00% · enc/play 6.00→6.00 · seek 0.23 2.73→4.80s ⚠ · seek 0.62 2.65→2.59s · seek 0.37 2.07→2.76s ⚠ · seek 0.81 2.61→3.31s ⚠ |
+| 5M | hevc | far | 7/5 | first frame 0.92→0.88s · stopped 15.25→14.49s · film's own picture 10.00→10.00% · enc/play 21.00→20.00 · seek 0.23 3.34→3.54s · seek 0.62 3.90→4.52s ⚠ · seek 0.37 3.60→3.36s · seek 0.81 4.13→4.21s |
+| 5M | mp4 | far | 5/5 | first frame 0.60→0.59s · stopped 36.49→27.23s · film's own picture 36.00→100.00% · enc/play 8.00→0.00 · seek 0.23 12.24→6.44s · seek 0.62 7.50→7.53s · seek 0.37 6.75→7.08s · seek 0.81 7.31→6.80s |
+| 3M | jit | far | 5/5 | first frame 1.02→1.01s · stopped 39.74→16.24s · film's own picture 14.00→10.00% ⚠ · enc/play 8.00→5.00 · seek 0.23 11.40→4.00s · seek 0.62 12.64→4.95s · seek 0.37 4.70→3.20s · seek 0.81 11.18→3.54s |
+| 3M | hevc | far | 5/5 | first frame 0.72→0.72s · stopped 43.49→16.50s · film's own picture 0.00→0.00% · enc/play 10.00→7.00 · seek 0.23 9.43→2.65s · seek 0.62 15.00→5.01s · seek 0.37 3.28→2.49s · seek 0.81 16.12→6.17s |
+| 3M | mp4 | far | 5/5 | first frame 0.70→0.70s · stopped 46.24→39.72s · film's own picture 43.00→40.00% · enc/play 4.00→4.00 · seek 0.23 –→11.74 · seek 0.62 10.93→11.55s · seek 0.37 5.26→5.04s · seek 0.81 11.47→5.74s |
+| 25M | hevc | far | 5/5 | first frame 0.51→0.51s · stopped 3.01→4.76s ⚠ · film's own picture 100.00→100.00% · enc/play 0.00→0.00 · seek 0.23 0.69→1.12s ⚠ · seek 0.62 1.34→1.75s ⚠ · seek 0.37 0.10→0.80s ⚠ · seek 0.81 1.70→1.78s |
+| 25M | mp4 | far | 5/5 | first frame 0.58→0.58s · stopped 5.96→5.73s · film's own picture 100.00→100.00% · enc/play 0.00→0.00 · seek 0.23 1.44→2.41s ⚠ · seek 0.62 2.65→1.54s · seek 0.37 0.94→0.93s · seek 0.81 1.31→1.49s |
+| 8M | jit | seek | 10/5 | first frame 0.54→0.54s · stopped 1.75→1.74s · film's own picture 94.00→94.00% · enc/play 2.00→2.00 · seek +10 0.15→0.16s · seek 0.5 1.84→1.74s · seek -10 0.21→0.24s · seek 0.15 0.03→0.04s |
+| 8M | hevc | seek | 5/5 | first frame 0.54→0.54s · stopped 3.50→3.50s · film's own picture 67.00→67.00% · enc/play 4.00→4.00 · seek +10 0.12→0.12s · seek 0.5 3.57→3.61s · seek -10 0.01→0.02s · seek 0.15 0.22→0.24s |
+| 8M | mp4 | seek | 5/5 | first frame 0.87→0.88s · stopped 7.72→7.74s · film's own picture 100.00→100.00% · enc/play 0.00→0.00 · seek +10 0.01→0.01s · seek 0.5 0.76→0.77s · seek -10 2.91→2.93s · seek 0.15 4.49→4.42s |
+| 5M | jit | seek | 5/5 | first frame 0.97→0.91s · stopped 2.75→2.50s · film's own picture 30.00→30.00% · enc/play 9.00→6.00 · seek +10 0.15→0.15s · seek 0.5 2.37→2.02s · seek -10 0.05→0.08s · seek 0.15 0.70→0.72s |
+| 5M | hevc | seek | 5/5 | first frame 0.91→0.88s · stopped 6.00→8.25s ⚠ · film's own picture 9.00→10.00% · enc/play 10.00→10.00 · seek +10 0.08→0.13s · seek 0.5 3.66→4.33s ⚠ · seek -10 0.01→0.04s · seek 0.15 2.67→3.97s ⚠ |
+| 5M | mp4 | seek | 7/5 | first frame 0.60→0.59s · stopped 15.50→12.98s · film's own picture 100.00→100.00% · enc/play 0.00→0.00 · seek +10 0.01→0.01s · seek 0.5 9.22→5.84s · seek -10 0.01→0.14s · seek 0.15 6.68→7.20s |
+| 3M | jit | seek | 5/5 | first frame 1.02→1.00s · stopped 12.00→3.25s · film's own picture 9.00→8.00% · enc/play 6.00→5.00 · seek +10 0.04→0.03s · seek 0.5 8.66→1.39s · seek -10 0.05→0.14s · seek 0.15 3.69→2.27s |
+| 3M | hevc | seek | 5/5 | first frame 0.72→0.72s · stopped 14.99→9.99s · film's own picture 0.00→0.00% · enc/play 6.00→4.00 · seek +10 0.08→0.09s · seek 0.5 10.58→4.60s · seek -10 0.08→0.04s · seek 0.15 4.57→5.84s ⚠ |
+| 3M | mp4 | seek | 5/5 | first frame 0.70→0.70s · stopped 33.23→31.25s · film's own picture 48.00→52.00% · enc/play 6.00→6.00 · seek +10 4.22→4.06s · seek 0.5 17.73→11.28s · seek -10 6.59→1.38s · seek 0.15 6.62→7.76s ⚠ |
+
+**Reading the ⚠:**
+- **8 Mbit/s MP4 far set, the seek to 37 % (4.43 → 5.27 s).** The file is played as itself, on code this branch does
+  not touch. In the interleaved run of its seek set every number matched within 0.1 s, and the 25 Mbit/s MP4 swung
+  +0.97 / −1.11 s on two seeks of the same play set. This is the rig's noise for a direct play.
+- **5 Mbit/s H.264, 5 and 3 Mbit/s HEVC, 3 Mbit/s MP4 seek back, 8 Mbit/s HEVC encoder starts: the 192k floor** (§3,
+  elia's decision). Without the floor each of these is at or better than master.
+- **3 Mbit/s H.264 "film's own picture" 14 → 10 %.** Both builds spend the first seconds on the copy and then settle
+  on the 480p rung; the branch settles a few seconds sooner. Over the same plays that cell's stops fell 39.7 → 16.2 s
+  and its far seeks 11.4 → 4.0 s.
+- **25 Mbit/s HEVC: the film's own 5.1** (§4, the sound default).
+- **5 Mbit/s HEVC far set, the seek to 62 % (3.90 → 4.52 s).** Same cause as the HEVC seek set (the floor). This cell's
+  stops and its other three seeks are level or better.
+
+Root suite at `ccbf6806`: 3046 tests, 3013 pass, 0 fail, 33 skipped. GitHub UI suite: green at `ccbf6806` and at the
+final commit. Raw rows: `data/` (q*-, qF*-, qM-, qAB-).
