@@ -1,8 +1,23 @@
 diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/DataSourceUtil.kt b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/DataSourceUtil.kt
-index 96a7887d..72c20e9e 100644
+index 96a7887d..19ee7382 100644
 --- a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/DataSourceUtil.kt
 +++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/DataSourceUtil.kt
-@@ -59,7 +59,41 @@ object DataSourceUtil {
+@@ -17,6 +17,14 @@ import okhttp3.Call
+ import okhttp3.JavaNetCookieJar
+ 
+ object DataSourceUtil {
++    // Aurora (streaming round 3): when the first answer of the player's current
++    // start began to arrive (its response headers in: the request's round trip
++    // and the server's own wait are behind it). The player sets it to 0 when it
++    // starts a source; the first network transfer after that writes it once.
++    // ReactExoplayerView's fast start reads the line's speed from it.
++    @JvmStatic
++    @Volatile
++    var auroraFirstTransferMs: Long = 0L
+     private var defaultDataSourceFactory: DataSource.Factory? = null
+     private var defaultHttpDataSourceFactory: HttpDataSource.Factory? = null
+     private var userAgent: String? = null
+@@ -59,12 +67,61 @@ object DataSourceUtil {
          bandwidthMeter: DefaultBandwidthMeter?,
          requestHeaders: Map<String, String>?
      ): HttpDataSource.Factory {
@@ -45,6 +60,27 @@ index 96a7887d..72c20e9e 100644
          val container = client.cookieJar as CookieJarContainer
          val handler = ForwardingCookieHandler(context)
          container.setCookieJar(JavaNetCookieJar(handler))
+         val okHttpDataSourceFactory = OkHttpDataSource.Factory(client as Call.Factory)
+-            .setTransferListener(bandwidthMeter)
++            .setTransferListener(object : androidx.media3.datasource.TransferListener {
++                // Aurora: the bandwidth meter as before, and the first transfer's start
++                override fun onTransferInitializing(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) {
++                    bandwidthMeter?.onTransferInitializing(source, dataSpec, isNetwork)
++                }
++                override fun onTransferStart(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) {
++                    if (isNetwork && auroraFirstTransferMs == 0L) auroraFirstTransferMs = android.os.SystemClock.elapsedRealtime()
++                    bandwidthMeter?.onTransferStart(source, dataSpec, isNetwork)
++                }
++                override fun onBytesTransferred(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean, bytesTransferred: Int) {
++                    bandwidthMeter?.onBytesTransferred(source, dataSpec, isNetwork, bytesTransferred)
++                }
++                override fun onTransferEnd(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) {
++                    bandwidthMeter?.onTransferEnd(source, dataSpec, isNetwork)
++                }
++            })
+ 
+         if (requestHeaders != null) {
+             okHttpDataSourceFactory.setDefaultRequestProperties(requestHeaders)
 diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ExoPlayerView.kt b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ExoPlayerView.kt
 index bb945fe7..af9f09e9 100644
 --- a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ExoPlayerView.kt
@@ -72,7 +108,7 @@ index bb945fe7..af9f09e9 100644
          // Disable/enable scrubbing based on seekable
          val timeBar = playerView.findViewById<DefaultTimeBar?>(androidx.media3.ui.R.id.exo_progress)
 diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
-index e16ac96d..f32d8dc0 100644
+index e16ac96d..da91b940 100644
 --- a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
 +++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
 @@ -285,8 +285,17 @@ public class ReactExoplayerView extends FrameLayout implements
@@ -94,7 +130,7 @@ index e16ac96d..f32d8dc0 100644
              long pos = player.getCurrentPosition();
              if (pos > duration) {
                  pos = duration;
-@@ -561,9 +570,28 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -561,9 +570,30 @@ public class ReactExoplayerView extends FrameLayout implements
          exoPlayerView.updateSurfaceView(viewType);
      }
  
@@ -106,6 +142,8 @@ index e16ac96d..f32d8dc0 100644
 +    // ...and the first buffer level seen after it, with when (0 = none yet)
 +    private volatile long auroraFillT0 = 0;
 +    private volatile long auroraFillB0 = 0;
++    // ...and whether that wait is a START (a new source: the buffer began empty)
++    private volatile boolean auroraWaitIsStart = false;
 +
 +    private static long auroraProp(String key, long dflt) {
 +        try {
@@ -123,7 +161,7 @@ index e16ac96d..f32d8dc0 100644
          public RNVLoadControl(DefaultAllocator allocator, BufferConfig config) {
              super(allocator,
                      config.getMinBufferMs() != BufferConfig.Companion.getBufferConfigPropUnsetInt()
-@@ -585,6 +613,9 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -585,6 +615,9 @@ public class ReactExoplayerView extends FrameLayout implements
                              : DefaultLoadControl.DEFAULT_BACK_BUFFER_DURATION_MS,
                      DefaultLoadControl.DEFAULT_RETAIN_BACK_BUFFER_FROM_KEYFRAME);
              runtime = Runtime.getRuntime();
@@ -133,7 +171,7 @@ index e16ac96d..f32d8dc0 100644
              ActivityManager activityManager = (ActivityManager) themedReactContext.getSystemService(ThemedReactContext.ACTIVITY_SERVICE);
              double maxHeap = config.getMaxHeapAllocationPercent() != BufferConfig.Companion.getBufferConfigPropUnsetDouble()
                      ? config.getMaxHeapAllocationPercent()
-@@ -592,6 +623,53 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -592,6 +625,72 @@ public class ReactExoplayerView extends FrameLayout implements
              availableHeapInBytes = (int) Math.floor(activityManager.getMemoryClass() * maxHeap * 1024 * 1024);
          }
  
@@ -141,14 +179,20 @@ index e16ac96d..f32d8dc0 100644
 +        // full one when it is not. The start threshold (bufferForPlaybackMs, the
 +        // server's startBufferMs: 2500 since 1.15.47) is what a thin line needs to
 +        // avoid an early stall; on a line that fills the buffer faster than the film
-+        // plays it is only seconds of waiting. So: once at least aurora.start.fastMs
-+        // (1000) is buffered, AND the buffer has been GROWING at least
-+        // aurora.start.fastRatioPct / 100 (1.5x) as fast as real time — measured
-+        // from the first film that arrived after the start or seek, over at least
-+        // half a second, so the request's own setup is not counted as the line —
-+        // playback starts. Everything else is the stock rule, unchanged: a thin
-+        // line still waits for the full threshold, a rebuffer always does, fastMs 0
-+        // turns it off.
++        // plays it is only seconds of waiting. So once at least aurora.start.fastMs
++        // (1000) is buffered, playback starts when the line is plainly faster than
++        // the film:
++        //  - a START (a new source, the buffer began empty): everything buffered,
++        //    against all the time since its first answer began to arrive
++        //    (DataSourceUtil.auroraFirstTransferMs: the request's round trip and
++        //    the server's wait are behind it; the container's headers, a second
++        //    request for the index, the decoder's set-up all count against the
++        //    line), over at least 250 ms;
++        //  - a SEEK (film already in the buffer may be kept): only what GREW since
++        //    the first sample after the seek, over at least 250 ms;
++        //  each at least aurora.start.fastRatioPct (1.5x) of real time.
++        // Everything else is the stock rule, unchanged: a thin line still waits for
++        // the full threshold, a rebuffer always does, fastMs 0 turns it off.
 +        @Override
 +        public boolean shouldStartPlayback(androidx.media3.exoplayer.LoadControl.Parameters p) {
 +            if (super.shouldStartPlayback(p)) {
@@ -156,19 +200,32 @@ index e16ac96d..f32d8dc0 100644
 +                return true;
 +            }
 +            if (p.rebuffering) return false;
-+            long t0 = auroraFillT0;
++            long since = auroraWaitSinceMs;
 +            long fastMs = auroraProp("aurora.start.fastMs", 1000);
-+            if (auroraWaitSinceMs <= 0 || t0 <= 0 || fastMs <= 0) return false;
++            if (since <= 0 || fastMs <= 0) return false;
 +            long bufferedMs = Util.getPlayoutDurationForMediaDuration(p.bufferedDurationUs, p.playbackSpeed) / 1000;
 +            if (bufferedMs < fastMs) return false;
-+            long span = android.os.SystemClock.elapsedRealtime() - t0;
-+            if (span < 500) return false;
-+            long grew = bufferedMs - auroraFillB0;
-+            long pct = Math.max(100, auroraProp("aurora.start.fastRatioPct", 150));
-+            boolean go = grew * 100 >= pct * span;
++            long now = android.os.SystemClock.elapsedRealtime();
++            long pct = Math.max(110, auroraProp("aurora.start.fastRatioPct", 150));
++            long grew;
++            long span;
++            if (auroraWaitIsStart) {
++                long t0 = DataSourceUtil.getAuroraFirstTransferMs();
++                if (t0 < since) return false;
++                grew = bufferedMs;
++                span = now - t0;
++                if (span < 250) return false;
++            } else {
++                long t0 = auroraFillT0;
++                if (t0 <= 0) return false;
++                grew = bufferedMs - auroraFillB0;
++                span = now - t0;
++                if (span < 250) return false;
++            }
++            boolean go = grew * 100 >= pct * Math.max(1, span);
 +            if (go && !auroraFastSaid) {
 +                auroraFastSaid = true;
-+                android.util.Log.i("AuroraStart", "fast start: " + bufferedMs + " ms buffered, +" + grew + " ms in " + span + " ms");
++                android.util.Log.i("AuroraStart", "fast start (" + (auroraWaitIsStart ? "start" : "seek") + "): " + bufferedMs + " ms buffered, +" + grew + " ms in " + span + " ms");
 +            }
 +            return go;
 +        }
@@ -187,7 +244,7 @@ index e16ac96d..f32d8dc0 100644
          @Override
          public boolean shouldContinueLoading(long playbackPositionUs, long bufferedDurationUs, float playbackSpeed) {
              if (bufferingStrategy == BufferingStrategy.BufferingStrategyEnum.DisableBuffering) {
-@@ -599,9 +677,17 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -599,9 +698,17 @@ public class ReactExoplayerView extends FrameLayout implements
              } else if (bufferingStrategy == BufferingStrategy.BufferingStrategyEnum.DependingOnMemory) {
                  // The goal of this algorithm is to pause video loading (increasing the buffer)
                  // when available memory on device become low.
@@ -206,7 +263,7 @@ index e16ac96d..f32d8dc0 100644
                      return false;
                  }
                  long usedMemory = runtime.totalMemory() - runtime.freeMemory();
-@@ -609,9 +695,10 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -609,9 +716,10 @@ public class ReactExoplayerView extends FrameLayout implements
                  double minBufferMemoryReservePercent = source.getBufferConfig().getMinBufferMemoryReservePercent() != BufferConfig.Companion.getBufferConfigPropUnsetDouble()
                          ? source.getBufferConfig().getMinBufferMemoryReservePercent()
                          : ReactExoplayerView.DEFAULT_MIN_BUFFER_MEMORY_RESERVE;
@@ -220,7 +277,7 @@ index e16ac96d..f32d8dc0 100644
                      // We don't have enough memory in reserve so we stop buffering to allow other components to use it instead
                      return false;
                  }
-@@ -730,8 +817,28 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -730,8 +838,28 @@ public class ReactExoplayerView extends FrameLayout implements
              this.bandwidthMeter = config.getBandwidthMeter();
          }
  
@@ -250,7 +307,7 @@ index e16ac96d..f32d8dc0 100644
                          .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
                          .setEnableDecoderFallback(true)
                          .forceEnableMediaCodecAsynchronousQueueing();
-@@ -878,6 +985,11 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -878,6 +1006,13 @@ public class ReactExoplayerView extends FrameLayout implements
          }
  
          boolean haveResumePosition = resumeWindow != C.INDEX_UNSET;
@@ -258,11 +315,13 @@ index e16ac96d..f32d8dc0 100644
 +        // left a tolerance on this player), and its wait begins now.
 +        player.setSeekParameters(androidx.media3.exoplayer.SeekParameters.EXACT);
 +        auroraFillT0 = 0;
++        auroraWaitIsStart = true;
++        DataSourceUtil.setAuroraFirstTransferMs(0L);
 +        auroraWaitSinceMs = android.os.SystemClock.elapsedRealtime();
          if (haveResumePosition) {
              player.seekTo(resumeWindow, resumePosition);
              player.setMediaSource(mediaSource, false);
-@@ -2584,7 +2696,20 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2584,7 +2719,21 @@ public class ReactExoplayerView extends FrameLayout implements
      }
  
      public void seekTo(long positionMs) {
@@ -279,6 +338,7 @@ index e16ac96d..f32d8dc0 100644
 +            long tolUs = Math.max(0, toleranceMs) * 1000;
 +            player.setSeekParameters(tolUs > 0 ? new androidx.media3.exoplayer.SeekParameters(tolUs, tolUs) : androidx.media3.exoplayer.SeekParameters.EXACT);
 +            auroraFillT0 = 0;
++            auroraWaitIsStart = false;
 +            auroraWaitSinceMs = android.os.SystemClock.elapsedRealtime();
              player.seekTo(positionMs);
          }

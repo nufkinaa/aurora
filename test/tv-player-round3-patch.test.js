@@ -36,10 +36,16 @@ test("a start may begin on a small buffer only when the line is plainly fast; a 
   assert.match(p, /\+\s+if \(p\.rebuffering\) return false;/);
   assert.match(p, /"aurora\.start\.fastMs", 1000/);
   assert.match(p, /"aurora\.start\.fastRatioPct", 150/);
-  // the line's speed is the buffer's GROWTH since the first film arrived (not since the request)
+  // a start counts everything against the time since its first answer began (1.5x);
+  // a seek only what GREW since the first sample after it (1.5x)
   assert.match(p, /\+\s+public boolean shouldContinueLoading\(androidx\.media3\.exoplayer\.LoadControl\.Parameters p\)/);
   assert.match(p, /\+\s+return super\.shouldContinueLoading\(p\);/);
-  assert.match(p, /\+\s+long grew = bufferedMs - auroraFillB0;/);
+  assert.match(p, /\+\s+long t0 = DataSourceUtil\.getAuroraFirstTransferMs\(\);/);
+  assert.match(p, /\+\s+if \(isNetwork && auroraFirstTransferMs == 0L\) auroraFirstTransferMs = /);
+  assert.match(p, /\+\s+bandwidthMeter\?\.onBytesTransferred\(source, dataSpec, isNetwork, bytesTransferred\)/);
+  assert.match(p, /\+\s+grew = bufferedMs - auroraFillB0;/);
+  assert.match(p, /\+\s+auroraWaitIsStart = true;/);
+  assert.match(p, /\+\s+auroraWaitIsStart = false;/);
 });
 
 test("a body that goes silent after it began is cut at aurora.http.bodyTimeoutMs; the wait for the answer keeps 20 s", () => {

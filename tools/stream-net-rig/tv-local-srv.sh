@@ -42,6 +42,9 @@ if [ -n "$id" ]; then
 fi
 if [ -n "$file" ] && [ -f "$D/media/$file" ]; then
   f="$D/media/$file"
+  # (round 3: one line per film request — a reconnect after a read timeout shows
+  # as an extra request for a range in the middle of the file)
+  echo "$(date +%s) $file ${range:-all}" >> "$D/films.log"
   total=$(stat -c %s "$f")
   case "$file" in *.mp4) ct=video/mp4 ;; *) ct=video/x-matroska ;; esac
   if [ -n "$range" ]; then
