@@ -608,6 +608,8 @@ const FILE_KICK_HOLD_MS = 30000;
 // waits on the copy's bigger segments (8 Mbit/s: 3.6–5.5 s → 6–8.4 s) — is a change a
 // viewer would feel, so it waits for elia's yes; docs/qa/streaming-round-2/web.md
 const seekHoldOn = () => { try { return localStorage.getItem("aurora-seek-hold") === "1"; } catch { return false; } };
+// the two-codec ladder held too: an experiment, OFF (aurora-seek-hold-mixed=1; playstart.js seekHold)
+const seekHoldMixed = () => { try { return localStorage.getItem("aurora-seek-hold-mixed") === "1"; } catch { return false; } };
 // the length of the segment of level `li` that holds media time `t` (0: not known)
 const fragSecAt = (h, li, t) => {
   try {
@@ -671,6 +673,7 @@ const patientAbrFor = (Hls) => {
           est: h.bandwidthEstimate || 0,
           cap: h.autoLevelCapping,
           fragSec: fragSecAt(h, cur, m.currentTime),
+          mixed: seekHoldMixed(),
           levels: h.levels.map((l) => ({ avg: l.averageBitrate || 0, peak: l.bitrate || 0, encoded: /[?&]v=h264-/.test(String(l.uri || l.url || "")), codec: String(l.videoCodec || "").slice(0, 4) })),
         });
       } catch {

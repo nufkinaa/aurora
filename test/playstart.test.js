@@ -328,6 +328,8 @@ test("seekHold: only while the held rung's segment comes in 4 s at its average, 
   // an HEVC copy over H.264 rungs: never held (a two-codec ladder keeps today's rules)
   const hevc = [...enc, { avg: 1_900_000, peak: 4_500_000, encoded: false, codec: "hvc1" }];
   assert.equal(seekHold({ seeking: true, cur: 2, pick: 1, est: 9e6, levels: hevc, fragSec: 6 }), 1);
+  // …unless the experiment asks for it (aurora-seek-hold-mixed=1, off)
+  assert.equal(seekHold({ seeking: true, cur: 2, pick: 1, est: 9e6, levels: hevc, fragSec: 6, mixed: true }), 2);
   // the length unknown: held, as the headroom allows
   assert.equal(seekHold({ seeking: true, cur: 2, pick: 1, est: 7_400_000, levels: h264 }), 2);
 });

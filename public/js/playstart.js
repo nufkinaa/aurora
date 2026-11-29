@@ -158,13 +158,16 @@ export const rungNeeds = ({ peak = 0, avg = 0, ahead = 0, est = 0, segSec = 10 }
 //   levels: [{ avg, peak, encoded, codec }]; fragSec: the segment length (s)
 export const SEEK_HOLD_HEADROOM = 1.25;
 export const SEEK_HOLD_FETCH_S = 4;
-export const seekHold = ({ seeking = false, cur = -1, pick = -1, levels = [], est = 0, cap = -1, fragSec = 0 } = {}) => {
+// `mixed`: the two-codec ladder too (an experiment, off: localStorage
+// aurora-seek-hold-mixed=1 — streaming round 3 measured it after the hls.js
+// backtrack fix; docs/qa/streaming-round-3/web.md)
+export const seekHold = ({ seeking = false, cur = -1, pick = -1, levels = [], est = 0, cap = -1, fragSec = 0, mixed = false } = {}) => {
   if (!seeking || !(cur >= 0) || !(pick >= 0) || pick >= cur) return pick;
   if (cap >= 0 && cur > cap) return pick;
   const lc = levels[cur];
   const lp = levels[pick];
   if (!lc || !lp || !lp.encoded) return pick;
-  if (lc.codec && lp.codec && lc.codec !== lp.codec) return pick;
+  if (!mixed && lc.codec && lp.codec && lc.codec !== lp.codec) return pick;
   const rate = lc.avg > 0 ? lc.avg : lc.peak;
   const need = rate * SEEK_HOLD_HEADROOM;
   if (!(need > 0) || est < need) return pick;
