@@ -20,7 +20,7 @@
 //   1. SYSTEM    the instructions, the rules, every chip's meaning, the two
 //                flavours, examples. Frozen — the same bytes for every search
 //                in the house this year (only the era years move, on 1 Jan).
-//                ~1,100-1,200 tokens (4,800 characters): past Haiku 5.5's 512-token minimum. Cached.
+//                ~1,350 tokens (5,500 characters): past Haiku 5.5's 512-token minimum. Cached.
 //   2. VIEWER    the person (above). The same bytes for every search they make
 //                until their history changes. Cached, per person.
 //   3. REQUEST   the mood, the film/series split, the chips as hard rules,

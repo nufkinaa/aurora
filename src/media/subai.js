@@ -49,8 +49,10 @@ const DEFAULTS = {
   dailyUsd: 3,
   priceIn: 0.1,       // USD per million tokens (Claude Haiku 5.5 on OpenRouter; prompts
   priceOut: 0.5,      // past 100K tokens cost 0.5 / 2.5, which a batch never reaches)
-  effort: "none",     // the model's thinking: "none" | "low" | "medium" | "high" (with thinking on, the
-                      // batches were measured never to read each other's cache, and it read as well without)
+  effort: "none",     // the model's thinking: "none" | "low" | "medium" | "high". Measured on nufurora:
+                      // with thinking on, no batch read another's cache (on the same host too), and
+                      // "medium" was ~4x the output and 7-9 s a batch; it did fix one speaker-gender
+                      // slip "none" made (one test line). "medium" here buys that, at ~$0.10 a film.
   glossary: true,     // one short first call: the film's names, spelled in Hebrew once
   context: true,      // the film's whole track goes with every batch (cached)
   batch: 40,          // cues per call

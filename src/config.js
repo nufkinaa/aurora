@@ -157,10 +157,11 @@ module.exports = {
   //            rules and the subtitle line ids need — every rule is still
   //            checked in code after the reply
   //   context  1M tokens: a film's whole subtitle track fits beside each batch
-  // It thinks adaptively; the features ask for low effort (lib/llm.js) to keep
-  // the wait short. It rejects temperature / top_p / top_k and assistant
-  // prefill, so nothing sends them. Not yet timed on this server (no key on
-  // the machine it was built on): tools/ai-eval measures it.
+  // It thinks adaptively, and even at effort "low" that made a mood search
+  // 17 s (median, nufurora 2026-11-29); so lib/llm.js turns thinking off and a
+  // search is four short parallel calls: median 4.2 s, p90 4.9 s to the last
+  // byte (tools/ai-eval, 14 moods). It rejects temperature / top_p / top_k
+  // and assistant prefill, so nothing sends them.
   //
   // History — the 2025 shoot-out that picked Flash, same 14-item prompt,
   // timed to the last byte of the body (not to headers — that mistake made
