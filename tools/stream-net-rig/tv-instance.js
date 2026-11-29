@@ -27,7 +27,9 @@ const MEDIA = arg("media", "E:/aurora-agents/research-stream-efficiency/media");
 const DIRECT = process.argv.includes("--direct");
 const TITLES = { mp4: "Rig Mp4", hevc: "Rig Hevc", jit: "Rig Jit", uhd: "Rig Uhd", orig: "Rig Orig",
   // the short cuts for a play whose bytes come off the TV's own storage (tv-local.sh)
-  thevc: "Tvs Hevc", tmp4: "Tvs Mp4", tjit: "Tvs Jit" };
+  thevc: "Tvs Hevc", tmp4: "Tvs Mp4", tjit: "Tvs Jit",
+  // round 3: an 80 s H.264 1080p at 40 Mbit/s CBR (a 4K remux's rate), for the low-RAM memory cap
+  tbig: "Tvs Big" };
 // --media2 <dir>: a second library folder (movies/ inside), e.g. those short cuts
 const MEDIA2 = arg("media2", "");
 const tuningFile = path.join(os.tmpdir(), `rig-tv-tuning-${process.pid}.json`);
