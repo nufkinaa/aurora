@@ -7,7 +7,7 @@ import type {GroupCard, GroupMember, GroupOptions, GroupSession, GroupSettings, 
 import {WORDS, currentPick, hasNextPick, limitLabel, playsHere, secondsLeft, stepOf, timeLeft} from './groupPick';
 
 // ---------- which view ----------
-export type TvView = 'loading' | 'failed' | 'tutorial' | 'start' | 'lobby' | 'swipe' | 'waiting' | 'result' | 'nomatch' | 'chosen' | 'ended';
+export type TvView = 'loading' | 'failed' | 'tutorial' | 'start' | 'lobby' | 'swipe' | 'waiting' | 'result' | 'nomatch' | 'vibe' | 'vibed' | 'thinking' | 'ai' | 'chosen' | 'ended';
 export const viewOf = (o: {
   options: GroupOptions | null;
   optionsFailed: boolean;
@@ -102,6 +102,12 @@ export const badgesOf = (m: GroupMember, phase: GroupSession['phase']): string[]
 /** While swiping: "Done", or how far a person is ("4 of 20"). */
 export const personProgress = (m: GroupMember, deckLength: number): string =>
   m.done ? WORDS.doneBadge : deckLength ? `${Math.min(m.answered, deckLength)} of ${deckLength}` : '';
+/** "Let Aurora pick": a voting seat as the seats draw it — its ribbon full and
+ *  "Done" once its vibe is in (a seat's vibe is one answer of one). */
+export const vibeSeat = (m: GroupMember): GroupMember => ({...m, done: !!m.vibed, answered: m.vibed ? 1 : 0});
+/** Its small words: the device, and Away or Done. */
+export const vibeBadge = (m: GroupMember): string =>
+  [m.on || '', m.role === 'screen' ? WORDS.screenBadge : m.away ? WORDS.awayBadge : m.vibed ? WORDS.doneBadge : ''].filter(Boolean).join(' · ');
 /** The voters only (the room's screens are not swiping), one per person. */
 export const votersOf = (people: GroupMember[]): GroupMember[] => people.filter(m => m.role === 'voter');
 
@@ -154,4 +160,4 @@ export const autoStart = (s: GroupSession, pressedKey: string | null, startedFor
 
 /** Is this box inside a session that is still going (Back then asks first)? */
 export const sessionLive = (s: GroupSession | null, lost: string | null): boolean =>
-  !!s && lost == null && (s.phase === 'lobby' || s.phase === 'swiping' || s.phase === 'result');
+  !!s && lost == null && (s.phase === 'lobby' || s.phase === 'swiping' || s.phase === 'result' || s.phase === 'vibe' || s.phase === 'thinking' || s.phase === 'ai');

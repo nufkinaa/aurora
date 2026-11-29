@@ -86,6 +86,9 @@ const mockGroup: Record<string, Fn> = {
   choose: jest.fn(),
   leave: jest.fn(),
   end: jest.fn(),
+  ai: jest.fn(),
+  vibe: jest.fn(),
+  ask: jest.fn(),
 };
 // the live follow, held by the test: `live.push(s)` is the server saying something changed
 const live: {code: string | null; push: (s: unknown) => void; lost: (w: {status: number; message: string}) => void; stopped: number} = {
@@ -557,4 +560,83 @@ test('Add a title: search, the On Aurora badge, In the deck, Added', async () =>
   await flush();
   expect(mockGroup.add).toHaveBeenCalledWith('AB7K', expect.objectContaining({id: 'lib1', title: 'Gamma', type: 'movie'}));
   expect(texts(r)).toContain(WORDS.added);
+});
+
+// ---------- let Aurora pick (2026-11-29) ----------
+const VIBES = [{id: 'funny', label: 'Funny'}, {id: 'cozy', label: 'Cozy'}, {id: 'scary', label: 'Scary'}];
+const vibeOf = (o: Partial<GroupSession> = {}, ai: Partial<NonNullable<GroupSession['ai']>> = {}) =>
+  session({phase: 'vibe', members: [{...TV, role: 'voter'}, DANA], voters: 2, you: {id: 'elia|tv', profileId: 'elia', role: 'voter', host: true}, deadline: 1000000 + 60000, limitSec: 60, ai: {round: 1, mine: null, vibed: 0, of: 2, asking: false, ...ai}, ...o});
+
+test('let Aurora pick: not offered when the AI is off; offered beside Start swiping when it is on', async () => {
+  await open();
+  await startSession(session({members: [TV, DANA], voters: 1}));
+  expect(byUi(r, 'group.ai')).toHaveLength(0);
+  r.unmount();
+  mockGroup.options.mockResolvedValue({...OPTIONS, ai: true, vibes: VIBES});
+  await open();
+  await startSession(session({members: [TV, DANA], voters: 1}));
+  expect(byUi(r, 'group.deal')).toHaveLength(1);
+  mockGroup.ai.mockResolvedValue({session: vibeOf({you: {id: 'elia|tv', profileId: 'elia', role: 'screen', host: true}, members: [TV, DANA], voters: 1}, {of: 1})});
+  await press(r, 'group.ai');
+  await flush();
+  expect(mockGroup.ai).toHaveBeenCalledWith('AB7K');
+  // the TV only shows: the vibes coming in, and a seat of its own if someone on the sofa has no phone
+  expect(texts(r)).toContain(WORDS.vibeWaiting);
+  expect(texts(r)).toContain(WORDS.vibeScreen);
+  expect(byUi(r, 'group.votehere')).toHaveLength(1);
+  expect(byUi(r, 'group.ask')).toHaveLength(1); // the host: Ask Aurora now
+});
+
+test("let Aurora pick on the remote: chips, That's my vibe, the picks side by side, Play", async () => {
+  mockGroup.options.mockResolvedValue({...OPTIONS, ai: true, vibes: VIBES});
+  await open();
+  await startSession(vibeOf());
+  // the chips: the focus starts on the first one
+  const chips = byUi(r, 'group.vibe');
+  expect(chips.map(c => c.props.label)).toEqual(['Funny', 'Cozy', 'Scary']);
+  expect(chips[0].props.hasTVPreferredFocus).toBe(true);
+  await act(async () => chips[1].props.onPress());
+  await act(async () => byUi(r, 'group.vibe')[2].props.onPress());
+  expect(byUi(r, 'group.vibe').map(c => !!c.props.on)).toEqual([false, true, true]);
+  mockGroup.vibe.mockResolvedValue({session: vibeOf({}, {vibed: 1, mine: {moods: ['cozy', 'scary'], text: '', given: true}})});
+  await press(r, 'group.vibe.done');
+  await flush();
+  expect(mockGroup.vibe).toHaveBeenCalledWith('AB7K', ['cozy', 'scary'], '');
+  expect(texts(r)).toContain('1 of 2 ready');
+  // Change my vibe: back to the chips, as they were
+  await press(r, 'group.vibe.change');
+  expect(byUi(r, 'group.vibe').map(c => !!c.props.on)).toEqual([false, true, true]);
+  // the ask is out: no key under the focus (an OK on the way must not swipe instead)
+  await act(async () => live.push(vibeOf({phase: 'thinking', deadline: null}, {vibed: 2, asking: true, mine: {moods: ['cozy'], text: '', given: true}})));
+  expect(texts(r)).toContain(WORDS.thinking);
+  expect(byUi(r, 'group.swipe')).toHaveLength(0);
+  // the picks, together
+  const picks = [
+    {key: 'a', why: 'Dana gets the laughs, Elia the warmth', for: ['Dana', 'Elia'], card: CARD_A},
+    {key: 'b', why: 'A safe middle ground', for: ['Dana'], card: CARD_B},
+  ];
+  await act(async () => live.push(vibeOf({phase: 'ai', deadline: null}, {vibed: 2, picks, source: 'ai', mine: {moods: ['cozy'], text: '', given: true}})));
+  const plays = byUi(r, 'group.play');
+  expect(plays).toHaveLength(2);
+  expect(plays[0].props.hasTVPreferredFocus).toBe(true);
+  expect(texts(r)).toEqual(expect.arrayContaining(['Alpha', 'For Dana and Elia', 'For Dana']));
+  expect(byUi(r, 'group.ask')).toHaveLength(1);
+  expect(byUi(r, 'group.ai')).toHaveLength(1);
+  expect(byUi(r, 'group.swipe')).toHaveLength(1);
+  mockGroup.choose.mockResolvedValue({session: vibeOf({phase: 'chosen', chosen: {key: 'a', by: 'Elia', card: CARD_A}})});
+  await act(async () => plays[0].props.onPress());
+  await flush();
+  expect(mockGroup.choose).toHaveBeenCalledWith('AB7K', 'a');
+  expect(nav.replace).toHaveBeenCalledWith('Player', {id: 'lib-a', title: 'Alpha'});
+});
+
+test('let Aurora pick: the plain word when the AI did not answer, and the ways on', async () => {
+  mockGroup.options.mockResolvedValue({...OPTIONS, ai: true, vibes: VIBES});
+  await open();
+  await startSession(vibeOf({phase: 'ai', deadline: null}, {picks: [], source: 'none', note: "The AI didn't answer in time. Ask again, or swipe instead."}));
+  expect(texts(r)).toEqual(expect.arrayContaining([WORDS.aiNone, "The AI didn't answer in time. Ask again, or swipe instead."]));
+  expect(one(r, 'group.ask').props.hasTVPreferredFocus).toBe(true);
+  mockGroup.again.mockResolvedValue({session: swiping()});
+  await press(r, 'group.swipe');
+  expect(mockGroup.again).toHaveBeenCalledWith('AB7K');
 });

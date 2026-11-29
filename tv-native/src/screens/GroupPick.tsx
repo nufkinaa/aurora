@@ -37,6 +37,13 @@
 // Calm (Remove animations, a lite box): no show, nothing pops, the tie is a
 // line, the time ribbon steps.
 //
+// LET AURORA PICK (2026-11-29). Beside Start swiping the starter has "Let
+// Aurora pick": every voting seat says its vibe (chips only on the TV, all of
+// it on the remote), the server asks the AI once, and the room sees about
+// three picks side by side, each with its why and who it suits. Play one,
+// Something else, Change the vibe, or Swipe instead. A screen that only
+// shows sees the vibes come in and can take a seat ("Vote here").
+//
 // PLAY. The room's screen is where the film plays (groupPick.ts playsHere):
 // on this TV as the screen, Play — or anyone's Play on their phone — starts
 // the title here once per chosen session (groupPickTv.ts autoStart). A library
@@ -70,6 +77,7 @@ import {
   cardMeta,
   codeOk,
   currentPick,
+  forLine,
   hostOf,
   joinUrl,
   joinedLine,
@@ -81,7 +89,9 @@ import {
   screenOf,
   seenLine,
   tidyCode,
+  toggleVibe,
   unanswered,
+  vibedLine,
 } from '../groupPick';
 import {GroupFollow, followGroup, groupApi, playTarget} from '../groupPickApi';
 import {
@@ -97,6 +107,8 @@ import {
   settingsLine,
   settleLocal,
   undoTarget,
+  vibeBadge,
+  vibeSeat,
   viewOf,
   votersOf,
   withMine,
@@ -152,6 +164,7 @@ export default function GroupPick({navigation, route}: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState('');
   const [, setTick] = useState(0);
+  const [vibeEdit, setVibeEdit] = useState<number | null>(null); // "Change my vibe": the AI round it is said again for
 
   const follow = useRef<GroupFollow | null>(null);
   const pending = useRef<GroupSession | null>(null);
@@ -244,11 +257,13 @@ export default function GroupPick({navigation, route}: Props) {
   }, [linked, joinWith]);
 
   const session = useMemo(() => (raw ? withMine(raw, local) : null), [raw, local]);
-  const view = viewOf({options, optionsFailed, session, lost, tutorial: !!tutorial});
+  const baseView = viewOf({options, optionsFailed, session, lost, tutorial: !!tutorial});
+  // "Change my vibe": back to the chips until it is said again
+  const view = baseView === 'vibed' && vibeEdit != null && session?.ai?.round === vibeEdit && session.you?.role === 'voter' ? 'vibe' : baseView;
   useRouteShown(view !== 'loading');
 
   // a calm one-second tick while the clock runs
-  const ticking = view === 'swipe' || view === 'waiting';
+  const ticking = view === 'swipe' || view === 'waiting' || view === 'vibe' || view === 'vibed';
   useEffect(() => {
     if (!ticking) return;
     const t = setInterval(() => setTick(n => n + 1), 1000);
@@ -289,6 +304,19 @@ export default function GroupPick({navigation, route}: Props) {
         setBusy(null);
       });
   }, [form, enter]);
+
+  // "Let Aurora pick": this seat's vibe
+  const sayVibe = useCallback(
+    (moods: string[]) => {
+      if (!code) return;
+      run('vibe', async () => {
+        const r = await groupApi.vibe(code, moods, '');
+        setVibeEdit(null);
+        return r;
+      });
+    },
+    [code, run],
+  );
 
   // ---------- the deck's motion (the same run as Taste's) ----------
   const out = useValue(0); // the answered card: 0 -> 1 (stamped, then thrown)
@@ -550,7 +578,7 @@ export default function GroupPick({navigation, route}: Props) {
   const isHost = !!session?.you?.host;
   const header = (
     <Header
-      showHowto={view === 'start' || view === 'lobby' || view === 'waiting'}
+      showHowto={view === 'start' || view === 'lobby' || view === 'waiting' || view === 'vibed'}
       showLeave={sessionLive(raw, lost)}
       claimLeave={view === 'waiting' && !isHost && session?.you?.role !== 'voter'}
       onHowto={() => setTutorial('howto')}
@@ -598,6 +626,62 @@ export default function GroupPick({navigation, route}: Props) {
         onAdd={() => setSheet('add')}
         onSettings={() => setSheet('settings')}
         onRole={() => run('screen', () => groupApi.role(session.code, session.you?.role === 'voter' ? 'screen' : 'voter'))}
+        onAi={options?.ai ? () => run('ai', () => groupApi.ai(session.code)) : null}
+      />
+    );
+  } else if (session && view === 'vibe') {
+    body = (
+      <VibeView
+        key={`vibe:${session.ai?.round ?? 0}`}
+        mainRef={mainRef}
+        session={session}
+        options={options}
+        since={since}
+        busy={busy}
+        calm={calm}
+        seen={seen}
+        onSay={sayVibe}
+        onAsk={() => run('ask', () => groupApi.ask(session.code))}
+        onSwipe={() => run('again', () => groupApi.again(session.code))}
+      />
+    );
+  } else if (session && view === 'vibed') {
+    body = (
+      <VibedView
+        mainRef={mainRef}
+        session={session}
+        since={since}
+        busy={busy}
+        calm={calm}
+        seen={seen}
+        onAsk={() => run('ask', () => groupApi.ask(session.code))}
+        onChange={() => setVibeEdit(session.ai?.round ?? null)}
+        onVoteHere={() => run('screen', () => groupApi.role(session.code, 'voter'))}
+        onSwipe={() => run('again', () => groupApi.again(session.code))}
+      />
+    );
+  } else if (session && view === 'thinking') {
+    // (no key under the focus while the one ask is out: an OK pressed on the
+    // way here must not swipe instead; the server answers or says so within 40 s)
+    body = (
+      <View style={styles.center}>
+        <View style={styles.calmIcon}>
+          <ActivityIndicator color={PLAY.green} />
+        </View>
+        <Text style={styles.calmTitle}>{WORDS.thinking}</Text>
+        <Text style={styles.calmLine}>{vibedLine(session)}</Text>
+      </View>
+    );
+  } else if (session && view === 'ai') {
+    body = (
+      <AiView
+        mainRef={mainRef}
+        session={session}
+        busy={busy}
+        onPlay={play}
+        onElse={() => run('ask', () => groupApi.ask(session.code))}
+        onChange={() => run('ai', () => groupApi.ai(session.code))}
+        onSwipe={() => run('again', () => groupApi.again(session.code))}
       />
     );
   } else if (session && shownView === 'swipe') {
@@ -656,6 +740,7 @@ export default function GroupPick({navigation, route}: Props) {
         onPlay={play}
         onNext={i => run('next', () => groupApi.pick(session.code, i))}
         onAgain={() => run('again', () => groupApi.again(session.code))}
+        onAi={options?.ai ? () => run('ai', () => groupApi.ai(session.code)) : null}
       />
     );
   } else if (session && view === 'nomatch') {
@@ -667,6 +752,7 @@ export default function GroupPick({navigation, route}: Props) {
         actions={
           <>
             <PlayKey uiId="group.again" ref={mainRef} kind="aurora" big glyph="↻" label={WORDS.moreCards} hasTVPreferredFocus dim={busy === 'again'} onPress={() => run('again', () => groupApi.again(session.code))} />
+            {options?.ai ? <PlayKey uiId="group.ai" star label={WORDS.aiPick} dim={busy === 'ai'} onPress={() => run('ai', () => groupApi.ai(session.code))} /> : null}
             <PlayKey uiId="group.leave" label={WORDS.leave} onPress={() => leave(false)} />
           </>
         }
@@ -977,6 +1063,7 @@ function LobbyView({
   onAdd,
   onSettings,
   onRole,
+  onAi,
 }: {
   mainRef: FocusRef;
   session: GroupSession;
@@ -988,6 +1075,7 @@ function LobbyView({
   onAdd: () => void;
   onSettings: () => void;
   onRole: () => void;
+  onAi: (() => void) | null; // "Let Aurora pick" (null: the AI is off on this server)
 }) {
   const base = getBaseUrl();
   const host = !!session.you?.host;
@@ -1082,6 +1170,7 @@ function LobbyView({
               onPress={onRole}
             />
           ) : null}
+          {host && onAi && session.voters ? <PlayKey uiId="group.ai" star label={WORDS.aiPick} dim={busy === 'ai'} onPress={onAi} /> : null}
           <PlayKey uiId="group.add" ref={firstFocus === 'add' ? (mainRef as never) : undefined} glyph="+" label={WORDS.addTitle} hasTVPreferredFocus={firstFocus === 'add'} onPress={onAdd} />
         </View>
         {/* one line, not two: "Join on a phone — or vote here" only answers a press of Start swiping with nobody in */}
@@ -1367,11 +1456,13 @@ function ResultView({
   onPlay,
   onNext,
   onAgain,
+  onAi,
 }: {
   mainRef: FocusRef;
   session: GroupSession;
   busy: string | null;
   calm: boolean;
+  onAi: (() => void) | null;
   posterH: number;
   hidden: boolean; // under the reveal's curtain: no keys yet (OK must not press Play under it)
   drop: {run: number; index: number};
@@ -1430,6 +1521,7 @@ function ResultView({
             <PlayKey uiId="group.play" ref={mainRef as never} kind="gold" big glyph="▶" label={playLabel(session)} hasTVPreferredFocus dim={busy === 'play'} onPress={() => onPlay(pick.key)} />
             {next ? <PlayKey uiId="group.next" label={next.label} dim={busy === 'next'} onPress={() => onNext(next.index)} /> : null}
             <PlayKey uiId="group.again" glyph="↻" label={WORDS.again} dim={busy === 'again'} onPress={onAgain} />
+            {onAi ? <PlayKey uiId="group.ai" star label={WORDS.aiPick} dim={busy === 'ai'} onPress={onAi} /> : null}
           </View>
         )}
         </Rise>
@@ -1455,6 +1547,219 @@ function ResultView({
         </Drop>
       </View>
       <Burst fire={fire} x={at.x} y={at.y} calm={calm} seed={index + 3} />
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- let Aurora pick
+// This TV's vibe (it votes with the remote): the chips, then That's my vibe.
+function VibeView({
+  mainRef,
+  session,
+  options,
+  since,
+  busy,
+  calm,
+  seen,
+  onSay,
+  onAsk,
+  onSwipe,
+}: {
+  mainRef: FocusRef;
+  session: GroupSession;
+  options: GroupOptions | null;
+  since: number;
+  busy: string | null;
+  calm: boolean;
+  seen: React.MutableRefObject<Set<string>>;
+  onSay: (moods: string[]) => void;
+  onAsk: () => void;
+  onSwipe: () => void;
+}) {
+  const [picked, setPicked] = useState<string[]>(() => session.ai?.mine?.moods || []);
+  const host = !!session.you?.host;
+  const people = votersOf(peopleOf(session)).map(vibeSeat);
+  return (
+    <View style={styles.vibe}>
+      <View style={styles.prizeKicker}>
+        <Star size={14} color={PLAY.green} />
+        <Text style={styles.kicker}>{WORDS.aiPick.toUpperCase()}</Text>
+      </View>
+      <Text style={styles.h1}>{WORDS.vibeTitle}</Text>
+      <Text style={styles.vibeSub}>{WORDS.vibeLine}</Text>
+      <View style={styles.vibeChips}>
+        {(options?.vibes || []).map((v, i) => (
+          <Chip
+            uiId="group.vibe"
+            key={v.id}
+            ref={i === 0 ? (mainRef as never) : undefined}
+            label={v.label}
+            on={picked.includes(v.id)}
+            hasTVPreferredFocus={i === 0}
+            onPress={() => setPicked(p => toggleVibe(p, v.id))}
+          />
+        ))}
+      </View>
+      <View style={styles.vibeKeys}>
+        <PlayKey uiId="group.vibe.done" kind="aurora" star label={WORDS.vibeDone} dim={busy === 'vibe'} onPress={() => onSay(picked)} />
+        <PlayKey uiId="group.vibe.any" label={WORDS.vibeAny} dim={busy === 'vibe'} onPress={() => onSay([])} />
+        {host ? <PlayKey uiId="group.ask" small label={WORDS.askNow} dim={busy === 'ask'} onPress={onAsk} /> : null}
+        <PlayKey uiId="group.swipe" small label={WORDS.swipeInstead} dim={busy === 'again'} onPress={onSwipe} />
+      </View>
+      <View style={styles.vibeFoot}>
+        <Clock session={session} since={since} calm={calm} width={260} />
+        <Text style={styles.vibeCount}>{vibedLine(session)}</Text>
+      </View>
+      <View style={styles.vibeSeats}>
+        <Seats people={people} seen={seen} calm={calm} deck={1} badgeOf={vibeBadge} />
+      </View>
+    </View>
+  );
+}
+
+// Said (or this TV only shows): the others' vibes coming in.
+function VibedView({
+  mainRef,
+  session,
+  since,
+  busy,
+  calm,
+  seen,
+  onAsk,
+  onChange,
+  onVoteHere,
+  onSwipe,
+}: {
+  mainRef: FocusRef;
+  session: GroupSession;
+  since: number;
+  busy: string | null;
+  calm: boolean;
+  seen: React.MutableRefObject<Set<string>>;
+  onAsk: () => void;
+  onChange: () => void;
+  onVoteHere: () => void;
+  onSwipe: () => void;
+}) {
+  const host = !!session.you?.host;
+  const voter = session.you?.role === 'voter';
+  const people = votersOf(peopleOf(session)).map(vibeSeat);
+  return (
+    <View style={styles.waiting}>
+      <Text style={styles.waitKicker}>{WORDS.vibeWaiting}</Text>
+      <Text style={styles.progressBig}>{vibedLine(session) || WORDS.vibeWaiting}</Text>
+      <Clock session={session} since={since} calm={calm} width={420} big />
+      <View style={styles.waitSeats}>
+        <Seats people={people} seen={seen} calm={calm} deck={1} center badgeOf={vibeBadge} />
+      </View>
+      {!voter ? <Text style={styles.hint}>{WORDS.vibeScreen}</Text> : null}
+      <View style={[styles.actions, styles.actionsCenter]}>
+        {host ? <PlayKey uiId="group.ask" ref={mainRef as never} kind="aurora" star label={WORDS.askNow} hasTVPreferredFocus dim={busy === 'ask'} onPress={onAsk} /> : null}
+        {voter ? (
+          <PlayKey uiId="group.vibe.change" ref={host ? undefined : (mainRef as never)} hasTVPreferredFocus={!host} label={WORDS.vibeChange} onPress={onChange} />
+        ) : (
+          <PlayKey uiId="group.votehere" ref={host ? undefined : (mainRef as never)} hasTVPreferredFocus={!host} glyph="✋" label={WORDS.voteHere} dim={busy === 'screen'} onPress={onVoteHere} />
+        )}
+        <PlayKey uiId="group.swipe" small label={WORDS.swipeInstead} dim={busy === 'again'} onPress={onSwipe} />
+      </View>
+    </View>
+  );
+}
+
+// The AI's picks, side by side: the poster, the why, who it suits, Play.
+const AI_POSTER_H = 156;
+function AiView({
+  mainRef,
+  session,
+  busy,
+  onPlay,
+  onElse,
+  onChange,
+  onSwipe,
+}: {
+  mainRef: FocusRef;
+  session: GroupSession;
+  busy: string | null;
+  onPlay: (key: string) => void;
+  onElse: () => void;
+  onChange: () => void;
+  onSwipe: () => void;
+}) {
+  const a = session.ai;
+  const picks = (a && a.picks) || [];
+  const label = playLabel(session);
+  return (
+    <View style={styles.ai}>
+      <View style={styles.prizeKicker}>
+        <Star size={15} color={PLAY.gold} />
+        <Text style={styles.resultKicker}>{WORDS.aiTitle.toUpperCase()}</Text>
+      </View>
+      {a?.note ? (
+        <Text style={styles.aiNote} numberOfLines={2}>
+          {a.note}
+        </Text>
+      ) : null}
+      {picks.length ? (
+        <View style={styles.aiRow}>
+          {picks.map((p, i) => (
+            <View key={p.key} style={[styles.aiPick, i === 0 && styles.aiPickFirst]}>
+              <View style={styles.aiTop}>
+                <View style={[styles.aiPosterEdge, i === 0 && styles.aiPosterFirst]}>
+                  <Poster poster={p.card.poster} title={p.card.title} width={Math.round((AI_POSTER_H * 2) / 3)} height={AI_POSTER_H} radius={12} size={14} />
+                </View>
+                <View style={styles.aiHead}>
+                  <Text style={styles.aiTitle} numberOfLines={3}>
+                    {p.card.title}
+                  </Text>
+                  <Text style={styles.aiMeta} numberOfLines={2}>
+                    {cardMeta(p.card)}
+                  </Text>
+                  {p.card.lib ? <Text style={styles.aiLib}>{WORDS.libBadge}</Text> : null}
+                </View>
+              </View>
+              {p.why ? (
+                <Text style={styles.aiWhy} numberOfLines={3}>
+                  <Text style={styles.aiWhyStar}>{'✦  '}</Text>
+                  {p.why}
+                </Text>
+              ) : null}
+              {p.for.length ? (
+                <Text style={styles.aiFor} numberOfLines={1}>
+                  {forLine(p.for)}
+                </Text>
+              ) : null}
+              <View style={styles.aiPlay}>
+                <PlayKey
+                  uiId="group.play"
+                  ref={i === 0 ? (mainRef as never) : undefined}
+                  kind={i === 0 ? 'gold' : undefined}
+                  glyph="▶"
+                  label={label}
+                  hasTVPreferredFocus={i === 0}
+                  dim={busy === 'play'}
+                  onPress={() => onPlay(p.key)}
+                />
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : (
+        <Text style={styles.calmTitle}>{WORDS.aiNone}</Text>
+      )}
+      <View style={styles.actions}>
+        <PlayKey
+          uiId="group.ask"
+          ref={picks.length ? undefined : (mainRef as never)}
+          hasTVPreferredFocus={!picks.length}
+          kind={picks.length ? undefined : 'aurora'}
+          glyph="↻"
+          label={WORDS.somethingElse}
+          dim={busy === 'ask'}
+          onPress={onElse}
+        />
+        <PlayKey uiId="group.ai" star label={WORDS.changeVibe} dim={busy === 'ai'} onPress={onChange} />
+        <PlayKey uiId="group.swipe" small label={WORDS.swipeInstead} dim={busy === 'again'} onPress={onSwipe} />
+      </View>
     </View>
   );
 }
@@ -1747,6 +2052,38 @@ const styles = StyleSheet.create({
   waitKicker: {color: PLAY.green, fontSize: 16, lineHeight: 22, fontWeight: '800', marginBottom: 6},
   progressBig: {color: PLAY.ink, fontSize: 46, lineHeight: 54, fontWeight: '900', fontVariant: ['tabular-nums'], includeFontPadding: false},
   waitSeats: {marginTop: spacing.lg, maxWidth: 800},
+
+  // ---- let Aurora pick ----
+  vibe: {flex: 1},
+  vibeSub: {color: PLAY.inkDim, fontSize: 16, lineHeight: 22, marginTop: 2, marginBottom: spacing.sm},
+  vibeChips: {flexDirection: 'row', flexWrap: 'wrap', gap: 10, maxWidth: 860},
+  vibeKeys: {flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.md, marginTop: spacing.md},
+  vibeFoot: {flexDirection: 'row', alignItems: 'center', gap: spacing.lg, marginTop: spacing.md},
+  vibeCount: {color: PLAY.ink, fontSize: 16, lineHeight: 22, fontWeight: '800'},
+  vibeSeats: {marginTop: spacing.sm},
+  ai: {flex: 1},
+  aiNote: {color: PLAY.inkDim, fontSize: 14, lineHeight: 19, marginTop: 4},
+  aiRow: {flexDirection: 'row', gap: spacing.md, marginTop: spacing.sm},
+  aiPick: {
+    flex: 1,
+    padding: 12,
+    borderRadius: 18,
+    backgroundColor: 'rgba(8,10,29,0.62)',
+    borderWidth: 1,
+    borderColor: PLAY.line,
+  },
+  aiPickFirst: {borderColor: 'rgba(255,209,102,0.42)'},
+  aiTop: {flexDirection: 'row', gap: 12},
+  aiPosterEdge: {borderRadius: 14, borderWidth: 2, borderColor: PLAY.line, backgroundColor: PLAY.tile},
+  aiPosterFirst: {borderColor: PLAY.gold},
+  aiHead: {flex: 1, gap: 4},
+  aiTitle: {color: PLAY.ink, fontSize: 19, lineHeight: 23, fontWeight: '900', includeFontPadding: false},
+  aiMeta: {color: PLAY.inkDim, fontSize: 13, lineHeight: 18, fontWeight: '700'},
+  aiLib: {color: PLAY.green, fontSize: 13, lineHeight: 17, fontWeight: '800'},
+  aiWhy: {color: PLAY.ink, fontSize: 14, lineHeight: 19, fontWeight: '700', marginTop: 10},
+  aiWhyStar: {color: PLAY.gold},
+  aiFor: {color: PLAY.inkFaint, fontSize: 13, lineHeight: 18, fontWeight: '700', marginTop: 4},
+  aiPlay: {flexDirection: 'row', marginTop: 10},
 
   // ---- the pick ----
   resultRow: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.xl},
