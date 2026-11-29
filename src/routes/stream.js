@@ -525,6 +525,20 @@ const jit = require("../media/jit");
 const ladder = require("../media/ladder");
 const { timed } = require("../lib/servertiming");
 const starttrace = require("../lib/starttrace");
+// THE SOUND of a library stream (media/sound.js): &snd=mc — the device takes
+// the film's own channels — gives 5.1 as 5.1 (192k per pair); anything else
+// stereo 192k, as always. Read from the library's probe of the file (cached;
+// probed once when it is missing) — a property of the file, so the playlist
+// and every segment route name the same cache folder.
+const soundLib = require("../media/sound");
+const soundFor = async (entryPath, audio, snd) => {
+  const want = soundLib.wantFromQuery(snd);
+  if (!want) return soundLib.plan({});
+  const meta = require("../media/metadata");
+  let m = meta.getCached(entryPath);
+  if (!m || !(m.audioStreams || []).length) { try { m = await meta.probeAsync(entryPath); } catch { m = null; } }
+  return soundLib.plan({ ...soundLib.trackOf(m, audio), want });
+};
 // (the address a start is kept under — the same the play marks use)
 const clientIpOf = (req) => { try { return require("../realtime").clientIp(req); } catch { return ""; } };
 
@@ -579,13 +593,14 @@ const warmStart = async (req, { entry, key, table, fmt, rungs = null, name = nul
     const audio = ladder.audioFromQuery(req.query.a);
     const k = jit.segmentAt(table.table, hint.at);
     if (k < 0) return;
-    let dir = path.join(require("../config").CACHE_DIR, "jit", ladder.dirName(key, v, fmt, audio));
-    let input = { url: entry.path, extra: [], fmt, vtagHvc1: req.query.vtag === "hvc1", audio };
+    const sound = await soundFor(entry.path, audio, req.query.snd);
+    let dir = path.join(require("../config").CACHE_DIR, "jit", ladder.dirName(key, v, fmt, audio, sound.tag));
+    let input = { url: entry.path, extra: [], fmt, vtagHvc1: req.query.vtag === "hvc1", audio, sound };
     let hw = false;
     if (v !== "copy") {
       if (jit.encodeDeclined(key)) return;
       const use = await ladder.useHw({ key, dir, input: entry.path, jit });
-      input = await ladder.encInput(input, { key, name: v, fmt, audio, jit, label: path.basename(entry.path), hw: use.hw, why: use.why });
+      input = await ladder.encInput(input, { key, name: v, fmt, audio, jit, label: path.basename(entry.path), hw: use.hw, why: use.why, sound });
       if (!input) return;
       hw = !!input.enc.hw;
       if (hw) dir += "-hw";
@@ -613,7 +628,8 @@ router.get("/stream/transcode/:id/jit/master.m3u8", async (req, res) => {
     const key = `${req.params.id}-${Math.floor(st.mtimeMs)}`;
     const table = await timed(res, "table", () => libraryTable(entry, key, st.size));
     if (!table) return res.status(404).send("No usable index in this file");
-    const m = await timed(res, "ladder", () => ladder.master(table, { key, input: entry.path, query: req.query, jit }));
+    const sound = await soundFor(entry.path, ladder.audioFromQuery(req.query.a), req.query.snd);
+    const m = await timed(res, "ladder", () => ladder.master(table, { key, input: entry.path, query: req.query, jit, sound }));
     if (!m.text) {
       // (busy — not "this file cannot be encoded": say when to ask again, as every stream route does)
       if (m.status === 503) res.setHeader("Retry-After", "5");
@@ -659,13 +675,14 @@ router.get("/stream/transcode/:id/jit/index.m3u8", async (req, res) => {
     // track, and the answer is what it always was.
     const v = ladder.renditionFromQuery(req.query.v);
     const audio = ladder.audioFromQuery(req.query.a);
+    const sound = await soundFor(entry.path, audio, req.query.snd);
     if (v !== "copy") {
       if (jit.encodeDeclined(key)) return res.status(404).send("This file cannot be re-encoded on the full timeline");
       // no encoder free: say so now, before the player commits to the rendition
       // (&need=1: the master playlist offered this rung because the full
       // encode did not fit — it is this viewer's only way to play)
       // (a rendition the graphics card would make costs the CPU a sliver)
-      const onCard = (await ladder.useHw({ key, dir: path.join(configLib().CACHE_DIR, "jit", ladder.dirName(key, v, fmt, audio)), input: entry.path, jit })).hw;
+      const onCard = (await ladder.useHw({ key, dir: path.join(configLib().CACHE_DIR, "jit", ladder.dirName(key, v, fmt, audio, sound.tag)), input: entry.path, jit })).hw;
       if (!jit.encodeRoom(key, v === "h264" || req.query.need === "1", onCard ? ladder.HW_COST : 0)) {
         try { require("../lib/signals").hit("no-encoder", "rendition"); } catch {}
         res.setHeader("Retry-After", "5");
@@ -675,7 +692,7 @@ router.get("/stream/transcode/:id/jit/index.m3u8", async (req, res) => {
     // &m=: which version of the file the segments were cut from (its mtime) —
     // so a segment URL names bytes that never change, and may be kept by the
     // player's own cache (see the segment route); the routes ignore it otherwise
-    const suffix = `?v=${v}${fmt ? "&seg=fmp4" : ""}${req.query.vtag === "hvc1" ? "&vtag=hvc1" : ""}${audio ? `&a=${audio}` : ""}${v !== "copy" && req.query.need === "1" ? "&need=1" : ""}&m=${segVersion(st)}`;
+    const suffix = `?v=${v}${fmt ? "&seg=fmp4" : ""}${req.query.vtag === "hvc1" ? "&vtag=hvc1" : ""}${audio ? `&a=${audio}` : ""}${sound.tag ? "&snd=mc" : ""}${v !== "copy" && req.query.need === "1" ? "&need=1" : ""}&m=${segVersion(st)}`;
     res.setHeader("Content-Type", "application/vnd.apple.mpegurl");
     res.setHeader("Cache-Control", "no-cache");
     // a native player's own start point (EXT-X-START: jit.playlistStart)
@@ -736,14 +753,15 @@ router.get("/stream/transcode/:id/jit/:file", async (req, res) => {
     // files; so does every rendition of the ladder, and every audio track.
     const v = ladder.renditionFromQuery(req.query.v);
     const audio = ladder.audioFromQuery(req.query.a);
-    let dir = path.join(configLib().CACHE_DIR, "jit", ladder.dirName(key, v, fmt, audio));
-    let input = { url: entry.path, extra: [], fmt, vtagHvc1: req.query.vtag === "hvc1", audio };
+    const sound = await soundFor(entry.path, audio, req.query.snd);
+    let dir = path.join(configLib().CACHE_DIR, "jit", ladder.dirName(key, v, fmt, audio, sound.tag));
+    let input = { url: entry.path, extra: [], fmt, vtagHvc1: req.query.vtag === "hvc1", audio, sound };
     let hw = false;
     if (v !== "copy") {
       if (jit.encodeDeclined(key)) return res.status(404).send("This file cannot be re-encoded on the full timeline");
       // made on the graphics card, or not (ladder.useHw — sticky per rendition)
       const use = await ladder.useHw({ key, dir, input: entry.path, jit });
-      input = await ladder.encInput(input, { key, name: v, fmt, audio, jit, label: path.basename(entry.path), need: req.query.need === "1", hw: use.hw, why: use.why });
+      input = await ladder.encInput(input, { key, name: v, fmt, audio, jit, label: path.basename(entry.path), need: req.query.need === "1", hw: use.hw, why: use.why, sound });
       if (!input) return res.status(404).send("No such rendition of this file");
       hw = !!input.enc.hw;
       if (hw) dir += "-hw";
@@ -819,12 +837,14 @@ router.get("/stream/transcode/:id/:ss/index.m3u8", async (req, res) => {
     const fmt = req.query.seg === "fmp4" ? "fmp4" : null; // Apple's HEVC-in-HLS format (S4)
     const vtag = req.query.vtag === "hvc1";
     const audio = Math.max(0, Math.min(31, parseInt(req.query.a, 10) || 0)); // which audio stream (multi-dub)
-    const dir = await timed(res, "job", () => remux.ensure(entry.path, req.params.id, { vcodec: v, ss, seek: req.query.seek === "1", fmt, vtag, audio }));
+    // &snd=mc: the film's own channels (remux.soundOf); rides every segment URI below
+    const snd = soundLib.wantFromQuery(req.query.snd) && remux.soundOf(entry.path, audio, "mc").tag ? "mc" : null;
+    const dir = await timed(res, "job", () => remux.ensure(entry.path, req.params.id, { vcodec: v, ss, seek: req.query.seek === "1", fmt, vtag, audio, snd }));
     remux.noteViewer(dir, viewerOf(req)); // whose goodbye may stop it (the bye route below)
     // Segment URIs carry ?v= (and &seg= for fMP4 jobs, &a= for a chosen audio
     // stream, EXT-X-MAP included) so the segment route can resolve this
     // exact job dir.
-    const q = `?v=${v}${fmt ? "&seg=fmp4" : ""}${audio ? `&a=${audio}` : ""}`;
+    const q = `?v=${v}${fmt ? "&seg=fmp4" : ""}${audio ? `&a=${audio}` : ""}${snd ? "&snd=mc" : ""}`;
     let text = fs
       .readFileSync(path.join(dir, "index.m3u8"), "utf-8")
       .split("\n")
@@ -887,8 +907,9 @@ router.get("/stream/transcode/:id/:ss/:file", (req, res) => {
   const v = remux.effectiveVcodec(remux.vcodecFromQuery(req.query.v), ss);
   const fmt = req.query.seg === "fmp4" ? "fmp4" : null;
   const audio = Math.max(0, Math.min(31, parseInt(req.query.a, 10) || 0));
-  remux.touch(req.params.id, mtime, v, ss, fmt, audio, viewerOf(req), req.params.file); // keep an actively-watched job alive (whose it is, and how far they have read)
-  const abs = remux.filePath(remux.dirName(req.params.id, mtime, v, ss, fmt, audio), req.params.file);
+  const sndTag = remux.soundOf(entry.path, audio, req.query.snd).tag;
+  remux.touch(req.params.id, mtime, v, ss, fmt, audio, viewerOf(req), req.params.file, sndTag); // keep an actively-watched job alive (whose it is, and how far they have read)
+  const abs = remux.filePath(remux.dirName(req.params.id, mtime, v, ss, fmt, audio, sndTag), req.params.file);
   if (!abs) return res.status(404).send("Not found");
   res.setHeader("Content-Type", /\.(m4s|mp4)$/.test(req.params.file) ? "video/mp4" : "video/mp2t");
   res.setHeader("Cache-Control", "no-cache");
@@ -921,6 +942,7 @@ const airQuery = (q) => {
   if (q.vtag === "hvc1") parts.push("vtag=hvc1");
   const a = ladder.audioFromQuery(q.a);
   if (a) parts.push(`a=${a}`);
+  if (soundLib.wantFromQuery(q.snd)) parts.push("snd=mc"); // (an Apple TV plays the film's own 5.1: sound.js)
   return parts.length ? `?${parts.join("&")}` : "";
 };
 const airLabel = (s) => String(s || "Subtitles").replace(/["\r\n]/g, "'").slice(0, 60);
@@ -957,7 +979,8 @@ router.get("/stream/airplay/:id/master.m3u8", async (req, res) => {
   // the attribute is defined
   const v = ladder.renditionFromQuery(req.query.v);
   const fileBps = item.sizeBytes && item.duration ? (item.sizeBytes * 8) / item.duration : 0;
-  const bandwidth = Math.ceil(v === "copy" && fileBps > 0 ? fileBps * 1.25 + 192000 : 12000000);
+  const airSound = await soundFor(entry.path, ladder.audioFromQuery(req.query.a), req.query.snd);
+  const bandwidth = Math.ceil(v === "copy" && fileBps > 0 ? fileBps * 1.25 + airSound.kbps * 1000 : 12000000);
   const rung = await airVariant({ ...entry, id: req.params.id }, v);
   const lines = ["#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-INDEPENDENT-SEGMENTS"];
   subs.forEach((s, i) => {

@@ -39,9 +39,13 @@ setTimeout(() => s.post("Profiler.stop", (err, r) => { if (!err) fs.writeFileSyn
 
 const main = async () => {
   const server = require("../../scripts/ui-test-server");
+  // --lazy <file>: every module the server loads AFTER its boot, and how long the
+  // load held the event loop (one JSON line each) — what a fresh server pays later
+  const LAZY = arg("lazy", "");
+  if (LAZY) fs.writeFileSync(LAZY, "");
   const srv = await server.start({
-    preload: [PRELOAD],
-    env: { RIG_PROF_OUT: OUT, RIG_PROF_SEC: String(SEC - WARM), RIG_PROF_DELAY: String(WARM) },
+    preload: [PRELOAD, ...(LAZY ? [path.join(__dirname, "lazy-loads.js")] : [])],
+    env: { RIG_PROF_OUT: OUT, RIG_PROF_SEC: String(SEC - WARM), RIG_PROF_DELAY: String(WARM), ...(LAZY ? { LAZY_OUT: path.resolve(LAZY) } : {}) },
     config: { libraries: { movies: [path.join(MEDIA, "movies")], shows: [path.join(MEDIA, "shows")] }, hwEncode: "off" },
   });
   const aff = arg("affinity", "");

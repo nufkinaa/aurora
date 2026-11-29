@@ -234,20 +234,34 @@ const maybeHdr = (videoPath) => {
 // never share a dir.
 // `audio`: which of the file's audio streams the job carries (0 = the
 // first, the default) — a multi-dub file is one job per chosen track.
-const dirName = (id, mtime, vcodec = "copy", ss = 0, fmt = null, audio = 0) =>
+// `snd`: the sound's tag (soundOf below — "" for stereo, as every job always
+// was; "-s6" for the film's own 5.1).
+const dirName = (id, mtime, vcodec = "copy", ss = 0, fmt = null, audio = 0, snd = "") =>
   (vcodec === "copy" && !ss && !fmt
     ? `${id}-${Math.floor(mtime)}`
-    : `${id}-${Math.floor(mtime)}-${vcodec}-${ss}`) + (fmt === "fmp4" ? "-f4" : "") + (audio ? `-a${audio}` : "");
+    : `${id}-${Math.floor(mtime)}-${vcodec}-${ss}`) + (fmt === "fmp4" ? "-f4" : "") + (audio ? `-a${audio}` : "") + (/^-s[3-6]$/.test(snd || "") ? snd : "");
 
-const jobDir = (id, mtime, vcodec, ss, fmt, audio = 0) => path.join(HLS_ROOT, dirName(id, mtime, vcodec, ss, fmt, audio));
+const jobDir = (id, mtime, vcodec, ss, fmt, audio = 0, snd = "") => path.join(HLS_ROOT, dirName(id, mtime, vcodec, ss, fmt, audio, snd));
+
+// THE SOUND of a job (media/sound.js): `want` "mc" (the URL's &snd=mc — the
+// device takes the film's own channels) keeps 5.1 as 5.1 at 192k per pair;
+// otherwise stereo at 192k — the lighter encodes included, which carried
+// 128k / 96k until 2026-11-29. Read from the library's probe of the file
+// (cached), so the playlist and the segment routes name the same folder.
+const soundOf = (videoPath, audio = 0, want = null) => {
+  const sound = require("./sound");
+  const w = sound.wantFromQuery(want);
+  if (!w) return sound.plan({});
+  return sound.plan({ ...sound.trackOf(require("./metadata").getCached(videoPath), audio), want: w });
+};
 
 // Keep an actively-watched job alive (called on segment/playlist requests),
 // and remember who is reading it (`viewer`, the routes' viewerOf): whose
 // goodbye may stop it (release, below).
 // `file`: the segment asked for (segNNNNN) — how far the readers have got,
 // for the ahead-of-the-reader rule below.
-const touch = (id, mtime, vcodec, ss, fmt, audio = 0, viewer = null, file = null) => {
-  const job = jobs.get(jobDir(id, mtime, vcodec, ss, fmt, audio));
+const touch = (id, mtime, vcodec, ss, fmt, audio = 0, viewer = null, file = null, snd = "") => {
+  const job = jobs.get(jobDir(id, mtime, vcodec, ss, fmt, audio, snd));
   if (job) {
     job.lastAccess = Date.now();
     goodbye.note(job, viewer);
@@ -411,6 +425,7 @@ const ensure = (videoPath, id, opts = {}) => {
     Math.max(0, Math.floor(Number(opts.ss) || 0)),
     opts.fmt === "fmp4" ? "fmp4" : null,
     Math.max(0, Math.min(31, parseInt(opts.audio, 10) || 0)),
+    soundOf(videoPath, Math.max(0, Math.min(31, parseInt(opts.audio, 10) || 0)), opts.snd).tag,
   );
   const live = jobs.get(dir);
   if ((live && live.proc) || fs.existsSync(path.join(dir, "index.m3u8"))) {
@@ -419,8 +434,9 @@ const ensure = (videoPath, id, opts = {}) => {
   return tonemap.sourceFacts(`${videoPath}:${mtime}`, videoPath).then((f) => ensureJob(videoPath, id, opts, f));
 };
 
-const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt = null, vtag = false, audio = 0 } = {}, hdrFacts = null) => {
+const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt = null, vtag = false, audio = 0, snd = null } = {}, hdrFacts = null) => {
   audio = Math.max(0, Math.min(31, parseInt(audio, 10) || 0));
+  const sound = soundOf(videoPath, audio, snd);
   let mtime = 0;
   try {
     mtime = fs.statSync(videoPath).mtimeMs;
@@ -440,7 +456,7 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
   const heavy = isHeavy(vcodec);
   const cap = capOf(vcodec);
 
-  const dir = jobDir(id, mtime, vcodec, ss, fmt, audio);
+  const dir = jobDir(id, mtime, vcodec, ss, fmt, audio, sound.tag);
   const playlist = path.join(dir, "index.m3u8");
 
   // A poll from the stream we just moved off (see `retired`) must not resurrect
@@ -591,7 +607,10 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
       // round its recovery loop forever (found 2026-10-05 switching quality
       // 22s into a file with a bad cluster there). first_pts=0 fills the hole
       // with silence. Encodes only: a copy job keeps the source's own clock.
-      "-c:a", "aac", "-ac", "2", "-b:a", cap ? cap.audio : "192k",
+      // the sound (soundOf: the film's own channels when asked, 192k per pair;
+      // stereo 192k — the capped encodes too: never under 192k, elia
+      // 2026-11-29; see ladder.js rateFor)
+      ...require("./sound").args(sound),
       "-af", heavy ? `aresample=async=1:first_pts=0,${AUDIO_GAIN}` : AUDIO_GAIN,
       // PTS must start at 0: native HLS players (iPhone) use raw segment PTS
       // for the clock; the muxer's default ~1.4s delay skewed subtitles and
@@ -779,7 +798,7 @@ const noteFetch = (job, k, now) => {
 // A job dir name as dirName() writes it — including the capped encodes
 // (id-mtime-h264-480-30). The segment route refuses anything else, so a name
 // this pattern doesn't know is a stream whose every segment 404s.
-const DIR_RE = /^[a-z0-9]+-\d+(-(?:h264(?:-(?:720|480))?|copy)-\d+)?(-f4)?(-a\d+)?$/;
+const DIR_RE = /^[a-z0-9]+-\d+(-(?:h264(?:-(?:720|480))?|copy)-\d+)?(-f4)?(-a\d+)?(-s[3-6])?$/;
 const validDir = (dir) => DIR_RE.test(dir);
 
 const filePath = (dir, file) => {
@@ -866,4 +885,4 @@ const sweepStale = async (maxAgeMs = 24 * 3600 * 1000) => {
   }
   return freed;
 };
-module.exports = { AHEAD_MAX, AHEAD_MIN, pace, ensure, touch, noteViewer, release, filePath, dirName, effectiveVcodec, vcodecFromQuery, bootSweep, liveCount, helpers, encodeLoad, sweepIdle, sweepStale, HLS_ROOT, _internals: { CAPS, capOf, isHeavy, validDir, videoArgsFor, scaleFor, maybeHdr, jobs, aheadOf, noteFetch, readEnds, failed, failedHere, noteFailed, FAIL_LIMIT, FAIL_MS } };
+module.exports = { AHEAD_MAX, AHEAD_MIN, pace, ensure, touch, soundOf, noteViewer, release, filePath, dirName, effectiveVcodec, vcodecFromQuery, bootSweep, liveCount, helpers, encodeLoad, sweepIdle, sweepStale, HLS_ROOT, _internals: { CAPS, capOf, isHeavy, validDir, videoArgsFor, scaleFor, maybeHdr, jobs, aheadOf, noteFetch, readEnds, failed, failedHere, noteFailed, FAIL_LIMIT, FAIL_MS } };

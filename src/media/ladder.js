@@ -38,6 +38,9 @@ const CAPS = {
 // BANDWIDTH could not be stated honestly.
 const TOP_AUDIO = 192;
 // the copy's sound (jit.js COPY_AUDIO_KBPS: stereo AAC, the copy's only re-encode)
+// — when the route names no sound plan (the torrent side). A library stream
+// carries one (media/sound.js: the film's own channels for a device that takes
+// them, 192k per pair, never under 192k), and every figure below counts ITS rate.
 const COPY_AUDIO = 192;
 const topCeiling = (outH) => (outH > 720 ? 10000 : outH > 480 ? 5000 : 2500);
 
@@ -81,12 +84,19 @@ const dimsFor = (name, width, height) => {
 // The scale filter itself — the same expressions remux.js uses.
 const scaleFor = (name) => (CAPS[name] ? `scale=-2:min(${CAPS[name].h}\\,ih)` : "scale=min(1920\\,iw):-2");
 
-// Rate figures of an encoded rendition, kbit/s.
-const rateFor = (name, outH) => {
+// Rate figures of an encoded rendition, kbit/s. `sound` (sound.plan): every
+// rung carries that plan's sound — the film's own channels at 192k per pair,
+// or stereo at 192k — so no rung's sound is under 192k (elia 2026-11-29:
+// "sound never below 192k", accepting a little more freezing on slow lines:
+// the lighter rungs carried 128k / 96k; measured in streaming round 3,
+// docs/qa/streaming-round-3/web.md). The BANDWIDTH below counts that rate.
+// Without a plan (the torrent side), the rung's own rate, as always.
+const rateFor = (name, outH, sound = null) => {
   const cap = CAPS[name];
-  if (cap) return { maxrate: cap.maxrate, bufsize: cap.bufsize, audio: cap.audio };
+  const audio = (own) => (sound && sound.kbps > 0 ? sound.kbps : own);
+  if (cap) return { maxrate: cap.maxrate, bufsize: cap.bufsize, audio: audio(cap.audio) };
   const max = topCeiling(outH);
-  return { maxrate: max, bufsize: max * 2, audio: TOP_AUDIO };
+  return { maxrate: max, bufsize: max * 2, audio: audio(TOP_AUDIO) };
 };
 
 // Which renditions a title gets, top first. `top`: "copy" (the device decodes
@@ -166,12 +176,14 @@ const encBandwidth = (r) => ({
 // picture for an encode it did not need. Never more than half the measured
 // rate (a stated bit rate can be wrong; the declaration stays an upper bound
 // in every sane case). 0 / unknown: as before.
-const copyBandwidth = (rate, otherBps = 0) => {
+// `audioKbps`: the sound the copy sends (sound.plan's rate; 192 without one).
+const copyBandwidth = (rate, otherBps = 0, audioKbps = COPY_AUDIO) => {
   if (!(rate && rate.peak > 0 && rate.avg > 0)) return null;
   const off = otherBps > 0 ? Math.min(otherBps, rate.avg / 2) : 0;
+  const a = (audioKbps > 0 ? audioKbps : COPY_AUDIO) * 1000;
   return {
-    peak: Math.ceil((rate.peak - off + COPY_AUDIO * 1000) * MUX_OVERHEAD),
-    avg: Math.ceil((rate.avg - off + COPY_AUDIO * 1000) * MUX_OVERHEAD),
+    peak: Math.ceil((rate.peak - off + a) * MUX_OVERHEAD),
+    avg: Math.ceil((rate.avg - off + a) * MUX_OVERHEAD),
   };
 };
 
@@ -181,7 +193,7 @@ const copyBandwidth = (rate, otherBps = 0) => {
 // whose numbers cannot be stated honestly is not offered: without the picture
 // size there are no encoded rungs, without a rate for the copy there is no
 // ladder at all (an ABR player would be choosing blind).
-const describe = ({ facts, rate, top = "copy", maxHeight = 0, lower = true, anyRate = false }) => {
+const describe = ({ facts, rate, top = "copy", maxHeight = 0, lower = true, anyRate = false, sound = null }) => {
   const width = facts ? facts.width : 0;
   const height = facts ? facts.height : 0;
   const fps = facts && facts.fps > 0 ? facts.fps : 0;
@@ -190,7 +202,7 @@ const describe = ({ facts, rate, top = "copy", maxHeight = 0, lower = true, anyR
   for (const name of rungNames({ width, height, top, maxHeight })) {
     const d = dimsFor(name, width, height);
     if (name === "copy") {
-      const bw = anyRate ? { peak: 0, avg: 0 } : copyBandwidth(rate, facts && facts.otherBps);
+      const bw = anyRate ? { peak: 0, avg: 0 } : copyBandwidth(rate, facts && facts.otherBps, sound ? sound.kbps : COPY_AUDIO);
       if (!bw) return [];
       out.push({ name, w: d ? d.w : 0, h: d ? d.h : 0, bandwidth: bw.peak, average: bw.avg, codecs: copyCodecs(facts), fps, level: null });
       continue;
@@ -199,7 +211,7 @@ const describe = ({ facts, rate, top = "copy", maxHeight = 0, lower = true, anyR
     // The rungs under the top are offered only while `lower` says so.
     if (!d) { if (name === first) return []; continue; }
     if (name !== first && !lower) continue;
-    const r = rateFor(name, d.h);
+    const r = rateFor(name, d.h, sound);
     const level = h264Level(d.w, d.h, fps, r.maxrate);
     const bw = encBandwidth(r);
     out.push({ name, w: d.w, h: d.h, bandwidth: bw.peak, average: bw.avg, codecs: encCodecs(level), fps, level });
@@ -427,7 +439,7 @@ const decodeThreads = (f) => (f && f.width * f.height > 1920 * 1088 ? 6 : 4);
 // the card's work), and the card's refusal noted when it says no.
 const HW_COST = 0.15;
 const HW_MEM_MB = 400;
-const encFor = async (rung, f, { fmt = null, busy = false, label = "", need = false, hw = false } = {}) => {
+const encFor = async (rung, f, { fmt = null, busy = false, label = "", need = false, hw = false, sound = null } = {}) => {
   const hwArgs = hw ? (() => {
     const d = dimsFor(rung.name, f.width, f.height);
     return d ? require("./hwenc").argsFor(f, { dims: d, rate: rateFor(rung.name, d.h), level: rung.level, fmt }) : null;
@@ -443,7 +455,7 @@ const encFor = async (rung, f, { fmt = null, busy = false, label = "", need = fa
       essential: rung.name === "h264" || !!need,
       inputArgs: a.inputArgs,
       videoArgs: a.videoArgs,
-      audioRate: `${rateFor(rung.name, rung.h).audio}k`,
+      audioRate: `${rateFor(rung.name, rung.h, sound).audio}k`,
       encoder: `${hwenc.LABEL[a.family] || a.family}${a.onCard ? "" : " (decoded by the CPU)"}`,
       onExit: (code, stderr) => { hwenc.noteExit(code, stderr); },
     };
@@ -468,7 +480,7 @@ const encFor = async (rung, f, { fmt = null, busy = false, label = "", need = fa
     // them differently)
     essential: rung.name === "h264" || !!need,
     videoArgs: encVideoArgs(rung, { vf, fmt }),
-    audioRate: `${rateFor(rung.name, rung.h).audio}k`,
+    audioRate: `${rateFor(rung.name, rung.h, sound).audio}k`,
     // a tone-mapped producer that died in its filters: plain encode from now on
     onExit: vf ? (code, stderr) => { if (code) tonemap.veto(f, stderr); } : null,
   };
@@ -482,6 +494,9 @@ const encFor = async (rung, f, { fmt = null, busy = false, label = "", need = fa
 //   ?seg=fmp4        fragmented-MP4 segments in every rendition (Apple)
 //   ?vtag=hvc1       the hvc1 sample tag on a copied HEVC rendition (Apple)
 //   ?a=<n>           the file's n-th audio track, in every rendition
+//   (`sound`, from the route: the sound every rendition carries — sound.plan;
+//   its rate is in every BANDWIDTH, and &snd=mc rides every variant when it
+//   is the film's own channels)
 // Resolves { text } or { status, message }: 503 = no encoder is free for a
 // ladder that needs one (try the single-rendition URL), 404 = no honest
 // ladder can be stated for this source.
@@ -493,7 +508,7 @@ const encFor = async (rung, f, { fmt = null, busy = false, label = "", need = fa
 //   2. failing that, a short wait (an encoder about to be parked frees its
 //      room within seconds);
 //   3. failing that, the quick 503.
-const master = async (entry, { key, input, http = false, query = {}, jit }) => {
+const master = async (entry, { key, input, http = false, query = {}, jit, sound = null }) => {
   const fmt = query.seg === "fmp4" ? "fmp4" : null;
   const audio = audioFromQuery(query.a);
   const top = query.top === "h264" ? "h264" : "copy";
@@ -518,7 +533,7 @@ const master = async (entry, { key, input, http = false, query = {}, jit }) => {
     }
   }
   const lower = encodable && (need ? true : fits("h264-720", false));
-  let rungs = describe({ facts: f, rate: entry.rate, top, maxHeight: need ? Math.min(maxHeight || Infinity, CAPS[need].h) : maxHeight, lower });
+  let rungs = describe({ facts: f, rate: entry.rate, top, maxHeight: need ? Math.min(maxHeight || Infinity, CAPS[need].h) : maxHeight, lower, sound });
   // degraded: only what fits is offered, the first of it as the viewer's own
   if (need) rungs = rungs.filter((r) => r.name !== "h264" && fits(r.name, true));
   if (!rungs.length) {
@@ -527,7 +542,7 @@ const master = async (entry, { key, input, http = false, query = {}, jit }) => {
       : { status: 404, message: "No quality ladder for this file" };
   }
   const q = (name) =>
-    `?v=${name}${fmt ? "&seg=fmp4" : ""}${name === "copy" && query.vtag === "hvc1" ? "&vtag=hvc1" : ""}${audio ? `&a=${audio}` : ""}${need && name !== "copy" ? "&need=1" : ""}`;
+    `?v=${name}${fmt ? "&seg=fmp4" : ""}${name === "copy" && query.vtag === "hvc1" ? "&vtag=hvc1" : ""}${audio ? `&a=${audio}` : ""}${sound && sound.tag ? "&snd=mc" : ""}${need && name !== "copy" ? "&need=1" : ""}`;
   return { text: masterText(rungs, q, fmt), rungs, degraded: need || null };
 };
 
@@ -535,13 +550,13 @@ const master = async (entry, { key, input, http = false, query = {}, jit }) => {
 // request): `base` is the copy's input ({ url, extra }), the rest is added.
 // Resolves null when the rendition cannot be described (the probe failed) —
 // the caller answers 404.
-const encInput = async (base, { key, name, top, fmt, audio, http = false, jit, label = "", need = false, hw = false, why = "" }) => {
+const encInput = async (base, { key, name, top, fmt, audio, http = false, jit, label = "", need = false, hw = false, why = "", sound = null }) => {
   const f = await probe(key, base.url, { http });
   const rung = describe({ facts: f, top: name === "h264" ? "h264" : top || "copy", lower: true, anyRate: true }).find((r) => r.name === name);
   if (!rung) return null;
-  const enc = await encFor(rung, f, { fmt, busy: jit.encodeCount() > 0, label, need, hw: hw && hwSource(f) });
+  const enc = await encFor(rung, f, { fmt, busy: jit.encodeCount() > 0, label, need, hw: hw && hwSource(f), sound });
   enc.why = enc.hw ? why : why || "on the CPU, as always";
-  return { ...base, fmt, audio, vtagHvc1: false, enc };
+  return { ...base, fmt, audio, vtagHvc1: false, enc, ...(sound ? { sound } : {}) };
 };
 
 // ---------- where a player will start ----------
@@ -603,9 +618,10 @@ const useHw = async ({ key, dir, input, http = false, jit }) => {
 };
 
 // The jit cache dir of one rendition of one source. The copy with the first
-// audio track keeps the names it always had (`key`, `key-f4`).
-const dirName = (key, name, fmt, audio) =>
-  key + (name && name !== "copy" ? `-${name}` : "") + (fmt === "fmp4" ? "-f4" : "") + (audio > 0 ? `-a${audio}` : "");
+// audio track keeps the names it always had (`key`, `key-f4`). `soundTag`
+// (sound.plan's tag): "" for stereo, "-s6" for the film's own 5.1.
+const dirName = (key, name, fmt, audio, soundTag = "") =>
+  key + (name && name !== "copy" ? `-${name}` : "") + (fmt === "fmp4" ? "-f4" : "") + (audio > 0 ? `-a${audio}` : "") + (/^-s[3-6]$/.test(soundTag || "") ? soundTag : "");
 
 // What ?v= may name on a jit URL. Anything else is the copy, as before.
 const renditionFromQuery = (v) => (v === "h264" || CAPS[v] ? v : "copy");

@@ -158,17 +158,38 @@ export const rungNeeds = ({ peak = 0, avg = 0, ahead = 0, est = 0, segSec = 10 }
 //   levels: [{ avg, peak, encoded, codec }]; fragSec: the segment length (s)
 export const SEEK_HOLD_HEADROOM = 1.25;
 export const SEEK_HOLD_FETCH_S = 4;
-export const seekHold = ({ seeking = false, cur = -1, pick = -1, levels = [], est = 0, cap = -1, fragSec = 0 } = {}) => {
+// `mixed`: the two-codec ladder too (an experiment, off: localStorage
+// aurora-seek-hold-mixed=1 — streaming round 3 measured it after the hls.js
+// backtrack fix; docs/qa/streaming-round-3/web.md)
+// …and (streaming round 3, 2026-11-29) a SEEK is held only while the picture
+// AT ITS TARGET comes soon from the held rung: the target is `offset` seconds
+// into its segment, and everything before it has to arrive first — the rung's
+// average over that stretch, at the measured line, within SEEK_HOLD_PICTURE_S.
+// Measured on the rig (5 Mbit/s, the H.264 copy, 7.7-s segments): held at any
+// offset, a far seek took 2.7–5.7 s where master's step onto a 480p encode
+// took 2.1–2.8 — a seek deep into a long segment of the film's own picture
+// waits on megabytes the encode does not have. Under this bound the held seek
+// is the quicker one (and starts no encoder); past it hls.js decides, as on
+// master. `offset` < 0 / unknown: not a seek landing (a refill), no bound.
+export const SEEK_HOLD_PICTURE_S = 1.5;
+export const seekHold = ({ seeking = false, cur = -1, pick = -1, levels = [], est = 0, cap = -1, fragSec = 0, mixed = false, offset = -1 } = {}) => {
   if (!seeking || !(cur >= 0) || !(pick >= 0) || pick >= cur) return pick;
   if (cap >= 0 && cur > cap) return pick;
   const lc = levels[cur];
   const lp = levels[pick];
   if (!lc || !lp || !lp.encoded) return pick;
-  if (lc.codec && lp.codec && lc.codec !== lp.codec) return pick;
+  if (!mixed && lc.codec && lp.codec && lc.codec !== lp.codec) return pick;
   const rate = lc.avg > 0 ? lc.avg : lc.peak;
   const need = rate * SEEK_HOLD_HEADROOM;
   if (!(need > 0) || est < need) return pick;
   if (fragSec > 0 && (rate * fragSec) / est > SEEK_HOLD_FETCH_S) return pick;
+  if (offset > 0 && (rate * offset) / est > SEEK_HOLD_PICTURE_S) return pick;
+  // A seek's landing on an ENCODED rung is not held over a lighter one: after a
+  // far seek both have to be made from the new spot (an encoder start either
+  // way), so holding buys nothing and makes the seek wait on the heavier one —
+  // the rig (5 Mbit/s, the 5.1 HEVC film on its 720p rung): 3.8–7.7 s against
+  // master's 2.8–3.9 on 480p. (A refill keeps the rule: its producer is running.)
+  if (offset >= 0 && lc.encoded) return pick;
   return cur;
 };
 

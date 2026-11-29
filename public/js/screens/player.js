@@ -26,6 +26,7 @@ import { followVideo } from "../glassTone.js";
 import { normPick, pickOf, bestTrackIndex, audioPick, sameAudio, langOf } from "../lang.js";
 import { savedDelay, saveDelay } from "../subdelay.js";
 import { createAirplay } from "../airplay.js";
+import { sndParam } from "../sound.js";
 import { registerPlayerTarget, takeRemoteStart, playerChanged, onDevices, getDevices, chooseDevice, playOn, ICONS as REMOTE_ICONS } from "../remote.js"; // [phone-remote]
 import { masterVariants as variantsOf, startRung, startStepDown, startStepUp, segmentAt, streamSaves, STREAM_WORTH_SEC, START_HEADROOM, decodeStalled, lineTimeOnly, deadSource, nativeStartUrl, fileNeedsBuffer, FILM_PEAK_RATIO, rungNeeds, seekHold } from "../playstart.js";
 // [player-options] night mode, dialogue boost, the look of subtitles (2026-10-19)
@@ -460,6 +461,9 @@ const jitUrlFor = (item, { isTorrent = false, nativeHls = false, isHevc = false,
     nativeHls && isHevc && top === "copy" && "vtag=hvc1",
     useLadder && top === "h264" && "top=h264",
     useLadder && audioIdx > 0 && `a=${audioIdx}`,
+    // the film's own channels where this browser plays them (sound.js; the
+    // single playlist carries the first track)
+    !isTorrent && sndParam(item, useLadder ? audioIdx : 0, lineKbps()),
   ].filter(Boolean).join("&");
   return `${base}/jit/${useLadder ? "master" : "index"}.m3u8${q ? `?${q}` : ""}`;
 };
@@ -604,14 +608,18 @@ const FILE_KICK_HOLD_MS = 30000;
 // waits on the copy's bigger segments (8 Mbit/s: 3.6–5.5 s → 6–8.4 s) — is a change a
 // viewer would feel, so it waits for elia's yes; docs/qa/streaming-round-2/web.md
 const seekHoldOn = () => { try { return localStorage.getItem("aurora-seek-hold") === "1"; } catch { return false; } };
-// the length of the segment of level `li` that holds media time `t` (0: not known)
-const fragSecAt = (h, li, t) => {
+// the two-codec ladder held too: an experiment, OFF (aurora-seek-hold-mixed=1; playstart.js seekHold)
+const seekHoldMixed = () => { try { return localStorage.getItem("aurora-seek-hold-mixed") === "1"; } catch { return false; } };
+// the segment of level `li` that holds media time `t`: { dur, at } — its length and
+// how far into it `t` is (0 / -1: not known)
+const fragAt = (h, li, t) => {
   try {
     const frags = h.levels[li].details.fragments;
     const f = frags.find((x) => x.start <= t && x.start + x.duration > t) || frags[frags.length - 1];
-    return (f && f.duration) || 0;
-  } catch { return 0; }
+    return f ? { dur: f.duration || 0, at: Math.max(0, t - f.start) } : { dur: 0, at: -1 };
+  } catch { return { dur: 0, at: -1 }; }
 };
+const fragSecAt = (h, li, t) => fragAt(h, li, t).dur;
 let PatientAbr = null;
 const patientAbrFor = (Hls) => {
   if (PatientAbr) return PatientAbr;
@@ -667,6 +675,9 @@ const patientAbrFor = (Hls) => {
           est: h.bandwidthEstimate || 0,
           cap: h.autoLevelCapping,
           fragSec: fragSecAt(h, cur, m.currentTime),
+          mixed: seekHoldMixed(),
+          // a seek's landing: how far into its segment the target is (a refill: no bound)
+          offset: m.seeking ? fragAt(h, cur, m.currentTime).at : -1,
           levels: h.levels.map((l) => ({ avg: l.averageBitrate || 0, peak: l.bitrate || 0, encoded: /[?&]v=h264-/.test(String(l.uri || l.url || "")), codec: String(l.videoCodec || "").slice(0, 4) })),
         });
       } catch {
@@ -2237,7 +2248,9 @@ export const renderPlayer = async (root, { id }) => {
     const vtag = seg && isHevc ? "&vtag=hvc1" : "";
     const a = audioIdx > 0 ? `&a=${audioIdx}` : "";
     const cap = capH && vv === "h264" ? `-${capH}` : "";
-    return `${item.transcodeBase}/${Math.max(0, Math.floor(ss || 0))}/index.m3u8?v=${vv}${cap}${seg}${vtag}${a}`;
+    // the film's own channels where this browser plays them (sound.js)
+    const snd = !isTorrent && sndParam(item, audioIdx, lineKbps()) ? "&snd=mc" : "";
+    return `${item.transcodeBase}/${Math.max(0, Math.floor(ss || 0))}/index.m3u8?v=${vv}${cap}${seg}${vtag}${a}${snd}`;
   };
   const startTranscode = (offset, v, { claimed = false, clock = null, startAt = 0 } = {}) => {
     if (onAir()) return;
@@ -5943,6 +5956,7 @@ export const renderPlayer = async (root, { id }) => {
     if (landedPos == null) landedPos = t;
     else if (Math.abs(t - landedPos) > 2) movedSinceLanding = true;
   });
+  let progressRetry = null; // (a refused save's one retry, below)
   const saveProgress = () => {
     if (!movedSinceLanding) return;
     // A file from this device: where it was left, kept on this device only.
@@ -5985,7 +5999,18 @@ export const renderPlayer = async (root, { id }) => {
       .catch(() => {
         // offline: keep it here, flushed when the server is back (main.js)
         state.progress[item.id] = { position: Math.floor(pos), duration: Math.floor(d), finished: d > 0 && pos / d > 0.95, updatedAt: Date.now() };
-        offline.queueProgress(state.profile.id, item.id, pos, d);
+        const queued = offline.queueProgress(state.profile.id, item.id, pos, d);
+        // …and a save the SERVER refused while the line is up (a 502 from the
+        // proxy while the server restarts: 26 in four weeks on nufurora, 9
+        // devices) is sent again a few seconds later, once — not only at the
+        // next reconnect or reload. (Its time rides with it: a later save
+        // from elsewhere still wins on the server.)
+        if (navigator.onLine !== false && !progressRetry) {
+          progressRetry = setTimeout(() => {
+            progressRetry = null;
+            Promise.resolve(queued).then(() => offline.flushProgress()).catch(() => {});
+          }, 5000);
+        }
       });
   };
 

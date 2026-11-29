@@ -301,9 +301,12 @@ test("seekHold: a seek keeps its rung instead of stepping onto an encode the lin
   assert.equal(seekHold({ seeking: true, cur: 2, pick: 2, est: 9e6, levels }), 2);
   assert.equal(seekHold({ seeking: true, cur: -1, pick: 1, est: 9e6, levels }), 1);
   assert.equal(seekHold(), -1);
-  // the 720p encode held over the 480p one when the line carries 720p's average
+  // the 720p encode held over the 480p one when the line carries 720p's average (a refill: its producer runs)
   assert.equal(seekHold({ seeking: true, cur: 1, pick: 0, est: 4_000_000, levels }), 1);
   assert.equal(seekHold({ seeking: true, cur: 1, pick: 0, est: 3_000_000, levels }), 0);
+  // …but not at a seek's landing (both encodes start from the new spot): hls.js's choice
+  assert.equal(seekHold({ seeking: true, cur: 1, pick: 0, est: 4_000_000, levels, offset: 0.5 }), 0);
+  assert.equal(seekHold({ seeking: true, cur: 2, pick: 1, est: 7_400_000, levels, offset: 0.5 }), 2, "the copy still is");
   // a rung that is not an encode below (a two-copy ladder): hls.js's choice
   const copies = [{ avg: 1e6, peak: 2e6, encoded: false }, { avg: 3e6, peak: 6e6, encoded: false }];
   assert.equal(seekHold({ seeking: true, cur: 1, pick: 0, est: 9e6, levels: copies }), 0);
@@ -328,6 +331,20 @@ test("seekHold: only while the held rung's segment comes in 4 s at its average, 
   // an HEVC copy over H.264 rungs: never held (a two-codec ladder keeps today's rules)
   const hevc = [...enc, { avg: 1_900_000, peak: 4_500_000, encoded: false, codec: "hvc1" }];
   assert.equal(seekHold({ seeking: true, cur: 2, pick: 1, est: 9e6, levels: hevc, fragSec: 6 }), 1);
+  // …unless the experiment asks for it (aurora-seek-hold-mixed=1, off)
+  assert.equal(seekHold({ seeking: true, cur: 2, pick: 1, est: 9e6, levels: hevc, fragSec: 6, mixed: true }), 2);
+  // a seek's target deep into the held segment: its picture would wait on the bytes before it
+  const { SEEK_HOLD_PICTURE_S } = await load();
+  assert.equal(SEEK_HOLD_PICTURE_S, 1.5);
+  // 2.1 Mbit/s average on a 7 Mbit/s line: 3 s into the segment → 0.9 s: held; 6 s in → 1.8 s: hls.js's choice
+  const h21 = [...enc, { avg: 2_100_000, peak: 4_000_000, encoded: false, codec: "avc1" }];
+  assert.equal(seekHold({ seeking: true, cur: 2, pick: 1, est: 7_000_000, levels: h21, fragSec: 7.7, offset: 3 }), 2);
+  assert.equal(seekHold({ seeking: true, cur: 2, pick: 1, est: 7_000_000, levels: h21, fragSec: 7.7, offset: 6 }), 1);
+  // on 4.5 Mbit/s: 2 s in is 0.93 s — held; 4 s in is 1.87 s — not
+  assert.equal(seekHold({ seeking: true, cur: 2, pick: 1, est: 4_500_000, levels: h21, fragSec: 7.7, offset: 2 }), 2);
+  assert.equal(seekHold({ seeking: true, cur: 2, pick: 1, est: 4_500_000, levels: h21, fragSec: 7.7, offset: 4 }), 1);
+  // not a seek's landing (a refill after an outage): no picture bound
+  assert.equal(seekHold({ seeking: true, cur: 2, pick: 1, est: 7_000_000, levels: h21, fragSec: 7.7, offset: -1 }), 2);
   // the length unknown: held, as the headroom allows
   assert.equal(seekHold({ seeking: true, cur: 2, pick: 1, est: 7_400_000, levels: h264 }), 2);
 });

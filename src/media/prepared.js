@@ -173,7 +173,11 @@ const argsFor = ({ src, tmp, kind, codec = null, audioIndex = 0, threads = 0, vf
   const cap = threads > 0 ? ["-threads", String(threads)] : [];
   const head = ["-v", "error", "-nostdin", "-y", ...cap, ...(threads > 0 ? ["-filter_threads", String(threads)] : []), "-i", src,
     "-map", "0:v:0", "-map", `0:a:${Math.max(0, audioIndex | 0)}?`, "-sn", "-dn", "-map_chapters", "-1"];
-  const tail = ["-c:a", "aac", "-b:a", "160k", "-ac", "2", "-movflags", "+faststart", "-progress", "pipe:1", "-f", "mp4", tmp];
+  // the sound: stereo AAC at 192k (was 160k — elia 2026-11-29, "we should
+  // never sacrifice sound quality"); two channels because one prepared file is
+  // played by every device it was made for, an iPhone's AVPlayer included,
+  // which no rig here can check with 5.1 (docs/qa/streaming-round-3/web.md)
+  const tail = ["-c:a", "aac", "-b:a", "192k", "-ac", "2", "-movflags", "+faststart", "-progress", "pipe:1", "-f", "mp4", tmp];
   if (kind === "copy") return [...head, "-c:v", "copy", ...(codec === "hevc" ? ["-tag:v", "hvc1"] : []), ...tail];
   return [...head, "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-maxrate", "8M", "-bufsize", "16M", ...cap,
     "-profile:v", "high", "-vf", vf || "scale=-2:'min(1080,ih)'", "-pix_fmt", "yuv420p", ...tail];
