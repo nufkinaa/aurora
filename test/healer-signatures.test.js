@@ -190,7 +190,10 @@ test("the places that count are wired: providers, refused sign-ins, connections,
     ["src/media/torrent.js", 'lib/upstream")'],
     ["src/media/vibe.js", 'lib/upstream")'],
     ["src/media/similar.js", 'lib/upstream")'],
-    ["src/media/ai.js", 'lib/upstream")'],
+    // the language model (the mood picks, the subtitles, the healer's note):
+    // one door, lib/llm.js, and it goes through lib/upstream.js
+    ["src/lib/llm.js", './upstream")'],
+    ["src/media/ai.js", 'lib/llm")'],
     ["src/lib/authlimit.js", 'signals").hit("auth-fail"'], // (routes/auth.js counts through it)
     ["src/routes/admin.js", 'signals").hit("auth-fail"'],
     ["src/realtime.js", 'signals").hit("ws", ip)'],
