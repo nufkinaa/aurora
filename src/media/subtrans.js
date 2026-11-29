@@ -287,7 +287,11 @@ const namesOf = (texts, { min = 3, max = 40 } = {}) => {
       any.set(w, (any.get(w) || 0) + 1);
       const prev = i ? words[i - 1] : "";
       const start = !i || /[.!?:"]$/.test(prev) || /^[-–—]$/.test(prev);
-      if (!start) mid.set(w, (mid.get(w) || 0) + 1);
+      // a capital mid-sentence is a name; so is one spoken TO at the start
+      // ("Walter, listen.") — the common words that open a sentence that way
+      // ("Look," "Well,") are in NOT_NAMES
+      const vocative = start && /^[A-Za-z']+[,!]$/.test(words[i].replace(/^[^A-Za-z]+/, ""));
+      if (!start || vocative) mid.set(w, (mid.get(w) || 0) + 1);
     }
   }
   return [...any.entries()]
@@ -297,6 +301,40 @@ const namesOf = (texts, { min = 3, max = 40 } = {}) => {
     .map(([w]) => w)
     .sort();
 };
+
+// The glossary: one small call per film that spells its names in Hebrew
+// once (media/subai.js), so every batch writes them the same way.
+const GLOSSARY_SCHEMA = {
+  name: "names",
+  schema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["names"],
+    properties: {
+      names: {
+        type: "array",
+        items: { type: "object", additionalProperties: false, required: ["name", "hebrew"], properties: { name: { type: "string" }, hebrew: { type: "string" } } },
+      },
+    },
+  },
+};
+const glossaryPrompt = (names, from, title = "") => ({
+  stable:
+    `You spell names from ${langName(from)} film and TV subtitles in Hebrew letters, the way Israeli subtitlers write them ` +
+    "(the usual Hebrew spelling for a famous name; otherwise as it sounds). Reply with a JSON object " +
+    '{"names": [{"name": string, "hebrew": string}]} with every name you were given, once. ' +
+    "If a word is not a name of a person, place or thing in the story, leave it out.",
+  variable: JSON.stringify({ ...(title ? { film: title } : {}), names }),
+});
+// The answer -> [{ name, hebrew }]: only names it was given, only Hebrew,
+// short, sorted by name (the film block's bytes must not depend on the
+// order the model happened to answer in).
+const glossaryOf = (json, names) =>
+  (json && Array.isArray(json.names) ? json.names : [])
+    .filter((x) => x && names.includes(x.name) && typeof x.hebrew === "string" && HEB.test(x.hebrew) && x.hebrew.trim().length <= 40)
+    .map((x) => ({ name: x.name, hebrew: x.hebrew.trim() }))
+    .filter((x, i, all) => all.findIndex((y) => y.name === x.name) === i)
+    .sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
 
 // The second cached piece: this film. Built ONCE per film and sent unchanged
 // with every batch, so after the first batch it is read from the cache at a
@@ -424,5 +462,5 @@ const tokensOf = (text) => Math.round(String(text || "").length / 3.6);
 
 module.exports = {
   AI_LABEL, AI_FILE_LABEL, isAiFile, LINE_MAX, RLM, prepare, finish, wrap, rtlLine, cleanTags, batches, messagesFor, parseReply, acceptable, estimate, langName, plain, SYSTEM,
-  LINES_SCHEMA, promptFor, filmContext, namesOf, tokensOf, SCRIPT_MAX, SYSTEM_TOKENS,
+  LINES_SCHEMA, promptFor, filmContext, namesOf, tokensOf, SCRIPT_MAX, SYSTEM_TOKENS, GLOSSARY_SCHEMA, glossaryPrompt, glossaryOf,
 };

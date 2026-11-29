@@ -215,6 +215,8 @@ test("names: capitalised words that recur mid-sentence, not sentence-starters or
   const lines = ["Walter, where is Jesse?", "I told Walter.", "Jesse said no.", "Walter is here.", "Jesse! Come on, Jesse.", "Saul knows Walter.", "Okay. Okay. Okay.", "Monday is fine, Monday.", "Please. Please. Please."];
   assert.deepEqual(T.namesOf(lines), ["Jesse", "Walter"]);
   assert.deepEqual(T.namesOf([]), []);
+  // spoken to at the start of a line is a name too; "Look," / "Please," are not
+  assert.deepEqual(T.namesOf(["Walter, wake up.", "Walter, now.", "Walter, please.", "Look, stop.", "Look, no.", "Look, why?", "Please, go.", "Please, now.", "Please, stay."]), ["Walter"]);
 });
 
 test("estimate: the film's track as cached context costs a little, not a batch-count multiple of it", () => {

@@ -258,33 +258,14 @@ const costOf = (usage) => {
 // The film's names, spelled in Hebrew once (one small call, low effort), so
 // every batch writes "Walter" the same way. A failure is no failure: the
 // batches go without it.
-const GLOSSARY_SCHEMA = {
-  name: "names",
-  schema: {
-    type: "object",
-    additionalProperties: false,
-    required: ["names"],
-    properties: {
-      names: {
-        type: "array",
-        items: { type: "object", additionalProperties: false, required: ["name", "hebrew"], properties: { name: { type: "string" }, hebrew: { type: "string" } } },
-      },
-    },
-  },
-};
 const glossaryFor = async (names, from, { title = "" } = {}) => {
   if (!names.length) return { names: [], usd: 0 };
   const ask = deps.ask || ((o) => require("../lib/llm").ask(o));
   try {
     const r = await ask({
-      stable:
-        `You spell names from ${T.langName(from)} film and TV subtitles in Hebrew letters, the way Israeli subtitlers write them ` +
-        "(the usual Hebrew spelling for a famous name; otherwise as it sounds). Reply with a JSON object " +
-        '{"names": [{"name": string, "hebrew": string}]} with every name you were given, once. ' +
-        "If a word is not a name of a person, place or thing in the story, leave it out.",
-      variable: JSON.stringify({ ...(title ? { film: title } : {}), names }),
+      ...T.glossaryPrompt(names, from, title),
       cache: false, // small, and asked once per film
-      schema: GLOSSARY_SCHEMA,
+      schema: T.GLOSSARY_SCHEMA,
       effort: "low",
       maxTokens: 3000,
       timeoutMs: 45000,
@@ -293,10 +274,7 @@ const glossaryFor = async (names, from, { title = "" } = {}) => {
       log: "[subai]",
       quiet: true,
     });
-    const list = (r && r.json && Array.isArray(r.json.names) ? r.json.names : [])
-      .filter((x) => x && names.includes(x.name) && typeof x.hebrew === "string" && /[֐-׿]/.test(x.hebrew) && x.hebrew.length <= 40)
-      .map((x) => ({ name: x.name, hebrew: x.hebrew.trim() }))
-      .sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
+    const list = T.glossaryOf(r && r.json, names);
     return { names: list, usd: (r && r.usd) || 0, usage: (r && r.usage) || {} };
   } catch {
     return { names: [], usd: 0 };
@@ -526,5 +504,5 @@ const idle = () => !running && !queue.length;
 
 module.exports = {
   enabled, wantsHebrew, hasHebrew, pickSource, ensure, landed, played, asked, statusOf, isAiFile, idle, events, translateCues,
-  _internals: { deps, store, queue, check, mockModel, opts, DEFAULTS, dayUse, glossaryFor, callModel, GLOSSARY_SCHEMA },
+  _internals: { deps, store, queue, check, mockModel, opts, DEFAULTS, dayUse, glossaryFor, callModel },
 };

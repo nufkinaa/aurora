@@ -35,8 +35,8 @@
 // million: about a twentieth of a cent per search. Identical questions from
 // the same person are kept for a day.
 const config = require("../config");
-const discover = require("./discover");
-const scanner = require("./scanner");
+// (discover and the scanner are asked for when a search runs, not at load:
+// tools/ai-eval loads this file for its prompt and must not open the stores)
 
 const TIMEOUT_MS = 45000;
 const WANT = 16;          // how many we aim to show
@@ -349,8 +349,8 @@ const promptFor = (vibe, mix, eraId, lenId, flavour, askFor, { taste = null, avo
 // (tests replace these)
 const deps = {
   ask: (o) => require("../lib/llm").ask(o),
-  search: (q) => discover.search(q),
-  findById: (id) => scanner.findById(id),
+  search: (q) => require("./discover").search(q),
+  findById: (id) => require("./scanner").findById(id),
   taste: (profileId) => require("./recs").tasteSummary(profileId),
   personalise: (items, profileId, o) => require("./recs").personaliseSimilar(items, profileId, o),
 };
