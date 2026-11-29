@@ -3651,7 +3651,13 @@ export default function Player({
     const iv = setInterval(() => {
       if (exited.current || switchedToTranscode.current || usingTranscodeRef.current) return;
       const ct = curRef.current;
-      const ahead = bufRef.current - ct > 3;
+      // [round 3] With the REAL buffer level (tuning realBuffer) a few seconds
+      // ahead is what any rebuffer wait holds while it fills to its threshold
+      // (5 s) — not a decoder that is stuck. Stuck means more than the
+      // threshold is there and the clock still does not move. (The old figure
+      // was whole percents of the film, rounded down: always far below this.)
+      const t = tuning();
+      const ahead = bufRef.current - ct > (t.realBuffer ? Math.max(3, t.rebufferMs / 1000 + 2) : 3);
       if (!pausedRef.current && ahead && ct === lastCT) {
         // ~6s — on a file this device has hardly played: one it has played
         // half a minute of decodes here, and a picture that stops on it is
