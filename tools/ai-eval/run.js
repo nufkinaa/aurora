@@ -2,7 +2,7 @@
 // A LIVE evaluation of Aurora's AI on the real model (OpenRouter). It spends
 // real money — a few cents — so it is run by hand, never by the tests:
 //
-//   OPENROUTER_API_KEY=… node tools/ai-eval/run.js [--model <id>] [--moods 14] [--no-subs] [--no-fallback] [--effort none|low|medium] [--only 2,3,11] [--json out.json]
+//   OPENROUTER_API_KEY=… node tools/ai-eval/run.js [--model <id>] [--moods 14] [--no-subs] [--no-fallback] [--effort none|low|medium] [--only 2,3,11] [--verify] [--json out.json]
 //   node tools/ai-eval/run.js --dry        (no key, no request: the prompts, their sizes, the plan, the cost estimate)
 //
 // What it runs, exactly as the server builds it (src/media/ai.js,
@@ -26,6 +26,12 @@
 //   * tokens: in, CACHED (read from the prompt cache), written, out, thinking;
 //     cost (OpenRouter's own figure when it sends one); which model answered
 //     (a fallback shows here).
+//   * --verify: every distinct proposal looked up in the public catalogue
+//     (Cinemeta, no key): its REAL first year and runtime against the rules
+//     — the breaks a viewer would meet if the server's own checks did not
+//     run — and claims that were wrong (a year off by more than one, a
+//     runtime off by more than ten minutes). The rule breaks above are the
+//     model's CLAIMS; these are the facts.
 // The key is read from the environment (or this checkout's .env) and never
 // printed: every line this script writes is passed through a mask.
 //
@@ -176,6 +182,70 @@ const breaksOf = (picks, mix, eraId, lenId, askFor) => {
 };
 
 const sum = (list, f) => list.reduce((n, x) => n + (f(x) || 0), 0);
+
+// ---------- --verify: the facts, from Cinemeta ----------
+const CINEMETA = "https://v3-cinemeta.strem.io";
+const getJson = async (url) => {
+  const res = await fetch(url, { signal: AbortSignal.timeout(12000), headers: { "User-Agent": "aurora-ai-eval" } });
+  if (!res.ok) throw new Error(`${res.status}`);
+  return res.json();
+};
+const factsCache = new Map();
+const factsOf = async (p, wantRuntime) => {
+  const key = `${p.type}|${norm(p.title)}|${p.year}|${wantRuntime ? 1 : 0}`;
+  if (factsCache.has(key)) return factsCache.get(key);
+  let out = null;
+  try {
+    const kind = p.type === "show" ? "series" : "movie";
+    const d = await getJson(`${CINEMETA}/catalog/${kind}/top/search=${encodeURIComponent(p.title)}.json`);
+    const metas = (d && d.metas) || [];
+    const same = metas.filter((m) => norm(m.name) === norm(p.title));
+    const year = (m) => parseInt(String(m.releaseInfo || m.year || ""), 10) || null;
+    // the claimed year picks between remakes; else the first exact name
+    const pick = same.sort((a, b) => Math.abs((year(a) || 0) - p.year) - Math.abs((year(b) || 0) - p.year))[0] || null;
+    if (pick) {
+      out = { id: pick.id, year: year(pick), mins: null, seasons: null };
+      if (wantRuntime) {
+        try {
+          const m = (await getJson(`${CINEMETA}/meta/${kind}/${pick.id}.json`)).meta || {};
+          out.mins = parseInt(String(m.runtime || ""), 10) || null;
+          if (kind === "series") out.seasons = new Set((m.videos || []).map((v) => v.season).filter((x) => x > 0)).size || null;
+        } catch {}
+      }
+    }
+  } catch {}
+  factsCache.set(key, out);
+  return out;
+};
+const verify = async (picks, mix, eraId, lenId) => {
+  const era = A.ERAS[eraId] || {};
+  const kind = mix >= 95 ? "show" : "movie";
+  const len = (A.LENGTHS[kind] && A.LENGTHS[kind][lenId]) || {};
+  const wantRuntime = !!(len.maxMins || len.minMins || len.maxSeasons || len.minSeasons);
+  const res = { checked: 0, unknown: 0, realBreaks: [], wrongClaims: [], fit: 0 };
+  const queue = [...picks];
+  const worker = async () => {
+    while (queue.length) {
+      const p = queue.shift();
+      const f = await factsOf(p, wantRuntime);
+      if (!f || !f.year) { res.unknown++; continue; }
+      res.checked++;
+      const t = `${p.title} (${f.year})`;
+      let broke = false;
+      if (era.min && f.year < era.min - 1) { res.realBreaks.push(`really ${f.year}, before ${era.min}: ${p.title}`); broke = true; }
+      if (era.max && f.year > era.max + 1) { res.realBreaks.push(`really ${f.year}, after ${era.max}: ${p.title}`); broke = true; }
+      if (len.maxMins && f.mins && f.mins > len.maxMins + 5) { res.realBreaks.push(`really ${f.mins} min: ${t}`); broke = true; }
+      if (len.minMins && f.mins && f.mins < len.minMins - 5) { res.realBreaks.push(`really ${f.mins} min: ${t}`); broke = true; }
+      if (len.maxSeasons && f.seasons && f.seasons > len.maxSeasons) { res.realBreaks.push(`really ${f.seasons} seasons: ${t}`); broke = true; }
+      if (len.minSeasons && f.seasons && f.seasons < len.minSeasons) { res.realBreaks.push(`really ${f.seasons} seasons: ${t}`); broke = true; }
+      if (Math.abs(f.year - p.year) > 1) res.wrongClaims.push(`said ${p.year}, really ${f.year}: ${p.title}`);
+      if (f.mins && p.mins && Math.abs(f.mins - p.mins) > 10) res.wrongClaims.push(`said ${p.mins} min, really ${f.mins}: ${p.title}`);
+      if (!broke) res.fit++;
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, worker));
+  return res;
+};
 const pct = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))] : 0; };
 
 (async () => {
@@ -214,17 +284,24 @@ const pct = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s.lengt
       llm.ask({ ...q.prompt, ...q.options, ...(EFFORT ? { effort: EFFORT } : {}), timeoutMs: 60000, log: "[eval]", quiet: true })));
     const wall = Date.now() - t0;
     const row = { vibe, mix, era: eraId, length: lenId, wallMs: wall, calls: [] };
-    const merged = new Set();
+    const merged = new Map();
     for (const r of rs) {
       if (r.status === "rejected") { row.calls.push({ error: mask(r.reason && r.reason.message) }); continue; }
       const v = r.value;
       const picks = A.parseSuggestions(v.json || v.text);
       const b = breaksOf(picks, mix, eraId, lenId, askFor);
       if (!v.json) b.hard.push(v.refused ? "refused" : v.truncated ? "cut off at max_tokens" : "reply did not parse as the schema");
-      for (const p of picks) merged.add(`${p.type}|${norm(p.title)}`);
+      for (const p of picks) if (!merged.has(`${p.type}|${norm(p.title)}`)) merged.set(`${p.type}|${norm(p.title)}`, p);
       row.calls.push({ ms: v.ms, model: v.model, picks: picks.length, hard: b.hard, soft: b.soft, usage: v.usage, usd: v.usd, truncated: !!v.truncated, retried: !!v.retried, sample: picks.slice(0, 3).map((p) => `${p.title} (${p.year}) — ${p.why}`) });
     }
     row.unique = merged.size;
+    if (flag("verify")) {
+      // what the server's own checks would let through: the type rule and the
+      // seen list it checks by name, the rest by the facts
+      const seen = new Set(VIEWER.seenTitles.map((t) => norm(t.title)));
+      const kept = [...merged.values()].filter((p) => (mix <= 5 ? p.type === "movie" : mix >= 95 ? p.type === "show" : true) && !seen.has(norm(p.title)));
+      row.verify = await verify(kept, mix, eraId, lenId);
+    }
     report.moods.push(row);
     const ok = row.calls.filter((c) => !c.error);
     out(`\n"${vibe}" [${mix <= 5 ? "films" : mix >= 95 ? "series" : "mixed"}, era ${eraId}, length ${lenId}] — ${secs(wall)} wall clock, ${row.unique} different titles proposed`);
@@ -236,7 +313,13 @@ const pct = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s.lengt
       for (const s of c.soft.slice(0, 3)) out(`    soft  ${s}`);
       for (const s of c.sample) out(`    · ${s}`);
     }
-    if (!ok.length) out("  (both calls failed)");
+    if (!ok.length) out("  (every call failed)");
+    if (row.verify) {
+      const v = row.verify;
+      out(`  facts: ${v.checked} looked up (${v.unknown} not found), ${v.fit} really fit, ${v.realBreaks.length} really break a rule, ${v.wrongClaims.length} wrong claims`);
+      for (const b of v.realBreaks.slice(0, 6)) out(`    REALLY ${b}`);
+      for (const w of v.wrongClaims.slice(0, 6)) out(`    WRONG  ${w}`);
+    }
   }
 
   // ---------- the subtitles ----------
@@ -284,6 +367,10 @@ const pct = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s.lengt
   out(`rule breaks: ${sum(all, (c) => c.hard.length)} hard in ${all.filter((c) => c.hard.length).length} answers; ${sum(all, (c) => c.soft.length)} soft`);
   out(`tokens: ${inTok} in, of which ${cached} cached (${inTok ? Math.round((cached / inTok) * 100) : 0}%); ${sum(all, (c) => c.usage.out)} out (${sum(all, (c) => c.usage.reasoning)} thinking)`);
   out(`answered by: ${[...new Set(all.map((c) => c.model))].join(", ")}`);
+  if (flag("verify")) {
+    const vs = report.moods.map((m) => m.verify).filter(Boolean);
+    out(`facts (Cinemeta): ${sum(vs, (v) => v.checked)} distinct proposals checked, ${sum(vs, (v) => v.realBreaks.length)} really break a rule, ${sum(vs, (v) => v.wrongClaims.length)} wrong claims; titles that really fit per search: median ${pct(vs.map((v) => v.fit), 0.5)}, min ${Math.min(...vs.map((v) => v.fit))}`);
+  }
   out(`cost of this run: $${usd.toFixed(4)}  (per search ≈ $${(sum(all, (c) => c.usd) / Math.max(1, report.moods.length)).toFixed(5)})`);
   const jsonOut = arg("json", null);
   if (jsonOut) { fs.writeFileSync(jsonOut, mask(JSON.stringify(report, null, 1))); out(`report written to ${jsonOut}`); }
