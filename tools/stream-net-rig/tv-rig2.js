@@ -116,9 +116,9 @@ const blip = async (b) => {
   if (b.kind === "freeze") {
     // the line goes silent without closing (a Wi-Fi drop, a router losing the flow)
     const pids = readerPids();
-    if (pids.length) adb("shell", `kill -STOP ${pids.join(" ")}`);
+    if (pids.length) adb("shell", `kill -STOP ${pids.join(" ")} 2>/dev/null; true`);
     await sleep(b.secs * 1000);
-    if (pids.length) adb("shell", `kill -CONT ${pids.join(" ")}`);
+    if (pids.length) adb("shell", `kill -CONT ${pids.join(" ")} 2>/dev/null; true`);
     return { pids: pids.length };
   }
   if (b.kind === "relay-off") {
