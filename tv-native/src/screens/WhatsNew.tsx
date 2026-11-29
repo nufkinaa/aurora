@@ -33,6 +33,23 @@ export const isNewCard = (f: {since?: string}) => !!f.since && cmpVersion(f.sinc
 
 type Feature = {since?: string; glyph: string; title: string; what: string; how: string; go?: {label: string; act: string}};
 export const FEATURES: Feature[] = [
+  // ---- 5.9.12: Let Aurora pick + streaming round 3, the same cards, the same words, on the website ----
+  {
+    since: ROUND,
+    glyph: '✨',
+    title: "Let Aurora pick",
+    what: "In Pick together, everyone says their vibe right now and Aurora picks about three titles for the whole room from your tastes, each with a line on who it suits. Play one, ask for something else, or swipe instead.",
+    how: "Open Pick together and choose Let Aurora pick.",
+    go: {label: 'Go home', act: 'home'},
+  },
+  {
+    since: ROUND,
+    glyph: '🔊',
+    title: "Smoother playing, full sound",
+    what: "Jumps and skips land faster, a short Wi-Fi hiccup no longer freezes the picture, and films with 5.1 sound keep all their channels when your line has room. On the TV, very high-quality films no longer crash the app.",
+    how: "Nothing to do: just press Play.",
+    go: {label: 'Go home', act: 'home'},
+  },
   // ---- 5.9.11: streaming round 2, quicker skips and resume, the same card, the same words, on the website ----
   {
     since: ROUND,

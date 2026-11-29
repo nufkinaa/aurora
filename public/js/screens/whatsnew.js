@@ -24,6 +24,21 @@ import { showReportSheet } from "../report.js";
 export const ROUND = "1.15.42";
 const NEW_FROM = ROUND;
 const FEATURES = [
+  // ---- 1.15.50 / TV 5.9.12: Let Aurora pick + streaming round 3 (the same cards, the same words, on the TV) ----
+  {
+    since: ROUND, cue: "tap", glyph: "✨",
+    title: "Let Aurora pick",
+    what: "In Pick together, everyone says their vibe right now and Aurora picks about three titles for the whole room from your tastes, each with a line on who it suits. Play one, ask for something else, or swipe instead.",
+    how: "Open Pick together and choose Let Aurora pick.",
+    go: { label: "Pick together", to: "#/group" },
+  },
+  {
+    since: ROUND, cue: "tap", glyph: "🔊",
+    title: "Smoother playing, full sound",
+    what: "Jumps and skips land faster, a short Wi-Fi hiccup no longer freezes the picture, and films with 5.1 sound keep all their channels when your line has room. On the TV, very high-quality films no longer crash the app.",
+    how: "Nothing to do: just press Play.",
+    go: { label: "Go home", to: "#/" },
+  },
   // ---- 1.15.49 / TV 5.9.11: streaming round 2, quicker skips and resume (the same card, the same words, on the TV) ----
   {
     since: ROUND, cue: "tap", glyph: "⚡",

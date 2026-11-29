@@ -3,6 +3,19 @@
 Shown inside the app under Preferences → What's new. Newest first; one
 "## version — date" heading per release, plain bullets under it.
 
+## 1.15.50 — 2026-11-29 (TV 5.9.12)
+
+Streaming round 3 ("only improve, never regress; never sacrifice sound"), Aurora's AI moved to Claude Haiku 5.5, and Let Aurora pick. Reports: docs/qa/streaming-round-3/web.md and tv.md.
+
+- **Let Aurora pick (Pick together, web + TV + phone).** Every seat gives its vibe right now (up to three chips; a short line on web and phone); Aurora picks about three titles for the room from everyone's taste, with a line on who each suits. Picks come from the same pool as a swipe deck (never dealt before, nothing anyone has probably seen, the room's kids limit checked in code); names never leave the server. If the AI fails the room gets Aurora's own picks with a plain note.
+- **AI on Claude Haiku 5.5** (OpenRouter retires google/gemini-2.5-flash on 2026-12-01). One shared helper (src/lib/llm.js): prompt caching on the fixed instructions and the viewer's taste, strict JSON answers, a fallback model, no sampling settings. The AI tab now knows the asker's taste and never suggests what they have seen; Hebrew AI subtitles see the whole film for context and spell names once per film (about $0.05 a film instead of $0.13). A healer check warns in the admin before OpenRouter retires the configured model.
+- **TV: jumps land on a nearby keyframe** (a deep seek in a long-GOP film 1.21 s → 0.29 s); a D-pad tap inside what is loaded jumps at once (0.96 s → 0.14 s).
+- **TV: a Wi-Fi freeze recovers in seconds** (body timeout 20 → 8 s; a 25 s freeze at 6 Mbit/s: 7.6–8.0 s stalled → 0); the real buffer level drives the start and stall rules; a quick start when the line fills fast (H.264 at 8 Mbit/s 2.01 → 1.56 s).
+- **TV: very high-quality films no longer crash the app** (a 40 Mbit/s film ran out of memory twice in three plays; the buffer is now capped to the app's memory).
+- **Website: far seeks fetch only what they need** (hls.js patch: 3 Mbit/s far seeks 11.4 → 4.0 s, freezing per play about 40 → 16 s) and a seek back cancels the old spot's segment.
+- **Sound is never sacrificed:** 5.1 stays 5.1 through the copy and the encoded rungs when the device decodes it and the line has room; every encoded stream's sound is at least 192k (elia's call; it costs 3 more encodes per play for an HEVC film on an 8 Mbit/s line). iPhone stays stereo until a real-device check.
+- Progress saves that fail are retried (TV 2 s and 8 s; web 5 s).
+
 ## 1.15.49 — 2026-11-29 (TV 5.9.11)
 
 Streaming round 2: measured against what Netflix and the big services aim for, then the gaps closed without any more encoding (encoder starts went down or stayed level in every case; the sound stays AAC 192k). Reports: docs/qa/streaming-round-2/web.md and tv.md.
