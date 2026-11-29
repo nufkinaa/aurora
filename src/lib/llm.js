@@ -145,6 +145,10 @@ const bodyFor = (o = {}) => {
   if (effort && EFFORTS.has(effort)) body.reasoning = { effort, exclude: true };
   const session = o.cache === false ? null : o.sessionId || sessionFor(model, o.stable);
   if (session) body.session_id = session;
+  // the hosts, in order (OpenRouter provider.order; the rest stay allowed
+  // as fallbacks): one host first, every time, is one prompt cache.
+  const hosts = o.providers !== undefined ? o.providers : config.AI_PROVIDERS;
+  if (Array.isArray(hosts) && hosts.length) body.provider = { order: hosts, allow_fallbacks: true };
   if (o.schema && o.schema.schema) {
     body.response_format = {
       type: "json_schema",
