@@ -221,7 +221,10 @@ const SYSTEM = (from) =>
     "- Keep <i>, <b>, <u> tags around the matching words.",
     "- Keep names; write them exactly as THIS FILM spells them in Hebrew, every time.",
     "- Translate sounds in brackets: [laughs] -> [צוחק], [door slams] -> [דלת נטרקת].",
-    "- Use the right gender for the speaker and the listener when the context tells it; else masculine.",
+    "- Gender: work out WHO says each line from the lines around it in THIS FILM's track — a line that answers the one before " +
+      "is usually said by the other person in the scene; a name in a line is usually the listener's. Then use that speaker's gender " +
+      "for every word about themselves (a man: \"אני מוכן\", a woman: \"אני מוכנה\") and the listener's for words about them. " +
+      "When the track does not tell, masculine.",
     "- Write numbers as digits. Keep song lyrics short and singable.",
     "- Spoken register, the way people talk now: \"אני לא יודע\", not \"איני יודע\"; no literary forms like \"הנך\" or \"אנוכי\".",
     "- Keep the strength of swearing and slang: a mild word stays mild, a strong one stays strong; never clean it up, never add any.",
