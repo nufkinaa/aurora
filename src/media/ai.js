@@ -31,9 +31,10 @@
 // first search.
 //
 // Cost shape: two parallel requests per search, each ~1,200-3,500 tokens in
-// (mostly cache reads) and ~1,000-1,400 out, at Haiku 5.5's $0.10 / $0.50 a
-// million: about a twentieth of a cent per search. Identical questions from
-// the same person are kept for a day.
+// (mostly cache reads) and ~1,000-1,700 out with the thinking, at Haiku 5.5's
+// $0.10 / $0.50 a million: about a sixth of a cent per search, nearly all of
+// it the output (Gemini 2.5 Flash was about half a cent). Identical
+// questions from the same person are kept for a day.
 const config = require("../config");
 // (discover and the scanner are asked for when a search runs, not at load:
 // tools/ai-eval loads this file for its prompt and must not open the stores)
