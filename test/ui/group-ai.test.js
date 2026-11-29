@@ -201,3 +201,5 @@ ui.test("let Aurora pick: Play on a phone starts the pick on the big screen", { 
     for (const p of pages) await p.context.close().catch(() => {});
   }
 });
+
+ui.run();
