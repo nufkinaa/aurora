@@ -117,7 +117,7 @@ test("the ask: one call, the stable part first, the room last; its picks checked
   assert.equal(calls.length, 1, "one model call per ask");
   assert.deepEqual(calls[0].stable, [ai.STABLE, ai.peoplePart(seats)], "the instructions, then the people: both cached");
   assert.match(calls[0].variable, /^Room: /);
-  assert.equal(calls[0].effort, "low");
+  assert.equal(calls[0].effort, "none");
   assert.ok(calls[0].maxTokens >= 800 && calls[0].maxTokens <= 1500, "room for the thinking and three short picks, no more");
   assert.deepEqual(calls[0].schema, ai.SCHEMA);
   assert.equal(ai.SCHEMA.name, "group_picks");

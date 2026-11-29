@@ -491,8 +491,10 @@ const pickFor = async ({ seats = [], cands = [], settings = {}, kids = false, ch
         stable: [STABLE, peoplePart(seats)],
         variable: variablePart({ settings, seats, cands, kids }),
         schema: SCHEMA,
-        effort: "low",
-        // (the answer AND the thinking: three picks are ~250 tokens)
+        // No thinking (1.15.50): the live eval on nufurora measured thinking at even "low"
+        // spending 750-4,000 tokens a call (searches 17 s, answers cut off); the picks are
+        // numbers from a list the server built and checks again, so no rule rides on it.
+        effort: "none",
         maxTokens: 1200,
         timeoutMs,
         tag: " (pick together)",
