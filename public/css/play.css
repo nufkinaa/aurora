@@ -2029,6 +2029,51 @@ html[data-look="glass"] .screen.pg > * { animation: none; }
   animation: play-fade 320ms ease 520ms backwards;
 }
 
+/* ---------- let Aurora pick (the AI): the vibes and the picks ---------- */
+/* the same chips, keys, panels and posters as the rest of the room */
+.pg-group .gp-vibe { max-width: 820px; padding-top: 18px; }
+.pg-group .gp-vibe h1 { margin: 12px 0 6px; font-size: var(--play-fs-l); }
+.pg-group .gp-vibe-chips { gap: 10px; margin: 16px 0 18px; }
+.pg-group .gp-vibe-chips .pg-chip { min-height: 46px; padding: 0 18px; font-size: 1rem; }
+.pg-group .gp-vibe-field { display: grid; gap: 8px; max-width: 520px; }
+.pg-group .gp-vibe-text {
+  min-height: 50px;
+  padding: 10px 16px;
+  border: 2px dashed rgba(255, 255, 255, 0.26);
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--play-ink);
+  font: 700 1rem/1.2 var(--play-font);
+}
+.pg-group .gp-vibe-text::placeholder { color: var(--play-ink-faint); opacity: 0.7; }
+.pg-group .gp-vibe-text:focus { border-style: solid; border-color: var(--play-green); outline: none; box-shadow: 0 0 0 4px rgba(92, 245, 184, 0.16); }
+.pg-group .gp-vibe .gp-timebar { max-width: 420px; margin: 26px 0 8px; }
+.pg-group .gp-vibe .gp-people { margin-top: 14px; }
+.pg-group .gp-ai-line { margin-top: 6px; }
+.pg-group .gp-thinking .pg-dots { justify-content: center; margin: 26px 0 6px; font-size: 30px; }
+.pg-group .gp-ai { padding-top: 10px; }
+.pg-group .gp-ai .gp-note { margin: 12px 0 0; padding: 10px 14px; }
+.pg-group .gp-ai-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 18px; margin: 18px 0 8px; }
+.pg-group .gp-ai-pick { display: flex; flex-direction: column; gap: 14px; padding: 18px; animation: play-rise 520ms var(--play-out) calc(var(--i, 0) * 90ms) backwards; }
+.pg-group .gp-ai-poster-box { align-self: center; width: min(200px, 64%); }
+.pg-group .gp-ai-poster { display: block; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--play-r); background: #0d0f2c; box-shadow: 0 0 0 2px var(--play-line), 0 26px 50px -26px #000; }
+.pg-group .gp-ai-pick:first-child .gp-ai-poster { box-shadow: 0 0 0 3px var(--play-gold), 0 0 0 8px rgba(255, 209, 102, 0.16), 0 26px 50px -26px #000; }
+.pg-group .gp-ai-text { display: flex; flex: 1; flex-direction: column; gap: 8px; }
+.pg-group .gp-ai-title { margin: 0; font: 900 1.4rem/1.1 var(--play-font); letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.pg-group .gp-ai-why { margin: 2px 0 0; padding: 10px 12px; border-radius: 14px; line-height: 1.35; }
+.pg-group .gp-ai-why > span { color: var(--play-gold); }
+.pg-group .gp-ai-for { margin: 0; font-weight: 700; }
+.pg-group .gp-ai-text .gp-actions { margin-top: auto; padding-top: 8px; }
+.pg-group .gp-ai-more { margin-top: 18px; }
+@media (max-width: 599px) {
+  .pg-group .gp-ai-picks { grid-template-columns: 1fr; gap: 12px; }
+  .pg-group .gp-ai-pick { flex-direction: row; align-items: flex-start; gap: 14px; padding: 14px; }
+  .pg-group .gp-ai-poster-box { align-self: flex-start; flex: none; width: 96px; }
+  .pg-group .gp-ai-title { font-size: 1.15rem; }
+  .pg-group .gp-vibe-chips .pg-chip { min-height: 42px; padding: 0 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .pg-group .gp-ai-pick { animation: none; } }
+
 @media (max-width: 860px) {
   .pg-prize-poster { width: auto; }
   .pg-votes { justify-content: center; }
