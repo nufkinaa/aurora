@@ -70,6 +70,10 @@ export type ScrubSession = {
   duration: number;
   hold: Hold | null;
   lastInputAt: number;
+  /** [round 3] where a tap of this session already sought (the part was
+   *  loaded, so the seek was made at once): the commit has nothing to do when
+   *  the marker is still there */
+  sought?: number | null;
 };
 
 export type ScrubCtx = {now: number; position: number; duration: number};
@@ -177,6 +181,19 @@ export const scrubCommitTarget = (s: ScrubSession, now: number): number | null =
   if (!s.open) return null;
   return s.hold ? stopHold(s, now, false).target : s.target;
 };
+
+/** [round 3] A TAP SEEKS AT ONCE when its target is already loaded: ahead of
+ *  where the film is, and inside what is buffered with `margin` to spare (the
+ *  seek window, which may land a little later, and a second). Backwards is not
+ *  known to be loaded (ExoPlayer keeps a short back buffer, from no particular
+ *  keyframe), and a hold never seeks before its release — both as before. */
+export const tapLoaded = (target: number, position: number, bufferedTo: number, margin: number): boolean =>
+  isFinite(target) && isFinite(bufferedTo) && target > position + 0.5 && target <= bufferedTo - margin;
+
+/** The commit after taps that already sought: nothing left to do when the
+ *  marker is where the last of them went. */
+export const scrubAlreadyThere = (s: ScrubSession, target: number): boolean =>
+  s.sought != null && Math.abs(target - s.sought) < 0.05;
 
 /** After the seek: keep the marker on the target while the player still
  *  reports somewhere else (the old spot, mid-seek) — no jump back and forth. */

@@ -213,6 +213,8 @@ import {
   ScrubSession,
   scrubShown,
   scrubTap,
+  scrubAlreadyThere,
+  tapLoaded,
   scrubTick,
   SCRUB_TICK_MS,
   Settle,
@@ -3159,11 +3161,18 @@ export default function Player({
   };
   const scrubCommit = () => {
     const now = Date.now();
-    const target = scrubCommitTarget(scrubSess.current, now);
+    const was = scrubSess.current;
+    const target = scrubCommitTarget(was, now);
     scrubSess.current = scrubClosed();
     scrubStopClock();
     if (target == null) {
       seekLive.set(null);
+      return;
+    }
+    // [round 3] the taps already took the film there: no second seek
+    if (scrubAlreadyThere(was, target)) {
+      seekLive.set(null);
+      showControlsRef.current();
       return;
     }
     looseSeek.current = true;
@@ -3172,7 +3181,10 @@ export default function Player({
     showControlsRef.current(); // the auto-hide counts from here
   };
   const scrubCancel = () => {
+    // [round 3] BACK after a tap that already sought: back to where it was
+    const back = scrubSess.current.sought != null ? scrubSess.current.origin : null;
     scrubSess.current = scrubClosed();
+    if (back != null) seekNowRef.current(back);
     scrubStopClock();
     seekLive.set(null);
     setSkipHint(null);
@@ -3226,6 +3238,18 @@ export default function Player({
     scrubDraw(now);
     scrubHint();
     scrubClock();
+    // [round 3] the part is already loaded: the seek now, not after the pause
+    // (more taps keep the session going; its commit seeks only if they moved it)
+    const t = tuning();
+    const target = scrubSess.current.target;
+    if (!t.tapSeekNow || isTorrent || pendingSeek.current != null || seekPreviewRef.current != null) return;
+    const inPlaylist = !usingTranscodeRef.current || (target >= clockBase.current && target < clockBase.current + localDur.current);
+    if (inPlaylist && tapLoaded(target, curRef.current, bufRef.current, t.seekWindowMs / 1000 + 1)) {
+      console.log(`[player] tap seeks at once -> ${target.toFixed(1)} (buffered to ${bufRef.current.toFixed(1)})`);
+      scrubSess.current = {...scrubSess.current, sought: target};
+      looseSeek.current = true;
+      seekNowRef.current(target);
+    }
   };
   const scrubHoldKey = (dir: 1 | -1) => {
     if (!uriRef.current) return;
