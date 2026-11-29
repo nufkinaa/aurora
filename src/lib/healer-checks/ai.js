@@ -21,11 +21,12 @@
 
 const { PATH_WIN, PATH_POSIX } = require("./util");
 
-const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
+const { ENDPOINT } = require("../llm");
 const DAILY_BUDGET = 5;
 const TIMEOUT_MS = 12000;
 const MAX_SENT = 300;
 const MAX_ANSWER = 420;
+const MAX_TOKENS = 1000;
 
 // Strip everything that could identify the house or be a secret. Applied
 // even though normalizeMessage has already collapsed most of it: this is the
@@ -66,18 +67,19 @@ const budget = (state, day, max = DAILY_BUDGET) => {
   return cur >= max ? { ok: false, next: { day, n: cur } } : { ok: true, next: { day, n: cur + 1 } };
 };
 
-const messagesFor = (message, actions) => [
-  {
-    role: "system",
-    content:
-      "You help the owner of a self-hosted home media server (Node.js, ffmpeg, a torrent download engine). " +
-      "You are shown ONE error message from its log, with every name, path and address already removed. " +
-      "Answer in exactly two short, plain sentences a non-engineer can follow: what it most likely means, and what to check. " +
-      "Then, on a new line, write ACTION: followed by the id of the single most relevant action from the list, or ACTION: none. " +
-      "Do not invent ids. Do not write commands. Do not ask for more information.",
-  },
-  { role: "user", content: `Actions:\n${actions.map((a) => `${a.id} — ${a.title}`).join("\n")}\n\nError message:\n${message}` },
-];
+// The prompt as lib/llm.js takes it: the fixed instructions, then this error.
+const SYSTEM =
+  "You help the owner of a self-hosted home media server (Node.js, ffmpeg, a torrent download engine). " +
+  "You are shown ONE error message from its log, with every name, path and address already removed. " +
+  "Answer in exactly two short, plain sentences a non-engineer can follow: what it most likely means, and what to check. " +
+  "Then, on a new line, write ACTION: followed by the id of the single most relevant action from the list, or ACTION: none. " +
+  "Do not invent ids. Do not write commands. Do not ask for more information.";
+const promptFor = (message, actions) => ({
+  stable: SYSTEM,
+  variable: `Actions:\n${actions.map((a) => `${a.id} — ${a.title}`).join("\n")}\n\nError message:\n${message}`,
+});
+// (the messages as they go out — lib/llm.js builds them the same way)
+const messagesFor = (message, actions) => require("../llm").messagesFor({ ...promptFor(message, actions), cache: false });
 
 // PURE. The model's reply -> { text, action } — text capped and flattened,
 // action only ever one of the ids that were listed.
@@ -107,18 +109,30 @@ const explain = async (message, o = {}) => {
     const sent = redact(message);
     if (!sent) return null;
     const doFetch = o.fetch || ((url, init) => require("../upstream").fetch(url, { ...init, timeoutMs: TIMEOUT_MS }));
-    const res = await doFetch(ENDPOINT, {
-      method: "POST",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-      headers: { Authorization: `Bearer ${config.OPENROUTER_KEY}`, "Content-Type": "application/json", "X-Title": "Aurora healer" },
-      body: JSON.stringify({ model: config.AI_MODEL, messages: messagesFor(sent, actions), temperature: 0.2, max_tokens: 220 }),
+    // lib/llm.js: no temperature (a 400 on Claude Haiku 5.5), low effort (a
+    // two-sentence answer needs little thinking), the fallback models. No
+    // cache breakpoint: this prompt is far below the 512 tokens Haiku 5.5
+    // caches at all, and five calls a day are hours apart anyway.
+    const r = await require("../llm").ask({
+      ...promptFor(sent, actions),
+      cache: false,
+      effort: "low",
+      // the thinking shares this budget with the answer; the answer itself
+      // is capped at MAX_ANSWER characters below
+      maxTokens: MAX_TOKENS,
+      timeoutMs: TIMEOUT_MS,
+      model: config.AI_MODEL,
+      fallbacks: config.AI_FALLBACKS || [],
+      key: config.OPENROUTER_KEY,
+      title: "Aurora healer",
+      quiet: true,
+      fetch: (url, init) => doFetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) }),
     });
-    if (!res || !res.ok) return null;
-    const body = await res.json();
-    return parseAnswer(body && body.choices && body.choices[0] && body.choices[0].message && body.choices[0].message.content, actions.map((a) => a.id));
+    if (!r || r.refused) return null;
+    return parseAnswer(r.text, actions.map((a) => a.id));
   } catch {
     return null; // silent, by rule
   }
 };
 
-module.exports = { enabled, explain, redact, budget, parseAnswer, messagesFor, DAILY_BUDGET, ENDPOINT };
+module.exports = { enabled, explain, redact, budget, parseAnswer, messagesFor, promptFor, DAILY_BUDGET, ENDPOINT, MAX_TOKENS };

@@ -33,6 +33,34 @@ const overBudget = (ip) => {
   return list.length > MAX_PER_WINDOW;
 };
 
+// Who is asking, for their taste (media/ai.js): the profile the request names
+// (the body's "profile", else X-Profile — the TV sends it on every request —
+// else the session's own), only when this device may act as it, the same
+// test /api/home applies. Anything else: no one in particular, and the
+// picks are for a general audience, as they always were.
+const askerOf = (req) => {
+  try {
+    const profiles = require("../profiles");
+    const authz = require("../lib/authz");
+    const sess = authz.sessionFor(req);
+    const body = req.body || {};
+    const header = req.headers && req.headers["x-profile"];
+    const named =
+      (typeof body.profile === "string" && body.profile) ||
+      (typeof header === "string" && header) ||
+      (sess && sess.profile && sess.profile.id) ||
+      null;
+    if (!named || !/^[\w-]{1,40}$/.test(named)) return null;
+    if (!profiles.list().some((p) => p.id === named)) return null;
+    if (!authz.profileAllowed(req, named) || profiles.isLocked(named)) return null;
+    const owns = !!sess && sess.profile && sess.profile.id === named;
+    if (!owns && profiles.isProtected(named) && !profiles.tokenValid(named, req.get("X-Profile-Token"))) return null;
+    return named;
+  } catch {
+    return null;
+  }
+};
+
 router.post("/api/ai/recommend", async (req, res) => {
   if (!ai.enabled()) return res.status(503).json({ error: "The recommender isn't set up on this server." });
   let who;
@@ -42,7 +70,7 @@ router.post("/api/ai/recommend", async (req, res) => {
   }
   const { vibe, mix, era, length, fresh } = req.body || {};
   try {
-    const result = await ai.recommend(vibe, mix, era, length, { fresh: fresh === true });
+    const result = await ai.recommend(vibe, mix, era, length, { fresh: fresh === true, profileId: askerOf(req) });
     if (result.error) return res.status(400).json(result);
     res.json(result);
   } catch (err) {
@@ -53,3 +81,4 @@ router.post("/api/ai/recommend", async (req, res) => {
 });
 
 module.exports = router;
+module.exports._internals = { askerOf };

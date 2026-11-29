@@ -162,3 +162,70 @@ test("the AI track's file and name", () => {
   assert.equal(T.isAiFile("Heat (1995).Hebrew 2.srt"), false);
   assert.equal(T.isAiFile("Hebrew (AI).txt"), false);
 });
+
+// ---------- for Claude Haiku 5.5: the cached prefix ----------
+
+test("promptFor: the instructions and the film are the stable part, the same bytes for every batch; only the lines change", () => {
+  const items = Array.from({ length: 60 }, (_, i) => ({ id: i + 1, send: `Walter says line ${i + 1}.` }));
+  const film = T.filmContext({ title: "Some Film (2020)", names: [{ name: "Walter", hebrew: "וולטר" }], items });
+  const bs = T.batches(items, { size: 25, chars: 4000 });
+  assert.ok(bs.length >= 3);
+  const prompts = bs.map((b) => T.promptFor(b, "en", film));
+  for (const p of prompts) assert.deepEqual(p.stable, prompts[0].stable);
+  assert.equal(new Set(prompts.map((p) => p.variable)).size, prompts.length);
+  assert.equal(prompts[0].stable[0], T.SYSTEM("English"));
+  assert.match(prompts[0].stable[1], /^THIS FILM\nTitle: Some Film \(2020\)\nNames, and how to write them in Hebrew — use exactly these, every time: Walter = וולטר\n/);
+  assert.match(prompts[0].stable[1], /\n60: Walter says line 60\.$/);
+  // the lines themselves never enter the stable part through the request
+  assert.deepEqual(Object.keys(JSON.parse(prompts[1].variable).lines).map(Number), bs[1].items.map((x) => x.id));
+  // no film: the instructions alone
+  assert.deepEqual(T.promptFor(bs[0], "fr").stable, [T.SYSTEM("French")]);
+  // a track too long to send whole: the names stay, the track does not
+  const long = Array.from({ length: 4000 }, (_, i) => ({ id: i + 1, send: "x".repeat(40) }));
+  const big = T.filmContext({ title: "Long", names: [{ name: "Walter", hebrew: "וולטר" }], items: long });
+  assert.ok(big.length < 1000 && /Walter = וולטר/.test(big) && !/\n1: /.test(big));
+  assert.equal(T.filmContext(null), "");
+  assert.equal(T.filmContext({ items: [] }), "");
+});
+
+// Rough token count, no tokenizer here: English ~4 characters a token,
+// Hebrew ~2 (it splits finer). The instructions alone must clear Haiku 5.5's
+// 512-token cache minimum, with room.
+test("the instructions are long enough to be cached on their own (roughly), and hold no per-film detail", () => {
+  for (const lang of ["English", "French"]) {
+    const s = T.SYSTEM(lang);
+    const heb = (s.match(/[֐-׿]/g) || []).length;
+    const est = (s.length - heb) / 4 + heb / 2;
+    assert.ok(est >= 650, `~${Math.round(est)} tokens`);
+    assert.doesNotMatch(s, /Some Film|Title: /);
+  }
+  assert.ok(T.SYSTEM_TOKENS >= 650, "the estimate counts it");
+});
+
+test("the reply schema: an array of {id, text}, strict-safe; parseReply reads it, whole or cut off", () => {
+  const sch = JSON.stringify(T.LINES_SCHEMA.schema);
+  assert.doesNotMatch(sch, /minimum|maximum|minItems|maxItems|minLength|maxLength|pattern|format/);
+  assert.equal((sch.match(/"additionalProperties":false/g) || []).length, 2);
+  assert.deepEqual(T.parseReply('{"lines":[{"id":1,"text":"שלום"},{"id":2,"text":"כן"}]}'), { 1: "שלום", 2: "כן" });
+  assert.deepEqual(T.parseReply('{"lines":[{"id":1,"text":"שלום"},{"id":2,"text":"כ'), { 1: "שלום" });
+  assert.deepEqual(T.parseReply('{"lines":[{"id":"3","text":"לא"},{"id":4}]}'), { 3: "לא" });
+});
+
+test("names: capitalised words that recur mid-sentence, not sentence-starters or common words", () => {
+  const lines = ["Walter, where is Jesse?", "I told Walter.", "Jesse said no.", "Walter is here.", "Jesse! Come on, Jesse.", "Saul knows Walter.", "Okay. Okay. Okay.", "Monday is fine, Monday.", "Please. Please. Please."];
+  assert.deepEqual(T.namesOf(lines), ["Jesse", "Walter"]);
+  assert.deepEqual(T.namesOf([]), []);
+  // spoken to at the start of a line is a name too; "Look," / "Please," are not
+  assert.deepEqual(T.namesOf(["Walter, wake up.", "Walter, now.", "Walter, please.", "Look, stop.", "Look, no.", "Look, why?", "Please, go.", "Please, now.", "Please, stay."]), ["Walter"]);
+});
+
+test("estimate: the film's track as cached context costs a little, not a batch-count multiple of it", () => {
+  const film = Array.from({ length: 1500 }, () => ({ send: "I don't think we should be here right now." }));
+  const bare = T.estimate(film, { batchCount: 38 });
+  const ctx = T.estimate(film, { batchCount: 38, contextTokens: 23000 });
+  assert.ok(ctx.usd > bare.usd);
+  assert.ok(ctx.cachedTok === (T.SYSTEM_TOKENS + 23000) * 37, "written once, read 37 times");
+  // were every batch to pay full price for the context it would be ~$0.087 more; cached, it is a fraction
+  assert.ok(ctx.usd - bare.usd < (23000 * 38 * 0.1) / 1e6 / 5, `context costs $${(ctx.usd - bare.usd).toFixed(4)}`);
+  assert.ok(ctx.usd < 0.08, `a 1,500-line film with its track: $${ctx.usd}`);
+});

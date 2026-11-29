@@ -519,7 +519,7 @@ export const renderPickForMe = async (root) => {
     const asker = whose(); // an answer belongs to whoever asked
 
     try {
-      const res = await api.aiRecommend(vibe, kind.mix, era, length);
+      const res = await api.aiRecommend(vibe, kind.mix, era, length, state.profile ? state.profile.id : null);
       if (asker !== whose()) return; // the profile changed while it was thinking: not theirs to see
       const got = res.items || [];
       if (!got.length) {
