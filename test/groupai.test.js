@@ -268,3 +268,13 @@ test("the shared helper's answer: its JSON, its words when the JSON is missing, 
   assert.deepEqual(ai.parseAnswer({ text: '{"picks":[{"id":"c2","for":[],"why":"y"}]}', json: null, refused: false }), [{ id: "c2", for: [], why: "y" }]);
   assert.deepEqual(ai.parseAnswer({ text: "", json: null, refused: true }), []);
 });
+
+test("session: a seat that is away is not counted in 'ready' and does not hold the ask up", () => {
+  const { code, at } = room();
+  gp.aiStart(code, actor("elia", "Elia"), "tv");
+  at(80 * 1000); // Avi's phone went quiet: away
+  const s = gp.aiVibe(code, actor("dana", "Dana"), "ph1", { moods: ["funny"], text: "" }).session;
+  assert.equal(s.phase, "thinking", "Dana was the only one here");
+  assert.equal(s.ai.of, 1);
+  assert.equal(s.ai.vibed, 1);
+});

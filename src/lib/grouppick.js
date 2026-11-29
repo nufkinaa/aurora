@@ -254,7 +254,8 @@ const view = (s, key) => {
   }
   if (s.ai && (s.phase === "vibe" || s.phase === "thinking" || s.phase === "ai")) {
     const mineV = me ? s.ai.vibes.get(me.key) : null;
-    const here = voters(s);
+    // (the seats that are here: an away one does not hold the ask up, so it is not counted either)
+    const here = [...s.members.values()].filter((m) => m.role === "voter" && !isAway(m, t)).map((m) => m.key);
     out.ai = {
       round: s.ai.round,
       // this seat's vibe (said this round, or the one it said last, to start from)

@@ -2094,7 +2094,7 @@ const styles = StyleSheet.create({
   aiWhy: {color: PLAY.ink, fontSize: 14, lineHeight: 19, fontWeight: '700', marginTop: 10},
   aiWhyStar: {color: PLAY.gold},
   aiFor: {color: PLAY.inkFaint, fontSize: 13, lineHeight: 18, fontWeight: '700', marginTop: 4},
-  aiPlay: {flexDirection: 'row', marginTop: 10},
+  aiPlay: {flexDirection: 'row', marginTop: 'auto', paddingTop: 10}, // (Play on one line across the three)
 
   // ---- the pick ----
   resultRow: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.xl},
