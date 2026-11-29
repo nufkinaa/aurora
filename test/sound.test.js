@@ -46,10 +46,10 @@ test("the copy producer: 5.1 for a plan that keeps it, today's stereo for the st
   const mc = J.producerArgs(run, { ...base, sound: sound.plan({ channels: 6, want: "mc" }) }, 100);
   assert.deepEqual(mc.slice(mc.indexOf("-c:a"), mc.indexOf("-af")), ["-c:a", "aac", "-aac_coder", "fast", "-ac", "6", "-b:a", "480k"]);
   assert.deepEqual(mc.slice(mc.indexOf("-af")), none.slice(none.indexOf("-af")), "the same level (+4 dB, limiter) and muxing");
-  // an encoded rung in stereo: the rung's own rate, as always (rule zero — ladder.js rateFor)
+  // an encoded rung in stereo: 192k, never the old 96k / 128k (elia 2026-11-29)
   const enc = { videoArgs: ["-c:v", "libx264"], audioRate: "96k" };
   const e = J.producerArgs(run, { ...base, enc, sound: sound.plan({}) }, null);
-  assert.deepEqual(e.slice(e.indexOf("-c:a"), e.indexOf("-af")), ["-c:a", "aac", "-ac", "2", "-b:a", "96k"]);
+  assert.deepEqual(e.slice(e.indexOf("-c:a"), e.indexOf("-af")), ["-c:a", "aac", "-ac", "2", "-b:a", "192k"]);
   // …and with the film's own 5.1: the plan's rate on every rung
   const e6 = J.producerArgs(run, { ...base, enc, sound: sound.plan({ channels: 6, want: "mc" }) }, null);
   assert.deepEqual(e6.slice(e6.indexOf("-c:a"), e6.indexOf("-af")), ["-c:a", "aac", "-aac_coder", "fast", "-ac", "6", "-b:a", "480k"]);
@@ -64,7 +64,11 @@ test("BANDWIDTH counts the sound that is sent", () => {
   assert.equal(L.copyBandwidth(RATE, 0, mc.kbps).avg, Math.ceil((2_000_000 + 480_000) * L.MUX_OVERHEAD));
   assert.deepEqual(L.copyBandwidth(RATE, 0, 192), L.copyBandwidth(RATE), "stereo: as before");
   assert.equal(L.rateFor("h264-480", 480, mc).audio, 480);
-  assert.equal(L.rateFor("h264-720", 720, sound.plan({})).audio, 128, "stereo: the lighter rungs keep their own rates (rule zero)");
+  assert.equal(L.rateFor("h264-720", 720, sound.plan({})).audio, 192, "the lighter rungs no longer go under 192k");
+  assert.equal(L.rateFor("h264-480", 480, sound.plan({})).audio, 192);
+  // …and their BANDWIDTH counts it
+  const st = ladder.describe({ facts: { codec: "h264", profile: "High", level: 41, width: 1920, height: 800, fps: 24 }, rate: { avg: 2_000_000, peak: 9_000_000 }, sound: sound.plan({}) });
+  assert.equal(st.find((r) => r.name === "h264-480").average, Math.ceil((1000 + 192) * 1000 * L.ENC_OVERHEAD));
   assert.equal(L.rateFor("h264-720", 720, mc).audio, 480);
   assert.equal(L.rateFor("h264-480", 480).audio, 96, "without a plan (the torrent side) as it was");
   const facts = { codec: "h264", profile: "High", level: 41, width: 1920, height: 800, fps: 24 };
