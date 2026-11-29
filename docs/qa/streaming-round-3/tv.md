@@ -221,6 +221,42 @@ Mi TV memory (`dumpsys meminfo com.auroratv`, `/proc/meminfo`):
   - The ranges overlap. The cap cannot act during a start: it never stops below the 5 s rebuffer threshold.
   - The first-frame medians in the table are at least as good as master's.
 
+#### 7b. A bigger share for the cap: 45 % of the heap (now the default)
+- **Why:** at 30 % the cap held the 40 Mbit/s film at only ~5.8 s ahead. A 10 s freeze of the line mid-play (the
+  tv-local freeze blip) then stalled 2.5 s, 3 of 3.
+- **Two variants measured**, same film (Tvs Big, from the TV's storage), on one build (vc290) switched by the
+  server's tuning. Each variant: 3 plays of 70 s, then 3 plays of 60 s with the 10 s freeze at 30 s.
+- **Buffer ahead:** read from the player's `AuroraBuffer` log line while the cap holds, every 10 s, 18–21
+  readings per variant.
+
+| Variant | Ahead while held (median, range) | Java heap peak | App PSS peak | Min MemAvailable (TV) | OOM / crash | Stalls | 10 s freeze |
+|---|--:|--:|--:|--:|---|--:|---|
+| 30 %, back buffer 10 s (the first fix) | **5.8 s** (5.7–5.9) | 94–95 MB | 240–265 MB | 464 MB | none | 0 | **2.5 s stalled**, 3 of 3 |
+| (a) **45 %**, back buffer 10 s | **13.8 s** (13.6–13.9) | 136 MB | 281–290 MB | 416 MB | none | 0 | **0 s**, 3 of 3 |
+| (b) 30 %, back buffer 5 s on capped films | 10.8 s (10.8–11.1) | 94 MB | 248–252 MB | 462 MB | none | 0 | 0 s, 3 of 3 |
+
+- In every variant the only trim was the launcher's search app in the background (`onTrimMemory 40`), as in every
+  play this round. Nothing was killed. The two crashes in the TV's event log date from the "before" plays
+  (05:48 / 05:50).
+- **Picked: (a) 45 %.** It holds the most film ahead.
+  - The Java heap stays at 136 of 256 MB, so 120 MB of headroom, with the 10 % free-heap reserve still guarding.
+  - The TV keeps 416 MB available.
+  - Normal films are untouched: the cap never holds on them, and backward seeks keep their 10 s back buffer.
+  - (b) is built too (`capBackBufferMs`, default 10000 = off; `playback/memCap.ts` only shortens it for a film
+    whose size / length says the cap will hold). It stays available as a lever.
+- **Where it is set:** `BUFFER_CONFIG_LOW_RAM.maxHeapAllocationPercent` 0.3 → 0.45; tvPlayer `capHeapPct`
+  (default 45, range 10–60; the server sends 45, an older server sends nothing and the app's 45 holds).
+- **Confirmed on the final build (vc291)** with the server's defaults (no tuning set):
+  - the cap holds at 115 MB, 13.8 s ahead;
+  - the 10 s freeze stalled 0 s;
+  - Java heap 138 MB peak.
+- **A normal 1080p film with the 45 % cap**, thevc from the TV's storage:
+  - start ff 1402 / 1226 / 1292 ms (master median 1315);
+  - on a 3 Mbit/s line for 90 s, 2 stalls, 12.6 s (master 2, 12.3–12.6 s);
+  - the cap never held (0 `AuroraBuffer` lines).
+- On a TV with a 192 MB heap class (MIBOX-class boxes) 45 % is 86 MB, against the ~20 MB of Java heap the app's UI
+  uses while a film plays.
+
 ## Sound on the TV (item 6): what the Mi TV decodes and takes as it is
 
 Read from the app's own capability report (AvModule `getCapabilities`: MediaCodecList and media3
@@ -290,11 +326,11 @@ Checked against what the TV's mixer really opened during plays (`dumpsys media.a
     since round 2.
   - `tv-native/android/app/src/main/java/com/auroratv/AvModule.kt` (`setPlayerTuning`).
   - No package.json, lockfile or gradle change: rel57 needs `npx patch-package` after the merge, not a reinstall.
-- **The Mi TV now has a debug-signed QA build** (vc289 after the memory cap, 127.0.0.1:4000 only). This worktree has no release
+- **The Mi TV now has a debug-signed QA build** (vc291 after the memory cap, 127.0.0.1:4000 only). This worktree has no release
   keystore and must never copy it, so the release-signed vc282 was uninstalled first.
   - The next rel57 QA build needs `adb uninstall com.auroratv` before its install. That clears the app's data:
     pick "Claude QA" again.
-  - The shared versionCode counter moved to 290.
+  - The shared versionCode counter moved to 292.
 - The relay on the TV (tv-local.sh) was stopped. The films stay in /data/local/tmp/aurora-qa/media for the next
   round, including `tbig.mp4` (404 MB; it takes ~25 min to push over this Wi-Fi). The library copy is in
   `E:/aurora-agents/stream-tv-3/media`.
@@ -315,7 +351,8 @@ Checked against what the TV's mixer really opened during plays (`dumpsys media.a
 - Root `npm test` in the worktree, after the last code commit: 3,042 tests, 3,041 pass. The one failure,
   `drives-mover.test.js` ("Stop using this drive…"), is the same load flake as round 2; it passed 9/9 run alone,
   twice. Nothing in this branch touches it. After the memory cap: 3,043 tests, 3,042 pass, the same flake again
-  (9/9 alone); TV jest 132 suites / 1,516 tests green; tsc clean.
+  (9/9 alone); TV jest 132 suites / 1,516 tests green; tsc clean. After the 45 % cap: root 3,043 / 3,043 pass;
+  TV jest 133 suites / 1,522 tests green (new `mem-cap.test.ts`); tsc clean.
 - TV: `npx jest -c jest.logic.config.js`: 132 suites, 1516 tests, all green after the profile-scope entry.
   New: `stream-round3.test.ts` (tuning keys, tap-at-once session rules) and `progress-retry.test.ts`.
   `npx tsc --noEmit -p .` clean.
