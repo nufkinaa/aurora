@@ -29,7 +29,7 @@ test("plan: 5.1 stays 5.1 at 192k per pair of full-range channels; stereo is wha
   for (const p of [sound.plan({ channels: 6 }), sound.plan({ channels: 2, want: "mc" }), sound.plan({ channels: 1, want: "mc" }), sound.plan({ channels: 6, want: "mc", maxChannels: 2 }), sound.plan({})]) {
     assert.deepEqual([p.ch, p.kbps, p.tag], [2, 192, ""]);
   }
-  assert.deepEqual(sound.args(sound.plan({ channels: 6, want: "mc" })), ["-c:a", "aac", "-ac", "6", "-b:a", "480k"]);
+  assert.deepEqual(sound.args(sound.plan({ channels: 6, want: "mc" })), ["-c:a", "aac", "-aac_coder", "fast", "-ac", "6", "-b:a", "480k"]);
   assert.deepEqual(sound.args(sound.plan({})), ["-c:a", "aac", "-ac", "2", "-b:a", "192k"], "the stereo arguments every stream always had");
   assert.equal(sound.wantFromQuery("mc"), "mc");
   for (const v of [undefined, "", "1", "6", "MC", "mc "]) assert.equal(sound.wantFromQuery(v), null);
@@ -44,7 +44,7 @@ test("the copy producer: 5.1 for a plan that keeps it, today's stereo for the st
   const stereo = J.producerArgs(run, { ...base, sound: sound.plan({}) }, 100);
   assert.deepEqual(stereo, none, "a library stream with no ask is byte-for-byte the command it always was");
   const mc = J.producerArgs(run, { ...base, sound: sound.plan({ channels: 6, want: "mc" }) }, 100);
-  assert.deepEqual(mc.slice(mc.indexOf("-c:a"), mc.indexOf("-af")), ["-c:a", "aac", "-ac", "6", "-b:a", "480k"]);
+  assert.deepEqual(mc.slice(mc.indexOf("-c:a"), mc.indexOf("-af")), ["-c:a", "aac", "-aac_coder", "fast", "-ac", "6", "-b:a", "480k"]);
   assert.deepEqual(mc.slice(mc.indexOf("-af")), none.slice(none.indexOf("-af")), "the same level (+4 dB, limiter) and muxing");
   // an encoded rung: the plan's rate, never the old 96k / 128k
   const enc = { videoArgs: ["-c:v", "libx264"], audioRate: "96k" };

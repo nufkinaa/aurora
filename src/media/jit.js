@@ -934,7 +934,7 @@ const sigOf = (input) => {
     : ["copy", !!(input && input.vtagHvc1)];
   // (the film's own channels — sound.js — are part of what made a dir; the
   // stereo plan is what every dir always held and leaves the signature as it was)
-  const snd = input && input.sound && input.sound.tag ? [`snd${input.sound.ch}@${input.sound.kbps}`] : [];
+  const snd = input && input.sound && input.sound.tag ? [`snd${input.sound.ch}@${input.sound.kbps}fast`] : [];
   return crypto.createHash("sha1").update(JSON.stringify([ALGO, ffmpegId(), input && input.audio > 0 ? input.audio : 0, ...what, ...snd])).digest("hex").slice(0, 16);
 };
 const readMade = (dir) => {

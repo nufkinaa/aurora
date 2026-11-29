@@ -69,8 +69,19 @@ const plan = ({ channels = 2, layout = null, want = null, maxChannels = 0 } = {}
   return { ch, kbps, tag: `-s${ch}`, why };
 };
 
-/** ffmpeg's sound encoder arguments for a plan (AAC). */
-const args = (p) => ["-c:a", "aac", "-ac", String(p && p.ch > 0 ? p.ch : 2), "-b:a", `${p && p.kbps > 0 ? p.kbps : STEREO_KBPS}k`];
+/** ffmpeg's sound encoder arguments for a plan (AAC).
+ *  More than two channels: ffmpeg's "fast" AAC coder. Measured (Rig Hevc,
+ *  E-AC-3 5.1): 60 s of 5.1 at 480k took 4.4 s with the default coder
+ *  (twoloop) and 2.0 s with "fast" — what stereo 192k takes with twoloop —
+ *  and the default's cost showed on the rig as the first frame of a 5.1 film
+ *  0.9 s later (its first segment waits on that encode). Fidelity to the film
+ *  (decoded against the source, per channel, 30 s): fast 36–44 dB, twoloop
+ *  32–36 dB, today's stereo 192k 33 dB against its own downmix. Stereo keeps
+ *  the coder it always had (its streams stay byte for byte what they were). */
+const args = (p) => {
+  const ch = p && p.ch > 0 ? p.ch : 2;
+  return ["-c:a", "aac", ...(ch > 2 ? ["-aac_coder", "fast"] : []), "-ac", String(ch), "-b:a", `${p && p.kbps > 0 ? p.kbps : STEREO_KBPS}k`];
+};
 
 /** The track's facts from a probe result (metadata.js): { channels, layout } — 2 / null when unknown. */
 const trackOf = (meta, audio = 0) => {
