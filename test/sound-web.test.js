@@ -6,14 +6,15 @@ const assert = require("node:assert");
 
 const load = () => import("../public/js/sound.js");
 
-test("lineRoom: the film and the extra 288k of 5.1 carried twice over, or a line not measured yet", async () => {
+test("lineRoom: the film and the extra 288k of 5.1 carried 2.5 times over, or a line not measured yet", async () => {
   const { lineRoom, SURROUND_LINE_RATIO, SURROUND_EXTRA_KBPS } = await load();
-  assert.equal(SURROUND_LINE_RATIO, 2);
+  assert.equal(SURROUND_LINE_RATIO, 2.5);
   assert.equal(SURROUND_EXTRA_KBPS, 288);
-  // a 3 Mbit/s film: 6.6 Mbit/s needed
+  // a 3 Mbit/s film: 8.2 Mbit/s needed
   assert.equal(lineRoom({ lineKbps: 14000, fileKbps: 3000 }), true, "the household's median line");
-  assert.equal(lineRoom({ lineKbps: 6576, fileKbps: 3000 }), true);
-  assert.equal(lineRoom({ lineKbps: 6575, fileKbps: 3000 }), false);
+  assert.equal(lineRoom({ lineKbps: 8220, fileKbps: 3000 }), true);
+  assert.equal(lineRoom({ lineKbps: 8219, fileKbps: 3000 }), false);
+  assert.equal(lineRoom({ lineKbps: 7200, fileKbps: 3200 }), false, "8 Mbit/s known as 7.2 and a 3.2 Mbit/s film: stereo");
   assert.equal(lineRoom({ lineKbps: 4500, fileKbps: 3000 }), false, "5 Mbit/s: stereo, as today");
   assert.equal(lineRoom({ lineKbps: 0, fileKbps: 3000 }), true, "no line measured yet");
   assert.equal(lineRoom({ lineKbps: 4500, fileKbps: 0 }), true, "the film's rate not known");

@@ -78,8 +78,11 @@ export const trackChannels = (item, audioIdx = 0) => {
 // film and the extra sound SURROUND_LINE_RATIO times over; on a thinner line
 // the stream stays as it was (stereo 192k) — docs/qa/streaming-round-3/web.md.
 // A device that has measured no line yet: the film's own channels (the
-// household's median line is 14 Mbit/s).
-export const SURROUND_LINE_RATIO = 2;
+// household's median line is 14 Mbit/s). (2.5, not 2: at twice over, the 5.1
+// HEVC film on 8 Mbit/s got 5.1, and its copy, 311k heavier at its busiest,
+// no longer fitted the start rule's 80 % — the server warmed a 720p encode
+// instead of the copy and the first frame came at 0.88 s instead of 0.54.)
+export const SURROUND_LINE_RATIO = 2.5;
 export const SURROUND_EXTRA_KBPS = 288;
 export const lineRoom = ({ lineKbps = 0, fileKbps = 0 } = {}) => !(lineKbps > 0) || !(fileKbps > 0) || lineKbps >= SURROUND_LINE_RATIO * (fileKbps + SURROUND_EXTRA_KBPS);
 const fileKbpsOf = (item) => (item && item.sizeBytes > 0 && item.duration > 0 ? (item.sizeBytes * 8) / item.duration / 1000 : 0);
