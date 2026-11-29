@@ -640,6 +640,7 @@ export default function GroupPick({navigation, route}: Props) {
         busy={busy}
         calm={calm}
         seen={seen}
+        quiet={!!sheet}
         onSay={sayVibe}
         onAsk={() => run('ask', () => groupApi.ask(session.code))}
         onSwipe={() => run('again', () => groupApi.again(session.code))}
@@ -654,6 +655,7 @@ export default function GroupPick({navigation, route}: Props) {
         busy={busy}
         calm={calm}
         seen={seen}
+        quiet={!!sheet}
         onAsk={() => run('ask', () => groupApi.ask(session.code))}
         onChange={() => setVibeEdit(session.ai?.round ?? null)}
         onVoteHere={() => run('screen', () => groupApi.role(session.code, 'voter'))}
@@ -678,6 +680,7 @@ export default function GroupPick({navigation, route}: Props) {
         mainRef={mainRef}
         session={session}
         busy={busy}
+        quiet={!!sheet}
         onPlay={play}
         onElse={() => run('ask', () => groupApi.ask(session.code))}
         onChange={() => run('ai', () => groupApi.ai(session.code))}
@@ -1561,6 +1564,7 @@ function VibeView({
   busy,
   calm,
   seen,
+  quiet,
   onSay,
   onAsk,
   onSwipe,
@@ -1572,6 +1576,7 @@ function VibeView({
   busy: string | null;
   calm: boolean;
   seen: React.MutableRefObject<Set<string>>;
+  quiet: boolean; // a sheet is up (Leave?): nothing here takes the focus from it
   onSay: (moods: string[]) => void;
   onAsk: () => void;
   onSwipe: () => void;
@@ -1595,7 +1600,7 @@ function VibeView({
             ref={i === 0 ? (mainRef as never) : undefined}
             label={v.label}
             on={picked.includes(v.id)}
-            hasTVPreferredFocus={i === 0}
+            hasTVPreferredFocus={i === 0 && !quiet}
             onPress={() => setPicked(p => toggleVibe(p, v.id))}
           />
         ))}
@@ -1625,6 +1630,7 @@ function VibedView({
   busy,
   calm,
   seen,
+  quiet,
   onAsk,
   onChange,
   onVoteHere,
@@ -1636,6 +1642,7 @@ function VibedView({
   busy: string | null;
   calm: boolean;
   seen: React.MutableRefObject<Set<string>>;
+  quiet: boolean; // a sheet is up: nothing here takes the focus from it
   onAsk: () => void;
   onChange: () => void;
   onVoteHere: () => void;
@@ -1654,11 +1661,11 @@ function VibedView({
       </View>
       {!voter ? <Text style={styles.hint}>{WORDS.vibeScreen}</Text> : null}
       <View style={[styles.actions, styles.actionsCenter]}>
-        {host ? <PlayKey uiId="group.ask" ref={mainRef as never} kind="aurora" star label={WORDS.askNow} hasTVPreferredFocus dim={busy === 'ask'} onPress={onAsk} /> : null}
+        {host ? <PlayKey uiId="group.ask" ref={mainRef as never} kind="aurora" star label={WORDS.askNow} hasTVPreferredFocus={!quiet} dim={busy === 'ask'} onPress={onAsk} /> : null}
         {voter ? (
-          <PlayKey uiId="group.vibe.change" ref={host ? undefined : (mainRef as never)} hasTVPreferredFocus={!host} label={WORDS.vibeChange} onPress={onChange} />
+          <PlayKey uiId="group.vibe.change" ref={host ? undefined : (mainRef as never)} hasTVPreferredFocus={!host && !quiet} label={WORDS.vibeChange} onPress={onChange} />
         ) : (
-          <PlayKey uiId="group.votehere" ref={host ? undefined : (mainRef as never)} hasTVPreferredFocus={!host} glyph="✋" label={WORDS.voteHere} dim={busy === 'screen'} onPress={onVoteHere} />
+          <PlayKey uiId="group.votehere" ref={host ? undefined : (mainRef as never)} hasTVPreferredFocus={!host && !quiet} glyph="✋" label={WORDS.voteHere} dim={busy === 'screen'} onPress={onVoteHere} />
         )}
         <PlayKey uiId="group.swipe" small label={WORDS.swipeInstead} dim={busy === 'again'} onPress={onSwipe} />
       </View>
@@ -1672,6 +1679,7 @@ function AiView({
   mainRef,
   session,
   busy,
+  quiet,
   onPlay,
   onElse,
   onChange,
@@ -1680,6 +1688,9 @@ function AiView({
   mainRef: FocusRef;
   session: GroupSession;
   busy: string | null;
+  // A sheet is up (Leave?): the picks arriving under it must not take its
+  // focus — on the Mi TV an OK meant for Stay pressed Play on the first pick.
+  quiet: boolean;
   onPlay: (key: string) => void;
   onElse: () => void;
   onChange: () => void;
@@ -1735,7 +1746,7 @@ function AiView({
                   kind={i === 0 ? 'gold' : undefined}
                   glyph="▶"
                   label={label}
-                  hasTVPreferredFocus={i === 0}
+                  hasTVPreferredFocus={i === 0 && !quiet}
                   dim={busy === 'play'}
                   onPress={() => onPlay(p.key)}
                 />
@@ -1750,7 +1761,7 @@ function AiView({
         <PlayKey
           uiId="group.ask"
           ref={picks.length ? undefined : (mainRef as never)}
-          hasTVPreferredFocus={!picks.length}
+          hasTVPreferredFocus={!picks.length && !quiet}
           kind={picks.length ? undefined : 'aurora'}
           glyph="↻"
           label={WORDS.somethingElse}

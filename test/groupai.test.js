@@ -203,7 +203,7 @@ test("session: the time is up, the host asks now, something else, change the vib
   gp.aiVibe(code, actor("dana", "Dana"), "ph1", { moods: ["scary"], text: "" });
   assert.equal(gp.aiAsk(code, actor("dana", "Dana"), "ph1").status, 403, "Ask now is the host's");
   // the time runs out: the ask goes with what is in
-  at(61 * 1000);
+  at(91 * 1000);
   gp.sweep();
   assert.equal(gp.get(code, actor("dana", "Dana"), "ph1").session.phase, "thinking");
   assert.equal(asks.length, 1);

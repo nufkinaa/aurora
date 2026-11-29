@@ -640,3 +640,18 @@ test('let Aurora pick: the plain word when the AI did not answer, and the ways o
   await press(r, 'group.swipe');
   expect(mockGroup.again).toHaveBeenCalledWith('AB7K');
 });
+
+test('let Aurora pick: picks arriving under the Leave sheet do not take its focus (Mi TV: an OK for Stay pressed Play)', async () => {
+  mockGroup.options.mockResolvedValue({...OPTIONS, ai: true, vibes: VIBES});
+  await open();
+  await startSession(vibeOf({phase: 'thinking', deadline: null}, {asking: true, mine: {moods: [], text: '', given: true}}));
+  await act(async () => {
+    mockBack[mockBack.length - 1]();
+  });
+  expect(sheet(r)).toBeTruthy();
+  const picks = [{key: 'a', why: 'x', for: ['Dana'], card: CARD_A}];
+  await act(async () => live.push(vibeOf({phase: 'ai', deadline: null}, {picks, source: 'ai'})));
+  expect(one(r, 'group.play').props.hasTVPreferredFocus).toBe(false);
+  await act(async () => sheet(r).props.onClose());
+  expect(one(r, 'group.play').props.hasTVPreferredFocus).toBe(true);
+});

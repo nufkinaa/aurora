@@ -82,7 +82,7 @@ const opts = {
   maxMembers: 12,
   maxAddsEach: 5,
   deckMax: 40,
-  vibeSec: 60, // how long the room waits for everyone's vibe
+  vibeSec: 90, // how long the room waits for everyone's vibe (a minute was short for a remote on the Mi TV)
   thinkMs: 40 * 1000, // a model call that never came back: the room is not left waiting
   wrongCodes: 12, // wrong codes one person may type …
   wrongWindowMs: 5 * 60 * 1000, // … in this long
