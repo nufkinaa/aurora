@@ -5949,6 +5949,7 @@ export const renderPlayer = async (root, { id }) => {
     if (landedPos == null) landedPos = t;
     else if (Math.abs(t - landedPos) > 2) movedSinceLanding = true;
   });
+  let progressRetry = null; // (a refused save's one retry, below)
   const saveProgress = () => {
     if (!movedSinceLanding) return;
     // A file from this device: where it was left, kept on this device only.
@@ -5991,7 +5992,18 @@ export const renderPlayer = async (root, { id }) => {
       .catch(() => {
         // offline: keep it here, flushed when the server is back (main.js)
         state.progress[item.id] = { position: Math.floor(pos), duration: Math.floor(d), finished: d > 0 && pos / d > 0.95, updatedAt: Date.now() };
-        offline.queueProgress(state.profile.id, item.id, pos, d);
+        const queued = offline.queueProgress(state.profile.id, item.id, pos, d);
+        // …and a save the SERVER refused while the line is up (a 502 from the
+        // proxy while the server restarts: 26 in four weeks on nufurora, 9
+        // devices) is sent again a few seconds later, once — not only at the
+        // next reconnect or reload. (Its time rides with it: a later save
+        // from elsewhere still wins on the server.)
+        if (navigator.onLine !== false && !progressRetry) {
+          progressRetry = setTimeout(() => {
+            progressRetry = null;
+            Promise.resolve(queued).then(() => offline.flushProgress()).catch(() => {});
+          }, 5000);
+        }
       });
   };
 
