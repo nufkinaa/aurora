@@ -222,7 +222,14 @@ const verify = async (picks, mix, eraId, lenId) => {
   const kind = mix >= 95 ? "show" : "movie";
   const len = (A.LENGTHS[kind] && A.LENGTHS[kind][lenId]) || {};
   const wantRuntime = !!(len.maxMins || len.minMins || len.maxSeasons || len.minSeasons);
-  const res = { checked: 0, unknown: 0, realBreaks: [], wrongClaims: [], fit: 0 };
+  const res = { checked: 0, unknown: 0, realBreaks: [], wrongClaims: [], fit: 0, leaks: [] };
+  // what the server lets through: the claimed year and length pass its first
+  // check; the year is checked again against the catalogue's (so a wrong
+  // year is caught), the length is not (a wrong runtime reaches the viewer)
+  const claimPasses = (p) =>
+    !(len.maxMins && p.mins && p.mins > len.maxMins + 5) && !(len.minMins && p.mins && p.mins < len.minMins - 5) &&
+    !(len.maxSeasons && p.seasons && p.seasons > len.maxSeasons) && !(len.minSeasons && p.seasons && p.seasons < len.minSeasons) &&
+    !(era.min && p.year && p.year < era.min - 1) && !(era.max && p.year && p.year > era.max + 1);
   const queue = [...picks];
   const worker = async () => {
     while (queue.length) {
@@ -238,6 +245,9 @@ const verify = async (picks, mix, eraId, lenId) => {
       if (len.minMins && f.mins && f.mins < len.minMins - 5) { res.realBreaks.push(`really ${f.mins} min: ${t}`); broke = true; }
       if (len.maxSeasons && f.seasons && f.seasons > len.maxSeasons) { res.realBreaks.push(`really ${f.seasons} seasons: ${t}`); broke = true; }
       if (len.minSeasons && f.seasons && f.seasons < len.minSeasons) { res.realBreaks.push(`really ${f.seasons} seasons: ${t}`); broke = true; }
+      const lenBroke = (len.maxMins && f.mins && f.mins > len.maxMins + 5) || (len.minMins && f.mins && f.mins < len.minMins - 5) ||
+        (len.maxSeasons && f.seasons && f.seasons > len.maxSeasons) || (len.minSeasons && f.seasons && f.seasons < len.minSeasons);
+      if (lenBroke && claimPasses(p)) res.leaks.push(`said ${p.mins || p.seasons}, really ${f.mins || f.seasons}: ${p.title}`);
       if (Math.abs(f.year - p.year) > 1) res.wrongClaims.push(`said ${p.year}, really ${f.year}: ${p.title}`);
       if (f.mins && p.mins && Math.abs(f.mins - p.mins) > 10) res.wrongClaims.push(`said ${p.mins} min, really ${f.mins}: ${p.title}`);
       if (!broke) res.fit++;
@@ -316,7 +326,8 @@ const pct = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s.lengt
     if (!ok.length) out("  (every call failed)");
     if (row.verify) {
       const v = row.verify;
-      out(`  facts: ${v.checked} looked up (${v.unknown} not found), ${v.fit} really fit, ${v.realBreaks.length} really break a rule, ${v.wrongClaims.length} wrong claims`);
+      out(`  facts: ${v.checked} looked up (${v.unknown} not found), ${v.fit} really fit, ${v.realBreaks.length} really break a rule (${v.leaks.length} past the server's checks), ${v.wrongClaims.length} wrong claims`);
+      for (const l of v.leaks.slice(0, 4)) out(`    LEAK   ${l}`);
       for (const b of v.realBreaks.slice(0, 6)) out(`    REALLY ${b}`);
       for (const w of v.wrongClaims.slice(0, 6)) out(`    WRONG  ${w}`);
     }
@@ -369,7 +380,7 @@ const pct = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s.lengt
   out(`answered by: ${[...new Set(all.map((c) => c.model))].join(", ")}`);
   if (flag("verify")) {
     const vs = report.moods.map((m) => m.verify).filter(Boolean);
-    out(`facts (Cinemeta): ${sum(vs, (v) => v.checked)} distinct proposals checked, ${sum(vs, (v) => v.realBreaks.length)} really break a rule, ${sum(vs, (v) => v.wrongClaims.length)} wrong claims; titles that really fit per search: median ${pct(vs.map((v) => v.fit), 0.5)}, min ${Math.min(...vs.map((v) => v.fit))}`);
+    out(`facts (Cinemeta): ${sum(vs, (v) => v.checked)} distinct proposals checked, ${sum(vs, (v) => v.realBreaks.length)} really break a rule (${sum(vs, (v) => v.leaks.length)} would pass the server's checks), ${sum(vs, (v) => v.wrongClaims.length)} wrong claims; titles that really fit per search: median ${pct(vs.map((v) => v.fit), 0.5)}, min ${Math.min(...vs.map((v) => v.fit))}`);
   }
   out(`cost of this run: $${usd.toFixed(4)}  (per search ≈ $${(sum(all, (c) => c.usd) / Math.max(1, report.moods.length)).toFixed(5)})`);
   const jsonOut = arg("json", null);
