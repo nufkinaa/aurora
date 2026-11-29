@@ -1459,7 +1459,7 @@ export default function GroupPick() {
                   <Text style={s.aiTitle} numberOfLines={3}>
                     {p.card.title}
                   </Text>
-                  {cardMeta(p.card) ? <Text style={s.meta}>{cardMeta(p.card)}</Text> : null}
+                  {cardMeta(p.card) ? <Text style={[s.meta, s.aiMeta]}>{cardMeta(p.card)}</Text> : null}
                   {p.card.lib ? <Text style={s.aiLib}>{WORDS.libBadge}</Text> : null}
                   {p.why ? <Text style={s.aiWhy}>{`✦ ${p.why}`}</Text> : null}
                   {p.for.length ? <Text style={s.aiFor}>{forLine(p.for)}</Text> : null}
@@ -1622,6 +1622,7 @@ const s = StyleSheet.create({
   aiRow: {flexDirection: 'row', gap: 14},
   aiText: {flex: 1, gap: 4},
   aiTitle: {color: PLAY.ink, fontSize: 19, lineHeight: 23, fontWeight: '900'},
+  aiMeta: {textAlign: 'left', marginTop: 0}, // (the result's meta line is centred under its poster; here it sits in a column)
   aiLib: {color: PLAY.green, fontSize: 12.5, fontWeight: '800'},
   aiWhy: {color: PLAY.ink, fontSize: 14.5, lineHeight: 20, fontWeight: '700', marginTop: 4},
   aiFor: {color: 'rgba(232,228,255,0.55)', fontSize: 13, lineHeight: 18, fontWeight: '700'},
