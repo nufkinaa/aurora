@@ -302,7 +302,7 @@ const pct = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s.lengt
       const b = breaksOf(picks, mix, eraId, lenId, askFor);
       if (!v.json) b.hard.push(v.refused ? "refused" : v.truncated ? "cut off at max_tokens" : "reply did not parse as the schema");
       for (const p of picks) if (!merged.has(`${p.type}|${norm(p.title)}`)) merged.set(`${p.type}|${norm(p.title)}`, p);
-      row.calls.push({ ms: v.ms, model: v.model, picks: picks.length, hard: b.hard, soft: b.soft, usage: v.usage, usd: v.usd, truncated: !!v.truncated, retried: !!v.retried, sample: picks.slice(0, 3).map((p) => `${p.title} (${p.year}) — ${p.why}`) });
+      row.calls.push({ ms: v.ms, model: v.model, provider: v.provider, picks: picks.length, hard: b.hard, soft: b.soft, usage: v.usage, usd: v.usd, truncated: !!v.truncated, retried: !!v.retried, sample: picks.slice(0, 3).map((p) => `${p.title} (${p.year}) — ${p.why}`) });
     }
     row.unique = merged.size;
     if (flag("verify")) {
@@ -357,7 +357,7 @@ const pct = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s.lengt
         let okN = 0;
         for (const it of b.items) if (T.acceptable(got[String(it.id)], it.send)) { okN++; answers[it.id] = got[String(it.id)]; }
         sub.batches.push({ ms: r.ms, model: r.model, asked: b.items.length, ok: okN, usage: r.usage, usd: r.usd });
-        out(`batch of ${b.items.length}: ${secs(r.ms)} ${r.model}, ${okN}/${b.items.length} acceptable Hebrew | in ${r.usage.in} (cached ${r.usage.cachedIn}, written ${r.usage.cacheWrite}), out ${r.usage.out} | $${r.usd.toFixed(5)}`);
+        out(`batch of ${b.items.length}: ${secs(r.ms)} ${r.model} via ${r.provider || "?"}, ${okN}/${b.items.length} acceptable Hebrew | in ${r.usage.in} (cached ${r.usage.cachedIn}, written ${r.usage.cacheWrite}), out ${r.usage.out} | $${r.usd.toFixed(5)}`);
       } catch (e) { out(`batch ERROR ${mask(e.message)}`); sub.batches.push({ error: mask(e.message) }); }
     }
     out("translation (for a Hebrew reader to judge):");

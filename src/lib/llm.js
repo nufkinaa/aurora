@@ -286,7 +286,8 @@ const once = async (o = {}) => {
         (refused ? " — refused" : truncated ? " — cut off at max_tokens" : ""),
     );
   }
-  return { text: refused ? "" : text, json, usage, usd, ms, model, finish, refused, truncated };
+  // provider: which host OpenRouter used (each keeps its own prompt cache)
+  return { text: refused ? "" : text, json, usage, usd, ms, model, provider: (data && data.provider) || null, finish, refused, truncated };
 };
 
 // ---------- is a model we use about to go? ----------
