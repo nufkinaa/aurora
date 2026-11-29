@@ -310,7 +310,8 @@ const producerArgs = (run, input, startSec) => [
   // The sound (media/sound.js): the film's own channels for a device that
   // takes them (`input.sound`, from the route), 192k per pair; without a plan
   // (the torrent side) stereo as it always was.
-  ...(input.sound ? sound.args(input.sound) : ["-c:a", "aac", "-ac", "2", "-b:a", input.enc ? input.enc.audioRate : `${COPY_AUDIO_KBPS}k`]),
+  // (stereo on an encoded rung: the rung's own rate, input.enc.audioRate — ladder.js rateFor)
+  ...(input.sound && input.sound.ch > 2 ? sound.args(input.sound) : ["-c:a", "aac", "-ac", "2", "-b:a", input.enc ? input.enc.audioRate : `${COPY_AUDIO_KBPS}k`]),
   "-af", "volume=4dB,alimiter=limit=0.7:level=disabled:latency=true",
   "-muxdelay", "0", "-muxpreload", "0",
   // Movie time rides through, plus the same constant on every producer; with

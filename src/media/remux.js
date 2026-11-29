@@ -608,8 +608,9 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
       // 22s into a file with a bad cluster there). first_pts=0 fills the hole
       // with silence. Encodes only: a copy job keeps the source's own clock.
       // the sound (soundOf: the film's own channels when asked, 192k per pair;
-      // never under 192k — the capped encodes' 128k / 96k are gone)
-      ...require("./sound").args(sound),
+      // stereo as it always was — the capped encodes keep their 128k / 96k,
+      // see ladder.js rateFor for the measurement)
+      ...require("./sound").args(sound.ch > 2 ? sound : { ch: 2, kbps: cap ? parseInt(cap.audio, 10) : 192 }),
       "-af", heavy ? `aresample=async=1:first_pts=0,${AUDIO_GAIN}` : AUDIO_GAIN,
       // PTS must start at 0: native HLS players (iPhone) use raw segment PTS
       // for the clock; the muxer's default ~1.4s delay skewed subtitles and

@@ -85,12 +85,16 @@ const dimsFor = (name, width, height) => {
 const scaleFor = (name) => (CAPS[name] ? `scale=-2:min(${CAPS[name].h}\\,ih)` : "scale=min(1920\\,iw):-2");
 
 // Rate figures of an encoded rendition, kbit/s. `sound` (sound.plan): the
-// rendition's sound is that plan's — never below 192k, where the lighter
-// rungs used to carry 128k / 96k stereo (elia 2026-11-29: "we should never
-// sacrifice sound quality"); without one, as it always was.
+// film's own channels (more than two) are carried at that plan's rate, 192k
+// per pair, on every rung. STEREO keeps each rung's own rate (the full
+// encode 192k, the lighter rungs 128k / 96k): measured in streaming round 3,
+// the lighter rungs at 192k made far seeks onto them slower on 5 Mbit/s
+// (the 480p segment 8 % heavier: 9.7 s of seek stops over two plays on
+// master, 11.0 s at 192k, 9.0 s at the old rates) — rule zero kept them
+// (docs/qa/streaming-round-3/web.md, "for elia").
 const rateFor = (name, outH, sound = null) => {
   const cap = CAPS[name];
-  const audio = (own) => (sound && sound.kbps > 0 ? sound.kbps : own);
+  const audio = (own) => (sound && sound.ch > 2 && sound.kbps > 0 ? sound.kbps : own);
   if (cap) return { maxrate: cap.maxrate, bufsize: cap.bufsize, audio: audio(cap.audio) };
   const max = topCeiling(outH);
   return { maxrate: max, bufsize: max * 2, audio: audio(TOP_AUDIO) };
