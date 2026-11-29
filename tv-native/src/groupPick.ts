@@ -11,7 +11,7 @@
 // docs/group-pick.md.
 
 export type GroupVerdict = 'yes' | 'maybe' | 'no';
-export type GroupPhase = 'lobby' | 'swiping' | 'result' | 'chosen' | 'ended';
+export type GroupPhase = 'lobby' | 'swiping' | 'vibe' | 'thinking' | 'ai' | 'result' | 'chosen' | 'ended';
 export type GroupRole = 'voter' | 'screen';
 export type GroupSettings = {kind: 'movie' | 'show' | 'both'; mood: string; length: string; limitSec: number};
 export type GroupCard = {
@@ -46,6 +46,7 @@ export type GroupMember = {
   away: boolean;
   answered: number;
   done: boolean;
+  vibed?: boolean; // "Let Aurora pick": this seat has said its vibe this round
 };
 export type GroupPick = {
   key: string;
@@ -80,13 +81,28 @@ export type GroupSession = {
   result?: {method: 'everyone' | 'best' | 'none'; index: number; at: number; why: 'done' | 'time' | 'host'; picks: GroupPick[]};
   chosen?: {key: string; by: string; card: GroupCard} | null;
   ended?: {reason: string};
+  // "Let Aurora pick" (phases vibe, thinking, ai)
+  ai?: {
+    round: number;
+    mine: {moods: string[]; text: string; given: boolean} | null; // this seat's vibe (said, or the last one to start from)
+    vibed: number;
+    of: number;
+    asking: boolean;
+    source?: 'ai' | 'fallback' | 'none';
+    note?: string; // the plain word: the AI did not answer (the picks are Aurora's own), or nothing fits
+    picks?: GroupAiPick[];
+  };
 };
+export type GroupAiPick = {key: string; why: string; for: string[]; card: GroupCard};
+export type GroupVibe = {id: string; label: string};
 export type GroupOptions = {
   tutorialSeen: boolean;
   moods: {id: string; label: string}[];
   lengths: {id: string; label: string}[];
   kinds: {id: 'movie' | 'show' | 'both'; label: string}[];
   limits: number[];
+  vibes?: GroupVibe[]; // "Let Aurora pick": the vibe chips, in order
+  ai?: boolean; // the AI is there on this server (off: the option is not offered)
 };
 export type GroupSearchHit = {key: string; id?: string; imdbId?: string; type: 'movie' | 'show'; title: string; year?: number | null; poster?: string | null; lib: boolean; inDeck: boolean};
 
@@ -167,6 +183,24 @@ export const WORDS = {
   needSomeoneTv: 'Join on a phone — or vote here with the remote',
   moreCards: 'Deal more cards',
   noMatchMore: 'Nobody said yes to the same thing. Deal more cards — none of these come back.',
+  // 2026-11-29: let Aurora pick (the AI reads everyone's taste and vibe)
+  aiPick: 'Let Aurora pick',
+  aiPickLine: 'Everyone says their vibe, and Aurora picks for all of you from your tastes.',
+  vibeTitle: "What's your vibe right now?",
+  vibeLine: 'Pick up to three.',
+  vibeTextLabel: 'Anything else? (optional)',
+  vibePlaceholder: 'e.g. nothing too long',
+  vibeDone: "That's my vibe",
+  vibeAny: 'Anything is fine',
+  vibeChange: 'Change my vibe',
+  vibeWaiting: "Waiting for everyone's vibe…",
+  vibeScreen: 'Everyone says their vibe on their phone — or here with the remote.',
+  askNow: 'Ask Aurora now',
+  thinking: 'Aurora is picking for all of you…',
+  aiTitle: "Aurora's picks",
+  changeVibe: 'Change the vibe',
+  swipeInstead: 'Swipe instead',
+  aiNone: 'Nothing to show this time.',
 } as const;
 
 // The first-time explanation: four steps, each a picture and a sentence.
@@ -253,14 +287,21 @@ export const unanswered = (s: Pick<GroupSession, 'deck' | 'mine'>): GroupCard[] 
 //   swipe     cards left to answer
 //   waiting   all answered, the others are still at it (or: a screen)
 //   result    the pick (or "no match")
+//   vibe      "Let Aurora pick": this seat says its vibe
+//   vibed     said (or: a screen) — waiting for the others
+//   thinking  the AI is picking
+//   ai        the AI's picks, together
 //   chosen    someone pressed Play
 //   ended     over (the reason)
-export type GroupStep = 'lobby' | 'swipe' | 'waiting' | 'result' | 'chosen' | 'ended';
+export type GroupStep = 'lobby' | 'swipe' | 'waiting' | 'result' | 'vibe' | 'vibed' | 'thinking' | 'ai' | 'chosen' | 'ended';
 export const stepOf = (s: GroupSession): GroupStep => {
   if (s.phase === 'ended') return 'ended';
   if (s.phase === 'chosen') return 'chosen';
   if (s.phase === 'result') return 'result';
   if (s.phase === 'lobby') return 'lobby';
+  if (s.phase === 'vibe') return s.you && s.you.role === 'voter' && !(s.ai && s.ai.mine && s.ai.mine.given) ? 'vibe' : 'vibed';
+  if (s.phase === 'thinking') return 'thinking';
+  if (s.phase === 'ai') return 'ai';
   if (s.you && s.you.role === 'voter' && unanswered(s).length) return 'swipe';
   return 'waiting';
 };
@@ -298,3 +339,24 @@ export const codeOk = (code: string): boolean => /^[ABCDEFGHJKLMNPQRSTUVWXYZ2-9]
 /** A newer session replaces the one on screen; an older answer (a slow poll) never does. */
 export const newer = (had: GroupSession | null, next: GroupSession | null): boolean =>
   !!next && (!had || had.code !== next.code || next.rev >= had.rev);
+
+// ---------- let Aurora pick (2026-11-29) ----------
+/** "2 of 3 ready" — the seats that have said their vibe. */
+export const vibedLine = (s: Pick<GroupSession, 'ai'>): string => (s.ai && s.ai.of ? `${s.ai.vibed} of ${s.ai.of} ready` : '');
+/** "Dana" · "Dana and Avi" · "Dana, Avi and Ben" */
+export const namesLine = (names?: string[]): string => {
+  const n = [...new Set((names || []).filter(Boolean))];
+  if (n.length <= 1) return n[0] || '';
+  return `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`;
+};
+/** "For Dana and Avi" — who an AI pick suits. */
+export const forLine = (names?: string[]): string => {
+  const n = namesLine(names);
+  return n ? `For ${n}` : '';
+};
+/** A vibe chip pressed: on (at most three, the oldest goes), or off again. */
+export const toggleVibe = (list: string[], id: string, max = 3): string[] => {
+  if (list.includes(id)) return list.filter(x => x !== id);
+  const next = [...list, id];
+  return next.length > max ? next.slice(next.length - max) : next;
+};

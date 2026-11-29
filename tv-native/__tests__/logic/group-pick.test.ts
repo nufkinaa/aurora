@@ -177,3 +177,23 @@ test('Play: on the room screen when there is one; a screen starts the film itsel
     expect(g.playsHere(noScreen, false)).toBe(false);
   }
 });
+
+test('let Aurora pick: the steps, the lines, a vibe chip — the same on the website', () => {
+  const ai = (o: Partial<NonNullable<GroupSession['ai']>> = {}) => ({round: 1, mine: null, vibed: 1, of: 3, asking: false, ...o});
+  for (const g of [G, web]) {
+    expect(g.stepOf(session({phase: 'vibe', ai: ai()}))).toBe('vibe');
+    expect(g.stepOf(session({phase: 'vibe', ai: ai({mine: {moods: ['funny'], text: '', given: false}})}))).toBe('vibe');
+    expect(g.stepOf(session({phase: 'vibe', ai: ai({mine: {moods: ['funny'], text: '', given: true}})}))).toBe('vibed');
+    expect(g.stepOf(session({phase: 'vibe', you: {id: 'elia|tv', profileId: 'elia', role: 'screen', host: true}, ai: ai()}))).toBe('vibed');
+    expect(g.stepOf(session({phase: 'thinking', ai: ai({asking: true})}))).toBe('thinking');
+    expect(g.stepOf(session({phase: 'ai', ai: ai({picks: []})}))).toBe('ai');
+    expect(g.vibedLine({ai: ai()})).toBe('1 of 3 ready');
+    expect(g.vibedLine({})).toBe('');
+    expect(g.forLine(['Dana'])).toBe('For Dana');
+    expect(g.forLine(['Dana', 'Avi', 'Ben'])).toBe('For Dana, Avi and Ben');
+    expect(g.forLine([])).toBe('');
+    expect(g.toggleVibe([], 'funny')).toEqual(['funny']);
+    expect(g.toggleVibe(['funny', 'cozy'], 'funny')).toEqual(['cozy']);
+    expect(g.toggleVibe(['funny', 'cozy', 'scary'], 'light')).toEqual(['cozy', 'scary', 'light']);
+  }
+});

@@ -386,6 +386,14 @@ module.exports = {
   "group.tutorial.skip": "wtp",
   "group.screen": "wt", // a big screen: swipe here too / only show the code and the result
   "group.votehere": "wt", // the room's screen takes a seat of its own (the TV: vote with the remote)
+  // "Let Aurora pick" (2026-11-29: the AI reads everyone's taste and vibe)
+  "group.ai": "wtp", // Let Aurora pick (lobby, result, no match) / Change the vibe
+  "group.vibe": "wtp", // a vibe chip
+  "group.vibe.done": "wtp", // That's my vibe
+  "group.vibe.any": "wtp", // Anything is fine
+  "group.vibe.change": "wtp", // Change my vibe (said already)
+  "group.ask": "wtp", // Ask Aurora now (host) / Something else (the AI's picks)
+  "group.swipe": "wtp", // Swipe instead
   "taste.back": "wp",
   "taste.done": "wtp",
   "taste.edit": "wp",

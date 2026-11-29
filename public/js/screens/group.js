@@ -16,6 +16,11 @@
 // code and the result here"): it then shows the code, how far everyone has
 // got, and the pick — and plays it when someone presses Play on a phone.
 //
+// "Let Aurora pick" (2026-11-29): beside swiping, every seat says its vibe
+// (a few chips and a short line of its own), the server asks the AI once and
+// the room sees about three picks together (src/media/groupai.js). Its steps
+// here are vibe / vibed / thinking / ai, drawn with the same pieces.
+//
 // The look is Aurora Play ("Party night", docs/play/group.md): the room on
 // the night sky, people as seats, the deck of js/play/deck.js, and the reveal
 // as the one reward. Only the look and the motion live here; the rules, the
@@ -409,6 +414,7 @@ export const renderGroup = async (root, params = {}) => {
     let view = null; // { step, update(s) }
     let pressedPlay = false;
     let autoPlayed = false;
+    let vibeEdit = null; // "Change my vibe": the AI round this seat is saying its vibe again for
     // key -> the verdict this page sent that the server has not said back yet
     // (null: taken back with Undo). A copy of the session that left the server
     // before the vote — or the Undo — landed must not undo what was just done.
@@ -454,8 +460,14 @@ export const renderGroup = async (root, params = {}) => {
     let sawVote = false; // this page was there when the votes came in (the reveal is for it)
     let show = null; // the reveal's curtain, while it plays: { stop() }
 
-    function paint() {
+    const stepNow = () => {
       const step = G.stepOf(withLocal(s));
+      // "Change my vibe": back to the chips until it is said again
+      if (step === "vibed" && vibeEdit != null && s.ai && vibeEdit === s.ai.round && s.you && s.you.role === "voter") return "vibe";
+      return step;
+    };
+    function paint() {
+      const step = stepNow();
       if (view && view.step === step && view.update) return view.update(s);
       const focusKey = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.fk : null;
       if (show) show.stop();
@@ -505,6 +517,21 @@ export const renderGroup = async (root, params = {}) => {
 
     // "Add a title": a key in the lobby, a small tool while waiting, an icon beside the deck on a phone
     const addButton = (look = "key") => fk(btn({ "data-ui": "group.add", class: `${look === "key" ? KEY : TOOL} gp-add`, "aria-label": W.addTitle }, [el("span", { class: "pg-tool-glyph", "aria-hidden": "true" }, "＋"), el("span", { class: look === "icon" ? "gp-tool-label" : "" }, W.addTitle)], () => openSearch()), "add");
+
+    // "Let Aurora pick": offered only when the server has the AI
+    const aiButton = (look = KEY) => options.ai ? fk(btn({ "data-ui": "group.ai", class: look }, [el("span", { class: "pg-tool-glyph", "aria-hidden": "true" }, star()), el("span", {}, W.aiPick)], () => act("ai")), "ai") : "";
+    // "Swipe instead": a deck, from any of the AI's steps
+    const swipeButton = () => fk(btn({ "data-ui": "group.swipe", class: TOOL }, W.swipeInstead, () => act("again")), "swipe");
+    // a seat in the vibe step: the face, the name, and a tick once its vibe is in
+    const vibeSeat = (m, x) => {
+      const node = seat(m, x);
+      if (m.role === "voter" && m.vibed) {
+        node.classList.add("done");
+        node.querySelector(".pg-seat-face")?.append(el("span", { class: "pg-seat-tick", "aria-hidden": "true" }, "✓"));
+        node.querySelector(".pg-seat-notes")?.append(el("span", { class: "gp-badge ok" }, W.doneBadge));
+      }
+      return node;
+    };
 
     // ---------- search inside the session ----------
     const openSearch = () => {
@@ -609,8 +636,10 @@ export const renderGroup = async (root, params = {}) => {
                 addButton(),
                 // the room's screen can take a seat of its own (someone without a phone)
                 !voterHere ? fk(btn({ "data-ui": "group.votehere", class: KEY }, W.swipeHereToo, () => act("role", { role: "voter" })), "votehere") : "",
-                host ? dealBtn : el("p", { class: "gp-dim" }, W.onlyHost)),
+                host ? dealBtn : el("p", { class: "gp-dim" }, W.onlyHost),
+                host && x.voters ? aiButton() : ""),
               host && !x.voters ? el("p", { class: "gp-dim" }, W.needSomeone) : "",
+              host && x.voters && options.ai ? el("p", { class: "gp-dim gp-ai-line" }, W.aiPickLine) : "",
               leaveRow());
             const focusKey = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.fk : null;
             const big = isScreen() || host;
@@ -697,7 +726,8 @@ export const renderGroup = async (root, params = {}) => {
                 el("h1", { class: "play-h2" }, W.noMatch),
                 el("p", { class: "gp-lead" }, W.noMatchMore),
                 el("div", { class: "gp-actions" },
-                  fk(btn({ "data-ui": "group.again", class: `${KEY_GO} gp-big`, "data-autofocus": "" }, W.moreCards, () => act("again")), "again")),
+                  fk(btn({ "data-ui": "group.again", class: `${KEY_GO} gp-big`, "data-autofocus": "" }, W.moreCards, () => act("again")), "again"),
+                  aiButton()),
                 leaveRow()));
             } else {
               const c = pick.card;
@@ -726,7 +756,8 @@ export const renderGroup = async (root, params = {}) => {
                         else if (r.picks.length > 1) act("pick", { index: 0 });
                         else act("again");
                       }), "next"),
-                      fk(btn({ "data-ui": "group.again", class: KEY }, W.again, () => act("again")), "again")),
+                      fk(btn({ "data-ui": "group.again", class: KEY }, W.again, () => act("again")), "again"),
+                      aiButton()),
                     leaveRow())));
               if (reveal && !shown && r.index === 0) {
                 shown = true;
@@ -736,6 +767,147 @@ export const renderGroup = async (root, params = {}) => {
             }
             const back = focusKey && node.querySelector(`[data-fk="${focusKey}"]`);
             if (back) back.focus({ preventScroll: true });
+          },
+        };
+      },
+
+      // ---------- let Aurora pick ----------
+      // This seat's vibe: up to three chips and a short line of its own.
+      vibe: () => {
+        const node = el("div", { class: "gp-vibe" });
+        const mine = (s.ai && s.ai.mine) || { moods: [], text: "" };
+        let picked = [...(mine.moods || [])];
+        const chips = el("div", { class: "gp-chips gp-vibe-chips", role: "group", "aria-label": W.vibeTitle });
+        const paintChips = () => chips.replaceChildren(...(options.vibes || []).map((v) => fk(el("button", {
+          "data-ui": "group.vibe", class: `gp-chip pg-chip focusable${picked.includes(v.id) ? " on" : ""}`, "aria-pressed": String(picked.includes(v.id)),
+          onclick: () => { picked = G.toggleVibe(picked, v.id); paintChips(); chips.querySelector(`[data-fk="vibe-${v.id}"]`)?.focus({ preventScroll: true }); },
+        }, v.label), `vibe-${v.id}`)));
+        paintChips();
+        const input = el("input", { class: "focusable gp-vibe-text", type: "text", maxlength: "80", placeholder: W.vibePlaceholder, autocomplete: "off", enterkeyhint: "done", "aria-label": W.vibeTextLabel, value: mine.text || "" });
+        let sending = false;
+        const say = async (moods, text) => {
+          if (sending) return;
+          sending = true;
+          const r = await act("vibe", { moods, text });
+          sending = false;
+          if (r) { vibeEdit = null; haptic(10); paint(); }
+        };
+        input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); say(picked, input.value); } });
+        const progress = el("div", { class: "gp-progress" });
+        const seats = el("div", { class: "gp-people pg-seats" });
+        const hostKeys = el("div", { class: "gp-actions gp-vibe-more" });
+        node.append(
+          el("div", { class: "gp-kicker play-eyebrow" }, star(), W.aiPick),
+          el("h1", { class: "play-h2" }, W.vibeTitle),
+          el("p", { class: "gp-lead" }, W.vibeLine),
+          chips,
+          el("label", { class: "gp-field gp-vibe-field" }, el("span", { class: "gp-field-label" }, W.vibeTextLabel), input),
+          el("div", { class: "gp-actions" },
+            fk(btn({ "data-ui": "group.vibe.done", class: `${KEY_GO} gp-big`, "data-autofocus": "" }, W.vibeDone, () => say(picked, input.value)), "vibe-done"),
+            fk(btn({ "data-ui": "group.vibe.any", class: KEY }, W.vibeAny, () => say([], "")), "vibe-any")),
+          el("div", { class: "gp-timebar", "aria-hidden": "true" }, el("span", { class: "gp-timebar-fill" })),
+          el("div", { class: "gp-swipe-sub" }, el("span", { class: "gp-time" }), " · ", progress),
+          seats, hostKeys, leaveRow());
+        let shape = "";
+        return {
+          step: "vibe", node,
+          update: (x) => {
+            setText(progress, G.vibedLine(x));
+            const voters = G.peopleOf(x).filter((m) => m.role === "voter");
+            const now = JSON.stringify([isHost(), voters.map((m) => [m.id, m.name, !!m.vibed, !!m.away])]);
+            if (now !== shape) {
+              shape = now;
+              seats.replaceChildren(...voters.map((m) => vibeSeat(m, x)));
+              hostKeys.replaceChildren(...[isHost() ? fk(btn({ "data-ui": "group.ask", class: KEY }, W.askNow, () => act("ask")), "ask") : "", swipeButton()].filter(Boolean));
+            }
+            paintTime(node);
+          },
+        };
+      },
+
+      // Said (or the room's screen): the others' vibes coming in.
+      vibed: () => {
+        const node = el("div", { class: `gp-waiting gp-vibed${isScreen() ? " screen" : ""}` });
+        let shape = "";
+        let title = null;
+        return {
+          step: "vibed", node,
+          update: (x) => {
+            const voters = G.peopleOf(x).filter((m) => m.role === "voter");
+            const voterHere = x.you && x.you.role === "voter";
+            const now = JSON.stringify([isScreen(), isHost(), voterHere, voters.map((m) => [m.id, m.name, m.avatar, m.avatarImage, !!m.vibed, !!m.away])]);
+            if (now === shape && node.firstChild) { setText(title, G.vibedLine(x) || W.vibeWaiting); paintTime(node); return; }
+            shape = now;
+            const focusKey = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.fk : null;
+            title = el("h1", { class: "gp-wait-title play-h2" }, G.vibedLine(x) || W.vibeWaiting);
+            node.replaceChildren(
+              el("div", { class: "gp-kicker play-eyebrow" }, star(), W.aiPick),
+              el("p", { class: "gp-lead" }, W.vibeWaiting),
+              title,
+              el("div", { class: "gp-timebar", "aria-hidden": "true" }, el("span", { class: "gp-timebar-fill" })),
+              el("div", { class: "gp-time", "aria-live": "off" }, G.timeLeft(x, Date.now() - follow.receivedAt())),
+              el("div", { class: "gp-people big pg-seats" }, ...voters.map((m) => vibeSeat(m, x))),
+              !voterHere ? el("p", { class: "gp-dim" }, W.vibeScreen) : "",
+              el("div", { class: "gp-actions" },
+                isHost() ? fk(btn({ "data-ui": "group.ask", class: KEY_GO, "data-autofocus": "" }, W.askNow, () => act("ask")), "ask") : "",
+                voterHere ? fk(btn({ "data-ui": "group.vibe.change", class: KEY }, W.vibeChange, () => { vibeEdit = x.ai ? x.ai.round : null; paint(); }), "vibe-change") : "",
+                swipeButton()),
+              isScreen() ? el("div", { class: "gp-code-small" }, `${W.joinTitle}: `, el("strong", {}, code), ` · ${G.hostOf(location.origin)}`) : "",
+              leaveRow());
+            paintTime(node);
+            const back = focusKey && node.querySelector(`[data-fk="${focusKey}"]`);
+            if (back) back.focus({ preventScroll: true });
+          },
+        };
+      },
+
+      // The one ask is out.
+      thinking: () => {
+        const node = el("div", { class: "gp-waiting gp-thinking" },
+          el("div", { class: "gp-kicker play-eyebrow" }, star(), W.aiPick),
+          el("div", { class: "pg-dots", role: "status", "aria-label": W.thinking }, star(), star(), star()),
+          el("h1", { class: "gp-wait-title play-h2" }, W.thinking),
+          el("div", { class: "gp-actions" }, swipeButton()),
+          leaveRow());
+        return { step: "thinking", node };
+      },
+
+      // The AI's picks, together: each with its why and who it suits; Play one.
+      ai: () => {
+        const node = el("div", { class: `gp-ai${isScreen() ? " screen" : ""}` });
+        let drawn = "";
+        return {
+          step: "ai", node,
+          update: (x) => {
+            const a = x.ai || {};
+            const picks = a.picks || [];
+            const sig = JSON.stringify([picks.map((p) => [p.key, p.why]), a.note || "", G.playLabel(x)]);
+            if (sig === drawn) return;
+            drawn = sig;
+            const cards = picks.map((p, i) => {
+              const c = p.card;
+              return el("article", { class: "gp-panel gp-ai-pick", style: `--i:${i}` },
+                el("div", { class: "gp-ai-poster-box" }, posterImg(c.poster, c.title, "gp-ai-poster", "gp-ai-poster gp-poster-fallback", { w: wide() ? 520 : 320, eager: i < 3 })),
+                el("div", { class: "gp-ai-text" },
+                  el("h2", { class: "gp-ai-title", dir: "auto" }, c.title),
+                  el("div", { class: "gp-meta" }, G.cardMeta(c), c.lib ? el("span", { class: "gp-badge ok" }, W.libBadge) : ""),
+                  p.why ? el("p", { class: "gp-why gp-ai-why" }, el("span", { "aria-hidden": "true" }, "✦ "), p.why) : "",
+                  p.for && p.for.length ? el("p", { class: "gp-dim gp-ai-for" }, G.forLine(p.for)) : "",
+                  el("div", { class: "gp-actions" },
+                    fk(btn({ "data-ui": "group.play", class: `${i === 0 ? KEY_WIN : KEY}`, ...(i === 0 ? { "data-autofocus": "" } : {}) }, `▶ ${G.playLabel(x)}`, async () => {
+                      pressedPlay = true;
+                      await act("choose", { key: p.key });
+                    }), `play-${p.key}`))));
+            });
+            node.replaceChildren(
+              el("div", { class: "gp-kicker pg-prize-kicker" }, star(), el("span", {}, W.aiTitle)),
+              a.note ? el("p", { class: "gp-note", role: "status" }, a.note) : "",
+              picks.length ? el("div", { class: "gp-ai-picks" }, ...cards) : el("h1", { class: "play-h2" }, W.aiNone),
+              el("div", { class: "gp-actions gp-ai-more" },
+                fk(btn({ "data-ui": "group.ask", class: picks.length ? KEY : KEY_GO, ...(picks.length ? {} : { "data-autofocus": "" }) }, W.somethingElse, () => act("ask")), "ask"),
+                fk(btn({ "data-ui": "group.ai", class: KEY }, W.changeVibe, () => act("ai")), "ai"),
+                swipeButton()),
+              leaveRow());
           },
         };
       },

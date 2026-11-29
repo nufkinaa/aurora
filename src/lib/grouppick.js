@@ -27,6 +27,15 @@
 //             time is up — whichever is first.
 //   result    the best pick (groupdeck.results), with the next ones behind
 //             "Something else"; "Swipe another round" deals a fresh deck.
+//   vibe      (2026-11-29, "Let Aurora pick") instead of swiping: every
+//             voting seat says its vibe right now (a few chips, maybe a short
+//             line); a soft time limit (vibeSec) waits for the slow ones.
+//   thinking  every seat here has said it (or the time is up, or the host
+//             said "Ask now"): ONE model call is out (routes/group.js asks,
+//             media/groupai.js) and its answer comes back through aiResult.
+//   ai        the room sees about three picks together, each with its why;
+//             Play one, "Something else" (the same vibes, new picks), "Change
+//             the vibe" (back to vibe), or "Swipe instead" (a deck, as again).
 //   chosen    someone pressed Play: everyone sees "Enjoy"; the session is
 //             gone a little later.
 //   ended     the host ended it, or it expired.
@@ -60,6 +69,7 @@ const deck = require("../media/groupdeck");
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no I/O/0/1 look-alikes
 const CODE_LEN = 4;
 const LIMITS = [120, 180, 300]; // the swipe limits a starter can choose (seconds)
+const THINK_LATE = "The AI didn't answer in time. Ask again, or swipe instead.";
 const opts = {
   lobbyMs: 20 * 60 * 1000,
   idleMs: 30 * 60 * 1000,
@@ -72,12 +82,15 @@ const opts = {
   maxMembers: 12,
   maxAddsEach: 5,
   deckMax: 40,
+  vibeSec: 90, // how long the room waits for everyone's vibe (a minute was short for a remote on the Mi TV)
+  thinkMs: 40 * 1000, // a model call that never came back: the room is not left waiting
   wrongCodes: 12, // wrong codes one person may type …
   wrongWindowMs: 5 * 60 * 1000, // … in this long
 };
 
 let clock = () => Date.now();
 let notify = () => {};
+let onAsk = () => {}; // (code, askId): the route's model call (routes/group.js)
 const sessions = new Map(); // code -> session
 const wrong = new Map(); // profileId -> [times]
 
@@ -155,6 +168,18 @@ const everyoneDone = (s, t = now()) => {
   for (const seat of here) if (answeredBy(s, seat) < s.deck.length) return false;
   return true;
 };
+// this seat has said its vibe this round
+const vibedBy = (s, seat) => {
+  const v = s.ai && s.ai.vibes.get(seat);
+  return !!(v && v.round === s.ai.round);
+};
+// every voter who is here has said their vibe
+const everyoneVibed = (s, t = now()) => {
+  if (!s.ai) return false;
+  const here = [];
+  for (const m of s.members.values()) if (m.role === "voter" && !isAway(m, t)) here.push(m.key);
+  return here.length > 0 && here.every((k) => vibedBy(s, k));
+};
 const nameOf = (s, pid) => {
   for (const m of s.members.values()) if (m.profileId === pid) return m.name;
   return null;
@@ -191,6 +216,7 @@ const view = (s, key) => {
     away: isAway(m, t),
     answered: m.role === "voter" ? answeredBy(s, m.key) : 0,
     done: m.role === "voter" && s.deck.length > 0 && answeredBy(s, m.key) >= s.deck.length,
+    ...(s.ai && (s.phase === "vibe" || s.phase === "thinking") && m.role === "voter" ? { vibed: vibedBy(s, m.key) } : {}),
   }));
   const host = s.members.get(s.hostKey);
   const out = {
@@ -209,8 +235,8 @@ const view = (s, key) => {
     added: s.adds.map((a) => ({ key: a.card.key, title: a.card.title, by: a.by.name, poster: a.card.poster || null })),
     deck: s.phase === "lobby" ? [] : s.deck.map((c) => publicCard(s, c)),
     mine: ballot ? Object.fromEntries([...ballot.entries()].filter(([k]) => s.deck.some((c) => c.key === k))) : {},
-    deadline: s.phase === "swiping" ? s.deadline : null,
-    limitSec: s.settings.limitSec,
+    deadline: s.phase === "swiping" || s.phase === "vibe" ? s.deadline : null,
+    limitSec: s.phase === "vibe" ? opts.vibeSec : s.settings.limitSec, // (what the countdown counts down from)
     // the deal's plain word, when there is one (the unseen titles ran short)
     ...(s.notice && s.phase === "swiping" ? { notice: s.notice } : {}),
   };
@@ -224,6 +250,24 @@ const view = (s, key) => {
         key: p.key, why: p.why, yes: p.yes, maybe: p.maybe, no: p.no, missing: p.missing, of: p.of, everyone: p.everyone,
         card: publicCard(s, p.card),
       })),
+    };
+  }
+  if (s.ai && (s.phase === "vibe" || s.phase === "thinking" || s.phase === "ai")) {
+    const mineV = me ? s.ai.vibes.get(me.key) : null;
+    // (the seats that are here: an away one does not hold the ask up, so it is not counted either)
+    const here = [...s.members.values()].filter((m) => m.role === "voter" && !isAway(m, t)).map((m) => m.key);
+    out.ai = {
+      round: s.ai.round,
+      // this seat's vibe (said this round, or the one it said last, to start from)
+      mine: mineV ? { moods: [...mineV.moods], text: mineV.text, given: mineV.round === s.ai.round } : null,
+      vibed: here.filter((k) => vibedBy(s, k)).length,
+      of: here.length,
+      asking: s.phase === "thinking",
+      ...(s.phase === "ai" ? {
+        source: s.ai.source || "ai",
+        ...(s.ai.note ? { note: s.ai.note } : {}),
+        picks: s.ai.picks.map((p) => ({ key: p.key, why: p.why, for: p.for || [], card: publicCard(s, p.card) })),
+      } : {}),
     };
   }
   if (s.phase === "chosen") out.chosen = s.chosen ? { key: s.chosen.key, by: s.chosen.by, card: publicCard(s, s.chosen.card) } : null;
@@ -245,7 +289,7 @@ const bump = (s) => {
 const schedule = (s) => {
   clearTimeout(s.timer);
   s.timer = null;
-  if (s.phase === "swiping" && s.deadline) {
+  if ((s.phase === "swiping" || s.phase === "vibe") && s.deadline) {
     const wait = Math.max(0, s.deadline - now()) + 20;
     s.timer = setTimeout(() => sweep(), Math.min(wait, 2147483000));
     if (s.timer.unref) s.timer.unref();
@@ -259,6 +303,39 @@ const toResult = (s, reason) => {
   s.deadline = null;
   schedule(s);
   bump(s);
+};
+
+// The vibes are in (or the time is up, or the host asked now): the model is asked.
+const toThinking = (s, reason) => {
+  s.ai.askId = (s.ai.askId || 0) + 1;
+  s.ai.askedAt = now();
+  s.ai.reason = reason;
+  s.ai.picks = [];
+  s.ai.note = null;
+  s.ai.source = null;
+  s.phase = "thinking";
+  s.deadline = null;
+  schedule(s);
+  bump(s);
+  const id = s.ai.askId;
+  try { onAsk(s.code, id); } catch {}
+};
+// The answer is in: the picks (already checked by the route), shown to the room.
+const toAi = (s, { picks = [], source = "ai", note = null } = {}) => {
+  s.ai.picks = picks.slice(0, 5);
+  s.ai.source = source;
+  s.ai.note = note || null;
+  for (const p of s.ai.picks) { s.ai.shown.add(p.key); s.shown.add(p.key); }
+  s.phase = "ai";
+  s.deadline = null;
+  schedule(s);
+  bump(s);
+};
+// what moves a session on by itself after someone changed something
+const settle = (s, t = now()) => {
+  if (s.phase === "swiping" && everyoneDone(s, t)) toResult(s, "done");
+  else if (s.phase === "vibe" && everyoneVibed(s, t)) toThinking(s, "done");
+  else bump(s);
 };
 
 const endSession = (s, reason) => {
@@ -287,6 +364,12 @@ const sweep = () => {
     if (s.phase === "swiping") {
       if (s.deadline && t >= s.deadline) toResult(s, "time");
       else if (everyoneDone(s, t)) toResult(s, "done");
+    } else if (s.phase === "vibe") {
+      if (s.deadline && t >= s.deadline) toThinking(s, "time");
+      else if (everyoneVibed(s, t)) toThinking(s, "done");
+    } else if (s.phase === "thinking" && t - (s.ai.askedAt || t) >= opts.thinkMs) {
+      // the answer never came: the plain word, and the ways on (ask again, swipe)
+      toAi(s, { picks: [], source: "none", note: THINK_LATE });
     }
   }
 };
@@ -353,6 +436,7 @@ const create = (actor, settings = {}, { device, role, app } = {}) => {
     adds: [],
     ballots: new Map(),
     shown: new Set(),
+    ai: null, // "Let Aurora pick": { round, vibes: Map seat -> { moods, text, round }, picks, shown, askId, … }
     result: null,
     deadline: null,
     timer: null,
@@ -421,8 +505,7 @@ const leave = (code, actor, device) => {
     const next = rest.find((o) => o.role === "voter" && !isAway(o, t)) || rest.find((o) => !isAway(o, t)) || rest[0];
     s.hostKey = next.key;
   }
-  if (s.phase === "swiping" && everyoneDone(s)) toResult(s, "done");
-  else bump(s);
+  settle(s);
   return { ok: true };
 };
 
@@ -448,8 +531,7 @@ const setRole = (code, actor, device, role) => {
   const r = memberAt(code, actor, device);
   if (r.e) return r.e;
   r.m.role = roleOf(role);
-  if (r.s.phase === "swiping" && everyoneDone(r.s)) toResult(r.s, "done");
-  else bump(r.s);
+  settle(r.s);
   return { session: view(r.s, r.m.key) };
 };
 
@@ -521,16 +603,26 @@ const start = (code, actor, device, cards = [], { empty = null, notice = null } 
 // From the result (or a "nothing matched"): a fresh deck for another round.
 // Anyone in the room may ask (2026-11-22: a room whose host was the TV, or
 // was away, sat on "No match" with nobody able to deal more cards).
+// (2026-11-29) also "Swipe instead" from the AI's picks, its vibes or its
+// thinking: the deck as from a result (titles added in the lobby go in, as at Start).
+const AGAIN_FROM = ["result", "vibe", "thinking", "ai"];
 const again = (code, actor, device, cards = [], { empty = null, notice = null } = {}) => {
   const r = memberAt(code, actor, device);
   if (r.e) return r.e;
   const { s } = r;
-  if (s.phase !== "result") return err(409, "Not now");
-  if (!cards.length) return err(409, empty || "Nothing new fits those choices — try another mood or length");
+  if (!AGAIN_FROM.includes(s.phase)) return err(409, "Not now");
+  const added = s.adds.map((a) => ({ ...a.card, addedBy: a.by }));
+  if (!cards.length && !added.length) return err(409, empty || "Nothing new fits those choices — try another mood or length");
+  if (!voters(s).length) return err(409, "Nobody is swiping yet — join on a phone first");
   for (const c of s.deck) s.shown.add(c.key);
-  s.deck = cards.slice(0, opts.deckMax);
-  s.notice = notice || null;
+  s.deck = mergeAdds(added, cards, opts.deckMax);
   s.ballots = new Map();
+  for (const a of s.adds) {
+    const by = s.members.get(a.by.seat);
+    if (by && by.role === "voter") ballotOf(s, by.key).set(a.card.key, "yes");
+  }
+  s.adds = [];
+  s.notice = notice || null;
   s.result = null;
   s.round++;
   s.phase = "swiping";
@@ -636,8 +728,11 @@ const choose = (code, actor, device, key) => {
   if (r.e) return r.e;
   const { s, m } = r;
   if (s.phase === "chosen") return { session: view(s, m.key) };
-  if (s.phase !== "result" || !s.result) return err(409, "Not now");
-  const pick = s.result.picks.find((p) => p.key === key) || (s.result.picks[s.result.index] && !key ? s.result.picks[s.result.index] : null);
+  const fromAi = s.phase === "ai" && s.ai;
+  if (!fromAi && (s.phase !== "result" || !s.result)) return err(409, "Not now");
+  const pick = fromAi
+    ? s.ai.picks.find((p) => p.key === key) || null
+    : s.result.picks.find((p) => p.key === key) || (s.result.picks[s.result.index] && !key ? s.result.picks[s.result.index] : null);
   if (!pick) return err(400, "That is not one of the picks");
   s.chosen = { key: pick.key, card: pick.card, by: m.name };
   s.phase = "chosen";
@@ -645,6 +740,97 @@ const choose = (code, actor, device, key) => {
   clearTimeout(s.timer);
   bump(s);
   return { session: view(s, m.key) };
+};
+
+// ---------- "Let Aurora pick" (2026-11-29) ----------
+// From the lobby (the host, like Start swiping), or from a result, a "no
+// match", the AI's own picks ("Change the vibe") — anyone. Every voting seat
+// then says its vibe; the one it said last is kept to start from.
+const AI_FROM = ["lobby", "result", "ai"];
+const aiStart = (code, actor, device) => {
+  const r = memberAt(code, actor, device);
+  if (r.e) return r.e;
+  const { s, m } = r;
+  if (s.phase === "vibe") return { session: view(s, m.key) }; // (a second press, another device: already there)
+  if (!AI_FROM.includes(s.phase)) return err(409, "Not now");
+  if (s.phase === "lobby" && m.key !== s.hostKey) return err(403, "Only the person who started it can do that");
+  if (!voters(s).length) return err(409, "Nobody is in yet — join on a phone first");
+  const had = s.ai;
+  s.ai = {
+    round: (had ? had.round : 0) + 1,
+    vibes: had ? had.vibes : new Map(),
+    picks: [],
+    shown: had ? had.shown : new Set(),
+    askId: had ? had.askId : 0,
+    askedAt: 0,
+    source: null,
+    note: null,
+  };
+  s.result = null;
+  s.phase = "vibe";
+  s.deadline = now() + opts.vibeSec * 1000;
+  schedule(s);
+  bump(s);
+  return { session: view(s, m.key) };
+};
+
+// A seat's vibe (already cleaned by the route: media/groupai.cleanVibe).
+// Saying it again before the ask changes it.
+const aiVibe = (code, actor, device, vibe) => {
+  const r = memberAt(code, actor, device);
+  if (r.e) return r.e;
+  const { s, m } = r;
+  if (s.phase !== "vibe" || !s.ai) return err(409, s.phase === "thinking" ? "Aurora is already picking" : "Not now");
+  if (m.role !== "voter") return err(409, "This screen is not voting");
+  const v = vibe && typeof vibe === "object" ? vibe : {};
+  s.ai.vibes.set(m.key, { moods: Array.isArray(v.moods) ? v.moods.slice(0, 3) : [], text: typeof v.text === "string" ? v.text : "", round: s.ai.round, at: now() });
+  settle(s);
+  return { session: view(s, m.key) };
+};
+
+// "Ask Aurora now" (the host, before everyone has said it) — or, from the
+// picks, "Something else" (anyone): the same vibes, new picks.
+const aiAsk = (code, actor, device) => {
+  const r = memberAt(code, actor, device);
+  if (r.e) return r.e;
+  const { s, m } = r;
+  if (!s.ai || (s.phase !== "vibe" && s.phase !== "ai")) return err(409, s.phase === "thinking" ? "Aurora is already picking" : "Not now");
+  if (s.phase === "vibe" && m.key !== s.hostKey) return err(403, "Only the person who started it can do that");
+  const fromPicks = s.phase === "ai";
+  if (fromPicks) {
+    // the vibes said for these picks stand for the new ask
+    s.ai.round++;
+    for (const v of s.ai.vibes.values()) if (v.round === s.ai.round - 1) v.round = s.ai.round;
+  }
+  toThinking(s, fromPicks ? "else" : "host");
+  return { session: view(s, m.key) };
+};
+
+// What the ask needs to know (routes/group.js): the seats in order, each
+// with its person and the vibe it said; which ask this is.
+const aiRoom = (code) => {
+  const s = sessions.get(tidyCode(code));
+  if (!s || !s.ai) return null;
+  const labels = labelsOf(s);
+  const seats = [];
+  for (const m of s.members.values()) {
+    if (m.role !== "voter") continue;
+    const v = s.ai.vibes.get(m.key);
+    seats.push({
+      seat: m.key, profileId: m.profileId, name: labels.has(m.key) ? labels.get(m.key).label : m.name,
+      vibe: v && v.round === s.ai.round ? { moods: [...v.moods], text: v.text } : { moods: [], text: "" },
+    });
+  }
+  return { phase: s.phase, askId: s.ai.askId, round: s.ai.round, seats, settings: { ...s.settings }, shown: new Set([...s.shown, ...s.ai.shown]) };
+};
+// The model's answer for ask `askId` (an answer for an ask the room has moved
+// on from — someone chose Swipe instead, or asked again — is dropped).
+// picks: [{ key, card, why, for: [name] }], already checked by the route.
+const aiResult = (code, askId, { picks = [], source = "ai", note = null } = {}) => {
+  const s = sessions.get(tidyCode(code));
+  if (!s || !s.ai || s.phase !== "thinking" || s.ai.askId !== askId) return { stale: true };
+  toAi(s, { picks, source, note });
+  return { ok: true };
 };
 
 // The live socket of a member: watching (+1) or gone (-1). Presence only.
@@ -680,10 +866,7 @@ const tick = () => {
     if (awayState.get(s.code) !== sig) {
       const first = !awayState.has(s.code);
       awayState.set(s.code, sig);
-      if (!first) {
-        if (s.phase === "swiping" && everyoneDone(s, t)) toResult(s, "done");
-        else bump(s);
-      }
+      if (!first) settle(s, t);
     }
   }
   for (const code of awayState.keys()) if (!sessions.has(code)) awayState.delete(code);
@@ -698,6 +881,7 @@ const configure = (o = {}) => {
   for (const k of Object.keys(opts)) if (Number.isFinite(o[k])) opts[k] = o[k];
   if (typeof o.now === "function") clock = o.now;
   if (typeof o.notify === "function") notify = o.notify;
+  if (typeof o.onAsk === "function") onAsk = o.onAsk;
 };
 const count = () => [...sessions.values()].filter((s) => s.phase !== "ended" && s.phase !== "chosen").length;
 const reset = () => {
@@ -709,7 +893,8 @@ const reset = () => {
 
 module.exports = {
   create, join, get, leave, end, setSettings, setRole, start, again, vote, add, finish, extend, pickAt, choose,
+  aiStart, aiVibe, aiAsk, aiRoom, aiResult,
   watch, isMember, votersOf, peopleOf, settingsOf, shownOf, sweep, tick, startTicker, configure, count,
   LIMITS, CODE_LEN,
-  _internals: { sessions, opts, reset, memberKey, tidyCode, mergeAdds, everyoneDone, isAway, view },
+  _internals: { sessions, opts, reset, memberKey, tidyCode, mergeAdds, everyoneDone, everyoneVibed, isAway, view },
 };

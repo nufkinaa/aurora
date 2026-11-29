@@ -184,6 +184,9 @@ const mockApi = {
   choose: jest.fn(),
   leave: jest.fn(() => Promise.resolve({ok: true})),
   end: jest.fn(),
+  ai: jest.fn(),
+  vibe: jest.fn(),
+  ask: jest.fn(),
 };
 jest.mock('../../src/groupPickApi', () => ({
   get groupApi() {
@@ -649,4 +652,59 @@ test('Add a title: the search sheet, the library badge, In the deck', async () =
   } finally {
     jest.useRealTimers();
   }
+});
+
+// ---------- let Aurora pick (2026-11-29) ----------
+const VIBES = [{id: 'funny', label: 'Funny'}, {id: 'cozy', label: 'Cozy'}, {id: 'scary', label: 'Scary'}];
+const vibeOf = (o: Partial<Session> = {}, ai: Partial<NonNullable<Session['ai']>> = {}) =>
+  session({phase: 'vibe', deadline: 1000 + 60000, limitSec: 60, ai: {round: 1, mine: null, vibed: 0, of: 1, asking: false, ...ai}, ...o});
+
+test('let Aurora pick on the phone: chips and a line, my vibe, the picks with who they suit, Play on the TV', async () => {
+  mockApi.options.mockResolvedValue({...OPTIONS, ai: true, vibes: VIBES});
+  mockRoute.params = {code: 'K7QM'};
+  mockApi.join.mockResolvedValue({session: vibeOf()});
+  await open();
+  expect(has(r, WORDS.vibeTitle)).toBe(true);
+  const chips = byUi(r, 'group.vibe');
+  expect(chips.map(c => c.props.accessibilityLabel || c.props.label)).toEqual(['Funny', 'Cozy', 'Scary']);
+  await press(r, 'group.vibe', 0);
+  await press(r, 'group.vibe', 2);
+  const field = r.root.findAll(n => typeof n.type === 'string' && n.props.placeholder === WORDS.vibePlaceholder)[0];
+  await act(async () => field.props.onChangeText('nothing too long'));
+  mockApi.vibe.mockResolvedValue({session: vibeOf({rev: 2}, {vibed: 1, mine: {moods: ['funny', 'scary'], text: 'nothing too long', given: true}})});
+  await press(r, 'group.vibe.done');
+  expect(mockApi.vibe).toHaveBeenCalledWith('K7QM', ['funny', 'scary'], 'nothing too long');
+  expect(has(r, WORDS.vibeWaiting)).toBe(true);
+  expect(byUi(r, 'group.vibe.change')).toHaveLength(1);
+  expect(byUi(r, 'group.ask')).toHaveLength(0); // not the starter
+  // the picks
+  const card = DECK[0];
+  await push(vibeOf({rev: 3, phase: 'ai', deadline: null}, {vibed: 1, source: 'ai', picks: [{key: 'lib:a', why: 'Dana gets the slow-burn mystery', for: ['Dana'], card}]}));
+  expect(has(r, 'Dana gets the slow-burn mystery')).toBe(true);
+  expect(has(r, 'For Dana')).toBe(true);
+  expect(byUi(r, 'group.play')[0].props.accessibilityLabel).toBe(WORDS.playOnTv);
+  mockApi.choose.mockResolvedValue({session: vibeOf({rev: 4, phase: 'chosen', chosen: {key: 'lib:a', by: 'Dana', card}})});
+  await press(r, 'group.play');
+  expect(mockApi.choose).toHaveBeenCalledWith('K7QM', 'lib:a');
+  expect(mockNav.push).not.toHaveBeenCalled(); // the TV starts it
+  // Something else / Change the vibe / Swipe instead are there for anyone
+  await push(vibeOf({rev: 5, phase: 'ai', deadline: null}, {picks: [], source: 'none', note: 'Nothing new fits'}));
+  for (const id of ['group.ask', 'group.ai', 'group.swipe']) expect(byUi(r, id)).toHaveLength(1);
+  expect(has(r, 'Nothing new fits')).toBe(true);
+});
+
+test('let Aurora pick: the starter offers it in the lobby only when the AI is on', async () => {
+  const hostMe = {you: {id: 'me|1', profileId: 'me', role: 'voter' as const, host: true}};
+  mockRoute.params = {code: 'K7QM'};
+  mockApi.join.mockResolvedValue({session: session(hostMe)});
+  await open();
+  expect(byUi(r, 'group.ai')).toHaveLength(0);
+  act(() => r.unmount());
+  mockApi.options.mockResolvedValue({...OPTIONS, ai: true, vibes: VIBES});
+  await open();
+  expect(byUi(r, 'group.ai')).toHaveLength(1);
+  mockApi.ai.mockResolvedValue({session: vibeOf({rev: 2, ...hostMe})});
+  await press(r, 'group.ai');
+  expect(mockApi.ai).toHaveBeenCalledWith('K7QM');
+  expect(byUi(r, 'group.ask')).toHaveLength(1); // the starter: Ask Aurora now
 });

@@ -52,6 +52,10 @@ export const groupApi = {
   pick: (code: string, index: number) => apiPost<S>(`${base(code)}/pick`, {device: deviceId, index}),
   again: (code: string) => apiPost<S>(`${base(code)}/again`, {device: deviceId}),
   choose: (code: string, key: string) => apiPost<S>(`${base(code)}/choose`, {device: deviceId, key}),
+  // "Let Aurora pick": the vibes, this seat's vibe, ask now / something else
+  ai: (code: string) => apiPost<S>(`${base(code)}/ai`, {device: deviceId}),
+  vibe: (code: string, moods: string[], text = '') => apiPost<S>(`${base(code)}/vibe`, {device: deviceId, moods, text}),
+  ask: (code: string) => apiPost<S>(`${base(code)}/ask`, {device: deviceId}),
   leave: (code: string) => apiPost<{ok: boolean}>(`${base(code)}/leave`, {device: deviceId}),
   end: (code: string) => apiPost<{ok: boolean}>(`${base(code)}/end`, {device: deviceId}),
 };

@@ -24,6 +24,9 @@
 //   POST /api/profiles/:id/group/:code/pick     { device, index }        -> { session }   "Something else"
 //   POST /api/profiles/:id/group/:code/again    { device }               -> { session }   anyone: another round
 //   POST /api/profiles/:id/group/:code/choose   { device, key }          -> { session }   Play was pressed
+//   POST /api/profiles/:id/group/:code/ai       { device }               -> { session }   "Let Aurora pick": the vibes
+//   POST /api/profiles/:id/group/:code/vibe     { device, moods, text }  -> { session }   this seat's vibe right now
+//   POST /api/profiles/:id/group/:code/ask      { device }               -> { session }   host: ask now · anyone: something else
 //   POST /api/profiles/:id/group/:code/leave    { device }               -> { ok }
 //   POST /api/profiles/:id/group/:code/end      { device }               -> { ok }        host
 //
@@ -38,6 +41,13 @@
 // shelves, media/discover.js — warmed when a session opens, so they are there
 // by the time the host deals). When nothing fresh is left for the choices,
 // the room is told so in plain words, never handed old cards.
+//
+// LET AURORA PICK (2026-11-29, media/groupai.js). Instead of swiping, every
+// voting seat says its vibe; one model call picks about three titles for the
+// room from a numbered list built here by the SAME rules as a deck (aiAsk:
+// the pool, films / series, length, the strictest kids limit, never dealt,
+// nobody has seen it), and every pick is checked again here before the room
+// sees it. What was shown is remembered like a dealt card.
 "use strict";
 const express = require("express");
 const profiles = require("../profiles");
@@ -60,6 +70,7 @@ const watchedLib = lazy(require, "../media/watched");
 const kidsLib = lazy(require, "../lib/kids");
 const discoverLib = lazy(require, "../media/discover");
 const availabilityLib = lazy(require, "../media/availability");
+const groupai = require("../media/groupai");
 
 const router = express.Router();
 const gate = (req, res, next) => profilesRoutes()._internals.gate(req, res, next);
@@ -320,7 +331,11 @@ const cardOut = (c) => ({
 // before — the room is told so, and nothing old is dealt again.
 const DRY = "You've been dealt every title that fits these choices — try another mood, length or films / series";
 const SEEN_FILL = "Running out of titles none of you has seen for these choices — the last cards are ones someone here has seen";
-const dealFor = (req, code, { exclude = new Set() } = {}) => {
+// The candidates for this room by its rules: the pool (films / series, the
+// mood unless `anyMood`, the length), the strictest kids limit, never what
+// this room was dealt (or `exclude`), and each voter's fit; plus whose
+// "seen" counts. Shared by the deck and by "Let Aurora pick".
+const poolFor = (req, code, { exclude = new Set(), anyMood = false } = {}) => {
   const voters = grouppick.votersOf(code);
   const dealt = groupdealt.dealtFor(grouppick.peopleOf(code));
   const used = (c) => exclude.has(c.key) || dealt.has(c.key) || (c.imdbId && (exclude.has(c.imdbId) || dealt.has(c.imdbId)));
@@ -336,25 +351,31 @@ const dealFor = (req, code, { exclude = new Set() } = {}) => {
     if (seenKeys.has(c.key)) continue;
     seenKeys.add(c.key);
     if (!(settings.kind === "both" || c.type === settings.kind)) continue;
-    if (!groupdeck.moodMatch(c, settings.mood) || !groupdeck.lengthOk(c, settings.length)) continue;
+    if ((!anyMood && !groupdeck.moodMatch(c, settings.mood)) || !groupdeck.lengthOk(c, settings.length)) continue;
     pool.push(c);
   }
   const fitting = allow ? pool.filter(allow) : pool;
   const allowed = fitting.filter((c) => !used(c));
-  if (!allowed.length) return { cards: [], dry: fitting.length > 0 };
+  if (!allowed.length) return { allowed, fitting, voters, settings, allow, used };
   const fits = new Map(voters.map((pid) => [pid, fitsFor(pid, allowed)]));
   // whose "seen" counts: everyone in the room, the screen's person too
   const room = [...new Set([...voters, ...grouppick.peopleOf(code)])];
   const seen = new Map(room.map((pid) => [pid, seenOf(pid)]));
   const unseen = new Map(room.map((pid) => [pid, unseenOf(pid)]));
+  const fitOf = (pid, c) => (fits.get(pid) && fits.get(pid).has(c.key) ? fits.get(pid).get(c.key) : null);
+  return { allowed, fitting, voters, settings, allow, used, room, seen, unseen, fitOf };
+};
+const dealFor = (req, code, { exclude = new Set() } = {}) => {
+  const p = poolFor(req, code, { exclude });
+  if (!p.allowed.length) return { cards: [], dry: p.fitting.length > 0 };
   const cards = groupdeck.buildDeck({
-    pool: allowed,
-    voters,
-    room,
-    fitOf: (pid, c) => (fits.get(pid) && fits.get(pid).has(c.key) ? fits.get(pid).get(c.key) : null),
-    seenOf: (pid) => seen.get(pid),
-    unseenOf: (pid) => unseen.get(pid),
-    settings,
+    pool: p.allowed,
+    voters: p.voters,
+    room: p.room,
+    fitOf: p.fitOf,
+    seenOf: (pid) => p.seen.get(pid),
+    unseenOf: (pid) => p.unseen.get(pid),
+    settings: p.settings,
     seed: `${code}|${Date.now()}|${Math.random()}`,
   });
   // the unseen ran short: some cards are ones someone here has seen — said plainly
@@ -376,6 +397,113 @@ const warmShelves = () => {
     d.catalog({ type: "show", category: "new" }).catch(() => {});
   } catch {}
 };
+
+// ---------- "Let Aurora pick" ----------
+// The strictest kids limit any device in the room has asked with (a device's
+// own kids lock, req.kids): the ask runs later, from the session's clock, with
+// no request in hand. In memory, like the sessions.
+const roomKids = new Map(); // code -> maxAge
+const noteKids = (req, code) => {
+  const a = req && req.kids && typeof req.kids.maxAge === "number" ? req.kids.maxAge : null;
+  if (a == null) return;
+  const had = roomKids.get(code);
+  roomKids.set(code, had == null ? a : Math.min(had, a));
+  // (the sessions are gone after an evening: so is what was noted for them)
+  if (roomKids.size > 100) for (const k of roomKids.keys()) if (!grouppick._internals.sessions.has(k)) roomKids.delete(k);
+};
+const kidsReq = (code) => (roomKids.has(code) ? { kids: { maxAge: roomKids.get(code) } } : {});
+
+// The numbered list the model reads: the room's candidates ranked for these
+// people (groupdeck.buildDeck, mood "any"), and the same for each vibe the
+// seats said, interleaved, nothing anyone here has seen, at most LIST_MAX.
+const aiCandidates = (code, room) => {
+  const req = kidsReq(code);
+  const p = poolFor(req, code, { exclude: room.shown, anyMood: true });
+  if (!p.allowed.length) return { cands: [], p };
+  const vibes = [];
+  for (const s of room.seats) for (const id of s.vibe.moods) if (!vibes.includes(id)) vibes.push(id);
+  const groups = [null, ...vibes];
+  const per = Math.max(8, Math.ceil(groupai.LIST_MAX / groups.length) + 2);
+  const seed = `${code}|ai|${room.askId}|${Math.random()}`;
+  const lists = groups.map((v) => {
+    const pool = v ? p.allowed.filter((c) => groupai.vibeMatch(c, v)) : p.allowed;
+    if (!pool.length) return [];
+    return groupdeck.buildDeck({
+      pool, voters: p.voters, room: p.room, fitOf: p.fitOf,
+      seenOf: (pid) => p.seen.get(pid), unseenOf: (pid) => p.unseen.get(pid),
+      settings: { ...p.settings, mood: "any" }, n: per, seed: `${seed}|${v || "any"}`,
+    }).filter((c) => !(c.seenBy && c.seenBy.length));
+  });
+  const out = [];
+  const taken = new Set();
+  for (let i = 0; out.length < groupai.LIST_MAX && lists.some((l) => i < l.length); i++) {
+    for (const l of lists) {
+      const c = l[i];
+      if (!c || out.length >= groupai.LIST_MAX) continue;
+      if (taken.has(c.key) || (c.imdbId && taken.has(c.imdbId))) continue;
+      taken.add(c.key);
+      if (c.imdbId) taken.add(c.imdbId);
+      out.push(c);
+    }
+  }
+  // each seat's own fit, as a share of these candidates (its person's raw fit, ranked)
+  const pct = new Map(); // profileId -> Map key -> 0..1
+  for (const pid of new Set(room.seats.map((s) => s.profileId))) {
+    const ranked = groupdeck._internals.percentiles(out.map((c) => p.fitOf(pid, c)));
+    pct.set(pid, new Map(out.map((c, i) => [c.key, ranked[i]])));
+  }
+  const cands = out.map((c, i) => ({ ...c, cid: `c${i + 1}`, fits: room.seats.map((s) => pct.get(s.profileId).get(c.key)) }));
+  return { cands, p };
+};
+
+// The room's rule, asked once more of every title the model chose: on the
+// list is not enough — the kids limit, the kind, never dealt, nobody has seen it.
+const aiCheck = (p, settings) => (c) => {
+  if (!c || !c.title || (!c.id && !c.imdbId)) return false;
+  if (!(settings.kind === "both" || c.type === settings.kind)) return false;
+  if (!groupdeck.lengthOk(c, settings.length)) return false;
+  if (p.allow && !p.allow(c)) return false;
+  if (p.used(c)) return false;
+  for (const pid of p.room || []) {
+    const set = p.seen.get(pid);
+    if (set && (set.has(c.imdbId) || (c.id && set.has(c.id)))) return false;
+  }
+  return true;
+};
+
+const asking = new Set(); // "code|askId": one call per ask
+const runAsk = async (code, askId) => {
+  const id = `${code}|${askId}`;
+  if (asking.has(id)) return;
+  asking.add(id);
+  try {
+    const room = grouppick.aiRoom(code);
+    if (!room || room.phase !== "thinking" || room.askId !== askId) return;
+    let picks = [];
+    let source = "none";
+    let note = groupai.NOTHING;
+    try {
+      const { cands, p } = aiCandidates(code, room);
+      const seats = room.seats.map((s, i) => {
+        const first = room.seats.findIndex((o) => o.profileId === s.profileId);
+        return { token: `P${i + 1}`, name: s.name, vibe: s.vibe, taste: first === i ? groupai.tasteOf(s.profileId) : "", ...(first !== i ? { sameAs: `P${first + 1}` } : {}) };
+      });
+      const kids = !!(p.allow);
+      const r = await groupai.pickFor({ seats, cands, settings: room.settings, kids, check: cands.length ? aiCheck(p, room.settings) : () => false });
+      const nameOf = new Map(seats.map((s) => [s.token, s.name]));
+      picks = r.picks.map((x) => ({ key: x.cand.key, card: cardOut({ ...x.cand, seenBy: [] }), why: x.why, for: x.for.map((t) => nameOf.get(t)).filter(Boolean) }));
+      source = r.source;
+      note = r.note;
+    } catch (e) {
+      console.warn(`[groupai] the ask failed: ${(e && e.message) || e}`);
+    }
+    const done = grouppick.aiResult(code, askId, { picks, source, note });
+    if (done && done.ok) rememberDeal(code, picks.map((x) => x.card));
+  } finally {
+    asking.delete(id);
+  }
+};
+grouppick.configure({ onAsk: (code, askId) => { setImmediate(() => { runAsk(code, askId).catch(() => {}); }); } });
 
 // A title someone asked to add, as a card: a library id is looked up, a
 // catalogue title is taken from the search's own records — never the
@@ -422,6 +550,10 @@ router.get("/api/profiles/:id/group/options", gate, (req, res) => {
     lengths: groupdeck.LENGTHS.map((l) => ({ id: l.id, label: l.label })),
     kinds: groupdeck.KINDS,
     limits: grouppick.LIMITS,
+    // "Let Aurora pick": the vibe chips, and whether the AI is there at all
+    // (off: the option is not offered; swiping is as it was)
+    vibes: groupai.VIBES.map((v) => ({ id: v.id, label: v.label })),
+    ai: groupai.enabled(),
   });
 });
 
@@ -435,13 +567,15 @@ router.post("/api/profiles/:id/group/tutorial", gate, (req, res) => {
 router.post("/api/profiles/:id/group", gate, (req, res) => {
   const b = req.body || {};
   const r = grouppick.create(actorOf(req), b.settings || {}, { device: deviceOf(req), role: b.role, app: b.app });
-  if (r && r.session) warmShelves();
+  if (r && r.session) { warmShelves(); noteKids(req, r.session.code); }
   send(res, r);
 });
 
 router.post("/api/profiles/:id/group/join", gate, (req, res) => {
   const b = req.body || {};
-  send(res, grouppick.join(actorOf(req), b.code, { device: deviceOf(req), role: b.role, app: b.app }));
+  const r = grouppick.join(actorOf(req), b.code, { device: deviceOf(req), role: b.role, app: b.app });
+  if (r && r.session) noteKids(req, r.session.code);
+  send(res, r);
 });
 
 router.get("/api/profiles/:id/group/:code", gate, (req, res) => {
@@ -463,7 +597,8 @@ const canDeal = (req, phase) => {
   if (r.error) return r;
   // the first deal is the host's; another round, anyone's
   if (phase === "lobby" && !r.session.you.host) return { status: 403, error: "Only the person who started it can do that" };
-  if (r.session.phase !== phase) return { status: 409, error: phase === "lobby" ? "The deck is already dealt" : "Not now" };
+  const ok = phase === "lobby" ? r.session.phase === "lobby" : ["result", "vibe", "thinking", "ai"].includes(r.session.phase);
+  if (!ok) return { status: 409, error: phase === "lobby" ? "The deck is already dealt" : "Not now" };
   return null;
 };
 router.post("/api/profiles/:id/group/:code/start", gate, (req, res) => {
@@ -539,6 +674,21 @@ router.post("/api/profiles/:id/group/:code/pick", gate, (req, res) => {
 router.post("/api/profiles/:id/group/:code/choose", gate, (req, res) => {
   send(res, grouppick.choose(req.params.code, actorOf(req), deviceOf(req), (req.body || {}).key ? String(req.body.key) : null));
 });
+router.post("/api/profiles/:id/group/:code/ai", gate, (req, res) => {
+  if (!groupai.enabled()) return res.status(409).json({ error: groupai.OFF });
+  noteKids(req, grouppick._internals.tidyCode(req.params.code));
+  send(res, grouppick.aiStart(req.params.code, actorOf(req), deviceOf(req)));
+});
+router.post("/api/profiles/:id/group/:code/vibe", gate, (req, res) => {
+  noteKids(req, grouppick._internals.tidyCode(req.params.code));
+  send(res, grouppick.aiVibe(req.params.code, actorOf(req), deviceOf(req), groupai.cleanVibe(req.body || {})));
+});
+router.post("/api/profiles/:id/group/:code/ask", gate, (req, res) => {
+  if (!groupai.enabled()) return res.status(409).json({ error: groupai.OFF });
+  noteKids(req, grouppick._internals.tidyCode(req.params.code));
+  send(res, grouppick.aiAsk(req.params.code, actorOf(req), deviceOf(req)));
+});
+
 router.post("/api/profiles/:id/group/:code/leave", gate, (req, res) => {
   send(res, grouppick.leave(req.params.code, actorOf(req), deviceOf(req)));
 });
@@ -548,5 +698,5 @@ router.post("/api/profiles/:id/group/:code/end", gate, (req, res) => {
 
 grouppick.startTicker();
 
-router._internals = { dealFor, titleCard, seenOf, unseenOf, fitsFor, allowFor, libraryCands, catalogueCands, DRY, SEEN_FILL };
+router._internals = { dealFor, poolFor, aiCandidates, aiCheck, runAsk, titleCard, seenOf, unseenOf, fitsFor, allowFor, libraryCands, catalogueCands, DRY, SEEN_FILL };
 module.exports = router;

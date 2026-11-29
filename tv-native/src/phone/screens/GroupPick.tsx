@@ -14,6 +14,11 @@
 //   waiting      done — who else is; the starter can add a minute or end it
 //   result       the pick and why; Play (on the room's screen when there is
 //                one), Something else, Swipe another round
+//   vibe         "Let Aurora pick" (2026-11-29): this phone's vibe — up to three
+//                chips and a short line of its own; vibed: waiting for the others
+//   thinking     the one ask is out; ai: the AI's picks, each with its why and
+//                who it suits — Play one, Something else, Change the vibe,
+//                Swipe instead
 //   chosen       Enjoy; ended: the reason
 //
 // followGroup drives everything (live over the socket, a poll behind it);
@@ -44,6 +49,8 @@ import {
   cardMeta,
   codeOk,
   currentPick,
+  forLine,
+  GroupAiPick,
   GroupCard,
   GroupMember,
   GroupOptions,
@@ -67,9 +74,12 @@ import {
   tidyCode,
   timeLeft,
   TUTORIAL,
+  toggleVibe,
   unanswered,
+  vibedLine,
   WORDS,
 } from '../../groupPick';
+import {vibeSeat} from '../../groupPickTv';
 import {followGroup, GroupFollow, groupApi, playTarget} from '../../groupPickApi';
 import {phoneNative} from '../native';
 import {usePNav} from '../nav';
@@ -100,6 +110,8 @@ import {Poster as PosterArt} from '../play/art';
 import {SHOW} from '../play/gameWords';
 import type {GroupPick as GroupPickT} from '../../groupPick';
 
+// "Let Aurora pick": its steps (each one remounts the page, see the drawing below)
+const AI_STEPS = ['vibe', 'vibed', 'thinking', 'ai'];
 const DEFAULTS: GroupSettings = {kind: 'movie', mood: 'any', length: 'any', limitSec: 180};
 const INFO_FADE = 'linear-gradient(to top, rgba(4,4,14,0.96) 0%, rgba(4,4,14,0.8) 45%, rgba(4,4,14,0) 100%)';
 const OUT = Easing.bezier(0.2, 0.7, 0.3, 1);
@@ -147,11 +159,11 @@ function Poster({card, w, h, style}: {card: Pick<GroupCard, 'poster' | 'title'>;
 /** A person as a seat (.pg-seat): a big avatar bubble and the name under it. The starter has a
  *  small gold star; away is dimmed; while everyone swipes, how far through the deck they are
  *  (a ribbon) and a tick when done. A seat pops in only when that person is new. */
-function Seat({m, size = 62, fresh, calm, deck}: {m: GroupMember; size?: number; fresh?: boolean; calm: boolean; deck?: number}) {
+function Seat({m, size = 62, fresh, calm, deck, noCount}: {m: GroupMember; size?: number; fresh?: boolean; calm: boolean; deck?: number; noCount?: boolean}) {
   const voting = deck != null && m.role === 'voter';
   const part = m.done ? 1 : deck ? Math.max(0, Math.min(1, (m.answered || 0) / deck)) : 0;
   const state = m.role === 'screen' ? WORDS.screenBadge : m.away ? WORDS.awayBadge : voting && m.done ? WORDS.doneBadge : m.host && !voting ? WORDS.hostBadge : '';
-  const count = voting && !m.done ? `${m.answered || 0}/${deck}` : '';
+  const count = voting && !m.done && !noCount ? `${m.answered || 0}/${deck}` : '';
   // "TV" / "phone" first when one profile votes on two devices
   const badge = [m.on || '', state].filter(Boolean).join(' · ');
   return (
@@ -185,8 +197,9 @@ function Seat({m, size = 62, fresh, calm, deck}: {m: GroupMember; size?: number;
 }
 
 /** Everyone in the room, as seats; `room` adds the two dashed empty seats (there is room). */
-function Seats({session, calm, deck, room, seen, size}: {session: GroupSession; calm: boolean; deck?: number; room?: boolean; seen: React.MutableRefObject<Set<string>>; size?: number}) {
-  const people = peopleOf(session);
+function Seats({session, calm, deck, room, seen, size, vibes}: {session: GroupSession; calm: boolean; deck?: number; room?: boolean; seen: React.MutableRefObject<Set<string>>; size?: number; vibes?: boolean}) {
+  // (vibes: "Let Aurora pick" — a seat's ribbon is full and it says Done once its vibe is in)
+  const people = vibes ? peopleOf(session).map(m => (m.role === 'voter' ? vibeSeat(m) : m)) : peopleOf(session);
   // a seat per voting device (one profile can vote on the TV and on a phone): keyed by the seat
   const fresh = people.filter(m => !seen.current.has(m.id)).map(m => m.id);
   useEffect(() => {
@@ -196,7 +209,7 @@ function Seats({session, calm, deck, room, seen, size}: {session: GroupSession; 
   return (
     <View style={s.seats}>
       {people.map(m => (
-        <Seat key={m.id} m={m} calm={calm} fresh={fresh.includes(m.id)} deck={deck} size={size} />
+        <Seat key={m.id} m={m} calm={calm} fresh={fresh.includes(m.id)} deck={vibes ? 1 : deck} size={size} noCount={vibes} />
       ))}
       {Array.from({length: free}, (_, i) => (
         <View key={`free${i}`} style={[s.seat, {width: (size || 62) + 18}]} importantForAccessibility="no-hide-descendants">
@@ -676,6 +689,9 @@ export default function GroupPick() {
   const linkCode = raw ? tidyCode(raw) : '';
 
   const [opts, setOpts] = useState<GroupOptions | null>(null);
+  // "Let Aurora pick": the chips and the line on this phone (for which round), and "Change my vibe"
+  const [vibe, setVibe] = useState<{at: string; moods: string[]; text: string}>({at: '', moods: [], text: ''});
+  const [vibeEdit, setVibeEdit] = useState<number | null>(null);
   const [session, setSession] = useState<GroupSession | null>(null);
   const [lost, setLost] = useState<string | null>(null);
   const [answers, setAnswers] = useState<Answers>(noAnswers());
@@ -799,14 +815,23 @@ export default function GroupPick() {
 
   // ---------- what is on screen ----------
   const shown = session ? withMine(session, answers) : null;
-  const stepNow = lost ? 'ended' : shown ? stepOf(shown) : null;
+  const baseStep = lost ? 'ended' : shown ? stepOf(shown) : null;
+  // "Change my vibe": back to the chips until it is said again
+  const stepNow = baseStep === 'vibed' && vibeEdit != null && shown?.ai?.round === vibeEdit && shown.you?.role === 'voter' ? 'vibe' : baseStep;
+  // the chips start from the vibe this seat said last (once per round)
+  const vibeAt = shown && shown.ai ? `${shown.code}:${shown.ai.round}` : '';
+  useEffect(() => {
+    if (!vibeAt || vibe.at === vibeAt) return;
+    const mine = shown?.ai?.mine;
+    setVibe({at: vibeAt, moods: mine ? [...mine.moods] : [], text: mine ? mine.text : ''});
+  }, [vibeAt, vibe.at, shown]);
   const code = session ? session.code : '';
   const isHost = !!shown?.you?.host;
   const cards = shown ? unanswered(shown) : [];
   const card = stepNow === 'swipe' ? cards[0] || null : null;
 
   // the countdown: once a second while it runs
-  const ticking = !!shown?.deadline && (stepNow === 'swipe' || stepNow === 'waiting');
+  const ticking = !!shown?.deadline && (stepNow === 'swipe' || stepNow === 'waiting' || stepNow === 'vibe' || stepNow === 'vibed');
   useEffect(() => {
     if (!ticking) return;
     const t = setInterval(() => setTick(n => n + 1), 1000);
@@ -958,6 +983,24 @@ export default function GroupPick() {
       },
     );
   };
+  // an AI pick: the same as Play on a result
+  const playAi = (p: GroupAiPick) => {
+    if (!shown) return;
+    run(
+      'play',
+      () => groupApi.choose(code, p.key),
+      r => {
+        setPressedPlay(true);
+        const after = (r as {session?: GroupSession}).session || shown;
+        if (playsHere(after, true)) openHere(p.card, true);
+      },
+    );
+  };
+  const sayVibe = (moods: string[], text: string) =>
+    run('vibe', () => groupApi.vibe(code, moods, text), () => {
+      setVibeEdit(null);
+      phoneNative.haptic('tick');
+    });
   const leave = () => {
     if (code && !lost && stepNow !== 'ended') groupApi.leave(code).catch(() => {});
     follow.current?.stop();
@@ -1144,6 +1187,14 @@ export default function GroupPick() {
           {addButton}
           {isHost ? <Key uiId="group.deal" kind="aurora" label={WORDS.startSwiping} onPress={() => run('deal', () => groupApi.start(code))} disabled={busy === 'deal' || shown.voters < 1} calm={pcalm} style={s.grow} /> : null}
         </View>
+        {isHost && opts?.ai && shown.voters >= 1 ? (
+          <>
+            <View style={s.actionsTight}>
+              <Key uiId="group.ai" star label={WORDS.aiPick} onPress={() => run('ai', () => groupApi.ai(code))} disabled={busy === 'ai'} calm={pcalm} style={s.grow} />
+            </View>
+            <Text style={s.help}>{WORDS.aiPickLine}</Text>
+          </>
+        ) : null}
         {isHost && shown.voters < 1 ? <Text style={s.help}>{WORDS.needSomeone}</Text> : null}
         {footer}
         {howTo}
@@ -1275,6 +1326,7 @@ export default function GroupPick() {
         </View>
         <View style={s.actionsTight}>
           <Key uiId="group.again" label={WORDS.again} onPress={() => run('again', () => groupApi.again(code))} disabled={busy === 'again'} calm={pcalm} style={s.grow} />
+          {opts?.ai ? <Key uiId="group.ai" star label={WORDS.aiPick} onPress={() => run('ai', () => groupApi.ai(code))} disabled={busy === 'ai'} calm={pcalm} style={s.grow} /> : null}
         </View>
         {footer}
       </>
@@ -1292,6 +1344,143 @@ export default function GroupPick() {
         {errLine}
         <View style={s.actions}>
           <Key uiId="group.again" kind="aurora" label={WORDS.moreCards} onPress={() => run('again', () => groupApi.again(code))} disabled={busy === 'again'} calm={pcalm} style={s.grow} />
+        </View>
+        {opts?.ai ? (
+          <View style={s.actionsTight}>
+            <Key uiId="group.ai" star label={WORDS.aiPick} onPress={() => run('ai', () => groupApi.ai(code))} disabled={busy === 'ai'} calm={pcalm} style={s.grow} />
+          </View>
+        ) : null}
+        {footer}
+      </>
+    );
+  } else if (step === 'vibe') {
+    // ---- this phone's vibe ----
+    body = (
+      <>
+        <Eyebrow star style={s.kickerRow}>
+          {WORDS.aiPick}
+        </Eyebrow>
+        <Text style={s.h1} accessibilityRole="header">
+          {WORDS.vibeTitle}
+        </Text>
+        <Text style={s.sub}>{WORDS.vibeLine}</Text>
+        <View style={[s.chips, s.vibeChips]}>
+          {(opts?.vibes || []).map(v => (
+            <GameChip uiId="group.vibe" key={v.id} label={v.label} on={vibe.moods.includes(v.id)} onPress={() => setVibe(x => ({...x, moods: toggleVibe(x.moods, v.id)}))} />
+          ))}
+        </View>
+        <Text style={[s.label, s.vibeLabel]}>{WORDS.vibeTextLabel}</Text>
+        <Field
+          value={vibe.text}
+          onChangeText={t => setVibe(x => ({...x, text: t.slice(0, 80)}))}
+          placeholder={WORDS.vibePlaceholder}
+          maxLength={80}
+          returnKeyType="done"
+          onSubmitEditing={() => sayVibe(vibe.moods, vibe.text)}
+          accessibilityLabel={WORDS.vibeTextLabel}
+        />
+        {errLine}
+        <View style={s.actions}>
+          <Key uiId="group.vibe.done" kind="aurora" label={WORDS.vibeDone} onPress={() => sayVibe(vibe.moods, vibe.text)} disabled={busy === 'vibe'} calm={pcalm} style={s.grow} />
+          <Key uiId="group.vibe.any" label={WORDS.vibeAny} onPress={() => sayVibe([], '')} disabled={busy === 'vibe'} calm={pcalm} />
+        </View>
+        <Text style={s.help}>{[vibedLine(shown), left].filter(Boolean).join(' · ')}</Text>
+        <Seats session={shown} calm={pcalm} seen={seen} size={52} vibes />
+        <View style={s.actionsTight}>
+          {isHost ? <Key uiId="group.ask" small label={WORDS.askNow} onPress={() => run('ask', () => groupApi.ask(code))} disabled={busy === 'ask'} calm={pcalm} /> : null}
+          <Key uiId="group.swipe" small label={WORDS.swipeInstead} onPress={() => run('again', () => groupApi.again(code))} disabled={busy === 'again'} calm={pcalm} />
+        </View>
+        {footer}
+      </>
+    );
+  } else if (step === 'vibed') {
+    // ---- said: the others' vibes coming in ----
+    body = (
+      <>
+        <Eyebrow star style={s.kickerRow}>
+          {WORDS.aiPick}
+        </Eyebrow>
+        <Text style={[s.h1, s.center1]} accessibilityRole="header">
+          {WORDS.vibeWaiting}
+        </Text>
+        <Text style={s.help}>{[vibedLine(shown), left].filter(Boolean).join(' · ')}</Text>
+        <PlayCard style={[s.card, s.centered]}>
+          <Seats session={shown} calm={pcalm} seen={seen} size={66} vibes />
+        </PlayCard>
+        {shown.you?.role !== 'voter' ? <Text style={s.help}>{WORDS.vibeScreen}</Text> : null}
+        {errLine}
+        <View style={s.actions}>
+          {isHost ? <Key uiId="group.ask" kind="aurora" label={WORDS.askNow} onPress={() => run('ask', () => groupApi.ask(code))} disabled={busy === 'ask'} calm={pcalm} style={s.grow} /> : null}
+          {shown.you?.role === 'voter' ? <Key uiId="group.vibe.change" label={WORDS.vibeChange} onPress={() => setVibeEdit(shown.ai?.round ?? null)} calm={pcalm} style={s.grow} /> : null}
+        </View>
+        <View style={s.actionsTight}>
+          <Key uiId="group.swipe" small label={WORDS.swipeInstead} onPress={() => run('again', () => groupApi.again(code))} disabled={busy === 'again'} calm={pcalm} />
+        </View>
+        {footer}
+      </>
+    );
+  } else if (step === 'thinking') {
+    // ---- the one ask is out ----
+    body = (
+      <>
+        <Eyebrow star style={s.kickerRow}>
+          {WORDS.aiPick}
+        </Eyebrow>
+        <PlayCard style={[s.card, s.centered]}>
+          <ActivityIndicator color={PLAY.green} style={s.spin} />
+          <Text style={[ty.h2, s.center1]} accessibilityRole="header">
+            {WORDS.thinking}
+          </Text>
+        </PlayCard>
+        <View style={s.actionsTight}>
+          <Key uiId="group.swipe" small label={WORDS.swipeInstead} onPress={() => run('again', () => groupApi.again(code))} disabled={busy === 'again'} calm={pcalm} />
+        </View>
+        {footer}
+      </>
+    );
+  } else if (step === 'ai') {
+    // ---- the AI's picks, together ----
+    const a = shown.ai;
+    const picks = (a && a.picks) || [];
+    const scr = screenOf(shown);
+    body = (
+      <>
+        <View style={s.prizeKicker}>
+          <Star size={13} color={PLAY.gold} />
+          <Text style={s.prizeKickerText}>{WORDS.aiTitle}</Text>
+        </View>
+        {a?.note ? <Text style={[s.help, s.aiNote]}>{a.note}</Text> : null}
+        {picks.length ? (
+          picks.map((p, i) => (
+            <PlayCard key={p.key} style={[s.card, s.aiCard]}>
+              <View style={s.aiRow}>
+                <PosterArt name={p.card.title} poster={p.card.poster || null} w={92} h={138} radius={14} gold={i === 0} />
+                <View style={s.aiText}>
+                  <Text style={s.aiTitle} numberOfLines={3}>
+                    {p.card.title}
+                  </Text>
+                  {cardMeta(p.card) ? <Text style={[s.meta, s.aiMeta]}>{cardMeta(p.card)}</Text> : null}
+                  {p.card.lib ? <Text style={s.aiLib}>{WORDS.libBadge}</Text> : null}
+                  {p.why ? <Text style={s.aiWhy}>{`✦ ${p.why}`}</Text> : null}
+                  {p.for.length ? <Text style={s.aiFor}>{forLine(p.for)}</Text> : null}
+                </View>
+              </View>
+              <Key uiId="group.play" kind={i === 0 ? 'gold' : undefined} glyph="▶" label={playLabel(shown)} onPress={() => playAi(p)} disabled={busy === 'play'} calm={pcalm} style={s.aiPlay} />
+            </PlayCard>
+          ))
+        ) : (
+          <PlayCard style={[s.card, s.centered]}>
+            <Text style={[ty.h2, s.center1]}>{WORDS.aiNone}</Text>
+          </PlayCard>
+        )}
+        {errLine}
+        {pressedPlay && scr && !playsHere(shown, true) ? <Text style={s.help}>{scr.app === 'tv' ? WORDS.startingOnTv : WORDS.startingOnScreen}</Text> : null}
+        <View style={s.actions}>
+          <Key uiId="group.ask" kind={picks.length ? undefined : 'aurora'} glyph="↻" label={WORDS.somethingElse} onPress={() => run('ask', () => groupApi.ask(code))} disabled={busy === 'ask'} calm={pcalm} style={s.grow} />
+          <Key uiId="group.ai" star label={WORDS.changeVibe} onPress={() => run('ai', () => groupApi.ai(code))} disabled={busy === 'ai'} calm={pcalm} style={s.grow} />
+        </View>
+        <View style={s.actionsTight}>
+          <Key uiId="group.swipe" small label={WORDS.swipeInstead} onPress={() => run('again', () => groupApi.again(code))} disabled={busy === 'again'} calm={pcalm} />
         </View>
         {footer}
       </>
@@ -1342,7 +1531,12 @@ export default function GroupPick() {
       ) : (
         <KeyboardAvoidingView behavior="height" style={s.root}>
           <ScrollView ref={scroller} keyboardShouldPersistTaps="handled" contentContainerStyle={[{paddingTop: top, paddingBottom: bottom + 24, paddingHorizontal: GUTTER}, column]}>
-            <View style={s.page}>{body}</View>
+            {/* the AI's steps are drawn fresh (keyed): on the emulator, the lobby's glass key turning into
+                the vibe step's aurora key in place crashed the app (Android LinearGradient on a view
+                being re-laid out — IllegalArgumentException in BackgroundImageDrawable) */}
+            <View key={AI_STEPS.includes(String(step)) ? `ai-${step}` : 'page'} style={s.page}>
+              {body}
+            </View>
           </ScrollView>
         </KeyboardAvoidingView>
       )}
@@ -1421,6 +1615,18 @@ const s = StyleSheet.create({
   fallback: {alignItems: 'center', justifyContent: 'center', gap: 12, padding: 12, backgroundColor: PLAY.tile, experimental_backgroundImage: 'linear-gradient(160deg, #2a2266 0%, #120e34 100%)'},
   fallbackText: {color: PLAY.ink, fontSize: 17, fontWeight: '900', textAlign: 'center'},
   // the result, as a prize
+  vibeChips: {marginTop: 6, marginBottom: 10},
+  vibeLabel: {marginTop: 6, marginBottom: 6},
+  aiNote: {textAlign: 'left', marginBottom: 6},
+  aiCard: {gap: 12},
+  aiRow: {flexDirection: 'row', gap: 14},
+  aiText: {flex: 1, gap: 4},
+  aiTitle: {color: PLAY.ink, fontSize: 19, lineHeight: 23, fontWeight: '900'},
+  aiMeta: {textAlign: 'left', marginTop: 0}, // (the result's meta line is centred under its poster; here it sits in a column)
+  aiLib: {color: PLAY.green, fontSize: 12.5, fontWeight: '800'},
+  aiWhy: {color: PLAY.ink, fontSize: 14.5, lineHeight: 20, fontWeight: '700', marginTop: 4},
+  aiFor: {color: 'rgba(232,228,255,0.55)', fontSize: 13, lineHeight: 18, fontWeight: '700'},
+  aiPlay: {alignSelf: 'stretch'},
   prizePoster: {marginTop: 6},
   prizeGlow: {position: 'absolute', tintColor: PLAY.gold, opacity: 0.32},
   prizeKicker: {flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 22},
