@@ -38,13 +38,13 @@ const keysOf = (v, out = new Set()) => {
 
 const SCHEMA = { name: "picks", schema: { type: "object", additionalProperties: false, required: ["a"], properties: { a: { type: "string" } } } };
 
-test("the request: the model then its fallbacks, no sampling settings, low effort, a strict schema, the user's message last", async () => {
+test("the request: the model then its fallbacks, no sampling settings, no thinking, a strict schema, the user's message last", async () => {
   await withConfig({ AI_MODEL: "anthropic/claude-haiku-5.5", AI_FALLBACKS: ["google/gemini-3.1-flash-lite"] }, () => {
     const body = llm.bodyFor({ stable: ["SYSTEM RULES", "THE PERSON"], variable: "the mood", schema: SCHEMA, maxTokens: 3000 });
     assert.equal(body.model, "anthropic/claude-haiku-5.5");
     assert.deepEqual(body.models, ["anthropic/claude-haiku-5.5", "google/gemini-3.1-flash-lite"]);
     for (const k of ["temperature", "top_p", "top_k"]) assert.ok(!keysOf(body).has(k), `no ${k} anywhere in the body`);
-    assert.deepEqual(body.reasoning, { effort: "low", exclude: true });
+    assert.deepEqual(body.reasoning, { effort: "none", exclude: true }, "thinking off unless asked for");
     assert.deepEqual(body.response_format, { type: "json_schema", json_schema: { name: "picks", strict: true, schema: SCHEMA.schema } });
     assert.equal(body.max_tokens, 3000);
     assert.equal(body.messages[body.messages.length - 1].role, "user", "no assistant prefill: the last message is the user's");
@@ -254,4 +254,47 @@ test("the models in use: the primary, the fallbacks, a subtitle model of its own
   await withConfig({ AI_MODEL: "a/one", AI_FALLBACKS: ["b/two", "a/one"], SUB_AI: { model: "c/three" } }, () => {
     assert.deepEqual(llm.modelsInUse(), ["a/one", "b/two", "c/three"]);
   });
+});
+
+test("the sticky key: the stable part's hash — the same for every request on the same prefix, another for another prefix, none uncached", () => {
+  const a = llm.bodyFor({ model: "m/x", stable: ["RULES", "FILM 1"], variable: "lines 1-40" });
+  const b = llm.bodyFor({ model: "m/x", stable: ["RULES", "FILM 1"], variable: "lines 41-80" });
+  const c = llm.bodyFor({ model: "m/x", stable: ["RULES", "FILM 2"], variable: "lines 1-40" });
+  assert.match(a.session_id, /^aurora-[0-9a-f]{32}$/);
+  assert.equal(a.session_id, b.session_id, "batches of one film: one host, one cache");
+  assert.notEqual(a.session_id, c.session_id);
+  assert.notEqual(a.session_id, llm.bodyFor({ model: "m/y", stable: ["RULES", "FILM 1"], variable: "x" }).session_id, "per model");
+  assert.equal("session_id" in llm.bodyFor({ stable: "RULES", variable: "x", cache: false }), false);
+  assert.equal("session_id" in llm.bodyFor({ variable: "x" }), false);
+  assert.equal(llm.bodyFor({ stable: "RULES", variable: "x", sessionId: "own-key" }).session_id, "own-key");
+  // the key carries nothing readable of the prompt
+  assert.doesNotMatch(a.session_id, /RULES|FILM/);
+});
+
+test("thinking that ate max_tokens: asked once more without thinking; a plain cut-off is not", async () => {
+  const bodies = [];
+  const replies = [
+    okReply({ model: "anthropic/claude-haiku-5.5", choices: [{ message: { content: "" }, finish_reason: "length" }], usage: { prompt_tokens: 100, completion_tokens: 1200, completion_tokens_details: { reasoning_tokens: 1200 } } }),
+    answer('{"a":"after"}'),
+  ];
+  const fetch = async (url, init) => { bodies.push(JSON.parse(init.body)); return replies.shift(); };
+  const { value: r, lines } = await quietly(() => withConfig({ OPENROUTER_KEY: "k" }, () => llm.ask({ variable: "x", schema: SCHEMA, effort: "low", maxTokens: 1200, fetch })));
+  assert.equal(bodies.length, 2);
+  assert.deepEqual(bodies[0].reasoning, { effort: "low", exclude: true });
+  assert.deepEqual(bodies[1].reasoning, { effort: "none", exclude: true });
+  assert.deepEqual(r.json, { a: "after" });
+  assert.equal(r.retried, true);
+  assert.ok(r.usd > 0);
+  assert.ok(lines.some((l) => /cut off while thinking; asked again without/.test(l)));
+  // no thinking asked for: a cut-off reply is what it is (one call)
+  let n = 0;
+  const cut = async () => { n++; return okReply({ choices: [{ message: { content: '{"a":"b"' }, finish_reason: "length" }] }); };
+  const r2 = await quietly(() => withConfig({ OPENROUTER_KEY: "k" }, () => llm.ask({ variable: "x", schema: SCHEMA, fetch: cut })));
+  assert.equal(n, 1);
+  assert.equal(r2.value.truncated, true);
+  // thinking asked for, cut off, but the answer parsed anyway: kept, not asked again
+  n = 0;
+  const half = async () => { n++; return okReply({ choices: [{ message: { content: '{"a":"b"}' }, finish_reason: "length" }] }); };
+  await quietly(() => withConfig({ OPENROUTER_KEY: "k" }, () => llm.ask({ variable: "x", schema: SCHEMA, effort: "low", fetch: half })));
+  assert.equal(n, 1);
 });

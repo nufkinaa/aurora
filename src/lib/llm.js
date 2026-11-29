@@ -12,13 +12,15 @@
 //                 answers a non-default value with a 400.
 //   no prefill    the last message is always the user's: an assistant
 //                 message at the end is a 400 on Haiku 5.5 too.
-//   thinking      Haiku 5.5 thinks adaptively, at effort "medium" unless told.
-//                 OpenRouter's unified `reasoning: { effort }` is passed as
-//                 Anthropic's output_config.effort for these models (the
-//                 models list gives Haiku 5.5 supported_efforts and no token
-//                 budget). `exclude: true`: the thinking is never sent back.
-//                 Thinking spends the SAME max_tokens as the answer, so
-//                 callers ask for headroom.
+//   thinking      OFF unless a caller asks for it (effort "none" -> OpenRouter's
+//                 `reasoning: { effort: "none" }`, Anthropic's thinking
+//                 disabled). Measured on nufurora 2026-11-29: at effort "low"
+//                 Haiku 5.5 still thought 750-4,000 tokens per mood search —
+//                 10-24 s a call, five answers cut off with every token spent
+//                 thinking — and the picks were no better for it. A caller
+//                 that wants thinking passes "low" / "medium" / "high"; it
+//                 shares max_tokens with the answer, so a reply cut off with
+//                 nothing usable is asked ONCE more with thinking off.
 //   caching       ask({ stable, variable }): `stable` is the part that rarely
 //                 changes — instructions, rules, examples, a person's taste,
 //                 a film's whole script — and goes FIRST, each piece ending in
@@ -66,7 +68,22 @@ const PRICES = {
 const DEFAULT_PRICE = PRICES["anthropic/claude-haiku-5.5"];
 const priceOf = (model) => PRICES[model] || DEFAULT_PRICE;
 
-const EFFORTS = new Set(["low", "medium", "high"]);
+const EFFORTS = new Set(["none", "low", "medium", "high"]);
+const crypto = require("crypto");
+
+// OpenRouter routes a request to one of several hosts of the same model
+// (Anthropic, Bedrock, Vertex), and each keeps its OWN prompt cache. It
+// sticks a "conversation" to one host by hashing the first system message
+// and the first user message — and our first user message carries the
+// per-request part, so without a key every request looked new and landed
+// wherever (measured: subtitle batches never read each other's cache). The
+// key here is the stable part's own hash: the same instructions + the same
+// viewer / film go to the same host and find their cache there.
+const sessionFor = (model, stable) => {
+  const pieces = (Array.isArray(stable) ? stable : [stable]).filter((x) => typeof x === "string" && x);
+  if (!pieces.length) return null;
+  return `aurora-${crypto.createHash("sha256").update(`${model}\n${pieces.join("\u0000")}`).digest("hex").slice(0, 32)}`;
+};
 
 const deps = {
   // (url, init) -> Response. lib/upstream.js: its timeout, two calls at once
@@ -124,8 +141,10 @@ const bodyFor = (o = {}) => {
     max_tokens: Math.max(64, Math.round(o.maxTokens || 2000)),
     usage: { include: true },
   };
-  const effort = o.effort === undefined ? "low" : o.effort;
+  const effort = o.effort === undefined ? "none" : o.effort;
   if (effort && EFFORTS.has(effort)) body.reasoning = { effort, exclude: true };
+  const session = o.cache === false ? null : o.sessionId || sessionFor(model, o.stable);
+  if (session) body.session_id = session;
   if (o.schema && o.schema.schema) {
     body.response_format = {
       type: "json_schema",
@@ -197,8 +216,10 @@ const secs = (ms) => `${(ms / 1000).toFixed(1)}s`;
 //   stable, variable, cache, ttl   the prompt (messagesFor)
 //   schema    { name, schema }: strict JSON schema; `json` in the answer
 //   json      true: "a JSON object" without a schema
-//   effort    "low" (default) | "medium" | "high" | null (the model's own)
-//   maxTokens the answer AND the thinking
+//   effort    "none" (default: no thinking) | "low" | "medium" | "high" | null (the model's own)
+//   maxTokens the answer AND the thinking (a reply cut off with nothing
+//             usable is asked once more with thinking off)
+//   sessionId the sticky-routing key (default: the stable part's hash)
 //   model, fallbacks               default config.AI_MODEL / AI_FALLBACKS
 //   timeoutMs default 45 s
 //   tag, log  the log line: `${log} ${model}${tag} answered in …` ("[ai]")
@@ -209,6 +230,18 @@ const secs = (ms) => `${(ms / 1000).toFixed(1)}s`;
 // -> { text, json, usage, usd, ms, model, finish, refused, truncated }
 // Throws on a non-ok answer: `OpenRouter <status> after <s>s: <body>`, with .status.
 const ask = async (o = {}) => {
+  const r = await once(o);
+  const thought = (o.effort === undefined ? "none" : o.effort) !== "none" && o.effort !== null;
+  const empty = !r.refused && (o.schema || o.json ? r.json == null : !r.text);
+  if (r.truncated && empty && thought) {
+    if (!o.quiet) console.log(`${o.log || "[ai]"} ${r.model}${o.tag || ""}: cut off while thinking; asked again without`);
+    const again = await once({ ...o, effort: "none" });
+    return { ...again, usd: again.usd + r.usd, ms: again.ms + r.ms, retried: true };
+  }
+  return r;
+};
+
+const once = async (o = {}) => {
   const t0 = deps.now();
   const body = bodyFor(o);
   const doFetch = o.fetch || deps.fetch;
