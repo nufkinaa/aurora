@@ -214,7 +214,9 @@ const SYSTEM = [
   "",
   "HOW TO ANSWER",
   "Reply with a JSON object {\"picks\": [...]} and nothing else. Each pick is " +
-    '{"title": string, "year": number, "type": "movie" | "show", "mins": number, "seasons": number, "why": string}.',
+    '{"type": "movie" | "show", "year": number, "title": string, "mins": number, "seasons": number, "why": string}, ' +
+    "in that order: decide the type and the year first, so they meet the request, then name a title that really is " +
+    "of that type and first released in that year.",
   "- `title`: the work's common English title, spelled exactly as it is listed, so it can be looked up. " +
     "No translations of your own, no subtitles you made up, no \"(film)\" or \"Season 2\".",
   "- `year`: the year it was first released (a series: the year its first season aired).",
@@ -257,7 +259,7 @@ const SYSTEM = [
   "",
   "THE VIEWER",
   "Before the request you may be told about the person asking, from what they have watched and rated here. Use it like this:",
-  "- \"Already seen\" titles must never be suggested, not even a different cut of the same work.",
+  "- Titles the request says they have already seen must never be suggested, not even a different cut of the same work.",
   "- The request always comes first. Their taste breaks ties and shapes the choice inside the request — " +
     "it never turns a request for a comedy into their favourite thriller.",
   "- Lean toward what they loved and the themes they lean toward; steer clear of what put them off.",
@@ -267,9 +269,9 @@ const SYSTEM = [
   "AN EXAMPLE",
   "Request: \"a funny heist\", flavour A, all films, 3 picks. A good answer:",
   JSON.stringify({ picks: [
-    { title: "Ocean's Eleven", year: 2001, type: "movie", mins: 116, seasons: 0, why: "Effortlessly cool crew, a perfect plan, and it is mostly charm." },
-    { title: "Logan Lucky", year: 2017, type: "movie", mins: 118, seasons: 0, why: "A hillbilly heist with a straight face and great timing." },
-    { title: "Tower Heist", year: 2011, type: "movie", mins: 104, seasons: 0, why: "Working staff rob the Ponzi schemer upstairs, played for laughs." },
+    { type: "movie", year: 2001, title: "Ocean's Eleven", mins: 116, seasons: 0, why: "Effortlessly cool crew, a perfect plan, and it is mostly charm." },
+    { type: "movie", year: 2017, title: "Logan Lucky", mins: 118, seasons: 0, why: "A hillbilly heist with a straight face and great timing." },
+    { type: "movie", year: 2011, title: "Tower Heist", mins: 104, seasons: 0, why: "Working staff rob the Ponzi schemer upstairs, played for laughs." },
   ] }),
 ].join("\n");
 
@@ -287,11 +289,15 @@ const PICKS_SCHEMA = {
         items: {
           type: "object",
           additionalProperties: false,
-          required: ["title", "year", "type", "mins", "seasons", "why"],
+          // In this ORDER: the reply is written in it. With no thinking,
+          // a title written first and its year after was a title chosen
+          // before the era was looked at (measured: "fresh" sci-fi from
+          // 2004-2019). Type and year first, then a title of that year.
+          required: ["type", "year", "title", "mins", "seasons", "why"],
           properties: {
-            title: { type: "string" },
-            year: { type: "integer" },
             type: { type: "string", enum: ["movie", "show"] },
+            year: { type: "integer" },
+            title: { type: "string" },
             mins: { type: "integer" },
             seasons: { type: "integer" },
             why: { type: "string" },
@@ -316,8 +322,9 @@ const viewerBlock = (taste) => {
   if (taste.themes && taste.themes.less && taste.themes.less.length) lines.push(`Leans away from: ${taste.themes.less.join(", ")}.`);
   if (taste.genres && taste.genres.length) lines.push(`Genres they watch most: ${taste.genres.join(", ")}.`);
   if (taste.picked && taste.picked.length) lines.push(`Genres they picked in their settings: ${taste.picked.join(", ")}.`);
-  const seen = (taste.seenTitles || []).slice(0, MAX_SEEN_LISTED);
-  if (seen.length) lines.push(`Already seen — never suggest these: ${seen.map(named).join("; ")}.`);
+  // (what they have seen goes in the REQUEST, next to where the picks are
+  // written: at the end of this cached piece a model without thinking
+  // walked past it — Ted Lasso and Paddington 2 came back as "cosy")
   if (!lines.length) return null;
   return ["THE VIEWER ASKING", ...lines].join("\n");
 };
@@ -326,7 +333,7 @@ const viewerBlock = (taste) => {
 // `mix` is 0..100: 0 = only films, 100 = only series. It shapes the prompt AND
 // is enforced again on the way out, because a model told "mostly films" will
 // still slip a series in.
-const requestFor = (vibe, mix, eraId, lenId, flavour, askFor, avoid = [], viewer = false) => {
+const requestFor = (vibe, mix, eraId, lenId, flavour, askFor, avoid = [], seen = []) => {
   const wantShows = Math.round((mix / 100) * askFor);
   const wantMovies = askFor - wantShows;
   const split =
@@ -344,20 +351,18 @@ const requestFor = (vibe, mix, eraId, lenId, flavour, askFor, avoid = [], viewer
   return (
     `REQUEST\nMood / request: ${vibe}\nFlavour: ${flavour}\n${split}` +
     (rules ? `\nHard requirements — a title that breaks one is wrong; check each pick against them:\n${rules}` : "") +
-    (viewer ? "\nNothing from the viewer's Already seen list." : "") +
+    (seen.length ? `\nThe viewer has already seen these — not one of them: ${seen.join("; ")}.` : "") +
     (avoid.length ? `\nAlready shown for this request — choose different titles: ${avoid.join("; ")}.` : "") +
     `\nReturn exactly ${askFor} picks.`
   );
 };
 
 // What each call is sent: { stable: [SYSTEM, viewer?], variable }.
-const promptFor = (vibe, mix, eraId, lenId, flavour, askFor, { taste = null, avoid = [] } = {}) => {
-  const viewer = viewerBlock(taste);
-  return {
-    stable: [SYSTEM, viewer].filter(Boolean),
-    variable: requestFor(vibe, mix, eraId, lenId, flavour, askFor, avoid, !!(viewer && /Already seen/.test(viewer))),
-  };
-};
+const seenOf = (taste) => ((taste && taste.seenTitles) || []).slice(0, MAX_SEEN_LISTED).map(named);
+const promptFor = (vibe, mix, eraId, lenId, flavour, askFor, { taste = null, avoid = [] } = {}) => ({
+  stable: [SYSTEM, viewerBlock(taste)].filter(Boolean),
+  variable: requestFor(vibe, mix, eraId, lenId, flavour, askFor, avoid, seenOf(taste)),
+});
 
 // (tests replace these)
 const deps = {

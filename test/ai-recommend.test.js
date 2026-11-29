@@ -154,10 +154,15 @@ test("the viewer piece: loved, disliked, themes, genres, seen — in words; noth
   assert.match(v, /^THE VIEWER ASKING\nLoved: Heat \(1995\) — you rated Heat 5★; Arrival \(2016\) — you finished Arrival\./);
   assert.match(v, /Put them off: Loud Film \(2010\) — you gave up on Loud Film\./);
   assert.match(v, /Leans toward: heist, slow-burn\.\nLeans away from: slasher\./);
-  assert.match(v, /Already seen — never suggest these: Arrival \(2016\); Heat \(1995\); Ocean's Eleven \(2001\)\.$/);
+  assert.match(v, /Genres they picked in their settings: Sci-Fi\.$/);
+  assert.doesNotMatch(v, /Already seen/, "what they have seen goes in the request, beside the picks");
+  const req = I.promptFor("x", 0, "any", "any", "A", 7, { taste: TASTE }).variable;
+  assert.match(req, /The viewer has already seen these — not one of them: Arrival \(2016\); Heat \(1995\); Ocean's Eleven \(2001\)\./);
   assert.equal(ai.viewerBlock(TASTE), v, "the same summary, the same bytes");
   assert.equal(ai.viewerBlock(null), null);
   assert.equal(ai.viewerBlock({ loved: [], disliked: [], themes: { more: [], less: [] }, genres: [], picked: [], seenTitles: [] }), null);
+  // the schema is written in its order: type and year before the title
+  assert.deepEqual(Object.keys(I.PICKS_SCHEMA.schema.properties.picks.items.properties), ["type", "year", "title", "mins", "seasons", "why"]);
 });
 
 test("the reply: both lists merged, repeats dropped, the person's fit applied, cached per person", async () => {
