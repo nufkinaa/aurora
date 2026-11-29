@@ -75,6 +75,9 @@ test("masterVariants reads each rung's AVERAGE-BANDWIDTH; the server's warm judg
   const ladder = require("../src/media/ladder");
   assert.equal(ladder.startRung([{ bandwidth: 6500000, average: 3900000 }, { bandwidth: 3960000, average: 3110000 }], 7200), 0);
   assert.equal(ladder.startRung([{ bandwidth: 6500000 }, { bandwidth: 3960000 }], 7200), 1, "a rung with no average: its BANDWIDTH, as before");
+  // a two-codec ladder (an HEVC copy over H.264 rungs): by the BANDWIDTH, as before
+  assert.equal(ladder.startRung([{ bandwidth: 6500000, average: 3900000, codecs: "hvc1.2.4.L120.B0,mp4a.40.2" }, { bandwidth: 3960000, average: 3110000, codecs: "avc1.64001f,mp4a.40.2" }], 7200), 1);
+  assert.equal(ladder.startRung([{ bandwidth: 6500000, average: 3900000, codecs: "avc1.640029,mp4a.40.2" }, { bandwidth: 3960000, average: 3110000, codecs: "avc1.64001f,mp4a.40.2" }], 7200), 0);
 });
 
 test("startRung: a lean file whose own video fits is not traded for an encode", async () => {

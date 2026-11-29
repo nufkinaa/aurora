@@ -805,10 +805,13 @@ export const startPlan = (item) => {
 // began on the copy, whose first segment was then made on demand
 // (docs/qa/streaming-round-3/web.md). The server's warm (ladder.startRung)
 // judges the same way.
-const startVariant = (variants, capH = 0) => {
+const startVariant = (variants, capH = 0, item = null) => {
   if (!variants.length) return null;
   const capped = capH ? variants.find((v) => v.v === `h264-${capH}`) : null;
-  const avg = ladderAvgOn();
+  // (one codec only, as the server's warm — ladder.js startRung: on an HEVC copy
+  // over H.264 rungs the early asks keep judging by the BANDWIDTH, as before)
+  const vc = item && item.video && item.video.codec;
+  const avg = ladderAvgOn() && !(vc && vc !== "h264" && variants.some((v) => v.v === "copy")) && new Set(variants.map((v) => String(v.codecs || "").slice(0, 4)).filter(Boolean)).size <= 1;
   return capped || variants[Math.max(0, startRung(variants.map((v) => ({ bandwidth: (avg && v.average) || v.bandwidth })), lineKbps()))];
 };
 
@@ -847,7 +850,7 @@ export const prestart = (item, { low = false, restart = false, soft = false } = 
     if (plan.ladder && !plan.nativeHls) {
       master.then((r) => {
         if (!r.ok) return;
-        const v = startVariant(masterVariants(r.text, plan.url), cap);
+        const v = startVariant(masterVariants(r.text, plan.url), cap, item);
         if (!v) return;
         // …and, the moment that playlist says which segment the film starts
         // on, the server is told to begin making it (&warm=1: nothing comes

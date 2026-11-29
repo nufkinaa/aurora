@@ -205,7 +205,7 @@ const describe = ({ facts, rate, top = "copy", maxHeight = 0, lower = true, anyR
     if (name === "copy") {
       const bw = anyRate ? { peak: 0, avg: 0 } : copyBandwidth(rate, facts && facts.otherBps, sound ? sound.kbps : COPY_AUDIO);
       if (!bw) return [];
-      out.push({ name, w: d ? d.w : 0, h: d ? d.h : 0, bandwidth: bw.peak, average: bw.avg, codecs: copyCodecs(facts), fps, level: null });
+      out.push({ name, w: d ? d.w : 0, h: d ? d.h : 0, bandwidth: bw.peak, average: bw.avg, codecs: copyCodecs(facts), vcodec: (facts && facts.codec) || null, fps, level: null });
       continue;
     }
     // the top encode is the title itself for its device: no size, no ladder.
@@ -215,7 +215,7 @@ const describe = ({ facts, rate, top = "copy", maxHeight = 0, lower = true, anyR
     const r = rateFor(name, d.h, sound);
     const level = h264Level(d.w, d.h, fps, r.maxrate);
     const bw = encBandwidth(r);
-    out.push({ name, w: d.w, h: d.h, bandwidth: bw.peak, average: bw.avg, codecs: encCodecs(level), fps, level });
+    out.push({ name, w: d.w, h: d.h, bandwidth: bw.peak, average: bw.avg, codecs: encCodecs(level), vcodec: "h264", fps, level });
   }
   // A smaller picture that costs MORE than the file itself is not a rung (a
   // lean source: its own peak is under the encode's ceiling). The ladder
@@ -574,10 +574,17 @@ const START_HEADROOM = 0.8;
 // ~100 s buffer takes the peaks). Judged by the BANDWIDTH here, the warm-up
 // went to another rung than the one the player began on — streaming round 3:
 // a 720p encode warmed for nothing while the copy's first segment waited.)
+// Only on a ladder of ONE codec: on a two-codec one (an HEVC copy over H.264
+// rungs) the rig measured the warm-up on the copy leading hls.js up onto the
+// 720p encode on 5 Mbit/s, which could not keep up (four far seeks a play:
+// 21.6 s stopped against master's 13.4) — there the start is judged by the
+// BANDWIDTH, as before. (`codecs`: the RFC 6381 strings; unknown = one codec.)
+const oneCodec = (rungs) => new Set(rungs.map((r) => r.vcodec || String(r.codecs || "").slice(0, 4)).filter(Boolean).map((c) => (c === "avc1" ? "h264" : c === "hvc1" || c === "hev1" ? "hevc" : c))).size <= 1;
 const startRung = (rungs, kbps) => {
   if (!rungs || !rungs.length) return -1;
   if (!(kbps > 0)) return 0;
-  const rate = (r) => (r.average > 0 ? r.average : r.bandwidth);
+  const byAvg = oneCodec(rungs);
+  const rate = (r) => (byAvg && r.average > 0 ? r.average : r.bandwidth);
   const fits = rungs.findIndex((r) => rate(r) > 0 && rate(r) <= kbps * 1000 * START_HEADROOM);
   return fits >= 0 ? fits : rungs.length - 1;
 };
