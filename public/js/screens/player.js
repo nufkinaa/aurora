@@ -26,6 +26,7 @@ import { followVideo } from "../glassTone.js";
 import { normPick, pickOf, bestTrackIndex, audioPick, sameAudio, langOf } from "../lang.js";
 import { savedDelay, saveDelay } from "../subdelay.js";
 import { createAirplay } from "../airplay.js";
+import { sndParam } from "../sound.js";
 import { registerPlayerTarget, takeRemoteStart, playerChanged, onDevices, getDevices, chooseDevice, playOn, ICONS as REMOTE_ICONS } from "../remote.js"; // [phone-remote]
 import { masterVariants as variantsOf, startRung, startStepDown, startStepUp, segmentAt, streamSaves, STREAM_WORTH_SEC, START_HEADROOM, decodeStalled, lineTimeOnly, deadSource, nativeStartUrl, fileNeedsBuffer, FILM_PEAK_RATIO, rungNeeds, seekHold } from "../playstart.js";
 // [player-options] night mode, dialogue boost, the look of subtitles (2026-10-19)
@@ -460,6 +461,9 @@ const jitUrlFor = (item, { isTorrent = false, nativeHls = false, isHevc = false,
     nativeHls && isHevc && top === "copy" && "vtag=hvc1",
     useLadder && top === "h264" && "top=h264",
     useLadder && audioIdx > 0 && `a=${audioIdx}`,
+    // the film's own channels where this browser plays them (sound.js; the
+    // single playlist carries the first track)
+    !isTorrent && sndParam(item, useLadder ? audioIdx : 0),
   ].filter(Boolean).join("&");
   return `${base}/jit/${useLadder ? "master" : "index"}.m3u8${q ? `?${q}` : ""}`;
 };
@@ -2237,7 +2241,9 @@ export const renderPlayer = async (root, { id }) => {
     const vtag = seg && isHevc ? "&vtag=hvc1" : "";
     const a = audioIdx > 0 ? `&a=${audioIdx}` : "";
     const cap = capH && vv === "h264" ? `-${capH}` : "";
-    return `${item.transcodeBase}/${Math.max(0, Math.floor(ss || 0))}/index.m3u8?v=${vv}${cap}${seg}${vtag}${a}`;
+    // the film's own channels where this browser plays them (sound.js)
+    const snd = !isTorrent && sndParam(item, audioIdx) ? "&snd=mc" : "";
+    return `${item.transcodeBase}/${Math.max(0, Math.floor(ss || 0))}/index.m3u8?v=${vv}${cap}${seg}${vtag}${a}${snd}`;
   };
   const startTranscode = (offset, v, { claimed = false, clock = null, startAt = 0 } = {}) => {
     if (onAir()) return;

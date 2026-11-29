@@ -532,7 +532,11 @@ const argsFor = (srcPath, tmp, v, caps = {}, { threads = 0 } = {}) => {
     "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", ...cap,
     "-vf", `scale=-2:'min(${target},ih)'`,
     "-pix_fmt", "yuv420p",
-    "-c:a", "aac", "-b:a", "128k", "-ac", "2",
+    // the sound: stereo AAC at 192k — no longer 128k (elia 2026-11-29, "we
+    // should never sacrifice sound quality"). Still two channels: this copy is
+    // one file for every phone of the house, an iPhone's AVPlayer included,
+    // which no rig here can check with 5.1 (docs/qa/streaming-round-3/web.md)
+    "-c:a", "aac", "-b:a", "192k", "-ac", "2",
     ...tail,
   ];
 };

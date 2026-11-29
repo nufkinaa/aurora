@@ -45,6 +45,7 @@ const { spawn } = require("child_process");
 const config = require("../config");
 const { parseMkvIndex } = require("./mkvindex");
 const { parseMp4Index } = require("./mp4index");
+const sound = require("./sound");
 // a dir is never deleted on the event loop (renamed away, removed in the background)
 const { removeDir, isLeftover } = require("../lib/rmqueue");
 let startfirstMod = null;
@@ -306,7 +307,10 @@ const producerArgs = (run, input, startSec) => [
         // hev1 is the black-screen tag — measured 2026-08-26).
         ...(input.vtagHvc1 ? ["-tag:v", "hvc1"] : []),
       ]),
-  "-c:a", "aac", "-ac", "2", "-b:a", input.enc ? input.enc.audioRate : `${COPY_AUDIO_KBPS}k`,
+  // The sound (media/sound.js): the film's own channels for a device that
+  // takes them (`input.sound`, from the route), 192k per pair; without a plan
+  // (the torrent side) stereo as it always was.
+  ...(input.sound ? sound.args(input.sound) : ["-c:a", "aac", "-ac", "2", "-b:a", input.enc ? input.enc.audioRate : `${COPY_AUDIO_KBPS}k`]),
   "-af", "volume=4dB,alimiter=limit=0.7:level=disabled:latency=true",
   "-muxdelay", "0", "-muxpreload", "0",
   // Movie time rides through, plus the same constant on every producer; with
@@ -928,7 +932,10 @@ const sigOf = (input) => {
   const what = input && input.enc
     ? ["enc", input.enc.inputArgs || null, input.enc.videoArgs, input.enc.audioRate]
     : ["copy", !!(input && input.vtagHvc1)];
-  return crypto.createHash("sha1").update(JSON.stringify([ALGO, ffmpegId(), input && input.audio > 0 ? input.audio : 0, ...what])).digest("hex").slice(0, 16);
+  // (the film's own channels — sound.js — are part of what made a dir; the
+  // stereo plan is what every dir always held and leaves the signature as it was)
+  const snd = input && input.sound && input.sound.tag ? [`snd${input.sound.ch}@${input.sound.kbps}`] : [];
+  return crypto.createHash("sha1").update(JSON.stringify([ALGO, ffmpegId(), input && input.audio > 0 ? input.audio : 0, ...what, ...snd])).digest("hex").slice(0, 16);
 };
 const readMade = (dir) => {
   try {
