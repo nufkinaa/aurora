@@ -1,0 +1,246 @@
+// The mood recommender (src/media/ai.js) with every outside call stood in:
+// the model (lib/llm.js ask), the title search, the person's taste. What is
+// held:
+//   * the request: Claude Haiku 5.5 through lib/llm.js — no temperature, low
+//     effort, the strict schema, the cache breakpoints after the frozen
+//     instructions and after the person;
+//   * the cached prefix is BYTE-STABLE: the same bytes for two different
+//     moods, both flavours, and (the viewer piece) the same person twice;
+//   * it is long enough to be cached at all (Haiku 5.5: 512 tokens);
+//   * the reply: parsed object, fenced text, malformed, refused, one call down;
+//   * the rules checked in code afterwards: films/series, era, length, what
+//     the person has already seen; the person's fit nudges the order.
+const test = require("node:test");
+const assert = require("node:assert");
+const config = require("../src/config");
+const llm = require("../src/lib/llm");
+const ai = require("../src/media/ai");
+
+const I = ai._internals;
+const D = I.deps;
+const REAL = { ...D };
+
+const TASTE = {
+  profileId: "p1",
+  cold: false,
+  loved: [
+    { id: "tt0113277", title: "Heat", year: 1995, type: "movie", why: "you rated Heat 5★" },
+    { id: "tt2543164", title: "Arrival", year: 2016, type: "movie", why: "you finished Arrival" },
+  ],
+  disliked: [{ id: "tt0000001", title: "Loud Film", year: 2010, type: "movie", why: "you gave up on Loud Film" }],
+  themes: { more: ["heist", "slow-burn"], less: ["slasher"] },
+  genres: ["Crime", "Thriller"],
+  picked: ["Sci-Fi"],
+  seen: ["tt0113277", "tt2543164", "tt0240772"],
+  seenTitles: [
+    { title: "Arrival", year: 2016, type: "movie" },
+    { title: "Heat", year: 1995, type: "movie" },
+    { title: "Ocean's Eleven", year: 2001, type: "movie" },
+  ],
+};
+
+// a title search that knows every title it is asked about, as tt + a hash
+const idFor = (title) => `tt${String([...title].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9999999, 7)).padStart(7, "0")}`;
+const YEARS = {};
+const search = async (q) => {
+  const year = YEARS[q] || 2015;
+  const card = { title: q, year, imdbId: q === "Ocean's Eleven" ? "tt0240772" : idFor(q), poster: "/p.jpg" };
+  return { movies: [card], shows: [card] };
+};
+
+const pick = (title, year, type = "movie", why = `A concrete reason about ${title} here.`) => ({ title, year, type, mins: type === "movie" ? 110 : 0, seasons: type === "show" ? 2 : 0, why });
+
+let asked = [];
+const stubAsk = (byFlavour) => async (o) => {
+  asked.push(o);
+  const f = /Flavour: ([A-D])/.exec(o.variable)[1];
+  const r = byFlavour[f] || { picks: [] };
+  if (r instanceof Error) throw r;
+  if (typeof r === "function") return r(o);
+  return { json: r, text: JSON.stringify(r), refused: false, model: "anthropic/claude-haiku-5.5", usage: {}, usd: 0, ms: 5 };
+};
+
+const setup = (byFlavour, { taste = TASTE } = {}) => {
+  asked = [];
+  Object.assign(D, REAL, {
+    ask: stubAsk(byFlavour),
+    search,
+    findById: () => null,
+    taste: () => taste,
+    personalise: (items) => ({ items: [...items].reverse(), personalised: true }),
+  });
+  I.cache.clear();
+};
+const quiet = async (fn) => {
+  const real = { log: console.log, warn: console.warn };
+  console.log = () => {};
+  console.warn = () => {};
+  try { return await fn(); } finally { Object.assign(console, real); }
+};
+test.before(() => { config.OPENROUTER_KEY = "sk-or-test-not-real"; });
+test.after(() => { config.OPENROUTER_KEY = null; Object.assign(D, REAL); I.cache.clear(); });
+
+const A = { picks: [pick("Inside Man", 2006), pick("The Town", 2010), pick("Thief", 1981)] };
+const B = { picks: [pick("Sexy Beast", 2000), pick("The Nice Guys", 2016), pick("Inside Man", 2006)] };
+
+test("the request: through lib/llm.js, no temperature, no thinking, the strict schema, two breakpoints, four calls", async () => {
+  setup({ A, B });
+  await quiet(() => ai.recommend("a clever heist", 0, "any", "any", { profileId: "p1" }));
+  assert.equal(asked.length, 4, "four flavours in parallel");
+  assert.deepEqual(asked.map((o) => /Flavour: ([A-D])/.exec(o.variable)[1]), ["A", "B", "C", "D"]);
+  for (const o of asked) {
+    assert.equal(o.effort, "none", "no thinking: it made a search 17 s on nufurora");
+    assert.equal(o.ttl, "1h");
+    assert.equal(o.schema, I.PICKS_SCHEMA);
+    assert.match(o.variable, /Return exactly 7 picks\.$/);
+    assert.ok(o.maxTokens >= 7 * 100 && o.maxTokens <= 1500, `room for 7 picks, no more (${o.maxTokens})`);
+    assert.equal(o.stable.length, 2, "the instructions, then the viewer");
+    assert.equal(o.stable[0], I.SYSTEM);
+  }
+  // the body lib/llm.js makes of it
+  const body = llm.bodyFor(asked[0]);
+  for (const k of ["temperature", "top_p", "top_k"]) assert.ok(!JSON.stringify(body).includes(`"${k}"`), `no ${k}`);
+  assert.deepEqual(body.reasoning, { effort: "none", exclude: true });
+  assert.match(body.session_id, /^aurora-[0-9a-f]{32}$/, "one sticky key: the same host and its cache");
+  assert.equal(new Set(asked.map((o) => llm.bodyFor(o).session_id)).size, 1);
+  assert.equal(body.response_format.type, "json_schema");
+  assert.equal(body.response_format.json_schema.strict, true);
+  assert.equal(body.messages[0].role, "system");
+  assert.deepEqual(body.messages[0].content[0].cache_control, { type: "ephemeral", ttl: "1h" });
+  const user = body.messages[1].content;
+  assert.match(user[0].text, /^THE VIEWER ASKING/);
+  assert.deepEqual(user[0].cache_control, { type: "ephemeral", ttl: "1h" });
+  assert.match(user[1].text, /^REQUEST\nMood \/ request: a clever heist/);
+  assert.equal("cache_control" in user[1], false, "the request is never cached");
+  assert.equal(body.messages.at(-1).role, "user", "no prefill");
+  // the strict schema only uses what strict structured outputs accept
+  const s = JSON.stringify(I.PICKS_SCHEMA.schema);
+  assert.doesNotMatch(s, /minimum|maximum|minItems|maxItems|minLength|maxLength|pattern|format/);
+  assert.equal((s.match(/"additionalProperties":false/g) || []).length, 2);
+});
+
+test("the cached prefix is byte-stable: two moods, all four flavours, the same person twice — the same bytes up to the request", async () => {
+  setup({ A, B });
+  await quiet(() => ai.recommend("a clever heist", 0, "any", "any", { profileId: "p1" }));
+  await quiet(() => ai.recommend("melancholy autumn in Lisbon", 50, "modern", "short", { profileId: "p1" }));
+  assert.equal(asked.length, 8);
+  const prefixes = asked.map((o) => JSON.stringify(llm.messagesFor({ ...o, variable: "" }).map((m) => m.content)));
+  for (const p of prefixes) assert.equal(p, prefixes[0]);
+  const variables = new Set(asked.map((o) => o.variable));
+  assert.equal(variables.size, 8, "only the request part differs");
+  assert.equal(new Set(asked.map((o) => llm.bodyFor(o).session_id)).size, 1, "…and so does not move the sticky key");
+  // nothing per-request leaked into the stable part
+  for (const piece of asked[0].stable) assert.doesNotMatch(piece, /a clever heist|Lisbon|Flavour: [AB]\n|Return exactly/);
+  // no viewer: the same instructions, alone
+  setup({ A, B }, { taste: null });
+  await quiet(() => ai.recommend("a clever heist", 0, "any", "any", { profileId: null }));
+  assert.deepEqual(asked[0].stable, [I.SYSTEM]);
+});
+
+// Rough token count, no tokenizer on this machine: English runs ~4 characters
+// a token for Claude models, and ~0.75 words a token. Both must clear Haiku
+// 5.5's 512-token minimum with room (the cache silently does nothing below).
+test("the frozen instructions are long enough to cache: well past 512 tokens by two rough counts", () => {
+  const S = I.SYSTEM;
+  const byChars = S.length / 4;
+  const byWords = S.split(/\s+/).filter(Boolean).length / 0.75;
+  assert.ok(byChars >= 900 && byWords >= 900, `~${Math.round(byChars)} (chars) / ~${Math.round(byWords)} (words) tokens`);
+  // …and frozen: nothing in it that changes between searches
+  assert.doesNotMatch(S, /\d{1,2}:\d{2}|T\d{2}:\d{2}|Date|undefined|null/);
+});
+
+test("the viewer piece: loved, disliked, themes, genres, seen — in words; nothing when there is nothing to say", () => {
+  const v = ai.viewerBlock(TASTE);
+  assert.match(v, /^THE VIEWER ASKING\nLoved: Heat \(1995\) — you rated Heat 5★; Arrival \(2016\) — you finished Arrival\./);
+  assert.match(v, /Put them off: Loud Film \(2010\) — you gave up on Loud Film\./);
+  assert.match(v, /Leans toward: heist, slow-burn\.\nLeans away from: slasher\./);
+  assert.match(v, /Genres they picked in their settings: Sci-Fi\.$/);
+  assert.doesNotMatch(v, /Already seen/, "what they have seen goes in the request, beside the picks");
+  const req = I.promptFor("x", 0, "any", "any", "A", 7, { taste: TASTE }).variable;
+  assert.match(req, /The viewer has already seen these — not one of them: Arrival \(2016\); Heat \(1995\); Ocean's Eleven \(2001\)\./);
+  assert.equal(ai.viewerBlock(TASTE), v, "the same summary, the same bytes");
+  assert.equal(ai.viewerBlock(null), null);
+  assert.equal(ai.viewerBlock({ loved: [], disliked: [], themes: { more: [], less: [] }, genres: [], picked: [], seenTitles: [] }), null);
+  // the schema is written in its order: type and year before the title
+  assert.deepEqual(Object.keys(I.PICKS_SCHEMA.schema.properties.picks.items.properties), ["type", "year", "title", "mins", "seasons", "why"]);
+});
+
+test("the reply: both lists merged, repeats dropped, the person's fit applied, cached per person", async () => {
+  setup({ A, B });
+  const r = await quiet(() => ai.recommend("a clever heist", 0, "any", "any", { profileId: "p1" }));
+  const titles = r.items.map((i) => i.aiTitle);
+  assert.equal(new Set(titles).size, titles.length);
+  assert.deepEqual([...titles].sort(), ["Inside Man", "Sexy Beast", "The Nice Guys", "The Town", "Thief"]);
+  assert.equal(titles[0], "The Nice Guys", "the stand-in personalise reversed the list: it was applied");
+  assert.ok(r.items.every((i) => i.why && i.source === "stream"));
+  // the same person again: from the cache, no call
+  const n = asked.length;
+  assert.equal((await quiet(() => ai.recommend("a clever heist", 0, "any", "any", { profileId: "p1" }))).cached, true);
+  assert.equal(asked.length, n);
+  // someone else: asked afresh
+  await quiet(() => ai.recommend("a clever heist", 0, "any", "any", { profileId: "p2" }));
+  assert.equal(asked.length, n + 4);
+});
+
+test("already seen: dropped by name before any lookup, and by IMDb id after it", async () => {
+  setup({
+    A: { picks: [pick("Heat", 1995), pick("Collateral", 2004)] },
+    B: { picks: [pick("Ocean's Eleven", 1960), pick("Drive", 2011)] }, // the 1960 one by name is not the seen 2001 — but its id is
+  });
+  const r = await quiet(() => ai.recommend("a night in LA", 0, "any", "any", { profileId: "p1" }));
+  const titles = r.items.map((i) => i.aiTitle).sort();
+  assert.deepEqual(titles, ["Collateral", "Drive"]);
+});
+
+test("the rules after the reply: a series in a films-only list, the era, the stated length", async () => {
+  YEARS["Old One"] = 1990;
+  setup({
+    A: { picks: [{ ...pick("Good Film", 2020), mins: 95 }, pick("A Series", 2021, "show"), { ...pick("Old One", 2021), mins: 90 }] },
+    B: { picks: [{ ...pick("Too Long", 2022), mins: 190 }, { ...pick("Fine Film", 2023), mins: 88 }] },
+  });
+  const r = await quiet(() => ai.recommend("something recent", 0, "modern", "short", { profileId: "p1" }));
+  assert.deepEqual(r.items.map((i) => i.aiTitle).sort(), ["Fine Film", "Good Film"], "series, too long, and the provider's 1990 all gone");
+  // the hard rules went to the model as well
+  assert.match(asked[0].variable, /All 10 must be MOVIES/);
+  assert.match(asked[0].variable, /Hard requirements[\s\S]*Every film must run under 100 minutes/);
+});
+
+test("parsing: fenced text from a fallback model, a malformed reply, a refusal, one call down", async () => {
+  // a fallback that answered in text, in a fence
+  setup({ A: () => ({ json: null, text: "```json\n" + JSON.stringify(A) + "\n```", refused: false }), B: new Error("OpenRouter 503 after 1.0s: down") });
+  const r1 = await quiet(() => ai.recommend("a clever heist", 0, "any", "any", {}));
+  assert.equal(r1.items.length, 3, "half the answer beats none");
+  // cut off mid-object: the whole ones are kept
+  setup({ A: () => ({ json: null, text: '{"picks":[' + JSON.stringify(pick("Inside Man", 2006)) + ',{"title":"Half', refused: false }), B: () => ({ json: null, text: "not json at all", refused: false }) });
+  const r2 = await quiet(() => ai.recommend("a clever heist", 0, "any", "any", {}));
+  assert.deepEqual(r2.items.map((i) => i.aiTitle), ["Inside Man"]);
+  // all refused: a plain error for the page
+  const no = () => ({ json: null, text: "", refused: true, model: "anthropic/claude-haiku-5.5" });
+  setup({ A: no, B: no, C: no, D: no });
+  const r3 = await quiet(() => ai.recommend("a clever heist", 0, "any", "any", {}));
+  assert.equal(r3.error, "The recommender didn't answer. Try again in a moment.");
+  // nothing usable at all
+  setup({ A: () => ({ json: { picks: [] }, text: "", refused: false }), B: () => ({ json: { picks: [{ year: 1 }] }, text: "", refused: false }) });
+  assert.match((await quiet(() => ai.recommend("a clever heist", 0, "any", "any", {}))).error, /confused/);
+});
+
+test("Try again: the cache is skipped and what was shown is named as to avoid", async () => {
+  setup({ A, B });
+  await quiet(() => ai.recommend("a clever heist", 0, "any", "any", { profileId: "p1" }));
+  asked = [];
+  await quiet(() => ai.recommend("a clever heist", 0, "any", "any", { profileId: "p1", fresh: true }));
+  assert.equal(asked.length, 4);
+  assert.match(asked[0].variable, /Already shown for this request — choose different titles: .*Inside Man/);
+  // …and the avoid list lives in the request, never in the cached part
+  assert.doesNotMatch(asked[0].stable.join("\n"), /Already shown for this request/);
+});
+
+test("no key: off, and nothing is asked", async () => {
+  setup({ A, B });
+  config.OPENROUTER_KEY = null;
+  try {
+    assert.equal(ai.enabled(), false);
+    assert.match((await ai.recommend("a clever heist", 0, "any", "any", {})).error, /isn't configured/);
+    assert.equal(asked.length, 0);
+  } finally { config.OPENROUTER_KEY = "sk-or-test-not-real"; }
+});

@@ -8,31 +8,58 @@
 // actually play. Anything that won't resolve is dropped, which is also what
 // stops a hallucinated title ever reaching a card.
 //
-// Cost shape: one small request per search (~400 tokens in, ~500 out), so this
-// runs at fractions of a cent. Identical vibes are cached for a day.
+// What it IS shown (2026-11-29, Claude Haiku 5.5): the person asking — their
+// taste in words from the recommender's own person model (recs.tasteSummary:
+// loved and disliked titles with the reason each counts, themes, genres) and
+// the titles they have already seen, which it must not suggest. Haiku follows
+// that kind of instruction closely; the code still checks it afterwards (seen
+// titles are dropped, the order is nudged by the person's fit, exactly as
+// "More like this" does), as it checks every other rule.
+//
+// The prompt is laid out for the prompt cache (lib/llm.js):
+//   1. SYSTEM    the instructions, the rules, every chip's meaning, the two
+//                flavours, examples. Frozen — the same bytes for every search
+//                in the house this year (only the era years move, on 1 Jan).
+//                ~1,350 tokens (5,500 characters): past Haiku 5.5's 512-token minimum. Cached.
+//   2. VIEWER    the person (above). The same bytes for every search they make
+//                until their history changes. Cached, per person.
+//   3. REQUEST   the mood, the film/series split, the chips as hard rules,
+//                the flavour, how many. Never cached.
+// The cache lives an hour (writes cost 2x instead of 1.25x; a household
+// searches in bursts, sometimes an hour apart). A cache read is a tenth of
+// the input price, so the big stable part costs almost nothing after the
+// first search.
+//
+// Cost shape: four parallel requests per search, each ~1,300-3,500 tokens in
+// (mostly cache reads) and ~400-700 out, no thinking, at Haiku 5.5's $0.10 /
+// $0.50 a million: about a sixth of a cent per search, nearly all of it the
+// output (Gemini 2.5 Flash was about half a cent). Identical
+// questions from the same person are kept for a day.
 const config = require("../config");
-const discover = require("./discover");
-const scanner = require("./scanner");
+// (discover and the scanner are asked for when a search runs, not at load:
+// tools/ai-eval loads this file for its prompt and must not open the stores)
 
-const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
 const TIMEOUT_MS = 45000;
 const WANT = 16;          // how many we aim to show
 
 // Generation time is dominated by output length, so a single 28-item request
-// would take roughly twice as long as a 14-item one. Instead we fire TWO
-// requests in parallel: same tokens, half the wall clock, and because each gets
-// a different steer (crowd-pleasers vs. less obvious picks) the merged list has
-// real spread instead of the same ten famous films every time.
+// would take roughly four times as long as a 7-item one. Instead we fire FOUR
+// requests in parallel (they share the cached prefix, so the extra calls cost
+// next to nothing): the same tokens, a quarter of the wall clock, and because
+// each gets a different steer — four tiers of fame, from the crowd-pleasers
+// down to the hidden gems — the merged list has real spread instead of the
+// same ten famous films every time. (Two calls of 14-20 with thinking on took
+// a median 17 s on Haiku 5.5, measured on nufurora 2026-11-29; this is the fix.)
 //
 // How many to ask for depends on how much we expect to throw away. Titles now
 // almost all resolve, so the only real loss is the taste chips: measured, "2010
 // or later AND under 100 minutes" rejected 12 of 22 proposals. With no chips set
 // there is nothing to reject, so we ask for less and answer faster.
-// Even with nothing to reject there is overlap to absorb: on a broad request the
-// two flavours agree on more than you'd think, and 12 each came back as only 15
-// unique titles — uncomfortably close to the floor.
-const ASK_LOOSE = 14;
-const ASK_TIGHT = 20;
+// Even with nothing to reject there is overlap to absorb: on a broad request
+// neighbouring tiers agree on more than you'd think. Per call, so 28 / 40
+// proposals in all, as before.
+const ASK_LOOSE = 7;
+const ASK_TIGHT = 10;
 const MAX_VIBE = 300;
 
 // AURORA_AI_MOCK=1 (a TEST aid, never set in production): the recommender
@@ -59,13 +86,14 @@ const MOCK_ANSWER = JSON.stringify([
 ]);
 const enabled = () => MOCK || !!config.OPENROUTER_KEY;
 
-// vibe|mix|era|length -> {at, items}. The vibe is the asker's own words, so
+// profile|mix|era|length|vibe -> {at, items}. The vibe is the asker's own words, so
 // the map is bounded (perf-server 2026-11-10): the 500 most recently used
 // answers, none older than a day.
 const CACHE_MS = 24 * 60 * 60 * 1000;
 const cache = new (require("../lib/caches").BoundedMap)({ max: 500, ttlMs: CACHE_MS, name: "AI picks: answers" });
-const cacheKey = (vibe, mix, era, len) =>
-  `${mix}|${era}|${len}|${vibe.trim().toLowerCase()}`;
+// (per person since 2026-11-29: the answer is shaped by who asked)
+const cacheKey = (vibe, mix, era, len, profileId = null) =>
+  `${profileId || "-"}|${mix}|${era}|${len}|${vibe.trim().toLowerCase()}`;
 
 // ------------------------------------------------------------------ taste
 // Era. Each window is enforced twice: as an instruction, and afterwards as a
@@ -107,11 +135,22 @@ const ERAS = {
 const LENGTHS = {
   movie: {
     any: {},
-    short: { ask: "Every film must run under 100 minutes.", maxMins: 100 },
-    standard: { ask: "Every film must run under two hours.", maxMins: 120 },
+    // `hint`: said in the request only (the cached SYSTEM has `ask`). Without
+    // thinking the length rule was the one most often broken (measured on
+    // nufurora: Jojo Rabbit, Zootopia, Chef offered as "under 100 minutes"),
+    // because most films are simply longer than people remember.
+    short: {
+      ask: "Every film must run under 100 minutes.", maxMins: 100,
+      hint: "Most comedies, family and animated films run 100-120 minutes, so most are ruled out: name only films you are sure run under 100.",
+    },
+    standard: {
+      ask: "Every film must run under two hours.", maxMins: 120,
+      hint: "Many acclaimed films run past two hours: name only films you are sure run under 120 minutes.",
+    },
     epic: {
       ask: "Every film must run over two and a half hours — pick the long ones.",
       minMins: 150,
+      hint: "Most films run well under 150 minutes: name only films you are sure run longer.",
     },
   },
   show: {
@@ -119,10 +158,12 @@ const LENGTHS = {
     limited: {
       ask: "Only limited series, miniseries, or shows that ran one or two seasons.",
       maxSeasons: 2,
+      hint: "Only series you are sure ended after one or two seasons; one that went on to a third is ruled out.",
     },
     meaty: {
       ask: "Only shows with at least four seasons, so there's plenty to get through.",
       minSeasons: 4,
+      hint: "Only series you are sure ran four seasons or more; many acclaimed shows ran fewer.",
     },
   },
 };
@@ -163,23 +204,149 @@ const inLength = (s, len) => {
 };
 
 // ---------------------------------------------------------------- the ask
-// The two steers the parallel calls get. Neither reaches for obscurity for its
+// The four steers the parallel calls get. None reaches for obscurity for its
 // own sake — an earlier version told the model to "range across decades and
 // mix well-known with lesser-known", and it dutifully returned lists that felt
-// dusty and random. Both halves now have to clear a quality bar; they differ
-// only in how famous the answer is allowed to be.
-const FLAVOURS = [
-  "Pick the strongest, most widely loved answers to this request — the ones " +
-    "someone would be glad to be reminded of.",
-  "Avoid the most obvious picks. Choose well-regarded titles that a good " +
-    "recommendation would surface but a top-ten list would miss. Still genuinely " +
-    "good — not obscure for the sake of it.",
-];
+// dusty and random. Every tier has to clear a quality bar; they differ only in
+// how famous the answer is allowed to be. All four are spelled out in the
+// cached SYSTEM prompt; a request only names its letter. The merge keeps
+// A's picks first, then B's, C's, D's.
+const FLAVOURS = ["A", "B", "C", "D"];
 
+const eraLine = (id) => `- "${id}": ${ERAS[id].ask}`;
+const lenLine = (kind, id) => `- "${id}" (${kind === "show" ? "series" : "films"}): ${LENGTHS[kind][id].ask}`;
+
+// The stable instructions. FROZEN: built once, the same bytes for every
+// search (a byte changed here is a cache miss for the whole house). Nothing
+// per-request, no clock beyond the year the module loaded in.
+const SYSTEM = [
+  "You recommend films and TV series for the people of one household, who watch on their own home media server. " +
+    "Each request is a mood or a wish in the asker's own words — \"something cosy for a rainy Sunday\", " +
+    "\"a heist that is actually clever\", \"like Severance but funnier\". You answer with titles that serve " +
+    "exactly that request, for exactly that person.",
+  "",
+  "HOW TO ANSWER",
+  "Reply with a JSON object {\"picks\": [...]} and nothing else. Each pick is " +
+    '{"type": "movie" | "show", "year": number, "title": string, "mins": number, "seasons": number, "why": string}, ' +
+    "in that order: decide the type and the year first, so they meet the request, then name a title that really is " +
+    "of that type and first released in that year.",
+  "- `title`: the work's common English title, spelled exactly as it is listed, so it can be looked up. " +
+    "No translations of your own, no subtitles you made up, no \"(film)\" or \"Season 2\".",
+  "- `year`: the year it was first released (a series: the year its first season aired).",
+  "- `type`: \"movie\" for a film, \"show\" for a series, miniseries or limited series.",
+  "- `mins`: a film's full runtime in minutes; 0 for a series. `seasons`: how many seasons a series ran; 0 for a film. " +
+    "State both accurately — they are checked, and a title whose real length breaks a stated requirement is thrown away.",
+  "- Only real, released titles that can be watched at home today. Never invent a title. Never list the same title twice.",
+  "- Give exactly the number of picks the request asks for, best first.",
+  "",
+  "THE REASON (`why`)",
+  "`why` is 8 to 12 words — never more than 12 — on why THIS request is served by THIS title. It sits under the poster in a small " +
+    "card, three short lines at most. Name something concrete: its tone, its pace, its length, a specific thing " +
+    "it does, the feeling it leaves. Every reason must be different from the others.",
+  "Good: \"A con within a con, and the last twenty minutes pay off.\" — " +
+    "\"Warm, low-stakes and short; ideal when you are tired.\" — " +
+    "\"Dread builds slowly in one house; no cheap jump scares.\"",
+  "Useless: \"witty humor\", \"great acting\", \"a must-watch classic\", \"you will love it\" — they describe nothing and fit anything.",
+  "Never put notes, runtimes in brackets or bookkeeping in a reason; it is read by the viewer, not by us.",
+  "",
+  "THE FOUR FLAVOURS",
+  "Each request names one flavour: a tier of fame. The same request is asked in all four at once and the household " +
+    "sees the lists merged, so keep to your tier and they will not overlap much.",
+  "- Flavour A: the strongest, most widely loved answers to the request — the ones someone would be glad to be reminded of.",
+  "- Flavour B: strong, popular answers just below the most famous — the second shelf of a good video shop.",
+  "- Flavour C: avoid the obvious picks. Well-regarded titles that a good recommendation would surface " +
+    "but a top-ten list would miss.",
+  "- Flavour D: hidden gems — genuinely good, admired by those who found them, little known. Never obscure for the sake of it.",
+  "",
+  "FILMS AND SERIES",
+  "The request says how many of each to give. \"All must be MOVIES\" means not one series; \"All must be TV SERIES\" means not one film.",
+  "",
+  "HARD REQUIREMENTS",
+  "A request may carry hard requirements. A title that breaks one is wrong, however good it is. They are always one of these:",
+  ...["fresh", "modern", "classic"].map(eraLine),
+  ...["short", "standard", "epic"].map((id) => lenLine("movie", id)),
+  ...["limited", "meaty"].map((id) => lenLine("show", id)),
+  "Check every pick against the requirements BEFORE you write it — its first-release year against an era, its runtime " +
+    "or season count against a length — and replace any that fails. A requirement outranks the flavour: when your tier " +
+    "has too few titles that meet it, take strong ones from a more famous tier instead. Never break a requirement to fill the list.",
+  "",
+  "THE VIEWER",
+  "Before the request you may be told about the person asking, from what they have watched and rated here. Use it like this:",
+  "- Titles the request says they have already seen must never be suggested, not even a different cut of the same work.",
+  "- The request always comes first. Their taste breaks ties and shapes the choice inside the request — " +
+    "it never turns a request for a comedy into their favourite thriller.",
+  "- Lean toward what they loved and the themes they lean toward; steer clear of what put them off.",
+  "- At most three reasons may mention a title they loved (\"As tense as Heat, which you rated 5★\"). Never mention what they disliked.",
+  "- Without a viewer section, answer for a thoughtful general audience.",
+  "",
+  "AN EXAMPLE",
+  "Request: \"a funny heist\", flavour A, all films, 3 picks. A good answer:",
+  JSON.stringify({ picks: [
+    { type: "movie", year: 2001, title: "Ocean's Eleven", mins: 116, seasons: 0, why: "Effortlessly cool crew, a perfect plan, and it is mostly charm." },
+    { type: "movie", year: 2017, title: "Logan Lucky", mins: 118, seasons: 0, why: "A hillbilly heist with a straight face and great timing." },
+    { type: "movie", year: 2011, title: "Tower Heist", mins: 104, seasons: 0, why: "Working staff rob the Ponzi schemer upstairs, played for laughs." },
+  ] }),
+].join("\n");
+
+// The schema the reply must follow (lib/llm.js: response_format, strict).
+// Kept to what strict structured outputs accept: no min/max, every field required.
+const PICKS_SCHEMA = {
+  name: "picks",
+  schema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["picks"],
+    properties: {
+      picks: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          // In this ORDER: the reply is written in it. With no thinking,
+          // a title written first and its year after was a title chosen
+          // before the era was looked at (measured: "fresh" sci-fi from
+          // 2004-2019). Type and year first, then a title of that year.
+          required: ["type", "year", "title", "mins", "seasons", "why"],
+          properties: {
+            type: { type: "string", enum: ["movie", "show"] },
+            year: { type: "integer" },
+            title: { type: "string" },
+            mins: { type: "integer" },
+            seasons: { type: "integer" },
+            why: { type: "string" },
+          },
+        },
+      },
+    },
+  },
+};
+
+// The person, in words (recs.tasteSummary -> text). The same summary gives
+// the same bytes: it is the second cached piece. null when there is nothing
+// to say (no profile, a brand-new one with no picks).
+const MAX_SEEN_LISTED = 250;
+const named = (t) => `${t.title}${t.year ? ` (${t.year})` : ""}`;
+const viewerBlock = (taste) => {
+  if (!taste) return null;
+  const lines = [];
+  if (taste.loved && taste.loved.length) lines.push(`Loved: ${taste.loved.map((t) => `${named(t)} — ${t.why}`).join("; ")}.`);
+  if (taste.disliked && taste.disliked.length) lines.push(`Put them off: ${taste.disliked.map((t) => `${named(t)} — ${t.why}`).join("; ")}.`);
+  if (taste.themes && taste.themes.more && taste.themes.more.length) lines.push(`Leans toward: ${taste.themes.more.join(", ")}.`);
+  if (taste.themes && taste.themes.less && taste.themes.less.length) lines.push(`Leans away from: ${taste.themes.less.join(", ")}.`);
+  if (taste.genres && taste.genres.length) lines.push(`Genres they watch most: ${taste.genres.join(", ")}.`);
+  if (taste.picked && taste.picked.length) lines.push(`Genres they picked in their settings: ${taste.picked.join(", ")}.`);
+  // (what they have seen goes in the REQUEST, next to where the picks are
+  // written: at the end of this cached piece a model without thinking
+  // walked past it — Ted Lasso and Paddington 2 came back as "cosy")
+  if (!lines.length) return null;
+  return ["THE VIEWER ASKING", ...lines].join("\n");
+};
+
+// The per-request part: never cached, so everything that varies lives here.
 // `mix` is 0..100: 0 = only films, 100 = only series. It shapes the prompt AND
 // is enforced again on the way out, because a model told "mostly films" will
 // still slip a series in.
-const buildPrompt = (vibe, mix, eraId, lenId, flavour, askFor) => {
+const requestFor = (vibe, mix, eraId, lenId, flavour, askFor, avoid = [], seen = []) => {
   const wantShows = Math.round((mix / 100) * askFor);
   const wantMovies = askFor - wantShows;
   const split =
@@ -188,89 +355,84 @@ const buildPrompt = (vibe, mix, eraId, lenId, flavour, askFor) => {
       : mix >= 95
         ? `All ${askFor} must be TV SERIES. No films.`
         : `Give roughly ${wantMovies} movies and ${wantShows} TV series.`;
-
   // Hard constraints go last and get their own lines — buried mid-paragraph
   // they get ignored.
-  const rules = [eraOf(eraId).ask, lengthOf(mix >= 95 ? "show" : "movie", lenId).ask]
+  const len = lengthOf(mix >= 95 ? "show" : "movie", lenId);
+  const rules = [eraOf(eraId).ask, len.ask && len.hint ? `${len.ask} ${len.hint}` : len.ask]
     .filter(Boolean)
     .map((r) => `- ${r}`)
     .join("\n");
-
-  return [
-    {
-      role: "system",
-      content:
-        "You recommend films and TV series. You will be given a mood or request in " +
-        "the user's own words. Reply with ONLY a JSON array, no prose, no markdown " +
-        "fence. Each element: " +
-        '{"title": string, "year": number, "type": "movie" | "show", ' +
-        '"mins": number, "seasons": number, "why": string}. ' +
-        "`title` must be the work's common English title, spelled exactly, so it can " +
-        "be looked up. `mins` is a film's total runtime in minutes (0 for a series); " +
-        "`seasons` is how many seasons a series ran (0 for a film). State both " +
-        "accurately — they are checked, and a title whose real length breaks a stated " +
-        // 8-12, not 8-14: the reason sits under a poster in a grid cell, and
-        // anything longer than about twelve words overran the three lines the
-        // card has room for.
-        "requirement will be thrown away. `why` is 8 to 12 words on why THIS request is served by THIS " +
-        "title — name something concrete (its tone, its length, a specific thing it " +
-        "does). Two-word answers like \"witty humor\" or \"great acting\" are " +
-        "useless: they describe nothing and fit anything. Never repeat the same " +
-        "reason twice. Never invent a title that does not exist.",
-    },
-    {
-      role: "user",
-      content:
-        `Mood / request: ${vibe}\n\n${flavour}\n\n${split}` +
-        (rules ? `\n\nHard requirements — a title that breaks one is wrong:\n${rules}` : "") +
-        `\n\nReturn exactly ${askFor} items as JSON.`,
-    },
-  ];
+  return (
+    `REQUEST\nMood / request: ${vibe}\nFlavour: ${flavour}\n${split}` +
+    (rules ? `\nHard requirements — a title that breaks one is wrong; check each pick against them:\n${rules}` : "") +
+    (seen.length ? `\nThe viewer has already seen these — not one of them: ${seen.join("; ")}.` : "") +
+    (avoid.length ? `\nAlready shown for this request — choose different titles: ${avoid.join("; ")}.` : "") +
+    `\nReturn exactly ${askFor} picks.`
+  );
 };
 
-const callModel = async (messages, tag = "") => {
+// What each call is sent: { stable: [SYSTEM, viewer?], variable }.
+const seenOf = (taste) => ((taste && taste.seenTitles) || []).slice(0, MAX_SEEN_LISTED).map(named);
+const promptFor = (vibe, mix, eraId, lenId, flavour, askFor, { taste = null, avoid = [] } = {}) => ({
+  stable: [SYSTEM, viewerBlock(taste)].filter(Boolean),
+  variable: requestFor(vibe, mix, eraId, lenId, flavour, askFor, avoid, seenOf(taste)),
+});
+
+// (tests replace these)
+const deps = {
+  ask: (o) => require("../lib/llm").ask(o),
+  search: (q) => require("./discover").search(q),
+  findById: (id) => require("./scanner").findById(id),
+  taste: (profileId) => require("./recs").tasteSummary(profileId),
+  personalise: (items, profileId, o) => require("./recs").personaliseSimilar(items, profileId, o),
+};
+
+// How each call is asked (lib/llm.js): no temperature (Haiku 5.5 rejects
+// one; the four flavours give the spread), NO thinking (naming titles for a
+// mood is recall, not reasoning: at effort "low" it still thought for up to
+// 4,000 tokens, 10-24 s, and five answers were cut off thinking), the strict
+// schema, the 1-hour cache, the fallback model, the timeout. max_tokens:
+// ~65 tokens a pick with room to spare — too low and the last object
+// arrives half-written (the parser salvages the whole ones).
+const optionsFor = (askFor) => ({
+  schema: PICKS_SCHEMA,
+  effort: "none",
+  maxTokens: askFor * 110 + 400,
+  ttl: "1h",
+  timeoutMs: TIMEOUT_MS,
+  log: "[ai]",
+});
+
+// Every call one search makes: [{ flavour, prompt, options }]. The server
+// and tools/ai-eval both send exactly these.
+const requestsFor = (vibe, mix, eraId, lenId, { taste = null, avoid = [] } = {}) => {
+  const askFor = eraId === "any" && lenId === "any" ? ASK_LOOSE : ASK_TIGHT;
+  return FLAVOURS.map((flavour, i) => ({
+    flavour,
+    askFor,
+    prompt: promptFor(vibe, mix, eraId, lenId, flavour, askFor, { taste, avoid }),
+    options: { ...optionsFor(askFor), tag: ` #${i + 1}` },
+  }));
+};
+
+const callModel = async (req) => {
   if (MOCK) {
     await new Promise((r) => setTimeout(r, 1200)); // a visible "thinking" moment
-    return MOCK_ANSWER;
+    return req.flavour === "A" ? MOCK_ANSWER : "[]";
   }
-  const t0 = Date.now();
-  // (lib/upstream.js: the timeout, two calls at once at most, a breaker)
-  {
-    const res = await require("../lib/upstream").fetch(ENDPOINT, {
-      method: "POST",
-      timeoutMs: TIMEOUT_MS,
-      headers: {
-        Authorization: `Bearer ${config.OPENROUTER_KEY}`,
-        "Content-Type": "application/json",
-        // OpenRouter asks for these; they also make the usage page readable.
-        "HTTP-Referer": "http://localhost:4000",
-        "X-Title": "Aurora",
-      },
-      body: JSON.stringify({
-        model: config.AI_MODEL,
-        messages,
-        temperature: 0.8, // some spread, so the same vibe isn't the same ten films
-        // 20 items at ~65 tokens each, plus headroom. Too low and the last
-        // object arrives half-written; the parser salvages it, but a truncated
-        // reply is a wasted title.
-        max_tokens: 2000,
-      }),
-    });
-    if (!res.ok) {
-      const body = await res.text().catch(() => "");
-      throw new Error(`OpenRouter ${res.status} after ${((Date.now() - t0) / 1000).toFixed(1)}s: ${body.slice(0, 200)}`);
-    }
-    const data = await res.json();
-    console.log(`[ai] ${config.AI_MODEL}${tag} answered in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
-    return data?.choices?.[0]?.message?.content || "";
-  }
+  const r = await deps.ask({ ...req.prompt, ...req.options });
+  if (r.refused) throw new Error(`the model refused (${r.model})`);
+  return r.json || r.text || "";
 };
 
-// Models wrap JSON in prose or a ```json fence however often you ask them not
-// to. Pull out the first array and parse that.
-const parseSuggestions = (text) => {
-  if (!text) return [];
-  let raw = String(text).trim();
+// The reply -> suggestions. With the strict schema it arrives parsed
+// ({picks: [...]}, lib/llm.js); a fallback model, the mock or a reply that did
+// not parse arrive as text — models wrap JSON in prose or a ```json fence
+// however often you ask them not to, so pull out the first array and parse that.
+const parseSuggestions = (reply) => {
+  if (!reply) return [];
+  if (typeof reply === "object") return clean(Array.isArray(reply) ? reply : Array.isArray(reply.picks) ? reply.picks : []);
+  let raw = String(reply).trim();
   const fence = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fence) raw = fence[1].trim();
   const start = raw.indexOf("[");
@@ -289,6 +451,11 @@ const parseSuggestions = (text) => {
       .filter(Boolean);
     if (arr.length) console.warn(`[ai] reply was truncated — salvaged ${arr.length} items`);
   }
+  if (arr && !Array.isArray(arr) && Array.isArray(arr.picks)) arr = arr.picks;
+  return clean(arr);
+};
+
+const clean = (arr) => {
   if (!Array.isArray(arr)) return [];
   return arr
     .filter((x) => x && typeof x.title === "string" && x.title.trim())
@@ -354,7 +521,7 @@ const bestMatch = (suggestion, results) => {
 const resolveOne = async (s) => {
   let found;
   try {
-    found = await discover.search(s.title);
+    found = await deps.search(s.title);
   } catch {
     return null;
   }
@@ -364,7 +531,7 @@ const resolveOne = async (s) => {
   // A local copy means instant playback, so prefer it as the SOURCE — but note
   // this happens after selection, so owning a film never made it more likely to
   // be chosen in the first place.
-  const local = hit.inLibrary ? scanner.findById(hit.inLibrary) : null;
+  const local = hit.inLibrary ? deps.findById(hit.inLibrary) : null;
   return {
     ...(local
       ? { ...local, source: "downloaded" }
@@ -394,8 +561,11 @@ const resolveAll = async (suggestions) => {
 
 // ---------------------------------------------------------------- public
 // `fresh`: "Try again" — the day-long cache for this exact question is
-// skipped, so the viewer gets a different list (the per-IP budget still applies).
-const recommend = async (vibeRaw, mixRaw, eraRaw, lenRaw, { fresh = false } = {}) => {
+// skipped, so the viewer gets a different list (the per-IP budget still
+// applies), and the titles it showed last time are named as ones to avoid.
+// `profileId`: who is asking (routes/ai.js has checked they may be asked
+// about): their taste goes into the prompt, what they have seen is dropped.
+const recommend = async (vibeRaw, mixRaw, eraRaw, lenRaw, { fresh = false, profileId = null } = {}) => {
   if (!enabled()) return { error: "The recommender isn't configured on this server." };
   // Must actually be a string: an array arrives as "a,b" once stringified, which
   // clears the length check and spends a real API call on nonsense.
@@ -411,19 +581,21 @@ const recommend = async (vibeRaw, mixRaw, eraRaw, lenRaw, { fresh = false } = {}
   // falls back to no constraint rather than being applied nonsensically.
   const lenId = LENGTHS[kind][lenRaw] ? lenRaw : "any";
 
-  const key = cacheKey(vibe, mix, eraId, lenId);
+  const key = cacheKey(vibe, mix, eraId, lenId, profileId);
   const hit = cache.get(key);
   if (!fresh && hit && Date.now() - hit.at < CACHE_MS) return { items: hit.items, cached: true };
+  const avoid = fresh && hit ? hit.items.map((i) => i.aiTitle || i.title).filter(Boolean).slice(0, 20) : [];
+
+  // The person (recs: in memory, no I/O). Never a reason to fail the search.
+  let taste = null;
+  if (profileId && !MOCK) { try { taste = deps.taste(profileId); } catch {} }
+  const seenIds = new Set((taste && taste.seen) || []);
+  const seenNames = new Set(((taste && taste.seenTitles) || []).map((t) => `${t.type}|${norm(t.title)}|${t.year || ""}`));
 
   const started = Date.now();
-  const askFor = eraId === "any" && lenId === "any" ? ASK_LOOSE : ASK_TIGHT;
-  // Both halves at once. allSettled, not all: one failed call should cost us
-  // half the list, not the whole answer.
-  const replies = await Promise.allSettled(
-    FLAVOURS.map((flavour, i) =>
-      callModel(buildPrompt(vibe, mix, eraId, lenId, flavour, askFor), ` #${i + 1}`)
-    )
-  );
+  // All four at once. allSettled, not all: one failed call should cost us a
+  // quarter of the list, not the whole answer.
+  const replies = await Promise.allSettled(requestsFor(vibe, mix, eraId, lenId, { taste, avoid }).map(callModel));
   const failed = replies.filter((r) => r.status === "rejected");
   for (const f of failed) {
     console.warn(`[ai] one call failed after ${((Date.now() - started) / 1000).toFixed(1)}s:`, f.reason && f.reason.message);
@@ -456,6 +628,13 @@ const recommend = async (vibeRaw, mixRaw, eraRaw, lenRaw, { fresh = false } = {}
     return true;
   });
 
+  // Seen already, by name (free, before any lookup): told not to, checked anyway.
+  if (seenNames.size) {
+    const before = suggestions.length;
+    suggestions = suggestions.filter((s) => !seenNames.has(`${s.type}|${norm(s.title)}|${s.year || ""}`));
+    if (before !== suggestions.length) console.log(`[ai] dropped ${before - suggestions.length} already-seen title(s) before lookup`);
+  }
+
   // Enforce the taste chips on what the model told us about each title, while
   // it's still free to do so. The era pass runs again after resolution against
   // the metadata provider's year, which is the authoritative one; this first
@@ -487,6 +666,13 @@ const recommend = async (vibeRaw, mixRaw, eraRaw, lenRaw, { fresh = false } = {}
     return true;
   });
 
+  // Seen already, by the resolved IMDb id — the authoritative check.
+  if (seenIds.size) {
+    const before = items.length;
+    items = items.filter((i) => !(i.imdbId && seenIds.has(i.imdbId)));
+    if (before !== items.length) console.log(`[ai] dropped ${before - items.length} already-seen title(s)`);
+  }
+
   // Era again, now against the provider's year rather than the model's claim.
   if (era.min || era.max) {
     const before = items.length;
@@ -497,9 +683,18 @@ const recommend = async (vibeRaw, mixRaw, eraRaw, lenRaw, { fresh = false } = {}
   }
 
   // Keep the model's ordering, which puts the first call's crowd-pleasers ahead
-  // of the second's deeper cuts.
+  // of the later calls' deeper cuts.
   const order = new Map(suggestions.map((s, i) => [norm(s.title), i]));
   items.sort((a, b) => (order.get(norm(a.aiTitle)) ?? 999) - (order.get(norm(b.aiTitle)) ?? 999));
+  // …nudged by the person's fit, the way "More like this" is (recs: 70% the
+  // list's own order, 30% how well each title fits them; a title close to
+  // something they disliked goes to the back). Only with real evidence.
+  if (profileId && taste && !taste.cold && items.length > 1) {
+    try {
+      const p = deps.personalise(items, profileId, { limit: items.length });
+      if (p && Array.isArray(p.items) && p.items.length) items = p.items;
+    } catch {}
+  }
   items = items.slice(0, WANT);
 
   if (!items.length) {
@@ -507,10 +702,13 @@ const recommend = async (vibeRaw, mixRaw, eraRaw, lenRaw, { fresh = false } = {}
   }
   cache.set(key, { at: Date.now(), items });
   console.log(
-    `[ai] "${vibe.slice(0, 50)}" (${kind}, era ${eraId}, len ${lenId}) -> ` +
+    `[ai] "${vibe.slice(0, 50)}" (${kind}, era ${eraId}, len ${lenId}${taste ? ", for a viewer" : ""}) -> ` +
       `${items.length} of ${suggestions.length} proposed, ${((Date.now() - started) / 1000).toFixed(1)}s`
   );
   return { items };
 };
 
-module.exports = { enabled, recommend, _internals: { cache } };
+module.exports = {
+  enabled, recommend, viewerBlock,
+  _internals: { cache, deps, SYSTEM, PICKS_SCHEMA, promptFor, requestFor, requestsFor, optionsFor, parseSuggestions, ERAS, LENGTHS, ASK_LOOSE, ASK_TIGHT, FLAVOURS },
+};

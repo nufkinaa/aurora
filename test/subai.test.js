@@ -58,9 +58,13 @@ const englishCues = (n) => Array.from({ length: n }, (_, i) => {
 const calls = [];
 let drop = new Set(); // ids it "forgets" (once each, unless sticky)
 let stickyDrop = false;
-const fakeModel = async (messages) => {
-  const body = JSON.parse(messages[1].content);
-  calls.push({ ids: Object.keys(body.lines).map(Number), before: body.before || [], system: messages[0].content });
+// (the messages as lib/llm.js would send them: the cached pieces carry their
+// text in parts; the request is the last part)
+const textOf = (c) => (Array.isArray(c) ? c.map((p) => p.text).join(" ") : c);
+const fakeModel = async (messages, prompt) => {
+  const last = messages[messages.length - 1].content;
+  const body = JSON.parse(Array.isArray(last) ? last[last.length - 1].text : last);
+  calls.push({ ids: Object.keys(body.lines).map(Number), before: body.before || [], system: textOf(messages[0].content), stable: prompt && prompt.stable, messages });
   const out = {};
   for (const [id, text] of Object.entries(body.lines)) {
     if (drop.has(Number(id))) { if (!stickyDrop) drop.delete(Number(id)); continue; }
@@ -192,6 +196,21 @@ test("a title with English only: translated in batches, written beside the video
   assert.equal(new Set(sent).size, sent.length, "every line once");
   assert.equal(sent.includes(9), false, "♪ is not sent");
   assert.match(calls[0].system, /from English into Hebrew/);
+  // the cached prefix — the instructions, then this film (its title and
+  // whole track) — is the same bytes for every batch of the film
+  const prefixOf = (c) => JSON.stringify(c.stable);
+  for (const c of calls) assert.equal(prefixOf(c), prefixOf(calls[0]));
+  assert.equal(calls[0].stable.length, 2);
+  assert.match(calls[0].stable[1], /^THIS FILM\nTitle: English Only \(2031\)\n/);
+  assert.match(calls[0].stable[1], /\n1: This is line number 0 and it says something\.\n2: /, "the whole track, numbered as the requests number it");
+  assert.match(calls[0].stable[1], /\n4: - Who's there\? \/ - It's me, open up\.\n/, "a two-line cue on one line");
+  // the breakpoints: after the instructions, after the film; the lines last, uncached
+  const m0 = calls[0].messages;
+  assert.deepEqual(m0[0].content[0].cache_control, { type: "ephemeral" });
+  const parts = m0[1].content;
+  assert.deepEqual(parts[0].cache_control, { type: "ephemeral" });
+  assert.equal("cache_control" in parts[parts.length - 1], false);
+  assert.deepEqual(Object.keys(JSON.parse(parts[parts.length - 1].text).lines).map(Number), calls[0].ids);
 
   const src = subsync.parse(fs.readFileSync(path.join(path.dirname(films.en), "English Only (2031).English.srt"), "utf8"));
   const out = subsync.parse(fs.readFileSync(file, "utf8"));
@@ -395,4 +414,75 @@ test("the ★: the translated track has it only where it is its language's one f
     { label: "Hebrew" , lang: "he" },
     { label: "עברית (AI)", lang: "he", ai: true, timing: { verdict: "in-time", by: "audio", r: 0.6 } },
   ]), []);
+});
+
+test("the real call (lib/llm.js, stand-in fetch): Haiku's shape — no temperature, no thinking, the strict lines schema, two breakpoints", async () => {
+  const llm = S("lib/llm");
+  const D = subai._internals.deps;
+  const seen = [];
+  const realFetch2 = llm._internals.deps.fetch;
+  const model = D.model;
+  llm._internals.deps.fetch = async (url, init) => {
+    seen.push({ url, body: JSON.parse(init.body) });
+    return {
+      ok: true,
+      json: async () => ({
+        model: "anthropic/claude-haiku-5.5",
+        choices: [{ message: { content: JSON.stringify({ lines: [{ id: 1, text: "שלום" }, { id: 2, text: "כן" }] }) }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 5000, completion_tokens: 80, prompt_tokens_details: { cached_tokens: 4200, cache_write_tokens: 0 } },
+      }),
+    };
+  };
+  D.model = null;
+  try {
+    const T = S("media/subtrans");
+    const film = T.filmContext({ title: "Some Film (2020)", names: [{ name: "Walter", hebrew: "וולטר" }], items: [{ id: 1, send: "Hello." }, { id: 2, send: "Yes." }] });
+    const r = await subai._internals.callModel(T.promptFor({ items: [{ id: 1, send: "Hello." }, { id: 2, send: "Yes." }] }, "en", film), 9);
+    assert.equal(seen.length, 1);
+    const body = seen[0].body;
+    for (const k of ["temperature", "top_p", "top_k"]) assert.ok(!(k in body), `no ${k}`);
+    assert.deepEqual(body.reasoning, { effort: "none", exclude: true });
+    assert.match(body.session_id, /^aurora-[0-9a-f]{32}$/, "the sticky key: every batch of the film on one host and its cache");
+    assert.equal(body.response_format.json_schema.name, "subtitle_lines");
+    assert.equal(body.response_format.json_schema.strict, true);
+    assert.deepEqual(body.messages[0].content[0].cache_control, { type: "ephemeral" });
+    assert.match(body.messages[1].content[0].text, /^THIS FILM\nTitle: Some Film \(2020\)\nNames, and how to write them in Hebrew — use exactly these, every time: Walter = וולטר\n/);
+    assert.deepEqual(body.messages[1].content[0].cache_control, { type: "ephemeral" });
+    assert.deepEqual(JSON.parse(body.messages[1].content[1].text), { lines: { 1: "Hello.", 2: "Yes." } });
+    assert.ok(body.max_tokens >= 2500, "room for the thinking");
+    // the answer, and its cost with the cached tokens counted at a tenth
+    assert.deepEqual(T.parseReply(r.text), { 1: "שלום", 2: "כן" });
+    assert.equal(r.usage.cachedIn, 4200);
+    assert.ok(Math.abs(r.usage.usd - (800 * 0.1 + 4200 * 0.01 + 80 * 0.5) / 1e6) < 1e-12, `usd ${r.usage.usd}`);
+    // a refusal is an error the batch retries, never an empty translation
+    llm._internals.deps.fetch = async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: "" }, finish_reason: "stop", native_finish_reason: "refusal" }] }) });
+    await assert.rejects(subai._internals.callModel(T.promptFor({ items: [{ id: 1, send: "x" }] }, "en"), 1), /refused/);
+  } finally {
+    llm._internals.deps.fetch = realFetch2;
+    D.model = model;
+  }
+});
+
+test("the glossary: the film's names spelled once in Hebrew; only names it was given, only Hebrew; a failure is no glossary", async () => {
+  const D = subai._internals.deps;
+  const g = subai._internals.glossaryFor;
+  const asked = [];
+  D.ask = async (o) => {
+    asked.push(o);
+    return { json: { names: [{ name: "Walter", hebrew: "וולטר" }, { name: "Jesse", hebrew: "ג'סי" }, { name: "Invented", hebrew: "בדוי" }, { name: "Saul", hebrew: "Saul" }] }, usd: 0.0001 };
+  };
+  try {
+    const r = await g(["Jesse", "Saul", "Walter"], "en", { title: "Some Film (2020)" });
+    assert.deepEqual(r.names, [{ name: "Jesse", hebrew: "ג'סי" }, { name: "Walter", hebrew: "וולטר" }]);
+    assert.equal(asked[0].schema.name, "names");
+    assert.equal(asked[0].cache, false);
+    assert.equal(asked[0].effort, "none");
+    assert.deepEqual(JSON.parse(asked[0].variable), { film: "Some Film (2020)", names: ["Jesse", "Saul", "Walter"] });
+    assert.deepEqual((await g([], "en")).names, [], "no names: no call");
+    assert.equal(asked.length, 1);
+    D.ask = async () => { throw new Error("OpenRouter 503 after 1.0s: down"); };
+    assert.deepEqual((await g(["Walter"], "en")).names, []);
+  } finally {
+    D.ask = null;
+  }
 });

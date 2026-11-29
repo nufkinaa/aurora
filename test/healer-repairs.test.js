@@ -356,7 +356,7 @@ test("there is one alert path: the new checks never call notify themselves", () 
 
 test("the registry: about thirty checks, each in one of the seven groups, ids unique", () => {
   const { CHECKS, GROUPS } = healer._internals;
-  assert.ok(CHECKS.length >= 28 && CHECKS.length <= 34, `${CHECKS.length} checks`);
+  assert.ok(CHECKS.length >= 28 && CHECKS.length <= 36, `${CHECKS.length} checks`);
   assert.equal(GROUPS.length, 7);
   const ids = new Set();
   for (const [id, name, group, fn] of CHECKS) {

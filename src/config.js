@@ -141,25 +141,65 @@ module.exports = {
   // affect anything until it's deliberately switched on. Env var wins so the
   // key doesn't have to live in a file that gets shared around.
   OPENROUTER_KEY: process.env.OPENROUTER_API_KEY || userConfig.openrouterApiKey || null,
-  // Small + cheap on purpose: this job is "name some titles for a mood", which
-  // does not need a frontier model. But it does need taste and it does need to
-  // obey a constraint. Measured on this server, same 14-item prompt, timed to
-  // the last byte of the body (not to headers — that mistake made the first
-  // round of these numbers look ten times too good):
+  // The model, through OpenRouter (lib/llm.js — every AI feature asks
+  // through it: the mood picks, the Hebrew subtitles, the healer's note).
+  // Claude Haiku 5.5 since 2026-11-29: google/gemini-2.5-flash, the default
+  // before it, is retired by OpenRouter on 2026-12-01. Why Haiku 5.5:
+  //   price    $0.10 in / $0.50 out per million tokens (up to 100K-token
+  //            prompts; $0.50 / $2.50 beyond, which nothing here reaches) —
+  //            a third of Flash's input price, a fifth of its output
+  //   caching  a cache read is a tenth of the input price, and it caches
+  //            prefixes from 512 tokens: each feature now sends a big stable
+  //            part first (all the instructions, the person's taste, a film's
+  //            whole track) and pays for it in full once
+  //   rules    it follows instructions closely and gives strict structured
+  //            output (a JSON schema), which is what the era / length / type
+  //            rules and the subtitle line ids need — every rule is still
+  //            checked in code after the reply
+  //   context  1M tokens: a film's whole subtitle track fits beside each batch
+  // It thinks adaptively, and even at effort "low" that made a mood search
+  // 17 s (median, nufurora 2026-11-29); so lib/llm.js turns thinking off and a
+  // search is four short parallel calls: median 4.2 s, p90 4.9 s to the last
+  // byte (tools/ai-eval, 14 moods). It rejects temperature / top_p / top_k
+  // and assistant prefill, so nothing sends them.
+  //
+  // History — the 2025 shoot-out that picked Flash, same 14-item prompt,
+  // timed to the last byte of the body (not to headers — that mistake made
+  // the first round of these numbers look ten times too good):
   //   meta-llama/llama-3.3-70b-instruct         22-36s   too slow, very variable
   //   openai/gpt-4.1-mini                        13.1s   good picks, 1/14 broke the era rule
   //   mistralai/mistral-small-24b-instruct-2501    ~9s   rambling reasons, a show in a films-only
   //                                                      list, one `why` of literal "undefined"
   //   google/gemini-2.5-flash-lite                4.3s   fast and useless: 14/14 broke the era rule
   //   google/gemini-2.5-flash                     4.4s   0/14 broke it, sharpest picks of the lot
-  // Flash wins on speed AND quality, at roughly half a cent per search. Override
-  // with "aiModel" in config.json.
-  AI_MODEL: userConfig.aiModel || "google/gemini-2.5-flash",
+  // Override with "aiModel" in config.json (an OpenRouter model id).
+  AI_MODEL: userConfig.aiModel || "anthropic/claude-haiku-5.5",
+  // Tried in order when the model errors, is down, rate-limited or retired
+  // (OpenRouter's `models` list), so one model going away does not take the
+  // AI features with it. Gemini 3.1 Flash Lite: another provider (one outage
+  // cannot take out both), $0.25 / $1.50 per million — 2.5-3x Haiku 5.5, still
+  // a fraction of a cent a search, and only ever paid when Haiku did not
+  // answer. "aiFallbackModels": [] turns the fallback off.
+  AI_FALLBACKS: Array.isArray(userConfig.aiFallbackModels)
+    ? userConfig.aiFallbackModels.filter((m) => typeof m === "string" && m)
+    : ["google/gemini-3.1-flash-lite"],
+  // Which host serves the model first (OpenRouter provider slugs; the others
+  // stay allowed as fallbacks). Haiku 5.5 is served by five (Google Vertex,
+  // Azure, Anthropic, Amazon Bedrock, Claude on AWS) and each keeps its OWN
+  // prompt cache: left to OpenRouter, requests spread across them and the
+  // cache was missed (measured on nufurora 2026-11-29: subtitle batches never
+  // read each other's cache, 28% of recommender input re-written). One host
+  // first, every time, is one cache. Vertex and Azure were the quickest there
+  // (~3.0 s for a 7-pick call, Anthropic's own ~3.7 s). [] leaves it to OpenRouter.
+  AI_PROVIDERS: Array.isArray(userConfig.aiProviders)
+    ? userConfig.aiProviders.filter((m) => typeof m === "string" && m)
+    : ["google-vertex", "azure"],
   // Hebrew subtitles translated by that same provider and key when a title has
   // none (media/subai.js). Off with no key; "subtitleAi": { "enabled": false }
   // turns it off with one. The rest are budgets (media/subai.js DEFAULTS):
   // model, maxCues, maxUsd per title, dailyTitles, dailyUsd, priceIn/priceOut
-  // (USD per million tokens, for the estimate before a title is started).
+  // (USD per million tokens, for the estimate before a title is started),
+  // effort (the model's thinking), glossary, context.
   SUB_AI: userConfig.subtitleAi && typeof userConfig.subtitleAi === "object" ? userConfig.subtitleAi : {},
   TORRENTS: userConfig.torrents !== false,
   // These two were documented and read by their modules but never exported,

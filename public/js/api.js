@@ -690,8 +690,10 @@ export const api = {
   // AI recommender (the "AI" tab). Status is what decides whether the nav
   // entry exists at all, so it must never throw.
   aiStatus: () => json("/api/ai/status").catch(() => ({ enabled: false })),
-  aiRecommend: (vibe, mix, era, length) =>
-    post("/api/ai/recommend", { vibe, mix, era, length }),
+  // `profile`: who is asking — their taste shapes the picks, and nothing they
+  // have already seen comes back (the server checks the device may say so)
+  aiRecommend: (vibe, mix, era, length, profile) =>
+    post("/api/ai/recommend", profile ? { vibe, mix, era, length, profile } : { vibe, mix, era, length }),
 
   // Download-to-server
   downloads: (profileId) => json(`/api/downloads${profileId ? `?profile=${encodeURIComponent(profileId)}` : ""}`),

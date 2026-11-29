@@ -272,6 +272,30 @@ test("a new signal reshapes the rows on the next load: a finished title leaves t
   assert.equal(still, false, "watched a minute ago: not recommended any more");
 });
 
+test("a person's taste in words (tasteSummary): what they love and why, what they have seen, the same bytes twice", async () => {
+  const t = recs.tasteSummary("p-heist");
+  assert.ok(t && !t.cold);
+  assert.ok(t.loved.length >= 5, `loved: ${t.loved.length}`);
+  assert.ok(t.loved.every((x) => /^tt\d+$/.test(x.id) && x.title && x.why.startsWith("you ")), JSON.stringify(t.loved[0]));
+  assert.ok(t.loved.filter((x) => TITLES.heist.includes(x.id)).length >= 4, "mostly the heists they finished");
+  assert.ok(t.themes.more.length > 0, "themes they lean toward");
+  assert.ok(t.genres.includes("Crime"));
+  // everything finished is "seen": never to be suggested again
+  for (const id of TITLES.heist.slice(6, 13)) assert.ok(t.seen.includes(id), `${id} seen`);
+  assert.deepEqual(t.seen, [...t.seen].sort(), "sorted ids");
+  assert.ok(t.seenTitles.every((x) => x.title && !("id" in x)));
+  // deterministic: it sits inside a cached prompt prefix
+  assert.equal(JSON.stringify(recs.tasteSummary("p-heist")), JSON.stringify(t));
+  // nothing scored, nothing dated
+  assert.doesNotMatch(JSON.stringify(t), /"(?:w|eff|at|score|fit)":/);
+  // a new profile: cold, nothing invented; Settings picks are carried
+  const fresh = recs.tasteSummary("p-new");
+  assert.equal(fresh.cold, true);
+  assert.deepEqual(fresh.loved, []);
+  assert.deepEqual(recs.tasteSummary("p-picker").picked, ["Horror"]);
+  assert.equal(recs.tasteSummary(null), null);
+});
+
 test("the daily round: no key → not one request; with a key → capped, and what people watched is learned first", async () => {
   const tmdb = S("media/recs/tmdb");
   const titleindex = S("media/recs/titleindex");

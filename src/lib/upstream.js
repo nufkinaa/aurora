@@ -96,7 +96,9 @@ const HOSTS = {
   "upload.wikimedia.org": { ...PICTURES, concurrency: 16 },
   "v3-cinemeta.strem.io": { concurrency: 6 },
   "api.tvmaze.com": { concurrency: 4 }, // 20 calls / 10 s per address
-  "openrouter.ai": { concurrency: 2, timeoutMs: 60000, retries: 0 },
+  // the language model (lib/llm.js): a mood search is FOUR short parallel
+  // calls (media/ai.js), beside one subtitle batch and the odd healer note
+  "openrouter.ai": { concurrency: 6, timeoutMs: 60000, retries: 0 },
   "oauth2.googleapis.com": { concurrency: 4, retries: 0 },
   "www.googleapis.com": { concurrency: 4, retries: 0 },
   "ntfy.sh": { concurrency: 2, retries: 0 },
