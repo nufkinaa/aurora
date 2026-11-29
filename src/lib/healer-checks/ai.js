@@ -109,14 +109,14 @@ const explain = async (message, o = {}) => {
     const sent = redact(message);
     if (!sent) return null;
     const doFetch = o.fetch || ((url, init) => require("../upstream").fetch(url, { ...init, timeoutMs: TIMEOUT_MS }));
-    // lib/llm.js: no temperature (a 400 on Claude Haiku 5.5), low effort (a
-    // two-sentence answer needs little thinking), the fallback models. No
+    // lib/llm.js: no temperature (a 400 on Claude Haiku 5.5), no thinking (a
+    // two-sentence answer needs none), the fallback models. No
     // cache breakpoint: this prompt is far below the 512 tokens Haiku 5.5
     // caches at all, and five calls a day are hours apart anyway.
     const r = await require("../llm").ask({
       ...promptFor(sent, actions),
       cache: false,
-      effort: "low",
+      effort: "none",
       // the thinking shares this budget with the answer; the answer itself
       // is capped at MAX_ANSWER characters below
       maxTokens: MAX_TOKENS,

@@ -81,10 +81,10 @@ test("when on: one request, carrying only the redacted message and the list of a
   assert.match(body.messages[1].content, /Error message:\n\[xray\] could not store cast at <path> from <ip>$/);
   assert.match(body.messages[1].content, /^Actions:\nrescan — Rescan the library\nrestart — Restart Aurora\nclear-meta — /);
   assert.equal(body.model, "test/model");
-  // Claude Haiku 5.5 thinks inside max_tokens: room for that, low effort, and
+  // Claude Haiku 5.5: no thinking (effort "none"), room in max_tokens, and
   // no sampling settings (a non-default temperature is a 400 on that model)
   assert.ok(body.max_tokens <= 1200);
-  assert.deepEqual(body.reasoning, { effort: "low", exclude: true });
+  assert.deepEqual(body.reasoning, { effort: "none", exclude: true });
   for (const k of ["temperature", "top_p", "top_k"]) assert.ok(!(k in body), `no ${k}`);
   assert.equal(body.messages[body.messages.length - 1].role, "user", "no assistant prefill");
   assert.doesNotMatch(everything, /cache_control/, "far too short to cache: no breakpoint");

@@ -53,8 +53,8 @@ const pick = (title, year, type = "movie", why = `A concrete reason about ${titl
 let asked = [];
 const stubAsk = (byFlavour) => async (o) => {
   asked.push(o);
-  const f = /Flavour: ([AB])/.exec(o.variable)[1];
-  const r = byFlavour[f];
+  const f = /Flavour: ([A-D])/.exec(o.variable)[1];
+  const r = byFlavour[f] || { picks: [] };
   if (r instanceof Error) throw r;
   if (typeof r === "function") return r(o);
   return { json: r, text: JSON.stringify(r), refused: false, model: "anthropic/claude-haiku-5.5", usage: {}, usd: 0, ms: 5 };
@@ -83,22 +83,26 @@ test.after(() => { config.OPENROUTER_KEY = null; Object.assign(D, REAL); I.cache
 const A = { picks: [pick("Inside Man", 2006), pick("The Town", 2010), pick("Thief", 1981)] };
 const B = { picks: [pick("Sexy Beast", 2000), pick("The Nice Guys", 2016), pick("Inside Man", 2006)] };
 
-test("the request: through lib/llm.js, no temperature, low effort, the strict schema, two breakpoints", async () => {
+test("the request: through lib/llm.js, no temperature, no thinking, the strict schema, two breakpoints, four calls", async () => {
   setup({ A, B });
   await quiet(() => ai.recommend("a clever heist", 0, "any", "any", { profileId: "p1" }));
-  assert.equal(asked.length, 2, "two flavours in parallel");
+  assert.equal(asked.length, 4, "four flavours in parallel");
+  assert.deepEqual(asked.map((o) => /Flavour: ([A-D])/.exec(o.variable)[1]), ["A", "B", "C", "D"]);
   for (const o of asked) {
-    assert.equal(o.effort, "low");
+    assert.equal(o.effort, "none", "no thinking: it made a search 17 s on nufurora");
     assert.equal(o.ttl, "1h");
     assert.equal(o.schema, I.PICKS_SCHEMA);
-    assert.ok(o.maxTokens >= 3000, "room for the thinking");
+    assert.match(o.variable, /Return exactly 7 picks\.$/);
+    assert.ok(o.maxTokens >= 7 * 100 && o.maxTokens <= 1500, `room for 7 picks, no more (${o.maxTokens})`);
     assert.equal(o.stable.length, 2, "the instructions, then the viewer");
     assert.equal(o.stable[0], I.SYSTEM);
   }
   // the body lib/llm.js makes of it
   const body = llm.bodyFor(asked[0]);
   for (const k of ["temperature", "top_p", "top_k"]) assert.ok(!JSON.stringify(body).includes(`"${k}"`), `no ${k}`);
-  assert.deepEqual(body.reasoning, { effort: "low", exclude: true });
+  assert.deepEqual(body.reasoning, { effort: "none", exclude: true });
+  assert.match(body.session_id, /^aurora-[0-9a-f]{32}$/, "one sticky key: the same host and its cache");
+  assert.equal(new Set(asked.map((o) => llm.bodyFor(o).session_id)).size, 1);
   assert.equal(body.response_format.type, "json_schema");
   assert.equal(body.response_format.json_schema.strict, true);
   assert.equal(body.messages[0].role, "system");
@@ -115,15 +119,16 @@ test("the request: through lib/llm.js, no temperature, low effort, the strict sc
   assert.equal((s.match(/"additionalProperties":false/g) || []).length, 2);
 });
 
-test("the cached prefix is byte-stable: two moods, both flavours, the same person twice — the same bytes up to the request", async () => {
+test("the cached prefix is byte-stable: two moods, all four flavours, the same person twice — the same bytes up to the request", async () => {
   setup({ A, B });
   await quiet(() => ai.recommend("a clever heist", 0, "any", "any", { profileId: "p1" }));
   await quiet(() => ai.recommend("melancholy autumn in Lisbon", 50, "modern", "short", { profileId: "p1" }));
-  assert.equal(asked.length, 4);
+  assert.equal(asked.length, 8);
   const prefixes = asked.map((o) => JSON.stringify(llm.messagesFor({ ...o, variable: "" }).map((m) => m.content)));
   for (const p of prefixes) assert.equal(p, prefixes[0]);
   const variables = new Set(asked.map((o) => o.variable));
-  assert.equal(variables.size, 4, "only the request part differs");
+  assert.equal(variables.size, 8, "only the request part differs");
+  assert.equal(new Set(asked.map((o) => llm.bodyFor(o).session_id)).size, 1, "…and so does not move the sticky key");
   // nothing per-request leaked into the stable part
   for (const piece of asked[0].stable) assert.doesNotMatch(piece, /a clever heist|Lisbon|Flavour: [AB]\n|Return exactly/);
   // no viewer: the same instructions, alone
@@ -169,7 +174,7 @@ test("the reply: both lists merged, repeats dropped, the person's fit applied, c
   assert.equal(asked.length, n);
   // someone else: asked afresh
   await quiet(() => ai.recommend("a clever heist", 0, "any", "any", { profileId: "p2" }));
-  assert.equal(asked.length, n + 2);
+  assert.equal(asked.length, n + 4);
 });
 
 test("already seen: dropped by name before any lookup, and by IMDb id after it", async () => {
@@ -191,7 +196,7 @@ test("the rules after the reply: a series in a films-only list, the era, the sta
   const r = await quiet(() => ai.recommend("something recent", 0, "modern", "short", { profileId: "p1" }));
   assert.deepEqual(r.items.map((i) => i.aiTitle).sort(), ["Fine Film", "Good Film"], "series, too long, and the provider's 1990 all gone");
   // the hard rules went to the model as well
-  assert.match(asked[0].variable, /All 20 must be MOVIES/);
+  assert.match(asked[0].variable, /All 10 must be MOVIES/);
   assert.match(asked[0].variable, /Hard requirements[\s\S]*Every film must run under 100 minutes/);
 });
 
@@ -204,8 +209,9 @@ test("parsing: fenced text from a fallback model, a malformed reply, a refusal, 
   setup({ A: () => ({ json: null, text: '{"picks":[' + JSON.stringify(pick("Inside Man", 2006)) + ',{"title":"Half', refused: false }), B: () => ({ json: null, text: "not json at all", refused: false }) });
   const r2 = await quiet(() => ai.recommend("a clever heist", 0, "any", "any", {}));
   assert.deepEqual(r2.items.map((i) => i.aiTitle), ["Inside Man"]);
-  // both refused: a plain error for the page
-  setup({ A: () => ({ json: null, text: "", refused: true, model: "anthropic/claude-haiku-5.5" }), B: () => ({ json: null, text: "", refused: true, model: "anthropic/claude-haiku-5.5" }) });
+  // all refused: a plain error for the page
+  const no = () => ({ json: null, text: "", refused: true, model: "anthropic/claude-haiku-5.5" });
+  setup({ A: no, B: no, C: no, D: no });
   const r3 = await quiet(() => ai.recommend("a clever heist", 0, "any", "any", {}));
   assert.equal(r3.error, "The recommender didn't answer. Try again in a moment.");
   // nothing usable at all
@@ -218,7 +224,7 @@ test("Try again: the cache is skipped and what was shown is named as to avoid", 
   await quiet(() => ai.recommend("a clever heist", 0, "any", "any", { profileId: "p1" }));
   asked = [];
   await quiet(() => ai.recommend("a clever heist", 0, "any", "any", { profileId: "p1", fresh: true }));
-  assert.equal(asked.length, 2);
+  assert.equal(asked.length, 4);
   assert.match(asked[0].variable, /Already shown for this request — choose different titles: .*Inside Man/);
   // …and the avoid list lives in the request, never in the cached part
   assert.doesNotMatch(asked[0].stable.join("\n"), /Already shown for this request/);

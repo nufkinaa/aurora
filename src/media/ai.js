@@ -30,10 +30,10 @@
 // the input price, so the big stable part costs almost nothing after the
 // first search.
 //
-// Cost shape: two parallel requests per search, each ~1,200-3,500 tokens in
-// (mostly cache reads) and ~1,000-1,700 out with the thinking, at Haiku 5.5's
-// $0.10 / $0.50 a million: about a sixth of a cent per search, nearly all of
-// it the output (Gemini 2.5 Flash was about half a cent). Identical
+// Cost shape: four parallel requests per search, each ~1,300-3,500 tokens in
+// (mostly cache reads) and ~400-700 out, no thinking, at Haiku 5.5's $0.10 /
+// $0.50 a million: about a sixth of a cent per search, nearly all of it the
+// output (Gemini 2.5 Flash was about half a cent). Identical
 // questions from the same person are kept for a day.
 const config = require("../config");
 // (discover and the scanner are asked for when a search runs, not at load:
@@ -43,20 +43,23 @@ const TIMEOUT_MS = 45000;
 const WANT = 16;          // how many we aim to show
 
 // Generation time is dominated by output length, so a single 28-item request
-// would take roughly twice as long as a 14-item one. Instead we fire TWO
-// requests in parallel: same tokens, half the wall clock, and because each gets
-// a different steer (crowd-pleasers vs. less obvious picks) the merged list has
-// real spread instead of the same ten famous films every time.
+// would take roughly four times as long as a 7-item one. Instead we fire FOUR
+// requests in parallel (they share the cached prefix, so the extra calls cost
+// next to nothing): the same tokens, a quarter of the wall clock, and because
+// each gets a different steer — four tiers of fame, from the crowd-pleasers
+// down to the hidden gems — the merged list has real spread instead of the
+// same ten famous films every time. (Two calls of 14-20 with thinking on took
+// a median 17 s on Haiku 5.5, measured on nufurora 2026-11-29; this is the fix.)
 //
 // How many to ask for depends on how much we expect to throw away. Titles now
 // almost all resolve, so the only real loss is the taste chips: measured, "2010
 // or later AND under 100 minutes" rejected 12 of 22 proposals. With no chips set
 // there is nothing to reject, so we ask for less and answer faster.
-// Even with nothing to reject there is overlap to absorb: on a broad request the
-// two flavours agree on more than you'd think, and 12 each came back as only 15
-// unique titles — uncomfortably close to the floor.
-const ASK_LOOSE = 14;
-const ASK_TIGHT = 20;
+// Even with nothing to reject there is overlap to absorb: on a broad request
+// neighbouring tiers agree on more than you'd think. Per call, so 28 / 40
+// proposals in all, as before.
+const ASK_LOOSE = 7;
+const ASK_TIGHT = 10;
 const MAX_VIBE = 300;
 
 // AURORA_AI_MOCK=1 (a TEST aid, never set in production): the recommender
@@ -188,13 +191,14 @@ const inLength = (s, len) => {
 };
 
 // ---------------------------------------------------------------- the ask
-// The two steers the parallel calls get. Neither reaches for obscurity for its
+// The four steers the parallel calls get. None reaches for obscurity for its
 // own sake — an earlier version told the model to "range across decades and
 // mix well-known with lesser-known", and it dutifully returned lists that felt
-// dusty and random. Both halves now have to clear a quality bar; they differ
-// only in how famous the answer is allowed to be. Both are spelled out in the
-// cached SYSTEM prompt; a request only names its letter.
-const FLAVOURS = ["A", "B"];
+// dusty and random. Every tier has to clear a quality bar; they differ only in
+// how famous the answer is allowed to be. All four are spelled out in the
+// cached SYSTEM prompt; a request only names its letter. The merge keeps
+// A's picks first, then B's, C's, D's.
+const FLAVOURS = ["A", "B", "C", "D"];
 
 const eraLine = (id) => `- "${id}": ${ERAS[id].ask}`;
 const lenLine = (kind, id) => `- "${id}" (${kind === "show" ? "series" : "films"}): ${LENGTHS[kind][id].ask}`;
@@ -221,7 +225,7 @@ const SYSTEM = [
   "- Give exactly the number of picks the request asks for, best first.",
   "",
   "THE REASON (`why`)",
-  "`why` is 8 to 12 words on why THIS request is served by THIS title. It sits under the poster in a small " +
+  "`why` is 8 to 12 words — never more than 12 — on why THIS request is served by THIS title. It sits under the poster in a small " +
     "card, three short lines at most. Name something concrete: its tone, its pace, its length, a specific thing " +
     "it does, the feeling it leaves. Every reason must be different from the others.",
   "Good: \"A con within a con, and the last twenty minutes pay off.\" — " +
@@ -230,11 +234,14 @@ const SYSTEM = [
   "Useless: \"witty humor\", \"great acting\", \"a must-watch classic\", \"you will love it\" — they describe nothing and fit anything.",
   "Never put notes, runtimes in brackets or bookkeeping in a reason; it is read by the viewer, not by us.",
   "",
-  "THE TWO FLAVOURS",
-  "Each request names one flavour. The household sees both lists merged, so they should not overlap much.",
+  "THE FOUR FLAVOURS",
+  "Each request names one flavour: a tier of fame. The same request is asked in all four at once and the household " +
+    "sees the lists merged, so keep to your tier and they will not overlap much.",
   "- Flavour A: the strongest, most widely loved answers to the request — the ones someone would be glad to be reminded of.",
-  "- Flavour B: avoid the most obvious picks. Choose well-regarded titles that a good recommendation would surface " +
-    "but a top-ten list would miss. Still genuinely good — never obscure for the sake of it.",
+  "- Flavour B: strong, popular answers just below the most famous — the second shelf of a good video shop.",
+  "- Flavour C: avoid the obvious picks. Well-regarded titles that a good recommendation would surface " +
+    "but a top-ten list would miss.",
+  "- Flavour D: hidden gems — genuinely good, admired by those who found them, little known. Never obscure for the sake of it.",
   "",
   "FILMS AND SERIES",
   "The request says how many of each to give. \"All must be MOVIES\" means not one series; \"All must be TV SERIES\" means not one film.",
@@ -341,7 +348,7 @@ const requestFor = (vibe, mix, eraId, lenId, flavour, askFor, avoid = []) => {
   );
 };
 
-// What the two calls are sent: { stable: [SYSTEM, viewer?], variable }.
+// What each call is sent: { stable: [SYSTEM, viewer?], variable }.
 const promptFor = (vibe, mix, eraId, lenId, flavour, askFor, { taste = null, avoid = [] } = {}) => ({
   stable: [SYSTEM, viewerBlock(taste)].filter(Boolean),
   variable: requestFor(vibe, mix, eraId, lenId, flavour, askFor, avoid),
@@ -356,28 +363,40 @@ const deps = {
   personalise: (items, profileId, o) => require("./recs").personaliseSimilar(items, profileId, o),
 };
 
-const callModel = async (prompt, tag = "") => {
+// How each call is asked (lib/llm.js): no temperature (Haiku 5.5 rejects
+// one; the four flavours give the spread), NO thinking (naming titles for a
+// mood is recall, not reasoning: at effort "low" it still thought for up to
+// 4,000 tokens, 10-24 s, and five answers were cut off thinking), the strict
+// schema, the 1-hour cache, the fallback model, the timeout. max_tokens:
+// ~65 tokens a pick with room to spare — too low and the last object
+// arrives half-written (the parser salvages the whole ones).
+const optionsFor = (askFor) => ({
+  schema: PICKS_SCHEMA,
+  effort: "none",
+  maxTokens: askFor * 110 + 400,
+  ttl: "1h",
+  timeoutMs: TIMEOUT_MS,
+  log: "[ai]",
+});
+
+// Every call one search makes: [{ flavour, prompt, options }]. The server
+// and tools/ai-eval both send exactly these.
+const requestsFor = (vibe, mix, eraId, lenId, { taste = null, avoid = [] } = {}) => {
+  const askFor = eraId === "any" && lenId === "any" ? ASK_LOOSE : ASK_TIGHT;
+  return FLAVOURS.map((flavour, i) => ({
+    flavour,
+    askFor,
+    prompt: promptFor(vibe, mix, eraId, lenId, flavour, askFor, { taste, avoid }),
+    options: { ...optionsFor(askFor), tag: ` #${i + 1}` },
+  }));
+};
+
+const callModel = async (req) => {
   if (MOCK) {
     await new Promise((r) => setTimeout(r, 1200)); // a visible "thinking" moment
-    return MOCK_ANSWER;
+    return req.flavour === "A" ? MOCK_ANSWER : "[]";
   }
-  // lib/llm.js: no temperature (Haiku 5.5 rejects one; the two flavours give
-  // the spread), low effort (naming titles for a mood is recall, not
-  // reasoning — and it keeps the wait short), the strict schema, the
-  // fallback model, the timeout and two calls at once at most.
-  const r = await deps.ask({
-    ...prompt,
-    schema: PICKS_SCHEMA,
-    effort: "low",
-    // 20 picks at ~65 tokens each, plus the thinking, which shares this
-    // budget. Too low and the last object arrives half-written; the parser
-    // salvages it, but a truncated reply is a wasted title.
-    maxTokens: 4000,
-    ttl: "1h",
-    timeoutMs: TIMEOUT_MS,
-    tag,
-    log: "[ai]",
-  });
+  const r = await deps.ask({ ...req.prompt, ...req.options });
   if (r.refused) throw new Error(`the model refused (${r.model})`);
   return r.json || r.text || "";
 };
@@ -550,14 +569,9 @@ const recommend = async (vibeRaw, mixRaw, eraRaw, lenRaw, { fresh = false, profi
   const seenNames = new Set(((taste && taste.seenTitles) || []).map((t) => `${t.type}|${norm(t.title)}|${t.year || ""}`));
 
   const started = Date.now();
-  const askFor = eraId === "any" && lenId === "any" ? ASK_LOOSE : ASK_TIGHT;
-  // Both halves at once. allSettled, not all: one failed call should cost us
-  // half the list, not the whole answer.
-  const replies = await Promise.allSettled(
-    FLAVOURS.map((flavour, i) =>
-      callModel(promptFor(vibe, mix, eraId, lenId, flavour, askFor, { taste, avoid }), ` #${i + 1}`)
-    )
-  );
+  // All four at once. allSettled, not all: one failed call should cost us a
+  // quarter of the list, not the whole answer.
+  const replies = await Promise.allSettled(requestsFor(vibe, mix, eraId, lenId, { taste, avoid }).map(callModel));
   const failed = replies.filter((r) => r.status === "rejected");
   for (const f of failed) {
     console.warn(`[ai] one call failed after ${((Date.now() - started) / 1000).toFixed(1)}s:`, f.reason && f.reason.message);
@@ -645,7 +659,7 @@ const recommend = async (vibeRaw, mixRaw, eraRaw, lenRaw, { fresh = false, profi
   }
 
   // Keep the model's ordering, which puts the first call's crowd-pleasers ahead
-  // of the second's deeper cuts.
+  // of the later calls' deeper cuts.
   const order = new Map(suggestions.map((s, i) => [norm(s.title), i]));
   items.sort((a, b) => (order.get(norm(a.aiTitle)) ?? 999) - (order.get(norm(b.aiTitle)) ?? 999));
   // …nudged by the person's fit, the way "More like this" is (recs: 70% the
@@ -672,5 +686,5 @@ const recommend = async (vibeRaw, mixRaw, eraRaw, lenRaw, { fresh = false, profi
 
 module.exports = {
   enabled, recommend, viewerBlock,
-  _internals: { cache, deps, SYSTEM, PICKS_SCHEMA, promptFor, requestFor, parseSuggestions, ERAS, LENGTHS, ASK_LOOSE, ASK_TIGHT },
+  _internals: { cache, deps, SYSTEM, PICKS_SCHEMA, promptFor, requestFor, requestsFor, optionsFor, parseSuggestions, ERAS, LENGTHS, ASK_LOOSE, ASK_TIGHT, FLAVOURS },
 };
