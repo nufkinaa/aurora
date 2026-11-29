@@ -157,7 +157,7 @@ import {AUDIO_FX_KEYS, AUDIO_FX_NAMES, AUDIO_FX_NOTES} from '../audioFx';
 // ---- picture and sound (TV round 2026-10-19): the server's play decision,
 // refresh-rate matching, passthrough — avCaps.ts (rules), av.ts (native) ----
 import {armPlan, lieFrom, Play, preparedFor, profileFor, readPlay, silentLie, wantsFrameRate} from '../avCaps';
-import {matchFrameRate, noteLie, restoreFrameRate, setPassthrough, setPlayerTuning} from '../av';
+import {currentCapsId, matchFrameRate, noteLie, restoreFrameRate, setPassthrough, setPlayerTuning} from '../av';
 import {personNow} from '../personSync';
 // ---- end picture and sound ----
 import {track} from '../usage';
@@ -1279,13 +1279,16 @@ export default function Player({
     [stream],
   );
 
-  const transcodeUrl = useCallback(
-    (base: string, ss: number, v: VCodec) =>
-      `${assetUrl(base)}/${Math.max(0, Math.floor(ss || 0))}/index.m3u8?v=${v}${
-        audioIdxRef.current > 0 ? `&a=${audioIdxRef.current}` : ''
-      }`,
-    [],
-  );
+  // [round 3] `caps`: this box's capability report (av.ts), so the server can
+  // keep the film's own sound in a copy or encode when this TV plays it (5.1
+  // stays 5.1; E-AC-3 / AC-3 as they are) — the same id the title reads carry.
+  // A server that does not read it ignores it.
+  const transcodeUrl = useCallback((base: string, ss: number, v: VCodec) => {
+    const caps = currentCapsId();
+    return `${assetUrl(base)}/${Math.max(0, Math.floor(ss || 0))}/index.m3u8?v=${v}${
+      audioIdxRef.current > 0 ? `&a=${audioIdxRef.current}` : ''
+    }${caps ? `&caps=${caps}` : ''}`;
+  }, []);
 
   // THE SERVER IS BUSY (503 + Retry-After: no room in its encoder budget —
   // server 1.6.93). The claim below is the one request of a start whose answer
