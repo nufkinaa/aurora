@@ -610,14 +610,16 @@ const FILE_KICK_HOLD_MS = 30000;
 const seekHoldOn = () => { try { return localStorage.getItem("aurora-seek-hold") === "1"; } catch { return false; } };
 // the two-codec ladder held too: an experiment, OFF (aurora-seek-hold-mixed=1; playstart.js seekHold)
 const seekHoldMixed = () => { try { return localStorage.getItem("aurora-seek-hold-mixed") === "1"; } catch { return false; } };
-// the length of the segment of level `li` that holds media time `t` (0: not known)
-const fragSecAt = (h, li, t) => {
+// the segment of level `li` that holds media time `t`: { dur, at } — its length and
+// how far into it `t` is (0 / -1: not known)
+const fragAt = (h, li, t) => {
   try {
     const frags = h.levels[li].details.fragments;
     const f = frags.find((x) => x.start <= t && x.start + x.duration > t) || frags[frags.length - 1];
-    return (f && f.duration) || 0;
-  } catch { return 0; }
+    return f ? { dur: f.duration || 0, at: Math.max(0, t - f.start) } : { dur: 0, at: -1 };
+  } catch { return { dur: 0, at: -1 }; }
 };
+const fragSecAt = (h, li, t) => fragAt(h, li, t).dur;
 let PatientAbr = null;
 const patientAbrFor = (Hls) => {
   if (PatientAbr) return PatientAbr;
@@ -674,6 +676,8 @@ const patientAbrFor = (Hls) => {
           cap: h.autoLevelCapping,
           fragSec: fragSecAt(h, cur, m.currentTime),
           mixed: seekHoldMixed(),
+          // a seek's landing: how far into its segment the target is (a refill: no bound)
+          offset: m.seeking ? fragAt(h, cur, m.currentTime).at : -1,
           levels: h.levels.map((l) => ({ avg: l.averageBitrate || 0, peak: l.bitrate || 0, encoded: /[?&]v=h264-/.test(String(l.uri || l.url || "")), codec: String(l.videoCodec || "").slice(0, 4) })),
         });
       } catch {
