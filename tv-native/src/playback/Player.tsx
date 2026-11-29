@@ -157,7 +157,8 @@ import {AUDIO_FX_KEYS, AUDIO_FX_NAMES, AUDIO_FX_NOTES} from '../audioFx';
 // ---- picture and sound (TV round 2026-10-19): the server's play decision,
 // refresh-rate matching, passthrough — avCaps.ts (rules), av.ts (native) ----
 import {armPlan, lieFrom, Play, preparedFor, profileFor, readPlay, silentLie, wantsFrameRate} from '../avCaps';
-import {currentCapsId, matchFrameRate, noteLie, outputsMultichannel, restoreFrameRate, setPassthrough, setPlayerTuning} from '../av';
+import {currentCapsId, lastLineKbps, matchFrameRate, noteLie, noteLineKbps, outputsMultichannel, restoreFrameRate, setPassthrough, setPlayerTuning} from '../av';
+import {filmKbpsOf, Fill, fillStep, roomForSurround} from './lineRoom';
 import {personNow} from '../personSync';
 // ---- end picture and sound ----
 import {track} from '../usage';
@@ -730,6 +731,11 @@ export default function Player({
   const subsRef = useRef(subs);
   subsRef.current = subs;
   const [uri, setUri] = useState<string | null>(null);
+  // [round 3] a new source: its line measurement starts over (lineRoom.ts)
+  useEffect(() => {
+    armedWall.current = Date.now();
+    fillRef.current = null;
+  }, [uri]);
   const [usingTranscode, setUsingTranscode] = useState(false);
 
   const [paused, setPaused] = useState(false);
@@ -900,6 +906,9 @@ export default function Player({
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const countdownTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const pendingSeek = useRef<number | null>(null);
+  // [round 3] the line measurement of the current source (lineRoom.ts), and when it was handed over
+  const fillRef = useRef<Fill>(null);
+  const armedWall = useRef(0);
   // [round 3] the seek on its way is the VIEWER's (a tap, a hold, a skip, the
   // phone's scrub): it may land on a keyframe within tuning().seekWindowMs of
   // its target (ExoPlayer's seek parameters). Everything else seeks exactly: a
@@ -1302,12 +1311,14 @@ export default function Player({
   // stays 5.1; E-AC-3 / AC-3 as they are) — the same id the title reads carry.
   // A server that does not read it ignores it.
   // `snd=mc`: this box puts out more than two channels (av.ts
-  // outputsMultichannel) and the person did not choose "Surround sound: Stereo
-  // only" — the server's copy and encodes then keep the film's own 5.1
-  // (server media/sound.js; a film with two channels stays stereo there).
+  // outputsMultichannel), the person did not choose "Surround sound: Stereo
+  // only", and the line has room for the extra 288k (lineRoom.ts — on a thin
+  // line 5.1 stalled where stereo did not) — the server's copy and encodes
+  // then keep the film's own 5.1 (server media/sound.js; a film with two
+  // channels stays stereo there).
   const transcodeUrl = useCallback((base: string, ss: number, v: VCodec) => {
     const caps = currentCapsId();
-    const snd = outputsMultichannel() && personNow()?.surround !== 'stereo';
+    const snd = outputsMultichannel() && personNow()?.surround !== 'stereo' && roomForSurround(lastLineKbps(), filmKbpsOf(itemRef.current));
     return `${assetUrl(base)}/${Math.max(0, Math.floor(ss || 0))}/index.m3u8?v=${v}${
       audioIdxRef.current > 0 ? `&a=${audioIdxRef.current}` : ''
     }${caps ? `&caps=${caps}` : ''}${snd ? '&snd=mc' : ''}`;
@@ -4514,6 +4525,16 @@ export default function Player({
     progTime.current = content;
     progAt.current = Date.now();
     bufRef.current = toContent(clockBase.current, d.playableDuration || 0);
+    // [round 3] the line, from how fast this source fills its buffer (lineRoom.ts:
+    // read before a copy asks for 5.1). Only with the real buffer level.
+    if (!isTorrent && tuning().realBuffer) {
+      const step = fillStep(fillRef.current, {now: Date.now(), edge: bufRef.current, cur: content, armedAt: armedWall.current, filmKbps: filmKbpsOf(itemRef.current)});
+      fillRef.current = step.fill;
+      if (step.kbps != null) {
+        noteLineKbps(step.kbps);
+        console.log(`[player] line ~${step.kbps} kbit/s`);
+      }
+    }
     if (d.currentTime > 0) everPlayed.current = true;
     // what this device has played of the current PATH (recovery.ts: a path
     // played less than half a minute that keeps failing may be refused here)

@@ -273,6 +273,8 @@ const DEVICE: Record<string, Record<string, string>> = {
   // what this box can play (TV round 2026-10-19): the box's, never a person's
   'av.ts': {
     capsId: 'the id of this box’s capability report',
+    multichannel: 'whether this box’s sound output takes more than two channels (the box’s own hardware)',
+    line: 'the line this box last measured (its network, not a person’s)',
     reportedFor: 'the server the report went to this run',
     reporting: 'the report on its way',
     lastPost: 'how to send the report again (after a lie)',

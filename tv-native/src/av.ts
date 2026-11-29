@@ -57,6 +57,25 @@ AsyncStorage.getItem(MC_KEY)
   .catch(() => {});
 export const outputsMultichannel = (): boolean => multichannel === true;
 
+// [round 3] The line this TV last measured (kbit/s; playback/lineRoom.ts reads
+// it from the player's buffer), kept for the next launch. A week old is
+// forgotten: a line not measured since is "not known" again.
+const LINE_KEY = 'aurora.lineKbps';
+const LINE_KEEP_MS = 7 * 24 * 3600 * 1000;
+let line: {kbps: number; at: number} | null = null;
+AsyncStorage.getItem(LINE_KEY)
+  .then(v => {
+    const o = v ? (JSON.parse(v) as {kbps?: number; at?: number}) : null;
+    if (!line && o && typeof o.kbps === 'number' && typeof o.at === 'number') line = {kbps: o.kbps, at: o.at};
+  })
+  .catch(() => {});
+export const noteLineKbps = (kbps: number) => {
+  if (!(kbps > 0) || !isFinite(kbps)) return;
+  line = {kbps: Math.round(kbps), at: Date.now()};
+  AsyncStorage.setItem(LINE_KEY, JSON.stringify(line)).catch(() => {});
+};
+export const lastLineKbps = (): number | null => (line && Date.now() - line.at < LINE_KEEP_MS ? line.kbps : null);
+
 // The id the last launch was given: the same box says the same thing, so it
 // is the right id at once, before this launch's report has been answered.
 AsyncStorage.getItem(CAPS_KEY)
