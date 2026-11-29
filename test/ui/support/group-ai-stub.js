@@ -19,12 +19,12 @@ if (process.env.UI_GROUP_AI_STUB === "1") {
   ai._setAsk(async (req) => {
     let calls = [];
     try { calls = JSON.parse(fs.readFileSync(log, "utf8")); } catch {}
-    calls.push({ stable: req.stable, variable: req.variable, effort: req.effort, maxTokens: req.maxTokens, tag: req.tag, hasSchema: !!req.schema });
+    calls.push({ stable: req.stable, variable: req.variable, effort: req.effort, maxTokens: req.maxTokens, tag: req.tag, hasSchema: !!(req.schema && req.schema.schema) });
     try { fs.writeFileSync(log, JSON.stringify(calls)); } catch {}
     await new Promise((r) => setTimeout(r, 700)); // a visible "thinking" moment
     const v = String(req.variable);
     const ids = [...v.matchAll(/^(c\d+) \|/gm)].map((m) => m[1]);
-    const people = [...v.matchAll(/^(P\d+) — .*Vibe now: ([^.]*)\./gm)].map((m) => ({ tok: m[1], vibe: m[2] }));
+    const people = [...v.matchAll(/^(P\d+): ([^.]*)\./gm)].map((m) => ({ tok: m[1], vibe: m[2] }));
     const a = people[0] ? people[0].tok : "P1";
     const b = people[1] ? people[1].tok : a;
     const lines = [
@@ -32,11 +32,13 @@ if (process.env.UI_GROUP_AI_STUB === "1") {
       `Sharp and quick: right for ${a} and ${b} tonight`,
       `The safe middle ground — ${b} will like the pace, ${a} the warmth`,
     ];
-    return {
+    // (the shape lib/llm.js answers with: the words, and the JSON read from them)
+    const json = {
       picks: [
         { id: "c99", for: [a], why: "A title the list does not have" },
         ...ids.slice(0, 3).map((id, i) => ({ id, for: [a, b], why: lines[i] })),
       ],
     };
+    return { text: JSON.stringify(json), json, usage: {}, usd: 0, ms: 700, model: "stub", finish: "stop", refused: false, truncated: false };
   });
 }

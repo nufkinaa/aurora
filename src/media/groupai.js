@@ -23,19 +23,25 @@
 // written here. If the model is off, slow or wrong, the room still gets picks
 // from the list and is told so in plain words (`FALLBACK_NOTE`).
 //
-// COST. One call per ask. The instructions (STABLE, well over the 512 tokens
-// a prompt needs before the provider will cache it) come first and never
-// change; the room's own data (the people, their vibes, the list) comes last
-// (`variablePart`), so every ask after the first reads the instructions from
-// the cache. The names of the people never leave the server: the model sees
-// P1, P2… and writes its reasons with those; the names are put in here.
+// COST. One call per ask, in three parts, most stable first (lib/llm.js puts
+// a cache breakpoint at the end of each stable piece):
+//   1. STABLE      the instructions: the same bytes in every call, well over
+//                  the 512 tokens Haiku 5.5 needs before it caches anything;
+//   2. peoplePart  the room's people and their tastes: the same bytes for
+//                  every ask of one room (Something else, Change the vibe);
+//   3. variablePart  last, never cached: the rules of the room, everyone's
+//                  vibe right now, the numbered list.
+// The names of the people never leave the server: the model sees P1, P2…
+// and writes its reasons with those; the names are put in here.
 //
 // THE HELPER. The model is reached through the shared helper
-// `ask({ stable, variable, schema, effort, maxTokens, tag })` (lib/llm.js on
-// the ai-haiku branch, or exported by media/ai.js). Until that helper is on
-// this branch the option stays off (`enabled()` is false), except with the
-// test aid AURORA_AI_MOCK=1, which answers from the list itself (never set it
-// in production). Tests put their own stub in with `_setAsk`.
+// `ask({ stable, variable, schema, effort, maxTokens, tag, timeoutMs })` of
+// lib/llm.js (OpenRouter, Claude Haiku 5.5 with a fallback model, caching,
+// strict JSON, the cost in the log). No key: the option is off
+// (`enabled()`), and swiping is as it was. The test aid AURORA_AI_MOCK=1
+// answers from the list itself (never set it in production); tests put their
+// own stub in with `_setAsk`. A person's taste comes from the recommender's
+// tasteSummary (media/recs), put into one line here (`tasteLine`).
 "use strict";
 
 const lazy = require("../lib/lazy");
@@ -111,7 +117,7 @@ const helperModule = () => {
 const mockAsk = async ({ variable }) => {
   await new Promise((r) => setTimeout(r, 900)); // a visible "thinking" moment
   const ids = [...String(variable).matchAll(/^(c\d+) \|/gm)].map((m) => m[1]).slice(0, PICKS);
-  const people = [...String(variable).matchAll(/^(P\d+) —/gm)].map((m) => m[1]);
+  const people = [...String(variable).matchAll(/^(P\d+): /gm)].map((m) => m[1]);
   const two = people.slice(0, 2);
   return JSON.stringify({
     picks: ids.map((id, i) => ({
@@ -165,15 +171,35 @@ const localTaste = (pid) => {
   if (neg.length) parts.push(`not for them: ${joinShort(neg)}`);
   return parts.join("; ") || "no clear taste yet";
 };
+// The recommender's tasteSummary (media/recs: plain data in a fixed order,
+// so the same history gives the same bytes — it sits in a cached piece) as
+// one line for the model.
+const tasteLine = (t) => {
+  if (!t || typeof t !== "object") return "";
+  const titles = (list, n) => (list || []).slice(0, n).map((x) => x && x.title).filter(Boolean);
+  const parts = [];
+  const genres = (t.genres || []).slice(0, 4);
+  if (t.cold) parts.push("new here, little history yet");
+  if (genres.length && !t.cold) parts.push(`watches mostly ${joinShort(genres)}`);
+  else if ((t.picked || []).length) parts.push(`says they like ${joinShort(t.picked.slice(0, 4))}`);
+  const loved = titles(t.loved, 5);
+  if (loved.length) parts.push(`loved ${joinShort(loved)}`);
+  const more = ((t.themes && t.themes.more) || []).slice(0, 4);
+  const less = ((t.themes && t.themes.less) || []).slice(0, 3);
+  if (more.length) parts.push(`drawn to ${joinShort(more)}`);
+  if (less.length) parts.push(`less keen on ${joinShort(less)}`);
+  const nope = titles(t.disliked, 3);
+  if (nope.length) parts.push(`not for them: ${joinShort(nope)}`);
+  return parts.join("; ");
+};
 const tasteOf = (pid) => {
-  const m = helperModule();
-  for (const name of ["tasteSummary", "tasteOf", "personTaste"]) {
-    if (!m || typeof m[name] !== "function") continue;
-    try {
-      const t = m[name](pid);
-      if (typeof t === "string" && t.trim()) return t.replace(/\s+/g, " ").trim().slice(0, 400);
-    } catch {}
-  }
+  try {
+    const recs = recsLib();
+    if (typeof recs.tasteSummary === "function") {
+      const line = tasteLine(recs.tasteSummary(pid));
+      if (line) return oneLine(line, 400);
+    }
+  } catch {}
   try { return localTaste(pid); } catch { return "no clear taste yet"; }
 };
 
@@ -210,14 +236,17 @@ const STABLE = [
   "{\"picks\":[{\"id\":\"c7\",\"for\":[\"P1\",\"P2\"],\"why\":\"…\"}]}",
   "Give three picks, best first. If fewer than three candidates truly suit the room, give fewer rather than a poor one.",
 ].join("\n");
+// (lib/llm.js: { name, schema }, strict — so every object says
+// additionalProperties false and requires all its fields)
 const SCHEMA = {
+  name: "group_picks",
+  schema: {
   type: "object",
   additionalProperties: false,
   required: ["picks"],
   properties: {
     picks: {
       type: "array",
-      maxItems: 5,
       items: {
         type: "object",
         additionalProperties: false,
@@ -229,6 +258,7 @@ const SCHEMA = {
         },
       },
     },
+  },
   },
 };
 
@@ -249,9 +279,17 @@ const themesWord = (c) => {
 const fitLetter = (p) => (p == null ? "?" : p >= 2 / 3 ? "H" : p >= 1 / 3 ? "M" : "L");
 const oneLine = (s, max) => String(s || "").replace(/\s+/g, " ").trim().slice(0, max);
 
+// The room's people and their tastes: the second cached piece (the same
+// bytes for every ask of this room while the same seats are in it).
+//   seats     [{ token, taste, sameAs? }]
+const peoplePart = (seats = []) => [
+  `People (${seats.length}):`,
+  ...seats.map((s) => `${s.token} — taste: ${s.sameAs ? `same profile as ${s.sameAs}` : oneLine(s.taste, 400) || "no clear taste yet"}.`),
+].join("\n");
+
 // The room's own data, last in the call (never cached; small).
 //   settings  { kind, length }
-//   seats     [{ token, vibe: { moods, text }, taste, sameAs? }]
+//   seats     [{ token, vibe: { moods, text } }]
 //   cands     [{ cid, title, year, type, runtime, genres, themes, lib, fits: [pct|null per seat] }]
 //   kids      a child is in the room
 const variablePart = ({ settings = {}, seats = [], cands = [], kids = false } = {}) => {
@@ -261,8 +299,7 @@ const variablePart = ({ settings = {}, seats = [], cands = [], kids = false } = 
   const people = seats.map((s) => {
     const moods = (s.vibe && s.vibe.moods || []).map((id) => (VIBE_BY_ID.get(id) || {}).label).filter(Boolean);
     const text = s.vibe && s.vibe.text ? ` In their words: "${oneLine(s.vibe.text, MAX_TEXT)}"` : "";
-    const taste = s.sameAs ? `same profile as ${s.sameAs}` : oneLine(s.taste, 400);
-    return `${s.token} — taste: ${taste}. Vibe now: ${moods.length ? moods.join(", ") : "anything"}.${text}`;
+    return `${s.token}: ${moods.length ? moods.join(", ") : "anything"}.${text}`;
   });
   const lines = cands.map((c) => [
     c.cid,
@@ -277,7 +314,7 @@ const variablePart = ({ settings = {}, seats = [], cands = [], kids = false } = 
   return [
     `Room: ${room}`,
     "",
-    `People (${seats.length}):`,
+    "Vibe right now:",
     ...people,
     "",
     `Candidates (${cands.length}) — id | title | kind | length | genres | themes | on Aurora | fit ${seats.map((s) => s.token).join("/")}:`,
@@ -292,6 +329,8 @@ const variablePart = ({ settings = {}, seats = [], cands = [], kids = false } = 
 // or with words around it), or a wrapper ({ json }, { data }, { text }).
 const parseAnswer = (raw) => {
   let v = raw;
+  // lib/llm.js: { text, json, refused, … } — a refusal is no answer
+  if (v && typeof v === "object" && !Array.isArray(v) && v.refused) return [];
   if (v && typeof v === "object" && !Array.isArray(v) && !v.picks) v = v.json || v.data || v.value || v.output || v.text || v.content || null;
   if (typeof v === "string") {
     let s = v.trim();
@@ -449,13 +488,16 @@ const pickFor = async ({ seats = [], cands = [], settings = {}, kids = false, ch
     const started = Date.now();
     try {
       const raw = await withTimeout(ask({
-        stable: STABLE,
+        stable: [STABLE, peoplePart(seats)],
         variable: variablePart({ settings, seats, cands, kids }),
         schema: SCHEMA,
         effort: "low",
-        maxTokens: 700,
-        tag: "group-pick",
-      }), timeoutMs);
+        // (the answer AND the thinking: three picks are ~250 tokens)
+        maxTokens: 1200,
+        timeoutMs,
+        tag: " (pick together)",
+        log: "[groupai]",
+      }), timeoutMs + 1000);
       picks = validate(parseAnswer(raw), { cands, tokens, check, nameOf });
       console.log(`[groupai] ${picks.length} of ${PICKS} picks from the model in ${((Date.now() - started) / 1000).toFixed(1)}s (${cands.length} candidates, ${seats.length} seats)`);
     } catch (e) {
@@ -471,7 +513,7 @@ const pickFor = async ({ seats = [], cands = [], settings = {}, kids = false, ch
 
 module.exports = {
   VIBES, MAX_VIBES, MAX_TEXT, PICKS, LIST_MAX, STABLE, SCHEMA, FALLBACK_NOTE, OFF, NOTHING,
-  enabled, cleanVibe, vibeMatch, tasteOf, variablePart, parseAnswer, validate, fill, pickFor, namesLine,
+  enabled, cleanVibe, vibeMatch, tasteOf, tasteLine, peoplePart, variablePart, parseAnswer, validate, fill, pickFor, namesLine,
   _setAsk: (fn) => { askOverride = typeof fn === "function" ? fn : null; },
   _internals: { nameReason, codeReason, suitsBy, localTaste, fitLetter, helperModule },
 };

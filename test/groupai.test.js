@@ -38,8 +38,12 @@ test("the prompt: the instructions come first, never change, and are long enough
   assert.ok(!/\d{4}-\d\d-\d\d|Date|P1 is|Dana/.test(ai.STABLE), "nothing about a room or a day in the cached part");
   const v = ai.variablePart({ settings: { kind: "movie", length: "120" }, seats, cands: [cand(1, { lib: true, runtime: 108, genres: ["Comedy", "Crime"], themes: { heist: 0.6, "witty-comedy": 0.3 } }), cand(2, { fits: [0.9, null] })], kids: true });
   assert.match(v, /^Room: films only \| under 120 minutes \| a child is here/);
-  assert.match(v, /^P1 — taste: mostly Comedy\. Vibe now: Funny\.$/m);
-  assert.match(v, /^P2 — taste: mostly Thriller\. Vibe now: Thrilling\. In their words: "nothing too long"$/m);
+  assert.match(v, /^P1: Funny\.$/m);
+  assert.match(v, /^P2: Thrilling\. In their words: "nothing too long"$/m);
+  // the people and their tastes: their own cached piece (the same for every ask of the room)
+  const pp = ai.peoplePart([...seats, { token: "P3", name: "Dana", taste: "", sameAs: "P1" }]);
+  assert.equal(pp, "People (3):\nP1 — taste: mostly Comedy.\nP2 — taste: mostly Thriller.\nP3 — taste: same profile as P1.");
+  assert.ok(!/Dana|Avi|Funny/.test(pp), "no names, no vibes in the cached piece");
   assert.match(v, /^c1 \| Film 1 \(2020\) \| film \| 1h48 \| Comedy, Crime \| heist, sharp & funny \| on Aurora \| fit M\/M$/m);
   assert.match(v, /^c2 \| .* \| fit H\/\?$/m);
   assert.ok(!/Dana|Avi/.test(v), "the people's names never leave the server");
@@ -111,11 +115,13 @@ test("the ask: one call, the stable part first, the room last; its picks checked
   const cands = [cand(1), cand(2, { genres: ["Comedy"] }), cand(3, { genres: ["Thriller"] }), cand(4, { genres: ["Comedy", "Thriller"] })];
   const r = await ai.pickFor({ seats, cands, settings: { kind: "movie" }, check: () => true });
   assert.equal(calls.length, 1, "one model call per ask");
-  assert.equal(calls[0].stable, ai.STABLE);
+  assert.deepEqual(calls[0].stable, [ai.STABLE, ai.peoplePart(seats)], "the instructions, then the people: both cached");
   assert.match(calls[0].variable, /^Room: /);
   assert.equal(calls[0].effort, "low");
-  assert.ok(calls[0].maxTokens <= 1000);
+  assert.ok(calls[0].maxTokens >= 800 && calls[0].maxTokens <= 1500, "room for the thinking and three short picks, no more");
   assert.deepEqual(calls[0].schema, ai.SCHEMA);
+  assert.equal(ai.SCHEMA.name, "group_picks");
+  assert.equal(ai.SCHEMA.schema.additionalProperties, false);
   assert.equal(r.source, "ai");
   assert.equal(r.note, null);
   assert.deepEqual(r.picks.map((p) => p.cand.cid), ["c4", "c3", "c1"], "the made-up one is gone; the gap is filled (a genre the picks do not have yet first)");
@@ -244,4 +250,21 @@ test("session: a seat leaving, or the screen taking a seat, moves the vibes on l
 test("off: with no model to ask (no shared helper, no key, not the test aid) the option is not offered", { skip: process.env.AURORA_AI_MOCK === "1" && "the test aid is on" }, () => {
   ai._setAsk(null);
   assert.equal(ai.enabled(), false);
+});
+
+test("a person's taste in one line, from the recommender's summary (fixed order: the same history, the same bytes)", () => {
+  const t = {
+    cold: false, genres: ["Comedy", "Crime", "Drama", "Thriller", "War"], picked: ["Horror"],
+    loved: [{ title: "Knives Out", why: "you rated Knives Out 5★" }, { title: "The Nice Guys" }],
+    disliked: [{ title: "Saw" }], themes: { more: ["whodunit", "heist"], less: ["slashers"] }, seen: ["tt1"],
+  };
+  assert.equal(ai.tasteLine(t), "watches mostly Comedy, Crime, Drama, Thriller; loved Knives Out, The Nice Guys; drawn to whodunit, heist; less keen on slashers; not for them: Saw");
+  assert.equal(ai.tasteLine({ cold: true, genres: [], picked: ["Comedy"], loved: [], disliked: [], themes: { more: [], less: [] } }), "new here, little history yet; says they like Comedy");
+  assert.equal(ai.tasteLine(null), "");
+});
+
+test("the shared helper's answer: its JSON, its words when the JSON is missing, nothing when it refused", () => {
+  assert.deepEqual(ai.parseAnswer({ text: "", json: { picks: [{ id: "c1", for: [], why: "x" }] }, refused: false }), [{ id: "c1", for: [], why: "x" }]);
+  assert.deepEqual(ai.parseAnswer({ text: '{"picks":[{"id":"c2","for":[],"why":"y"}]}', json: null, refused: false }), [{ id: "c2", for: [], why: "y" }]);
+  assert.deepEqual(ai.parseAnswer({ text: "", json: null, refused: true }), []);
 });

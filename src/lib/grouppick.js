@@ -236,7 +236,7 @@ const view = (s, key) => {
     deck: s.phase === "lobby" ? [] : s.deck.map((c) => publicCard(s, c)),
     mine: ballot ? Object.fromEntries([...ballot.entries()].filter(([k]) => s.deck.some((c) => c.key === k))) : {},
     deadline: s.phase === "swiping" || s.phase === "vibe" ? s.deadline : null,
-    limitSec: s.settings.limitSec,
+    limitSec: s.phase === "vibe" ? opts.vibeSec : s.settings.limitSec, // (what the countdown counts down from)
     // the deal's plain word, when there is one (the unseen titles ran short)
     ...(s.notice && s.phase === "swiping" ? { notice: s.notice } : {}),
   };

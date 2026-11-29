@@ -71,12 +71,14 @@ test("let Aurora pick, end to end", { skip: !haveFfmpeg() && "ffmpeg not found",
       const done = await until("the picks", async () => { const x = await read(dana, code, "tv1"); return x.phase === "ai" ? x : null; });
       assert.equal(calls().length, 1, "one model call");
       const c = calls()[0];
-      assert.equal(c.stable, require("../src/media/groupai").STABLE, "the cacheable part first, as it is");
-      assert.equal(c.tag, "group-pick");
+      assert.equal(c.stable[0], require("../src/media/groupai").STABLE, "the cacheable instructions first, as they are");
+      assert.match(c.stable[1], /^People \(2\):\nP1 — taste: .*\nP2 — taste: /, "then the people, cached too");
+      assert.ok(!/Dana|Avi|Noa/.test(c.stable.join("\n")), "no names in the cached part either");
+      assert.equal(c.tag, " (pick together)");
       assert.ok(c.hasSchema);
       assert.ok(!/Dana|Avi|Noa/.test(c.variable), "the names never leave the server");
       assert.match(c.variable, /a child is here/);
-      assert.match(c.variable, /In their words: "nothing too long script"/);
+      assert.match(c.variable, /^P1: Funny, Thrilling\. In their words: "nothing too long script"$/m);
       assert.ok(!c.variable.includes(film2.title) || !new RegExp(`^c\\d+ \\| ${film2.title}`, "m").test(c.variable), "an 18+ film is not even on the list for a 12-year-old");
       // the checks: the made-up number is gone, the names are in, nothing twice
       const picks = done.ai.picks;
@@ -102,7 +104,8 @@ test("let Aurora pick, end to end", { skip: !haveFfmpeg() && "ffmpeg not found",
         return;
       }
       assert.equal(calls().length, 2);
-      assert.match(calls()[1].variable, /Vibe now: Funny, Thrilling/);
+      assert.match(calls()[1].variable, /^P1: Funny, Thrilling\./m);
+      assert.deepEqual(calls()[1].stable, calls()[0].stable, "the same room: the same cached bytes");
       assert.deepEqual(again.ai.picks.map((p) => p.key).filter((k) => firstPicks.includes(k)), [], "what was shown is not shown again");
       for (const k of firstPicks) assert.ok(!calls()[1].variable.includes(`| ${k} `), "nor offered to the model");
     });
