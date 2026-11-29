@@ -2,7 +2,7 @@
 // A LIVE evaluation of Aurora's AI on the real model (OpenRouter). It spends
 // real money — a few cents — so it is run by hand, never by the tests:
 //
-//   OPENROUTER_API_KEY=… node tools/ai-eval/run.js [--model <id>] [--moods 14] [--no-subs] [--no-fallback] [--effort none|low|medium] [--json out.json]
+//   OPENROUTER_API_KEY=… node tools/ai-eval/run.js [--model <id>] [--moods 14] [--no-subs] [--no-fallback] [--effort none|low|medium] [--only 2,3,11] [--json out.json]
 //   node tools/ai-eval/run.js --dry        (no key, no request: the prompts, their sizes, the plan, the cost estimate)
 //
 // What it runs, exactly as the server builds it (src/media/ai.js,
@@ -42,6 +42,7 @@ const flag = (n) => process.argv.includes(`--${n}`);
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > -1 && process.argv[i + 1] ? process.argv[i + 1] : d; };
 const DRY = flag("dry");
 const EFFORT = arg("effort", null); // an experiment: override the recommender's thinking effort
+const SUB_EFFORT = arg("sub-effort", "none"); // the subtitles' (media/subai.js DEFAULTS.effort)
 
 // ---------- the key: from the environment, else this checkout's .env; never shown ----------
 let KEY = process.env.OPENROUTER_API_KEY || "";
@@ -124,7 +125,7 @@ const MOODS = [
   ["an animated film made for adults", 0, "any", "any"],
   ["a documentary that changes how I see the world", 50, "fresh", "any"],
   ["a quiet, beautiful film that stays with you", 0, "classic", "any"],
-].slice(0, Number(arg("moods", 14)));
+].filter((m, i) => !arg("only", null) || arg("only").split(",").map(Number).includes(i + 1)).slice(0, Number(arg("moods", 14)));
 
 // ---------- the scene (invented for this test) ----------
 const SCENE = [
@@ -247,7 +248,7 @@ const pct = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s.lengt
     const sub = { names, glossary: null, batches: [] };
     let g = [];
     try {
-      const r = await llm.ask({ ...T.glossaryPrompt(names, "en", "The Long Night (2026)"), cache: false, schema: T.GLOSSARY_SCHEMA, effort: "low", maxTokens: 3000, quiet: true });
+      const r = await llm.ask({ ...T.glossaryPrompt(names, "en", "The Long Night (2026)"), cache: false, schema: T.GLOSSARY_SCHEMA, effort: SUB_EFFORT, maxTokens: 3000, quiet: true });
       g = T.glossaryOf(r.json, names);
       sub.glossary = { ms: r.ms, names: g, usd: r.usd, model: r.model };
       out(`glossary ${secs(r.ms)}: ${g.map((n) => `${n.name} = ${n.hebrew}`).join(", ") || "(none)"} | $${r.usd.toFixed(5)}`);
@@ -257,7 +258,7 @@ const pct = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s.lengt
     const answers = {};
     for (const b of T.batches(items, { size: 12, chars: 2400 })) {
       try {
-        const r = await llm.ask({ ...T.promptFor(b, "en", film), schema: T.LINES_SCHEMA, effort: "low", maxTokens: 4000, ttl: "5m", timeoutMs: 90000, quiet: true });
+        const r = await llm.ask({ ...T.promptFor(b, "en", film), schema: T.LINES_SCHEMA, effort: SUB_EFFORT, maxTokens: 4000, ttl: "5m", timeoutMs: 90000, quiet: true });
         const got = T.parseReply(r.text);
         let okN = 0;
         for (const it of b.items) if (T.acceptable(got[String(it.id)], it.send)) { okN++; answers[it.id] = got[String(it.id)]; }

@@ -416,7 +416,7 @@ test("the ★: the translated track has it only where it is its language's one f
   ]), []);
 });
 
-test("the real call (lib/llm.js, stand-in fetch): Haiku's shape — no temperature, low effort, the strict lines schema, two breakpoints", async () => {
+test("the real call (lib/llm.js, stand-in fetch): Haiku's shape — no temperature, no thinking, the strict lines schema, two breakpoints", async () => {
   const llm = S("lib/llm");
   const D = subai._internals.deps;
   const seen = [];
@@ -441,7 +441,8 @@ test("the real call (lib/llm.js, stand-in fetch): Haiku's shape — no temperatu
     assert.equal(seen.length, 1);
     const body = seen[0].body;
     for (const k of ["temperature", "top_p", "top_k"]) assert.ok(!(k in body), `no ${k}`);
-    assert.deepEqual(body.reasoning, { effort: "low", exclude: true });
+    assert.deepEqual(body.reasoning, { effort: "none", exclude: true });
+    assert.match(body.session_id, /^aurora-[0-9a-f]{32}$/, "the sticky key: every batch of the film on one host and its cache");
     assert.equal(body.response_format.json_schema.name, "subtitle_lines");
     assert.equal(body.response_format.json_schema.strict, true);
     assert.deepEqual(body.messages[0].content[0].cache_control, { type: "ephemeral" });
@@ -475,7 +476,7 @@ test("the glossary: the film's names spelled once in Hebrew; only names it was g
     assert.deepEqual(r.names, [{ name: "Jesse", hebrew: "ג'סי" }, { name: "Walter", hebrew: "וולטר" }]);
     assert.equal(asked[0].schema.name, "names");
     assert.equal(asked[0].cache, false);
-    assert.equal(asked[0].effort, "low");
+    assert.equal(asked[0].effort, "none");
     assert.deepEqual(JSON.parse(asked[0].variable), { film: "Some Film (2020)", names: ["Jesse", "Saul", "Walter"] });
     assert.deepEqual((await g([], "en")).names, [], "no names: no call");
     assert.equal(asked.length, 1);

@@ -251,8 +251,9 @@ const SYSTEM = [
   ...["fresh", "modern", "classic"].map(eraLine),
   ...["short", "standard", "epic"].map((id) => lenLine("movie", id)),
   ...["limited", "meaty"].map((id) => lenLine("show", id)),
-  "When a requirement leaves few good answers, give fewer obvious ones and more lesser-known ones that truly fit; " +
-    "never break the requirement to fill the list.",
+  "Check every pick against the requirements BEFORE you write it — its first-release year against an era, its runtime " +
+    "or season count against a length — and replace any that fails. A requirement outranks the flavour: when your tier " +
+    "has too few titles that meet it, take strong ones from a more famous tier instead. Never break a requirement to fill the list.",
   "",
   "THE VIEWER",
   "Before the request you may be told about the person asking, from what they have watched and rated here. Use it like this:",
@@ -325,7 +326,7 @@ const viewerBlock = (taste) => {
 // `mix` is 0..100: 0 = only films, 100 = only series. It shapes the prompt AND
 // is enforced again on the way out, because a model told "mostly films" will
 // still slip a series in.
-const requestFor = (vibe, mix, eraId, lenId, flavour, askFor, avoid = []) => {
+const requestFor = (vibe, mix, eraId, lenId, flavour, askFor, avoid = [], viewer = false) => {
   const wantShows = Math.round((mix / 100) * askFor);
   const wantMovies = askFor - wantShows;
   const split =
@@ -342,17 +343,21 @@ const requestFor = (vibe, mix, eraId, lenId, flavour, askFor, avoid = []) => {
     .join("\n");
   return (
     `REQUEST\nMood / request: ${vibe}\nFlavour: ${flavour}\n${split}` +
-    (rules ? `\nHard requirements — a title that breaks one is wrong:\n${rules}` : "") +
+    (rules ? `\nHard requirements — a title that breaks one is wrong; check each pick against them:\n${rules}` : "") +
+    (viewer ? "\nNothing from the viewer's Already seen list." : "") +
     (avoid.length ? `\nAlready shown for this request — choose different titles: ${avoid.join("; ")}.` : "") +
     `\nReturn exactly ${askFor} picks.`
   );
 };
 
 // What each call is sent: { stable: [SYSTEM, viewer?], variable }.
-const promptFor = (vibe, mix, eraId, lenId, flavour, askFor, { taste = null, avoid = [] } = {}) => ({
-  stable: [SYSTEM, viewerBlock(taste)].filter(Boolean),
-  variable: requestFor(vibe, mix, eraId, lenId, flavour, askFor, avoid),
-});
+const promptFor = (vibe, mix, eraId, lenId, flavour, askFor, { taste = null, avoid = [] } = {}) => {
+  const viewer = viewerBlock(taste);
+  return {
+    stable: [SYSTEM, viewer].filter(Boolean),
+    variable: requestFor(vibe, mix, eraId, lenId, flavour, askFor, avoid, !!(viewer && /Already seen/.test(viewer))),
+  };
+};
 
 // (tests replace these)
 const deps = {

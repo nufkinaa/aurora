@@ -49,7 +49,8 @@ const DEFAULTS = {
   dailyUsd: 3,
   priceIn: 0.1,       // USD per million tokens (Claude Haiku 5.5 on OpenRouter; prompts
   priceOut: 0.5,      // past 100K tokens cost 0.5 / 2.5, which a batch never reaches)
-  effort: "low",      // the model's thinking: "low" | "medium" | "high"
+  effort: "none",     // the model's thinking: "none" | "low" | "medium" | "high" (with thinking on, the
+                      // batches were measured never to read each other's cache, and it read as well without)
   glossary: true,     // one short first call: the film's names, spelled in Hebrew once
   context: true,      // the film's whole track goes with every batch (cached)
   batch: 40,          // cues per call
@@ -218,7 +219,7 @@ const priceOverride = () => {
 };
 const effortOf = () => {
   const o = opts();
-  return (o.reasoning && typeof o.reasoning === "object" && o.reasoning.effort) || o.effort || "low";
+  return (o.reasoning && typeof o.reasoning === "object" && o.reasoning.effort) || o.effort || "none";
 };
 
 // One call for one batch. `prompt` is { stable, variable } (subtrans.promptFor).
@@ -266,7 +267,7 @@ const glossaryFor = async (names, from, { title = "" } = {}) => {
       ...T.glossaryPrompt(names, from, title),
       cache: false, // small, and asked once per film
       schema: T.GLOSSARY_SCHEMA,
-      effort: "low",
+      effort: "none",
       maxTokens: 3000,
       timeoutMs: 45000,
       model: modelOf(),
