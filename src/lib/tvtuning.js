@@ -44,8 +44,12 @@
 //     "realBuffer": true,        // the player reports the real buffered position
 //                                // (false: whole percents of the film, as before)
 //     "tapSeekNow": true,        // a D-pad tap seeks at once when that part is loaded
-//     "bufferCap": true          // a low-RAM TV stops filling its buffer at its memory cap
-//                                // (30 % of the heap class; media3 1.8 had skipped it)
+//     "bufferCap": true,         // a low-RAM TV stops filling its buffer at its memory cap
+//                                // (media3 1.8 had skipped it)…
+//     "capHeapPct": 45,          // …this share of the app's heap class (30 % held a 40 Mbit/s
+//                                // film at ~6 s ahead; 45 % ~14 s, heap 136 of 256 MB)…
+//     "capBackBufferMs": 10000   // …and a film the cap will hold keeps this much behind
+//                                // (tv-native playback/memCap.ts)
 //   }
 //
 // Anything else in the object is dropped; a value out of range is dropped
@@ -88,6 +92,8 @@ const RANGES = {
   fastStartMs: [0, 5000],
   fastStartRatioPct: [110, 1000],
   bodyTimeoutMs: [0, 20000],
+  capHeapPct: [10, 60],
+  capBackBufferMs: [0, 30000],
 };
 const FLAGS = ["resumeAtSource", "resumeOnKey", "realBuffer", "tapSeekNow", "bufferCap"];
 
@@ -145,6 +151,7 @@ const renderFor = (raw, model) => {
 const DEFAULT_PLAYER = Object.freeze({
   startBufferMs: 2500, rebufferMs: 5000, resumeAtSource: true, resumeOnKey: true, seekSnapMs: 0,
   seekWindowMs: 1500, fastStartMs: 1000, fastStartRatioPct: 150, bodyTimeoutMs: 8000, realBuffer: true, tapSeekNow: true, bufferCap: true,
+  capHeapPct: 45, capBackBufferMs: 10000,
 });
 
 // PURE: config.json's "tvPlayer" -> what the app is told: the defaults, with

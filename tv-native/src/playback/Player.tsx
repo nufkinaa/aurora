@@ -161,7 +161,7 @@ import {currentCapsId, matchFrameRate, noteLie, restoreFrameRate, setPassthrough
 import {personNow} from '../personSync';
 // ---- end picture and sound ----
 import {track} from '../usage';
-import {clearImageMemory, isLowRam} from '../perfTier';
+import {clearImageMemory, deviceInfo, isLowRam} from '../perfTier';
 import {RootStackParamList} from '../navigation';
 import theme, {useTvMetrics} from '../theme';
 // [android-phone] the phone app draws its own touch controls over this same
@@ -173,6 +173,7 @@ import {onPipChange, phoneNative} from '../phone/native';
 import {E as PHONE_GLASS, E_EDGE_THICK as PHONE_EDGE} from '../phone/theme';
 import {menuMaxHeight} from '../popupFit';
 import {refreshTuning, tuning, TUNING_DEFAULTS} from './tuning';
+import {lowRamBuffers} from './memCap';
 import {againStep, CARD_RETRY_MS, REFUSED_UNDER_S, sameSpot, spotOf, StopKind, stopWords, watchNew, watchReset, watchTick} from './recovery';
 import {KEYS_WAIT_MS, readKeys, resumeOnKey, seekOnKey} from './keyframes';
 import {Clock, clockBaseFor, clockFromHeaders, toContent, toMedia} from './clock';
@@ -306,10 +307,15 @@ const BUFFER_CONFIG = {
 // never reach the rebuffer threshold would stall forever). Viewer-invisible:
 // the picture and the start/rebuffer thresholds are the same; a box that
 // lacks the memory simply holds less ahead.
+//
+// [round 3] 45 %, not 30 %: the cap had never run (media3 1.8 skipped it). Once
+// it did, 30 % held a 40 Mbit/s film at ~5.8 s ahead (a 10 s Wi-Fi freeze then
+// stalled 2.5 s); 45 % holds ~13.8 s ahead with the Java heap at 136 of 256 MB
+// on the Mi TV, and the freeze passes (docs/qa/streaming-round-3/tv.md §7).
 const BUFFER_CONFIG_LOW_RAM = {
   ...BUFFER_CONFIG,
   backBufferDurationMs: 10000,
-  maxHeapAllocationPercent: 0.3,
+  maxHeapAllocationPercent: 0.45,
   // and stop filling while less than 10% of the Java heap is free (this check
   // never fired before the patch: a cast zeroed the reserve)
   minBufferMemoryReservePercent: 0.1,
@@ -319,15 +325,27 @@ const BUFFER_CONFIG_LOW_RAM = {
 // (playback/tuning.ts). ONE object per distinct setting, ever — the same
 // identity rule as the constants (a fresh object is a fresh source). With
 // nothing tuned these ARE the constants.
-const tunedBuffers = new Map<string, typeof BUFFER_CONFIG>();
-const bufferConfigFor = (lowRam: boolean) => {
+// [round 3] A low-RAM TV: the memory cap's share of the heap and, for a film
+// the cap will hold, a shorter back buffer (playback/memCap.ts; `bytesPerSec`
+// = the film's size / length, 0 when unknown).
+const tunedBuffers = new Map<string, Record<string, number>>();
+const bufferConfigFor = (lowRam: boolean, bytesPerSec = 0) => {
   const base = lowRam ? BUFFER_CONFIG_LOW_RAM : BUFFER_CONFIG;
   const t = tuning();
-  if (t.startBufferMs === TUNING_DEFAULTS.startBufferMs && t.rebufferMs === TUNING_DEFAULTS.rebufferMs) return base;
-  const key = `${lowRam ? 1 : 0}|${t.startBufferMs}|${t.rebufferMs}`;
+  const cap = lowRam
+    ? lowRamBuffers(t, {memoryClassMb: deviceInfo()?.memoryClass || 0, bytesPerSec, backBufferMs: BUFFER_CONFIG_LOW_RAM.backBufferDurationMs})
+    : null;
+  const heapSame = !cap || cap.heapShare === BUFFER_CONFIG_LOW_RAM.maxHeapAllocationPercent;
+  const backSame = !cap || cap.backBufferMs === BUFFER_CONFIG_LOW_RAM.backBufferDurationMs;
+  if (t.startBufferMs === TUNING_DEFAULTS.startBufferMs && t.rebufferMs === TUNING_DEFAULTS.rebufferMs && heapSame && backSame) return base;
+  const key = `${lowRam ? 1 : 0}|${t.startBufferMs}|${t.rebufferMs}|${cap ? `${cap.heapShare}|${cap.backBufferMs}` : ''}`;
   let c = tunedBuffers.get(key);
   if (!c) {
     c = {...base, bufferForPlaybackMs: t.startBufferMs, bufferForPlaybackAfterRebufferMs: t.rebufferMs};
+    if (cap) {
+      c.maxHeapAllocationPercent = cap.heapShare;
+      c.backBufferDurationMs = cap.backBufferMs;
+    }
     tunedBuffers.set(key, c);
   }
   return c;
@@ -2878,7 +2896,12 @@ export default function Player({
             // Closed mode gates /stream/* like everything else; ExoPlayer
             // forwards these on every segment/range request.
             headers: mediaHeaders(),
-            bufferConfig: bufferConfigFor(lowRam),
+            bufferConfig: bufferConfigFor(
+              lowRam,
+              (itemRef.current?.sizeBytes || 0) > 0 && (itemRef.current?.duration || 0) > 0
+                ? (itemRef.current!.sizeBytes as number) / (itemRef.current!.duration as number)
+                : 0,
+            ),
             minLoadRetryCount: MIN_LOAD_RETRY,
             // (only the uri this was armed for — a reload of the source
             // after an error carries its own position)

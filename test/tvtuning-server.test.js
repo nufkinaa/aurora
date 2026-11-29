@@ -40,7 +40,7 @@ test("tvRender reaches the TV that asks, by model; nothing set answers the measu
     const mi = await get(srv, "/api/tv/tuning?model=MiTV-AFMU0");
     assert.equal(mi.status, 200);
     assert.equal(mi.cache, "no-store");
-    const D = { startBufferMs: 1000, rebufferMs: 5000, resumeAtSource: true, resumeOnKey: true, seekSnapMs: 0, seekWindowMs: 1500, fastStartMs: 1000, fastStartRatioPct: 150, bodyTimeoutMs: 8000, realBuffer: true, tapSeekNow: true, bufferCap: true };
+    const D = { startBufferMs: 1000, rebufferMs: 5000, resumeAtSource: true, resumeOnKey: true, seekSnapMs: 0, seekWindowMs: 1500, fastStartMs: 1000, fastStartRatioPct: 150, bodyTimeoutMs: 8000, realBuffer: true, tapSeekNow: true, bufferCap: true, capHeapPct: 45, capBackBufferMs: 10000 };
     assert.deepEqual(mi.body, { ...D, tvRender: { cull: true, recommended: true, pool: false } });
     const other = await get(srv, "/api/tv/tuning?model=Chromecast%20HD");
     assert.deepEqual(other.body, { ...D, tvRender: { cull: true } });
@@ -53,7 +53,7 @@ test("tvRender reaches the TV that asks, by model; nothing set answers the measu
   try {
     const r = await get(bare, "/api/tv/tuning?model=MiTV-AFMU0");
     assert.equal(r.status, 200);
-    assert.deepEqual(r.body, { startBufferMs: 2500, rebufferMs: 5000, resumeAtSource: true, resumeOnKey: true, seekSnapMs: 0, seekWindowMs: 1500, fastStartMs: 1000, fastStartRatioPct: 150, bodyTimeoutMs: 8000, realBuffer: true, tapSeekNow: true, bufferCap: true }, "no tvPlayer: the measured start-up; no tvRender: every rendering switch as the build says");
+    assert.deepEqual(r.body, { startBufferMs: 2500, rebufferMs: 5000, resumeAtSource: true, resumeOnKey: true, seekSnapMs: 0, seekWindowMs: 1500, fastStartMs: 1000, fastStartRatioPct: 150, bodyTimeoutMs: 8000, realBuffer: true, tapSeekNow: true, bufferCap: true, capHeapPct: 45, capBackBufferMs: 10000 }, "no tvPlayer: the measured start-up; no tvRender: every rendering switch as the build says");
   } finally {
     await bare.stop();
   }

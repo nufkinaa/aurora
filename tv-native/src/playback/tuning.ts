@@ -59,6 +59,10 @@ export type Tuning = {
   /** a low-RAM TV's buffer stops growing at its memory cap (BUFFER_CONFIG_LOW_RAM:
    *  30 % of the heap class); false = media3 1.8's stock rule only, as before */
   bufferCap: boolean;
+  /** the low-RAM memory cap's share of the app's heap class, percent */
+  capHeapPct: number;
+  /** the back buffer (ms) of a film the low-RAM cap will hold (playback/memCap.ts) */
+  capBackBufferMs: number;
 };
 
 /** What this build does when the server says nothing. */
@@ -75,6 +79,8 @@ export const TUNING_DEFAULTS: Tuning = {
   realBuffer: true,
   tapSeekNow: true,
   bufferCap: true,
+  capHeapPct: 45,
+  capBackBufferMs: 10000,
 };
 
 /** PURE: the server's answer over the defaults; anything odd is ignored. */
@@ -105,6 +111,10 @@ export const applyTuning = (raw: unknown, base: Tuning = TUNING_DEFAULTS): Tunin
   if (typeof r.realBuffer === 'boolean') out.realBuffer = r.realBuffer;
   if (typeof r.tapSeekNow === 'boolean') out.tapSeekNow = r.tapSeekNow;
   if (typeof r.bufferCap === 'boolean') out.bufferCap = r.bufferCap;
+  const heap = num(r.capHeapPct, 10, 60);
+  if (heap != null) out.capHeapPct = heap;
+  const back = num(r.capBackBufferMs, 0, 30000);
+  if (back != null) out.capBackBufferMs = back;
   return out;
 };
 
