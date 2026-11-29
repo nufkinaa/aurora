@@ -624,7 +624,13 @@ test("let Aurora pick on the remote: chips, That's my vibe, the picks side by si
   expect(byUi(r, 'group.ai')).toHaveLength(1);
   expect(byUi(r, 'group.swipe')).toHaveLength(1);
   mockGroup.choose.mockResolvedValue({session: vibeOf({phase: 'chosen', chosen: {key: 'a', by: 'Elia', card: CARD_A}})});
+  // an OK that lands as the picks arrive (meant for the view before) does not play
   await act(async () => plays[0].props.onPress());
+  expect(mockGroup.choose).not.toHaveBeenCalled();
+  await act(async () => {
+    await new Promise<void>(res => setTimeout(() => res(), 750));
+  });
+  await act(async () => byUi(r, 'group.play')[0].props.onPress());
   await flush();
   expect(mockGroup.choose).toHaveBeenCalledWith('AB7K', 'a');
   expect(nav.replace).toHaveBeenCalledWith('Player', {id: 'lib-a', title: 'Alpha'});

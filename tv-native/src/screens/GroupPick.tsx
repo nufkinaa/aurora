@@ -1675,6 +1675,7 @@ function VibedView({
 
 // The AI's picks, side by side: the poster, the why, who it suits, Play.
 const AI_POSTER_H = 156;
+const PLAY_ARM_MS = 700;
 function AiView({
   mainRef,
   session,
@@ -1699,6 +1700,16 @@ function AiView({
   const a = session.ai;
   const picks = (a && a.picks) || [];
   const label = playLabel(session);
+  // The picks can land under a press meant for the view before (Ask Aurora
+  // now, That's my vibe): on the Mi TV that OK played the first pick. Play
+  // listens only once the picks have been on screen for a moment.
+  const shownAt = picks.map(p => p.key).join('|');
+  const [armedFor, setArmedFor] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setArmedFor(shownAt), PLAY_ARM_MS);
+    return () => clearTimeout(t);
+  }, [shownAt]);
+  const armed = armedFor === shownAt;
   return (
     <View style={styles.ai}>
       <View style={styles.prizeKicker}>
@@ -1748,7 +1759,7 @@ function AiView({
                   label={label}
                   hasTVPreferredFocus={i === 0 && !quiet}
                   dim={busy === 'play'}
-                  onPress={() => onPlay(p.key)}
+                  onPress={() => armed && onPlay(p.key)}
                 />
               </View>
             </View>
