@@ -50,6 +50,7 @@ const SCHEMA = {
   openrouterApiKey: [T.str, "none: AI picks stay off (or OPENROUTER_API_KEY in .env)", true],
   aiModel: [T.str, '"anthropic/claude-haiku-5.5"'],
   aiFallbackModels: [T.strList, '["google/gemini-3.1-flash-lite"] (an empty list: no fallback)'],
+  aiProviders: [T.strList, '["google-vertex", "azure"] (OpenRouter provider slugs; an empty list: OpenRouter chooses)'],
   subtitleAi: [T.obj, "Hebrew subtitles translated when a title has none, when an AI key is set (media/subai.js budgets)"],
   torrents: [T.bool, "true"],
   preconvert: [T.bool, "true"],

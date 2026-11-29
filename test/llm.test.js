@@ -61,6 +61,15 @@ test("the request: the model then its fallbacks, no sampling settings, no thinki
   });
 });
 
+test("the hosts: config.AI_PROVIDERS first, the rest allowed; a caller's own; [] leaves it to OpenRouter", async () => {
+  await withConfig({ AI_PROVIDERS: ["google-vertex", "azure"] }, () => {
+    assert.deepEqual(llm.bodyFor({ variable: "x" }).provider, { order: ["google-vertex", "azure"], allow_fallbacks: true });
+    assert.deepEqual(llm.bodyFor({ variable: "x", providers: ["anthropic"] }).provider, { order: ["anthropic"], allow_fallbacks: true });
+    assert.equal("provider" in llm.bodyFor({ variable: "x", providers: [] }), false);
+  });
+  await withConfig({ AI_PROVIDERS: [] }, () => assert.equal("provider" in llm.bodyFor({ variable: "x" }), false));
+});
+
 test("the cache breakpoints: one at the end of each stable piece, none on the variable part", () => {
   const m = llm.messagesFor({ stable: ["RULES", "FILM SCRIPT"], variable: "LINES" });
   assert.equal(m.length, 2);

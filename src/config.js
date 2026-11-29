@@ -182,6 +182,17 @@ module.exports = {
   AI_FALLBACKS: Array.isArray(userConfig.aiFallbackModels)
     ? userConfig.aiFallbackModels.filter((m) => typeof m === "string" && m)
     : ["google/gemini-3.1-flash-lite"],
+  // Which host serves the model first (OpenRouter provider slugs; the others
+  // stay allowed as fallbacks). Haiku 5.5 is served by five (Google Vertex,
+  // Azure, Anthropic, Amazon Bedrock, Claude on AWS) and each keeps its OWN
+  // prompt cache: left to OpenRouter, requests spread across them and the
+  // cache was missed (measured on nufurora 2026-11-29: subtitle batches never
+  // read each other's cache, 28% of recommender input re-written). One host
+  // first, every time, is one cache. Vertex and Azure were the quickest there
+  // (~3.0 s for a 7-pick call, Anthropic's own ~3.7 s). [] leaves it to OpenRouter.
+  AI_PROVIDERS: Array.isArray(userConfig.aiProviders)
+    ? userConfig.aiProviders.filter((m) => typeof m === "string" && m)
+    : ["google-vertex", "azure"],
   // Hebrew subtitles translated by that same provider and key when a title has
   // none (media/subai.js). Off with no key; "subtitleAi": { "enabled": false }
   // turns it off with one. The rest are budgets (media/subai.js DEFAULTS):
