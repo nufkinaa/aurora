@@ -150,6 +150,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     audiences: 'whom each profile’s answers are filtered for, keyed by that profile and only ever read for it (Home’s snapshot check)',
     historyWrites: 'writes in flight to the server (a Home read waits for them; each is gone once answered, whoever’s it was)',
     historyGen: 'a count of this box’s writes to the watch history (only ever compared with itself: "anything written since?")',
+    saveSeq: 'the newest progress save per profile|title still being retried (keyed by the profile; each entry is gone once its save is answered or given up)',
   },
   'homeSnapshot.ts': {
     marked: 'which launch marks this run has logged',
