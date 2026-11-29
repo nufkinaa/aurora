@@ -266,6 +266,19 @@ class AvModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
     System.setProperty(PASSTHROUGH_PROP, if (on) "1" else "0")
   }
 
+  // ------------------------------------------------------------ the player's own numbers
+  // Streaming round 3 (the server's tuning, playback/tuning.ts): read inside
+  // react-native-video's patch at the moment they matter — the fast start when
+  // a start waits, the silent-body timeout on each answer, the buffer level on
+  // each progress event. Clamped here as well as in the app.
+  @ReactMethod
+  fun setPlayerTuning(fastStartMs: Double, fastStartRatioPct: Double, bodyTimeoutMs: Double, realBuffer: Boolean) {
+    System.setProperty("aurora.start.fastMs", fastStartMs.toLong().coerceIn(0L, 5000L).toString())
+    System.setProperty("aurora.start.fastRatioPct", fastStartRatioPct.toLong().coerceIn(110L, 1000L).toString())
+    System.setProperty("aurora.http.bodyTimeoutMs", bodyTimeoutMs.toLong().coerceIn(0L, 20000L).toString())
+    System.setProperty("aurora.buffer.real", if (realBuffer) "1" else "0")
+  }
+
   companion object {
     /** Read by react-native-video's audio sink (the patch): "0" = plain stereo PCM only. */
     const val PASSTHROUGH_PROP = "aurora.audio.passthrough"

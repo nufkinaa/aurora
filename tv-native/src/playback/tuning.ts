@@ -27,6 +27,7 @@
 import {api} from '../api';
 import {applyServerRender} from '../render';
 import {deviceInfo} from '../perfTier';
+import {setPlayerTuning} from '../av';
 
 export type Tuning = {
   startBufferMs: number;
@@ -36,6 +37,25 @@ export type Tuning = {
   resumeOnKey: boolean;
   /** a seek lands on a keyframe this close to its target; 0 = exactly there */
   seekSnapMs: number;
+  // ---- streaming round 3 (native player; this build and later)
+  /** a viewer's seek (a tap, a hold, the phone's scrub) may land on a keyframe /
+   *  segment start this close either side of its target, chosen by ExoPlayer
+   *  itself (seek parameters); 0 = exactly there */
+  seekWindowMs: number;
+  /** a start (not a rebuffer) may begin on this much film once the line has
+   *  filled the buffer fastStartRatioPct faster than real time; 0 = off (the
+   *  startBufferMs threshold for every line) */
+  fastStartMs: number;
+  /** …how much faster than real time the buffer must have filled, in percent
+   *  (150 = 1.5x), counted from the start's first request */
+  fastStartRatioPct: number;
+  /** a film's answer that goes silent this long after it began is a dead
+   *  connection (the player retries on a fresh one); 0 = the 20 s read timeout */
+  bodyTimeoutMs: number;
+  /** the player reports the real buffered position (false: whole percent steps) */
+  realBuffer: boolean;
+  /** a D-pad tap on the bar seeks at once when that part is already loaded */
+  tapSeekNow: boolean;
 };
 
 /** What this build does when the server says nothing. */
@@ -45,6 +65,12 @@ export const TUNING_DEFAULTS: Tuning = {
   resumeAtSource: false,
   resumeOnKey: true,
   seekSnapMs: 0,
+  seekWindowMs: 1500,
+  fastStartMs: 1000,
+  fastStartRatioPct: 150,
+  bodyTimeoutMs: 8000,
+  realBuffer: true,
+  tapSeekNow: true,
 };
 
 /** PURE: the server's answer over the defaults; anything odd is ignored. */
@@ -64,6 +90,16 @@ export const applyTuning = (raw: unknown, base: Tuning = TUNING_DEFAULTS): Tunin
   if (typeof r.resumeOnKey === 'boolean') out.resumeOnKey = r.resumeOnKey;
   const snap = num(r.seekSnapMs, 0, 5000);
   if (snap != null) out.seekSnapMs = snap;
+  const win = num(r.seekWindowMs, 0, 5000);
+  if (win != null) out.seekWindowMs = win;
+  const fast = num(r.fastStartMs, 0, 5000);
+  if (fast != null) out.fastStartMs = fast;
+  const ratio = num(r.fastStartRatioPct, 110, 1000);
+  if (ratio != null) out.fastStartRatioPct = ratio;
+  const body = num(r.bodyTimeoutMs, 0, 20000);
+  if (body != null) out.bodyTimeoutMs = body;
+  if (typeof r.realBuffer === 'boolean') out.realBuffer = r.realBuffer;
+  if (typeof r.tapSeekNow === 'boolean') out.tapSeekNow = r.tapSeekNow;
   return out;
 };
 
@@ -82,6 +118,7 @@ export const refreshTuning = (): void => {
     .tvTuning(deviceInfo()?.model)
     .then(raw => {
       current = applyTuning(raw);
+      setPlayerTuning(current);
       // (an answer without the section switches every rendering switch off again)
       applyServerRender(raw && typeof raw === 'object' ? (raw as Record<string, unknown>).tvRender : null);
     })

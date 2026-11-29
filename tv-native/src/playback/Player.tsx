@@ -157,7 +157,7 @@ import {AUDIO_FX_KEYS, AUDIO_FX_NAMES, AUDIO_FX_NOTES} from '../audioFx';
 // ---- picture and sound (TV round 2026-10-19): the server's play decision,
 // refresh-rate matching, passthrough — avCaps.ts (rules), av.ts (native) ----
 import {armPlan, lieFrom, Play, preparedFor, profileFor, readPlay, silentLie, wantsFrameRate} from '../avCaps';
-import {matchFrameRate, noteLie, restoreFrameRate, setPassthrough} from '../av';
+import {matchFrameRate, noteLie, restoreFrameRate, setPassthrough, setPlayerTuning} from '../av';
 import {personNow} from '../personSync';
 // ---- end picture and sound ----
 import {track} from '../usage';
@@ -668,6 +668,7 @@ export default function Player({
   // asks for the same mode meanwhile, and the screen does not blink twice).
   useEffect(() => {
     setPassthrough(personNow()?.surround !== 'stereo');
+    setPlayerTuning(tuning()); // (read by the player when it starts and seeks)
     return () => restoreFrameRate(1500);
   }, []);
   // REFRESH-RATE MATCHING: a library film whose frame rate the server knows
@@ -879,6 +880,11 @@ export default function Player({
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const countdownTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const pendingSeek = useRef<number | null>(null);
+  // [round 3] the seek on its way is the VIEWER's (a tap, a hold, a skip, the
+  // phone's scrub): it may land on a keyframe within tuning().seekWindowMs of
+  // its target (ExoPlayer's seek parameters). Everything else seeks exactly: a
+  // resume, the stall nudge, a watch party, Skip intro, Restart.
+  const looseSeek = useRef(false);
   const seekNowRef = useRef<(sec: number) => void>(() => {});
   const seekPreviewRef = useRef<number | null>(null);
   // [scrub-previews] The TV's scrub session (scrubAccel.ts: taps, the hold's
@@ -2898,6 +2904,9 @@ export default function Player({
     if (pendingSeek.current == null) return;
     let target = pendingSeek.current;
     pendingSeek.current = null;
+    // (taken here: a far seek returns before the native one, and must not leave it set)
+    const loose = looseSeek.current && !party.current;
+    looseSeek.current = false;
     console.log(`[player] seek ${(curRef.current || 0).toFixed(1)} -> ${target.toFixed(1)}`);
     // [scrub-previews] the seek is made: the picture goes, the marker stays
     {
@@ -3012,8 +3021,11 @@ export default function Player({
       }
     }
     // Native seeks are in PLAYLIST (media) time: content time minus the
-    // clock base of the playlist (clock.ts).
-    videoRef.current?.seek(toMedia(clockBase.current, target));
+    // clock base of the playlist (clock.ts). [round 3] A viewer's seek carries
+    // the window: ExoPlayer lands on the nearest keyframe (or segment start)
+    // within it, else exactly (a build without the native side ignores it).
+    const tol = loose && !isTorrent ? tuning().seekWindowMs / 1000 : 0;
+    videoRef.current?.seek(toMedia(clockBase.current, target), tol);
     curRef.current = target;
     progTime.current = target;
     progAt.current = Date.now();
@@ -3091,6 +3103,7 @@ export default function Player({
       // Order matters: showControls() refreshes the scrubber from the live refs,
       // so the preview target must be set AFTER it to win the batch.
       showControls();
+      looseSeek.current = true;
       seekTo(base + dir * step);
       // [scrub-previews] the picture of where it is headed, until the seek is made
       if (pendingSeek.current != null) seekLive.set({t: pendingSeek.current, thumb: true});
@@ -3153,6 +3166,7 @@ export default function Player({
       seekLive.set(null);
       return;
     }
+    looseSeek.current = true;
     seekLive.set({t: target, thumb: true});
     seekNowRef.current(target); // one seek, now (the pause was the debounce)
     showControlsRef.current(); // the auto-hide counts from here
@@ -4222,12 +4236,14 @@ export default function Player({
         // as a skip does it: the chrome first (it refreshes the scrubber from
         // the live refs), the target after, so the target wins
         showControls();
+        looseSeek.current = true;
         seekTo(sec);
       },
       // a phone's scrub: one absolute target per release, nothing to gather —
       // made at once, not after seekTo's 450 ms wait for more presses
       seekNow: (sec: number) => {
         showControls();
+        looseSeek.current = true;
         seekNowRef.current(sec);
       },
       next: () => {
@@ -5188,6 +5204,7 @@ export default function Player({
           onSkip={dir => skip(dir)}
           onSeek={sec => {
             showControls();
+            looseSeek.current = true;
             seekTo(sec);
           }}
           onFit={f => {
@@ -5231,6 +5248,7 @@ export default function Player({
           onSeek={sec => {
             seekPreviewRef.current = null;
             setSeekPreview(null);
+            looseSeek.current = true;
             seekTo(sec);
             showControls();
           }}

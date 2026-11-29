@@ -1,8 +1,8 @@
 diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/DataSourceUtil.kt b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/DataSourceUtil.kt
-index 96a7887..8d4035b 100644
+index 96a7887d..72c20e9e 100644
 --- a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/DataSourceUtil.kt
 +++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/DataSourceUtil.kt
-@@ -59,7 +59,22 @@ object DataSourceUtil {
+@@ -59,7 +59,41 @@ object DataSourceUtil {
          bandwidthMeter: DefaultBandwidthMeter?,
          requestHeaders: Map<String, String>?
      ): HttpDataSource.Factory {
@@ -22,12 +22,31 @@ index 96a7887..8d4035b 100644
 +        val client = OkHttpClientProvider.getOkHttpClient().newBuilder()
 +            .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
 +            .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
++            // Aurora (streaming round 3): ONCE THE ANSWER HAS STARTED, a body that
++            // goes silent for aurora.http.bodyTimeoutMs (8 s) is a dead connection.
++            // The 20 s above still covers the wait for the answer itself (a drive
++            // waking up, a segment being made); only the gap between bytes of a
++            // body already flowing is shortened. A slow line still sends bytes
++            // every fraction of a second, so it is never cut. ExoPlayer then
++            // retries the read at once on a fresh connection (madeProgress resets
++            // its error count). 0 = the 20 s for everything, as before.
++            .addNetworkInterceptor { chain ->
++                val response = chain.proceed(chain.request())
++                val ms = (System.getProperty("aurora.http.bodyTimeoutMs") ?: "8000").trim().toLongOrNull() ?: 8000L
++                if (ms > 0) {
++                    try {
++                        response.body?.source()?.timeout()?.timeout(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
++                    } catch (_: Throwable) {
++                    }
++                }
++                response
++            }
 +            .build()
          val container = client.cookieJar as CookieJarContainer
          val handler = ForwardingCookieHandler(context)
          container.setCookieJar(JavaNetCookieJar(handler))
 diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ExoPlayerView.kt b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ExoPlayerView.kt
-index bb945fe..41fc4a2 100644
+index bb945fe7..af9f09e9 100644
 --- a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ExoPlayerView.kt
 +++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ExoPlayerView.kt
 @@ -214,8 +214,19 @@ class ExoPlayerView @JvmOverloads constructor(context: Context, attrs: Attribute
@@ -53,10 +72,50 @@ index bb945fe..41fc4a2 100644
          // Disable/enable scrubbing based on seekable
          val timeBar = playerView.findViewById<DefaultTimeBar?>(androidx.media3.ui.R.id.exo_progress)
 diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
-index e16ac96..1ff5af1 100644
+index e16ac96d..f32d8dc0 100644
 --- a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
 +++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
-@@ -564,6 +564,7 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -285,8 +285,17 @@ public class ReactExoplayerView extends FrameLayout implements
+             if (exoPlayerView != null && isPlayingAd() && controls) {
+                 exoPlayerView.hideController();
+             }
+-            long bufferedDuration = player.getBufferedPercentage() * player.getDuration() / 100;
+             long duration = player.getDuration();
++            // Aurora: the real buffered position. getBufferedPercentage() is a WHOLE
++            // percent of the film (89 s steps on a 2.5-hour film, rounded down), so
++            // nothing in the app could see how much was really ready. The old figure
++            // stays behind aurora.buffer.real=0 (the server's tuning, realBuffer false).
++            long bufferedDuration;
++            if ("0".equals(System.getProperty("aurora.buffer.real", "1")) || duration == C.TIME_UNSET) {
++                bufferedDuration = player.getBufferedPercentage() * duration / 100;
++            } else {
++                bufferedDuration = Math.min(Math.max(player.getBufferedPosition(), 0), Math.max(duration, 0));
++            }
+             long pos = player.getCurrentPosition();
+             if (pos > duration) {
+                 pos = duration;
+@@ -561,9 +570,28 @@ public class ReactExoplayerView extends FrameLayout implements
+         exoPlayerView.updateSurfaceView(viewType);
+     }
+ 
++    // Aurora: when the player last began waiting for the film (a prepare, a seek):
++    // the fast-start rule below reads how fast the buffer is filling from it.
++    // 0 = not waiting for a start (a rebuffer is never a fast start).
++    private volatile long auroraWaitSinceMs = 0;
++    private volatile boolean auroraFastSaid = false;
++    // ...and the first buffer level seen after it, with when (0 = none yet)
++    private volatile long auroraFillT0 = 0;
++    private volatile long auroraFillB0 = 0;
++
++    private static long auroraProp(String key, long dflt) {
++        try {
++            String v = System.getProperty(key);
++            return v == null ? dflt : Long.parseLong(v.trim());
++        } catch (Throwable t) {
++            return dflt;
++        }
++    }
++
      private class RNVLoadControl extends DefaultLoadControl {
          private final int availableHeapInBytes;
          private final Runtime runtime;
@@ -64,7 +123,7 @@ index e16ac96..1ff5af1 100644
          public RNVLoadControl(DefaultAllocator allocator, BufferConfig config) {
              super(allocator,
                      config.getMinBufferMs() != BufferConfig.Companion.getBufferConfigPropUnsetInt()
-@@ -585,6 +586,9 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -585,6 +613,9 @@ public class ReactExoplayerView extends FrameLayout implements
                              : DefaultLoadControl.DEFAULT_BACK_BUFFER_DURATION_MS,
                      DefaultLoadControl.DEFAULT_RETAIN_BACK_BUFFER_FROM_KEYFRAME);
              runtime = Runtime.getRuntime();
@@ -74,7 +133,61 @@ index e16ac96..1ff5af1 100644
              ActivityManager activityManager = (ActivityManager) themedReactContext.getSystemService(ThemedReactContext.ACTIVITY_SERVICE);
              double maxHeap = config.getMaxHeapAllocationPercent() != BufferConfig.Companion.getBufferConfigPropUnsetDouble()
                      ? config.getMaxHeapAllocationPercent()
-@@ -599,9 +603,17 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -592,6 +623,53 @@ public class ReactExoplayerView extends FrameLayout implements
+             availableHeapInBytes = (int) Math.floor(activityManager.getMemoryClass() * maxHeap * 1024 * 1024);
+         }
+ 
++        // Aurora: START ON A SMALL BUFFER WHEN THE LINE IS PLAINLY FAST, wait for the
++        // full one when it is not. The start threshold (bufferForPlaybackMs, the
++        // server's startBufferMs: 2500 since 1.15.47) is what a thin line needs to
++        // avoid an early stall; on a line that fills the buffer faster than the film
++        // plays it is only seconds of waiting. So: once at least aurora.start.fastMs
++        // (1000) is buffered, AND the buffer has been GROWING at least
++        // aurora.start.fastRatioPct / 100 (1.5x) as fast as real time — measured
++        // from the first film that arrived after the start or seek, over at least
++        // half a second, so the request's own setup is not counted as the line —
++        // playback starts. Everything else is the stock rule, unchanged: a thin
++        // line still waits for the full threshold, a rebuffer always does, fastMs 0
++        // turns it off.
++        @Override
++        public boolean shouldStartPlayback(androidx.media3.exoplayer.LoadControl.Parameters p) {
++            if (super.shouldStartPlayback(p)) {
++                auroraFastSaid = false;
++                return true;
++            }
++            if (p.rebuffering) return false;
++            long t0 = auroraFillT0;
++            long fastMs = auroraProp("aurora.start.fastMs", 1000);
++            if (auroraWaitSinceMs <= 0 || t0 <= 0 || fastMs <= 0) return false;
++            long bufferedMs = Util.getPlayoutDurationForMediaDuration(p.bufferedDurationUs, p.playbackSpeed) / 1000;
++            if (bufferedMs < fastMs) return false;
++            long span = android.os.SystemClock.elapsedRealtime() - t0;
++            if (span < 500) return false;
++            long grew = bufferedMs - auroraFillB0;
++            long pct = Math.max(100, auroraProp("aurora.start.fastRatioPct", 150));
++            boolean go = grew * 100 >= pct * span;
++            if (go && !auroraFastSaid) {
++                auroraFastSaid = true;
++                android.util.Log.i("AuroraStart", "fast start: " + bufferedMs + " ms buffered, +" + grew + " ms in " + span + " ms");
++            }
++            return go;
++        }
++
++        // Aurora: the first sample of the buffer after a start or a seek (for the
++        // fast start above). Nothing else changes: the stock rule decides.
++        @Override
++        public boolean shouldContinueLoading(androidx.media3.exoplayer.LoadControl.Parameters p) {
++            if (auroraWaitSinceMs > 0 && auroraFillT0 == 0 && p.bufferedDurationUs > 0) {
++                auroraFillB0 = Util.getPlayoutDurationForMediaDuration(p.bufferedDurationUs, p.playbackSpeed) / 1000;
++                auroraFillT0 = android.os.SystemClock.elapsedRealtime();
++            }
++            return super.shouldContinueLoading(p);
++        }
++
+         @Override
+         public boolean shouldContinueLoading(long playbackPositionUs, long bufferedDurationUs, float playbackSpeed) {
+             if (bufferingStrategy == BufferingStrategy.BufferingStrategyEnum.DisableBuffering) {
+@@ -599,9 +677,17 @@ public class ReactExoplayerView extends FrameLayout implements
              } else if (bufferingStrategy == BufferingStrategy.BufferingStrategyEnum.DependingOnMemory) {
                  // The goal of this algorithm is to pause video loading (increasing the buffer)
                  // when available memory on device become low.
@@ -93,7 +206,7 @@ index e16ac96..1ff5af1 100644
                      return false;
                  }
                  long usedMemory = runtime.totalMemory() - runtime.freeMemory();
-@@ -609,9 +621,10 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -609,9 +695,10 @@ public class ReactExoplayerView extends FrameLayout implements
                  double minBufferMemoryReservePercent = source.getBufferConfig().getMinBufferMemoryReservePercent() != BufferConfig.Companion.getBufferConfigPropUnsetDouble()
                          ? source.getBufferConfig().getMinBufferMemoryReservePercent()
                          : ReactExoplayerView.DEFAULT_MIN_BUFFER_MEMORY_RESERVE;
@@ -107,7 +220,7 @@ index e16ac96..1ff5af1 100644
                      // We don't have enough memory in reserve so we stop buffering to allow other components to use it instead
                      return false;
                  }
-@@ -730,8 +743,28 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -730,8 +817,28 @@ public class ReactExoplayerView extends FrameLayout implements
              this.bandwidthMeter = config.getBandwidthMeter();
          }
  
@@ -137,3 +250,54 @@ index e16ac96..1ff5af1 100644
                          .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
                          .setEnableDecoderFallback(true)
                          .forceEnableMediaCodecAsynchronousQueueing();
+@@ -878,6 +985,11 @@ public class ReactExoplayerView extends FrameLayout implements
+         }
+ 
+         boolean haveResumePosition = resumeWindow != C.INDEX_UNSET;
++        // Aurora: a start lands exactly where it was sent (a viewer's seek may have
++        // left a tolerance on this player), and its wait begins now.
++        player.setSeekParameters(androidx.media3.exoplayer.SeekParameters.EXACT);
++        auroraFillT0 = 0;
++        auroraWaitSinceMs = android.os.SystemClock.elapsedRealtime();
+         if (haveResumePosition) {
+             player.seekTo(resumeWindow, resumePosition);
+             player.setMediaSource(mediaSource, false);
+@@ -2584,7 +2696,20 @@ public class ReactExoplayerView extends FrameLayout implements
+     }
+ 
+     public void seekTo(long positionMs) {
++        seekTo(positionMs, 0);
++    }
++
++    // Aurora: a seek may land on a sync point (a keyframe; in HLS, a segment's
++    // start) within toleranceMs either side of its target, instead of decoding
++    // every frame from the keyframe before it unseen (Mi TV: ~0.1 s per second
++    // of GOP). 0 = exactly there, as always (the app's own seeks: resumes, the
++    // stall nudge, a watch party).
++    public void seekTo(long positionMs, long toleranceMs) {
+         if (player != null) {
++            long tolUs = Math.max(0, toleranceMs) * 1000;
++            player.setSeekParameters(tolUs > 0 ? new androidx.media3.exoplayer.SeekParameters(tolUs, tolUs) : androidx.media3.exoplayer.SeekParameters.EXACT);
++            auroraFillT0 = 0;
++            auroraWaitSinceMs = android.os.SystemClock.elapsedRealtime();
+             player.seekTo(positionMs);
+         }
+     }
+diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/react/VideoManagerModule.kt b/node_modules/react-native-video/android/src/main/java/com/brentvatne/react/VideoManagerModule.kt
+index 15031e79..fdf1b70e 100644
+--- a/node_modules/react-native-video/android/src/main/java/com/brentvatne/react/VideoManagerModule.kt
++++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/react/VideoManagerModule.kt
+@@ -44,10 +44,11 @@ class VideoManagerModule(reactContext: ReactApplicationContext?) : ReactContextB
+     }
+ 
+     @ReactMethod
+-    @Suppress("UNUSED_PARAMETER") // codegen compatibility
+     fun seekCmd(reactTag: Int, time: Float, tolerance: Float) {
++        // Aurora: the tolerance (seconds) reaches ExoPlayer's seek parameters
++        // (ReactExoplayerView.seekTo); it was dropped here. 0 = exact.
+         performOnPlayerView(reactTag) {
+-            it?.seekTo((time * 1000f).roundToInt().toLong())
++            it?.seekTo((time * 1000f).roundToInt().toLong(), (tolerance * 1000f).roundToInt().toLong())
+         }
+     }
+ 

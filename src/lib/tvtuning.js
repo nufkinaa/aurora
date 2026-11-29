@@ -26,9 +26,24 @@
 //                                // the picture (Mi TV: ~0.1 s per second past a keyframe;
 //                                // a resume 9 s past one took 1.1 s longer). The app:
 //                                // tv-native src/playback/keyframes.ts; the list: lib/tvkeys.js
-//     "seekSnapMs": 0            // a SEEK lands on a keyframe this close to its target
+//     "seekSnapMs": 0,           // a SEEK lands on a keyframe this close to its target
 //                                // (0 = exactly where it was sent, as always). It moves
 //                                // where a seek lands, so it is off unless the admin sets it
+//     // streaming round 3 — read by TV builds from 5.9.12 (ExoPlayer itself decides):
+//     "seekWindowMs": 1500,      // a VIEWER's seek (a tap, a hold, a skip, the phone's
+//                                // scrub) may land on a keyframe / segment start this
+//                                // close either side (seek parameters); 0 = exact.
+//                                // Resumes, the stall nudge and watch parties stay exact
+//     "fastStartMs": 1000,       // a start may begin on this much film once the line has
+//     "fastStartRatioPct": 150,  // filled the buffer this much faster than real time (1.5x,
+//                                // counted from the first request); a thin line still
+//                                // waits for startBufferMs; fastStartMs 0 = off
+//     "bodyTimeoutMs": 8000,     // an answer that goes silent this long after it began is
+//                                // a dead connection: the player retries on a fresh one
+//                                // (the wait for the answer itself keeps 20 s); 0 = 20 s
+//     "realBuffer": true,        // the player reports the real buffered position
+//                                // (false: whole percents of the film, as before)
+//     "tapSeekNow": true         // a D-pad tap seeks at once when that part is loaded
 //   }
 //
 // Anything else in the object is dropped; a value out of range is dropped
@@ -67,8 +82,12 @@ const RANGES = {
   startBufferMs: [250, 5000],
   rebufferMs: [1000, 20000],
   seekSnapMs: [0, 5000],
+  seekWindowMs: [0, 5000],
+  fastStartMs: [0, 5000],
+  fastStartRatioPct: [110, 1000],
+  bodyTimeoutMs: [0, 20000],
 };
-const FLAGS = ["resumeAtSource", "resumeOnKey"];
+const FLAGS = ["resumeAtSource", "resumeOnKey", "realBuffer", "tapSeekNow"];
 
 // PURE: whatever config.json holds -> what the app is told.
 const sanitize = (raw) => {
@@ -120,7 +139,11 @@ const renderFor = (raw, model) => {
 // 5000 ms: 5.6 s, none. A second of start for most of the early stops.
 // resumeOnKey since streaming round 2 (docs/qa/streaming-round-2/tv.md): a resume
 // lands on a keyframe inside its own leeway. seekSnapMs stays 0 (see the top).
-const DEFAULT_PLAYER = Object.freeze({ startBufferMs: 2500, rebufferMs: 5000, resumeAtSource: true, resumeOnKey: true, seekSnapMs: 0 });
+// The round-3 keys (seekWindowMs … tapSeekNow): docs/qa/streaming-round-3/tv.md.
+const DEFAULT_PLAYER = Object.freeze({
+  startBufferMs: 2500, rebufferMs: 5000, resumeAtSource: true, resumeOnKey: true, seekSnapMs: 0,
+  seekWindowMs: 1500, fastStartMs: 1000, fastStartRatioPct: 150, bodyTimeoutMs: 8000, realBuffer: true, tapSeekNow: true,
+});
 
 // PURE: config.json's "tvPlayer" -> what the app is told: the defaults, with
 // every valid key config.json sets in their place.
