@@ -639,6 +639,81 @@ const warm = async () => {
   return prepare();
 };
 
+// ---------- a person's taste, in words ----------
+// What a language model is told about one person (media/ai.js, the mood
+// picks; Pick together merges several people's). Plain data, built from the
+// same model the home rows use:
+//   loved      the strongest liked titles, each with the reason it counts
+//              ("you rated Arrival 5★") — newest evidence counts more, as
+//              everywhere in person.js
+//   disliked   the strongest dislikes, with theirs ("you gave up on X")
+//   themes     the taxonomy's themes they lean toward / away from
+//   genres     their genres, most-watched first; picked: the Settings picks
+//   seen       IMDb ids never to suggest again (watched, rated, given up,
+//              removed, "not for me" — the CONSUMED rule of More like this),
+//              sorted; seenTitles the ones the index can name, by title
+// No scores, no dates, every list in a fixed order: it is sent inside a
+// cached prompt prefix, where one changed byte is a cache miss — the same
+// history gives the same bytes. null before the index is built or without
+// a profile.
+const NEG_WHY = [
+  ["rated1", (t) => `you rated ${t} 1★`],
+  ["rated2", (t) => `you rated ${t} 2★`],
+  ["abandoned", (t) => `you gave up on ${t}`],
+  ["dropped", (t) => `you dropped ${t} after the start`],
+  ["dismissed", (t) => `you removed ${t} from Continue Watching`],
+  ["notforme", (t) => `you said ${t} is not for you`],
+  ["stalled", (t) => `you stopped partway through ${t}`],
+  ["upnext-hidden", (t) => `you hid ${t}'s next episode`],
+];
+const negWhy = (a) => {
+  for (const [k, f] of NEG_WHY) if (a.kinds && a.kinds.has(k)) return f(a.title);
+  return `you did not like ${a.title}`;
+};
+const SEEN_KINDS = /^(finished|rewatch|mostly|devoted|regular|binge|marked|rated\d|dismissed|abandoned|dropped|notforme)$/;
+const tasteSummary = (profileId, { now = Date.now(), loved = 12, disliked = 6, themes = 8, seen = 300 } = {}) => {
+  if (!profileId || !ready()) return null;
+  let model;
+  let events;
+  try {
+    model = modelFor(profileId, now);
+    events = eventsFor(profileId, now);
+  } catch { return null; }
+  const about = (id) => {
+    const e = state.entries.get(id);
+    return e && e.rec.title ? { id, title: e.rec.title, year: e.rec.year || null, type: e.rec.k === "tv" ? "show" : "movie" } : null;
+  };
+  const pick = (list, n, why) => list.slice(0, n).map((a) => { const t = about(a.id); return t ? { ...t, why: why(a) } : null; }).filter(Boolean);
+  const themeList = (sign) => {
+    const m = model.taste && model.taste.theme;
+    if (!m) return [];
+    return [...m.entries()]
+      .filter(([, v]) => (sign > 0 ? v > 0.12 : v < -0.12))
+      .sort((a, b) => (sign > 0 ? b[1] - a[1] : a[1] - b[1]) || a[0] - b[0])
+      .slice(0, sign > 0 ? themes : Math.ceil(themes / 2))
+      .map(([k]) => tax.themeLabel(String(features.nameOf(k) || "").replace(/^theme\|/, "")))
+      .filter(Boolean);
+  };
+  const seenIds = [];
+  for (const t of events.titles.values()) if ([...(t.kinds || [])].some((k) => SEEN_KINDS.test(k))) seenIds.push(t.id);
+  seenIds.sort();
+  const seenTitles = seenIds.map(about).filter(Boolean)
+    .sort((a, b) => a.title.localeCompare(b.title, "en") || (a.year || 0) - (b.year || 0) || a.id.localeCompare(b.id))
+    .slice(0, seen)
+    .map(({ title, year, type }) => ({ title, year, type }));
+  return {
+    profileId,
+    cold: model.mass < rank.COLD_MASS,
+    loved: pick(model.pos, loved, (a) => a.why),
+    disliked: pick(model.neg, disliked, negWhy),
+    themes: { more: themeList(1), less: themeList(-1) },
+    genres: Object.entries(model.genreShare || {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 6).map(([g]) => g),
+    picked: [...(model.likedGenres || [])].sort(),
+    seen: seenIds,
+    seenTitles,
+  };
+};
+
 const status = () => ({
   algo: ALGO,
   ready: ready(),
@@ -649,6 +724,6 @@ const status = () => ({
 });
 
 module.exports = {
-  ALGO, homeRows, personaliseSimilar, localSimilar, sync, warm, prepare, ready, status, cardOf,
+  ALGO, homeRows, personaliseSimilar, localSimilar, tasteSummary, sync, warm, prepare, ready, status, cardOf,
   _internals: { state, modelFor, eventsFor, candidatesFor, householdFor, recommendable, BUDGET, caches, dep, evidenceWants },
 };
