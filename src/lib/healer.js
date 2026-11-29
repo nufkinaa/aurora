@@ -507,6 +507,13 @@ const checkUpstream = async () => {
   return out;
 };
 
+// Is the AI model about to be retired? (lib/llm.js watch(): OpenRouter's
+// public model list, read at most once a day and only with a key — no key,
+// no call.) A warning, never a failure: nothing is broken yet, and the
+// fallback model keeps the features answering meanwhile; it says which
+// config.json setting to change. Off without a key: "info", no request.
+const checkAiModel = async () => require("./llm").watch();
+
 const checkScanner = async () => {
   const scanner = require("../media/scanner");
   const config = require("../config");
@@ -599,6 +606,7 @@ const CHECKS = [
   ["clock", "Clock", "Updates & delivery", sysChecks.checkClock],
   ["tvapp", "TV app", "Updates & delivery", checkTvApp],
   ["phoneapp", "Phone app", "Updates & delivery", checkPhoneApp],
+  ["aimodel", "AI model", "Updates & delivery", checkAiModel],
 ];
 
 // A check flipping to fail (or recovering from one) goes out once, with a
