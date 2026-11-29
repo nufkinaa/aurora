@@ -67,5 +67,24 @@ export const trackChannels = (item, audioIdx = 0) => {
   return a && a.channels > 0 && !(audioIdx > 0) ? a.channels : 2;
 };
 
-/** "snd=mc" when the stream should carry the film's own channels, else "". */
-export const sndParam = (item, audioIdx = 0) => (trackChannels(item, audioIdx) > 2 && surroundOk() ? "snd=mc" : "");
+// …and only on a line with room for it. 5.1 at 192k per pair is 288 kbit/s
+// more than the stereo the stream otherwise carries, and the rig measured
+// what that costs where the line is close to the film's own rate (5 Mbit/s,
+// a 3 Mbit/s MP4 with AAC 5.1, played as the stream: 10 encoder starts and
+// 38 s of stops over two plays of four far seeks, against none and 28 s in
+// stereo) — the extra rate tips the stream onto a lighter, encoded rung. So
+// the film's own channels go out where the line this device last measured
+// (lineKbps, what it carried the last time a film played here) carries the
+// film and the extra sound SURROUND_LINE_RATIO times over; on a thinner line
+// the stream stays as it was (stereo 192k) — docs/qa/streaming-round-3/web.md.
+// A device that has measured no line yet: the film's own channels (the
+// household's median line is 14 Mbit/s).
+export const SURROUND_LINE_RATIO = 2;
+export const SURROUND_EXTRA_KBPS = 288;
+export const lineRoom = ({ lineKbps = 0, fileKbps = 0 } = {}) => !(lineKbps > 0) || !(fileKbps > 0) || lineKbps >= SURROUND_LINE_RATIO * (fileKbps + SURROUND_EXTRA_KBPS);
+const fileKbpsOf = (item) => (item && item.sizeBytes > 0 && item.duration > 0 ? (item.sizeBytes * 8) / item.duration / 1000 : 0);
+
+/** "snd=mc" when the stream should carry the film's own channels, else "".
+ *  `lineKbps`: what this device's line carried last time (0: not known). */
+export const sndParam = (item, audioIdx = 0, lineKbps = 0) =>
+  trackChannels(item, audioIdx) > 2 && surroundOk() && lineRoom({ lineKbps, fileKbps: fileKbpsOf(item) }) ? "snd=mc" : "";

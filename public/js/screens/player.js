@@ -463,7 +463,7 @@ const jitUrlFor = (item, { isTorrent = false, nativeHls = false, isHevc = false,
     useLadder && audioIdx > 0 && `a=${audioIdx}`,
     // the film's own channels where this browser plays them (sound.js; the
     // single playlist carries the first track)
-    !isTorrent && sndParam(item, useLadder ? audioIdx : 0),
+    !isTorrent && sndParam(item, useLadder ? audioIdx : 0, lineKbps()),
   ].filter(Boolean).join("&");
   return `${base}/jit/${useLadder ? "master" : "index"}.m3u8${q ? `?${q}` : ""}`;
 };
@@ -2257,7 +2257,7 @@ export const renderPlayer = async (root, { id }) => {
     const a = audioIdx > 0 ? `&a=${audioIdx}` : "";
     const cap = capH && vv === "h264" ? `-${capH}` : "";
     // the film's own channels where this browser plays them (sound.js)
-    const snd = !isTorrent && sndParam(item, audioIdx) ? "&snd=mc" : "";
+    const snd = !isTorrent && sndParam(item, audioIdx, lineKbps()) ? "&snd=mc" : "";
     return `${item.transcodeBase}/${Math.max(0, Math.floor(ss || 0))}/index.m3u8?v=${vv}${cap}${seg}${vtag}${a}${snd}`;
   };
   const startTranscode = (offset, v, { claimed = false, clock = null, startAt = 0 } = {}) => {
