@@ -26,6 +26,8 @@ const cells = (rows) => {
 const sum = (rs) => {
   const seeks = {};
   for (const r of rs) for (const [i, s] of (r.seeks || []).entries()) (seeks[i] = seeks[i] || []).push(s);
+  const taps = {};
+  for (const r of rs) for (const [i, s] of (r.taps || []).entries()) (taps[i] = taps[i] || []).push(s);
   return {
     n: rs.length,
     ff: med(rs.map((r) => r.firstFrameMs)),
@@ -35,7 +37,10 @@ const sum = (rs) => {
     stalls: med(rs.map((r) => r.stalls)),
     stallMs: med(rs.map((r) => r.stallMs)),
     ratio: med(rs.map((r) => (r.rebufferRatio != null ? Math.round(r.rebufferRatio * 10000) : null))),
-    seeks: Object.values(seeks).map((ss) => ({ to: ss[0].to, press: med(ss.map((s) => s.pictureMs)), commit: med(ss.map((s) => s.fromCommitMs)) })),
+    seeks: Object.values(seeks).map((ss) => ({ to: ss[0].to, press: med(ss.map((s) => s.pictureMs)), commit: med(ss.map((s) => s.fromCommitMs)), all: ss.map((s) => s.pictureMs) })),
+    taps: Object.values(taps).map((ss) => ({ dir: ss[0].dir, press: med(ss.map((s) => s.pictureMs)), commit: med(ss.map((s) => s.commitMs)), all: ss.map((s) => s.pictureMs), now: ss.filter((s) => s.instant).length })),
+    ffAll: rs.map((r) => r.firstFrameMs),
+    stallsAll: rs.map((r) => `${r.stalls}/${r.stallMs}`),
     blips: rs.flatMap((r) => r.blips || []),
   };
 };
@@ -45,7 +50,9 @@ const fmt = (s) => {
   if (s.boot != null) p.push(`(boot ${s.boot} + player ${s.mount})`);
   if (s.start != null) p.push(`start ${s.start / 10}`);
   p.push(`stalls ${s.stalls} / ${s.stallMs} ms (${s.ratio != null ? (s.ratio / 100).toFixed(2) : "?"} %)`);
-  if (s.seeks.length) p.push("seeks " + s.seeks.map((k) => `→${k.to}: ${k.press} (${k.commit} after commit)`).join(", "));
+  p.push(`[ff ${s.ffAll.join(" ")}] [stalls ${s.stallsAll.join(" ")}]`);
+  if (s.seeks.length) p.push("seeks " + s.seeks.map((k) => `→${k.to}: ${k.press} (${k.commit} after commit) [${k.all.join(" ")}]`).join(", "));
+  if (s.taps.length) p.push("taps " + s.taps.map((k) => `${k.dir}: ${k.press} (commit at ${k.commit}; ${k.now} at once) [${k.all.join(" ")}]`).join(", "));
   if (s.blips.length) p.push("blips " + s.blips.map((b) => `${b.kind}${b.secs}s stalled ${b.stalledMs} back ${b.backAfterMs}`).join("; "));
   return p.join(" · ");
 };

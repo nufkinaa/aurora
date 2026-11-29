@@ -44,6 +44,11 @@ const SEEKS = (arg("seek", "") || "").split(",").filter(Boolean).map((s) => {
   const [after, to] = s.split(":");
   return { after: Number(after), rel: /^[+-]/.test(to), to: Number(to) };
 });
+// round 3: D-pad taps on the remote (adb input keyevent), e.g. --tap 15:right,25:right
+const TAPS = (arg("tap", "") || "").split(",").filter(Boolean).map((s) => {
+  const [after, dir] = s.split(":");
+  return { after: Number(after), dir: dir === "left" ? "left" : "right" };
+});
 const BLIPS = (arg("blip", "") || "").split(",").filter(Boolean).map((s) => {
   const [after, kind, secs] = s.split(":");
   return { after: Number(after), kind, secs: Number(secs) };
@@ -56,7 +61,7 @@ const adb = (...a) => execFileSync("adb", ["-s", DEV, ...a], { encoding: "utf8",
 const lines = [];
 const startLogcat = () => {
   try { adb("logcat", "-c"); } catch {}
-  const p = spawn("adb", ["-s", DEV, "logcat", "-v", "epoch", "ReactNativeJS:I", "ActivityTaskManager:I", "*:S"], { env });
+  const p = spawn("adb", ["-s", DEV, "logcat", "-v", "epoch", "ReactNativeJS:I", "ActivityTaskManager:I", "AuroraStart:I", "*:S"], { env });
   let buf = "";
   p.stdout.on("data", (d) => {
     buf += d.toString();
@@ -210,10 +215,11 @@ const main = async () => {
   }
   // the watch: seeks and blips at their moments after the first frame
   const tFF = ff ? ff.t : tvNow();
-  const events = [...SEEKS.map((s) => ({ ...s, type: "seek" })), ...BLIPS.map((b) => ({ ...b, type: "blip" }))].sort((a, b) => a.after - b.after);
+  const events = [...SEEKS.map((s) => ({ ...s, type: "seek" })), ...BLIPS.map((b) => ({ ...b, type: "blip" })), ...TAPS.map((t) => ({ ...t, type: "tap" }))].sort((a, b) => a.after - b.after);
   const t0pc = Date.now();
   row.seeks = [];
   row.blips = [];
+  row.taps = [];
   for (const e of events) {
     const wait = e.after * 1000 - (Date.now() - t0pc);
     if (wait > 0) await sleep(wait);
@@ -223,6 +229,12 @@ const main = async () => {
       const sent = tvNow();
       await command(st, deviceId, "seek", { to });
       row.seeks.push({ sent, to: Math.round(to), from: pos });
+    } else if (e.type === "tap") {
+      // the TV's clock read in the same shell as the key: the press as the TV saw it
+      const pos = st && st.state && st.state.now ? st.state.now.position : null;
+      const out = adb("shell", `date +%s.%N; input keyevent ${e.dir === "left" ? 21 : 22}`);
+      const sent = Math.round(Number(out.split(/\s+/)[0]) * 1000);
+      row.taps.push({ sent, dir: e.dir, from: pos });
     } else if (e.type === "blip") {
       const from = tvNow();
       const r = await blip(e);
@@ -248,6 +260,18 @@ const main = async () => {
     s.commitMs = c ? c.t - s.sent : null;
     s.pictureMs = w ? w.t + w.ms - s.sent : c ? 0 : null; // no wait at all: the picture was there
     s.fromCommitMs = w && c ? w.t + w.ms - c.t : null;
+    if (w) w.seek = true;
+  }
+  // a tap: its seek is the first [player] seek line after the press; the
+  // picture is back at the end of the buffering that follows that seek
+  for (const tp of row.taps) {
+    const c = commits.find((x) => x.t >= tp.sent - 50);
+    const w = c ? waits.find((x) => x.t >= c.t - 100 && x.t <= c.t + 3000) : null;
+    tp.to = c ? c.to : null;
+    tp.commitMs = c ? c.t - tp.sent : null;
+    tp.pictureMs = w ? w.t + w.ms - tp.sent : null;
+    tp.fromCommitMs = w && c ? w.t + w.ms - c.t : null;
+    tp.instant = !!after.find((l) => l.t >= tp.sent - 50 && l.t <= tp.sent + 1500 && /tap seeks at once/.test(l.msg));
     if (w) w.seek = true;
   }
   const blipWaits = (b) => waits.filter((w) => w.t >= b.from - 500 && w.t <= b.until + 60000);
@@ -277,10 +301,13 @@ const main = async () => {
   row.endBuffering = last ? !!last.buffering : null;
   row.states = st ? st.states.length : 0;
   row.stateSample = st && st.states[0] ? JSON.stringify(st.states[0].s).slice(0, 300) : null;
+  // round 3: the native fast start, when it was the rule that started this play
+  const fs1 = lines.find((l) => l.t >= t0 - 500 && l.t <= (ff ? ff.t : tEnd) && /fast start/.test(l.msg));
+  row.fastStart = fs1 ? fs1.msg : null;
   row.log = after.filter((l) => /\[player\]|\[av\]|\[remote\]/.test(l.msg)).slice(0, 60).map((l) => `${l.t - t0} ${l.msg}`);
   fs.mkdirSync(path.join(__dirname, ".runs"), { recursive: true });
   fs.appendFileSync(path.join(__dirname, ".runs", `${LABEL}.jsonl`), JSON.stringify(row) + "\n");
-  const sk = row.seeks.map((s) => `${s.to}:${s.pictureMs}ms(c${s.commitMs})`).join(" ");
+  const sk = [...row.seeks.map((s) => `${s.to}:${s.pictureMs}ms(c${s.commitMs})`), ...row.taps.map((t) => `tap${t.dir}->${t.to}:${t.pictureMs}ms(c${t.commitMs}${t.instant ? " now" : ""})`)].join(" ");
   const bl = row.blips.map((b) => `${b.kind}${b.secs}:stalled ${b.stalledMs}ms back ${b.backAfterMs}ms`).join(" ");
   if (row.next) console.log(`  next episode: mount->frame ${row.next.mountToFrameMs} ms (meta ${row.next.meta}, armed ${row.next.armed})`);
   console.log(`  ${MODE} ${TITLE} @${AT}: first frame ${row.firstFrameMs} ms (mount->frame ${row.mountToFrameMs}), start ${row.startPos}, stalls ${row.stalls}/${row.stallMs} ms${sk ? ", seeks " + sk : ""}${bl ? ", " + bl : ""}`);
