@@ -66,6 +66,17 @@ test("startRung: the highest rung that fits in 80% of what the line carried", as
   assert.equal(startRung([{ bandwidth: 9e6 }], 500), 0);
 });
 
+test("masterVariants reads each rung's AVERAGE-BANDWIDTH; the server's warm judges the start by it, as the player does", async () => {
+  const { masterVariants } = await load();
+  const text = ["#EXTM3U", "#EXT-X-STREAM-INF:BANDWIDTH=6500000,AVERAGE-BANDWIDTH=3900000,RESOLUTION=1920x1080", "index.m3u8?v=copy&snd=mc", "#EXT-X-STREAM-INF:BANDWIDTH=3960000,AVERAGE-BANDWIDTH=3110000", "index.m3u8?v=h264-720&snd=mc", ""].join(String.fromCharCode(10));
+  const v = masterVariants(text, "http://x/stream/transcode/a/jit/master.m3u8");
+  assert.deepEqual(v.map((x) => [x.v, x.bandwidth, x.average]), [["copy", 6500000, 3900000], ["h264-720", 3960000, 3110000]]);
+  // 7.2 Mbit/s known: by the peak the copy (6.5) does not fit in 5.76, by its average (3.9) it does
+  const ladder = require("../src/media/ladder");
+  assert.equal(ladder.startRung([{ bandwidth: 6500000, average: 3900000 }, { bandwidth: 3960000, average: 3110000 }], 7200), 0);
+  assert.equal(ladder.startRung([{ bandwidth: 6500000 }, { bandwidth: 3960000 }], 7200), 1, "a rung with no average: its BANDWIDTH, as before");
+});
+
 test("startRung: a lean file whose own video fits is not traded for an encode", async () => {
   const { startRung } = await load();
   // a 2.5 Mbit/s film (peak 3.3) on a 5 Mbit/s line

@@ -565,10 +565,16 @@ const encInput = async (base, { key, name, top, fmt, audio, http = false, jit, l
 // segment before the player has asked (routes/stream.js, the start hint).
 // `rungs` top first, as describe() returns them. Returns an index, or -1.
 const START_HEADROOM = 0.8;
+// (by the rung's AVERAGE when it has one — the player's own start judges a
+// known line so (public/js/screens/player.js ladderApply, ladderAvgOn: the
+// ~100 s buffer takes the peaks). Judged by the BANDWIDTH here, the warm-up
+// went to another rung than the one the player began on — streaming round 3:
+// a 720p encode warmed for nothing while the copy's first segment waited.)
 const startRung = (rungs, kbps) => {
   if (!rungs || !rungs.length) return -1;
   if (!(kbps > 0)) return 0;
-  const fits = rungs.findIndex((r) => r.bandwidth > 0 && r.bandwidth <= kbps * 1000 * START_HEADROOM);
+  const rate = (r) => (r.average > 0 ? r.average : r.bandwidth);
+  const fits = rungs.findIndex((r) => rate(r) > 0 && rate(r) <= kbps * 1000 * START_HEADROOM);
   return fits >= 0 ? fits : rungs.length - 1;
 };
 // A client's start hint — the X-Aurora-Start header on a playlist request:

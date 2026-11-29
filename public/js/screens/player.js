@@ -797,11 +797,19 @@ export const startPlan = (item) => {
 };
 // The rendition a ladder's player will begin on, out of a master's variants:
 // the one a slow line was capped to (`capH`), else by what the line carried
-// last time (startRung).
+// last time (startRung) — judged by the rung's AVERAGE, as the player's own
+// start is (ladderApply, ladderAvgOn). It was judged by the BANDWIDTH (the
+// busiest segment) here, so the early asks named another rung than the one
+// the player then began on: on the rig, a 5.1 HEVC film on 8 Mbit/s had a
+// 720p encode warmed (an encoder started for nothing) while the player
+// began on the copy, whose first segment was then made on demand
+// (docs/qa/streaming-round-3/web.md). The server's warm (ladder.startRung)
+// judges the same way.
 const startVariant = (variants, capH = 0) => {
   if (!variants.length) return null;
   const capped = capH ? variants.find((v) => v.v === `h264-${capH}`) : null;
-  return capped || variants[Math.max(0, startRung(variants, lineKbps()))];
+  const avg = ladderAvgOn();
+  return capped || variants[Math.max(0, startRung(variants.map((v) => ({ bandwidth: (avg && v.average) || v.bandwidth })), lineKbps()))];
 };
 
 // Ask now for what the start will need. `low`: on a hint (the pointer over
