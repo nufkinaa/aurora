@@ -16,6 +16,7 @@ import type {Play, Prepared} from './avCaps';
 import type {ReleaseStatus} from './releaseWords';
 import {currentCapsId} from './av';
 import {isPhone} from './formFactor';
+import {withSaveRetry} from './progressRetry';
 
 let baseUrl = '';
 let token: string | null = null;
@@ -1225,6 +1226,8 @@ export const peekLibraryItem = (id: string): {title: string; cover?: string | nu
 // from that. A Home read now waits for the writes on their way (three
 // seconds at most), and a read begun before a write is not shared after it.
 const historyWrites = new Set<Promise<unknown>>();
+// [round 3] the newest progress save per profile|title (progressRetry.ts)
+const saveSeq = new Map<string, number>();
 let historyGen = 0;
 const historyWrite = <T,>(p: Promise<T>): Promise<T> => {
   historyGen++;
@@ -1895,17 +1898,35 @@ export const api = {
     // `sentAt`: this device's clock as it sends (the server reads how long ago
     // `at` was from the two, whatever this clock is off by).
     extra?: {at?: number; sentAt?: number; undo?: boolean},
-  ) =>
-    historyWrite(
-      post<{ ok: boolean; stale?: boolean }>(`/api/profiles/${profileId}/progress`, {
-        itemId,
-        position,
-        duration,
-        item,
-        ...(extra && extra.at && extra.at > 0 ? {at: extra.at, ...(extra.sentAt ? {sentAt: extra.sentAt} : {})} : {}),
-        ...(extra && extra.undo ? {undo: true} : {}),
-      }),
-    ),
+  ) => {
+    // [round 3] a save that did not arrive (no line, a 502) goes again, as of
+    // the moment it was made, unless a newer save of this title went since
+    // (progressRetry.ts)
+    const key = `${profileId}|${itemId}`;
+    const seq = (saveSeq.get(key) || 0) + 1;
+    saveSeq.set(key, seq);
+    const madeAt = extra && extra.at && extra.at > 0 ? extra.at : Date.now();
+    return withSaveRetry(
+      n =>
+        historyWrite(
+          post<{ ok: boolean; stale?: boolean }>(`/api/profiles/${profileId}/progress`, {
+            itemId,
+            position,
+            duration,
+            item,
+            ...(extra && extra.at && extra.at > 0
+              ? {at: extra.at, ...(extra.sentAt ? {sentAt: n > 0 ? Date.now() : extra.sentAt} : {})}
+              : n > 0
+              ? {at: madeAt, sentAt: Date.now()}
+              : {}),
+            ...(extra && extra.undo ? {undo: true} : {}),
+          }),
+        ),
+      () => saveSeq.get(key) === seq,
+    ).finally(() => {
+      if (saveSeq.get(key) === seq) saveSeq.delete(key);
+    });
+  },
   // Torrent sources for a title (movie) or episode (series). `title` is the
   // IMDb id; the server does the ranking (BEST/CAM/dubbed) and caps the list.
   torrentSources: (params: {
