@@ -135,11 +135,22 @@ const ERAS = {
 const LENGTHS = {
   movie: {
     any: {},
-    short: { ask: "Every film must run under 100 minutes.", maxMins: 100 },
-    standard: { ask: "Every film must run under two hours.", maxMins: 120 },
+    // `hint`: said in the request only (the cached SYSTEM has `ask`). Without
+    // thinking the length rule was the one most often broken (measured on
+    // nufurora: Jojo Rabbit, Zootopia, Chef offered as "under 100 minutes"),
+    // because most films are simply longer than people remember.
+    short: {
+      ask: "Every film must run under 100 minutes.", maxMins: 100,
+      hint: "Most comedies, family and animated films run 100-120 minutes, so most are ruled out: name only films you are sure run under 100.",
+    },
+    standard: {
+      ask: "Every film must run under two hours.", maxMins: 120,
+      hint: "Many acclaimed films run past two hours: name only films you are sure run under 120 minutes.",
+    },
     epic: {
       ask: "Every film must run over two and a half hours — pick the long ones.",
       minMins: 150,
+      hint: "Most films run well under 150 minutes: name only films you are sure run longer.",
     },
   },
   show: {
@@ -147,10 +158,12 @@ const LENGTHS = {
     limited: {
       ask: "Only limited series, miniseries, or shows that ran one or two seasons.",
       maxSeasons: 2,
+      hint: "Only series you are sure ended after one or two seasons; one that went on to a third is ruled out.",
     },
     meaty: {
       ask: "Only shows with at least four seasons, so there's plenty to get through.",
       minSeasons: 4,
+      hint: "Only series you are sure ran four seasons or more; many acclaimed shows ran fewer.",
     },
   },
 };
@@ -344,7 +357,8 @@ const requestFor = (vibe, mix, eraId, lenId, flavour, askFor, avoid = [], seen =
         : `Give roughly ${wantMovies} movies and ${wantShows} TV series.`;
   // Hard constraints go last and get their own lines — buried mid-paragraph
   // they get ignored.
-  const rules = [eraOf(eraId).ask, lengthOf(mix >= 95 ? "show" : "movie", lenId).ask]
+  const len = lengthOf(mix >= 95 ? "show" : "movie", lenId);
+  const rules = [eraOf(eraId).ask, len.ask && len.hint ? `${len.ask} ${len.hint}` : len.ask]
     .filter(Boolean)
     .map((r) => `- ${r}`)
     .join("\n");
