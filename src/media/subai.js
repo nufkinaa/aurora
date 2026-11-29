@@ -1,7 +1,7 @@
 // Hebrew subtitles for anything: a title with no Hebrew track — none inside
 // the file, none from the subtitle providers (OpenSubtitles, Wizdom) — gets
 // one translated by the AI provider the recommender already uses (the same
-// OpenRouter key and model, media/ai.js), from the best other track it has.
+// OpenRouter key and model, through lib/llm.js), from the best other track it has.
 //
 // Who asks for it (never anyone else, never for a stream):
 //   landed()  a download landed for somebody whose subtitles are Hebrew
@@ -16,7 +16,11 @@
 // lists as "עברית (AI)" on every device (media/scanner.js); every cue keeps the
 // source's exact timing AS IT IS SERVED (a Resync's or the background's
 // correction included); lines, tags and right-to-left text are made readable
-// (media/subtrans.js). One title at a time, in the background; one batch call
+// (media/subtrans.js). The model is told the whole film first — its names,
+// spelled once in Hebrew by a short first call (the glossary), and its whole
+// track as context — and that part is the same bytes for every batch, so it is
+// written to the prompt cache once and read back by each later batch at a
+// tenth of the price (lib/llm.js). One title at a time, in the background; one batch call
 // in flight (the recommender keeps the provider's other slot); budgets per
 // title (cues, an estimated and a spent cost) and per day (titles, cost). A
 // title that could not be done is not tried again for a week; a title over
@@ -36,7 +40,6 @@ const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
 const T = require("./subtrans");
 
-const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
 const MOCK = process.env.AURORA_AI_MOCK === "1";
 const DEFAULTS = {
   model: null,        // null: the recommender's (config.AI_MODEL)
@@ -44,8 +47,11 @@ const DEFAULTS = {
   maxUsd: 0.5,        // per title, estimated before and counted while
   dailyTitles: 60,
   dailyUsd: 3,
-  priceIn: 0.3,       // USD per million tokens (gemini-2.5-flash on OpenRouter)
-  priceOut: 2.5,
+  priceIn: 0.1,       // USD per million tokens (Claude Haiku 5.5 on OpenRouter; prompts
+  priceOut: 0.5,      // past 100K tokens cost 0.5 / 2.5, which a batch never reaches)
+  effort: "low",      // the model's thinking: "low" | "medium" | "high"
+  glossary: true,     // one short first call: the film's names, spelled in Hebrew once
+  context: true,      // the film's whole track goes with every batch (cached)
   batch: 40,          // cues per call
   batchChars: 2400,
   retryDays: 7,
@@ -66,7 +72,8 @@ const deps = {
   providerFetch: (id, lang) => require("../routes/subtitles").fetchFor(id, lang),
   profiles: () => require("../profiles").list(),
   now: () => Date.now(),
-  model: null, // tests: async (messages) => ({ text, usage })
+  model: null, // tests: async (messages, prompt) => ({ text, usage })
+  ask: null, // tests: lib/llm.js ask() stand-in for the glossary (and, with model unset, nothing else)
   wait: (ms) => new Promise((r) => { const t = setTimeout(r, ms); t.unref?.(); }),
 };
 
@@ -159,6 +166,9 @@ const ensure = (id, { why = "asked", front = false, skipProviders = false } = {}
   return stateOf(c.video);
 };
 
+// "in 52000 (41000 cached, 2400 written), out 61000, " — or nothing
+const tokensLine = (t) => (t && (t.in || t.out) ? `in ${t.in || 0} (${t.cachedIn || 0} cached, ${t.cacheWrite || 0} written), out ${t.out || 0}, ` : "");
+
 const pump = () => {
   if (running || !queue.length) return;
   const job = queue.shift();
@@ -166,7 +176,7 @@ const pump = () => {
   running = { video: job.video, id: job.id, done: 0, total: 0 };
   const t0 = deps.now();
   run(job)
-    .then((r) => console.log(`[subai] ${path.basename(job.video)}: ${r.ok ? `written (${r.cues} cues, ${r.calls} calls, $${r.usd.toFixed(4)}, ${((deps.now() - t0) / 1000).toFixed(1)} s)` : r.why}`))
+    .then((r) => console.log(`[subai] ${path.basename(job.video)}: ${r.ok ? `written (${r.cues} cues, ${r.calls} calls, ${tokensLine(r.tokens)}$${r.usd.toFixed(4)}, ${((deps.now() - t0) / 1000).toFixed(1)} s)` : r.why}`))
     .catch((e) => {
       console.warn(`[subai] ${path.basename(job.video)} failed: ${e.message}`);
       remember(job.video, `failed: ${String(e.message).slice(0, 120)}`);
@@ -181,8 +191,12 @@ const pump = () => {
 // The mock: every word becomes a Hebrew word; tags, dashes, numbers, line
 // breaks and punctuation stay where they were.
 const MOCK_WORDS = ["שלום", "אני", "כאן", "בוא", "נלך", "מה", "קרה", "טוב", "לא", "כן", "אתה", "הוא", "היא", "עכשיו"];
+const lastText = (messages) => {
+  const c = messages[messages.length - 1].content;
+  return Array.isArray(c) ? c[c.length - 1].text : c;
+};
 const mockModel = async (messages) => {
-  const body = JSON.parse(messages[messages.length - 1].content);
+  const body = JSON.parse(lastText(messages));
   const out = {};
   let k = 0;
   for (const [id, text] of Object.entries(body.lines || {})) {
@@ -190,43 +204,47 @@ const mockModel = async (messages) => {
   }
   await deps.wait(30);
   const text = JSON.stringify(out);
-  return { text, usage: { in: Math.round(messages.reduce((n, m) => n + m.content.length, 0) / 3.6), out: Math.round(text.length / 2), usd: 0 } };
+  return { text, usage: { in: Math.round(JSON.stringify(messages).length / 3.6), out: Math.round(text.length / 2), usd: 0 } };
 };
 
-const callModel = async (messages, outChars) => {
-  if (deps.model) return deps.model(messages);
-  if (MOCK) return mockModel(messages);
+// Prices for the cost: subtitleAi's own priceIn/priceOut when config.json
+// sets them, else lib/llm.js's table for the model that answered.
+const priceOverride = () => {
+  const own = config.SUB_AI || {};
+  const p = {};
+  if (Number.isFinite(Number(own.priceIn)) && own.priceIn != null) p.in = Number(own.priceIn);
+  if (Number.isFinite(Number(own.priceOut)) && own.priceOut != null) p.out = Number(own.priceOut);
+  return Object.keys(p).length ? p : null;
+};
+const effortOf = () => {
   const o = opts();
-  const res = await require("../lib/upstream").fetch(ENDPOINT, {
-    method: "POST",
+  return (o.reasoning && typeof o.reasoning === "object" && o.reasoning.effort) || o.effort || "low";
+};
+
+// One call for one batch. `prompt` is { stable, variable } (subtrans.promptFor).
+const callModel = async (prompt, outChars) => {
+  const llm = require("../lib/llm");
+  if (deps.model) return deps.model(llm.messagesFor(prompt), prompt);
+  if (MOCK) return mockModel(llm.messagesFor(prompt));
+  const r = await llm.ask({
+    ...prompt,
+    schema: T.LINES_SCHEMA,
+    effort: effortOf(),
+    // Hebrew runs to ~1.2 tokens a character of the English it came from;
+    // room for that twice over, and for the thinking (it shares this budget)
+    maxTokens: Math.min(16000, Math.max(2500, Math.round(outChars * 2.5) + 1500)),
     timeoutMs: 90000,
-    headers: {
-      Authorization: `Bearer ${config.OPENROUTER_KEY}`,
-      "Content-Type": "application/json",
-      "HTTP-Referer": "http://localhost:4000",
-      "X-Title": "Aurora",
-    },
-    body: JSON.stringify({
-      model: modelOf(),
-      messages,
-      temperature: 0.2,
-      // Hebrew runs to ~1.2 tokens a character of the English it came from;
-      // room for that twice over (a model that thinks first spends some)
-      max_tokens: Math.min(16000, Math.max(2000, Math.round(outChars * 2.5) + 800)),
-      response_format: { type: "json_object" },
-      usage: { include: true },
-      ...(o.reasoning && typeof o.reasoning === "object" ? { reasoning: o.reasoning } : {}),
-    }),
+    model: modelOf(),
+    price: priceOverride(),
+    // the batches of one film follow each other within seconds: the 5-minute cache is plenty
+    ttl: "5m",
+    log: "[subai]",
+    quiet: true, // a film is dozens of calls: run() logs the totals once
   });
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    throw Object.assign(new Error(`OpenRouter ${res.status}: ${body.slice(0, 160)}`), { status: res.status });
-  }
-  const data = await res.json();
-  const u = data.usage || {};
+  if (r.refused) throw Object.assign(new Error(`the model refused the batch (${r.model})`), { status: 0 });
   return {
-    text: (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || "",
-    usage: { in: Number(u.prompt_tokens) || 0, out: Number(u.completion_tokens) || 0, usd: Number.isFinite(Number(u.cost)) ? Number(u.cost) : null },
+    text: r.text,
+    usage: { in: r.usage.in, out: r.usage.out, cachedIn: r.usage.cachedIn, cacheWrite: r.usage.cacheWrite, usd: r.usd },
   };
 };
 
@@ -237,15 +255,65 @@ const costOf = (usage) => {
   return ((usage.in || 0) * o.priceIn + (usage.out || 0) * o.priceOut) / 1e6;
 };
 
+// The film's names, spelled in Hebrew once (one small call, low effort), so
+// every batch writes "Walter" the same way. A failure is no failure: the
+// batches go without it.
+const GLOSSARY_SCHEMA = {
+  name: "names",
+  schema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["names"],
+    properties: {
+      names: {
+        type: "array",
+        items: { type: "object", additionalProperties: false, required: ["name", "hebrew"], properties: { name: { type: "string" }, hebrew: { type: "string" } } },
+      },
+    },
+  },
+};
+const glossaryFor = async (names, from, { title = "" } = {}) => {
+  if (!names.length) return { names: [], usd: 0 };
+  const ask = deps.ask || ((o) => require("../lib/llm").ask(o));
+  try {
+    const r = await ask({
+      stable:
+        `You spell names from ${T.langName(from)} film and TV subtitles in Hebrew letters, the way Israeli subtitlers write them ` +
+        "(the usual Hebrew spelling for a famous name; otherwise as it sounds). Reply with a JSON object " +
+        '{"names": [{"name": string, "hebrew": string}]} with every name you were given, once. ' +
+        "If a word is not a name of a person, place or thing in the story, leave it out.",
+      variable: JSON.stringify({ ...(title ? { film: title } : {}), names }),
+      cache: false, // small, and asked once per film
+      schema: GLOSSARY_SCHEMA,
+      effort: "low",
+      maxTokens: 3000,
+      timeoutMs: 45000,
+      model: modelOf(),
+      price: priceOverride(),
+      log: "[subai]",
+      quiet: true,
+    });
+    const list = (r && r.json && Array.isArray(r.json.names) ? r.json.names : [])
+      .filter((x) => x && names.includes(x.name) && typeof x.hebrew === "string" && /[֐-׿]/.test(x.hebrew) && x.hebrew.length <= 40)
+      .map((x) => ({ name: x.name, hebrew: x.hebrew.trim() }))
+      .sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
+    return { names: list, usd: (r && r.usd) || 0, usage: (r && r.usage) || {} };
+  } catch {
+    return { names: [], usd: 0 };
+  }
+};
+
 // One batch -> { answers: {id: text}, usd, calls }. A failed call is tried
 // again twice, a little later (the provider busy, a timeout); then it throws.
-const askBatch = async (batch, from) => {
-  const messages = T.messagesFor(batch, from);
+// `context`: this film (subtrans.filmContext) — the same string for every
+// batch of the film, which is what lets the cache serve it.
+const askBatch = async (batch, from, context = "") => {
+  const prompt = T.promptFor(batch, from, context);
   const outChars = batch.items.reduce((n, x) => n + x.send.length, 0);
   let lastErr = null;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const r = await callModel(messages, outChars);
+      const r = await callModel(prompt, outChars);
       return { answers: T.parseReply(r.text), usd: costOf(r.usage), tokens: r.usage || {} };
     } catch (e) {
       lastErr = e;
@@ -274,7 +342,8 @@ const cuesOfTrack = async (track, video) => {
 
 // Translate `cues` -> { cues (translated), kept, usd, calls, tokens }.
 // onProgress(done, total) after each batch. Throws when over budget.
-const translateCues = async (cues, from, { onProgress = () => {}, maxUsd = opts().maxUsd, meter = { usd: 0 } } = {}) => {
+//   film   { title } — named in the film's context
+const translateCues = async (cues, from, { onProgress = () => {}, maxUsd = opts().maxUsd, meter = { usd: 0 }, film = null } = {}) => {
   const o = opts();
   const preps = cues.map((c) => T.prepare(c.text));
   const items = preps.map((p, i) => ({ id: i + 1, send: p.send })).filter((x) => x.send);
@@ -282,13 +351,30 @@ const translateCues = async (cues, from, { onProgress = () => {}, maxUsd = opts(
   const answers = {};
   let usd = 0;
   let calls = 0;
-  const tokens = { in: 0, out: 0 };
+  const tokens = { in: 0, out: 0, cachedIn: 0, cacheWrite: 0 };
+  // The film, once: its names in Hebrew (a first small call; not with a
+  // stand-in model or the mock) and its whole track. Built here, ONCE, and
+  // handed unchanged to every batch below — the cache's prefix.
+  let names = [];
+  if (o.glossary !== false && !MOCK && (!deps.model || deps.ask)) {
+    const g = await glossaryFor(T.namesOf(items.map((x) => x.send)), from, { title: film && film.title });
+    if (g && g.names) {
+      names = g.names;
+      usd += g.usd || 0;
+      meter.usd = usd;
+    }
+  }
+  const context = o.context !== false || names.length
+    ? T.filmContext({ title: film && film.title, names, items: o.context !== false ? items : [] })
+    : "";
   const take = (r, wanted) => {
     usd += r.usd;
     meter.usd = usd;
     calls++;
     tokens.in += r.tokens.in || 0;
     tokens.out += r.tokens.out || 0;
+    tokens.cachedIn += r.tokens.cachedIn || 0;
+    tokens.cacheWrite += r.tokens.cacheWrite || 0;
     for (const it of wanted) {
       const a = r.answers[String(it.id)];
       if (T.acceptable(a, it.send)) answers[it.id] = a;
@@ -297,7 +383,7 @@ const translateCues = async (cues, from, { onProgress = () => {}, maxUsd = opts(
   };
   let done = 0;
   for (const b of list) {
-    take(await askBatch(b, from), b.items);
+    take(await askBatch(b, from, context), b.items);
     done += b.items.length;
     onProgress(done, items.length);
   }
@@ -307,7 +393,7 @@ const translateCues = async (cues, from, { onProgress = () => {}, maxUsd = opts(
     for (const b of T.batches(missing, { size: 10, chars: 800, context: 0 })) {
       const prev = items.findIndex((x) => x.id === b.items[0].id);
       b.context = items.slice(Math.max(0, prev - 3), prev).map((x) => x.send);
-      try { take(await askBatch(b, from), b.items); } catch (e) { if (e.budget) throw e; }
+      try { take(await askBatch(b, from, context), b.items); } catch (e) { if (e.budget) throw e; }
     }
   }
   let kept = 0;
@@ -320,7 +406,7 @@ const translateCues = async (cues, from, { onProgress = () => {}, maxUsd = opts(
     else { kept++; text = T.finish(p.send, p); }
     return { start: c.start, end: c.end, text: text || " " };
   });
-  return { cues: out, kept, usd, calls, tokens, sent: items.length };
+  return { cues: out, kept, usd, calls, tokens, sent: items.length, names: names.length };
 };
 
 const run = async (job) => {
@@ -350,7 +436,10 @@ const run = async (job) => {
   if (cues.length < 5) { remember(job.video, `the ${src.label} track has no lines`); return { ok: false, why: "nothing to translate" }; }
   if (cues.length > o.maxCues) { remember(job.video, `too long (${cues.length} lines)`); return { ok: false, why: `too long (${cues.length} lines)` }; }
   const preps = cues.map((c) => T.prepare(c.text)).filter((p) => p.send);
-  const est = T.estimate(preps.map((p) => ({ send: p.send })), { batchCount: Math.ceil(preps.length / o.batch), priceIn: o.priceIn, priceOut: o.priceOut });
+  // the film's track goes with every batch as cached context when it fits
+  const trackChars = preps.reduce((n, p) => n + p.send.length + 6, 0);
+  const contextTokens = o.context !== false && trackChars <= T.SCRIPT_MAX ? T.tokensOf("x".repeat(Math.min(trackChars, T.SCRIPT_MAX))) : 0;
+  const est = T.estimate(preps.map((p) => ({ send: p.send })), { batchCount: Math.ceil(preps.length / o.batch), priceIn: o.priceIn, priceOut: o.priceOut, contextTokens });
   if (est.usd > o.maxUsd) { remember(job.video, `over the title's budget (about $${est.usd.toFixed(3)})`); return { ok: false, why: "over budget" }; }
   const day = dayUse();
   if (day.titles >= o.dailyTitles || day.usd + est.usd > o.dailyUsd) {
@@ -364,7 +453,8 @@ const run = async (job) => {
   const meter = { usd: 0 };
   let r;
   try {
-    r = await translateCues(cues, src.lang, { meter, onProgress: (d, n) => { running.done = d; running.total = n; } });
+    const film = item && item.title ? { title: item.year ? `${item.title} (${item.year})` : item.title } : null;
+    r = await translateCues(cues, src.lang, { meter, film, onProgress: (d, n) => { running.done = d; running.total = n; } });
   } finally {
     // what was spent counts, done or not
     const d = dayUse();
@@ -401,7 +491,7 @@ const run = async (job) => {
   delete store.data.tried[job.video];
   store.save();
   events.emit("ready", { video: job.video, id: job.id, file });
-  return { ok: true, cues: cues.length, calls: r.calls, usd: r.usd, file };
+  return { ok: true, cues: cues.length, calls: r.calls, usd: r.usd, file, tokens: r.tokens };
 };
 
 // ---------- the ways in ----------
@@ -436,5 +526,5 @@ const idle = () => !running && !queue.length;
 
 module.exports = {
   enabled, wantsHebrew, hasHebrew, pickSource, ensure, landed, played, asked, statusOf, isAiFile, idle, events, translateCues,
-  _internals: { deps, store, queue, check, mockModel, opts, DEFAULTS, dayUse },
+  _internals: { deps, store, queue, check, mockModel, opts, DEFAULTS, dayUse, glossaryFor, callModel, GLOSSARY_SCHEMA },
 };

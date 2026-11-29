@@ -194,30 +194,151 @@ const batches = (items, { size = 40, chars = 2400, context = 3 } = {}) => {
 const LANG_NAMES = { en: "English", ru: "Russian", es: "Spanish", fr: "French", de: "German", it: "Italian", pt: "Portuguese", ar: "Arabic", tr: "Turkish", nl: "Dutch", ja: "Japanese", ko: "Korean", zh: "Chinese" };
 const langName = (code) => LANG_NAMES[String(code || "").toLowerCase()] || "the original language";
 
+// The instructions. The same bytes for every batch of every film from one
+// language — the first cached piece of every request (lib/llm.js), so
+// nothing per-film or per-batch may ever be added here. ~3,000 characters
+// with the examples, some of them Hebrew (more tokens a character than
+// English): roughly 750-850 tokens, past Claude Haiku 5.5's 512-token cache
+// minimum on its own.
 const SYSTEM = (from) =>
-  `You translate film and TV subtitles from ${from} into Hebrew, the way a professional Israeli subtitler would: ` +
-  "natural spoken Hebrew, short and easy to read, faithful to the meaning and the tone (jokes, swearing and slang included). " +
-  "You get a JSON object with \"lines\": {id: text} and, sometimes, \"before\": the lines just before them, for meaning only. " +
-  "Reply with ONLY a JSON object {id: hebrew text} with EVERY id of \"lines\" and nothing else — no prose, no markdown fence, no notes. " +
-  "Rules: translate each id on its own, never merge or split ids; " +
-  "at most two lines (\\n) of about 40 characters each; " +
-  "a line that starts with \"-\" is a second speaker: keep one line per speaker, each starting with \"-\"; " +
-  "keep <i>, <b>, <u> tags around the matching words; " +
-  "keep names, and translate sounds in brackets ([laughs] -> [צוחק]); " +
-  "use the right gender for the speaker and the listener when the lines tell it, else masculine; " +
-  "write numbers as digits; keep song lyrics short and singable.";
+  [
+    `You translate film and TV subtitles from ${from} into Hebrew, the way a professional Israeli subtitler would: ` +
+      "natural spoken Hebrew, short and easy to read, faithful to the meaning and the tone (jokes, swearing and slang included).",
+    "",
+    "WHAT YOU GET",
+    "Before the request you may get THIS FILM: its title, the names in it with the Hebrew spelling to use, and its whole " +
+      "subtitle track, numbered, for context only — who speaks to whom, the speakers' genders, running jokes. " +
+      "Then a JSON object: \"lines\": {id: text}, the lines to translate now, and sometimes \"before\": the lines just before them.",
+    "",
+    "WHAT YOU ANSWER",
+    "A JSON object {\"lines\": [{\"id\": number, \"text\": hebrew}]} with EVERY id of \"lines\" exactly once and nothing else — " +
+      "no prose, no notes. Translate only the ids you were asked for; never translate the context.",
+    "",
+    "RULES",
+    "- Translate each id on its own; never merge or split ids, never move words between them.",
+    "- At most two lines (\\n) of about 40 characters each. Shorten wordy speech the way subtitles do; keep the meaning.",
+    "- A line that starts with \"-\" is a second speaker: keep one line per speaker, each starting with \"-\".",
+    "- Keep <i>, <b>, <u> tags around the matching words.",
+    "- Keep names; write them exactly as THIS FILM spells them in Hebrew, every time.",
+    "- Translate sounds in brackets: [laughs] -> [צוחק], [door slams] -> [דלת נטרקת].",
+    "- Use the right gender for the speaker and the listener when the context tells it; else masculine.",
+    "- Write numbers as digits. Keep song lyrics short and singable.",
+    "- Spoken register, the way people talk now: \"אני לא יודע\", not \"איני יודע\"; no literary forms like \"הנך\" or \"אנוכי\".",
+    "- Keep the strength of swearing and slang: a mild word stays mild, a strong one stays strong; never clean it up, never add any.",
+    "- Idioms are translated by meaning, never word for word: \"break a leg\" -> \"בהצלחה\".",
+    "- A line cut mid-sentence (it goes on in the next one) stays cut at the same place; do not finish it.",
+    "- Never answer in the source language, never transliterate a whole English sentence, never add a translator's note.",
+    "",
+    "EXAMPLES",
+    "{\"lines\": {\"12\": \"- Where were you?\\n- Out.\", \"13\": \"<i>I told you not to call me here.</i>\", \"14\": \"[phone buzzing]\"}}",
+    "-> {\"lines\": [{\"id\": 12, \"text\": \"- איפה היית?\\n- בחוץ.\"}, {\"id\": 13, \"text\": \"<i>אמרתי לך לא להתקשר אליי לכאן.</i>\"}, {\"id\": 14, \"text\": \"[טלפון מזמזם]\"}]}",
+    "{\"lines\": {\"40\": \"Are you out of your goddamn mind?\", \"41\": \"We've got 20 minutes, tops.\"}}",
+    "-> {\"lines\": [{\"id\": 40, \"text\": \"יצאת מדעתך לגמרי?\"}, {\"id\": 41, \"text\": \"יש לנו 20 דקות, מקסימום.\"}]}",
+    "With THIS FILM saying \"Walter = וולטר\", and the line before telling us Dana is a woman:",
+    "{\"before\": [\"Dana, you came!\"], \"lines\": {\"7\": \"I wasn't sure you would.\", \"8\": \"Walter, get in the car.\"}}",
+    "-> {\"lines\": [{\"id\": 7, \"text\": \"לא הייתי בטוח שתבואי.\"}, {\"id\": 8, \"text\": \"וולטר, תיכנס לאוטו.\"}]}",
+    "{\"lines\": {\"90\": \"♪ The night is long and the road is mine ♪\", \"91\": \"So, uh... you wanna...\"}}",
+    "-> {\"lines\": [{\"id\": 90, \"text\": \"♪ הלילה ארוך והדרך שלי ♪\"}, {\"id\": 91, \"text\": \"אז, אה... אתה רוצה...\"}]}",
+  ].join("\n");
 
-// The messages for one batch.
-const messagesFor = (batch, from) => [
-  { role: "system", content: SYSTEM(langName(from)) },
-  {
-    role: "user",
-    content: JSON.stringify({
-      ...(batch.context && batch.context.length ? { before: batch.context } : {}),
-      lines: Object.fromEntries(batch.items.map((x) => [String(x.id), x.send])),
-    }),
+// The reply's schema (lib/llm.js: response_format, strict). An array of
+// {id, text} rather than {id: text}: strict structured outputs take no
+// free-form keys.
+const LINES_SCHEMA = {
+  name: "subtitle_lines",
+  schema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["lines"],
+    properties: {
+      lines: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["id", "text"],
+          properties: { id: { type: "integer" }, text: { type: "string" } },
+        },
+      },
+    },
   },
-];
+};
+
+// ---------- the film, as context ----------
+// Proper names worth a fixed Hebrew spelling: capitalised words that turn up
+// at least `min` times and NOT only at the start of a sentence (where every
+// word is capitalised). Common sentence-starters are left out. PURE.
+const NOT_NAMES = new Set((
+  "I I'm I'll I've I'd OK Okay Yes No Oh Hey Hi Hello Well What Why Who Where When How Come Look Listen Please Thank Thanks " +
+  "Sorry Mr Mrs Ms Miss Dr Sir Mom Mum Dad God Jesus Christ Lord Yeah Yep Nope Uh Um Ah Wow Man Guys The A An And But So " +
+  "Then Now Just Let Get Go Stop Wait Don't Can't It's That's There's He She We You They This That These Those My Your His Her " +
+  "Our Their Is Are Was Were Do Does Did Have Has Had Will Would Could Should May Might Must All Some Any Every Not Never " +
+  "Always Maybe Good Great Right Sure Fine Alright Come On Off Up Down In Out Of To For With At By From Into Over Under Again " +
+  "Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April June July August September October November December"
+).split(/\s+/));
+const namesOf = (texts, { min = 3, max = 40 } = {}) => {
+  const mid = new Map(); // capitalised mid-sentence
+  const any = new Map();
+  for (const t of texts) {
+    const words = plain(t).replace(/\n/g, " ").split(/\s+/);
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i].replace(/^[^A-Za-z]+|[^A-Za-z']+$/g, "").replace(/'s$/, "");
+      if (!/^[A-Z][a-z]{2,}$/.test(w) || NOT_NAMES.has(w)) continue;
+      any.set(w, (any.get(w) || 0) + 1);
+      const prev = i ? words[i - 1] : "";
+      const start = !i || /[.!?:"]$/.test(prev) || /^[-–—]$/.test(prev);
+      if (!start) mid.set(w, (mid.get(w) || 0) + 1);
+    }
+  }
+  return [...any.entries()]
+    .filter(([w, n]) => n >= min && (mid.get(w) || 0) >= Math.max(1, Math.ceil(n / 3)))
+    .sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1))
+    .slice(0, max)
+    .map(([w]) => w)
+    .sort();
+};
+
+// The second cached piece: this film. Built ONCE per film and sent unchanged
+// with every batch, so after the first batch it is read from the cache at a
+// tenth of the price. The whole track goes in when it fits (SCRIPT_MAX: a
+// three-hour film is ~120,000 characters, ~30,000 tokens — far below where
+// Haiku 5.5's price for long prompts starts, 100,000 tokens).
+//   film: { title, names: [{ name, hebrew }], items: [{ id, send }] }
+const SCRIPT_MAX = 140000;
+const filmContext = (film) => {
+  if (!film) return "";
+  const out = ["THIS FILM"];
+  if (film.title) out.push(`Title: ${film.title}`);
+  const names = (film.names || []).filter((n) => n && n.name && n.hebrew);
+  if (names.length) out.push(`Names, and how to write them in Hebrew — use exactly these, every time: ${names.map((n) => `${n.name} = ${n.hebrew}`).join("; ")}`);
+  const items = film.items || [];
+  const script = items.map((x) => `${x.id}: ${x.send.replace(/\n/g, " / ")}`).join("\n");
+  if (items.length && script.length <= SCRIPT_MAX) {
+    out.push("The whole subtitle track, for context only — translate only the lines you are asked for:", script);
+  }
+  return out.length > 1 ? out.join("\n") : "";
+};
+
+// The request for one batch, as lib/llm.js takes it:
+//   stable    [the instructions, this film] — the same bytes for every batch
+//   variable  the lines (and the few before them), never cached
+const promptFor = (batch, from, context = "") => ({
+  stable: [SYSTEM(langName(from)), context].filter(Boolean),
+  variable: JSON.stringify({
+    ...(batch.context && batch.context.length ? { before: batch.context } : {}),
+    lines: Object.fromEntries(batch.items.map((x) => [String(x.id), x.send])),
+  }),
+});
+
+// The messages for one batch (without the film: the old shape, kept for
+// what reads it).
+const messagesFor = (batch, from) => {
+  const p = promptFor(batch, from);
+  return [
+    { role: "system", content: p.stable[0] },
+    { role: "user", content: p.variable },
+  ];
+};
 
 // The model's reply -> { id: text }. Models wrap JSON in a fence or prose
 // however often they are told not to, and a cut-off reply still has whole
@@ -231,6 +352,12 @@ const parseReply = (text) => {
   let obj = null;
   if (a >= 0 && b > a) { try { obj = JSON.parse(raw.slice(a, b + 1)); } catch {} }
   if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+    // the schema's shape: {"lines": [{"id": 1, "text": "..."}]}
+    if (Array.isArray(obj.lines)) {
+      const out = {};
+      for (const x of obj.lines) if (x && (typeof x.id === "number" || typeof x.id === "string") && typeof x.text === "string") out[String(x.id)] = x.text;
+      return out;
+    }
     // {"lines": {...}} back as it was sent: the inner object
     if (obj.lines && typeof obj.lines === "object") obj = obj.lines;
     const out = {};
@@ -241,6 +368,11 @@ const parseReply = (text) => {
   const re = /"(\d+)"\s*:\s*"((?:[^"\\]|\\.)*)"/g;
   let m;
   while ((m = re.exec(raw))) {
+    try { out[m[1]] = JSON.parse(`"${m[2]}"`); } catch {}
+  }
+  // …and the whole {"id": n, "text": "..."} pairs of a cut-off array reply
+  const re2 = /\{\s*"id"\s*:\s*(\d+)\s*,\s*"text"\s*:\s*"((?:[^"\\]|\\.)*)"\s*\}/g;
+  while ((m = re2.exec(raw))) {
     try { out[m[1]] = JSON.parse(`"${m[2]}"`); } catch {}
   }
   return out;
@@ -264,19 +396,33 @@ const acceptable = (answer, src) => {
 // What a translation of these cues should cost, before it is made — on the
 // cautious side, as a budget check should be. Assumed, not yet measured
 // against a real model (no key on the machine this was built on): English in
-// at ~3.6 characters a token with its JSON keys, the prompt SYSTEM_TOKENS a
-// call; Hebrew out at ~0.62 tokens per character of English (Hebrew text is
-// ~0.85 the length, ~2.5 characters a token, plus room for a model that
-// thinks first). A 1,500-line film: ~$0.13 at gemini-2.5-flash prices.
-const SYSTEM_TOKENS = 330;
-const estimate = (items, { batchCount = 1, priceIn = 0.3, priceOut = 2.5 } = {}) => {
+// at ~3.6 characters a token with its JSON keys; Hebrew out at ~0.62 tokens
+// per character of English (Hebrew text is ~0.85 the length, ~2.5 characters
+// a token), plus THINK_TOKENS a call for the model's thinking at low effort.
+// The stable part of every call — the instructions (SYSTEM_TOKENS) and the
+// film (`contextTokens`: its names and whole track) — is written to the
+// cache once and read back by every later batch at a tenth of the price.
+// A 1,500-line film with its track as context: ~$0.05 at Claude Haiku 5.5
+// prices ($0.10 in, $0.50 out, $0.01 cached, $0.125 written, per million).
+const SYSTEM_TOKENS = 850;
+const THINK_TOKENS = 300;
+const estimate = (items, { batchCount = 1, priceIn = 0.1, priceOut = 0.5, priceRead = null, priceWrite = null, contextTokens = 0 } = {}) => {
   const chars = items.reduce((n, x) => n + x.send.length + 12, 0);
-  const inTok = Math.round(chars / 3.6 + batchCount * SYSTEM_TOKENS + chars / 3.6 * 0.08);
-  const outTok = Math.round(chars * 0.62);
-  const usd = (inTok * priceIn + outTok * priceOut) / 1e6;
-  return { chars, inTok, outTok, usd: Math.round(usd * 10000) / 10000 };
+  const calls = Math.max(1, batchCount);
+  const stable = SYSTEM_TOKENS + contextTokens;
+  const fresh = Math.round(chars / 3.6 + chars / 3.6 * 0.08 + calls * 40);
+  const cachedTok = stable * (calls - 1);
+  const inTok = fresh + stable * calls;
+  const outTok = Math.round(chars * 0.62 + calls * THINK_TOKENS);
+  const read = priceRead != null ? priceRead : priceIn / 10;
+  const write = priceWrite != null ? priceWrite : priceIn * 1.25;
+  const usd = (fresh * priceIn + stable * write + cachedTok * read + outTok * priceOut) / 1e6;
+  return { chars, inTok, cachedTok, outTok, usd: Math.round(usd * 10000) / 10000 };
 };
+// A rough token count of a stable piece (for the estimate): ~3.6 characters a token.
+const tokensOf = (text) => Math.round(String(text || "").length / 3.6);
 
 module.exports = {
   AI_LABEL, AI_FILE_LABEL, isAiFile, LINE_MAX, RLM, prepare, finish, wrap, rtlLine, cleanTags, batches, messagesFor, parseReply, acceptable, estimate, langName, plain, SYSTEM,
+  LINES_SCHEMA, promptFor, filmContext, namesOf, tokensOf, SCRIPT_MAX, SYSTEM_TOKENS,
 };
