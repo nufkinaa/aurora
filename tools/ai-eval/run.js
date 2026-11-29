@@ -2,20 +2,21 @@
 // A LIVE evaluation of Aurora's AI on the real model (OpenRouter). It spends
 // real money — a few cents — so it is run by hand, never by the tests:
 //
-//   OPENROUTER_API_KEY=… node tools/ai-eval/run.js [--model <id>] [--moods 14] [--no-subs] [--no-fallback] [--json out.json]
+//   OPENROUTER_API_KEY=… node tools/ai-eval/run.js [--model <id>] [--moods 14] [--no-subs] [--no-fallback] [--effort none|low|medium] [--json out.json]
 //   node tools/ai-eval/run.js --dry        (no key, no request: the prompts, their sizes, the plan, the cost estimate)
 //
 // What it runs, exactly as the server builds it (src/media/ai.js,
 // src/media/subtrans.js, src/lib/llm.js — the same prompt pieces, schema,
 // effort, cache breakpoints):
 //   * the mood recommender on FIXED moods (the era / length / type rules the
-//     2025 shoot-out timed, and more), both flavours in parallel as a search
-//     does, for one synthetic viewer with a taste and an "already seen" list;
+//     2025 shoot-out timed, and more), every flavour in parallel as a search
+//     does (media/ai.js requestsFor — the very calls the server makes), for
+//     one synthetic viewer with a taste and an "already seen" list;
 //   * a short invented English scene translated to Hebrew: the names
 //     glossary, then two batches with the scene as cached context.
 // What it reports, per mood and in total:
 //   * time to the LAST byte of each answer (the body read whole), and the
-//     wall clock of the two parallel calls — the wait a viewer has before
+//     wall clock of the parallel calls — the wait a viewer has before
 //     resolution starts (the 2025 Flash figure to beat: 4.4 s);
 //   * rule breaks on the model's own claims: a series in a films-only list
 //     (or the reverse), a year outside the era, a stated length outside the
@@ -40,6 +41,7 @@ const REPO = path.join(__dirname, "..", "..");
 const flag = (n) => process.argv.includes(`--${n}`);
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > -1 && process.argv[i + 1] ? process.argv[i + 1] : d; };
 const DRY = flag("dry");
+const EFFORT = arg("effort", null); // an experiment: override the recommender's thinking effort
 
 // ---------- the key: from the environment, else this checkout's .env; never shown ----------
 let KEY = process.env.OPENROUTER_API_KEY || "";
@@ -182,44 +184,53 @@ const pct = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s.lengt
   const sys = A.SYSTEM;
   out(`Model: ${config.AI_MODEL}  (fallbacks: ${(config.AI_FALLBACKS || []).join(", ") || "none"})`);
   out(`Recommender prefix: instructions ~${rough(sys)} tokens (${sys.length} chars), viewer ~${rough(viewer)} tokens — cached after the first call (Haiku 5.5 caches from 512)`);
-  const calls = MOODS.length * 2 + (flag("no-subs") ? 0 : 3);
-  // per recommender call: ~prefix in (written once, then read at a tenth) + ~150 request + ~1,600 out (picks + thinking)
+  const per = A.FLAVOURS.length;
+  const calls = MOODS.length * per + (flag("no-subs") ? 0 : 3);
+  // per recommender call: ~prefix in (written once, then read at a tenth) + ~150 request + ~700 out (+ thinking when asked for)
   const pre = rough(sys) + rough(viewer);
-  const estRec = (pre * 2 * 0.2 + (MOODS.length * 2 - 2) * pre * 0.01 + MOODS.length * 2 * (150 * 0.1 + 1600 * 0.5)) / 1e6;
+  const outPer = EFFORT && EFFORT !== "none" ? 2400 : 700;
+  const estRec = (pre * per * 0.2 + (MOODS.length * per - per) * pre * 0.01 + MOODS.length * per * (150 * 0.1 + outPer * 0.5)) / 1e6;
   const estSub = flag("no-subs") ? 0 : 0.003;
-  out(`Plan: ${calls} requests (${MOODS.length} moods x 2 flavours${flag("no-subs") ? "" : ", 1 glossary + 2 subtitle batches"}). Estimated cost: about $${(estRec + estSub).toFixed(3)} (at most ~$${((estRec + estSub) * 2.5).toFixed(2)} if every reply runs long or the fallback answers).`);
+  out(`Plan: ${calls} requests (${MOODS.length} moods x ${per} flavours${flag("no-subs") ? "" : ", 1 glossary + 2 subtitle batches"}). Estimated cost: about $${(estRec + estSub).toFixed(3)} (at most ~$${((estRec + estSub) * 2.5).toFixed(2)} if every reply runs long or the fallback answers).`);
   if (DRY) {
-    const p = A.promptFor(MOODS[0][0], MOODS[0][1], MOODS[0][2], MOODS[0][3], "A", A.ASK_LOOSE, { taste: VIEWER });
+    const q = A.requestsFor(MOODS[0][0], MOODS[0][1], MOODS[0][2], MOODS[0][3], { taste: VIEWER })[0];
     out("\n--- the first request, as it would be sent (system / viewer / request) ---");
-    out(JSON.stringify(llm.bodyFor({ ...p, schema: A.PICKS_SCHEMA, effort: "low", maxTokens: 4000, ttl: "1h" }), null, 1).slice(0, 4000));
+    const b = llm.bodyFor({ ...q.prompt, ...q.options, ...(EFFORT ? { effort: EFFORT } : {}) });
+    const shape = (c) => (Array.isArray(c) ? c.map((x) => ({ chars: x.text.length, ...(x.cache_control ? { cache_control: x.cache_control } : {}) })) : { chars: String(c).length });
+    out(JSON.stringify({ ...b, messages: b.messages.map((m) => ({ role: m.role, content: shape(m.content) })), response_format: { ...b.response_format, json_schema: { ...b.response_format.json_schema, schema: "(see PICKS_SCHEMA)" } } }, null, 1));
+    out("\n--- the request part ---\n" + q.prompt.variable);
     out("\n--dry: nothing was sent.");
     return;
   }
 
   // ---------- the recommender ----------
-  out("\n=== mood picks (both flavours in parallel, as a search does) ===");
+  out(`\n=== mood picks (${per} flavours in parallel, as a search does${EFFORT ? `; effort ${EFFORT}` : ""}) ===`);
   for (const [vibe, mix, eraId, lenId] of MOODS) {
-    const askFor = eraId === "any" && lenId === "any" ? A.ASK_LOOSE : A.ASK_TIGHT;
+    const reqs = A.requestsFor(vibe, mix, eraId, lenId, { taste: VIEWER });
+    const askFor = reqs[0].askFor;
     const t0 = Date.now();
-    const rs = await Promise.allSettled(["A", "B"].map((f, i) =>
-      llm.ask({ ...A.promptFor(vibe, mix, eraId, lenId, f, askFor, { taste: VIEWER }), schema: A.PICKS_SCHEMA, effort: "low", maxTokens: 4000, ttl: "1h", timeoutMs: 60000, tag: ` #${i + 1}`, log: "[eval]", quiet: true })));
+    const rs = await Promise.allSettled(reqs.map((q) =>
+      llm.ask({ ...q.prompt, ...q.options, ...(EFFORT ? { effort: EFFORT } : {}), timeoutMs: 60000, log: "[eval]", quiet: true })));
     const wall = Date.now() - t0;
     const row = { vibe, mix, era: eraId, length: lenId, wallMs: wall, calls: [] };
+    const merged = new Set();
     for (const r of rs) {
       if (r.status === "rejected") { row.calls.push({ error: mask(r.reason && r.reason.message) }); continue; }
       const v = r.value;
       const picks = A.parseSuggestions(v.json || v.text);
       const b = breaksOf(picks, mix, eraId, lenId, askFor);
       if (!v.json) b.hard.push(v.refused ? "refused" : v.truncated ? "cut off at max_tokens" : "reply did not parse as the schema");
-      row.calls.push({ ms: v.ms, model: v.model, picks: picks.length, hard: b.hard, soft: b.soft, usage: v.usage, usd: v.usd, sample: picks.slice(0, 3).map((p) => `${p.title} (${p.year}) — ${p.why}`) });
+      for (const p of picks) merged.add(`${p.type}|${norm(p.title)}`);
+      row.calls.push({ ms: v.ms, model: v.model, picks: picks.length, hard: b.hard, soft: b.soft, usage: v.usage, usd: v.usd, truncated: !!v.truncated, retried: !!v.retried, sample: picks.slice(0, 3).map((p) => `${p.title} (${p.year}) — ${p.why}`) });
     }
+    row.unique = merged.size;
     report.moods.push(row);
     const ok = row.calls.filter((c) => !c.error);
-    out(`\n"${vibe}" [${mix <= 5 ? "films" : mix >= 95 ? "series" : "mixed"}, era ${eraId}, length ${lenId}] — ${secs(wall)} wall clock`);
+    out(`\n"${vibe}" [${mix <= 5 ? "films" : mix >= 95 ? "series" : "mixed"}, era ${eraId}, length ${lenId}] — ${secs(wall)} wall clock, ${row.unique} different titles proposed`);
     for (const c of row.calls) {
       if (c.error) { out(`  ERROR ${c.error}`); continue; }
       const u = c.usage;
-      out(`  ${secs(c.ms)} ${c.model}: ${c.picks} picks, ${c.hard.length} rule breaks, ${c.soft.length} soft | in ${u.in} (cached ${u.cachedIn}, written ${u.cacheWrite}), out ${u.out} (thinking ${u.reasoning}) | $${c.usd.toFixed(5)}`);
+      out(`  ${secs(c.ms)} ${c.model}${c.retried ? " (asked again without thinking)" : ""}: ${c.picks} picks, ${c.hard.length} rule breaks, ${c.soft.length} soft | in ${u.in} (cached ${u.cachedIn}, written ${u.cacheWrite}), out ${u.out} (thinking ${u.reasoning}) | $${c.usd.toFixed(5)}`);
       for (const h of c.hard) out(`    BREAK ${h}`);
       for (const s of c.soft.slice(0, 3)) out(`    soft  ${s}`);
       for (const s of c.sample) out(`    · ${s}`);
@@ -267,6 +278,7 @@ const pct = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s.lengt
   const inTok = sum(all, (c) => c.usage.in);
   const cached = sum(all, (c) => c.usage.cachedIn);
   out("\n=== totals ===");
+  out(`cut off at max_tokens: ${all.filter((c) => c.truncated).length}; asked again without thinking: ${all.filter((c) => c.retried).length}; different titles proposed per search: median ${pct(report.moods.map((m) => m.unique), 0.5)}`);
   out(`recommender: ${all.length} answers, ${failed} failed; wall clock per search median ${secs(pct(walls, 0.5))}, p90 ${secs(pct(walls, 0.9))}, max ${secs(Math.max(0, ...walls))} (2025 Flash: 4.4 s)`);
   out(`rule breaks: ${sum(all, (c) => c.hard.length)} hard in ${all.filter((c) => c.hard.length).length} answers; ${sum(all, (c) => c.soft.length)} soft`);
   out(`tokens: ${inTok} in, of which ${cached} cached (${inTok ? Math.round((cached / inTok) * 100) : 0}%); ${sum(all, (c) => c.usage.out)} out (${sum(all, (c) => c.usage.reasoning)} thinking)`);
