@@ -96,7 +96,8 @@ test("the master playlist: &snd=mc rides every variant when the film's own chann
   const fakeJit = { encodeDeclined: () => false, encodeRoom: () => true, encodeCount: () => 0 };
   const mc = await ladder.master({ rate: { avg: 2_000_000, peak: 9_000_000 } }, { key: "snd-k", input: "x.mkv", jit: fakeJit, sound: sound.plan({ channels: 6, want: "mc" }) });
   const lines = mc.text.split("\n").filter((l) => l.startsWith("index.m3u8"));
-  assert.ok(lines.length >= 2);
+  // the copy, plus the encoded rungs where there is an ffmpeg (CI's runner has none: 1.15.50 failed master there)
+  assert.ok(lines.length >= (require("../src/config").FFMPEG ? 2 : 1), `variants: ${lines.length}`);
   for (const l of lines) assert.match(l, /&snd=mc/);
   const st = await ladder.master({ rate: { avg: 2_000_000, peak: 9_000_000 } }, { key: "snd-k", input: "x.mkv", jit: fakeJit, sound: sound.plan({}) });
   assert.ok(!/snd=/.test(st.text), "stereo: the variants it always had");
