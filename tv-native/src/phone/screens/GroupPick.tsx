@@ -110,6 +110,8 @@ import {Poster as PosterArt} from '../play/art';
 import {SHOW} from '../play/gameWords';
 import type {GroupPick as GroupPickT} from '../../groupPick';
 
+// "Let Aurora pick": its steps (each one remounts the page, see the drawing below)
+const AI_STEPS = ['vibe', 'vibed', 'thinking', 'ai'];
 const DEFAULTS: GroupSettings = {kind: 'movie', mood: 'any', length: 'any', limitSec: 180};
 const INFO_FADE = 'linear-gradient(to top, rgba(4,4,14,0.96) 0%, rgba(4,4,14,0.8) 45%, rgba(4,4,14,0) 100%)';
 const OUT = Easing.bezier(0.2, 0.7, 0.3, 1);
@@ -1529,7 +1531,12 @@ export default function GroupPick() {
       ) : (
         <KeyboardAvoidingView behavior="height" style={s.root}>
           <ScrollView ref={scroller} keyboardShouldPersistTaps="handled" contentContainerStyle={[{paddingTop: top, paddingBottom: bottom + 24, paddingHorizontal: GUTTER}, column]}>
-            <View style={s.page}>{body}</View>
+            {/* the AI's steps are drawn fresh (keyed): on the emulator, the lobby's glass key turning into
+                the vibe step's aurora key in place crashed the app (Android LinearGradient on a view
+                being re-laid out — IllegalArgumentException in BackgroundImageDrawable) */}
+            <View key={AI_STEPS.includes(String(step)) ? `ai-${step}` : 'page'} style={s.page}>
+              {body}
+            </View>
           </ScrollView>
         </KeyboardAvoidingView>
       )}
