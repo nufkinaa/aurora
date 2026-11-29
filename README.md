@@ -47,7 +47,7 @@ It is built for one family, not for scale, and it is opinionated about that: pro
 
 - **Library and catalogue are one place.** Your files sit beside a full catalogue (Cinemeta, upgraded by TMDB when you add a key); a title is always one card and one page, whether it is on disk, streamable, or both.
 - **Search** is typo-tolerant with instant suggestions, and shows what the house has been watching when the box is empty.
-- **Recommendations with a reason.** A per-profile taste model built from ratings, history and picked favourites; "More like this" ranks by shared themes rather than popularity; an optional AI picker answers "describe the mood" (needs an OpenRouter key).
+- **Recommendations with a reason.** A per-profile taste model built from ratings, history and picked favourites; "More like this" ranks by shared themes rather than popularity; an optional AI picker answers "describe the mood", knowing what the viewer loves and has already seen (needs an OpenRouter key).
 - **A hero that moves.** After a few seconds the billboard cross-fades into the title's trailer, in 1080p where the device and line can carry it.
 
 ### ⬇ Download
@@ -150,7 +150,7 @@ Everything in this list is optional; Aurora runs with none of them.
 | Key | Without it | With it |
 | --- | --- | --- |
 | `TMDB_API_KEY` (free) | Catalogue, search and artwork from Cinemeta; X-Ray from TVMaze and Wikidata | Age ratings, better film search and trending, original-language detection for multi-dub files, franchise / director / creator / network shelves, richer "More like this" |
-| `OPENROUTER_API_KEY` | The AI tab stays hidden | "Describe the mood" recommendations |
+| `OPENROUTER_API_KEY` | The AI tab stays hidden; no AI subtitles | "Describe the mood" recommendations shaped by the viewer's own taste (Claude Haiku 5.5 by default), Hebrew AI subtitles for titles that have none |
 | Google OAuth client(s) | No Google button | "Continue with Google" in the browser and/or on TVs |
 | ntfy topic / Telegram bot | No admin pushes | Download and problem-report messages on the admin's phone |
 
@@ -190,7 +190,9 @@ All of it is read once at startup by [`src/config.js`](src/config.js). Machine s
 | `backupKeep` | `{ "daily": 7, "weekly": 4, "monthly": 3 }` | How many snapshots are kept (in both folders). |
 | `aria2Path` | auto-detected | Full path to `aria2c` if it is not on `PATH`. |
 | `aria2Port` | `6801` | RPC port for Aurora's own aria2 process (bound to localhost). |
-| `aiModel` | `google/gemini-2.5-flash` | OpenRouter model for the AI picker. |
+| `aiModel` | `anthropic/claude-haiku-5.5` | OpenRouter model for every AI feature: the mood picker, Hebrew AI subtitles and `healer.ai`. Requests are laid out for its prompt cache (the stable instructions, the viewer's taste or the film's whole track first, the request last) and ask for low thinking effort. Once a day the healer reads OpenRouter's public model list and warns ("AI model") when this model, a fallback or `subtitleAi.model` is retired within 14 days or no longer offered. |
+| `aiFallbackModels` | `["google/gemini-3.1-flash-lite"]` | Tried in order when `aiModel` errors, is down, rate-limited or retired (OpenRouter's `models` list), so the AI features keep working. `[]` turns the fallback off. |
+| `subtitleAi` | on with an OpenRouter key | Hebrew subtitles translated for a library title that has none. `{ "enabled": false }` turns it off; `model` overrides `aiModel` for it; budgets `maxUsd` (per title, `0.5`), `dailyTitles` (`60`), `dailyUsd` (`3`); `effort` (`"low"`); `glossary` and `context` (`true`: the film's names spelled once in Hebrew, its whole track sent as cached context). Names and defaults: `DEFAULTS` in `src/media/subai.js`. |
 | `authMode` | `"open"` | Fallback only: `open`, `transition` or `closed`. The live value is set in the admin panel and stored in `data/settings.json`. |
 | `tmdbApiKey`, `openrouterApiKey`, `adminPassword` | — | Accepted as fallbacks for the environment variables below; `.env` is the better home for them. |
 
@@ -200,7 +202,7 @@ All of it is read once at startup by [`src/config.js`](src/config.js). Machine s
 | --- | --- |
 | `AURORA_ADMIN_PASSWORD` | Unlocks `/admin` and every admin API. Unset = admin disabled. |
 | `TMDB_API_KEY` | See [What needs a key](#what-needs-a-key). |
-| `OPENROUTER_API_KEY` | Enables the AI picker. |
+| `OPENROUTER_API_KEY` | Enables the AI picker, AI subtitles and (with `healer.ai`) the healer's note. |
 | `GOOGLE_WEB_CLIENT_ID`, `GOOGLE_WEB_CLIENT_SECRET` | A "Web application" OAuth client for the browser popup. Register `<your-origin>/api/auth/google/web-callback` as a redirect URI (Google does not accept raw LAN IPs). |
 | `GOOGLE_TV_CLIENT_ID`, `GOOGLE_TV_CLIENT_SECRET` | A "TVs and Limited Input devices" client for the code flow used by the TV app and by devices that reach the server by IP. |
 
