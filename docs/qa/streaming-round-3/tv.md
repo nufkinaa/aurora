@@ -179,6 +179,48 @@ Mi TV memory (`dumpsys meminfo com.auroratv`, `/proc/meminfo`):
   wins over a newer one.
 - A newer save of the same title stops the retry. A 4xx is never repeated.
 
+### 7. The low-RAM memory cap (orchestrator follow-up: "for elia" 4, fixed)
+- **The problem, proven on the Mi TV.** The app gives 2 GB TVs a buffer cap: 30 % of the heap class, about
+  77 MB of a 256 MB heap on the Mi TV, plus a 10 % free-heap reserve (`BUFFER_CONFIG_LOW_RAM`). react-native-video
+  checks it in the three-argument `shouldContinueLoading`, which media3 1.8 never calls, so the cap never ran.
+  - The test film is Tvs Big: 80 s of 1080p H.264 at 40 Mbit/s CBR (a 4K remux's rate), served from the TV's
+    storage. Before the fix (vc288), 3 plays of 70 s:
+    - the Java heap reached the 256 MB limit;
+    - ExoPlayer's loader threw OutOfMemoryError;
+    - **the app crashed twice** (`am_crash … OutOfMemoryError`, at 05:48:34 and 05:50:05);
+    - peak PSS 448 MB;
+    - 2 stalls in the play that survived;
+    - the launcher's search app was trimmed (`onTrimMemory 40`) throughout.
+- **The fix** (react-native-video patch). The overload media3 1.8 does call now asks the stock rule first (it
+  keeps its own loading state), then react-native-video's memory rules (`auroraMemoryAllows`, shared with the old
+  overload).
+  - As before, it never stops below the rebuffer threshold. The free-memory-0 branch now has that guard too.
+  - `tvPlayer.bufferCap` (default true) turns it off; it reaches the player as the `aurora.buffer.cap` property.
+- **After (vc289), 3 plays:**
+  - the cap holds at 77 MB, about 5.8 s ahead plus the 10 s back buffer (logcat `AuroraBuffer`);
+  - peak Java heap 94 MB;
+  - peak PSS 240–259 MB;
+  - **no OutOfMemoryError, no crash, 0 stalls**;
+  - first frame 1430 / 1147 / 1266 ms.
+
+| Normal films, cap on (vc289) | Master (vc283) | Branch before the cap (vc288) | With the cap (vc289) |
+|---|--:|--:|--:|
+| Start, fast source: thevc / tmp4 / tjit (ff median) | 1315 / 1150 / 1309 | 1245 / 995 / 1326 | 1289 / 1016 / 1308 |
+| thevc at 3 Mbit/s, 90 s | 2 stalls, 12.3 s | 2, 12.3 s | 2, 12.4 s [12426 12266 12467] |
+| tmp4 at 1.5 Mbit/s, 90 s | 4 stalls, 28.3 s | 4, 27.9 s | 4, 28.1 s ¹ |
+| thevc at full speed, 70 s: peak Java heap, peak PSS | — | — | 73 MB, 246 MB; the cap never held (no `AuroraBuffer` line) |
+
+¹ Again one play counted a 5th wait that began at 97.5 s, after the 90 s window.
+
+- On a normal film (4.4 Mbit/s HEVC: 120 s is ~66 MB) the cap never holds, so the buffer ahead is unchanged by
+  construction.
+- It starts to hold at ~20 Mbit/s (a Blu-ray remux), leaving ~20 s ahead.
+- **Start times, the same build (vc289) with the cap off then on**, 4 plays each, thevc from the TV's storage:
+  - first frame: off 1351 / 1212 / 1357 / 1193 ms, on 1369 / 1357 / 1300 / 1186 ms;
+  - source handed over → picture: off 982–1056 ms, on 908–1215 ms.
+  - The ranges overlap. The cap cannot act during a start: it never stops below the 5 s rebuffer threshold.
+  - The first-frame medians in the table are at least as good as master's.
+
 ## Sound on the TV (item 6): what the Mi TV decodes and takes as it is
 
 Read from the app's own capability report (AvModule `getCapabilities`: MediaCodecList and media3
@@ -222,7 +264,8 @@ Checked against what the TV's mixer really opened during plays (`dumpsys media.a
    - Measured safe here, but round 1 saw early stalls at 1000 with real latency. Your call; it is one config key.
 3. **A seek window of 1.5 s is visible.** A +10 s tap can land between +8.5 and +11.5. A smaller window (1000)
    keeps most of the gain on GOPs like these. `seekWindowMs` sets it.
-4. **Low-memory boxes have no buffer cap.** The memory cap the app sets for 2 GB TVs never runs.
+4. **Low-memory boxes had no buffer cap: FIXED in this branch** (section 7). A 40 Mbit/s film crashed the app on
+   the Mi TV twice in 3 plays; with the cap it holds at 77 MB and plays. Original finding, kept for the record:
    - react-native-video's `RNVLoadControl` overrides the 3-argument `shouldContinueLoading`, which media3 1.8 no
      longer calls. So `maxHeapAllocationPercent` / `minBufferMemoryReservePercent` (BUFFER_CONFIG_LOW_RAM) are
      dead on every household TV.
@@ -247,13 +290,14 @@ Checked against what the TV's mixer really opened during plays (`dumpsys media.a
     since round 2.
   - `tv-native/android/app/src/main/java/com/auroratv/AvModule.kt` (`setPlayerTuning`).
   - No package.json, lockfile or gradle change: rel57 needs `npx patch-package` after the merge, not a reinstall.
-- **The Mi TV now has a debug-signed QA build** (vc288, 127.0.0.1:4000 only). This worktree has no release
+- **The Mi TV now has a debug-signed QA build** (vc289 after the memory cap, 127.0.0.1:4000 only). This worktree has no release
   keystore and must never copy it, so the release-signed vc282 was uninstalled first.
   - The next rel57 QA build needs `adb uninstall com.auroratv` before its install. That clears the app's data:
     pick "Claude QA" again.
-  - The shared versionCode counter moved to 289.
+  - The shared versionCode counter moved to 290.
 - The relay on the TV (tv-local.sh) was stopped. The films stay in /data/local/tmp/aurora-qa/media for the next
-  round.
+  round, including `tbig.mp4` (404 MB; it takes ~25 min to push over this Wi-Fi). The library copy is in
+  `E:/aurora-agents/stream-tv-3/media`.
 
 ## How it was measured
 
@@ -270,7 +314,8 @@ Checked against what the TV's mixer really opened during plays (`dumpsys media.a
 
 - Root `npm test` in the worktree, after the last code commit: 3,042 tests, 3,041 pass. The one failure,
   `drives-mover.test.js` ("Stop using this drive…"), is the same load flake as round 2; it passed 9/9 run alone,
-  twice. Nothing in this branch touches it.
+  twice. Nothing in this branch touches it. After the memory cap: 3,043 tests, 3,042 pass, the same flake again
+  (9/9 alone); TV jest 132 suites / 1,516 tests green; tsc clean.
 - TV: `npx jest -c jest.logic.config.js`: 132 suites, 1516 tests, all green after the profile-scope entry.
   New: `stream-round3.test.ts` (tuning keys, tap-at-once session rules) and `progress-retry.test.ts`.
   `npx tsc --noEmit -p .` clean.
