@@ -15,9 +15,7 @@ export const masterVariants = (text, masterUrl) => {
     const uri = (lines[i + 1] || "").trim();
     if (!uri || uri.startsWith("#")) continue;
     const bw = /(?:^|,)BANDWIDTH=(\d+)/.exec(m[1]);
-    const avg = /(?:^|,)AVERAGE-BANDWIDTH=(\d+)/.exec(m[1]);
-    const codecs = /(?:^|,)CODECS="([^"]*)"/.exec(m[1]);
-    out.push({ uri: new URL(uri, masterUrl).href, bandwidth: bw ? +bw[1] : 0, average: avg ? +avg[1] : 0, codecs: codecs ? codecs[1] : "", v: (/[?&]v=([^&]+)/.exec(uri) || [])[1] || "copy" });
+    out.push({ uri: new URL(uri, masterUrl).href, bandwidth: bw ? +bw[1] : 0, v: (/[?&]v=([^&]+)/.exec(uri) || [])[1] || "copy" });
   }
   return out;
 };

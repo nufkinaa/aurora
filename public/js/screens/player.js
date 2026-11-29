@@ -797,22 +797,11 @@ export const startPlan = (item) => {
 };
 // The rendition a ladder's player will begin on, out of a master's variants:
 // the one a slow line was capped to (`capH`), else by what the line carried
-// last time (startRung) — judged by the rung's AVERAGE, as the player's own
-// start is (ladderApply, ladderAvgOn). It was judged by the BANDWIDTH (the
-// busiest segment) here, so the early asks named another rung than the one
-// the player then began on: on the rig, a 5.1 HEVC film on 8 Mbit/s had a
-// 720p encode warmed (an encoder started for nothing) while the player
-// began on the copy, whose first segment was then made on demand
-// (docs/qa/streaming-round-3/web.md). The server's warm (ladder.startRung)
-// judges the same way.
-const startVariant = (variants, capH = 0, item = null) => {
+// last time (startRung).
+const startVariant = (variants, capH = 0) => {
   if (!variants.length) return null;
   const capped = capH ? variants.find((v) => v.v === `h264-${capH}`) : null;
-  // (one codec only, as the server's warm — ladder.js startRung: on an HEVC copy
-  // over H.264 rungs the early asks keep judging by the BANDWIDTH, as before)
-  const vc = item && item.video && item.video.codec;
-  const avg = ladderAvgOn() && !(vc && vc !== "h264" && variants.some((v) => v.v === "copy")) && new Set(variants.map((v) => String(v.codecs || "").slice(0, 4)).filter(Boolean)).size <= 1;
-  return capped || variants[Math.max(0, startRung(variants.map((v) => ({ bandwidth: (avg && v.average) || v.bandwidth })), lineKbps()))];
+  return capped || variants[Math.max(0, startRung(variants, lineKbps()))];
 };
 
 // Ask now for what the start will need. `low`: on a hint (the pointer over
@@ -850,7 +839,7 @@ export const prestart = (item, { low = false, restart = false, soft = false } = 
     if (plan.ladder && !plan.nativeHls) {
       master.then((r) => {
         if (!r.ok) return;
-        const v = startVariant(masterVariants(r.text, plan.url), cap, item);
+        const v = startVariant(masterVariants(r.text, plan.url), cap);
         if (!v) return;
         // …and, the moment that playlist says which segment the film starts
         // on, the server is told to begin making it (&warm=1: nothing comes
