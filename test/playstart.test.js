@@ -312,9 +312,12 @@ test("seekHold: a seek keeps its rung instead of stepping onto an encode the lin
   assert.equal(seekHold({ seeking: true, cur: 2, pick: 2, est: 9e6, levels }), 2);
   assert.equal(seekHold({ seeking: true, cur: -1, pick: 1, est: 9e6, levels }), 1);
   assert.equal(seekHold(), -1);
-  // the 720p encode held over the 480p one when the line carries 720p's average
+  // the 720p encode held over the 480p one when the line carries 720p's average (a refill: its producer runs)
   assert.equal(seekHold({ seeking: true, cur: 1, pick: 0, est: 4_000_000, levels }), 1);
   assert.equal(seekHold({ seeking: true, cur: 1, pick: 0, est: 3_000_000, levels }), 0);
+  // …but not at a seek's landing (both encodes start from the new spot): hls.js's choice
+  assert.equal(seekHold({ seeking: true, cur: 1, pick: 0, est: 4_000_000, levels, offset: 0.5 }), 0);
+  assert.equal(seekHold({ seeking: true, cur: 2, pick: 1, est: 7_400_000, levels, offset: 0.5 }), 2, "the copy still is");
   // a rung that is not an encode below (a two-copy ladder): hls.js's choice
   const copies = [{ avg: 1e6, peak: 2e6, encoded: false }, { avg: 3e6, peak: 6e6, encoded: false }];
   assert.equal(seekHold({ seeking: true, cur: 1, pick: 0, est: 9e6, levels: copies }), 0);

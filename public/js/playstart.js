@@ -185,6 +185,12 @@ export const seekHold = ({ seeking = false, cur = -1, pick = -1, levels = [], es
   if (!(need > 0) || est < need) return pick;
   if (fragSec > 0 && (rate * fragSec) / est > SEEK_HOLD_FETCH_S) return pick;
   if (offset > 0 && (rate * offset) / est > SEEK_HOLD_PICTURE_S) return pick;
+  // A seek's landing on an ENCODED rung is not held over a lighter one: after a
+  // far seek both have to be made from the new spot (an encoder start either
+  // way), so holding buys nothing and makes the seek wait on the heavier one —
+  // the rig (5 Mbit/s, the 5.1 HEVC film on its 720p rung): 3.8–7.7 s against
+  // master's 2.8–3.9 on 480p. (A refill keeps the rule: its producer is running.)
+  if (offset >= 0 && lc.encoded) return pick;
   return cur;
 };
 
