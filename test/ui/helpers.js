@@ -223,10 +223,11 @@ const suite = (opts = {}) => {
   //   options.permissions     e.g. ["notifications"] — granted to the page's origin
   //   options.device          more browser-context options for this test (deviceScaleFactor,
   //                           userAgent, screen …), laid over the viewport's defaults
+  //   options.wrappedPromo    true: show the Wrapped season shortcut on Home (hidden otherwise)
   //   options.todo / skip     as in node:test
   const uiTest = (name, options, fn) => {
     if (typeof options === "function") { fn = options; options = {}; }
-    const { viewport = DESKTOP, allow = [], permissions = null, device = null, ...nodeOpts } = options;
+    const { viewport = DESKTOP, allow = [], permissions = null, device = null, wrappedPromo = false, ...nodeOpts } = options;
     // (a page that hangs must not hang the run: two minutes is far beyond
     // the slowest test here, the real-time stall ladder at ~45 s)
     queue.push([name, { timeout: 120000, ...nodeOpts }, async (t) => {
@@ -249,6 +250,9 @@ const suite = (opts = {}) => {
         try { blocked.add(new URL(route.request().url()).host); } catch {}
         route.fulfill({ status: 404, body: "" }).catch(() => {});
       });
+      // The Wrapped season shortcut (until 2027-01-01) would sit between the
+      // billboard and the shelves in every Home test; only its own test sees it.
+      if (!wrappedPromo) await context.addInitScript(() => { try { localStorage.setItem("aurora.wrappedPromo.hidden.all", "1"); } catch {} });
       const page = await context.newPage();
       page.setDefaultTimeout(15000);
       const watched = watch(page, srv.url, allow);

@@ -11,7 +11,8 @@ export const WRAPPED_PROMO_UNTIL = Date.UTC(2026, 11, 31, 22, 0, 0);
 export const wrappedPromoOn = (now = Date.now()) => now < WRAPPED_PROMO_UNTIL;
 
 const hideKey = (pid) => `aurora.wrappedPromo.hidden.${pid || "-"}`;
-const hidden = (pid) => { try { return localStorage.getItem(hideKey(pid)) === "1"; } catch { return false; } };
+// (".all": the browser tests' switch, test/ui/helpers.js)
+const hidden = (pid) => { try { return localStorage.getItem(hideKey(pid)) === "1" || localStorage.getItem("aurora.wrappedPromo.hidden.all") === "1"; } catch { return false; } };
 const hide = (pid) => { try { localStorage.setItem(hideKey(pid), "1"); } catch {} };
 
 // The strip, or null when the season is over or this profile put it away.

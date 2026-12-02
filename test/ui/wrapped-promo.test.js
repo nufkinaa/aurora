@@ -15,7 +15,7 @@ const shots = process.env.WRAPPED_PROMO_SHOTS; // a folder: pictures for the own
 const season = Date.now() < UNTIL;
 
 for (const [label, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) {
-  ui.test(`Wrapped shortcut on Home (${label}): shown, opens the story, can be hidden`, async ({ page, signIn, freshProfile, goto }) => {
+  ui.test(`Wrapped shortcut on Home (${label}): shown, opens the story, can be hidden`, { wrappedPromo: true }, async ({ page, signIn, freshProfile, goto }) => {
     if (!season) return;
     await page.setViewportSize(vp);
     const me = await freshProfile();
@@ -44,7 +44,7 @@ for (const [label, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) {
   });
 }
 
-ui.test("Wrapped shortcut: gone from 1 January 2027 (Israel)", async ({ page, signIn, freshProfile, goto }) => {
+ui.test("Wrapped shortcut: gone from 1 January 2027 (Israel)", { wrappedPromo: true }, async ({ page, signIn, freshProfile, goto }) => {
   await page.setViewportSize(DESKTOP);
   await page.clock.setFixedTime(UNTIL + 60e3);
   await signIn(await freshProfile());
