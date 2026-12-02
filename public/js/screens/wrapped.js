@@ -585,14 +585,15 @@ const chapterBuilders = (ctx) => {
         el("div", { class: "wr-unit", "data-in": "", style: d(2500) }, `${f.unit} watched`),
         ...f.lines.map((l, i) => el("p", { class: `play-lede wr-felt${i ? " is-second" : ""}`, "data-in": "", style: d(3100 + i * 700) }, l)),
       ));
-      if (api.still) { odo.settle(); wheel.paint(); }
+      // (the wheel of light and the sparks' pictures are made now, in the frame
+      // the chapter is drawn in — under the last one's leave — not at the landing)
+      wheel.paint();
+      warmSparks(GOLD_SPARKS);
+      if (api.still) odo.settle();
       return {
         enter: () => {
           if (api.still) return;
           api.at(200, () => odo.start());
-          // (made while the wheels roll, apart from each other: ready before the landing)
-          api.at(900, () => wheel.paint());
-          api.at(1500, () => warmSparks(GOLD_SPARKS));
           // the last wheel stops: the number lands
           api.at(2520, () => {
             big.classList.add("is-landed");

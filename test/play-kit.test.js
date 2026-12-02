@@ -82,7 +82,7 @@ test("easings start at 0 and land on 1; the spring and back overshoot on the way
 test("the shell carries play.css inert, and the kit's files are where the app serves them", () => {
   const html = fs.readFileSync(path.join(ROOT, "public/index.html"), "utf8");
   assert.match(html, /<template id="play-css"><link rel="stylesheet" href="\/css\/play\.css" \/><\/template>/);
-  for (const f of ["motion.js", "count.js", "press.js", "tilt.js", "burst.js", "story.js", "sharecard.js", "room.js"]) {
+  for (const f of ["motion.js", "count.js", "press.js", "tilt.js", "burst.js", "story.js", "sharecard.js", "room.js", "skyroom.js", "sparks.js"]) {
     assert.ok(fs.existsSync(path.join(ROOT, "public/js/play", f)), f);
   }
   // the play sheet is not in the shell's bundle (Home never pays for it)
@@ -103,4 +103,36 @@ test("play.css parses: every block closed (a stray brace silently drops the next
     }
   });
   assert.equal(depth, 0, "a block left open in play.css");
+});
+
+test("sparks: the same set for the same seed, inside its cone", async () => {
+  const { sparks } = await load("sparks.js");
+  assert.deepEqual(sparks(20, 7), sparks(20, 7));
+  assert.notDeepEqual(sparks(20, 7), sparks(20, 8));
+  const up = sparks(40, 3, Math.PI / 2, -Math.PI / 2);
+  assert.equal(up.length, 40);
+  for (const p of up) {
+    assert.ok(Math.abs(p.angle + Math.PI / 2) <= Math.PI / 4 + 0.05, String(p.angle));
+    assert.ok(p.speed > 0 && p.speed <= 1 && p.life > 0 && p.size > 0);
+  }
+});
+
+test("the sky's moods: three colours each, and a curtain paints inside its canvas", async () => {
+  const { MOODS, paintCurtain } = await load("skyroom.js");
+  for (const [name, c] of Object.entries(MOODS)) {
+    assert.equal(c.length, 3, name);
+    for (const rgb of c) assert.ok(rgb.length === 3 && rgb.every((v) => Number.isInteger(v) && v >= 0 && v <= 255), name);
+  }
+  // a stand-in canvas: every ray is a rectangle inside the picture's width, and the state is put back
+  const rects = [];
+  let saved = 0;
+  const ctx = {
+    save: () => saved++, restore: () => saved--,
+    createLinearGradient: () => ({ addColorStop: () => {} }),
+    fillRect: (x, y, w, h) => rects.push([x, y, w, h]),
+  };
+  paintCurtain(ctx, 200, 120, MOODS.green, { seed: 4 });
+  assert.equal(saved, 0);
+  assert.ok(rects.length >= 200);
+  for (const [x, , w, h] of rects) assert.ok(x >= 0 && x + w <= 201 && h > 0);
 });
