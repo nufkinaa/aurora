@@ -1830,7 +1830,10 @@ export default function Home({
                   ],
                 },
               ]}>
-            <View style={[styles.info, {maxWidth: Math.round(width * 0.46)}]}>
+            {/* The words keep the site's 46 % column; the keys get a wider one (5.9.13: with
+                a trailer's Unmute, the Wrapped key wrapped to a second line that RIGHT never reached). */}
+            <View style={[styles.info, {maxWidth: Math.round(width * 0.72)}]}>
+            <View style={{maxWidth: Math.round(width * 0.46)}}>
             <HeroWords>
             <Text
               style={[
@@ -1859,6 +1862,7 @@ export default function Home({
               </Text>
             ) : null}
             </HeroWords>
+            </View>
             <View style={styles.actions}>
               <Btn uiId="home.hero.play"
                 primary
