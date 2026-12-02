@@ -19,6 +19,8 @@ import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import {View, Text, Image, StyleSheet, ActivityIndicator, Animated, AppState, Easing, PixelRatio} from 'react-native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Btn from '../components/Btn';
+import {Star} from '../play/Star';
+import {useWrappedShortcut, WRAPPED_SHORTCUT} from '../wrappedSeason';
 import Row, {shelfGeom, ShelfMemory} from '../components/Row';
 import NavRail from '../components/NavRail';
 import {Empty, ErrorState} from '../components/States';
@@ -1114,7 +1116,11 @@ export default function Home({
   const heroBtn = useRef(-1); // index of the focused hero button, -1 = not in the band
   const heroBtnCount = useRef(2);
   // How many buttons the hero band draws right now — the handler's "last button".
-  heroBtnCount.current = 2 + (trailerOn ? 1 : 0) + Math.min(2, parties.length);
+  // Wrapped season (wrappedSeason.ts: gone at 2027-01-01 00:00 in Israel): one more key, the
+  // LAST of the band — so every other key keeps the index it always had (the mute key is "2"
+  // to the rail's return), and RIGHT on it turns the slide like the last key always did.
+  const wrappedKey = useWrappedShortcut();
+  heroBtnCount.current = 2 + (trailerOn ? 1 : 0) + Math.min(2, parties.length) + (wrappedKey ? 1 : 0);
   const turnHero = useCallback(
     (dir: 1 | -1) => {
       if (heroes.length < 2) return;
@@ -1894,6 +1900,15 @@ export default function Home({
                   onPress={() => joinParty(p)}
                 />
               ))}
+              {wrappedKey ? (
+                <Btn uiId="home.wrapped"
+                  small
+                  leading={<Star size={16} color="#ffd166" />}
+                  label={WRAPPED_SHORTCUT.key}
+                  onFocusChange={onHeroBtn(2 + (trailerOn ? 1 : 0) + Math.min(2, parties.length))}
+                  onPress={() => navigation.push('Wrapped')}
+                />
+              ) : null}
             </View>
             {parties.length ? (
               <Text style={styles.partyNote} numberOfLines={1}>

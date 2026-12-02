@@ -59,6 +59,8 @@ import {useSolidBar} from '../ui/PageHead';
 import {useTabBarSpace} from '../ui/TabBar';
 import {greeting} from '../greeting';
 import {RemarkState, useRemark} from '../useRemark';
+import WrappedStrip from '../play/WrappedStrip';
+import {useWrappedShortcut} from '../../wrappedSeason';
 import {heroCover} from '../heroArt';
 import {footFade, GreetFade, greetFade, greetShown} from '../ui/greetFade';
 import {onReselect} from '../tabs';
@@ -586,11 +588,14 @@ export default function Home() {
     [navigation],
   );
 
+  // Wrapped season: a strip under the greeting, above the shelves (gone at 2027-01-01 in Israel)
+  const wrappedOn = useWrappedShortcut();
   const blocks = useMemo<Block[]>(() => {
     const out: Block[] = [{key: 'hero'}, {key: 'greet'}, {key: 'parties'}];
+    if (wrappedOn) out.push({key: 'wrapped'});
     for (const r of data?.rows || []) out.push({key: `row-${r.id}`, row: r});
     return out;
-  }, [data]);
+  }, [data, wrappedOn]);
   const g = greeting(me?.name || '');
   const remark = useRemark(profileId, me ? !!me.kids : null, focused);
   // held upright the greeting rides on the billboard (with no billboard, or sideways, it stays under)
@@ -616,6 +621,7 @@ export default function Home() {
         </View>
       ) : null;
     if (item.key === 'parties') return <Parties parties={parties} onJoin={joinParty} />;
+    if (item.key === 'wrapped') return <WrappedStrip onPress={() => navigation.push('Wrapped')} />;
     return item.row ? <Shelf row={item.row} onOpen={onOpen} onLong={onLong} onRemove={onRemove} /> : null;
   };
 

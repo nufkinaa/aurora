@@ -105,6 +105,7 @@ module.exports = {
   "home.retry": "wtp",
   "home.hh.all": "wt", // "Show all recommended"
   "home.switchprofile": "t",
+  "home.wrapped": "tp", // Wrapped season's shortcut on Home (tv-native src/wrappedSeason.ts: gone at 2027-01-01 Israel time)
   // mylist
   "mylist.filter": "tp",
   // nav

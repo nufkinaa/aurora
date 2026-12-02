@@ -149,7 +149,7 @@ The vocabulary (`src/lib/tel/controls-vocab.js`) — 498 ids: 314 on the website
 | calendar | – | – | `calendar.day` `calendar.month` `calendar.next` `calendar.open` `calendar.play` `calendar.retry` `calendar.save` `calendar.tab` `calendar.today` `calendar.view` |
 | downloadpicker | `downloadpicker.confirm` | – | – |
 | downloads | `downloads.another` `downloads.cancel` `downloads.offline.save` `downloads.offline.wish` `downloads.open` `downloads.play` `downloads.remove` `downloads.retry` | `downloads.row` | – |
-| home | `home.hero.pick` | `home.hero.party` `home.switchprofile` | `home.hero.details` `home.hero.mute` `home.hero.play` `home.retry` `home.hh.all` |
+| home | `home.hero.pick` | `home.hero.party` `home.switchprofile` `home.wrapped` | `home.hero.details` `home.hero.mute` `home.hero.play` `home.retry` `home.hh.all` |
 | mylist | – | `mylist.filter` | – |
 | nav | `nav.downloads` `nav.getapps` `nav.more` `nav.new` `nav.remote` `nav.saved` | – | `nav.ai` `nav.calendar` `nav.home` `nav.movies` `nav.mylist` `nav.profile` `nav.search` `nav.settings` `nav.shows` |
 | more | `more.apps` `more.calendar` `more.children` `more.downloads` `more.home` `more.household` `more.list` `more.movies` `more.new` `more.pair` `more.party` `more.pick` `more.profile` `more.remote` `more.report` `more.saved` `more.search` `more.settings` `more.shows` `more.taste` `more.wrapped` | – | – |
@@ -198,7 +198,7 @@ The vocabulary (`src/lib/tel/controls-vocab.js`) — 498 ids: 314 on the website
 | calendar | – | `calendar.day` `calendar.month` `calendar.next` `calendar.open` `calendar.play` `calendar.retry` `calendar.save` `calendar.tab` `calendar.today` `calendar.view` |
 | downloads | – | `downloads.row` `downloads.offline.save` `downloads.offline.wish` |
 | franchise | – | `franchise.entry` `franchise.order` `franchise.play` `franchise.save` |
-| home | – | `home.hero.details` `home.hero.play` `home.retry` |
+| home | – | `home.hero.details` `home.hero.play` `home.retry` `home.wrapped` |
 | mylist | – | `mylist.filter` |
 | nav | `nav.more` | `nav.home` `nav.movies` `nav.mylist` `nav.profile` `nav.remote` `nav.search` `nav.settings` `nav.shows` |
 | newpassword | – | `newpassword.signout` `newpassword.submit` |
