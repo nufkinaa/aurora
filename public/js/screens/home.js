@@ -14,6 +14,7 @@ import { fromHome as prefetchFromHome, warmHero } from "../prefetch.js";
 import { homeUsable } from "../telemetry.js"; // [analytics]
 import { toneNavFromImage } from "../glassTone.js";
 import { SHOW_ALL } from "../recommend.js";
+import { wrappedPromo } from "../wrappedPromo.js";
 
 // Home's last answer, per profile. Coming back to Home paints from it at
 // once and the rows are refreshed underneath when the server answers — no
@@ -655,6 +656,10 @@ export const renderHome = async (root) => {
     if (!screen.isConnected) return unsubParties();
     paintParties(parties);
   });
+
+  // Wrapped season: the shortcut to the year, until 2027-01-01 (wrappedPromo.js)
+  const promo = wrappedPromo(state.profile);
+  if (promo) screen.append(promo);
 
   const rowsHost = el("div");
   screen.append(rowsHost);

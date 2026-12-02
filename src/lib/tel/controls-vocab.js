@@ -104,6 +104,8 @@ module.exports = {
   "home.hero.play": "wtp",
   "home.retry": "wtp",
   "home.hh.all": "wt", // "Show all recommended"
+  "home.wrapped": "w", // the Wrapped season shortcut (until 2027-01-01)
+  "home.wrapped.hide": "w",
   "home.switchprofile": "t",
   // mylist
   "mylist.filter": "tp",
