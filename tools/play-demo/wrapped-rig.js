@@ -10,7 +10,7 @@
 //       frames (an interval of n frames counts n−1), and the totals
 //   node tools/play-demo/wrapped-rig.js shots <dir> <prefix>
 //       every chapter near its end, phone (390×844) and desktop (1440×900),
-//       plus All the numbers and the share card
+//       plus All the numbers and the share card (JPEG: the sky is a heavy PNG)
 //   node tools/play-demo/wrapped-rig.js strip <dir> <prefix> [chapter,chapter…]
 //       each chapter as a strip of frames (every 450 ms), phone size
 //   node tools/play-demo/wrapped-rig.js video <dir> <prefix>
@@ -154,24 +154,24 @@ const main = async () => {
           const t = await page.evaluate(chapterMs);
           await page.waitForTimeout(t.hold ? 3500 : Math.max(1500, t.ms - 1100));
           if (!t.hold) { await page.keyboard.press(" "); await page.waitForTimeout(120); } // (held still for the picture; the next press plays on)
-          await page.screenshot({ path: path.join(dir, `${prefix}-${vp.width}-${String(i).padStart(2, "0")}-${id}.png`) });
+          await page.screenshot({ path: path.join(dir, `${prefix}-${vp.width}-${String(i).padStart(2, "0")}-${id}.jpg`), type: "jpeg", quality: 85 });
           if (id === "finale") break;
           await nextChapter(page, id);
         }
         await page.keyboard.press("Escape");
         await page.waitForSelector(".wr-page");
         await page.waitForTimeout(900);
-        await page.screenshot({ path: path.join(dir, `${prefix}-${vp.width}-all-the-numbers.png`), fullPage: true });
+        await page.screenshot({ path: path.join(dir, `${prefix}-${vp.width}-all-the-numbers.jpg`), type: "jpeg", quality: 85, fullPage: true });
         if (vp === DESKTOP) {
           const data = await page.evaluate(async () => {
             const btn = document.querySelector("[data-ui='wrapped.story']");
             btn.click();
             await new Promise((r) => setTimeout(r, 600));
             document.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
-            for (let k = 0; k < 100; k++) { const c = document.querySelector(".wr-share-canvas"); if (c) return c.toDataURL("image/png").split(",")[1]; await new Promise((r) => setTimeout(r, 200)); }
+            for (let k = 0; k < 100; k++) { const c = document.querySelector(".wr-share-canvas"); if (c) return c.toDataURL("image/jpeg", 0.88).split(",")[1]; await new Promise((r) => setTimeout(r, 200)); }
             return null;
           });
-          if (data) fs.writeFileSync(path.join(dir, `${prefix}-share-card-${WHO}.png`), Buffer.from(data, "base64"));
+          if (data) fs.writeFileSync(path.join(dir, `${prefix}-share-card-${WHO}.jpg`), Buffer.from(data, "base64"));
         }
         await ctx.close();
       }
@@ -184,7 +184,7 @@ const main = async () => {
       for (let i = 0; i < 20; i++) {
         const id = await page.evaluate(nowChapter);
         await page.waitForTimeout(400);
-        if (["opening", "hours", "rank", "awards", "card"].includes(id)) await page.screenshot({ path: path.join(dir, `${prefix}-390-still-${id}.png`) });
+        if (["opening", "hours", "rank", "awards", "card"].includes(id)) await page.screenshot({ path: path.join(dir, `${prefix}-390-still-${id}.jpg`), type: "jpeg", quality: 85 });
         if (id === "finale") break;
         await nextChapter(page, id);
       }
