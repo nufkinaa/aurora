@@ -35,6 +35,12 @@ const BIG: WrappedStats = {
   longestSession: {watchedSec: 3 * 3600 + 41 * 60},
   lateNightSessions: 9,
   latestFinish: {title: 'Northern Static', hour: 3},
+  rank: {rank: 3, of: 9, behindSec: 14 * 3600, aheadSec: 6 * 3600},
+  binge: {title: 'Northern Static', day: '2026-03-08', episodes: 6},
+  rewatch: {title: 'Paper Planets', episode: null, times: 3},
+  abandoned: {title: 'The Glass Orchard', watchedSec: 840, pct: 12},
+  earliest: {h: 6, m: 12, title: 'Paper Planets'},
+  latestStart: {h: 3, m: 10, title: 'Northern Static'},
 };
 
 const TINY: WrappedStats = {totalSec: 2400, plays: 1, activeDays: 1, distinctTitles: 1, started: 1, finished: 0, bestStreak: 1, topTitles: [{name: 'Pilot', sec: 2400}], topGenres: [{name: 'Comedy', sec: 2400}]};
@@ -71,10 +77,15 @@ const draw = (r: () => number): WrappedStats => {
     lateNightSessions: maybe(int(12)),
     latestFinish: maybe({title: 'Late One', hour: int(24)}, 0.5),
     roasts: r() < 0.2 ? ['A line from the server.', '', '  ', 'Another one.', 3, 'Third.', 'Fourth.', 'Fifth.'] : undefined,
+    rank: maybe((() => { const of = 1 + int(14); const rank = int(of + 2); return {rank, of, behindSec: r() < 0.7 ? int(300 * 3600) : null, aheadSec: r() < 0.7 ? int(40 * 3600) : null}; })(), 0.7),
+    binge: maybe({title: 'Binge Show', day: day(int(200)), episodes: 2 + int(8)}, 0.5),
+    rewatch: maybe({title: 'Again', episode: r() < 0.5 ? 'S1 E2' : null, times: 1 + int(5)}, 0.5),
+    abandoned: maybe({title: 'Left Behind With A Long Long Long Long Long Long Title', watchedSec: int(3000), pct: 1 + int(58)}, 0.5),
+    earliest: maybe({h: 4 + int(8), m: int(60), title: 'Dawn'}, 0.5),
+    latestStart: maybe({h: int(4), m: int(60), title: 'Dusk'}, 0.5),
   };
 };
 
-const WEB_ONLY_CHAPTERS = ['rank', 'stamps', 'awards'];
 const everything = (rules: Record<string, any>, w: WrappedStats, name: string) => ({
   felt: rules.hoursFelt(w.totalSec || 0),
   type: rules.viewerType(w),
@@ -83,9 +94,14 @@ const everything = (rules: Record<string, any>, w: WrappedStats, name: string) =
   kind: rules.kindWordsFor(w, name),
   said: rules.interventionFor(w, name),
   saidKids: rules.interventionFor(w, name, {kids: true}),
-  // (the website's 2026 chapters the TV story does not have yet — the place on
-  // the board, the loyalty card, the awards — are left out of the comparison)
-  chapters: rules.chaptersFor(w).filter((c: string) => !WEB_ONLY_CHAPTERS.includes(c)),
+  chapters: rules.chaptersFor(w),
+  chaptersKids: rules.chaptersFor(w, {kids: true}),
+  place: rules.rankFor(w),
+  placeKids: rules.rankFor(w, {kids: true}),
+  awards: rules.awardsFor(w),
+  awardsKids: rules.awardsFor(w, {kids: true}),
+  stamps: rules.stampsFor(w),
+  stampsKids: rules.stampsFor(w, {kids: true}),
   sky: rules.skyLayout(w, true),
   skyTall: rules.skyLayout(w, false),
   weekend: rules.weekendShare(w),
@@ -154,8 +170,10 @@ test('a kids profile is never roasted, whatever the server sends', () => {
   expect(mine.interventionFor({}, 'Noa', {kids: true})).toEqual(['Your sky is just getting started, Noa. Every show you watch adds a star!']);
 });
 
-test('the chapters: a full year has all eleven, a one-sitting year the short story', () => {
-  expect(mine.chaptersFor(BIG)).toEqual(['opening', 'hours', 'top', 'podium', 'genres', 'night', 'streak', 'longest', 'type', 'roasts', 'finale']);
+test('the chapters: a full year has all fourteen, a one-sitting year the short story', () => {
+  expect(mine.chaptersFor(BIG)).toEqual(['opening', 'hours', 'rank', 'top', 'podium', 'genres', 'night', 'streak', 'longest', 'stamps', 'awards', 'type', 'roasts', 'finale']);
+  expect(mine.chaptersFor(BIG, {kids: true})).not.toContain('rank');
+  for (const c of mine.chaptersFor(BIG)) expect(mine.MOOD[c]).toBe(web.MOOD[c]);
   expect(mine.chaptersFor(TINY)).toEqual(['opening', 'hours', 'top', 'type', 'roasts', 'finale']);
   expect(mine.chaptersFor({})).toEqual(['opening', 'hours', 'type', 'roasts', 'finale']);
 });
@@ -180,4 +198,27 @@ test('the sky: every night a star in the box, the streak a constellation of at m
 test('primeDay: the day with the most watching', () => {
   expect(mine.primeDay(BIG)).toBe(6);
   expect(mine.primeDay({})).toBeNull();
+});
+
+test('the place, the climb, the awards and the loyalty card are the website’s (2026)', () => {
+  for (const sec of [1, 59, 60, 41 * 60, 3600, 5400, 9.4 * 3600, 14 * 3600, 2346 * 3600]) expect(mine.fmtGap(sec)).toBe(web.fmtGap(sec));
+  for (const [h, m] of [[0, 5], [6, 12], [12, 0], [15, 30], [23, 59]]) expect(mine.timeLabel(h, m)).toBe(web.timeLabel(h, m));
+  expect(mine.LADDER_MAX).toBe(web.LADDER_MAX);
+  for (const of of [2, 3, 9, 10, 11, 40]) for (let rank = 1; rank <= of; rank++) expect(mine.ladderFor(rank, of)).toEqual(web.ladderFor(rank, of));
+  for (const of of [2, 3, 4, 9, 16]) {
+    for (let rank = 1; rank <= of; rank++) {
+      for (const [behindSec, aheadSec] of [[null, null], [41 * 60, 40 * 60], [14 * 3600, 6 * 3600], [200 * 3600, 30 * 3600]] as [number | null, number | null][]) {
+        const w = {...BIG, rank: {rank, of, behindSec: rank === 1 ? null : behindSec, aheadSec: rank === of ? null : aheadSec}};
+        expect(mine.rankFor(w)).toEqual(web.rankFor(w));
+      }
+    }
+  }
+  expect(mine.rankFor(BIG)).toEqual({rank: 3, of: 9, podium: true, flattering: true, last: false, lines: ['14 hours behind #2. A project for next year.', "A place on the podium. The couch is proud. I'm keeping notes."]});
+  expect(mine.rankFor({...BIG, rank: {rank: 0, of: 5, behindSec: null, aheadSec: null}})).toBeNull();
+  expect(mine.awardsFor(BIG).map(a => a.id)).toEqual(['binge', 'abandoned', 'rewatch', 'early']);
+  expect(mine.awardsFor(BIG, {kids: true}).map(a => a.id)).toEqual(['binge', 'rewatch', 'early', 'buffet']);
+  for (const days of [0, 2, 3, 9, 10, 30, 88, 115]) {
+    expect(mine.stampsFor({activeDays: days})).toEqual(web.stampsFor({activeDays: days}));
+    expect(mine.stampsFor({activeDays: days}, {kids: true})).toEqual(web.stampsFor({activeDays: days}, {kids: true}));
+  }
 });

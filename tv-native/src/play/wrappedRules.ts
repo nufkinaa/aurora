@@ -30,6 +30,13 @@ export type WrappedStats = {
   lateNightSessions?: number;
   latestFinish?: {title: string; hour: number} | null;
   roasts?: unknown;
+  // 2026-12-02 (each is missing or null when the year has none — an older server sends none)
+  rank?: {rank: number; of: number; behindSec: number | null; aheadSec: number | null} | null;
+  binge?: {title: string; day: string; episodes: number} | null;
+  rewatch?: {title: string; episode: string | null; times: number} | null;
+  abandoned?: {title: string; watchedSec: number; pct: number} | null;
+  earliest?: {h: number; m: number; title: string} | null;
+  latestStart?: {h: number; m: number; title: string} | null;
 };
 
 export const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -366,30 +373,167 @@ export const interventionFor = (w: WrappedStats, name: string, {kids = false}: {
   return sent.length ? sent.slice(0, 4) : roastsFor(w, name);
 };
 
+// ---------- the leaderboard (2026-12-02) ----------
+// "41 minutes" / "1.5 hours" / "14 hours": a distance on the board
+export const fmtGap = (sec: number | null | undefined) => {
+  const m = Math.max(1, Math.round((sec || 0) / 60));
+  if (m < 60) return plural(m, 'minute');
+  const h = m / 60;
+  if (h >= 10) return `${fmtNum(Math.round(h))} hours`;
+  const half = Math.round(h * 2) / 2;
+  return half === 1 ? '1 hour' : `${half} hours`;
+};
+const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+// The server's `rank` is this person's place by hours among the people on
+// the server (kids accounts and anyone under an hour are not in the field).
+// What the chapter says: the place, the size of the field, and distances.
+// Never a name.
+//   podium      top three (the reveal gets its sparks)
+//   flattering  top three or the top quarter
+export type BoardPlace = {rank: number; of: number; podium: boolean; flattering: boolean; last: boolean; lines: string[]};
+export const rankFor = (w: WrappedStats, {kids = false}: {kids?: boolean} = {}): BoardPlace | null => {
+  const r = w && w.rank;
+  if (kids || !r || !Number.isInteger(r.rank) || !Number.isInteger(r.of) || r.of < 2 || r.rank < 1 || r.rank > r.of) return null;
+  const {rank, of} = r;
+  const behind = (r.behindSec || 0) > 0 ? (r.behindSec as number) : null;
+  const ahead = (r.aheadSec || 0) > 0 ? (r.aheadSec as number) : null;
+  const podium = rank <= 3;
+  const flattering = podium || rank / of <= 0.25;
+  const last = rank === of;
+  const lines: string[] = [];
+  if (rank === 1) {
+    if (ahead == null) lines.push("Top of the house. I'd say well done, but I've seen the hours.");
+    else if (ahead >= 10 * 3600) lines.push(`Nobody even came close: ${fmtGap(ahead)} ahead of #2.`);
+    else lines.push(`#2 is ${fmtGap(ahead)} behind you. Don't look back.`);
+    lines.push('The couch has your name on it. Engraved.');
+  } else {
+    if (behind != null) {
+      if (behind < 3600) lines.push(`${capital(fmtGap(behind))} behind #${rank - 1}. One more film would have done it.`);
+      else if (behind >= 100 * 3600) lines.push(`${capital(fmtGap(behind))} behind #${rank - 1}. Some gaps are best admired from a distance.`);
+      else if (rank === 2) lines.push(`${capital(fmtGap(behind))} behind #1. One long weekend would close that.`);
+      else lines.push(`${capital(fmtGap(behind))} behind #${rank - 1}. A project for next year.`);
+    }
+    if (last) lines.push("Last place. Someone in this house has to go outside. It's you.");
+    else if (ahead != null && ahead < 3 * 3600) lines.push(`#${rank + 1} is ${fmtGap(ahead)} behind you. Keep one eye open.`);
+    else if (podium) lines.push("A place on the podium. The couch is proud. I'm keeping notes.");
+    else if (flattering) lines.push('The top quarter of the house. Respectable, in a worrying way.');
+    else lines.push('The middle of the pack. Enough to be noticed, not enough to be blamed.');
+  }
+  return {rank, of, podium, flattering, last, lines: lines.slice(0, 2)};
+};
+
+// The climb's picture: one rung a person while they fit (LADDER_MAX), else
+// LADDER_MAX rungs with mine where my place falls. -> { rungs, mine } (0 = top)
+export const LADDER_MAX = 10;
+export const ladderFor = (rank: number, of: number) => {
+  if (of <= LADDER_MAX) return {rungs: of, mine: rank - 1};
+  const mine = rank === 1 ? 0 : rank === of ? LADDER_MAX - 1 : Math.max(1, Math.min(LADDER_MAX - 2, Math.round(((rank - 1) / (of - 1)) * (LADDER_MAX - 1))));
+  return {rungs: LADDER_MAX, mine};
+};
+
+// ---------- the awards ----------
+export const timeLabel = (h: number, m: number) => `${h % 12 === 0 ? 12 : h % 12}:${String(m || 0).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+const short = (t: string | null | undefined, n = 40) => {
+  const a = [...String(t || '')];
+  return a.length > n ? a.slice(0, n - 1).join('').trimEnd() + '…' : a.join('');
+};
+
+// Each award is one true thing from the year, said in Aurora's voice. Up to
+// four; a kids profile gets the kind ones only, said kindly.
+export type Award = {id: string; icon: string; title: string; line: string};
+export const awardsFor = (w: WrappedStats, {kids = false}: {kids?: boolean} = {}): Award[] => {
+  const out: Award[] = [];
+  const add = (id: string, icon: string, title: string, line: string) => out.push({id, icon, title, line});
+  const b = w.binge;
+  if (b && b.episodes >= 4) {
+    add(
+      'binge',
+      'flame',
+      'Binge of the Year',
+      kids
+        ? `${b.episodes} episodes of “${short(b.title)}” in one day. What an adventure.`
+        : `${b.episodes} episodes of “${short(b.title)}” on ${dayName(`${b.day}T12:00:00`)}. “Next episode” never stood a chance.`,
+    );
+  }
+  const a = w.abandoned;
+  if (!kids && a && a.watchedSec >= 600) add('abandoned', 'door', 'The Unfinished Business Award', `You left “${short(a.title)}” at ${a.pct}% and never came back. It waited up.`);
+  const r = w.rewatch;
+  if (r && r.times >= 2) {
+    const what = `“${short(r.title)}”${r.episode ? ` ${r.episode}` : ''}`;
+    add('rewatch', 'loop', 'The Again, Again Award', kids ? `You watched ${what} ${r.times} times. A true favourite.` : `${what}, ${r.times} times over. You know how it ends. You checked.`);
+  }
+  const e = w.earliest;
+  if (e && e.h < 8) add('early', 'sun', 'The Early Bird', kids ? `Up with the sun: “${short(e.title)}” at ${timeLabel(e.h, e.m)}.` : `Play pressed at ${timeLabel(e.h, e.m)}. “${short(e.title)}” before breakfast. Brave.`);
+  const l = w.latestStart;
+  if (!kids && l && l.h >= 1) add('late', 'moon', 'Last Light On', `You started “${short(l.title)}” at ${timeLabel(l.h, l.m)}. Tomorrow-you was not consulted.`);
+  if ((w.finished || 0) >= 5 && (w.finished || 0) > (w.started || 0)) add('closer', 'flag', 'The Closer', kids ? `${w.finished} stories watched to the very end.` : `${w.finished} titles finished. The end credits know your face.`);
+  if ((w.distinctTitles || 0) >= 20) add('buffet', 'plate', 'The Buffet Award', kids ? `${w.distinctTitles} different stories tried. A real explorer.` : `${w.distinctTitles} different titles. You tried everything on the menu.`);
+  if (w.biggestDay && w.biggestDay.sec >= 5 * 3600) {
+    add(
+      'sofa',
+      'sofa',
+      'The Sofa Marathon',
+      kids ? `${capital(fmtH(w.biggestDay.sec))} of stories in one day. The couch loved it.` : `${capital(fmtH(w.biggestDay.sec))} on ${dayName(`${w.biggestDay.day}T12:00:00`)}. The couch filed for overtime.`,
+    );
+  }
+  return out.slice(0, 4);
+};
+
+// ---------- the loyalty card ----------
+// A stamp for every night watched, ten to a card. `shown`: the stamps on the
+// card on the table; `cards`: the full ones under it.
+export type Stamps = {nights: number; full: number; shown: number; cards: number; lines: string[]};
+export const stampsFor = (w: WrappedStats, {kids = false}: {kids?: boolean} = {}): Stamps | null => {
+  const nights = w.activeDays || 0;
+  if (nights < 3) return null;
+  const full = Math.floor(nights / 10);
+  const on = nights % 10;
+  const lines = kids
+    ? [`${plural(nights, 'night')} of stories. Every one earned a star.`]
+    : [
+        full >= 1 ? `${plural(nights, 'night')}. ${plural(full, 'card')} filled.` : `${plural(nights, 'night')} so far. The first card is filling up.`,
+        on === 0 ? 'The tenth stamp gets you nothing. You knew that. You came anyway.' : `${plural(10 - on, 'more night')} to a full card. The reward is another card.`,
+      ];
+  return {nights, full, shown: on === 0 ? 10 : on, cards: on === 0 ? full - 1 : full, lines};
+};
+
+// each chapter's mood: the colours its sky hangs
+export const MOOD: Record<string, 'green' | 'gold' | 'rose' | 'violet' | 'teal'> = {
+  opening: 'green', hours: 'gold', rank: 'gold', top: 'rose', podium: 'rose', genres: 'teal', night: 'violet',
+  streak: 'violet', longest: 'teal', stamps: 'green', awards: 'gold', type: 'violet', roasts: 'rose', finale: 'green',
+};
+
 // ---------- the chapters ----------
 // In order; a chapter whose data is missing (an older server, a tiny year)
 // is left out. "type", "roasts" and "finale" are always there.
 export type Chapter =
   | 'opening'
   | 'hours'
+  | 'rank'
   | 'top'
   | 'podium'
   | 'genres'
   | 'night'
   | 'streak'
   | 'longest'
+  | 'stamps'
+  | 'awards'
   | 'type'
   | 'roasts'
   | 'finale';
 
-export const chaptersFor = (w: WrappedStats): Chapter[] => {
+export const chaptersFor = (w: WrappedStats, {kids = false}: {kids?: boolean} = {}): Chapter[] => {
   const list: Chapter[] = ['opening', 'hours'];
+  if (rankFor(w, {kids})) list.push('rank');
   if (w.topTitles && w.topTitles[0]) list.push('top');
   if (w.topTitles && w.topTitles.length >= 3) list.push('podium');
   if (w.topGenres && w.topGenres.length >= 2) list.push('genres');
   if ((w.plays || 0) >= 3 && Array.isArray(w.byHour) && Array.isArray(w.byWeekday) && sum(w.byHour) > 0) list.push('night');
   if ((w.bestStreak || 0) >= 2 && Array.isArray(w.nights) && w.nights.length >= 2 && w.streak) list.push('streak');
   if ((w.plays || 0) >= 2 && w.longestSession && w.longestSession.watchedSec >= 20 * 60) list.push('longest');
+  if (stampsFor(w, {kids})) list.push('stamps');
+  if (awardsFor(w, {kids}).length >= 2) list.push('awards');
   list.push('type', 'roasts', 'finale');
   return list;
 };
