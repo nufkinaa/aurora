@@ -24,6 +24,14 @@ import { showReportSheet } from "../report.js";
 export const ROUND = "1.15.42";
 const NEW_FROM = ROUND;
 const FEATURES = [
+  // ---- 1.15.51 / TV 5.9.13: Aurora Wrapped 2026 (the same card, the same words, on the TV) ----
+  {
+    since: ROUND, cue: "tap", glyph: "⭐",
+    title: "Aurora Wrapped 2026",
+    what: "Your year in Aurora, told as a story under a living night sky: your hours, your number one, your place on the household leaderboard (only you see where you stand), a loyalty card and a few awards nobody asked for. Here until the year ends.",
+    how: "Press Your 2026 Wrapped on Home.",
+    go: { label: "See your year", to: "#/wrapped" },
+  },
   // ---- 1.15.50 / TV 5.9.12: Let Aurora pick + streaming round 3 (the same cards, the same words, on the TV) ----
   {
     since: ROUND, cue: "tap", glyph: "✨",

@@ -3,6 +3,16 @@
 Shown inside the app under Preferences → What's new. Newest first; one
 "## version — date" heading per release, plain bullets under it.
 
+## 1.15.51 — 2026-12-02 (TV 5.9.13, phone 1.1.12)
+
+Aurora Wrapped 2026 (design: docs/play/wrapped.md; pictures: docs/play/shots/wrapped-2026/).
+
+- **A living sky.** Painted aurora curtains per chapter, stars that pan, numbers that land with a ring and sparks, pieces carried from one chapter to the next (website); a light baked sky with a cross-fade per chapter on the TV and the phone. Reduced motion keeps the still picture.
+- **Your place on the household leaderboard** for hours watched: only your own place, the field size and nameless gaps ("#3 of 9 on this Aurora", "41 minutes behind #2"); children's accounts and anyone under an hour are left out; ranked on the server, cached five minutes. The share picture carries it only when it flatters (top three or top quarter).
+- **New:** a loyalty card (a star per night), the Aurora Awards (binge of the year, the one you abandoned, rewatches, earliest and latest starts, and more), each only when true. Children's accounts get the kind versions.
+- **A Wrapped shortcut on Home** (website, TV, phone) until 2027-01-01 00:00 Israel time; on the website it can be put away per profile.
+- On the TV, OK now pauses the story (left and right step through it).
+
 ## 1.15.50 — 2026-11-29 (TV 5.9.12)
 
 Streaming round 3 ("only improve, never regress; never sacrifice sound"), Aurora's AI moved to Claude Haiku 5.5, and Let Aurora pick. Reports: docs/qa/streaming-round-3/web.md and tv.md.
