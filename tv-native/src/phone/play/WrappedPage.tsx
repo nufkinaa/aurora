@@ -9,6 +9,7 @@ import {PLAY} from '../../play/tokens';
 import {GUTTER} from '../theme';
 import {Chip, Eyebrow, Key, PlayCard, ty} from './ui';
 import {CardBack, CARD_H, CARD_W, Dial, GenreBars, NightSky, Poster, TiltCard, TypeFront, WeekBars} from './WrappedParts';
+import {AwardCard, LoyaltyCard} from './WrappedChapters';
 import * as S from './storyWords';
 import type {Ctx} from './storyWords';
 
@@ -25,6 +26,7 @@ export function WrappedNumbers({c, onPlay, onShare, onBrowse}: {c: Ctx; onPlay: 
   const {width} = useWindowDimensions();
   const inner = Math.min(width, 640) - GUTTER * 2 - 44;
   const p = S.page(c);
+  const stampWords = S.stamps(c);
   const g = S.genres(c);
   const showSky = !!(c.w.streak && Array.isArray(c.w.nights) && c.w.nights.length > 1);
   const cardW = Math.min(CARD_W, inner - 40);
@@ -152,6 +154,43 @@ export function WrappedNumbers({c, onPlay, onShare, onBrowse}: {c: Ctx; onPlay: 
         </Tile>
       ) : null}
 
+      {p.rank ? (
+        <Tile head={p.rank.head}>
+          <Text style={[ty.h2, pg.rankLine]}>
+            <Text style={ty.gold}>{p.rank.value}</Text>
+            {p.rank.tail}
+          </Text>
+          {p.rank.lines.map(l => (
+            <Text key={l} style={ty.small}>
+              {l}
+            </Text>
+          ))}
+        </Tile>
+      ) : null}
+
+      {p.stamps && stampWords ? (
+        <Tile head={p.stamps.head}>
+          <View style={pg.stampCard}>
+            <LoyaltyCard s={stampWords} width={inner} still />
+          </View>
+          {p.stamps.lines.map(l => (
+            <Text key={l} style={ty.small}>
+              {l}
+            </Text>
+          ))}
+        </Tile>
+      ) : null}
+
+      {p.awards ? (
+        <Tile head={p.awards.head}>
+          <View style={pg.list}>
+            {p.awards.list.map(a => (
+              <AwardCard key={a.id} title={a.title} line={a.line} />
+            ))}
+          </View>
+        </Tile>
+      ) : null}
+
       <Tile head={p.roasts.head}>
         <View style={pg.list}>
           {p.roasts.lines.map(l => (
@@ -206,6 +245,8 @@ export function WrappedTeaser({name, onBrowse}: {name: string; onBrowse: () => v
 }
 
 const pg = StyleSheet.create({
+  rankLine: {textAlign: 'left'},
+  stampCard: {alignItems: 'center', paddingVertical: 6},
   page: {gap: 16},
   head: {gap: 12, marginBottom: 8},
   headLeft: {justifyContent: 'flex-start'},

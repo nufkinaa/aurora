@@ -220,11 +220,11 @@ describe('the story', () => {
     expect(setTabBarShown).toHaveBeenLastCalledWith(false);
     expect(has(r, 'Maya')).toBe(true);
     expect(has(r, 'your sky is ready.')).toBe(true);
-    expect(has(r, '1 of 11. Maya, your Aurora Wrapped.')).toBe(true);
+    expect(has(r, '1 of 12. Maya, your Aurora Wrapped.')).toBe(true);
     const skip = r.root.find(n => (n.type as unknown) === 'Tap' && n.props.uiId === 'story.skip');
     act(() => skip.props.onPress());
     expect(has(r, "That's a wrap")).toBe(true);
-    expect(has(r, '11 of 11.')).toBe(true);
+    expect(has(r, '12 of 12.')).toBe(true);
     // the finale holds: no Skip there
     expect(r.root.findAll(n => (n.type as unknown) === 'Tap' && n.props.uiId === 'story.skip')).toHaveLength(0);
     const all = r.root.find(n => (n.type as unknown) === 'Tap' && n.props.uiId === 'wrapped.all');

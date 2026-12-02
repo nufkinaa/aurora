@@ -1,16 +1,17 @@
-// Aurora Wrapped on the phone — the eleven chapters of the story, as the
+// Aurora Wrapped on the phone — the chapters of the story (fourteen since
+// 2026-12: the place on the board, the loyalty card and the awards joined), as the
 // website tells them at a phone's size (public/js/screens/wrapped.js
 // chapterBuilders): the same words, the same order of arrival, the same one
 // reward (the meteor burst when the viewer type turns over). Each chapter is
 // drawn at its place from the first frame and its pieces arrive by transform
 // and opacity; `still` (calm, a screen reader) draws every finished state.
 import React, {useEffect, useRef, useState} from 'react';
-import {Animated, Image, StyleSheet, Text, View} from 'react-native';
+import {Animated, Easing, Image, StyleSheet, Text, View} from 'react-native';
 import Odometer from '../../play/Odometer';
 import Meter from '../../play/Meter';
 import {METEOR_SRC} from '../../play/Burst';
 import {EASE, LINEAR, SPRING, tween, useTimers, useValue} from '../../play/anim';
-import {GLOW_SRC} from '../../play/Star';
+import {GLOW_SRC, Star} from '../../play/Star';
 import {PLAY} from '../../play/tokens';
 import {RG_LINES} from '../theme';
 import {Chip, Eyebrow, In, Key, ty} from './ui';
@@ -108,6 +109,194 @@ function Hours({c, api}: {c: Ctx; api: ChapterApi}) {
           <Text style={[ty.lede, i ? cs.second : null]}>{l}</Text>
         </In>
       ))}
+    </View>
+  );
+}
+
+// ---------- Your place on the household's board ----------
+// The website's chapter: the place counts down from the bottom of the field
+// (one column of numbers behind a window, one translate) while a gold star
+// climbs a ladder of nameless rungs on the same clock; it lands with a tick,
+// and a place on the podium with a few sparks.
+const RANK_H = 132;
+const RUNG = 20;
+const ROLL_EASE = Easing.bezier(0.3, 0.5, 0.1, 1);
+function Rank({c, api}: {c: Ctx; api: ChapterApi}) {
+  const r = S.rank(c);
+  const still = api.still;
+  const roll = useRun(S.RANK_ROLL.ms, {delay: S.RANK_ROLL.delay, still, easing: ROLL_EASE});
+  const lit = useValue(still ? 1 : 0);
+  useEffect(() => {
+    if (still || !r) return;
+    api.at(S.RANK_ROLL.delay + S.RANK_ROLL.ms + 20, () => {
+      tween(lit, 1, 520).start();
+      api.haptic(r.place.podium ? 'confirm' : 'tick');
+      if (r.place.podium) api.burst(api.width / 2 + 24, api.height / 2 - 20, r.place.rank === 1 ? 14 : 8);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (!r) return null;
+  const steps = r.count.length - 1;
+  const numW = Math.round(RANK_H * 0.62 * String(r.count[0]).length);
+  const ladderH = r.rungs * RUNG;
+  const after = S.RANK_ROLL.delay + S.RANK_ROLL.ms;
+  return (
+    <View style={cs.center}>
+      <In calm={still}>
+        <Eyebrow>{r.eyebrow}</Eyebrow>
+      </In>
+      <In calm={still} delay={120} style={cs.gapM}>
+        <Text style={cs.rankLead}>
+          <Text style={{color: PLAY.gold}}>{r.value}</Text>
+          {r.lead}
+        </Text>
+      </In>
+      <In calm={still} fade delay={250} style={[cs.rankStage, cs.gapL]}>
+        <View style={{width: 36, height: ladderH}} importantForAccessibility="no-hide-descendants">
+          <View style={[cs.rail, {top: RUNG / 2, height: ladderH - RUNG}]} />
+          {Array.from({length: r.rungs}, (_, k) =>
+            k === r.mine ? null : <View key={k} style={[cs.rung, k < 3 && r.place.of > 3 && cs.rungPodium, {top: k * RUNG + RUNG / 2 - 4}]} />,
+          )}
+          <Animated.View style={[cs.me, {top: r.mine * RUNG + RUNG / 2 - 13, transform: [{translateY: roll.interpolate({inputRange: [0, 1], outputRange: [(r.rungs - 1 - r.mine) * RUNG, 0]})}]}]}>
+            <Star size={26} color={PLAY.gold} />
+          </Animated.View>
+        </View>
+        <View style={cs.rankNum} accessible accessibilityLabel={`Number ${r.place.rank}`}>
+          <Animated.Image source={GLOW_SRC} fadeDuration={0} style={[cs.rankGlow, {opacity: lit.interpolate({inputRange: [0, 1], outputRange: [0, 0.3]})}]} />
+          <Animated.View style={[cs.rankFig, {transform: [{scale: lit.interpolate({inputRange: [0, 0.45, 1], outputRange: [1, 1.09, 1]})}]}]}>
+            <Text style={cs.rankHash}>#</Text>
+            <View style={{width: numW, height: RANK_H, overflow: 'hidden'}}>
+              <Animated.View style={{transform: [{translateY: roll.interpolate({inputRange: [0, 1], outputRange: [0, -steps * RANK_H]})}]}}>
+                {r.count.map(n => (
+                  <Text key={n} style={[cs.rankDigit, {width: numW}]} numberOfLines={1}>
+                    {n}
+                  </Text>
+                ))}
+              </Animated.View>
+            </View>
+          </Animated.View>
+        </View>
+      </In>
+      <In calm={still} delay={after + 300} style={cs.gapL}>
+        <Text style={cs.rankOf}>
+          {'of '}
+          {r.of}
+          {r.tail}
+        </Text>
+      </In>
+      {r.place.lines.map((l, i) => (
+        <In key={i} calm={still} delay={after + 1100 + i * 1100} style={cs.gapM}>
+          <Text style={[ty.lede, i ? cs.second : null]}>{l}</Text>
+        </In>
+      ))}
+    </View>
+  );
+}
+
+// ---------- The loyalty card ----------
+const TILT = [-8, 6, -3, 10, -6, 4, -10, 7, -2, 5];
+export function LoyaltyCard({s, width, still, at}: {s: NonNullable<ReturnType<typeof S.stamps>>; width: number; still: boolean; at?: number}) {
+  const w = Math.min(340, width);
+  const slot = Math.floor((w - 36 - 4 * 10) / 5);
+  const under = Math.min(3, s.card.cards);
+  return (
+    <View style={{width: w, marginBottom: under * 7}} accessible accessibilityLabel={`A loyalty card: ${s.card.shown} of 10 stamps`}>
+      {Array.from({length: under}, (_, k) => (
+        <View key={k} style={[cs.lcardUnder, {bottom: -(under - k) * 7, left: (under - k) * 5, right: (under - k) * 5}]} />
+      ))}
+      <View style={cs.lcard}>
+        <View style={cs.lcardRow}>
+          <Text style={cs.lcardWord}>{s.brand.toUpperCase()}</Text>
+          <Text style={cs.lcardWord}>{s.kind.toUpperCase()}</Text>
+        </View>
+        <View style={cs.slots}>
+          {Array.from({length: 10}, (_, k) => (
+            <View key={k} style={[cs.slot, {width: slot, height: slot, borderRadius: slot / 2}]}>
+              <Text style={cs.slotText} numberOfLines={1}>
+                {k === 9 ? s.free : k + 1}
+              </Text>
+              {k < s.card.shown ? (
+                <In calm={still} pop delay={(at ?? 0) + k * S.STAMP.step} style={cs.stamp}>
+                  <View style={[cs.stampDisc, {width: slot, height: slot, borderRadius: slot / 2, transform: [{rotate: `${TILT[k]}deg`}]}]}>
+                    <Star size={Math.round(slot * 0.5)} color={PLAY.goldInk} />
+                  </View>
+                </In>
+              ) : null}
+            </View>
+          ))}
+        </View>
+        <View style={cs.lcardRow}>
+          <Text style={cs.lcardFoot}>{s.foot}</Text>
+          <Text style={cs.lcardFoot}>{s.cardNo}</Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+function Stamps({c, api}: {c: Ctx; api: ChapterApi}) {
+  const s = S.stamps(c);
+  const still = api.still;
+  useEffect(() => {
+    if (still || !s) return;
+    // each stamp comes down with a tick
+    for (let k = 0; k < s.card.shown; k++) api.at(S.STAMP.first + k * S.STAMP.step + 200, () => api.haptic('tick'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (!s) return null;
+  const done = S.STAMP.first + s.card.shown * S.STAMP.step;
+  return (
+    <View style={cs.center}>
+      <In calm={still}>
+        <Eyebrow>{s.eyebrow}</Eyebrow>
+      </In>
+      <In calm={still} pop delay={150} style={cs.gapL}>
+        <LoyaltyCard s={s} width={api.width} still={still} at={S.STAMP.first - 150} />
+      </In>
+      <In calm={still} delay={done} style={[cs.row, cs.gapL]}>
+        <Odometer text={s.count} size={38} ms={1500} delay={done + 100} calm={still} accessibilityLabel={`${s.count}${s.tail}`} />
+        <Text style={[ty.h1, cs.inline]}>{s.tail}</Text>
+      </In>
+      {s.lines.map((l, i) => (
+        <In key={i} calm={still} delay={done + 800 + i * 900} style={cs.gapM}>
+          <Text style={[ty.lede, i ? cs.second : null]}>{l}</Text>
+        </In>
+      ))}
+    </View>
+  );
+}
+
+// ---------- The awards ----------
+export function AwardCard({title, line}: {title: string; line: string}) {
+  return (
+    <View style={cs.award}>
+      <View style={cs.medal}>
+        <Star size={22} color={PLAY.goldInk} />
+      </View>
+      <View style={cs.awardText}>
+        <Text style={cs.awardTitle}>{title}</Text>
+        <Text style={cs.awardLine}>{line}</Text>
+      </View>
+    </View>
+  );
+}
+function Awards({c, api}: {c: Ctx; api: ChapterApi}) {
+  const a = S.awards(c);
+  const still = api.still;
+  return (
+    <View style={cs.center}>
+      <In calm={still}>
+        <Eyebrow>{a.eyebrow}</Eyebrow>
+      </In>
+      <In calm={still} delay={120} style={cs.gapM}>
+        <Text style={ty.h1}>{a.header}</Text>
+      </In>
+      <View style={[cs.awardList, cs.gapL]}>
+        {a.list.map((x, k) => (
+          <In key={x.id} calm={still} pop delay={900 + k * 1500}>
+            <AwardCard title={x.title} line={x.line} />
+          </In>
+        ))}
+      </View>
     </View>
   );
 }
@@ -580,6 +769,12 @@ export default function ChapterView({id, c, api}: {id: Chapter; c: Ctx; api: Cha
       return <Opening c={c} api={api} />;
     case 'hours':
       return <Hours c={c} api={api} />;
+    case 'rank':
+      return <Rank c={c} api={api} />;
+    case 'stamps':
+      return <Stamps c={c} api={api} />;
+    case 'awards':
+      return <Awards c={c} api={api} />;
     case 'top':
       return <Top c={c} api={api} />;
     case 'podium':
@@ -679,4 +874,55 @@ export const cs = StyleSheet.create({
   roastText: {flex: 1, color: PLAY.ink, fontSize: 17, lineHeight: 23, fontWeight: '800'},
   roastN: {color: 'rgba(232,228,255,0.5)', fontSize: 11.5, fontWeight: '800', marginTop: 3},
   actions: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12},
+  // the place on the board
+  rankLead: {color: PLAY.ink, fontSize: 24, lineHeight: 30, fontWeight: '900', letterSpacing: -0.4, textAlign: 'center'},
+  rankStage: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 26},
+  rail: {position: 'absolute', left: 17, width: 2, borderRadius: 1, backgroundColor: 'rgba(255,209,102,0.45)'},
+  rung: {position: 'absolute', left: 14, width: 8, height: 8, borderRadius: 4, backgroundColor: '#5d6088'},
+  rungPodium: {backgroundColor: '#c9a55a'},
+  me: {position: 'absolute', left: 5, width: 26, height: 26},
+  rankNum: {height: RANK_H, alignItems: 'center', justifyContent: 'center'},
+  rankGlow: {position: 'absolute', width: 320, height: 320, tintColor: PLAY.gold},
+  rankFig: {flexDirection: 'row', alignItems: 'flex-start', gap: 3},
+  rankHash: {color: PLAY.gold, fontSize: 56, lineHeight: 66, fontWeight: '900', marginTop: 16, includeFontPadding: false},
+  rankDigit: {color: PLAY.gold, fontSize: RANK_H * 0.86, lineHeight: RANK_H, height: RANK_H, fontWeight: '900', textAlign: 'center', fontVariant: ['tabular-nums'], includeFontPadding: false},
+  rankOf: {color: PLAY.ink, fontSize: 25, lineHeight: 31, fontWeight: '900', letterSpacing: -0.4, textAlign: 'center'},
+  // the loyalty card
+  lcardUnder: {position: 'absolute', height: 60, borderRadius: 22, backgroundColor: '#171937', borderWidth: 1, borderColor: 'rgba(255,209,102,0.28)'},
+  lcard: {
+    paddingVertical: 16,
+    paddingHorizontal: 18,
+    borderRadius: 22,
+    backgroundColor: '#1b1648',
+    experimental_backgroundImage: 'linear-gradient(160deg, #241a5c 0%, #0d0f2a 70%)',
+    borderWidth: 2,
+    borderColor: 'rgba(255,209,102,0.7)',
+    transform: [{rotate: '-2deg'}],
+  },
+  lcardRow: {flexDirection: 'row', justifyContent: 'space-between', gap: 8},
+  lcardWord: {color: PLAY.gold, fontSize: 11, fontWeight: '800', letterSpacing: 2},
+  lcardFoot: {color: 'rgba(232,228,255,0.62)', fontSize: 11.5, fontWeight: '700'},
+  slots: {flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginVertical: 14},
+  slot: {borderWidth: 2, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.26)', alignItems: 'center', justifyContent: 'center'},
+  slotText: {color: 'rgba(232,228,255,0.62)', fontSize: 10.5, fontWeight: '900'},
+  stamp: {position: 'absolute', left: -2, top: -2},
+  stampDisc: {alignItems: 'center', justifyContent: 'center', backgroundColor: PLAY.gold, experimental_backgroundImage: 'linear-gradient(135deg, #fff2c2 0%, #ffd166 45%, #f0a23a 100%)'},
+  // the awards
+  awardList: {alignSelf: 'stretch', gap: 10},
+  award: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255,209,102,0.3)',
+    backgroundColor: '#17152f',
+    experimental_backgroundImage: 'linear-gradient(180deg, #1f2143 0%, #12142a 100%)',
+  },
+  medal: {width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: PLAY.gold, experimental_backgroundImage: 'linear-gradient(135deg, #fff2c2 0%, #ffd166 45%, #f0a23a 100%)'},
+  awardText: {flex: 1},
+  awardTitle: {color: PLAY.gold, fontSize: 16, lineHeight: 21, fontWeight: '900'},
+  awardLine: {color: 'rgba(232,228,255,0.74)', fontSize: 14.5, lineHeight: 19.5, fontWeight: '600', marginTop: 2},
 });

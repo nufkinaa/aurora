@@ -103,7 +103,7 @@ describe('the words are the website’s', () => {
     for (const words of fixed) expect([words, WEB.includes(words)]).toEqual([words, true]);
   });
   test('the chapters and their words for a rich year', () => {
-    expect(c.chapters).toEqual(['opening', 'hours', 'top', 'podium', 'genres', 'night', 'streak', 'longest', 'type', 'roasts', 'finale']);
+    expect(c.chapters).toEqual(['opening', 'hours', 'top', 'podium', 'genres', 'night', 'streak', 'longest', 'stamps', 'type', 'roasts', 'finale']);
     expect(S.opening(c).name).toBe('Maya,');
     expect(S.opening(c).chips).toEqual(['115 nights', '152 sittings', '12 titles']);
     expect(S.hours(c).value).toBe('136');
@@ -163,7 +163,7 @@ describe('the clock and the story’s moves', () => {
     expect(S.chapterInfo('finale', c).hold).toBe(true);
   });
   test('a screen reader hears where it is', () => {
-    expect(S.announce(c, 2)).toBe('3 of 11. Your number one: Northern Static, 45 hours.');
+    expect(S.announce(c, 2)).toBe('3 of 12. Your number one: Northern Static, 45 hours.');
   });
   test('a tap: the left third goes back, the rest goes on', () => {
     expect(S.tapStep(10, 390)).toBe(-1);
@@ -221,5 +221,48 @@ describe('the page, the share', () => {
   test('a title’s drawn colour is the same every time', () => {
     expect(S.hashHue('Northern Static')).toBe(S.hashHue('Northern Static'));
     expect(S.hashHue('a')).not.toBe(S.hashHue('b'));
+  });
+});
+
+describe('2026: the place on the board, the loyalty card, the awards', () => {
+  const RICH: PhoneWrapped = {
+    ...YEAR,
+    rank: {rank: 3, of: 9, behindSec: 14 * 3600, aheadSec: 6 * 3600},
+    binge: {title: 'Kingdom of Ash', day: '2026-08-05', episodes: 6},
+    abandoned: {title: 'The Glass Orchard', watchedSec: 840, pct: 12},
+    earliest: {h: 6, m: 12, title: 'Paper Lanterns'},
+  };
+  const c2 = S.ctxOf(RICH, 'Maya', false);
+  test('the chapters: the place after the hours, the card and the awards before the viewer type', () => {
+    expect(c2.chapters).toEqual(['opening', 'hours', 'rank', 'top', 'podium', 'genres', 'night', 'streak', 'longest', 'stamps', 'awards', 'type', 'roasts', 'finale']);
+    for (const id of ['rank', 'stamps', 'awards'] as const) expect(S.chapterInfo(id, c2).ms).toBeGreaterThanOrEqual(7000);
+  });
+  test('the place: the countdown ends on this person’s own number; the words name nobody', () => {
+    const r = S.rank(c2)!;
+    expect(r.count).toEqual([9, 8, 7, 6, 5, 4, 3]);
+    expect([r.rungs, r.mine]).toEqual([9, 2]);
+    expect(`${r.value}${r.lead}`).toBe('136 hours puts you…');
+    expect(`of ${r.of}${r.tail}`).toBe('of 9 on this Aurora');
+    expect(r.place.lines[0]).toBe('14 hours behind #2. A project for next year.');
+    expect(S.chapterInfo('rank', c2).say).toMatch(/^Number 3 of 9 on this Aurora, by hours watched\. 14 hours behind #2\./);
+    expect(S.page(c2).rank).toMatchObject({value: '#3', tail: ' of 9 on this Aurora'});
+  });
+  test('the loyalty card: 115 nights is eleven cards and five stamps', () => {
+    const s = S.stamps(c2)!;
+    expect(s.card).toMatchObject({nights: 115, full: 11, shown: 5, cards: 11});
+    expect(s.cardNo).toBe('Card No. 12');
+    expect(s.lines[0]).toBe('11 cards filled.');
+    expect(s.all[0]).toBe('115 nights. 11 cards filled.');
+    expect([s.free, s.foot]).toEqual(['Free*', '*It is never free.']);
+  });
+  test('the awards, and a kids profile: no place, the kind words only', () => {
+    expect(S.awards(c2).list.map(a => a.id)).toEqual(['binge', 'abandoned', 'early', 'sofa']);
+    const kid = S.ctxOf(RICH, 'Noa', true);
+    expect(kid.chapters).not.toContain('rank');
+    expect(S.rank(kid)).toBeNull();
+    expect(S.page(kid).rank).toBeNull();
+    expect(S.awards(kid).list.map(a => a.id)).toEqual(['binge', 'early', 'sofa']);
+    expect(S.awards(kid).header).toBe('Gold stars for Noa.');
+    expect([S.stamps(kid)!.free, S.stamps(kid)!.foot]).toEqual(['10', 'A star for every night.']);
   });
 });

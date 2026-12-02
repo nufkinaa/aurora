@@ -5,6 +5,7 @@
 // nothing is decided twice. The screen is ../screens/Wrapped.tsx, the chapters
 // ./WrappedChapters.tsx.
 import {
+  awardsFor,
   Chapter,
   chaptersFor,
   clock,
@@ -14,8 +15,11 @@ import {
   hourLabel,
   hoursFelt,
   interventionFor,
+  ladderFor,
   primeHour,
+  rankFor,
   share,
+  stampsFor,
   viewerType,
   ViewerType,
   WrappedStats,
@@ -77,7 +81,7 @@ export const ctxOf = (w: PhoneWrapped, name: string, kids: boolean): Ctx => ({
   name,
   kids,
   type: viewerType(w, {kids}),
-  chapters: chaptersFor(w),
+  chapters: chaptersFor(w, {kids}),
   words: interventionFor(w, name, {kids}),
 });
 
@@ -94,6 +98,44 @@ export const opening = (c: Ctx) => ({
 export const hours = (c: Ctx) => {
   const f = hoursFelt(c.w.totalSec || 0);
   return {eyebrow: c.kids ? 'Story time' : 'Time well spent (allegedly)', value: f.value, unit: `${f.unit} watched`, lines: f.lines};
+};
+
+// ---- 2026: the place on the household's board, the loyalty card, the awards ----
+// (the website's chapters, word for word; the rules are the kit's port)
+export const RANK_ROLL = {delay: 700, ms: 2700};
+export const rank = (c: Ctx) => {
+  const place = rankFor(c.w, {kids: c.kids});
+  if (!place) return null;
+  const f = hoursFelt(c.w.totalSec || 0);
+  const lad = ladderFor(place.rank, place.of);
+  const count: number[] = [];
+  for (let n = Math.min(place.of, place.rank + 8); n >= place.rank; n--) count.push(n);
+  return {eyebrow: 'The household leaderboard', value: f.value, lead: ` ${f.unit} puts you…`, of: String(place.of), tail: ' on this Aurora', place, count, rungs: lad.rungs, mine: lad.mine};
+};
+
+export const STAMP = {first: 1100, step: 190};
+export const stamps = (c: Ctx) => {
+  const st = stampsFor(c.w, {kids: c.kids});
+  if (!st) return null;
+  return {
+    eyebrow: 'If Aurora had a loyalty card',
+    card: st,
+    brand: 'Aurora',
+    kind: 'Frequent watcher',
+    free: c.kids ? '10' : 'Free*',
+    foot: c.kids ? 'A star for every night.' : '*It is never free.',
+    cardNo: `Card No. ${st.full + (st.shown === 10 ? 0 : 1)}`,
+    count: String(st.nights),
+    tail: st.nights === 1 ? ' night' : ' nights',
+    // (the title says the nights: the first line keeps what comes after them)
+    lines: st.lines.map((l, i) => (i === 0 && st.full >= 1 && !c.kids ? l.replace(/^\d+ nights?\. /, '') : l)),
+    all: st.lines,
+  };
+};
+
+export const awards = (c: Ctx) => {
+  const list = awardsFor(c.w, {kids: c.kids});
+  return {eyebrow: c.kids ? 'Your gold stars' : 'The Aurora Awards', header: c.kids ? `Gold stars for ${c.name}.` : 'Nobody asked for these.', list};
 };
 
 export const top = (c: Ctx) => {
@@ -191,6 +233,18 @@ export const chapterInfo = (id: Chapter, c: Ctx): ChapterInfo => {
       const f = hoursFelt(w.totalSec || 0);
       return {label: 'Your hours', ms: 7600, say: `${f.value} ${f.unit} watched. ${f.lines.join(' ')}`};
     }
+    case 'rank': {
+      const r = rank(c);
+      return {label: 'Your place', ms: 9800, say: r ? `Number ${r.place.rank} of ${r.place.of} on this Aurora, by hours watched. ${r.place.lines.join(' ')}` : ''};
+    }
+    case 'stamps': {
+      const s = stamps(c);
+      return {label: 'Your loyalty card', ms: 8200, say: s ? `If Aurora had a loyalty card. ${s.all.join(' ')}` : ''};
+    }
+    case 'awards': {
+      const a = awards(c);
+      return {label: a.eyebrow, ms: 1400 + a.list.length * 1500 + 2800, say: a.list.map(x => `${x.title}: ${x.line}`).join(' ')};
+    }
     case 'top': {
       const t = (w.topTitles || [])[0];
       return {label: 'Your number one', ms: 8400, say: t ? `Your number one: ${t.name}, ${fmtH(t.sec)}.` : ''};
@@ -262,6 +316,18 @@ export const page = (c: Ctx) => {
       const d = w.byDevice || [];
       const total = d.reduce((n, x) => n + x.sec, 0);
       return {head: 'Where you watch', rows: d.map(x => ({label: x.name === 'Mobile' ? 'Phone' : x.name === '?' ? 'Somewhere' : x.name, share: share(x.sec, total), pct: `${Math.round(share(x.sec, total) * 100)}%`}))};
+    })(),
+    rank: (() => {
+      const r = rank(c);
+      return r ? {head: r.eyebrow, value: `#${r.place.rank}`, tail: ` of ${r.place.of} on this Aurora`, lines: r.place.lines} : null;
+    })(),
+    stamps: (() => {
+      const s = stamps(c);
+      return s ? {head: s.eyebrow, lines: s.all} : null;
+    })(),
+    awards: (() => {
+      const a = awards(c);
+      return a.list.length ? {head: a.eyebrow, list: a.list} : null;
     })(),
     roasts: {head: c.kids ? 'The highlights' : 'The intervention', lines: c.words},
     browse: 'Back to browsing',

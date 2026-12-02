@@ -17,13 +17,15 @@ import {Animated, BackHandler, PanResponder, Share, StyleSheet, Text, View, useW
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Burst from '../../play/Burst';
 import {EASE, LINEAR, tween, useValue} from '../../play/anim';
+import Sky from '../../play/Sky';
 import {Star} from '../../play/Star';
+import {MOOD} from '../../play/wrappedRules';
 import {PLAY} from '../../play/tokens';
 import {RG_LINES} from '../theme';
 import {showToast} from '../../toast';
 import {phoneNative} from '../native';
 import {setTabBarShown} from '../ui/tabBarShown';
-import {Key, PlayRoom, RoundKey} from './ui';
+import {AURORA, Key, PlayRoom, RoundKey} from './ui';
 import ChapterView, {ChapterApi} from './WrappedChapters';
 import {ShareCard, ShareCardHandle} from './ShareCard';
 import {announce, chapterInfo, shareWords, swipeOf, tapStep} from './storyWords';
@@ -259,6 +261,8 @@ export default function WrappedStory({c, still, poster, onClose}: {c: Ctx; still
   return (
     <View style={[StyleSheet.absoluteFill, ss.root]} {...responder.panHandlers} accessibilityViewIsModal>
       <PlayRoom calm={still} />
+      {/* the living sky: each chapter hangs its own colours, and the curtain slides on with the story */}
+      <Sky mood={MOOD[id] || 'green'} pan={chapters.length > 1 ? at / (chapters.length - 1) : 0} calm={still} width={width} height={height} strength={0.55} />
       <Animated.View
         key={`${at}:${visit}`}
         style={[
@@ -336,7 +340,7 @@ const ss = StyleSheet.create({
   frame: {position: 'absolute', left: 0, right: 0, paddingHorizontal: 22},
   segs: {flexDirection: 'row', gap: 4},
   seg: {flex: 1, height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.22)', overflow: 'hidden'},
-  segFull: {position: 'absolute', left: 0, top: 0, bottom: 0, right: 0, backgroundColor: '#ffffff', borderRadius: 2},
+  segFull: {position: 'absolute', left: 0, top: 0, bottom: 0, right: 0, backgroundColor: '#7ef7c9', experimental_backgroundImage: AURORA, borderRadius: 2},
   bar: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, gap: 10},
   who: {flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 5, paddingRight: 14, height: 38, borderRadius: 999, ...RG_LINES, backgroundColor: 'rgba(255,255,255,0.07)', flexShrink: 1},
   dot: {width: 27, height: 27, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: PLAY.gold, experimental_backgroundImage: 'linear-gradient(135deg, #fff2c2 0%, #ffd166 45%, #f0a23a 100%)'},
