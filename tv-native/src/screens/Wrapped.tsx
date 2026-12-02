@@ -1,9 +1,11 @@
 // Aurora Wrapped — the profile's year as a story, for the remote, in the
 // Aurora Play look (docs/play/tv.md, docs/play/wrapped.md).
 //
-//   RIGHT / OK   the next chapter
+//   RIGHT        the next chapter
 //   LEFT         the chapter before (on the first one: nothing)
-//   PLAY/PAUSE   hold the story / go on
+//   OK           hold the story / go on (2026-12: it was "next"; RIGHT is next).
+//                Under calm there is no clock to hold: OK is "next" there.
+//   PLAY/PAUSE   hold the story / go on, too
 //   BACK         leaves, in one press (the system's own)
 //
 // One chapter at a time fills the screen; the row at the top has a segment
@@ -27,7 +29,7 @@
 // focusable the size of the screen, with no ring, in a guide that traps all
 // four directions — so no press moves native focus and LEFT / RIGHT arrive
 // here as "back" / "next". OK is that focusable's own press (the one path
-// for OK). On the finale it gives way to the two keys, and LEFT / RIGHT are
+// for OK): it holds the story, or lets it go on. On the finale it gives way to the two keys, and LEFT / RIGHT are
 // the platform's again: they only move between the keys.
 //
 // CALM (a weak box, or "Remove animations"): no clock at all. Every chapter
@@ -56,12 +58,14 @@ import {LINEAR, tween, useCalm, useInFront, useTimers} from '../play/anim';
 import Burst from '../play/Burst';
 import PlayKey from '../play/PlayKey';
 import Room from '../play/Room';
+import Sky from '../play/Sky';
 import {Star} from '../play/Star';
 import {PLAY} from '../play/tokens';
+import {MOOD} from '../play/wrappedRules';
 import type {WrappedStats} from '../play/wrappedRules';
-import ChapterView, {FRAME, typeCardCentre} from '../play/wrapped/Chapters';
+import ChapterView, {FRAME, rankCentre, typeCardCentre} from '../play/wrapped/Chapters';
 import {ProgressRow, ty, useShow} from '../play/wrapped/parts';
-import {ALL, BURST_BEAT, chapterName, planOf, storyOf} from '../play/wrapped/story';
+import {ALL, BURST_BEAT, chapterName, planOf, RANK_BEAT, storyOf} from '../play/wrapped/story';
 
 type Load =
   | {status: 'loading'}
@@ -99,6 +103,8 @@ export default function Wrapped({navigation}: NativeStackScreenProps<RootStackPa
   const [run, setRun] = useState(0); // a "Watch again" is a new run
   const [fire, setFire] = useState(0); // the burst: once per run
   const fired = useRef(false);
+  const [spark, setSpark] = useState(0); // the small one: a place on the podium, once per run
+  const sparked = useRef(false);
   const ask = useRef(0);
   const ask1 = useCallback(() => {
     const id = ++ask.current;
@@ -107,6 +113,7 @@ export default function Wrapped({navigation}: NativeStackScreenProps<RootStackPa
       .then(([stats, me]) => {
         if (ask.current !== id) return;
         fired.current = false;
+        sparked.current = false;
         setHeld(false);
         setAt({idx: 0, beat: 0});
         // (a profile that could not be read is told the kind words: a roast must never reach a child)
@@ -157,6 +164,7 @@ export default function Wrapped({navigation}: NativeStackScreenProps<RootStackPa
   }, []);
   const again = useCallback(() => {
     fired.current = false;
+    sparked.current = false;
     setHeld(false);
     setRun(r => r + 1);
     setAt({idx: 0, beat: 0});
@@ -192,6 +200,11 @@ export default function Wrapped({navigation}: NativeStackScreenProps<RootStackPa
           if (chapter === 'type' && beat === BURST_BEAT && !fired.current) {
             fired.current = true;
             setFire(n => n + 1);
+          }
+          // a place in the top three lands with a few sparks (a small burst)
+          if (chapter === 'rank' && beat === RANK_BEAT && !sparked.current && story.rank && story.rank.place.podium) {
+            sparked.current = true;
+            setSpark(n => n + 1);
           }
           setAt(a => (a.idx === idx && a.beat < beat ? {idx, beat} : a));
         }),
@@ -272,6 +285,12 @@ export default function Wrapped({navigation}: NativeStackScreenProps<RootStackPa
   const boxW = width - FRAME.x * 2;
   const boxH = height - FRAME.top - FRAME.bottom;
   const centre = typeCardCentre(width, height);
+  const placeAt = rankCentre(width, height);
+  // OK: hold / go on. With no clock (calm) there is nothing to hold: it is "next".
+  const ok = useCallback(() => {
+    if (calm) return next();
+    setHeld(h => !h);
+  }, [calm, next]);
   const name = story && chapter ? chapterName(chapter, story) : '';
 
   const keys = onFinale ? (
@@ -284,17 +303,18 @@ export default function Wrapped({navigation}: NativeStackScreenProps<RootStackPa
   return (
     <View style={st.root}>
       <Room on={inFront} calm={calm} />
+      {story && chapter ? <Sky mood={MOOD[chapter] || 'green'} pan={count > 1 ? idx / (count - 1) : 0} calm={calm} width={width} height={height} /> : null}
 
       {mode === 'page' ? (
         <TVFocusGuideView trapFocusUp trapFocusDown trapFocusLeft trapFocusRight style={StyleSheet.absoluteFill}>
           <Focusable
             ref={focusRef as never}
-            uiId={story ? 'story.next' : undefined}
+            uiId={story ? (calm ? 'story.next' : 'story.pause') : undefined}
             ring="none"
             noScale
             hasTVPreferredFocus
-            accessibilityLabel={story ? `${name}. Chapter ${idx + 1} of ${count}. Right or OK: next. Left: back.` : 'Your Aurora Wrapped'}
-            onPress={next}
+            accessibilityLabel={story ? `${name}. Chapter ${idx + 1} of ${count}. Right: next. Left: back.${calm ? ' OK: next.' : held ? ' OK: go on.' : ' OK: pause.'}` : 'Your Aurora Wrapped'}
+            onPress={story ? ok : next}
             style={StyleSheet.absoluteFill}>
             {null}
           </Focusable>
@@ -357,6 +377,7 @@ export default function Wrapped({navigation}: NativeStackScreenProps<RootStackPa
             </View>
           ) : null}
           <Burst fire={fire} x={centre.x} y={centre.y} calm={calm} />
+          <Burst fire={spark} x={placeAt.x} y={placeAt.y} calm={calm} count={8} reach={360} seed={23} />
         </>
       ) : null}
     </View>

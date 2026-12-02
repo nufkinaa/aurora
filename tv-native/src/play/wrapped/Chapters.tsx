@@ -11,6 +11,7 @@
 // the viewer type.
 import React, {useMemo} from 'react';
 import {Animated, Image, StyleSheet, Text, View} from 'react-native';
+import {Easing} from 'react-native';
 import {LINEAR} from '../anim';
 import {BACK_SRC} from '../Cards';
 import Meter from '../Meter';
@@ -22,6 +23,7 @@ import {PLAY} from '../tokens';
 import {hourLabel} from '../wrappedRules';
 import type {Chapter} from '../wrappedRules';
 import {Bar, Chip, Columns, Eyebrow, NightSky, Poster, Show, ty, useShow} from './parts';
+import {RANK_ROLL, STAMP} from './story';
 import type {Place, Story} from './story';
 
 export const FACE_SRC = require('../../assets/play-face.png');
@@ -72,7 +74,7 @@ function Opening({beat, calm, s, w, h}: Base & {s: Story; w: number; h: number})
       </Show>
       <Show on={beat >= 3} calm={calm} dy={0} style={st.gapM}>
         <Text style={[ty.small, ty.center]} numberOfLines={1}>
-          {calm ? 'Right for next  ·  Left to go back' : 'Right for next  ·  Left to go back  ·  Play/Pause to hold'}
+          {calm ? 'Right or OK for next  ·  Left to go back' : 'Right for next  ·  Left to go back  ·  OK to pause'}
         </Text>
       </Show>
     </View>
@@ -102,6 +104,167 @@ function Hours({beat, calm, s}: Base & {s: Story}) {
           </Text>
         </Show>
       ))}
+    </View>
+  );
+}
+
+// ---------- your place on the board ----------
+// The place counts down from the bottom of the field (one column of numbers
+// behind a window, moved by one translate) while a gold star climbs a ladder
+// of nameless rungs (one translate too, the same clock): they land together.
+const RANK_SIZE = 150;
+const RUNG = 22;
+const ROLL_EASE = Easing.bezier(0.3, 0.5, 0.1, 1);
+// the middle of the place's number on the screen: where its sparks are fired
+export const rankCentre = (screenW: number, screenH: number) => ({
+  x: Math.round(screenW / 2 - (300 + 48 + 440) / 2 + 60 + 240 / 2),
+  y: Math.round(FRAME.top + (screenH - FRAME.top - FRAME.bottom) / 2),
+});
+function Rank({beat, calm, r}: Base & {r: NonNullable<Story['rank']>}) {
+  const roll = useShow(true, {ms: RANK_ROLL.ms, delay: RANK_ROLL.delay, easing: ROLL_EASE, calm});
+  const landed = beat >= 1;
+  const lit = useShow(landed, {ms: 500, calm});
+  const pop = useShow(landed, {ms: 420, calm});
+  const steps = r.count.length - 1;
+  const digits = String(r.count[0]).length;
+  const numW = Math.round(RANK_SIZE * 0.62 * digits);
+  const ladderH = r.rungs * RUNG;
+  return (
+    <View style={[st.page, st.across]} testID="wrapped.chapter.rank">
+      <View style={st.rankLeft}>
+        <View style={{width: 36, height: ladderH}} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <View style={[st.rail, {top: RUNG / 2, height: ladderH - RUNG}]} />
+          {Array.from({length: r.rungs}, (_, k) =>
+            k === r.mine ? null : <View key={k} style={[st.rung, k < 3 && r.place.of > 3 && st.rungPodium, {top: k * RUNG + RUNG / 2 - 4}]} />,
+          )}
+          <Animated.View
+            style={[
+              st.me,
+              {top: r.mine * RUNG + RUNG / 2 - 13, transform: [{translateY: roll.interpolate({inputRange: [0, 1], outputRange: [(r.rungs - 1 - r.mine) * RUNG, 0]})}]},
+            ]}>
+            <Star size={26} color={PLAY.gold} />
+          </Animated.View>
+        </View>
+        <View style={st.rankNum} accessible accessibilityLabel={`Number ${r.place.rank}`}>
+          <Animated.Image source={GLOW_SRC} fadeDuration={0} style={[st.rankGlow, {opacity: lit.interpolate({inputRange: [0, 1], outputRange: [0, 0.26]})}]} />
+          <Animated.View style={[st.row, st.rankFig, {transform: [{scale: pop.interpolate({inputRange: [0, 0.5, 1], outputRange: [1, 1.08, 1]})}]}]}>
+            <Text style={st.rankHash}>#</Text>
+            <View style={{width: numW, height: RANK_SIZE, overflow: 'hidden'}}>
+              <Animated.View style={{transform: [{translateY: roll.interpolate({inputRange: [0, 1], outputRange: [0, -steps * RANK_SIZE]})}]}}>
+                {r.count.map(n => (
+                  <Text key={n} style={[st.rankDigit, {width: numW}]} numberOfLines={1}>
+                    {n}
+                  </Text>
+                ))}
+              </Animated.View>
+            </View>
+          </Animated.View>
+        </View>
+      </View>
+      <View style={st.sideCol}>
+        <Eyebrow>The household leaderboard</Eyebrow>
+        <Text style={[ty.sub, st.gapS]} numberOfLines={2}>
+          {r.lead}
+        </Text>
+        <Show on={beat >= 1} calm={calm} style={st.gapS}>
+          <Text style={[ty.title, st.big]} numberOfLines={2}>
+            {r.of}
+          </Text>
+        </Show>
+        {r.place.lines.map((line, i) => (
+          <Show key={i} on={beat >= 2 + i} calm={calm} style={i ? st.gapXS : st.gapM}>
+            <Text style={ty.line} numberOfLines={3}>
+              {line}
+            </Text>
+          </Show>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+// ---------- the loyalty card ----------
+const SLOT = 52;
+const TILT = [-8, 6, -3, 10, -6, 4, -10, 7, -2, 5];
+function Stamps({beat, calm, c}: Base & {c: NonNullable<Story['stamps']>}) {
+  const under = Math.min(3, c.card.cards);
+  return (
+    <View style={[st.page, st.across]} testID="wrapped.chapter.stamps">
+      <View style={[st.cardStack, {marginBottom: under * 7}]} accessible accessibilityLabel={`A loyalty card: ${c.card.shown} of 10 stamps`}>
+        {Array.from({length: under}, (_, k) => (
+          <View key={k} style={[st.lcardUnder, {top: (under - k) * 7, left: (under - k) * 5, right: (under - k) * 5}]} />
+        ))}
+        <View style={st.lcard}>
+          <View style={st.lcardTop}>
+            <Text style={st.lcardWord}>AURORA</Text>
+            <Text style={st.lcardWord}>FREQUENT WATCHER</Text>
+          </View>
+          <View style={st.slots}>
+            {Array.from({length: 10}, (_, k) => (
+              <View key={k} style={st.slot}>
+                <Text style={st.slotText} numberOfLines={1}>
+                  {k === 9 ? c.free : k + 1}
+                </Text>
+                {k < c.card.shown ? (
+                  <Show on={beat >= 1} calm={calm} dy={0} scaleFrom={2.3} spring ms={360} delay={k * STAMP.step} style={st.stamp}>
+                    <View style={[st.stampDisc, {transform: [{rotate: `${TILT[k]}deg`}]}]}>
+                      <Star size={24} color={PLAY.goldInk} />
+                    </View>
+                  </Show>
+                ) : null}
+              </View>
+            ))}
+          </View>
+          <View style={st.lcardTop}>
+            <Text style={st.lcardFoot}>{c.foot}</Text>
+            <Text style={st.lcardFoot}>{`Card No. ${c.cardNo}`}</Text>
+          </View>
+        </View>
+      </View>
+      <View style={st.sideCol}>
+        <Eyebrow>If Aurora had a loyalty card</Eyebrow>
+        <Show on={beat >= 2} calm={calm} style={st.gapS}>
+          <Text style={[ty.title, st.big, st.gold]} numberOfLines={1}>
+            {c.title}
+          </Text>
+        </Show>
+        {c.lines.map((line, i) => (
+          <Show key={i} on={beat >= 3 + i} calm={calm} style={i ? st.gapXS : st.gapS}>
+            <Text style={ty.line} numberOfLines={3}>
+              {line}
+            </Text>
+          </Show>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+// ---------- the awards ----------
+function Awards({beat, calm, a}: Base & {a: NonNullable<Story['awards']>}) {
+  return (
+    <View style={st.page} testID="wrapped.chapter.awards">
+      <Eyebrow>{a.eyebrow}</Eyebrow>
+      <Text style={[ty.title, ty.center, st.gapS]} numberOfLines={1}>
+        {a.header}
+      </Text>
+      <View style={[st.awards, st.gapM]}>
+        {a.list.map((x, i) => (
+          <Show key={x.id} on={beat >= i + 1} calm={calm} scaleFrom={1.07} ms={380} style={st.award}>
+            <Show on={beat >= i + 1} calm={calm} dy={0} scaleFrom={0.3} spring ms={460} delay={120} style={st.medalBig}>
+              <Star size={26} color={PLAY.goldInk} />
+            </Show>
+            <View style={st.fill}>
+              <Text style={st.awardTitle} numberOfLines={1}>
+                {x.title}
+              </Text>
+              <Text style={st.awardLine} numberOfLines={3}>
+                {x.line}
+              </Text>
+            </View>
+          </Show>
+        ))}
+      </View>
     </View>
   );
 }
@@ -538,6 +701,12 @@ export default function ChapterView({
       return <Opening beat={beat} calm={calm} s={s} w={w} h={h} />;
     case 'hours':
       return <Hours beat={beat} calm={calm} s={s} />;
+    case 'rank':
+      return s.rank ? <Rank beat={beat} calm={calm} r={s.rank} /> : null;
+    case 'stamps':
+      return s.stamps ? <Stamps beat={beat} calm={calm} c={s.stamps} /> : null;
+    case 'awards':
+      return s.awards ? <Awards beat={beat} calm={calm} a={s.awards} /> : null;
     case 'top':
       return s.top ? <Top beat={beat} calm={calm} t={s.top} /> : null;
     case 'podium':
@@ -573,6 +742,38 @@ const st = StyleSheet.create({
   big: {fontSize: 38, lineHeight: 46},
   gold: {color: PLAY.gold},
   green: {color: PLAY.green},
+
+  // the place on the board
+  rankLeft: {width: 300, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 24},
+  rail: {position: 'absolute', left: 17, width: 2, borderRadius: 1, backgroundColor: 'rgba(255,209,102,0.45)'},
+  rung: {position: 'absolute', left: 14, width: 8, height: 8, borderRadius: 4, backgroundColor: '#5d6088'},
+  rungPodium: {backgroundColor: '#c9a55a'},
+  me: {position: 'absolute', left: 5, width: 26, height: 26},
+  rankNum: {height: RANK_SIZE, alignItems: 'center', justifyContent: 'center'},
+  rankGlow: {position: 'absolute', width: 380, height: 380, tintColor: PLAY.gold},
+  rankFig: {alignItems: 'flex-start', gap: 4},
+  rankHash: {color: PLAY.gold, fontSize: 64, lineHeight: 76, fontWeight: '900', marginTop: 18, includeFontPadding: false},
+  rankDigit: {color: PLAY.gold, fontSize: RANK_SIZE * 0.86, lineHeight: RANK_SIZE, height: RANK_SIZE, fontWeight: '900', textAlign: 'center', fontVariant: ['tabular-nums'], includeFontPadding: false},
+
+  // the loyalty card
+  cardStack: {width: 380},
+  lcardUnder: {position: 'absolute', bottom: -1, height: 60, borderRadius: 20, backgroundColor: '#171937', borderWidth: 1, borderColor: 'rgba(255,209,102,0.28)'},
+  lcard: {paddingVertical: 16, paddingHorizontal: 18, borderRadius: 20, backgroundColor: PLAY.tile, borderWidth: 2, borderColor: 'rgba(255,209,102,0.7)'},
+  lcardTop: {flexDirection: 'row', justifyContent: 'space-between'},
+  lcardWord: {color: PLAY.gold, fontSize: 13, lineHeight: 18, fontWeight: '800', letterSpacing: 2.2, includeFontPadding: false},
+  lcardFoot: {color: PLAY.inkFaint, fontSize: 13, lineHeight: 18, fontWeight: '700', includeFontPadding: false},
+  slots: {flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginVertical: 14, width: SLOT * 5 + 14 * 4, alignSelf: 'center'},
+  slot: {width: SLOT, height: SLOT, borderRadius: SLOT / 2, borderWidth: 2, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.26)', alignItems: 'center', justifyContent: 'center'},
+  slotText: {color: PLAY.inkFaint, fontSize: 12, lineHeight: 16, fontWeight: '900', includeFontPadding: false},
+  stamp: {position: 'absolute', left: -2, top: -2, width: SLOT, height: SLOT},
+  stampDisc: {width: SLOT, height: SLOT, borderRadius: SLOT / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: PLAY.gold, borderWidth: 2, borderColor: PLAY.goldHi},
+
+  // the awards
+  awards: {width: 820, flexDirection: 'row', flexWrap: 'wrap', gap: 12},
+  award: {width: 404, minHeight: 104, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 18, backgroundColor: PLAY.pill, borderWidth: 1, borderColor: 'rgba(255,209,102,0.3)'},
+  medalBig: {width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: PLAY.gold, borderWidth: 2, borderColor: PLAY.goldHi},
+  awardTitle: {color: PLAY.gold, fontSize: 18, lineHeight: 23, fontWeight: '900'},
+  awardLine: {color: PLAY.inkDim, fontSize: 15, lineHeight: 20, fontWeight: '600', marginTop: 2},
 
   hoursBox: {height: 124, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', marginTop: 6},
   hoursGlow: {position: 'absolute'},

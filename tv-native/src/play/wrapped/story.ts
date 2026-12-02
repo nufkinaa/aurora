@@ -6,6 +6,9 @@
 // The words are the website's (public/js/screens/wrapped.js) and the rules
 // are ../wrappedRules.ts — nothing is decided twice.
 import {
+  Award,
+  awardsFor,
+  BoardPlace,
   Chapter,
   chaptersFor,
   clock,
@@ -15,11 +18,15 @@ import {
   hourLabel,
   hoursFelt,
   interventionFor,
+  ladderFor,
   primeDay,
   primeHour,
+  rankFor,
   share,
   SkyLayout,
   skyLayout,
+  Stamps,
+  stampsFor,
   TYPE_IDS,
   ViewerType,
   viewerType,
@@ -64,6 +71,11 @@ export type Story = {
   skyTo: string;
   opening: {title: string; line: string; chips: string[]};
   hours: {eyebrow: string; value: string; unit: string; lines: string[]};
+  // the place on the household's board: the countdown's numbers (from the
+  // bottom of the field down to the place) and the ladder (no names: rungs)
+  rank: {place: BoardPlace; lead: string; of: string; count: number[]; rungs: number; mine: number} | null;
+  stamps: {card: Stamps; cardNo: number; foot: string; free: string; title: string; lines: string[]} | null;
+  awards: {eyebrow: string; header: string; list: Award[]} | null;
   top: {name: string; poster: string | null; line: string} | null;
   podium: {places: Place[]; rest: Place[]} | null;
   genres: {title: string; bars: {name: string; fill: number; pct: string}[]} | null;
@@ -84,8 +96,11 @@ const scaled = (list: number[] | undefined, n: number): number[] => {
 
 export const storyOf = (w: WrappedStats, rawName: string | null | undefined, kids: boolean): Story => {
   const name = String(rawName || '').trim();
-  const chapters = chaptersFor(w);
+  const chapters = chaptersFor(w, {kids});
   const has = (c: Chapter) => chapters.includes(c);
+  const place = has('rank') ? rankFor(w, {kids}) : null;
+  const card = has('stamps') ? stampsFor(w, {kids}) : null;
+  const awards = has('awards') ? awardsFor(w, {kids}) : [];
   const sky = skyLayout(w, true);
   const nights = w.nights || [];
   const total = w.totalSec || 0;
@@ -96,7 +111,7 @@ export const storyOf = (w: WrappedStats, rawName: string | null | undefined, kid
   // ---- number one, the podium ----
   const win = titles[0];
   const winPct = win ? Math.round(share(win.sec, total) * 100) : 0;
-  const place = (i: number): Place => ({rank: i + 1, name: titles[i].name, poster: titles[i].poster || null, hours: fmtH(titles[i].sec)});
+  const step = (i: number): Place => ({rank: i + 1, name: titles[i].name, poster: titles[i].poster || null, hours: fmtH(titles[i].sec)});
 
   // ---- genres ----
   const g = genreShares(w).slice(0, 5);
@@ -144,7 +159,27 @@ export const storyOf = (w: WrappedStats, rawName: string | null | undefined, kid
             line: winPct > 0 ? `${fmtH(win.sec)} — ${winPct}% of everything you watched.` : `${fmtH(win.sec)} watched.`,
           }
         : null,
-    podium: has('podium') ? {places: [0, 1, 2].map(place), rest: titles.slice(3, 5).map((_, i) => place(i + 3))} : null,
+    rank: place
+      ? (() => {
+          const lad = ladderFor(place.rank, place.of);
+          const count: number[] = [];
+          for (let n = Math.min(place.of, place.rank + 8); n >= place.rank; n--) count.push(n);
+          return {place, lead: `${felt.value} ${felt.unit} puts you…`, of: `of ${place.of} on this Aurora`, count, rungs: lad.rungs, mine: lad.mine};
+        })()
+      : null,
+    stamps: card
+      ? {
+          card,
+          cardNo: card.full + (card.shown === 10 ? 0 : 1),
+          foot: kids ? 'A star for every night.' : '*It is never free.',
+          free: kids ? '10' : 'Free*',
+          title: plural(card.nights, 'night'),
+          // (the title says the nights: the first line keeps what comes after them)
+          lines: card.lines.map((l, i) => (i === 0 && card.full >= 1 && !kids ? l.replace(/^\d+ nights?\. /, '') : l)),
+        }
+      : null,
+    awards: awards.length >= 2 ? {eyebrow: kids ? 'Your gold stars' : 'The Aurora Awards', header: kids ? (name ? `Gold stars for ${name}.` : 'Gold stars for you.') : 'Nobody asked for these.', list: awards} : null,
+    podium: has('podium') ? {places: [0, 1, 2].map(step), rest: titles.slice(3, 5).map((_, i) => step(i + 3))} : null,
     genres:
       has('genres') && g.length >= 2
         ? {
@@ -216,6 +251,11 @@ export type Plan = {ms: number; beats: number[]};
 export const ALL = 99;
 // the beat of the viewer-type chapter at which the card has turned: the burst
 export const BURST_BEAT = 2;
+// the place's countdown: when it starts, how long it rolls; beat 1 is its landing
+export const RANK_ROLL = {delay: 500, ms: 2500};
+export const RANK_BEAT = 1;
+// the loyalty card: when the first stamp comes down, and the step to the next
+export const STAMP = {first: 700, step: 170};
 
 export const planOf = (chapter: Chapter, s: Story): Plan => {
   switch (chapter) {
@@ -223,6 +263,18 @@ export const planOf = (chapter: Chapter, s: Story): Plan => {
       return {ms: 7000, beats: [900, 1700, 2600]};
     case 'hours':
       return {ms: 7600, beats: [1700, 2300, 2950].slice(0, 1 + s.hours.lines.length)};
+    case 'rank': {
+      const land = RANK_ROLL.delay + RANK_ROLL.ms + 100;
+      return {ms: 9800, beats: [land, land + 900, land + 1900].slice(0, 1 + (s.rank ? s.rank.place.lines.length : 0))};
+    }
+    case 'stamps': {
+      const done = STAMP.first + (s.stamps ? s.stamps.card.shown : 0) * STAMP.step + 400;
+      return {ms: 8200, beats: [STAMP.first, done, done + 800, done + 1700].slice(0, 2 + (s.stamps ? s.stamps.lines.length : 0))};
+    }
+    case 'awards': {
+      const n = s.awards ? s.awards.list.length : 0;
+      return {ms: Math.max(7000, 1000 + n * 1500 + 2800), beats: Array.from({length: n}, (_, k) => 900 + k * 1500)};
+    }
     case 'top':
       return {ms: 8400, beats: [1400, 2200, 2800]};
     case 'podium':
@@ -253,6 +305,12 @@ export const chapterName = (chapter: Chapter, s: Story): string => {
       return 'Your year in Aurora';
     case 'hours':
       return `${s.hours.value} ${s.hours.unit}`;
+    case 'rank':
+      return s.rank ? `Number ${s.rank.place.rank} of ${s.rank.place.of} on this Aurora, by hours watched` : 'Your place';
+    case 'stamps':
+      return s.stamps ? `Your loyalty card: ${s.stamps.title}` : 'Your loyalty card';
+    case 'awards':
+      return s.awards ? s.awards.eyebrow : 'The awards';
     case 'top':
       return `Your number one: ${s.top ? s.top.name : ''}`;
     case 'podium':

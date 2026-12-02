@@ -1,7 +1,8 @@
 // Aurora Wrapped on the TV (src/screens/Wrapped.tsx), driven the way the
-// remote drives it: the chapters of the year in their order, RIGHT / OK and
-// LEFT, the clock that moves the story on and stops at the finale, PLAY/PAUSE
-// that holds it, calm (no clock, no burst), the one burst per run, the
+// remote drives it: the chapters of the year in their order, RIGHT and LEFT,
+// the clock that moves the story on and stops at the finale, OK and PLAY/PAUSE
+// that hold it (2026-12: OK was "next"), the place on the board with its
+// sparks, the loyalty card, the awards, the sky's mood, calm (no clock, no burst), the one burst per run, the
 // finale's two keys, the empty year, the request that fails, a kids profile
 // that is never roasted — and nothing left running when the screen goes.
 import React from 'react';
@@ -79,7 +80,7 @@ jest.mock('../../src/theme', () => ({
 import Wrapped from '../../src/screens/Wrapped';
 import {chaptersFor} from '../../src/play/wrappedRules';
 import type {Chapter, WrappedStats} from '../../src/play/wrappedRules';
-import {BURST_BEAT, planOf, storyOf} from '../../src/play/wrapped/story';
+import {BURST_BEAT, planOf, RANK_BEAT, storyOf} from '../../src/play/wrapped/story';
 
 type Node = TestRenderer.ReactTestInstance;
 
@@ -110,6 +111,9 @@ const YEAR: WrappedStats = {
   longestSession: {watchedSec: 3 * 3600 + 41 * 60, title: 'Northern Static'},
   lateNightSessions: 9,
   latestFinish: {title: 'Northern Static', hour: 3},
+  rank: {rank: 3, of: 9, behindSec: 14 * 3600, aheadSec: 6 * 3600},
+  binge: {title: 'Northern Static', day: '2026-03-08', episodes: 6},
+  abandoned: {title: 'The Glass Orchard', watchedSec: 840, pct: 12},
 };
 // a first week: only the chapters that have something to say
 const TINY: WrappedStats = {totalSec: 2400, plays: 1, activeDays: 1, distinctTitles: 1, started: 1, finished: 0, bestStreak: 1, topTitles: [{name: 'Pilot', sec: 2400}], topGenres: [{name: 'Comedy', sec: 2400}]};
@@ -171,8 +175,10 @@ const key = async (eventType: string) => {
   act(() => mockRemote.key({eventType}));
   await flush();
 };
+// OK is the page's own press: "story.pause" while there is a clock, "story.next" under calm
+const page = (): Node[] => [...byUi('story.pause'), ...byUi('story.next')];
 const ok = async () => {
-  act(() => byUi('story.next')[0].props.onPress());
+  act(() => page()[0].props.onPress());
   await flush();
 };
 // time passes (and what the passing started is given its turn)
@@ -185,7 +191,7 @@ const tick = (ms: number) => {
   });
 };
 const goTo = async (chapter: Chapter) => {
-  for (let i = 0; i < 12 && shown()[0] !== chapter; i++) await key('right');
+  for (let i = 0; i < 16 && shown()[0] !== chapter; i++) await key('right');
   expect(shown()).toEqual([chapter]);
 };
 
@@ -222,7 +228,7 @@ describe('the story', () => {
     expect(mockApi.request).toHaveBeenCalledTimes(1);
     expect(mockApi.request.mock.calls[0][0]).toBe('/api/profiles/p%201/wrapped');
     const want = chaptersFor(YEAR);
-    expect(want).toEqual(['opening', 'hours', 'top', 'podium', 'genres', 'night', 'streak', 'longest', 'type', 'roasts', 'finale']);
+    expect(want).toEqual(['opening', 'hours', 'rank', 'top', 'podium', 'genres', 'night', 'streak', 'longest', 'stamps', 'awards', 'type', 'roasts', 'finale']);
     expect(byId('wrapped.segment')).toHaveLength(want.length);
     const seen: string[] = [];
     for (let i = 0; i < want.length; i++) {
@@ -259,7 +265,7 @@ describe('the story', () => {
 });
 
 describe('the remote', () => {
-  it('RIGHT and OK go on, LEFT goes back, and LEFT on the first chapter does nothing', async () => {
+  it('RIGHT goes on, LEFT goes back, and LEFT on the first chapter does nothing', async () => {
     await mount();
     expect(shown()).toEqual(['opening']);
     await key('left');
@@ -267,23 +273,45 @@ describe('the remote', () => {
     expect(mockHit).not.toHaveBeenCalled();
     await key('right');
     expect(shown()).toEqual(['hours']);
-    await ok();
-    expect(shown()).toEqual(['top']);
+    await key('right');
+    expect(shown()).toEqual(['rank']);
     await key('left');
     expect(shown()).toEqual(['hours']);
-    expect(mockHit.mock.calls.map(c => c[0])).toEqual(['story.next', 'story.prev']); // (OK's own hit is the Focusable's)
+    expect(mockHit.mock.calls.map(c => c[0])).toEqual(['story.next', 'story.next', 'story.prev']);
+  });
+
+  it('OK holds the story where it is and OK again lets it go on; it never moves to another chapter', async () => {
+    await mount();
+    const {ms} = planOf('opening', storyOf(YEAR, 'Elia', false));
+    tick(2000);
+    await ok();
+    expect(byId('wrapped.paused')).toHaveLength(1);
+    expect(shown()).toEqual(['opening']);
+    expect(page()[0].props.accessibilityLabel).toMatch(/OK: go on\.$/);
+    tick(60 * 1000);
+    expect(shown()).toEqual(['opening']);
+    await ok();
+    expect(byId('wrapped.paused')).toHaveLength(0);
+    expect(page()[0].props.accessibilityLabel).toMatch(/OK: pause\.$/);
+    tick(ms - 2000 - 1);
+    expect(shown()).toEqual(['opening']);
+    tick(1);
+    expect(shown()).toEqual(['hours']);
+    // (OK's own hit is the Focusable's: its control id says what it does)
+    expect(byUi('story.pause')).toHaveLength(1);
+    expect(byUi('story.next')).toHaveLength(0);
   });
 
   it('UP, DOWN and the OK key event do nothing here; one focusable holds the screen, in a guide that traps every side', async () => {
     await mount();
     for (const k of ['up', 'down', 'select', 'longSelect', 'menu']) await key(k);
     expect(shown()).toEqual(['opening']);
-    const page = byUi('story.next');
-    expect(page).toHaveLength(1);
+    const pg = byUi('story.pause');
+    expect(pg).toHaveLength(1);
     expect(all('Focusable')).toHaveLength(1);
-    expect(page[0].props.ring).toBe('none');
-    expect(page[0].props.noScale).toBe(true);
-    expect(page[0].props.hasTVPreferredFocus).toBe(true);
+    expect(pg[0].props.ring).toBe('none');
+    expect(pg[0].props.noScale).toBe(true);
+    expect(pg[0].props.hasTVPreferredFocus).toBe(true);
     const guide = all('TVFocusGuideView');
     expect(guide).toHaveLength(1);
     expect(guide[0].props).toMatchObject({trapFocusUp: true, trapFocusDown: true, trapFocusLeft: true, trapFocusRight: true});
@@ -370,7 +398,7 @@ describe('the clock', () => {
     expect(shown()).toEqual(['hours']);
     expect(byId('wrapped.paused')).toHaveLength(0);
     tick(planOf('hours', storyOf(YEAR, 'Elia', false)).ms);
-    expect(shown()).toEqual(['top']);
+    expect(shown()).toEqual(['rank']);
   });
 
   it('does not run while another screen is in front', async () => {
@@ -503,7 +531,7 @@ describe('the finale', () => {
     await mount();
     await goTo('finale');
     tick(0);
-    expect(byUi('story.next')).toHaveLength(0);
+    expect(page()).toHaveLength(0);
     expect(all('TVFocusGuideView')).toHaveLength(0);
     const replay = byUi('wrapped.replay');
     const done = byUi('wrapped.done');
@@ -536,8 +564,8 @@ describe('the finale', () => {
     await flush();
     tick(0);
     expect(shown()).toEqual(['opening']);
-    expect(byUi('story.next')).toHaveLength(1);
-    expect(asked[asked.length - 1]).toBe('story.next');
+    expect(byUi('story.pause')).toHaveLength(1);
+    expect(asked[asked.length - 1]).toBe('story.pause');
     const segs = segments();
     expect(segs[1].v).toBe(0);
     expect(segs[segs.length - 1].v).toBe(0);
@@ -646,5 +674,88 @@ describe('who is watching', () => {
     expect(all('ActivityIndicator')).toHaveLength(0);
     expect(shown()).toEqual(['opening']);
     expect(texts()).toContain('Noa, your year in Aurora');
+  });
+});
+
+describe('2026: the place, the loyalty card, the awards, the sky', () => {
+  const sparks = (): number => all('Burst')[1].props.fire;
+
+  it('the place counts down to this person\'s own number, says the field and the distance, and names nobody', async () => {
+    await mount();
+    await goTo('rank');
+    const story = storyOf(YEAR, 'Elia', false);
+    expect(story.rank!.count).toEqual([9, 8, 7, 6, 5, 4, 3]);
+    expect(story.rank!.rungs).toBe(9);
+    expect(story.rank!.mine).toBe(2);
+    expect(texts()).toEqual(expect.arrayContaining(['THE HOUSEHOLD LEADERBOARD', '136 hours puts you…', '#', 'of 9 on this Aurora', '14 hours behind #2. A project for next year.']));
+    // a place in the top three: a few sparks when it lands — once, and never the big burst
+    expect(sparks()).toBe(0);
+    tick(planOf('rank', story).beats[RANK_BEAT - 1]);
+    expect(sparks()).toBe(1);
+    expect(fire()).toBe(0);
+    await key('left');
+    await key('right');
+    tick(planOf('rank', story).beats[RANK_BEAT - 1]);
+    expect(sparks()).toBe(1);
+  });
+
+  it('no sparks below the podium; no place at all for a kids profile or an older server', async () => {
+    answer({...YEAR, rank: {rank: 5, of: 9, behindSec: 3600, aheadSec: 7200}});
+    await mount();
+    await goTo('rank');
+    tick(planOf('rank', storyOf(YEAR, 'Elia', false)).ms - 1);
+    expect(sparks()).toBe(0);
+    act(() => tree.unmount());
+    answer(YEAR, {id: 'p 1', name: 'Noa', kids: {maxAge: 7}});
+    await mount();
+    await key('right');
+    await key('right');
+    expect(shown()).toEqual(['top']);
+    act(() => tree.unmount());
+    answer({...YEAR, rank: undefined});
+    await mount();
+    await key('right');
+    await key('right');
+    expect(shown()).toEqual(['top']);
+  });
+
+  it('the loyalty card has ten places and a stamp for each night since the last full card', async () => {
+    await mount();
+    await goTo('stamps');
+    // 88 nights: eight cards, eight stamps on the ninth
+    expect(texts()).toEqual(expect.arrayContaining(['IF AURORA HAD A LOYALTY CARD', 'Free*', '*It is never free.', 'Card No. 9', '88 nights', '8 cards filled.']));
+    expect(tree.root.findAll(n => typeof n.type !== 'string' && n.props.scaleFrom === 2.3)).toHaveLength(8);
+  });
+
+  it('the awards are handed over one at a time, and say one true thing each', async () => {
+    await mount();
+    await goTo('awards');
+    const story = storyOf(YEAR, 'Elia', false);
+    expect(story.awards!.list.map(a => a.id)).toEqual(['binge', 'abandoned', 'buffet', 'sofa']);
+    expect(texts()).toEqual(expect.arrayContaining(['THE AURORA AWARDS', 'Nobody asked for these.', 'Binge of the Year', 'You left “The Glass Orchard” at 12% and never came back. It waited up.']));
+    const plan = planOf('awards', story);
+    expect(plan.beats).toHaveLength(4);
+    expect(plan.ms).toBeGreaterThan(plan.beats[3] + 2000);
+  });
+
+  it('the sky hangs each chapter\'s mood and slides on as the story does', async () => {
+    await mount();
+    const sky = () => tree.root.find(n => typeof n.type !== 'string' && typeof n.props.mood === 'string' && typeof n.props.pan === 'number').props;
+    expect(sky()).toMatchObject({mood: 'green', pan: 0});
+    await key('right');
+    expect(sky().mood).toBe('gold');
+    expect(sky().pan).toBeCloseTo(1 / 13);
+    await goTo('finale');
+    expect(sky()).toMatchObject({mood: 'green', pan: 1});
+  });
+
+  it('calm: OK is "next" (there is no clock to hold)', async () => {
+    mockLite.on = true;
+    await mount();
+    expect(byUi('story.next')).toHaveLength(1);
+    expect(byUi('story.pause')).toHaveLength(0);
+    await ok();
+    expect(shown()).toEqual(['hours']);
+    expect(byId('wrapped.paused')).toHaveLength(0);
   });
 });
