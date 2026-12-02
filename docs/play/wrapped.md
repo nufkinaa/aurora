@@ -258,11 +258,56 @@ no animation of Wrapped remains (tested with `getAnimations()`).
 
 ## For the phone and TV ports
 
-**2026 round: website only.** The TV story (`tv-native/src/screens/Wrapped.tsx`,
-`tv-native/src/play/wrapped/`) and the phone page are as they were; they read none of the new
-fields, so nothing breaks. To follow: port `rankFor`, `ladderFor`, `awardsFor`, `stampsFor`,
-`fmtGap`, `timeLabel`, `MOOD` and the new `chaptersFor` 1:1 into `wrappedRules.ts` (pure, tested in
-`test/wrapped-rules.test.js`), then the three chapters; the server payload is shared.
+### 2026 on the TV and the phone (2026-12-02, step 2)
+
+The rules are ported (`tv-native/src/play/wrappedRules.ts`: `rankFor`, `ladderFor`, `awardsFor`,
+`stampsFor`, `fmtGap`, `timeLabel`, `MOOD`, the new `chaptersFor`), and the twin test
+(`__tests__/logic/play-wrapped.test.ts`) holds them to the website's answers again — every
+chapter, on the named years and 400 drawn ones.
+
+| | TV (`screens/Wrapped.tsx`, `play/wrapped/`) | Phone (`phone/play/Wrapped*.tsx`) |
+|---|---|---|
+| Your place | the countdown (one column of numbers behind a window) and the climb on one clock, a glow and a small burst of 8 for the podium; the words beside it | the website's chapter: countdown, climb, a tick when it lands, sparks for the podium |
+| The loyalty card | the card with the full ones under it, stamps coming down in turn | the same, tilted like the website's, a tick a stamp |
+| The awards | a 2×2 of tiles, handed over one at a time, each with a gold medal | a column of cards, one at a time |
+| The sky | `play/Sky.tsx`: ONE baked curtain (`assets/play-curtain.png`, `tools/gen_wrapped_curtain.py`), drawn twice, tinted with the chapter's mood; a 0.9 s cross-fade and a short slide when the chapter changes, and nothing in between — no sway, no loop, no blur (a weak TV GPU) | the same component, a little stronger; the segments fill with the aurora |
+| All the numbers | (the TV has no such page) | three new tiles: the place, the card, the awards |
+| Not ported | carried pieces, the ring / flare / wheel of light, medal glyphs (every medal is the star), the share card's new look and its rank line | the same |
+
+**The TV's remote** (changed 2026-12): RIGHT is next, LEFT is back, **OK holds the story and OK
+again lets it go on** (it used to be "next"; PLAY/PAUSE still holds too), BACK closes. Under calm
+(no clock) OK is "next". The opening says so: "Right for next · Left to go back · OK to pause".
+
+**Wrapped season's shortcut on Home** (`tv-native/src/wrappedSeason.ts` — ONE end moment for both
+apps: `2026-12-31T22:00:00Z`, which is 2027-01-01 00:00 in Israel; tested in
+`__tests__/logic/wrapped-season.test.ts`):
+
+- **TV**: a key with a gold star, "Your 2026 Wrapped", the LAST key of the hero band (after Details /
+  mute / parties). Last on purpose: every other key keeps the index the focus code knows it by, RIGHT
+  on it turns the slide as RIGHT on the last key always did, and Home's hand-driven column (its
+  measured rows and slide targets) is not touched — a strip between the hero and the first shelf
+  would have been a new stop in that machinery. No shimmer on the TV (a loop on Home redraws the
+  whole screen every frame). BACK from Wrapped lands on the key again.
+- **Phone**: a strip under the greeting, above the shelves: the night with the curtain hung in it, a
+  gold medal, "Your 2026 Wrapped is ready" / "See your year", one glint when it first shows, then
+  still.
+- A Home left open over midnight lets go of it by itself (`useWrappedShortcut`). Wrapped itself
+  stays where it always was (Settings on the TV, More on the phone). Control id: `home.wrapped`.
+
+**On the Mi TV** (QA build vc301, a private seeded server, `dumpsys gfxinfo` over the whole story
+playing by itself — it draws every frame, the progress segment is filling):
+
+| | frames | p50 | p90 | p95 | p99 | janky |
+|---|---|---|---|---|---|---|
+| before (master, vc300, 11 chapters), two runs | 4,802 / 4,806 | 18 ms | 19 ms | 19–20 ms | 20–31 ms | 0.52 % / 0.56 % |
+| after (14 chapters, the sky), two runs | 6,436 / 6,443 | 18 ms | 19 ms | 20 ms | 23–25 ms | 0.54 % / 0.51 % |
+
+Per chapter (one run): p90 19–21 ms everywhere except number one (30 ms — the card's flip, as
+before) and the loyalty card (26 ms, while the stamps land); p99 20–34 ms. The very first story
+after an install was slower (p90 30 ms): pictures and code being warmed, gone on the second run.
+
+Pictures: `docs/play/shots/wrapped-2026/tv/` (screen captures taken on the Mi TV) and `/phone/`
+(the Pixel 9 emulator).
 
 The rules are pure and ready to port 1:1 (`wrappedrules.js` → `tv-native/src/phone/wrappedWords.ts`
 already holds `roastsFor`): `hoursFelt`, `viewerType` (the table and the constellations),
