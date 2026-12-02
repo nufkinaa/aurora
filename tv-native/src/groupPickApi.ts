@@ -13,14 +13,39 @@ import {GroupCard, GroupOptions, GroupRole, GroupSearchHit, GroupSession, GroupS
 
 // This device's id in a session: the server knows a member by person +
 // device, so the app coming back (or the socket dropping) takes the same place.
+// It is decided ONCE, and every group call waits for that: a join from a QR /
+// aurora-phone://group/CODE link right after a cold start used to go out with
+// the temporary id while the stored one was still being read, and the next
+// call with the stored one (403 "You are not in this session", or a second
+// seat on every cold start). The stored id wins when the read answers; if
+// storage takes longer than READ_MS, the temporary id is kept for good and
+// stored, so no call ever sees the id change.
 const DEVICE_KEY = 'aurora.group.device';
+const READ_MS = 3000;
 let deviceId = `${appId()}${Math.random().toString(36).slice(2, 12)}`;
-AsyncStorage.getItem(DEVICE_KEY)
-  .then(v => {
-    if (v && /^[\w-]{6,40}$/.test(v)) deviceId = v;
-    else AsyncStorage.setItem(DEVICE_KEY, deviceId).catch(() => {});
-  })
-  .catch(() => {});
+const deviceReady: Promise<string> = new Promise(resolve => {
+  let decided = false;
+  const decide = (id: string, store: boolean) => {
+    if (decided) return;
+    decided = true;
+    deviceId = id;
+    if (store) AsyncStorage.setItem(DEVICE_KEY, id).catch(() => {});
+    resolve(id);
+  };
+  const slow = setTimeout(() => decide(deviceId, true), READ_MS);
+  AsyncStorage.getItem(DEVICE_KEY)
+    .then(v => {
+      clearTimeout(slow);
+      if (v && /^[\w-]{6,40}$/.test(v)) decide(v, false);
+      else decide(deviceId, true);
+    })
+    .catch(() => {
+      clearTimeout(slow);
+      decide(deviceId, false);
+    });
+});
+/** This device's id once it is decided (what every group call sends). */
+export const groupDeviceReady = (): Promise<string> => deviceReady;
 export const groupDevice = () => deviceId;
 
 const me = (): string => {
@@ -34,30 +59,30 @@ type S = {session: GroupSession};
 export const groupApi = {
   options: () => apiRequest<GroupOptions>(`${base()}/options`),
   tutorialSeen: (seen = true) => apiPost<{tutorialSeen: boolean}>(`${base()}/tutorial`, {seen}),
-  create: (settings: Partial<GroupSettings>, role: GroupRole) =>
-    apiPost<S>(base(), {settings, role, device: deviceId, app: appId()}),
-  join: (code: string, role: GroupRole = 'voter') => apiPost<S>(`${base()}/join`, {code, role, device: deviceId, app: appId()}),
-  get: (code: string) => apiRequest<S>(`${base(code)}?device=${encodeURIComponent(deviceId)}`),
-  settings: (code: string, settings: Partial<GroupSettings>) => apiPost<S>(`${base(code)}/settings`, {device: deviceId, settings}),
-  role: (code: string, role: GroupRole) => apiPost<S>(`${base(code)}/role`, {device: deviceId, role}),
-  start: (code: string) => apiPost<S>(`${base(code)}/start`, {device: deviceId}),
-  vote: (code: string, key: string, verdict: GroupVerdict | null) =>
-    apiPost<{ok: boolean; answered: number; of: number}>(`${base(code)}/vote`, {device: deviceId, key, verdict}),
-  search: (code: string, q: string) =>
-    apiRequest<{results: GroupSearchHit[]}>(`${base(code)}/search?q=${encodeURIComponent(q)}&device=${encodeURIComponent(deviceId)}`),
-  add: (code: string, title: Pick<GroupSearchHit, 'id' | 'imdbId' | 'type' | 'title' | 'year' | 'poster'>) =>
-    apiPost<{ok: boolean; key: string; already?: boolean}>(`${base(code)}/add`, {device: deviceId, title}),
-  finish: (code: string) => apiPost<S>(`${base(code)}/finish`, {device: deviceId}),
-  extend: (code: string) => apiPost<S>(`${base(code)}/extend`, {device: deviceId}),
-  pick: (code: string, index: number) => apiPost<S>(`${base(code)}/pick`, {device: deviceId, index}),
-  again: (code: string) => apiPost<S>(`${base(code)}/again`, {device: deviceId}),
-  choose: (code: string, key: string) => apiPost<S>(`${base(code)}/choose`, {device: deviceId, key}),
+  create: async (settings: Partial<GroupSettings>, role: GroupRole) =>
+    apiPost<S>(base(), {settings, role, device: await deviceReady, app: appId()}),
+  join: async (code: string, role: GroupRole = 'voter') => apiPost<S>(`${base()}/join`, {code, role, device: await deviceReady, app: appId()}),
+  get: async (code: string) => apiRequest<S>(`${base(code)}?device=${encodeURIComponent(await deviceReady)}`),
+  settings: async (code: string, settings: Partial<GroupSettings>) => apiPost<S>(`${base(code)}/settings`, {device: await deviceReady, settings}),
+  role: async (code: string, role: GroupRole) => apiPost<S>(`${base(code)}/role`, {device: await deviceReady, role}),
+  start: async (code: string) => apiPost<S>(`${base(code)}/start`, {device: await deviceReady}),
+  vote: async (code: string, key: string, verdict: GroupVerdict | null) =>
+    apiPost<{ok: boolean; answered: number; of: number}>(`${base(code)}/vote`, {device: await deviceReady, key, verdict}),
+  search: async (code: string, q: string) =>
+    apiRequest<{results: GroupSearchHit[]}>(`${base(code)}/search?q=${encodeURIComponent(q)}&device=${encodeURIComponent(await deviceReady)}`),
+  add: async (code: string, title: Pick<GroupSearchHit, 'id' | 'imdbId' | 'type' | 'title' | 'year' | 'poster'>) =>
+    apiPost<{ok: boolean; key: string; already?: boolean}>(`${base(code)}/add`, {device: await deviceReady, title}),
+  finish: async (code: string) => apiPost<S>(`${base(code)}/finish`, {device: await deviceReady}),
+  extend: async (code: string) => apiPost<S>(`${base(code)}/extend`, {device: await deviceReady}),
+  pick: async (code: string, index: number) => apiPost<S>(`${base(code)}/pick`, {device: await deviceReady, index}),
+  again: async (code: string) => apiPost<S>(`${base(code)}/again`, {device: await deviceReady}),
+  choose: async (code: string, key: string) => apiPost<S>(`${base(code)}/choose`, {device: await deviceReady, key}),
   // "Let Aurora pick": the vibes, this seat's vibe, ask now / something else
-  ai: (code: string) => apiPost<S>(`${base(code)}/ai`, {device: deviceId}),
-  vibe: (code: string, moods: string[], text = '') => apiPost<S>(`${base(code)}/vibe`, {device: deviceId, moods, text}),
-  ask: (code: string) => apiPost<S>(`${base(code)}/ask`, {device: deviceId}),
-  leave: (code: string) => apiPost<{ok: boolean}>(`${base(code)}/leave`, {device: deviceId}),
-  end: (code: string) => apiPost<{ok: boolean}>(`${base(code)}/end`, {device: deviceId}),
+  ai: async (code: string) => apiPost<S>(`${base(code)}/ai`, {device: await deviceReady}),
+  vibe: async (code: string, moods: string[], text = '') => apiPost<S>(`${base(code)}/vibe`, {device: await deviceReady, moods, text}),
+  ask: async (code: string) => apiPost<S>(`${base(code)}/ask`, {device: await deviceReady}),
+  leave: async (code: string) => apiPost<{ok: boolean}>(`${base(code)}/leave`, {device: await deviceReady}),
+  end: async (code: string) => apiPost<{ok: boolean}>(`${base(code)}/end`, {device: await deviceReady}),
 };
 
 // ---------- following a session live ----------
@@ -117,9 +142,12 @@ export const followGroup = (
       });
   };
   const watch = () => {
-    try {
-      send({type: 'group_watch', code, device: deviceId, profileId: getActiveProfile(), token: getToken() || undefined});
-    } catch {}
+    deviceReady.then(device => {
+      if (stopped) return;
+      try {
+        send({type: 'group_watch', code, device, profileId: getActiveProfile(), token: getToken() || undefined});
+      } catch {}
+    });
   };
   const offUpdate = onMessage('group_update', d => {
     if (String(d.code || '') !== code) return;
