@@ -95,12 +95,19 @@ test("the hours, felt: the number, its unit, and a comparison that fits the size
 test("chapters: a full year has them all; a tiny one and an older server's answer skip what they cannot show", async () => {
   const { chaptersFor } = await load();
   const full = base({ topTitles: [1, 2, 3, 4, 5].map((i) => ({ name: `T${i}`, sec: H })) });
-  assert.deepEqual(chaptersFor(full), ["opening", "hours", "top", "podium", "genres", "night", "streak", "longest", "type", "roasts", "finale"]);
+  // (30 nights: the loyalty card; no place on the board and no awards: neither chapter)
+  assert.deepEqual(chaptersFor(full), ["opening", "hours", "top", "podium", "genres", "night", "streak", "longest", "stamps", "type", "roasts", "finale"]);
+  // the place comes right after the hours; two awards make a ceremony
+  const rich = { ...full, rank: { rank: 3, of: 9, behindSec: 14 * H, aheadSec: 6 * H }, binge: { title: "T1", day: "2026-03-07", episodes: 6 }, earliest: { h: 6, m: 12, title: "T2" } };
+  assert.deepEqual(chaptersFor(rich), ["opening", "hours", "rank", "top", "podium", "genres", "night", "streak", "longest", "stamps", "awards", "type", "roasts", "finale"]);
+  // a kids profile: never the board
+  assert.ok(!chaptersFor(rich, { kids: true }).includes("rank"));
+  assert.ok(chaptersFor(rich, { kids: true }).includes("awards"));
   const tiny = { totalSec: 2520, plays: 1, distinctTitles: 1, topTitles: [{ name: "Arcadia Bay", sec: 2520 }], topGenres: [], bestStreak: 1, longestSession: { title: "Arcadia Bay", watchedSec: 2520 }, byHour: Array(24).fill(0), byWeekday: Array(7).fill(0), nights: [[0, 42]], nightsFrom: "2026-11-09", streak: { from: "2026-11-09", to: "2026-11-09" } };
   assert.deepEqual(chaptersFor(tiny), ["opening", "hours", "top", "type", "roasts", "finale"]);
   const old = base();
   delete old.byHour; delete old.nights; delete old.streak;
-  assert.deepEqual(chaptersFor(old), ["opening", "hours", "top", "podium", "genres", "longest", "type", "roasts", "finale"]);
+  assert.deepEqual(chaptersFor(old), ["opening", "hours", "top", "podium", "genres", "longest", "stamps", "type", "roasts", "finale"]);
 });
 
 test("the sky: every night is a star inside the box; the streak's nights rise into a constellation", async () => {
@@ -163,4 +170,113 @@ test("the intervention's lines: the server's pick as sent, else the rules; kids 
   assert.deepEqual(interventionFor({ ...w, roasts: [] }, "Maya"), roastsFor(w, "Maya"));
   assert.deepEqual(interventionFor({ ...w, roasts: "nope" }, "Maya"), roastsFor(w, "Maya"));
   assert.deepEqual(interventionFor({ ...w, roasts: sent }, "Pip", { kids: true }), kindWordsFor(w, "Pip"));
+});
+
+// ---- 2026-12-02: the leaderboard, the awards, the loyalty card ----
+test("the place on the board: only this person's own place and distances, in words", async () => {
+  const { rankFor, fmtGap } = await load();
+  assert.equal(fmtGap(41 * 60), "41 minutes");
+  assert.equal(fmtGap(60 * 60), "1 hour");
+  assert.equal(fmtGap(1.5 * H), "1.5 hours");
+  assert.equal(fmtGap(14 * H), "14 hours");
+  assert.equal(fmtGap(1234 * H), "1,234 hours");
+  const r = (rank, of, behindSec = null, aheadSec = null) => rankFor(base({ rank: { rank, of, behindSec, aheadSec } }));
+  // the top of the house
+  assert.match(r(1, 14, null, 30 * H).lines[0], /^Nobody even came close: 30 hours ahead of #2\.$/);
+  assert.match(r(1, 14, null, 2 * H).lines[0], /^#2 is 2 hours behind you\./);
+  assert.equal(r(1, 2).lines.length, 2, "a field of two: a place, and no distances");
+  assert.ok(!/\d+ (hours?|minutes?)/.test(r(1, 2).lines.join(" ")));
+  // behind someone
+  assert.match(r(3, 14, 41 * 60, 9 * H).lines[0], /^41 minutes behind #2\./);
+  assert.match(r(2, 14, 14 * H, 9 * H).lines[0], /^14 hours behind #1\./);
+  assert.match(r(4, 14, 5 * H, 40 * 60).lines[1], /^#5 is 40 minutes behind you\./);
+  assert.match(r(14, 14, 5 * H).lines[1], /^Last place\./);
+  // the flags the reveal and the share card read
+  assert.deepEqual([r(1, 14).podium, r(3, 14).podium, r(4, 14).podium], [true, true, false]);
+  assert.deepEqual([r(3, 4).flattering, r(4, 16).flattering, r(5, 16).flattering, r(8, 16).flattering], [true, true, false, false]);
+  assert.equal(r(14, 14, 5 * H).last, true);
+  // never more than two lines, never an exclamation mark (the voice)
+  for (const x of [r(1, 14, null, 30 * H), r(2, 3, H), r(7, 14, 3 * H, 9 * H), r(14, 14, H)]) {
+    assert.ok(x.lines.length >= 1 && x.lines.length <= 2);
+    assert.ok(x.lines.every((l) => !l.includes("!") && l.length <= 100), x.lines.join(" | "));
+  }
+});
+
+test("the place on the board: none for a kids profile, an older server, or a broken answer", async () => {
+  const { rankFor } = await load();
+  const ok = { rank: 2, of: 5, behindSec: H, aheadSec: H };
+  assert.ok(rankFor(base({ rank: ok })));
+  assert.equal(rankFor(base({ rank: ok }), { kids: true }), null);
+  assert.equal(rankFor(base()), null);
+  for (const bad of [{ rank: 0, of: 5 }, { rank: 6, of: 5 }, { rank: 1, of: 1 }, { rank: "1", of: 5 }, { rank: 1.5, of: 5 }, {}]) assert.equal(rankFor(base({ rank: bad })), null, JSON.stringify(bad));
+});
+
+test("the climb: a rung a person while they fit, else ten with mine in its place", async () => {
+  const { ladderFor, LADDER_MAX } = await load();
+  assert.deepEqual(ladderFor(3, 9), { rungs: 9, mine: 2 });
+  assert.deepEqual(ladderFor(1, 2), { rungs: 2, mine: 0 });
+  assert.equal(LADDER_MAX, 10);
+  assert.deepEqual(ladderFor(1, 40), { rungs: 10, mine: 0 });
+  assert.deepEqual(ladderFor(40, 40), { rungs: 10, mine: 9 });
+  assert.equal(ladderFor(2, 40).mine, 1, "second is never drawn as first");
+  assert.equal(ladderFor(39, 40).mine, 8, "nor the one before last as last");
+  assert.equal(ladderFor(20, 40).mine, 4);
+});
+
+test("the awards: one true thing each, four at most; kids get the kind ones only", async () => {
+  const { awardsFor, timeLabel } = await load();
+  assert.equal(timeLabel(6, 12), "6:12 am");
+  assert.equal(timeLabel(0, 5), "12:05 am");
+  assert.equal(timeLabel(12, 0), "12:00 pm");
+  assert.equal(timeLabel(15, 30), "3:30 pm");
+  assert.deepEqual(awardsFor(base()), [], "a plain year has none");
+  const w = base({
+    binge: { title: "Low Orbit", day: "2026-03-07", episodes: 6 },
+    abandoned: { title: "The Glass Orchard", watchedSec: 23 * 60, pct: 19 },
+    rewatch: { title: "Low Orbit", episode: "S1 E2", times: 3 },
+    earliest: { h: 6, m: 12, title: "Paper Lanterns" },
+    latestStart: { h: 3, m: 10, title: "Signal Lost" },
+    distinctTitles: 25,
+  });
+  const a = awardsFor(w);
+  assert.deepEqual(a.map((x) => x.id), ["binge", "abandoned", "rewatch", "early"]);
+  assert.match(a[0].line, /^6 episodes of “Low Orbit” on /);
+  assert.match(a[1].line, /“The Glass Orchard” at 19%/);
+  assert.match(a[2].line, /^“Low Orbit” S1 E2, 3 times over\./);
+  assert.match(a[3].line, /6:12 am/);
+  for (const x of a) { assert.ok(x.title && x.icon && x.line.length <= 140, x.line); assert.ok(!x.line.includes("!")); }
+  // the thresholds: three episodes is an evening, 8 am is not early, 12:40 am is not late
+  assert.deepEqual(awardsFor(base({ binge: { title: "A", day: "2026-03-07", episodes: 3 }, earliest: { h: 8, m: 0, title: "A" }, latestStart: { h: 0, m: 40, title: "A" } })), []);
+  assert.deepEqual(awardsFor(base({ latestStart: { h: 3, m: 10, title: "A" }, distinctTitles: 25, finished: 9, started: 2, biggestDay: { day: "2026-03-01", sec: 6 * H } })).map((x) => x.id), ["late", "closer", "buffet", "sofa"]);
+  // a very long title is cut, not left to run off the card
+  const long = awardsFor(base({ abandoned: { title: "The Unbelievably Long and Winding Chronicles of the Lighthouse Keeper's Third Daughter", watchedSec: 900, pct: 9 } }))[0].line;
+  assert.ok(long.includes("…") && long.length < 110, long);
+  // kids: no walking out, no small hours, nothing at the child's expense
+  const k = awardsFor(w, { kids: true });
+  assert.deepEqual(k.map((x) => x.id), ["binge", "rewatch", "early", "buffet"]);
+  assert.doesNotMatch(k.map((x) => x.line).join(" "), /never came back|Tomorrow-you|Brave|chance/);
+});
+
+test("the loyalty card: a stamp a night, ten to a card", async () => {
+  const { stampsFor } = await load();
+  assert.equal(stampsFor(base({ activeDays: 2 })), null);
+  assert.deepEqual({ ...stampsFor(base({ activeDays: 7 })), lines: 0 }, { nights: 7, full: 0, shown: 7, cards: 0, lines: 0 });
+  const s = stampsFor(base({ activeDays: 115 }));
+  assert.deepEqual({ ...s, lines: 0 }, { nights: 115, full: 11, shown: 5, cards: 11, lines: 0 });
+  assert.equal(s.lines[0], "115 nights. 11 cards filled.");
+  assert.match(s.lines[1], /^5 more nights to a full card\./);
+  // a year that ends on a full card shows it full, with the others under it
+  const f = stampsFor(base({ activeDays: 30 }));
+  assert.deepEqual({ ...f, lines: 0 }, { nights: 30, full: 3, shown: 10, cards: 2, lines: 0 });
+  assert.match(f.lines[1], /^The tenth stamp gets you nothing\./);
+  assert.match(stampsFor(base({ activeDays: 9 })).lines[1], /^1 more night to a full card/);
+  assert.equal(stampsFor(base({ activeDays: 30 }), { kids: true }).lines.length, 1);
+});
+
+test("every chapter has a mood the sky knows", async () => {
+  const { MOOD, chaptersFor } = await load();
+  const { MOODS } = await import(pathToFileURL(path.join(__dirname, "..", "public/js/play/skyroom.js")).href);
+  const all = chaptersFor(base({ topTitles: [1, 2, 3, 4, 5].map((i) => ({ name: `T${i}`, sec: H })), rank: { rank: 1, of: 3, behindSec: null, aheadSec: H }, binge: { title: "A", day: "2026-03-07", episodes: 5 }, earliest: { h: 5, m: 0, title: "A" } }));
+  assert.equal(all.length, 14);
+  for (const id of all) assert.ok(MOODS[MOOD[id]], id);
 });

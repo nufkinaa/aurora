@@ -14,6 +14,7 @@
 //   huge   ~2,000 sittings, 60 titles, one with a very long name — the
 //          numbers at their widest
 //   (empty: a profile with no sessions at all — nothing to seed)
+//   field  { name: hours }: other people of the household, for the leaderboard
 // Genres: online-metadata.json, filed the way a looked-up title keeps them.
 // Posters: the calendar showcase's drawn posters (SVG text, posterSvgs())
 // rendered to PNG by the caller — the picture route sends what it sniffs, and
@@ -125,6 +126,28 @@ const richYear = (profile) => {
     const hour = 19 + Math.floor(r() * 4);
     add(daysAgo, hour, Math.floor(r() * 60), ti, 22 + Math.floor(r() * 55), r() < 0.62 ? "TV" : "Mobile");
   }
+  // (2026-12-02, after everything above so that year is unchanged) the awards'
+  // stories: a film walked out of at 14 minutes of 118, five months ago; and
+  // one very early morning. Both on nights that already had watching.
+  const nights = [...new Set(out.map((x) => x.startedAt.slice(0, 10)))];
+  const nightAgo = (min, max) => { for (let dAgo = min; dAgo < max; dAgo++) { if (nights.includes(at(dAgo + back, 21).toISOString().slice(0, 10))) return dAgo; } return min; };
+  const left = session(profile, "The Glass Orchard", "movie", at(nightAgo(150, 190) + back, 18, 5), 14 * 60, "TV", null);
+  left.duration = 118 * 60;
+  out.push(left);
+  out.push(session(profile, "Paper Lanterns", "movie", at(nightAgo(95, 115) + back, 6, 12), 10 * 60, "TV", null));
+  return out;
+};
+
+// The household for the leaderboard: `field` is { name: hours } — plain
+// evenings of one show, two hours a sitting, enough for the sum.
+const fieldYear = (profile, hours) => {
+  const out = [];
+  let left = Math.round(hours * 3600);
+  for (let i = 0; left > 0; i++) {
+    const sec = Math.min(left, 7200);
+    out.push(session(profile, "Low Orbit", "show", at(4 + (i % 200), 19, (i * 7) % 50), sec, "TV", [1 + Math.floor(i / 8), 1 + (i % 8)]));
+    left -= sec;
+  }
   return out;
 };
 
@@ -160,13 +183,14 @@ const onlineMeta = (pngs) => {
 // The files to write into data/ before boot. `names`: { rich, tiny, huge, kids }
 // profile names (any may be left out). `pngs`: posters by IMDb id. Extra
 // files: `more`.
-const seed = (names = {}, { pngs = {}, more = {} } = {}) => {
+const seed = (names = {}, { pngs = {}, more = {}, field = {} } = {}) => {
   n = 0;
   const sessions = [
     ...(names.rich ? richYear(names.rich) : []),
     ...(names.tiny ? tinyYear(names.tiny) : []),
     ...(names.huge ? hugeYear(names.huge) : []),
     ...(names.kids ? richYear(names.kids) : []), // (a kids profile with the same year)
+    ...Object.entries(field).flatMap(([name, hours]) => (hours > 0 ? fieldYear(name, hours) : [])),
   ].sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1)); // newest first, as the store keeps them
   const files = { "watch-sessions.json": sessions, "online-metadata.json": onlineMeta(pngs), ...more };
   for (const [id, png] of Object.entries(pngs)) files[`cache/posters/${id}.png`] = png;

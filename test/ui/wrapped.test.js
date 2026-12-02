@@ -13,12 +13,15 @@ const ws = require("./support/wrapped-seed");
 const PNG = ws.plainPng(200, 300, [70, 40, 120]);
 
 const ui = suite({
-  server: { seed: ws.seed({ rich: "Wren", tiny: "Tiny", kids: "Kiddo" }, { pngs: { tt8300002: PNG } }) },
+  // (the household for the leaderboard: three more people with hours — Wren's 136 make second of four;
+  // Tiny is under an hour and Kiddo is in children mode: neither is in the field)
+  server: { seed: ws.seed({ rich: "Wren", tiny: "Tiny", kids: "Kiddo" }, { pngs: { tt8300002: PNG }, field: { Dana: 150, Noor: 130, Avi: 90 } }) },
   setup: async (srv) => {
     srv.profiles.rich = await srv.api.createProfile("Wren", { open: true });
     srv.profiles.tiny = await srv.api.createProfile("Tiny", { open: true });
     srv.profiles.empty = await srv.api.createProfile("Nobody", { open: true });
     srv.profiles.kids = await srv.api.createProfile("Kiddo", { open: true, kids: { maxAge: 7 } });
+    for (const n of ["Dana", "Noor", "Avi"]) await srv.api.createProfile(n, { open: true });
   },
 });
 
@@ -50,6 +53,83 @@ ui.test("the answer carries what the story draws: the week, the day, the nights,
   assert.equal(w.topTitles[0].show, true);
   assert.ok(w.topGenres.length >= 3, JSON.stringify(w.topGenres));
   assert.ok(w.topTitles.some((t) => t.name === "הבית ברחוב הירקון"), "the Hebrew title is in the top five");
+  // the fun ones
+  assert.deepEqual({ title: w.binge.title, episodes: w.binge.episodes }, { title: "Kingdom of Ash", episodes: 6 });
+  assert.deepEqual(w.abandoned, { title: "The Glass Orchard", watchedSec: 14 * 60, pct: 12 });
+  assert.deepEqual(w.earliest, { h: 6, m: 12, title: "Paper Lanterns" });
+  assert.equal(w.latestStart.h, 3);
+});
+
+ui.test("the place on the board: this person's own place and distances — no name, no one else's hours; none for kids or under an hour", async ({ api, profiles }) => {
+  const w = await api.get(`/api/profiles/${profiles.rich.id}/wrapped`);
+  assert.deepEqual(Object.keys(w.rank).sort(), ["aheadSec", "behindSec", "of", "rank"]);
+  assert.deepEqual({ rank: w.rank.rank, of: w.rank.of }, { rank: 2, of: 4 });
+  assert.equal(w.rank.behindSec, 150 * 3600 - w.totalSec);
+  assert.equal(w.rank.aheadSec, w.totalSec - 130 * 3600);
+  const raw = JSON.stringify(w);
+  for (const other of ["Dana", "Noor", "Avi", "Kiddo", "Tiny"]) assert.ok(!raw.includes(other), `${other} is not in Wren's answer`);
+  assert.equal((await api.get(`/api/profiles/${profiles.kids.id}/wrapped`)).rank, undefined, "a children-mode account has no place");
+  assert.equal((await api.get(`/api/profiles/${profiles.tiny.id}/wrapped`)).rank, undefined, "under an hour: not in the field");
+});
+
+ui.test("the new chapters: the place counts down and lands, the card is stamped, the awards are handed over", async (h) => {
+  const { page, signIn, profiles } = h;
+  await signIn(profiles.rich);
+  await openStory(h);
+  await page.keyboard.press("ArrowRight");
+  await waitChapter(page, "hours");
+  await page.waitForSelector(".play-chapter--hours.is-in [data-carry='hours']");
+  await page.keyboard.press("ArrowRight");
+  await waitChapter(page, "rank");
+  // the hours were carried over from the chapter before, and the copy is gone once it has landed
+  await page.waitForFunction(() => { const to = document.querySelector(".play-chapter--rank [data-carry='hours']"); return to && !document.querySelector(".play-carry") && getComputedStyle(to).visibility === "visible"; }, null, { timeout: 5000 });
+  assert.equal(await page.locator(".play-chapter--rank [data-carry='hours']").innerText(), "136");
+  // the countdown ends on the place; the words say the field and the distance
+  await page.waitForSelector(".play-chapter--rank .wr-rank-num.is-landed", { timeout: 8000 });
+  const strip = await page.locator(".play-chapter--rank .wr-rank-strip span").allInnerTexts();
+  assert.deepEqual(strip, ["4", "3", "2"]);
+  assert.equal(await page.locator(".play-chapter--rank .wr-rank-fig").getAttribute("aria-label"), "Number 2");
+  const text = await page.locator(".play-chapter--rank").innerText();
+  assert.match(text, /of 4 on this Aurora/);
+  assert.match(text, /14 hours behind #1\./);
+  assert.doesNotMatch(text, /Dana|Noor|Avi/);
+  assert.equal(await page.locator(".play-chapter--rank .wr-rung").count(), 3, "a rung for each of the others, no names");
+  // straight to the card and the awards (from the summary, backwards)
+  await page.keyboard.press("End");
+  await waitChapter(page, "finale");
+  for (const id of ["roasts", "type", "awards"]) { await page.keyboard.press("ArrowLeft"); await waitChapter(page, id); }
+  const awards = await page.locator(".play-chapter--awards .wr-award-title").allInnerTexts();
+  assert.deepEqual(awards, ["Binge of the Year", "The Unfinished Business Award", "The Again, Again Award", "The Early Bird"]);
+  assert.match(await page.locator(".play-chapter--awards").innerText(), /You left “The Glass Orchard” at 12% and never came back\./);
+  await page.keyboard.press("ArrowLeft");
+  await waitChapter(page, "stamps");
+  assert.equal(await page.locator(".play-chapter--stamps .wr-slot").count(), 10);
+  assert.equal(await page.locator(".play-chapter--stamps .wr-stamp").count(), 5, "115 nights: eleven cards and five stamps");
+  assert.match(await page.locator(".play-chapter--stamps").innerText(), /11 cards filled\./);
+});
+
+ui.test("number one is carried onto the podium; the sky hangs each chapter's colours and slides on", async (h) => {
+  const { page, signIn, profiles } = h;
+  await signIn(profiles.rich);
+  await openStory(h);
+  assert.equal(await page.locator(".play-story .play-sky").count(), 1);
+  const pan0 = await page.evaluate(() => document.querySelector(".play-sky").style.getPropertyValue("--pan"));
+  for (const id of ["hours", "rank", "top"]) { await page.keyboard.press("ArrowRight"); await waitChapter(page, id); }
+  const pan3 = await page.evaluate(() => document.querySelector(".play-sky").style.getPropertyValue("--pan"));
+  assert.ok(Number(pan3) > Number(pan0), `${pan0} -> ${pan3}`);
+  assert.equal(await page.locator(".play-sky-curtain.is-on").count(), 1, "one curtain showing, the other waiting");
+  await page.waitForSelector(".play-chapter--top.is-in [data-carry='top1']");
+  await page.keyboard.press("ArrowRight");
+  await waitChapter(page, "podium");
+  await page.waitForSelector(".play-carry, .play-chapter--podium [data-in-carried]", { state: "attached", timeout: 3000 });
+  // in flight: a copy over the stage; landed: the podium's own poster, in its place, and no copy left
+  await page.waitForFunction(() => { const to = document.querySelector(".play-chapter--podium .wr-step--1 [data-carry='top1']"); return to && !document.querySelector(".play-carry") && getComputedStyle(to).visibility === "visible"; }, null, { timeout: 5000 });
+  const box = await page.locator(".play-chapter--podium .wr-step--1 .wr-poster").boundingBox();
+  assert.ok(box.width > 40 && box.height > 60, JSON.stringify(box));
+  // going back nothing is carried (the deal plays from its start)
+  await page.keyboard.press("ArrowLeft");
+  await waitChapter(page, "top");
+  assert.equal(await page.locator(".play-carry").count(), 0);
 });
 
 ui.test("the story: arrows move, Space pauses, the summary is one press away, the page is underneath", async (h) => {
@@ -61,12 +141,12 @@ ui.test("the story: arrows move, Space pauses, the summary is one press away, th
   assert.equal(await page.locator(".wr-page").count(), 0);
   assert.match(await page.locator("#app .screen.wr").innerText(), /AURORA WRAPPED/i);
   const segs = await page.locator(".play-story .play-seg").count();
-  assert.equal(segs, 11);
+  assert.equal(segs, 14);
   assert.match(await page.locator(".play-story-title").innerText(), /Wren/);
   await page.keyboard.press("ArrowRight");
   await waitChapter(page, "hours");
   await page.keyboard.press("ArrowRight");
-  await waitChapter(page, "top");
+  await waitChapter(page, "rank");
   await page.keyboard.press("ArrowLeft");
   await waitChapter(page, "hours");
   // Space pauses (the clock and every animation), and plays again
@@ -85,7 +165,7 @@ ui.test("the story: arrows move, Space pauses, the summary is one press away, th
   await page.click(".wr-finale [data-ui='wrapped.all']");
   await page.waitForSelector(".play-story", { state: "detached" });
   const text = (await page.locator(".wr-page").innerText()).toLowerCase(); // (eyebrows are upper case on screen)
-  for (const s of ["All the numbers", "Aurora Wrapped", "Your top five", "Northern Static", "Your genre DNA", "13", "The intervention"]) assert.ok(text.includes(s.toLowerCase()), `the page says ${s}`);
+  for (const s of ["All the numbers", "Aurora Wrapped", "Your top five", "Northern Static", "Your genre DNA", "13", "The intervention", "The household leaderboard", "#2 of 4 on this Aurora", "If Aurora had a loyalty card", "The Aurora Awards", "Binge of the Year"]) assert.ok(text.includes(s.toLowerCase()), `the page says ${s}`);
   assert.equal(await page.evaluate(() => document.documentElement.classList.contains("play-story-open")), false);
   // and it plays again from the page
   await page.click("[data-ui='wrapped.story']");
@@ -161,7 +241,7 @@ ui.test("a phone: tap the right side for next, the left for back; the page fits"
   await page.mouse.click(vw * 0.85, 420);
   await waitChapter(page, "hours");
   await page.mouse.click(vw * 0.85, 420);
-  await waitChapter(page, "top");
+  await waitChapter(page, "rank");
   await page.mouse.click(vw * 0.12, 420);
   await waitChapter(page, "hours");
   // the frame's buttons fit the phone: none past the edge, none on another
@@ -225,6 +305,7 @@ ui.test("one sitting: the chapters that need more are left out", async (h) => {
     }, id);
   }
   assert.deepEqual(ids, ["opening", "hours", "top", "type", "roasts", "finale"]);
+  await page.waitForSelector(".play-chapter--finale .wr-finale"); // (a chapter is drawn the frame after it is called)
   assert.match(await page.locator(".play-chapter--finale").innerText(), /That's a wrap/i);
 });
 
@@ -270,6 +351,9 @@ ui.test("a kids profile: the highlights, never the intervention", async (h) => {
   const text = await page.locator(".wr-page").innerText();
   assert.match(text, /The highlights/i);
   assert.doesNotMatch(text, /The intervention|We need to talk|relationship|voicemail/i);
+  // no place on the board, and only the kind awards
+  assert.doesNotMatch(text, /leaderboard|on this Aurora|Unfinished Business|never came back|never free/i);
+  assert.match(text, /Your gold stars/i);
 });
 
 ui.test("leaving: the story, its listeners and every animation go with the screen", async (h) => {

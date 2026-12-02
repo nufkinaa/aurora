@@ -544,6 +544,18 @@ const analytics = (days = 14) => {
 //   streak     the best streak's span { from, to } (the latest one when two
 //              are as long) — those stars are joined into a constellation
 //   topTitles[].show  true when it was an episode of a show
+// The fun ones (2026-12-02, additive too; each is null when the year has none):
+//   binge       the most episodes of one show in one day { title, day, episodes }
+//               (3 or more different episodes; the later day of equals)
+//   rewatch     the title watched the most times over { title, episode, times }:
+//               its watched time against its own length, 1.8 lengths or more (an
+//               episode names its show and "S1 E2")
+//   abandoned   the film given the most time and never finished
+//               { title, watchedSec, pct }: 10 minutes or more of a film of
+//               40 or more, never past 60 %, not touched for ABANDON_DAYS
+//   earliest    the earliest start of a morning (04:00–11:59) { h, m, title }
+//   latestStart the latest start after midnight (00:00–03:59) { h, m, title }
+const ABANDON_DAYS = 14;
 const WRAP_NIGHTS = 400;
 const wrappedFor = (profileName) => {
   const mine = sessions.data.filter((s) => s.profile === profileName && s.watchedSec > 0);
@@ -562,6 +574,10 @@ const wrappedFor = (profileName) => {
   let longest = null;
   let oldest = mine[0].startedAt;
   let newest = mine[0].startedAt;
+  const byContent = new Map(); // the exact thing played (a film, one episode)
+  const epsByDay = new Map(); // "show|day" -> the episodes of it that day
+  let earliest = null;
+  let latestStart = null;
 
   for (const s of mine) {
     if (s.startedAt < oldest) oldest = s.startedAt;
@@ -578,6 +594,22 @@ const wrappedFor = (profileName) => {
     const dev = (s.device && s.device.device) || "?";
     byDevice.set(dev, (byDevice.get(dev) || 0) + s.watchedSec);
     if (started.getHours() < 5) lateNightSessions++;
+    const content = String(s.content || "").trim();
+    const isEp = title !== content;
+    const cRow = byContent.get(content) || { title, episode: isEp ? (content.match(/S\d+\s*E\d+/i) || [""])[0].replace(/\s+/g, " ").toUpperCase() : null, sec: 0, dur: 0, pos: 0, last: s.startedAt };
+    cRow.sec += s.watchedSec;
+    if (s.duration > cRow.dur) cRow.dur = s.duration;
+    if (s.position > cRow.pos) cRow.pos = s.position;
+    if (s.startedAt > cRow.last) cRow.last = s.startedAt;
+    byContent.set(content, cRow);
+    if (isEp) {
+      const k = `${title}|${dayKey(s.startedAt)}`;
+      if (!epsByDay.has(k)) epsByDay.set(k, new Set());
+      epsByDay.get(k).add(content);
+    }
+    const mins = started.getHours() * 60 + started.getMinutes();
+    if (mins >= 240 && mins < 720 && (!earliest || mins < earliest.h * 60 + earliest.m)) earliest = { h: started.getHours(), m: started.getMinutes(), title };
+    if (mins < 240 && (!latestStart || mins > latestStart.h * 60 + latestStart.m)) latestStart = { h: started.getHours(), m: started.getMinutes(), title };
     const finish = new Date(started.getTime() + s.watchedSec * 1000);
     const fh = finish.getHours();
     if (fh < 6 && (latestFinishHour == null || ((fh + 24) % 24) > latestFinishHour.hour)) {
@@ -605,6 +637,25 @@ const wrappedFor = (profileName) => {
   let biggestDay = null;
   for (const [day, sec] of byDay) if (!biggestDay || sec > biggestDay.sec) biggestDay = { day, sec };
 
+  let binge = null;
+  for (const [k, set] of epsByDay) {
+    const cut = k.lastIndexOf("|");
+    const day = k.slice(cut + 1);
+    if (set.size >= 3 && (!binge || set.size > binge.episodes || (set.size === binge.episodes && day > binge.day))) binge = { title: k.slice(0, cut), day, episodes: set.size };
+  }
+  let rewatch = null;
+  let abandoned = null;
+  const quietSince = Date.now() - ABANDON_DAYS * 86400000;
+  for (const c of byContent.values()) {
+    if (!(c.dur >= 600)) continue;
+    const times = Math.round(c.sec / c.dur); // (1.8 lengths and up is "twice": nobody watches every second)
+    if (c.sec >= c.dur * 1.8 && (!rewatch || times > rewatch.times || (times === rewatch.times && c.sec > rewatch.sec))) rewatch = { title: c.title, episode: c.episode, times, sec: c.sec };
+    if (!c.episode && c.dur >= 2400 && c.sec >= 600 && c.sec < c.dur * 0.6 && c.pos < c.dur * 0.6 && new Date(c.last).getTime() < quietSince && (!abandoned || c.sec > abandoned.watchedSec)) {
+      abandoned = { title: c.title, watchedSec: c.sec, pct: Math.max(1, Math.round((c.pos / c.dur) * 100)) };
+    }
+  }
+  if (rewatch) delete rewatch.sec;
+
   const top = (m, n) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, n)
     .map(([name, sec]) => ({ name, sec }));
   const topTitles = top(byTitle, 5).map((t) => (shows.has(t.name) ? { ...t, show: true } : t));
@@ -630,7 +681,32 @@ const wrappedFor = (profileName) => {
     nightsFrom,
     nights,
     streak: days.length ? { from: days[bestEnd - bestStreak + 1], to: days[bestEnd] } : null,
+    binge,
+    rewatch,
+    abandoned,
+    earliest,
+    latestStart,
   };
+};
+
+// ---------- Wrapped's leaderboard: seconds watched per profile name ----------
+// One walk of the sessions for everyone, held for BOARD_MS: a person opening
+// Wrapped does not make the server count the whole house again (the event
+// loop is the first thing to go under load). The same sum as wrappedFor's
+// totalSec, so a place on the board always agrees with the hours beside it.
+// Who is in the field, and what may leave the server: lib/wrappedrank.js and
+// the route (routes/profiles.js).
+const BOARD_MS = 5 * 60 * 1000;
+let board = null; // { at, map }
+const hoursBoard = (now = Date.now()) => {
+  if (board && now - board.at >= 0 && now - board.at < BOARD_MS) return board.map;
+  const map = new Map();
+  for (const s of sessions.data) {
+    if (!s.profile || !(s.watchedSec > 0)) continue;
+    map.set(s.profile, (map.get(s.profile) || 0) + s.watchedSec);
+  }
+  board = { at: now, map };
+  return map;
 };
 
 module.exports = {
@@ -650,7 +726,8 @@ module.exports = {
   analytics,
   todayWatchSec,
   wrappedFor,
+  hoursBoard,
   SAMPLE_MS,
   LIVE_WRITE_MS,
-  _internals: { isSeek, msToNextHour, clock, banks, acct, liveByClient, pausedOut, tidyReport },
+  _internals: { isSeek, msToNextHour, clock, banks, acct, liveByClient, pausedOut, tidyReport, BOARD_MS, boardReset: () => { board = null; } },
 };

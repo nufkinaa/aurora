@@ -114,7 +114,7 @@ const main = async () => {
           const c = all[all.length - 1];
           return c ? c.className.match(/play-chapter--(\w+)/)[1] : null;
         };
-        const tick = (t) => { window.__f.push([now(), t - last]); last = t; requestAnimationFrame(tick); };
+        const tick = (t) => { window.__f.push([now(), t - last, t]); last = t; requestAnimationFrame(tick); };
         requestAnimationFrame(tick);
       });
       await page.click("[data-ui='wrapped.story']");
@@ -125,7 +125,10 @@ const main = async () => {
       const frames = await page.evaluate(() => window.__f);
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
       const by = new Map();
-      for (const [id, dt] of frames) { if (!id) continue; if (!by.has(id)) by.set(id, []); by.get(id).push(dt); }
+      const t0 = new Map();
+      const longs = [];
+      for (const [id, dt, t] of frames) { if (!id) continue; if (!by.has(id)) { by.set(id, []); t0.set(id, t - dt); } by.get(id).push(dt); if (dt > 50) longs.push(`${id}@${Math.round(t - dt - t0.get(id))}ms:${Math.round(dt)}`); }
+      console.log("long frames (chapter@when:how long):", longs.join("  "));
       const q = (arr, p) => { const s = [...arr].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
       const rows = [];
       let dropped = 0, total = 0, long50 = 0;
@@ -135,7 +138,7 @@ const main = async () => {
         dropped += d; total += arr.length + d; long50 += l;
         rows.push({ chapter: id, frames: arr.length, p50: +q(arr, 0.5).toFixed(1), p95: +q(arr, 0.95).toFixed(1), worst: +Math.max(...arr).toFixed(1), dropped: d, over50ms: l, droppedPct: +((100 * d) / (arr.length + d)).toFixed(1) });
       }
-      const result = { viewport: PHONE, cpu: 4, who: WHO, rows, total: { frames: total - dropped, dropped, droppedPct: +((100 * dropped) / total).toFixed(1), over50ms: long50 } };
+      const result = { viewport: PHONE, cpu: 4, who: WHO, rows, longs, total: { frames: total - dropped, dropped, droppedPct: +((100 * dropped) / total).toFixed(1), over50ms: long50 } };
       console.table(rows);
       console.log(JSON.stringify(result.total));
       if (a1) fs.writeFileSync(a1, JSON.stringify(result, null, 1));
@@ -200,7 +203,7 @@ const main = async () => {
           if (i > 0) { await page.keyboard.press("ArrowLeft"); await page.waitForTimeout(500); await page.keyboard.press("ArrowRight"); await page.waitForTimeout(60); }
           const t = await page.evaluate(chapterMs);
           const n = Math.min(10, Math.max(4, Math.floor(((t.hold ? 3000 : t.ms) - 300) / 450)));
-          const step = Math.floor(((t.hold ? 3000 : t.ms) - 500) / n);
+          const step = Math.floor(((t.hold ? 3000 : t.ms) - 1300) / n);
           const shots = [];
           for (let k = 0; k < n; k++) {
             const t0 = Date.now();
@@ -212,7 +215,7 @@ const main = async () => {
           await sheet.screenshot({ path: path.join(dir, `${prefix}-strip-${String(i).padStart(2, "0")}-${id}.jpg`), type: "jpeg", quality: 82 });
         }
         if (id === "finale") break;
-        await nextChapter(page, id);
+        if ((await page.evaluate(nowChapter)) === id) await nextChapter(page, id); // (it may have moved on by itself meanwhile)
       }
       await ctx.close();
     } else if (mode === "video") {

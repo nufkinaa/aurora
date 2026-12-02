@@ -19,6 +19,8 @@
 //     onExit(),               Esc / Back / the close button
 //     onSkip(),               "Skip to the summary"
 //     onEnd(),                moving on from the last chapter
+//     onChapter(i, chapter, dir),  a chapter is being shown (the room behind
+//                             the story changes with it)
 //   })
 //   -> { el, go(i), next(), prev(), pause(), resume(), destroy(), get index }
 //
@@ -30,6 +32,14 @@
 //                  (which .is-paused freezes too) — never a bare setTimeout.
 //     signal       aborted when the chapter is left
 //     say(text)    tell screen readers what the motion shows
+//
+// Carried pieces (shared elements): an element marked data-carry="key" in
+// the chapter being left and one with the same key in the NEXT chapter are
+// one thing to the eye — a copy flies from where it was to where it will be
+// (transform only), the new one appears as it lands, and its own entrance is
+// skipped. With data-carry-fade on the new one the two look different (a
+// huge number becoming a small one): the copy fades out as the new one fades
+// in. Only going forward to the very next chapter, never in a still story.
 //
 // Moving: tap the right two thirds / swipe left / Right arrow / the > button
 // for next; tap the left third / swipe right / Left arrow for back; press
@@ -57,7 +67,9 @@ const HOLD_MS = 190; // a press longer than this is a hold (pause), not a tap
 const SWIPE_PX = 48;
 const LEAVE_MS = 420;
 
-export const createStory = ({ host, label = "Story", chapters, start = 0, still = reduced(), top = null, onExit, onSkip, onEnd, skipLabel = "Skip to the summary" }) => {
+const CARRY_MS = 760;
+
+export const createStory = ({ host, label = "Story", chapters, start = 0, still = reduced(), top = null, onExit, onSkip, onEnd, onChapter, skipLabel = "Skip to the summary" }) => {
   let index = -1;
   let userPaused = false;
   let holding = false;
@@ -148,10 +160,68 @@ export const createStory = ({ host, label = "Story", chapters, start = 0, still 
     setTimeout(() => old.node.remove(), LEAVE_MS);
   };
 
+  // ---- carried pieces ----
+  // what the chapter being left holds: a copy of each, where it is now
+  const snapCarries = (node) => {
+    const out = new Map();
+    for (const src of node.querySelectorAll("[data-carry]")) {
+      const rect = src.getBoundingClientRect();
+      if (!rect.width || !rect.height) continue;
+      const cs = getComputedStyle(src);
+      if (cs.visibility === "hidden") continue;
+      const copy = src.cloneNode(true);
+      copy.removeAttribute("data-carry");
+      copy.removeAttribute("data-in");
+      copy.style.font = cs.font;
+      copy.style.letterSpacing = cs.letterSpacing;
+      // (a rolling number is carried as the number it lands on)
+      for (const o of [copy, ...copy.querySelectorAll(".play-odo")]) if (o.classList.contains("play-odo")) { o.classList.remove("is-rolling"); o.classList.add("is-settled"); }
+      out.set(src.getAttribute("data-carry"), { src, rect, copy });
+    }
+    return out;
+  };
+  const flyCarries = (from, node, signal) => {
+    for (const to of node.querySelectorAll("[data-carry]")) {
+      const c = from.get(to.getAttribute("data-carry"));
+      if (!c || typeof to.animate !== "function") continue;
+      const rect = to.getBoundingClientRect(); // (before .is-in: nothing has moved yet — this is where it will be)
+      if (!rect.width || !rect.height) continue;
+      const fade = to.hasAttribute("data-carry-fade");
+      const holder = to.closest("[data-in]");
+      if (holder) holder.setAttribute("data-in-carried", "");
+      c.src.style.visibility = "hidden";
+      to.style.visibility = "hidden";
+      const ghost = el("div", { class: `play-carry${fade ? " is-fade" : ""}`, "aria-hidden": "true" });
+      ghost.style.cssText = `left:${c.rect.left}px;top:${c.rect.top}px;width:${c.rect.width}px;height:${c.rect.height}px`;
+      ghost.append(c.copy);
+      root.append(ghost);
+      const move = `translate3d(${(rect.left - c.rect.left).toFixed(1)}px, ${(rect.top - c.rect.top).toFixed(1)}px, 0) scale(${(rect.width / c.rect.width).toFixed(4)}, ${(rect.height / c.rect.height).toFixed(4)})`;
+      const frames = fade
+        ? [{ transform: "none", opacity: 1 }, { transform: move, opacity: 1, offset: 0.6 }, { transform: move, opacity: 0 }]
+        : [{ transform: "none" }, { transform: move }];
+      const a = ghost.animate(frames, { duration: fade ? CARRY_MS * 1.3 : CARRY_MS, easing: fade ? "cubic-bezier(0.3, 0, 0.1, 1)" : "cubic-bezier(0.3, 0, 0.1, 1)", fill: "forwards" });
+      let landed = false;
+      const land = () => {
+        if (landed) return;
+        landed = true;
+        to.style.visibility = "";
+        if (!fade) ghost.remove();
+      };
+      if (fade) {
+        setTimeout(() => { land(); try { to.animate([{ opacity: 0 }, { opacity: 1 }], { duration: CARRY_MS * 0.5, easing: "ease-out" }); } catch {} }, CARRY_MS * 0.72);
+        a.finished.then(() => ghost.remove(), () => ghost.remove());
+      } else a.finished.then(land, land);
+      signal.addEventListener("abort", () => { land(); ghost.remove(); }, { once: true });
+    }
+  };
+
   const go = (i, dir = i >= index ? 1 : -1) => {
     if (destroyed) return;
     if (i < 0) i = 0;
     if (i >= chapters.length) { if (onEnd) onEnd(); return; }
+    let carried = null;
+    if (!still && current && dir > 0 && i === index + 1) { try { carried = snapCarries(current.node); } catch {} }
+    const hadOne = !!current;
     leaveCurrent(dir);
     index = i;
     // a fresh clock per chapter
@@ -172,18 +242,34 @@ export const createStory = ({ host, label = "Story", chapters, start = 0, still 
       },
     };
     stage.append(node);
-    try { current.ctl = c.build(node, api) || null; } catch (e) { console.warn("[play] a chapter failed to draw:", e && e.message); }
+    const here = () => current && current.node === node;
+    const draw = () => {
+      try { current.ctl = c.build(node, api) || null; } catch (e) { console.warn("[play] a chapter failed to draw:", e && e.message); }
+    };
+    const begin = () => {
+      if (!here()) return;
+      node.classList.add("is-in");
+      try { current.ctl && current.ctl.enter && current.ctl.enter(); } catch (e) { console.warn("[play] a chapter failed to start:", e && e.message); }
+    };
+    // The chapter being left starts leaving in THIS frame (a class: nothing
+    // to lay out), and the new one is drawn in the next: its first layout —
+    // the dearest frame of a chapter — then lands under a leave that is
+    // already running on the compositor, instead of holding the press up.
+    // Not with carried pieces (they are measured against the new chapter
+    // now), not for the first chapter, not in a still story.
+    const later = !still && hadOne && !(carried && carried.size);
+    if (later) requestAnimationFrame(() => { if (here()) { draw(); requestAnimationFrame(begin); } });
+    else {
+      draw();
+      if (carried && carried.size) { try { flyCarries(carried, node, abort.signal); } catch (e) { console.warn("[play] a carried piece failed:", e && e.message); } }
+      requestAnimationFrame(begin);
+    }
+    try { if (onChapter) onChapter(i, c, dir); } catch {}
     paintSegs();
     // restart the current segment's fill animation from zero
     const fill = segs[i] && segs[i].firstChild;
     if (fill) { fill.style.animation = "none"; void fill.offsetWidth; fill.style.animation = ""; }
     prevBtn.disabled = i === 0;
-    requestAnimationFrame(() => {
-      if (current && current.node === node) {
-        node.classList.add("is-in");
-        try { current.ctl && current.ctl.enter && current.ctl.enter(); } catch (e) { console.warn("[play] a chapter failed to start:", e && e.message); }
-      }
-    });
     if (!still && !c.hold) api.at(c.ms || 6000, () => go(index + 1, 1));
     if (c.say) say(`${i + 1} of ${chapters.length}. ${c.say}`);
     else say(`${i + 1} of ${chapters.length}. ${c.label || ""}`);

@@ -1074,6 +1074,22 @@ router.get("/api/profiles/:id/wrapped", gate, (req, res) => {
   }
   w.started = started;
   w.finished = finished;
+  // The leaderboard: this person's own place among the people on this server
+  // by time watched, and distances — never a name or another person's hours
+  // (lib/wrappedrank.js). Children-mode accounts are not in the field and
+  // get no place; under an hour is not in it either. The seconds come from
+  // the board telemetry holds (one walk for everyone, every five minutes).
+  try {
+    if (!profiles.kidsOf(p.id)) {
+      const board = telemetry.hoursBoard();
+      const rows = profiles.list().filter((x) => !profiles.kidsOf(x.id)).map((x) => ({ id: x.id, sec: board.get(x.name) || 0 }));
+      // (this person's own seconds are the ones just counted: the place always agrees with the hours shown)
+      const mine = rows.find((r) => r.id === p.id);
+      if (mine) mine.sec = w.totalSec;
+      const rank = require("../lib/wrappedrank").rankOf(p.id, rows);
+      if (rank) w.rank = rank;
+    }
+  } catch {}
   // ready roast cards, different takes per visit (src/lib/remarks/roasts.js)
   try { w.roasts = remarksLib().roastsFor({ id: p.id, name: p.name, kids: !!profiles.kidsOf(p.id) }, w); } catch {}
   res.json(w);
