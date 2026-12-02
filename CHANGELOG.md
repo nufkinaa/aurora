@@ -3,6 +3,10 @@
 Shown inside the app under Preferences → What's new. Newest first; one
 "## version — date" heading per release, plain bullets under it.
 
+## 1.15.52 — 2026-12-03 (TV 5.9.14)
+
+- TV: the Wrapped key stays on Home's hero row when a trailer adds Unmute (5.9.13 wrapped it to a second line the remote's RIGHT never reached; found on the Mi TV before nufurora).
+
 ## 1.15.51 — 2026-12-02 (TV 5.9.13, phone 1.1.12)
 
 Aurora Wrapped 2026 (design: docs/play/wrapped.md; pictures: docs/play/shots/wrapped-2026/).
