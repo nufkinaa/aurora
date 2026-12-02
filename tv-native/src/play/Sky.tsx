@@ -36,7 +36,7 @@ export default function Sky({
   calm = false,
   width,
   height,
-  strength = 0.5,
+  strength = 0.44,
 }: {
   mood: Mood;
   pan?: number; // where the story is, 0 (first chapter) .. 1 (last)

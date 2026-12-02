@@ -192,7 +192,7 @@ function Stamps({beat, calm, c}: Base & {c: NonNullable<Story['stamps']>}) {
     <View style={[st.page, st.across]} testID="wrapped.chapter.stamps">
       <View style={[st.cardStack, {marginBottom: under * 7}]} accessible accessibilityLabel={`A loyalty card: ${c.card.shown} of 10 stamps`}>
         {Array.from({length: under}, (_, k) => (
-          <View key={k} style={[st.lcardUnder, {top: (under - k) * 7, left: (under - k) * 5, right: (under - k) * 5}]} />
+          <View key={k} style={[st.lcardUnder, {bottom: -(under - k) * 7, left: (under - k) * 5, right: (under - k) * 5}]} />
         ))}
         <View style={st.lcard}>
           <View style={st.lcardTop}>
@@ -757,7 +757,7 @@ const st = StyleSheet.create({
 
   // the loyalty card
   cardStack: {width: 380},
-  lcardUnder: {position: 'absolute', bottom: -1, height: 60, borderRadius: 20, backgroundColor: '#171937', borderWidth: 1, borderColor: 'rgba(255,209,102,0.28)'},
+  lcardUnder: {position: 'absolute', height: 60, borderRadius: 20, backgroundColor: '#171937', borderWidth: 1, borderColor: 'rgba(255,209,102,0.28)'},
   lcard: {paddingVertical: 16, paddingHorizontal: 18, borderRadius: 20, backgroundColor: PLAY.tile, borderWidth: 2, borderColor: 'rgba(255,209,102,0.7)'},
   lcardTop: {flexDirection: 'row', justifyContent: 'space-between'},
   lcardWord: {color: PLAY.gold, fontSize: 13, lineHeight: 18, fontWeight: '800', letterSpacing: 2.2, includeFontPadding: false},
