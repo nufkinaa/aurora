@@ -5196,6 +5196,137 @@ html:not([data-fx="lite"]) .trailer-frame iframe {
   gap: 8px;
   justify-content: flex-end;
 }
+/* Wrapped season (until 2027-01-01, public/js/wrappedPromo.js): the shortcut
+   above the shelves. The aurora drifts by transform only (no blur, no
+   backdrop filter: they froze the sky before); still under reduced motion. */
+.wp-strip {
+  position: relative;
+  padding: 0 var(--page-x) 16px;
+}
+.wp-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 92px;
+  padding: 16px 20px;
+  border: 1px solid rgba(255, 209, 102, 0.38);
+  border-radius: 18px;
+  background: linear-gradient(120deg, #0b1030 0%, #101a3d 55%, #0a1f2a 100%);
+  color: #fff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  isolation: isolate;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+.wp-card:hover { transform: translateY(-1px); border-color: rgba(255, 209, 102, 0.7); }
+.wp-card:focus { outline: none; box-shadow: var(--focus-ring), 0 10px 30px rgba(0, 0, 0, 0.35); }
+.wp-sky { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.wp-curtain {
+  position: absolute;
+  top: -40%;
+  bottom: -40%;
+  width: 55%;
+  border-radius: 50%;
+  opacity: 0.55;
+  will-change: transform;
+}
+.wp-curtain.a {
+  left: -10%;
+  background: radial-gradient(closest-side, rgba(52, 211, 153, 0.55), rgba(52, 211, 153, 0));
+  animation: wp-drift 9s ease-in-out infinite alternate;
+}
+.wp-curtain.b {
+  left: 45%;
+  background: radial-gradient(closest-side, rgba(129, 140, 248, 0.5), rgba(129, 140, 248, 0));
+  animation: wp-drift 11s ease-in-out -4s infinite alternate-reverse;
+}
+.wp-sheen {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 40%;
+  background: linear-gradient(100deg, rgba(255, 242, 194, 0) 0%, rgba(255, 242, 194, 0.16) 50%, rgba(255, 242, 194, 0) 100%);
+  transform: translateX(-120%);
+  animation: wp-sheen 6s ease-in-out 1.2s infinite;
+}
+@keyframes wp-drift {
+  from { transform: translateX(-8%) scaleY(0.9); }
+  to { transform: translateX(14%) scaleY(1.08); }
+}
+@keyframes wp-sheen {
+  0% { transform: translateX(-120%); }
+  35%, 100% { transform: translateX(320%); }
+}
+.wp-star {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #fff2c2 0%, #ffd166 38%, #f0a23a 100%);
+  color: #2b1900;
+  font-size: 1.6rem;
+  box-shadow: 0 0 22px rgba(255, 209, 102, 0.55);
+  animation: wp-glow 3.2s ease-in-out infinite alternate;
+}
+@keyframes wp-glow {
+  from { box-shadow: 0 0 14px rgba(255, 209, 102, 0.35); }
+  to { box-shadow: 0 0 28px rgba(255, 209, 102, 0.7); }
+}
+.wp-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.wp-k {
+  color: #6ee7b7;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.wp-title { font-size: 1.15rem; font-weight: 800; line-height: 1.25; }
+.wp-sub { color: rgba(255, 255, 255, 0.72); font-size: 0.88rem; line-height: 1.35; }
+.wp-cta {
+  flex: none;
+  margin-right: 28px;
+  padding: 9px 18px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fff2c2 0%, #ffd166 38%, #f0a23a 100%);
+  color: #2b1900;
+  font-weight: 800;
+  font-size: 0.88rem;
+}
+.wp-x {
+  position: absolute;
+  top: 8px;
+  right: calc(var(--page-x) + 8px);
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.wp-x:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+.wp-x:focus { outline: none; box-shadow: var(--focus-ring); }
+@media (max-width: 640px) {
+  .wp-card { flex-wrap: wrap; gap: 12px; padding: 14px 16px; }
+  .wp-star { width: 42px; height: 42px; font-size: 1.3rem; }
+  .wp-text { flex-basis: calc(100% - 100px); }
+  .wp-title { font-size: 1.02rem; }
+  .wp-cta { margin: 2px 0 0 54px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wp-curtain, .wp-sheen, .wp-star { animation: none; }
+  .wp-sheen { display: none; }
+}
 .party-strip {
   display: flex;
   flex-direction: column;
