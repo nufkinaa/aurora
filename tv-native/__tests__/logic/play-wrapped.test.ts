@@ -74,6 +74,7 @@ const draw = (r: () => number): WrappedStats => {
   };
 };
 
+const WEB_ONLY_CHAPTERS = ['rank', 'stamps', 'awards'];
 const everything = (rules: Record<string, any>, w: WrappedStats, name: string) => ({
   felt: rules.hoursFelt(w.totalSec || 0),
   type: rules.viewerType(w),
@@ -82,7 +83,9 @@ const everything = (rules: Record<string, any>, w: WrappedStats, name: string) =
   kind: rules.kindWordsFor(w, name),
   said: rules.interventionFor(w, name),
   saidKids: rules.interventionFor(w, name, {kids: true}),
-  chapters: rules.chaptersFor(w),
+  // (the website's 2026 chapters the TV story does not have yet — the place on
+  // the board, the loyalty card, the awards — are left out of the comparison)
+  chapters: rules.chaptersFor(w).filter((c: string) => !WEB_ONLY_CHAPTERS.includes(c)),
   sky: rules.skyLayout(w, true),
   skyTall: rules.skyLayout(w, false),
   weekend: rules.weekendShare(w),
