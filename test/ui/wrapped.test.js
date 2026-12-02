@@ -33,7 +33,7 @@ const chapter = (page) => page.evaluate(() => {
 const waitChapter = (page, id) => page.waitForFunction((want) => {
   const all = [...document.querySelectorAll(".play-story .play-chapter:not(.is-leaving)")];
   const c = all[all.length - 1];
-  return c && c.classList.contains(`play-chapter--${want}`);
+  return c && c.classList.contains(`play-chapter--${want}`) && c.childElementCount > 0; // (drawn: the frame after it is called)
 }, id);
 const openStory = async (h) => {
   await h.goto("#/wrapped", { selector: ".screen.wr" });
