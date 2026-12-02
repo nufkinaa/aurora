@@ -6,6 +6,12 @@ the share card), `public/js/wrappedrules.js` (pure words and rules), the Aurora 
 `wrappedFor`, `src/routes/profiles.js` `/api/profiles/:id/wrapped`. Shots and recordings:
 `docs/play/shots/wrapped/`.
 
+> **2026-12-02 — the 2026 round** (agent `wrapped-2026`): a living sky behind the story, pieces
+> carried from one chapter into the next, numbers that land, and three new chapters — your place
+> on the household leaderboard, the loyalty card, the awards. What changed is in
+> [Wrapped 2026](#wrapped-2026-the-living-sky-the-leaderboard-the-awards) below; the chapter table
+> and the rules here are current. Pictures: `docs/play/shots/wrapped-2026/`.
+
 ## The idea
 
 Wrapped was a grid of six number cards and a list of roasts. The numbers were right; nothing
@@ -47,21 +53,104 @@ and builds to a payoff. The plain page is still there for anyone who wants the t
 
 | # | Chapter | What moves | Needs |
 |---|---|---|---|
-| 1 | **Opening** — "Maya, your sky is ready." since <date> (the honesty about the window stays), nights · sittings · titles | the words rise in turn; one meteor crosses the sky | — |
-| 2 | **Hours** — a gold odometer to "136", "hours watched", then what it feels like (`hoursFelt`: days back to back, London–Sydney flights, feature films…) | the wheels roll, units spinning most, landing left to right; the comparisons arrive after the number lands | — |
-| 3 | **Your number one** — a hand of the top five posters | dealt and fanned (1 s), gathered face down, shuffled, then the winner flips back up to the front and glows; the others fall back dim | a top title |
-| 4 | **The podium** — 2 · 1 · 3 on pedestals, 4 and 5 below | pedestals grow; posters drop in **third, then second, then first** (suspense) | 3 titles |
-| 5 | **Genre DNA** — "Mostly Drama, with a Sci-Fi streak." | the bars **race**: the runners-up lead early, the winner surges at the end and turns gold | 2 genres |
-| 6 | **Your night** — "Saturdays, 9 pm." the week as seven columns and the day as a 24-hour dial | columns grow in turn; the dial's spokes sprout round the clock; the winner of each is gold | 3 sittings + the server's hour/weekday totals |
-| 7 | **The streak** — "13 nights in a row" | every night you watched fades in as a star on a calendar (one column a week); the streak's nights **fly out of the calendar** into a constellation, then its lines are drawn one by one; the brightest night is gold and labelled | a streak of 2 + the server's nights |
-| 8 | **Longest sitting** — "3:41 hours, in one go" | the clock rolls, the ribbon fills against hour ticks, a quip lands ("Your couch would like a word.") | 2 sittings, ≥ 20 min |
-| 9 | **Your viewer type** — the collectible | face down, a shimmer passes twice, it wobbles (drum-roll), flips, **meteor burst** + haptic tick; then the verdict in the roast's voice; then the card tilts under the pointer with a foil sheen (and sways by itself on touch) | — |
-| 10 | **The intervention** (kids: **The highlights**) | each line slams onto a pile, the earlier ones pushed back | — |
-| 11 | **Finale** — the share card and Share / Replay / All the numbers | the card pops in | — |
+| 1 | **Opening** — "Maya, your sky is ready." since <date> (the honesty about the window stays), nights · sittings · titles | a glow wakes behind the name; the words arrive one at a time; two meteors; the chips pop in turn | — |
+| 2 | **Hours** — a gold odometer to "136", "hours watched", then what it feels like (`hoursFelt`) | the wheels roll and **land**: a ring goes out, a flare crosses, the number thumps, gold sparks, and a slow wheel of light turns behind it; the comparisons arrive after | — |
+| 3 | **Your place** — "136 hours puts you… #3 of 9 on this Aurora" and the distances (`rankFor`) | the 136 is **carried** in from the chapter before; the place counts down from the bottom of the field while a gold star climbs a ladder of nameless rungs; it lands with the ring (sparks for the top three, a fountain for #1) | the server's `rank` (never for kids) |
+| 4 | **Your number one** — a hand of the top five posters | dealt and fanned, gathered face down, shuffled, the winner flips up and glows — now with a ring of sparks | a top title |
+| 5 | **The podium** — 2 · 1 · 3 on pedestals, 4 and 5 below | the winner's poster is **carried** from the hand onto the top step; a light on it; third then second drop in | 3 titles |
+| 6 | **Genre DNA** — "Mostly Drama, with a Sci-Fi streak." | the bars race; the winner turns gold and a glint crosses it | 2 genres |
+| 7 | **Your night** — "Saturdays, 9 pm." the week and the 24-hour dial | columns grow; spokes sprout; a gold hand sweeps once round the dial and stops on prime time | 3 sittings + hour/weekday totals |
+| 8 | **The streak** — "13 nights in a row" | every night a star on a calendar; the streak's nights fly out into a constellation (unchanged) | a streak of 2 + nights |
+| 9 | **Longest sitting** — "3:41 hours, in one go" | the clock rolls and lands with the ring; the ribbon fills; a quip | 2 sittings, ≥ 20 min |
+| 10 | **The loyalty card** — "If Aurora had a loyalty card": ten places, a gold star a night, "Free*" on the tenth, "*It is never free." (`stampsFor`) | the card pops in over the full ones under it; the stamps come down one by one (a tick each on a phone); the nights roll up | 3 nights |
+| 11 | **The awards** — "Nobody asked for these." up to four medals (`awardsFor`) | each award is handed over in turn: the card swings in, its medal spins round, a glint crosses it | 2 awards |
+| 12 | **Your viewer type** — the collectible | face down, shimmer, drum-roll, flip, the burst (now drawn from ready pictures: lighter) + haptic; then the verdict; then the tilt | — |
+| 13 | **The intervention** (kids: **The highlights**) | each line slams onto a pile | — |
+| 14 | **Finale** — the share card and Share / Replay / All the numbers | the card pops in, a glint crosses it | — |
 
 A one-sitting year runs Opening → Hours → Number one → Viewer type → Intervention → Finale.
 Nothing watched: the **teaser** — a face-down card with a "?", "Your sky is still dark, Noa.",
 the locked chapters as chips, and "Find something to watch".
+
+## Wrapped 2026: the living sky, the leaderboard, the awards
+
+### The look
+
+- **The sky is a place now** (`js/play/skyroom.js`). Aurora **curtains** — a band of vertical rays
+  along a wandering edge, the way the real thing hangs — are painted **once** on a 420×260 canvas
+  and then only swayed (transform) and cross-faded (opacity). Each chapter has a **mood**
+  (`wrappedrules.js MOOD` → `skyroom.js MOODS`: green, gold, rose, violet, teal); two canvases take
+  turns, so a change of mood is one blit and a fade. Behind and in front, two layers of stars wider
+  than the screen: the story **pans** across them as it moves on (the near stars further — depth),
+  and a mouse leans them. A shooting star crosses now and then.
+- **Carried pieces** (`story.js`, `data-carry`): the hours fly from their chapter into "136 hours
+  puts you…"; the winning poster flies from the hand onto the podium. A copy moves by transform
+  from where it was to where it will be; the new one appears as it lands. Forward only, never in a
+  still story.
+- **A chapter leaves at once.** The one being left starts leaving in the frame of the press; the
+  next is drawn in the frame after, so its first layout (the dearest frame of any chapter) happens
+  under a leave already running on the compositor instead of holding the press up.
+- **Numbers land**: ring, flare, thump (`.is-landed`), and `js/play/sparks.js` — a burst drawn from
+  one small ready-made picture per colour on a canvas only as big as the burst (the old meteor
+  burst made a gradient per meteor per frame on a canvas the size of the stage).
+- The progress segments fill with the aurora gradient.
+- **Reduced motion**: the same painted sky, held still; a mood changes at once; every new chapter
+  is at its final state (the place shown, the card stamped, the awards all there); nothing is
+  carried, nothing bursts.
+
+### The leaderboard (`src/lib/wrappedrank.js`, `telemetry.hoursBoard`, the route)
+
+- **What is ranked**: seconds watched per profile over the same window Wrapped itself counts (the
+  session store) — the place always agrees with the hours beside it.
+- **Who is in the field**: every profile on the server **except** children-mode accounts and
+  anyone under **one hour**. A person who is not in the field gets no place (no chapter). Alone in
+  the field: no place either.
+- **What leaves the server**: `rank: { rank, of, behindSec, aheadSec }` — this person's own place,
+  the size of the field, and the distance to the nearest person above and below. **Never a name,
+  never another person's hours.** In a field of **two** the distances are left out as well (a
+  distance to "the other one" would be that person's hours). Equal seconds share a place.
+- **Cost**: one walk of the sessions for everyone, held five minutes (`hoursBoard`); a request
+  only filters a handful of profiles.
+- **Test / QA profiles are NOT left out yet** — the code has no marker for them (see the report;
+  elia decides how they should be marked).
+- **The words** (`rankFor`): "#3", "of 9 on this Aurora", then up to two lines — "14 hours behind
+  #2. A project for next year." · "41 minutes behind #2. One more film would have done it." ·
+  "Nobody even came close: 30 hours ahead of #2." · "#5 is 40 minutes behind you. Keep one eye
+  open." · "Last place. Someone in this house has to go outside. It's you."
+- **The share card** shows "#3 of 9 · most hours on this Aurora" only when it flatters: top three,
+  or the top quarter.
+
+### The new numbers (`telemetry.wrappedFor`, all additive, each `null` when the year has none)
+
+| Field | What it is | Rule |
+|---|---|---|
+| `binge` | `{ title, day, episodes }` | the most different episodes of one show in one local day; 3 or more (the award asks for 4) |
+| `rewatch` | `{ title, episode, times }` | watched time against the title's own length: 1.8 lengths or more, rounded |
+| `abandoned` | `{ title, watchedSec, pct }` | a film (not an episode) of 40+ minutes given 10+ minutes, never past 60 %, untouched for 14 days; the one given the most time |
+| `earliest` | `{ h, m, title }` | the earliest start between 04:00 and 11:59 |
+| `latestStart` | `{ h, m, title }` | the latest start between 00:00 and 03:59 |
+
+### The awards (`awardsFor`: up to four, in this order; kids get the kind ones, said kindly)
+
+| Award | When | Line |
+|---|---|---|
+| Binge of the Year | `binge.episodes` ≥ 4 | 6 episodes of “Kingdom of Ash” on 5 August. “Next episode” never stood a chance. |
+| The Unfinished Business Award (not kids) | `abandoned` | You left “The Glass Orchard” at 12% and never came back. It waited up. |
+| The Again, Again Award | `rewatch.times` ≥ 2 | “Signal Lost”, 5 times over. You know how it ends. You checked. |
+| The Early Bird | `earliest` before 8 am | Play pressed at 6:12 am. “Paper Lanterns” before breakfast. Brave. |
+| Last Light On (not kids) | `latestStart` 1 am or later | You started “Signal Lost” at 3:10 am. Tomorrow-you was not consulted. |
+| The Closer | ≥ 5 finished, more than started | 9 titles finished. The end credits know your face. |
+| The Buffet Award | ≥ 20 titles | 25 different titles. You tried everything on the menu. |
+| The Sofa Marathon | a day of 5 hours or more | 5.8 hours on 5 August. The couch filed for overtime. |
+
+### The loyalty card (`stampsFor`)
+
+A stamp for every night watched, ten to a card: "115 nights. 11 cards filled." · "5 more nights
+to a full card. The reward is another card." · on a full card: "The tenth stamp gets you nothing.
+You knew that. You came anyway." Kids: "115 nights of stories. Every one earned a star."
+
+All of it is on **All the numbers** too (three new tiles), and nothing new is said to a kids
+profile that teases.
 
 ## The viewer type (`viewerType`, tested in `test/wrapped-rules.test.js`)
 
@@ -130,21 +219,50 @@ the podium and genres compact, the viewer-type card goes beside its words. Big s
 bigger story, not an emptier one. Both looks: the story brings its own room, so glass and legacy
 look the same.
 
-## Performance (390×844, CPU ×4, rAF frame intervals per chapter)
+## Performance (390×844, CPU ×4, main-thread frames per chapter)
 
-Measured with a frame counter under CDP CPU throttling ×4 on this (busy) PC, legacy look:
-p50 17.3–17.5 ms in every chapter (≈ 57–60 fps), p95 17.6–19 ms in 8 of 11 chapters, ~35 ms in the
-opening and the streak (the chapter builds). Motion is transform/opacity on the compositor; the
-canvas work (stars painted once, the meteor burst, the share card) is bounded. While the story
-covers the page, the page holds still and its own room is hidden; after leaving, no animation of
-Wrapped remains (`fps.js`/tests check `getAnimations()`).
+`node tools/play-demo/wrapped-rig.js perf` plays the whole story by itself on a phone-size page
+under CDP CPU throttling ×4 and counts requestAnimationFrame intervals per chapter (an interval of
+n frames is n−1 dropped). Two runs each, this PC, 2026-12-02:
 
-**Open (outside this lane):** in the glass look the global sky (`aurora-sky.js`) keeps painting
-under the story — at CPU ×4 that halves the frame rate (p95 70–120 ms). The sky already sleeps
-under the player (`covered()` checks `.player`); one line there to also sleep under `.play-story`
-fixes it. Left to the orchestrator, who owns that file this round.
+| | chapters | frames | dropped | rate | frames over 50 ms |
+|---|---|---|---|---|---|
+| before (master bf5f4c90) | 11 | 5,066 / 5,076 | 68 / 66 | 1.3 % | 10 / 11 |
+| after (wrapped-2026) | 14 | 6,718 / 6,702 | 83 / 84 | 1.2 % | 16 / 16 |
+
+Per chapter, after (dropped; before in brackets): opening 0 (0) · hours 15 (3) · rank 2 (new) ·
+top 17 (17) · podium 4 (5) · genres 11 (4) · night 0 (1) · streak 1 (1) · longest 1 (1) ·
+stamps 5 (new) · awards 1 (new) · type 17 (31) · roasts 9 (5) · finale 0 (0). p50 17.6–17.7 ms and
+p95 18.1–18.3 ms in every chapter, before and after.
+
+What the long frames are (the rig prints each one with when it happened):
+
+- **A chapter's first draw** (the first 50–200 ms: hours, top, genres, stamps, type): building the
+  chapter and its first layout and paint — 90–210 ms at ×4. These are the bulk of the count, before
+  and after. They are not seen as a stutter any more: the chapter being left starts leaving in the
+  frame of the press and the new one is drawn in the next, so the cost lands under a transform /
+  opacity leave that runs on the compositor (a frame counter on the main thread still counts it).
+  Hours grew (3 → 15) because the wheel of light and the sparks' pictures are made in that hidden
+  frame on purpose, instead of at the landing where they would be seen.
+- **The viewer type's flip** (one frame ~2.3 s in, 160–177 ms at ×4; 230 ms before): the card's
+  front face is first painted as it turns — at the moment the card is edge-on. The burst that
+  follows is the new light one and no longer adds to it.
+- **The share card** (two frames at the start of the intervention, 53–106 ms): painted in slices
+  now, with a breath between them.
+- Everything else that moves is transform or opacity on its own layer (the sky's curtains and
+  stars, the carried pieces, the countdown, the stamps, the medals); the two canvases that animate
+  (sparks) are small and draw from ready pictures.
+
+While the story covers the page, the page holds still and its own room is hidden; after leaving,
+no animation of Wrapped remains (tested with `getAnimations()`).
 
 ## For the phone and TV ports
+
+**2026 round: website only.** The TV story (`tv-native/src/screens/Wrapped.tsx`,
+`tv-native/src/play/wrapped/`) and the phone page are as they were; they read none of the new
+fields, so nothing breaks. To follow: port `rankFor`, `ladderFor`, `awardsFor`, `stampsFor`,
+`fmtGap`, `timeLabel`, `MOOD` and the new `chaptersFor` 1:1 into `wrappedRules.ts` (pure, tested in
+`test/wrapped-rules.test.js`), then the three chapters; the server payload is shared.
 
 The rules are pure and ready to port 1:1 (`wrappedrules.js` → `tv-native/src/phone/wrappedWords.ts`
 already holds `roastsFor`): `hoursFelt`, `viewerType` (the table and the constellations),
