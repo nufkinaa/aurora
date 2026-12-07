@@ -5,6 +5,8 @@
 // audio switching and stall recovery are in player-hls.test.js.
 const assert = require("node:assert/strict");
 const { suite, player, quietFor, waitForScreen, FILM_SECONDS } = require("./helpers");
+// an async check is asked from the test's side (support/poll.js says why)
+const { pollPage } = require("./support/poll");
 
 const ui = suite();
 const near = (actual, expected, tolerance, what) =>
@@ -124,7 +126,7 @@ ui.test("the Subtitles menu lists the tracks; a pick shows its cues, Off hides t
     return he && he.mode === "showing" && he.activeCues && he.activeCues.length && /^HE cue/.test(he.activeCues[0].text);
   });
   assert.deepEqual((await player.state(page)).showing, ["Hebrew"], "exactly one track may show");
-  await page.waitForFunction(async (id) => ((await (await fetch("/api/profiles")).json()).find((p) => p.id === id).prefs || {}).subPick === "he", me.id);
+  await pollPage(page, async (id) => ((await (await fetch("/api/profiles")).json()).find((p) => p.id === id).prefs || {}).subPick === "he", me.id);
 
   await player.pick(page, "Subtitles", "English");
   await page.waitForFunction(() => {
@@ -136,7 +138,7 @@ ui.test("the Subtitles menu lists the tracks; a pick shows its cues, Off hides t
 
   await player.pick(page, "Subtitles", "Off");
   await page.waitForFunction(() => [...document.querySelector(".player video").textTracks].every((t) => t.mode !== "showing"));
-  await page.waitForFunction(async (id) => ((await (await fetch("/api/profiles")).json()).find((p) => p.id === id).prefs || {}).subPick === "off", me.id);
+  await pollPage(page, async (id) => ((await (await fetch("/api/profiles")).json()).find((p) => p.id === id).prefs || {}).subPick === "off", me.id);
   assert.deepEqual((await player.menu(page, "Subtitles")).filter((i) => i.active).map((i) => i.text), ["Off"]);
   await page.keyboard.press("Escape");
   await player.advancing(page);
@@ -212,7 +214,7 @@ ui.test("resume: leave part-way, reopen, and it picks up there (not at 0, not la
   await player.press(page, "Back");
   await page.waitForSelector(".player", { state: "detached" });
   // leaving saves; the title's card says how far in it is
-  await page.waitForFunction(async (a) => {
+  await pollPage(page, async (a) => {
     const [id, token] = a;
     const r = await fetch(`/api/profiles/${id}/state`, { headers: token ? { "X-Profile-Token": token } : {} });
     const p = (await r.json()).progress || {};

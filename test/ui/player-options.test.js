@@ -15,6 +15,8 @@
 const path = require("path");
 const assert = require("node:assert/strict");
 const { suite, player, waitForScreen, assertNoHorizontalOverflow, DESKTOP, PHONE, ARTIFACTS } = require("./helpers");
+// an async check is asked from the test's side (support/poll.js says why)
+const { pollPage } = require("./support/poll");
 
 const ui = suite();
 const shot = (page, name) => page.screenshot({ path: path.join(ARTIFACTS, `player-options-${name}.png`) }).catch(() => {});
@@ -69,7 +71,7 @@ ui.test("night mode and dialogue boost: the switches build the graph on the real
   assert.ok(Math.abs(st.limiter.threshold + 1) < 1e-6 && Math.abs(st.limiter.ratio - 20) < 1e-6);
   assert.equal(st.peak.gain, 0, "night mode alone leaves the EQ flat");
   assert.equal(await fxRow(page, "nightMode").getAttribute("aria-checked"), "true");
-  await page.waitForFunction(async (id) => ((await (await fetch("/api/profiles")).json()).find((p) => p.id === id).prefs || {}).nightMode === true, me.id);
+  await pollPage(page, async (id) => ((await (await fetch("/api/profiles")).json()).find((p) => p.id === id).prefs || {}).nightMode === true, me.id);
 
   // the sound through it: Film One is a steady 440 Hz tone at about -24 dB
   // RMS, where this curve gives about +0.8 dB (measured offline below)
@@ -359,7 +361,7 @@ for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
       await shot(page, `${name}-${look}-outline`);
 
       // the person has them now (the TV reads the same profile)
-      await page.waitForFunction(async (id) => {
+      await pollPage(page, async (id) => {
         const p = ((await (await fetch("/api/profiles")).json()).find((x) => x.id === id).prefs) || {};
         return p.subColor === "yellow" && p.subWeight === "normal" && p.subSize === "XL" && p.subOpacity === 25 && p.subBg === "outline";
       }, me.id);
@@ -442,7 +444,7 @@ ui.test("Settings: the sample changes as you press, the profile carries it, and 
   assert.equal((await page.textContent('.pref-item[data-style="subColor"] .pref-item-value')).trim(), "Cyan");
   // the sound, here too: switches that follow the person
   await page.click('.pref-item[data-fx="dialogueBoost"] .pref-item-value');
-  await page.waitForFunction(async (id) => {
+  await pollPage(page, async (id) => {
     const p = ((await (await fetch("/api/profiles")).json()).find((x) => x.id === id).prefs) || {};
     return p.subColor === "cyan" && p.subSize === "L" && p.subBg === "shadow" && p.dialogueBoost === true;
   }, me.id);
@@ -480,14 +482,14 @@ ui.test("the one-time move: this browser's old subtitle size and background beco
     } catch {}
   });
   await goto("#/preferences");
-  await page.waitForFunction(async (id) => {
+  await pollPage(page, async (id) => {
     const p = ((await (await fetch("/api/profiles")).json()).find((x) => x.id === id).prefs) || {};
     return p.subSize === "L" && p.subBg === "none";
   }, me.id);
   assert.equal((await page.textContent('.pref-item[data-style="subSize"] .pref-item-value')).trim(), "Large");
   // the person changes it; a reload does not move the old value over it again
   await page.click('.pref-item[data-style="subSize"] .pref-item-value'); // XL
-  await page.waitForFunction(async (id) => ((await (await fetch("/api/profiles")).json()).find((x) => x.id === id).prefs || {}).subSize === "XL", me.id);
+  await pollPage(page, async (id) => ((await (await fetch("/api/profiles")).json()).find((x) => x.id === id).prefs || {}).subSize === "XL", me.id);
   await page.reload();
   await waitForScreen(page);
   await page.waitForTimeout(600);

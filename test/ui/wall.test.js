@@ -2,6 +2,8 @@
 // the one-time notices, switching profile.
 const assert = require("node:assert/strict");
 const { suite, waitForScreen, PHONE } = require("./helpers");
+// an async check is asked from the test's side (support/poll.js says why)
+const { pollPage } = require("./support/poll");
 
 const ui = suite({
   setup: async (srv) => {
@@ -224,7 +226,7 @@ ui.test("the one-time notices appear once, do not block, and stay dismissed", as
   assert.doesNotMatch(await notice.textContent(), /Tonight row/);
   await page.click('.look-notice button:has-text("Got it")');
   await page.waitForSelector(".look-notice-wrap", { state: "detached" });
-  await page.waitForFunction(async () => (await (await fetch("/api/profiles")).json()).find((p) => p.id === "default").lookNoticeSeen === true);
+  await pollPage(page, async () => (await (await fetch("/api/profiles")).json()).find((p) => p.id === "default").lookNoticeSeen === true);
 
   // the app underneath is live: a nav click goes somewhere
   await page.click('#nav a[data-route="#/movies"]');

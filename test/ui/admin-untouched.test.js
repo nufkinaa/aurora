@@ -15,6 +15,8 @@ const os = require("os");
 const path = require("path");
 const assert = require("node:assert/strict");
 const { suite, openDetails, DESKTOP, PHONE } = require("./helpers");
+// an async check is asked from the test's side (support/poll.js says why)
+const { pollPage } = require("./support/poll");
 
 const OLD = "Old Forgotten Film (2001)";
 const ui = suite({
@@ -200,7 +202,7 @@ ui.test("Copy for Claude carries every group, the settings and Removed recently"
   await enter(page, srv);
   await page.click('.tab[data-tab="downloads"]');
   await page.click('details.more[data-more="d-free"] [data-copy-for="d-free"]');
-  await page.waitForFunction(async () => (await navigator.clipboard.readText()).startsWith("## Free up space"), null, { timeout: 15000 });
+  await pollPage(page, async () => (await navigator.clipboard.readText()).startsWith("## Free up space"), null, { timeout: 15000 });
   const text = (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, "\n");
   assert.match(text, /- suggested to delete: 4 items, 16\.0 GB\n- nobody touched for: 45 days \(uploads never suggested; My List does not keep a title\)/);
   assert.match(text, /Nobody watched for 45\+ days:\n\| title \| size \| drive \| why \|\n\|---\|---\|---\|---\|\n\| Slow Film \(2004\) \| 8\.0 GB \| Media \| Nobody watched for 52 days · last played by Niso on Sep 18 \|/);

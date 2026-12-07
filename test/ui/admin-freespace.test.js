@@ -14,6 +14,8 @@ const os = require("os");
 const path = require("path");
 const assert = require("node:assert/strict");
 const { suite, openDetails, DESKTOP, PHONE } = require("./helpers");
+// an async check is asked from the test's side (support/poll.js says why)
+const { pollPage } = require("./support/poll");
 
 const FILM1 = "Test Film One (2020)";
 const EXTRA_FILM = `${FILM1}.WEB.720p.mp4`; // sorts after the original: the original stays the indexed one
@@ -185,7 +187,7 @@ ui.test("Copy for Claude: the forecast and every candidate with why, as plain te
   await enter(page, srv);
   await page.click('.tab[data-tab="downloads"]');
   await page.click('details.more[data-more="d-free"] [data-copy-for="d-free"]');
-  await page.waitForFunction(async () => (await navigator.clipboard.readText()).startsWith("## Free up space"), null, { timeout: 15000 });
+  await pollPage(page, async () => (await navigator.clipboard.readText()).startsWith("## Free up space"), null, { timeout: 15000 });
   const text = (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, "\n");
   assert.match(text, /^## Free up space\n_Aurora admin · .+_\n\n- forecast: about 40 days until full at this week's pace\n- behind it: 70\.0 GB added in the last 7 days/);
   assert.match(text, /- free: 400\.0 GB of 512\.0 GB\n- suggested to delete: 3 items, 14\.0 GB\n- nobody touched for: 45 days \(uploads never suggested; My List does not keep a title\)\n- watched by everyone: titles in the library at least 60 days/);

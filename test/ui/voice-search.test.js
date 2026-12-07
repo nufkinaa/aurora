@@ -13,6 +13,8 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 const { suite, PHONE, DESKTOP } = require("./helpers");
+// an async check is asked from the test's side (support/poll.js says why)
+const { pollPage } = require("./support/poll");
 
 const ui = suite();
 const BOX = '.screen input[type="search"]';
@@ -127,7 +129,7 @@ for (const viewport of [DESKTOP, PHONE]) {
       assert.equal(await page.locator(PANEL).evaluate((n) => n.classList.contains("hidden")), true);
       assert.equal(await page.locator(BOX).evaluate((n) => n.classList.contains("voice-interim")), false);
       // remembered as a recent search, as the server searched it
-      await page.waitForFunction(async (id) => {
+      await pollPage(page, async (id) => {
         const r = await fetch(`/api/profiles/${id}/searches`).then((x) => x.json()).catch(() => null);
         return r && r.items && r.items[0] === "test film one";
       }, me.id);
@@ -181,7 +183,7 @@ ui.test("the language: the person's, else the browser's; the switch changes it f
   await page.waitForFunction((sel) => /Listening in English/.test(document.querySelector(sel).textContent), PANEL);
   assert.equal((await sw.textContent()).trim(), "עברית");
   // on the profile, for every device
-  await page.waitForFunction(async (id) => {
+  await pollPage(page, async (id) => {
     const list = await fetch("/api/profiles").then((r) => r.json());
     const p = list.find((x) => x.id === id);
     return p && p.prefs && p.prefs.voiceLang === "en";

@@ -17,6 +17,8 @@ const os = require("os");
 const path = require("path");
 const assert = require("node:assert/strict");
 const { suite, openDetails, assertNoHorizontalOverflow, PHONE } = require("./helpers");
+// an async check is asked from the test's side (support/poll.js says why)
+const { pollPage } = require("./support/poll");
 
 const ui = suite({});
 const DESK = { width: 1440, height: 900 };
@@ -170,7 +172,7 @@ ui.test("Copy for Claude: who and when on every download line, and the line per 
   await stub(page);
   await enter(page, srv);
   const clip = async (head) => {
-    await page.waitForFunction(async (h) => (await navigator.clipboard.readText()).replace(/\r\n/g, "\n").startsWith(h), head, { timeout: 15000 });
+    await pollPage(page, async (h) => (await navigator.clipboard.readText()).replace(/\r\n/g, "\n").startsWith(h), head, { timeout: 15000 });
     return (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, "\n");
   };
   const d = dayAgo(30 * 60e3), dd = dayAgo(3 * 3600e3 + 60e3);
