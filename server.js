@@ -562,7 +562,11 @@ const bgRescan = (() => {
     lastAt = Date.now();
     const these = waiters;
     waiters = [];
-    scanner.scanAsync().catch(() => scanner.scan()).then(() => {
+    // (a build that fails keeps the library it had — scanner.js build — and
+    // whoever waits is still told: the players reload what they have)
+    scanner.scanAsync().catch(() => scanner.scan()).catch((e) => {
+      console.warn(`[scan] the rescan failed: ${(e && e.message) || e} — the library keeps what it had`);
+    }).then(() => {
       realtime.libraryUpdated();
       for (const fn of these) { try { fn(); } catch {} }
     });

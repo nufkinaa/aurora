@@ -71,7 +71,7 @@ const speechOf = (cues) => {
   return sp;
 };
 
-let film, dir, files;
+let film, dir, files, showsRoot;
 const speechCalls = [];
 
 before(async () => {
@@ -80,9 +80,11 @@ before(async () => {
   fs.copyFileSync(path.join(REPO, "package.json"), path.join(root, "package.json"));
   fs.symlinkSync(path.join(REPO, "node_modules"), path.join(root, "node_modules"), "junction");
   const movies = path.join(root, "media", "movies");
+  showsRoot = path.join(root, "media", "shows");
+  fs.mkdirSync(showsRoot, { recursive: true });
   fs.mkdirSync(path.join(root, "data", "cache"), { recursive: true });
   fs.writeFileSync(path.join(root, "config.json"), JSON.stringify({
-    port: 0, libraries: { movies: [movies], shows: [] }, onlineMetadata: false, prewarmStreams: false,
+    port: 0, libraries: { movies: [movies], shows: [showsRoot] }, onlineMetadata: false, prewarmStreams: false,
     autoOcrSubtitles: false, preconvert: false, notifications: {}, authMode: "open",
   }));
   global.fetch = async (url, ...rest) => {
@@ -210,6 +212,147 @@ test("Resync knows the title's track in every spelling a player may send, and st
   assert.equal(other.status, 404);
   assert.match(other.body.error, /not one of this title's/);
   assert.equal((await call("POST", "/api/subtitles/resync/status", { id, track: `/stream/subtitle/${id}` })).status, 404, "the video itself is not a subtitle");
+});
+
+// 2026-10-20 (TV and website, during playback): every Resync / status / undo
+// of a playing title's tracks was refused — "that subtitle is not one of this
+// title's" — and the same call worked once playback stopped. What can make the
+// library in hand disagree with the files is pinned here: a build that failed
+// half-way, a listing older than the files, a replaced file's own tracks.
+const statusOf = async (id, track) => call("POST", "/api/subtitles/resync/status", { id, track });
+const idOf = (kind, rel) => require("crypto").createHash("md5").update(`${kind}|${rel}`).digest("hex").slice(0, 12);
+
+test("a library build that fails half-way changes nothing: every listed track still resolves, streams and resyncs", async () => {
+  const id = item().id;
+  const listed = item().subtitles.filter((t) => !t.embedded);
+  assert.ok(listed.length >= 4);
+  const sublang = S("media/sublang");
+  const real = sublang.syncVerdict;
+  // something the build asks throws for the film's first sidecar (English:
+  // the film and that file are registered by then, the Hebrew ones not)
+  sublang.syncVerdict = (p) => {
+    if (p === files.enWrong) throw new Error("a store answered garbage");
+    return real(p);
+  };
+  try {
+    assert.throws(() => scanner.scan(), /garbage/);
+  } finally {
+    sublang.syncVerdict = real;
+  }
+  for (const t of listed) {
+    const subId = t.url.split("/").pop();
+    assert.ok(scanner.resolve(subId), `${t.label}: its id still resolves`);
+    assert.equal((await realFetch(`${base}${t.url}`)).status, 200, `${t.label}: still served`);
+    assert.equal((await statusOf(id, t.url)).status, 200, `${t.label}: still this title's`);
+  }
+  assert.equal(scanner.idForPath(film), id, "the path → id map kept too");
+  scanner.scan();
+});
+
+test("Resync goes by the FILES when the library in hand is older than them: a sidecar no build has seen yet, of this title only", async () => {
+  const config = S("config");
+  const id = item().id;
+  // a sidecar that arrived after the last build: not listed, not registered
+  const ru = path.join(dir, "Talk Film (2030).Russian.srt");
+  fs.writeFileSync(ru, srtOf(TRUTH));
+  // another film's sidecar, registered (that film is in the library)
+  const otherDir = path.join(path.dirname(dir), "Other Film (2031)");
+  fs.mkdirSync(otherDir, { recursive: true });
+  fs.writeFileSync(path.join(otherDir, "Other Film (2031).mkv"), Buffer.alloc(4000, 2));
+  const otherSub = path.join(otherDir, "Other Film (2031).Hebrew.srt");
+  fs.writeFileSync(otherSub, srtOf(TRUTH));
+  try {
+    const ruId = idOf("subtitle", path.relative(config.ROOT, ru));
+    assert.equal(scanner.resolve(ruId), null, "no build has seen it");
+    const r = await statusOf(id, `/stream/subtitle/${ruId}`);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const start = await call("POST", "/api/subtitles/resync", { id, track: `/stream/subtitle/${ruId}`, audio: 0 });
+    assert.equal(start.status, 202);
+    const done = await until({ id, track: `/stream/subtitle/${ruId}` });
+    assert.equal(done.state, "done");
+    speechCalls.length = 0; // (the next test counts the listens of its own presses)
+    // another title's subtitle, listed in the library for that title: refused
+    scanner.scan();
+    const otherId = scanner.idForPath(otherSub);
+    assert.ok(otherId, "the other film's sidecar is in the library");
+    const no = await statusOf(id, `/stream/subtitle/${otherId}`);
+    assert.equal(no.status, 404);
+    assert.match(no.body.error, /not one of this title's/);
+    // …and a made-up id
+    assert.equal((await statusOf(id, "/stream/subtitle/0123456789ab")).status, 404);
+  } finally {
+    fs.rmSync(ru, { force: true });
+    fs.rmSync(otherDir, { recursive: true, force: true });
+    scanner.scan();
+  }
+});
+
+test("an episode's subtitle files on disk: its season folder's and the show folder's own, by the listing's rules", async () => {
+  const config = S("config");
+  const show = path.join(showsRoot, "Talk Show");
+  const season = path.join(show, "Season 1");
+  fs.mkdirSync(season, { recursive: true });
+  const ep = path.join(season, "Talk Show S01E01.mkv");
+  fs.writeFileSync(ep, Buffer.alloc(4000, 3));
+  fs.writeFileSync(path.join(season, "Talk Show S01E02.mkv"), Buffer.alloc(4000, 4));
+  const inSeason = path.join(season, "Talk Show S01E01.English.srt");
+  const inShow = path.join(show, "Talk Show S01E01.Hebrew.srt");
+  const otherEp = path.join(season, "Talk Show S01E02.English.srt");
+  for (const f of [inSeason, inShow, otherEp]) fs.writeFileSync(f, srtOf(TRUTH));
+  try {
+    scanner.scan();
+    const epId = scanner.idForPath(ep);
+    const listedIds = scanner.findById(epId).subtitles.map((t) => t.url.split("/").pop()).sort();
+    const onDisk = scanner.subtitleFilesOf(ep);
+    assert.deepEqual(onDisk.map((f) => f.path).sort(), [inSeason, inShow].sort());
+    assert.deepEqual(onDisk.map((f) => f.id).sort(), listedIds, "the same ids the listing carries");
+    for (const f of onDisk) assert.equal(f.id, idOf("subtitle", path.relative(config.ROOT, f.path)));
+    // the show folder's sidecar while the listing in hand does not carry it
+    const showSub = `/stream/subtitle/${scanner.idForPath(inShow)}`;
+    const it = scanner.findById(epId);
+    it.subtitles = it.subtitles.filter((t) => t.url !== showSub);
+    assert.equal((await statusOf(epId, showSub)).status, 200);
+    // the next episode's sidecar is not this one's
+    assert.equal((await statusOf(epId, `/stream/subtitle/${scanner.idForPath(otherEp)}`)).status, 404);
+  } finally {
+    fs.rmSync(show, { recursive: true, force: true });
+    scanner.scan();
+  }
+});
+
+test("a replaced file (pinned to the title's id): its tracks inside the file carry that id, stream and resync", async () => {
+  const config = S("config");
+  const idpins = S("media/idpins");
+  const metadata = S("media/metadata");
+  const pDir = path.join(path.dirname(dir), "Pinned Film (2032)");
+  fs.mkdirSync(pDir, { recursive: true });
+  const pFile = path.join(pDir, "Pinned Film (2032).mkv");
+  fs.writeFileSync(pFile, Buffer.alloc(4000, 5));
+  const OLD = "a1b2c3d4e5f6";
+  idpins.pin(pFile, OLD, path.join(pDir, "Pinned Film (2032).mp4"), Date.now());
+  metadata._store.data[pFile] = {
+    v: 1, mtime: fs.statSync(pFile).mtimeMs, duration: 100, start: 0, width: 0, height: 0, video: null, audioStreams: [],
+    subtitleStreams: [{ index: 0, codec: "subrip", text: true, language: "eng", title: null, forced: false, sdh: false, commentary: false, default: false }],
+  };
+  try {
+    scanner.scan();
+    const it = scanner.findById(OLD);
+    assert.ok(it, "the title keeps its id");
+    const emb = it.subtitles.find((t) => t.embedded);
+    assert.equal(emb.url, `/stream/embedded/${OLD}/0`, "the track carries the id the title has");
+    assert.equal((await statusOf(OLD, emb.url)).status, 200);
+    // an address from before (the path's own id) is still this file's track
+    const own = idOf("video", path.relative(path.dirname(path.dirname(pFile)), pFile));
+    assert.equal(scanner.ownIdOf(pFile), own);
+    assert.equal((await statusOf(OLD, `/stream/embedded/${own}/0`)).status, 200);
+    // a stream the file does not have: refused
+    assert.equal((await statusOf(OLD, `/stream/embedded/${OLD}/7`)).status, 404);
+  } finally {
+    idpins.unpinId(OLD);
+    delete metadata._store.data[pFile];
+    fs.rmSync(pDir, { recursive: true, force: true });
+    scanner.scan();
+  }
 });
 
 test("Resync: answers at once, says how far it is, then moves the lines to what is said — served for everyone, the file untouched", async () => {
