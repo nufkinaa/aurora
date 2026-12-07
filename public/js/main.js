@@ -888,6 +888,10 @@ const raiseResetWall = async () => {
   try {
     const me = await api.me(state.token || undefined);
     if (!me.passwordResetRequired || !me.resetProfile) return;
+    // Raised meanwhile by whoever asked for it (the wall's unlock, boot):
+    // theirs to finish — they walk in on the fresh unlock. Waiting on the same
+    // screen here would reload the page under them the moment it is saved.
+    if (resetWallUp()) return;
     await showResetWall({ profile: me.resetProfile, token: state.token, passwordSetup: !!me.passwordSetup });
     location.reload();
   } catch {
@@ -896,10 +900,13 @@ const raiseResetWall = async () => {
     askingReset = false;
   }
 };
-window.addEventListener("aurora-password-reset", () => { if (booted) raiseResetWall(); });
-onMessage("password_reset_required", () => { if (booted) raiseResetWall(); });
-// (until boot has asked /api/me itself, it is boot that decides)
+const resetRefused = () => { if (booted && !bootProbing) raiseResetWall(); };
+window.addEventListener("aurora-password-reset", resetRefused);
+onMessage("password_reset_required", resetRefused);
+// (until boot has asked /api/me itself, it is boot that decides — and when
+// boot is trying the remembered profile's unlock, the answer is boot's too)
 let booted = false;
+let bootProbing = false;
 
 const boot = async () => {
   connect();
@@ -1044,17 +1051,35 @@ const boot = async () => {
   // unlock token (survives reloads, not a browser restart) — or, new with
   // sign-in, if the SIGNED-IN account is this profile: the session was
   // minted by the same password, so it converts to an unlock token.
-  const enterProtectedWithToken = async (p) => {
+  const enterProtectedWithToken = async (p, afterReset = false) => {
     const tok = savedToken(p.id);
     if (tok) {
       setAuthToken(tok);
+      bootProbing = true;
+      let owed = false;
       try {
         await api.profileState(p.id); // 200 = token still valid
+        bootProbing = false;
         await setProfile(p, tok);
         await claimGateThenStart(p);
         return true;
-      } catch {
+      } catch (e) {
+        owed = !!(e && e.passwordResetRequired);
         setAuthToken(null);
+      } finally {
+        bootProbing = false;
+      }
+      // The unlock this tab remembers owes a new password, and boot's own
+      // "who am I" (above) went unanswered, so this is the first that is
+      // heard of it: the same screen boot raises, asked with that unlock —
+      // and once saved, the tab walks in on the fresh unlock it kept, as
+      // after boot's own. (Left to the refusal's listener, the screen went up
+      // holding no unlock at all: saving was refused, and it came back.)
+      if (owed && !afterReset) {
+        const fresh = await showResetWall({ profile: p, token: tok });
+        if (fresh.user) state.user = fresh.user;
+        setAuthToken(null);
+        return enterProtectedWithToken(p, true);
       }
     }
     if (state.user && state.user.profileId === p.id) {
