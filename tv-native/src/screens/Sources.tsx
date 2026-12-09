@@ -487,8 +487,27 @@ export function SourcesPanel({
     firstClaimKey.current = dlKey(ordered[0].infoHash, ordered[0].fileIdx);
   }
 
+  // Where the list stands. Android's own focus scrolling moves the list only
+  // as far as the focused row needs, so the row above it was left sliced
+  // under the pinned "In your library" row (its words cut through; seen on
+  // the Mi TV, elia 2026-12-09). A focused row now brings the row above it
+  // to the top edge, whole: no row is ever cut at the top.
+  const listRef = useRef<FlatList<Stream>>(null);
+  const alignTo = useCallback(
+    (index: number) => (focused: boolean) => {
+      if (!focused) return;
+      requestAnimationFrame(() => {
+        try {
+          listRef.current?.scrollToIndex({index: Math.max(0, index - 1), viewPosition: 0, animated: true});
+        } catch {}
+      });
+    },
+    [],
+  );
+
   const renderStream = useCallback(
-    ({item: s}: {item: Stream}) => {
+    ({item: s, index}: {item: Stream; index: number}) => {
+      const align = alignTo(index);
       const qColor = QUALITY_COLOR[s.quality] || QUALITY_COLOR.SD;
       const seedColor = s.seeders >= 30 ? '#34d399' : s.seeders >= 5 ? '#fbbf24' : '#9aa1b5';
       const job = jobs.get(dlKey(s.infoHash, s.fileIdx));
@@ -520,6 +539,7 @@ export function SourcesPanel({
               press further away (elia, 2026-10-06: "downloaded content easier
               to play, harder to select a stream"). */}
           <Focusable uiId="detail.source.pick"
+            onFocusChange={align}
             scaleTo={1.01}
             hasTVPreferredFocus={
               claimOwned.current !== true &&
@@ -592,6 +612,7 @@ export function SourcesPanel({
           {/* Stream it now, nothing saved — gone once the copy is yours. */}
           {playsCopy ? null : (
             <Focusable uiId="detail.source.play"
+              onFocusChange={align}
               scaleTo={1.03}
               onPress={() => askFirst(s, 'play', () => play(s))}
               style={styles.streamBtn}
@@ -604,6 +625,7 @@ export function SourcesPanel({
           {/* A finished download is nothing to press; anything else can be
               (re)requested, including a failed one. */}
           <Focusable uiId="detail.source.download"
+            onFocusChange={align}
             scaleTo={1.03}
             onPress={() => (cancellable ? askCancelJob(job!) : !isDone && requestDownload(s))}
             style={[
@@ -640,7 +662,7 @@ export function SourcesPanel({
       );
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [type, imdbId, title, year, season, episode, runtime, poster, profileId, jobs, owned, onPlayLibrary, onPlay],
+    [type, imdbId, title, year, season, episode, runtime, poster, profileId, jobs, owned, onPlayLibrary, onPlay, alignTo],
   );
 
   const art = imgSrc(poster);
@@ -751,7 +773,10 @@ export function SourcesPanel({
           view natively for lists, so D-pad movement and the viewport never
           drift apart on long source lists. */}
       <FlatList
+        ref={listRef}
         data={ordered || []}
+        // a row not drawn yet (a long jump): go near it, the next focus aligns
+        onScrollToIndexFailed={info => listRef.current?.scrollToOffset({offset: info.averageItemLength * Math.max(0, info.index), animated: true})}
         // The source's own identity, WITHOUT the index. `ordered` re-sorts when
         // a job's status changes; with the index in the key, one status
         // transition changed the key of every row below it, so FlatList

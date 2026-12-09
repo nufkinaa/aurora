@@ -580,7 +580,7 @@ export default function Search({
       {!query && popular.length > 0 ? <Text style={[styles.heading, styles.headingOverGrid]}>Popular in this house</Text> : null}
       <FlatList
         data={data}
-        style={styles.listFill}
+        style={[styles.listFill, styles.gridBleed]}
         numColumns={cols}
         key={`cols-${cols}`}
         keyExtractor={(it, i) => `${it.id || it.imdbId}-${i}`}
@@ -596,6 +596,9 @@ export default function Search({
     </View>
   );
 }
+
+// room beside the grid for a focused poster's scale and ring
+const SIDE_ROOM = 24;
 
 const styles = StyleSheet.create({
   // No backgroundColor: android:windowBackground is already this colour, and
@@ -654,6 +657,11 @@ const styles = StyleSheet.create({
   // safeBottom belongs HERE (scrolled content), not on the list's own style —
   // there it shrank the viewport instead of extending the content, twice (the
   // focus-guide wrapper mirrors the list style; see the virtualized-lists patch).
-  grid: {paddingTop: CLEARANCE.above, paddingBottom: CLEARANCE.below, gap: spacing.md},
+  grid: {paddingTop: CLEARANCE.above, paddingBottom: CLEARANCE.below, paddingHorizontal: SIDE_ROOM, gap: spacing.md},
+  // …and the same room at the sides: a list cuts off what reaches past its
+  // edges, so the first column's focused poster lost its left edge and its
+  // ring (Mi TV, elia 2026-12-09). The list reaches SIDE_ROOM past the page
+  // gutter on both sides and pads it back, so the posters stand where they did.
+  gridBleed: {marginHorizontal: -SIDE_ROOM},
   rowGap: {flexDirection: 'row', gap: spacing.md, marginBottom: spacing.md},
 });

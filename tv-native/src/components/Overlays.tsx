@@ -849,6 +849,11 @@ function ActionsSheet({title, sub, body, items}: {title: string; sub?: string; b
           <Focusable uiId={it.uiId || 'actions.pick'}
             key={it.label}
             hasTVPreferredFocus={i === 0}
+            // a full-width row: the usual 5.5 % grew it ~16dp past each side,
+            // twice the room the sheet leaves for a ring, and its sides were
+            // cut off ("Keep going" on Cancel, Mi TV, elia 2026-12-09) — the
+            // wide rows' 1 %, as on Sources
+            scaleTo={1.01}
             onPress={() => {
               closeOverlay();
               it.onPress();
