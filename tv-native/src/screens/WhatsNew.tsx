@@ -33,6 +33,15 @@ export const isNewCard = (f: {since?: string}) => !!f.since && cmpVersion(f.sinc
 
 type Feature = {since?: string; glyph: string; title: string; what: string; how: string; go?: {label: string; act: string}};
 export const FEATURES: Feature[] = [
+  // ---- 5.9.15: format badges on every source, the same card, the same words, on the website ----
+  {
+    since: ROUND,
+    glyph: '🎞️',
+    title: "Dolby Vision, Atmos, DTS badges",
+    what: "Every version of a film or episode now says what it carries, as badges: Dolby Vision, HDR10+, HDR10 and HLG for the picture (gold), Dolby Atmos, DTS:X, DTS-HD MA, TrueHD, DTS and Dolby Digital for the sound (blue).",
+    how: "Open any film, then Sources.",
+    go: {label: 'Go home', act: 'home'},
+  },
   // ---- 5.9.13: Aurora Wrapped 2026, the same card, the same words, on the website ----
   {
     since: ROUND,

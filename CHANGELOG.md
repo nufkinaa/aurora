@@ -3,6 +3,10 @@
 Shown inside the app under Preferences → What's new. Newest first; one
 "## version — date" heading per release, plain bullets under it.
 
+## 1.15.53 — 2026-12-09 (TV 5.9.15, phone 1.1.13)
+
+- **Format badges on every source** (website, TV, phone): Dolby Vision, HDR10+, HDR10, HLG (picture, gold) and Dolby Atmos, DTS:X, DTS-HD MA, DTS-HD, TrueHD, DTS, Dolby Digital+, Dolby Digital (sound, blue), read off the release name on the server (src/media/formats.js, `formats` on each source; cached lists recompute). The row's words drop what the badges already say. Text only, no logos.
+
 ## 1.15.52 — 2026-12-03 (TV 5.9.14)
 
 - TV: the Wrapped key stays on Home's hero row when a trailer adds Unmute (5.9.13 wrapped it to a second line the remote's RIGHT never reached; found on the Mi TV before nufurora).

@@ -24,6 +24,14 @@ import { showReportSheet } from "../report.js";
 export const ROUND = "1.15.42";
 const NEW_FROM = ROUND;
 const FEATURES = [
+  // ---- 1.15.53 / TV 5.9.15: format badges on every source (the same card, the same words, on the TV) ----
+  {
+    since: ROUND, cue: "tap", glyph: "🎞️",
+    title: "Dolby Vision, Atmos, DTS badges",
+    what: "Every version of a film or episode now says what it carries, as badges: Dolby Vision, HDR10+, HDR10 and HLG for the picture (gold), Dolby Atmos, DTS:X, DTS-HD MA, TrueHD, DTS and Dolby Digital for the sound (blue).",
+    how: "Open any film, then Sources.",
+    go: { label: "Go home", to: "#/" },
+  },
   // ---- 1.15.51 / TV 5.9.13: Aurora Wrapped 2026 (the same card, the same words, on the TV) ----
   {
     since: ROUND, cue: "tap", glyph: "⭐",
