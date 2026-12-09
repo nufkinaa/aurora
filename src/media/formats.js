@@ -29,18 +29,22 @@ const SOUND = Object.freeze([
 const E = "(?<![A-Za-z0-9])"; // start edge
 const Z = "(?![A-Za-z0-9])"; // end edge
 const re = (body) => new RegExp(E + body + Z, "i");
+// sound words often run straight into their channels ("TrueHD7.1", "DTS5.1"):
+// only a letter after them ends the match
+const reSnd = (body) => new RegExp(E + body + "(?![A-Za-z])", "i");
 
 const DV = re("(?:dolby[ ._-]?vision|dovi|dv)");
 const HDR10P = re("hdr10(?:\\+|[ ._-]?plus|p)");
 const HDR10P_TAIL = /hdr10\+/i; // "HDR10+" ends in a symbol, so no end edge
-const HDR10 = re("(?:hdr10|hdr)");
+const HDR10 = re("hdr10");
+const HDR = re("hdr");
 const HLG = re("hlg");
-const ATMOS = re("atmos");
+const ATMOS = reSnd("atmos");
 const DTSX = re("dts[ ._:-]?x");
-const DTSHDMA = re("dts[ ._-]?hd[ ._-]?ma");
-const DTSHD = re("dts[ ._-]?hd(?:[ ._-]?hra)?");
-const TRUEHD = re("true[ ._-]?hd");
-const DTS = re("dts");
+const DTSHDMA = reSnd("dts[ ._-]?hd[ ._-]?ma");
+const DTSHD = reSnd("dts[ ._-]?hd(?:[ ._-]?hra)?");
+const TRUEHD = reSnd("true[ ._-]?hd");
+const DTS = reSnd("dts");
 const DDP = /(?<![A-Za-z0-9])(?:ddp|dd\+|e[ ._-]?ac[ ._-]?3|dolby[ ._-]?digital[ ._-]?plus)(?![A-Za-z])/i;
 const DD = /(?<![A-Za-z0-9])(?:dd|ac[ ._-]?3|dolby[ ._-]?digital)(?:[ ._-]?[257]\.?[01])?(?![A-Za-z])/i;
 
@@ -51,7 +55,9 @@ const formats = (...parts) => {
   if (DV.test(s)) out.push("Dolby Vision");
   if (HDR10P.test(s) || HDR10P_TAIL.test(s)) out.push("HDR10+");
   else if (HDR10.test(s)) out.push("HDR10");
+  // a name saying HLG is HLG, even when it also says plain "HDR"
   else if (HLG.test(s)) out.push("HLG");
+  else if (HDR.test(s)) out.push("HDR10");
   if (ATMOS.test(s)) out.push("Dolby Atmos");
   else if (DTSX.test(s)) out.push("DTS:X");
   else if (DTSHDMA.test(s)) out.push("DTS-HD MA");

@@ -14,6 +14,8 @@ test("picture: Dolby Vision with the HDR layer under it, HDR10+, HDR10, HLG", ()
     ["Film (2024) 2160p Dolby Vision WEB-DL", ["Dolby Vision"]],
     ["Film.2024.2160p.BluRay.HDR.x265.DTS-HD.MA.5.1", ["HDR10", "DTS-HD MA"]],
     ["Show.S01E01.2160p.iP.WEB-DL.HLG.AAC2.0.H.265", ["HLG"]],
+    ["Show.S01E01.2160p.WEB.HLG.HDR.H264", ["HLG"]],
+    ["Film.2024.2160p.HDR10.HLG.x265", ["HDR10"]],
   ];
   for (const [name, want] of cases) assert.deepEqual(formats(name), want, name);
 });
@@ -31,6 +33,10 @@ test("sound: one badge, the best the name says", () => {
     ["Film.2024.1080p.WEB-DL.DD5.1.H.264", ["Dolby Digital"]],
     ["Film.2024.720p.BluRay.AC3.x264", ["Dolby Digital"]],
     ["Film.2024.1080p.BluRay.TrueHD.Atmos.7.1", ["Dolby Atmos"]],
+    // run straight into the channels
+    ["Film.2024.2160p.WEBRip.H265.10BIT.Hybrid.TrueHD7.1_GRP", ["TrueHD"]],
+    ["Film.2024.1080p.BluRay.DTS5.1.x264", ["DTS"]],
+    ["Film.2024.1080p.BluRay.DTS-HDMA7.1.x264", ["DTS-HD MA"]],
   ];
   for (const [name, want] of cases) assert.deepEqual(formats(name), want, name);
 });
