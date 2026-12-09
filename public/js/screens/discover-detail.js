@@ -24,6 +24,7 @@ import {
   listFailedLine,
   artUrl,
   formatBadges,
+  formatPills,
   restoreScrollY,
   rerenderInPlace,
   keptScrollFor,
@@ -377,7 +378,10 @@ const sourceRow = (stream, onPlay, onDownload, job, best = null) => {
   const owned = dlStatus === "done";
   const seedClass =
     stream.seeders >= 30 ? "good" : stream.seeders >= 5 ? "ok" : "low";
-  const tags = (stream.tags || []).slice(0, 4);
+  // The picture and sound formats wear their own badges (formatPills), so the
+  // words keep only what is left: the kind of copy and the video codec.
+  const fmts = Array.isArray(stream.formats) ? stream.formats : null;
+  const tags = (stream.tags || []).filter((t) => !fmts || !FORMAT_TAGS.includes(t)).slice(0, 4);
   const name = stream.release || stream.filename || "";
 
   let dlBtn = null;
@@ -430,6 +434,7 @@ const sourceRow = (stream, onPlay, onDownload, job, best = null) => {
         (stream.cam || stream.hardsub) && el("span", { class: "src-badge warn", title: stream.warning || "" }, stream.badge || "Cam"),
         stream.pack && el("span", { class: "src-badge", title: "Part of a pack (several titles in one download)" }, "Pack"),
       ),
+      fmts && formatPills(fmts),
       el(
         "div",
         { class: "src-meta" },
@@ -495,6 +500,8 @@ const sourceRow = (stream, onPlay, onDownload, job, best = null) => {
 // These get transcoded to H.264 server-side. Audio codecs that are silent in
 // most browsers get the audio-only transcode (video is copied, much cheaper).
 const VIDEO_TRANSCODE_TAGS = ["H.265", "AV1"];
+// The release tags the format badges already say (src/media/formats.js).
+const FORMAT_TAGS = ["DV", "HDR", "Atmos", "TrueHD", "DTS-HD", "DTS", "DD+"];
 const AUDIO_TRANSCODE_TAGS = ["DTS", "DTS-HD", "TrueHD", "Atmos", "DD+"];
 
 // A video tag names a codec THIS device might still decode natively — ask the

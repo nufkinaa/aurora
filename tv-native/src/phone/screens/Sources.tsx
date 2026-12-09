@@ -14,6 +14,7 @@ import {useApp} from '../../AppContext';
 import {cancelQuestion} from '../../downloadsLogic';
 import {fallbackSources, streamPlayItem} from '../../playBest';
 import {EARLY_CONFIRM, heroRelease, isEarly, ReleaseStatus, sourceBadge} from '../../releaseWords';
+import {FormatPills, wordsTags} from '../../components/FormatPills';
 import {openActions} from '../../overlay';
 import {showToast} from '../../toast';
 import type {RootStackParamList} from '../../navigation';
@@ -213,9 +214,10 @@ export default function Sources() {
           {'  '}
           <Text style={{color: seedColor, fontWeight: '800'}}>{`▲ ${s.seeders}`}</Text>
         </Text>
-        {s.tags?.length ? (
+        <FormatPills formats={s.formats} size="phone" />
+        {wordsTags(s.tags, s.formats).length ? (
           <Text style={st.tags} numberOfLines={1}>
-            {s.tags.join(' · ')}
+            {wordsTags(s.tags, s.formats).join(' · ')}
           </Text>
         ) : null}
         {s.badHere ? <Text style={st.bad}>{`Reported here: ${s.badHere.label}`}</Text> : null}

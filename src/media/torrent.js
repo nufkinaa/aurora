@@ -164,7 +164,8 @@ const STREAMS_TTL = 6 * 3600 * 1000;
 // parser/ranking version — older cached lists must recompute.
 // 5: packs no longer penalised. 6: pre-release copies (CAM, TS, TC, screener,
 // HC) and burned-in subtitles read by media/releasekind.js, marked, ranked last.
-const STREAMS_V = 6;
+// 7: `formats` — the picture and sound badges (media/formats.js).
+const STREAMS_V = 7;
 // A cached source list is only ever answered from while it is under six hours
 // old and of today's shape (getSources below); after that it is dead weight —
 // and nothing removed it. Every title ever opened stayed in the file, the
@@ -681,6 +682,7 @@ const parseTags = (name, title) => {
 // A copy made before the film is out at home (CAM, TS, TC, screener, HC) or
 // with subtitles burned in — media/releasekind.js has the rules.
 const releasekind = require("./releasekind");
+const { formats } = require("./formats");
 
 // A dubbed release (re-voiced audio, or foreign-audio-only with no English
 // track) should never be the recommended pick — if it's not the source
@@ -805,6 +807,9 @@ const toStream = (s, ttType) => {
     quality: parseQuality(name),
     qualityLabel: qualityLabel(name),
     tags: parseTags(name, title),
+    // the picture and sound badges every row shows: Dolby Vision, HDR10+,
+    // Dolby Atmos, DTS:X… (media/formats.js)
+    formats: formats(name, title),
     // any pre-release copy (the field every client already knows), its
     // kind, burned-in subtitles, and the words a row shows for them
     cam: kind.cam,

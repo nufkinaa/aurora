@@ -457,6 +457,10 @@ export type Stream = {
   quality: string; // "2160p" | "1080p" | "720p" | "480p" | "SD"
   qualityLabel: string;
   tags: string[];
+  // the picture and sound formats the release name says, as badges —
+  // "Dolby Vision", "HDR10+", "Dolby Atmos", "DTS:X"… (src/media/formats.js;
+  // an older server sends none)
+  formats?: string[] | null;
   // any copy made before the film is out at home (CAM, TS, TC, screener, HC);
   // which kind; subtitles burned into the picture; and the words the row
   // shows for them ("CAM", "CAM — filmed in a cinema") — src/media/releasekind.js.

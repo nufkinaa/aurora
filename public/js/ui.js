@@ -780,6 +780,23 @@ export const formatBadges = (item, { max = 5, codec: withCodec = true, subs: wit
   if (withSubs && (item.subtitles || []).length) push("CC");
   return out.slice(0, max);
 };
+// A source's picture and sound formats as badges — "Dolby Vision", "HDR10+",
+// "Dolby Atmos", "DTS:X"… — read off the release name by the server
+// (src/media/formats.js, `stream.formats`). Picture badges are warm, sound
+// badges cool; the top formats are filled. Text only, never a logo.
+const PICTURE_FMTS = ["Dolby Vision", "HDR10+", "HDR10", "HLG"];
+const TOP_FMTS = ["Dolby Vision", "HDR10+", "Dolby Atmos", "DTS:X"];
+export const formatPills = (list) => {
+  const fm = (list || []).filter(Boolean);
+  if (!fm.length) return null;
+  return el(
+    "div",
+    { class: "src-fmts", "aria-label": "Formats: " + fm.join(", ") },
+    fm.map((f) =>
+      el("span", { class: `fp ${PICTURE_FMTS.includes(f) ? "pic" : "snd"}${TOP_FMTS.includes(f) ? " top" : ""}${f === "Dolby Vision" ? " dv" : ""}` }, f),
+    ),
+  );
+};
 // The badges as a row node, or null when there is nothing to say.
 export const formatRow = (item, opts) => {
   const list = formatBadges(item, opts);

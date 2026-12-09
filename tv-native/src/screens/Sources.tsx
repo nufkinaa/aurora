@@ -15,6 +15,7 @@ import {canNavigate} from '../navLock';
 import {fallbackSources, streamPlayItem} from '../playBest';
 import {openActions} from '../overlay';
 import {EARLY_CONFIRM, heroRelease, isEarly, ReleaseStatus, sourceBadge} from '../releaseWords';
+import {FormatPills, wordsTags} from '../components/FormatPills';
 import {useApp} from '../AppContext';
 import {RootStackParamList} from '../navigation';
 import theme from '../theme';
@@ -506,7 +507,10 @@ export function SourcesPanel({
       // What the copy IS, in plain words — "BluRay · DD+ · H.265" — the way the
       // site's redrawn list reads (1.6.31). The release name is noise on a TV
       // and is gone from the row.
-      const what = s.tags && s.tags.length ? s.tags.slice(0, 4).join(' · ') : s.release || s.filename;
+      // The picture and sound formats wear their own badges under the words
+      // (FormatPills), so the words keep the kind of copy and the codec.
+      const words = wordsTags(s.tags, s.formats);
+      const what = words.length ? words.slice(0, 4).join(' · ') : s.release || s.filename;
       return (
         <View style={styles.rowWrap}>
           {/* THE ROW SAVES (or plays your copy once it is yours). Streaming a
@@ -551,6 +555,7 @@ export function SourcesPanel({
                 {sourceBadge(s) ? <Text style={styles.cam}>{sourceBadge(s)}</Text> : null}
                 {s.dubbed ? <Text style={styles.dub}>Dub</Text> : null}
               </View>
+              <FormatPills formats={s.formats} />
               <View style={styles.metaLine}>
                 {playsCopy ? (
                   // A downloaded source plays off the disk, so seeders and swarm

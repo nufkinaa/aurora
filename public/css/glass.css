@@ -4577,6 +4577,45 @@ html[data-look="glass"] .nav-dl.idle {
   background: rgba(251, 191, 36, 0.18);
   color: #fcd34d;
 }
+/* The picture and sound formats (ui.js formatPills, src/media/formats.js):
+   picture warm, sound cool, the top formats (Dolby Vision, HDR10+, Dolby
+   Atmos, DTS:X) filled. Text only, never a logo. */
+.src-fmts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.src-fmts .fp {
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  line-height: 1.5;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.src-fmts .fp.pic {
+  color: #fcd34d;
+  border-color: rgba(252, 211, 77, 0.38);
+}
+.src-fmts .fp.snd {
+  color: #7dd3fc;
+  border-color: rgba(125, 211, 252, 0.36);
+}
+.src-fmts .fp.pic.top {
+  background: rgba(252, 211, 77, 0.14);
+}
+.src-fmts .fp.snd.top {
+  background: rgba(125, 211, 252, 0.14);
+}
+.src-fmts .fp.dv {
+  color: #fde68a;
+  border-color: rgba(253, 230, 138, 0.5);
+  background: linear-gradient(90deg, rgba(252, 211, 77, 0.2), rgba(244, 114, 182, 0.16));
+}
 /* a copy made before the film is out at home (CAM, TS, screener, HC —
    src/media/releasekind.js): said in words on the row, and the row is dimmed
    a little so the real copies above it read first */
