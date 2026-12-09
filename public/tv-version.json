@@ -1,4 +1,4 @@
 {
-  "versionName": "5.9.15",
-  "notes": "Every source now shows its picture and sound formats as badges: Dolby Vision, HDR10+, HDR10, Dolby Atmos, DTS:X, DTS-HD MA and more. Please update."
+  "versionName": "5.9.16",
+  "notes": "Every source shows its picture and sound formats as badges (Dolby Vision, HDR10+, Atmos, DTS:X and more), and the source list, search and the cancel question no longer cut off what is focused. Please update."
 }

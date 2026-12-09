@@ -3,6 +3,10 @@
 Shown inside the app under Preferences → What's new. Newest first; one
 "## version — date" heading per release, plain bullets under it.
 
+## 1.15.54 — 2026-12-09 (TV 5.9.16)
+
+- TV: nothing focused is cut off any more (seen in the Mi TV pictures of 5.9.15): on Sources the row under "In your library" was sliced through its words (a focused row now brings the row above it whole to the top); on Search the first poster lost its left edge and ring; the Cancel question's "Keep going" lost its sides (full-width rows scale 1 %).
+
 ## 1.15.53 — 2026-12-09 (TV 5.9.15, phone 1.1.13)
 
 - **Format badges on every source** (website, TV, phone): Dolby Vision, HDR10+, HDR10, HLG (picture, gold) and Dolby Atmos, DTS:X, DTS-HD MA, DTS-HD, TrueHD, DTS, Dolby Digital+, Dolby Digital (sound, blue), read off the release name on the server (src/media/formats.js, `formats` on each source; cached lists recompute). The row's words drop what the badges already say. Text only, no logos.
