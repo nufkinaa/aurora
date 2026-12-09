@@ -578,9 +578,10 @@ export default function Search({
       ) : null}
       {nothing ? <Text style={styles.empty}>{note === 'short' ? shortText(query) : noResultsText(query)}</Text> : null}
       {!query && popular.length > 0 ? <Text style={[styles.heading, styles.headingOverGrid]}>Popular in this house</Text> : null}
+      <View style={styles.gridBleed}>
       <FlatList
         data={data}
-        style={[styles.listFill, styles.gridBleed]}
+        style={styles.listFill}
         numColumns={cols}
         key={`cols-${cols}`}
         keyExtractor={(it, i) => `${it.id || it.imdbId}-${i}`}
@@ -592,6 +593,7 @@ export default function Search({
         renderItem={renderCard}
         ListFooterComponent={footer}
       />
+      </View>
       </View>
     </View>
   );
@@ -662,6 +664,8 @@ const styles = StyleSheet.create({
   // edges, so the first column's focused poster lost its left edge and its
   // ring (Mi TV, elia 2026-12-09). The list reaches SIDE_ROOM past the page
   // gutter on both sides and pads it back, so the posters stand where they did.
-  gridBleed: {marginHorizontal: -SIDE_ROOM},
+  // (On a plain View: the list's focus-guide wrapper copies the list's own
+  // style, so a margin there was applied twice and moved the posters left.)
+  gridBleed: {flex: 1, marginHorizontal: -SIDE_ROOM},
   rowGap: {flexDirection: 'row', gap: spacing.md, marginBottom: spacing.md},
 });
