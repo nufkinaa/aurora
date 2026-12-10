@@ -179,7 +179,7 @@ for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
 }
 
 for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
-  ui.test(`${name}: the New page — the "New" badge follows its title's last word on every card`, { viewport }, async ({ page, goto, signIn, freshProfile }) => {
+  ui.test(`${name}: the New page — the "New" badge follows its title's last word on every card, and wraps with it`, { viewport }, async ({ page, goto, signIn, freshProfile }) => {
     await signIn(await freshProfile());
     await goto("#/new");
     await page.locator(".wn-card .wn-ribbon").first().waitFor();
@@ -187,15 +187,14 @@ for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
       const badge = c.querySelector(".wn-ribbon");
       if (!badge || !badge.getBoundingClientRect().width) return null; // (a folded part of the page)
       const title = c.querySelector(".wn-title");
+      // the title's last word: the text just before the badge
       const range = document.createRange();
-      range.selectNodeContents(title);
-      const lines = [...range.getClientRects()];
-      const last = lines[lines.length - 1];
+      range.selectNodeContents(badge.parentNode.firstChild);
+      const word = range.getBoundingClientRect();
       const b = badge.getBoundingClientRect();
-      const head = c.querySelector(".wn-head").getBoundingClientRect();
-      const besideLast = Math.abs((b.top + b.bottom) / 2 - (last.top + last.bottom) / 2) <= 8 && b.left - last.right >= 0 && b.left - last.right <= 16;
-      const nextLineStart = b.top >= last.bottom - 2 && Math.abs(b.left - head.left) <= 1;
-      return besideLast || nextLineStart ? null : `"${title.textContent}": badge at ${Math.round(b.left - last.right)}px after the last word`;
+      const sameLine = Math.abs((b.top + b.bottom) / 2 - (word.top + word.bottom) / 2) <= 8;
+      const gap = b.left - word.right;
+      return sameLine && gap >= 0 && gap <= 16 && title.contains(badge) ? null : `"${title.textContent}": the badge is ${Math.round(gap)}px after the last word${sameLine ? "" : ", on another line"}`;
     }).filter(Boolean));
     assert.deepEqual(off, []);
   });

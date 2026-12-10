@@ -128,8 +128,8 @@ export const icons = {
   check: svg('<path d="M9.6 16.4 5.2 12l-1.7 1.7 6.1 6.1L20.5 9l-1.7-1.7z"/>'),
   // Close / remove: two round-ended strokes (the story player's own ✕,
   // js/play/story.js). Sized in em so it takes the place of the typed ✕ it
-  // replaced without its button changing.
-  close: '<svg viewBox="0 0 24 24" width="1.35em" height="1.35em" fill="none" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
+  // replaced without its button changing; a press lands on the button itself.
+  close: '<svg viewBox="0 0 24 24" width="1.35em" height="1.35em" fill="none" aria-hidden="true" focusable="false" pointer-events="none"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
   cc: svg('<path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V6h16v12zM6 10h2v2H6v-2zm0 4h8v2H6v-2zm10 0h2v2h-2v-2zm-6-4h8v2h-8v-2z"/>'),
   forward10: svg('<path d="M12 3V1.8L16.2 5 12 8.2V6c-3.3 0-6 2.7-6 6s2.7 6 6 6 6-2.7 6-6h2c0 4.4-3.6 8-8 8s-8-3.6-8-8 3.6-8 8-8z"/><text x="8.2" y="15.5" font-size="7.5" font-weight="800" fill="currentColor">10</text>'),
   back10: svg('<path d="M12 3V1.8L7.8 5 12 8.2V6c3.3 0 6 2.7 6 6s-2.7 6-6 6-6-2.7-6-6H4c0 4.4 3.6 8 8 8s8-3.6 8-8-3.6-8-8-8z"/><text x="8.2" y="15.5" font-size="7.5" font-weight="800" fill="currentColor">10</text>'),

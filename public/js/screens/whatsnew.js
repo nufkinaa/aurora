@@ -610,6 +610,11 @@ export const renderWhatsNew = async (root) => {
   let version = null;
   try { version = (await api.version()).version || null; } catch {}
   const isNew = (f) => cmpVersion(f.since, NEW_FROM) >= 0;
+  // "Dolby Vision, Atmos, DTS [badges New]": the last word and the badge in one unbreakable piece
+  const titleWithNew = (title) => {
+    const cut = title.lastIndexOf(" ");
+    return [title.slice(0, cut + 1), el("span", { class: "wn-tail" }, title.slice(cut + 1), " ", el("span", { class: "wn-ribbon" }, "New"))];
+  };
   try { if (version) localStorage.setItem(NEW_SEEN_KEY, version); } catch {}
   document.getElementById("nav-new")?.classList.remove("has-new");
 
@@ -628,10 +633,9 @@ export const renderWhatsNew = async (root) => {
       el("div", { class: `wn-cue cue-${f.cue}` }, el("span", { class: "wn-glyph" }, f.glyph), el("i"), el("i"), el("i")),
       el("div", { class: "wn-body" },
         el("div", { class: "wn-head" },
-          el("h2", { class: "wn-title" }, f.title),
-          // a space, not a margin: when the badge goes to the next line it starts at the edge
-          isNew(f) && " ",
-          isNew(f) && el("span", { class: "wn-ribbon" }, "New")),
+          // the "New" badge rides on the title's last word: the two never part
+          // at a line's end, so the badge sits in the same place on every card
+          el("h2", { class: "wn-title" }, ...(isNew(f) ? titleWithNew(f.title) : [f.title]))),
         el("p", { class: "wn-what" }, f.what),
         el("p", { class: "wn-how" }, el("b", {}, "How "), f.how),
         act(f)));

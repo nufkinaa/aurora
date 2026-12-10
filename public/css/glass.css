@@ -2231,13 +2231,15 @@ html[data-look="glass"] #nav-new.has-new .nav-new-dot {
   animation-delay: calc(var(--i, 0) * 45ms);
 }
 .wn-body { min-width: 0; flex: 1; display: flex; flex-direction: column; }
-/* the "New" badge follows the title's last word, on every card: as a flex
+/* the "New" badge follows the title's last word, on every card (as a flex
    neighbour it sat beside a one-line title but jumped to the card's far
-   right edge when the title took two lines */
-.wn-head { display: block; word-spacing: 4px; }
-.wn-title { display: inline; font-size: 1.12rem; font-weight: 800; letter-spacing: -0.01em; margin: 0; line-height: 1.35; word-spacing: normal; }
+   right edge when the title took two lines); the word and the badge wrap
+   together (.wn-tail) */
+.wn-head { display: block; }
+.wn-title { font-size: 1.12rem; font-weight: 800; letter-spacing: -0.01em; margin: 0; line-height: 1.35; }
+.wn-tail { white-space: nowrap; }
 .wn-ribbon {
-  display: inline-block; margin-left: 0; vertical-align: 0.12em; white-space: nowrap; word-spacing: normal;
+  display: inline-block; margin-left: 2px; vertical-align: 0.12em; white-space: nowrap;
   padding: 3px 8px; border-radius: 999px; font-size: 0.66rem; font-weight: 900; letter-spacing: 0.1em; text-transform: uppercase;
   color: #86efac; background: rgba(74, 222, 128, 0.16); box-shadow: inset 0 0 0 1px rgba(74, 222, 128, 0.4);
 }
