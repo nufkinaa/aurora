@@ -791,7 +791,7 @@ export default function Browse({
       </View>
     ) : catPending && catErr ? (
       <View style={styles.footer}>
-        <Btn uiId="browse.retry" small label="Retry" onPress={retryAll} />
+        <Btn uiId="browse.retry" small label="Try again" onPress={retryAll} />
       </View>
     ) : nextErr && hasMore ? (
       <View style={styles.footer}>

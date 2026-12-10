@@ -57,7 +57,7 @@ export function Empty({
 export function ErrorState({
   message,
   detail,
-  actionLabel = 'Retry',
+  actionLabel = 'Try again', // the app's one word for it (was Retry here, Try again elsewhere)
   onAction,
   edgeLeft = true,
 }: {

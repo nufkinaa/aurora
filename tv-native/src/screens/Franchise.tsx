@@ -294,7 +294,7 @@ export default function Franchise({route, navigation}: NativeStackScreenProps<Ro
           // a reload that failed with the list still up (the order switch): the list stays
           <View style={styles.inlineError}>
             <Text style={styles.inlineErrorText}>{error}</Text>
-            <Btn uiId="state.action" ref={retryRef} small label="Retry" onPress={() => setReload(n => n + 1)} />
+            <Btn uiId="state.action" ref={retryRef} small label="Try again" onPress={() => setReload(n => n + 1)} />
           </View>
         ) : null}
       </Animated.View>
