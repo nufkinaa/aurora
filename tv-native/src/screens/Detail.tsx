@@ -3126,7 +3126,9 @@ const styles = StyleSheet.create({
   },
   iconBtnDiscOn: {backgroundColor: colors.white, borderColor: colors.white},
   iconBtnGlyph: {color: colors.text, fontSize: 18, fontWeight: '800', lineHeight: 22},
-  iconBtnLabel: {color: colors.textDim, fontSize: 11, fontWeight: '700', marginTop: 6},
+  // (the last discs of a long row stand over the picture: a soft dark cast keeps
+  // their words readable there — drawn by the text renderer, no blur layer)
+  iconBtnLabel: {color: colors.textDim, fontSize: 11, fontWeight: '700', marginTop: 6, textShadowColor: 'rgba(8,9,16,0.85)', textShadowOffset: {width: 0, height: 1}, textShadowRadius: 4},
   iconBtnLabelOn: {color: colors.text},
   iconBtnWide: {width: 92},
   iconBtnLabelWide: {textAlign: 'center', lineHeight: 14},
@@ -3201,7 +3203,12 @@ const styles = StyleSheet.create({
   // seventh alone on a second line pushed the synopsis under the screen's foot, cut
   // through its third line at rest (Mi TV 2026-11-10: Avatar Fire and Ash, Palmer).
   // More than seven still wrap.
-  actionsSecondary: {flexDirection: 'row', gap: 2, marginTop: spacing.sm, marginLeft: -16, flexWrap: 'wrap', width: 66 * 6 + 92 + 2 * 6 + 8},
+  // Wide enough for EVERY disc a film can have at once — seven plain and the wide one
+  // (a film you hold, part-watched, in a household: My List, Recommend, Start over,
+  // Trailer, Versions, Problem with this copy?, X-Ray, Watched). It held six and the
+  // wide one, so "Watched" dropped alone onto a second row and pushed the synopsis
+  // down (Mi TV, 2026-12-11).
+  actionsSecondary: {flexDirection: 'row', gap: 2, marginTop: spacing.sm, marginLeft: -16, flexWrap: 'wrap', width: 66 * 7 + 92 + 2 * 7 + 8},
   playBtn: {backgroundColor: colors.white, paddingVertical: 9, paddingHorizontal: 22, minHeight: 40, justifyContent: 'center'},
   // under the film's Play: the download's strip and the one-line hint
   // clear of the focused Play's ring (it reaches ~6dp past the button)
