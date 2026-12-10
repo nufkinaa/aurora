@@ -2304,6 +2304,12 @@ html[data-look="glass"] .hh-tabs .chip.on { background: rgba(255, 255, 255, 0.18
    window's far edge */
 .screen.calendar .cal-head { max-width: 980px; }
 .screen.calendar.cal-month-view .cal-head { max-width: calc(1500px + 2 * var(--page-x)); }
+/* …and on a wide window it stands beside the title, in both views: at the
+   end of the head it sat 460px further left in List than in Month, so the
+   switch moved away from the pointer every time it was pressed (2026-12-10) */
+@media (min-width: 720px) {
+  .screen.calendar .cal-head { justify-content: flex-start; column-gap: 22px; }
+}
 .cal-views[hidden], .cal-tabs[hidden] { display: none; }
 .cal-views .chip { min-width: 84px; }
 .cal-month-view .cal-body { max-width: none; }

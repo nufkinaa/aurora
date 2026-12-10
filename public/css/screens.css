@@ -647,8 +647,14 @@
 .pref-section .pref-note { margin-bottom: 12px; }
 .pref-section .page-pad { padding-left: 0; padding-right: 0; }
 /* the home-row editor ends 18px short of the card edge (its own padding +
-   the scrollbar lane); the settings rows' buttons stop on the same line */
-.pref-section .pref-list { padding-right: 18px; }
+   the scrollbar lane); the settings rows' buttons stop on the same line —
+   on a page that has that editor. On the others the rows run to the card's
+   own padding, the same on both sides (they stopped 38px short on the right
+   and 20px on the left, 2026-12-10). */
+.pref-grid:has(.rows-editor) .pref-section .pref-list { padding-right: 18px; }
+/* the genre chips start where the card's words start: the page-wide filter
+   bar's side padding indented them 64px inside the card */
+.pref-section .filter-bar { padding: 6px 0 2px; }
 
 /* Home-row editor: a quietly scrollable list that never eats the screen */
 .rows-editor {
@@ -753,8 +759,13 @@
 /* Done floats above the grid — always reachable */
 .taste-done {
   position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
+  /* centred without a transform: the glass look's entrance (g-reveal) ends on
+     a transform of its own and keeps it, which left Done 90px right of the
+     middle (found 2026-12-10) */
+  left: 0;
+  right: 0;
+  width: fit-content;
+  margin-inline: auto;
   bottom: calc(20px + env(safe-area-inset-bottom));
   z-index: 60;
 }
@@ -4818,6 +4829,21 @@ html[data-look="glass"] .dl-bar.dl-bar-idle { overflow: hidden; }
   .dl-actions .btn {
     padding: 9px 14px;
     font-size: 0.9rem;
+  }
+  /* a download's buttons on a phone: two to a line, each as wide as the
+     other, and an odd one out takes the whole line. They used to wrap as
+     they fell — "Play, Title page" then "Save to this device" alone and
+     ragged under them (2026-12-10). */
+  .dl-row > .dl-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dl-row > .dl-actions > .btn {
+    justify-content: center;
+    min-width: 0;
+  }
+  .dl-row > .dl-actions > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 }
 

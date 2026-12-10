@@ -1031,6 +1031,14 @@ html:not([data-look="glass"]) .rm-touch {
   .remote-screen[data-view] .rm-view-pad {
     display: flex;
   }
+  /* no TV on: the one message stands in the middle of the window, not in
+     the left half beside an empty one (found on a desktop, 2026-12-10) */
+  .remote-screen[data-state="empty"][data-view] .rm-view-now {
+    grid-column: 1 / -1;
+  }
+  .remote-screen[data-state="empty"][data-view] .rm-view-pad {
+    display: none;
+  }
   .rm-tabs {
     display: none;
   }
