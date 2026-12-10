@@ -301,14 +301,71 @@ html[data-look="glass"] .nav.solid {
   background-color: transparent;
   box-shadow: none;
 }
-html[data-look="glass"] .nav.solid::after {
-  /* a light scrim keeps text legible over rows scrolling under the island */
+/* The top fade: once the page is scrolled, what scrolls up fades out softly
+   before it reaches the bar, so the islands always sit on calm ground (rows
+   used to slide visibly between and behind them). At the top of a page
+   (.nav.solid off: main.js's existing passive scroll check, > 24px) there is
+   none, and hero art and the sky are untouched.
+   Cost: ONE fixed, transparent-to-pointer layer with a plain gradient; only its
+   opacity changes (composited). No backdrop-filter, no mask on the page, no
+   per-frame script.
+   Where it sits — the stacking order, bottom to top:
+     sky canvas (-3/-2/-1, base.css) · #app's page (auto; its own small
+     z-indexes stay inside #app's flow, all under the nav) · THE NAV (100):
+     inside its stacking context this layer is z-index -1, so it is above the
+     page and under every island (logo, centre nav, buttons — and on a phone
+     the logo and the tab bar, both children of .nav) · player (200, and the
+     nav is visibility:hidden under it, which this layer inherits) · remote
+     (250) · sign-in / profile wall (260) · menus, sheets, peek, dialogs
+     (290–390) · play rooms: Wrapped, Pick, group rooms (380) · toasts (400).
+   position: fixed escapes .nav's box (a phone shrinks it to the right-hand
+   buttons) and its overflow: .nav has no transform/filter/contain, so the
+   viewport is this layer's containing block. */
+html[data-look="glass"] .nav::after {
   content: "";
-  position: absolute;
-  inset: 0 0 -30px;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--top-fade-h, calc(var(--nav-h) + 76px));
   z-index: -1;
   pointer-events: none;
-  background: linear-gradient(to bottom, rgba(var(--bg-rgb), 0.82), rgba(var(--bg-rgb), 0));
+  /* darkest at the very top, fully clear at its lower edge; eased stops, as a
+     straight ramp ends in a visible line where it reaches 0 */
+  background: linear-gradient(
+    to bottom,
+    rgba(var(--bg-rgb), 0.92) 0%,
+    rgba(var(--bg-rgb), 0.86) 38%,
+    rgba(var(--bg-rgb), 0.6) 58%,
+    rgba(var(--bg-rgb), 0.26) 78%,
+    rgba(var(--bg-rgb), 0.07) 91%,
+    rgba(var(--bg-rgb), 0) 100%
+  );
+  opacity: 0;
+  transition: opacity 180ms var(--ease, ease);
+}
+html[data-look="glass"] .nav.solid::after {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-look="glass"] .nav::after { transition: none; }
+}
+/* Not on the play screens (Taste, Pick for me, Pick together and group
+   rooms: js/play/stage.js makes the screen a .play-surface with its own room
+   behind it, under the same bar). Wrapped and the remote cover the bar. */
+html[data-look="glass"] body:has(#app .play-surface) .nav::after,
+html[data-look="glass"] body:has(#app .play-surface) .nav::before {
+  content: none;
+}
+/* What sticks just under the bar stays on top of the fade, not dimmed by it:
+   the Calendar's day panel (sticky at --nav-h + 16px) and, on a phone, the
+   X-Ray page's way-back bar (sticky under the pills). Neither reaches up to
+   the islands, so being over the nav's layer covers nothing. */
+@media (min-width: 1100px) {
+  html[data-look="glass"] .calg-panel { z-index: 101; } /* (static below 1100px) */
+}
+@media (max-width: 720px) {
+  html[data-look="glass"] .screen .xr-top { z-index: 101; } /* (sticky only here) */
 }
 html[data-look="glass"] .nav-logo {
   border-radius: 999px;
@@ -3723,8 +3780,36 @@ html[data-look="glass"]:root .card.wide .card-progress {
   html[data-look="glass"]:root .nav-spacer {
     display: none;
   }
-  html[data-look="glass"]:root .nav.solid::after {
-    display: none; /* a scrim the width of three buttons is a smudge */
+  html[data-look="glass"]:root .nav {
+    /* the top fade (see ".nav::after" by the nav's first rules): the logo and
+       the three round buttons, and a little under them */
+    --top-fade-h: calc(var(--nav-h) + 30px);
+  }
+  /* ...and a short twin at the bottom, under the floating tab bar (a child
+     of .nav, so this z-index -1 layer is under it too): rows no longer show
+     in the gap under the bar. Always on: there is a page under the bar from
+     the first frame, and the top's hero art is not down here. Same cost
+     rules. */
+  html[data-look="glass"]:root .nav::before {
+    content: "";
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    /* the bar's 12px float (or the home indicator) and its lower half: the
+       strip under the bar and its corners calm down, while its upper half
+       still refracts the page (a fade up past the whole bar, tried first,
+       left it a flat dark pill — no glass left) */
+    height: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 34px);
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(
+      to top,
+      rgba(var(--bg-rgb), 0.9) 0%,
+      rgba(var(--bg-rgb), 0.78) 35%,
+      rgba(var(--bg-rgb), 0.4) 68%,
+      rgba(var(--bg-rgb), 0) 100%
+    );
   }
   html[data-look="glass"]:root .nav-logo {
     position: fixed;
