@@ -243,7 +243,7 @@ export const openRecommend = async (item) => {
     label: `Recommend “${title}”`,
     size: "m",
     cls: "rec-sheet",
-    closeUi: "recommend.close",
+    closeUi: "recommend.close", // data-ui (the X)
     body: [
       list,
       el("label", { class: "rec-note-wrap" }, note, counter),
