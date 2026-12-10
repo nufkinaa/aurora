@@ -423,8 +423,11 @@ for (const look of ["glass", "legacy"]) {
       for (const it of bar.items) {
         // the ground right above and below each label, inside its own pill (as
         // wide as the word: the lit pill's rim light curves down at its ends)
+        // (2026-12-11: the lit tab is a word with a small lit mark under it,
+        // no capsule of its own — its ground is the bar's, like the others';
+        // the mark's own band at the foot of the item is not ground)
         const ground = it.active
-          ? groundOf(png, it.box, it.text, Math.max(0, it.text.left - it.box.left), true)
+          ? groundOf(png, { ...it.box, left: it.text.left, right: it.text.right, bottom: it.box.bottom - 6 }, it.text, 0)
           : groundOf(png, { ...it.box, left: it.text.left, right: it.text.right }, it.text, 0);
         const c = ratio(over(parseColor(it.color), ground), ground);
         worst = Math.min(worst, c);

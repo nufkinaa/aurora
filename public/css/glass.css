@@ -7171,3 +7171,19 @@ html[data-look="glass"]:root .genre-chips .chip.static + .chip.static::before {
   mask: none;
   opacity: 0.6;
 }
+
+/* A phone's tab bar: its words must hold 5:1 over the brightest poster
+   (test/ui/iphone-content-clear). With the quieter rest ink that needs the
+   picture behind the bar a step dimmer (0.47 -> 0.36; over the dark page
+   nothing changes) and the rest ink a step brighter than a computer's
+   (0.82 for 0.68). */
+@media (max-width: 720px) {
+  html[data-look="glass"]:root .nav-items {
+    --rg-post: saturate(2) brightness(0.36);
+    --tab-rest: rgba(255, 255, 255, 0.82);
+  }
+  /* (where no lens is drawn the bar's plain frost carries the same dimming) */
+  html[data-look="glass"]:root:not([data-lens]) .nav-items {
+    --g-blur: blur(3px) saturate(2) brightness(0.36);
+  }
+}
