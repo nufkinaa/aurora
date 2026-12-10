@@ -68,4 +68,28 @@ ui.test("desktop: Settings — genre chips start with the card's words, switches
   assert.ok(Math.abs(m.right - m.left) <= 3, `a row's switch stops ${Math.round(m.right)}px from the card's edge, the row starts ${Math.round(m.left)}px in`);
 });
 
+ui.test("glass: a pane that scrolls its own content carries no ring that would scroll with it", { viewport: WIDE }, async ({ page, goto, signIn, freshProfile }) => {
+  // (elia's photo, 2026-12-11: the player's settings scrolled down showed the
+  // menu's lit foot riding up through the middle of the list — the ring is
+  // placed against the pane, so it belongs to what scrolls)
+  await signIn(await freshProfile());
+  await goto("#/");
+  const rings = await page.evaluate(() => {
+    const out = {};
+    for (const cls of ["menu", "dropdown", "calg-panel"]) {
+      const e = document.createElement("div");
+      e.className = cls;
+      document.getElementById("app").append(e);
+      const cs = getComputedStyle(e);
+      out[cls] = { ring: getComputedStyle(e, "::before").content, scrolls: /auto|scroll/.test(cs.overflowY), edge: cs.boxShadow !== "none" };
+      e.remove();
+    }
+    return out;
+  });
+  for (const [cls, r] of Object.entries(rings)) {
+    if (r.scrolls) assert.equal(r.ring, "none", `.${cls} scrolls and still carries the ring`);
+    assert.ok(r.edge, `.${cls} lost its edge`);
+  }
+});
+
 ui.run({ concurrency: 1 });

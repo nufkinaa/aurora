@@ -6472,7 +6472,7 @@ html[data-look="glass"]:root .calg-day:focus-visible::after {
 html[data-look="glass"]:root .hero-pick:hover {
   box-shadow: var(--g-edge-thin);
 }
-html[data-look="glass"]:root .hh-tabs .chip.on {
+html[data-look="glass"]:root .hh-tabs:not(.cal-tabs) .chip.on {
   box-shadow: var(--g-edge-thin);
 }
 /* a pane that takes the keyboard's focus is drawn by its focus ring: the
@@ -6756,7 +6756,7 @@ html[data-look="glass"] {
   /* the mark under the chosen word */
   --tab-mark-w: 16px;
   --tab-mark-h: 3px;
-  --tab-rest: rgba(243, 244, 248, 0.66);
+  --tab-rest: rgba(255, 255, 255, 0.68);
 }
 
 /* --- the top bar (a phone's tab bar is the same list) --- */
@@ -6799,8 +6799,8 @@ html[data-look="glass"]:root .season-island {
   /* (each word keeps 10px of room either side for its focus ring; the row
      is drawn back by as much, so "Season 1" starts on the page's edge) */
   padding: 0;
-  margin-left: -10px;
-  gap: 6px;
+  margin-left: -14px;
+  gap: 0;
   border-radius: 0;
   background: none;
   box-shadow: none;
@@ -6812,12 +6812,13 @@ html[data-look="glass"]:root .season-island::before {
 }
 html[data-look="glass"]:root .season-island .season-pill {
   position: relative;
-  padding: 10px 10px 12px;
+  padding: 12px 14px 14px;
   border-radius: 999px;
   background: none;
   box-shadow: none;
   color: var(--tab-rest);
   font-size: 1rem;
+  line-height: 1.15;
   font-weight: 700;
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
 }
@@ -6827,9 +6828,9 @@ html[data-look="glass"]:root .season-island .season-pill.active {
 html[data-look="glass"]:root .season-island .season-pill.active::after {
   content: "";
   position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 3px;
+  left: 14px;
+  right: 14px;
+  bottom: 0;
   height: var(--tab-mark-h);
   border-radius: 999px;
   background: var(--accent);
@@ -6849,7 +6850,7 @@ html[data-look="glass"]:root .season-island .season-pill:focus-visible::after {
 }
 
 /* --- the Calendar's and the Household's switches --- */
-html[data-look="glass"]:root .hh-tabs .hh-tabs-track {
+html[data-look="glass"]:root .hh-tabs:not(.cal-tabs) .hh-tabs-track {
   padding: 0;
   margin-left: -10px;
   gap: 4px;
@@ -6857,7 +6858,7 @@ html[data-look="glass"]:root .hh-tabs .hh-tabs-track {
   background: none;
   box-shadow: none;
 }
-html[data-look="glass"]:root .hh-tabs .chip {
+html[data-look="glass"]:root .hh-tabs:not(.cal-tabs) .chip {
   position: relative;
   min-width: 0;
   min-height: 40px;
@@ -6871,15 +6872,15 @@ html[data-look="glass"]:root .hh-tabs .chip {
   font-size: 0.95rem;
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
 }
-html[data-look="glass"]:root .hh-tabs .chip::before {
+html[data-look="glass"]:root .hh-tabs:not(.cal-tabs) .chip::before {
   content: none;
 }
-html[data-look="glass"]:root .hh-tabs .chip.on {
+html[data-look="glass"]:root .hh-tabs:not(.cal-tabs) .chip.on {
   background: none;
   box-shadow: none;
   color: #fff;
 }
-html[data-look="glass"]:root .hh-tabs .chip.on::after {
+html[data-look="glass"]:root .hh-tabs:not(.cal-tabs) .chip.on::after {
   content: "";
   position: absolute;
   left: 10px;
@@ -6891,15 +6892,15 @@ html[data-look="glass"]:root .hh-tabs .chip.on::after {
   box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.85), 0 0 2px rgba(var(--accent-rgb), 0.9);
 }
 @media (hover: hover) {
-  html[data-look="glass"]:root .hh-tabs .chip:hover:not(.on) {
+  html[data-look="glass"]:root .hh-tabs:not(.cal-tabs) .chip:hover:not(.on) {
     background: none;
     color: #fff;
   }
 }
-html[data-look="glass"]:root .hh-tabs .chip:focus-visible {
+html[data-look="glass"]:root .hh-tabs:not(.cal-tabs) .chip:focus-visible {
   box-shadow: var(--focus-ring);
 }
-html[data-look="glass"]:root .hh-tabs .chip:focus-visible::after {
+html[data-look="glass"]:root .hh-tabs:not(.cal-tabs) .chip:focus-visible::after {
   display: none;
 }
 
@@ -6945,4 +6946,143 @@ html[data-look="glass"]:root :is(.hero-kicker, .detail-info .hero-kicker) {
 html[data-look="glass"] .hero-unmute {
   --g-fill: var(--ge-fill);
   --g-blur: var(--ge-blur);
+}
+
+/* A pane that scrolls its own content keeps its edge in its box-shadow
+   alone. The ring (::before) is placed against the pane and so belongs to
+   what scrolls: in the player's settings, scrolled down, the pane's lit
+   foot rode up through the middle of the list (elia's photo, 2026-12-11).
+   The rim, the colour split and the pool along the foot are in --g-edge*,
+   which does not move. (A dialog scrolls its body, not itself.) */
+html[data-look="glass"]:root :is(.menu, .dropdown, .calg-panel)::before {
+  content: none;
+}
+
+/* ---------- Fewer boxes, second pass: what the reading said (2026-12-11) ----------
+   docs: MICRO-DESIGN (Refactoring UI, Hobday's rules, the laws of proximity
+   and common region, Apple's "always avoid glass on glass", NN/g on tabs).
+   - A press in the bar is ink and a small give, not a lens raised on the
+     bar (a second glass on the glass for a moment, with a 0.38 s spring).
+   - A show's seasons stand on one hairline (their floor, and the tie to
+     the list under them); the chosen word's mark sits on it, as wide as
+     the word — the bar's mark is a short dash, on purpose: one is where
+     you are in the app, the other where you are in the page.
+   - "Mark season watched" acts on the season: words with a tick, not one
+     more shape beside the tabs.
+   - Two switches, one under the other, are two kinds: which view (words),
+     then what in it (chips).
+   - FILM / SERIES is a label, and a title's genres are words. */
+html[data-look="glass"]:root .nav .nav-items .nav-item:active {
+  transform: scale(0.97);
+  opacity: 0.7;
+  background: none;
+  box-shadow: none;
+  transition-duration: 0.09s;
+}
+html[data-look="glass"]:root .nav .nav-items .nav-item {
+  transition: color 0.16s ease, opacity 0.16s ease, transform 0.16s var(--ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-look="glass"]:root .nav .nav-items .nav-item:active {
+    transform: none;
+  }
+}
+/* the seasons' floor */
+html[data-look="glass"]:root .season-bar {
+  background: linear-gradient(rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.12)) no-repeat;
+  background-size: calc(100% - 2 * var(--page-x)) 1px;
+  background-position: var(--page-x) calc(100% - 4px);
+  align-items: flex-end;
+}
+html[data-look="glass"]:root .season-bar-trailing {
+  align-self: center;
+}
+/* an action on the season: words */
+html[data-look="glass"]:root .season-bar-trailing :is(.season-pill, .btn, button) {
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
+}
+html[data-look="glass"]:root .season-bar-trailing :is(.season-pill, .btn, button)::before {
+  content: none;
+}
+@media (hover: hover) {
+  html[data-look="glass"]:root .season-bar-trailing :is(.season-pill, .btn, button):hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+    transform: none;
+  }
+}
+html[data-look="glass"]:root .season-bar-trailing :is(.season-pill, .btn, button):focus-visible {
+  box-shadow: var(--focus-ring);
+}
+/* the Calendar's second switch (Coming up / Recently out): loose chips */
+html[data-look="glass"]:root .cal-tabs .hh-tabs-track {
+  padding: 0;
+  gap: 8px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+html[data-look="glass"]:root .cal-tabs .chip {
+  min-width: 0;
+  background: var(--g-fill-chip);
+  box-shadow: var(--g-edge-thin);
+  backdrop-filter: var(--g-blur);
+  -webkit-backdrop-filter: var(--g-blur);
+}
+html[data-look="glass"]:root .cal-tabs .chip.on {
+  background: linear-gradient(var(--g-well), var(--g-well)), var(--g-fill-chip);
+  box-shadow: var(--g-well-edge);
+  color: var(--g-ink-on);
+}
+/* FILM / SERIES: a label in its own ink, no pill */
+html[data-look="glass"]:root :is(.hero-kicker, .detail-info .hero-kicker) {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75), 0 0 12px rgba(0, 0, 0, 0.55);
+}
+html[data-look="glass"]:root :is(.hero-kicker, .detail-info .hero-kicker)::before {
+  content: none;
+}
+/* a title's genres: words in a line */
+html[data-look="glass"]:root .genre-chips {
+  gap: 0;
+}
+html[data-look="glass"]:root .genre-chips .chip.static {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.6);
+}
+html[data-look="glass"]:root .genre-chips .chip.static + .chip.static::before {
+  content: "·";
+  display: inline;
+  position: static;
+  margin: 0 8px;
+  padding: 0;
+  background: none;
+  -webkit-mask: none;
+  mask: none;
+  opacity: 0.6;
 }
