@@ -471,35 +471,6 @@ const IconBtn = ({
   );
 };
 
-const GhostBtn = ({
-  label,
-  hasTVPreferredFocus,
-  edgeLeft,
-  small,
-  onPress,
-  ref,
-}: {
-  label: string;
-  hasTVPreferredFocus?: boolean;
-  edgeLeft?: boolean;
-  small?: boolean;
-  onPress: () => void;
-  // Forwarded to the Focusable so the page can register one of these as its
-  // focus fallback (requestTVFocus lives on the host instance).
-  ref?: React.Ref<View>;
-}) => (
-  <Focusable
-    round
-    ref={ref}
-    hasTVPreferredFocus={hasTVPreferredFocus}
-    edgeLeft={edgeLeft}
-    holdLeft={edgeLeft}
-    onPress={onPress}
-    style={[styles.ghost, small && styles.ghostSmall]}>
-    <Text style={[styles.ghostText, small && styles.ghostTextSmall]}>{label}</Text>
-  </Focusable>
-);
-
 // The season last picked BY HAND on a show's page, per show, for this run —
 // the site keeps the same in localStorage (`aurora-season-<id>`). A profile's:
 // dropped when the profile is left (profileScope.ts).
@@ -3225,21 +3196,6 @@ const styles = StyleSheet.create({
   playRow: {flexDirection: 'row', alignItems: 'center', gap: 8},
   playSpin: {width: 16, height: 16, transform: [{scale: 0.8}]},
   playText: {color: colors.bg, fontSize: fontSize.body, fontWeight: '800'},
-  // Translucent rather than the flat surface colour: these sit on artwork now,
-  // and a solid slab there reads as a hole punched in the picture.
-  ghost: {
-    backgroundColor: 'rgba(255,255,255,0.14)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
-    paddingVertical: 9,
-    paddingHorizontal: 16,
-    minHeight: 40,
-    justifyContent: 'center',
-    alignSelf: 'flex-start',
-  },
-  ghostText: {color: colors.text, fontSize: fontSize.body, fontWeight: '700'},
-  ghostSmall: {paddingVertical: 6, paddingHorizontal: 12, minHeight: 32, backgroundColor: 'rgba(255,255,255,0.09)'},
-  ghostTextSmall: {fontSize: fontSize.small},
   note: {color: colors.accent, fontSize: fontSize.small, fontWeight: '700', marginTop: spacing.sm},
   // [household] the recommendation banner under the icon row
   // the icon row's own width (actionsSecondary), past the 42% lockup: who + Not for me on one
