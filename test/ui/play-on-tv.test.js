@@ -55,7 +55,9 @@ ui.test("phone: Play on TV to a TV on its profile wall — one press and a confi
   try {
     await signIn(profile);
     await goto(page, srv, `#/movie/${lib.film2.id}`, ".rm-playon:not([hidden])");
-    assert.match(await page.locator(".rm-playon").innerText(), /Play on Living room TV/);
+    // (the button is named for the TV; a phone's title-page tile says "Play on TV" on one line — tap-targets.test.js)
+    assert.equal(await page.locator(".rm-playon").getAttribute("aria-label"), "Play on Living room TV");
+    assert.match(await page.locator(".rm-playon").innerText(), /^Play on (Living room )?TV$/);
     await page.locator(".rm-playon").click();
     // one TV: the sheet comes up all the same, to confirm
     const row = page.locator(".rm-sheet-wrap.on .rm-sheet-row", { hasText: "Living room TV" }).first();

@@ -73,7 +73,9 @@ for (const look of ["glass", "legacy"]) {
       await signIn(profile);
       await goto(page, srv, `#/movie/${lib.film2.id}`, ".rm-playon:not([hidden])");
       assert.equal(await page.evaluate(() => document.documentElement.dataset.look || "legacy"), look);
-      assert.match(await page.locator(".rm-playon").innerText(), /Play on Living room TV/);
+      // (the button is named for the TV; a phone's title-page tile says "Play on TV" on one line — tap-targets.test.js)
+      assert.equal(await page.locator(".rm-playon").getAttribute("aria-label"), "Play on Living room TV");
+      assert.match(await page.locator(".rm-playon").innerText(), /^Play on (Living room )?TV$/);
       await shot(page, `phone-${look}-title-page`);
       // the nav's Remote button is there while a TV is on
       assert.equal(await page.locator("#nav-remote").isVisible(), true);
