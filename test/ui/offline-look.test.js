@@ -72,19 +72,18 @@ const pickOriginal = async (page) => {
   await page.locator(".offline-sheet .offline-opt", { hasText: "Original" }).first().click();
 };
 
-ui.test("nothing saved yet: two lines that teach, the room on the device, and what is worth having — one press saves it and it lands on the screen", async ({ srv, freshProfile }) => {
+ui.test("nothing saved yet: a line that teaches, the room on the device, and what is worth having — one press saves it and it lands on the screen", async ({ srv, freshProfile }) => {
   const profile = await freshProfile();
   // in the middle of a film, and one episode into a show
   await srv.api.setProgress(profile, srv.lib.film1.id, 20, 60);
   await srv.api.setProgress(profile, srv.lib.e1.id, 44, 45);
   const { context, page, errors } = await open(srv, profile, DESKTOP);
   try {
-    await page.waitForSelector(".dev-empty .dev-empty-title");
+    await page.waitForSelector(".saved-empty .empty-title");
     assert.equal(await page.locator(".browse-head h1").innerText(), "On this device");
-    assert.equal(await page.locator(".dev-empty-title").innerText(), "Nothing saved for offline yet");
-    const words = await page.locator(".dev-empty").innerText();
+    assert.equal(await page.locator(".saved-empty .empty-title").innerText(), "Nothing saved for offline yet");
+    const words = await page.locator(".saved-empty").innerText();
     assert.match(words, /Save to this device[\s\S]*lands here/);
-    assert.match(words, /plays anywhere/);
     assert.match(words, /Room on this device: ≈ /);
     assert.doesNotMatch(words, /null|undefined|cache|quota|service worker/i);
     // what is worth having: the film stopped in, the next episode — never the one already watched
@@ -302,8 +301,8 @@ ui.test("a kids profile on the same device: the grown-up's copy is not on its pl
     await page.waitForSelector(".dev-row");
     // the same browser, the child's profile
     await as(kid, "#/saved");
-    await page.waitForSelector(".saved-section, .dev-empty", { timeout: 20000 });
-    await until(() => page.evaluate(() => !!document.querySelector(".dev-empty")), "the child's place is empty");
+    await page.waitForSelector(".saved-section, .saved-empty", { timeout: 20000 });
+    await until(() => page.evaluate(() => !!document.querySelector(".saved-empty")), "the child's place is empty");
     assert.deepEqual(await page.evaluate(async () => { const { state } = await import("/js/state.js"); return state.profile && { id: state.profile.id, kids: !!state.profile.kids }; }), { id: kid.id, kids: true }, "the page is the child's");
     assert.equal(await page.locator(".dev-row, .dev-group").count(), 0, "none of the grown-up's copies");
     const words = await page.locator(".saved-screen").innerText();
@@ -332,9 +331,9 @@ ui.test("reduced motion and the keyboard: nothing of the mark moves; Tab reaches
   const { context, page, errors } = await open(srv, profile, DESKTOP);
   try {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    // the place with nothing on it: its mark settles without moving
-    await page.waitForSelector(".dev-empty-mark");
-    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".dev-empty-mark")).animationName), "none");
+    // the place with nothing on it: its icon stands still
+    await page.waitForSelector(".saved-empty .empty-art svg");
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".saved-empty .empty-art svg")).animationName), "none");
     // the mark while a save is prepared, and as it lands
     const still = await page.evaluate(async () => {
       const ui = await import("/js/offlineUi.js");

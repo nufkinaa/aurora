@@ -25,7 +25,7 @@
 // the night sky, people as seats, the deck of js/play/deck.js, and the reveal
 // as the one reward. Only the look and the motion live here; the rules, the
 // words (groupwords.js) and the server's answers are as they were.
-import { el, posterImg, artUrl, toast, haptic, debounce } from "../ui.js";
+import { el, posterImg, artUrl, toast, haptic, debounce, emptyState } from "../ui.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { navigate, untilLeave } from "../router.js";
@@ -272,7 +272,7 @@ export const renderGroup = async (root, params = {}) => {
   const screen = el("div", { class: "screen gp page-pad pg-group" });
   root.append(screen);
   if (!state.profile) {
-    screen.append(el("div", { class: "empty" }, el("div", { class: "glyph" }, "👤"), "Pick a profile first."));
+    screen.append(emptyState({ icon: "profile", title: "Pick a profile first" }));
     return;
   }
   const pid = state.profile.id;
@@ -305,7 +305,7 @@ export const renderGroup = async (root, params = {}) => {
   const wide = () => vw >= 1800 && vh >= 1000;
   let options = null;
   try { options = await api.group.options(pid); } catch {
-    body.append(el("div", { class: "empty" }, "Couldn't reach Aurora — try again in a moment."));
+    body.append(emptyState({ icon: "report", title: "Couldn't reach Aurora", text: "Try again in a moment." }));
     return;
   }
   const code = G.tidyCode(params.code || "");

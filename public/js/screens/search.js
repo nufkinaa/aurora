@@ -8,7 +8,7 @@
 // card that was first stays first unless something matches better, cards
 // already on screen are kept (moved, never rebuilt), and a reply for a query
 // that is no longer in the box is dropped — its request is cancelled.
-import { el, icons, debounce, restoreScrollY } from "../ui.js";
+import { el, icons, debounce, restoreScrollY, emptyState } from "../ui.js";
 import { api } from "../api.js";
 import { track } from "../usage.js";
 import { tmStart, tmLap } from "../telemetry.js"; // [analytics]
@@ -111,7 +111,7 @@ export const renderSearch = async (root) => {
   const relatedTitle = el("h2", { class: "row-title" });
   const relatedGrid = el("div", { class: "grid search-grid" });
   const relatedHost = el("div", { class: "search-related hidden" }, relatedTitle, relatedGrid);
-  const status = el("div", { class: "empty hidden" });
+  const status = el("div", { class: "search-status hidden" });
   // "Searching…" / "Searching the catalogue…" — under whatever is already
   // on screen, so the local hits never wait for the slow lookup.
   const busy = el("div", { class: "search-busy hidden", role: "status", "aria-live": "polite" },
@@ -233,23 +233,13 @@ export const renderSearch = async (root) => {
     status.innerHTML = "";
     // ("partial" here: a related row but no match of its own — still a failure)
     if (note === "unreachable" || note === "offline" || note === "partial") {
-      status.append(
-        el("div", { class: "glyph" }, "📡"),
-        el("div", { class: "search-fail" }, note === "offline" ? SEARCH_TEXT.offline : SEARCH_TEXT.unreachable),
-        el("div", { style: { marginTop: "14px" } }, retryBtn(retry)));
+      status.append(emptyState({ icon: "report", title: note === "offline" ? SEARCH_TEXT.offline : SEARCH_TEXT.unreachable, action: retryBtn(retry), cls: "search-fail" }));
     } else if (note === "short") {
-      status.append(
-        el("div", { class: "glyph" }, "🔍"),
-        shortText(q),
-        el("div", { class: "search-hint" }, "Keep typing, or press Search to look through the catalogue too."));
+      status.append(emptyState({ icon: "search", title: shortText(q), text: "Keep typing, or press Search to look through the catalogue too.", cls: "search-short" }));
     } else {
-      status.append(
-        el("div", { class: "glyph" }, "🔍"),
-        noResultsText(q),
-        el("div", { style: { marginTop: "14px" } },
-          // Movies opens on its "All" shelf — what's trending, with the
-          // library up front (the old Requests page is no longer in the nav)
-          el("a", { class: "btn small focusable", href: "#/movies" }, "Browse what's trending")));
+      // Movies opens on its "All" shelf — what's trending, with the library
+      // up front (the old Requests page is no longer in the nav)
+      status.append(emptyState({ icon: "search", title: noResultsText(q), text: "Check the spelling, or try fewer words.", action: { label: "Browse what's trending", href: "#/movies" }, cls: "search-none" }));
     }
     status.classList.remove("hidden");
   };

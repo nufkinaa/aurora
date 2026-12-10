@@ -27,7 +27,7 @@
 // A card opens the title. "Play" plays what the server has; "Save & watch"
 // asks for the best copy of what it has not (the title page's own pick and
 // request, POST …/calendar/save) — only ever on a press.
-import { el, posterImg, toast, restoreScrollY, icons } from "../ui.js";
+import { el, posterImg, toast, restoreScrollY, icons, emptyState, setBusy } from "../ui.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { openItem } from "../components.js";
@@ -40,7 +40,6 @@ export const CALENDAR_TITLE = "Calendar";
 const TABS = [["upcoming", "Coming up"], ["recent", "Recently out"]];
 const VIEWS = [["month", CAL_WORDS.month], ["list", CAL_WORDS.list]];
 const SAVE_WORD = "Save & watch";
-const SAVING_WORD = "Saving…";
 const PLAY_WORD = "Play";
 const FAILED_LINE = "Couldn't load the calendar right now.";
 const RETRY_WORD = "Try again";
@@ -174,9 +173,8 @@ export const renderCalendar = async (root) => {
       class: "btn small btn-primary focusable cal-save",
       onclick: async (ev) => {
         ev.stopPropagation();
-        btn.disabled = true;
-        btn.classList.add("busy");
-        btn.textContent = SAVING_WORD;
+        if (btn.classList.contains("busy")) return;
+        setBusy(btn, true); // (its words stay: a spinner says it is working)
         let r = null;
         try { r = await api.calendarSave(pid, e.save); } catch (err) {
           toast((err && err.message) || SAVE_FAILED, "⚠️");
@@ -187,9 +185,7 @@ export const renderCalendar = async (root) => {
           return;
         }
         if (!btn.isConnected) return;
-        btn.disabled = false;
-        btn.classList.remove("busy");
-        btn.textContent = SAVE_WORD;
+        setBusy(btn, false);
       },
     }, SAVE_WORD);
     return btn;
@@ -253,7 +249,10 @@ export const renderCalendar = async (root) => {
     const days = (cal && cal[lastTab]) || [];
     const empty = emptyLine(cal, lastTab);
     if (empty) {
-      body.replaceChildren(el("div", { class: "empty cal-empty" }, el("div", { class: "glyph" }, "🗓️"), empty));
+      // (the sentence is the server's, the same in every app; the title only
+      // names the state, so it does not say the sentence twice)
+      const title = !(cal && cal.counts && cal.counts.titles) ? "Nothing on your calendar yet" : "All quiet for now";
+      body.replaceChildren(emptyState({ icon: "calendar", title, text: empty, cls: "cal-empty" }));
       return;
     }
     body.replaceChildren(...days.map((d) => el("section", { class: "cal-day", "data-day": d.day },
@@ -581,8 +580,7 @@ export const renderCalendar = async (root) => {
     if (lastY) restoreScrollY(lastY);
   };
 
-  const failed = () => el("div", { class: "empty" }, el("div", { class: "glyph" }, "📡"), FAILED_LINE,
-    el("div", { style: { marginTop: "14px" } }, el("button", { "data-ui": "calendar.retry", class: "btn small focusable", onclick: () => load() }, RETRY_WORD)));
+  const failed = () => emptyState({ icon: "report", title: FAILED_LINE, action: { label: RETRY_WORD, ui: "calendar.retry", onclick: () => load() } });
 
   const load = async () => {
     stopMonth();

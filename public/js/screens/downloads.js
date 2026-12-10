@@ -10,7 +10,7 @@
 // the nav's "✓ ready" nudge for it everywhere you're signed in. A dead
 // request can be retried (same source, one press) or cleared off the page;
 // a dead "Get another version" offers the next candidates instead.
-import { el, icons, posterImg, fmtBytes, toast } from "../ui.js";
+import { el, icons, posterImg, fmtBytes, toast, emptyState } from "../ui.js";
 import { navigate, untilLeave } from "../router.js";
 import { api } from "../api.js";
 import { state, downloads, myDownloads } from "../state.js";
@@ -456,7 +456,7 @@ export const renderDownloads = async (root) => {
     body.innerHTML = "";
     if (!state.profile) {
       summary.textContent = "";
-      body.append(el("div", { class: "empty" }, "Pick a profile to see your downloads."));
+      body.append(emptyState({ icon: "profile", title: "Pick a profile to see your downloads" }));
       return;
     }
     const mine = myDownloads().sort(byNewest);
@@ -474,28 +474,20 @@ export const renderDownloads = async (root) => {
 
     if (!mine.length && state.downloadsFailed) {
       // the read failed (the server restarting): it is asked again by itself (main.js)
-      body.append(
-        el("div", { class: "empty dl-empty dl-retrying" },
-          el("div", { class: "glyph" }, "📡"),
-          el("h2", {}, "Couldn't load your downloads"),
-          el("p", {}, "The server didn't answer — trying again…")),
-      );
+      body.append(emptyState({ icon: "report", title: "Couldn't load your downloads", text: "The server didn't answer — trying again…", cls: "dl-empty dl-retrying" }));
     } else if (!mine.length) {
       // a save to THIS device is under way (its section is above): this is
       // only about the server's downloads, and says so in a smaller voice
       const saving = offline.listJobs().length > 0;
-      body.append(
-        el(
-          "div",
-          { class: `empty dl-empty${saving ? " dl-empty-quiet" : ""}` },
-          el("div", { class: "glyph" }, "⬇"),
-          el("h2", {}, saving ? "Nothing downloading to the server" : "Nothing downloading yet"),
-          el("p", {}, "Open any title, pick a source and press SAVE — it downloads to the server and lands here, and in the library, when it's done."),
-          el("div", { class: "dl-empty-actions" },
-            el("button", { class: "btn small focusable", onclick: () => navigate("#/movies") }, "Browse Movies"),
-            el("button", { class: "btn small focusable", onclick: () => navigate("#/shows") }, "Browse Shows")),
-        ),
-      );
+      // (one button, as My List's: Movies and Shows are both in the bar, and
+      // Movies opens on what's trending)
+      body.append(emptyState({
+        icon: "downloads",
+        title: saving ? "Nothing downloading to the server" : "Nothing downloading yet",
+        text: "Open any title, pick a source and press SAVE — it downloads to the server and lands here, and in the library, when it's done.",
+        action: { label: "Browse what's trending", onclick: () => navigate("#/movies") },
+        cls: `dl-empty${saving ? " dl-empty-quiet" : ""}`,
+      }));
     }
     // Moving first (that's what you came to check), then what's waiting and
     // why, then the payoff, then what died — and the rest of the house last.

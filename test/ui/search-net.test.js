@@ -44,7 +44,7 @@ const titles = (page) => page.evaluate(() => [...document.querySelectorAll("#app
 const record = (page) => page.evaluate(() => {
   window.__said = [];
   const note = () => {
-    const status = document.querySelector("#app .screen > .empty:not(.hidden)");
+    const status = document.querySelector("#app .screen > .search-status:not(.hidden)");
     const hint = document.querySelector("#app .screen .search-hint");
     const busy = document.querySelector("#app .search-busy:not(.hidden) .search-busy-text");
     for (const t of [status && status.textContent, hint && hint.textContent, busy && busy.textContent]) {
@@ -72,7 +72,7 @@ ui.test("a catalogue slower than the page waits: 'Still searching…', then La C
   const words = await said(page);
   assert.ok(words.some((t) => /Still searching/.test(t)), `said: ${JSON.stringify(words)}`);
   assert.ok(!words.some((t) => /No results|Couldn't reach/.test(t)), `never "No results" for a slow catalogue — said: ${JSON.stringify(words)}`);
-  assert.equal(await page.locator("#app .screen > .empty:not(.hidden)").count(), 0, "nothing to say once it is found");
+  assert.equal(await page.locator("#app .screen > .search-status:not(.hidden)").count(), 0, "nothing to say once it is found");
 });
 
 ui.test("a catalogue that stays down: 'Couldn't reach the catalogue — try again' with a button, which finds it once it is back (phone)", { viewport: PHONE, allow: [/Failed to load resource/] }, async ({ page, srv, goto, signIn, freshProfile }) => {
@@ -83,10 +83,10 @@ ui.test("a catalogue that stays down: 'Couldn't reach the catalogue — try agai
   const box = page.locator(BOX);
   await box.fill("tampopo");
   await box.press("Enter");
-  const fail = page.locator("#app .screen > .empty:not(.hidden) .search-fail");
+  const fail = page.locator("#app .screen > .search-status:not(.hidden) .search-fail");
   await fail.waitFor({ timeout: 15000 });
-  assert.equal(await fail.textContent(), "Couldn't reach the catalogue — try again");
-  const retry = page.locator('#app .screen > .empty [data-ui="search.retry"]');
+  assert.equal(await fail.locator(".empty-title").textContent(), "Couldn't reach the catalogue — try again");
+  const retry = page.locator('#app .screen > .search-status [data-ui="search.retry"]');
   assert.equal(await retry.textContent(), "Try again");
   await page.waitForTimeout(1200); // (the message fades in)
   await shot(page, "phone-catalogue-down");
@@ -101,7 +101,7 @@ ui.test("a catalogue that stays down: 'Couldn't reach the catalogue — try agai
   await page.waitForFunction(() => [...document.querySelectorAll("#app .screen > .grid .card")].some((c) => /^Tampopo/.test(c.getAttribute("aria-label") || "")), null, { timeout: 15000 });
   await page.waitForFunction(() => document.querySelector("#app .search-busy").classList.contains("hidden"));
   await shot(page, "phone-found-after-try-again");
-  assert.equal(await page.locator("#app .screen > .empty:not(.hidden)").count(), 0);
+  assert.equal(await page.locator("#app .screen > .search-status:not(.hidden)").count(), 0);
   words = await said(page);
   assert.equal(words.filter((t) => /No results/.test(t)).length, 0);
 });
@@ -113,7 +113,7 @@ ui.test("the library answers while the catalogue is down: its cards stay up, and
   const box = page.locator(BOX);
   await box.fill("test film one");
   await box.press("Enter");
-  const hint = page.locator("#app .screen > .empty:not(.hidden) .search-hint");
+  const hint = page.locator("#app .screen > .search-status:not(.hidden) .search-hint");
   await hint.waitFor({ timeout: 15000 });
   assert.match(await hint.textContent(), /^Couldn't reach the catalogue — there may be more\. Try again$/);
   assert.equal((await titles(page))[0], "Test Film One", "the library's card never left");
@@ -132,7 +132,7 @@ ui.test("a catalogue that answered and found nothing: a real 'No results for …
   const box = page.locator(BOX);
   await box.fill("zzqqxxyy");
   await box.press("Enter");
-  await page.waitForFunction(() => /No results for “zzqqxxyy”/.test(document.querySelector("#app .screen > .empty:not(.hidden)")?.innerText || ""), null, { timeout: 15000 });
+  await page.waitForFunction(() => /No results for “zzqqxxyy”/.test(document.querySelector("#app .screen > .search-status:not(.hidden)")?.innerText || ""), null, { timeout: 15000 });
   const words = await said(page);
   assert.ok(!words.some((t) => /Still searching|Couldn't reach/.test(t)), `answered at once, no retry — said: ${JSON.stringify(words)}`);
 });

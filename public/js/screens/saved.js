@@ -21,7 +21,7 @@
 // Remove never asks twice: the row goes at once and a line offers Undo; the
 // copy itself is dropped when that line is gone (or the screen is left).
 // Only THIS device's copies; a kids profile sees only its own.
-import { el, icons, fmtBytes, toast } from "../ui.js";
+import { el, icons, fmtBytes, toast, emptyState } from "../ui.js";
 import { navigate, untilLeave } from "../router.js";
 import { state, progressFor } from "../state.js";
 import { api } from "../api.js";
@@ -108,10 +108,13 @@ export const renderSaved = async (root) => {
   } catch {}
 
   if (!offline.available()) {
-    body.append(el("div", { class: "saved-empty dev-empty dev-empty-locked" },
-      el("div", { class: "dev-empty-art" }, mark("none", 0, "dev-empty-mark")),
-      el("h3", { class: "dev-empty-title" }, "Saving needs the secure address"),
-      el("p", { class: "dev-empty-text" }, "Open Aurora at its https address (or on the computer it runs on) and a Save to this device button appears on every film and episode. Your own files below play either way.")));
+    body.append(emptyState({
+      icon: "saved",
+      title: "Saving needs the secure address",
+      text: "Open Aurora at its https address (or on the computer it runs on) and a Save to this device button appears on every film and episode.",
+      hint: "Your own files below play either way.",
+      cls: "saved-empty saved-empty-locked",
+    }));
     return;
   }
 
@@ -428,15 +431,17 @@ export const renderSaved = async (root) => {
     }
     const offers = el("div", { class: "dev-offers hidden" });
     const free = sum && sum.quota ? Math.max(0, sum.free) : null;
-    body.append(el("div", { class: "saved-empty dev-empty" }, ...[
-      el("div", { class: "dev-empty-art", "aria-hidden": "true" }, mark("none", 0, "dev-empty-mark")),
-      el("h3", { class: "dev-empty-title" }, "Nothing saved for offline yet"),
-      el("p", { class: "dev-empty-text" },
-        "Press ", el("span", { class: "dev-empty-key" }, el("span", { class: "dev-tool-ic", html: deviceIcon }), "Save to this device"), " on a film or an episode and it lands here."),
-      el("p", { class: "dev-empty-text" }, "Then it plays anywhere — a flight, a train, the middle of nowhere."),
-      free != null ? el("p", { class: "dev-empty-room" }, `Room on this device: ≈ ${fmtBytes(free)}`) : null,
-      offers,
-    ].filter(Boolean)));
+    // (the shared empty page — ui.js emptyState — and under it what is worth
+    // having with you; "plays anywhere" is the header's own line now)
+    const empty = emptyState({
+      icon: "saved",
+      title: "Nothing saved for offline yet",
+      text: ["Press ", el("span", { class: "dev-empty-key" }, el("span", { class: "dev-tool-ic", html: deviceIcon }), "Save to this device"), " on a film or an episode and it lands here."],
+      hint: free != null ? `Room on this device: ≈ ${fmtBytes(free)}` : null,
+      cls: "saved-empty",
+    });
+    empty.append(offers);
+    body.append(empty);
     if (state.noServer || navigator.onLine === false || !state.profile) return;
     // what would be worth having: one press each
     import("../offlinePack.js").then(async (pack) => {

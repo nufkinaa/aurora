@@ -29,7 +29,9 @@
   /* Text */
   --text: #f3f4f8;
   --text-dim: #9aa1b5;
-  --text-faint: #616880;
+  /* (#616880 until 2026-12-11: 3.5:1 on --bg, under the 4.5:1 body text
+     needs; #7a8198 is about 5:1 and still a step under --text-dim) */
+  --text-faint: #7a8198;
 
   /* Accent — used sparingly */
   --accent: #8b7bff;
@@ -85,6 +87,22 @@
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --t-fast: 160ms;
   --t-med: 280ms;
+  /* (2026-12-11) a press lands in 90 ms; sheets and full-screen changes take
+     the slow one; what leaves accelerates away (Material's "accelerate") */
+  --t-press: 90ms;
+  --t-slow: 400ms;
+  --ease-exit: cubic-bezier(0.3, 0, 1, 1);
+
+  /* Words that stand straight on the moving sky (a page's title and its
+     sub-line, a row's title, an empty page's words, a title's cast line):
+     a hairline dark edge round each letter, a close shade and a soft dark
+     halo, so they hold their contrast where the bright green curtain passes
+     behind them. Dark on the dark sky, it does not show as a glow. And the
+     quietest of those words is a near-white, not a grey: hierarchy on the
+     sky comes from size and weight (glass.css, "Words on the sky";
+     measured with tools/ui-audit/contrast.js). */
+  --sky-ink-shadow: 0 0 1px rgba(0, 0, 0, 0.9), 0 0 3px rgba(0, 0, 0, 0.7), 0 1px 10px rgba(0, 0, 0, 0.6);
+  --sky-ink-quiet: #e4e7ee;
 
   /* Buttons: one scale (2026-12-11). Three sizes, one weight, all pills.
      A height is its padding plus the 1.5 line: 48, 40 and 34 px.

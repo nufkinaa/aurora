@@ -3,7 +3,7 @@
 // then the newest), filtered by person — and, on the second tab, what this
 // person recommended and what became of it. js/recommend.js has the words
 // and the actions; the TV's screen is tv-native/src/screens/Household.tsx.
-import { el, restoreScrollY } from "../ui.js";
+import { el, restoreScrollY, emptyState } from "../ui.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { card } from "../components.js";
@@ -15,8 +15,9 @@ let lastTab = "for"; // "for" | "sent" — kept for the session
 let lastFrom = null; // a person's id, or null for Everyone
 let lastY = 0;
 
-const EMPTY_FOR = "Nothing recommended to you yet. When someone in your household recommends a film or a show, it shows up here.";
-const EMPTY_SENT = "You haven't recommended anything yet. Press Recommend on any film or show.";
+// (the TV says the same, as one paragraph: tv-native/src/householdRecs.ts)
+const EMPTY_FOR = ["Nothing recommended to you yet", "When someone in your household recommends a film or a show, it shows up here."];
+const EMPTY_SENT = ["You haven't recommended anything yet", "Press Recommend on any film or show."];
 
 export const renderHousehold = async (root, params = {}) => {
   // the address says the tab (#/household, #/household/sent): Back from a
@@ -56,9 +57,8 @@ export const renderHousehold = async (root, params = {}) => {
       },
     }, label);
 
-  const empty = (text) => el("div", { class: "empty hh-empty" }, el("div", { class: "glyph" }, "📨"), text);
-  const failed = () => el("div", { class: "empty" }, el("div", { class: "glyph" }, "📡"), "Couldn't load that right now.",
-    el("div", { style: { marginTop: "14px" } }, el("button", { class: "btn small focusable", onclick: () => paint() }, "Try again")));
+  const empty = ([title, text]) => emptyState({ icon: "household", title, text, cls: "hh-empty" });
+  const failed = () => emptyState({ icon: "report", title: "Couldn't load that right now", text: "The server didn't answer.", action: { label: "Try again", onclick: () => paint() } });
 
   let seenSent = false;
   const paint = async () => {

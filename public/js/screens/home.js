@@ -1,5 +1,5 @@
 // Home: rotating hero billboard + shelves (Continue Watching, My List, ...)
-import { el, icons, fmtDuration, fmtClock, formatRow, artUrl, heroArtWidth, heroCover, heroShowsPoster, restoreScrollY, holdWhileOffscreen, pictureWait, afterPictures, releaseInView } from "../ui.js";
+import { el, emptyState, icons, fmtDuration, fmtClock, formatRow, artUrl, heroArtWidth, heroCover, heroShowsPoster, restoreScrollY, holdWhileOffscreen, pictureWait, afterPictures, releaseInView } from "../ui.js";
 import { upgradeArt } from "../artUpgrade.js";
 import { blurOf } from "../blur.js";
 import { api, forgetWarm } from "../api.js";
@@ -156,12 +156,13 @@ export const renderHome = async (root) => {
     rememberHome(pid, data);
   } catch {
     screen.innerHTML = "";
-    screen.append(
-      el("div", { class: "empty", style: { paddingTop: "30vh" } },
-        el("div", { class: "glyph" }, "📡"),
-        "Couldn't load the library — is the server awake?",
-        el("div", { style: { marginTop: "14px" } },
-          el("button", { "data-ui": "home.retry", class: "btn small focusable", onclick: () => navigate("#/") }, "Try again"))));
+    screen.append(emptyState({
+      icon: "report",
+      title: "Couldn't load the library",
+      text: "Is the server awake?",
+      action: { label: "Try again", ui: "home.retry", onclick: () => navigate("#/") },
+      cls: "home-empty",
+    }));
     return;
   }
 
@@ -479,15 +480,14 @@ export const renderHome = async (root) => {
     // A kids profile with nothing rated for its age is not a server to set up
     // (the TV's Home says the same — tv-native/src/browseCopy.ts emptyHomeLine).
     const kidsAge = state.profile?.kids ? state.profile.kids.maxAge : null;
-    screen.append(
-      el("div", { class: "empty", style: { paddingTop: "180px" } },
-        el("div", { class: "glyph" }, "🎬"),
-        el("h2", {}, kidsAge != null ? "Nothing for this age here yet." : "Nothing here yet"),
-        el("p", { style: { marginTop: "8px" } }, kidsAge != null
-          ? `This profile shows titles rated ${kidsAge > 0 ? `for ages up to ${kidsAge}` : "for all ages"} — none are in the library yet.`
-          : "Point config.json at your Movies and Shows folders.")
-      )
-    );
+    screen.append(emptyState({
+      icon: "movies",
+      title: kidsAge != null ? "Nothing for this age here yet." : "Nothing here yet",
+      text: kidsAge != null
+        ? `This profile shows titles rated ${kidsAge > 0 ? `for ages up to ${kidsAge}` : "for all ages"} — none are in the library yet.`
+        : "Point config.json at your Movies and Shows folders.",
+      cls: "home-empty",
+    }));
   }
 
   // ----- rows -----

@@ -198,7 +198,7 @@ ui.test("phone 375: an episode saved from its card (progress on the card and in 
     await go("#/downloads", '.device-job[data-state="saving"]');
     assert.match(await page.locator(".device-job").innerText(), /Test Show · S1 E1[\s\S]*Saving to this device · \d+%/);
     assert.equal(await page.locator(".device-job .dl-bar").count(), 1);
-    assert.match(await page.locator(".dl-empty h2").innerText(), /Nothing downloading to the server/, "the server's empty list does not contradict the save above it");
+    assert.match(await page.locator(".dl-empty .empty-title").innerText(), /Nothing downloading to the server/, "the server's empty list does not contradict the save above it");
     await shot(page, "episode-saving-downloads");
     release();
     await page.unroute("**/stream/video/**");
