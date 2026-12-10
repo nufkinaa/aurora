@@ -217,13 +217,13 @@ ui.test("the one-time notices appear once, do not block, and stay dismissed", as
   await waitForScreen(page);
 
   // "Aurora has a new look", once per profile
-  const notice = page.locator(".look-notice");
+  const notice = page.locator(".look-new-dialog");
   await notice.waitFor({ timeout: 5000 });
   assert.match(await notice.textContent(), /new look/);
   // it describes what is there: Home has no "Tonight row"
   assert.doesNotMatch(await notice.textContent(), /Tonight row/);
-  await page.click('.look-notice button:has-text("Got it")');
-  await page.waitForSelector(".look-notice-wrap", { state: "detached" });
+  await page.click('.look-new-dialog button:has-text("Got it")');
+  await page.waitForSelector(".modal-backdrop", { state: "detached" });
   await page.waitForFunction(async () => (await (await fetch("/api/profiles")).json()).find((p) => p.id === "default").lookNoticeSeen === true);
 
   // the app underneath is live: a nav click goes somewhere
@@ -236,7 +236,7 @@ ui.test("the one-time notices appear once, do not block, and stay dismissed", as
   await page.reload();
   await waitForScreen(page);
   await page.waitForTimeout(1500); // the note is scheduled 900 ms after entry
-  assert.equal(await page.locator(".look-notice").count(), 0, "the note came back after a reload");
+  assert.equal(await page.locator(".look-new-dialog").count(), 0, "the note came back after a reload");
   assert.equal((await api.profile("default")).lookNoticeSeen, true);
 });
 

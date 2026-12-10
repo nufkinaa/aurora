@@ -9,11 +9,10 @@
 //   addFromRec(item)        one press to My List from a recommendation
 //   dismissRec(item)        Not for me (with Undo)
 //   watchArrivals()         the toast when something new arrives (main.js, once)
-import { el, icons, toast, LIST_ADDED, listFailedLine, haptic } from "./ui.js";
+import { el, icons, toast, LIST_ADDED, listFailedLine, haptic, openDialog } from "./ui.js";
 import { api } from "./api.js";
 import { state } from "./state.js";
 import { navigate } from "./router.js";
-import { pushScope, popScope } from "./focus.js";
 import { onMessage } from "./ws.js";
 import { track } from "./usage.js";
 
@@ -124,17 +123,8 @@ export const openRecommend = async (item) => {
   const chosen = new Set();
   let people = [];
 
-  const close = () => {
-    if (!openWrap) return;
-    const w = openWrap;
-    openWrap = null;
-    document.removeEventListener("ui-back", w._onBack);
-    popScope(w);
-    w.classList.add("leaving");
-    setTimeout(() => w.remove(), 200);
-    if (returnTo && returnTo.isConnected) returnTo.focus({ preventScroll: true });
-  };
-  const returnTo = document.activeElement;
+  let dlg = null;
+  const close = () => { if (dlg) dlg.close(); };
 
   const list = el("div", { class: "rec-people", role: "group", "aria-label": "People" },
     el("div", { class: "rec-loading" }, "…"));
@@ -146,7 +136,7 @@ export const openRecommend = async (item) => {
     list.classList.toggle("more-below", more && list.scrollTop < list.scrollHeight - list.clientHeight - 2);
   };
   list.addEventListener("scroll", edges, { passive: true });
-  const status = el("div", { class: "rec-status", role: "status", "aria-live": "polite" });
+  const status = el("div", { class: "rec-status modal-foot-note", role: "status", "aria-live": "polite" });
   const note = el("textarea", {
     class: "rec-note focusable",
     rows: 2,
@@ -245,24 +235,30 @@ export const openRecommend = async (item) => {
     }
   });
 
-  const sheet = el("div", { class: "rec-sheet", role: "dialog", "aria-modal": "true", "aria-label": `Recommend “${title}”` },
-    el("div", { class: "rec-head" },
-      el("div", {},
-        el("h2", { class: "rec-title" }, `Recommend “${iso(title)}”`),
-        el("p", { class: "rec-sub" }, "Pick who should see it")),
-      el("button", { "data-ui": "recommend.close", type: "button", class: "btn btn-icon focusable rec-close", "aria-label": "Close", html: "✕", onclick: () => close() })),
-    list,
-    el("div", { class: "rec-foot" },
+  // (the one dialog layout, ui.js openDialog: the faces and the note scroll,
+  // Cancel and Send stay in view)
+  dlg = openDialog({
+    title: `Recommend “${iso(title)}”`,
+    sub: "Pick who should see it",
+    label: `Recommend “${title}”`,
+    size: "m",
+    cls: "rec-sheet",
+    closeUi: "recommend.close",
+    body: [
+      list,
       el("label", { class: "rec-note-wrap" }, note, counter),
+    ],
+    actions: [
       status,
-      el("div", { class: "rec-actions" }, sendBtn)),
-  );
-  const wrap = el("div", { class: "rec-wrap ui-overlay", onclick: (e) => e.target === wrap && close() }, sheet);
-  wrap._onBack = (e) => { e.preventDefault(); close(); };
-  document.addEventListener("ui-back", wrap._onBack);
-  (document.fullscreenElement || document.body).append(wrap);
+      el("button", { type: "button", class: "btn focusable", onclick: () => close() }, "Cancel"),
+      sendBtn,
+    ],
+    focus: () => list.querySelector(".rec-person:not(.off)") || dlg.head.querySelector(".modal-x"),
+    onClose: () => { if (openWrap === wrap) openWrap = null; },
+  });
+  const sheet = dlg.card;
+  const wrap = dlg.wrap;
   openWrap = wrap;
-  pushScope(wrap);
   track("feat", { f: "hhrec-open" });
 
   const loadPeople = async () => {

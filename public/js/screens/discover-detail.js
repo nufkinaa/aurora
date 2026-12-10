@@ -30,6 +30,7 @@ import {
   keptScrollFor,
   smooth,
   haptic,
+  openDialog,
 } from "../ui.js";
 import { api, forgetWarm } from "../api.js";
 import { playOnButton } from "../remote.js"; // [phone-remote]
@@ -652,33 +653,15 @@ const playStream = (stream, base, label, season, episode, alts = []) => {
 // Friendly confirmation sheet after a download request — a toast is easy to
 // miss, and this is the moment to set expectations (a few minutes; and on the
 // rare low-disk request, that an admin has to wave it through first).
-// Same modal pattern as profiles.js: ui-overlay class + focus scope + Back.
 // [offline-wish] `wish`: the title, for "Also save it to this device" (offlineWish.js)
 const showDownloadRequested = (label, needsApproval, onStream = null, wish = null) => {
-  const close = () => {
-    document.removeEventListener("ui-back", onBack);
-    popScope(backdrop);
-    backdrop.remove();
-  };
-  const onBack = (e) => {
-    e.preventDefault();
-    close();
-  };
-  const backdrop = el(
-    "div",
-    {
-      class: "modal-backdrop ui-overlay",
-      onclick: (e) => e.target === backdrop && close(),
-    },
-    el(
-      "div",
-      { class: "modal dl-confirm" },
-      el("div", { class: "dl-confirm-emoji" }, "🍿"),
-      el(
-        "h2",
-        { class: "dl-confirm-title" },
-        needsApproval ? "Download requested!" : "Downloading now!",
-      ),
+  // (the one dialog layout, ui.js openDialog)
+  const d = openDialog({
+    title: needsApproval ? "Download requested!" : "Downloading now!",
+    icon: "🍿",
+    size: "s",
+    cls: "dl-confirm",
+    body: [
       el(
         "p",
         { class: "dl-confirm-sub" },
@@ -689,28 +672,23 @@ const showDownloadRequested = (label, needsApproval, onStream = null, wish = nul
               "then a few minutes to land in your library — ready to play instantly, in full quality. " +
               "Go grab some popcorn; it'll be ready before it goes cold. 🍿",
       ),
-      el(
-        "div",
-        { class: "dl-confirm-actions" },
-        el(
-          "button",
-          { class: "btn btn-primary focusable", onclick: close },
-          "Great, can't wait",
-        ),
-        onStream &&
-          el(
-            "button",
-            { class: "btn focusable", onclick: () => { close(); onStream(); } },
-            "Stream it meanwhile",
-          ),
-      ),
       // [offline-wish] the moment to say "and onto this phone, please"
       wish && offline.available() && el("div", { class: "dl-confirm-wish" }, wishButton(wish, label, { onLeave: untilLeave })),
-    ),
-  );
-  document.body.append(backdrop);
-  document.addEventListener("ui-back", onBack);
-  pushScope(backdrop);
+    ],
+    actions: [
+      onStream &&
+        el(
+          "button",
+          { type: "button", class: "btn focusable", onclick: () => { d.close(); onStream(); } },
+          "Stream it meanwhile",
+        ),
+      el(
+        "button",
+        { type: "button", class: "btn btn-primary focusable", onclick: () => d.close() },
+        "Great, can't wait",
+      ),
+    ],
+  });
 };
 
 // Ask the server to download this exact source to the library. It starts right

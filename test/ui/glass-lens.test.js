@@ -59,7 +59,7 @@ for (const [name, viewport] of [["1440", { width: 1440, height: 900 }], ["1024",
 // ring — a search field and its suggestions, Settings, a show's episodes, the
 // Calendar, a sheet, the profile menu, the phone's side menu. Each ring is its
 // own pane's (a pane that was not placed is given a place at no weight).
-const PANES = ".menu,.nav-menu,.dropdown,.suggest-list,.toast,.peek,.look-notice,.party-panel,.trailer-box,.search-box,.claim-modal,.pref-section,.pair-card,.request-sent,.dl-callout,.detail-rate,.season-island,.calg-panel,.calg-next,.wn-card,.hero-unmute,.hero-pick,.episode,.source-row-wrap,.taste-tile,.party-strip-item,.profile-tile,.cal-entry,.chip,.cat-pill,.season-pill,.source-filter,.picker-btn,.hero-kicker,.calg-arrow,.episode-wrap > .ep-action,.btn:not(.btn-primary)";
+const PANES = ".menu,.nav-menu,.dropdown,.suggest-list,.toast,.peek,.look-notice,.modal,.party-panel,.trailer-box,.search-box,.claim-modal,.pref-section,.pair-card,.request-sent,.dl-callout,.detail-rate,.season-island,.calg-panel,.calg-next,.wn-card,.hero-unmute,.hero-pick,.episode,.source-row-wrap,.taste-tile,.party-strip-item,.profile-tile,.cal-entry,.chip,.cat-pill,.season-pill,.source-filter,.picker-btn,.hero-kicker,.calg-arrow,.episode-wrap > .ep-action,.btn:not(.btn-primary)";
 for (const [name, viewport] of [["1440", { width: 1440, height: 900 }], ["390", { width: 390, height: 844 }]]) {
   ui.test(`glass, ${name} px: every pane in the page wears the nav's ring, its own size`, { viewport }, async ({ page, signIn, freshProfile, goto, lib }) => {
     const me = await freshProfile();
@@ -78,11 +78,11 @@ for (const [name, viewport] of [["1440", { width: 1440, height: 900 }], ["390", 
     for (const route of ["#/preferences", `#/show/${show.id}`, "#/calendar"]) { await goto(route); await check(route); }
     await goto("#/");
     await page.evaluate(async () => { (await import("/js/ui.js")).confirmSheet({ title: "Remove it?", text: "A sheet.", ok: "Remove", cancel: "Keep it" }); });
-    await page.waitForSelector(".look-notice");
+    await page.waitForSelector(".modal.confirm-sheet");
     await check("a sheet");
-    for (const k of ["search-box", "suggest-list", "pref-section", "episode", "look-notice"]) assert.ok(seen.has(k), `a ring on .${k}`);
+    for (const k of ["search-box", "suggest-list", "pref-section", "episode", "modal"]) assert.ok(seen.has(k), `a ring on .${k}`);
     // what the ring draws: the nav's rim and glint, no light along the top
-    const ring = await page.evaluate(() => getComputedStyle(document.querySelector(".look-notice"), "::before").backgroundImage);
+    const ring = await page.evaluate(() => getComputedStyle(document.querySelector(".modal.confirm-sheet"), "::before").backgroundImage);
     assert.match(ring, /radial-gradient/, "the glint");
     assert.match(ring, /linear-gradient\(rgba\(255, 255, 255, 0\.05\)/, "the Fresnel rim starts dim at the top");
   });
@@ -108,11 +108,11 @@ for (const [name, viewport] of [["1440", { width: 1440, height: 900 }], ["390", 
     await goto("#/");
     await lensReady(page);
     await page.evaluate(async () => { (await import("/js/ui.js")).confirmSheet({ title: "Remove it?", text: "A sheet.", ok: "Remove", cancel: "Keep it" }); });
-    await page.waitForSelector(".look-notice");
+    await page.waitForSelector(".modal.confirm-sheet");
     await page.waitForTimeout(500);
-    assert.doesNotMatch(await filterOf(".look-notice"), /url\(/, "a sheet keeps its plain frost");
+    assert.doesNotMatch(await filterOf(".modal.confirm-sheet"), /url\(/, "a sheet keeps its plain frost");
     await page.getByRole("button", { name: "Keep it" }).click();
-    await page.waitForSelector(".look-notice-wrap", { state: "detached", timeout: 8000 });
+    await page.waitForSelector(".modal-backdrop", { state: "detached", timeout: 8000 });
     if (name === "390") {
       await page.locator(".nav-more").click();
       await page.waitForSelector(".nav-more-sheet");

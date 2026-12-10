@@ -79,10 +79,10 @@ for (const [name, viewport, look] of [["desktop", DESKTOP, "glass"], ["desktop c
 
     // Save on the CAM: asked first; "Cancel" saves nothing
     await cards.first().locator(".src-save").click();
-    const sheet = page.locator(".look-notice.sheet");
+    const sheet = page.locator(".confirm-sheet");
     await sheet.waitFor();
-    assert.equal(await sheet.locator(".look-notice-title").innerText(), "This is not the real release");
-    assert.equal(await sheet.locator(".look-notice-text").innerText(),
+    assert.equal(await sheet.locator(".modal-title-text").innerText(), "This is not the real release");
+    assert.equal(await sheet.locator(".modal-text").innerText(),
       "CAM — filmed in a cinema. Picture and sound are usually poor — a good copy normally follows once the film is out to stream or buy.");
     assert.equal(await sheet.locator(".btn-primary").innerText(), "Download it anyway");
     await sheet.locator(".btn:not(.btn-primary)").click();
@@ -121,7 +121,7 @@ for (const [name, viewport, look] of [["desktop", DESKTOP, "glass"], ["desktop c
     await page.waitForFunction(() => document.querySelector('[data-ui="detail.save"]')?.classList.contains("busy"));
     assert.equal(posted.length, 1);
     assert.equal(posted[0].infoHash, best.infoHash, "the ★ Best — not the much better seeded cinema recording");
-    assert.equal(await page.locator(".look-notice.sheet").count(), 0, "a good copy is not asked about");
+    assert.equal(await page.locator(".confirm-sheet").count(), 0, "a good copy is not asked about");
   });
 }
 

@@ -1104,11 +1104,9 @@ html[data-look="glass"] .screen.taste-swipe > * { animation-fill-mode: backwards
 .gp-entry-title { font-weight: 800; font-size: 1.05rem; }
 .gp-entry-line { color: var(--text-dim); font-size: 0.92rem; }
 
-/* the sheets: search, the first-time explanation */
-.gp-sheet.gp-search { width: min(560px, calc(100vw - 32px)); }
-.gp-sheet.gp-search .look-notice-actions { margin-top: 14px; }
-.gp-search-input { width: 100%; box-sizing: border-box; margin: 6px 0 10px; padding: 12px 14px; border-radius: var(--radius); background: var(--bg-raised); border: 1px solid var(--line); color: var(--text); font-size: 1rem; }
-.gp-results { display: flex; flex-direction: column; gap: 6px; max-height: min(50vh, 420px); overflow-y: auto; text-align: left; }
+/* the sheets: search (a dialog, components.css), the first-time explanation */
+.gp-search-input { width: 100%; box-sizing: border-box; margin: 0 0 10px; padding: 12px 14px; border-radius: var(--radius); background: var(--bg-raised); border: 1px solid var(--line); color: var(--text); font-size: 1rem; }
+.gp-results { display: flex; flex-direction: column; gap: 6px; text-align: left; }
 .gp-hit { display: flex; align-items: center; gap: 12px; padding: 6px; border-radius: var(--radius); background: var(--surface); color: var(--text); text-align: left; width: 100%; }
 .gp-hit:hover { background: var(--surface-hover); }
 .gp-hit:focus-visible { box-shadow: var(--focus-ring); }
@@ -1999,13 +1997,6 @@ html:root .screen .search-grid .card-tag.kind svg {
 .source-dl:focus {
   background: rgba(var(--accent-rgb, 139, 123, 255), 0.3);
 }
-.dl-confirm-actions {
-  display: flex;
-  gap: 10px;
-  justify-content: center;
-  flex-wrap: wrap;
-  margin-top: 6px;
-}
 /* a card that is OWNED wears green at card level (badge + gradient carry it
    where :has isn't supported) */
 .source-row-wrap:has(> .source-row.owned) {
@@ -2502,23 +2493,12 @@ html:root .screen .search-grid .card-tag.kind svg {
   font-size: 0.82rem;
   line-height: 1.45;
 }
-/* Post-request confirmation sheet */
-.dl-confirm {
-  text-align: center;
-  max-width: 460px;
-}
-.dl-confirm-emoji {
-  font-size: 2.6rem;
-  margin-bottom: 8px;
-}
-.dl-confirm-title {
-  margin: 0 0 10px;
-}
+/* Post-request confirmation (a dialog: discover-detail.js showDownloadRequested) */
 .dl-confirm-sub {
   color: var(--text-dim, #b6bdcf);
   font-size: 0.92rem;
   line-height: 1.55;
-  margin: 0 0 18px;
+  margin: 0;
 }
 .source-tags {
   display: flex;
@@ -4394,9 +4374,7 @@ body:has(.player) #nav {
 @media (max-width: 420px) { .auth-code { gap: 4px; } .auth-code span.tile { height: 44px; font-size: 1.15rem; } }
 
 /* ---------- Account claiming (transition mode) ---------- */
-.claim-modal { max-width: 430px; }
-.claim-glyph { font-size: 2.1rem; margin-bottom: 6px; }
-.claim-sub { color: var(--text-faint); font-size: 0.92rem; line-height: 1.55; margin: 6px 0 16px; }
+.claim-sub { color: var(--text-faint); font-size: 0.92rem; line-height: 1.55; margin: 0 0 16px; }
 .claim-dim { color: var(--text-faint); opacity: 0.75; }
 .claim-modal .field { margin-bottom: 10px; }
 .claim-modal input { width: 100%; }
@@ -4459,10 +4437,7 @@ a.nav-menu-item { text-decoration: none; box-sizing: border-box; }
 }
 .btn.danger:hover { background: rgba(224, 64, 80, 0.16); border-color: rgba(224, 64, 80, 0.55); }
 
-/* the offline quality sheet (offlinePicker.js) */
-.offline-sheet {
-  max-width: 520px;
-}
+/* the offline quality sheet (offlinePicker.js; a dialog, components.css) */
 .offline-opts {
   display: grid;
   gap: 8px;
@@ -4528,10 +4503,12 @@ a.nav-menu-item { text-decoration: none; box-sizing: border-box; }
   white-space: nowrap;
 }
 .offline-sheet-actions {
+  display: flex;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
 }
+.offline-sheet-actions:empty { display: none; }
 
 /* the text field inside a promptSheet (ui.js) */
 .sheet-input {
@@ -5440,6 +5417,14 @@ html:not([data-fx="lite"]) .trailer-frame iframe {
 .pair-sub strong { color: var(--text, #fff); }
 .pair-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.2em; font-size: 1.1em; margin-right: -0.2em; } /* (no gap before the full stop) */
 .pair-card > .btn, .pair-card > div { justify-content: center; }
+/* a row of buttons: Cancel, then the primary (the dialogs' order); on a
+   phone stacked full width, the primary on top */
+.pair-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.pair-sub + .pair-actions { margin-top: 0; }
+@media (max-width: 720px) {
+  .pair-actions { flex-direction: column-reverse; flex-wrap: nowrap; }
+  .pair-actions > .btn { width: 100%; justify-content: center; }
+}
 /* the typed code ({host}/link): six big characters, the TV's own alphabet */
 .pair-code-input {
   width: 100%;
@@ -5574,17 +5559,15 @@ html[data-look="glass"] .kids-field { background: rgba(255, 255, 255, 0.05); bor
 .kids-ages.hidden, .kids-controls.hidden, .kids-row.hidden { display: none; }
 .kids-field .field-hint { margin-top: 10px; }
 .kids-pin-input { letter-spacing: 0.35em; font-variant-numeric: tabular-nums; }
-/* Edit profile's Delete: at the far right of the Save row; on a phone, where
-   it takes a line of its own, at the start of it instead of alone at the end */
-.profile-delete { margin-left: auto; color: #ff7a7a; }
-@media (max-width: 480px) { .profile-delete { margin-left: 0; } }
+/* Edit profile's Delete: the red button at the far left of the dialog's foot,
+   away from Save (on a phone, at the bottom of the stack) */
+.modal-foot > .profile-delete { margin-right: auto; }
+@media (max-width: 720px) { .modal-foot > .profile-delete { margin-right: 0; } }
 .kids-pin-input::placeholder { letter-spacing: normal; } /* ("New PIN (4–6 digits)" was cut at 375px) */
 .kids-pin-input + .kids-pin-input { margin-top: 8px; }
 .pref-profile-sub .kids-badge { margin-right: 4px; }
 /* Children mode's sheet (js/childmode.js): the age chips, the passcode */
-.child-sheet { text-align: left; max-height: calc(100dvh - 48px); overflow-y: auto; overscroll-behavior: contain; }
-.child-sheet .sheet-icon, .child-sheet .look-notice-title { text-align: center; }
-.child-sheet .look-notice-text { text-align: center; margin-bottom: 14px; }
+.child-sheet .child-text { margin-bottom: 4px; }
 .child-label { font-weight: 800; font-size: 0.92rem; margin: 14px 0 0; }
 /* four even columns: the ages on one line down to a 320 px phone */
 .child-ages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
@@ -5592,7 +5575,6 @@ html[data-look="glass"] .kids-field { background: rgba(255, 255, 255, 0.05); bor
 .child-hint { color: var(--text-dim); font-size: 0.86rem; line-height: 1.45; margin: 8px 0 0; }
 .child-sheet .child-field { margin: 0; }
 .child-sheet .pw-error { margin-top: 10px; }
-.child-sheet .look-notice-actions { margin-top: 18px; justify-content: flex-end; }
 .child-forgot {
   display: inline-block; margin-top: 10px; padding: 8px 0; min-height: 44px;
   background: none; border: 0; color: var(--text-dim); font: inherit; font-size: 0.88rem;
@@ -5841,7 +5823,7 @@ html[data-look="glass"] .saved-section .dl-row { border-radius: var(--g-radius);
 .device-job .dl-status b { flex: 0 1 auto; min-width: 0; }
 .device-job .dl-status .dl-dot, .device-job .dl-status .mini-spinner { margin-top: 0.35em; }
 .dl-wish.on, .detail-wish.on, .ep-wish.on { color: #6ee7b7; border-color: rgba(110, 231, 183, 0.45); }
-.dl-confirm-wish { display: flex; justify-content: center; margin-top: 14px; }
+.dl-confirm-wish { display: flex; margin-top: 14px; }
 /* on a phone's title page: a full row under "Cancel download", as that one is */
 @media (max-width: 720px) {
   html:root .detail-hero .detail-actions .detail-wish {
@@ -5922,8 +5904,7 @@ html[data-look="glass"] .saved-section .dl-row { border-radius: var(--g-radius);
 .season-dev.busy { color: var(--text); }
 
 /* the size sheet, dressed */
-.offline-sheet .sheet-icon .sheet-dev { --dm: 40px; color: var(--text-dim); }
-.offline-sheet.dressed .look-notice-text { margin-bottom: 0; }
+.offline-sheet .modal-icon .sheet-dev { --dm: 22px; color: var(--text-dim); vertical-align: -3px; }
 .offline-room {
   display: flex;
   align-items: center;
@@ -6248,15 +6229,9 @@ html[data-look="glass"] .dev-offer {
 }
 
 /* ---- Pack for a trip (js/offlinePack.js) ---- */
-html:root .look-notice.trip-sheet {
-  display: flex; flex-direction: column;
-  width: min(540px, 100%);
-  max-height: min(92vh, 780px);
-  padding: 22px 22px 18px;
-}
-.trip-icon { display: grid; place-items: center; color: #6ee7b7; margin-bottom: 6px; }
-html:root .trip-icon svg { width: 38px; height: 38px; }
-.trip-sheet .look-notice-text { margin: 6px 0 14px; }
+/* (a dialog: the one layout in components.css; the list is in its body) */
+.trip-icon { display: inline-grid; place-items: center; color: #6ee7b7; vertical-align: -4px; }
+html:root .trip-icon svg { width: 22px; height: 22px; }
 .trip-lens { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; flex: none; }
 html:root .chip.trip-len {
   flex-direction: column; gap: 1px; min-width: 0; padding: 8px 6px; border-radius: 14px; white-space: normal; line-height: 1.2;
@@ -6265,8 +6240,8 @@ html:root .chip.trip-len {
 .trip-len small { font-size: 0.72rem; font-weight: 700; opacity: 0.7; font-variant-numeric: tabular-nums; }
 html:root .chip.trip-len.on { color: #0b0c14; background: #6ee7b7; border-color: #6ee7b7; box-shadow: none; }
 .trip-list {
-  display: flex; flex-direction: column; gap: 4px; flex: 1 1 auto;
-  min-height: 96px; margin: 14px -8px 0; padding: 2px 8px; overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: 4px;
+  min-height: 96px; margin: 14px 0 0; padding: 2px 0;
   text-align: start;
 }
 .trip-wait { margin: auto; padding: 22px 10px; color: var(--text-dim); text-align: center; line-height: 1.5; }
@@ -6295,31 +6270,20 @@ html:root .chip.trip-len.on { color: #0b0c14; background: #6ee7b7; border-color:
 .trip-name { font-weight: 700; font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .trip-name small { margin-inline-start: 7px; color: var(--text-dim); font-size: 0.82rem; font-weight: 700; }
 .trip-why { color: var(--text-dim); font-size: 0.8rem; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.trip-total { flex: none; margin: 12px 0 0; font-size: 0.92rem; font-weight: 800; font-variant-numeric: tabular-nums; text-align: start; }
+.trip-total { flex: none; margin: 0; color: var(--text); font-size: 0.92rem; font-weight: 800; font-variant-numeric: tabular-nums; text-align: start; }
 .trip-total:empty { display: none; }
 .trip-room { display: flex; align-items: center; gap: 8px; flex: none; margin: 5px 0 0; color: var(--text-dim); font-size: 0.84rem; font-weight: 600; text-align: start; }
 .trip-room:empty { display: none; }
 .trip-room.tight { color: #f5d98a; }
 .trip-room.tight .offline-room-ic { color: #f5c542; }
-.trip-actions { flex: none; margin-top: 16px; }
-html:root .btn.trip-go:disabled { opacity: 0.4; cursor: default; box-shadow: none; transform: none; }
 .trip-none .trip-list { min-height: 0; }
-.trip-none .trip-lens, .trip-none .trip-lead { display: none; }
+.trip-none .trip-lens, .trip-none .modal-sub { display: none; }
 @media (max-width: 560px) {
-  .look-notice-wrap.trip-wrap { align-items: flex-end; padding: 0; }
-  html:root .trip-wrap .look-notice.trip-sheet {
-    width: 100%; max-height: 92vh; max-height: 92dvh;
-    border-radius: 22px 22px 0 0;
-    padding: 18px 16px calc(16px + env(safe-area-inset-bottom));
-    animation: sheet-up var(--t-med) var(--ease);
-  }
   .trip-lens { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   html:root .chip.trip-len { flex-direction: row; justify-content: center; align-items: baseline; gap: 7px; }
-  .trip-actions .btn { flex: 1 1 0; justify-content: center; }
 }
 @media (prefers-reduced-motion: reduce) {
   .trip-row, .trip-tick { transition: none; }
-  html:root .trip-wrap .look-notice.trip-sheet { animation: none; }
 }
 /* ==== end offline-look (the screen + Pack for a trip) ==== */
 
@@ -6474,18 +6438,7 @@ html.net-off #app .card:not([data-dev="saved"]):is(:hover, :focus-visible) { opa
    (offlinePicker.js, devicejobs.js); only the look is here.
    Mint = chosen / here, amber = waiting. Values: docs/offline-look.md ==== */
 
-/* the sheet never outgrows the screen: it scrolls inside itself */
-.look-notice-wrap:has(> .offline-sheet) {
-  padding: max(16px, env(safe-area-inset-top, 0px)) 16px max(16px, env(safe-area-inset-bottom, 0px));
-}
-html:root .offline-sheet {
-  max-height: 100%;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-}
-.offline-sheet .look-notice-title { text-wrap: balance; }
-.offline-sheet .look-notice-text { text-wrap: pretty; }
+/* (the sheet never outgrows the screen: it is a dialog, whose body scrolls) */
 
 /* a choice that is made says so twice: mint, and a tick */
 html:root .offline-sheet .chip { gap: 6px; }
@@ -6593,9 +6546,7 @@ html:root .device-summary .dl-open-device { color: var(--text); }
    A sheet with the season's episodes, a tick box each; saved ones wear the mint
    mark and cannot be ticked; ones not on the server yet say they save when they
    arrive. The size row, the running total, the room, one Save button. */
-html:root .choose-sheet { width: min(560px, 100%); max-width: 560px; text-align: left; }
-.choose-sheet .look-notice-title { text-align: left; }
-.choose-seasons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.choose-seasons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 html:root .offline-sheet .chip.choose-season.on::before { display: none; }
 .choose-season-n { color: #6ee7b7; font-weight: 800; }
 .choose-season-only { font-weight: 800; color: var(--text-dim); }
@@ -6625,11 +6576,10 @@ button.choose-row:hover, button.choose-row:focus-visible { background: rgba(255,
 .choose-what.st-later, .choose-what.st-wished { color: #f5c542; }
 .choose-sizes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
 .choose-sizes-label { flex: 1 0 100%; font-weight: 800; margin-bottom: -2px; }
-.choose-total { margin: 14px 0 0; font-weight: 800; }
+.choose-total { margin: 0; font-weight: 800; color: var(--text); }
 .choose-room { margin: 4px 0 0; font-size: 0.86rem; color: var(--text-dim); }
 .choose-room:empty { display: none; }
 .choose-room.tight { color: #ff7a7a; }
-.choose-sheet .choose-save:disabled { opacity: 0.5; }
 @media (max-width: 600px) {
   .choose-row, .choose-sheet .chip, .choose-tools .btn { min-height: 44px; }
 }

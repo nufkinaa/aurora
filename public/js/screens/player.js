@@ -7893,7 +7893,7 @@ export const renderPlayer = async (root, { id }) => {
 
   // (the Recommend sheet over the film counts too: its keys are its own)
   const typing = () =>
-    !!document.querySelector(".look-notice-wrap, .rec-wrap") || /INPUT|TEXTAREA/.test((document.activeElement && document.activeElement.tagName) || "");
+    !!document.querySelector(".modal-backdrop:not(.leaving), .look-notice-wrap") || /INPUT|TEXTAREA/.test((document.activeElement && document.activeElement.tagName) || "");
   const onNavMove = (e) => {
     if (typing()) return;
     const dir = e.detail;
@@ -7986,7 +7986,7 @@ export const renderPlayer = async (root, { id }) => {
   document.addEventListener("media-key", onMediaKey);
 
   const onBack = (e) => {
-    if (document.querySelector(".look-notice-wrap, .person-wrap")) return; // a sheet owns Back
+    if (document.querySelector(".modal-backdrop:not(.leaving), .look-notice-wrap, .person-wrap")) return; // a sheet owns Back
     e.preventDefault();
     if (xraySheet) return closeXray(); // Back / Escape closes the X-Ray sheet, not the film
     if (upNextEl) return dismissUpNext();

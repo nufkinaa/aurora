@@ -145,7 +145,7 @@ for (const look of ["glass", "legacy"]) {
 
       // Cancel — keep this copy: asked first, nothing is sent until the answer
       await page.click(`${sheet} [data-ui="replace.cancel"]`);
-      const ask = page.locator(".look-notice-wrap:not(.replace-wrap) .look-notice.sheet");
+      const ask = page.locator(".modal-backdrop:not(.replace-wrap) .confirm-sheet");
       await ask.waitFor();
       assert.match(await ask.innerText(), /Cancel this version\?/);
       assert.equal(calls.cancels.length, 0);
@@ -184,21 +184,21 @@ for (const [vp, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
     await shot(page, `${vp}-glass-9-marks`);
     // the cinema recording: "This is not the real release" first — Cancel sends nothing
     await rows.nth(1).click();
-    const ask = page.locator(".look-notice-wrap:not(.replace-wrap) .look-notice");
+    const ask = page.locator(".modal-backdrop:not(.replace-wrap) .confirm-sheet");
     await ask.waitFor();
-    assert.equal(await ask.locator(".look-notice-title").innerText(), "This is not the real release");
+    assert.equal(await ask.locator(".modal-title-text").innerText(), "This is not the real release");
     assert.match(await ask.innerText(), /CAM — filmed in a cinema\. Picture and sound are usually poor/);
     assert.match(await ask.innerText(), /Download it anyway/);
     await shot(page, `${vp}-glass-10-early-confirm`);
     await ask.locator("button", { hasText: "Cancel" }).click();
-    await page.waitForSelector(".look-notice-wrap:not(.replace-wrap)", { state: "detached" });
+    await page.waitForSelector(".modal-backdrop:not(.replace-wrap)", { state: "detached" });
     assert.equal(calls.posts.length, 0, "nothing was asked for");
     assert.ok(await page.locator(`${sheet} [data-ui="replace.pick"]`).count(), "the sheet is still on the versions");
     // Back on the question closes the question only
     await rows.nth(1).click();
     await ask.waitFor();
     await page.keyboard.press("Escape");
-    await page.waitForSelector(".look-notice-wrap:not(.replace-wrap)", { state: "detached" });
+    await page.waitForSelector(".modal-backdrop:not(.replace-wrap)", { state: "detached" });
     assert.ok(await page.locator(`${sheet} [data-ui="replace.pick"]`).count(), "Back closed the question, not the sheet");
     // replacing BECAUSE of burned-in subtitles: no ★ on another burned-in copy
     await page.click(`${sheet} .rc-back`);

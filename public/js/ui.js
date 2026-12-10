@@ -851,72 +851,188 @@ export const toast = (message, icon = "ℹ️", action = null, { quiet = false }
   setTimeout(() => node.remove(), quiet ? 2800 : 5800);
 };
 
-// A yes/no sheet in the app's own dress (the same card as the one-time
-// look notice) — resolves true on the primary button, false on cancel,
-// backdrop or Back. The one place native confirm() would otherwise creep in.
-export const confirmSheet = ({ title, text, ok = "OK", cancel = "Cancel", icon = null }) =>
+// ---------- one dialog layout (ui-dialogs, 2026-12-11) ----------
+// Every dialog and sheet on the website is the same three parts in a .modal
+// card: a head (title, an optional one-line note, a 40 px X), a body that is
+// the ONLY part that scrolls, and a foot that stays in view with the buttons
+// on the right — Cancel, then the one primary on the far right. On a phone
+// (720 px and under) the card is a bottom sheet with a grabber and the foot's
+// buttons stack full width, the primary on top (components.css, "Dialogs").
+//
+//   openDialog({ title, sub, icon, body, actions, size, ... })
+//     title    words (or nodes) for the head; also names the dialog
+//     sub      optional one-line note under the title
+//     icon     optional glyph before the title
+//     body     nodes for the scrolling middle
+//     actions  the foot's buttons in reading order: Cancel first, the primary
+//              last (it lands on the right, and on top of a phone's stack)
+//     size     "s" 400 (a question), "m" 560 (a form), "l" 720 (a picker)
+//     dismissible  false: no X, Esc / Back and a press outside do nothing
+//     back     what Esc / Back do instead of closing (a step back in a dialog
+//              that walks through several); the X and a press outside close
+//     focus    the node to focus on open (default: the first field in the
+//              body, else the primary, else the X)
+//     onClose(reason)  once, when it closes ("x", "esc", "outside" or what
+//              close(reason) was given)
+//   → { wrap, card, head, body, foot, close(reason), set(spec) }
+//     set({ title, sub, icon, body, actions, focus }) repaints a step of a
+//     dialog that walks through several (Children mode) in the same card
+const X_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+let dialogSeq = 0;
+// the dialogs that are open, the newest last: only the top one answers Esc /
+// Back (a question over a dialog used to close both on one press)
+const dialogStack = [];
+export const dialogButton = (label, onclick, { primary = false, danger = false, ui = null, act = null, attrs = {} } = {}) =>
+  el("button", { type: "button", class: `btn${primary ? " btn-primary" : ""}${danger ? " danger" : ""} focusable`, "data-ui": ui, "data-act": act, onclick, ...attrs }, label);
+export const openDialog = ({
+  title, sub = null, icon = null, label = null, body = [], actions = [], size = "m",
+  cls = "", wrapCls = "", attrs = {}, closeUi = null, dismissible = true,
+  focus = null, onClose = null, root = null, removeDelay = 200, back = null,
+} = {}) => {
+  let closed = false;
+  const me = {};
+  dialogStack.push(me);
+  const returnTo = document.activeElement;
+  const titleId = `dlg-t-${++dialogSeq}`;
+  const close = (reason = "close") => {
+    if (closed) return;
+    closed = true;
+    const at = dialogStack.lastIndexOf(me);
+    if (at >= 0) dialogStack.splice(at, 1);
+    document.removeEventListener("ui-back", onBack, true);
+    window.removeEventListener("keydown", onKey, true);
+    focusMod().then((m) => m.popScope(wrap)).catch(() => {});
+    wrap.classList.add("leaving");
+    if (removeDelay) setTimeout(() => wrap.remove(), removeDelay);
+    else wrap.remove();
+    if (returnTo && returnTo.isConnected && (!document.activeElement || document.activeElement === document.body || wrap.contains(document.activeElement))) {
+      returnTo.focus({ preventScroll: true });
+    }
+    if (onClose) onClose(reason);
+  };
+  // (captured, and kept from what is under the dialog — the page, a sheet,
+  // the player: Back closes the dialog only)
+  const onBack = (e) => {
+    if (dialogStack[dialogStack.length - 1] !== me) return;
+    e.preventDefault();
+    if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+    if (!dismissible) return;
+    if (back) back();
+    else close("esc");
+  };
+  const xBtn = dismissible
+    ? el("button", { type: "button", class: "btn btn-icon focusable modal-x", "aria-label": "Close", "data-ui": closeUi, html: X_ICON, onclick: () => close("x") })
+    : null;
+  const titles = el("div", { class: "modal-titles" });
+  const paintTitles = (t, s, i) => titles.replaceChildren(...[
+    el("h2", { class: "modal-title", id: titleId }, i && el("span", { class: "modal-icon", "aria-hidden": "true" }, i), el("span", { class: "modal-title-text" }, t)),
+    s && el("p", { class: "modal-sub" }, s),
+  ].filter(Boolean));
+  paintTitles(title, sub, icon);
+  const head = el("header", { class: "modal-head" }, titles, xBtn);
+  const bodyEl = el("div", { class: "modal-body" }, body);
+  const acts = (actions || []).filter(Boolean);
+  const foot = el("footer", { class: "modal-foot" }, acts);
+  if (!acts.length) foot.hidden = true;
+  const card = el("div", {
+    class: `modal modal-${size}${cls ? ` ${cls}` : ""}`,
+    role: "dialog", "aria-modal": "true",
+    ...(label ? { "aria-label": label } : { "aria-labelledby": titleId }),
+    ...attrs,
+  }, el("div", { class: "modal-grab", "aria-hidden": "true" }), head, bodyEl, foot);
+  // Esc closes from inside a field too: the app's own Back (focus.js, a
+  // captured listener on the document) first blurs a field — in a dialog that
+  // took two presses. This one is captured on the window, so it runs first.
+  const onKey = (e) => {
+    if (e.key !== "Escape" || dialogStack[dialogStack.length - 1] !== me) return;
+    const a = document.activeElement;
+    if (a && a !== document.body && !wrap.contains(a)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!dismissible) return;
+    if (back) back();
+    else close("esc");
+  };
+  window.addEventListener("keydown", onKey, true);
+  const wrap = el("div", {
+    class: `modal-backdrop ui-overlay${wrapCls ? ` ${wrapCls}` : ""}`,
+    onclick: (e) => { if (e.target === wrap && dismissible) close("outside"); },
+  }, card);
+  document.addEventListener("ui-back", onBack, true);
+  (root || document.fullscreenElement || document.body).append(wrap);
+  const pick = () => {
+    if (typeof focus === "function") return focus();
+    if (focus && focus.nodeType) return focus;
+    return bodyEl.querySelector("input:not([type=hidden]):not([disabled]), textarea, select")
+      || [...foot.querySelectorAll(".btn-primary:not(.danger)")].pop()
+      || foot.querySelector(".btn")
+      || xBtn;
+  };
+  focusMod().then((m) => {
+    if (closed) return;
+    m.pushScope(wrap);
+    const t = pick();
+    if (t) t.focus({ preventScroll: true });
+    // (what opened it may still be settling its own focus — the wall lands on
+    // a tile a moment later: the dialog keeps the focus it chose)
+    setTimeout(() => {
+      if (closed || wrap.contains(document.activeElement)) return;
+      const again = pick();
+      if (again) again.focus({ preventScroll: true });
+    }, 80);
+  }).catch(() => {});
+  const set = (spec = {}) => {
+    paintTitles(spec.title ?? title, spec.sub ?? null, spec.icon ?? null);
+    bodyEl.replaceChildren(...[spec.body || []].flat(3).filter(Boolean));
+    const a = (spec.actions || []).filter(Boolean);
+    foot.replaceChildren(...a);
+    foot.hidden = !a.length;
+    bodyEl.scrollTop = 0;
+    focus = spec.focus ?? null;
+    setTimeout(() => { if (!closed) { const t = pick(); if (t) t.focus({ preventScroll: true }); } }, 40);
+  };
+  return { wrap, card, head, body: bodyEl, foot, close, set };
+};
+
+// A yes/no question in the one dialog layout — resolves true on the primary
+// button, false on Cancel, the X, Esc / Back or a press outside. The one place
+// native confirm() would otherwise creep in. `danger`: the primary is the red
+// one and Cancel is what has focus (a destructive answer is never the Enter
+// default).
+export const confirmSheet = ({ title, text, ok = "OK", cancel = "Cancel", icon = null, danger = false }) =>
   new Promise((resolve) => {
-    let done = false;
-    const finish = (v) => {
-      if (done) return;
-      done = true;
-      document.removeEventListener("ui-back", onBack);
-      focusMod().then((m) => m.popScope(wrap)).catch(() => {});
-      wrap.classList.add("leaving");
-      setTimeout(() => wrap.remove(), 240);
-      if (returnTo && returnTo.isConnected) returnTo.focus({ preventScroll: true });
-      resolve(v);
-    };
-    const returnTo = document.activeElement;
-    const onBack = (e) => { e.preventDefault(); finish(false); };
-    const card = el("div", { class: "look-notice sheet", role: "dialog", "aria-modal": "true", "aria-label": title },
-      icon && el("div", { class: "sheet-icon" }, icon),
-      el("div", { class: "look-notice-title" }, title),
-      text && el("p", { class: "look-notice-text" }, text),
-      el("div", { class: "look-notice-actions" },
-        el("button", { class: "btn focusable", onclick: () => finish(false) }, cancel),
-        el("button", { class: "btn btn-primary focusable", onclick: () => finish(true) }, ok)));
-    const wrap = el("div", { class: "look-notice-wrap ui-overlay", onclick: (e) => e.target === wrap && finish(false) }, card);
-    document.addEventListener("ui-back", onBack);
-    (document.fullscreenElement || document.body).append(wrap);
-    focusMod().then((m) => m.pushScope(wrap)).catch(() => {});
-    setTimeout(() => card.querySelector(".btn-primary")?.focus({ preventScroll: true }), 60);
+    let answer = false;
+    const d = openDialog({
+      title, icon, size: "s", cls: "confirm-sheet",
+      body: text ? [el("p", { class: "modal-text" }, text)] : [],
+      actions: [
+        dialogButton(cancel, () => d.close("cancel"), { act: "cancel" }),
+        dialogButton(ok, () => { answer = true; d.close("ok"); }, { primary: !danger, danger, act: "ok" }),
+      ],
+      focus: () => danger ? d.foot.querySelector("[data-act=cancel]") : d.foot.querySelector("[data-act=ok]"),
+      onClose: () => resolve(answer),
+    });
   });
 
-// A one-line text prompt in the same dress as confirmSheet — resolves the
-// trimmed value, or null on cancel / backdrop / Back. (Preferences asked for
-// an email through the browser's own prompt(), the one native dialog left.)
+// A one-line text prompt in the same layout — resolves the trimmed value, or
+// null on Cancel / X / Esc / a press outside. (Preferences asked for an email
+// through the browser's own prompt(), the one native dialog left.)
 export const promptSheet = ({ title, text, placeholder = "", value = "", type = "text", ok = "Save", cancel = "Cancel", icon = null }) =>
   new Promise((resolve) => {
-    let done = false;
-    const finish = (v) => {
-      if (done) return;
-      done = true;
-      document.removeEventListener("ui-back", onBack);
-      focusMod().then((m) => m.popScope(wrap)).catch(() => {});
-      wrap.classList.add("leaving");
-      setTimeout(() => wrap.remove(), 240);
-      if (returnTo && returnTo.isConnected) returnTo.focus({ preventScroll: true });
-      resolve(v);
-    };
-    const returnTo = document.activeElement;
-    const onBack = (e) => { e.preventDefault(); finish(null); };
-    const input = el("input", { class: "focusable sheet-input", type, placeholder, value, autocomplete: "off", spellcheck: "false", autocapitalize: "off" });
-    const submit = () => finish(input.value.trim() || null);
+    let answer = null;
+    const input = el("input", { class: "focusable sheet-input", type, placeholder, value, autocomplete: "off", spellcheck: "false", autocapitalize: "off", "aria-label": title });
+    const submit = () => { answer = input.value.trim() || null; d.close("ok"); };
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } });
-    const card = el("div", { class: "look-notice sheet", role: "dialog", "aria-modal": "true", "aria-label": title },
-      icon && el("div", { class: "sheet-icon" }, icon),
-      el("div", { class: "look-notice-title" }, title),
-      text && el("p", { class: "look-notice-text" }, text),
-      input,
-      el("div", { class: "look-notice-actions" },
-        el("button", { class: "btn focusable", onclick: () => finish(null) }, cancel),
-        el("button", { class: "btn btn-primary focusable", onclick: submit }, ok)));
-    const wrap = el("div", { class: "look-notice-wrap ui-overlay", onclick: (e) => e.target === wrap && finish(null) }, card);
-    document.addEventListener("ui-back", onBack);
-    (document.fullscreenElement || document.body).append(wrap);
-    focusMod().then((m) => m.pushScope(wrap)).catch(() => {});
-    setTimeout(() => input.focus({ preventScroll: true }), 60);
+    const d = openDialog({
+      title, icon, sub: text || null, size: "s", cls: "prompt-sheet",
+      body: [input],
+      actions: [
+        dialogButton(cancel, () => d.close("cancel"), { act: "cancel" }),
+        dialogButton(ok, submit, { primary: true, act: "ok" }),
+      ],
+      focus: input,
+      onClose: () => resolve(answer),
+    });
   });
 
 // Append many nodes without a long synchronous layout hitch: the first

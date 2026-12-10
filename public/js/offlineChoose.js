@@ -21,8 +21,7 @@
 //
 // The phone app draws the same sheet natively (tv-native/src/phone/offline/ChooseSheet.tsx),
 // same words. Values: docs/offline-look.md §6.
-import { el, toast, fmtBytes, fmtDuration } from "./ui.js";
-import { pushScope, popScope } from "./focus.js";
+import { el, toast, fmtBytes, fmtDuration, openDialog } from "./ui.js";
 import { progressFor } from "./state.js";
 import * as offline from "./offline.js";
 import * as wishes from "./offlineWish.js";
@@ -122,16 +121,13 @@ export const openChooser = async (show, { from = null } = {}) => {
 
   return new Promise((resolve) => {
     let done = false;
+    let dlg = null;
     const finish = (go) => {
       if (done) return;
       done = true;
-      document.removeEventListener("ui-back", onBack);
-      popScope(wrap);
-      wrap.classList.add("leaving");
-      setTimeout(() => wrap.remove(), 240);
+      if (dlg) dlg.close(go ? "ok" : "cancel");
       resolve(go);
     };
-    const onBack = (e) => { e.preventDefault(); finish(false); };
 
     const seasonBar = el("div", { class: "choose-seasons", role: "tablist", "aria-label": "Season" });
     const list = el("div", { class: "choose-list", role: "group", "aria-label": "Episodes" });
@@ -200,25 +196,30 @@ export const openChooser = async (show, { from = null } = {}) => {
       finish(true);
       run(show, picked, quality);
     };
-    const card = el("div", { class: "look-notice sheet offline-sheet choose-sheet dressed", role: "dialog", "aria-modal": "true", "aria-label": "Choose episodes" },
-      el("div", { class: "look-notice-title" }, "Choose episodes"),
-      el("p", { class: "look-notice-text choose-lead" }, `“${show.title}” — tick the ones to save on this device. They play with no connection.`),
-      seasonBar,
-      el("div", { class: "choose-tools" }, selectAll, clear),
-      list,
-      sizes,
-      total,
-      room,
-      el("div", { class: "look-notice-actions offline-sheet-actions" },
-        el("button", { class: "btn focusable", "data-ui": "offline.choose.cancel", onclick: () => finish(false) }, "Not now"),
-        saveBtn));
-    const wrap = el("div", { class: "look-notice-wrap ui-overlay", onclick: (e) => e.target === wrap && finish(false) }, card);
-    document.addEventListener("ui-back", onBack);
-    (document.fullscreenElement || document.body).append(wrap);
-    pushScope(wrap);
+    // (the one dialog layout, ui.js openDialog: the episodes scroll, the
+    // total and Save stay in view)
+    dlg = openDialog({
+      title: "Choose episodes",
+      sub: `“${show.title}” — tick the ones to save on this device. They play with no connection.`,
+      label: "Choose episodes",
+      size: "m",
+      cls: "offline-sheet choose-sheet dressed",
+      body: [
+        seasonBar,
+        el("div", { class: "choose-tools" }, selectAll, clear),
+        list,
+        sizes,
+      ],
+      actions: [
+        el("div", { class: "modal-foot-note choose-foot-note" }, total, room),
+        el("button", { type: "button", class: "btn focusable", "data-ui": "offline.choose.cancel", onclick: () => finish(false) }, "Not now"),
+        saveBtn,
+      ],
+      focus: () => list.querySelector(".choose-row.on") || list.querySelector("button.choose-row") || saveBtn,
+      onClose: () => finish(false),
+    });
     paint();
     offline.storageSummary().then((s) => { if (s && s.quota) { free = s.free; if (!done) paint(); } }).catch(() => {});
-    setTimeout(() => (list.querySelector(".choose-row.on") || list.querySelector("button.choose-row") || saveBtn).focus({ preventScroll: false }), 60);
   });
 };
 

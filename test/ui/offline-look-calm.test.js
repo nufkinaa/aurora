@@ -96,7 +96,7 @@ ui.test("a title page's size sheet: its own title and the room on this device; t
   try {
     await page.locator('[data-ui="detail.offline"]').first().click();
     await page.waitForSelector(".offline-sheet .offline-sound");
-    assert.match(await page.locator(".offline-sheet .look-notice-title").innerText(), /Save to this device — which size\?/);
+    assert.match(await page.locator(".offline-sheet .modal-title-text").innerText(), /Save to this device — which size\?/);
     assert.match(await page.locator(".offline-sheet .offline-room").innerText(), /Room on this device: ≈ [\d.]+ (GB|MB)/);
     const chips = () => page.$$eval(".offline-sheet .offline-sound", (els) => els.map((e) => {
       const before = getComputedStyle(e, "::before");

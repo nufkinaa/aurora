@@ -4,8 +4,7 @@
 // Files go out one at a time instead of as a zip: the video keeps its resumable
 // direct download with a real progress bar, and each .srt lands in the same
 // folder under a matching name, which is how desktop players find sidecars.
-import { el, icons, fmtBytes, toast } from "./ui.js";
-import { pushScope, popScope } from "./focus.js";
+import { el, icons, fmtBytes, toast, openDialog } from "./ui.js";
 
 // Remembering the chosen languages matters most for a series — nobody wants to
 // tick "Hebrew" again for every episode of a season.
@@ -204,16 +203,8 @@ export const showDownloadPicker = ({ title, files, keys }) => {
     repaint();
   });
 
-  const close = () => {
-    document.removeEventListener("ui-back", handleBack);
-    window.removeEventListener("hashchange", close);
-    popScope(backdrop);
-    backdrop.remove();
-  };
-  const handleBack = (e) => {
-    e.preventDefault();
-    close();
-  };
+  let dlg = null;
+  const close = () => dlg && dlg.close();
   // The dialog hangs off <body>, so a route change (or a page re-render firing
   // its own hashchange) would otherwise leave it floating over the new screen.
   window.addEventListener("hashchange", close);
@@ -249,17 +240,13 @@ export const showDownloadPicker = ({ title, files, keys }) => {
   );
   repaint();
 
-  const backdrop = el(
-    "div",
-    {
-      class: "modal-backdrop ui-overlay",
-      onclick: (e) => e.target === backdrop && close(),
-    },
-    el(
-      "div",
-      { class: "modal", style: { maxWidth: "460px" } },
-      el("h2", {}, "Download to this device"),
-      el("p", { class: "dl-picker-sub" }, title),
+  // (the one dialog layout, ui.js openDialog)
+  dlg = openDialog({
+    title: "Download to this device",
+    sub: title,
+    size: "m",
+    cls: "dl-picker",
+    body: [
       el(
         "div",
         { class: "dl-picker-list" },
@@ -267,16 +254,9 @@ export const showDownloadPicker = ({ title, files, keys }) => {
         el("div", { class: "dl-picker-head" }, el("span", {}, "Subtitles"), toggleAll),
         subtitleRows,
       ),
-      el(
-        "div",
-        { class: "dl-picker-actions" },
-        el("button", { class: "btn focusable", onclick: close }, "Cancel"),
-        confirm,
-      ),
-    ),
-  );
-
-  document.body.append(backdrop);
-  document.addEventListener("ui-back", handleBack);
-  pushScope(backdrop);
+    ],
+    actions: [el("button", { type: "button", class: "btn focusable", onclick: close }, "Cancel"), confirm],
+    focus: videoRow,
+    onClose: () => window.removeEventListener("hashchange", close),
+  });
 };

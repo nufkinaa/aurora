@@ -136,7 +136,7 @@ ui.test("phone: the sheet keeps its one box and Send; the disclosure scrolls ins
   assert.ok(box.x >= 0 && box.x + box.width <= vw, "inside the screen");
   assert.ok(box.height <= 320.5, `no taller than its cap: ${box.height}`);
   // the card stays on the screen and scrolls inside itself: Send is a scroll away, never lost
-  const card = await page.locator(".look-notice.report").boundingBox();
+  const card = await page.locator(".modal.report").boundingBox();
   assert.ok(card.y >= 0 && card.y + card.height <= PHONE.height + 1, `the card fits the screen: ${JSON.stringify(card)}`);
   await page.locator('[data-ui="report.send"]').scrollIntoViewIfNeeded();
   const send = await page.locator('[data-ui="report.send"]').boundingBox();
