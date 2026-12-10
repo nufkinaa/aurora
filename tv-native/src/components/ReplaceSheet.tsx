@@ -372,8 +372,10 @@ export default function ReplaceSheet({
         <Text style={styles.body}>{WORDS.cancelAskBody}</Text>
         {cancelErr ? <Text style={styles.error}>{cancelErr}</Text> : null}
         <View style={[styles.actions, styles.actionsSpread]}>
-          <Ghost label={WORDS.keepGoing} onPress={back} focus />
-          <Primary uiId="replace.cancel" label={WORDS.cancel} onPress={cancel} busy={cancelBusy} />
+          {/* the white key is the answer a stray OK may give: keep going. Cancelling
+              is the danger look, never the white key (it had it the other way round). */}
+          <Primary label={WORDS.keepGoing} onPress={back} focus />
+          <Ghost danger uiId="replace.cancel" label={WORDS.cancel} onPress={cancel} busy={cancelBusy} />
         </View>
       </Sheet>
     );
@@ -566,6 +568,10 @@ export default function ReplaceSheet({
           <Focusable
             key={r.id}
             uiId="replace.reason"
+            // a full-width row: the wide rows' 1 %, as on the action sheets and
+            // Sources — at the usual 5.5 % its sides ran past the sheet's ring
+            // room and were cut off (Mi TV, 2026-12-11)
+            scaleTo={1.01}
             hasTVPreferredFocus={i === 0}
             onPress={() => pickReason(r.id)}
             highlightColor={colors.surfaceHover}
@@ -603,12 +609,15 @@ const styles = StyleSheet.create({
   actionsSpread: {justifyContent: 'space-between'},
   progress: {height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.14)', overflow: 'hidden', marginTop: spacing.md},
   progressFill: {height: '100%', borderRadius: 4, backgroundColor: colors.accent},
-  list: {gap: spacing.sm, marginTop: spacing.md},
+  // 6 and 10 (were 8 and 12): five reasons under a two-line body stood 22dp
+  // taller than the sheet's ceiling on a 540dp panel, so the fifth was sliced
+  // by the sheet's edge until you walked down to it. 46dp rows: the buttons' height.
+  list: {gap: 6, marginTop: spacing.md},
   reason: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 12,
+    paddingVertical: 10,
     paddingHorizontal: 16,
     borderRadius: radius.m,
     backgroundColor: 'rgba(255,255,255,0.08)',
