@@ -54,7 +54,7 @@ import { showDownloadPicker } from "../downloadPicker.js";
 import { askCancelDownload } from "../dlcancel.js";
 import { saveButton } from "../offlineButtons.js"; // [offline-look] the buttons that put a title on this device
 import { chooseButton } from "../offlineChoose.js"; // [offline-choose] "Choose episodes" (replaces Save the next 3 / Save the season)
-import { fileIcon } from "../offlineUi.js";
+import { fileIcon, mark } from "../offlineUi.js";
 import { wishButton } from "../offlineWish.js"; // [offline-wish] "this device too" before the server has it
 import { onMessage } from "../ws.js";
 import { attachHold } from "../peek.js";
@@ -257,9 +257,15 @@ const paintDl = (btn, job) => {
     // Only rebuild when switching in, so the animation doesn't restart on every
     // progress tick.
     if (faceEl.childElementCount !== 3) faceEl.innerHTML = DOTS_HTML;
-  } else {
-    faceEl.textContent = face;
+  } else if (faceEl.dataset.face !== face) {
+    // the same pictures as every other save on the site: the save mark (the
+    // circle with the arrow — offlineUi.js) and the check, not typed ⬇ / ✓
+    faceEl.dataset.face = face;
+    if (face === "⬇") faceEl.replaceChildren(mark("none", 0, "rail-dev"));
+    else if (face === "✓") faceEl.innerHTML = icons.check;
+    else faceEl.textContent = face;
   }
+  if (dots) faceEl.dataset.face = "";
   btn.title = hint;
   btn.setAttribute("aria-label", hint);
   btn.classList.toggle("on", !!job && DL_ACTIVE.includes(job.status));
@@ -1570,7 +1576,7 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
         class: `btn ${actions.length ? "" : "btn-primary"} focusable btn-sources`,
         html:
           icons.play +
-          `<span>${isShow ? (lib ? "All episodes" : "Choose episode") : lib ? "Other versions" : "Stream instead"}</span>`,
+          `<span>${isShow ? (lib ? "All episodes" : "Play an episode") : lib ? "Other versions" : "Stream instead"}</span>`,
         onclick: scrollToSources,
       }),
     );
@@ -3117,7 +3123,7 @@ const savesInsideApp = () =>
 const showTrailer = (ytIds, title) => {
   const ids = (ytIds || []).filter(Boolean);
   if (!ids.length) return;
-  const closeBtn = el("button", { "data-ui": "detail.trailer.close", class: "btn btn-icon focusable trailer-close", "aria-label": "Close trailer", html: "✕" });
+  const closeBtn = el("button", { "data-ui": "detail.trailer.close", class: "btn btn-icon focusable trailer-close", "aria-label": "Close trailer", html: icons.close });
   const embed = (id) => `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0&modestbranding=1`;
   const frame = el("iframe", {
     src: embed(ids[0]),

@@ -250,7 +250,7 @@ export const openRecommend = async (item) => {
       el("div", {},
         el("h2", { class: "rec-title" }, `Recommend “${iso(title)}”`),
         el("p", { class: "rec-sub" }, "Pick who should see it")),
-      el("button", { "data-ui": "recommend.close", type: "button", class: "btn btn-icon focusable rec-close", "aria-label": "Close", html: "✕", onclick: () => close() })),
+      el("button", { "data-ui": "recommend.close", type: "button", class: "btn btn-icon focusable rec-close", "aria-label": "Close", html: icons.close, onclick: () => close() })),
     list,
     el("div", { class: "rec-foot" },
       el("label", { class: "rec-note-wrap" }, note, counter),

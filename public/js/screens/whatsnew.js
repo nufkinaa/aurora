@@ -161,7 +161,7 @@ const FEATURES = [
     webOnly: true, since: "1.15.30", cue: "offline", glyph: "📲",
     title: "Choose the episodes to save",
     what: "Pick exactly which episodes of a series go onto this device — for a flight, a train, a weekend away. The next ones you haven't watched come ticked; ones not on the server yet are saved by themselves when they arrive.",
-    how: "Open the series and press Choose episodes. Tick what you want (Select all for the whole season), pick the size once, then Save.",
+    how: "Open the series and press Save episodes. Tick what you want (Select all for the whole season), pick the size once, then Save.",
     go: { label: "Open Shows", to: "#/shows" },
   },
   {
@@ -629,6 +629,8 @@ export const renderWhatsNew = async (root) => {
       el("div", { class: "wn-body" },
         el("div", { class: "wn-head" },
           el("h2", { class: "wn-title" }, f.title),
+          // a space, not a margin: when the badge goes to the next line it starts at the edge
+          isNew(f) && " ",
           isNew(f) && el("span", { class: "wn-ribbon" }, "New")),
         el("p", { class: "wn-what" }, f.what),
         el("p", { class: "wn-how" }, el("b", {}, "How "), f.how),

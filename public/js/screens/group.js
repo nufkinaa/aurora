@@ -25,7 +25,7 @@
 // the night sky, people as seats, the deck of js/play/deck.js, and the reveal
 // as the one reward. Only the look and the motion live here; the rules, the
 // words (groupwords.js) and the server's answers are as they were.
-import { el, posterImg, artUrl, toast, haptic, debounce } from "../ui.js";
+import { el, icons, posterImg, artUrl, toast, haptic, debounce } from "../ui.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { navigate, untilLeave } from "../router.js";
@@ -76,6 +76,8 @@ const KEY = "play-btn focusable"; // a quiet glass key
 const KEY_GO = "play-btn play-btn--aurora focusable"; // the step forward
 const KEY_WIN = "play-btn play-btn--gold focusable"; // the prize (Play on the result)
 const TOOL = "pg-tool focusable"; // small tools: Undo, Add, Leave…
+// "Play …": the site's play triangle (ui.js), not a typed ▶ — sized with the words
+const playLabel = (words) => [el("span", { class: "gp-play-ic", "aria-hidden": "true", html: icons.play.replace("<svg ", '<svg width="1.1em" height="1.1em" ') }), el("span", {}, words)];
 const btn = (attrs, label, onclick) => {
   const b = el("button", { class: KEY, ...attrs, onclick }, label);
   pressable(b);
@@ -747,7 +749,7 @@ export const renderGroup = async (root, params = {}) => {
                     c.line ? el("p", { class: "gp-line", dir: "auto" }, c.line) : "",
                     c.seenBy && c.seenBy.length ? el("p", { class: "gp-dim" }, G.seenLine(c.seenBy)) : "",
                     el("div", { class: "gp-actions" },
-                      fk(btn({ "data-ui": "group.play", class: `${KEY_WIN} gp-big`, "data-autofocus": "" }, `▶ ${G.playLabel(x)}`, async () => {
+                      fk(btn({ "data-ui": "group.play", class: `${KEY_WIN} gp-big`, "data-autofocus": "" }, playLabel(G.playLabel(x)), async () => {
                         pressedPlay = true;
                         await act("choose", { key: pick.key });
                       }), "play"),
@@ -894,7 +896,7 @@ export const renderGroup = async (root, params = {}) => {
                   p.why ? el("p", { class: "gp-why gp-ai-why" }, el("span", { "aria-hidden": "true" }, "✦ "), p.why) : "",
                   p.for && p.for.length ? el("p", { class: "gp-dim gp-ai-for" }, G.forLine(p.for)) : "",
                   el("div", { class: "gp-actions" },
-                    fk(btn({ "data-ui": "group.play", class: `${i === 0 ? KEY_WIN : KEY}`, ...(i === 0 ? { "data-autofocus": "" } : {}) }, `▶ ${G.playLabel(x)}`, async () => {
+                    fk(btn({ "data-ui": "group.play", class: `${i === 0 ? KEY_WIN : KEY}`, ...(i === 0 ? { "data-autofocus": "" } : {}) }, playLabel(G.playLabel(x)), async () => {
                       pressedPlay = true;
                       await act("choose", { key: p.key });
                     }), `play-${p.key}`))));

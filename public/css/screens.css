@@ -284,6 +284,20 @@
   background: #fff;
   box-shadow: 0 0 0 3px rgba(var(--bg-rgb, 7, 8, 17), 0.9), 0 0 0 5px #fff;
 }
+/* a finger: each dot answers in a 40px-tall band, and the bands meet in
+   the gaps between the buttons (no dead 4px). The dots' pitch (25px) is the
+   width a dot can have without moving the row; the billboard also swipes. */
+@media (hover: none), (pointer: coarse) {
+  .hero-dot { position: relative; }
+  .hero-dot::after {
+    content: "";
+    position: absolute;
+    top: calc(50% - 20px);
+    bottom: calc(50% - 20px);
+    left: -2px;
+    right: -2px;
+  }
+}
 
 @media (max-width: 900px) {
   .hero-poster {
@@ -347,6 +361,21 @@
   box-shadow: var(--focus-ring);
   color: #f5c542;
 }
+/* a finger: 40×40 per star — the stars stand 7px apart on a touch screen
+   (2px before: 35px a star was the most a finger could get) and their
+   areas meet halfway across the gap */
+@media (hover: none), (pointer: coarse) {
+  .star-rating { gap: 7px; }
+  .star-rating .star { position: relative; }
+  .star-rating .star::after {
+    content: "";
+    position: absolute;
+    top: calc(50% - 20px);
+    bottom: calc(50% - 20px);
+    left: -4px;
+    right: -4px;
+  }
+}
 
 /* Preferences note */
 .pref-note {
@@ -408,6 +437,18 @@
 .syn-more:focus {
   opacity: 1;
   text-decoration: underline;
+}
+/* a finger: "More" answers in a 40×40 area around the word */
+@media (hover: none), (pointer: coarse) {
+  .syn-more { position: relative; }
+  .syn-more::after {
+    content: "";
+    position: absolute;
+    top: calc(50% - 20px);
+    bottom: calc(50% - 20px);
+    left: -4px;
+    right: -4px;
+  }
 }
 /* the word under an icon-only action — phones only (responsive.css) */
 .btn-label {
@@ -993,6 +1034,11 @@ html[data-look="glass"] .screen.taste-swipe > * { animation-fill-mode: backwards
 .gp-link { background: none; color: var(--accent); font-weight: 700; padding: 4px 0; border-radius: 6px; font-size: 0.95rem; }
 .gp-link:hover { text-decoration: underline; }
 .gp-link:focus-visible { box-shadow: var(--focus-ring); }
+/* a finger: "How it works" answers in a 40px-tall band around the words */
+@media (hover: none), (pointer: coarse) {
+  .gp-link { position: relative; }
+  .gp-link::after { content: ""; position: absolute; left: -4px; right: -4px; top: calc(50% - 20px); bottom: calc(50% - 20px); }
+}
 .gp-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 20px; align-items: start; }
 .gp-two.start-first { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
 .gp-panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-l); padding: 20px; min-width: 0; }
@@ -1010,6 +1056,11 @@ html[data-look="glass"] .screen.taste-swipe > * { animation-fill-mode: backwards
 .gp-chip:focus-visible { box-shadow: var(--focus-ring); }
 .gp-toggle { display: flex; align-items: center; gap: 10px; margin: 16px 0 0; color: var(--text-dim); font-size: 0.92rem; cursor: pointer; }
 .gp-toggle input { width: 18px; height: 18px; accent-color: var(--accent); }
+/* a finger: the whole line is the box's label; it answers 40px tall */
+@media (hover: none), (pointer: coarse) {
+  .gp-toggle { position: relative; }
+  .gp-toggle::after { content: ""; position: absolute; left: 0; right: 0; top: calc(50% - 20px); bottom: calc(50% - 20px); }
+}
 .gp-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 18px; }
 .btn.gp-big { padding: 13px 26px; font-size: 1.05rem; }
 .gp-start .btn.gp-big { margin-top: 18px; }
@@ -1120,6 +1171,9 @@ html[data-look="glass"] .screen.taste-swipe > * { animation-fill-mode: backwards
 .gp-hit-meta { color: var(--text-dim); font-size: 0.85rem; }
 .gp-hit-state { color: var(--accent); font-weight: 800; font-size: 0.85rem; white-space: nowrap; }
 .gp-sheet.gp-tutorial { width: min(460px, calc(100vw - 32px)); }
+/* Skip and Next: room for Next's 7px focus ring without it touching Skip
+   (the dots above keep 22px clear of the ring too) */
+.gp-sheet.gp-tutorial .look-notice-actions { gap: 16px; }
 .gp-tut-kicker { color: var(--accent); font-size: 0.82rem; letter-spacing: 0.06em; text-transform: uppercase; }
 .gp-tut-step { min-height: 250px; opacity: 0; transform: translateY(8px); transition: opacity 260ms ease, transform 320ms var(--ease); }
 .gp-tut-step.in { opacity: 1; transform: none; }
@@ -1127,7 +1181,7 @@ html[data-look="glass"] .screen.taste-swipe > * { animation-fill-mode: backwards
 .gp-tut-art svg { width: 100%; height: 100%; display: block; }
 .gp-tut-title { margin: 6px 0 6px; font-size: 1.3rem; }
 .gp-tut-body { margin: 0; color: var(--text-dim); line-height: 1.45; }
-.gp-tut-dots { display: flex; justify-content: center; gap: 6px; margin: 14px 0 4px; }
+.gp-tut-dots { display: flex; justify-content: center; gap: 6px; margin: 16px 0 22px; }
 .gp-tut-dots span { width: 7px; height: 7px; border-radius: 50%; background: var(--surface-hover); transition: background var(--t-fast), transform var(--t-fast); }
 .gp-tut-dots span.on { background: var(--accent); transform: scale(1.2); }
 
@@ -1398,6 +1452,14 @@ html:root .screen .search-grid .card-tag.kind svg {
   background: var(--surface-hover);
   color: var(--text);
 }
+/* a finger: the ✕ answers in a 40×40 area, from its own search word's edge
+   on the left into the gap after it on the right */
+@media (hover: none), (pointer: coarse) {
+  .recent-x { position: relative; }
+  .recent-x::after { content: ""; position: absolute; top: -7px; bottom: -7px; left: -2px; right: -12px; }
+  /* …so a search's group leaves 12px (4 before) before the next one starts */
+  html:root .filter-bar.recent-bar { column-gap: 12px; }
+}
 .recent-clear {
   margin-left: 4px;
   padding: 6px 10px;
@@ -1410,6 +1472,10 @@ html:root .screen .search-grid .card-tag.kind svg {
 .recent-clear:focus {
   background: var(--surface-hover);
   color: var(--text);
+}
+@media (hover: none), (pointer: coarse) {
+  .recent-clear { position: relative; }
+  .recent-clear::after { content: ""; position: absolute; top: -4px; bottom: -4px; left: 0; right: 0; }
 }
 /* the related tail under the matches: a row heading, then the grid goes on */
 .search-related {
@@ -1488,6 +1554,10 @@ html:root .screen .search-grid .card-tag.kind svg {
 .search-clear:focus {
   background: rgba(255, 255, 255, 0.16);
   color: var(--text);
+}
+@media (hover: none), (pointer: coarse) {
+  .search-clear { position: relative; }
+  .search-clear::after { content: ""; position: absolute; inset: -2px; border-radius: 0; }
 }
 /* Voice search (voice.js): the microphone in the field, lit while it
    listens; the words said so far stand in the field, dimmed, and a line under
@@ -1661,6 +1731,8 @@ html:root .screen .search-grid .card-tag.kind svg {
   gap: 12px;
   flex-wrap: wrap;
 }
+/* "Play on TV": its short words are for a phone's title-page tile only (glass.css) */
+.rm-playon .rm-short { display: none; }
 
 @media (max-width: 760px) {
   .detail-hero {
@@ -2158,6 +2230,15 @@ html:root .screen .search-grid .card-tag.kind svg {
   position: relative;
   z-index: 1;
   font-variant-numeric: tabular-nums;
+}
+/* the face's pictures (the save mark, the check) sit on the words' line */
+.dl-face { display: inline-grid; place-items: center; }
+.dl-face > svg { width: 17px; height: 17px; display: block; }
+/* a finger: the other versions' quality filters (37px pills on a phone)
+   answer 40px tall — the pill itself is drawn by its own rules (glass.css) */
+@media (hover: none), (pointer: coarse) {
+  .src-filters .src-filter { position: relative; }
+  .src-filters .src-filter::after { content: ""; position: absolute; left: 0; right: 0; top: calc(50% - 20px); bottom: calc(50% - 20px); }
 }
 .source-dl.has-ring .dl-face {
   font-size: 0.8rem;
@@ -4879,6 +4960,10 @@ html[data-look="glass"] .dl-bar.dl-bar-idle { overflow: hidden; }
   width: 36px;
   height: 36px;
 }
+/* a finger: 40×40 around the round ✕ (it is squeezed to 31px wide on a phone) */
+@media (hover: none), (pointer: coarse) {
+  .trailer-close::after { content: ""; position: absolute; left: 50%; top: 50%; width: 42px; height: 42px; margin: -21px 0 0 -21px; }
+}
 .trailer-frame {
   position: relative;
   aspect-ratio: 16 / 9;
@@ -5342,6 +5427,9 @@ html:not([data-fx="lite"]) .trailer-frame iframe {
 }
 .wp-x:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
 .wp-x:focus { outline: none; box-shadow: var(--focus-ring); }
+@media (hover: none), (pointer: coarse) {
+  .wp-x::after { content: ""; position: absolute; inset: -5px; border-radius: 0; }
+}
 @media (max-width: 640px) {
   .wp-card { flex-wrap: wrap; gap: 12px; padding: 14px 16px; }
   .wp-star { width: 42px; height: 42px; font-size: 1.3rem; }
@@ -5886,6 +5974,10 @@ html[data-look="glass"] .saved-section .dl-row { border-radius: var(--g-radius);
 .ep-offline .ep-dev { --dm: 26px; color: var(--text-dim); }
 .ep-offline:hover .ep-dev,
 .ep-offline:focus .ep-dev { color: var(--text); }
+/* a finger: a 40px-tall area around the small round mark */
+@media (hover: none), (pointer: coarse) {
+  .ep-offline::after { content: ""; position: absolute; left: 0; right: 0; top: calc(50% - 20px); bottom: calc(50% - 20px); }
+}
 .ep-dev b {
   position: absolute;
   inset: 0;

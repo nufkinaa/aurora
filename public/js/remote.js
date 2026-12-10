@@ -560,7 +560,12 @@ if (typeof window !== "undefined") window.addEventListener("hashchange", () => s
 // while no device is on; says the device's name when there is one.
 // `getItem()` -> the library item to play (or null), `opts()` -> playOn options.
 export const playOnButton = ({ getItem, opts = () => ({}), compact = false, bare = false, className = "", ui = "detail.playontv", labelOf = (t) => t } = {}) => { // data-ui
-  const label = el("span", {}, PLAY_ON.button);
+  // two words for the label: the device's name ("Play on Chrome on PC") and
+  // the short one ("Play on TV"), which a phone's title-page tile shows so it
+  // stays one line like the tiles beside it (the name is in its aria-label,
+  // its tooltip and the confirm sheet)
+  const long = el("span", { class: "rm-long" }, PLAY_ON.button);
+  const label = el("span", { class: "rm-words" }, long, el("span", { class: "rm-short", "aria-hidden": "true" }, PLAY_ON.button));
   const b = el("button", {
     class: `${bare ? "" : "btn "}focusable rm-playon ${compact && !bare ? "rm-playon-compact" : ""} ${className}`.replace(/\s+/g, " ").trim(),
     "data-ui": ui,
@@ -579,7 +584,7 @@ export const playOnButton = ({ getItem, opts = () => ({}), compact = false, bare
     const n = list.length;
     b.hidden = n === 0;
     const text = n === 1 ? PLAY_ON.buttonFor(list[0].name) : PLAY_ON.button;
-    label.textContent = text;
+    long.textContent = text;
     b.setAttribute("aria-label", labelOf(text));
     b.title = labelOf(text);
   };

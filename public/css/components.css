@@ -597,6 +597,20 @@
 .card-remove:hover {
   background: rgba(220, 60, 60, 0.9);
 }
+/* a finger's target: the round ✕ keeps its size (24px on a glass phone)
+   and a clear 40×40 area answers around it — grown down and to the left,
+   into the card, so the card's rounded clip does not cut it */
+@media (hover: none), (pointer: coarse) {
+  .card-remove::after {
+    content: "";
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    width: max(100%, 40px);
+    height: max(100%, 40px);
+    border-radius: 0;
+  }
+}
 
 .badge {
   display: inline-flex;
@@ -1166,6 +1180,12 @@ html:not([data-look="glass"]) body:has(.player) #toasts {
 }
 .pref-item > .pref-item-value {
   margin-left: auto;
+}
+/* Settings → Look: the accent dots stay 34px; a finger's 40px area meets
+   the next dot's halfway across the 10px gap */
+@media (hover: none), (pointer: coarse) {
+  .accent-swatch { position: relative; }
+  .accent-swatch::after { content: ""; position: absolute; left: 50%; top: 50%; width: 42px; height: 42px; margin: -21px 0 0 -21px; border-radius: 0; }
 }
 .pref-item {
   display: flex;

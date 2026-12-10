@@ -68,7 +68,7 @@ export const openPerson = (who, { inPlayer = false } = {}) => {
   const nameEl = el("h2", { class: "person-name" }, who.name);
   const subEl = el("div", { class: "person-sub" }, who.role || " ");
   const imdbEl = el("span", { class: "person-imdb-slot" });
-  const closeBtn = el("button", { class: "focusable person-close", "aria-label": "Close", onclick: () => close() }, "✕");
+  const closeBtn = el("button", { class: "focusable person-close", "aria-label": "Close", onclick: () => close(), html: icons.close });
   // (the sheet's own line for what a press did: a toast lives outside the
   // fullscreen element and would not be seen over a fullscreen film)
   const status = el("div", { class: "person-status", role: "status", "aria-live": "polite" });
@@ -242,7 +242,7 @@ export const openPerson = (who, { inPlayer = false } = {}) => {
     };
     const prev = el("button", { class: "focusable person-viewer-nav prev", "aria-label": "Previous photo", onclick: () => show(at2 - 1) }, "‹");
     const next = el("button", { class: "focusable person-viewer-nav next", "aria-label": "Next photo", onclick: () => show(at2 + 1) }, "›");
-    const shut = el("button", { class: "focusable person-close person-viewer-close", "aria-label": "Close photo", onclick: () => closeViewer() }, "✕");
+    const shut = el("button", { class: "focusable person-close person-viewer-close", "aria-label": "Close photo", onclick: () => closeViewer(), html: icons.close });
     const node = el("div", { class: "person-viewer", role: "group", "aria-label": `Photos of ${data.name}`, onclick: (e) => { if (e.target === node || e.target.classList.contains("person-viewer-slide")) closeViewer(); } },
       track2, prev, next, count, shut);
     // a swipe moves the strip by itself (scroll snap): keep the counter in step

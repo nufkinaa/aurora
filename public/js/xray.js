@@ -8,7 +8,7 @@
 // An anthology — Black Mirror, Modern Love: no cast of its own — leads with
 // the episode and has no series cast at all; a regular series shows the
 // episode's guests first and the regulars under them.
-import { el, artUrl, smooth } from "./ui.js";
+import { el, artUrl, smooth, icons } from "./ui.js";
 import { api } from "./api.js";
 import { lite } from "./net.js";
 
@@ -105,7 +105,7 @@ export const xrayPanel = ({ type, imdbId, season = null, episode = null, keys = 
       el("div", { class: "xr-brand" }, el("span", { class: "xr-badge" }, "X-Ray"), sub),
       stepper,
       onClose && (closeIcon
-        ? el("button", { class: "focusable xr-close xr-x", "aria-label": "Close X-Ray", onclick: onClose }, "✕")
+        ? el("button", { class: "focusable xr-close xr-x", "aria-label": "Close X-Ray", onclick: onClose, html: icons.close })
         : el("button", { class: "btn small focusable xr-close", onclick: onClose }, closeLabel))),
     body);
 

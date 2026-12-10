@@ -80,14 +80,14 @@ for (const [name, viewport] of [["phone", PHONE], ["desktop", DESKTOP]]) {
       await page.evaluate((id) => { location.hash = `#/show/${id}`; }, srv.lib.show.id);
       const btn = page.locator('[data-ui="detail.offline.choose"]').first();
       await btn.waitFor();
-      assert.match(await btn.innerText(), /Choose episodes/);
+      assert.match(await btn.innerText(), /Save episodes/);
       // the old buttons are gone
       assert.equal(await page.locator('[data-ui="detail.offline.season"], [data-ui="detail.offline.seasonall"]').count(), 0);
       assert.equal(await page.getByText(/Save (the )?next 3/).count(), 0);
       await btn.click();
       await page.waitForSelector(".choose-sheet .choose-row");
       const sheet = page.locator(".choose-sheet");
-      assert.match(await sheet.innerText(), /Choose episodes[\s\S]*Test Show/);
+      assert.match(await sheet.innerText(), /Save episodes[\s\S]*Test Show/);
       // each row says where it stands
       assert.match(await rowText(page, "1x2"), /E2[\s\S]*Saved on this device/);
       assert.equal(await page.locator('.choose-row[data-key="1x2"]').evaluate((n) => n.tagName), "DIV", "a saved one cannot be ticked");
