@@ -81,6 +81,7 @@ import {stripItemWidth} from '../ui/stripFit';
 import {artSrc, Bar, PosterCard} from '../ui/Cards';
 import Icon from '../ui/Icon';
 import Tap from '../ui/Tap';
+import WordTabs from '../ui/WordTabs';
 import {BackBar} from '../ui/PageHead';
 import {scrollReporter} from '../ui/tabBarShown';
 import {useTabBarSpace} from '../ui/TabBar';
@@ -101,7 +102,7 @@ import {wishFor, wishOn} from '../offline/wishRules';
 import {useDevices} from '../remote/controller';
 import {sendToTv} from '../remote/playOnTv'; // [play-on-tv]
 import {PLAY_ON} from '../../remote/playOnWords';
-import {colors, EP_W, G_EDGE, G_FILL, GUTTER, radius, RG_BODY, RG_LINES, SHELF_GAP, edgeAll} from '../theme';
+import {colors, CTL, EP_W, G_EDGE, GUTTER, radius, RG_BODY, SHELF_GAP, edgeAll} from '../theme';
 import {heroCover, showsPoster} from '../heroArt';
 
 const isStream = (it: HeroItem) => it.source === 'stream' || !it.id;
@@ -1107,7 +1108,7 @@ export default function Detail() {
         />
       ) : null}
       {/* [offline-choose] which episodes go onto this phone (offline/ChooseSheet.tsx) */}
-      {isShow && offlineAvailable() && (full || imdb) ? <ActionCircle uiId="detail.offline.choose" icon="downloadDevice" label="Choose episodes" onPress={chooseEpisodes} /> : null}
+      {isShow && offlineAvailable() && (full || imdb) ? <ActionCircle uiId="detail.offline.choose" icon="downloadDevice" label="Save episodes" onPress={chooseEpisodes} /> : null}
       {ownedMovieId && movieResume ? <ActionCircle uiId="detail.restart" icon="refresh" label="Start over" onPress={() => navigation.push('Player', {id: ownedMovieId, title, restart: true})} /> : null}
       {isShow ? <ActionCircle uiId="phone.detail.episodes" icon="series" label="All episodes" onPress={() => scrollRef.current?.scrollTo({y: artH + 160, animated: true})} /> : null}
       {heroJob?.mine ? <ActionCircle uiId="detail.download.cancel" icon="close" label="Cancel download" onPress={() => askCancelJob(heroJob, isShow && heroEp ? `${title} · S${heroEp.season} E${heroEp.episode}` : title)} /> : null}
@@ -1278,16 +1279,10 @@ export default function Detail() {
 
         {isShow && seasons.length ? (
           <View style={[s.episodes, column]}>
-            {/* .season-bar: the seasons in one glass island, the season's own actions under it */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.seasonBar}>
-              <View style={s.island}>
-                {seasons.map(se => (
-                  <Tap uiId="detail.season.pick" key={se.number} flat onPress={() => setSeasonPick(se.number)} accessibilityRole="button" accessibilityState={{selected: se.number === seasonNo}} style={[s.seasonPill, se.number === seasonNo && s.seasonPillOn]}>
-                    <Text style={[s.seasonText, se.number === seasonNo && s.seasonTextOn]}>{`Season ${se.number}`}</Text>
-                  </Tap>
-                ))}
-              </View>
-            </ScrollView>
+            {/* .season-bar: the seasons are words, the one you are on white with the lit mark - no tray
+                around them, no pill inside it (elia, 2026-12-11: "the pill container on top of the
+                seasons … why it's there?"); the season's own action is a glass chip under them */}
+            <WordTabs uiId="detail.season.pick" scroll style={s.seasonBar} value={seasonNo as number} onChange={setSeasonPick} tabs={seasons.map(se => ({key: se.number, label: `Season ${se.number}`}))} />
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.pills}>
               {aired.length ? <ChipButton uiId="detail.season.watched" small label={seasonAllWatched ? 'Mark season unwatched' : 'Mark season watched'} onPress={markSeason} /> : null}
             </ScrollView>
@@ -1327,8 +1322,10 @@ const s = StyleSheet.create({
   lockup: {position: 'absolute', left: GUTTER, right: GUTTER, bottom: 20},
   // .hero-kicker on a title page: tinted in the kind's colour, a ring of it
   kicker: {alignSelf: 'flex-start', paddingHorizontal: 12, height: 29.8, borderRadius: 15, borderWidth: 1, justifyContent: 'center'},
-  kickerFilm: {backgroundColor: 'rgba(240,198,126,0.14)', borderColor: 'rgba(240,198,126,0.35)'},
-  kickerSeries: {backgroundColor: 'rgba(127,209,232,0.14)', borderColor: 'rgba(127,209,232,0.35)'},
+  // (the tag over a title wears the bar's glass - the deep navy that holds over any picture - with
+  // the kind's colour in its word and its line; it was a wash of that colour, grey-gold over a poster)
+  kickerFilm: {backgroundColor: CTL.page, borderColor: 'rgba(240,198,126,0.42)'},
+  kickerSeries: {backgroundColor: CTL.page, borderColor: 'rgba(127,209,232,0.42)'},
   kickerText: {fontSize: 11.84, fontWeight: '800', letterSpacing: 0.95},
   title: {color: colors.text, fontSize: 34.5, fontWeight: '900', letterSpacing: -1, lineHeight: 37, marginTop: 14, textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 12},
   metaRow: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 10, rowGap: 8, marginTop: 14},
@@ -1361,21 +1358,8 @@ const s = StyleSheet.create({
   genre: {color: 'rgba(243,244,248,0.82)', fontSize: 11.52, fontWeight: '700', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 13, borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', overflow: 'hidden'},
   episodes: {marginTop: 8},
   h2: {color: colors.text, fontSize: 17.6, fontWeight: '800', letterSpacing: -0.18, lineHeight: 26.4, paddingHorizontal: GUTTER},
-  // .season-bar 26 16 4: .season-island (glass, 5 in) holding the season pills
-  seasonBar: {paddingHorizontal: GUTTER, paddingTop: 26, paddingBottom: 4},
-  island: {
-    flexDirection: 'row',
-    gap: 2,
-    padding: 5,
-    borderRadius: 25,
-    backgroundColor: 'rgba(60,64,140,0.16)',
-    experimental_backgroundImage: G_FILL,
-    ...G_EDGE,
-  },
-  seasonPill: {height: 40, paddingHorizontal: 16, borderRadius: 20, justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)'},
-  seasonPillOn: {backgroundColor: 'rgba(255,255,255,0.14)', ...RG_LINES},
-  seasonText: {color: 'rgba(243,244,248,0.82)', fontSize: 14.72, fontWeight: '700'},
-  seasonTextOn: {color: '#fff'},
+  // .season-bar: 26 above the season words (ui/WordTabs.tsx), their own 44 dp of height
+  seasonBar: {flexGrow: 0, marginTop: 26},
   pills: {paddingHorizontal: GUTTER, paddingTop: 8, paddingBottom: 4, gap: 8},
   // .episode-list: 6 16 12, cards 12 apart
   epList: {paddingHorizontal: GUTTER, paddingTop: 6, paddingBottom: 12, gap: 12},

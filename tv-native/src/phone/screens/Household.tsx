@@ -20,7 +20,9 @@ import type {RootStackParamList} from '../../navigation';
 import {usePNav} from '../nav';
 import {PosterCard} from '../ui/Cards';
 import {ChipButton} from '../ui/Buttons';
-import {BackBar, useSolidBar} from '../ui/PageHead';
+import PageHead, {BackBar, useSolidBar} from '../ui/PageHead';
+import WordTabs from '../ui/WordTabs';
+import Empty from '../ui/Empty';
 import {gridColumns} from '../ui/Grid';
 import {useTabBarSpace} from '../ui/TabBar';
 import Tap from '../ui/Tap';
@@ -81,14 +83,15 @@ export default function Household() {
   }, [profileId, isFocused, tab, from, reload]);
   const open = useCallback((it: HeroItem) => openItem(navigation, it), [navigation]);
   const head = (
-    <View style={{paddingTop: insets.top + 70}}>
-      <Text style={s.h1}>{WORDS.pageTitle}</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
-        <ChipButton label={WORDS.tabForYou} active={tab === 'forYou'} onPress={() => setTab('forYou')} />
-        <ChipButton label={WORDS.tabSent} active={tab === 'sent'} onPress={() => setTab('sent')} />
-      </ScrollView>
+    <View>
+      {/* the page's heading as on every page (it was a size of its own, 30); For you · You sent are
+          the page's two tabs - words, the one you are on lit; who it came from is a filter - chips */}
+      <PageHead title={WORDS.pageTitle} />
+      <View style={s.tabs}>
+        <WordTabs size={15.2} value={tab} onChange={setTab} tabs={[{key: 'forYou', label: WORDS.tabForYou}, {key: 'sent', label: WORDS.tabSent}]} />
+      </View>
       {tab === 'forYou' && people.length ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[s.chips, {paddingTop: 0}]}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
           {filterOptions(people).map(o => (
             <ChipButton key={o.id || 'all'} label={o.label} active={from === o.id} onPress={() => setFrom(o.id)} />
           ))}
@@ -107,7 +110,7 @@ export default function Household() {
           keyExtractor={(x, i) => `${x.hh.key}-${i}`}
           ListHeaderComponent={head}
           contentContainerStyle={{paddingBottom: bottom + 16}}
-          ListEmptyComponent={sent ? <Text style={s.empty}>{WORDS.emptySent}</Text> : null}
+          ListEmptyComponent={sent ? <Empty icon="send" line={WORDS.emptySent} /> : null}
           renderItem={({item}) => {
             const art = artSrc(item.cover || item.poster, 56).src;
             return (
@@ -143,7 +146,7 @@ export default function Household() {
         columnWrapperStyle={{paddingHorizontal: GUTTER, gap: 10}}
         contentContainerStyle={{paddingBottom: bottom + 16}}
         ItemSeparatorComponent={() => <View style={{height: 14}} />}
-        ListEmptyComponent={items ? <Text style={s.empty}>{WORDS.emptyForYou}</Text> : null}
+        ListEmptyComponent={items ? <Empty icon="people" line={WORDS.emptyForYou} /> : null}
         renderItem={({item}) => (
           <View style={{width: cardW}}>
             <PosterCard item={item} width={cardW} onPress={open} />
@@ -160,8 +163,8 @@ export default function Household() {
 
 const s = StyleSheet.create({
   root: {flex: 1},
-  h1: {color: colors.text, fontSize: 30, fontWeight: '900', paddingHorizontal: GUTTER},
-  chips: {paddingHorizontal: GUTTER, paddingVertical: 12, gap: 8},
+  tabs: {paddingHorizontal: GUTTER, marginBottom: 6},
+  chips: {paddingHorizontal: GUTTER, paddingTop: 2, paddingBottom: 12, gap: 8},
   empty: {color: colors.textDim, fontSize: 15, padding: GUTTER},
   from: {color: colors.textDim, fontSize: 12, marginTop: 6},
   sent: {flexDirection: 'row', gap: 12, alignItems: 'center', marginHorizontal: GUTTER, marginBottom: 8, padding: 10, borderRadius: radius.l, backgroundColor: colors.glass, ...RG_ROW},

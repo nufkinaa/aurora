@@ -68,19 +68,33 @@ jest.mock('../../src/phone/ui/PageHead', () => {
   const R = jest.requireActual('react');
   return {
     __esModule: true,
-    default: (p: {title: string}) => R.createElement('Text', {accessibilityRole: 'header'}, p.title),
+    // (the heading, and what stands on its right: Month · List since 2026-12-11)
+    default: (p: {title: string; right?: React.ReactNode}) => R.createElement(R.Fragment, null, R.createElement('Text', {accessibilityRole: 'header'}, p.title), p.right),
     BackBar: (p: object) => R.createElement('BackBar', p),
     useColumn: () => null,
     useSolidBar: () => ({solid: false, onScroll: () => {}}),
   };
 });
 jest.mock('../../src/phone/ui/TabBar', () => ({useTabBarSpace: () => 80}));
-jest.mock('../../src/phone/theme', () => ({
-  colors: {text: '#fff', textDim: '#ccc', textFaint: '#888', accent: '#8b7bff', accentStrong: '#6c58ff', owned: '#6fe0b0', glass: 'g', glassEdge: 'ge', chip: 'c', chipEdge: 'ce'},
-  GUTTER: 16,
-  radius: {l: 16, pill: 999},
-  edgeAll: (c: string) => ({borderTopColor: c, borderLeftColor: c, borderRightColor: c, borderBottomColor: c}),
-}));
+// the tabs are words (ui/WordTabs.tsx, 2026-12-11): one host a word, keeping what these tests read -
+// the row's uiId, the word, whether it is the lit one, its press
+jest.mock('../../src/phone/ui/WordTabs', () => {
+  const R = jest.requireActual('react');
+  return {
+    __esModule: true,
+    default: (p: {uiId?: string; tabs: {key: string; label: string}[]; value: string; onChange: (k: string) => void}) =>
+      R.createElement(R.Fragment, null, p.tabs.map(t => R.createElement('WordTab', {key: t.key, uiId: p.uiId, label: t.label, active: t.key === p.value, onPress: () => p.onChange(t.key)}))),
+  };
+});
+// the one empty state (ui/Empty.tsx): its sentence, and its button when it has one
+jest.mock('../../src/phone/ui/Empty', () => {
+  const R = jest.requireActual('react');
+  return {
+    __esModule: true,
+    default: (p: {icon: string; line: string; action?: string; onAction?: () => void; uiId?: string}) =>
+      R.createElement(R.Fragment, null, R.createElement('Icon', {name: p.icon}), R.createElement('Text', null, p.line), p.action ? R.createElement('GlassButton', {uiId: p.uiId, label: p.action, onPress: p.onAction}) : null),
+  };
+});
 
 import CalendarScreen from '../../src/phone/screens/Calendar';
 import type {Calendar, CalendarEntry} from '../../src/calendar';
@@ -187,8 +201,9 @@ test('`what` is in the accent, a premiere marked apart (the site\'s .kind-premie
   expect(flat(what('New Show').props.style).color).toBe('#ffd479');
   expect(flat(what('Owned Show').props.style).color).toBe('#8b7bff');
   const head = (t: string) => r.root.find(x => (x.type as unknown) === 'Text' && str(x.props.children) === t);
-  expect(flat(head('Today · 9 Nov').props.style).color).toBe('#fff');
-  expect(flat(head('Thursday · 12 Nov').props.style).color).toBe('#ccc');
+  // (the phone theme's own white and dim grey: theme.ts colors.text / colors.textDim)
+  expect(flat(head('Today · 9 Nov').props.style).color).toBe('#f3f4f8');
+  expect(flat(head('Thursday · 12 Nov').props.style).color).toBe('#c2c7d6');
 });
 
 test('Recently out: its day and row, and the tab is lit', async () => {

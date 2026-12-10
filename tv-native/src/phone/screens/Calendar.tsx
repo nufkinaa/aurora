@@ -19,7 +19,7 @@
 // the server has; Save & watch asks the server for it — only ever on a tap:
 // the calendar itself never starts anything.
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, Image, RefreshControl, ScrollView, SectionList, StyleSheet, Text, View} from 'react-native';
+import {ActivityIndicator, Image, RefreshControl, SectionList, StyleSheet, Text, View} from 'react-native';
 import {useIsFocused} from '@react-navigation/native';
 import {useApp} from '../../AppContext';
 import {
@@ -59,7 +59,9 @@ import {registerProfileCache} from '../../profileScope';
 import {showToast} from '../../toast';
 import {useRouteShown} from '../../useRouteShown';
 import {usePNav} from '../nav';
-import {ChipButton, GlassButton} from '../ui/Buttons';
+import {GlassButton} from '../ui/Buttons';
+import WordTabs from '../ui/WordTabs';
+import Empty from '../ui/Empty';
 import {artSrc} from '../ui/Cards';
 import CalendarGrid from '../ui/CalendarGrid';
 import Icon from '../ui/Icon';
@@ -114,8 +116,8 @@ function Entry({e, saving, onOpen, onPlay, onSave}: {e: CalendarEntry; saving: b
       {play || save ? (
         // the site's phone layout: under the words, the row's whole width; a second line when the words are big
         <View style={s.actions}>
-          {play ? <GlassButton uiId="calendar.play" small label={PLAY_WORD} icon="play" onPress={() => onPlay(e)} style={s.act} /> : null}
-          {save ? <GlassButton uiId="calendar.save" small label={saving ? SAVING_WORD : SAVE_WORD} disabled={saving} onPress={() => onSave(e)} style={s.act} /> : null}
+          {play ? <GlassButton uiId="calendar.play" small on label={PLAY_WORD} icon="play" onPress={() => onPlay(e)} style={s.act} /> : null}
+          {save ? <GlassButton uiId="calendar.save" small on label={saving ? SAVING_WORD : SAVE_WORD} disabled={saving} onPress={() => onSave(e)} style={s.act} /> : null}
         </View>
       ) : null}
     </Tap>
@@ -256,20 +258,18 @@ export default function CalendarScreen() {
   const empty = month ? null : emptyLine(cal, shownTab);
   const header = (
     <View>
-      <PageHead title={CALENDAR_TITLE} />
-      {cal && view && hasGrid(cal) ? (
-        <View style={s.chips}>
-          {(['month', 'list'] as const).map(v => (
-            <ChipButton uiId="calendar.view" key={v} label={CAL_WORDS[v]} active={view === v} onPress={() => switchView(v)} />
-          ))}
-        </View>
-      ) : null}
+      {/* Month · List is the page's own switch: two words beside its title, the one you are on lit
+          (the website's place for it); Coming up · Recently out are the list's two tabs, words too */}
+      <PageHead
+        title={CALENDAR_TITLE}
+        right={
+          cal && view && hasGrid(cal) ? (
+            <WordTabs uiId="calendar.view" trailing size={15.2} style={s.views} value={view} onChange={switchView} tabs={(['month', 'list'] as const).map(v => ({key: v, label: CAL_WORDS[v]}))} />
+          ) : undefined
+        }
+      />
       {cal && view && !month ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
-          {CALENDAR_TABS.map(t => (
-            <ChipButton uiId="calendar.tab" key={t.key} label={tabLabel(cal, t.key)} active={shownTab === t.key} onPress={() => setTab(t.key)} />
-          ))}
-        </ScrollView>
+        <WordTabs uiId="calendar.tab" scroll size={15.2} style={s.tabs} value={shownTab} onChange={setTab} tabs={CALENDAR_TABS.map(t => ({key: t.key, label: tabLabel(cal, t.key)}))} />
       ) : null}
       {cal?.empty?.pending ? <Text style={s.pending}>{cal.empty.pending}</Text> : null}
       {month && cal && picked ? (
@@ -280,11 +280,7 @@ export default function CalendarScreen() {
     </View>
   );
   const body = failed ? (
-    <View style={s.empty}>
-      <Icon name="calendar" size={40} color={colors.textFaint} />
-      <Text style={s.emptyText}>{FAILED_LINE}</Text>
-      <GlassButton uiId="calendar.retry" label={RETRY_WORD} icon="refresh" onPress={retry} />
-    </View>
+    <Empty icon="calendar" line={FAILED_LINE} action={RETRY_WORD} actionIcon="refresh" onAction={retry} uiId="calendar.retry" />
   ) : !cal || !view ? (
     <ActivityIndicator color={colors.text} style={{marginTop: 30}} />
   ) : month && picked ? (
@@ -296,10 +292,7 @@ export default function CalendarScreen() {
       <Text style={s.dayEmpty}>{dayEmptyLine(cal)}</Text>
     </View>
   ) : empty ? (
-    <View style={s.empty}>
-      <Icon name="calendar" size={40} color={colors.textFaint} />
-      <Text style={s.emptyText}>{empty}</Text>
-    </View>
+    <Empty icon="calendar" line={empty} />
   ) : null;
 
   return (
@@ -340,7 +333,9 @@ export default function CalendarScreen() {
 
 const s = StyleSheet.create({
   root: {flex: 1},
-  chips: {flexDirection: 'row', paddingHorizontal: GUTTER, paddingTop: 6, paddingBottom: 8, gap: 8},
+  // the page's switch, on the title's right (its 44 dp words centred on the title's 36 dp line)
+  views: {marginLeft: 'auto', marginTop: -4, marginRight: -10},
+  tabs: {flexGrow: 0, marginTop: 2, marginBottom: 6},
   month: {paddingTop: 10},
   dayEmpty: {color: colors.textDim, fontSize: 15, lineHeight: 21, paddingHorizontal: GUTTER},
   pending: {color: colors.textFaint, fontSize: 14, lineHeight: 20, paddingHorizontal: GUTTER, paddingBottom: 4},
@@ -363,6 +358,4 @@ const s = StyleSheet.create({
   badgeText: {color: colors.text, fontSize: 12.2, fontWeight: '800'},
   actions: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
   act: {flexGrow: 1},
-  empty: {alignItems: 'center', padding: 40, gap: 14},
-  emptyText: {color: colors.textDim, fontSize: 16, textAlign: 'center', lineHeight: 22},
 });

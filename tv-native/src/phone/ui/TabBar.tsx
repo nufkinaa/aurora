@@ -1,5 +1,9 @@
 // The floating glass tab bar (the website's phone nav, glass look): Home ·
-// Movies · Shows · My List · More · Search, the tab you are on in a lit pill.
+// Movies · Shows · My List · More · Search. The tab you are on is a white word
+// with one small lit mark under it, the others quieter - no capsule inside the
+// bar (elia, 2026-12-11: "in the nav the pill inside a pill"; theme.ts "Fewer
+// boxes"). A page reached through More (the Calendar, Settings, Your TVs…)
+// lights More, as the website's bar does: the bar says where you are.
 // Drawn over every screen but the player; a tap from deeper in the stack (a
 // title page) goes back to the tabs first, as the site's bar does. "More" is
 // not a tab: it opens the sheet with every other place (moreMenu.ts,
@@ -16,7 +20,8 @@ import {navRef} from '../../rootNav';
 import {setTab, Tab, useTab} from '../tabs';
 import {openMore, useMoreShown} from '../moreMenu';
 import {phoneNative} from '../native';
-import {E, E_WELL, E_WORDS, GUTTER, RG_EDGE_BAR, TAB_H, TAB_INSET, TAB_SIDE} from '../theme';
+import {colors, E, E_WORDS, GUTTER, RG_EDGE_BAR, TAB_H, TAB_INSET, TAB_SIDE, TAB_WORD} from '../theme';
+import {useUnderMore} from './whereAmI';
 import GlassRim from './GlassRim';
 import {BASE_FONT, fitTabs, guessWidth, tabSlots} from './tabFit';
 
@@ -52,7 +57,10 @@ export const tabBottom = (inset: number) => (inset >= 40 ? inset + TAB_INSET : M
 
 export default function TabBar() {
   const tab = useTab();
-  const moreOn = useMoreShown();
+  // More is lit while its sheet is open and on a page that was reached through it
+  const moreSheet = useMoreShown();
+  const underMore = useUnderMore();
+  const moreOn = moreSheet || underMore;
   const insets = useSafeAreaInsets();
   const {width, height, fontScale} = useWindowDimensions();
   const top = barAtTop(width, height);
@@ -115,13 +123,13 @@ export default function TabBar() {
               accessibilityLabel={it.label}
               onPress={() => go(it.tab)}
               style={[s.item, slot(i)]}>
-              {/* the lit pill is its own layer: the item itself never changes style
-                  (an item that went from lit to plain lost its word under Fabric —
-                  Pixel 9 emulator, 2026-10-28) */}
-              <View style={[s.pill, !on && s.pillOff]} pointerEvents="none" />
               <Text style={[s.label, label, on && s.labelOn]} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>
                 {it.label}
               </Text>
+              {/* the lit mark is its own layer: the item itself never changes style
+                  (an item that went from lit to plain lost its word under Fabric -
+                  Pixel 9 emulator, 2026-10-28) */}
+              <View style={[s.mark, !on && s.markOff]} pointerEvents="none" />
             </Tap>
           );
         })}
@@ -129,7 +137,7 @@ export default function TabBar() {
           uiId="nav.more"
           flat
           accessibilityRole="button"
-          accessibilityState={{expanded: moreOn}}
+          accessibilityState={{expanded: moreSheet, selected: moreOn}}
           accessibilityLabel={MORE}
           accessibilityHint="Every other place: what's new, saved copies, your TVs, settings"
           onPress={() => {
@@ -137,14 +145,14 @@ export default function TabBar() {
             openMore();
           }}
           style={[s.item, slot(moreAt)]}>
-          <View style={[s.pill, !moreOn && s.pillOff]} pointerEvents="none" />
           {fit.moreIcon ? (
-            <Icon name="moreH" size={20} color="#ffffff" />
+            <Icon name="moreH" size={20} color={moreOn ? TAB_WORD.on : TAB_WORD.rest} />
           ) : (
             <Text style={[s.label, label, moreOn && s.labelOn]} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>
               {MORE}
             </Text>
           )}
+          <View style={[s.mark, !moreOn && s.markOff]} pointerEvents="none" />
         </Tap>
         <Tap
           uiId="nav.search"
@@ -154,8 +162,8 @@ export default function TabBar() {
           accessibilityLabel="Search"
           onPress={() => go('search')}
           style={[s.search, slot(moreAt + 1)]}>
-          <View style={[s.pill, (tab !== 'search' || moreOn) && s.pillOff]} pointerEvents="none" />
-          <Icon name="navSearch" size={18} color="#ffffff" />
+          <Icon name="navSearch" size={18} color={tab === 'search' && !moreOn ? TAB_WORD.on : TAB_WORD.rest} />
+          <View style={[s.mark, (tab !== 'search' || moreOn) && s.markOff]} pointerEvents="none" />
         </Tap>
       </View>
     </Animated.View>
@@ -181,14 +189,24 @@ const s = StyleSheet.create({
     // real glass (theme.ts): no border — GlassRim draws the rim; the foot's pool stays under the words
     ...RG_EDGE_BAR,
   },
-  item: {flex: 1, height: PILL_H, borderRadius: PILL_H / 2, alignItems: 'center', justifyContent: 'center', overflow: 'hidden'},
-  // .nav-item.active: Aurora's violet capsule with its own line (glass E keeps the colour)
-  pill: {...StyleSheet.absoluteFill, borderRadius: PILL_H / 2, ...E_WELL},
-  pillOff: {opacity: 0},
-  // --g-ink: white words, each with its soft shadow (the clearest glass)
-  label: {color: '#ffffff', fontSize: BASE_FONT, fontWeight: '700', lineHeight: 18.24, ...E_WORDS},
+  item: {flex: 1, height: PILL_H, borderRadius: PILL_H / 2, alignItems: 'center', justifyContent: 'center'},
+  // .nav-item.active::after: the one lit mark under the word you are on - 16 x 3, 3 above the
+  // item's foot, Aurora's accent with its glow (one still shadow; nothing moves)
+  mark: {
+    position: 'absolute',
+    alignSelf: 'center',
+    bottom: 3,
+    width: TAB_WORD.markW,
+    height: TAB_WORD.markH,
+    borderRadius: TAB_WORD.markH,
+    backgroundColor: colors.accent,
+    boxShadow: TAB_WORD.glow,
+  },
+  markOff: {opacity: 0},
+  // --tab-rest: the words you are not on are quieter; each with its soft shadow (the clearest glass)
+  label: {color: TAB_WORD.rest, fontSize: BASE_FONT, fontWeight: '700', lineHeight: 18.24, ...E_WORDS},
   // the words measured at the full size: out of sight, never laid out against the bar
   measure: {position: 'absolute', left: 0, top: 0, opacity: 0, flexDirection: 'row', alignItems: 'flex-start', width: 2000},
-  labelOn: {color: '#ffffff'},
-  search: {flex: 1, height: PILL_H, borderRadius: PILL_H / 2, alignItems: 'center', justifyContent: 'center', overflow: 'hidden'},
+  labelOn: {color: TAB_WORD.on},
+  search: {flex: 1, height: PILL_H, borderRadius: PILL_H / 2, alignItems: 'center', justifyContent: 'center'},
 });
