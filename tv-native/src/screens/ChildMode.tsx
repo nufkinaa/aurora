@@ -199,7 +199,7 @@ export default function ChildMode({navigation}: Props) {
               />
             </>
           ) : null}
-          <Focusable uiId="child.on" round onPress={turnOn} style={[styles.btnPrimary, pick === null && styles.btnDim]}>
+          <Focusable uiId="child.on" round light ring="violet" onPress={turnOn} style={[styles.btnPrimary, pick === null && styles.btnDim]}>
             {busy ? <ActivityIndicator color={colors.bg} /> : <Text style={styles.btnPrimaryText}>{WORDS.turnOn}</Text>}
           </Focusable>
           <Focusable round onPress={() => navigation.goBack()} style={styles.btnGhost}>
@@ -279,7 +279,7 @@ export default function ChildMode({navigation}: Props) {
           placeholderTextColor={colors.textFaint}
           onSubmitEditing={submit}
         />
-        <Focusable uiId={raise ? 'child.age' : 'child.off'} round onPress={submit} style={styles.btnPrimary}>
+        <Focusable uiId={raise ? 'child.age' : 'child.off'} round light ring="violet" onPress={submit} style={styles.btnPrimary}>
           {busy ? (
             <ActivityIndicator color={colors.bg} />
           ) : (
@@ -328,6 +328,7 @@ const styles = StyleSheet.create({
   inputRow: {marginTop: 0, width: 300},
   inputOn: {borderColor: colors.focusRing},
   row: {flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, marginTop: spacing.lg},
+  // (a white key: its Focusable takes `light ring="violet"`, as on the profile gate)
   btnPrimary: {backgroundColor: colors.white, paddingVertical: 14, paddingHorizontal: 40, minWidth: 150, alignItems: 'center'},
   btnDim: {opacity: 0.5},
   btnPrimaryText: {color: colors.bg, fontSize: fontSize.body, fontWeight: '800'},
