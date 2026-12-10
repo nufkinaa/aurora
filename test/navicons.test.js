@@ -106,6 +106,43 @@ test("each line wears the app's icon for that place, path for path", async () =>
   }
 });
 
+// The computer's profile menu (js/main.js profileMenuLines) wears the same
+// glyphs, line for line (elia, 2026-12-11: "the two should feel like one
+// product"). Three of its lines are not in More: two wear the app's own glyphs
+// for them, Pick together a ticket of the site's.
+const profileMenuIds = () => {
+  const m = /const profileMenuLines = \(\) => \{([\s\S]*?)\n\};/.exec(read("public/js/main.js"));
+  assert.ok(m, "profileMenuLines is in main.js");
+  return [...m[1].matchAll(/\["(\w+)", (?:kids \? )?"/g)].map((x) => x[1]);
+};
+test("every line of the computer's profile menu has an icon: More's for the same place, the app's for Switch profile and Sign out", async () => {
+  const { NAV_ICONS, MENU_ICONS, navIcon } = await load();
+  const ids = profileMenuIds();
+  assert.deepEqual(ids, ["switch", "children", "settings", "downloads", "saved", "calendar", "new", "group", "party", "remote", "apps", "report", "signout"]);
+  for (const id of ids) {
+    const svg = navIcon(id);
+    assert.ok(svg.startsWith("<svg ") && svg.endsWith("</svg>"), `${id}: no icon (add it to public/js/navicons.js)`);
+    assert.match(svg, /aria-hidden="true"/, `${id}: the icon is read out`);
+    assert.match(svg, /viewBox="0 0 24 24"/, `${id}: not in the 24×24 box`);
+    assert.match(svg, /currentColor/, `${id}: not drawn in the line's colour`);
+    assert.doesNotMatch(svg, /<svg[^>]*\s(width|height)=/, `${id}: the size is the stylesheet's, not the glyph's`);
+  }
+  // a place both menus have wears More's icon; the menu's own are only the ones More has no line for
+  const own = ids.filter((id) => !NAV_ICONS[id]);
+  assert.deepEqual(own, ["switch", "group", "signout"]);
+  assert.deepEqual(Object.keys(MENU_ICONS).sort(), [...own].sort(), "no icon for a line that is gone");
+  for (const id of Object.keys(MENU_ICONS)) assert.equal(NAV_ICONS[id], undefined, `${id} is drawn twice`);
+  // Switch profile and Sign out: the phone app's Settings rows, path for path
+  const settings = read("tv-native/src/phone/screens/Settings.tsx");
+  assert.match(settings, /icon="swap" title=\{[^}]*'Switch profile'\}/, "the app's Switch profile row wears `swap`");
+  assert.match(settings, /icon="logout" title="Sign out/, "the app's Sign out row wears `logout`");
+  for (const id of ["switch", "signout"]) {
+    const [name, svg] = MENU_ICONS[id];
+    assert.deepEqual(parts(svg), appGlyph(name).parts.sort(), `${id}: not the app's "${name}"`);
+    assert.match(svg, /fill="currentColor"/);
+  }
+});
+
 test("what the app turns round for right-to-left, the website turns round", async () => {
   const { NAV_ICONS, MIRRORED } = await load();
   const m = /const MIRRORED = new Set<string>\(\[([^\]]*)\]\)/.exec(read("tv-native/src/phone/ui/Icon.tsx"));

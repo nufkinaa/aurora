@@ -77,6 +77,41 @@ menu from the left rather than a bottom sheet; the TV's places come first (Searc
 Settings sits at the foot with you; the AI line says "AI" (the TV's word) rather than "AI
 pick"; data-ui ids `more.search/home/movies/shows/list/calendar/profile` are new.
 
+## The profile menu (the avatar's chip, every size)
+
+Built in `js/main.js` (`profileMenuLines`), styled in `screens.css` ("nav profile menu") and
+`glass.css`. Since 2026-12-11 it reads as the menu above does: each line led by the same icon
+that place has in More (`js/navicons.js`), the page you are on lit and said
+(`aria-current="page"`), the same live second lines, groups parted by a hairline. It hangs
+from its chip (8 px below, right edges on one line). In a window too short for it (a 768 px
+laptop), you at the top and Sign out at the foot stay in view and the lines between them
+scroll, as More keeps Settings and you at its foot. `test/ui/profile-menu.test.js` and
+`test/navicons.test.js` hold it.
+
+| Group | Line | Icon | Goes to |
+|---|---|---|---|
+| you | your avatar, name, `@username` | | (a header, not a line) |
+| you | Switch profile (not in a closed household, not in children mode) | two arrows (`swap`, the phone app's row) | the profiles door |
+| you | Children mode / Leave Children mode | child's face (`child`) | its sheet |
+| you | Settings | gear, line (`navGear`) | `#/preferences` |
+| — | hairline | | |
+| places | My downloads + "4 ready · 2 didn't make it" (mint while one is coming down; not in children mode) | arrow to a tray (`download`) | `#/downloads` |
+| places | On this device + More's line for it (not in children mode) | screen with an arrow (`downloadDevice`) | `#/saved` |
+| places | Calendar | calendar (`calendar`) | `#/calendar` |
+| places | What's new (+ the dot while there is news) | sparkle (`sparkle`) | `#/new` |
+| places | Pick together | a ticket with a star (the site's own: its entry card is a ticket) | `#/group` |
+| places | Join a watch party | two heads (`people`) | the join sheet |
+| places | Your TVs + "Living room · playing" (only while a TV is on) | TV (`tv`) | `#/remote` |
+| — | hairline | | |
+| help | Get the apps | nine squares (`apps`) | `/install` |
+| help | Report a problem | warning triangle (`warning`) | the report sheet |
+| — | hairline | | |
+| the way out | Sign out (red; a signed-in account, not in children mode) | door with an arrow (`logout`, the phone app's row) | signs this browser out |
+
+Keyboard: Enter or Space on the chip opens it on its first line; Up and Down walk the lines
+in their order (Home and End go to the ends) and stay inside; Escape (or Back) closes it and
+the chip has the focus again. Opened with a pointer, no line is lit until one is pointed at.
+
 ## Every screen, and how a phone reaches it
 
 | Screen | Reached from |

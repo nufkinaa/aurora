@@ -1246,6 +1246,9 @@ html:not([data-look="glass"]) body:has(.player) #toasts {
 .menu-item.active::before {
   content: "✓";
   font-weight: 800;
+  /* the tick's column is as wide as the empty one below (the tick alone is
+     11.4px: the chosen line's words stood 1.6px left of the others') */
+  width: 13px;
 }
 .menu-item:not(.active)::before {
   content: "";

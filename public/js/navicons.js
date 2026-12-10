@@ -50,9 +50,21 @@ export const NAV_ICONS = {
   // you: the person (drawn only when the bar has no avatar to show, which it always has)
   profile: ["person", fill(p("M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"))],
 };
+// The computer's profile menu (js/main.js) wears these same glyphs, line for
+// line, so the two menus read as one product. Three of its lines are not in
+// More: Switch profile and Sign out wear the phone app's own glyphs for them
+// (its Settings rows: `swap`, `logout`); Pick together wears a ticket with a
+// star, the picture its entry card has on the AI page of the website, the TV
+// and the phone app — the one glyph here that is not the app's, drawn as the
+// others are (24×24, filled, currentColor).
+export const MENU_ICONS = {
+  switch: ["swap", fill(p("M16 17.01V10h-2v7.01h-3L15 21l4-3.99h-3zM9 3L5 6.99h3V14h2V6.99h3L9 3z"))],
+  signout: ["logout", fill(p("M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z"))],
+  group: ["ticket", fill(p("M20 12c0-1.1.9-2 2-2V6c0-1.1-.9-2-2-2H4c-1.1 0-1.99.9-1.99 2v4c1.1 0 1.99.9 1.99 2s-.89 2-2 2v4c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2v-4c-1.1 0-2-.9-2-2zm-4.42 4.8L12 14.5l-3.58 2.3 1.08-4.12-3.29-2.69 4.24-.25L12 5.8l1.54 3.95 4.24.25-3.29 2.69 1.09 4.11z"))],
+};
 // Glyphs that point along the line of reading turn round when the page reads
 // right to left (the app's MIRRORED set: of these, the paper plane).
 export const MIRRORED = new Set(["household"]);
 
 // The glyph of a menu line, or "" (a line without one is a defect the test catches).
-export const navIcon = (id) => (NAV_ICONS[id] ? NAV_ICONS[id][1] : "");
+export const navIcon = (id) => (NAV_ICONS[id] || MENU_ICONS[id] || [])[1] || "";
