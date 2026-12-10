@@ -19,6 +19,7 @@ import {useIsFocused} from '@react-navigation/native';
 import Chip from '../components/Chip';
 import Focusable from '../components/Focusable';
 import {KeepInViewProvider, RevealBox, useKeepInView, useReveal} from '../components/KeepInView';
+import {DANGER_TEXT} from '../components/SheetButtons';
 import NavRail from '../components/NavRail';
 import {api, getSession, setSession} from '../api';
 import {useApp} from '../AppContext';
@@ -367,17 +368,18 @@ export default function Settings({
                 // start a row depends on text widths, so edgeLeft is read off
                 // the real layout x rather than guessed from the index.
                 <View key={g} onLayout={e => noteChipLayout(g, e.nativeEvent.layout.x)}>
-                  <Focusable uiId="settings.genre"
-                    round
-                    light={on}
+                  {/* the app's small Chip (it was a hand-built pill with a real
+                      border under the focus ring and a dim 13dp label) */}
+                  <Chip uiId="settings.genre"
+                    small
+                    label={g}
+                    on={on}
                     edgeLeft={edgeGenres.has(g)}
                     // in the same commit as the chip itself (not a render later)
                     hasTVPreferredFocus={gi === 0 && firstFocus !== 'row'}
                     onPress={() => toggleGenre(g)}
                     onFocusChange={chipToTop}
-                    style={[styles.chip, on && styles.chipOn]}>
-                    <Text style={[styles.chipText, on && styles.chipTextOn]}>{g}</Text>
-                  </Focusable>
+                  />
                 </View>
               );
             })}
@@ -673,8 +675,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     marginTop: 2,
   },
-  signOutText: {color: colors.text, fontSize: fontSize.body, fontWeight: '700'},
-  signOutNote: {color: colors.textFaint, fontSize: fontSize.small, marginTop: 2},
+  // the one danger look (SheetButtons.tsx): it ends this TV's session
+  signOutText: {color: DANGER_TEXT, fontSize: fontSize.body, fontWeight: '700'},
+  signOutNote: {color: colors.textDim, fontSize: fontSize.small, marginTop: 2},
   // No backgroundColor: android:windowBackground already paints it.
   root: {flex: 1},
   scroll: {flex: 1},
@@ -690,16 +693,6 @@ const styles = StyleSheet.create({
   },
   note: {color: colors.textDim, fontSize: fontSize.small, marginBottom: spacing.md, maxWidth: 720},
   chips: {flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm},
-  chip: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    paddingVertical: 8,
-    paddingHorizontal: 18,
-  },
-  chipOn: {backgroundColor: colors.white, borderColor: 'transparent'},
-  chipText: {color: colors.textDim, fontSize: fontSize.small, fontWeight: '700'},
-  chipTextOn: {color: colors.bg},
   list: {gap: spacing.sm},
   row: {
     flexDirection: 'row',
@@ -712,6 +705,7 @@ const styles = StyleSheet.create({
   },
   rowText: {flex: 1},
   rowLabel: {color: colors.text, fontSize: fontSize.body, fontWeight: '700'},
-  rowNote: {color: colors.textFaint, fontSize: fontSize.small, marginTop: 2},
+  // textDim: an explanation is read, and the faintest grey is 3.5:1 on the page
+  rowNote: {color: colors.textDim, fontSize: fontSize.small, marginTop: 2},
   rowValue: {color: colors.accent, fontSize: fontSize.body, fontWeight: '800'},
 });
