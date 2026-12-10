@@ -16,11 +16,10 @@
 //
 // The same words as the TV app (tv-native/src/childMode.ts) and the phone
 // app. Loaded only when used (the menu, a socket word, an answer's header).
-import { el, toast } from "./ui.js";
+import { el, toast, openDialog } from "./ui.js";
 import { api } from "./api.js";
 import { state, setProfile } from "./state.js";
 import { navigate } from "./router.js";
-import { pushScope, popScope } from "./focus.js";
 
 export const AGES = [0, 7, 12, 16];
 export const ageWords = (a) => (a === 0 ? "All ages" : `${a}+`);
@@ -81,29 +80,14 @@ export const onAnswer = ({ kids }) => {
 };
 
 // ---------- the sheet ----------
+// The one dialog layout (ui.js openDialog); each step repaints the same card.
 const sheet = (build) => {
-  const box = el("div", { class: "look-notice sheet child-sheet", role: "dialog", "aria-label": "Children mode" });
-  const wrap = el("div", { class: "look-notice-wrap ui-overlay", onclick: (e) => e.target === wrap && close() }, box);
-  const onBack = (e) => { e.preventDefault(); close(); };
-  const onKey = (e) => { if (e.key === "Escape") close(); };
-  let closed = false;
-  const close = () => {
-    if (closed) return;
-    closed = true;
-    document.removeEventListener("ui-back", onBack);
-    document.removeEventListener("keydown", onKey);
-    popScope(wrap);
-    wrap.classList.add("leaving");
-    setTimeout(() => wrap.remove(), 220);
-  };
-  const show = (nodes) => {
-    box.replaceChildren(...nodes.filter(Boolean));
-    setTimeout(() => (box.querySelector("[data-first]") || box.querySelector(".focusable"))?.focus({ preventScroll: true }), 40);
-  };
-  document.addEventListener("ui-back", onBack);
-  document.addEventListener("keydown", onKey);
-  document.body.append(wrap);
-  pushScope(wrap);
+  const d = openDialog({ title: "Children mode", icon: "🧸", label: "Children mode", size: "s", cls: "child-sheet" });
+  const close = () => d.close();
+  const show = ({ title, icon, body, actions }) => d.set({
+    title, icon, body, actions,
+    focus: () => d.body.querySelector("[data-first]") || d.body.querySelector(".focusable") || d.foot.querySelector(".btn-primary"),
+  });
   build({ show, close });
 };
 const codeInput = (placeholder, label) => el("input", {
@@ -163,10 +147,8 @@ const turnOn = ({ show, close }, view) => {
   if (again) again.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
   if (code) code.addEventListener("keydown", (e) => { if (e.key === "Enter") again.focus(); });
   row.firstChild.setAttribute("data-first", "");
-  show([
-    el("div", { class: "sheet-icon", "aria-hidden": "true" }, "🧸"),
-    el("div", { class: "look-notice-title" }, "Children mode"),
-    el("p", { class: "look-notice-text" }, "Cleans the feed for children on every device signed in to this account. Leaving it takes the passcode."),
+  show({ title: "Children mode", icon: "🧸", body: [
+    el("p", { class: "modal-text child-text" }, "Cleans the feed for children on every device signed in to this account. Leaving it takes the passcode."),
     label("Who is watching?"),
     row,
     hint,
@@ -175,10 +157,10 @@ const turnOn = ({ show, close }, view) => {
       el("div", { class: "field child-field" }, code, again),
       el("p", { class: "child-hint" }, "You need it to leave Children mode. It is asked only this once — Aurora remembers it on this account.")),
     err,
-    el("div", { class: "look-notice-actions" },
-      el("button", { class: "btn focusable", onclick: () => close() }, "Cancel"),
-      go),
-  ]);
+  ], actions: [
+    el("button", { type: "button", class: "btn focusable", onclick: () => close() }, "Cancel"),
+    go,
+  ] });
 };
 
 // While on: a younger age is a tap; an older one, or leaving, takes the passcode.
@@ -236,20 +218,18 @@ const whileOn = (ctl, view) => {
   go.addEventListener("click", submit);
   code.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
   code.setAttribute("data-first", "");
-  show([
-    el("div", { class: "sheet-icon", "aria-hidden": "true" }, "🧸"),
-    el("div", { class: "look-notice-title" }, "Children mode"),
-    el("p", { class: "look-notice-text" }, `On for this account — ${ageWords(cur)}. ${keepsLine(cur)}`),
+  show({ title: "Children mode", icon: "🧸", body: [
+    el("p", { class: "modal-text child-text" }, `On for this account — ${ageWords(cur)}. ${keepsLine(cur)}`),
     label("Who is watching?"),
     row,
     prompt,
     el("div", { class: "field child-field" }, code),
     err,
     el("button", { class: "child-forgot focusable", type: "button", "data-ui": "child.forgot", onclick: () => forgot(ctl, view) }, "Forgot the passcode?"),
-    el("div", { class: "look-notice-actions" },
-      el("button", { class: "btn focusable", onclick: () => close() }, "Cancel"),
-      go),
-  ]);
+  ], actions: [
+    el("button", { type: "button", class: "btn focusable", onclick: () => close() }, "Cancel"),
+    go,
+  ] });
 };
 
 // "Forgot the passcode?": the account's own password (or its Google sign-in)
@@ -286,19 +266,17 @@ const forgot = (ctl, view) => {
   };
   if (pw) pw.addEventListener("keydown", (e) => { if (e.key === "Enter") withPassword(); });
   const none = !ways.password && !ways.google;
-  show([
-    el("div", { class: "sheet-icon", "aria-hidden": "true" }, "🔑"),
-    el("div", { class: "look-notice-title" }, "Forgot the passcode?"),
-    el("p", { class: "look-notice-text" }, none
+  show({ title: "Forgot the passcode?", icon: "🔑", body: [
+    el("p", { class: "modal-text child-text" }, none
       ? `This account has no password to prove it is yours. Ask ${state.adminName || "the admin"} to clear the passcode in the admin page.`
       : "Your account's own password turns Children mode off and clears the passcode. You choose a new one next time."),
     pw && el("div", { class: "field child-field" }, pw),
     err,
-    el("div", { class: "look-notice-actions" },
-      el("button", { class: "btn focusable", onclick: () => whileOn(ctl, view) }, "Back"),
-      ways.google && el("button", { class: "btn focusable", "data-ui": "child.google", onclick: withGoogle }, "Use Google"),
-      pw && el("button", { class: "btn btn-primary focusable", "data-ui": "child.forgot", onclick: withPassword }, "Turn off")),
-  ]);
+  ], actions: [
+    el("button", { type: "button", class: "btn focusable", onclick: () => whileOn(ctl, view) }, "Back"),
+    ways.google && el("button", { type: "button", class: "btn focusable", "data-ui": "child.google", onclick: withGoogle }, "Use Google"),
+    pw && el("button", { type: "button", class: "btn btn-primary focusable", "data-ui": "child.forgot", onclick: withPassword }, "Turn off"),
+  ] });
 };
 
 // The menu's "Children mode" / "Leave Children mode".

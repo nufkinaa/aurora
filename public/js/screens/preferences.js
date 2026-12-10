@@ -1,7 +1,7 @@
 // Preferences: your profile (name/avatar/password), playback + subtitle
 // defaults, and the liked genres used to tailor Home recommendations.
 // Reopenable anytime from the nav gear.
-import { el, toast, rerenderInPlace, keptScrollFor, restoreScrollY, promptSheet, haptic } from "../ui.js";
+import { el, toast, rerenderInPlace, keptScrollFor, restoreScrollY, promptSheet, haptic, openDialog } from "../ui.js";
 import { loadLibrary, loadProfiles, state, applyAppearance, setPersonPref } from "../state.js";
 import { api, setAuthToken } from "../api.js";
 import { navigate, untilLeave } from "../router.js";
@@ -674,16 +674,20 @@ export const renderPreferences = async (root) => {
       try { start = await api.googleStart(); } catch (e) {
         return toast(e.message || "Couldn't reach Google", "🙃");
       }
+      // (the one dialog layout, ui.js openDialog; closing it stops the polling)
       let closed = false;
-      const backdrop = el("div", { class: "modal-backdrop ui-overlay" },
-        el("div", { class: "modal", style: { textAlign: "center" } },
-          el("h2", {}, "Connect Google"),
-          el("p", { class: "pref-note" }, `On your phone, open ${start.verificationUrl.replace(/^https?:\/\//, "")} and enter:`),
-          el("div", { style: { fontSize: "1.7rem", fontWeight: "900", letterSpacing: "0.2em", margin: "10px 0" } }, start.userCode),
-          el("button", { class: "btn focusable", onclick: () => { closed = true; backdrop.remove(); } }, "Cancel")));
-      document.body.append(backdrop);
+      const dlg = openDialog({
+        title: "Connect Google", size: "s", cls: "google-code-dialog",
+        body: [
+          el("p", { class: "pref-note", style: { padding: 0 } }, `On your phone, open ${start.verificationUrl.replace(/^https?:\/\//, "")} and enter:`),
+          el("div", { style: { fontSize: "1.7rem", fontWeight: "900", letterSpacing: "0.2em", margin: "10px 0", textAlign: "center" } }, start.userCode),
+        ],
+        actions: [el("button", { type: "button", class: "btn focusable", onclick: () => dlg.close() }, "Cancel")],
+        onClose: () => { closed = true; },
+      });
+      const backdrop = { remove: () => dlg.close("done") };
       const poll = async () => {
-        if (closed || !backdrop.isConnected) return;
+        if (closed) return;
         try {
           const r = await api.googlePoll(start.pollId);
           if (r.ok && r.linkable) {

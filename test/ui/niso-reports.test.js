@@ -32,7 +32,7 @@ const stubQueue = async (page, jobs) => {
   });
   return cancels;
 };
-const ask = ".look-notice-wrap:not(.replace-wrap) .look-notice.sheet";
+const ask = ".modal-backdrop:not(.replace-wrap) .confirm-sheet";
 
 for (const [vp, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
   ui.test(`${vp}: My downloads counts this person's downloads, what is moving comes first, and Cancel always asks`, { viewport }, async ({ page, goto, signIn, freshProfile }) => {

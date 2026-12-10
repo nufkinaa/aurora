@@ -74,9 +74,10 @@ const paintCodeForm = (screen) => {
     el("p", { class: "pair-sub" }, "Type the code shown on the TV's sign-in screen."),
     input,
     err,
-    el("div", { style: { display: "flex", gap: "10px", marginTop: "18px", flexWrap: "wrap" } },
-      goBtn,
-      el("button", { class: "btn focusable", onclick: () => navigate("#/") }, "Cancel")),
+    // (the dialogs' order: Cancel, then the primary — on a phone stacked, the primary on top)
+    el("div", { class: "pair-actions" },
+      el("button", { class: "btn focusable", onclick: () => navigate("#/") }, "Cancel"),
+      goBtn),
     // no Aurora on that TV yet: the install page has the app and the steps
     el("p", { class: "pair-sub", style: { margin: "18px 0 0", fontSize: "0.9em" } },
       "No Aurora on the TV yet? ", el("a", { href: "/install#tv", class: "focusable" }, "Get the TV app")),
@@ -125,9 +126,9 @@ export const renderPair = async (root, params) => {
         el("div", { class: "pair-glyph" }, "⌛"),
         el("h1", {}, "That code expired"),
         el("p", { class: "pair-sub" }, "Pairing codes live five minutes. Ask the TV for a fresh one and scan again — or type the new code."),
-        el("div", { style: { display: "flex", gap: "10px", flexWrap: "wrap" } },
-          el("button", { class: "btn btn-primary focusable", onclick: () => navigate("#/pair") }, "Type a code"),
-          el("button", { class: "btn focusable", onclick: () => navigate("#/") }, "Back to Aurora")),
+        el("div", { class: "pair-actions" },
+          el("button", { class: "btn focusable", onclick: () => navigate("#/") }, "Back to Aurora"),
+          el("button", { class: "btn btn-primary focusable", onclick: () => navigate("#/pair") }, "Type a code")),
       );
       return;
     }
@@ -191,9 +192,9 @@ export const renderPair = async (root, params) => {
         ` is asking to use your Aurora sign-in. Only approve this if the code on its screen is `,
         el("strong", { class: "pair-code" }, code),
         `.`),
-      el("div", { style: { display: "flex", gap: "10px", marginTop: "18px", flexWrap: "wrap" } },
-        approveBtn,
-        el("button", { class: "btn focusable", onclick: () => navigate("#/") }, "No, ignore it")),
+      el("div", { class: "pair-actions" },
+        el("button", { class: "btn focusable", onclick: () => navigate("#/") }, "No, ignore it"),
+        approveBtn),
     );
   };
 

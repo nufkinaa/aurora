@@ -12,10 +12,9 @@
 // Opened from the title page (a film you own), an episode's sources (hold an
 // episode) and the player's menu. Inside the player it is drawn in the
 // fullscreen element, like Report a problem.
-import { el, toast, fmtBytes, confirmSheet } from "./ui.js";
+import { el, toast, fmtBytes, confirmSheet, openDialog } from "./ui.js";
 import { api } from "./api.js";
 import { state } from "./state.js";
-import { pushScope, popScope } from "./focus.js";
 import { onMessage } from "./ws.js";
 import { track } from "./usage.js";
 import { earlyOk, isEarly, sourceBadge } from "./releaseWords.js";
@@ -103,9 +102,9 @@ export const replaceEndedLine = (job) => {
 export const openReplaceSheet = ({ libraryId, title = "" } = {}) => {
   if (!libraryId || document.querySelector(".replace-wrap")) return;
   const profile = state.profile ? state.profile.id : null;
-  const body = el("div", { class: "rc-body" });
-  const card = el("div", { class: "look-notice sheet replace-copy", role: "dialog", "aria-modal": "true", "aria-label": COPY_PROBLEM, tabindex: "-1" }, body);
-  const wrap = el("div", { class: "look-notice-wrap ui-overlay replace-wrap", onclick: (e) => e.target === wrap && close() }, card);
+  // (the one dialog layout, ui.js openDialog; every step repaints its head,
+  // body and foot — Esc / Back take a step back, the X closes)
+  let dlg = null;
   let step = "load"; // load | reasons | other | ask | sources | active | ended | refused
   let reason = null;
   let otherNote = ""; // "Other": the person's own words (asked for before anything else)
@@ -113,33 +112,34 @@ export const openReplaceSheet = ({ libraryId, title = "" } = {}) => {
   let info = null;
   let asking = false; // the "not the real release" question is up over the sheet (its own Back closes it)
 
-  const close = () => {
-    document.removeEventListener("ui-back", onBack);
+  const close = () => { if (dlg) dlg.close(); };
+  const onClosed = () => {
     if (unsub) unsub();
     unsub = null;
-    popScope(wrap);
-    wrap.classList.add("leaving");
-    setTimeout(() => wrap.remove(), 220);
   };
-  const onBack = (e) => {
+  const back = () => {
     if (asking) return;
-    e.preventDefault();
     if (step === "sources") return reason === "other" ? showAsk() : showReasons();
     if (step === "ask") return showOther();
     if (step === "other") return showReasons();
     close();
   };
-  const focusFirst = () => setTimeout(() => (body.querySelector(".rc-first") || body.querySelector(".focusable") || card).focus({ preventScroll: true }), 40);
-  const paint = (...nodes) => { body.replaceChildren(...nodes.filter(Boolean)); focusFirst(); };
-  const head = (text, sub) => [
-    el("div", { class: "look-notice-title" }, text),
-    sub ? el("p", { class: "look-notice-text" }, sub) : null,
-  ];
+  const firstOf = () => dlg.card.querySelector(".rc-first") || dlg.body.querySelector(".focusable") || dlg.card;
+  const focusFirst = () => setTimeout(() => { if (wrap.isConnected) firstOf().focus({ preventScroll: true }); }, 40);
+  // one step: { title, sub, icon, body: [...], actions: [...] }
+  const paint = (spec) => dlg.set({ ...spec, focus: firstOf });
   const closeBtn = (label = "Close") => el("button", { type: "button", class: "btn focusable", onclick: close }, label);
+
+  dlg = openDialog({
+    title: COPY_PROBLEM, label: COPY_PROBLEM, icon: "🎞️", size: "m",
+    cls: "replace-copy", wrapCls: "replace-wrap", attrs: { tabindex: "-1" },
+    back, onClose: onClosed,
+  });
+  const wrap = dlg.wrap;
 
   const showRefused = (why) => {
     step = "refused";
-    paint(el("div", { class: "sheet-icon" }, "🎞️"), ...head(COPY_PROBLEM, why || "This copy can't be replaced from here."), el("div", { class: "look-notice-actions" }, closeBtn()));
+    paint({ title: COPY_PROBLEM, icon: "🎞️", sub: why || "This copy can't be replaced from here.", actions: [closeBtn()] });
   };
 
   // ---- a replacement on its way ----
@@ -149,19 +149,22 @@ export const openReplaceSheet = ({ libraryId, title = "" } = {}) => {
     const bar = el("div", { class: "rc-bar" }, el("i", { style: { width: `${Math.round((r.waiting ? 1 : r.progress || 0) * 100)}%` } }));
     const line = el("div", { class: "rc-status", "aria-live": "polite" }, replaceStatusText(r));
     const done = r.status === "done";
-    paint(
-      el("div", { class: "sheet-icon" }, done ? "✅" : "🎞️"),
-      ...head(done ? "The new version is in" : "Another version is on its way", null),
-      line,
-      done ? null : bar,
-      el("div", { class: "rc-reason" }, `Reason: ${r.reasonLabel}`),
-      el("div", { class: "look-notice-actions" },
+    paint({
+      title: done ? "The new version is in" : "Another version is on its way",
+      icon: done ? "✅" : "🎞️",
+      body: [
+        line,
+        done ? null : bar,
+        el("div", { class: "rc-reason" }, `Reason: ${r.reasonLabel}`),
+      ],
+      actions: [
         !done && r.mine
-          ? el("button", { "data-ui": "replace.cancel", type: "button", class: "btn focusable", onclick: () => doCancel() }, "Cancel — keep this copy")
-          : !done && r.by ? el("div", { class: "rc-by" }, `Asked for by ${r.by}`) : null,
+          ? el("button", { "data-ui": "replace.cancel", type: "button", class: "btn focusable rc-cancel", onclick: () => doCancel() }, "Cancel — keep this copy")
+          : !done && r.by ? el("div", { class: "rc-by modal-foot-note" }, `Asked for by ${r.by}`) : null,
         // the first focus: a stray Enter must not cancel it
-        el("button", { type: "button", class: "btn focusable rc-first", onclick: close }, "Close")),
-    );
+        el("button", { type: "button", class: "btn focusable rc-first", onclick: close }, "Close"),
+      ],
+    });
     if (!unsub) {
       unsub = onMessage("download_update", ({ job }) => {
         if (!wrap.isConnected) { if (unsub) unsub(); unsub = null; return; }
@@ -184,7 +187,7 @@ export const openReplaceSheet = ({ libraryId, title = "" } = {}) => {
     }
   };
   const doCancel = async () => {
-    const b = body.querySelector("[data-ui='replace.cancel']");
+    const b = dlg.card.querySelector("[data-ui='replace.cancel']");
     if (b) b.disabled = true;
     // asked first, like every cancel (js/dlcancel.js)
     asking = true;
@@ -194,6 +197,7 @@ export const openReplaceSheet = ({ libraryId, title = "" } = {}) => {
       ok: "Cancel — keep this copy",
       cancel: "Keep going",
       icon: "🗑",
+      danger: true,
     });
     asking = false;
     if (!sure) {
@@ -214,27 +218,32 @@ export const openReplaceSheet = ({ libraryId, title = "" } = {}) => {
   // ---- the last try ended without replacing anything: what happened, what next ----
   const showEnded = (last) => {
     step = "ended";
-    paint(
-      el("div", { class: "sheet-icon" }, "↩️"),
-      ...head("That version didn't come through", null),
-      el("div", { class: "rc-status", "aria-live": "polite" }, last.line),
-      last.release ? el("div", { class: "rc-reason" }, `That was: ${last.release}${last.quality ? ` (${last.quality})` : ""}`) : null,
-      el("div", { class: "rc-reason" }, `Reason: ${last.reasonLabel}`),
-      el("p", { class: "look-notice-text" }, "Pick the next one, or keep this copy."),
-      el("div", { class: "look-notice-actions" },
-        el("button", { "data-ui": "replace.next", type: "button", class: "btn btn-primary focusable rc-first", onclick: () => { reason = last.reason; showSources(); } }, GET_ANOTHER_NEXT),
+    paint({
+      title: "That version didn't come through",
+      icon: "↩️",
+      body: [
+        el("div", { class: "rc-status", "aria-live": "polite" }, last.line),
+        last.release ? el("div", { class: "rc-reason" }, `That was: ${last.release}${last.quality ? ` (${last.quality})` : ""}`) : null,
+        el("div", { class: "rc-reason" }, `Reason: ${last.reasonLabel}`),
+        el("p", { class: "modal-text rc-next-line" }, "Pick the next one, or keep this copy."),
+      ],
+      actions: [
+        closeBtn("Keep this copy"),
         el("button", { "data-ui": "replace.other", type: "button", class: "btn focusable", onclick: () => { otherNote = ""; showReasons(); } }, "Something else is wrong"),
-        closeBtn("Keep this copy")),
-    );
+        el("button", { "data-ui": "replace.next", type: "button", class: "btn btn-primary focusable rc-first", onclick: () => { reason = last.reason; showSources(); } }, GET_ANOTHER_NEXT),
+      ],
+    });
   };
 
   // ---- step 1: what is wrong ----
   const showReasons = () => {
     step = "reasons";
     const reasons = (info && info.reasons) || [];
-    paint(
-      el("div", { class: "sheet-icon" }, "🎞️"),
-      ...head("What's wrong with this copy?", RC_WORDS.step1Body),
+    paint({
+      title: "What's wrong with this copy?",
+      icon: "🎞️",
+      sub: RC_WORDS.step1Body,
+      body: [
       title ? el("div", { class: "rc-title" }, title) : null,
       el("div", { class: "rc-reasons" }, ...reasons.map((r, i) =>
         el("button", {
@@ -243,8 +252,9 @@ export const openReplaceSheet = ({ libraryId, title = "" } = {}) => {
           class: `rc-reason-btn focusable${i === 0 ? " rc-first" : ""}${reason === r.id ? " on" : ""}`,
           onclick: () => { reason = r.id; if (r.id === "other") showOther(); else showSources(); },
         }, r.label))),
-      el("div", { class: "look-notice-actions" }, closeBtn("Cancel")),
-    );
+      ],
+      actions: [closeBtn("Cancel")],
+    });
   };
 
   // ---- "Other": a few words first — nothing downloads ----
@@ -272,16 +282,20 @@ export const openReplaceSheet = ({ libraryId, title = "" } = {}) => {
     };
     field.addEventListener("input", () => { otherNote = field.value; err.hidden = true; });
     field.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); next(); } });
-    paint(
-      el("div", { class: "sheet-icon" }, "✍️"),
-      ...head(RC_WORDS.otherHeading, RC_WORDS.otherBody),
-      title ? el("div", { class: "rc-title" }, title) : null,
-      field,
-      err,
-      el("div", { class: "look-notice-actions" },
+    paint({
+      title: RC_WORDS.otherHeading,
+      icon: "✍️",
+      sub: RC_WORDS.otherBody,
+      body: [
+        title ? el("div", { class: "rc-title" }, title) : null,
+        field,
+        err,
+      ],
+      actions: [
+        el("button", { type: "button", class: "btn focusable", onclick: showReasons }, "‹ Back"),
         el("button", { "data-ui": "replace.other.next", type: "button", class: "btn btn-primary focusable", onclick: next }, RC_WORDS.otherNext),
-        el("button", { type: "button", class: "btn focusable", onclick: showReasons }, "‹ Back")),
-    );
+      ],
+    });
   };
 
   // ---- "Other", then: another version, or just the words ----
@@ -304,16 +318,20 @@ export const openReplaceSheet = ({ libraryId, title = "" } = {}) => {
         err.hidden = false;
       }
     };
-    paint(
-      el("div", { class: "sheet-icon" }, "🎞️"),
-      ...head(RC_WORDS.askHeading, RC_WORDS.askBody),
-      el("p", { class: "rc-quote" }, `“${otherNote}”`),
-      err,
-      el("div", { class: "look-notice-actions" },
-        el("button", { "data-ui": "replace.other.another", type: "button", class: "btn btn-primary focusable rc-first", onclick: () => { reason = "other"; showSources(); } }, RC_WORDS.askYes),
+    paint({
+      title: RC_WORDS.askHeading,
+      icon: "🎞️",
+      body: [
+        el("p", { class: "modal-text" }, RC_WORDS.askBody),
+        el("p", { class: "rc-quote" }, `“${otherNote}”`),
+        err,
+      ],
+      actions: [
+        el("button", { type: "button", class: "btn focusable", onclick: showOther }, "‹ Back"),
         el("button", { "data-ui": "replace.other.send", type: "button", class: "btn focusable", onclick: (ev) => send(ev.currentTarget) }, RC_WORDS.askNo),
-        el("button", { type: "button", class: "btn focusable", onclick: showOther }, "‹ Back")),
-    );
+        el("button", { "data-ui": "replace.other.another", type: "button", class: "btn btn-primary focusable rc-first", onclick: () => { reason = "other"; showSources(); } }, RC_WORDS.askYes),
+      ],
+    });
   };
 
   // ---- step 2: which version ----
@@ -323,17 +341,20 @@ export const openReplaceSheet = ({ libraryId, title = "" } = {}) => {
     // (Other: the words were asked for already and go with the request)
     const note = reason === "other" ? null : el("input", { class: "rc-note focusable", placeholder: "Anything else? (optional)", maxlength: "300" });
     const listHost = el("div", { class: "rc-list" }, el("div", { class: "sources-loading" }, el("span", { class: "mini-spinner" }), "Finding other versions…"));
-    const back = el("button", { type: "button", class: "btn small focusable rc-back", onclick: () => (reason === "other" ? showAsk() : showReasons()) }, "‹ Back");
+    const backBtn = el("button", { type: "button", class: "btn focusable rc-back", onclick: () => (reason === "other" ? showAsk() : showReasons()) }, "‹ Back");
     const cur = info && info.current;
     const noteLine = el("div", { class: "rc-now rc-lang-note", hidden: true });
-    paint(
-      ...head(GET_ANOTHER, RC_WORDS.step2Body),
-      cur ? el("div", { class: "rc-now" }, `Now: ${[cur.quality, cur.sizeBytes ? fmtBytes(cur.sizeBytes) : null, cur.release].filter(Boolean).join(" · ")}`) : null,
-      noteLine,
-      listHost,
-      note,
-      el("div", { class: "look-notice-actions" }, back, closeBtn("Cancel")),
-    );
+    paint({
+      title: GET_ANOTHER,
+      sub: RC_WORDS.step2Body,
+      body: [
+        cur ? el("div", { class: "rc-now" }, `Now: ${[cur.quality, cur.sizeBytes ? fmtBytes(cur.sizeBytes) : null, cur.release].filter(Boolean).join(" · ")}`) : null,
+        noteLine,
+        listHost,
+        note,
+      ],
+      actions: [backBtn, closeBtn("Cancel")],
+    });
     let streams = [];
     try {
       const got = await api.replaceSources(libraryId, profile, reason);
@@ -387,7 +408,7 @@ export const openReplaceSheet = ({ libraryId, title = "" } = {}) => {
     asking = false;
     if (!go) return btn.isConnected && btn.focus({ preventScroll: true });
     if (!wrap.isConnected || step !== "sources") return;
-    for (const b of body.querySelectorAll(".rc-src")) b.disabled = true;
+    for (const b of dlg.card.querySelectorAll(".rc-src")) b.disabled = true;
     btn.classList.add("busy");
     try {
       const cleanNote = String(noteText || "").trim() || undefined;
@@ -400,7 +421,7 @@ export const openReplaceSheet = ({ libraryId, title = "" } = {}) => {
       track("feat", { f: "replace" });
       showActive(r.replacement);
     } catch (e) {
-      for (const b of body.querySelectorAll(".rc-src")) b.disabled = false;
+      for (const b of dlg.card.querySelectorAll(".rc-src")) b.disabled = false;
       btn.classList.remove("busy");
       toast((e && e.message) || "Couldn't start it — try again", "⚠️");
       if (e && e.code === "busy") load();
@@ -409,7 +430,7 @@ export const openReplaceSheet = ({ libraryId, title = "" } = {}) => {
 
   const load = async () => {
     step = "load";
-    paint(el("div", { class: "sources-loading" }, el("span", { class: "mini-spinner" }), "Looking at this copy…"));
+    paint({ title: COPY_PROBLEM, icon: "🎞️", body: [el("div", { class: "sources-loading" }, el("span", { class: "mini-spinner" }), "Looking at this copy…")] });
     try {
       info = await api.replaceInfo(libraryId, profile);
     } catch (e) {
@@ -422,8 +443,5 @@ export const openReplaceSheet = ({ libraryId, title = "" } = {}) => {
     showReasons();
   };
 
-  document.addEventListener("ui-back", onBack);
-  (document.fullscreenElement || document.body).append(wrap);
-  pushScope(wrap);
   load();
 };

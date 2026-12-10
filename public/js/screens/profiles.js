@@ -2,7 +2,7 @@
 // password. Editing a profile / changing its password happens only at creation
 // or from Settings (Preferences) for your own profile — the gate itself just
 // picks (and unlocks) a profile.
-import { el, icons, toast, confirmSheet } from "../ui.js";
+import { el, icons, toast, confirmSheet, openDialog } from "../ui.js";
 import { api, setAuthToken } from "../api.js";
 import { state, setProfile, loadProfiles, recentProfileIds, savedToken } from "../state.js";
 import { pushScope, popScope } from "../focus.js";
@@ -28,24 +28,15 @@ const MIN_PW = 4;
 const SEARCH_FROM = 7;
 const COMPACT_FROM = 13;
 
-// Small modal shell with Back handling + focus scope.
-const modal = (contentNodes, onClose = null) => {
-  let closed = false;
-  const close = () => {
-    if (closed) return;
-    closed = true;
-    document.removeEventListener("ui-back", onBack);
-    popScope(backdrop);
-    backdrop.remove();
-    if (onClose) onClose();
-  };
-  const onBack = (e) => { e.preventDefault(); close(); };
-  const box = el("div", { class: "modal" }, contentNodes(close));
-  const backdrop = el("div", { class: "modal-backdrop ui-overlay", onclick: (e) => e.target === backdrop && close() }, box);
-  document.body.append(backdrop);
-  document.addEventListener("ui-back", onBack);
-  pushScope(backdrop);
-  return { close, box };
+// The site's one dialog layout (ui.js openDialog): `build(close)` returns
+// its { title, sub, body, actions, size, focus } — Back, Esc, the X and a
+// press outside close it, with the focus scope and focus return.
+const modal = (build, onClose = null) => {
+  let d = null;
+  const close = () => d && d.close();
+  const spec = build(close);
+  d = openDialog({ ...spec, onClose: () => { if (onClose) onClose(); } });
+  return { close, box: d.card };
 };
 
 // Ask for a profile's password; calls onSuccess(token) when it unlocks.
@@ -116,16 +107,16 @@ export const passwordPrompt = (profile, onSuccess) => {
         if (res && (res.profileToken || res.token)) onSuccess(res.profileToken || res.token, res);
       },
     }, "Forgot password?");
-    return [
-      el("h2", {}, `${profile.avatar} ${profile.name}`),
-      el("div", { class: "field" }, el("label", { for: "wall-pw" }, "Enter password"), input, err, forgot),
-      el("div", { style: { display: "flex", gap: "10px", marginTop: "22px" } },
-        el("button", { "data-ui": "profile.unlock", class: "btn btn-primary focusable", onclick: submit }, "Unlock"),
-        el("button", { class: "btn focusable", onclick: close }, "Cancel")
-      ),
-    ];
+    return {
+      title: profile.name, icon: profile.avatar, size: "s", cls: "unlock-dialog",
+      body: [el("div", { class: "field" }, el("label", { for: "wall-pw" }, "Enter password"), input, err, forgot)],
+      actions: [
+        el("button", { type: "button", class: "btn focusable", onclick: close }, "Cancel"),
+        el("button", { type: "button", "data-ui": "profile.unlock", class: "btn btn-primary focusable", onclick: submit }, "Unlock"),
+      ],
+      focus: input,
+    };
   });
-  setTimeout(() => input.focus(), 50);
 };
 
 // ---------- kids profiles: the household PIN ----------
@@ -171,17 +162,16 @@ export const pinPrompt = ({ title, note, choose = false, ok = "Continue", action
       };
       input.addEventListener("keydown", (e) => { if (e.key === "Enter") (again ? again.focus() : submit()); });
       if (again) again.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
-      return [
-        el("h2", {}, title),
-        note && el("p", { class: "field-hint", style: { marginTop: "-6px", marginBottom: "14px" } }, note),
-        el("div", { class: "field" }, el("label", {}, choose ? "Household PIN" : "Enter the passcode"), input, again, err),
-        el("div", { style: { display: "flex", gap: "10px", marginTop: "22px" } },
-          el("button", { class: "btn btn-primary focusable", onclick: submit }, ok),
-          el("button", { class: "btn focusable", onclick: close }, "Cancel")
-        ),
-      ];
+      return {
+        title, sub: note || null, size: "s", cls: "pin-dialog",
+        body: [el("div", { class: "field" }, el("label", {}, choose ? "Household PIN" : "Enter the passcode"), input, again, err)],
+        actions: [
+          el("button", { type: "button", class: "btn focusable", onclick: close }, "Cancel"),
+          el("button", { type: "button", class: "btn btn-primary focusable", onclick: submit }, ok),
+        ],
+        focus: input,
+      };
     }, () => resolve(done));
-    setTimeout(() => input.focus(), 50);
   });
 
 // This browser is locked to a kids profile and someone picked another one:
@@ -258,10 +248,9 @@ const unlockOpenProfile = async (p, pin = "") => {
 // any more (an admin approves it), so the viewer needs to be told that clearly —
 // and lightly, so it doesn't read like a rejection.
 const requestSentModal = (name, onDone) => {
-  const { box } = modal((close) => [
-    el("div", { class: "request-sent" },
-      el("div", { class: "request-sent-emoji" }, "🍿"),
-      el("h2", {}, "Request sent!"),
+  modal((close) => ({
+    title: "Request sent!", icon: "🍿", size: "s", cls: "request-sent-dialog",
+    body: [el("div", { class: "request-sent-body" },
       el("p", {},
         `Congratulations. “${name}” is now on the pile of things ${state.adminName} has to deal with. It'll get looked at eventually — `,
         el("strong", {}, "if you want it faster, go ask in person."),
@@ -269,16 +258,15 @@ const requestSentModal = (name, onDone) => {
       el("p", { class: "field-hint" },
         "If it gets approved — and that part is genuinely out of our hands — your profile turns up right here. Password included, since you worked so hard on it."
       ),
-    ),
-    el("div", { style: { display: "flex", gap: "10px", marginTop: "22px" } },
+    )],
+    // (a remote has nothing else to land on: the primary takes the focus)
+    actions: [
       el("button", {
-        class: "btn btn-primary focusable",
+        type: "button", class: "btn btn-primary focusable",
         onclick: () => { close(); onDone(); },
-      }, "Got it")
-    ),
-  ]);
-  // A remote has nothing else to land on in this modal.
-  setTimeout(() => box.querySelector(".btn")?.focus({ preventScroll: true }), 50);
+      }, "Got it"),
+    ],
+  }));
 };
 
 // Create (existing=null) or edit an existing profile, including its password.
@@ -466,10 +454,11 @@ export const profileModal = (existing, onDone) => {
         );
       }
     };
-    return [
-      el("h2", {}, existing ? "Edit profile" : "New profile"),
-      isNew && el("p", { class: "field-hint", style: { marginTop: "-6px" } },
-        `Every new profile needs ${state.adminName}'s approval. Yes, even yours. Especially yours.`),
+    return {
+      title: existing ? "Edit profile" : "New profile",
+      sub: isNew ? `Every new profile needs ${state.adminName}'s approval. Yes, even yours. Especially yours.` : null,
+      size: "m", cls: "profile-dialog", focus: nameInput,
+      body: [
       el("div", { class: "field" }, el("label", {}, "Name"), nameInput),
       emailInput && el("div", { class: "field" },
         el("label", {}, "Email"),
@@ -485,12 +474,12 @@ export const profileModal = (existing, onDone) => {
       el("div", { class: "field" }, el("label", {}, "Color"), colorPick),
       kidsSection,
       el("div", { class: "field" }, pwSection, pwErr),
-      el("div", { style: { display: "flex", gap: "10px", marginTop: "22px", flexWrap: "wrap" } },
-        el("button", { "data-ui": "profile.save", class: "btn btn-primary focusable", onclick: save }, existing ? "Save" : "Create"),
-        el("button", { class: "btn focusable", onclick: close }, "Cancel"),
+      ],
+      // Delete (when there is one) on the far left, away from Save
+      actions: [
         existing && !wasKids && state.profiles.length > 1 &&
           el("button", {
-            class: "btn focusable profile-delete",
+            type: "button", class: "btn danger focusable profile-delete",
             onclick: async () => {
               // One tap used to delete a profile — watch history, list,
               // ratings, gone, no question asked.
@@ -500,6 +489,7 @@ export const profileModal = (existing, onDone) => {
                 ok: "Delete profile",
                 cancel: "Keep it",
                 icon: "🗑",
+                danger: true,
               });
               if (!sure) return;
               try {
@@ -514,11 +504,12 @@ export const profileModal = (existing, onDone) => {
                 onDoneClose();
               } catch { showPwErr("Couldn't delete that one — locked, maybe?"); }
             },
-          }, "Delete profile")
-      ),
-    ];
+          }, "Delete profile"),
+        el("button", { type: "button", class: "btn focusable", onclick: close }, "Cancel"),
+        el("button", { type: "button", "data-ui": "profile.save", class: "btn btn-primary focusable", onclick: save }, existing ? "Save" : "Create"),
+      ],
+    };
   });
-  setTimeout(() => nameInput.focus(), 50);
 };
 
 // Full-screen gate; resolves when a profile is chosen (and unlocked).

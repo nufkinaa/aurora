@@ -1,10 +1,9 @@
 // Report a problem: a sheet with one box, and everything the server would
 // otherwise have to ask for (where you were, what was playing, which look,
 // which browser, the last client-side errors) attached by itself.
-import { el, toast } from "./ui.js";
+import { el, toast, openDialog } from "./ui.js";
 import { api } from "./api.js";
 import { state } from "./state.js";
-import { pushScope, popScope } from "./focus.js";
 import { track, deviceClass } from "./usage.js";
 import { netInfo, dataMode } from "./net.js";
 import { trailTake, recentRequests, sessionMs } from "./trail.js";
@@ -134,14 +133,9 @@ export const showReportSheet = ({ hint = "" } = {}) => {
   if (document.querySelector(".report-wrap")) return;
   const box = el("textarea", { class: "report-text focusable", rows: 5, placeholder: "What went wrong? What did you expect to happen?" });
   const doing = el("input", { class: "report-doing focusable", placeholder: "What were you doing? (optional)" });
-  const status = el("div", { class: "report-status" });
-  const close = () => {
-    document.removeEventListener("ui-back", onBack);
-    popScope(wrap);
-    wrap.classList.add("leaving");
-    setTimeout(() => wrap.remove(), 220);
-  };
-  const onBack = (e) => { e.preventDefault(); close(); };
+  const status = el("div", { class: "report-status modal-foot-note" });
+  let dlg = null;
+  const close = () => { if (dlg) dlg.close(); };
   const send = async () => {
     const text = box.value.trim();
     if (!text) { box.focus(); return; }
@@ -176,27 +170,31 @@ export const showReportSheet = ({ hint = "" } = {}) => {
       ctx.errors.length ? `Errors this page saw:\n${ctx.errors.map((e) => `  ${e}`).join("\n")}` : "",
     ].filter(Boolean).join("\n\n");
   });
-  const card = el("div", { class: "look-notice sheet report", role: "dialog", "aria-modal": "true", "aria-label": "Report a problem", tabindex: "-1" },
-    el("div", { class: "sheet-icon" }, "🛠️"),
-    el("div", { class: "look-notice-title" }, "Report a problem"),
-    // [report trail] the sheet tells the truth: what comes along, and (below) a look at it before it goes
-    el("p", { class: "look-notice-text" }, "A few words is enough. Where you are, what's playing, your last steps in the app and facts about this device come along by themselves — never anything you typed, except a search you ran."),
-    box,
-    doing,
-    el("div", { class: "report-ctx" },
-      `${safeRoute(location.hash)}${playing ? ` · ${playing.title}` : ""} · ${document.documentElement.dataset.look === "glass" ? "Apple Horror" : "Legacy"}${errors.length ? ` · ${errors.length} recent error${errors.length > 1 ? "s" : ""} attached` : ""}`),
-    peek,
-    status,
-    el("div", { class: "look-notice-actions" },
-      el("button", { class: "btn focusable", onclick: close }, "Cancel"),
-      sendBtn));
-  const wrap = el("div", { class: "look-notice-wrap ui-overlay report-wrap", onclick: (e) => e.target === wrap && close() }, card);
-  document.addEventListener("ui-back", onBack);
-  // inside the fullscreen element when there is one (the player's), or the
-  // sheet would sit outside the top layer and never paint
-  (document.fullscreenElement || document.body).append(wrap);
-  pushScope(wrap);
-  // a phone shouldn't get its keyboard shoved up before the sheet is read
+  // (the one dialog layout, ui.js openDialog)
   const coarse = matchMedia("(pointer: coarse)").matches;
-  setTimeout(() => (coarse ? card : box).focus({ preventScroll: true }), 60);
+  dlg = openDialog({
+    title: "Report a problem",
+    icon: "🛠️",
+    label: "Report a problem",
+    size: "m",
+    cls: "report",
+    wrapCls: "report-wrap",
+    attrs: { tabindex: "-1" },
+    body: [
+      // [report trail] the sheet tells the truth: what comes along, and (below) a look at it before it goes
+      el("p", { class: "modal-text report-lead" }, "A few words is enough. Where you are, what's playing, your last steps in the app and facts about this device come along by themselves — never anything you typed, except a search you ran."),
+      box,
+      doing,
+      el("div", { class: "report-ctx" },
+        `${safeRoute(location.hash)}${playing ? ` · ${playing.title}` : ""} · ${document.documentElement.dataset.look === "glass" ? "Apple Horror" : "Legacy"}${errors.length ? ` · ${errors.length} recent error${errors.length > 1 ? "s" : ""} attached` : ""}`),
+      peek,
+    ],
+    actions: [
+      status,
+      el("button", { type: "button", class: "btn focusable", onclick: close }, "Cancel"),
+      sendBtn,
+    ],
+    // a phone shouldn't get its keyboard shoved up before the sheet is read
+    focus: () => (coarse ? dlg.card : box),
+  });
 };

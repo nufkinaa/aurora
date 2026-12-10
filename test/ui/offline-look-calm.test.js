@@ -96,7 +96,7 @@ ui.test("a title page's size sheet: its own title and the room on this device; t
   try {
     await page.locator('[data-ui="detail.offline"]').first().click();
     await page.waitForSelector(".offline-sheet .offline-sound");
-    assert.match(await page.locator(".offline-sheet .look-notice-title").innerText(), /Save to this device — which size\?/);
+    assert.match(await page.locator(".offline-sheet .modal-title-text").innerText(), /Save to this device — which size\?/);
     assert.match(await page.locator(".offline-sheet .offline-room").innerText(), /Room on this device: ≈ [\d.]+ (GB|MB)/);
     const chips = () => page.$$eval(".offline-sheet .offline-sound", (els) => els.map((e) => {
       const before = getComputedStyle(e, "::before");
@@ -196,8 +196,8 @@ ui.test("what waits for the server's copy: the waiting sign in its frame; on the
     const boxes = await toggles.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width)]; }));
     assert.equal(boxes[0][0], boxes[1][0]);
     assert.ok(boxes[1][1] > boxes[0][1] && Math.abs(boxes[0][2] - boxes[1][2]) <= 1, JSON.stringify(boxes));
-    // the whole sheet is inside the screen, and what does not fit scrolls inside it
-    const fit = await page.locator(".offline-sheet").evaluate((e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: innerHeight, scrolls: /auto|scroll/.test(getComputedStyle(e).overflowY) }; });
+    // the whole sheet is inside the screen, and what does not fit scrolls inside it (its body: a dialog)
+    const fit = await page.locator(".offline-sheet").evaluate((e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: innerHeight, scrolls: /auto|scroll/.test(getComputedStyle(e.querySelector(".modal-body")).overflowY) }; });
     assert.ok(fit.top >= 0 && fit.bottom <= fit.h + 0.5 && fit.scrolls, JSON.stringify(fit));
     await page.locator(".offline-sheet .btn", { hasText: "Not now" }).click();
     await until(async () => (await page.locator(".offline-sheet").count()) === 0, "the sheet closed");

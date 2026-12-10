@@ -8,7 +8,7 @@ try {
   const lite = (n.deviceMemory && n.deviceMemory <= 2) || (n.hardwareConcurrency && n.hardwareConcurrency <= 2) || !!(n.connection && n.connection.saveData);
   document.documentElement.dataset.fx = lite ? "lite" : "full";
 } catch {}
-import { $, el, toast, icons } from "./ui.js";
+import { $, el, toast, icons, openDialog } from "./ui.js";
 import { route, startRouter, navigate } from "./router.js";
 import { state, loadProfiles, setProfile, savedToken, downloads, myDownloads, readyDownloads, refreshPersonPrefs } from "./state.js";
 import { downloadCountLine } from "./dlcancel.js";
@@ -24,7 +24,6 @@ import { showShortcutsOverlay } from "./screens/shortcuts.js";
 import { showReportSheet } from "./report.js";
 import { replaceEndedLine } from "./replaceCopy.js";
 import { readyText } from "./readyNotice.js";
-import { pushScope, popScope } from "./focus.js";
 import { initAurora } from "./aurora.js";
 import { initScreensaver } from "./screensaver.js";
 import { initPrefetch } from "./prefetch.js";
@@ -283,7 +282,7 @@ onMessage("library_updated", () => forgetWarm("/api/catalog"));
   if (desktop && !seen) {
     // Not over a wall (profile gate, sign-in, the look note): wait it out.
     const tryHint = (left) => setTimeout(() => {
-      if (document.querySelector(".profiles-gate, .login-card, .look-notice, .peek-wrap")) {
+      if (document.querySelector(".profiles-gate, .login-card, .modal-backdrop, .look-notice, .peek-wrap")) {
         if (left > 0) tryHint(left - 1);
         return;
       }
@@ -604,7 +603,7 @@ onMessage("library_updated", () => forgetWarm("/api/catalog"));
 {
   const showLookNotice = () => {
     const p = state.profile;
-    if (!p || p.lookNoticeSeen || document.querySelector(".look-notice")) return;
+    if (!p || p.lookNoticeSeen || document.querySelector(".look-new-dialog")) return;
     const seen = () => {
       p.lookNoticeSeen = true;
       const save = (left) =>
@@ -613,26 +612,21 @@ onMessage("library_updated", () => forgetWarm("/api/catalog"));
         });
       save(3);
     };
-    const close = () => {
-      document.removeEventListener("ui-back", onBack);
-      wrap.classList.add("leaving");
-      setTimeout(() => wrap.remove(), 260);
-      seen();
-    };
-    const onBack = (e) => { e.preventDefault(); close(); };
-    const card = el("div", { class: "look-notice" },
-      el("div", { class: "look-notice-glyph" }),
-      el("div", { class: "look-notice-title" }, "Aurora has a new look"),
-      el("p", { class: "look-notice-text" },
+    // (the one dialog layout, ui.js openDialog: any way out counts as seen)
+    const d = openDialog({
+      title: "Aurora has a new look",
+      icon: el("span", { class: "look-notice-glyph" }),
+      size: "s",
+      cls: "look-new-dialog",
+      body: [el("p", { class: "modal-text" },
         "Glass over a living sky and a cleaner player. ",
-        "The Legacy look is still here — switch between the two any time under Settings → Appearance → Look."),
-      el("div", { class: "look-notice-actions" },
-        el("button", { class: "btn focusable", onclick: () => { close(); navigate("#/preferences"); } }, "Open Preferences"),
-        el("button", { class: "btn btn-primary focusable", onclick: close }, "Got it")));
-    const wrap = el("div", { class: "look-notice-wrap ui-overlay", onclick: (e) => e.target === wrap && close() }, card);
-    document.addEventListener("ui-back", onBack);
-    document.body.append(wrap);
-    setTimeout(() => card.querySelector(".btn-primary")?.focus({ preventScroll: true }), 60);
+        "The Legacy look is still here — switch between the two any time under Settings → Appearance → Look.")],
+      actions: [
+        el("button", { type: "button", class: "btn focusable", onclick: () => { d.close(); navigate("#/preferences"); } }, "Open Preferences"),
+        el("button", { type: "button", class: "btn btn-primary focusable", onclick: () => d.close() }, "Got it"),
+      ],
+      onClose: seen,
+    });
   };
   // after the profile is in and the first screen has painted
   window.addEventListener("aurora-profile", () => setTimeout(showLookNotice, 900));
@@ -740,28 +734,23 @@ const showJoinParty = () => {
     close();
     navigate(`#/party/${code}`);
   };
-  const box = el("div", { class: "look-notice sheet party-join", role: "dialog", "aria-label": "Join a watch party" },
-    el("div", { class: "sheet-icon" }, "👥"),
-    el("div", { class: "look-notice-title" }, "Join a watch party"),
-    el("p", { class: "look-notice-text" }, "The code is on the host's screen — press 👥 in their player to see it."),
-    input,
-    el("div", { class: "look-notice-actions" },
-      el("button", { class: "btn focusable", onclick: () => close() }, "Cancel"),
-      el("button", { class: "btn btn-primary focusable", onclick: go }, "Join")));
-  const wrap = el("div", { class: "look-notice-wrap ui-overlay", onclick: (e) => e.target === wrap && close() }, box);
-  const close = () => {
-    document.removeEventListener("ui-back", onBack);
-    popScope(wrap);
-    wrap.classList.add("leaving");
-    setTimeout(() => wrap.remove(), 220);
-  };
-  const onBack = (e) => { e.preventDefault(); close(); };
+  // (the one dialog layout, ui.js openDialog)
+  const d = openDialog({
+    title: "Join a watch party",
+    icon: "👥",
+    sub: "The code is on the host's screen — press 👥 in their player to see it.",
+    size: "s",
+    cls: "party-join",
+    body: [input],
+    actions: [
+      el("button", { type: "button", class: "btn focusable", onclick: () => close() }, "Cancel"),
+      el("button", { type: "button", class: "btn btn-primary focusable", onclick: go }, "Join"),
+    ],
+    focus: input,
+  });
+  const close = () => d.close();
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
   input.addEventListener("input", () => { input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); });
-  document.addEventListener("ui-back", onBack);
-  document.body.append(wrap);
-  pushScope(wrap);
-  setTimeout(() => input.focus({ preventScroll: true }), 40);
 };
 
 const openGate = () => {

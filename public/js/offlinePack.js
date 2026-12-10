@@ -20,10 +20,9 @@
 // The library list carries no episodes (the server sends a show's tree only
 // with the show itself), so a show the person is in the middle of is asked
 // for by id — a handful of small requests, and only here.
-import { el, toast, fmtBytes } from "./ui.js";
+import { el, toast, fmtBytes, openDialog } from "./ui.js";
 import { api } from "./api.js";
 import { state, loadLibrary, progressFor } from "./state.js";
-import { pushScope, popScope } from "./focus.js";
 import * as offline from "./offline.js";
 import { mark, bagIcon, deviceIcon, whenIndexed, copyHere } from "./offlineUi.js";
 import { saveSeveral, sayBatch } from "./offlineButtons.js";
@@ -201,16 +200,13 @@ export const openTrip = async () => {
   let length = LENGTHS[1];
   try { length = LENGTHS.find((l) => l.key === localStorage.getItem(LEN_KEY)) || length; } catch {}
 
+  let dlg = null;
   const finish = () => {
     if (done) return;
     done = true;
     tripOpen = false;
-    document.removeEventListener("ui-back", onBack);
-    popScope(wrap);
-    wrap.classList.add("leaving");
-    setTimeout(() => wrap.remove(), 240);
+    if (dlg) dlg.close();
   };
-  const onBack = (e) => { e.preventDefault(); finish(); };
 
   const list = el("div", { class: "trip-list", role: "group", "aria-label": "What to pack" },
     el("p", { class: "trip-wait" }, "Looking at what you're watching…"));
@@ -263,7 +259,7 @@ export const openTrip = async () => {
         ? "Packing needs the server — it is out of reach right now."
         : "Nothing to pack right now — what you're watching is already here. Put films and shows on My List and they are offered here."));
       // nothing to choose: the sheet only says so
-      card.classList.add("trip-none");
+      dlg.card.classList.add("trip-none");
       go.remove();
       close.textContent = "Close";
       close.classList.add("btn-primary");
@@ -302,23 +298,24 @@ export const openTrip = async () => {
     if (!(location.hash || "").startsWith("#/saved")) location.hash = "#/saved";
   };
 
-  const card = el("div", { class: "look-notice sheet trip-sheet", role: "dialog", "aria-modal": "true", "aria-label": "Pack for a trip" },
-    el("div", { class: "sheet-icon trip-icon", html: bagIcon }),
-    el("div", { class: "look-notice-title" }, "Going somewhere?"),
-    el("p", { class: "look-notice-text trip-lead" }, "Say how long, and Aurora packs this device from what you're watching and My List."),
-    el("div", { class: "trip-lens", role: "group", "aria-label": "How long" }, chips),
-    list,
-    total,
-    room,
-    el("div", { class: "look-notice-actions trip-actions" },
-      close,
-      go));
-  const wrap = el("div", { class: "look-notice-wrap ui-overlay trip-wrap", onclick: (e) => e.target === wrap && finish() }, card);
-  document.addEventListener("ui-back", onBack);
-  (document.fullscreenElement || document.body).append(wrap);
-  pushScope(wrap);
-  // (the keyboard starts on the length that is chosen, not on the first one)
-  try { chips[LENGTHS.indexOf(length)].focus({ preventScroll: true }); } catch {}
+  // (the one dialog layout, ui.js openDialog: the list scrolls, the total
+  // and Pack stay in view)
+  dlg = openDialog({
+    title: "Going somewhere?",
+    icon: el("span", { class: "trip-icon", html: bagIcon }),
+    sub: "Say how long, and Aurora packs this device from what you're watching and My List.",
+    label: "Pack for a trip",
+    size: "m",
+    cls: "trip-sheet",
+    body: [
+      el("div", { class: "trip-lens", role: "group", "aria-label": "How long" }, chips),
+      list,
+    ],
+    actions: [el("div", { class: "modal-foot-note trip-foot-note" }, total, room), close, go],
+    // (the keyboard starts on the length that is chosen, not on the first one)
+    focus: () => chips[LENGTHS.indexOf(length)] || chips[0],
+    onClose: () => finish(),
+  });
   sum();
 
   offline.storageSummary().then((s) => { if (s && s.quota) { free = s.free; sum(); } }).catch(() => {});

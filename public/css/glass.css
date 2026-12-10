@@ -1670,7 +1670,8 @@ html[data-look="glass"] .login-card {
 }
 /* (.claim-dim used to be in this list: it is a sentence inside the sign-in
    sheet, not a dim behind it — it got a dark box and a blur of its own) */
-html[data-look="glass"] .modal-backdrop,
+/* (.modal-backdrop left this list: a dialog dims the page and is not a
+   whole-page blur over the moving sky — components.css, "Dialogs") */
 html[data-look="glass"] .nav-menu-wrap,
 html[data-look="glass"] .trailer-modal {
   background: rgba(4, 5, 12, 0.55);

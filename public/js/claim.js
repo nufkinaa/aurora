@@ -4,10 +4,9 @@
 // username, maybe add an email, set a password only if the profile never had
 // one. elia's spec: "everybody will have to confirm that they remember" — so
 // at the wall it's required (no Later); closing it returns to the wall.
-import { el, toast } from "./ui.js";
+import { el, toast, openDialog } from "./ui.js";
 import { api } from "./api.js";
 import { state } from "./state.js";
-import { pushScope, popScope } from "./focus.js";
 
 // `claimable` is {suggestedUsername, hasPassword, name} from api.claimable.
 // opts.required: no "Later" — closing cancels the profile entry (onCancel).
@@ -26,13 +25,14 @@ export const showClaimModal = (claimable, onClaimed, opts = {}) => {
   const err = el("div", { class: "pw-error hidden" });
   const needsPassword = !claimable?.hasPassword;
 
-  const close = (cancelled) => {
-    document.removeEventListener("ui-back", onBack);
-    popScope(backdrop);
-    backdrop.remove();
-    if (cancelled) opts.onCancel?.();
+  // (the one dialog layout, ui.js openDialog: Cancel / Later, the X, Esc and a
+  // press outside all cancel)
+  let d = null;
+  let cancelled = true;
+  const close = (wasCancelled) => {
+    cancelled = !!wasCancelled;
+    if (d) d.close();
   };
-  const onBack = (e) => { e.preventDefault(); close(true); };
 
   const submit = async (btn) => {
     err.classList.add("hidden");
@@ -67,31 +67,27 @@ export const showClaimModal = (claimable, onClaimed, opts = {}) => {
     i.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(goBtn); });
   }
 
-  const box = el("div", { class: "modal claim-modal" },
-    el("div", { class: "claim-glyph" }, "🔑"),
-    el("h2", {}, opts.required ? "One-time setup" : "Make this profile yours"),
-    el("p", { class: "claim-sub" },
-      `Aurora now has real sign-in — and your profile IS your account. Confirm the username for `,
-      el("strong", {}, claimable?.name || state.profile?.name || "this profile"),
-      ` once, and every device signs in with it. `,
-      needsPassword
-        ? el("span", { class: "claim-dim" }, "Pick the password you'll sign in with — nothing about your history or list changes.")
-        : el("span", { class: "claim-dim" }, "Your profile password stays your password — nothing new to remember.")),
-    el("div", { class: "field" }, el("label", {}, "Username"), uname),
-    el("div", { class: "field" }, email),
-    needsPassword && el("div", { class: "field" }, pw),
-    needsPassword && el("div", { class: "field" }, pw2),
-    err,
-    el("div", { style: { display: "flex", flexWrap: "wrap", gap: "10px", marginTop: "18px" } },
+  d = openDialog({
+    title: opts.required ? "One-time setup" : "Make this profile yours",
+    icon: "🔑", size: "m", cls: "claim-modal", focus: uname,
+    body: [
+      el("p", { class: "claim-sub" },
+        `Aurora now has real sign-in — and your profile IS your account. Confirm the username for `,
+        el("strong", {}, claimable?.name || state.profile?.name || "this profile"),
+        ` once, and every device signs in with it. `,
+        needsPassword
+          ? el("span", { class: "claim-dim" }, "Pick the password you'll sign in with — nothing about your history or list changes.")
+          : el("span", { class: "claim-dim" }, "Your profile password stays your password — nothing new to remember.")),
+      el("div", { class: "field" }, el("label", {}, "Username"), uname),
+      el("div", { class: "field" }, email),
+      needsPassword && el("div", { class: "field" }, pw),
+      needsPassword && el("div", { class: "field" }, pw2),
+      err,
+    ],
+    actions: [
+      el("button", { type: "button", class: "btn focusable", onclick: () => close(true) }, opts.required ? "Cancel" : "Later"),
       goBtn,
-      el("button", { class: "btn focusable", onclick: () => close(true) }, opts.required ? "Cancel" : "Later")),
-  );
-  const backdrop = el("div", {
-    class: "modal-backdrop ui-overlay",
-    onclick: (e) => e.target === backdrop && close(true),
-  }, box);
-  document.body.append(backdrop);
-  document.addEventListener("ui-back", onBack);
-  pushScope(backdrop);
-  setTimeout(() => uname.focus(), 60);
+    ],
+    onClose: () => { if (cancelled) opts.onCancel?.(); },
+  });
 };

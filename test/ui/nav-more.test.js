@@ -61,7 +61,7 @@ const MENU = [
   ["apps", "Get the apps", "/install"],
   ["children", "Children mode", "sheet:.child-sheet"], // (docs/children-mode.md)
   ["pair", "Sign in a TV", "#/pair"],
-  ["party", "Join a watch party", "sheet:.look-notice-wrap input"],
+  ["party", "Join a watch party", "sheet:.party-join input"],
   ["report", "Report a problem", "sheet:.report-wrap"],
   ["settings", "Settings", "#/preferences"],
   ["profile", null, "sheet:.nav-menu"],
@@ -198,7 +198,7 @@ for (const look of ["glass", "legacy"]) {
           await page.waitForSelector(to.slice(6), { state: "visible" });
           await page.waitForSelector(".nav-more-wrap", { state: "detached" }); // (More gives way to its sheet)
           // (the join sheet's code field keeps Escape for itself: its Cancel)
-          if (id === "party") await page.locator(".look-notice-wrap button", { hasText: "Cancel" }).click();
+          if (id === "party") await page.locator(".party-join button", { hasText: "Cancel" }).click();
           else await page.keyboard.press("Escape");
           await page.waitForSelector(to.slice(6), { state: "detached" });
           continue;

@@ -5,8 +5,7 @@
 //
 // The last choice is remembered and marked; "Always use this size" stores it
 // as the standing preference (Preferences → Offline changes it back to Ask).
-import { el, fmtBytes } from "./ui.js";
-import { pushScope, popScope } from "./focus.js";
+import { el, fmtBytes, openDialog } from "./ui.js";
 import { preferredQuality, setPreferredQuality, soundLabel } from "./offline.js";
 
 const LAST_KEY = "aurora-offline-last";
@@ -27,20 +26,17 @@ export const pickOfflineQuality = (options, { title = "", lead = "", toggle = nu
 
     let always = false;
     let done = false;
+    let dlg = null;
     const finish = (q) => {
       if (done) return;
       done = true;
-      document.removeEventListener("ui-back", onBack);
-      popScope(wrap);
-      wrap.classList.add("leaving");
-      setTimeout(() => wrap.remove(), 240);
+      if (dlg) dlg.close(q ? "ok" : "cancel");
       if (q) {
         try { localStorage.setItem(LAST_KEY, q); } catch {}
         if (always) setPreferredQuality(q);
       }
       resolve(q);
     };
-    const onBack = (e) => { e.preventDefault(); finish(null); };
     const last = lastPicked();
     const rows = options.map((o) =>
       el("button", { class: "offline-opt focusable" + (o.quality === last ? " last" : ""), onclick: () => finish(o.quality) },
@@ -88,19 +84,22 @@ export const pickOfflineQuality = (options, { title = "", lead = "", toggle = nu
     }, soundLabel(t)));
     const soundRow = sounds.length ? el("div", { class: "offline-sounds", role: "group", "aria-label": "Sound" },
       el("span", { class: "offline-sounds-label" }, "Sound"), soundBtns) : null;
-    const card = el("div", { class: "look-notice sheet offline-sheet", role: "dialog", "aria-modal": "true", "aria-label": "Save offline" },
-      el("div", { class: "sheet-icon" }, "📱"),
-      el("div", { class: "look-notice-title" }, "Save offline — which size?"),
-      el("p", { class: "look-notice-text" }, lead || (title ? `“${title}” will be kept inside Aurora on this device and play with no server in reach.` : "It will be kept inside Aurora on this device and play with no server in reach.")),
-      soundRow,
-      el("div", { class: "offline-opts" }, rows),
-      el("div", { class: "look-notice-actions offline-sheet-actions" },
-        toggleBtn,
-        alwaysBtn,
-        el("button", { class: "btn focusable", onclick: () => finish(null) }, "Not now")));
-    const wrap = el("div", { class: "look-notice-wrap ui-overlay", onclick: (e) => e.target === wrap && finish(null) }, card);
-    document.addEventListener("ui-back", onBack);
-    (document.fullscreenElement || document.body).append(wrap);
-    pushScope(wrap);
-    setTimeout(() => (card.querySelector(".offline-opt.last") || card.querySelector(".offline-opt"))?.focus({ preventScroll: true }), 60);
+    // (the one dialog layout, ui.js openDialog: a press on a size picks it
+    // and starts, so the foot has only the way out)
+    dlg = openDialog({
+      title: "Save offline — which size?",
+      icon: "📱",
+      sub: lead || (title ? `“${title}” will be kept inside Aurora on this device and play with no server in reach.` : "It will be kept inside Aurora on this device and play with no server in reach."),
+      label: "Save offline",
+      size: "m",
+      cls: "offline-sheet",
+      body: [
+        soundRow,
+        el("div", { class: "offline-opts" }, rows),
+        el("div", { class: "offline-sheet-actions" }, toggleBtn, alwaysBtn),
+      ],
+      actions: [el("button", { type: "button", class: "btn focusable", onclick: () => finish(null) }, "Not now")],
+      focus: () => dlg.card.querySelector(".offline-opt.last") || dlg.card.querySelector(".offline-opt"),
+      onClose: () => finish(null),
+    });
   });

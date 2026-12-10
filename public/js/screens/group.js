@@ -25,7 +25,7 @@
 // the night sky, people as seats, the deck of js/play/deck.js, and the reveal
 // as the one reward. Only the look and the motion live here; the rules, the
 // words (groupwords.js) and the server's answers are as they were.
-import { el, posterImg, artUrl, toast, haptic, debounce } from "../ui.js";
+import { el, posterImg, artUrl, toast, haptic, debounce, openDialog } from "../ui.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { navigate, untilLeave } from "../router.js";
@@ -572,13 +572,17 @@ export const renderGroup = async (root, params = {}) => {
         return b;
       };
       input.addEventListener("input", look);
-      const sheet = openSheet("gp-search", W.addTitle, [
-        el("div", { class: "look-notice-title" }, W.addTitle),
-        el("p", { class: "look-notice-text" }, W.addLine),
-        input, list,
-        el("div", { class: "look-notice-actions" }, el("button", { class: "btn btn-primary focusable", onclick: () => sheet.close() }, "Done")),
-      ]);
-      setTimeout(() => input.focus({ preventScroll: true }), 40);
+      // (the one dialog layout, ui.js openDialog: the results scroll)
+      const sheet = openDialog({
+        title: W.addTitle,
+        sub: W.addLine,
+        size: "m",
+        cls: "gp-sheet gp-search",
+        body: [input, list],
+        actions: [el("button", { type: "button", class: "btn btn-primary focusable", onclick: () => sheet.close() }, "Done")],
+        focus: input,
+      });
+      untilLeave(sheet.close);
     };
 
     // ---------- the steps ----------

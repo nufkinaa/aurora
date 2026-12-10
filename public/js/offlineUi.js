@@ -332,7 +332,7 @@ export const lastByItself = () => { const v = readAuto().last; const w = who(); 
 // episodes, the size sheet…): it waits for the sheet to close, then says it
 // once, so it never covers a sheet's total or its Save button.
 const NUDGE_KEY = "aurora-offline-next-asked";
-export const sheetUp = () => !!document.querySelector(".ui-overlay:not(.leaving), .look-notice-wrap:not(.leaving)");
+export const sheetUp = () => !!document.querySelector(".ui-overlay:not(.leaving), .modal-backdrop:not(.leaving)");
 let nudgeWait = null;
 const nudgeNext = () => {
   if (document.querySelector("#app .player")) return;
@@ -427,7 +427,7 @@ export const start = () => {
   try {
     new MutationObserver((recs) => {
       for (const r of recs) for (const n of r.addedNodes) {
-        const s = n.nodeType === 1 && n.classList.contains("look-notice-wrap") ? n.querySelector(".offline-sheet:not(.dressed)") : null;
+        const s = n.nodeType === 1 && n.classList.contains("modal-backdrop") ? n.querySelector(".offline-sheet:not(.dressed):not(.choose-sheet)") : null;
         if (s) dress(s, null, {});
       }
     }).observe(document.body, { childList: true });
@@ -473,11 +473,11 @@ export const pickSize = (options, opts = {}) => {
 const dress = (sheet, options, { title = "", lead = "", count = 1, times = 0, originalBytes = 0 } = {}) => {
   sheet.classList.add("dressed");
   sheet.setAttribute("aria-label", SAVE);
-  const icon = sheet.querySelector(".sheet-icon");
+  const icon = sheet.querySelector(".modal-icon");
   if (icon) { icon.textContent = ""; icon.append(mark("none", 0, "sheet-dev")); }
-  const head = sheet.querySelector(".look-notice-title");
+  const head = sheet.querySelector(".modal-title-text");
   if (head) head.textContent = "Save to this device — which size?";
-  const text = sheet.querySelector(".look-notice-text");
+  const text = sheet.querySelector(".modal-sub");
   const many = count > 1;
   if (text && !lead && options) {
     text.textContent = many

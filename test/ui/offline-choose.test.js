@@ -180,7 +180,7 @@ ui.test("phone: the 'keep the next episode ready' offer never covers an open she
       const why = await page.evaluate(async ({ landedAt, e1 }) => ({
         now: Math.round(performance.now()), landedAt, said: window.__said,
         asked: localStorage.getItem("aurora-offline-next-asked"),
-        overlays: [...document.querySelectorAll(".ui-overlay, .look-notice-wrap")].map((n) => n.className),
+        overlays: [...document.querySelectorAll(".ui-overlay, .modal-backdrop")].map((n) => n.className),
         indexed: (await import("/js/offline.js")).savedNow(e1),
         hash: location.hash,
       }), { landedAt, e1: srv.lib.e1.id }).catch((x) => String(x));

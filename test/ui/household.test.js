@@ -77,7 +77,7 @@ for (const [look, viewport] of LOOKS) {
     await shot(page, `${tag}-1-recommend-sheet`);
     await sendBtn.click();
     await toastSays(page, new RegExp(`Recommended to ${avi.name}`));
-    await page.waitForSelector(".rec-wrap", { state: "detached" });
+    await page.waitForSelector(".rec-sheet", { state: "detached" });
     await shot(page, `${tag}-2-sent-toast`);
     // stored for Avi, with the note
     const got = await api.get(`/api/profiles/${avi.id}/household`);
@@ -97,7 +97,7 @@ for (const [look, viewport] of LOOKS) {
     // hover gives that field the focus (focus.js), and the first Back leaves the field, as in every text field.)
     if (await page.evaluate(() => !!document.activeElement && document.activeElement.classList.contains("rec-note"))) await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
-    await page.waitForSelector(".rec-wrap", { state: "detached" });
+    await page.waitForSelector(".rec-sheet", { state: "detached" });
   });
 
   ui.test(`${tag}: the recipient's row — From…, + to My List, the peek's note, Not for me and Undo, the title page's line`, { viewport }, async ({ page, goto, signIn, api, lib }) => {
@@ -255,6 +255,7 @@ for (const [look, viewport] of LOOKS) {
     assert.equal(await first.locator(".card-hhadd").getAttribute("aria-label"), "In My List");
 
     // the picker with many people: the title and Send stay on screen, the faces scroll
+    // (in the dialog's body, the one part of a dialog that scrolls)
     for (const nm of ["Avi", "Eve", "Gil", "Hod", "Ido", "Lea", "Omer", "Tal", "Ziv"]) await person(api, nm);
     await goto(`#/movie/${lib.film2.id}`);
     await page.locator('#app [data-ui="detail.recommend"]').first().click();
@@ -262,9 +263,9 @@ for (const [look, viewport] of LOOKS) {
     await page.locator(".rec-person", { hasText: max.name }).first().click();
     const sheet = await page.evaluate(() => {
       const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return { t: b.top, b: b.bottom, h: b.height }; };
-      const list = document.querySelector(".rec-people");
+      const list = document.querySelector(".rec-sheet .modal-body");
       const name = [...document.querySelectorAll(".rec-person .rec-name")].find((x) => /^Maximiliana/.test(x.textContent));
-      return { vh: innerHeight, head: r(".rec-head"), send: r('.rec-sheet [data-ui="recommend.send"]'), scrolls: list.scrollHeight > list.clientHeight + 2, people: document.querySelectorAll(".rec-person").length,
+      return { vh: innerHeight, head: r(".rec-sheet .modal-head"), send: r('.rec-sheet [data-ui="recommend.send"]'), scrolls: list.scrollHeight > list.clientHeight + 2, people: document.querySelectorAll(".rec-person").length,
         nameLines: Math.round(name.getBoundingClientRect().height / parseFloat(getComputedStyle(name).lineHeight)) };
     });
     assert.ok(sheet.people >= 12, `many people (${sheet.people})`);
@@ -288,7 +289,7 @@ for (const [look, viewport] of LOOKS) {
     await assertNoHorizontalOverflow(page, "the Recommend sheet with many people");
     await shot(page, `${tag}-17-design-picker-many`);
     await page.locator('.rec-sheet [data-ui="recommend.close"]').click();
-    await page.waitForSelector(".rec-wrap", { state: "detached" });
+    await page.waitForSelector(".rec-sheet", { state: "detached" });
 
     // the title page's line: on a phone Not for me goes under the words
     await goto(`#/movie/${lib.film1.id}`);
@@ -446,7 +447,7 @@ ui.test("desktop: a film's credits — Enjoyed it? Recommend", { viewport: DESKT
   await page.waitForSelector(".rec-sheet .rec-person");
   await shot(page, "desktop-glass-16-credits-sheet");
   await page.keyboard.press("Escape");
-  await page.waitForSelector(".rec-wrap", { state: "detached" });
+  await page.waitForSelector(".rec-sheet", { state: "detached" });
   assert.ok(await page.locator(".player video").count(), "the player is still there");
 });
 

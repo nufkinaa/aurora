@@ -864,16 +864,31 @@ html:not([data-look="glass"]) body:has(.player) #toasts {
   }
 }
 
-/* ---------- Modal ---------- */
+/* ---------- Dialogs and sheets: one layout (ui-dialogs, 2026-12-11) ----------
+   Every dialog on the site is a .modal card in a .modal-backdrop (ui.js
+   openDialog builds both): a head (title, optional one-line note, a 40 px X),
+   a body that is the ONLY part that scrolls, and a foot that stays in view,
+   its buttons on the right — Cancel, then the one primary on the far right.
+   Widths: .modal-s 400 (a question), .modal-m 560 (a form), .modal-l 720 (a
+   picker). On a phone (720 px and under) the card is a bottom sheet. */
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(4, 5, 9, 0.82);
-  z-index: 300;
+  background: rgba(4, 5, 9, 0.66);
+  /* over the player (200), X-Ray's page sheet (300), the peek (310) and a
+     person's sheet (330) — a dialog can open from any of them; under the
+     remote's sheets (360), the forced reset (390) and toasts (400) */
+  z-index: 340;
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 24px;
   animation: fade-in var(--t-fast);
+}
+.modal-backdrop.leaving {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms var(--ease);
 }
 @keyframes fade-in {
   from {
@@ -882,17 +897,24 @@ html:not([data-look="glass"]) body:has(.player) #toasts {
 }
 
 .modal {
+  position: relative;
+  display: flex;
+  flex-direction: column;
   background: var(--bg-raised);
   border: 1px solid var(--line);
   border-radius: var(--radius-l);
-  padding: 28px;
-  max-width: 520px;
-  width: calc(100% - 48px);
-  max-height: 85vh;
-  overflow-y: auto;
+  padding: 24px;
+  width: 560px;
+  max-width: 100%;
+  max-height: min(86dvh, 720px);
+  overflow: hidden;
+  text-align: left;
   box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6);
   animation: modal-in var(--t-med) var(--ease);
 }
+.modal.modal-s { width: 400px; }
+.modal.modal-m { width: 560px; }
+.modal.modal-l { width: 720px; }
 @keyframes modal-in {
   from {
     opacity: 0;
@@ -903,29 +925,141 @@ html:not([data-look="glass"]) body:has(.player) #toasts {
     transform: scale(1) translateY(0);
   }
 }
-.modal h2 {
-  font-size: 1.4rem;
-  margin-bottom: 18px;
+/* the phone sheet's grabber: only on a phone */
+.modal-grab { display: none; }
+.modal-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.modal-titles { flex: 1 1 auto; min-width: 0; }
+.modal-title,
+.modal h2.modal-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.3;
   letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.modal-icon { margin-right: 8px; }
+.modal-sub {
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--text-dim);
+  text-wrap: pretty;
+}
+/* the X: 40 px, at the top right, level with the title */
+.modal-head > .modal-x {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  margin: -6px -6px 0 0;
+}
+.modal-head > .modal-x svg { width: 18px; height: 18px; }
+.modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* room for a focused field's ring inside the scroller */
+  margin: 0 -6px;
+  padding: 0 6px 4px;
+}
+.modal-body > :first-child { margin-top: 0; }
+.modal-body > :last-child { margin-bottom: 0; }
+.modal-text {
+  margin: 0;
+  color: var(--text-dim);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.modal-foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+.modal-foot[hidden] { display: none; }
+/* the foot's buttons are the middle size: 40 px */
+.modal-foot > .btn {
+  padding: var(--btn-pad-m);
+  font-size: var(--btn-fs-m);
+  justify-content: center;
+}
+/* a line that belongs to the foot but is not a button (a status, a count)
+   sits on the left */
+.modal-foot > .modal-foot-note {
+  margin-right: auto;
+  font-size: 0.875rem;
+  color: var(--text-dim);
+  min-width: 0;
+}
+/* One disabled look for a primary that cannot be pressed yet: the same white
+   key at 40 %, no grey block, no lift */
+.modal .btn-primary:disabled,
+.modal .btn-primary[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
+
+/* a phone: a bottom sheet — top corners 28, a grabber, the body scrolls,
+   the buttons stacked full width at 48 px with the primary on top, clear of
+   the home bar. (:root: the glass look's own radius must not win here) */
+@media (max-width: 720px) {
+  :root .modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+  :root .modal-backdrop > .modal {
+    width: 100%;
+    max-width: none;
+    max-height: 88dvh;
+    border-radius: 28px 28px 0 0;
+    padding: 8px 20px calc(20px + env(safe-area-inset-bottom));
+    animation: sheet-up var(--t-med) var(--ease);
+  }
+  .modal-grab {
+    display: block;
+    flex: 0 0 auto;
+    width: 36px;
+    height: 4px;
+    margin: 0 auto 12px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.28);
+  }
+  .modal-head { margin-bottom: 14px; }
+  .modal-foot {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    flex-wrap: nowrap;
+    margin-top: 16px;
+  }
+  .modal-foot > .btn {
+    width: 100%;
+    padding: var(--btn-pad-l);
+    font-size: var(--btn-fs-l);
+  }
+  /* (column-reverse: the highest order is drawn on top — the note over the buttons) */
+  .modal-foot > .modal-foot-note { order: 9; margin: 0; }
 }
 
 /* ---------- Download picker ---------- */
-.dl-picker-sub {
-  margin: -12px 0 18px;
-  color: var(--text-dim);
-  font-size: 0.92rem;
-}
-/* A title can carry a dozen alternative tracks — the list scrolls on its own so
-   Cancel and Download never slide off the bottom of the dialog. */
+/* A title can carry a dozen alternative tracks — the dialog's body scrolls,
+   so Cancel and Download never slide off the bottom. */
 .dl-picker-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 46vh;
-  overflow-y: auto;
-  /* Breathing room so the scroll container doesn't crop a row's focus ring. */
-  padding: 4px;
-  margin: -4px;
+  padding-top: 4px;
 }
 .dl-picker-head {
   display: flex;
@@ -1019,13 +1153,7 @@ html:not([data-look="glass"]) body:has(.player) #toasts {
   font-size: 0.8rem;
   color: var(--text-dim);
 }
-.dl-picker-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 22px;
-}
-.dl-picker-actions .btn {
+.dl-picker .modal-foot .btn {
   white-space: nowrap;
 }
 
@@ -1096,25 +1224,14 @@ html:not([data-look="glass"]) body:has(.player) #toasts {
 }
 
 /* "Your profile is waiting for approval" confirmation, after a new-profile
-   request. Centred and roomy — it's a message, not a form. */
-.request-sent {
-  text-align: center;
-}
-.request-sent-emoji {
-  font-size: 2.6rem;
-  line-height: 1;
-  margin-bottom: 10px;
-}
-.request-sent h2 {
-  margin: 0 0 10px;
-}
-.request-sent p {
+   request (a dialog: profiles.js requestSentModal) */
+.request-sent-body p {
   color: var(--text-dim);
   font-size: 0.92rem;
   line-height: 1.55;
   margin: 0 0 8px;
 }
-.request-sent .field-hint {
+.request-sent-body .field-hint {
   margin-top: 12px;
 }
 
@@ -1521,6 +1638,16 @@ html:not([data-look="glass"]) body:has(.player) #toasts {
   background: conic-gradient(from 210deg, #6c58ff, #b76cff, #4ea3ff, #6c58ff);
   box-shadow: 0 0 30px rgba(124, 100, 255, 0.55);
 }
+/* (in the "new look" dialog's title, the glyph is the size of a letter) */
+.modal-icon > .look-notice-glyph {
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  border-radius: 7px;
+  vertical-align: -3px;
+  box-shadow: 0 0 14px rgba(124, 100, 255, 0.5);
+}
 .look-notice-title {
   font-size: 1.3rem;
   font-weight: 900;
@@ -1603,9 +1730,8 @@ html[data-look="glass"] .peek-close { background: rgba(6, 8, 16, 0.6); box-shado
 }
 @keyframes sheet-up { from { transform: translateY(40px); opacity: 0; } }
 
-/* report a problem */
-.look-notice.report { text-align: left; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
-.look-notice.report .look-notice-title, .look-notice.report .sheet-icon { text-align: center; }
+/* report a problem (a dialog: the one layout above) */
+.report-lead { margin-bottom: 6px; }
 .report-text, .report-doing {
   width: 100%;
   margin-top: 8px;
@@ -1619,7 +1745,7 @@ html[data-look="glass"] .peek-close { background: rgba(6, 8, 16, 0.6); box-shado
 }
 .report-text:focus, .report-doing:focus { outline: none; box-shadow: var(--focus-ring); }
 .report-ctx { margin-top: 10px; font-size: 0.78rem; color: var(--text-faint); }
-.report-status { min-height: 1.2em; margin-top: 6px; font-size: 0.85rem; color: var(--text-dim); }
+.report-status:empty { display: none; }
 /* what comes along, and a look at it before it goes (js/report.js) */
 .report-peek { margin-top: 6px; font-size: 0.82rem; }
 .report-peek > summary { display: inline-block; padding: 4px 2px; color: var(--text-dim); cursor: pointer; border-radius: 6px; }
@@ -1631,7 +1757,6 @@ html[data-look="glass"] .peek-close { background: rgba(6, 8, 16, 0.6); box-shado
   font: 0.72rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text-dim);
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
-.look-notice.report .look-notice-actions { justify-content: flex-end; margin-top: 14px; }
 
 /* "Problem with this copy? → Get another version" (js/replaceCopy.js) */
 .copy-problem {
@@ -1644,11 +1769,8 @@ html[data-look="glass"] .peek-close { background: rgba(6, 8, 16, 0.6); box-shado
 .copy-problem-a { color: var(--text); font-weight: 700; }
 .copy-problem-line { display: flex; }
 .copy-problem.in-sources { margin: 8px 0 12px; }
-.look-notice.replace-copy { width: min(560px, 100%); max-height: min(88vh, 760px); overflow: hidden auto; text-align: left; }
-.look-notice.replace-copy .look-notice-title, .look-notice.replace-copy .sheet-icon { text-align: center; }
-.look-notice.replace-copy .look-notice-text { text-align: center; }
-.look-notice.replace-copy .look-notice-actions { justify-content: flex-end; margin-top: 14px; }
-.rc-title { text-align: center; font-weight: 700; margin: -6px 0 14px; color: var(--text); }
+/* (the sheet is a dialog: the one layout above) */
+.rc-title { font-weight: 700; margin: 0 0 14px; color: var(--text); }
 .rc-reasons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .rc-reason-btn {
   padding: 14px 12px; border-radius: 14px; border: 1px solid var(--line);
@@ -1656,7 +1778,7 @@ html[data-look="glass"] .peek-close { background: rgba(6, 8, 16, 0.6); box-shado
 }
 .rc-reason-btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .rc-reason-btn:hover, .rc-reason-btn:focus-visible { background: rgba(255, 255, 255, 0.13); outline: none; box-shadow: var(--focus-ring); }
-.rc-now { font-size: 0.82rem; color: var(--text-faint); margin: -8px 0 10px; text-align: center; overflow-wrap: anywhere; }
+.rc-now { font-size: 0.82rem; color: var(--text-faint); margin: 0 0 10px; overflow-wrap: anywhere; }
 .rc-list { display: flex; flex-direction: column; gap: 8px; }
 .rc-src {
   display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border-radius: 12px;
@@ -1686,17 +1808,18 @@ html[data-look="glass"] .peek-close { background: rgba(6, 8, 16, 0.6); box-shado
 .rc-note:focus { outline: none; box-shadow: var(--focus-ring); }
 /* "Other": the person's own words, then the question (replaceCopy.js showOther / showAsk) */
 .rc-other-note { display: block; min-height: 84px; resize: vertical; box-sizing: border-box; }
-.rc-quote { margin: 4px 0 0; text-align: center; font-style: italic; color: var(--text); overflow-wrap: anywhere; }
-.rc-error { margin-top: 8px; text-align: center; color: #ff9b7a; font-size: 0.86rem; font-weight: 600; }
-.rc-back { margin-right: auto; }
-.rc-status { text-align: center; font-weight: 700; margin-top: 4px; }
+.rc-quote { margin: 10px 0 0; font-style: italic; color: var(--text); overflow-wrap: anywhere; }
+.rc-error { margin-top: 8px; color: #ff9b7a; font-size: 0.86rem; font-weight: 600; }
+
+.rc-status { font-weight: 700; margin-top: 4px; }
 .rc-bar { height: 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.12); overflow: hidden; margin: 12px 0 4px; }
 .rc-bar i { display: block; height: 100%; background: var(--accent, #7c64ff); border-radius: 6px; transition: width 400ms var(--ease); }
-.rc-reason, .rc-by { text-align: center; color: var(--text-dim); font-size: 0.86rem; margin-top: 8px; }
-.rc-by { margin: 0 auto 0 0; align-self: center; }
+.rc-reason, .rc-by { color: var(--text-dim); font-size: 0.86rem; margin-top: 8px; }
+.rc-next-line { margin-top: 12px; }
+.modal-foot > .rc-by { margin-top: 0; }
+.modal-foot > .rc-cancel { margin-right: auto; }
 @media (max-width: 720px) {
-  .replace-wrap { align-items: flex-end; padding: 0; }
-  .look-notice.replace-copy { width: 100%; max-height: 90vh; border-radius: 22px 22px 0 0; padding-bottom: calc(22px + env(safe-area-inset-bottom)); animation: sheet-up var(--t-med) var(--ease); }
+  .modal-foot > .rc-cancel { margin-right: 0; }
   .rc-reasons { grid-template-columns: 1fr; }
   .rc-reason-btn:last-child:nth-child(odd) { grid-column: auto; }
 }
@@ -1823,53 +1946,17 @@ html[data-look="glass"] .card-hhadd { top: 8px; right: 8px; }
   .hh-all { min-height: 44px; }
 }
 
-/* the Recommend sheet */
-.rec-wrap {
-  position: fixed;
-  inset: 0;
-  z-index: 335; /* over the player (200) and the peek sheet (310); under toasts (400) */
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  background: rgba(4, 5, 9, 0.62);
-  animation: fade-in var(--t-fast);
-}
-.rec-wrap.leaving { opacity: 0; transition: opacity 180ms var(--ease); }
-/* A column: the title, the faces (they scroll when there are many — the
-   title and Send never leave the sheet), the note and Send. */
-.rec-sheet {
-  width: min(560px, 100%);
-  max-height: min(88vh, 900px);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border-radius: var(--radius-l);
-  background: var(--bg-raised);
-  border: 1px solid var(--line);
-  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.65);
-  padding: 20px 22px 20px;
-  animation: modal-in var(--t-med) var(--ease);
-}
-.rec-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex: none; }
-.rec-head > div { min-width: 0; }
-.rec-title { font-size: 1.25rem; font-weight: 900; letter-spacing: -0.02em; line-height: 1.2; overflow-wrap: anywhere; }
-.rec-sub { color: var(--text-dim); margin-top: 4px; font-size: 0.92rem; }
-.rec-close { flex: none; }
+/* the Recommend sheet (a dialog: the one layout above; the faces and the
+   note are its body, Cancel and Send its foot) */
 .rec-people {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
   grid-auto-rows: 1fr;
   align-content: start;
   gap: 10px;
-  flex: 0 1 auto;
   min-height: 132px;
-  overflow: hidden auto;
-  overscroll-behavior: contain;
-  /* room for a face's focus ring inside the scrolling box */
-  margin: 12px -6px 0;
-  padding: 6px;
-  scrollbar-width: thin;
+  /* room for a face's focus ring */
+  padding: 4px 0;
 }
 .rec-people.more-below { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
 .rec-people.more-above { -webkit-mask-image: linear-gradient(to top, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to top, #000 calc(100% - 28px), transparent); }
@@ -1924,7 +2011,6 @@ html[data-look="glass"] .card-hhadd { top: 8px; right: 8px; }
 }
 .rec-line { font-size: 0.75rem; color: var(--text-dim); line-height: 1.25; text-wrap: balance; }
 .rec-person.off .rec-line { color: rgba(243, 244, 248, 0.7); }
-.rec-foot { flex: none; }
 .rec-note-wrap { position: relative; display: block; margin-top: 12px; }
 .rec-note {
   display: block;
@@ -1944,21 +2030,16 @@ html[data-look="glass"] .card-hhadd { top: 8px; right: 8px; }
 }
 .rec-note:focus { outline: none; box-shadow: var(--focus-ring); }
 .rec-count { position: absolute; right: 12px; bottom: 6px; font-size: 0.72rem; color: var(--text-faint, var(--text-dim)); pointer-events: none; font-variant-numeric: tabular-nums; }
-.rec-status { min-height: 1.2em; margin-top: 10px; color: #ffb4a8; font-size: 0.88rem; }
+.modal-foot > .rec-status { color: #ffb4a8; }
 .rec-status:empty { display: none; }
-.rec-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
-/* nobody picked yet: Send says so */
-.rec-actions .btn:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; transform: none; }
 /* nobody else on the server: no note to write, nothing to send */
-.rec-sheet.nobody .rec-foot { display: none; }
+.rec-sheet.nobody .rec-note-wrap,
+.rec-sheet.nobody .modal-foot > .btn-primary { display: none; }
 .rec-sheet.nobody .rec-people { min-height: 0; padding-bottom: 8px; }
 @media (max-width: 720px) {
-  .rec-wrap { align-items: flex-end; padding: 0; }
-  .rec-sheet { width: 100%; max-height: 92vh; max-height: 92dvh; border-radius: 22px 22px 0 0; padding: 18px 16px calc(16px + env(safe-area-inset-bottom)); animation: sheet-up var(--t-med) var(--ease); }
   .rec-people { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .rec-person { padding: 10px 6px 9px; gap: 5px; }
   .rec-face { width: 48px; height: 48px; font-size: 1.45rem; }
-  .rec-actions .btn { flex: 1; justify-content: center; }
 }
 @media (max-width: 360px) {
   .rec-name { font-size: 0.86rem; }
