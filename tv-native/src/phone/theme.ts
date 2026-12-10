@@ -321,6 +321,69 @@ export const G_FILL = `${RG_BODY}, linear-gradient(rgba(255,255,255,0.05), rgba(
 /** The pane's edge. It was the site's old --g-edge as border colours (a bright top edge, 0.38); now the look's lines. */
 export const G_EDGE = RG_LINES;
 
+/* ---- One button, everywhere (2026-12-11) -----------------------------------
+   elia, about the website and then "And android of course": "can we make the
+   btns the same across everything … the btns are still mismatching the btns
+   of the genres. They in particular have a background that does not look so
+   good, that grey fade". The website's answer (glass.css "One button,
+   everywhere"): every button, chip, filter and field wears the bar's clear
+   glass - a fifth of a deep indigo over the page dimmed under it - and the
+   bar's rim; on a pane the same glass with a deeper tint in place of the
+   dimmed page (--g-fill-on).
+   The app has no backdrop (a blur per control is what a weak phone cannot
+   pay), so the body does the dimming, as the tab bar's and the round top
+   buttons' have since glass E: ONE deep navy for every control that stands
+   on the page, the deeper tint for one that stands on a pane - never the
+   white veil (rgba(255,255,255,.07)) that read as a flat grey over the sky.
+   The rim is the look's lines (RG_LINES) or its ring (RG_RINGED + GlassRim). */
+export const CTL = {
+  /** a control on the page itself (the sky, a picture): E's body */
+  page: E.chrome,
+  /** a control on a pane - a card, a row, a sheet, a menu, a dialog (--g-fill-on) */
+  on: 'rgba(6,5,18,0.42)',
+  /** a small round thing INSIDE a control (the search field's mic and its clear): a step deeper again, no rim */
+  in: 'rgba(6,5,18,0.5)',
+} as const;
+/** The chosen FILTER (a chip that narrows a list; never a tab): the bar's violet capsule with its own
+ *  line, its word white (--ge-well rgba(139,123,255,.24), --ge-well-edge rgba(196,186,255,.34)). */
+export const CTL_ON = {
+  backgroundColor: 'rgba(139,123,255,0.24)',
+  borderTopColor: 'rgba(196,186,255,0.34)',
+  borderLeftColor: 'rgba(196,186,255,0.34)',
+  borderRightColor: 'rgba(196,186,255,0.34)',
+  borderBottomColor: 'rgba(196,186,255,0.34)',
+} as const;
+/** One scale (tokens.css --btn-pad-* / --btn-fs-*): three heights, one weight, all pills.
+ *    L  a page's main actions, a sheet's buttons        48 tall, 24 at the sides, 16/700
+ *    M  a row's actions, a page head's button, tabs      40 tall, 18 at the sides, 14.4/700
+ *    S  filters and small choices on a pane             34 tall, 16 at the sides, 13.6/700
+ *  (S is drawn 34 and still takes a 46 dp press: Tap's hitSlop.) */
+export const BTN = {
+  L: {h: 48, pad: 24, font: 16, icon: 20},
+  M: {h: 40, pad: 18, font: 14.4, icon: 18},
+  S: {h: 34, pad: 16, font: 13.6, icon: 16},
+  weight: '700',
+} as const;
+/** A control that cannot be used now: 40 % (the website's disabled state). */
+export const DISABLED = 0.4;
+/* ---- Fewer boxes: a tab is a word (2026-12-11) -------------------------------
+   elia: "the pill container on top of the seasons … why it's there? … also in
+   the nav the pill inside a pill". The website's answer (glass.css "Fewer
+   boxes"): a button acts (a glass pill), a filter narrows (a glass pill, the
+   chosen one a violet capsule), a TAB says where you are - a word. The chosen
+   word is white with one small lit mark under it, the others quieter; no
+   capsule inside the bar, no tray around a show's seasons. */
+export const TAB_WORD = {
+  /** --tab-rest */
+  rest: 'rgba(243,244,248,0.66)',
+  on: '#ffffff',
+  /** the mark under the chosen word: 16 x 3 in the bar; as wide as the word under a row of words */
+  markW: 16,
+  markH: 3,
+  /** its glow (0 0 10px accent .85, 0 0 2px accent .9): one still shadow, on one view a screen */
+  glow: '0 0 10px rgba(139,123,255,0.85), 0 0 2px rgba(139,123,255,0.9)',
+} as const;
+
 export const space = {xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32};
 // the page gutter (`--page-x` = 16px at 411)
 export const GUTTER = 16;

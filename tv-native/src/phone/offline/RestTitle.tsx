@@ -57,7 +57,7 @@ export default function RestTitle({title, cover, copies, onRetry}: {title: strin
           ) : (
             <Btn uiId="saved.rest.open" primary label={PLACE} onPress={() => pushPhone('Downloads')} />
           )}
-          <Btn uiId="saved.rest.retry" label="Try again" onPress={onRetry} />
+          <Btn uiId="saved.rest.retry" page label="Try again" onPress={onRetry} />
         </View>
         {here && !copies.film ? <Text style={s.small}>{`Next here: ${copyName(here)}`}</Text> : null}
       </View>

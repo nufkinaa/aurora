@@ -36,7 +36,7 @@ import {useTabBarSpace} from '../ui/TabBar';
 import {resetTabs} from '../tabs';
 import {listVolumes, OFFLINE_QUALITIES, offlinePrefs, OfflinePrefs, setOfflinePrefs, useOfflineUsage} from '../offline/store';
 import {currentVolume, hasChoice, Volume, volumeName} from '../offline/storage';
-import {colors, GUTTER} from '../theme';
+import {BTN, colors, CTL, GUTTER, RG_LINES} from '../theme';
 
 import {checkNow, running} from '../update/store';
 import {READY_LABEL, READY_NOTE} from '../../readyNotice';
@@ -62,7 +62,17 @@ const Toggle = ({value, onChange, disabled}: {value: boolean; onChange: (v: bool
   <Switch value={value} onValueChange={onChange} disabled={disabled} trackColor={{false: 'rgba(255,255,255,0.22)', true: colors.accentStrong}} thumbColor={value ? '#fff' : '#d8dae4'} />
 );
 // (a long value — a card's name in "Save to" — wraps in its own room, never squeezing the row's title)
-const Value = ({text}: {text: string}) => <Text style={s.value} numberOfLines={2}>{text}</Text>;
+// A setting's current choice is drawn as what it is - something you press to change it: a small
+// glass pill on the card (the website's .picker-btn; it was a grey word at the row's end, which read
+// as a note). `plain`: a fact, not a choice ("Not here") - a word.
+const Value = ({text, plain}: {text: string; plain?: boolean}) =>
+  plain ? (
+    <Text style={s.value} numberOfLines={2}>{text}</Text>
+  ) : (
+    <View style={s.pick}>
+      <Text style={s.pickText} numberOfLines={2} maxFontSizeMultiplier={1.5}>{text}</Text>
+    </View>
+  );
 
 function HouseholdPrefs({profileId, onSent}: {profileId: string; onSent: () => void}) {
   const [st, setSt] = useState<HouseholdSettings | null>(null);
@@ -282,7 +292,7 @@ export default function Settings() {
               key={k}
               title={AUDIO_FX_NAMES[k]}
               detail={fxWhy || AUDIO_FX_NOTES[k]}
-              right={fxWhy ? <Value text="Not here" /> : <Toggle value={prefs[k] === true} onChange={v => set(k, v)} />}
+              right={fxWhy ? <Value plain text="Not here" /> : <Toggle value={prefs[k] === true} onChange={v => set(k, v)} />}
               onPress={fxWhy ? () => showToast(fxWhy, '🔈') : undefined}
             />
           ))}
@@ -408,6 +418,9 @@ const s = StyleSheet.create({
   headSub: {color: colors.textDim, fontSize: 14.4, marginTop: 4, lineHeight: 21.6},
   note: {color: colors.textDim, fontSize: 14.4, lineHeight: 21.6, paddingHorizontal: 20, marginTop: 4},
   value: {color: colors.textDim, fontSize: 14.4, fontWeight: '700', maxWidth: '42%', textAlign: 'right'},
+  // the small size on a pane (BTN.S, CTL.on, the look's lines); two lines when a name is long
+  pick: {maxWidth: '46%', minHeight: BTN.S.h, paddingHorizontal: BTN.S.pad - 2, paddingVertical: 6, borderRadius: BTN.S.h / 2, justifyContent: 'center', backgroundColor: CTL.on, ...RG_LINES},
+  pickText: {color: colors.text, fontSize: BTN.S.font, fontWeight: BTN.weight, textAlign: 'center'},
   chips: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 20, paddingVertical: 10},
   preview: {marginHorizontal: 20, marginVertical: 8},
   // .pref-profile: a 56 dp avatar, the name 16.8/800, "No password set" 13.44

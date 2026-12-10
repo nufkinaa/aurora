@@ -3,9 +3,12 @@
 import React, {forwardRef, useState} from 'react';
 import {StyleSheet, TextInput, TextInputProps} from 'react-native';
 import {colors, radius, RG_FIELD, RG_FIELD_ON} from '../theme';
+import {useCtlFill} from './Surface';
 
 const Field = forwardRef<TextInput, TextInputProps>(function Field({style, onFocus, onBlur, ...rest}, ref) {
   const [on, setOn] = useState(false);
+  // the buttons' body: the page's, or the pane's when it stands on a sheet or a card (theme.ts CTL)
+  const fill = useCtlFill();
   return (
     <TextInput
       ref={ref}
@@ -21,7 +24,7 @@ const Field = forwardRef<TextInput, TextInputProps>(function Field({style, onFoc
         setOn(false);
         onBlur?.(e);
       }}
-      style={[s.field, on && s.on, style]}
+      style={[s.field, {backgroundColor: fill}, on && s.on, style]}
     />
   );
 });
@@ -35,7 +38,6 @@ const s = StyleSheet.create({
     paddingHorizontal: 16,
     fontSize: 17,
     color: colors.text,
-    backgroundColor: 'rgba(255,255,255,0.07)',
     // the full glass (2026-11-20): the nav's look - the rim's dim top, the split down the two ends, the
     // lit foot - as a text field can draw it (theme.ts RG_FIELD; it holds nothing but its words: no ring)
     ...RG_FIELD,

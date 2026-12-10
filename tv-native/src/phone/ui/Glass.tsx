@@ -5,12 +5,14 @@ import React from 'react';
 import {StyleProp, StyleSheet, View, ViewStyle} from 'react-native';
 import {G_FILL, radius, RG_RINGED} from '../theme';
 import GlassRim from './GlassRim';
+import {OnPane} from './Surface';
 
 export default function Glass({style, children, strong}: {style?: StyleProp<ViewStyle>; children?: React.ReactNode; strong?: boolean}) {
   return (
     <View style={[s.panel, strong && s.strong, style]}>
       <GlassRim r={radius.xl} edge={1} />
-      {children}
+      {/* (what a panel holds stands on a pane: its buttons, chips and fields take the pane's tint) */}
+      <OnPane>{children}</OnPane>
     </View>
   );
 }

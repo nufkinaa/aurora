@@ -14,6 +14,7 @@ import {Image, StyleSheet, Switch, Text, View} from 'react-native';
 import type {OfflineWish} from '../../api';
 import Tap from '../ui/Tap';
 import Icon from '../ui/Icon';
+import {GlassButton, PrimaryButton} from '../ui/Buttons';
 import {artSrc} from '../ui/Cards';
 import {colors, GUTTER, radius, RG_LINES, RG_PANE, edgeAll, RG_ROW} from '../theme';
 import Mark, {AMBER, INK, MINT, RED} from './Mark';
@@ -28,12 +29,12 @@ import {openChooser} from './ChooseSheet';
 
 const TONE: Record<Tone, string> = {busy: MINT, wait: AMBER, bad: RED, ok: MINT};
 
-export function Btn({label, onPress, primary, uiId, small}: {label: string; onPress: () => void; primary?: boolean; uiId: string; small?: boolean}) {
-  return (
-    <Tap uiId={uiId} onPress={onPress} style={[s.btn, primary && s.btnPrimary, small && {paddingHorizontal: 12}]} accessibilityRole="button" accessibilityLabel={label}>
-      <Text style={[s.btnText, primary && {color: INK}]}>{label}</Text>
-    </Tap>
-  );
+/** A row's action on the offline screens: the shared buttons at the middle size (40 tall, 14.4/700).
+ *  `primary`: the one thing the row asks of you (Play, Resume, Retry) - the white pill, as everywhere;
+ *  it was a mint pill until 2026-12-11, and the mint now only says what it means: saved, saving.
+ *  `page`: it stands on the page itself, not on a row. */
+export function Btn({label, onPress, primary, uiId, page}: {label: string; onPress: () => void; primary?: boolean; uiId: string; small?: boolean; page?: boolean}) {
+  return primary ? <PrimaryButton uiId={uiId} small label={label} onPress={onPress} /> : <GlassButton uiId={uiId} small on={!page} label={label} onPress={onPress} />;
 }
 
 const Poster = ({uri, children}: {uri?: string | null; children?: React.ReactNode}) => {
@@ -184,7 +185,7 @@ export function SavedTitles({copies, onPlay, canRemove = true, canChoose = true,
                 <Text style={s.line}>{showLine(g, fmtSize)}</Text>
                 <View style={s.actions}>
                   <Btn uiId="saved.play.next" label={`Play S${next.season} E${next.episode}`} primary onPress={() => onPlay(next)} />
-                  {canChoose ? <Btn uiId="saved.next.save" label="Choose episodes" onPress={() => chooseMore(g.showId, g.showTitle, g.episodes[g.episodes.length - 1], g.episodes[0]?.cover)} /> : null}
+                  {canChoose ? <Btn uiId="saved.next.save" label="Save episodes" onPress={() => chooseMore(g.showId, g.showTitle, g.episodes[g.episodes.length - 1], g.episodes[0]?.cover)} /> : null}
                   {canRemove ? (
                     <Tap uiId="saved.remove.show" onPress={() => removeOffline(g.episodes.map(e => e.id), `Removed “${g.showTitle}” from this device`)} style={s.bin} accessibilityRole="button" accessibilityLabel={`Remove ${g.showTitle} from this device`}>
                       <Icon name="trash" size={20} color={colors.textDim} />
@@ -235,7 +236,7 @@ export function EmptyPlace({free, moving}: {free: number; moving: boolean}) {
       </View>
       <Text style={s.emptyTitle}>Nothing saved for offline yet</Text>
       <Text style={s.emptyText}>
-        Press <Text style={s.inlineBtn}> Save to this device </Text> on a film or an episode and it lands here.
+        Press <Text style={s.inlineBtn}>Save to this device</Text> on a film or an episode and it lands here.
       </Text>
       <Text style={s.emptyText}>Then it plays anywhere — a flight, a train, the middle of nowhere.</Text>
       {free > 0 ? <Text style={s.emptyRoom}>{`Room on this device: ≈ ${fmtSize(free)}`}</Text> : null}
@@ -284,7 +285,7 @@ export function RoomBlock({copies, free, profileId}: {copies: Saved[]; free: num
       ) : null}
       {watched.length ? (
         <View style={[s.actions, {marginTop: 10}]}>
-          <Btn uiId="saved.clear.watched" label={`Remove watched · ${watched.length} · ${fmtSize(wBytes)}`} onPress={() => removeOffline(watched.map(c => c.id))} />
+          <Btn uiId="saved.clear.watched" page label={`Remove watched · ${watched.length} · ${fmtSize(wBytes)}`} onPress={() => removeOffline(watched.map(c => c.id))} />
         </View>
       ) : null}
     </View>
@@ -334,9 +335,6 @@ export const s = StyleSheet.create({
   track: {height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.12)', overflow: 'hidden', marginTop: 8},
   fill: {height: 4, borderRadius: 2},
   actions: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 10},
-  btn: {minHeight: 44, paddingHorizontal: 16, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.glassStrong, ...RG_LINES},
-  btnPrimary: {backgroundColor: MINT, ...edgeAll(MINT)},
-  btnText: {color: colors.text, fontSize: 14.4, fontWeight: '800'},
   group: {marginHorizontal: GUTTER, marginBottom: 8, borderRadius: radius.l, backgroundColor: colors.glass, ...RG_PANE, overflow: 'hidden'},
   groupHead: {flexDirection: 'row', gap: 12, padding: 10},
   ep: {flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingHorizontal: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.glassEdge},
@@ -350,7 +348,7 @@ export const s = StyleSheet.create({
   emptyRing: {width: 72, height: 72, borderRadius: 36, borderWidth: 1.5, borderColor: 'rgba(110,231,183,0.5)', alignItems: 'center', justifyContent: 'center', marginBottom: 14},
   emptyTitle: {color: colors.text, fontSize: 18, fontWeight: '800', marginBottom: 6, textAlign: 'center'},
   emptyText: {color: colors.textDim, fontSize: 14.4, lineHeight: 21, textAlign: 'center', marginTop: 2},
-  inlineBtn: {color: colors.text, fontWeight: '800', backgroundColor: colors.glassStrong},
+  inlineBtn: {color: colors.text, fontWeight: '800'},
   emptyRoom: {color: colors.textFaint, fontSize: 13, marginTop: 12},
   foot: {marginHorizontal: GUTTER, marginTop: 14, borderRadius: radius.l, backgroundColor: colors.glass, ...RG_PANE},
   footRow: {flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14},

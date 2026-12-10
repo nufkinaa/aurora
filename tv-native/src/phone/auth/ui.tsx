@@ -25,7 +25,7 @@ import Tap from '../ui/Tap';
 import Icon from '../ui/Icon';
 import Sky from '../ui/Sky';
 import {StatusScrim} from '../ui/Scrims';
-import {colors, edgeAll, G_FILL, RG_LINES, RG_RINGED} from '../theme';
+import {BTN, colors, DISABLED, edgeAll, G_FILL, RG_LINES, RG_RINGED} from '../theme';
 import GlassRim from '../ui/GlassRim';
 
 const BEAM = require('../../assets/logo-mark.png');
@@ -248,7 +248,7 @@ export function MainButton({label, busyLabel, onPress, busy, disabled, uiId}: {l
       onPress={onPress}
       disabled={disabled || busy}
       rippleColor="rgba(0,0,0,0.12)"
-      style={[s.main, (disabled || busy) && s.mainOff]}>
+      style={[s.main, busy ? s.mainBusy : disabled && s.mainOff]}>
       {busy ? <ActivityIndicator color="#061310" size="small" /> : null}
       <Text style={s.mainText} numberOfLines={1}>
         {busy && busyLabel ? busyLabel : label}
@@ -269,7 +269,7 @@ export function GoogleButton({label, onPress, busy, disabled, uiId}: {label: str
       accessibilityState={{disabled: !!(disabled || busy), busy: !!busy}}
       onPress={onPress}
       disabled={disabled || busy}
-      style={[s.google, (disabled || busy) && s.mainOff]}>
+      style={[s.google, busy ? s.mainBusy : disabled && s.mainOff]}>
       {busy ? (
         <ActivityIndicator color="#E3E3E3" size="small" />
       ) : (
@@ -421,8 +421,10 @@ const s = StyleSheet.create({
   bars: {flex: 1, flexDirection: 'row', gap: 4},
   bar: {flex: 1, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.14)'},
   meterText: {fontSize: 13, fontWeight: '600', minWidth: 64, textAlign: 'right'},
+  // (the sign-in's own shape and gradient stay - docs/auth-round.md; its height and word are the
+  // scale's large size, as the website's sign-in buttons since 2026-12-11: theme.ts BTN.L)
   main: {
-    minHeight: 50,
+    minHeight: BTN.L.h,
     borderRadius: R.control,
     flexDirection: 'row',
     gap: 10,
@@ -432,9 +434,10 @@ const s = StyleSheet.create({
     marginTop: 6,
     experimental_backgroundImage: 'linear-gradient(115deg, rgb(63,216,164) 0%, rgb(127,140,255) 90%)',
   },
-  mainOff: {opacity: 0.6},
-  mainText: {color: '#061310', fontSize: 16, fontWeight: '700'},
-  google: {minHeight: 50, borderRadius: R.control, flexDirection: 'row', gap: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#131314', borderWidth: 1, borderColor: '#8E918F', paddingHorizontal: 16},
+  mainOff: {opacity: DISABLED},
+  mainBusy: {opacity: 0.75},
+  mainText: {color: '#061310', fontSize: BTN.L.font, fontWeight: BTN.weight},
+  google: {minHeight: BTN.L.h, borderRadius: R.control, flexDirection: 'row', gap: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#131314', borderWidth: 1, borderColor: '#8E918F', paddingHorizontal: 16},
   googleText: {color: '#E3E3E3', fontSize: 15.5, fontWeight: '600'},
   or: {flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 16},
   orLine: {flex: 1, height: 1, backgroundColor: 'rgba(255,255,255,0.12)'},

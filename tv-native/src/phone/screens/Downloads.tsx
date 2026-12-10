@@ -40,7 +40,7 @@ import {wishFor, wishOn} from '../offline/wishRules';
 import {useNoConnection} from '../offline/reach';
 import Mark from '../offline/Mark';
 import {EmptyPlace, JobRow, NoServerLine, RoomBlock, s as place, SavedTitles, SmartNextFoot, useLanded, WishRow} from '../offline/Place';
-import {colors, GUTTER, radius, RG_LINES, edgeAll, RG_ROW} from '../theme';
+import {BTN, colors, CTL, GUTTER, radius, RG_LINES, edgeAll, RG_ROW} from '../theme';
 
 const LABEL: Record<DownloadAction, string> = {play: 'Play', title: 'Title page', retry: 'Try again', another: 'Pick another version', remove: 'Remove from this list', confirmCancel: 'Cancel'};
 
@@ -357,7 +357,8 @@ export default function Downloads() {
 
 const s = StyleSheet.create({
   root: {flex: 1},
-  h1: {color: colors.text, fontSize: 32, fontWeight: '900', paddingHorizontal: GUTTER},
+  // the page's name at every page's size (ui/PageHead.tsx: 24/900 on a 36 line; it was 32 here)
+  h1: {color: colors.text, fontSize: 24, fontWeight: '900', letterSpacing: -0.72, lineHeight: 36, paddingHorizontal: GUTTER},
   h2: {color: colors.text, fontSize: 20, fontWeight: '800', paddingHorizontal: GUTTER, marginTop: 22},
   h3: {color: colors.textDim, fontSize: 13, fontWeight: '900', letterSpacing: 1, textTransform: 'uppercase', paddingHorizontal: GUTTER, marginTop: 14, marginBottom: 6},
   summary: {color: colors.text, fontSize: 15, fontWeight: '800', paddingHorizontal: GUTTER, marginTop: 4},
@@ -372,7 +373,8 @@ const s = StyleSheet.create({
   act: {color: colors.accent, fontSize: 14, fontWeight: '800'},
   placeHead: {flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: GUTTER, marginTop: 22},
   // the device button on a server row (My downloads): the mark and its words
-  dev: {flexDirection: 'row', alignSelf: 'flex-start', alignItems: 'center', gap: 8, minHeight: 44, marginTop: 8, paddingHorizontal: 14, borderRadius: 999, backgroundColor: colors.glassStrong, ...RG_LINES},
+  // (a row's action: the middle size on the pane's tint - BTN.M, CTL.on; it was a grey pill, 44 tall)
+  dev: {flexDirection: 'row', alignSelf: 'flex-start', alignItems: 'center', gap: 8, height: BTN.M.h, marginTop: 8, paddingHorizontal: BTN.M.pad - 4, borderRadius: 999, backgroundColor: CTL.on, ...RG_LINES},
   devOn: {backgroundColor: 'rgba(110,231,183,0.12)', ...edgeAll('rgba(110,231,183,0.45)')},
-  devText: {color: colors.text, fontSize: 14, fontWeight: '800'},
+  devText: {color: colors.text, fontSize: BTN.M.font, fontWeight: BTN.weight},
 });
