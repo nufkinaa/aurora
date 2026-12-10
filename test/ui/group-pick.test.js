@@ -240,7 +240,7 @@ ui.test("the room: a big screen and three phones pick a film together", { viewpo
     assert.equal(await page.locator(".pg-tie-line").count(), 0);
     await shot(page, "tv-5-result");
     for (const ph of phones) await ph.page.waitForSelector(".gp-result .gp-result-title");
-    assert.equal(await phones[2].page.$eval('[data-ui="group.play"]', (n) => n.textContent.trim()), "▶ Play on the big screen");
+    assert.equal(await phones[2].page.$eval('[data-ui="group.play"]', (n) => n.textContent.trim()), "Play on the big screen");
     await shot(phones[2].page, "phone-5-result");
     await assertNoHorizontalOverflow(phones[2].page, "phone result");
 

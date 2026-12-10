@@ -199,9 +199,9 @@ export const openChooser = async (show, { from = null } = {}) => {
     // (the one dialog layout, ui.js openDialog: the episodes scroll, the
     // total and Save stay in view)
     dlg = openDialog({
-      title: "Choose episodes",
+      title: "Save episodes",
       sub: `“${show.title}” — tick the ones to save on this device. They play with no connection.`,
-      label: "Choose episodes",
+      label: "Save episodes",
       size: "m",
       cls: "offline-sheet choose-sheet dressed",
       body: [
@@ -257,8 +257,8 @@ export const chooseButton = (getShow, { from = () => null, ui = null, small = fa
     "data-ui": ui || "detail.offline.choose",
     class: `btn focusable btn-offline btn-dev btn-dev-choose${small ? " small" : ""}`,
     title: "Pick the episodes to save on this device — to watch with no connection",
-    "aria-label": "Choose episodes to save on this device",
-  }, el("span", { class: "dev-ic" }, mark("none", 0, "btn-dev-mark")), el("span", { class: "btn-dev-word" }, "Choose episodes"), el("span", { class: "btn-label" }, "Choose episodes"));
+    "aria-label": "Save episodes to this device",
+  }, el("span", { class: "dev-ic" }, mark("none", 0, "btn-dev-mark")), el("span", { class: "btn-dev-word" }, "Save episodes"), el("span", { class: "btn-label" }, "Save episodes"));
   btn.onclick = async () => {
     btn.disabled = true;
     try { const s = await getShow(); if (s) await openChooser(s, { from: from() }); }

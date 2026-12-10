@@ -609,7 +609,7 @@ const browseScreen = (title, type, localItems, { surprise = false, restore = nul
     class: "search-clear focusable" + (st.query ? "" : " hidden"),
     type: "button",
     "aria-label": "Clear search",
-    html: "✕",
+    html: icons.close,
     onclick: () => {
       input.value = "";
       typed.cancel();

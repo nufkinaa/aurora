@@ -285,7 +285,7 @@ const appearanceSection = () => {
     for (const a of ACCENTS) {
       const active = (curAccent || "#8b7bff") === a;
       accentRow.append(el("button", { "data-ui": "settings.accent",
-        class: "focusable",
+        class: "focusable accent-swatch",
         title: a,
         "aria-label": "Accent " + a,
         style: {

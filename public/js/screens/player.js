@@ -5668,7 +5668,7 @@ export const renderPlayer = async (root, { id }) => {
     const others = p.members.filter((m) => m.id !== party.me);
     const next = others.find((m) => !m.away) || others[0];
     partyPanel.append(
-      el("div", { class: "party-head" }, el("span", {}, "Watch together"), el("button", { class: "btn btn-icon focusable", "aria-label": "Close", html: "✕", onclick: () => partyPanel.classList.add("hidden") })),
+      el("div", { class: "party-head" }, el("span", {}, "Watch together"), el("button", { class: "btn btn-icon focusable", "aria-label": "Close", html: icons.close, onclick: () => partyPanel.classList.add("hidden") })),
       el("div", { class: "party-code", "aria-label": `Party code ${p.code}` }, ...p.code.split("").map((c) => el("span", {}, c))),
       el("button", { "data-ui": "player.party.share", class: "btn btn-primary focusable party-share", html: "<span>🔗 Share the invite</span>", onclick: shareInvite }),
       el(
@@ -5722,7 +5722,7 @@ export const renderPlayer = async (root, { id }) => {
   const paintPartyInvite = () => {
     partyPanel.innerHTML = "";
     partyPanel.append(
-      el("div", { class: "party-head" }, el("span", {}, "Watch together"), el("button", { class: "btn btn-icon focusable", "aria-label": "Close", html: "✕", onclick: () => { partyPanel.classList.add("hidden"); popScope(partyPanel); } })),
+      el("div", { class: "party-head" }, el("span", {}, "Watch together"), el("button", { class: "btn btn-icon focusable", "aria-label": "Close", html: icons.close, onclick: () => { partyPanel.classList.add("hidden"); popScope(partyPanel); } })),
       el(
         "div",
         { class: "party-hint" },
@@ -6463,7 +6463,7 @@ export const renderPlayer = async (root, { id }) => {
       { class: "mark-chip" },
       el("span", { class: "mark-chip-k" }, `Intro starts ${fmtClock(introMarkStart)}`),
       el("button", { class: "btn small btn-primary focusable", onclick: () => { saveIntroEnd(); } }, "Ends here ✓"),
-      el("button", { class: "btn small focusable", "aria-label": "Cancel marking", onclick: () => { introMarkStart = null; hideMarkChip(); } }, "✕"),
+      el("button", { class: "btn small focusable", "aria-label": "Cancel marking", onclick: () => { introMarkStart = null; hideMarkChip(); }, html: icons.close }),
     );
     overlay.append(markChip);
   };

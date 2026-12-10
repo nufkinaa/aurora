@@ -254,7 +254,7 @@ export const card = (item, { wide = false, onRemove = null, showKind = false, ea
         class: "card-remove",
         role: "button",
         title: "Remove from Continue Watching",
-        html: "✕",
+        html: icons.close,
         onclick: (e) => {
           e.stopPropagation();
           onRemove(item, node);

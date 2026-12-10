@@ -117,7 +117,7 @@ export const renderSearch = async (root) => {
   const busy = el("div", { class: "search-busy hidden", role: "status", "aria-live": "polite" },
     el("span", { class: "mini-spinner" }),
     el("span", { class: "search-busy-text" }, SEARCH_TEXT.searching));
-  const recentHost = el("div", { class: "filter-bar", style: { paddingTop: 0 } });
+  const recentHost = el("div", { class: "filter-bar recent-bar", style: { paddingTop: 0 } });
   const suggestHost = el("div", { class: "suggest-list hidden" });
 
   const input = el("input", {
@@ -137,7 +137,7 @@ export const renderSearch = async (root) => {
     class: "search-clear focusable hidden",
     type: "button",
     "aria-label": "Clear search",
-    html: "✕",
+    html: icons.close,
     onclick: () => {
       input.value = "";
       run.cancel();
@@ -203,7 +203,7 @@ export const renderSearch = async (root) => {
             class: "recent-x focusable",
             type: "button",
             "aria-label": `Remove ${q} from recent searches`,
-            html: "✕",
+            html: icons.close,
             onclick: () => { recents.remove(q); paintRecents(); },
           }))
       ),

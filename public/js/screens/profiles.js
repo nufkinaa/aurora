@@ -532,7 +532,8 @@ export const showProfileGate = (onChosen, opts = {}) => {
     wrap.append(el("button", { "data-ui": "profile.gate.close",
       class: "gate-close focusable", "aria-label": "Close",
       onclick: () => cleanup(),
-    }, "✕"));
+      html: icons.close,
+    }));
     wrap._onBack = onBack; // removed in cleanup
   }
 

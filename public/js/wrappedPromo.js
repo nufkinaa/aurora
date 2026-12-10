@@ -2,7 +2,7 @@
 // above the shelves, gone at midnight on 1 January 2027 in Israel. One date,
 // here; the TV and the phone keep their own copy of it (tv-native wrappedPromo).
 // A viewer can put it away (×) on this browser, per profile.
-import { el } from "./ui.js";
+import { el, icons } from "./ui.js";
 import { navigate } from "./router.js";
 
 // 2027-01-01 00:00 Asia/Jerusalem (UTC+2 in winter)
@@ -46,7 +46,8 @@ export function wrappedPromo(profile, now = Date.now()) {
     "aria-label": "Hide the Wrapped shortcut",
     title: "Hide",
     onclick: (e) => { e.stopPropagation(); hide(profile.id); wrap.remove(); },
-  }, "×");
+    html: icons.close,
+  });
   wrap.append(go, x);
   return wrap;
 }

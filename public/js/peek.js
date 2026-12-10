@@ -128,7 +128,7 @@ export const openPeek = (item, { open = null, onRemove = null } = {}) => {
     el("div", { class: "peek-art" + (item.backdrop ? "" : " poster") },
       art ? posterImg(art, item.title, "peek-img", "card-fallback", { w: 520 }) : el("div", { class: "card-fallback" }, item.title),
       el("div", { class: "peek-art-fade" }),
-      el("button", { "data-ui": "peek.close", class: "btn btn-icon focusable peek-close", "aria-label": "Close", html: "✕", onclick: closePeek }),
+      el("button", { "data-ui": "peek.close", class: "btn btn-icon focusable peek-close", "aria-label": "Close", html: icons.close, onclick: closePeek }),
     ),
     el("div", { class: "peek-body" },
       el("div", { class: "peek-title" }, item.title),

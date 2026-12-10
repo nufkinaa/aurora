@@ -135,7 +135,7 @@ ui.test("with copies: a show's episodes together and in order with the next one 
     assert.match(await page.locator(".dev-room").innerText(), /saved here[\s\S]*≈/);
     // more of the show is one press away: Choose episodes (the ones after the last one here ticked)
     await page.waitForSelector('.dev-group [data-ui="saved.next.save"]');
-    assert.match(await page.locator('.dev-group [data-ui="saved.next.save"]').innerText(), /Choose episodes/);
+    assert.match(await page.locator('.dev-group [data-ui="saved.next.save"]').innerText(), /Save episodes/);
     // every round button says what it does
     for (const b of await page.locator(".dev-group .dev-round").all()) assert.ok((await b.getAttribute("aria-label")) || (await b.innerText()), "a named button");
 

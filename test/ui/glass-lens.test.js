@@ -28,7 +28,13 @@ const rings = (sel) => [...document.querySelectorAll(sel)].filter((e) => e.offse
   if (p.content === "none") return null;
   const pad = p.boxSizing === "border-box" ? 0 : 1;
   const w = parseFloat(p.width) + pad * (parseFloat(p.paddingLeft) + parseFloat(p.paddingRight)), h = parseFloat(p.height) + pad * (parseFloat(p.paddingTop) + parseFloat(p.paddingBottom));
-  return { name: `${e.tagName.toLowerCase()}.${String(e.className).split(" ").slice(0, 2).join(".")}`, placed: getComputedStyle(e).position !== "static", own: Math.abs(w - e.offsetWidth) <= 2.5 && Math.abs(h - e.offsetHeight) <= 2.5, size: `${e.offsetWidth}x${e.offsetHeight}`, ring: `${Math.round(w)}x${Math.round(h)}` };
+  // (a clear border is a finger's extra room around what is drawn — Settings'
+  // switches on a touch screen, tap-targets.test.js: the ring is the drawn part's)
+  const cs = getComputedStyle(e);
+  const clear = cs.borderTopColor === "rgba(0, 0, 0, 0)" && cs.borderTopStyle !== "none";
+  const ow = e.offsetWidth - (clear ? parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth) : 0);
+  const oh = e.offsetHeight - (clear ? parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth) : 0);
+  return { name: `${e.tagName.toLowerCase()}.${String(e.className).split(" ").slice(0, 2).join(".")}`, placed: cs.position !== "static", own: Math.abs(w - ow) <= 2.5 && Math.abs(h - oh) <= 2.5, size: `${e.offsetWidth}x${e.offsetHeight}`, ring: `${Math.round(w)}x${Math.round(h)}` };
 }).filter(Boolean);
 // what the lens has done to the page
 const lens = (sel) => ({

@@ -161,7 +161,7 @@ const FEATURES = [
     webOnly: true, since: "1.15.30", cue: "offline", glyph: "📲",
     title: "Choose the episodes to save",
     what: "Pick exactly which episodes of a series go onto this device — for a flight, a train, a weekend away. The next ones you haven't watched come ticked; ones not on the server yet are saved by themselves when they arrive.",
-    how: "Open the series and press Choose episodes. Tick what you want (Select all for the whole season), pick the size once, then Save.",
+    how: "Open the series and press Save episodes. Tick what you want (Select all for the whole season), pick the size once, then Save.",
     go: { label: "Open Shows", to: "#/shows" },
   },
   {
@@ -610,6 +610,11 @@ export const renderWhatsNew = async (root) => {
   let version = null;
   try { version = (await api.version()).version || null; } catch {}
   const isNew = (f) => cmpVersion(f.since, NEW_FROM) >= 0;
+  // "Dolby Vision, Atmos, DTS [badges New]": the last word and the badge in one unbreakable piece
+  const titleWithNew = (title) => {
+    const cut = title.lastIndexOf(" ");
+    return [title.slice(0, cut + 1), el("span", { class: "wn-tail" }, title.slice(cut + 1), " ", el("span", { class: "wn-ribbon" }, "New"))];
+  };
   try { if (version) localStorage.setItem(NEW_SEEN_KEY, version); } catch {}
   document.getElementById("nav-new")?.classList.remove("has-new");
 
@@ -628,8 +633,9 @@ export const renderWhatsNew = async (root) => {
       el("div", { class: `wn-cue cue-${f.cue}` }, el("span", { class: "wn-glyph" }, f.glyph), el("i"), el("i"), el("i")),
       el("div", { class: "wn-body" },
         el("div", { class: "wn-head" },
-          el("h2", { class: "wn-title" }, f.title),
-          isNew(f) && el("span", { class: "wn-ribbon" }, "New")),
+          // the "New" badge rides on the title's last word: the two never part
+          // at a line's end, so the badge sits in the same place on every card
+          el("h2", { class: "wn-title" }, ...(isNew(f) ? titleWithNew(f.title) : [f.title]))),
         el("p", { class: "wn-what" }, f.what),
         el("p", { class: "wn-how" }, el("b", {}, "How "), f.how),
         act(f)));
