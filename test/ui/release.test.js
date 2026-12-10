@@ -85,7 +85,7 @@ for (const [name, viewport, look] of [["desktop", DESKTOP, "glass"], ["desktop c
     assert.equal(await sheet.locator(".modal-text").innerText(),
       "CAM — filmed in a cinema. Picture and sound are usually poor — a good copy normally follows once the film is out to stream or buy.");
     assert.equal(await sheet.locator(".btn-primary").innerText(), "Download it anyway");
-    await sheet.locator(".btn:not(.btn-primary)").click();
+    await sheet.locator("[data-act=cancel]").click();
     await sheet.waitFor({ state: "detached" });
     await page.waitForTimeout(200);
     assert.deepEqual(posted, [], "nothing was downloaded");
@@ -93,7 +93,7 @@ for (const [name, viewport, look] of [["desktop", DESKTOP, "glass"], ["desktop c
     await cards.nth(1).locator(".src-stream").click();
     await sheet.waitFor();
     assert.equal(await sheet.locator(".btn-primary").innerText(), "Play it anyway");
-    await sheet.locator(".btn:not(.btn-primary)").click();
+    await sheet.locator("[data-act=cancel]").click();
     await sheet.waitFor({ state: "detached" });
     assert.ok(!/#\/play/.test(await page.evaluate(() => location.hash)));
     // …and a yes downloads exactly that copy
