@@ -1567,9 +1567,13 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
   if (imdbId && (isShow || canSource)) {
     actions.push(
       el("button", { "data-ui": "detail.sources",
+        // (a film that is not here yet: beside Save & watch on a wide screen,
+        // the way Start over sits beside Resume — details.js)
+        ...(!isShow && !lib ? { "data-slot": "lead" } : {}),
         class: `btn ${actions.length ? "" : "btn-primary"} focusable btn-sources`,
+        // (the triangle is for what starts playing; a film's other versions are a stack)
         html:
-          icons.play +
+          (!isShow && lib ? versionsIcon : icons.play) +
           `<span>${isShow ? (lib ? "All episodes" : "Choose episode") : lib ? "Other versions" : "Stream instead"}</span>`,
         onclick: scrollToSources,
       }),
@@ -1821,7 +1825,8 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
       } else {
         // and the title comes back where it was left
         window.scrollTo({ top: xrBackY, behavior: "auto" });
-        xrBtn.focus({ preventScroll: true });
+        // (on a wide screen X-Ray is a line of the More menu: the focus goes to More)
+        (xrBtn.getClientRects().length ? xrBtn : screen.querySelector(".detail-actions .detail-more") || xrBtn).focus({ preventScroll: true });
       }
       });
     };
@@ -1859,7 +1864,8 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
         class: "btn btn-icon focusable",
         html: icons.check,
         title: seen && seen.finished ? "Mark unwatched" : "Mark watched",
-        "aria-label": "Toggle watched",
+        // (its name is what a press does: the phone's tile and the More menu's line read it)
+        "aria-label": seen && seen.finished ? "Mark unwatched" : "Mark watched",
         style: seen && seen.finished ? { color: "#4ade80" } : null,
         onclick: async () => {
           haptic(8);
@@ -3182,6 +3188,9 @@ const showTrailer = (ytIds, title) => {
   document.body.append(modal);
   pushScope(modal);
 };
+
+// "Other versions": copies, one over another
+const versionsIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4 3.5 8.500 12 13l8.500-4.5L12 4z"/><path d="M3.500 12.500 12 17l8.500-4.500"/><path d="M3.500 16.500 12 21l8.500-4.500"/></svg>';
 
 const trailerButton = (ytIds, title) =>
   el("button", { "data-ui": "detail.trailer",

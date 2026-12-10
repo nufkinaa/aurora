@@ -2,6 +2,7 @@
 // states of its episode cards, X-Ray with no network, Follow.
 const assert = require("node:assert/strict");
 const { suite, waitForScreen, IDS } = require("./helpers");
+const { action, hasAction, pressAction } = require("./title-actions"); // (some actions are behind More on a wide screen)
 
 const ui = suite();
 
@@ -15,7 +16,7 @@ ui.test("a film nobody has started offers Play, and Play opens the player", asyn
   assert.equal(await page.textContent(".detail-title"), "Test Film One");
   assert.match(await page.textContent(".detail-meta"), /2020/);
   assert.equal((await page.textContent(primary)).trim(), "Play");
-  assert.equal(await page.locator('.detail-actions button:has-text("Start over")').count(), 0);
+  assert.equal(await page.locator('[data-ui="detail.restart"]').count(), 0);
   assert.match(await page.textContent(".detail-server"), /On disk/);
 
   await page.click(primary);
@@ -29,8 +30,8 @@ ui.test("a film left part-way offers Resume at that time, and Start over really 
   await signIn(me);
   await goto(`#/movie/${lib.film1.id}`);
   assert.equal((await page.textContent(primary)).trim(), "Resume 0:30");
-  const over = page.locator('.detail-actions button:has-text("Start over")');
-  await over.click();
+  assert.equal((await action(page, '[data-ui="detail.restart"]').textContent()).trim(), "Start over");
+  await pressAction(page, '[data-ui="detail.restart"]');
   await page.waitForFunction((id) => location.hash === `#/play/${id}?restart=1`, lib.film1.id);
   await playing(page);
   const at = await page.evaluate(() => document.querySelector(".player video").currentTime);
@@ -43,11 +44,13 @@ ui.test("a finished film is marked watched, and the mark can be taken off", asyn
   await signIn(me);
   await goto(`#/movie/${lib.film1.id}`);
   assert.equal((await page.textContent(primary)).trim(), "Play", "a finished film plays from the top, it does not resume");
-  const mark = page.locator('.detail-actions button[aria-label="Toggle watched"]');
-  assert.equal(await mark.getAttribute("title"), "Mark unwatched");
-  await mark.click();
+  const mark = '[data-ui="detail.watched"]';
+  await hasAction(page, mark);
+  assert.equal(await action(page, mark).getAttribute("title"), "Mark unwatched");
+  assert.equal(await action(page, mark).getAttribute("aria-label"), "Mark unwatched", "its name is what a press does");
+  await pressAction(page, mark);
   // (the page repaints its actions: wait for the new button, not the old node)
-  await page.waitForFunction(() => { const b = document.querySelector('.detail-actions button[aria-label="Toggle watched"]'); return !!b && b.title === "Mark watched"; });
+  await page.waitForFunction(() => { const b = document.querySelector('.detail-actions [data-ui="detail.watched"]'); return !!b && b.title === "Mark watched" && b.getAttribute("aria-label") === "Mark watched"; });
   const progress = (await api.state(me)).progress[lib.film1.id];
   assert.ok(!progress || !progress.finished, "the server still has it as watched");
 });
@@ -82,7 +85,7 @@ ui.test("a show lists its season's episodes, and an episode opens in the player"
 ui.test("the card of a downloaded 1080p episode plays it", async ({ page, goto, signIn, freshProfile, lib }) => {
   await signIn(await freshProfile());
   await goto(`#/show/${lib.show.id}`, { selector: "#app .screen .episode-list .episode" });
-  await page.locator(".detail-actions .btn-xray").waitFor(); // the page has settled (the show's id is in)
+  await hasAction(page, ".btn-xray"); // the page has settled (the show's id is in)
   await page.click('.episode-list .episode[data-ep="1x3"]');
   await page.waitForFunction((id) => location.hash === `#/play/${id}`, lib.e3.id);
   await playing(page);
@@ -95,7 +98,7 @@ ui.test("the card of a downloaded 1080p episode plays it", async ({ page, goto, 
 ui.test("the card of a downloaded episode below 1080p plays it too", async ({ page, goto, signIn, freshProfile, lib }) => {
   await signIn(await freshProfile());
   await goto(`#/show/${lib.show.id}`, { selector: "#app .screen .episode-list .episode" });
-  await page.locator(".detail-actions .btn-xray").waitFor();
+  await hasAction(page, ".btn-xray");
   await page.click('.episode-list .episode[data-ep="1x2"]');
   await page.waitForFunction((id) => location.hash === `#/play/${id}`, lib.e2.id);
   await playing(page);
@@ -232,11 +235,11 @@ for (const [what, hash, sub] of [
   ui.test(`X-Ray on ${what} opens with nothing known (no network) and closes again`, async ({ page, goto, signIn, freshProfile, lib }) => {
     await signIn(await freshProfile());
     await goto(hash(lib));
-    const btn = page.locator(".detail-actions .btn-xray");
-    await btn.waitFor(); // it appears once the title's IMDb id is known
+    const btn = action(page, ".btn-xray");
+    await hasAction(page, ".btn-xray"); // it appears once the title's IMDb id is known
     assert.equal(await btn.getAttribute("aria-pressed"), "false");
 
-    await btn.click();
+    await pressAction(page, ".btn-xray");
     const panel = page.locator(".xray-panel");
     await panel.waitFor();
     assert.equal(await btn.getAttribute("aria-pressed"), "true");
@@ -251,7 +254,7 @@ for (const [what, hash, sub] of [
     assert.equal(await btn.getAttribute("aria-pressed"), "false");
 
     // and the Back key closes it too, without leaving the page
-    await btn.click();
+    await pressAction(page, ".btn-xray");
     await panel.waitFor();
     await page.keyboard.press("Escape");
     await panel.waitFor({ state: "detached" });
@@ -264,12 +267,12 @@ ui.test("Follow is offered on a show, toggles, and persists on the profile", asy
   const me = await freshProfile();
   await signIn(me);
   await goto(`#/show/${lib.show.id}`);
-  const follow = page.locator(".detail-actions .btn-follow");
-  await follow.waitFor();
+  const follow = action(page, ".btn-follow");
+  await hasAction(page, ".btn-follow");
   assert.equal((await follow.textContent()).trim(), "Follow");
   assert.equal(await follow.getAttribute("aria-pressed"), "false");
 
-  await follow.click();
+  await pressAction(page, ".btn-follow");
   await page.waitForFunction(() => document.querySelector(".btn-follow").getAttribute("aria-pressed") === "true");
   assert.equal((await follow.textContent()).trim(), "Following");
   await page.waitForFunction(() => /Following Test Show/.test(document.getElementById("toasts").innerText));
@@ -279,7 +282,7 @@ ui.test("Follow is offered on a show, toggles, and persists on the profile", asy
   await waitForScreen(page);
   await page.waitForFunction(() => { const b = document.querySelector(".btn-follow"); return b && b.getAttribute("aria-pressed") === "true"; });
 
-  await page.locator(".detail-actions .btn-follow").click();
+  await pressAction(page, ".btn-follow");
   await page.waitForFunction(() => document.querySelector(".btn-follow").getAttribute("aria-pressed") === "false");
   assert.deepEqual((await api.profile(me.id)).follows, []);
 });
@@ -287,7 +290,7 @@ ui.test("Follow is offered on a show, toggles, and persists on the profile", asy
 ui.test("a film has no Follow button", async ({ page, goto, signIn, freshProfile, lib }) => {
   await signIn(await freshProfile());
   await goto(`#/movie/${lib.film2.id}`);
-  await page.locator(".detail-actions .btn-xray").waitFor(); // the late buttons are in
+  await hasAction(page, ".btn-xray"); // the late buttons are in
   assert.equal(await page.locator(".btn-follow").count(), 0);
 });
 

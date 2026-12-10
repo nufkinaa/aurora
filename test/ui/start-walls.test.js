@@ -13,6 +13,7 @@ const fs = require("fs");
 const path = require("path");
 const { suite, player, signIn: signInAs, goto: gotoOn, certificatesSeed, IDS } = require("./helpers");
 const { seed: personSeed } = require("./support/person-seed");
+const { pressAction } = require("./title-actions");
 
 const xray = personSeed()["cache/xray.json"][`t|movie|${IDS.film1}`];
 const ui = suite({
@@ -267,7 +268,7 @@ ui.test("from a person's sheet to a film's page to Play: the sheet is gone, the 
   const marks = player.marks(page);
   const seen = streams(page);
   await goto(`#/movie/${lib.film1.id}`);
-  await page.locator(".detail-actions .btn-xray").click();
+  await pressAction(page, ".btn-xray"); // (behind More on a wide screen)
   await page.locator('.xray-panel .xr-person:has(.xr-name:text-is("Nora Chris")):has(.xr-role:text-is("Director"))').first().click();
   await page.locator(".person-wrap .person-sheet .person-section").first().waitFor();
   // Details of the repackaged film, from inside the sheet

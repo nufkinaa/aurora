@@ -51,6 +51,7 @@ module.exports = {
   "detail.follow": "wtp",
   "detail.franchise": "wtp", // "Part of … · 12 of 34 — Watch in order" (franchise order, 2026-11-09)
   "detail.hh.dismiss": "wtp", // "Not for me" on a recommended title
+  "detail.more": "w", // a title's More (•••) on a wide screen: the menu with the rest of its actions
   "detail.mylist": "wtp",
   "detail.offline": "w",
   "detail.offline.choose": "wp", // a show's "Choose episodes" (offlineChoose.js / phone offline/ChooseSheet.tsx)

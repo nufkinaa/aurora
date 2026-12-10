@@ -12,6 +12,7 @@ const fs = require("fs");
 const path = require("path");
 const assert = require("node:assert/strict");
 const { suite, PHONE, DESKTOP, assertNoHorizontalOverflow, certificatesSeed, player } = require("./helpers");
+const { pressAction } = require("./title-actions");
 
 const SHOTS = path.join(__dirname, "..", "..", "docs", "qa", "household-recs");
 const shot = async (page, name) => {
@@ -53,9 +54,7 @@ for (const [look, viewport] of LOOKS) {
     await setLook(api, dana, look);
     await signIn(dana);
     await goto(`#/movie/${lib.film2.id}`);
-    const btn = page.locator('#app [data-ui="detail.recommend"]').first();
-    await btn.waitFor();
-    await btn.click();
+    await pressAction(page, '[data-ui="detail.recommend"]'); // (behind More on a wide screen)
     await page.waitForSelector(".rec-sheet .rec-person");
     const sheet = page.locator(".rec-sheet");
     assert.match(await sheet.innerText(), /Recommend “Test Film Two”/);
@@ -87,7 +86,7 @@ for (const [look, viewport] of LOOKS) {
     // three more to Avi this hour: the fifth is refused — the sheet says until when
     for (const i of [1, 2, 3]) await send(api, dana, avi, cat(100 * LOOKS.length + i + n));
     await goto(`#/movie/${lib.film1.id}`);
-    await page.locator('#app [data-ui="detail.recommend"]').first().click();
+    await pressAction(page, '[data-ui="detail.recommend"]');
     await page.waitForSelector(".rec-sheet .rec-person");
     const a = page.locator(".rec-person", { hasText: avi.name });
     assert.equal(await a.getAttribute("aria-disabled"), "true");
@@ -257,7 +256,7 @@ for (const [look, viewport] of LOOKS) {
     // the picker with many people: the title and Send stay on screen, the faces scroll
     for (const nm of ["Avi", "Eve", "Gil", "Hod", "Ido", "Lea", "Omer", "Tal", "Ziv"]) await person(api, nm);
     await goto(`#/movie/${lib.film2.id}`);
-    await page.locator('#app [data-ui="detail.recommend"]').first().click();
+    await pressAction(page, '[data-ui="detail.recommend"]');
     await page.waitForSelector(".rec-sheet .rec-person");
     await page.locator(".rec-person", { hasText: max.name }).first().click();
     const sheet = await page.evaluate(() => {

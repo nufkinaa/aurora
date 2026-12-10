@@ -19,6 +19,7 @@
 const assert = require("node:assert/strict");
 const { suite, player, assertNoHorizontalOverflow, IDS, PHONE } = require("./helpers");
 const { seed, STARS } = require("./support/person-seed");
+const { hasAction, pressAction } = require("./title-actions");
 const { overlapReport, crowded, LONG_NAME } = require("./support/person-layout");
 
 const ui = suite({ server: { seed: seed() } });
@@ -34,7 +35,7 @@ const listed = async (api, me) => (await api.get(`/api/profiles/${me.id}/watchli
 const toastSays = (page, re) => page.waitForFunction((src) => new RegExp(src).test(document.getElementById("toasts").innerText), re.source);
 const openXrayOnFilm = async ({ page, goto, lib }) => {
   await goto(`#/movie/${lib.film1.id}`);
-  await page.locator(".detail-actions .btn-xray").last().click();
+  await pressAction(page, ".btn-xray"); // (behind More on a wide screen)
   await page.locator('.xray-panel .xr-person:has(.xr-name:text-is("Nora Chris"))').first().waitFor();
 };
 const pressPerson = (page, name, role) =>
@@ -177,9 +178,9 @@ ui.test("Details opens the title's page (button, the I key, a right-click) — a
     await page.goBack();
     await there(from);
     // (the page being left can still be in the document while it fades: the newest one)
-    await page.locator(".detail-actions .btn-xray").last().waitFor();
+    await hasAction(page, ".btn-xray");
     await page.locator(".person-wrap").waitFor({ state: "detached" }); // (it fades for a fifth of a second)
-    if (!(await page.locator(".xray-panel").count())) await page.locator(".detail-actions .btn-xray").last().click();
+    if (!(await page.locator(".xray-panel").count())) await pressAction(page, ".btn-xray");
     await pressPerson(page, "Nora Chris", "Director");
     await page.locator(`${sheet} .person-section`).first().waitFor();
   };
