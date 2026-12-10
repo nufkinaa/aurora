@@ -11,13 +11,14 @@ import {openItem} from '../../openItem';
 import {Marks, watchStateFor} from '../../watchState';
 import {usePNav} from '../nav';
 import Grid from '../ui/Grid';
-import {ChipButton, GlassButton, PickerChip} from '../ui/Buttons';
+import {ChipButton, PickerChip} from '../ui/Buttons';
 import PageHead, {useSolidBar} from '../ui/PageHead';
 import TopBar from '../ui/TopBar';
 import {useTabBarSpace} from '../ui/TabBar';
 import Sheet from '../ui/Sheet';
 import ListRow from '../ui/Row';
 import Icon from '../ui/Icon';
+import Empty from '../ui/Empty';
 import {onReselect, setTab} from '../tabs';
 import {colors, GUTTER} from '../theme';
 
@@ -126,13 +127,13 @@ export default function MyList() {
         }
         empty={
           items === null ? null : (
-            <View style={s.empty}>
-              <Icon name="bookmark" size={40} color={colors.textFaint} />
-              <Text style={s.emptyText}>
-                {err || (items.length ? 'Nothing matches. Try fewer filters?' : 'My List is empty. Tap + on anything that catches your eye.')}
-              </Text>
-              {!items.length && !err ? <GlassButton uiId="phone.mylist.browse" label="Browse movies" icon="film" onPress={() => setTab('movies')} /> : null}
-            </View>
+            err ? (
+              <Empty icon="bookmark" line={err} />
+            ) : items.length ? (
+              <Empty icon="bookmark" line="Nothing matches. Try fewer filters?" />
+            ) : (
+              <Empty icon="bookmark" title="My List is empty" line="Tap + on anything that catches your eye." action="Browse movies" actionIcon="film" uiId="phone.mylist.browse" onAction={() => setTab('movies')} />
+            )
           )
         }
       />
@@ -158,6 +159,4 @@ const s = StyleSheet.create({
   root: {flex: 1},
   // .filter-bar.tools: 6 16 8, the chips 4 apart
   tools: {flexDirection: 'row', paddingHorizontal: GUTTER, paddingTop: 6, paddingBottom: 8, gap: 4},
-  empty: {alignItems: 'center', padding: 40, gap: 14},
-  emptyText: {color: colors.textDim, fontSize: 16, textAlign: 'center', lineHeight: 22},
 });
