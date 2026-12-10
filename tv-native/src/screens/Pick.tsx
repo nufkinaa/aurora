@@ -1235,7 +1235,10 @@ const styles = StyleSheet.create({
   // nested shapes to say "these belong together", which the labels and the
   // spacing already say. The field, the button and the dials now stand on the
   // page, on the title's own left edge.
-  panel: {paddingTop: 2},
+  // paddingRight 12: the list this header lives in clips at its own right edge, and
+  // without the tray's padding the focused "Find me something" lost the right side
+  // of its violet ring there (Mi TV, 2026-12-11). 12 = the ring's reach + the scale.
+  panel: {paddingTop: 2, paddingRight: 12},
   askRow: {flexDirection: 'row', alignItems: 'center', gap: 12},
   field: {
     flex: 1,
