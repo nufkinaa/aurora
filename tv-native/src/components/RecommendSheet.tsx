@@ -16,6 +16,7 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {ActivityIndicator, Image, ScrollView, StyleSheet, Text, TextInput, useTVEventHandler, View} from 'react-native';
 import Focusable from './Focusable';
+import {SheetGhost, SheetPrimary, SHEET_BTN_GAP} from './SheetButtons';
 import Sheet from './Sheet';
 import {api, HouseholdPerson, imgSrc} from '../api';
 import {closeOverlay} from '../overlay';
@@ -268,21 +269,18 @@ export default function RecommendSheet({title, imdbId}: {title: TitleLike; imdbI
           ) : null}
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <View style={styles.actions}>
-            <Focusable
-              ref={sendRef as never}
+            <SheetPrimary
+              btnRef={sendRef as never}
               onFocusChange={notOnNote}
               uiId="recommend.send"
-              round
-              light={to.length > 0}
-              ring="violet"
-              hasTVPreferredFocus={!!people && firstPickable < 0}
+              off={!to.length}
+              wide
+              focus={!!people && firstPickable < 0}
               onPress={send}
-              style={[styles.primary, !to.length && styles.primaryOff]}>
-              {busy ? <ActivityIndicator color={colors.bg} /> : <Text style={[styles.primaryText, !to.length && styles.primaryTextOff]}>{sendLabel(to.length)}</Text>}
-            </Focusable>
-            <Focusable uiId="recommend.close" onFocusChange={notOnNote} round hasTVPreferredFocus={!!error && !people} onPress={closeOverlay} style={styles.ghost}>
-              <Text style={styles.ghostText}>Cancel</Text>
-            </Focusable>
+              busy={busy}
+              label={sendLabel(to.length)}
+            />
+            <SheetGhost uiId="recommend.close" onFocusChange={notOnNote} focus={!!error && !people} onPress={closeOverlay} label="Cancel" />
           </View>
         </>
       }>
@@ -348,18 +346,6 @@ const styles = StyleSheet.create({
   inputOn: {borderColor: colors.focusRing, borderWidth: 2, paddingVertical: 11, paddingHorizontal: 15, backgroundColor: 'rgba(255,255,255,0.09)'},
   counter: {color: colors.textFaint, fontSize: fontSize.small, fontWeight: '700', minWidth: 56, textAlign: 'right'},
   error: {color: '#ff8080', fontSize: fontSize.body, marginTop: spacing.sm},
-  actions: {flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md, justifyContent: 'space-between'},
-  primary: {backgroundColor: colors.white, paddingVertical: 12, paddingHorizontal: 26, minWidth: 150, alignItems: 'center'},
-  primaryOff: {backgroundColor: 'rgba(255,255,255,0.16)'},
-  primaryText: {color: colors.bg, fontSize: fontSize.body, fontWeight: '800'},
-  primaryTextOff: {color: colors.textDim},
-  ghost: {
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    alignItems: 'center',
-  },
-  ghostText: {color: colors.text, fontSize: fontSize.body, fontWeight: '700'},
+  // (the buttons: SheetButtons.tsx)
+  actions: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SHEET_BTN_GAP, marginTop: spacing.md, justifyContent: 'space-between'},
 });
