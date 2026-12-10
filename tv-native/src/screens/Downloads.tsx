@@ -371,7 +371,7 @@ const styles = StyleSheet.create({
   h1: {color: colors.text, fontSize: fontSize.title, fontWeight: '900', marginTop: spacing.md},
   h2: {color: colors.text, fontSize: fontSize.row, fontWeight: '800', marginBottom: spacing.sm},
   summary: {color: colors.text, fontSize: fontSize.body, fontWeight: '700', marginTop: 2},
-  hint: {color: colors.textFaint, fontSize: fontSize.small, marginTop: 2},
+  hint: {color: colors.textDim, fontSize: fontSize.small, marginTop: 2},
   count: {color: colors.textFaint, fontSize: fontSize.small, fontWeight: '700'},
   section: {marginTop: spacing.lg, gap: spacing.sm},
   error: {color: '#ff8080', fontSize: fontSize.body, marginTop: spacing.lg},

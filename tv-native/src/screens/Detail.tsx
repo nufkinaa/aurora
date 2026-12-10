@@ -3186,7 +3186,8 @@ const styles = StyleSheet.create({
   movieDl: {flexBasis: '100%', marginTop: 6, gap: 5},
   movieDlTrack: {width: 240, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.14)', overflow: 'hidden'},
   movieDlFill: {position: 'relative', height: 4, borderRadius: 2},
-  movieDlHint: {color: colors.textFaint, fontSize: fontSize.small, flexShrink: 1},
+  // textDim, not the faintest grey: it is the one line that says what the button does
+  movieDlHint: {color: colors.textDim, fontSize: fontSize.small, flexShrink: 1},
   // the status line's glyph + sentence, and its three voices
   dlLineRow: {flexDirection: 'row', alignItems: 'center', gap: 6},
   dlLineLive: {color: colors.textDim},
@@ -3213,7 +3214,7 @@ const styles = StyleSheet.create({
   bottomDock: {position: 'absolute', left: 0, right: 0, bottom: 0},
   seasonRow: {flexGrow: 0, height: SEASON_H},
   seasonTools: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.contentLeft, paddingRight: spacing.pageX, marginBottom: 4},
-  seasonHint: {color: colors.textFaint, fontSize: fontSize.small},
+  seasonHint: {color: colors.textDim, fontSize: fontSize.small},
   seasonRowContent: {
     paddingLeft: spacing.contentLeft,
     paddingRight: spacing.pageX,

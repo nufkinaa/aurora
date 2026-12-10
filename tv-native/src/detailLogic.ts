@@ -235,7 +235,7 @@ export const dlStatus = (
     }
     if (note.kind === 'failed') return {busy: false, label: null, line: note.text || `Couldn't get ${name}  ·  hold Play for other sources`, pct: null, tone: 'warn'};
   }
-  if (!owned) return {busy: false, label: null, line: 'Press Play to save the best source  ·  hold for the list', pct: null, tone: 'hint'};
+  if (!owned) return {busy: false, label: null, line: 'Press OK to save the best version  ·  hold OK for the list', pct: null, tone: 'hint'};
   return {busy: false, label: null, line: null, pct: null, tone: 'hint'};
 };
 // ui.js fmtAirDate, ported — by hand rather than toLocaleDateString, so it does
