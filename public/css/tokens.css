@@ -86,6 +86,19 @@
   --t-fast: 160ms;
   --t-med: 280ms;
 
+  /* Buttons: one scale (2026-12-11). Three sizes, one weight, all pills.
+     A height is its padding plus the 1.5 line: 48, 40 and 34 px.
+       L  a page's main actions, a dialog's buttons
+       M  toolbars, tabs, a row's actions
+       S  filters and small choices (40 px under a finger: responsive.css) */
+  --btn-fw: 700;
+  --btn-pad-l: 12px 24px;
+  --btn-fs-l: 1rem;
+  --btn-pad-m: 9px 18px;
+  --btn-fs-m: 0.9rem;
+  --btn-pad-s: 7px 16px;
+  --btn-fs-s: 0.85rem;
+
   /* Layout */
   --page-x: clamp(24px, 4.5vw, 64px);
   --nav-h: 68px;

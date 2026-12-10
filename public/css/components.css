@@ -208,10 +208,10 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  padding: 13px 26px;
+  padding: var(--btn-pad-l);
   border-radius: 999px;
-  font-weight: 700;
-  font-size: 1rem;
+  font-weight: var(--btn-fw);
+  font-size: var(--btn-fs-l);
   letter-spacing: 0.01em;
   background: var(--surface);
   /* Hairline inner ring gives glass buttons a defined edge on dark art */
@@ -325,8 +325,8 @@
 }
 
 .btn.small {
-  padding: 9px 18px;
-  font-size: 0.9rem;
+  padding: var(--btn-pad-m);
+  font-size: var(--btn-fs-m);
 }
 
 /* ---------- Cards ---------- */

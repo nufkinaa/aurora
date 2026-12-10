@@ -425,12 +425,12 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 7px 16px;
+  padding: var(--btn-pad-s);
   border-radius: 999px;
   background: var(--surface);
   border: 1px solid var(--line);
-  font-size: 0.85rem;
-  font-weight: 700;
+  font-size: var(--btn-fs-s);
+  font-weight: var(--btn-fw);
   color: var(--text-dim);
   white-space: nowrap;
   transition:
@@ -484,12 +484,12 @@
    rather than an underline of its own — one focus/selected language throughout. */
 .cat-pill {
   flex: none;
-  padding: 9px 18px;
+  padding: var(--btn-pad-m);
   border-radius: 999px;
   background: transparent;
   border: 1px solid transparent;
-  font-size: 0.95rem;
-  font-weight: 800;
+  font-size: var(--btn-fs-m);
+  font-weight: var(--btn-fw);
   color: var(--text-faint);
   white-space: nowrap;
   transition: color var(--t-fast), background var(--t-fast), box-shadow var(--t-fast);
@@ -516,12 +516,12 @@
   display: inline-flex;
   align-items: baseline;
   gap: 8px;
-  padding: 8px 16px;
+  padding: var(--btn-pad-s);
   border-radius: 999px;
   background: var(--surface);
   border: 1px solid var(--line);
-  font-size: 0.85rem;
-  font-weight: 700;
+  font-size: var(--btn-fs-s);
+  font-weight: var(--btn-fw);
   color: var(--text);
   white-space: nowrap;
   transition: background var(--t-fast), box-shadow var(--t-fast);
@@ -1686,11 +1686,11 @@ html:root .screen .search-grid .card-tag.kind svg {
   display: none;
 }
 .season-pill {
-  padding: 9px 20px;
+  padding: var(--btn-pad-m);
   border-radius: 999px;
   background: var(--surface);
-  font-weight: 700;
-  font-size: 0.92rem;
+  font-weight: var(--btn-fw);
+  font-size: var(--btn-fs-m);
   color: var(--text-dim);
   white-space: nowrap;
   transition:
@@ -3473,8 +3473,8 @@ body:has(.player) #nav {
   gap: 8px;
 }
 .upnext .btn {
-  padding: 9px 16px;
-  font-size: 0.88rem;
+  padding: var(--btn-pad-m);
+  font-size: var(--btn-fs-m);
 }
 .upnext .ring {
   position: relative;
@@ -4251,14 +4251,14 @@ body:has(.player) #nav {
 /* buttons */
 .af-btn {
   width: 100%;
-  min-height: 46px;
+  min-height: 48px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
   border-radius: var(--au-radius);
   font: inherit;
-  font-size: 0.98rem;
+  font-size: var(--btn-fs-l);
   font-weight: 700;
   cursor: pointer;
   transition: filter 0.15s, transform 0.1s;
@@ -4787,6 +4787,12 @@ html[data-look="glass"] .dl-bar.dl-bar-idle { overflow: hidden; }
   gap: 8px;
   flex-wrap: wrap;
   justify-content: flex-end;
+}
+/* a row's actions are the middle size (the page's own main actions are
+   the large one): three large keys on every row read as a wall of buttons */
+.dl-actions .btn {
+  padding: var(--btn-pad-m);
+  font-size: var(--btn-fs-m);
 }
 .dl-actions .btn.quiet {
   color: var(--text-dim);

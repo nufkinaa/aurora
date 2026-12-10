@@ -1097,7 +1097,7 @@ html[data-look="glass"] .detail-synopsis {
 }
 html[data-look="glass"] .detail-actions .btn {
   border-radius: 999px;
-  padding: 12px 22px;
+  padding: var(--btn-pad-l);
 }
 /* the side card: your rating + what's on the server, floating at the right */
 html[data-look="glass"] .detail-rate {
@@ -1170,7 +1170,7 @@ html[data-look="glass"] .season-pill {
   border-radius: 999px;
   background: transparent;
   border: 0;
-  padding: 9px 16px;
+  padding: var(--btn-pad-m);
 }
 html[data-look="glass"] .season-pill.active {
   background: var(--g-well);
@@ -4445,13 +4445,13 @@ html[data-look="glass"] .nav-dl.idle {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 8px 14px;
+  padding: var(--btn-pad-s);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.06);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
   color: var(--text-dim);
-  font-size: 0.84rem;
-  font-weight: 700;
+  font-size: var(--btn-fs-s);
+  font-weight: var(--btn-fw);
   transition: background 0.15s ease;
 }
 .src-filter:hover {
@@ -4717,14 +4717,14 @@ html[data-look="glass"] .nav-dl.idle {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 42px;
+  height: 40px;
   padding: 0 18px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.11);
   color: var(--text);
-  font-size: 0.88rem;
-  font-weight: 700;
+  font-size: var(--btn-fs-m);
+  font-weight: var(--btn-fw);
   white-space: nowrap;
   overflow: hidden;
   transition: background 0.15s ease;
@@ -6590,6 +6590,148 @@ html[data-look="glass"] :is(.chip, .cat-pill, .season-pill, .source-filter, .pic
 /* (the search field's body a step fuller, 75 % for 72: the nav's rim lights
    the inside of its edge, where the mic sits — 3.9:1 there over a bright
    band of sky on a phone at 72 %, 4.1 at 75 %; 4.0 with the calm glass) */
+/* (2026-12-11: the field wears Clear like the buttons beside it — the
+   page dimmed under it holds the words; see "One button, everywhere") */
 html[data-look="glass"]:root .search-box {
-  background: var(--g-sheen), linear-gradient(rgba(var(--g-tint), 0.75), rgba(var(--g-tint), 0.75));
+  background: var(--g-fill);
+}
+
+/* ---------- One button, everywhere: the bar's clear glass (2026-12-11) ----------
+   elia, on the audit's first before/after: "the btns are still mismatching
+   the btns of the genres. They in particular have a background that does
+   not look so good, that grey fade, it should be transparent + blur".
+   Until now Clear (above) was the glass of what floats over pictures only:
+   the bar, the hero's and a title's buttons, the player. Every other
+   button, chip, pill and filter kept the older body — three quarters of a
+   flat grey with no blur — so two buttons a row apart were two materials.
+   Now every button-like control wears Clear: a fifth of the deep
+   indigo-black over the light blur, the page dimmed under it, the bar's
+   rim. And the chosen one is the bar's too: a violet capsule with its own
+   line, its word white (it was a dark well in one row, white in another,
+   light grey in a third and green in a fourth).
+   Cost, the rule of 2026-10-07 kept: the blur is for a handful of small
+   controls that stand on the page itself. A control that stands ON a pane
+   (a card, a row, a sheet, a menu, a dialog) has nothing behind it but
+   that pane's flat body, so it wears the same glass WITHOUT a backdrop
+   (--g-fill-on: a deeper tint in place of the dimmed page) — never a
+   backdrop on a repeated item. */
+html[data-look="glass"] {
+  /* Clear with no backdrop: the dimming a backdrop would do, as tint */
+  --g-fill-on: var(--rg-body), linear-gradient(rgba(6, 5, 18, 0.42), rgba(6, 5, 18, 0.42));
+}
+html[data-look="glass"] :is(
+  .btn:not(.btn-primary),
+  .chip:not(.static),
+  .cat-pill,
+  .picker-btn,
+  .src-filter,
+  .source-filter,
+  .season-island,
+  .season-bar-trailing .season-pill,
+  .calg-arrow,
+  .src-more,
+  .copy-problem,
+  .search-box,
+  .hh-tabs
+) {
+  --g-fill: var(--ge-fill);
+  --g-fill-chip: var(--ge-fill);
+  --g-blur: var(--ge-blur);
+  --g-lift: var(--ge-lift);
+  --g-well: var(--ge-well);
+  --g-well-edge: var(--ge-well-edge);
+  --g-ink-on: #fff;
+}
+/* what stands on the page itself: the light blur under it */
+html[data-look="glass"] :is(
+  .btn:not(.btn-primary),
+  .chip:not(.static),
+  .cat-pill,
+  .picker-btn,
+  .src-filter,
+  .source-filter,
+  .season-island,
+  .season-bar-trailing .season-pill,
+  .calg-arrow,
+  .src-more,
+  .copy-problem
+) {
+  backdrop-filter: var(--g-blur);
+  -webkit-backdrop-filter: var(--g-blur);
+}
+/* …and what stands on a pane: the same glass, no backdrop */
+html[data-look="glass"] :is(
+  .pref-section, .modal, .menu, .nav-menu, .dropdown, .peek, .toast, .party-panel, .pair-card, .login-card,
+  .dl-row, .wn-card, .episode, .source-row-wrap, .src-card, .src-own-row, .calg-panel, .calg-next, .detail-rate,
+  .offline-sheet, .choose-sheet, .claim-modal, .request-sent, .dl-callout, .dev-room, .dev-group, .dev-offer,
+  .season-island, .hh-tabs, .search-box, .trailer-box, .look-notice, .upnext, .resume-card, .wp-strip
+) :is(.btn:not(.btn-primary), .chip:not(.static), .cat-pill, .picker-btn, .src-filter, .source-filter, .calg-arrow, .season-pill) {
+  --g-fill: var(--g-fill-on);
+  --g-fill-chip: var(--g-fill-on);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+/* a season's segments and a tab row's are words in their island, not panes */
+html[data-look="glass"] .season-island .season-pill:not(.active),
+html[data-look="glass"] .hh-tabs .chip:not(.on) {
+  background: transparent;
+}
+/* the chosen one, everywhere (the rule under "buttons, chips, pills" is the
+   shape; these are the rows that had drawn their own) */
+html[data-look="glass"]:root :is(.hh-tabs .chip.on, .src-filter.active) {
+  background: linear-gradient(var(--g-well), var(--g-well));
+  color: var(--g-ink-on);
+  box-shadow: var(--g-well-edge);
+}
+html[data-look="glass"] .src-filter.active .src-filter-n {
+  opacity: 0.8;
+}
+/* three that had a flat white film of their own: the month's arrows, "Show
+   all" under a list and the "Problem with this copy?" line */
+html[data-look="glass"] :is(.calg-arrow, .src-more, .copy-problem) {
+  background: var(--g-fill);
+  box-shadow: var(--g-edge-thin);
+  border: 0;
+  color: var(--g-ink);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+html[data-look="glass"] :is(.calg-arrow, .src-more, .copy-problem):hover {
+  background: var(--g-lift), var(--g-fill);
+}
+html[data-look="glass"]:root .calg-arrow {
+  box-shadow: var(--g-edge-round);
+}
+html[data-look="glass"] .src-more {
+  padding: var(--btn-pad-m);
+  font-size: var(--btn-fs-m);
+}
+html[data-look="glass"] .copy-problem {
+  padding: var(--btn-pad-s);
+  font-size: var(--btn-fs-s);
+}
+/* a filter of the versions list is a chip like the others */
+html[data-look="glass"] .src-filter {
+  background: var(--g-fill-chip);
+  box-shadow: var(--g-edge-thin);
+  color: var(--g-ink);
+}
+html[data-look="glass"] .src-filter:hover {
+  background: var(--g-lift), var(--g-fill-chip);
+}
+/* words on the clear glass carry the bar's soft shadow */
+html[data-look="glass"] :is(.btn:not(.btn-primary), .chip:not(.static), .cat-pill, .picker-btn, .src-filter, .season-pill) {
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+html[data-look="glass"] :is(.btn, .chip, .cat-pill, .picker-btn, .src-filter, .season-pill):focus-visible {
+  text-shadow: none;
+}
+/* a version's quiet action (Stream, File) stands on its row: the same glass,
+   no backdrop — one for every row of a list of up to seventy */
+html[data-look="glass"] .src-act:not(.src-save) {
+  background: var(--g-fill-on);
+  box-shadow: var(--g-edge-thin);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+html[data-look="glass"] .src-act:not(.src-save):hover {
+  background: var(--ge-lift), var(--g-fill-on);
 }
