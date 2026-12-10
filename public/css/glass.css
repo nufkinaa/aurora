@@ -6737,3 +6737,212 @@ html[data-look="glass"] .src-act:not(.src-save) {
 html[data-look="glass"] .src-act:not(.src-save):hover {
   background: var(--ge-lift), var(--g-fill-on);
 }
+
+/* ---------- Fewer boxes: no shape inside the same shape (2026-12-11) ----------
+   elia: "the pill container on top of the seasons when in a show's detail
+   page, why it's there? A ui expert would have removed it and made
+   something so they blend better, also in the nav the pill inside a
+   pill...". Three kinds of control now LOOK like three kinds, because they
+   do three things:
+     a button acts          — a glass pill (the white one for the main act);
+     a filter narrows       — a glass pill, the chosen one a violet capsule;
+     a tab says where you are — a word. The chosen word is white and carries
+       one small lit mark under it; the others are quieter. No tray, no
+       capsule. The top bar, a show's seasons, the Calendar's and the
+       Household's switches all speak this one way.
+   And a fact is not a control: a title's score, year and length are words on
+   the page, not three more pills. */
+html[data-look="glass"] {
+  /* the mark under the chosen word */
+  --tab-mark-w: 16px;
+  --tab-mark-h: 3px;
+  --tab-rest: rgba(243, 244, 248, 0.66);
+}
+
+/* --- the top bar (a phone's tab bar is the same list) --- */
+html[data-look="glass"]:root .nav-items .nav-item {
+  position: relative;
+  color: var(--tab-rest);
+}
+html[data-look="glass"]:root .nav-items .nav-item:is(.active, .active:focus:not(:focus-visible)) {
+  background: none;
+  box-shadow: none;
+  color: #fff;
+}
+html[data-look="glass"]:root .nav-items .nav-item.active::after {
+  content: "";
+  display: block;
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  width: var(--tab-mark-w);
+  height: var(--tab-mark-h);
+  margin-left: calc(var(--tab-mark-w) / -2);
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.85), 0 0 2px rgba(var(--accent-rgb), 0.9);
+  opacity: 1;
+  transform: none;
+}
+@media (hover: hover) {
+  html[data-look="glass"]:root .nav-items .nav-item:hover:not(.active) {
+    background: none;
+    color: #fff;
+  }
+}
+html[data-look="glass"]:root .nav-items .nav-item:focus-visible::after {
+  display: none;
+}
+
+/* --- a show's seasons --- */
+html[data-look="glass"]:root .season-island {
+  /* (each word keeps 10px of room either side for its focus ring; the row
+     is drawn back by as much, so "Season 1" starts on the page's edge) */
+  padding: 0;
+  margin-left: -10px;
+  gap: 6px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+html[data-look="glass"]:root .season-island::before {
+  content: none;
+}
+html[data-look="glass"]:root .season-island .season-pill {
+  position: relative;
+  padding: 10px 10px 12px;
+  border-radius: 999px;
+  background: none;
+  box-shadow: none;
+  color: var(--tab-rest);
+  font-size: 1rem;
+  font-weight: 700;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
+}
+html[data-look="glass"]:root .season-island .season-pill.active {
+  color: #fff;
+}
+html[data-look="glass"]:root .season-island .season-pill.active::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 3px;
+  height: var(--tab-mark-h);
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.85), 0 0 2px rgba(var(--accent-rgb), 0.9);
+}
+@media (hover: hover) {
+  html[data-look="glass"]:root .season-island .season-pill:hover:not(.active) {
+    background: none;
+    color: #fff;
+  }
+}
+html[data-look="glass"]:root .season-island .season-pill:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+html[data-look="glass"]:root .season-island .season-pill:focus-visible::after {
+  display: none;
+}
+
+/* --- the Calendar's and the Household's switches --- */
+html[data-look="glass"]:root .hh-tabs .hh-tabs-track {
+  padding: 0;
+  margin-left: -10px;
+  gap: 4px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+html[data-look="glass"]:root .hh-tabs .chip {
+  position: relative;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 10px 10px;
+  border-radius: 999px;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--tab-rest);
+  font-size: 0.95rem;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
+}
+html[data-look="glass"]:root .hh-tabs .chip::before {
+  content: none;
+}
+html[data-look="glass"]:root .hh-tabs .chip.on {
+  background: none;
+  box-shadow: none;
+  color: #fff;
+}
+html[data-look="glass"]:root .hh-tabs .chip.on::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 2px;
+  height: var(--tab-mark-h);
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.85), 0 0 2px rgba(var(--accent-rgb), 0.9);
+}
+@media (hover: hover) {
+  html[data-look="glass"]:root .hh-tabs .chip:hover:not(.on) {
+    background: none;
+    color: #fff;
+  }
+}
+html[data-look="glass"]:root .hh-tabs .chip:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+html[data-look="glass"]:root .hh-tabs .chip:focus-visible::after {
+  display: none;
+}
+
+/* --- a title's facts are words (they were three grey pills in a row) --- */
+@media (min-width: 721px) {
+  html[data-look="glass"]:root .detail-meta {
+    gap: 6px 14px;
+    align-items: center;
+  }
+  html[data-look="glass"]:root .detail-meta > .rating-star,
+  html[data-look="glass"]:root .detail-meta > .detail-meta-parts {
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    font-size: 0.95rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-shadow: 0 1px 10px rgba(0, 0, 0, 0.6);
+  }
+  html[data-look="glass"]:root .detail-meta > .detail-meta-parts {
+    color: rgba(243, 244, 248, 0.88);
+  }
+  /* the age rating is a small tag, as 1080P and CC beside it */
+  html[data-look="glass"]:root .detail-meta > .badge {
+    padding: 3px 7px;
+    border-radius: 5px;
+    background: transparent;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: rgba(243, 244, 248, 0.86);
+  }
+}
+/* the tag over a title (FILM, SERIES): the bar's glass, not a grey pill */
+html[data-look="glass"]:root :is(.hero-kicker, .detail-info .hero-kicker) {
+  background: var(--ge-fill);
+  backdrop-filter: var(--ge-blur);
+  -webkit-backdrop-filter: var(--ge-blur);
+}
+/* Unmute is a button like the others */
+html[data-look="glass"] .hero-unmute {
+  --g-fill: var(--ge-fill);
+  --g-blur: var(--ge-blur);
+}
