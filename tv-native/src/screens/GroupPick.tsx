@@ -54,6 +54,7 @@ import {ActivityIndicator, Animated, BackHandler, Image, ScrollView, StyleSheet,
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import QRCode from 'react-native-qrcode-svg';
 import Svg, {Circle, Line, Path, Rect, Text as SvgText} from 'react-native-svg';
+import {SheetGhost, SheetPrimary} from '../components/SheetButtons';
 import Btn from '../components/Btn';
 import Chip from '../components/Chip';
 import Focusable from '../components/Focusable';
@@ -843,9 +844,12 @@ export default function GroupPick({navigation, route}: Props) {
         <Sheet kicker={WORDS.entry.toUpperCase()} title={WORDS.leaveAsk} onClose={() => setSheet(null)}>
           <Text style={styles.sheetText}>{WORDS.leaveLine}</Text>
           <View style={styles.sheetActions}>
-            <Btn label={WORDS.stay} hasTVPreferredFocus onPress={() => setSheet(null)} />
-            <Btn uiId="group.leave" label={WORDS.leave} onPress={() => leave(false)} />
-            {isHost ? <Btn uiId="group.end" label={WORDS.endAll} onPress={() => leave(true)} /> : null}
+            {/* the app's sheet pair (SheetButtons.tsx): staying is the white key and
+                holds focus; ending it for everyone is the danger look — they were
+                three identical grey buttons */}
+            <SheetPrimary label={WORDS.stay} focus onPress={() => setSheet(null)} />
+            <SheetGhost uiId="group.leave" label={WORDS.leave} onPress={() => leave(false)} />
+            {isHost ? <SheetGhost danger uiId="group.end" label={WORDS.endAll} onPress={() => leave(true)} /> : null}
           </View>
         </Sheet>
       ) : null}
