@@ -29,10 +29,10 @@ import {
   typedNote,
   TitleLike,
 } from '../../householdRecs';
-import Sheet from '../ui/Sheet';
+import Sheet, {SheetButtons} from '../ui/Sheet';
 import Tap from '../ui/Tap';
-import {GlassButton, PrimaryButton} from '../ui/Buttons';
-import {colors, GUTTER, radius, RG_PANE} from '../theme';
+import {PrimaryButton, QuietButton} from '../ui/Buttons';
+import {colors, CTL, GUTTER, radius, RG_PANE} from '../theme';
 
 export default function RecommendSheet({title, imdbId, onClose}: {title: TitleLike; imdbId: string | null; onClose: () => void}) {
   const profileId = rootNav().profileId;
@@ -162,10 +162,10 @@ export default function RecommendSheet({title, imdbId, onClose}: {title: TitleLi
         <Text style={s.counter}>{noteCounter(note)}</Text>
       </View>
       {error ? <Text style={s.error}>{error}</Text> : null}
-      <View style={s.buttons}>
-        <PrimaryButton uiId="recommend.send" label={sendLabel(to.length)} icon="send" onPress={send} busy={busy} disabled={!to.length} style={{flex: 1}} />
-        <GlassButton uiId="recommend.close" label="Cancel" onPress={onClose} />
-      </View>
+      <SheetButtons pad>
+        <PrimaryButton uiId="recommend.send" label={sendLabel(to.length)} icon="send" onPress={send} busy={busy} disabled={!to.length} />
+        <QuietButton uiId="recommend.close" label="Cancel" onPress={onClose} />
+      </SheetButtons>
     </Sheet>
   );
 }
@@ -179,9 +179,8 @@ const s = StyleSheet.create({
   tick: {position: 'absolute', right: 4, bottom: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.accentStrong, alignItems: 'center', justifyContent: 'center'},
   name: {color: colors.text, fontSize: 14, fontWeight: '700', marginTop: 6},
   why: {color: colors.textDim, fontSize: 12, textAlign: 'center', marginTop: 2},
-  noteWrap: {marginHorizontal: GUTTER, marginTop: 12, borderRadius: radius.l, backgroundColor: 'rgba(255,255,255,0.06)', ...RG_PANE},
+  noteWrap: {marginHorizontal: GUTTER, marginTop: 12, borderRadius: radius.l, backgroundColor: CTL.on, ...RG_PANE},
   note: {color: colors.text, fontSize: 16, minHeight: 56, paddingHorizontal: 14, paddingTop: 12, textAlignVertical: 'top'},
   counter: {color: colors.textFaint, fontSize: 12, alignSelf: 'flex-end', paddingHorizontal: 12, paddingBottom: 8},
   error: {color: '#ffb3b3', fontSize: 14, paddingHorizontal: GUTTER + 4, marginTop: 10},
-  buttons: {flexDirection: 'row', gap: 10, paddingHorizontal: GUTTER, marginTop: 14},
 });

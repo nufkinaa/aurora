@@ -13,10 +13,10 @@ import {ActivityIndicator, StyleSheet, Text, TextInput, View} from 'react-native
 import {api, ApiError, ChildModeView, Profile} from '../../api';
 import {useApp} from '../../AppContext';
 import {AGES, ageWords, childModeChanged, keepsLine, limitOf, validCode, WORDS} from '../../childMode';
-import Sheet from '../ui/Sheet';
+import Sheet, {SheetButtons} from '../ui/Sheet';
 import Field from '../ui/Field';
 import Tap from '../ui/Tap';
-import {ChipButton, GlassButton, PrimaryButton} from '../ui/Buttons';
+import {ChipButton, PrimaryButton, QuietButton} from '../ui/Buttons';
 import {colors, GUTTER} from '../theme';
 
 export default function ChildModeSheet({onClose}: {onClose: () => void}) {
@@ -102,7 +102,7 @@ export default function ChildModeSheet({onClose}: {onClose: () => void}) {
           />
         ) : null}
         {error ? <Text style={s.err}>{error}</Text> : null}
-        <View style={s.row}>
+        <SheetButtons>
           {can ? (
             <PrimaryButton
               uiId="child.forgot"
@@ -110,11 +110,10 @@ export default function ChildModeSheet({onClose}: {onClose: () => void}) {
               busy={busy}
               disabled={!password}
               onPress={() => run(async () => done((await api.childModeForgot(profileId, {password})).profile, 'You choose a new passcode next time.'))}
-              style={{flex: 1}}
             />
           ) : null}
-          <GlassButton label="Back" onPress={() => (setForgot(false), setError(''))} />
-        </View>
+          <QuietButton label="Back" onPress={() => (setForgot(false), setError(''))} />
+        </SheetButtons>
       </>
     );
   } else if (cur === null) {
@@ -166,10 +165,10 @@ export default function ChildModeSheet({onClose}: {onClose: () => void}) {
           </>
         ) : null}
         {error ? <Text style={s.err}>{error}</Text> : null}
-        <View style={s.row}>
-          <PrimaryButton uiId="child.on" label={WORDS.turnOn} busy={busy} disabled={pick === null} onPress={turnOn} style={{flex: 1}} />
-          <GlassButton label={WORDS.cancel} onPress={onClose} />
-        </View>
+        <SheetButtons>
+          <PrimaryButton uiId="child.on" label={WORDS.turnOn} busy={busy} disabled={pick === null} onPress={turnOn} />
+          <QuietButton label={WORDS.cancel} onPress={onClose} />
+        </SheetButtons>
       </>
     );
   } else {
@@ -205,10 +204,10 @@ export default function ChildModeSheet({onClose}: {onClose: () => void}) {
         <Tap uiId="child.forgot" accessibilityRole="button" onPress={() => (setForgot(true), setError(''))} style={s.forgot}>
           <Text style={s.forgotText}>{WORDS.forgot}</Text>
         </Tap>
-        <View style={s.row}>
-          <PrimaryButton uiId={raise ? 'child.age' : 'child.off'} label={raise ? WORDS.allow(pick as number) : WORDS.leave} busy={busy} onPress={submit} style={{flex: 1}} />
-          <GlassButton label={WORDS.cancel} onPress={onClose} />
-        </View>
+        <SheetButtons>
+          <PrimaryButton uiId={raise ? 'child.age' : 'child.off'} label={raise ? WORDS.allow(pick as number) : WORDS.leave} busy={busy} onPress={submit} />
+          <QuietButton label={WORDS.cancel} onPress={onClose} />
+        </SheetButtons>
       </>
     );
   }
@@ -227,7 +226,6 @@ const s = StyleSheet.create({
   chip: {flex: 1, justifyContent: 'center', paddingHorizontal: 4},
   note: {color: colors.textDim, fontSize: 13.5, lineHeight: 19, marginTop: 8},
   err: {color: '#ffb3b3', fontSize: 14, marginTop: 10},
-  row: {flexDirection: 'row', gap: 10, marginTop: 16},
   forgot: {alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', marginTop: 4},
   forgotText: {color: colors.textDim, fontSize: 14, textDecorationLine: 'underline'},
 });

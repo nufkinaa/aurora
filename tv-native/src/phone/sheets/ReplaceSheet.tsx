@@ -22,7 +22,7 @@ import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
 import Sheet from '../ui/Sheet';
 import ListRow from '../ui/Row';
 import Field from '../ui/Field';
-import {GlassButton, PrimaryButton} from '../ui/Buttons';
+import {GlassButton, PrimaryButton, QuietButton} from '../ui/Buttons';
 import {Bar} from '../ui/Cards';
 import {api, ReplaceStream, ReplaceView} from '../../api';
 import {clientContext} from '../../clientContext';
@@ -217,8 +217,9 @@ export default function ReplaceSheet({libraryId, title, context, onClose}: {libr
       <>
         <Text style={s.body}>{WORDS.cancelAskBody}</Text>
         {cancelErr ? <Text style={s.error}>{cancelErr}</Text> : null}
-        <GlassButton label={WORDS.keepGoing} onPress={back} style={s.btn} />
-        <PrimaryButton uiId="replace.cancel" label={WORDS.cancel} onPress={cancel} busy={cancelBusy} style={s.btn} />
+        {/* (the safe answer is the main one, on top; the one that undoes work wears the red word) */}
+        <PrimaryButton label={WORDS.keepGoing} onPress={back} style={s.btn} />
+        <GlassButton uiId="replace.cancel" danger label={WORDS.cancel} onPress={cancel} busy={cancelBusy} style={s.btn} />
       </>
     );
   } else if (face === 'ended' && view?.last) {
@@ -247,7 +248,7 @@ export default function ReplaceSheet({libraryId, title, context, onClose}: {libr
         {replaceReasonText(active) ? <Text style={s.faint}>{replaceReasonText(active)}</Text> : null}
         {who.line ? <Text style={s.faint}>{who.line}</Text> : null}
         <GlassButton label="Close" onPress={onClose} style={s.btn} />
-        {who.cancel ? <GlassButton uiId="replace.cancel.ask" label={WORDS.cancel} onPress={() => setAskCancel(true)} style={s.btn} /> : null}
+        {who.cancel ? <GlassButton uiId="replace.cancel.ask" danger label={WORDS.cancel} onPress={() => setAskCancel(true)} style={s.btn} /> : null}
       </>
     );
   } else if (step2 && asked) {
@@ -256,7 +257,7 @@ export default function ReplaceSheet({libraryId, title, context, onClose}: {libr
       <>
         <Text style={s.body}>{EARLY_CONFIRM.text(asked)}</Text>
         <PrimaryButton uiId="replace.early" label={EARLY_CONFIRM.download} onPress={() => pickSource(asked, true)} style={s.btn} />
-        <GlassButton label={EARLY_CONFIRM.cancel} onPress={() => setAsked(null)} style={s.btn} />
+        <QuietButton label={EARLY_CONFIRM.cancel} onPress={() => setAsked(null)} style={s.back} />
       </>
     );
   } else if (step2) {
@@ -288,7 +289,7 @@ export default function ReplaceSheet({libraryId, title, context, onClose}: {libr
             })}
           </View>
         )}
-        <GlassButton label="‹  Back" onPress={back} style={s.btn} />
+        <QuietButton label="Back" onPress={back} style={s.back} />
       </>
     );
   } else if (other === 'ask') {
@@ -300,7 +301,7 @@ export default function ReplaceSheet({libraryId, title, context, onClose}: {libr
         {noteErr ? <Text style={s.error}>{noteErr}</Text> : null}
         <PrimaryButton uiId="replace.other.another" label={WORDS.askYes} onPress={() => loadSources('other')} busy={asking === 'other'} style={s.btn} />
         <GlassButton uiId="replace.other.send" label={sending ? 'Sending…' : WORDS.askNo} onPress={sendOnly} style={s.btn} />
-        <GlassButton label="‹  Back" onPress={back} style={s.btn} />
+        <QuietButton label="Back" onPress={back} style={s.back} />
       </>
     );
   } else if (other === 'write') {
@@ -324,7 +325,7 @@ export default function ReplaceSheet({libraryId, title, context, onClose}: {libr
         {noteErr ? <Text style={s.error}>{noteErr}</Text> : null}
         <PrimaryButton uiId="replace.other.next" label={WORDS.otherNext} onPress={toAsk} style={s.btn} />
         {voice.available ? <GlassButton uiId="replace.other.voice" icon={'mic' as never} label={voice.listening ? WORDS.stopListening : WORDS.sayIt} onPress={voice.press} style={s.btn} /> : null}
-        <GlassButton label="‹  Back" onPress={back} style={s.btn} />
+        <QuietButton label="Back" onPress={back} style={s.back} />
       </>
     );
   } else {
@@ -354,6 +355,7 @@ const s = StyleSheet.create({
   error: {color: colors.danger, fontSize: 15, lineHeight: 21, marginTop: 8},
   list: {marginTop: 8, marginHorizontal: -(GUTTER + 4)},
   btn: {alignSelf: 'stretch', marginTop: 12},
+  back: {alignSelf: 'stretch', marginTop: 4},
   quote: {color: colors.text, fontSize: 15, lineHeight: 22, fontStyle: 'italic', marginTop: 10},
   // the phone's Report a problem field (SmallSheets.tsx)
   input: {height: 120, textAlignVertical: 'top', paddingTop: 14, marginTop: 12},

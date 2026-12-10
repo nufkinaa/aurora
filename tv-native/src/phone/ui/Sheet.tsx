@@ -5,11 +5,17 @@
 // the list before: ui-phone 2026-11-10). With the keyboard up the sheet rides on
 // top of it (Android 15+ draws edge to edge, so the window no longer shrinks for
 // the keyboard and a field in a sheet ended up under it).
+// ONE layout for every sheet (2026-12-11): the grabber, the title, one line
+// under it, the body (it scrolls), then the buttons STACKED full width with the
+// main one on top (SheetButtons, below) and the gesture strip's room under
+// them. What a sheet holds stands on a pane, so its controls take the pane's
+// tint (ui/Surface.tsx).
 import React, {useEffect, useRef, useState} from 'react';
 import {Animated, Easing, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {colors, GUTTER, radius, RG_BODY, RG_SHEET} from '../theme';
 import GlassRim from './GlassRim';
+import {OnPane} from './Surface';
 
 export default function Sheet({
   visible,
@@ -74,14 +80,23 @@ export default function Sheet({
         {sub ? <Text style={s.sub}>{sub}</Text> : null}
         <Body style={scroll ? {flexGrow: 0, flexShrink: 1} : undefined} contentContainerStyle={scroll ? {paddingBottom: kb ? 4 : insets.bottom + 16} : undefined}
           keyboardShouldPersistTaps="handled">
-          {children}
+          <OnPane>{children}</OnPane>
         </Body>
       </Animated.View>
     </Modal>
   );
 }
 
+/** A sheet's buttons: stacked, each as wide as the sheet, the main one FIRST (on top), a quiet
+ *  "Cancel" / "Not now" last. One place, so every sheet ends the same way and a thumb finds the
+ *  main action in the same spot (Apple HIG Alerts: "at the top of a stack"; Material 3: full-width
+ *  actions in a bottom sheet). `pad`: the sheet's side room is not already given by its body. */
+export function SheetButtons({children, pad, style}: {children?: React.ReactNode; pad?: boolean; style?: import('react-native').StyleProp<import('react-native').ViewStyle>}) {
+  return <View style={[s.buttons, pad && {paddingHorizontal: GUTTER}, style]}>{children}</View>;
+}
+
 const s = StyleSheet.create({
+  buttons: {alignSelf: 'stretch', gap: 8, marginTop: 16},
   backdrop: {...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.55)'},
   sheet: {
     position: 'absolute',
@@ -99,7 +114,8 @@ const s = StyleSheet.create({
     overflow: 'hidden',
     paddingTop: 10,
   },
-  handle: {alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.28)', marginBottom: 12},
-  title: {color: colors.text, fontSize: 20, fontWeight: '800', paddingHorizontal: GUTTER + 4, marginBottom: 4},
-  sub: {color: colors.textDim, fontSize: 14, paddingHorizontal: GUTTER + 4, marginBottom: 10},
+  // the grabber: 36 x 4
+  handle: {alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.3)', marginBottom: 12},
+  title: {color: colors.text, fontSize: 20, fontWeight: '700', lineHeight: 26, paddingHorizontal: GUTTER + 4, marginBottom: 4},
+  sub: {color: colors.textDim, fontSize: 14, lineHeight: 20, paddingHorizontal: GUTTER + 4, marginBottom: 12},
 });

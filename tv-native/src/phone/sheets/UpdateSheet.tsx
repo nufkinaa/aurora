@@ -5,8 +5,8 @@
 // what's new here, once.
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Sheet from '../ui/Sheet';
-import { GlassButton, PrimaryButton } from '../ui/Buttons';
+import Sheet, {SheetButtons} from '../ui/Sheet';
+import { PrimaryButton, QuietButton } from '../ui/Buttons';
 import { Bar } from '../ui/Cards';
 import { colors, GUTTER } from '../theme';
 import { allowInstalls, dismissUpdated, later, running, updateNow, useUpdate } from '../update/store';
@@ -20,9 +20,9 @@ export default function UpdateSheet() {
       <Sheet visible onClose={dismissUpdated} title={`Aurora is updated to ${v}`} sub="What's new on this phone">
         <View style={s.pad}>
           <Text style={s.notes}>{u.info?.notes || 'This phone has the newest Aurora. Your sign-in and what you saved on this phone are all still here.'}</Text>
-          <View style={s.actions}>
-            <PrimaryButton uiId="phone.update.done" label="Got it" onPress={dismissUpdated} style={s.btn} />
-          </View>
+          <SheetButtons>
+            <PrimaryButton uiId="phone.update.done" label="Got it" onPress={dismissUpdated} />
+          </SheetButtons>
         </View>
       </Sheet>
     );
@@ -59,14 +59,14 @@ export default function UpdateSheet() {
             {u.phase === 'failed' ? `Couldn't update — ${u.error}` : u.error}
           </Text>
         ) : null}
-        <View style={s.actions}>
+        <SheetButtons>
           {u.phase === 'permission' ? (
-            <PrimaryButton uiId="phone.update.allow" label="Allow in Settings" icon="gear" onPress={allowInstalls} style={s.btn} />
+            <PrimaryButton uiId="phone.update.allow" label="Allow in Settings" icon="gear" onPress={allowInstalls} />
           ) : (
-            <PrimaryButton uiId="update.install" label={primary} icon="download" busy={busy} disabled={busy} onPress={updateNow} style={s.btn} />
+            <PrimaryButton uiId="update.install" label={primary} icon="download" busy={busy} disabled={busy} onPress={updateNow} />
           )}
-          <GlassButton uiId="update.later" label={u.phase === 'downloading' || u.phase === 'verifying' ? 'Cancel' : 'Later'} onPress={later} style={s.btn} />
-        </View>
+          <QuietButton uiId="update.later" label={u.phase === 'downloading' || u.phase === 'verifying' ? 'Cancel' : 'Later'} onPress={later} />
+        </SheetButtons>
       </View>
     </Sheet>
   );
@@ -79,6 +79,4 @@ const s = StyleSheet.create({
   progress: { marginVertical: 10, gap: 8 },
   line: { color: colors.textDim, fontSize: 14 },
   error: { color: colors.danger, fontSize: 15, lineHeight: 21, marginVertical: 8 },
-  actions: { gap: 10, marginTop: 12 },
-  btn: { alignSelf: 'stretch' },
 });
