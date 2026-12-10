@@ -18,6 +18,7 @@ import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {useIsFocused} from '@react-navigation/native';
 import Chip from '../components/Chip';
 import Focusable from '../components/Focusable';
+import {KeepInViewProvider, RevealBox, useKeepInView, useReveal} from '../components/KeepInView';
 import NavRail from '../components/NavRail';
 import {api, getSession, setSession} from '../api';
 import {useApp} from '../AppContext';
@@ -73,9 +74,13 @@ const Row = React.memo(function PrefRow({
   hasTVPreferredFocus?: boolean;
   onLongPress?: () => void;
 }) {
+  // The focused row is kept inside the screen's safe area (KeepInView.tsx):
+  // Android alone left it flush against the bottom edge of the panel.
+  const [boxRef, onFocused] = useReveal();
   return (
-    // 1.01, the site's .source-row / .episode figure: a full-width row lifts a
-    // touch instead of growing by tens of dp and landing on its neighbours.
+    <RevealBox boxRef={boxRef}>
+    {/* 1.01, the site's .source-row / .episode figure: a full-width row lifts a
+        touch instead of growing by tens of dp and landing on its neighbours. */}
     <Focusable
       scaleTo={1.01}
       // A full-width row has nothing to its left, so LEFT belongs to the rail.
@@ -84,6 +89,7 @@ const Row = React.memo(function PrefRow({
       hasTVPreferredFocus={hasTVPreferredFocus}
       onPress={onPress}
       onLongPress={onLongPress}
+      onFocusChange={onFocused}
       style={styles.row}
       highlightColor={colors.surfaceHover}>
       <View style={styles.rowText}>
@@ -92,6 +98,7 @@ const Row = React.memo(function PrefRow({
       </View>
       <Text style={styles.rowValue}>{value}</Text>
     </Focusable>
+    </RevealBox>
   );
 });
 
@@ -281,6 +288,8 @@ export default function Settings({
   // gains focus while the page is scrolled takes it back to the top, as Detail's
   // header rows do (ToTop). At the top already, the call moves nothing.
   const scrollRef = useRef<ScrollView>(null);
+  const keep = useKeepInView(scrollRef);
+  const signOutBox = useRef<View | null>(null);
   const chipToTop = useCallback((f: boolean) => {
     if (f) scrollRef.current?.scrollTo({y: 0, animated: true});
   }, []);
@@ -337,7 +346,9 @@ export default function Settings({
       <ScrollView
         ref={scrollRef}
         style={styles.scroll}
+        {...keep.scrollProps}
         contentContainerStyle={[styles.content, {paddingBottom: safeBottom + spacing.xl}]}>
+        <KeepInViewProvider value={keep.reveal}>
         <Text style={styles.h1}>Settings</Text>
         <Text style={styles.sub}>for {me?.name || 'this profile'}</Text>
 
@@ -615,9 +626,11 @@ export default function Settings({
         {getSession() && !me?.kids ? (
           <>
             <Text style={styles.h2}>Account</Text>
+            <RevealBox boxRef={signOutBox}>
             <Focusable uiId="settings.signout"
               scaleTo={1.01}
               highlightColor={colors.surfaceHover}
+              onFocusChange={f => f && keep.reveal(signOutBox.current)}
               onPress={async () => {
                 // Revoke server-side first (best-effort), THEN forget locally —
                 // switchProfile routes to the gate or the login screen by mode.
@@ -634,8 +647,10 @@ export default function Settings({
                 Ends this TV's session — you'll sign in again with the QR or your password.
               </Text>
             </Focusable>
+            </RevealBox>
           </>
         ) : null}
+        </KeepInViewProvider>
       </ScrollView>
     </View>
   );
