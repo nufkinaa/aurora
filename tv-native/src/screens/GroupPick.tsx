@@ -1978,14 +1978,10 @@ const styles = StyleSheet.create({
   actionsCenter: {justifyContent: 'center'},
   hint: {color: PLAY.inkFaint, fontSize: 14, lineHeight: 19, marginTop: spacing.sm},
 
-  panel: {
-    backgroundColor: 'rgba(8,10,29,0.62)',
-    borderWidth: 1,
-    borderColor: PLAY.line,
-    borderRadius: 20,
-    paddingVertical: 14,
-    paddingHorizontal: 18,
-  },
+  // No tray (2026-12-11): the four labelled rows of chips stood in a bordered
+  // box of their own. The labels and the spacing group them; the rows now start
+  // on the title's left edge (see Pick.tsx `panel`).
+  panel: {paddingVertical: 6},
   groups: {gap: 10},
   group: {flexDirection: 'row', alignItems: 'flex-start', gap: 10},
   groupLabel: {width: 132, color: PLAY.inkFaint, fontSize: 13, lineHeight: 17, fontWeight: '800', letterSpacing: 1.4, paddingTop: 10},

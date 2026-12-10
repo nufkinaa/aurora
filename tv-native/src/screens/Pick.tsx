@@ -1230,14 +1230,12 @@ const styles = StyleSheet.create({
   noticeText: {flex: 1, color: AMBER, fontSize: 14, lineHeight: 19, fontWeight: '600'},
 
   // ---- the controls panel (glass) ----
-  panel: {
-    backgroundColor: 'rgba(255,255,255,0.035)',
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: radius.l,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-  },
+  // No tray (2026-12-11). This was a bordered, filled box holding the field
+  // (a box in a box), a rule, and rows of chips (a tray holding chips) — three
+  // nested shapes to say "these belong together", which the labels and the
+  // spacing already say. The field, the button and the dials now stand on the
+  // page, on the title's own left edge.
+  panel: {paddingTop: 2},
   askRow: {flexDirection: 'row', alignItems: 'center', gap: 12},
   field: {
     flex: 1,
@@ -1256,7 +1254,8 @@ const styles = StyleSheet.create({
   fieldFocused: {borderColor: colors.accent, backgroundColor: colors.surfaceHover},
   fieldOff: {opacity: 0.55},
   input: {flex: 1, color: colors.text, fontSize: 16, paddingVertical: 0, paddingHorizontal: 0},
-  hr: {height: 1, backgroundColor: colors.line, marginVertical: 12},
+  // (was a hairline across the tray: air does the same job without a line)
+  hr: {height: 14},
   // the folded panel: one line, the same glass as the panel
   summary: {
     flexDirection: 'row',
@@ -1277,7 +1276,8 @@ const styles = StyleSheet.create({
   summaryGhost: {opacity: 0, height: 0, paddingVertical: 0, borderWidth: 0, overflow: 'hidden'},
   dialRow: {flexDirection: 'row', alignItems: 'center', gap: 16},
   dialRowNext: {marginTop: 8},
-  vr: {width: 1, alignSelf: 'stretch', backgroundColor: colors.line, marginVertical: 4},
+  // (was a vertical rule between What and Era: a wider gap groups them as well)
+  vr: {width: 12},
   group: {flexDirection: 'row', alignItems: 'center', gap: 6},
   // A fixed label column, so the pills of What and Length start on one line.
   groupLabel: {flexDirection: 'row', alignItems: 'center', gap: 6, width: 92},
