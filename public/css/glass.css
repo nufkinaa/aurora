@@ -6583,8 +6583,10 @@ html[data-look="glass"] :is(.chip, .cat-pill, .season-pill, .source-filter, .pic
    runs apart, for a bend its thick body hides). */
 @media (min-width: 721px) {
   /* (a little more frosted than the bar, 3 px for 1.4) */
-  html[data-look="glass"][data-lens] .search-box {
-    --g-blur: blur(3px) var(--rg-lens, url(#rg-0)) saturate(1.8);
+  html[data-look="glass"][data-lens]:root .search-box {
+    /* (Clear's body since 2026-12-11: the page dimmed under the field, as
+       under the bar, holds its words) */
+    --g-blur: blur(3px) var(--rg-lens, url(#rg-0)) saturate(2) brightness(0.5);
   }
 }
 /* (the search field's body a step fuller, 75 % for 72: the nav's rim lights
