@@ -719,8 +719,6 @@
     border-radius: 999px;
     color: var(--text);
     background: rgba(16, 16, 22, 0.72);
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
     border: 1px solid rgba(255, 255, 255, 0.14);
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
     opacity: 0;
@@ -751,6 +749,11 @@
   .row.can-next .row-nav.next:focus {
     opacity: 1;
     pointer-events: auto;
+    /* the frost only on the one or two arrows that show: on every row's
+       hidden pair it was up to twenty-eight backdrops kept alive under an
+       always-moving sky for nothing (2026-12-11) */
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
   }
   .row-nav:hover {
     background: rgba(28, 28, 38, 0.9);
