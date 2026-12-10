@@ -516,6 +516,10 @@ const MenuTitle = ({icon, label, gap}: {icon: IconName; label: string; gap?: boo
   </View>
 );
 
+// The focused row's pill: the same white wash as before, a little stronger
+// (0.11 -> 0.17) so it reads over the menu's violet-to-green glass.
+const MENU_FOCUS_FILL = 'rgba(255,255,255,0.17)';
+
 const MenuItem = React.forwardRef<
   View,
   {
@@ -534,8 +538,14 @@ const MenuItem = React.forwardRef<
     uiId?: string; // [analytics] which control this is (Focusable.uiId)
   }
 >(function PlayerMenuItem({label, tag, on, star, sub, icon, dim, hasTVPreferredFocus, onPress, onFocusChange, uiId}, ref) {
+  // The focused row's words turn white (2026-12-11). Focus was only the pill —
+  // a faint one, under words in the dim grey — and from the sofa the row you
+  // were on was the hardest thing in the menu to find. The tick still says
+  // which choice is ON; white words under the pill say where YOU are. A menu
+  // holds a handful of rows that live only while it is open (the PBtn rule).
+  const [focused, setFocused] = useState(false);
   const name = (
-    <Text style={[styles.menuItemText, on && styles.menuItemTextOn, dim && styles.menuItemDim]} numberOfLines={1}>
+    <Text style={[styles.menuItemText, (on || focused) && styles.menuItemTextOn, dim && styles.menuItemDim]} numberOfLines={1}>
       {label}
       {star ? <Text style={styles.menuStar}>{'  ★'}</Text> : null}
     </Text>
@@ -546,9 +556,12 @@ const MenuItem = React.forwardRef<
       round
       noScale
       ring="none"
-      highlightColor={colors.surfaceHover}
+      highlightColor={MENU_FOCUS_FILL}
       hasTVPreferredFocus={hasTVPreferredFocus}
-      onFocusChange={onFocusChange}
+      onFocusChange={f => {
+        setFocused(f);
+        onFocusChange?.(f);
+      }}
       uiId={uiId}
       onPress={onPress}
       style={styles.menuItem}>
@@ -6620,7 +6633,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   // .menu-item .tag { margin-left: auto }
-  menuTag: {color: colors.textFaint, fontSize: 12, fontWeight: '700', marginLeft: 'auto'},
+  menuTag: {color: colors.textDim, fontSize: 12, fontWeight: '700', marginLeft: 'auto'},
   // NOT flex:1. The tag is pushed right by its own auto margin (which is what
   // the site does), because a flexing label shrinks to whatever the box already
   // is instead of making the box wide enough — "Resync subtitles" came out as
