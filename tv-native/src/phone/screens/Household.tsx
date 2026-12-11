@@ -9,7 +9,6 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {FlatList, Image, ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import {useIsFocused, useRoute, RouteProp} from '@react-navigation/native';
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {api, artSrc, HeroItem, HouseholdSentCard} from '../../api';
 import {useApp} from '../../AppContext';
 import {openItem} from '../../openItem';
@@ -36,7 +35,6 @@ export default function Household() {
   const navigation = usePNav();
   const {profileId} = useApp();
   const isFocused = useIsFocused();
-  const insets = useSafeAreaInsets();
   const bottom = useTabBarSpace();
   const {width} = useWindowDimensions();
   const cols = gridColumns(width);

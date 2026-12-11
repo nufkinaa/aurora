@@ -4,7 +4,7 @@
 // scroll. The categories, what "All" and "For you" mean and what an empty grid
 // says are the TV's (screens/Browse.tsx, browseCopy.ts), which are the site's.
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View} from 'react-native';
 import {useRoute, RouteProp} from '@react-navigation/native';
 import {api, HeroItem, ProfileState} from '../../api';
 import {useApp} from '../../AppContext';

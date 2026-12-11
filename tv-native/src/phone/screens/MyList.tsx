@@ -3,7 +3,7 @@
 // Streamable) over the grid. The sorts and filters are the TV's, which are
 // the site's (screens/MyList.tsx).
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {RefreshControl, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {RefreshControl, ScrollView, StyleSheet, View} from 'react-native';
 import {useIsFocused} from '@react-navigation/native';
 import {api, HeroItem, ProfileState} from '../../api';
 import {useApp} from '../../AppContext';
