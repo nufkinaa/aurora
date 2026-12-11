@@ -7232,3 +7232,12 @@ html[data-look="glass"]:root .genre-chips .chip.static + .chip.static::before {
     --g-blur: blur(3px) saturate(2) brightness(0.36);
   }
 }
+
+/* under a finger the small line "Problem with this copy?" is 40 px tall
+   like the chips (it was 35 at the small size: test/ui/tap-targets) */
+@media (hover: none), (pointer: coarse) {
+  html[data-look="glass"] .copy-problem {
+    min-height: 40px;
+    align-items: center;
+  }
+}
