@@ -351,6 +351,6 @@ const s = StyleSheet.create({
   // .search-wrap 6 16 4 · .cat-row 8 16, 8 apart · .filter-bar.tools 6 16 8, 4 apart
   searchWrap: {paddingHorizontal: GUTTER, paddingTop: 6, paddingBottom: 4},
   cats: {paddingHorizontal: GUTTER, paddingVertical: 8, gap: 8},
-  tools: {paddingHorizontal: GUTTER, paddingTop: 6, paddingBottom: 0, gap: 4},
+  tools: {paddingHorizontal: GUTTER, paddingTop: 6, paddingBottom: 0, gap: 8},
   surprise: {marginLeft: 'auto', marginTop: 3},
 });

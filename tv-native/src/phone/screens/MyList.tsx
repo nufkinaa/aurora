@@ -158,5 +158,5 @@ export default function MyList() {
 const s = StyleSheet.create({
   root: {flex: 1},
   // .filter-bar.tools: 6 16 8, the chips 4 apart
-  tools: {flexDirection: 'row', paddingHorizontal: GUTTER, paddingTop: 6, paddingBottom: 8, gap: 4},
+  tools: {flexDirection: 'row', paddingHorizontal: GUTTER, paddingTop: 6, paddingBottom: 8, gap: 8},
 });
