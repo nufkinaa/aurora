@@ -19,8 +19,7 @@ import {openActions} from '../../overlay';
 import {showToast} from '../../toast';
 import type {RootStackParamList} from '../../navigation';
 import {usePNav} from '../nav';
-import Tap from '../ui/Tap';
-import Icon from '../ui/Icon';
+import {GlassButton, PrimaryButton} from '../ui/Buttons';
 import {BackBar, useSolidBar} from '../ui/PageHead';
 import {useTabBarSpace} from '../ui/TabBar';
 import {colors, GUTTER, radius, edgeAll, RG_ROW} from '../theme';
@@ -222,14 +221,17 @@ export default function Sources() {
         ) : null}
         {s.badHere ? <Text style={st.bad}>{`Reported here: ${s.badHere.label}`}</Text> : null}
         <View style={st.btns}>
-          <Tap uiId="detail.source.download" onPress={() => (job && job.mine && DL_ACTIVE.includes(job.status) ? askCancelJob(job) : askFirst(s, 'download', () => save(s)))} style={st.save} accessibilityRole="button" accessibilityLabel={`Save ${s.qualityLabel || s.quality}`}>
-            <Icon name="download" size={18} color={colors.bg} />
-            <Text style={st.saveText}>{job?.status === 'done' ? 'Saved' : job && job.mine && DL_ACTIVE.includes(job.status) ? 'Cancel' : job && DL_ACTIVE.includes(job.status) ? 'Saving…' : 'Save'}</Text>
-          </Tap>
-          <Tap uiId="detail.source.play" onPress={() => askFirst(s, 'play', () => play(s))} style={st.stream} accessibilityRole="button" accessibilityLabel={`Stream ${s.qualityLabel || s.quality}`}>
-            <Icon name="play" size={16} color={colors.text} />
-            <Text style={st.streamText}>Stream</Text>
-          </Tap>
+          {/* (a row's two actions: the shared buttons at the middle size - they were a hand-built pair, 48 tall) */}
+          <PrimaryButton
+            uiId="detail.source.download"
+            small
+            icon="download"
+            label={job?.status === 'done' ? 'Saved' : job && job.mine && DL_ACTIVE.includes(job.status) ? 'Cancel' : job && DL_ACTIVE.includes(job.status) ? 'Saving…' : 'Save'}
+            a11yLabel={`Save ${s.qualityLabel || s.quality}`}
+            onPress={() => (job && job.mine && DL_ACTIVE.includes(job.status) ? askCancelJob(job) : askFirst(s, 'download', () => save(s)))}
+            style={st.act}
+          />
+          <GlassButton uiId="detail.source.play" small on icon="play" label="Stream" a11yLabel={`Stream ${s.qualityLabel || s.quality}`} onPress={() => askFirst(s, 'play', () => play(s))} style={st.act} />
         </View>
       </View>
     );
@@ -270,7 +272,8 @@ export default function Sources() {
 
 const st = StyleSheet.create({
   root: {flex: 1},
-  h1: {color: colors.text, fontSize: 30, fontWeight: '900'},
+  // the page's name at every page's size (ui/PageHead.tsx; it was 30 here)
+  h1: {color: colors.text, fontSize: 24, fontWeight: '900', letterSpacing: -0.72, lineHeight: 36},
   sub: {color: colors.textDim, fontSize: 15, marginTop: 4},
   release: {color: '#ffcf8a', fontSize: 15, fontWeight: '700', marginTop: 10},
   empty: {padding: 40, alignItems: 'center'},
@@ -286,9 +289,6 @@ const st = StyleSheet.create({
   facts: {color: colors.textDim, fontSize: 13, marginTop: 6},
   tags: {color: colors.textFaint, fontSize: 12, marginTop: 4},
   bad: {color: '#ffb3b3', fontSize: 12, marginTop: 4},
-  btns: {flexDirection: 'row', gap: 10, marginTop: 12},
-  save: {flex: 1, height: 48, borderRadius: 24, backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, overflow: 'hidden'},
-  saveText: {color: colors.bg, fontSize: 15, fontWeight: '800'},
-  stream: {flex: 1, height: 48, borderRadius: 24, backgroundColor: 'rgba(12,14,30,0.55)', borderWidth: 1, borderColor: colors.glassEdge, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, overflow: 'hidden'},
-  streamText: {color: colors.text, fontSize: 15, fontWeight: '800'},
+  btns: {flexDirection: 'row', gap: 8, marginTop: 12},
+  act: {flex: 1},
 });

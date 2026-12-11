@@ -10,11 +10,11 @@ import {track} from '../../usage';
 import {showToast} from '../../toast';
 import {reportContext, reportPeek, ReportContext} from '../../clientContext';
 import {pushScreen, rootNav} from '../../rootNav';
-import Sheet from '../ui/Sheet';
+import Sheet, {SheetButtons} from '../ui/Sheet';
 import Field from '../ui/Field';
 import {GlassButton, PrimaryButton} from '../ui/Buttons';
 import Tap from '../ui/Tap';
-import {GUTTER, RG_LINES} from '../theme';
+import {CTL, GUTTER, RG_LINES} from '../theme';
 
 
 export function JoinPartySheet({onClose}: {onClose: () => void}) {
@@ -37,14 +37,20 @@ export function JoinPartySheet({onClose}: {onClose: () => void}) {
     pushScreen('Player', {...route, party: c});
   };
   return (
-    <Sheet visible onClose={onClose} title="Join a watch party" sub="Type the code another screen shows, and watch in step with it.">
+    <Sheet
+      visible
+      onClose={onClose}
+      title="Join a watch party"
+      sub="Type the code another screen shows, and watch in step with it."
+      footer={
+        <SheetButtons>
+          <PrimaryButton uiId="party.join" label="Join" icon="people" onPress={join} busy={busy} disabled={code.trim().length < 4} />
+          <GlassButton label="Cancel" onPress={onClose} />
+        </SheetButtons>
+      }>
       <View style={s.pad}>
         <Field value={code} onChangeText={t => setCode(t.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 8))} autoFocus autoCapitalize="characters" autoCorrect={false} placeholder="ABCD" returnKeyType="go" onSubmitEditing={join} style={s.code} />
         {err ? <Text style={s.err}>{err}</Text> : null}
-        <View style={s.row}>
-          <PrimaryButton uiId="party.join" label="Join" icon="people" onPress={join} busy={busy} disabled={code.trim().length < 4} style={{flex: 1}} />
-          <GlassButton label="Cancel" onPress={onClose} />
-        </View>
       </View>
     </Sheet>
   );
@@ -76,7 +82,17 @@ export function ReportSheet({hint, onClose}: {hint?: string; onClose: () => void
     }
   };
   return (
-    <Sheet visible onClose={onClose} title="Report a problem" sub="A few words is enough. Where you are, what is playing, your last steps in the app and facts about this phone come along by themselves — never anything you typed, except a search you ran.">
+    <Sheet
+      visible
+      onClose={onClose}
+      title="Report a problem"
+      sub="A few words is enough. Where you are, what is playing, your last steps in the app and facts about this phone come along by themselves — never anything you typed, except a search you ran."
+      footer={
+        <SheetButtons>
+          <PrimaryButton uiId="report.send" label="Send report" icon="send" onPress={send} busy={busy} disabled={!text.trim()} />
+          <GlassButton label="Cancel" onPress={onClose} />
+        </SheetButtons>
+      }>
       <View style={s.pad}>
         <Field value={text} onChangeText={setText} autoFocus multiline placeholder="What went wrong? What did you expect?" style={s.text} />
         <Tap uiId="report.peek" flat onPress={togglePeek} accessibilityRole="button" style={s.peekTap}>
@@ -88,10 +104,6 @@ export function ReportSheet({hint, onClose}: {hint?: string; onClose: () => void
           </ScrollView>
         ) : null}
         {err ? <Text style={s.err}>{err}</Text> : null}
-        <View style={s.row}>
-          <PrimaryButton uiId="report.send" label="Send report" icon="send" onPress={send} busy={busy} disabled={!text.trim()} style={{flex: 1}} />
-          <GlassButton label="Cancel" onPress={onClose} />
-        </View>
       </View>
     </Sheet>
   );
@@ -105,7 +117,6 @@ const s = StyleSheet.create({
   // [report trail] what comes along, and a look at it
   peekTap: {marginTop: 4, paddingVertical: 10, alignSelf: 'flex-start'},
   peekToggle: {color: 'rgba(255,255,255,0.78)', fontSize: 13.5, fontWeight: '600'},
-  peekBox: {maxHeight: 240, marginTop: 4, padding: 10, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.05)', ...RG_LINES, borderWidth: StyleSheet.hairlineWidth},
+  peekBox: {maxHeight: 240, marginTop: 4, padding: 10, borderRadius: 12, backgroundColor: CTL.on, ...RG_LINES, borderWidth: StyleSheet.hairlineWidth},
   peekText: {color: 'rgba(255,255,255,0.72)', fontSize: 11.5, lineHeight: 16, fontFamily: 'monospace'},
-  row: {flexDirection: 'row', gap: 10, marginTop: 16},
 });

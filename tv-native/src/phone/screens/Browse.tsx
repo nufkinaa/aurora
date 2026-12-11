@@ -4,7 +4,7 @@
 // scroll. The categories, what "All" and "For you" mean and what an empty grid
 // says are the TV's (screens/Browse.tsx, browseCopy.ts), which are the site's.
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View} from 'react-native';
 import {useRoute, RouteProp} from '@react-navigation/native';
 import {api, HeroItem, ProfileState} from '../../api';
 import {useApp} from '../../AppContext';
@@ -24,6 +24,7 @@ import {useTabBarSpace} from '../ui/TabBar';
 import Sheet from '../ui/Sheet';
 import ListRow from '../ui/Row';
 import Icon from '../ui/Icon';
+import Empty from '../ui/Empty';
 import {onReselect} from '../tabs';
 import {colors, GUTTER} from '../theme';
 
@@ -304,15 +305,9 @@ export function BrowseScreen({kind, pushed}: {kind: 'movie' | 'show'; pushed?: b
         footer={loading ? <ActivityIndicator color={colors.text} style={{margin: 24}} /> : null}
         empty={
           loading || lib === null ? null : err ? (
-            <View style={s.empty}>
-              <Text style={s.emptyText}>Couldn't load this list.</Text>
-              <GlassButton uiId="browse.retry" label="Try again" icon="refresh" onPress={() => setTryN(n => n + 1)} style={{marginTop: 12}} />
-            </View>
+            <Empty icon={kind === 'show' ? 'series' : 'film'} line="Couldn't load this list." action="Try again" actionIcon="refresh" uiId="browse.retry" onAction={() => setTryN(n => n + 1)} />
           ) : (
-            <View style={s.empty}>
-              <Icon name={kind === 'show' ? 'series' : 'film'} size={40} color={colors.textFaint} />
-              <Text style={s.emptyText}>{empty.message}</Text>
-            </View>
+            <Empty icon={kind === 'show' ? 'series' : 'film'} line={empty.message} />
           )
         }
       />
@@ -356,8 +351,6 @@ const s = StyleSheet.create({
   // .search-wrap 6 16 4 · .cat-row 8 16, 8 apart · .filter-bar.tools 6 16 8, 4 apart
   searchWrap: {paddingHorizontal: GUTTER, paddingTop: 6, paddingBottom: 4},
   cats: {paddingHorizontal: GUTTER, paddingVertical: 8, gap: 8},
-  tools: {paddingHorizontal: GUTTER, paddingTop: 6, paddingBottom: 0, gap: 4},
+  tools: {paddingHorizontal: GUTTER, paddingTop: 6, paddingBottom: 0, gap: 8},
   surprise: {marginLeft: 'auto', marginTop: 3},
-  empty: {alignItems: 'center', padding: 40, gap: 12},
-  emptyText: {color: colors.textDim, fontSize: 16, textAlign: 'center'},
 });

@@ -14,6 +14,7 @@ import {routeStarted} from '../routeTiming';
 import {dropWindowBackground, frameScreen, restoreWindowBackground} from '../perfTier';
 import Tabs from './screens/Tabs';
 import TabBar from './ui/TabBar';
+import {setUnderMore} from './ui/whereAmI';
 import {setTabBarShown} from './ui/tabBarShown';
 import Sky from './ui/Sky';
 import PhoneOverlays from './Overlays';
@@ -115,6 +116,7 @@ export default function PhoneNavigator() {
           // (a fresh start of the app's screens — Children mode going on or off
           // remounts them, AppRoot — begins with the tab bar out)
           setTabBarShown(true);
+          setUnderMore(navRef.getRootState()?.routes.map(x => x.name)); // a fresh stack: the tabs (ui/whereAmI.ts)
           const r = navRef.getCurrentRoute();
           if (r) routeStarted(`phone:${r.name.toLowerCase()}`, r.key);
           frameScreen((r?.name || 'home').toLowerCase());
@@ -127,6 +129,7 @@ export default function PhoneNavigator() {
           routeStarted(`phone:${r.name.toLowerCase()}`, r.key);
           frameScreen(r.name.toLowerCase());
           trailScreen('phone', r); // [report trail]
+          setUnderMore(navRef.getRootState()?.routes.map(x => x.name)); // which word of the tab bar is lit (ui/whereAmI.ts)
           setRoute(r.name);
           onPlayRoute(r);
         }}>

@@ -172,7 +172,7 @@ export const FrameCard = memo(function FrameCard({
           hitSlop={14}
           borderless
           style={s.remove}>
-          <Text style={s.removeX}>✕</Text>
+          <Icon name="close" size={12} color={colors.text} />
         </Tap>
       ) : null}
     </Tap>
@@ -268,5 +268,4 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  removeX: {color: colors.text, fontSize: 11.2, fontWeight: '800'},
 });

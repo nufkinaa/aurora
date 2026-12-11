@@ -30,7 +30,7 @@ import type {Calendar, CalendarCell, CalendarGrid as Grid} from '../../calendar'
 import {artSrc} from './Cards';
 import Icon from './Icon';
 import Tap from './Tap';
-import {colors, edgeAll, GUTTER, radius, RG_DAY_HAS, RG_FOOT, RG_HAIR, RG_LINES, RG_PANE} from '../theme';
+import {BTN, colors, CTL, DISABLED, edgeAll, GUTTER, radius, RG_DAY_HAS, RG_FOOT, RG_HAIR, RG_LINES, RG_PANE} from '../theme';
 
 const GAP = 4;
 const MAX_W = 560; // a tablet / an unfolded phone: the month stays a phone's size
@@ -251,11 +251,12 @@ const s = StyleSheet.create({
   line: {flex: 1, minWidth: 0, color: colors.textDim, fontSize: 13, fontWeight: '700'},
   lineQuiet: {color: colors.textFaint},
   nav: {flexDirection: 'row', gap: 6},
-  arrow: {width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.07)', ...RG_LINES},
-  off: {opacity: 0.3},
+  // the month's arrows and Today: the control's body on the page (theme.ts CTL), not a white veil
+  arrow: {width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: CTL.page, ...RG_LINES},
+  off: {opacity: DISABLED},
   todayRow: {flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4, marginBottom: 12},
-  todayBtn: {paddingHorizontal: 16, minHeight: 36, justifyContent: 'center', borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.07)', ...RG_LINES},
-  todayText: {color: colors.text, fontSize: 14, fontWeight: '800'},
+  todayBtn: {paddingHorizontal: BTN.S.pad, height: BTN.S.h, justifyContent: 'center', borderRadius: radius.pill, backgroundColor: CTL.page, ...RG_LINES},
+  todayText: {color: colors.text, fontSize: BTN.S.font, fontWeight: BTN.weight},
   weekRow: {flexDirection: 'row', gap: GAP, marginBottom: GAP},
   wd: {color: colors.textFaint, fontSize: 11, fontWeight: '800', textAlign: 'center', marginBottom: 2},
   // a plain day: the rim's dim top and sides, the lit foot as its bottom border (a border, not a shadow: 35 of them)

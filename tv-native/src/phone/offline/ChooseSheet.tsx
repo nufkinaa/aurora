@@ -6,9 +6,11 @@
 // Select all / Clear, the size once for all, the running total and the room, one Save.
 import React, {useEffect, useMemo, useState} from 'react';
 import {NativeModules, StyleSheet, Text, View} from 'react-native';
-import Sheet from '../ui/Sheet';
+import Sheet, {SheetButtons} from '../ui/Sheet';
 import Tap from '../ui/Tap';
-import {colors, GUTTER, radius, RG_LINES, edgeAll} from '../theme';
+import WordTabs from '../ui/WordTabs';
+import {ChipButton, GlassButton, PrimaryButton} from '../ui/Buttons';
+import {colors, CTL, GUTTER, radius, RG_LINES, edgeAll} from '../theme';
 import {api} from '../../api';
 import {showToast} from '../../toast';
 import Mark, {AMBER, INK, MINT, RED} from './Mark';
@@ -152,32 +154,56 @@ export default function ChooseSheet() {
       return n;
     });
   return (
-    <Sheet visible onClose={close} title="Choose episodes" sub={`“${show.title}” — tick the ones to save on this device. They play with no connection.`}>
+    <Sheet
+      visible
+      onClose={close}
+      title="Save episodes"
+      sub={`“${show.title}” — tick the ones to save on this device. They play with no connection.`}
+      // the foot stays in view while the episodes scroll: what is picked, the room, and the buttons
+      // (the one main action is the white pill, as on every sheet; the mint stays what it means -
+      // saved, or about to be: the ticks)
+      footer={
+        <>
+          <Text style={s.total} accessibilityLiveRegion="polite">
+            {totalLine(picked, quality, typical)}
+          </Text>
+          {free ? <Text style={[s.room, bytes > free && {color: RED}]}>{`Room on this device: ≈ ${fmtSize(free)}${bytes > free ? ' — not enough for all of these' : ''}`}</Text> : null}
+          <SheetButtons style={{marginTop: 12}}>
+            <PrimaryButton
+              uiId="offline.choose.save"
+              label={saveWords(picked.length)}
+              disabled={!picked.length}
+              onPress={() => {
+                lastSize = quality;
+                const sh = show;
+                close();
+                run(sh, picked, quality);
+              }}
+            />
+            <GlassButton uiId="offline.choose.cancel" label="Not now" onPress={close} />
+          </SheetButtons>
+        </>
+      }>
       {seasons.length > 1 ? (
-        <View style={s.chips} accessibilityRole="tablist">
-          {seasons.map(se => {
-            const on = se.number === season;
+        // (a season is a TAB - where you are in the list - so it is a word with the lit mark, as on the
+        // show's own page; how many are ticked in it stays in the mint)
+        <WordTabs
+          uiId="offline.choose.season"
+          scroll
+          value={season}
+          onChange={setSeason}
+          style={s.seasons}
+          tabs={seasons.map(se => {
             const n = rows.filter(r => r.season === se.number && ticked.has(r.key)).length;
-            return (
-              <Tap key={se.number} uiId="offline.choose.season" onPress={() => setSeason(se.number)} style={[s.chip, on && s.chipOn]} accessibilityRole="tab" accessibilityState={{selected: on}} accessibilityLabel={`Season ${se.number}${n ? `, ${n} ticked` : ''}`}>
-                <Text style={s.chipText}>
-                  {`Season ${se.number}`}
-                  {n ? <Text style={{color: MINT}}>{` · ${n}`}</Text> : null}
-                </Text>
-              </Tap>
-            );
+            return {key: se.number, label: `Season ${se.number}`, note: n ? ` · ${n}` : undefined, noteColor: MINT, a11yLabel: `Season ${se.number}${n ? `, ${n} ticked` : ''}`};
           })}
-        </View>
+        />
       ) : (
         <Text style={s.only}>{`Season ${season}`}</Text>
       )}
       <View style={s.tools}>
-        <Tap uiId="offline.choose.all" onPress={() => setTicked(t => new Set([...t, ...inSeason.filter(r => tickable(r.st)).map(r => r.key)]))} style={s.tool} accessibilityRole="button" accessibilityLabel="Select all">
-          <Text style={s.toolText}>Select all</Text>
-        </Tap>
-        <Tap uiId="offline.choose.clear" onPress={() => setTicked(t => new Set([...t].filter(k => !inSeason.some(r => r.key === k))))} style={s.tool} accessibilityRole="button" accessibilityLabel="Clear">
-          <Text style={s.toolText}>Clear</Text>
-        </Tap>
+        <GlassButton uiId="offline.choose.all" size="S" label="Select all" onPress={() => setTicked(t => new Set([...t, ...inSeason.filter(r => tickable(r.st)).map(r => r.key)]))} />
+        <GlassButton uiId="offline.choose.clear" size="S" label="Clear" onPress={() => setTicked(t => new Set([...t].filter(k => !inSeason.some(r => r.key === k))))} />
       </View>
       {inSeason.map(r => {
         const can = tickable(r.st);
@@ -219,36 +245,8 @@ export default function ChooseSheet() {
       <View style={s.chips} accessibilityRole="radiogroup">
         {CHOOSE_SIZES.map(z => {
           const on = z.quality === quality;
-          return (
-            <Tap key={z.quality} uiId="offline.choose.size" onPress={() => setQuality(z.quality)} style={[s.chip, on && s.chipOn]} accessibilityRole="radio" accessibilityState={{checked: on}} accessibilityLabel={z.label}>
-              {on ? <Text style={s.chipTick}>✓</Text> : null}
-              <Text style={s.chipText}>{z.label}</Text>
-            </Tap>
-          );
+          return <ChipButton key={z.quality} uiId="offline.choose.size" role="radio" label={z.label} active={on} onPress={() => setQuality(z.quality)} />;
         })}
-      </View>
-      <Text style={s.total} accessibilityLiveRegion="polite">
-        {totalLine(picked, quality, typical)}
-      </Text>
-      {free ? <Text style={[s.room, bytes > free && {color: RED}]}>{`Room on this device: ≈ ${fmtSize(free)}${bytes > free ? ' — not enough for all of these' : ''}`}</Text> : null}
-      <View style={s.foot}>
-        <Tap uiId="offline.choose.cancel" onPress={close} style={s.btn} accessibilityRole="button" accessibilityLabel="Not now">
-          <Text style={s.btnText}>Not now</Text>
-        </Tap>
-        <Tap
-          uiId="offline.choose.save"
-          disabled={!picked.length}
-          onPress={() => {
-            lastSize = quality;
-            const sh = show;
-            close();
-            run(sh, picked, quality);
-          }}
-          style={[s.btn, s.save, !picked.length && {opacity: 0.5}]}
-          accessibilityRole="button"
-          accessibilityLabel={saveWords(picked.length)}>
-          <Text style={[s.btnText, {color: INK}]}>{saveWords(picked.length)}</Text>
-        </Tap>
       </View>
     </Sheet>
   );
@@ -256,15 +254,10 @@ export default function ChooseSheet() {
 
 const s = StyleSheet.create({
   chips: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: GUTTER, marginTop: 4, marginBottom: 6},
-  chip: {flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 14, borderRadius: 999, backgroundColor: colors.chip, ...RG_LINES},
-  chipOn: {backgroundColor: 'rgba(110,231,183,0.16)', ...edgeAll(MINT), borderWidth: 1.5},
-  chipText: {color: colors.text, fontSize: 14.4, fontWeight: '700'},
-  chipTick: {color: MINT, fontSize: 13, fontWeight: '900'},
+  seasons: {flexGrow: 0, marginBottom: 2},
   only: {color: colors.textDim, fontSize: 14.4, fontWeight: '800', paddingHorizontal: GUTTER + 4, marginBottom: 4},
   tools: {flexDirection: 'row', gap: 8, paddingHorizontal: GUTTER, marginBottom: 8},
-  tool: {minHeight: 44, paddingHorizontal: 16, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.glassStrong, ...RG_LINES},
-  toolText: {color: colors.text, fontSize: 14, fontWeight: '800'},
-  row: {flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, marginHorizontal: GUTTER, marginBottom: 6, paddingHorizontal: 12, paddingVertical: 9, borderRadius: radius.l, backgroundColor: 'rgba(255,255,255,0.05)', ...RG_LINES},
+  row: {flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, marginHorizontal: GUTTER, marginBottom: 6, paddingHorizontal: 12, paddingVertical: 9, borderRadius: radius.l, backgroundColor: CTL.on, ...RG_LINES},
   rowOn: {backgroundColor: 'rgba(110,231,183,0.1)', ...edgeAll('rgba(110,231,183,0.6)'), borderWidth: 1.5},
   box: {width: 22, height: 22, borderRadius: 7, borderWidth: 1.6, borderColor: 'rgba(255,255,255,0.5)', alignItems: 'center', justifyContent: 'center'},
   boxOn: {backgroundColor: MINT, borderColor: MINT},
@@ -275,10 +268,6 @@ const s = StyleSheet.create({
   meta: {color: colors.textFaint, fontSize: 12.8, marginTop: 2},
   what: {fontSize: 12.8, fontWeight: '700', marginTop: 2},
   label: {color: colors.text, fontSize: 14.4, fontWeight: '800', paddingHorizontal: GUTTER + 4, marginTop: 10, marginBottom: 6},
-  total: {color: colors.text, fontSize: 15, fontWeight: '800', paddingHorizontal: GUTTER + 4, marginTop: 8},
-  room: {color: colors.textDim, fontSize: 13.5, paddingHorizontal: GUTTER + 4, marginTop: 4},
-  foot: {flexDirection: 'row', justifyContent: 'space-between', gap: 10, paddingHorizontal: GUTTER, marginTop: 14},
-  btn: {minHeight: 44, paddingHorizontal: 18, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.glassStrong, ...RG_LINES},
-  save: {backgroundColor: MINT, ...edgeAll(MINT), flexGrow: 1},
-  btnText: {color: colors.text, fontSize: 15, fontWeight: '800'},
+  total: {color: colors.text, fontSize: 15, fontWeight: '800', marginTop: 10},
+  room: {color: colors.textDim, fontSize: 13.5, marginTop: 4},
 });

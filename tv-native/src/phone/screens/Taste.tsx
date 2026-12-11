@@ -885,7 +885,7 @@ export function TasteList({navigation}: NativeStackScreenProps<PhoneStackParamLi
           </Text>
           <View style={s.nopeChips}>
             {nopes.map(t => (
-              <ChipButton uiId="taste.unnope" key={keyOf(t) || t.title} label={`${t.title}  ✕`} onPress={() => unNope(t)} />
+              <ChipButton uiId="taste.unnope" key={keyOf(t) || t.title} label={t.title} removes a11yLabel={`${t.title}: take it back`} onPress={() => unNope(t)} />
             ))}
           </View>
         </View>

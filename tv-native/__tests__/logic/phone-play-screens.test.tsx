@@ -94,6 +94,7 @@ const mockShare = jest.fn(() => Promise.resolve(true));
 jest.mock('../../src/phone/native', () => ({phoneNative: {haptic: () => {}, sharePicture: (...a: unknown[]) => mockShare(...(a as []))}}));
 jest.mock('../../src/phone/ui/Cards', () => ({artSrc: () => ({src: null})}));
 jest.mock('../../src/phone/ui/tabBarShown', () => ({setTabBarShown: jest.fn()}));
+jest.mock('../../src/phone/ui/Icon', () => 'Icon');
 jest.mock('../../src/phone/ui/Tap', () => {
   const R = jest.requireActual('react');
   return {__esModule: true, default: (p: Record<string, unknown>) => R.createElement('Tap', p, p.children as never)};

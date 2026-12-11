@@ -2,10 +2,10 @@
 // pill, the magnifier 22 dp in the dim grey, the words 20/600, a round ✕ to clear
 // it and, where there is one, the round mic inside the pill on the right.
 import React, {forwardRef} from 'react';
-import {StyleSheet, Text, TextInput, TextInputProps, View} from 'react-native';
+import {StyleSheet, TextInput, TextInputProps, View} from 'react-native';
 import Icon from './Icon';
 import Tap from './Tap';
-import {colors, RG_RINGED, G_FILL} from '../theme';
+import {colors, CTL, RG_BODY, RG_RINGED} from '../theme';
 import GlassRim from './GlassRim';
 
 type Props = TextInputProps & {
@@ -37,7 +37,7 @@ const SearchBox = forwardRef<TextInput, Props>(function SearchBox({value, onClea
       />
       {value && onClear ? (
         <Tap uiId={uiIdClear} borderless hitSlop={8} onPress={onClear} style={s.clear} accessibilityRole="button" accessibilityLabel="Clear search">
-          <Text style={s.clearX}>✕</Text>
+          <Icon name="close" size={16} color={colors.textDim} />
         </Tap>
       ) : null}
       {onMic ? (
@@ -60,15 +60,16 @@ const s = StyleSheet.create({
     gap: 14,
     paddingLeft: 22,
     paddingRight: 12,
-    backgroundColor: 'rgba(60,64,160,0.22)',
-    experimental_backgroundImage: G_FILL,
+    // the field wears the buttons' body (theme.ts CTL: the deep navy on the page; it was a blue-grey
+    // veil, a second material beside the chips under it) and the nav's body gradient
+    backgroundColor: CTL.page,
+    experimental_backgroundImage: RG_BODY,
     // the full glass: the nav's edge, GlassRim on the kept border (its width unknown: so it clips)
     ...RG_RINGED,
     overflow: 'hidden',
   },
   input: {flex: 1, minWidth: 0, height: 56, padding: 0, color: colors.text, fontSize: 20, fontWeight: '600'},
-  clear: {width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)'},
-  clearX: {color: colors.textDim, fontSize: 15.2, fontWeight: '800'},
-  mic: {width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)'},
+  clear: {width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.09)'},
+  mic: {width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.09)'},
   micOn: {backgroundColor: colors.accent},
 });

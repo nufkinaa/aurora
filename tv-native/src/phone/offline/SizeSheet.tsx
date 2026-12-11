@@ -5,9 +5,10 @@
 // "Always use the size I pick", and Not now. One sheet for every place that saves.
 import React, {useEffect, useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
-import Sheet from '../ui/Sheet';
+import Sheet, {SheetButtons} from '../ui/Sheet';
 import Tap from '../ui/Tap';
-import {colors, GUTTER, radius, RG_LINES, edgeAll} from '../theme';
+import {ChipButton, GlassButton} from '../ui/Buttons';
+import {colors, CTL, CTL_ON, GUTTER, radius, RG_LINES} from '../theme';
 import {fmtSize, Option, sizeText, Sound, soundLabel} from './rules';
 import {MINT} from './Mark';
 
@@ -46,12 +47,6 @@ const close = (a: SizeAnswer | null) => {
   c?.resolve(a);
 };
 
-const Tick = () => (
-  <View style={s.tick}>
-    <Text style={s.tickMark}>✓</Text>
-  </View>
-);
-
 export default function SizeSheet() {
   const [, setN] = useState(0);
   useEffect(() => {
@@ -73,7 +68,16 @@ export default function SizeSheet() {
   const sounds = o?.sounds && o.sounds.length > 1 ? o.sounds : [];
   const pick = (quality: string) => close({quality, audio: sounds.length ? audio : 0, always, scope});
   return (
-    <Sheet visible={!!o} onClose={() => close(null)} title="Save to this device — which size?" sub={o ? `“${o.name}”` : undefined}>
+    <Sheet
+      visible={!!o}
+      onClose={() => close(null)}
+      title="Save to this device — which size?"
+      sub={o ? `“${o.name}”` : undefined}
+      footer={
+        <SheetButtons style={{marginTop: 12}}>
+          <GlassButton uiId="offline.notnow" label="Not now" onPress={() => close(null)} />
+        </SheetButtons>
+      }>
       {o ? (
         <View style={{paddingBottom: 4}}>
           <Text style={s.lead}>{o.lead || 'It will be kept inside Aurora on this device and play with no server in reach.'}</Text>
@@ -83,12 +87,7 @@ export default function SizeSheet() {
               <View style={s.chips}>
                 {sounds.map((t, i) => {
                   const on = i === audio;
-                  return (
-                    <Tap key={i} uiId="offline.sound.pick" onPress={() => setAudio(i)} style={[s.chip, on && s.chipOn]} accessibilityRole="radio" accessibilityState={{checked: on}} accessibilityLabel={soundLabel(t)}>
-                      {on ? <Tick /> : null}
-                      <Text style={s.chipText}>{soundLabel(t)}</Text>
-                    </Tap>
-                  );
+                  return <ChipButton key={i} uiId="offline.sound.pick" role="radio" label={soundLabel(t)} active={on} onPress={() => setAudio(i)} />;
                 })}
               </View>
             </View>
@@ -120,13 +119,7 @@ export default function SizeSheet() {
             );
           })}
           <View style={s.foot}>
-            <Tap uiId="offline.always" onPress={() => setAlways(a => !a)} style={[s.chip, always && s.chipOn]} accessibilityRole="checkbox" accessibilityState={{checked: always}} accessibilityLabel="Always use the size I pick">
-              {always ? <Tick /> : null}
-              <Text style={s.chipText}>Always use the size I pick</Text>
-            </Tap>
-            <Tap uiId="offline.notnow" onPress={() => close(null)} style={s.btn} accessibilityRole="button" accessibilityLabel="Not now">
-              <Text style={s.btnText}>Not now</Text>
-            </Tap>
+            <ChipButton uiId="offline.always" role="checkbox" label="Always use the size I pick" active={always} onPress={() => setAlways(a => !a)} />
           </View>
         </View>
       ) : null}
@@ -138,24 +131,19 @@ const s = StyleSheet.create({
   lead: {color: colors.textDim, fontSize: 14.4, lineHeight: 21, paddingHorizontal: GUTTER + 4, marginBottom: 10},
   label: {color: colors.text, fontSize: 14, fontWeight: '800', paddingHorizontal: GUTTER + 4, marginTop: 2, marginBottom: 6},
   chips: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: GUTTER, marginBottom: 10},
-  chip: {flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 14, borderRadius: 999, backgroundColor: colors.chip, ...RG_LINES},
   // a chosen chip says so twice: the mint tint with a mint ring inside, and a tick before its words
-  chipOn: {backgroundColor: 'rgba(110,231,183,0.16)', ...edgeAll(MINT), borderWidth: 1.5},
-  chipText: {color: colors.text, fontSize: 14.4, fontWeight: '700'},
-  tick: {width: 14, height: 14, alignItems: 'center', justifyContent: 'center'},
-  tickMark: {color: MINT, fontSize: 13, fontWeight: '900', lineHeight: 15},
-  opt: {flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, marginHorizontal: GUTTER, marginBottom: 6, paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.l, backgroundColor: colors.glass, ...RG_LINES},
+  // a ticked line: the chosen state's violet (the mint is kept for what IS saved)
+  chipOn: {...CTL_ON},
+  opt: {flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, marginHorizontal: GUTTER, marginBottom: 6, paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.l, backgroundColor: CTL.on, ...RG_LINES},
   optLabel: {color: colors.text, fontSize: 16, fontWeight: '800'},
   optNote: {color: colors.textDim, fontSize: 13, marginTop: 2, lineHeight: 18},
   optSize: {color: colors.text, fontSize: 15, fontWeight: '800', fontVariant: ['tabular-nums']},
   tag: {color: MINT, fontSize: 11, fontWeight: '900', letterSpacing: 1},
   room: {color: colors.textDim, fontSize: 13.5, paddingHorizontal: GUTTER + 4, marginTop: 4, marginBottom: 8},
-  scope: {flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, marginHorizontal: GUTTER, marginBottom: 6, paddingHorizontal: 14, borderRadius: radius.l, backgroundColor: colors.chip, ...RG_LINES},
+  scope: {flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, marginHorizontal: GUTTER, marginBottom: 6, paddingHorizontal: 14, borderRadius: radius.l, backgroundColor: CTL.on, ...RG_LINES},
   ring: {width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.6)', alignItems: 'center', justifyContent: 'center'},
   ringOn: {backgroundColor: MINT, borderColor: MINT},
   ringTick: {color: '#0b0c14', fontSize: 11, fontWeight: '900', lineHeight: 13},
   scopeText: {color: colors.text, fontSize: 14.4, fontWeight: '700', flexShrink: 1},
-  foot: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingHorizontal: GUTTER, marginTop: 8},
-  btn: {minHeight: 44, paddingHorizontal: 18, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.glassStrong, ...RG_LINES},
-  btnText: {color: colors.text, fontSize: 15, fontWeight: '800'},
+  foot: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingHorizontal: GUTTER, marginTop: 8},
 });

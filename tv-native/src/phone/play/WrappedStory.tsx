@@ -25,6 +25,7 @@ import {RG_LINES} from '../theme';
 import {showToast} from '../../toast';
 import {phoneNative} from '../native';
 import {setTabBarShown} from '../ui/tabBarShown';
+import Icon from '../ui/Icon';
 import {AURORA, Key, PlayRoom, RoundKey} from './ui';
 import ChapterView, {ChapterApi} from './WrappedChapters';
 import {ShareCard, ShareCardHandle} from './ShareCard';
@@ -314,7 +315,7 @@ export default function WrappedStory({c, still, poster, onClose}: {c: Ctx; still
                 calm={still}
               />
             )}
-            <RoundKey uiId="story.close" label="Close" onPress={onClose} glyph="✕" />
+            <RoundKey uiId="story.close" label="Close" onPress={onClose} glyph={<Icon name="close" size={20} color={PLAY.ink} />} />
           </View>
         </View>
       </Animated.View>

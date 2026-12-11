@@ -43,7 +43,7 @@ import Tap from '../ui/Tap';
 import {PrimaryButton} from '../ui/Buttons';
 import {phoneNative} from '../native';
 import {pushPhone} from '../nav';
-import {colors, edgeAll, RG_EDGE, RG_FIELD, RG_LINES, RG_RINGED, RG_RINGED_S} from '../theme';
+import {BTN, colors, CTL, edgeAll, RG_EDGE, RG_FIELD, RG_LINES, RG_RINGED, RG_RINGED_S, TAB_WORD} from '../theme';
 import GlassRim from '../ui/GlassRim';
 
 const LAST_KEY = 'aurora.phone.remote.last';
@@ -90,15 +90,19 @@ function Chip({label, icon, on, disabled, uiId, onPress}: {label: string; icon: 
   );
 }
 
-/** A segmented switch (.rm-seg): Now playing / Touchpad, Swipe / Buttons. */
+/** The remote's two-way switches: Now playing / Touchpad (in the dock), Swipe / Buttons. They are
+ *  TABS, so they are words - the one you are on white with the lit mark under it, the other quieter;
+ *  no lifted capsule inside the dock and no tray around the pair (theme.ts "Fewer boxes", 2026-12-11).
+ *  The mark is its own layer whose opacity changes; a tab's own style never does. */
 function Seg<T extends string>({items, value, onPick, uiId, dock}: {items: [T, string][]; value: T; onPick: (v: T) => void; uiId: string; dock?: boolean}) {
   return (
     <View style={[s.seg, dock && s.segDock]} accessibilityRole="tablist">
       {items.map(([v, label]) => (
-        <Tap key={v} uiId={uiId} flat accessibilityRole="tab" accessibilityState={{selected: v === value}} accessibilityLabel={label} onPress={() => onPick(v)} style={[s.segBtn, dock && s.segBtnDock, v === value && s.segOn]}>
-          <Text style={[s.segText, v === value && s.segTextOn]} numberOfLines={1}>
+        <Tap key={v} uiId={uiId} flat accessibilityRole="tab" accessibilityState={{selected: v === value}} accessibilityLabel={label} onPress={() => onPick(v)} style={[s.segBtn, dock && s.segBtnDock]}>
+          <Text style={[s.segText, v === value && s.segTextOn]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
             {label}
           </Text>
+          <View style={[s.segMark, v !== value && s.segMarkOff]} pointerEvents="none" />
         </Tap>
       ))}
     </View>
@@ -742,19 +746,21 @@ const s = StyleSheet.create({
   keyShort: {height: 50},
   keyText: {color: colors.text, fontSize: 11.8, fontWeight: '700'},
   // segmented switches
-  seg: {flexDirection: 'row', alignSelf: 'center', padding: 4, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.28)', ...RG_LINES},
-  segDock: {backgroundColor: 'transparent', borderWidth: 0, padding: 0, flexShrink: 1},
-  segBtn: {height: 36, paddingHorizontal: 16, borderRadius: 999, alignItems: 'center', justifyContent: 'center'},
+  seg: {flexDirection: 'row', alignSelf: 'center', gap: 4},
+  segDock: {flexShrink: 1, gap: 0},
+  segBtn: {height: 44, paddingHorizontal: 12, borderRadius: 999, alignItems: 'center', justifyContent: 'center', overflow: 'hidden'},
   segBtnDock: {height: 42, paddingHorizontal: 12},
-  segOn: {...LIFT},
-  segText: {color: RM.segOff, fontSize: 13.8, fontWeight: '700'},
-  segTextOn: {color: colors.text},
+  segText: {color: TAB_WORD.barRest, fontSize: 13.8, fontWeight: '700'},
+  segTextOn: {color: TAB_WORD.on},
+  // the lit mark under the word you are on (the tab bar's: 16 x 3, Aurora's accent)
+  segMark: {position: 'absolute', alignSelf: 'center', bottom: 5, width: TAB_WORD.markW, height: TAB_WORD.markH, borderRadius: TAB_WORD.markH, backgroundColor: colors.accent},
+  segMarkOff: {opacity: 0},
   // the dock
   dock: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginHorizontal: 16, padding: 6, borderRadius: 999, ...PANE, ...RG_RINGED, boxShadow: `${RG_EDGE.boxShadow}, 0 16px 40px rgba(0,0,0,0.35)`, overflow: 'hidden'},
   dockBoth: {alignSelf: 'center', justifyContent: 'center', minWidth: 220},
   dockShort: {padding: 5},
   vol: {flexDirection: 'row', alignItems: 'center', gap: 2},
-  volBtn: {width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.06)'},
+  volBtn: {width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: CTL.on},
   volBtnShort: {width: 38, height: 38},
   volOn: {backgroundColor: 'rgba(255,93,93,0.22)'},
   level: {position: 'absolute', left: 21, right: 21, bottom: -4, height: 3, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.15)', overflow: 'hidden'},
@@ -762,8 +768,8 @@ const s = StyleSheet.create({
   // sheets
   delay: {flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 24, marginTop: 6, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.08)'},
   delayLabel: {flex: 1, color: colors.textDim, fontSize: 13.8, fontWeight: '700'},
-  delayBtn: {height: 38, minWidth: 52, paddingHorizontal: 10, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)'},
-  delayBtnText: {color: colors.text, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums']},
+  delayBtn: {height: BTN.M.h, minWidth: 52, paddingHorizontal: 12, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: CTL.on, ...RG_LINES},
+  delayBtnText: {color: colors.text, fontSize: BTN.M.font, fontWeight: BTN.weight, fontVariant: ['tabular-nums']},
   delayVal: {minWidth: 58, textAlign: 'center', color: colors.text, fontSize: 15, fontWeight: '800', fontVariant: ['tabular-nums']},
   rename: {flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 6, paddingBottom: 4},
   input: {flex: 1, minWidth: 0, height: 48, paddingHorizontal: 14, borderRadius: 14, ...RG_FIELD, backgroundColor: 'rgba(0,0,0,0.3)', color: colors.text, fontSize: 16},

@@ -17,8 +17,14 @@
 // that comes many to a screen (theme.ts: those draw the look as border colours).
 // A pane that keeps a border (so nothing moves) has it made transparent and the
 // ring drawn on it (`edge`).
-import React, {memo} from 'react';
-import {StyleSheet, View} from 'react-native';
+// A pane drawn in percentages that GROWS after its first frame (a sheet whose
+// list arrives, a card whose words wrap) is drawn again at its new size: the
+// drawing's own box is read when it changes and given to the Svg in dp. (Left
+// in percentages, the Svg kept its first size - a sheet that grew showed the
+// ring's foot as a line across its middle: Save episodes, Recommend, X-Ray,
+// Children mode on the emulator, 2026-12-11.)
+import React, {memo, useCallback, useState} from 'react';
+import {LayoutChangeEvent, StyleSheet, View} from 'react-native';
 import Svg, {Defs, LinearGradient, RadialGradient, Rect, Stop} from 'react-native-svg';
 import {RG_ARCS, RG_ARCS_S, RG_CALM, RG_FRESNEL} from '../theme';
 
@@ -49,20 +55,28 @@ type Props = {
 function GlassRim({w, h, small, calm, r, edge, footless}: Props) {
   const arcs = small ? RG_ARCS_S : RG_ARCS;
   const known = w != null && h != null;
+  // not known: the drawing's own box, once it is laid out and again whenever it changes
+  const [box0, setBox0] = useState<{w: number; h: number} | null>(null);
+  const onLayout = useCallback((e: LayoutChangeEvent) => {
+    const {width, height} = e.nativeEvent.layout;
+    setBox0(b => (b && Math.abs(b.w - width) < 0.5 && Math.abs(b.h - height) < 0.5 ? b : {w: width, h: height}));
+  }, []);
+  const svgW = w != null ? w : box0 ? box0.w : '100%';
+  const svgH = h != null ? h : box0 ? box0.h : '100%';
   const rad = r != null ? r : known ? Math.min((h as number) / 2, (w as number) / 2) : h != null ? h / 2 : 0;
   // both known: a 1 dp outline that stays inside the box (half its width in from the edge);
   // otherwise the box's own outline, 2 dp, the outer half cut away by the drawing's bounds
   const box = known
     ? {x: 0.5, y: 0.5, width: (w as number) - 1, height: (h as number) - 1, rx: Math.max(0, rad - 0.5), ry: Math.max(0, rad - 0.5), strokeWidth: 1}
-    : {x: 0, y: 0, width: w != null ? w : '100%', height: h != null ? h : '100%', rx: rad, ry: rad, strokeWidth: 2};
+    : {x: 0, y: 0, width: svgW, height: svgH, rx: rad, ry: rad, strokeWidth: 2};
   // where a light sits: a number when the size is known, a percentage of it when not
   const cx = (a: {fx: number; dx: number}) => (w != null ? a.fx * w + a.dx : a.fx === 0 ? a.dx : `${a.fx * 100}%`);
   const cy = (a: {fy: number}) => (h != null ? a.fy * h : `${a.fy * 100}%`);
   const e = edge || 0;
   const at = edge || footless ? {position: 'absolute' as const, left: -e, top: -e, right: -e, bottom: footless ? -(e + 24) : -e} : StyleSheet.absoluteFill;
   return (
-    <View style={[at, calm && s.calm]} pointerEvents="none" importantForAccessibility="no-hide-descendants">
-      <Svg width={w != null ? w : '100%'} height={h != null ? h : '100%'}>
+    <View style={[at, calm && s.calm]} pointerEvents="none" importantForAccessibility="no-hide-descendants" onLayout={known ? undefined : onLayout}>
+      <Svg width={svgW} height={svgH}>
         <Defs>
           {/* (a known height: in dp, as the chrome's always were; not known: the box's own height) */}
           <LinearGradient id="rgf" gradientUnits={h != null ? 'userSpaceOnUse' : 'objectBoundingBox'} x1={0} y1={0} x2={0} y2={h != null ? h : 1}>

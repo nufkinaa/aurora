@@ -60,13 +60,15 @@ import {showToast} from '../../toast';
 import {useRouteShown} from '../../useRouteShown';
 import {usePNav} from '../nav';
 import {ChipButton, GlassButton} from '../ui/Buttons';
+import WordTabs from '../ui/WordTabs';
+import Empty from '../ui/Empty';
 import {artSrc} from '../ui/Cards';
 import CalendarGrid from '../ui/CalendarGrid';
 import Icon from '../ui/Icon';
 import PageHead, {BackBar, useColumn, useSolidBar} from '../ui/PageHead';
 import {useTabBarSpace} from '../ui/TabBar';
 import Tap from '../ui/Tap';
-import {colors, GUTTER, radius, RG_ROW} from '../theme';
+import {colors, GUTTER, radius, RG_ROW, SLAB} from '../theme';
 
 const PIC_W = 52;
 // the site's .cal-badge.have / .partial / .saving / .waiting
@@ -114,8 +116,8 @@ function Entry({e, saving, onOpen, onPlay, onSave}: {e: CalendarEntry; saving: b
       {play || save ? (
         // the site's phone layout: under the words, the row's whole width; a second line when the words are big
         <View style={s.actions}>
-          {play ? <GlassButton uiId="calendar.play" small label={PLAY_WORD} icon="play" onPress={() => onPlay(e)} style={s.act} /> : null}
-          {save ? <GlassButton uiId="calendar.save" small label={saving ? SAVING_WORD : SAVE_WORD} disabled={saving} onPress={() => onSave(e)} style={s.act} /> : null}
+          {play ? <GlassButton uiId="calendar.play" small on label={PLAY_WORD} icon="play" onPress={() => onPlay(e)} style={s.act} /> : null}
+          {save ? <GlassButton uiId="calendar.save" small on label={saving ? SAVING_WORD : SAVE_WORD} disabled={saving} onPress={() => onSave(e)} style={s.act} /> : null}
         </View>
       ) : null}
     </Tap>
@@ -256,14 +258,17 @@ export default function CalendarScreen() {
   const empty = month ? null : emptyLine(cal, shownTab);
   const header = (
     <View>
-      <PageHead title={CALENDAR_TITLE} />
-      {cal && view && hasGrid(cal) ? (
-        <View style={s.chips}>
-          {(['month', 'list'] as const).map(v => (
-            <ChipButton uiId="calendar.view" key={v} label={CAL_WORDS[v]} active={view === v} onPress={() => switchView(v)} />
-          ))}
-        </View>
-      ) : null}
+      {/* Month · List is the page's own switch: two words beside its title, the one you are on lit
+          (the website's place for it). Coming up · Recently out narrow the list: loose chips, the
+          chosen one the violet capsule - two switches, one under the other, are two kinds */}
+      <PageHead
+        title={CALENDAR_TITLE}
+        right={
+          cal && view && hasGrid(cal) ? (
+            <WordTabs uiId="calendar.view" trailing size={15.2} style={s.views} value={view} onChange={switchView} tabs={(['month', 'list'] as const).map(v => ({key: v, label: CAL_WORDS[v]}))} />
+          ) : undefined
+        }
+      />
       {cal && view && !month ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
           {CALENDAR_TABS.map(t => (
@@ -280,11 +285,7 @@ export default function CalendarScreen() {
     </View>
   );
   const body = failed ? (
-    <View style={s.empty}>
-      <Icon name="calendar" size={40} color={colors.textFaint} />
-      <Text style={s.emptyText}>{FAILED_LINE}</Text>
-      <GlassButton uiId="calendar.retry" label={RETRY_WORD} icon="refresh" onPress={retry} />
-    </View>
+    <Empty icon="calendar" line={FAILED_LINE} action={RETRY_WORD} actionIcon="refresh" onAction={retry} uiId="calendar.retry" />
   ) : !cal || !view ? (
     <ActivityIndicator color={colors.text} style={{marginTop: 30}} />
   ) : month && picked ? (
@@ -296,10 +297,7 @@ export default function CalendarScreen() {
       <Text style={s.dayEmpty}>{dayEmptyLine(cal)}</Text>
     </View>
   ) : empty ? (
-    <View style={s.empty}>
-      <Icon name="calendar" size={40} color={colors.textFaint} />
-      <Text style={s.emptyText}>{empty}</Text>
-    </View>
+    <Empty icon="calendar" line={empty} />
   ) : null;
 
   return (
@@ -340,6 +338,8 @@ export default function CalendarScreen() {
 
 const s = StyleSheet.create({
   root: {flex: 1},
+  // the page's switch, on the title's right (its 44 dp words centred on the title's 36 dp line)
+  views: {marginLeft: 'auto', marginTop: -4, marginRight: -14},
   chips: {flexDirection: 'row', paddingHorizontal: GUTTER, paddingTop: 6, paddingBottom: 8, gap: 8},
   month: {paddingTop: 10},
   dayEmpty: {color: colors.textDim, fontSize: 15, lineHeight: 21, paddingHorizontal: GUTTER},
@@ -348,7 +348,7 @@ const s = StyleSheet.create({
   day: {color: colors.textDim, fontSize: 16.3, fontWeight: '800', letterSpacing: 0.16, paddingHorizontal: GUTTER, marginTop: 22, marginBottom: 10},
   today: {color: colors.text},
   // .cal-entry at phone width: a faint fill, a hairline, 10 in, the buttons under the words
-  row: {marginHorizontal: GUTTER, marginBottom: 10, padding: 10, gap: 10, borderRadius: radius.l, backgroundColor: 'rgba(255,255,255,0.04)', ...RG_ROW},
+  row: {marginHorizontal: GUTTER, marginBottom: 10, padding: 10, gap: 10, borderRadius: radius.l, backgroundColor: SLAB, ...RG_ROW},
   top: {flexDirection: 'row', alignItems: 'center', gap: 14},
   pic: {width: PIC_W, height: PIC_W * 1.5, borderRadius: 8, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center'},
   words: {flex: 1, minWidth: 0, gap: 2},
@@ -363,6 +363,4 @@ const s = StyleSheet.create({
   badgeText: {color: colors.text, fontSize: 12.2, fontWeight: '800'},
   actions: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
   act: {flexGrow: 1},
-  empty: {alignItems: 'center', padding: 40, gap: 14},
-  emptyText: {color: colors.textDim, fontSize: 16, textAlign: 'center', lineHeight: 22},
 });

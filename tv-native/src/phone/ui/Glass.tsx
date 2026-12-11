@@ -3,22 +3,24 @@
 // and a live blur would cost every frame.
 import React from 'react';
 import {StyleProp, StyleSheet, View, ViewStyle} from 'react-native';
-import {G_FILL, radius, RG_RINGED} from '../theme';
+import {G_FILL, radius, RG_RINGED, SLAB} from '../theme';
 import GlassRim from './GlassRim';
+import {OnPane} from './Surface';
 
 export default function Glass({style, children, strong}: {style?: StyleProp<ViewStyle>; children?: React.ReactNode; strong?: boolean}) {
   return (
     <View style={[s.panel, strong && s.strong, style]}>
       <GlassRim r={radius.xl} edge={1} />
-      {children}
+      {/* (what a panel holds stands on a pane: its buttons, chips and fields take the pane's tint) */}
+      <OnPane>{children}</OnPane>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  // .pref-section and friends (glass.css): --g-fill over a faint violet tint, --g-edge, 20 round
+  // .pref-section and friends (glass.css): the dark slab (theme.ts SLAB; it was a blue-grey veil), --g-edge, 20 round
   panel: {
-    backgroundColor: 'rgba(60,64,150,0.12)',
+    backgroundColor: SLAB,
     experimental_backgroundImage: G_FILL,
     // the full glass (2026-11-20): a pane that stands alone wears the nav's edge - its split and rim,
     // GlassRim's ring and glint on the kept (now transparent) border

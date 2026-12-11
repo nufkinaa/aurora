@@ -101,6 +101,7 @@ const DEVICE: Record<string, Record<string, string>> = {
   },
   'phone/ui/Icon.tsx': {MIRRORED: 'a constant (the icons that point along the line of reading)'},
   'phone/ui/tabBarShown.ts': {shown: 'whether the tab bar is out (the screen’s, not a profile’s)', subs: 'listeners (the tab bar)'},
+  'phone/ui/whereAmI.ts': {MORE_PLACES: 'the route names that have no tab (a fixed list)', under: 'whether the page on show was reached through More (the navigator’s stack: the screen’s, fed on every route change - a profile switch resets the stack)', subs: 'listeners (the tab bar)'},
   'phone/update/store.ts': {
     state: 'the update sheet (the phone app’s own build — the device’s, not a profile’s)',
     subs: 'listeners (the update sheet)',

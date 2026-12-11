@@ -267,7 +267,7 @@ describe('Choose episodes', () => {
       }),
     );
     const t = texts(r);
-    expect(t).toMatch(/Choose episodes/);
+    expect(t).toMatch(/Save episodes/);
     expect(t).toMatch(/Season 1.*Season 2/);
     expect(t).toMatch(/Two \| E2 +\| 45 min \| Saved on this device/);
     expect(t).toMatch(/Three \| E3 +\| 45 min \| Saving 40%/);
