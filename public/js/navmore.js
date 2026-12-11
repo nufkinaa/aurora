@@ -75,13 +75,15 @@ const isHere = (to, exact) => (exact ? here() === to || here() === "#" : here().
 // Which TVs are on (js/remote.js, loaded at idle by main.js): "Your TVs"
 // says so, so a phone in the hand finds its TV at a glance.
 let remoteMod = null;
-const tvLine = () => {
-  const list = (remoteMod && remoteMod.getDevices && remoteMod.getDevices()) || [];
-  if (!list.length) return null;
+// (the words, from the TVs that are on: the computer's profile menu says the
+// same under its "Your TVs" — js/main.js)
+export const tvWords = (list) => {
+  if (!list || !list.length) return null;
   const playing = list.find((d) => d.state && d.state.now);
   if (list.length === 1) return `${list[0].name} · ${playing ? "playing" : "on"}`;
   return `${list.length} on${playing ? " · one playing" : ""}`;
 };
+const tvLine = () => tvWords(remoteMod && remoteMod.getDevices && remoteMod.getDevices());
 
 let open = null; // { wrap, panel, list }
 
@@ -188,7 +190,7 @@ export const close = () => {
 
 export const openMore = () => {
   if (open) return;
-  document.querySelector(".nav-menu-wrap")?.remove(); // one menu at a time
+  document.querySelector(".nav-menu-wrap")?.dispatchEvent(new Event("menu-close")); // one menu at a time (the profile menu closes itself: js/main.js)
   open = build();
   document.body.append(open.wrap);
   open.edge();

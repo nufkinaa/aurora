@@ -783,59 +783,171 @@ window.addEventListener("aurora-kids-answer", (e) => {
   if ((said || null) !== mine) childMod().then((m) => m.onAnswer(e.detail || {})).catch(() => {});
 });
 
-const showProfileMenu = () => {
-  document.querySelector(".nav-menu-wrap")?.remove(); // toggle: second click closes
-  if (document.querySelector(".nav-more-wrap")) import("./navmore.js").then((m) => m.close()).catch(() => {}); // one menu at a time
-  const remoteOn = !!(remoteMod && remoteMod.getDevices().length); // [phone-remote]
-  const item = (label, onclick, cls = "") =>
-    el("button", { class: `nav-menu-item focusable ${cls}`, onclick }, label);
-  const menu = el("div", { class: "nav-menu" },
-    el("div", { class: "nav-menu-head" },
-      el("div", { class: "nav-menu-name" }, state.profile?.name || "Aurora"),
-      state.user && el("div", { class: "nav-menu-sub" }, `@${state.user.username || state.user.name}`)),
-    // (children mode: no switching profile, no downloads, no sign-out —
-    // leaving it, with the passcode, is the way back)
-    state.authMode !== "closed" && !kidsNow() &&
-      item("Switch profile", () => { close(); openGate(); }),
-    el("button", { class: "nav-menu-item focusable nav-menu-child", "data-ui": "child.open", onclick: () => { close(); openChildMode(); } },
-      kidsNow() ? "Leave Children mode" : "Children mode"),
-    item("Settings", () => { close(); navigate("#/preferences"); }),
-    // how many are where, under the name (a count: there is no limit)
-    !kidsNow() && el("button", { class: "nav-menu-item focusable nav-menu-dl", onclick: () => { close(); navigate("#/downloads"); } },
-      "My downloads",
-      downloadCountLine(myDownloads()) ? el("span", { class: "nav-menu-count" }, downloadCountLine(myDownloads())) : null),
+// The profile menu (the avatar's chip, top right): you, then your places,
+// then help and the way out — groups under hairlines, each line led by the
+// icon the phone's More menu gives the same place (js/navicons.js), the page
+// you are on lit as More lights it, and the same live lines under My
+// downloads, On this device and Your TVs. One list, top to bottom:
+// [id (its icon), words, where it goes, options]. "Where" is a screen
+// ("#/…"), a page of its own ("/install") or something to do. A line that
+// does not apply is left out, and a hairline with nothing after it with it.
+// What follows "foot" stays at the menu's foot, in view, when a window is
+// too short for the whole list and the middle scrolls (as More keeps Settings
+// and you at its foot).
+// (elia, 2026-12-11: twelve plain lines; "the two should feel like one product".)
+let menuKit = null; // { navIcon, tvWords }: in with the bar's More, by the first frame
+const loadMenuKit = () => Promise.all([import("./navicons.js"), import("./navmore.js")])
+  .then(([icons, more]) => (menuKit = { navIcon: icons.navIcon, tvWords: more.tvWords }));
+let closeProfileMenu = null; // the open menu's way out
+const profileMenuLines = () => {
+  const kids = kidsNow();
+  const mine = myDownloads();
+  const dev = !kids && state.deviceLine ? state.deviceLine() : null; // (js/offlineUi.js, as in More)
+  const tvs = (remoteMod && remoteMod.getDevices()) || []; // [phone-remote]
+  return [
+    // -- you (children mode: no switching profile, no downloads, no sign-out
+    //    — leaving it, with the passcode, is the way back)
+    state.authMode !== "closed" && !kids && ["switch", "Switch profile", openGate],
+    ["children", kids ? "Leave Children mode" : "Children mode", openChildMode, { cls: "nav-menu-child", "data-ui": "child.open" }],
+    ["settings", "Settings", "#/preferences"],
+    "rule",
+    // -- your places
+    // how many are where, under the name (a count: there is no limit); lit while one is coming down
+    !kids && ["downloads", "My downloads", "#/downloads", { cls: "nav-menu-dl", sub: downloadCountLine(mine), live: mine.some((j) => j.status === "downloading" || (j.status === "done" && !j.libraryId)) }],
     // saved titles, saves under way, a video from this device (screens/saved.js)
-    !kidsNow() && item("On this device", () => { close(); navigate("#/saved"); }),
-    // what is coming up for this person's list (screens/calendar.js) — the
-    // phone's way there (the nav link is a desktop one)
-    item("Calendar", () => { close(); navigate("#/calendar"); }),
-    item("What's new", () => { close(); navigate("#/new"); }),
-    // the product page with every Aurora app (same words as the sign-in card)
-    el("a", { href: "/install", class: "nav-menu-item focusable", "data-ui": "nav.getapps" }, "Get the apps"),
-    item("Report a problem", () => { close(); showReportSheet(); }),
-    item("Join a watch party", () => { close(); showJoinParty(); }),
-    el("button", { class: "nav-menu-item focusable", "data-ui": "group.open", onclick: () => { close(); navigate("#/group"); } }, "Pick together"),
+    !kids && ["saved", "On this device", "#/saved", { sub: dev && dev.text, live: !!(dev && dev.live) }],
+    // what is coming up for this person's list (screens/calendar.js)
+    ["calendar", "Calendar", "#/calendar"],
+    ["new", "What's new", "#/new", { dot: !!document.getElementById("nav-new")?.classList.contains("has-new") }],
+    // watching with others: the game, then somebody else's code
+    ["group", "Pick together", "#/group", { "data-ui": "group.open" }],
+    ["party", "Join a watch party", showJoinParty],
     // [phone-remote] there while a TV (or another computer) of this profile is on
-    remoteOn && item("Your TVs", () => { close(); navigate("#/remote"); }),
-    // [/phone-remote]
-    state.user && !kidsNow() &&
-      item("Sign out", () => {
-        close();
-        signOutHere();
-      }, "danger"),
-  );
-  const wrap = el("div", { class: "nav-menu-wrap ui-overlay", onclick: (e) => e.target === wrap && close() }, menu);
-  const close = () => {
-    document.removeEventListener("keydown", onKey);
-    document.removeEventListener("ui-back", onBack);
-    wrap.remove();
+    tvs.length > 0 && ["remote", "Your TVs", "#/remote", { sub: menuKit.tvWords(tvs), live: true }],
+    "rule",
+    // -- help, and the way out (apart, in its red)
+    // the product page with every Aurora app (same words as the sign-in card)
+    ["apps", "Get the apps", "/install", { "data-ui": "nav.getapps" }],
+    ["report", "Report a problem", showReportSheet],
+    "foot",
+    state.user && !kids && ["signout", "Sign out", signOutHere, { cls: "danger" }],
+  ];
+};
+// `keys`: it was opened from the keyboard (or a remote's OK), so its first
+// line takes the focus, drawn; opened with a pointer, nothing is lit until
+// the pointer is on a line or an arrow key is pressed.
+const showProfileMenu = (keys = false) => {
+  if (closeProfileMenu) return closeProfileMenu(); // a second press closes it
+  if (!menuKit) return void loadMenuKit().then(() => { if (!closeProfileMenu) showProfileMenu(keys); }).catch(() => {});
+  if (document.querySelector(".nav-more-wrap")) import("./navmore.js").then((m) => m.close()).catch(() => {}); // one menu at a time
+  const chip = $("#nav-profile");
+  const here = location.hash || "#/";
+  const row = ([id, words, to, opts = {}]) => {
+    const on = typeof to === "string" && to.startsWith("#/") && here.startsWith(to);
+    const attrs = {
+      class: `nav-menu-item focusable${opts.cls ? ` ${opts.cls}` : ""}${on ? " active" : ""}${opts.sub ? " two-line" : ""}${opts.sub && opts.live ? " live" : ""}`,
+      role: "menuitem",
+      "data-menu": id,
+      ...(opts["data-ui"] ? { "data-ui": opts["data-ui"] } : {}),
+      ...(on ? { "aria-current": "page" } : {}),
+    };
+    const body = [
+      // the icon, in a column of its own so the words line up
+      el("span", { class: "nav-menu-icon", "aria-hidden": "true", html: menuKit.navIcon(id) }),
+      el("span", { class: "nav-menu-text" },
+        el("span", { class: "nav-menu-label" }, words),
+        opts.sub ? el("span", { class: "nav-menu-count" }, opts.sub) : null),
+      opts.dot ? el("i", { class: "nav-menu-dot", "aria-hidden": "true" }) : null,
+    ];
+    if (typeof to === "string" && to.startsWith("/")) return el("a", { ...attrs, href: to }, ...body);
+    // (chosen: the place takes the focus, not the chip)
+    return el("button", { ...attrs, type: "button", onclick: () => { close(false); if (typeof to === "string") navigate(to); else to(); } }, ...body);
   };
-  const onKey = (e) => { if (e.key === "Escape") close(); };
+  const rule = () => el("div", { class: "nav-menu-rule", role: "separator" });
+  const isRule = (n) => !!n && n.classList.contains("nav-menu-rule");
+  const rows = [];
+  const last = [];
+  let into = rows;
+  for (const line of profileMenuLines()) {
+    if (!line) continue;
+    if (line === "foot") into = last;
+    else if (line !== "rule") into.push(row(line));
+    else if (into.length && !isRule(into[into.length - 1])) into.push(rule());
+  }
+  if (isRule(rows[rows.length - 1])) rows.pop();
+  // you, as the bar draws you: the avatar, the name, the account's @name
+  const face = $("#nav-avatar").cloneNode(true);
+  face.removeAttribute("id");
+  face.setAttribute("aria-hidden", "true");
+  const name = state.profile?.name || "Aurora";
+  const head = el("div", { class: "nav-menu-head", role: "presentation" },
+    face,
+    el("div", { class: "nav-menu-who" },
+      el("div", { class: "nav-menu-name" }, name),
+      state.user && el("div", { class: "nav-menu-sub" }, `@${state.user.username || state.user.name}`)));
+  const list = el("div", { class: "nav-menu-list" }, rows);
+  const foot = last.length ? el("div", { class: "nav-menu-foot" }, rule(), last) : null;
+  const menu = el("div", { class: "nav-menu", role: "menu", tabindex: "-1", "aria-label": `${name} — your menu` }, head, list, foot);
+  const wrap = el("div", { class: "nav-menu-wrap ui-overlay", onclick: (e) => e.target === wrap && close() }, menu);
+  // a window too short for it: the list scrolls, and fades at the end that has more
+  const edge = () => {
+    list.classList.toggle("more-above", list.scrollTop > 2);
+    list.classList.toggle("more-below", list.scrollTop + list.clientHeight < list.scrollHeight - 2);
+  };
+  list.addEventListener("scroll", edge, { passive: true });
+  // closed without choosing (Escape, Back, a press beside it, the chip again):
+  // the keyboard's focus goes back to the chip that opened it
+  const close = (back = true) => {
+    if (closeProfileMenu !== close) return;
+    closeProfileMenu = null;
+    document.removeEventListener("keydown", onKey);
+    document.removeEventListener("nav-move", onMove);
+    document.removeEventListener("ui-back", onBack);
+    window.removeEventListener("hashchange", onHash);
+    popScope(wrap);
+    wrap.remove();
+    chip.setAttribute("aria-expanded", "false");
+    if (back) chip.focus({ preventScroll: true });
+  };
+  // Up and Down walk the lines in their order, Home and End go to the ends;
+  // sideways there is nowhere to go. (The site's own walker, focus.js, goes by
+  // where things stand on the screen — under a list that has scrolled, a line
+  // out of view stands "below" the foot. It gives way here: onMove.)
+  const onKey = (e) => {
+    if (e.key === "Escape") return close();
+    const to = e.key === "ArrowDown" || e.keyCode === 40 ? 1 : e.key === "ArrowUp" || e.keyCode === 38 ? -1 : e.key === "Home" ? "first" : e.key === "End" ? "last" : null;
+    if (to === null || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    const items = [...menu.querySelectorAll(".nav-menu-item")];
+    const i = items.indexOf(document.activeElement);
+    const next = to === "first" || (i < 0 && to === 1) ? items[0] : to === "last" || (i < 0 && to === -1) ? items[items.length - 1] : items[i + to];
+    if (!next) return;
+    next.focus({ preventScroll: true });
+    next.scrollIntoView({ block: "nearest" });
+  };
+  const onMove = (e) => e.preventDefault();
   const onBack = (e) => { e.preventDefault(); close(); };
+  const onHash = () => close(false); // (the browser's own Back: the page under it changed)
+  wrap.addEventListener("menu-close", () => close(false)); // (the phone's More opening over it)
+  closeProfileMenu = close;
   document.addEventListener("keydown", onKey);
+  document.addEventListener("nav-move", onMove);
   document.addEventListener("ui-back", onBack);
+  window.addEventListener("hashchange", onHash);
   document.body.append(wrap);
-  setTimeout(() => menu.querySelector("button")?.focus({ preventScroll: true }), 40);
+  chip.setAttribute("aria-expanded", "true");
+  // It hangs from the chip: 8 below it, their right edges on one line. (The
+  // two looks and a phone's safe area put the chip in different places: under
+  // the glass bar the menu stood 2 px below it and 6 px past its end.)
+  const at = chip.getBoundingClientRect();
+  if (at.width) {
+    menu.style.setProperty("--menu-top", `${Math.round(at.bottom) + 8}px`);
+    menu.style.setProperty("--menu-right", `${Math.max(8, Math.round(wrap.getBoundingClientRect().right - at.right))}px`);
+  }
+  edge();
+  // the keys are the menu's, and start on its first line
+  pushScope(wrap);
+  if (!keys) menu.focus({ preventScroll: true });
 };
 
 // The phone tab bar's More (js/navmore.js): every place the bar has no room
@@ -846,15 +958,17 @@ const showProfileMenu = () => {
   const loadMore = () => import("./navmore.js");
   $("#nav-more").addEventListener("click", () => loadMore().then((m) => { m.initMore(); m.toggleMore(); }).catch(() => {}));
   requestAnimationFrame(() => loadMore().then((m) => m.initMore()).catch(() => {}));
+  requestAnimationFrame(() => loadMenuKit().catch(() => {})); // (the profile menu's icons: the same two files)
 }
 // "Report a problem" from More's sheet (the profile menu calls it directly)
 document.addEventListener("aurora-report", () => showReportSheet());
 
-$("#nav-profile").addEventListener("click", () => {
+$("#nav-profile").addEventListener("click", (e) => {
   // Before any profile is active (shouldn't happen — the gate covers boot),
   // fall through to the wall rather than a menu about nothing.
   if (!state.profile) return openGate();
-  showProfileMenu();
+  // (a press of Enter or Space is a click that no pointer made)
+  showProfileMenu(e.isTrusted && e.detail === 0);
 });
 
 // The sign-in wall went up under a running app (api.js saw a 401

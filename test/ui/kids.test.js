@@ -168,6 +168,9 @@ kidsTest("leaving Children mode asks for the passcode: a wrong one is refused, t
   assert.equal(await page.locator('.nav-menu button:has-text("Switch profile")').count(), 0, "no profile switching in Children mode");
   assert.equal(await page.locator('.nav-menu button:has-text("Sign out")').count(), 0);
   assert.equal(await page.locator(".nav-menu-dl").count(), 0, "no downloads in Children mode");
+  // (what is left keeps its groups: no hairline with nothing under it)
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll(".nav-menu .nav-menu-rule, .nav-menu .nav-menu-item")].map((n) => (n.matches(".nav-menu-rule") ? "|" : n.dataset.menu || "you")).join(" ")),
+    "children settings | calendar new group party | apps report");
   await page.keyboard.press("Escape");
   await openLeave(page);
   const sheet = leaveSheet(page);

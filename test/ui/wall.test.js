@@ -291,7 +291,7 @@ ui.test("the wall's Add profile: the request-access card ends with Get the apps 
 const menuApps = '.nav-menu a.nav-menu-item[href="/install"]';
 for (const [where, viewport] of [["desktop", null], ["phone", PHONE]]) {
   for (const look of ["glass", "legacy"]) {
-    ui.test(`the profile menu (${where}, ${look} look): Get the apps after What's new, a row like the others, opens /install`, {
+    ui.test(`the profile menu (${where}, ${look} look): Get the apps opens the help group, a row like the others, opens /install`, {
       ...(viewport ? { viewport } : {}),
     }, async ({ page, goto, signIn, freshProfile, api, srv }) => {
       const p = await freshProfile();
@@ -309,7 +309,9 @@ for (const [where, viewport] of [["desktop", null], ["phone", PHONE]]) {
       await page.waitForSelector(menuApps);
       const rows = await page.evaluate(() => [...document.querySelectorAll(".nav-menu .nav-menu-item")].map((b) => b.textContent.trim()));
       assert.equal(rows.filter((t) => t === "Get the apps").length, 1);
-      assert.equal(rows[rows.indexOf("What's new") + 1], "Get the apps");
+      // (2026-12-11: the menu is in groups — it leads the last one, under a hairline, above Report a problem)
+      assert.equal(rows[rows.indexOf("Get the apps") + 1], "Report a problem");
+      assert.equal(await page.evaluate((sel) => document.querySelector(sel).previousElementSibling.getAttribute("role"), menuApps), "separator");
       const a = page.locator(menuApps);
       assert.equal(await a.getAttribute("data-ui"), "nav.getapps");
       const [mine, other] = await page.evaluate((sel) => [document.querySelector(sel), document.querySelector(".nav-menu button.nav-menu-item")].map((n) => {

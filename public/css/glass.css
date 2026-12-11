@@ -2413,6 +2413,33 @@ html[data-look="glass"] .dropdown-item.on,
 html[data-look="glass"] .menu-item.active {
   color: #fff;
 }
+/* The profile menu's rows (screens.css, "nav profile menu"). The pane is the
+   menus' own, above; the room round the rows is its list's (so a focus ring
+   is not cut where the list scrolls). The page you are on is a small pane of
+   the nav's glass, as in the phone's More; the keyboard's row turns over
+   white; the hairlines carry the two rim colours at their ends, as More's do. */
+html[data-look="glass"] .nav-menu {
+  padding: 0;
+}
+html[data-look="glass"] .nav-menu-item.active {
+  background: var(--rg-body), linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.1));
+  box-shadow: var(--rg-split), var(--rg-rim), 0 0 0 1px rgba(0, 0, 0, 0.3);
+  color: #fff;
+}
+html[data-look="glass"] .nav-menu-item.active:hover {
+  background: var(--rg-body), linear-gradient(rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.15));
+}
+html[data-look="glass"] .nav-menu-item:focus-visible {
+  background: #fff;
+  box-shadow: var(--focus-ring);
+  color: #0b0c14;
+}
+html[data-look="glass"] .nav-menu-item.danger:focus-visible {
+  color: #b3243b;
+}
+html[data-look="glass"] .nav-menu-rule {
+  background: linear-gradient(90deg, rgba(var(--rg-warm), 0.22), rgba(255, 255, 255, 0.09) 40%, rgba(255, 255, 255, 0.09) 60%, rgba(var(--rg-cool), 0.22));
+}
 html[data-look="glass"] .menu-title,
 html[data-look="glass"] .menu-item .tag {
   color: var(--text-dim);
