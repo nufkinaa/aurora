@@ -1683,7 +1683,7 @@ html:root .screen .search-grid .card-tag.kind svg {
 }
 @media (min-width: 721px) {
   /* 8px between the buttons of a row, 12px between the two rows */
-  html:root .detail-actions {
+  html:root .detail-hero .detail-actions {
     align-items: center;
     gap: 12px 8px;
   }

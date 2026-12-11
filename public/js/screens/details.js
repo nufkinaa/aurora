@@ -211,10 +211,12 @@ const SLOT = {
 // (with the catalogue's details), and then only More moves.
 const ROW = ["detail.offline", "detail.offline.choose", "detail.mylist", "detail.trailer"];
 const slotOf = (b) => (b.dataset && b.dataset.slot) || SLOT[b.getAttribute("data-ui")] || "menu";
-// the order in which row 2 gives up its words: a latecomer first, then the
-// longest (and, on a computer, the least pressed: saving to this device) —
-// so that as many as possible keep theirs — and My List, the most pressed, last
-const SHRINK = ["detail.offline.wish", "detail.offline", "detail.offline.choose", "detail.trailer", "detail.mylist"];
+// The order in which row 2 gives up its words: a latecomer first, then
+// Trailer, then My List (a plus is My List everywhere). The device button is
+// last: its words are where the page says "Saving 43%" and "Saved on this
+// device" — a state has to stay readable, and must not cost the others their
+// words at the moment a save starts.
+const SHRINK = ["detail.offline.wish", "detail.trailer", "detail.mylist", "detail.offline.choose", "detail.offline"];
 // the menu's second group: about the copy and what you have seen, not about the title
 const TIDY = new Set(["detail.download.device", "detail.watched"]);
 const MORE_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2.1"/><circle cx="12" cy="12" r="2.1"/><circle cx="19" cy="12" r="2.1"/></svg>';
@@ -283,7 +285,8 @@ const openMoreMenu = (anchor, holder) => {
     const r = anchor.getBoundingClientRect();
     const first = below === null;
     if (first) below = r.bottom + 8 + h <= window.innerHeight - 8 || r.top - 8 - h < 8;
-    const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left));
+    // (no room to the right of the button: the two right edges meet instead)
+    const left = Math.max(8, r.left + w <= window.innerWidth - 8 ? r.left : r.right - w);
     node.style.left = `${Math.round(left)}px`;
     node.style.top = `${Math.round(below ? r.bottom + 8 : r.top - 8 - h)}px`;
     if (first) node.style.transformOrigin = `${Math.round(r.left + r.width / 2 - left)}px ${below ? "top" : "bottom"}`;

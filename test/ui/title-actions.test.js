@@ -105,7 +105,10 @@ for (const width of WIDTHS) {
     assert.deepEqual(ids(L.lead), roomy ? ["detail.play", "detail.restart"] : ["detail.play"], `${label}: row 1`);
     assert.deepEqual(L.held, roomy ? FILM_MENU : ["detail.restart", ...FILM_MENU], `${label}: behind More`);
     assert.deepEqual(ids(L.row), ["detail.offline", "detail.mylist", "detail.more"], `${label}: row 2`);
-    assert.ok(L.row[1].words, `${label}: My List lost its words`);
+    // the device button keeps its words at every width (they are where "Saving 43%" and "Saved on this
+    // device" are read); My List has its own wherever they fit
+    assert.ok(L.row[0].words && /^Save to this device$/.test(L.row[0].text), `${label}: Save to this device lost its words`);
+    assert.equal(L.row[1].words, width !== 800, `${label}: My List's words`);
     assertTwoCalmRows(L, label);
     assertIconsNamed(L, label);
     assert.equal(await page.locator(".rm-playon").isVisible(), false, "Play on TV with no TV on");
@@ -139,6 +142,8 @@ for (const width of WIDTHS) {
     const M = await layout(page);
     assertStill(M, L, `${label}, on My List`);
     assertTwoCalmRows(M, `${label}, on My List`);
+    assertIconsNamed(M, `${label}, on My List`);
+    if (!M.row[1].words) assert.equal(M.row[1].title, "In My List", "as an icon, My List's tooltip says its state");
   });
 }
 
@@ -384,9 +389,17 @@ for (const width of [1440, 800]) {
     assert.deepEqual(L.held, ["detail.recommend", "detail.follow", "detail.xray"]);
     assertTwoCalmRows(L, `${width}px`);
     assertIconsNamed(L, `${width}px`);
-    // the two most pressed keep their words; the saver gives its up first
-    assert.ok(L.row[1].words && L.row[2].words, "My List and Trailer have their words");
-    assert.equal(L.row[0].words, width === 1440, "Choose episodes has its words where there is room");
+    // with no room for all the words, Trailer and My List give theirs up (a tooltip names them); the saver keeps its own
+    assert.ok(L.row[0].words, "Choose episodes has its words");
+    assert.deepEqual([L.row[1].words, L.row[2].words], width === 1440 ? [true, true] : [false, false], "My List's and Trailer's words");
+    // the menu lines up with its button: left edges, or — with no room to the right — right edges
+    await openMore(page);
+    const edges = await page.evaluate(() => {
+      const m = document.querySelector(".detail-more-menu").getBoundingClientRect();
+      const b = document.querySelector(".detail-actions .detail-more").getBoundingClientRect();
+      return { left: m.left - b.left, right: m.right - b.right, inside: m.left >= 8 && m.right <= innerWidth - 8 };
+    });
+    assert.ok(edges.inside && Math.abs(width === 1440 ? edges.left : edges.right) <= 1, `${width}px: the menu is not lined up with More (${JSON.stringify(edges)})`);
   });
 }
 
