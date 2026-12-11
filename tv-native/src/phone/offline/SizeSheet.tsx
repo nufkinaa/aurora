@@ -7,7 +7,7 @@ import React, {useEffect, useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import Sheet, {SheetButtons} from '../ui/Sheet';
 import Tap from '../ui/Tap';
-import {ChipButton, QuietButton} from '../ui/Buttons';
+import {ChipButton, GlassButton} from '../ui/Buttons';
 import {colors, CTL, CTL_ON, GUTTER, radius, RG_LINES} from '../theme';
 import {fmtSize, Option, sizeText, Sound, soundLabel} from './rules';
 import {MINT} from './Mark';
@@ -68,7 +68,16 @@ export default function SizeSheet() {
   const sounds = o?.sounds && o.sounds.length > 1 ? o.sounds : [];
   const pick = (quality: string) => close({quality, audio: sounds.length ? audio : 0, always, scope});
   return (
-    <Sheet visible={!!o} onClose={() => close(null)} title="Save to this device — which size?" sub={o ? `“${o.name}”` : undefined}>
+    <Sheet
+      visible={!!o}
+      onClose={() => close(null)}
+      title="Save to this device — which size?"
+      sub={o ? `“${o.name}”` : undefined}
+      footer={
+        <SheetButtons style={{marginTop: 12}}>
+          <GlassButton uiId="offline.notnow" label="Not now" onPress={() => close(null)} />
+        </SheetButtons>
+      }>
       {o ? (
         <View style={{paddingBottom: 4}}>
           <Text style={s.lead}>{o.lead || 'It will be kept inside Aurora on this device and play with no server in reach.'}</Text>
@@ -112,9 +121,6 @@ export default function SizeSheet() {
           <View style={s.foot}>
             <ChipButton uiId="offline.always" role="checkbox" label="Always use the size I pick" active={always} onPress={() => setAlways(a => !a)} />
           </View>
-          <SheetButtons pad style={{marginTop: 8}}>
-            <QuietButton uiId="offline.notnow" label="Not now" onPress={() => close(null)} />
-          </SheetButtons>
         </View>
       ) : null}
     </Sheet>

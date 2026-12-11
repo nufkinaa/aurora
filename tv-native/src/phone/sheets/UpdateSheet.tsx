@@ -6,7 +6,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Sheet, {SheetButtons} from '../ui/Sheet';
-import { PrimaryButton, QuietButton } from '../ui/Buttons';
+import { GlassButton, PrimaryButton } from '../ui/Buttons';
 import { Bar } from '../ui/Cards';
 import { colors, GUTTER } from '../theme';
 import { allowInstalls, dismissUpdated, later, running, updateNow, useUpdate } from '../update/store';
@@ -65,7 +65,7 @@ export default function UpdateSheet() {
           ) : (
             <PrimaryButton uiId="update.install" label={primary} icon="download" busy={busy} disabled={busy} onPress={updateNow} />
           )}
-          <QuietButton uiId="update.later" label={u.phase === 'downloading' || u.phase === 'verifying' ? 'Cancel' : 'Later'} onPress={later} />
+          <GlassButton uiId="update.later" label={u.phase === 'downloading' || u.phase === 'verifying' ? 'Cancel' : 'Later'} onPress={later} />
         </SheetButtons>
       </View>
     </Sheet>

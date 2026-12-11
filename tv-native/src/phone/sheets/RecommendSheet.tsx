@@ -31,7 +31,7 @@ import {
 } from '../../householdRecs';
 import Sheet, {SheetButtons} from '../ui/Sheet';
 import Tap from '../ui/Tap';
-import {PrimaryButton, QuietButton} from '../ui/Buttons';
+import {GlassButton, PrimaryButton} from '../ui/Buttons';
 import {colors, CTL, GUTTER, radius, RG_PANE} from '../theme';
 
 export default function RecommendSheet({title, imdbId, onClose}: {title: TitleLike; imdbId: string | null; onClose: () => void}) {
@@ -110,7 +110,17 @@ export default function RecommendSheet({title, imdbId, onClose}: {title: TitleLi
     setBusy(false);
   };
   return (
-    <Sheet visible onClose={onClose} title={pickerTitle(name)} sub={WORDS.pickerLine}>
+    <Sheet
+      visible
+      onClose={onClose}
+      title={pickerTitle(name)}
+      sub={WORDS.pickerLine}
+      footer={
+        <SheetButtons>
+          <PrimaryButton uiId="recommend.send" label={sendLabel(to.length)} icon="send" onPress={send} busy={busy} disabled={!to.length} />
+          <GlassButton uiId="recommend.close" label="Cancel" onPress={onClose} />
+        </SheetButtons>
+      }>
       {people === null && !error ? <ActivityIndicator color={colors.text} style={{margin: 24}} /> : null}
       {people && people.length === 0 && !error ? <Text style={s.empty}>There's nobody else on this server yet.</Text> : null}
       {people && people.length ? (
@@ -162,10 +172,6 @@ export default function RecommendSheet({title, imdbId, onClose}: {title: TitleLi
         <Text style={s.counter}>{noteCounter(note)}</Text>
       </View>
       {error ? <Text style={s.error}>{error}</Text> : null}
-      <SheetButtons pad>
-        <PrimaryButton uiId="recommend.send" label={sendLabel(to.length)} icon="send" onPress={send} busy={busy} disabled={!to.length} />
-        <QuietButton uiId="recommend.close" label="Cancel" onPress={onClose} />
-      </SheetButtons>
     </Sheet>
   );
 }

@@ -12,7 +12,7 @@ import {reportContext, reportPeek, ReportContext} from '../../clientContext';
 import {pushScreen, rootNav} from '../../rootNav';
 import Sheet, {SheetButtons} from '../ui/Sheet';
 import Field from '../ui/Field';
-import {PrimaryButton, QuietButton} from '../ui/Buttons';
+import {GlassButton, PrimaryButton} from '../ui/Buttons';
 import Tap from '../ui/Tap';
 import {CTL, GUTTER, RG_LINES} from '../theme';
 
@@ -37,14 +37,20 @@ export function JoinPartySheet({onClose}: {onClose: () => void}) {
     pushScreen('Player', {...route, party: c});
   };
   return (
-    <Sheet visible onClose={onClose} title="Join a watch party" sub="Type the code another screen shows, and watch in step with it.">
+    <Sheet
+      visible
+      onClose={onClose}
+      title="Join a watch party"
+      sub="Type the code another screen shows, and watch in step with it."
+      footer={
+        <SheetButtons>
+          <PrimaryButton uiId="party.join" label="Join" icon="people" onPress={join} busy={busy} disabled={code.trim().length < 4} />
+          <GlassButton label="Cancel" onPress={onClose} />
+        </SheetButtons>
+      }>
       <View style={s.pad}>
         <Field value={code} onChangeText={t => setCode(t.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 8))} autoFocus autoCapitalize="characters" autoCorrect={false} placeholder="ABCD" returnKeyType="go" onSubmitEditing={join} style={s.code} />
         {err ? <Text style={s.err}>{err}</Text> : null}
-        <SheetButtons>
-          <PrimaryButton uiId="party.join" label="Join" icon="people" onPress={join} busy={busy} disabled={code.trim().length < 4} />
-          <QuietButton label="Cancel" onPress={onClose} />
-        </SheetButtons>
       </View>
     </Sheet>
   );
@@ -76,7 +82,17 @@ export function ReportSheet({hint, onClose}: {hint?: string; onClose: () => void
     }
   };
   return (
-    <Sheet visible onClose={onClose} title="Report a problem" sub="A few words is enough. Where you are, what is playing, your last steps in the app and facts about this phone come along by themselves — never anything you typed, except a search you ran.">
+    <Sheet
+      visible
+      onClose={onClose}
+      title="Report a problem"
+      sub="A few words is enough. Where you are, what is playing, your last steps in the app and facts about this phone come along by themselves — never anything you typed, except a search you ran."
+      footer={
+        <SheetButtons>
+          <PrimaryButton uiId="report.send" label="Send report" icon="send" onPress={send} busy={busy} disabled={!text.trim()} />
+          <GlassButton label="Cancel" onPress={onClose} />
+        </SheetButtons>
+      }>
       <View style={s.pad}>
         <Field value={text} onChangeText={setText} autoFocus multiline placeholder="What went wrong? What did you expect?" style={s.text} />
         <Tap uiId="report.peek" flat onPress={togglePeek} accessibilityRole="button" style={s.peekTap}>
@@ -88,10 +104,6 @@ export function ReportSheet({hint, onClose}: {hint?: string; onClose: () => void
           </ScrollView>
         ) : null}
         {err ? <Text style={s.err}>{err}</Text> : null}
-        <SheetButtons>
-          <PrimaryButton uiId="report.send" label="Send report" icon="send" onPress={send} busy={busy} disabled={!text.trim()} />
-          <QuietButton label="Cancel" onPress={onClose} />
-        </SheetButtons>
       </View>
     </Sheet>
   );

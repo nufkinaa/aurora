@@ -9,7 +9,7 @@ import {NativeModules, StyleSheet, Text, View} from 'react-native';
 import Sheet, {SheetButtons} from '../ui/Sheet';
 import Tap from '../ui/Tap';
 import WordTabs from '../ui/WordTabs';
-import {ChipButton, GlassButton, PrimaryButton, QuietButton} from '../ui/Buttons';
+import {ChipButton, GlassButton, PrimaryButton} from '../ui/Buttons';
 import {colors, CTL, GUTTER, radius, RG_LINES, edgeAll} from '../theme';
 import {api} from '../../api';
 import {showToast} from '../../toast';
@@ -154,7 +154,36 @@ export default function ChooseSheet() {
       return n;
     });
   return (
-    <Sheet visible onClose={close} title="Save episodes" sub={`“${show.title}” — tick the ones to save on this device. They play with no connection.`}>
+    <Sheet
+      visible
+      onClose={close}
+      title="Save episodes"
+      sub={`“${show.title}” — tick the ones to save on this device. They play with no connection.`}
+      // the foot stays in view while the episodes scroll: what is picked, the room, and the buttons
+      // (the one main action is the white pill, as on every sheet; the mint stays what it means -
+      // saved, or about to be: the ticks)
+      footer={
+        <>
+          <Text style={s.total} accessibilityLiveRegion="polite">
+            {totalLine(picked, quality, typical)}
+          </Text>
+          {free ? <Text style={[s.room, bytes > free && {color: RED}]}>{`Room on this device: ≈ ${fmtSize(free)}${bytes > free ? ' — not enough for all of these' : ''}`}</Text> : null}
+          <SheetButtons style={{marginTop: 12}}>
+            <PrimaryButton
+              uiId="offline.choose.save"
+              label={saveWords(picked.length)}
+              disabled={!picked.length}
+              onPress={() => {
+                lastSize = quality;
+                const sh = show;
+                close();
+                run(sh, picked, quality);
+              }}
+            />
+            <GlassButton uiId="offline.choose.cancel" label="Not now" onPress={close} />
+          </SheetButtons>
+        </>
+      }>
       {seasons.length > 1 ? (
         // (a season is a TAB - where you are in the list - so it is a word with the lit mark, as on the
         // show's own page; how many are ticked in it stays in the mint)
@@ -219,26 +248,6 @@ export default function ChooseSheet() {
           return <ChipButton key={z.quality} uiId="offline.choose.size" role="radio" label={z.label} active={on} onPress={() => setQuality(z.quality)} />;
         })}
       </View>
-      <Text style={s.total} accessibilityLiveRegion="polite">
-        {totalLine(picked, quality, typical)}
-      </Text>
-      {free ? <Text style={[s.room, bytes > free && {color: RED}]}>{`Room on this device: ≈ ${fmtSize(free)}${bytes > free ? ' — not enough for all of these' : ''}`}</Text> : null}
-      {/* (the one main action is the white pill, as on every sheet; the mint stays what it means -
-          saved, or about to be: the ticks above) */}
-      <SheetButtons pad>
-        <PrimaryButton
-          uiId="offline.choose.save"
-          label={saveWords(picked.length)}
-          disabled={!picked.length}
-          onPress={() => {
-            lastSize = quality;
-            const sh = show;
-            close();
-            run(sh, picked, quality);
-          }}
-        />
-        <QuietButton uiId="offline.choose.cancel" label="Not now" onPress={close} />
-      </SheetButtons>
     </Sheet>
   );
 }
@@ -259,6 +268,6 @@ const s = StyleSheet.create({
   meta: {color: colors.textFaint, fontSize: 12.8, marginTop: 2},
   what: {fontSize: 12.8, fontWeight: '700', marginTop: 2},
   label: {color: colors.text, fontSize: 14.4, fontWeight: '800', paddingHorizontal: GUTTER + 4, marginTop: 10, marginBottom: 6},
-  total: {color: colors.text, fontSize: 15, fontWeight: '800', paddingHorizontal: GUTTER + 4, marginTop: 8},
-  room: {color: colors.textDim, fontSize: 13.5, paddingHorizontal: GUTTER + 4, marginTop: 4},
+  total: {color: colors.text, fontSize: 15, fontWeight: '800', marginTop: 10},
+  room: {color: colors.textDim, fontSize: 13.5, marginTop: 4},
 });

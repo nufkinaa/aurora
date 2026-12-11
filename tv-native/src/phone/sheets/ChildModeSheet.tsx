@@ -16,7 +16,7 @@ import {AGES, ageWords, childModeChanged, keepsLine, limitOf, validCode, WORDS} 
 import Sheet, {SheetButtons} from '../ui/Sheet';
 import Field from '../ui/Field';
 import Tap from '../ui/Tap';
-import {ChipButton, PrimaryButton, QuietButton} from '../ui/Buttons';
+import {ChipButton, GlassButton, PrimaryButton} from '../ui/Buttons';
 import {colors, GUTTER} from '../theme';
 
 export default function ChildModeSheet({onClose}: {onClose: () => void}) {
@@ -80,6 +80,8 @@ export default function ChildModeSheet({onClose}: {onClose: () => void}) {
   );
 
   let body: React.ReactNode;
+  // the face's buttons: the sheet's foot (they stay in view over the keyboard)
+  let foot: React.ReactNode = null;
   let title = WORDS.title;
   let sub: string | undefined;
   if (loadError || !view) {
@@ -102,19 +104,21 @@ export default function ChildModeSheet({onClose}: {onClose: () => void}) {
           />
         ) : null}
         {error ? <Text style={s.err}>{error}</Text> : null}
-        <SheetButtons>
-          {can ? (
-            <PrimaryButton
-              uiId="child.forgot"
-              label={WORDS.turnOff}
-              busy={busy}
-              disabled={!password}
-              onPress={() => run(async () => done((await api.childModeForgot(profileId, {password})).profile, 'You choose a new passcode next time.'))}
-            />
-          ) : null}
-          <QuietButton label="Back" onPress={() => (setForgot(false), setError(''))} />
-        </SheetButtons>
       </>
+    );
+    foot = (
+      <SheetButtons>
+        {can ? (
+          <PrimaryButton
+            uiId="child.forgot"
+            label={WORDS.turnOff}
+            busy={busy}
+            disabled={!password}
+            onPress={() => run(async () => done((await api.childModeForgot(profileId, {password})).profile, 'You choose a new passcode next time.'))}
+          />
+        ) : null}
+        <GlassButton label="Back" onPress={() => (setForgot(false), setError(''))} />
+      </SheetButtons>
     );
   } else if (cur === null) {
     // ---- off: turn it on ----
@@ -165,11 +169,13 @@ export default function ChildModeSheet({onClose}: {onClose: () => void}) {
           </>
         ) : null}
         {error ? <Text style={s.err}>{error}</Text> : null}
-        <SheetButtons>
-          <PrimaryButton uiId="child.on" label={WORDS.turnOn} busy={busy} disabled={pick === null} onPress={turnOn} />
-          <QuietButton label={WORDS.cancel} onPress={onClose} />
-        </SheetButtons>
       </>
+    );
+    foot = (
+      <SheetButtons>
+        <PrimaryButton uiId="child.on" label={WORDS.turnOn} busy={busy} disabled={pick === null} onPress={turnOn} />
+        <GlassButton label={WORDS.cancel} onPress={onClose} />
+      </SheetButtons>
     );
   } else {
     // ---- on: younger is a tap; older, or leaving, the passcode ----
@@ -204,15 +210,17 @@ export default function ChildModeSheet({onClose}: {onClose: () => void}) {
         <Tap uiId="child.forgot" accessibilityRole="button" onPress={() => (setForgot(true), setError(''))} style={s.forgot}>
           <Text style={s.forgotText}>{WORDS.forgot}</Text>
         </Tap>
-        <SheetButtons>
-          <PrimaryButton uiId={raise ? 'child.age' : 'child.off'} label={raise ? WORDS.allow(pick as number) : WORDS.leave} busy={busy} onPress={submit} />
-          <QuietButton label={WORDS.cancel} onPress={onClose} />
-        </SheetButtons>
       </>
+    );
+    foot = (
+      <SheetButtons>
+        <PrimaryButton uiId={raise ? 'child.age' : 'child.off'} label={raise ? WORDS.allow(pick as number) : WORDS.leave} busy={busy} onPress={submit} />
+        <GlassButton label={WORDS.cancel} onPress={onClose} />
+      </SheetButtons>
     );
   }
   return (
-    <Sheet visible onClose={onClose} title={title} sub={sub}>
+    <Sheet visible onClose={onClose} title={title} sub={sub} footer={foot}>
       <View style={s.pad}>{body}</View>
     </Sheet>
   );
