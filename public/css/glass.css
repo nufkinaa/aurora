@@ -3265,11 +3265,10 @@ html[data-look="glass"] .pbtn.big svg {
     max-width: 100%;
     overflow-wrap: anywhere;
   }
-  /* "Play on <device>": the tile says "Play on TV" on one line, like its
-     neighbours; the device's name stays in the button's name and tooltip,
-     and the sheet a press opens names it ("Play “Arrival” on Chrome on PC?") */
-  html:root .detail-hero .detail-actions-more .rm-playon .rm-long { display: none; }
-  html:root .detail-hero .detail-actions-more .rm-playon .rm-short { display: inline; }
+  /* ("Play on <device>": the tile names the TV, on two lines when it needs
+     them — the whole name, the 2026-11-09 parity rule that the phone app
+     keeps too, test/phone-parity-polish.test.js. A day's try at a fixed
+     "Play on TV" was taken back: with two TVs on, the name is the point.) */
   html:root .detail-hero .detail-actions-more .btn-xray.on {
     background: none;
   }

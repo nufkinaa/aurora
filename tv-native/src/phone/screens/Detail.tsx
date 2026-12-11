@@ -1087,7 +1087,7 @@ export default function Detail() {
   // that half of the next one shows past the edge (ui/stripFit.ts)
   const actionButtons = (
     <>
-      {tvs.length && (ownedMovieId || heroEp?.owned) ? <ActionCircle uiId="phone.detail.playon" icon="cast" label={PLAY_ON.button} a11yLabel={tvs.length === 1 ? PLAY_ON.buttonFor(tvs[0].name) : PLAY_ON.button} lines={1} onPress={playOnTv} /> : null}
+      {tvs.length && (ownedMovieId || heroEp?.owned) ? <ActionCircle uiId="phone.detail.playon" icon="cast" label={tvs.length === 1 ? PLAY_ON.buttonFor(tvs[0].name) : PLAY_ON.button} a11yLabel={tvs.length === 1 ? PLAY_ON.buttonFor(tvs[0].name) : PLAY_ON.button} lines={0} onPress={playOnTv} /> : null}
       {!isShow && !ownedMovieId && imdb ? <ActionCircle uiId="detail.sources" icon="play" label="Stream instead" onPress={() => openSources()} /> : null}
       {ownedMovieId ? (
         <ActionCircle uiId="phone.save.film"

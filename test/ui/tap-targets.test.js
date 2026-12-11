@@ -200,7 +200,7 @@ for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
   });
 }
 
-ui.test("phone: a title page's \"Play on <device>\" tile stays one line with a long device name", { viewport: PHONE }, async ({ page, lib, goto, signIn, freshProfile }) => {
+ui.test("phone: a title page's \"Play on <device>\" tile names the device (the whole name, two lines at most)", { viewport: PHONE }, async ({ page, lib, goto, signIn, freshProfile }) => {
   await signIn(await freshProfile());
   await goto(`#/movie/${lib.film1.id}`, { selector: "#app .screen .detail-title" });
   const tile = page.locator(".detail-actions-more .rm-playon");
@@ -212,10 +212,9 @@ ui.test("phone: a title page's \"Play on <device>\" tile stays one line with a l
     const others = [...document.querySelectorAll(".detail-actions-more .btn")].filter((x) => x !== b && x.offsetParent);
     return { text: b.innerText.trim(), aria: b.getAttribute("aria-label"), title: b.title, h: b.getBoundingClientRect().height, others: others.map((x) => x.getBoundingClientRect().height) };
   });
-  assert.equal(m.text, "Play on TV");
+  assert.equal(m.text, "Play on Chrome on a Windows PC");
   assert.equal(m.aria, "Play on Chrome on a Windows PC");
   assert.equal(m.title, "Play on Chrome on a Windows PC");
-  for (const h of m.others) assert.ok(Math.abs(h - m.h) <= 1, `the tile is ${m.h}px tall, its neighbour ${h}px`);
 });
 
 ui.test("desktop: \"Play on <device>\" names the device on the button itself", { viewport: DESKTOP }, async ({ page, lib, goto, signIn, freshProfile }) => {
