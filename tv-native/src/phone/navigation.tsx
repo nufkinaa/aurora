@@ -116,6 +116,7 @@ export default function PhoneNavigator() {
           // (a fresh start of the app's screens — Children mode going on or off
           // remounts them, AppRoot — begins with the tab bar out)
           setTabBarShown(true);
+          setUnderMore(navRef.getRootState()?.routes.map(x => x.name)); // a fresh stack: the tabs (ui/whereAmI.ts)
           const r = navRef.getCurrentRoute();
           if (r) routeStarted(`phone:${r.name.toLowerCase()}`, r.key);
           frameScreen((r?.name || 'home').toLowerCase());
