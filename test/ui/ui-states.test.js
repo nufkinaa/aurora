@@ -192,7 +192,15 @@ ui.test("desktop: every family of button has a pressed state, and the mouse leav
     assert.ok(await page.evaluate(([q, x, y]) => document.querySelector(q).contains(document.elementFromPoint(x, y)), [sel, ...at]), `${FAMILIES[i][1]} is under the pointer`);
     await page.mouse.move(...at);
     await page.mouse.down();
-    await page.waitForTimeout(220);
+    // (the press eases in over 90 ms of the page's OWN clock, which only moves
+    // with its frames: on GitHub's machines a plain 220 ms wait sometimes read
+    // the first frame of the ease — active, 0.09 s, and still matrix(1,0,0,1,0,0).
+    // Asking frame by frame keeps the frames coming.)
+    await page.waitForFunction((q) => {
+      const t = getComputedStyle(document.querySelector(q)).transform;
+      const m = t && t.match(/matrix\(([^,]+),/);
+      return !!m && +m[1] < 0.99;
+    }, sel, { timeout: 2000, polling: "raf" }).catch(() => {});
     const s = await scaleOf(sel);
     // (what the press reached, said in the failure: on GitHub's machines ten
     // families once read 1 here and the reason could not be seen from outside)
