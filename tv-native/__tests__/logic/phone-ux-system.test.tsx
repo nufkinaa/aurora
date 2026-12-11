@@ -189,7 +189,8 @@ describe('a tab is a word (ui/WordTabs.tsx)', () => {
     expect(items.map(i => i.props.accessibilityRole)).toEqual(['tab', 'tab']);
     expect(items.map(i => i.props.accessibilityState.selected)).toEqual([false, true]);
     // each word's mark is the View right after its press area, in the same cell
-    const marks = items.map(i => flat(i.parent!.findAllByType('View' as never).filter(v => v.props.pointerEvents === 'none')[0].props.style));
+    const marks = r.root.findAllByType('View' as never).filter(v => v.props.pointerEvents === 'none').map(v => flat(v.props.style));
+    expect(marks).toHaveLength(items.length);
     const look = items.map((i, k) => ({
       word: flat(i.findAllByType('Text' as never)[0].props.style).color,
       mark: marks[k].opacity,
