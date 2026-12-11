@@ -53,6 +53,10 @@ describe('the numbers (theme.ts)', () => {
     expect(Math.round(2 * 9 + 14.4 * 1.5)).toBe(BTN.M.h);
     expect(Math.round(2 * 7 + 13.6 * 1.5)).toBe(BTN.S.h);
   });
+  test("a pane in the page is the dark slab (the website's --g-fill-slab), not a white veil", () => {
+    expect(SLAB).toBe('rgba(10,10,14,0.67)');
+    expect(colors.glass).toBe(SLAB);
+  });
   test('one material: a deep tint on the page, a deeper one on a pane - never a white veil', () => {
     expect(CTL.page).toBe(E.chrome); // what floats over a picture and what stands on the page are one glass
     expect(CTL.on).toBe('rgba(6,5,18,0.42)'); // the website's --g-fill-on

@@ -20,7 +20,7 @@ export default function Glass({style, children, strong}: {style?: StyleProp<View
 const s = StyleSheet.create({
   // .pref-section and friends (glass.css): the dark slab (theme.ts SLAB; it was a blue-grey veil), --g-edge, 20 round
   panel: {
-    backgroundColor: 'rgba(60,64,150,0.12)',
+    backgroundColor: SLAB,
     experimental_backgroundImage: G_FILL,
     // the full glass (2026-11-20): a pane that stands alone wears the nav's edge - its split and rim,
     // GlassRim's ring and glint on the kept (now transparent) border

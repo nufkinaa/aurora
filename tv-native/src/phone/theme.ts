@@ -16,8 +16,9 @@ export const colors = {
   bg: '#070811', // glass.css --bg
   textDim: '#c2c7d6', // glass.css --text-dim
   textFaint: '#8c93a8', // glass.css --text-faint
-  // the glass: the site's --g-fill (a light sheen over the sky) and its edge light
-  glass: 'rgba(255,255,255,0.07)',
+  // a row / a card in the page: the dark slab (SLAB, below - the website's --g-fill-slab; it was a
+  // white veil at 7 %, which read as a grey fade over the sky) and the edge light
+  glass: 'rgba(10,10,14,0.67)',
   glassStrong: 'rgba(255,255,255,0.12)',
   glassEdge: 'rgba(255,255,255,0.14)',
   glassTop: 'rgba(255,255,255,0.38)', // --g-edge: inset 0 1px 0 rgba(255,255,255,.38)
@@ -388,7 +389,14 @@ export const TAB_WORD = {
   /** the floor a row of in-page tabs stands on (a show's seasons): one hairline */
   rail: 'rgba(255,255,255,0.12)',
 } as const;
-export const SLAB = 'rgba(255,255,255,0.04)';
+/* ---- A pane in the page: the dark slab (2026-12-11) --------------------------
+   The website's --g-fill-slab: "A pane in the page has no blur and only the sky
+   behind it. A grey body laid a grey veil over the sky's colour (a row went
+   muddy); a near-black one at 67 % only darkens it, so the row keeps the sky's
+   own hue". The app's rows and cards were still that veil (white at 4-7 %, or a
+   blue-grey one): the same grey fade as the old buttons, on a larger piece. One
+   token for a row, a card, a group and a panel; the look's lines stay its edge. */
+export const SLAB = 'rgba(10,10,14,0.67)';
 
 export const space = {xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32};
 // the page gutter (`--page-x` = 16px at 411)
