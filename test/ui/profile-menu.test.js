@@ -237,11 +237,16 @@ ui.test("opened with the pointer, no line is lit until one is pointed at or an a
   assert.equal(await page.evaluate(() => !!document.activeElement.closest(".nav-menu-item")), false, "a line took the focus");
   const white = () => page.evaluate(() => [...document.querySelectorAll(".nav-menu-item")].filter((n) => getComputedStyle(n).backgroundColor === "rgb(255, 255, 255)").map((n) => n.dataset.menu));
   assert.deepEqual(await white(), []);
+  // (2026-12-11, with the button states: the pointer gives a line the light
+  // lift, not the keyboard's white row and ring — focus.js focuses what is
+  // pointed at with focusVisible: false)
   await page.hover('.nav-menu-item[data-menu="calendar"]');
-  await page.waitForFunction(() => getComputedStyle(document.querySelector('.nav-menu-item[data-menu="calendar"]')).backgroundColor === "rgb(255, 255, 255)");
-  assert.deepEqual(await white(), ["calendar"]);
+  await page.waitForFunction(() => { const bg = getComputedStyle(document.querySelector('.nav-menu-item[data-menu="calendar"]')).backgroundColor; return bg !== "rgba(0, 0, 0, 0)" && bg !== "rgb(255, 255, 255)"; });
+  assert.deepEqual(await white(), [], "the pointer lit a line white, as the keyboard does");
   await page.keyboard.press("ArrowDown");
   assert.equal(await focused(page), "new");
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.nav-menu-item[data-menu="new"]')).backgroundColor === "rgb(255, 255, 255)");
+  assert.deepEqual(await white(), ["new"], "the keyboard's line is the white row");
   // beside the menu
   await page.mouse.click(300, 500);
   await page.waitForSelector(".nav-menu-wrap", { state: "detached" });

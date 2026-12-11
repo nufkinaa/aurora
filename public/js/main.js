@@ -9,6 +9,7 @@ try {
   document.documentElement.dataset.fx = lite ? "lite" : "full";
 } catch {}
 import { $, el, toast, icons, openDialog } from "./ui.js";
+import { pushScope, popScope } from "./focus.js"; // (the profile menu holds the keyboard while it is open)
 import { route, startRouter, navigate } from "./router.js";
 import { state, loadProfiles, setProfile, savedToken, downloads, myDownloads, readyDownloads, refreshPersonPrefs } from "./state.js";
 import { downloadCountLine } from "./dlcancel.js";

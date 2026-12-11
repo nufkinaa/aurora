@@ -1680,7 +1680,13 @@ html[data-look="glass"] .login-card {
    sheet, not a dim behind it — it got a dark box and a blur of its own) */
 /* (.modal-backdrop left this list: a dialog dims the page and is not a
    whole-page blur over the moving sky — components.css, "Dialogs") */
-html[data-look="glass"] .nav-menu-wrap,
+/* (.nav-menu-wrap left it too, 2026-12-11: a menu is a light thing — the
+   page behind it stays in view, a shade quieter, neither blurred nor half
+   gone; a whole-page blur over the moving sky for a list of links was the
+   heaviest thing the profile chip could do) */
+html[data-look="glass"] .nav-menu-wrap {
+  background: rgba(4, 5, 12, 0.3);
+}
 html[data-look="glass"] .trailer-modal {
   background: rgba(4, 5, 12, 0.55);
   backdrop-filter: blur(6px);
@@ -6762,7 +6768,7 @@ html[data-look="glass"] :is(.chip, .cat-pill, .season-pill, .source-filter, .pic
    runs apart, for a bend its thick body hides). */
 @media (min-width: 721px) {
   /* (a little more frosted than the bar, 3 px for 1.4) */
-  html[data-look="glass"][data-lens]:root .search-box {
+  html[data-look="glass"][data-lens] .search-box {
     /* (Clear's body since 2026-12-11: the page dimmed under the field, as
        under the bar, holds its words) */
     --g-blur: blur(3px) var(--rg-lens, url(#rg-0)) saturate(2) brightness(0.5);
@@ -6812,7 +6818,6 @@ html[data-look="glass"] :is(
   .calg-arrow,
   .src-more,
   .copy-problem,
-  .search-box,
   .hh-tabs
 ) {
   --g-fill: var(--ge-fill);
@@ -6822,6 +6827,13 @@ html[data-look="glass"] :is(
   --g-well: var(--ge-well);
   --g-well-edge: var(--ge-well-edge);
   --g-ink-on: #fff;
+}
+/* (the search field takes the same body at a lower weight, so the lens rule
+   — html[data-look="glass"][data-lens] .search-box — still decides its blur) */
+html[data-look="glass"] .search-box {
+  --g-fill: var(--ge-fill);
+  --g-blur: var(--ge-blur);
+  --g-lift: var(--ge-lift);
 }
 /* what stands on the page itself: the light blur under it */
 html[data-look="glass"] :is(

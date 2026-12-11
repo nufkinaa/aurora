@@ -160,7 +160,7 @@ export const renderHome = async (root) => {
       icon: "report",
       title: "Couldn't load the library",
       text: "Is the server awake?",
-      action: { label: "Try again", ui: "home.retry", onclick: () => navigate("#/") },
+      action: { label: "Try again", ui: "home.retry", onclick: () => navigate("#/") }, // data-ui (emptyState tags its button)
       cls: "home-empty",
     }));
     return;

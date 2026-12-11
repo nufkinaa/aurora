@@ -580,7 +580,7 @@ export const renderCalendar = async (root) => {
     if (lastY) restoreScrollY(lastY);
   };
 
-  const failed = () => emptyState({ icon: "report", title: FAILED_LINE, action: { label: RETRY_WORD, ui: "calendar.retry", onclick: () => load() } });
+  const failed = () => emptyState({ icon: "report", title: FAILED_LINE, action: { label: RETRY_WORD, ui: "calendar.retry", onclick: () => load() } }); // data-ui (emptyState tags its button)
 
   const load = async () => {
     stopMonth();
