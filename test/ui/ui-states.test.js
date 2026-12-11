@@ -226,9 +226,14 @@ ui.test("desktop: a disabled white key is 40 % and cannot be pressed", { viewpor
     b.addEventListener("click", () => window.__pressed++);
     document.body.append(b);
     const r = b.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2, opacity: getComputedStyle(b).opacity };
+    const c = getComputedStyle(b);
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, opacity: c.opacity, bg: `${c.backgroundImage} ${c.backgroundColor}`, ink: c.color };
   });
-  assert.equal(r.opacity, "0.4");
+  // (glass: an unlit key — the bar's glass with quiet words, not white at 40 %,
+  // which is a grey block on a dark sheet)
+  assert.equal(r.opacity, "1");
+  assert.doesNotMatch(r.bg, /rgb\(255, 255, 255\)/, `a disabled main key is still lit (${r.bg})`);
+  assert.match(r.ink, /rgba\(255, 255, 255, 0\.45\)/, r.ink);
   await page.mouse.move(r.x, r.y);
   await page.mouse.down();
   await page.waitForTimeout(200);

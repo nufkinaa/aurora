@@ -14,6 +14,7 @@
 //   · Esc closes it, also from inside a text field.
 const assert = require("node:assert/strict");
 const { suite, DESKTOP, PHONE } = require("./helpers");
+const { pressAction } = require("./title-actions");
 
 const ui = suite({
   // a profile with a password, for the wall's Unlock
@@ -226,8 +227,9 @@ ui.test("computer: one disabled look — a primary that cannot be pressed yet is
     return { disabled: b.disabled, opacity: c.opacity, bg: `${c.backgroundImage} ${c.backgroundColor}` };
   });
   assert.equal(s.disabled, true);
-  assert.equal(s.opacity, "0.4");
-  assert.match(s.bg, /rgb\(255, 255, 255\)/, `still the white key (${s.bg})`);
+  // (an unlit key: the glass with quiet words; white at 40 % read as a grey block)
+  assert.equal(s.opacity, "1");
+  assert.doesNotMatch(s.bg, /rgb\(255, 255, 255\)/, `a key that cannot be pressed is still lit (${s.bg})`);
   await page.keyboard.press("Escape");
 });
 
@@ -252,14 +254,14 @@ for (const [vpName, viewport] of [["computer", { width: 1440, height: 900 }], ["
     await freshProfile(); // somebody to recommend to
     await signIn(await freshProfile());
     await goto(`#/movie/${lib.film1.id}`);
-    await page.locator('#app [data-ui="detail.recommend"]').first().click();
+    await pressAction(page, '[data-ui="detail.recommend"]'); // (behind More on a wide screen)
     await page.waitForSelector(".rec-sheet .rec-person");
     m = await measure(page);
     await shot(page, `${vpName}-recommend`);
     checkLayout(m, { phone, name: "recommend" });
     assert.deepEqual(m.btns.map((b) => b.text), ["Cancel", "Send"]);
-    const send = await page.evaluate(() => { const b = document.querySelector('.rec-sheet [data-ui="recommend.send"]'); return { disabled: b.disabled, opacity: getComputedStyle(b).opacity }; });
-    assert.deepEqual(send, { disabled: true, opacity: "0.4" }, "nobody picked: Send is the white key at 40 %");
+    const send = await page.evaluate(() => { const b = document.querySelector('.rec-sheet [data-ui="recommend.send"]'); const c = getComputedStyle(b); return { disabled: b.disabled, lit: /rgb\(255, 255, 255\)/.test(`${c.backgroundImage} ${c.backgroundColor}`) }; });
+    assert.deepEqual(send, { disabled: true, lit: false }, "nobody picked: Send is an unlit key");
     await escCloses(page, `recommend (${vpName})`);
   });
 }

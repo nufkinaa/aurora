@@ -6980,8 +6980,15 @@ html[data-look="glass"]:root .src-act:not(.src-save):is(:active, .is-down):not(:
 html[data-look="glass"]:root :is(.btn, .chip, .cat-pill, .picker-btn, .season-pill, .src-filter, .source-filter, .src-act, .src-more, .calg-arrow):is(:disabled, [aria-disabled="true"], .disabled) {
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
+/* (the main key that cannot be pressed yet is an UNLIT key: the same glass
+   as the others with quiet words. White at 40 % over a dark sheet is a
+   mid-grey block — the grey this round took out of every button.) */
 html[data-look="glass"]:root .btn-primary:is(:disabled, [aria-disabled="true"], .disabled) {
-  box-shadow: none;
+  opacity: 1;
+  background: var(--g-fill-on);
+  color: rgba(255, 255, 255, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  text-shadow: none;
 }
 
 /* ---------- Fewer boxes: no shape inside the same shape (2026-12-11) ----------
