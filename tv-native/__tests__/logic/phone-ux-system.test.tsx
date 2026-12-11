@@ -188,14 +188,19 @@ describe('a tab is a word (ui/WordTabs.tsx)', () => {
     const items = r.root.findAllByType('Pressable' as never);
     expect(items.map(i => i.props.accessibilityRole)).toEqual(['tab', 'tab']);
     expect(items.map(i => i.props.accessibilityState.selected)).toEqual([false, true]);
-    const look = items.map(i => ({
+    // each word's mark is the View right after its press area, in the same cell
+    const marks = items.map(i => flat(i.parent!.findAllByType('View' as never).filter(v => v.props.pointerEvents === 'none')[0].props.style));
+    const look = items.map((i, k) => ({
       word: flat(i.findAllByType('Text' as never)[0].props.style).color,
-      mark: flat(i.findAllByType('View' as never)[0].props.style).opacity,
+      mark: marks[k].opacity,
       body: flat(i.props.style({pressed: false})).backgroundColor,
       border: flat(i.props.style({pressed: false})).borderWidth,
     }));
     expect(look[0]).toEqual({word: TAB_WORD.rest, mark: 0, body: undefined, border: undefined});
     expect(look[1]).toEqual({word: TAB_WORD.on, mark: undefined, body: undefined, border: undefined});
+    // the ripple stays inside the word's round press area; the mark (with its glow) is outside it
+    expect(flat(items[0].props.style({pressed: false})).overflow).toBe('hidden');
+    expect(items[0].findAllByType('View' as never)).toHaveLength(0);
     // a tab never changes its own style (only its word's colour and its mark's opacity)
     expect(flat(items[0].props.style({pressed: false}))).toEqual(flat(items[1].props.style({pressed: false})));
   });
@@ -208,7 +213,7 @@ describe('a tab is a word (ui/WordTabs.tsx)', () => {
     expect(onChange).toHaveBeenCalledWith(2);
   });
   test("the row is drawn back by a word's side room, so the first word starts on the page's edge", () => {
-    const row = (el: React.ReactElement) => flat(render(el).root.findAllByType('View' as never)[0].props.style);
+    const row = (el: React.ReactElement) => flat(render(el).root.findAllByType('View' as never).find(v => v.props.accessibilityRole === 'tablist')!.props.style);
     expect(row(<WordTabs tabs={tabs} value={1} onChange={() => {}} />).marginLeft).toBe(-14);
     // no gap between two words: their own side room is the press area (no dead strip)
     expect(row(<WordTabs tabs={tabs} value={1} onChange={() => {}} />).gap).toBeUndefined();

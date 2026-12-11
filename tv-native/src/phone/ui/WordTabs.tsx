@@ -56,8 +56,10 @@ export default function WordTabs<T extends string | number>({tabs, value, onChan
   const row = tabs.map(t => {
     const on = t.key === value;
     return (
+      // (the mark stands beside the word's press area, not inside it: the press area clips its ripple
+      // to its round shape, which would cut the mark's glow)
+      <View key={String(t.key)}>
       <Tap
-        key={String(t.key)}
         uiId={uiId}
         flat
         hitSlop={{top: 4, bottom: 4, left: 0, right: 0}}
@@ -70,8 +72,9 @@ export default function WordTabs<T extends string | number>({tabs, value, onChan
           {t.label}
           {t.note ? <Text style={t.noteColor ? {color: t.noteColor} : null}>{t.note}</Text> : null}
         </Text>
-        <View style={[s.mark, !on && s.markOff]} pointerEvents="none" />
       </Tap>
+      <View style={[s.mark, !on && s.markOff]} pointerEvents="none" />
+      </View>
     );
   });
   if (scroll)
@@ -97,7 +100,7 @@ const s = StyleSheet.create({
   // the hairline the words stand on: under the marks (it is drawn first; the lit mark covers it)
   rail: {position: 'absolute', bottom: 1, height: 1, backgroundColor: TAB_WORD.rail, zIndex: -1},
   // .season-pill: 12 14 14 around the word - 44 tall under a finger
-  tab: {minHeight: 44, paddingHorizontal: PAD, paddingTop: 12, paddingBottom: 14, borderRadius: 22, alignItems: 'center', justifyContent: 'center'},
+  tab: {minHeight: 44, paddingHorizontal: PAD, paddingTop: 12, paddingBottom: 14, borderRadius: 22, alignItems: 'center', justifyContent: 'center', overflow: 'hidden'},
   word: {color: TAB_WORD.rest, fontWeight: '700', textShadowColor: 'rgba(0,0,0,0.55)', textShadowOffset: {width: 0, height: 1}, textShadowRadius: 8},
   wordOn: {color: TAB_WORD.on},
   // the lit mark: as wide as the word (14 in from the tab's sides), on the tab's foot, with its glow

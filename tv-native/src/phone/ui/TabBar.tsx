@@ -96,6 +96,9 @@ export default function TabBar() {
   const label = {fontSize: fit.font, lineHeight: Math.round(fit.font * 150) / 100};
   const slot = (i: number) => ({width: slots[i], flex: 0});
   const moreAt = ITEMS.length; // More's slot: right after the words (a word or an icon)
+  // which slot is lit, and where its middle is along the bar (7 of padding, the slots 2 apart)
+  const litAt = moreOn ? moreAt : tab === 'search' ? moreAt + 1 : Math.max(0, ITEMS.findIndex(it => it.tab === tab));
+  const markLeft = 7 + slots.slice(0, litAt).reduce((sum, w) => sum + w + 2, 0) + (slots[litAt] || 0) / 2 - TAB_WORD.markW / 2;
   return (
     <Animated.View
       pointerEvents={shown ? 'box-none' : 'none'}
@@ -126,10 +129,6 @@ export default function TabBar() {
               <Text style={[s.label, label, on && s.labelOn]} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>
                 {it.label}
               </Text>
-              {/* the lit mark is its own layer: the item itself never changes style
-                  (an item that went from lit to plain lost its word under Fabric -
-                  Pixel 9 emulator, 2026-10-28) */}
-              <View style={[s.mark, !on && s.markOff]} pointerEvents="none" />
             </Tap>
           );
         })}
@@ -152,7 +151,6 @@ export default function TabBar() {
               {MORE}
             </Text>
           )}
-          <View style={[s.mark, !moreOn && s.markOff]} pointerEvents="none" />
         </Tap>
         <Tap
           uiId="nav.search"
@@ -163,8 +161,12 @@ export default function TabBar() {
           onPress={() => go('search')}
           style={[s.search, slot(moreAt + 1)]}>
           <Icon name="navSearch" size={18} color={tab === 'search' && !moreOn ? TAB_WORD.on : TAB_WORD.barRest} />
-          <View style={[s.mark, (tab !== 'search' || moreOn) && s.markOff]} pointerEvents="none" />
         </Tap>
+        {/* the lit mark: ONE layer for the whole bar, under the word you are on. It is not inside an
+            item: an item clips its ripple to its own round shape (and would cut the mark's glow), and
+            an item never changes its own style (one that went from lit to plain lost its word under
+            Fabric - Pixel 9 emulator, 2026-10-28) */}
+        <View style={[s.mark, {left: markLeft}]} pointerEvents="none" />
       </View>
     </Animated.View>
   );
@@ -189,24 +191,23 @@ const s = StyleSheet.create({
     // real glass (theme.ts): no border — GlassRim draws the rim; the foot's pool stays under the words
     ...RG_EDGE_BAR,
   },
-  item: {flex: 1, height: PILL_H, borderRadius: PILL_H / 2, alignItems: 'center', justifyContent: 'center'},
-  // .nav-item.active::after: the one lit mark under the word you are on - 16 x 3, 3 above the
-  // item's foot, Aurora's accent with its glow (one still shadow; nothing moves)
+  // (overflow hidden: the ripple stays inside the item's round shape)
+  item: {flex: 1, height: PILL_H, borderRadius: PILL_H / 2, alignItems: 'center', justifyContent: 'center', overflow: 'hidden'},
+  // .nav-item.active::after: the one lit mark under the word you are on - 16 x 3, 9 above the
+  // bar's foot (3 above the item's), Aurora's accent with its glow (one still shadow; nothing moves)
   mark: {
     position: 'absolute',
-    alignSelf: 'center',
-    bottom: 3,
+    bottom: 9,
     width: TAB_WORD.markW,
     height: TAB_WORD.markH,
     borderRadius: TAB_WORD.markH,
     backgroundColor: colors.accent,
     boxShadow: TAB_WORD.glow,
   },
-  markOff: {opacity: 0},
   // --tab-rest: the words you are not on are quieter; each with its soft shadow (the clearest glass)
   label: {color: TAB_WORD.barRest, fontSize: BASE_FONT, fontWeight: '700', lineHeight: 18.24, ...E_WORDS},
   // the words measured at the full size: out of sight, never laid out against the bar
   measure: {position: 'absolute', left: 0, top: 0, opacity: 0, flexDirection: 'row', alignItems: 'flex-start', width: 2000},
   labelOn: {color: TAB_WORD.on},
-  search: {flex: 1, height: PILL_H, borderRadius: PILL_H / 2, alignItems: 'center', justifyContent: 'center'},
+  search: {flex: 1, height: PILL_H, borderRadius: PILL_H / 2, alignItems: 'center', justifyContent: 'center', overflow: 'hidden'},
 });
