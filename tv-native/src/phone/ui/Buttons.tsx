@@ -170,6 +170,7 @@ export function ChipButton({
   a11yLabel,
   on,
   role,
+  removes,
 }: Base & {
   active?: boolean;
   big?: boolean;
@@ -181,6 +182,8 @@ export function ChipButton({
   /** one of several (radio) or a switch of its own (checkbox): what a screen reader calls it, and the
    *  chosen one carries a tick before its word (a choice is never told by colour alone) */
   role?: 'radio' | 'checkbox';
+  /** a press takes it away (a title you said no to, a recent search): the close icon after the word */
+  removes?: boolean;
 }) {
   const fill = useCtlFill(on);
   return (
@@ -197,6 +200,7 @@ export function ChipButton({
       <Text style={[s.chipText, big && s.chipTextBig, small && s.chipTextSmall, active && s.chipTextOn]} numberOfLines={1} maxFontSizeMultiplier={WORD_MAX}>
         {label}
       </Text>
+      {removes ? <Icon name="close" size={13} color={colors.textDim} /> : null}
     </Tap>
   );
 }
@@ -232,6 +236,7 @@ export function ActionCircle({
   testID,
   uiId,
   lines = 2,
+  a11yLabel,
 }: Base & {
   on?: boolean;
   tint?: string;
@@ -245,7 +250,7 @@ export function ActionCircle({
       uiId={uiId}
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={a11yLabel || label}
       accessibilityState={{selected: !!on}}
       onPress={onPress}
       onLongPress={onLongPress}
