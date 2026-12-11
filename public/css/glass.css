@@ -6782,7 +6782,8 @@ html[data-look="glass"] :is(
   .calg-line,
   .detail-cast,
   .empty,
-  .dev-offers-title
+  .dev-offers-title,
+  .home-greeting
 ) {
   text-shadow: var(--sky-ink-shadow);
 }
@@ -6799,7 +6800,8 @@ html[data-look="glass"] :is(
   .detail-cast .cast-label,
   .row-title .row-sub,
   .empty-text,
-  .empty-hint
+  .empty-hint,
+  .greet-sub
 ) {
   color: var(--sky-ink-quiet);
 }

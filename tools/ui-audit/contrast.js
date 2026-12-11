@@ -41,7 +41,7 @@ const SUITES = [
   { route: "list", sel: [".browse-head h1", ".empty-title", ".empty-text, .empty"] },
   { route: "calendar", sel: [".browse-head h1", ".calg-month", ".calg-line"] },
   { route: "household", sel: [".browse-head h1", ".browse-head .count", ".empty-title", ".empty-text, .empty"] },
-  { route: "", name: "home", scroll: 760, sel: [".row-title", ".row-title .row-sub"] },
+  { route: "", name: "home", scroll: 760, sel: [".greet-sub", ".row-title", ".row-title .row-sub"] },
   { route: "discover/movie/tt2543164", name: "movie", scroll: 520, sel: [".detail-cast .cast-label", ".detail-cast .cast-name"] },
 ];
 
