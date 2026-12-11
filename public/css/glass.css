@@ -7364,3 +7364,27 @@ html[data-look="glass"]:root .genre-chips .chip.static + .chip.static::before {
     align-items: center;
   }
 }
+
+/* A phone's title page: the age rating is the same small tag as 1080P and
+   CC beside it (it was the last grey pill there), and the one main key is a
+   pill like every other button (it was a 16 px rounded rectangle). */
+@media (max-width: 720px) {
+  html[data-look="glass"]:root .detail-meta > .badge {
+    padding: 3px 7px;
+    border-radius: 5px;
+    background: transparent;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: rgba(243, 244, 248, 0.86);
+  }
+  /* (the facts take the rest of the first line, so the tags start the next
+     one together — the smaller tag would otherwise sit alone at its end) */
+  html[data-look="glass"]:root .detail-meta > .detail-meta-parts {
+    flex: 1 1 calc(100% - 52px);
+  }
+  html[data-look="glass"]:root .detail-hero .detail-actions .btn-primary {
+    border-radius: 999px;
+  }
+}
