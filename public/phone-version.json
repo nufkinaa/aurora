@@ -1,5 +1,5 @@
 {
-  "versionName": "1.1.13",
-  "date": "2026-12-09",
-  "notes": "Every source now shows its picture and sound formats as badges: Dolby Vision, HDR10+, HDR10, Dolby Atmos, DTS:X, DTS-HD MA and more."
+  "versionName": "1.1.14",
+  "date": "2026-12-11",
+  "notes": "One clean look: buttons, tabs and sheets match the website. Seasons and Month / List are plain tabs with a small light under the one you are on, every sheet keeps its main button in view, and Back on a tab goes Home first."
 }

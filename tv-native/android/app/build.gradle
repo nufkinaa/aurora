@@ -203,8 +203,8 @@ android {
         // after the real adaptive icon was added and verified inside the APK.
         // (Confirmed by extracting the icon layers from the installed APK: they
         // were correct; the launcher was simply showing its cache.)
-        versionCode 238
-        versionName "5.9.16"
+        versionCode 239
+        versionName "5.9.17"
         // QA builds: Fresco's RequestLoggingListener + verbose FLog (MainApplication.kt), for
         // `adb logcat -s RequestLoggingListener`. On in debug, or `assembleRelease -PfrescoLog`.
         buildConfigField "boolean", "FRESCO_LOGGING", project.hasProperty('frescoLog') ? 'true' : 'false'
@@ -227,8 +227,8 @@ android {
         buildConfigField "boolean", "PHONE", auroraPhone ? 'true' : 'false'
         if (auroraPhone) {
             applicationId "com.aurora.phone"
-            versionCode 21
-            versionName "1.1.13"
+            versionCode 22
+            versionName "1.1.14"
         }
     }
     if (auroraPhone) {

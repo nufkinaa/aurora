@@ -24,6 +24,14 @@ import { showReportSheet } from "../report.js";
 export const ROUND = "1.15.42";
 const NEW_FROM = ROUND;
 const FEATURES = [
+  // ---- 1.15.55 / TV 5.9.17: one clean look (the same card, the same words, on the TV) ----
+  {
+    since: ROUND, cue: "tap", glyph: "✨",
+    title: "One clean look",
+    what: "Buttons, menus and sheets now look and behave the same on every screen: one set of sizes, the main action always in the same place, and nothing you can press is cut off. On the website and the phone app every button is the same clear glass, and tabs are plain words with a small light under the one you are on.",
+    how: "Nothing to do: just look around.",
+    go: { label: "Go home", to: "#/" },
+  },
   // ---- 1.15.53 / TV 5.9.15: format badges on every source (the same card, the same words, on the TV) ----
   {
     since: ROUND, cue: "tap", glyph: "🎞️",

@@ -33,6 +33,15 @@ export const isNewCard = (f: {since?: string}) => !!f.since && cmpVersion(f.sinc
 
 type Feature = {since?: string; glyph: string; title: string; what: string; how: string; go?: {label: string; act: string}};
 export const FEATURES: Feature[] = [
+  // ---- 5.9.17: one clean look, the same card, the same words, on the website ----
+  {
+    since: ROUND,
+    glyph: '✨',
+    title: "One clean look",
+    what: "Buttons, menus and sheets now look and behave the same on every screen: one set of sizes, the main action always in the same place, and nothing you can press is cut off. On the website and the phone app every button is the same clear glass, and tabs are plain words with a small light under the one you are on.",
+    how: "Nothing to do: just look around.",
+    go: {label: 'Go home', act: 'home'},
+  },
   // ---- 5.9.15: format badges on every source, the same card, the same words, on the website ----
   {
     since: ROUND,

@@ -3,6 +3,15 @@
 Shown inside the app under Preferences → What's new. Newest first; one
 "## version — date" heading per release, plain bullets under it.
 
+## 1.15.55 — 2026-12-11 (TV 5.9.17, phone 1.1.14)
+
+- **One clean look** (website, TV, phone). elia: "can we make the btns the same across everything… that grey fade, it should be transparent + blur… the pill container on top of the seasons, why it's there?… also in the nav the pill inside a pill". Website: every button, chip, filter and the search field wear the top bar's clear glass (no grey), in three sizes (48 / 40 / 34 px) and one weight; a main button that cannot be pressed yet is an unlit key. Tabs are words with one small lit mark (the top bar and a phone's tab bar, a show's seasons, the Calendar's and the Household's switches); filters keep a violet capsule; a title's score, year, length and genres are words, FILM / SERIES a label.
+- Website, a title's page: one main button, three labelled actions (Save to this device, My List, Trailer) and a More menu in place of up to eleven equal buttons; "Save episodes" and "Play an episode" in place of "Choose episodes" / "Choose episode".
+- Website: one layout for every dialog (title and a close button, the body scrolls, the buttons stay in view at the bottom right; a bottom sheet on a phone); the profile menu has icons and groups; content fades out under the floating bar; one empty page everywhere; words on the sky read (page sub-lines went from about 1.5:1 to 5:1 and more); every control answers a finger in 40 px; hover only under a mouse, a press on every button.
+- Fixed: the player's settings, scrolled down, showed the menu's edge riding up through the list; the remote's "No TV is on" and the taste list's Done stood off-centre; the Calendar's Month / List switch moved between views; a phone's download rows wrapped their buttons unevenly; Sign out could fall off a short window.
+- TV 5.9.17: a film's actions on one row, one pair of sheet buttons and one danger look, "Problem with this copy?" reasons no longer cut off, the focused Settings row inside the safe area, readable small text, the player menus' focused row in white, no tray around the chips on the AI and Pick together pages, "Try again" / "Back" / "Close" written one way.
+- Phone 1.1.14: the app as the twin of the phone website (material, sizes, tabs as words, one sheet layout, one empty page, the new words); Back on a tab goes Home first; the tab bar lights More on pages reached through it.
+
 ## 1.15.54 — 2026-12-09 (TV 5.9.16)
 
 - TV: nothing focused is cut off any more (seen in the Mi TV pictures of 5.9.15): on Sources the row under "In your library" was sliced through its words (a focused row now brings the row above it whole to the top); on Search the first poster lost its left edge and ring; the Cancel question's "Keep going" lost its sides (full-width rows scale 1 %).
