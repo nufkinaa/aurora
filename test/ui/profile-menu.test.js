@@ -299,6 +299,13 @@ ui.test("a window too short for it: the menu stays inside, you and Sign out stay
   for (let i = 1; i < ORDER.length; i++) {
     await page.keyboard.press("ArrowDown");
     walked.push(await focused(page));
+    // (at rest: the list brings the line clear of its fade by scrolling, and
+    // a slower machine reads the place before the scroll has landed)
+    await page.waitForFunction(() => new Promise((res) => {
+      const l = document.querySelector(".nav-menu-list");
+      const t0 = l.scrollTop;
+      setTimeout(() => res(l.scrollTop === t0), 120);
+    }));
     const now = await at();
     assert.ok(now.focusInView, `${walked[i]} took the focus out of view`);
     assert.ok(now.focusClear, `${walked[i]} took the focus under the fade`);

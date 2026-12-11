@@ -194,8 +194,14 @@ ui.test("desktop: every family of button has a pressed state, and the mouse leav
     await page.mouse.down();
     await page.waitForTimeout(220);
     const s = await scaleOf(sel);
+    // (what the press reached, said in the failure: on GitHub's machines ten
+    // families once read 1 here and the reason could not be seen from outside)
+    const why = s < 0.99 ? "" : await page.evaluate(([q, x, y]) => {
+      const e = document.querySelector(q), hit = document.elementFromPoint(x, y), c = getComputedStyle(e);
+      return ` active=${e.matches(":active")} hit=${hit === e ? "itself" : (hit && (hit.className || hit.tagName))} dur=${c.transitionDuration} anim=${c.animationName} reduce=${matchMedia("(prefers-reduced-motion: reduce)").matches} t=${c.transform}`;
+    }, [sel, ...at]);
     await page.mouse.up();
-    if (!(s < 0.99)) missing.push(`${FAMILIES[i][1]} (${s})`);
+    if (!(s < 0.99)) missing.push(`${FAMILIES[i][1]} (${s})${why}`);
     // the pointer's focus is not the keyboard's: no ring
     const ring = await page.evaluate((q) => document.querySelector(q).matches(":focus-visible"), sel);
     assert.equal(ring, false, `${FAMILIES[i][1]}: the mouse left a keyboard ring`);
