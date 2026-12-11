@@ -1732,6 +1732,106 @@ html:root .screen .search-grid .card-tag.kind svg {
 /* "Play on TV": its short words are for a phone's title-page tile only (glass.css) */
 .rm-playon .rm-short { display: none; }
 
+/* ---------- a title's actions on a wide screen (2026-12-11) ----------
+   One thing to do, a few with their words, the rest behind More. Row 1: the
+   primary and its other half (Start over), then Play on TV while a TV is on.
+   Row 2: Save to this device, My List, Trailer and More (•••), which opens
+   the rest as a menu. js/screens/details.js puts the buttons in their places
+   and keeps both rows on one line each (a button gives up its words before a
+   row wraps). A phone keeps its one strip (responsive.css, glass.css).
+   `html:root` lifts these over the strip's `display: contents` in glass.css. */
+.detail-actions-rest,
+.detail-actions-more[hidden],
+.detail-actions .detail-more[hidden] {
+  display: none;
+}
+/* "Play on TV" while no TV is on: not there. (Its own rule is in remote.css,
+   which is only fetched once a TV has been seen — until then the button's
+   `hidden` lost to .btn's display, and it stood on the page with no TV.) */
+.detail-actions .rm-playon[hidden] {
+  display: none;
+}
+@media (min-width: 721px) {
+  /* 8px between the buttons of a row, 12px between the two rows */
+  html:root .detail-hero .detail-actions {
+    align-items: center;
+    gap: 12px 8px;
+  }
+  html:root .detail-actions > .detail-actions-more {
+    display: flex;
+    flex: 0 0 100%;
+    min-width: 0;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+  }
+  html:root .detail-actions > .detail-actions-more[hidden] {
+    display: none;
+  }
+  html:root .detail-actions > .detail-actions-more > * {
+    flex: none;
+  }
+  /* a button without its words (no room for them): the icon alone, named by
+     its tooltip */
+  html:root .detail-actions [data-icon-only] > span:not(:first-child),
+  html:root .detail-actions [data-icon-only] > svg ~ span {
+    display: none;
+  }
+  /* "My List" and "In My List" are one width: pressing it moves nothing */
+  html:root .detail-actions-more > [data-ui="detail.mylist"]:not([data-icon-only]) {
+    min-width: 9.6em;
+    justify-content: center;
+  }
+}
+
+/* More's menu: the site's .menu, each line an action with its icon */
+.detail-more-menu {
+  z-index: 500;
+  min-width: 248px;
+  max-width: min(320px, calc(100vw - 16px));
+  max-height: min(72vh, 480px);
+}
+.detail-more-menu .menu-item {
+  gap: 12px;
+  min-height: 40px;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.detail-more-menu .menu-item::before {
+  display: none; /* (no tick column: every line has its icon) */
+}
+.detail-more-menu .menu-item svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.detail-more-menu .menu-item > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+.detail-more-menu .menu-item > .btn-label {
+  display: block;
+}
+.detail-more-menu .menu-item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+/* X-Ray is open: a tick at the line's end */
+.detail-more-menu .menu-item.btn-xray[aria-pressed="true"]::after {
+  content: "✓";
+  margin-left: auto;
+  font-weight: 800;
+}
+.detail-more-menu .menu-sep {
+  height: 1px;
+  margin: 8px 4px;
+  background: var(--line);
+}
+
 @media (max-width: 760px) {
   .detail-hero {
     flex-direction: column;

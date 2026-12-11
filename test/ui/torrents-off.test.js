@@ -76,7 +76,7 @@ ui.test("a film on disk: Play, and none of the source buttons or lists", async (
   const asked = [];
   page.on("request", (r) => { if (/\/api\/torrents\/sources|\/stream\/torrent\//.test(r.url())) asked.push(r.url()); });
   await goto(`#/movie/${lib.film1.id}`);
-  await page.locator(".detail-actions .btn-xray").waitFor(); // the late buttons are in
+  await page.locator(".detail-actions .btn-xray").waitFor({ state: "attached" }); // the late buttons are in (X-Ray is behind More on a wide screen)
   assert.equal((await page.textContent(".detail-actions > .btn-primary")).trim(), "Play");
   assert.match(await page.textContent(".detail-server"), /On disk/);
   assert.equal(await page.locator(".detail-actions .btn-sources").count(), 0, '"Other versions" is offered');
@@ -94,7 +94,7 @@ ui.test("a show: no Follow, and an episode on disk plays straight from its card"
   const asked = [];
   page.on("request", (r) => { if (/\/api\/torrents\/sources/.test(r.url())) asked.push(r.url()); });
   await goto(`#/show/${lib.show.id}`, { selector: "#app .screen .episode-list .episode" });
-  await page.locator(".detail-actions .btn-xray").waitFor();
+  await page.locator(".detail-actions .btn-xray").waitFor({ state: "attached" });
   assert.equal(await page.locator(".btn-follow").count(), 0, "Follow promises downloads this server will not make");
   // (below 1080p this card opens a sources list on a server with torrents on)
   await page.click('.episode-list .episode[data-ep="1x2"]');

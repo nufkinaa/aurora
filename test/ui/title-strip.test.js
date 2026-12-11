@@ -3,7 +3,8 @@
 // with the screen's edge — "not clear enough that this has more elements and
 // can be scrolled horizontally"). At every phone width the last tile in view
 // is cut by the edge (about half of it shows), the side with more fades
-// (.more-end / .more-start, js/edgefade.js), and a wide screen is untouched.
+// (.more-end / .more-start, js/edgefade.js). A wide screen has no strip: the
+// same wrapper is its second row of buttons (test/ui/title-actions.test.js).
 const assert = require("node:assert/strict");
 const { suite } = require("./helpers");
 
@@ -39,13 +40,14 @@ for (const width of [320, 360, 375, 390, 402, 430]) {
   });
 }
 
-ui.test("a computer: the buttons are one row, nothing is cut and nothing fades", async ({ page, goto, signIn, freshProfile, lib }) => {
+ui.test("a computer: the buttons are a row, nothing is cut and nothing fades", async ({ page, goto, signIn, freshProfile, lib }) => {
   await signIn(await freshProfile());
   await goto(`#/show/${lib.show.id}`);
   await page.waitForSelector(".detail-actions-more");
   await page.waitForTimeout(300);
   const m = await measure(page);
-  assert.equal(m.display, "contents");
+  assert.equal(m.display, "flex");
+  assert.ok(!m.overflows && m.cutShown == null, `the row runs past its edge (${JSON.stringify(m)})`);
   assert.doesNotMatch(m.cls, /more-|fade-strip/);
 });
 
