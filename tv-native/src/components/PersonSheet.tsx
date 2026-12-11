@@ -26,6 +26,7 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ActivityIndicator, Animated, BackHandler, Easing, FlatList, Image, ScrollView, StyleSheet, TVFocusGuideView, Text, View} from 'react-native';
 import Card, {COMPACT_H, COMPACT_W} from './Card';
 import Focusable from './Focusable';
+import {SheetGhost} from './SheetButtons';
 import {api, artSrc, HeroItem, LIST_ADDED, PersonCredit, PersonData, StreamRef, XrayPerson} from '../api';
 import {useFocusFallback, useKeyTrap} from '../focus';
 import {rootNav} from '../rootNav';
@@ -311,9 +312,7 @@ export default function PersonSheet({
               ) : (
                 <Text style={styles.body}>{failed ? failed : data?.kids ? 'Nothing of theirs fits this profile.' : 'No titles are known for them yet.'}</Text>
               )}
-              <Focusable round hasTVPreferredFocus onPress={close} style={styles.ghost}>
-                <Text style={styles.ghostText}>✕  Close</Text>
-              </Focusable>
+              <SheetGhost label="Close" onPress={close} focus />
             </View>
           ) : null}
           {shelves.length ? (
@@ -380,8 +379,6 @@ const styles = StyleSheet.create({
   wait: {marginVertical: 28, alignSelf: 'center'},
   empty: {marginTop: spacing.lg, gap: spacing.md, alignItems: 'flex-start', minHeight: 150},
   body: {color: colors.text, fontSize: fontSize.body, lineHeight: 24},
-  ghost: {backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', paddingVertical: 12, paddingHorizontal: 20, alignItems: 'center'},
-  ghostText: {color: colors.text, fontSize: fontSize.body, fontWeight: '700'},
   // flexShrink: with large system text the head grows, and the shelves give up
   // the height (the panel's maxHeight holds) instead of running off its foot
   scroll: {marginTop: 6, maxHeight: 352, flexShrink: 1},

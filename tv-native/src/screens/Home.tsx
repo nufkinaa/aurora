@@ -1885,9 +1885,13 @@ export default function Home({
                 onFocusChange={onHeroBtn(1)}
                 onPress={() => openDetail(hero)}
               />
+              {/* ONE height along the row (it mixed 46 and 39dp: Play and Details
+                  beside a smaller Mute and Wrapped). Only when a watch party is
+                  on offer do the extras take the small size, all of them — two
+                  "Join …'s party" keys at full size would run into the dots. */}
               {trailerOn ? (
                 <Btn uiId="home.hero.mute"
-                  small
+                  small={parties.length > 0}
                   glyph={unmuted ? '🔊' : '🔇'}
                   label={unmuted ? 'Mute' : 'Unmute'}
                   onFocusChange={onHeroBtn(2)}
@@ -1906,7 +1910,7 @@ export default function Home({
               ))}
               {wrappedKey ? (
                 <Btn uiId="home.wrapped"
-                  small
+                  small={parties.length > 0}
                   leading={<Star size={16} color="#ffd166" />}
                   label={WRAPPED_SHORTCUT.key}
                   onFocusChange={onHeroBtn(2 + (trailerOn ? 1 : 0) + Math.min(2, parties.length))}

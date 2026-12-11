@@ -54,6 +54,7 @@ import {ActivityIndicator, Animated, BackHandler, Image, ScrollView, StyleSheet,
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import QRCode from 'react-native-qrcode-svg';
 import Svg, {Circle, Line, Path, Rect, Text as SvgText} from 'react-native-svg';
+import {SheetGhost, SheetPrimary} from '../components/SheetButtons';
 import Btn from '../components/Btn';
 import Chip from '../components/Chip';
 import Focusable from '../components/Focusable';
@@ -843,9 +844,12 @@ export default function GroupPick({navigation, route}: Props) {
         <Sheet kicker={WORDS.entry.toUpperCase()} title={WORDS.leaveAsk} onClose={() => setSheet(null)}>
           <Text style={styles.sheetText}>{WORDS.leaveLine}</Text>
           <View style={styles.sheetActions}>
-            <Btn label={WORDS.stay} hasTVPreferredFocus onPress={() => setSheet(null)} />
-            <Btn uiId="group.leave" label={WORDS.leave} onPress={() => leave(false)} />
-            {isHost ? <Btn uiId="group.end" label={WORDS.endAll} onPress={() => leave(true)} /> : null}
+            {/* the app's sheet pair (SheetButtons.tsx): staying is the white key and
+                holds focus; ending it for everyone is the danger look — they were
+                three identical grey buttons */}
+            <SheetPrimary label={WORDS.stay} focus onPress={() => setSheet(null)} />
+            <SheetGhost uiId="group.leave" label={WORDS.leave} onPress={() => leave(false)} />
+            {isHost ? <SheetGhost danger uiId="group.end" label={WORDS.endAll} onPress={() => leave(true)} /> : null}
           </View>
         </Sheet>
       ) : null}
@@ -1974,14 +1978,10 @@ const styles = StyleSheet.create({
   actionsCenter: {justifyContent: 'center'},
   hint: {color: PLAY.inkFaint, fontSize: 14, lineHeight: 19, marginTop: spacing.sm},
 
-  panel: {
-    backgroundColor: 'rgba(8,10,29,0.62)',
-    borderWidth: 1,
-    borderColor: PLAY.line,
-    borderRadius: 20,
-    paddingVertical: 14,
-    paddingHorizontal: 18,
-  },
+  // No tray (2026-12-11): the four labelled rows of chips stood in a bordered
+  // box of their own. The labels and the spacing group them; the rows now start
+  // on the title's left edge (see Pick.tsx `panel`).
+  panel: {paddingVertical: 6},
   groups: {gap: 10},
   group: {flexDirection: 'row', alignItems: 'flex-start', gap: 10},
   groupLabel: {width: 132, color: PLAY.inkFaint, fontSize: 13, lineHeight: 17, fontWeight: '800', letterSpacing: 1.4, paddingTop: 10},

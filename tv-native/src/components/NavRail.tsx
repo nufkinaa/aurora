@@ -82,11 +82,15 @@ type Item = {key: NavSection | 'profile'; label: string; icon?: IconName; iconSi
 // The gear carries its word in the open panel, "Settings", in the same type as
 // every other row — it used to be the only foot item drawn as a bare glyph
 // (Mi TV, 2026-10-09).
+//
+// Search carries its word too (2026-12-11): it was the one row drawn as a bare
+// magnifier — at rest a glyph among words, focused an empty white pill. Every
+// row of the open panel now reads as a word; the two with a glyph keep it.
 const ITEMS: Item[] = [
   ...NAV_SECTIONS.map(s =>
     s.key === 'settings'
       ? {key: s.key, label: 'Settings', icon: s.icon, iconSize: s.iconSize, withLabel: true}
-      : {key: s.key, label: s.label, icon: s.icon, iconSize: s.iconSize},
+      : {key: s.key, label: s.label, icon: s.icon, iconSize: s.iconSize, withLabel: !!s.icon},
   ),
   {key: 'profile', label: 'Profile'},
 ];

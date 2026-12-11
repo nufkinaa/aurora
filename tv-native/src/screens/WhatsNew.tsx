@@ -625,8 +625,8 @@ const styles = StyleSheet.create({
   // the website's ribbon (.wn-ribbon): small caps, mint
   ribbon: {color: '#86efac', fontSize: 11, fontWeight: '900', letterSpacing: 1.2},
   what: {color: colors.textDim, fontSize: 14, lineHeight: 20, marginTop: 4},
-  how: {color: colors.textFaint, fontSize: 14, lineHeight: 20, marginTop: 6},
-  howLabel: {color: colors.textDim, fontWeight: '800'},
+  how: {color: colors.textDim, fontSize: 14, lineHeight: 20, marginTop: 6},
+  howLabel: {color: colors.text, fontWeight: '800'},
   go: {color: colors.accent, fontSize: 14, fontWeight: '800', marginTop: 8},
   logBtn: {alignSelf: 'flex-start', backgroundColor: colors.surface, paddingVertical: 10, paddingHorizontal: 20, marginTop: spacing.xl},
   logBtnText: {color: colors.text, fontSize: fontSize.small, fontWeight: '700'},

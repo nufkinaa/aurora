@@ -1,12 +1,17 @@
 // `.btn` and `.btn-primary` (components.css:108-152), the two button shapes the
 // whole app uses.
 //
-// P3, and the arithmetic matters because the pin's own first version got it
-// wrong: `.btn` sets NO line-height, so it inherits `base.css:12`'s 1.5 — 16 × 1.5
-// = 24, and 13 + 24 + 13 = ~50dp natural. `minHeight: 48` is the FLOOR, not the
-// product. In RN a 16dp Roboto line box is ~19-20dp, so without the explicit
-// `lineHeight: 24` a button lands at ~45-46dp and genuinely needs the floor —
-// which is why both are written out.
+// THE TV'S TEXT-BUTTON SCALE (settled on the Mi TV, 2026-12-11):
+//   46dp  the button. 9 + 22 (the label's line) + 9, plus the 3dp ring reserve
+//         on each side. Sheets, questions and gates use the same height
+//         (SheetButtons.tsx SHEET_BTN_H) so two buttons side by side never
+//         differ.
+//   39dp  `small`: 7 + 19 + 7 + the reserve. For a button INSIDE a row or a
+//         card (a calendar entry's Play, the filter panel's Surprise me), and
+//         never beside a 46dp one in the same row.
+// `primary` is the white key — the one answer a view expects (Play, Stream,
+// Find me something, a sheet's main answer). One per view. It takes the violet
+// ring held off the fill; every other button takes the white ring.
 import React, {useState} from 'react';
 import {View, Text, StyleSheet} from 'react-native';
 import Svg, {Defs, LinearGradient, Rect, Stop} from 'react-native-svg';
@@ -43,11 +48,10 @@ export default function Btn({
   // is the case: `browse.js:396-398` swaps the button's CHILDREN and never the
   // button, so the focus you pressed it with survives paging.
   leading?: React.ReactNode;
-  // `.btn-primary` — Play and Stream, and nothing else. It is the ONLY violet
-  // focus treatment in the app; if a second one appears it is a bug (§5.3).
+  // `.btn-primary` — the white key (see the scale above). The violet ring
+  // belongs to white fills only.
   primary?: boolean;
-  // `.btn.small` (components.css:229-230): 9/18 at 0.9rem. Natural height 39.6,
-  // so the 48dp floor bites here too.
+  // `.btn.small` (components.css:229-230): 39dp.
   small?: boolean;
   // `.load-more.busy` (screens.css:1249-1251) — still focusable, reads as busy.
   dim?: boolean;

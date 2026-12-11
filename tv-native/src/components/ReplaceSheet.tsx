@@ -63,6 +63,7 @@ import {
 } from '../replaceLogic';
 import {EARLY_CONFIRM} from '../releaseWords';
 import {useVoiceNote} from '../useVoiceNote';
+import {SheetGhost, SheetPrimary, SHEET_BTN_GAP} from './SheetButtons';
 import theme from '../theme';
 
 const {colors, fontSize, radius, spacing} = theme;
@@ -78,15 +79,12 @@ const QUALITY_COLOR: Record<string, string> = {
 const POLL_MS = 4000;
 
 type BtnRef = React.MutableRefObject<{requestTVFocus?: () => void} | null>;
+// The app's one sheet pair (SheetButtons.tsx).
 const Primary = ({label, onPress, focus, busy, uiId, btnRef, onFocusChange}: {label: string; onPress: () => void; focus?: boolean; busy?: boolean; uiId?: string; btnRef?: BtnRef; onFocusChange?: (f: boolean) => void}) => (
-  <Focusable ref={btnRef as never} round light ring="violet" hasTVPreferredFocus={focus} uiId={uiId} onPress={onPress} onFocusChange={onFocusChange} style={styles.primary}>
-    {busy ? <ActivityIndicator color={colors.bg} /> : <Text style={styles.primaryText}>{label}</Text>}
-  </Focusable>
+  <SheetPrimary btnRef={btnRef as never} label={label} onPress={onPress} focus={focus} busy={busy} uiId={uiId} onFocusChange={onFocusChange} />
 );
-const Ghost = ({label, onPress, focus, uiId, onFocusChange}: {label: string; onPress: () => void; focus?: boolean; uiId?: string; onFocusChange?: (f: boolean) => void}) => (
-  <Focusable round hasTVPreferredFocus={focus} uiId={uiId} onPress={onPress} onFocusChange={onFocusChange} style={styles.ghost}>
-    <Text style={styles.ghostText}>{label}</Text>
-  </Focusable>
+const Ghost = ({label, onPress, focus, uiId, onFocusChange, danger, busy}: {label: string; onPress: () => void; focus?: boolean; uiId?: string; onFocusChange?: (f: boolean) => void; danger?: boolean; busy?: boolean}) => (
+  <SheetGhost label={label} onPress={onPress} focus={focus} uiId={uiId} onFocusChange={onFocusChange} danger={danger} busy={busy} />
 );
 
 type Step2 = {reason: string; streams: ReplaceStream[] | null; error: string | null; note?: string | null};
@@ -374,8 +372,10 @@ export default function ReplaceSheet({
         <Text style={styles.body}>{WORDS.cancelAskBody}</Text>
         {cancelErr ? <Text style={styles.error}>{cancelErr}</Text> : null}
         <View style={[styles.actions, styles.actionsSpread]}>
-          <Ghost label={WORDS.keepGoing} onPress={back} focus />
-          <Primary uiId="replace.cancel" label={WORDS.cancel} onPress={cancel} busy={cancelBusy} />
+          {/* the white key is the answer a stray OK may give: keep going. Cancelling
+              is the danger look, never the white key (it had it the other way round). */}
+          <Primary label={WORDS.keepGoing} onPress={back} focus />
+          <Ghost danger uiId="replace.cancel" label={WORDS.cancel} onPress={cancel} busy={cancelBusy} />
         </View>
       </Sheet>
     );
@@ -395,7 +395,7 @@ export default function ReplaceSheet({
         {who.line ? <Text style={styles.faint}>{who.line}</Text> : null}
         <View style={[styles.actions, styles.actionsSpread]}>
           <Ghost label="Close" onPress={close} focus />
-          {who.cancel ? <Ghost uiId="replace.cancel.ask" label={WORDS.cancel} onPress={() => setAskCancel(true)} /> : null}
+          {who.cancel ? <Ghost danger uiId="replace.cancel.ask" label={WORDS.cancel} onPress={() => setAskCancel(true)} /> : null}
         </View>
       </Sheet>
     );
@@ -443,7 +443,7 @@ export default function ReplaceSheet({
           <>
             <Text style={styles.faintBig}>{step2.error || WORDS.none}</Text>
             <View style={styles.actions}>
-              <Ghost label="‹  Back" onPress={back} focus />
+              <Ghost label="‹ Back" onPress={back} focus />
             </View>
           </>
         ) : (
@@ -511,7 +511,7 @@ export default function ReplaceSheet({
         <View style={styles.actions}>
           <Primary uiId="replace.other.another" label={WORDS.askYes} onPress={() => loadSources('other')} busy={asking === 'other'} focus />
           <Ghost uiId="replace.other.send" label={sending ? 'Sending…' : WORDS.askNo} onPress={sendOnly} />
-          <Ghost label="‹  Back" onPress={back} />
+          <Ghost label="‹ Back" onPress={back} />
         </View>
       </Sheet>
     );
@@ -552,7 +552,7 @@ export default function ReplaceSheet({
         <View style={styles.actions}>
           <Primary uiId="replace.other.next" btnRef={nextRef} label={WORDS.otherNext} onPress={toAsk} onFocusChange={notOnField} />
           {voice.available ? <Ghost uiId="replace.other.voice" label={voice.listening ? WORDS.stopListening : `🎤  ${WORDS.sayIt}`} onPress={voice.press} onFocusChange={notOnField} /> : null}
-          <Ghost label="‹  Back" onPress={back} onFocusChange={notOnField} />
+          <Ghost label="‹ Back" onPress={back} onFocusChange={notOnField} />
         </View>
       </Sheet>
     );
@@ -568,6 +568,10 @@ export default function ReplaceSheet({
           <Focusable
             key={r.id}
             uiId="replace.reason"
+            // a full-width row: the wide rows' 1 %, as on the action sheets and
+            // Sources — at the usual 5.5 % its sides ran past the sheet's ring
+            // room and were cut off (Mi TV, 2026-12-11)
+            scaleTo={1.01}
             hasTVPreferredFocus={i === 0}
             onPress={() => pickReason(r.id)}
             highlightColor={colors.surfaceHover}
@@ -601,27 +605,19 @@ const styles = StyleSheet.create({
   },
   error: {color: '#ff8080', fontSize: fontSize.body, marginTop: spacing.sm},
   status: {color: colors.text, fontSize: fontSize.row, fontWeight: '800'},
-  actions: {flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.lg},
+  actions: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SHEET_BTN_GAP, marginTop: spacing.lg},
   actionsSpread: {justifyContent: 'space-between'},
-  primary: {backgroundColor: colors.white, paddingVertical: 12, paddingHorizontal: 26, minWidth: 130, alignItems: 'center'},
-  primaryText: {color: colors.bg, fontSize: fontSize.body, fontWeight: '800'},
-  ghost: {
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    alignItems: 'center',
-  },
-  ghostText: {color: colors.text, fontSize: fontSize.body, fontWeight: '700'},
   progress: {height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.14)', overflow: 'hidden', marginTop: spacing.md},
   progressFill: {height: '100%', borderRadius: 4, backgroundColor: colors.accent},
-  list: {gap: spacing.sm, marginTop: spacing.md},
+  // 6 and 10 (were 8 and 12): five reasons under a two-line body stood 22dp
+  // taller than the sheet's ceiling on a 540dp panel, so the fifth was sliced
+  // by the sheet's edge until you walked down to it. 46dp rows: the buttons' height.
+  list: {gap: 6, marginTop: spacing.md},
   reason: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 12,
+    paddingVertical: 10,
     paddingHorizontal: 16,
     borderRadius: radius.m,
     backgroundColor: 'rgba(255,255,255,0.08)',

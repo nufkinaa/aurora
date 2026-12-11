@@ -35,6 +35,7 @@ import {
   UpdateInfo,
 } from '../update';
 import {track} from '../usage';
+import {SheetGhost, SheetPrimary, SHEET_BTN_GAP, DANGER_FILL, DANGER_TEXT} from './SheetButtons';
 import theme, {useTvMetrics} from '../theme';
 import {bottomSheetMaxHeight} from '../popupFit';
 
@@ -42,15 +43,12 @@ const {colors, fontSize, radius, spacing} = theme;
 
 // ---------------------------------------------------------------- buttons
 // (uiId: [analytics] which control this is — Focusable.uiId)
+// The app's one sheet pair (SheetButtons.tsx): the white key and the grey one, the same height.
 const Primary = ({label, onPress, focus, busy, uiId}: {label: string; onPress: () => void; focus?: boolean; busy?: boolean; uiId?: string}) => (
-  <Focusable round light ring="violet" hasTVPreferredFocus={focus} uiId={uiId} onPress={onPress} style={styles.primary}>
-    {busy ? <ActivityIndicator color={colors.bg} /> : <Text style={styles.primaryText}>{label}</Text>}
-  </Focusable>
+  <SheetPrimary label={label} onPress={onPress} focus={focus} busy={busy} uiId={uiId} />
 );
-const Ghost = ({label, onPress, focus, uiId}: {label: string; onPress: () => void; focus?: boolean; uiId?: string}) => (
-  <Focusable round hasTVPreferredFocus={focus} uiId={uiId} onPress={onPress} style={styles.ghost}>
-    <Text style={styles.ghostText}>{label}</Text>
-  </Focusable>
+const Ghost = ({label, onPress, focus, uiId, danger}: {label: string; onPress: () => void; focus?: boolean; uiId?: string; danger?: boolean}) => (
+  <SheetGhost label={label} onPress={onPress} focus={focus} uiId={uiId} danger={danger} />
 );
 
 // ---------------------------------------------------------------- toasts
@@ -249,6 +247,7 @@ function PeekSheet({item, onRemove}: {item: HeroItem; onRemove?: (item: HeroItem
         {hh ? <Ghost uiId="peek.hh.dismiss" label={hidden ? HH.undo : HH.notForMe} onPress={notForMe} /> : null}
         {onRemove ? (
           <Ghost
+            danger
             label="Remove from Continue Watching"
             onPress={() => {
               closeOverlay();
@@ -774,7 +773,7 @@ function XraySheet({query, title, onClose}: {query: XrayQuery; title: string; on
               ) : null}
             </View>
             {nobody || failed ? (
-              <Ghost label="✕  Close" onPress={close} focus />
+              <Ghost label="Close" onPress={close} focus />
             ) : (
               <View style={styles.xrHint}>
                 <Text style={styles.xrHintKey}>BACK</Text>
@@ -858,7 +857,7 @@ function ActionsSheet({title, sub, body, items}: {title: string; sub?: string; b
               closeOverlay();
               it.onPress();
             }}
-            style={styles.actionRow}>
+            style={[styles.actionRow, it.danger && styles.actionRowDanger]}>
             <Text style={[styles.actionLabel, it.danger && styles.actionDanger]}>{it.label}</Text>
             {it.tag ? <Text style={styles.actionTag}>{it.tag}</Text> : null}
           </Focusable>
@@ -946,21 +945,17 @@ function TrailerModal({
           {`${title} — trailer`}
         </Text>
         {ytId ? (
-          <Focusable
-            round
+          <Ghost
+            label="Open in YouTube"
             onPress={() => {
               // The YouTube app on the TV, by intent; the web URL is the fallback.
               Linking.openURL(`vnd.youtube:${ytId}`).catch(() =>
                 Linking.openURL(`https://www.youtube.com/watch?v=${ytId}`).catch(() => {}),
               );
             }}
-            style={styles.ghost}>
-            <Text style={styles.ghostText}>Open in YouTube</Text>
-          </Focusable>
+          />
         ) : null}
-        <Focusable round hasTVPreferredFocus onPress={closeOverlay} style={styles.ghost}>
-          <Text style={styles.ghostText}>✕  Close</Text>
-        </Focusable>
+        <Ghost label="Close" onPress={closeOverlay} focus />
       </TVFocusGuideView>
     </View>
   );
@@ -987,18 +982,8 @@ export default function Overlays() {
 }
 
 const styles = StyleSheet.create({
-  primary: {backgroundColor: colors.white, paddingVertical: 12, paddingHorizontal: 26, minWidth: 130, alignItems: 'center'},
-  primaryText: {color: colors.bg, fontSize: fontSize.body, fontWeight: '800'},
-  ghost: {
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    alignItems: 'center',
-  },
-  ghostText: {color: colors.text, fontSize: fontSize.body, fontWeight: '700'},
-  actions: {flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.lg},
+  // (the buttons themselves: SheetButtons.tsx — one pair, one height, SHEET_BTN_GAP apart)
+  actions: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SHEET_BTN_GAP, marginTop: spacing.lg},
   // Primary on the left under the field's centre, Cancel pushed to the far
   // right — so DOWN from a text field lands on the primary, not on Cancel.
   actionsSpread: {justifyContent: 'space-between'},
@@ -1046,18 +1031,18 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.28)',
   },
-  xrHintText: {color: colors.textFaint, fontSize: fontSize.small},
+  xrHintText: {color: colors.textDim, fontSize: fontSize.small},
   xrWait: {marginVertical: 48},
   xrBody: {marginTop: 8, maxHeight: 300},
   xrOverview: {color: colors.text, fontSize: fontSize.small, lineHeight: 20},
-  xrSection: {color: colors.textFaint, fontSize: 11, fontWeight: '800', letterSpacing: 1.2, marginTop: spacing.sm + 2, marginBottom: 2},
+  xrSection: {color: colors.textDim, fontSize: 11, fontWeight: '800', letterSpacing: 1.2, marginTop: spacing.sm + 2, marginBottom: 2},
   xrRow: {gap: 6, paddingVertical: 4, paddingHorizontal: 2},
   xrPerson: {width: 114, alignItems: 'center', borderRadius: radius.m, paddingVertical: 6, paddingHorizontal: 5},
   xrFace: {width: 58, height: 58, borderRadius: 29, backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center', justifyContent: 'center', overflow: 'hidden'},
   xrPhoto: {position: 'absolute', top: 0, left: 0, width: 58, height: 58},
   xrInitials: {color: colors.textDim, fontSize: 17, fontWeight: '800'},
   xrName: {color: colors.text, fontSize: 12, fontWeight: '700', marginTop: 5, maxWidth: 104, textAlign: 'center'},
-  xrRole: {color: colors.textFaint, fontSize: 11, marginTop: 1, maxWidth: 104, textAlign: 'center'},
+  xrRole: {color: colors.textDim, fontSize: 11, marginTop: 1, maxWidth: 104, textAlign: 'center'},
   xrBehind: {color: colors.textDim, fontSize: fontSize.small, marginTop: 2},
   actionList: {gap: spacing.sm, marginTop: spacing.sm},
   actionRow: {
@@ -1071,7 +1056,9 @@ const styles = StyleSheet.create({
   },
   actionLabel: {color: colors.text, fontSize: fontSize.body, fontWeight: '700'},
   actionTag: {color: colors.textDim, fontSize: fontSize.small, marginLeft: spacing.md},
-  actionDanger: {color: '#ff8080'},
+  // the one danger look (SheetButtons.tsx): a red-tinted row and a red label
+  actionDanger: {color: DANGER_TEXT},
+  actionRowDanger: {backgroundColor: DANGER_FILL},
   body: {color: colors.text, fontSize: fontSize.body, lineHeight: 24},
   // [report trail] what comes along, and a look at it
   sentBox: {marginTop: spacing.sm, padding: spacing.sm, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)'},

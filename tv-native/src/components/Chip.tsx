@@ -132,7 +132,12 @@ const styles = StyleSheet.create({
   barOnLift: {boxShadow: '0 4px 14px rgba(0,0,0,0.35)'},
   // 0.95rem = 15.2 → 15, raised to 16 because `--text-faint` is 3.53:1 on the page
   // and the policy forbids it below 16dp (§3.6(a), P14).
-  bareText: {color: colors.textFaint, fontSize: 16, fontWeight: '800'},
+  //
+  // textDim since 2026-12-11: these are CHOICES a person reads from the sofa (the
+  // filter panel's Trending / New / Top rated, Search's Clear), and the faintest
+  // grey made the unchosen ones the hardest words on the screen. The chosen one
+  // is still the only white fill, so the hierarchy holds.
+  bareText: {color: colors.textDim, fontSize: 16, fontWeight: '800'},
   text: {color: colors.text, fontSize: 16, fontWeight: '700'},
   onText: {color: colors.bg},
 });

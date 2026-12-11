@@ -471,35 +471,6 @@ const IconBtn = ({
   );
 };
 
-const GhostBtn = ({
-  label,
-  hasTVPreferredFocus,
-  edgeLeft,
-  small,
-  onPress,
-  ref,
-}: {
-  label: string;
-  hasTVPreferredFocus?: boolean;
-  edgeLeft?: boolean;
-  small?: boolean;
-  onPress: () => void;
-  // Forwarded to the Focusable so the page can register one of these as its
-  // focus fallback (requestTVFocus lives on the host instance).
-  ref?: React.Ref<View>;
-}) => (
-  <Focusable
-    round
-    ref={ref}
-    hasTVPreferredFocus={hasTVPreferredFocus}
-    edgeLeft={edgeLeft}
-    holdLeft={edgeLeft}
-    onPress={onPress}
-    style={[styles.ghost, small && styles.ghostSmall]}>
-    <Text style={[styles.ghostText, small && styles.ghostTextSmall]}>{label}</Text>
-  </Focusable>
-);
-
 // The season last picked BY HAND on a show's page, per show, for this run —
 // the site keeps the same in localStorage (`aurora-season-<id>`). A profile's:
 // dropped when the profile is left (profileScope.ts).
@@ -3126,7 +3097,9 @@ const styles = StyleSheet.create({
   },
   iconBtnDiscOn: {backgroundColor: colors.white, borderColor: colors.white},
   iconBtnGlyph: {color: colors.text, fontSize: 18, fontWeight: '800', lineHeight: 22},
-  iconBtnLabel: {color: colors.textDim, fontSize: 11, fontWeight: '700', marginTop: 6},
+  // (the last discs of a long row stand over the picture: a soft dark cast keeps
+  // their words readable there — drawn by the text renderer, no blur layer)
+  iconBtnLabel: {color: colors.textDim, fontSize: 11, fontWeight: '700', marginTop: 6, textShadowColor: 'rgba(8,9,16,0.85)', textShadowOffset: {width: 0, height: 1}, textShadowRadius: 4},
   iconBtnLabelOn: {color: colors.text},
   iconBtnWide: {width: 92},
   iconBtnLabelWide: {textAlign: 'center', lineHeight: 14},
@@ -3201,14 +3174,20 @@ const styles = StyleSheet.create({
   // seventh alone on a second line pushed the synopsis under the screen's foot, cut
   // through its third line at rest (Mi TV 2026-11-10: Avatar Fire and Ash, Palmer).
   // More than seven still wrap.
-  actionsSecondary: {flexDirection: 'row', gap: 2, marginTop: spacing.sm, marginLeft: -16, flexWrap: 'wrap', width: 66 * 6 + 92 + 2 * 6 + 8},
+  // Wide enough for EVERY disc a film can have at once — seven plain and the wide one
+  // (a film you hold, part-watched, in a household: My List, Recommend, Start over,
+  // Trailer, Versions, Problem with this copy?, X-Ray, Watched). It held six and the
+  // wide one, so "Watched" dropped alone onto a second row and pushed the synopsis
+  // down (Mi TV, 2026-12-11).
+  actionsSecondary: {flexDirection: 'row', gap: 2, marginTop: spacing.sm, marginLeft: -16, flexWrap: 'wrap', width: 66 * 7 + 92 + 2 * 7 + 8},
   playBtn: {backgroundColor: colors.white, paddingVertical: 9, paddingHorizontal: 22, minHeight: 40, justifyContent: 'center'},
   // under the film's Play: the download's strip and the one-line hint
   // clear of the focused Play's ring (it reaches ~6dp past the button)
   movieDl: {flexBasis: '100%', marginTop: 6, gap: 5},
   movieDlTrack: {width: 240, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.14)', overflow: 'hidden'},
   movieDlFill: {position: 'relative', height: 4, borderRadius: 2},
-  movieDlHint: {color: colors.textFaint, fontSize: fontSize.small, flexShrink: 1},
+  // textDim, not the faintest grey: it is the one line that says what the button does
+  movieDlHint: {color: colors.textDim, fontSize: fontSize.small, flexShrink: 1},
   // the status line's glyph + sentence, and its three voices
   dlLineRow: {flexDirection: 'row', alignItems: 'center', gap: 6},
   dlLineLive: {color: colors.textDim},
@@ -3218,21 +3197,6 @@ const styles = StyleSheet.create({
   playRow: {flexDirection: 'row', alignItems: 'center', gap: 8},
   playSpin: {width: 16, height: 16, transform: [{scale: 0.8}]},
   playText: {color: colors.bg, fontSize: fontSize.body, fontWeight: '800'},
-  // Translucent rather than the flat surface colour: these sit on artwork now,
-  // and a solid slab there reads as a hole punched in the picture.
-  ghost: {
-    backgroundColor: 'rgba(255,255,255,0.14)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
-    paddingVertical: 9,
-    paddingHorizontal: 16,
-    minHeight: 40,
-    justifyContent: 'center',
-    alignSelf: 'flex-start',
-  },
-  ghostText: {color: colors.text, fontSize: fontSize.body, fontWeight: '700'},
-  ghostSmall: {paddingVertical: 6, paddingHorizontal: 12, minHeight: 32, backgroundColor: 'rgba(255,255,255,0.09)'},
-  ghostTextSmall: {fontSize: fontSize.small},
   note: {color: colors.accent, fontSize: fontSize.small, fontWeight: '700', marginTop: spacing.sm},
   // [household] the recommendation banner under the icon row
   // the icon row's own width (actionsSecondary), past the 42% lockup: who + Not for me on one
@@ -3250,7 +3214,7 @@ const styles = StyleSheet.create({
   bottomDock: {position: 'absolute', left: 0, right: 0, bottom: 0},
   seasonRow: {flexGrow: 0, height: SEASON_H},
   seasonTools: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.contentLeft, paddingRight: spacing.pageX, marginBottom: 4},
-  seasonHint: {color: colors.textFaint, fontSize: fontSize.small},
+  seasonHint: {color: colors.textDim, fontSize: fontSize.small},
   seasonRowContent: {
     paddingLeft: spacing.contentLeft,
     paddingRight: spacing.pageX,

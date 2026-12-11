@@ -222,7 +222,7 @@ export default function ProfileGate({
           onSubmitEditing={submitPin}
         />
         <View style={styles.row}>
-          <Focusable uiId="profile.pin.submit" round onPress={submitPin} style={styles.btnPrimary}>
+          <Focusable uiId="profile.pin.submit" round light ring="violet" onPress={submitPin} style={styles.btnPrimary}>
             {busy ? (
               <ActivityIndicator color={colors.bg} />
             ) : (
@@ -287,6 +287,8 @@ export default function ProfileGate({
               the on-screen keyboard comes up straight away. */}
           <Focusable uiId="profile.unlock"
             round
+            light
+            ring="violet"
             onPress={() => choose(pwFor, password)}
             style={styles.btnPrimary}>
             {busy ? (
@@ -429,6 +431,9 @@ const styles = StyleSheet.create({
   inputOn: {borderColor: colors.focusRing},
   row: {flexDirection: 'row', gap: spacing.md, marginTop: spacing.lg},
   retry: {alignSelf: 'flex-start', marginTop: spacing.md},
+  // A white key: every Focusable that carries this also takes `light ring="violet"` —
+  // the violet ring held off the fill by a gap. A plain white ring on white
+  // could not be seen from the sofa.
   btnPrimary: {
     backgroundColor: colors.white,
     paddingVertical: 14,

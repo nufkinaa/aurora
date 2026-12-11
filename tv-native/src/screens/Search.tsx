@@ -628,7 +628,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
   },
   // the words heard so far, while the microphone is still listening
-  inputFocused: {borderColor: colors.focusRing},
+  // The field's focus look is the app's ring: 3dp white (it was a 1dp outline,
+  // the thinnest focus cue in the app, on the widest control). 2dp less padding
+  // on each side keeps the text and the box where they were.
+  inputFocused: {borderColor: colors.focusRing, borderWidth: 3, paddingVertical: 14, paddingHorizontal: 20, backgroundColor: 'rgba(255,255,255,0.09)'},
   inputInterim: {color: colors.textDim, borderColor: colors.accent},
   // voice search: a dot that moves with the voice, what is happening, the other language
   voice: {flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginTop: -spacing.sm, marginBottom: spacing.md},

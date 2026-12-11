@@ -18,6 +18,8 @@ import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {useIsFocused} from '@react-navigation/native';
 import Chip from '../components/Chip';
 import Focusable from '../components/Focusable';
+import {KeepInViewProvider, RevealBox, useKeepInView, useReveal} from '../components/KeepInView';
+import {DANGER_TEXT} from '../components/SheetButtons';
 import NavRail from '../components/NavRail';
 import {api, getSession, setSession} from '../api';
 import {useApp} from '../AppContext';
@@ -73,9 +75,13 @@ const Row = React.memo(function PrefRow({
   hasTVPreferredFocus?: boolean;
   onLongPress?: () => void;
 }) {
+  // The focused row is kept inside the screen's safe area (KeepInView.tsx):
+  // Android alone left it flush against the bottom edge of the panel.
+  const [boxRef, onFocused] = useReveal();
   return (
-    // 1.01, the site's .source-row / .episode figure: a full-width row lifts a
-    // touch instead of growing by tens of dp and landing on its neighbours.
+    <RevealBox boxRef={boxRef}>
+    {/* 1.01, the site's .source-row / .episode figure: a full-width row lifts a
+        touch instead of growing by tens of dp and landing on its neighbours. */}
     <Focusable
       scaleTo={1.01}
       // A full-width row has nothing to its left, so LEFT belongs to the rail.
@@ -84,6 +90,7 @@ const Row = React.memo(function PrefRow({
       hasTVPreferredFocus={hasTVPreferredFocus}
       onPress={onPress}
       onLongPress={onLongPress}
+      onFocusChange={onFocused}
       style={styles.row}
       highlightColor={colors.surfaceHover}>
       <View style={styles.rowText}>
@@ -92,6 +99,7 @@ const Row = React.memo(function PrefRow({
       </View>
       <Text style={styles.rowValue}>{value}</Text>
     </Focusable>
+    </RevealBox>
   );
 });
 
@@ -281,6 +289,8 @@ export default function Settings({
   // gains focus while the page is scrolled takes it back to the top, as Detail's
   // header rows do (ToTop). At the top already, the call moves nothing.
   const scrollRef = useRef<ScrollView>(null);
+  const keep = useKeepInView(scrollRef);
+  const signOutBox = useRef<View | null>(null);
   const chipToTop = useCallback((f: boolean) => {
     if (f) scrollRef.current?.scrollTo({y: 0, animated: true});
   }, []);
@@ -337,7 +347,9 @@ export default function Settings({
       <ScrollView
         ref={scrollRef}
         style={styles.scroll}
+        {...keep.scrollProps}
         contentContainerStyle={[styles.content, {paddingBottom: safeBottom + spacing.xl}]}>
+        <KeepInViewProvider value={keep.reveal}>
         <Text style={styles.h1}>Settings</Text>
         <Text style={styles.sub}>for {me?.name || 'this profile'}</Text>
 
@@ -356,17 +368,18 @@ export default function Settings({
                 // start a row depends on text widths, so edgeLeft is read off
                 // the real layout x rather than guessed from the index.
                 <View key={g} onLayout={e => noteChipLayout(g, e.nativeEvent.layout.x)}>
-                  <Focusable uiId="settings.genre"
-                    round
-                    light={on}
+                  {/* the app's small Chip (it was a hand-built pill with a real
+                      border under the focus ring and a dim 13dp label) */}
+                  <Chip uiId="settings.genre"
+                    small
+                    label={g}
+                    on={on}
                     edgeLeft={edgeGenres.has(g)}
                     // in the same commit as the chip itself (not a render later)
                     hasTVPreferredFocus={gi === 0 && firstFocus !== 'row'}
                     onPress={() => toggleGenre(g)}
                     onFocusChange={chipToTop}
-                    style={[styles.chip, on && styles.chipOn]}>
-                    <Text style={[styles.chipText, on && styles.chipTextOn]}>{g}</Text>
-                  </Focusable>
+                  />
                 </View>
               );
             })}
@@ -615,9 +628,11 @@ export default function Settings({
         {getSession() && !me?.kids ? (
           <>
             <Text style={styles.h2}>Account</Text>
+            <RevealBox boxRef={signOutBox}>
             <Focusable uiId="settings.signout"
               scaleTo={1.01}
               highlightColor={colors.surfaceHover}
+              onFocusChange={f => f && keep.reveal(signOutBox.current)}
               onPress={async () => {
                 // Revoke server-side first (best-effort), THEN forget locally —
                 // switchProfile routes to the gate or the login screen by mode.
@@ -634,8 +649,10 @@ export default function Settings({
                 Ends this TV's session — you'll sign in again with the QR or your password.
               </Text>
             </Focusable>
+            </RevealBox>
           </>
         ) : null}
+        </KeepInViewProvider>
       </ScrollView>
     </View>
   );
@@ -658,8 +675,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     marginTop: 2,
   },
-  signOutText: {color: colors.text, fontSize: fontSize.body, fontWeight: '700'},
-  signOutNote: {color: colors.textFaint, fontSize: fontSize.small, marginTop: 2},
+  // the one danger look (SheetButtons.tsx): it ends this TV's session
+  signOutText: {color: DANGER_TEXT, fontSize: fontSize.body, fontWeight: '700'},
+  signOutNote: {color: colors.textDim, fontSize: fontSize.small, marginTop: 2},
   // No backgroundColor: android:windowBackground already paints it.
   root: {flex: 1},
   scroll: {flex: 1},
@@ -675,16 +693,6 @@ const styles = StyleSheet.create({
   },
   note: {color: colors.textDim, fontSize: fontSize.small, marginBottom: spacing.md, maxWidth: 720},
   chips: {flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm},
-  chip: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    paddingVertical: 8,
-    paddingHorizontal: 18,
-  },
-  chipOn: {backgroundColor: colors.white, borderColor: 'transparent'},
-  chipText: {color: colors.textDim, fontSize: fontSize.small, fontWeight: '700'},
-  chipTextOn: {color: colors.bg},
   list: {gap: spacing.sm},
   row: {
     flexDirection: 'row',
@@ -697,6 +705,7 @@ const styles = StyleSheet.create({
   },
   rowText: {flex: 1},
   rowLabel: {color: colors.text, fontSize: fontSize.body, fontWeight: '700'},
-  rowNote: {color: colors.textFaint, fontSize: fontSize.small, marginTop: 2},
+  // textDim: an explanation is read, and the faintest grey is 3.5:1 on the page
+  rowNote: {color: colors.textDim, fontSize: fontSize.small, marginTop: 2},
   rowValue: {color: colors.accent, fontSize: fontSize.body, fontWeight: '800'},
 });

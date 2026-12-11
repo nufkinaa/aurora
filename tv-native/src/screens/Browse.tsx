@@ -791,7 +791,7 @@ export default function Browse({
       </View>
     ) : catPending && catErr ? (
       <View style={styles.footer}>
-        <Btn uiId="browse.retry" small label="Retry" onPress={retryAll} />
+        <Btn uiId="browse.retry" small label="Try again" onPress={retryAll} />
       </View>
     ) : nextErr && hasMore ? (
       <View style={styles.footer}>
@@ -810,7 +810,10 @@ export default function Browse({
             {count}
           </Text>
           <View style={styles.spacer} />
+          {/* "Filter: All" — the word says what the corner is. A bare "All" beside
+              a faint glyph was the only sign that this page can be filtered. */}
           <Text style={styles.active} numberOfLines={1}>
+            <Text style={styles.activeWord}>Filter: </Text>
             {[cat.label, genre, unwatched ? 'Unwatched' : ''].filter(Boolean).join(' · ')}
           </Text>
         </View>
@@ -952,7 +955,8 @@ const styles = StyleSheet.create({
   spacer: {flex: 1},
   // What the panel currently says, in its own words, so the grid never has to
   // be guessed at while the panel is shut.
-  active: {color: colors.textDim, fontSize: 16, lineHeight: 24, fontWeight: '700', flexShrink: 1},
+  active: {color: colors.text, fontSize: 16, lineHeight: 24, fontWeight: '700', flexShrink: 1},
+  activeWord: {color: colors.textDim, fontWeight: '600'},
   listFill: {flex: 1},
   emptyArea: {flex: 1},
   emptyBesidePanel: {paddingRight: PANEL_W - STRIP_W},
@@ -977,7 +981,8 @@ const styles = StyleSheet.create({
     zIndex: 100,
   },
   tune: {gap: 4, alignItems: 'flex-end', width: 18},
-  tuneBar: {height: 2, borderRadius: 1, backgroundColor: 'rgba(255,255,255,0.35)'},
+  // 0.6 (was 0.35): the glyph is the handle of the panel and could hardly be seen
+  tuneBar: {height: 2, borderRadius: 1, backgroundColor: 'rgba(255,255,255,0.6)'},
   panel: {
     position: 'absolute',
     top: 0,
