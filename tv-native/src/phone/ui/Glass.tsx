@@ -3,7 +3,7 @@
 // and a live blur would cost every frame.
 import React from 'react';
 import {StyleProp, StyleSheet, View, ViewStyle} from 'react-native';
-import {G_FILL, radius, RG_RINGED} from '../theme';
+import {G_FILL, radius, RG_RINGED, SLAB} from '../theme';
 import GlassRim from './GlassRim';
 import {OnPane} from './Surface';
 
@@ -18,7 +18,7 @@ export default function Glass({style, children, strong}: {style?: StyleProp<View
 }
 
 const s = StyleSheet.create({
-  // .pref-section and friends (glass.css): --g-fill over a faint violet tint, --g-edge, 20 round
+  // .pref-section and friends (glass.css): the dark slab (theme.ts SLAB; it was a blue-grey veil), --g-edge, 20 round
   panel: {
     backgroundColor: 'rgba(60,64,150,0.12)',
     experimental_backgroundImage: G_FILL,

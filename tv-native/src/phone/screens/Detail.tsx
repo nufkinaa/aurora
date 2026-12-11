@@ -76,7 +76,7 @@ import {
 } from '../../detailLogic';
 import type {RootStackParamList} from '../../navigation';
 import {usePNav} from '../nav';
-import {ActionCircle, ActionWidth, ChipButton, PrimaryButton} from '../ui/Buttons';
+import {ActionCircle, ActionWidth, PrimaryButton} from '../ui/Buttons';
 import {stripItemWidth} from '../ui/stripFit';
 import {artSrc, Bar, PosterCard} from '../ui/Cards';
 import Icon from '../ui/Icon';
@@ -102,7 +102,7 @@ import {wishFor, wishOn} from '../offline/wishRules';
 import {useDevices} from '../remote/controller';
 import {sendToTv} from '../remote/playOnTv'; // [play-on-tv]
 import {PLAY_ON} from '../../remote/playOnWords';
-import {colors, CTL, EP_W, G_EDGE, GUTTER, radius, RG_BODY, SHELF_GAP, edgeAll} from '../theme';
+import {colors, EP_W, G_EDGE, G_FILL, GUTTER, radius, SHELF_GAP, SLAB, edgeAll} from '../theme';
 import {heroCover, showsPoster} from '../heroArt';
 
 const isStream = (it: HeroItem) => it.source === 'stream' || !it.id;
@@ -1087,7 +1087,7 @@ export default function Detail() {
   // that half of the next one shows past the edge (ui/stripFit.ts)
   const actionButtons = (
     <>
-      {tvs.length && (ownedMovieId || heroEp?.owned) ? <ActionCircle uiId="phone.detail.playon" icon="cast" label={tvs.length === 1 ? PLAY_ON.buttonFor(tvs[0].name) : PLAY_ON.button} lines={0} onPress={playOnTv} /> : null}
+      {tvs.length && (ownedMovieId || heroEp?.owned) ? <ActionCircle uiId="phone.detail.playon" icon="cast" label={PLAY_ON.button} a11yLabel={tvs.length === 1 ? PLAY_ON.buttonFor(tvs[0].name) : PLAY_ON.button} lines={1} onPress={playOnTv} /> : null}
       {!isShow && !ownedMovieId && imdb ? <ActionCircle uiId="detail.sources" icon="play" label="Stream instead" onPress={() => openSources()} /> : null}
       {ownedMovieId ? (
         <ActionCircle uiId="phone.save.film"
@@ -1267,13 +1267,8 @@ export default function Detail() {
             </Text>
           ) : null}
           {genres.length ? (
-            <View style={s.genres}>
-              {genres.slice(0, 4).map(g => (
-                <Text key={g} style={s.genre}>
-                  {g}
-                </Text>
-              ))}
-            </View>
+            // (a title's genres are words in a line, not four more pills - a fact is not a control)
+            <Text style={s.genres}>{genres.slice(0, 4).join('  ·  ')}</Text>
           ) : null}
         </View>
 
@@ -1282,10 +1277,16 @@ export default function Detail() {
             {/* .season-bar: the seasons are words, the one you are on white with the lit mark - no tray
                 around them, no pill inside it (elia, 2026-12-11: "the pill container on top of the
                 seasons … why it's there?"); the season's own action is a glass chip under them */}
-            <WordTabs uiId="detail.season.pick" scroll style={s.seasonBar} value={seasonNo as number} onChange={setSeasonPick} tabs={seasons.map(se => ({key: se.number, label: `Season ${se.number}`}))} />
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.pills}>
-              {aired.length ? <ChipButton uiId="detail.season.watched" small label={seasonAllWatched ? 'Mark season unwatched' : 'Mark season watched'} onPress={markSeason} /> : null}
-            </ScrollView>
+            <WordTabs uiId="detail.season.pick" scroll rail style={s.seasonBar} value={seasonNo as number} onChange={setSeasonPick} tabs={seasons.map(se => ({key: se.number, label: `Season ${se.number}`}))} />
+            {/* an action on the season, not a peer of its tabs: words with a tick, no shape of its own */}
+            {aired.length ? (
+              <Tap uiId="detail.season.watched" flat onPress={markSeason} accessibilityRole="button" accessibilityLabel={seasonAllWatched ? 'Mark season unwatched' : 'Mark season watched'} style={s.seasonAct}>
+                <Icon name="check" size={16} color={seasonAllWatched ? colors.owned : 'rgba(255,255,255,0.78)'} />
+                <Text style={s.seasonActText} maxFontSizeMultiplier={1.5}>
+                  {seasonAllWatched ? 'Mark season unwatched' : 'Mark season watched'}
+                </Text>
+              </Tap>
+            ) : null}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.epList}>
               {(season?.episodes || []).map(ep => (
                 <EpisodeCard key={ep.key} ep={ep} onPress={onEpisode} onLong={episodeActions} />
@@ -1320,13 +1321,12 @@ const s = StyleSheet.create({
   artJoin: {position: 'absolute', left: 0, right: 0, top: '100%', height: 96, experimental_backgroundImage: 'linear-gradient(180deg, rgba(7,8,17,1) 0%, rgba(7,8,17,0.55) 45%, rgba(7,8,17,0) 100%)'},
   // the words on the cover: 16 in, 20 above its foot
   lockup: {position: 'absolute', left: GUTTER, right: GUTTER, bottom: 20},
-  // .hero-kicker on a title page: tinted in the kind's colour, a ring of it
-  kicker: {alignSelf: 'flex-start', paddingHorizontal: 12, height: 29.8, borderRadius: 15, borderWidth: 1, justifyContent: 'center'},
-  // (the tag over a title wears the bar's glass - the deep navy that holds over any picture - with
-  // the kind's colour in its word and its line; it was a wash of that colour, grey-gold over a poster)
-  kickerFilm: {backgroundColor: CTL.page, borderColor: 'rgba(240,198,126,0.42)'},
-  kickerSeries: {backgroundColor: CTL.page, borderColor: 'rgba(127,209,232,0.42)'},
-  kickerText: {fontSize: 11.84, fontWeight: '800', letterSpacing: 0.95},
+  // .hero-kicker: FILM / SERIES is a label in its kind's ink - no pill (a fact is not a control;
+  // the website's "Fewer boxes, second pass"): 11.52/700, spaced, its own shadow over the picture
+  kicker: {alignSelf: 'flex-start', justifyContent: 'center'},
+  kickerFilm: {},
+  kickerSeries: {},
+  kickerText: {fontSize: 11.52, fontWeight: '700', letterSpacing: 1.15, textShadowColor: 'rgba(0,0,0,0.75)', textShadowOffset: {width: 0, height: 1}, textShadowRadius: 4},
   title: {color: colors.text, fontSize: 34.5, fontWeight: '900', letterSpacing: -1, lineHeight: 37, marginTop: 14, textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 12},
   metaRow: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 10, rowGap: 8, marginTop: 14},
   score: {color: colors.kindFilm, fontSize: 14.4, fontWeight: '600', lineHeight: 21.6},
@@ -1353,22 +1353,24 @@ const s = StyleSheet.create({
   // .detail-cast: "Cast" in the faint grey, the names in the dim one, 13.76 on 20.6 lines
   line: {color: colors.textDim, fontSize: 13.76, lineHeight: 20.6, marginTop: 4},
   lineKey: {color: colors.textFaint, fontWeight: '700'},
-  // .genre-chips: small static pills, 6 apart
-  genres: {flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 14},
-  genre: {color: 'rgba(243,244,248,0.82)', fontSize: 11.52, fontWeight: '700', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 13, borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', overflow: 'hidden'},
+  // .genre-chips: words in a line, a dot between them
+  genres: {color: 'rgba(255,255,255,0.8)', fontSize: 14.4, fontWeight: '600', lineHeight: 21, marginTop: 12},
+  // "Mark season watched": words with a tick (14/600), 44 tall under a finger, starting on the page's edge
+  seasonAct: {flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 8, minHeight: 44, marginLeft: GUTTER - 12, paddingHorizontal: 12, borderRadius: 22, overflow: 'hidden'},
+  seasonActText: {color: 'rgba(255,255,255,0.78)', fontSize: 14, fontWeight: '600'},
   episodes: {marginTop: 8},
   h2: {color: colors.text, fontSize: 17.6, fontWeight: '800', letterSpacing: -0.18, lineHeight: 26.4, paddingHorizontal: GUTTER},
   // .season-bar: 26 above the season words (ui/WordTabs.tsx), their own 44 dp of height
   seasonBar: {flexGrow: 0, marginTop: 26},
-  pills: {paddingHorizontal: GUTTER, paddingTop: 8, paddingBottom: 4, gap: 8},
   // .episode-list: 6 16 12, cards 12 apart
   epList: {paddingHorizontal: GUTTER, paddingTop: 6, paddingBottom: 12, gap: 12},
   ep: {
     width: EP_W,
     borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    // the calm body over one even veil of the old sheen's mean lightness (it was a 135deg white sheen, 0.12 / 0.055 / 0.09)
-    experimental_backgroundImage: `${RG_BODY}, linear-gradient(rgba(255,255,255,0.08), rgba(255,255,255,0.08))`,
+    // an episode's card is a pane in the page: the dark slab under the nav's body (it was a white
+    // veil at 4 + 8 %, the lightest grey in the app)
+    backgroundColor: SLAB,
+    experimental_backgroundImage: G_FILL,
     ...G_EDGE,
   },
   epOwned: edgeAll('rgba(111,224,176,0.32)'),

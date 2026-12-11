@@ -66,7 +66,7 @@ import {footFade, GreetFade, greetFade, greetShown} from '../ui/greetFade';
 import {onReselect} from '../tabs';
 import {phoneNative} from '../native';
 import {FADE_MS, LISTS} from '../lowEnd';
-import {colors, CTL, FRAME_W, GUTTER, POSTER_H, POSTER_W, radius, RG_PANE, SHELF_GAP} from '../theme';
+import {colors, FRAME_W, GUTTER, POSTER_H, POSTER_W, radius, RG_PANE, SHELF_GAP} from '../theme';
 
 
 const HERO_DWELL_MS = 9000; // the site's billboard turn (home.js HERO_DWELL_MS)
@@ -698,9 +698,9 @@ const s = StyleSheet.create({
   slabGreetSub: {color: '#fff', fontSize: 15.68, fontWeight: '700', lineHeight: 21.2, marginTop: 4},
   // .hero-inner: 20 in, 44 above the foot (the dots sit under the buttons)
   slideText: {position: 'absolute', left: 20, right: 20, bottom: 44},
-  // .hero-kicker: the bar's glass (the deep navy, the look's faint violet line; it was a white veil - grey over a poster), 11.2/800 in the kind's colour
-  kicker: {alignSelf: 'flex-start', paddingHorizontal: 12, height: 28.8, borderRadius: 14.4, borderWidth: 1, borderColor: 'rgba(176,164,255,0.26)', backgroundColor: CTL.page, justifyContent: 'center'},
-  kickerText: {fontSize: 11.2, fontWeight: '800', letterSpacing: 0.9},
+  // .hero-kicker: FILM / SERIES is a label in its kind's ink - no pill (the website's "Fewer boxes, second pass")
+  kicker: {alignSelf: 'flex-start', justifyContent: 'center'},
+  kickerText: {fontSize: 11.52, fontWeight: '700', letterSpacing: 1.15, textShadowColor: 'rgba(0,0,0,0.75)', textShadowOffset: {width: 0, height: 1}, textShadowRadius: 4},
   heroTitle: {color: colors.text, fontSize: 33.6, fontWeight: '900', letterSpacing: -1, lineHeight: 36, marginTop: 13},
   heroMetaRow: {flexDirection: 'row', alignItems: 'baseline', gap: 10, marginTop: 11},
   heroMeta: {flexShrink: 1, color: colors.textDim, fontSize: 14.4, fontWeight: '600', lineHeight: 21.6},

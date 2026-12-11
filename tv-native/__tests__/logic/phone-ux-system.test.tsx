@@ -21,7 +21,7 @@ jest.mock('../../src/telemetry', () => ({uiHit: jest.fn()}));
 jest.mock('../../src/trail', () => ({trail: jest.fn()}));
 
 import {StyleSheet} from 'react-native';
-import {BTN, colors, CTL, CTL_ON, DISABLED, E, TAB_WORD} from '../../src/phone/theme';
+import {BTN, colors, CTL, CTL_ON, DISABLED, E, SLAB, TAB_WORD} from '../../src/phone/theme';
 import {ChipButton, GlassButton, PickerChip, PrimaryButton, QuietButton} from '../../src/phone/ui/Buttons';
 import {OnPane} from '../../src/phone/ui/Surface';
 import WordTabs from '../../src/phone/ui/WordTabs';
@@ -66,7 +66,8 @@ describe('the numbers (theme.ts)', () => {
     expect(DISABLED).toBe(0.4);
   });
   test('a tab is a word: the quieter rest, the white one, a 16 x 3 mark', () => {
-    expect(TAB_WORD.rest).toBe('rgba(243,244,248,0.66)'); // --tab-rest
+    expect(TAB_WORD.rest).toBe('rgba(255,255,255,0.68)'); // --tab-rest, in the page
+    expect(TAB_WORD.barRest).toBe('rgba(255,255,255,0.82)'); // …and in a phone's tab bar, over posters
     expect(TAB_WORD.on).toBe('#ffffff');
     expect([TAB_WORD.markW, TAB_WORD.markH]).toEqual([16, 3]);
   });
@@ -204,7 +205,9 @@ describe('a tab is a word (ui/WordTabs.tsx)', () => {
   });
   test("the row is drawn back by a word's side room, so the first word starts on the page's edge", () => {
     const row = (el: React.ReactElement) => flat(render(el).root.findAllByType('View' as never)[0].props.style);
-    expect(row(<WordTabs tabs={tabs} value={1} onChange={() => {}} />).marginLeft).toBe(-10);
+    expect(row(<WordTabs tabs={tabs} value={1} onChange={() => {}} />).marginLeft).toBe(-14);
+    // no gap between two words: their own side room is the press area (no dead strip)
+    expect(row(<WordTabs tabs={tabs} value={1} onChange={() => {}} />).gap).toBeUndefined();
     expect(row(<WordTabs tabs={tabs} value={1} onChange={() => {}} trailing />).marginLeft).toBeUndefined();
   });
 });

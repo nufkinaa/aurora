@@ -6,9 +6,14 @@
 // Month / List and Coming up / Recently out, the Household's For you / You
 // sent, the seasons of "Save episodes".
 //
-// Each word keeps 10 dp of room either side (its press area and the ripple's
-// shape) and the row is drawn back by as much, so the first word starts on the
-// page's edge. A word is 44 dp tall under a finger whatever its size.
+// Each word keeps 14 dp of room either side (its press area and the ripple's
+// shape; no gap between words, so no dead strip between two of them) and the
+// row is drawn back by as much, so the first word starts on the page's edge,
+// under the title. A word is 44 dp tall under a finger whatever its size.
+// The mark is as wide as the word and sits on the row's foot; with `rail` the
+// row stands on one hairline (a show's seasons: their floor, and the tie to the
+// episodes under them) - the tab bar's mark is a short dash on purpose: one is
+// where you are in the app, the other where you are in the page.
 // The mark is its own layer whose opacity changes: a tab never changes its own
 // style (an item that went from lit to plain lost its word under Fabric - the
 // tab bar's note, Pixel 9 emulator 2026-10-28).
@@ -40,12 +45,14 @@ type Props<T> = {
   gutter?: number;
   /** on the right of a page's title (Month · List): the row is not drawn back */
   trailing?: boolean;
+  /** the row stands on a hairline across its width (a show's seasons) */
+  rail?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
-const PAD = 10;
+const PAD = 14;
 
-export default function WordTabs<T extends string | number>({tabs, value, onChange, uiId, size = 16, scroll, gutter = GUTTER, trailing, style}: Props<T>) {
+export default function WordTabs<T extends string | number>({tabs, value, onChange, uiId, size = 16, scroll, gutter = GUTTER, trailing, rail, style}: Props<T>) {
   const row = tabs.map(t => {
     const on = t.key === value;
     return (
@@ -69,9 +76,12 @@ export default function WordTabs<T extends string | number>({tabs, value, onChan
   });
   if (scroll)
     return (
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={style} contentContainerStyle={[s.row, {paddingHorizontal: Math.max(0, gutter - PAD)}]} accessibilityRole="tablist">
-        {row}
-      </ScrollView>
+      <View style={style}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.scroller} contentContainerStyle={[s.row, {paddingHorizontal: Math.max(0, gutter - PAD)}]} accessibilityRole="tablist">
+          {row}
+        </ScrollView>
+        {rail ? <View style={[s.rail, {left: gutter, right: gutter}]} pointerEvents="none" /> : null}
+      </View>
     );
   return (
     <View style={[s.row, !trailing && s.drawnBack, style]} accessibilityRole="tablist">
@@ -81,13 +91,16 @@ export default function WordTabs<T extends string | number>({tabs, value, onChan
 }
 
 const s = StyleSheet.create({
-  row: {flexDirection: 'row', alignItems: 'center', gap: 6},
+  row: {flexDirection: 'row', alignItems: 'center'},
+  scroller: {flexGrow: 0},
   drawnBack: {marginLeft: -PAD},
-  // .season-pill: 10 10 12 around the word; 40 tall on the website, 44 under a finger here
-  tab: {minHeight: 44, paddingHorizontal: PAD, paddingTop: 10, paddingBottom: 12, borderRadius: 22, alignItems: 'center', justifyContent: 'center', overflow: 'hidden'},
+  // the hairline the words stand on: under the marks (it is drawn first; the lit mark covers it)
+  rail: {position: 'absolute', bottom: 1, height: 1, backgroundColor: TAB_WORD.rail, zIndex: -1},
+  // .season-pill: 12 14 14 around the word - 44 tall under a finger
+  tab: {minHeight: 44, paddingHorizontal: PAD, paddingTop: 12, paddingBottom: 14, borderRadius: 22, alignItems: 'center', justifyContent: 'center'},
   word: {color: TAB_WORD.rest, fontWeight: '700', textShadowColor: 'rgba(0,0,0,0.55)', textShadowOffset: {width: 0, height: 1}, textShadowRadius: 8},
   wordOn: {color: TAB_WORD.on},
-  // the lit mark: as wide as the word (10 in from the tab's sides), 3 above its foot
-  mark: {position: 'absolute', left: PAD, right: PAD, bottom: 4, height: TAB_WORD.markH, borderRadius: TAB_WORD.markH, backgroundColor: colors.accent},
+  // the lit mark: as wide as the word (14 in from the tab's sides), on the tab's foot, with its glow
+  mark: {position: 'absolute', left: PAD, right: PAD, bottom: 0, height: TAB_WORD.markH, borderRadius: TAB_WORD.markH, backgroundColor: colors.accent, boxShadow: TAB_WORD.glow},
   markOff: {opacity: 0},
 });

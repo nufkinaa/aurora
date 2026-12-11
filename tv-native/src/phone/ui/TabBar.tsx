@@ -146,7 +146,7 @@ export default function TabBar() {
           }}
           style={[s.item, slot(moreAt)]}>
           {fit.moreIcon ? (
-            <Icon name="moreH" size={20} color={moreOn ? TAB_WORD.on : TAB_WORD.rest} />
+            <Icon name="moreH" size={20} color={moreOn ? TAB_WORD.on : TAB_WORD.barRest} />
           ) : (
             <Text style={[s.label, label, moreOn && s.labelOn]} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>
               {MORE}
@@ -162,7 +162,7 @@ export default function TabBar() {
           accessibilityLabel="Search"
           onPress={() => go('search')}
           style={[s.search, slot(moreAt + 1)]}>
-          <Icon name="navSearch" size={18} color={tab === 'search' && !moreOn ? TAB_WORD.on : TAB_WORD.rest} />
+          <Icon name="navSearch" size={18} color={tab === 'search' && !moreOn ? TAB_WORD.on : TAB_WORD.barRest} />
           <View style={[s.mark, (tab !== 'search' || moreOn) && s.markOff]} pointerEvents="none" />
         </Tap>
       </View>
@@ -204,7 +204,7 @@ const s = StyleSheet.create({
   },
   markOff: {opacity: 0},
   // --tab-rest: the words you are not on are quieter; each with its soft shadow (the clearest glass)
-  label: {color: TAB_WORD.rest, fontSize: BASE_FONT, fontWeight: '700', lineHeight: 18.24, ...E_WORDS},
+  label: {color: TAB_WORD.barRest, fontSize: BASE_FONT, fontWeight: '700', lineHeight: 18.24, ...E_WORDS},
   // the words measured at the full size: out of sight, never laid out against the bar
   measure: {position: 'absolute', left: 0, top: 0, opacity: 0, flexDirection: 'row', alignItems: 'flex-start', width: 2000},
   labelOn: {color: TAB_WORD.on},

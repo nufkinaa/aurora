@@ -19,7 +19,7 @@
 // the server has; Save & watch asks the server for it — only ever on a tap:
 // the calendar itself never starts anything.
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, Image, RefreshControl, SectionList, StyleSheet, Text, View} from 'react-native';
+import {ActivityIndicator, Image, RefreshControl, ScrollView, SectionList, StyleSheet, Text, View} from 'react-native';
 import {useIsFocused} from '@react-navigation/native';
 import {useApp} from '../../AppContext';
 import {
@@ -59,7 +59,7 @@ import {registerProfileCache} from '../../profileScope';
 import {showToast} from '../../toast';
 import {useRouteShown} from '../../useRouteShown';
 import {usePNav} from '../nav';
-import {GlassButton} from '../ui/Buttons';
+import {ChipButton, GlassButton} from '../ui/Buttons';
 import WordTabs from '../ui/WordTabs';
 import Empty from '../ui/Empty';
 import {artSrc} from '../ui/Cards';
@@ -68,7 +68,7 @@ import Icon from '../ui/Icon';
 import PageHead, {BackBar, useColumn, useSolidBar} from '../ui/PageHead';
 import {useTabBarSpace} from '../ui/TabBar';
 import Tap from '../ui/Tap';
-import {colors, GUTTER, radius, RG_ROW} from '../theme';
+import {colors, GUTTER, radius, RG_ROW, SLAB} from '../theme';
 
 const PIC_W = 52;
 // the site's .cal-badge.have / .partial / .saving / .waiting
@@ -259,7 +259,8 @@ export default function CalendarScreen() {
   const header = (
     <View>
       {/* Month · List is the page's own switch: two words beside its title, the one you are on lit
-          (the website's place for it); Coming up · Recently out are the list's two tabs, words too */}
+          (the website's place for it). Coming up · Recently out narrow the list: loose chips, the
+          chosen one the violet capsule - two switches, one under the other, are two kinds */}
       <PageHead
         title={CALENDAR_TITLE}
         right={
@@ -269,7 +270,11 @@ export default function CalendarScreen() {
         }
       />
       {cal && view && !month ? (
-        <WordTabs uiId="calendar.tab" scroll size={15.2} style={s.tabs} value={shownTab} onChange={setTab} tabs={CALENDAR_TABS.map(t => ({key: t.key, label: tabLabel(cal, t.key)}))} />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
+          {CALENDAR_TABS.map(t => (
+            <ChipButton uiId="calendar.tab" key={t.key} label={tabLabel(cal, t.key)} active={shownTab === t.key} onPress={() => setTab(t.key)} />
+          ))}
+        </ScrollView>
       ) : null}
       {cal?.empty?.pending ? <Text style={s.pending}>{cal.empty.pending}</Text> : null}
       {month && cal && picked ? (
@@ -334,8 +339,8 @@ export default function CalendarScreen() {
 const s = StyleSheet.create({
   root: {flex: 1},
   // the page's switch, on the title's right (its 44 dp words centred on the title's 36 dp line)
-  views: {marginLeft: 'auto', marginTop: -4, marginRight: -10},
-  tabs: {flexGrow: 0, marginTop: 2, marginBottom: 6},
+  views: {marginLeft: 'auto', marginTop: -4, marginRight: -14},
+  chips: {flexDirection: 'row', paddingHorizontal: GUTTER, paddingTop: 6, paddingBottom: 8, gap: 8},
   month: {paddingTop: 10},
   dayEmpty: {color: colors.textDim, fontSize: 15, lineHeight: 21, paddingHorizontal: GUTTER},
   pending: {color: colors.textFaint, fontSize: 14, lineHeight: 20, paddingHorizontal: GUTTER, paddingBottom: 4},
@@ -343,7 +348,7 @@ const s = StyleSheet.create({
   day: {color: colors.textDim, fontSize: 16.3, fontWeight: '800', letterSpacing: 0.16, paddingHorizontal: GUTTER, marginTop: 22, marginBottom: 10},
   today: {color: colors.text},
   // .cal-entry at phone width: a faint fill, a hairline, 10 in, the buttons under the words
-  row: {marginHorizontal: GUTTER, marginBottom: 10, padding: 10, gap: 10, borderRadius: radius.l, backgroundColor: 'rgba(255,255,255,0.04)', ...RG_ROW},
+  row: {marginHorizontal: GUTTER, marginBottom: 10, padding: 10, gap: 10, borderRadius: radius.l, backgroundColor: SLAB, ...RG_ROW},
   top: {flexDirection: 'row', alignItems: 'center', gap: 14},
   pic: {width: PIC_W, height: PIC_W * 1.5, borderRadius: 8, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center'},
   words: {flex: 1, minWidth: 0, gap: 2},

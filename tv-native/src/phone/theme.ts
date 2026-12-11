@@ -374,15 +374,21 @@ export const DISABLED = 0.4;
    word is white with one small lit mark under it, the others quieter; no
    capsule inside the bar, no tray around a show's seasons. */
 export const TAB_WORD = {
-  /** --tab-rest */
-  rest: 'rgba(243,244,248,0.66)',
+  /** --tab-rest: the words you are not on, in the page (a show's seasons, a page's switch) */
+  rest: 'rgba(255,255,255,0.68)',
+  /** …and in the tab bar, where posters scroll under the words: a step brighter, as the website's
+   *  phone bar (0.82 - its words hold 5:1 over the brightest poster; the app's bar is fuller still) */
+  barRest: 'rgba(255,255,255,0.82)',
   on: '#ffffff',
   /** the mark under the chosen word: 16 x 3 in the bar; as wide as the word under a row of words */
   markW: 16,
   markH: 3,
   /** its glow (0 0 10px accent .85, 0 0 2px accent .9): one still shadow, on one view a screen */
   glow: '0 0 10px rgba(139,123,255,0.85), 0 0 2px rgba(139,123,255,0.9)',
+  /** the floor a row of in-page tabs stands on (a show's seasons): one hairline */
+  rail: 'rgba(255,255,255,0.12)',
 } as const;
+export const SLAB = 'rgba(255,255,255,0.04)';
 
 export const space = {xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32};
 // the page gutter (`--page-x` = 16px at 411)

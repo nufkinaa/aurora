@@ -750,7 +750,7 @@ const s = StyleSheet.create({
   segDock: {flexShrink: 1, gap: 0},
   segBtn: {height: 44, paddingHorizontal: 12, borderRadius: 999, alignItems: 'center', justifyContent: 'center', overflow: 'hidden'},
   segBtnDock: {height: 42, paddingHorizontal: 12},
-  segText: {color: TAB_WORD.rest, fontSize: 13.8, fontWeight: '700'},
+  segText: {color: TAB_WORD.barRest, fontSize: 13.8, fontWeight: '700'},
   segTextOn: {color: TAB_WORD.on},
   // the lit mark under the word you are on (the tab bar's: 16 x 3, Aurora's accent)
   segMark: {position: 'absolute', alignSelf: 'center', bottom: 5, width: TAB_WORD.markW, height: TAB_WORD.markH, borderRadius: TAB_WORD.markH, backgroundColor: colors.accent},
