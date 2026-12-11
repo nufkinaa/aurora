@@ -1,7 +1,7 @@
 // Preferences: your profile (name/avatar/password), playback + subtitle
 // defaults, and the liked genres used to tailor Home recommendations.
 // Reopenable anytime from the nav gear.
-import { el, toast, rerenderInPlace, keptScrollFor, restoreScrollY, promptSheet, haptic, openDialog } from "../ui.js";
+import { el, toast, rerenderInPlace, keptScrollFor, restoreScrollY, promptSheet, haptic, openDialog, emptyState } from "../ui.js";
 import { loadLibrary, loadProfiles, state, applyAppearance, setPersonPref } from "../state.js";
 import { api, setAuthToken } from "../api.js";
 import { navigate, untilLeave } from "../router.js";
@@ -473,7 +473,7 @@ export const renderPreferences = async (root) => {
   const keepY = keptScrollFor(location.hash);
 
   if (!state.profile) {
-    screen.append(el("div", { class: "empty" }, el("div", { class: "glyph" }, "👤"), "Pick a profile first."));
+    screen.append(emptyState({ icon: "profile", title: "Pick a profile first" }));
     return;
   }
 

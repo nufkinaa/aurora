@@ -287,7 +287,7 @@ ui.test("nothing found: it says so, and what the house is watching sits under th
   // (this instance is offline: the catalogue cannot be asked, and the screen
   // says THAT — never "No results" for a search that could not be made;
   // search-net.test.js has the real "No results" from a catalogue that answered)
-  await page.waitForFunction(() => /Couldn't reach the catalogue — try again/.test(document.querySelector("#app .screen .empty:not(.hidden)")?.innerText || ""));
+  await page.waitForFunction(() => /Couldn't reach the catalogue — try again/.test(document.querySelector("#app .screen .search-status:not(.hidden)")?.innerText || ""));
   await page.waitForSelector("#app .search-popular:not(.hidden) .card");
   assert.match(await page.textContent("#app .search-popular .row-title"), /Popular in this house/);
   assert.deepEqual(await results(page), []);
@@ -327,7 +327,7 @@ ui.test("a kids profile: results, the related row and suggestions hold only what
   await page.waitForSelector("#app .search-related:not(.hidden) .card");
   assert.deepEqual(await related(page), ["Test Film One"]);
   await box.fill("test film two");
-  await page.waitForFunction(() => !document.querySelector("#app .screen .empty").classList.contains("hidden"));
+  await page.waitForFunction(() => !document.querySelector("#app .screen .search-status").classList.contains("hidden"));
   assert.deepEqual(await results(page), []);
 });
 

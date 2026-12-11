@@ -236,12 +236,17 @@ document.addEventListener(
 // Not on a touch screen: the "mouseover" a tap synthesizes would focus the
 // card on the way down, and focus styles (the lift, the ring) would then sit
 // on it until the next tap somewhere else.
+// The focus a pointer gives is not a keyboard's: `focusVisible: false` keeps
+// the focus RING for the keyboard and the remote (an arrow key after this
+// still draws it), while the pointer's own cue is the hover look (2026-12-11:
+// a mouse used to leave a white ring on every button it passed over and on
+// the one it pressed). A browser that does not know the option ignores it.
 const touchOnly = () => matchMedia("(hover: none)").matches;
 document.addEventListener("mouseover", (e) => {
   if (touchOnly()) return;
   const target = e.target.closest && e.target.closest(".focusable");
-  if (target && currentScope().contains(target)) {
-    target.focus({ preventScroll: true });
+  if (target && currentScope().contains(target) && document.activeElement !== target) {
+    target.focus({ preventScroll: true, focusVisible: false });
   }
 });
 

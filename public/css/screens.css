@@ -479,9 +479,11 @@
     color var(--t-fast),
     box-shadow var(--t-fast);
 }
-.chip:hover {
-  background: var(--surface-hover);
-  color: var(--text);
+@media (hover: hover) {
+  .chip:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
 }
 .chip.on {
   background: #fff;
@@ -489,7 +491,7 @@
   border-color: transparent;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
 }
-.chip:focus {
+.chip:focus-visible {
   box-shadow: var(--focus-ring);
 }
 .chip.static {
@@ -535,9 +537,11 @@
   white-space: nowrap;
   transition: color var(--t-fast), background var(--t-fast), box-shadow var(--t-fast);
 }
-.cat-pill:hover {
-  color: var(--text);
-  background: var(--surface);
+@media (hover: hover) {
+  .cat-pill:hover {
+    color: var(--text);
+    background: var(--surface);
+  }
 }
 .cat-pill.on {
   background: #fff;
@@ -545,7 +549,7 @@
   border-color: transparent;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
 }
-.cat-pill:focus {
+.cat-pill:focus-visible {
   box-shadow: var(--focus-ring);
 }
 
@@ -567,8 +571,10 @@
   white-space: nowrap;
   transition: background var(--t-fast), box-shadow var(--t-fast);
 }
-.picker-btn:hover { background: var(--surface-hover); }
-.picker-btn:focus { box-shadow: var(--focus-ring); }
+@media (hover: hover) {
+  .picker-btn:hover { background: var(--surface-hover); }
+}
+.picker-btn:focus-visible { box-shadow: var(--focus-ring); }
 .picker-label { color: var(--text-faint); font-weight: 600; }
 .picker-caret { color: var(--text-faint); font-size: 0.7rem; }
 .picker-btn.set { border-color: rgba(255, 255, 255, 0.35); }
@@ -1656,6 +1662,13 @@ html:root .screen .search-grid .card-tag.kind svg {
   font-size: 0.9rem;
   font-weight: 500;
 }
+/* the line under the cards when the catalogue could not be asked (an empty
+   page is the shared empty state, ui.js emptyState) */
+.search-status > .search-hint {
+  margin: 0;
+  padding: 24px var(--page-x);
+  text-align: center;
+}
 
 /* ---------- Details ---------- */
 .detail-hero {
@@ -1868,15 +1881,17 @@ html:root .screen .search-grid .card-tag.kind svg {
     color var(--t-fast),
     box-shadow var(--t-fast);
 }
-.season-pill:hover {
-  background: var(--surface-hover);
-  color: var(--text);
+@media (hover: hover) {
+  .season-pill:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
 }
 .season-pill.active {
   background: #fff;
   color: #0b0c14;
 }
-.season-pill:focus {
+.season-pill:focus-visible {
   box-shadow: var(--focus-ring);
 }
 /* Whole-season actions, held together at the far end of the bar so that one of
@@ -2199,16 +2214,18 @@ html:root .screen .search-grid .card-tag.kind svg {
     color var(--t-fast),
     box-shadow var(--t-fast);
 }
-.source-filter:hover {
-  background: var(--surface-hover);
-  color: var(--text);
+@media (hover: hover) {
+  .source-filter:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
 }
 .source-filter.active {
   background: #fff;
   color: #0b0c14;
   border-color: #fff;
 }
-.source-filter:focus {
+.source-filter:focus-visible {
   box-shadow: var(--focus-ring);
 }
 .source-filter-count {
@@ -2623,8 +2640,10 @@ html:root .screen .search-grid .card-tag.kind svg {
 .load-more.busy {
   color: var(--text-dim);
 }
-.load-more.busy:hover {
-  transform: none;
+@media (hover: hover) {
+  .load-more.busy:hover {
+    transform: none;
+  }
 }
 .source-hint {
   color: var(--text-faint);
@@ -4616,7 +4635,9 @@ a.nav-menu-item { text-decoration: none; box-sizing: border-box; }
   border-color: rgba(224, 64, 80, 0.35);
   background: rgba(224, 64, 80, 0.08);
 }
-.btn.danger:hover { background: rgba(224, 64, 80, 0.16); border-color: rgba(224, 64, 80, 0.55); }
+@media (hover: hover) {
+  .btn.danger:hover { background: rgba(224, 64, 80, 0.16); border-color: rgba(224, 64, 80, 0.55); }
+}
 
 /* the offline quality sheet (offlinePicker.js; a dialog, components.css) */
 .offline-opts {
@@ -4955,24 +4976,11 @@ html[data-look="glass"] .dl-bar.dl-bar-idle { overflow: hidden; }
 .dl-actions .btn.quiet {
   color: var(--text-dim);
 }
-.dl-empty h2 {
-  margin-top: 6px;
-  font-size: 1.3rem;
-}
+/* (the empty page is the shared one, ui.js emptyState) a save to THIS device
+   under way above: only a smaller line about the server's downloads */
 .dl-empty.dl-empty-quiet { padding-top: 18px; }
-.dl-empty.dl-empty-quiet .glyph { display: none; }
-.dl-empty.dl-empty-quiet h2 { font-size: 1.05rem; color: var(--text-dim); }
-.dl-empty p {
-  margin: 10px auto 0;
-  max-width: 460px;
-  color: var(--text-dim);
-}
-.dl-empty-actions {
-  display: flex;
-  gap: 10px;
-  justify-content: center;
-  margin-top: 16px;
-}
+.dl-empty.dl-empty-quiet .empty-art { display: none; }
+.dl-empty.dl-empty-quiet .empty-title { font-size: 1.05rem; color: var(--text-dim); }
 .empty.small {
   padding: 12px 0;
   font-size: 0.85rem;
@@ -6333,26 +6341,9 @@ html:root .dl-row.dev-ep.next { background: linear-gradient(90deg, rgba(110, 231
 .dev-group-foot { padding: 10px 14px 12px 96px; border-top: 1px solid rgba(255, 255, 255, 0.07); }
 .dev-group-foot.hidden { display: none; }
 
-/* ---- nothing here yet: two lines that teach, and what to save ---- */
+/* ---- nothing here yet: the shared empty page (components.css, "Empty
+   state"), and under it what is worth having with you ---- */
 .dev-empty { padding: 30px 12px 14px; text-align: center; }
-.dev-empty-art {
-  display: grid; place-items: center;
-  width: 92px; height: 92px; margin: 0 auto 16px; border-radius: 50%;
-  color: var(--text);
-  background: radial-gradient(circle at 50% 38%, rgba(110, 231, 183, 0.2), rgba(110, 231, 183, 0.04) 68%);
-  box-shadow: inset 0 0 0 1px rgba(110, 231, 183, 0.22);
-}
-.dev-empty-mark { --dm: 50px; animation: dev-settle 2.6s var(--ease) 0.3s 2 both; }
-.dev-empty-locked .dev-empty-art { background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); color: var(--text-dim); }
-.dev-empty-locked .dev-empty-mark { animation: none; }
-/* the arrow comes down and lands, twice, then rests */
-@keyframes dev-settle {
-  0%, 100% { transform: translateY(0); }
-  35% { transform: translateY(-7px); }
-  60% { transform: translateY(2px); }
-  78% { transform: translateY(0); }
-}
-.dev-empty-title { margin: 0; font-size: 1.3rem; font-weight: 900; letter-spacing: -0.01em; }
 .dev-empty-text { margin: 8px auto 0; max-width: 50ch; color: var(--text-dim); line-height: 1.6; text-wrap: pretty; }
 .dev-empty-key {
   display: inline-flex; align-items: center; gap: 6px; vertical-align: middle;
@@ -6364,8 +6355,8 @@ html:root .dev-empty-key svg { width: 15px; height: 15px; }
 .dev-empty.dev-empty-quiet { padding: 6px 0 4px; text-align: start; }
 .dev-empty-quiet .dev-empty-text { margin: 0; max-width: none; }
 .dev-empty-quiet .dev-empty-text b { color: var(--text); font-weight: 700; }
-.dev-empty-room { margin: 14px 0 0; color: var(--text-faint); font-size: 0.85rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .dev-offers { max-width: 860px; margin: 28px auto 0; text-align: start; }
+.empty-state > .dev-offers { width: 100%; color: var(--text); text-shadow: none; }
 .dev-offers.hidden { display: none; }
 .dev-offers-title { margin: 0 0 10px; font-size: 0.95rem; font-weight: 800; }
 .dev-offers-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; }
@@ -6416,7 +6407,6 @@ html[data-look="glass"] .dev-offer {
   .dev-home .saved-section + .lf.lf-empty .lf-drop-btn { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .dev-empty-mark { animation: none; }
   .dev-room-bar i, .dev-round { transition: none; }
 }
 

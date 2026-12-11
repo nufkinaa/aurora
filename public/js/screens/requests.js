@@ -1,7 +1,7 @@
 // Discover: browse trending or search the whole catalogue, then open a title
 // on its own full-page detail screen (#/discover/:type/:id) to stream it.
 // Personal use, private network.
-import { el, icons, debounce, posterImg } from "../ui.js";
+import { el, icons, debounce, posterImg, emptyState } from "../ui.js";
 import { navigate } from "../router.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
@@ -92,14 +92,14 @@ export const renderRequests = async (root) => {
       paintResults(data, q);
     } catch {
       resultsHost.innerHTML = "";
-      resultsHost.append(el("div", { class: "empty" }, "Search failed — is the server online?"));
+      resultsHost.append(emptyState({ icon: "report", title: "Search failed", text: "Is the server online?" }));
     }
   }, 300);
 
   const paintResults = ({ movies, shows }, q) => {
     resultsHost.innerHTML = "";
     if ([...(shows || []), ...(movies || [])].length === 0) {
-      resultsHost.append(el("div", { class: "empty" }, el("div", { class: "glyph" }, "🔍"), `Nothing found for “${q}”`));
+      resultsHost.append(emptyState({ icon: "search", title: `Nothing found for “${q}”`, text: "Check the spelling, or try fewer words." }));
     } else {
       resultsHost.append(shelf("Shows", shows) || "", shelf("Movies", movies) || "");
     }
@@ -125,7 +125,7 @@ export const renderRequests = async (root) => {
     shelvesHost.innerHTML = "";
     shelvesHost.append(shelf("Trending shows", shows) || "", shelf("Trending movies", movies) || "");
     if (!shelvesHost.childElementCount) {
-      shelvesHost.append(el("div", { class: "empty" }, "Search up top — there's a whole lot out there."));
+      shelvesHost.append(emptyState({ icon: "search", title: "Search up top", text: "There's a whole lot out there." }));
     }
   };
 
@@ -141,9 +141,7 @@ export const renderRequests = async (root) => {
       paintShelves(cache.trending);
     } catch {
       shelvesHost.innerHTML = "";
-      shelvesHost.append(el("div", { class: "empty" },
-        el("div", { class: "glyph" }, "📡"),
-        "Couldn't load the catalogue — check the server's internet connection."));
+      shelvesHost.append(emptyState({ icon: "report", title: "Couldn't load the catalogue", text: "Check the server's internet connection." }));
     }
   }
 };

@@ -15,7 +15,7 @@
 // Motion is transform + opacity only, on a stage of fixed size: nothing
 // around the card moves when it goes. prefers-reduced-motion: no flight, a
 // quick fade.
-import { el, posterImg, artUrl, debounce, toast, haptic } from "../ui.js";
+import { el, posterImg, artUrl, debounce, toast, haptic, emptyState } from "../ui.js";
 import { api } from "../api.js";
 import { state, loadLibrary } from "../state.js";
 import { navigate, untilLeave } from "../router.js";
@@ -75,7 +75,7 @@ const tapButton = (attrs, act, ...children) => {
 };
 
 const noProfile = (screen) =>
-  screen.append(el("div", { class: "empty" }, el("div", { class: "glyph" }, "👤"), "Pick a profile first."));
+  screen.append(emptyState({ icon: "profile", title: "Pick a profile first" }));
 
 export const renderTaste = async (root) => {
   const screen = el("div", { class: "screen taste-swipe page-pad pg-taste" });
@@ -633,7 +633,7 @@ export const renderTasteList = async (root) => {
     while (li < library.length) add(library[li++]);
     pool = pool.slice(0, 120);
   } catch {
-    screen.append(el("div", { class: "empty" }, "Couldn't load titles — try again in a moment."));
+    screen.append(emptyState({ icon: "report", title: "Couldn't load titles", text: "Try again in a moment." }));
     return;
   }
 

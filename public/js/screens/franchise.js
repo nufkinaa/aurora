@@ -6,7 +6,7 @@
 // and Continue the franchise follow it on every device. The words are the
 // server's and js/franchise.js's; the TV's screen is
 // tv-native/src/screens/Franchise.tsx.
-import { el, icons, posterImg, restoreScrollY } from "../ui.js";
+import { el, icons, posterImg, restoreScrollY, emptyState } from "../ui.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { navigate } from "../router.js";
@@ -29,8 +29,7 @@ export const renderFranchise = async (root, params = {}) => {
   screen.append(head, sub, switcher, body);
 
   const failed = () =>
-    body.replaceChildren(el("div", { class: "empty" }, el("div", { class: "glyph" }, "📡"), "Couldn't load this franchise right now.",
-      el("div", { style: { marginTop: "14px" } }, el("button", { class: "btn small focusable", onclick: () => load() }, "Try again"))));
+    body.replaceChildren(emptyState({ icon: "report", title: "Couldn't load this franchise right now.", action: { label: "Try again", onclick: () => load() } }));
 
   const stateWord = (s) =>
     s === "watched" ? el("span", { class: "fr-state watched" }, el("span", { "aria-hidden": "true", html: icons.check }), "Watched")
@@ -94,7 +93,7 @@ export const renderFranchise = async (root, params = {}) => {
         }, o.label))));
     }
     const list = el("ol", { class: "fr-entries" }, ...(pg.entries || []).map(row));
-    body.replaceChildren(pg.entries && pg.entries.length ? list : el("div", { class: "empty" }, "Nothing to show here."));
+    body.replaceChildren(pg.entries && pg.entries.length ? list : emptyState({ icon: "movies", title: "Nothing to show here." }));
   };
 
   const load = async (order = null) => {
@@ -105,7 +104,7 @@ export const renderFranchise = async (root, params = {}) => {
       if (!screen.isConnected) return;
       if (e && e.status === 404) {
         head.replaceChildren(el("h1", {}, "Franchise"));
-        body.replaceChildren(el("div", { class: "empty" }, el("div", { class: "glyph" }, "🎬"), "That franchise isn't on this server."));
+        body.replaceChildren(emptyState({ icon: "movies", title: "That franchise isn't on this server." }));
       } else failed();
       return;
     }

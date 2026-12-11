@@ -31,6 +31,8 @@ import {
   smooth,
   haptic,
   openDialog,
+  setBusy,
+  emptyState,
 } from "../ui.js";
 import { api, forgetWarm } from "../api.js";
 import { playOnButton } from "../remote.js"; // [phone-remote]
@@ -2882,20 +2884,19 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
       });
     };
     const applyBatch = async (ops) => {
-      if (markSeasonPill.disabled) return; // an Undo tap can't race a running batch
-      markSeasonPill.disabled = true;
-      markSeasonPill.textContent = "Working…";
+      if (markSeasonPill.classList.contains("busy")) return; // an Undo tap can't race a running batch
+      setBusy(markSeasonPill, true); // (its words stay: a spinner says it is working)
       await Promise.allSettled(ops.map((f) => f()));
       await refreshProgress();
+      setBusy(markSeasonPill, false);
       renderEpisodes(); // recomputes the real label
-      markSeasonPill.disabled = false;
     };
     markSeasonPill = el(
       "button",
       {
         class: "season-pill focusable",
         onclick: async () => {
-          if (markSeasonPill.disabled) return;
+          if (markSeasonPill.classList.contains("busy")) return;
           const season =
             seasons.find((s) => s.number === activeSeason) || seasons[0];
           const airStates = resolveAirStates(season.episodes);
@@ -3074,11 +3075,7 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
 
   if (imdbId) {
     sourcesSection.append(
-      el(
-        "div",
-        { class: "sources-empty" },
-        "Pick an episode above to see its sources.",
-      ),
+      emptyState({ icon: "shows", title: "Pick an episode", text: "Its sources show up here.", compact: true, cls: "sources-pick" }),
     );
   }
 };

@@ -3,6 +3,7 @@ import { lite } from "./net.js";
 import { trailToast } from "./trail.js"; // [report trail] the words of every toast shown
 import { blurOf } from "./blur.js";
 import { warmOffer, warmReset, warmGo } from "./warm.js";
+import { navIcon } from "./navicons.js";
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -824,6 +825,59 @@ let toastRoot;
 // undo pattern. Action toasts accept pointer events; plain ones stay inert.
 // `quiet`: a small, dim line that is gone in two seconds — for things the
 // app did by itself that nobody needs to act on.
+// ---------- Empty state: one pattern for every page with nothing on it ----------
+// A 64 px glass circle with the site's own icon, a title, ONE plain sentence
+// and at most one button (two only where each opens a path the page has no
+// other way to), centred in the page under its header (2026-12-11, the UI
+// round: My List, Household, Calendar, Downloads, Search, On this device …
+// each had its own — an emoji here, a bare line there).
+//   icon     a navicons.js name ("list", "calendar", "search" …) or an SVG string
+//   title    what is empty, in a few words
+//   text     one sentence: what will appear here and how (a string or nodes)
+//   action   { label, onclick | href, ui } — or an array of up to two
+//   hint     an optional quiet line under the sentence (a number, a state)
+//   compact  a smaller version for inside a section of a page (48 px circle)
+//   cls      extra classes for the page's own needs
+export const emptyState = ({ icon = "info", title = "", text = null, action = null, hint = null, compact = false, cls = "", role = null } = {}) => {
+  const svgIcon = /^\s*</.test(icon) ? icon : navIcon(icon) || icons[icon] || icons.info;
+  const acts = (Array.isArray(action) ? action : action ? [action] : []).slice(0, 2).map((a) => {
+    if (a && a.nodeType) return a;
+    const attrs = { class: `btn small focusable${a.primary ? " btn-primary" : ""}`, "data-ui": a.ui || null, onclick: a.onclick || null };
+    return a.href ? el("a", { ...attrs, href: a.href }, a.label) : el("button", { ...attrs, type: "button" }, a.label);
+  });
+  return el("div", { class: `empty empty-state${compact ? " empty-compact" : ""}${cls ? ` ${cls}` : ""}`, role },
+    el("div", { class: "empty-art", "aria-hidden": "true", html: svgIcon }),
+    title ? el("h2", { class: "empty-title" }, title) : null,
+    text ? el("p", { class: "empty-text" }, text) : null,
+    hint ? el("p", { class: "empty-hint" }, hint) : null,
+    acts.length ? el("div", { class: "empty-actions" }, ...acts) : null);
+};
+
+// ---------- Busy: a button that is working on what it was pressed for ----------
+// The label stays and the width does not move: a 16 px spinner takes the
+// place of the leading icon (or, with none, sits before the words while the
+// sides give up the room), and the button cannot be pressed again until it
+// is done. setBusy(btn, false) puts it back as it was.
+export const setBusy = (btn, on) => {
+  if (!btn) return;
+  const spin = btn.querySelector(":scope > .btn-spin");
+  if (on) {
+    if (spin) return;
+    const w = btn.getBoundingClientRect().width;
+    if (w) btn.style.width = `${w}px`;
+    btn.classList.add("busy");
+    btn.setAttribute("aria-busy", "true");
+    const lead = btn.firstElementChild;
+    btn.prepend(el("span", { class: "mini-spinner btn-spin", "aria-hidden": "true" }));
+    if (!(lead && lead.matches("svg, .btn-ic, .dev-ic, .src-ic"))) btn.classList.add("busy-bare");
+  } else {
+    if (spin) spin.remove();
+    btn.classList.remove("busy", "busy-bare");
+    btn.removeAttribute("aria-busy");
+    btn.style.width = "";
+  }
+};
+
 export const toast = (message, icon = "ℹ️", action = null, { quiet = false } = {}) => {
   if (!toastRoot) toastRoot = document.getElementById("toasts");
   trailToast(message);

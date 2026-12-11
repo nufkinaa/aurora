@@ -391,11 +391,17 @@ html[data-look="glass"] .nav-item {
   color: var(--g-ink);
   transition: background var(--t-fast), color var(--t-fast);
 }
-html[data-look="glass"] .nav-item:hover,
 html[data-look="glass"] .nav-item:focus:not(:focus-visible) {
   background: rgba(255, 255, 255, 0.08);
   color: #fff;
   box-shadow: none;
+}
+@media (hover: hover) {
+  html[data-look="glass"] .nav-item:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+    box-shadow: none;
+  }
 }
 html[data-look="glass"] .nav-item.active:focus:not(:focus-visible) {
   background: var(--g-well);
@@ -956,9 +962,11 @@ html[data-look="glass"] .detail-actions .btn {
   backdrop-filter: var(--g-blur);
   -webkit-backdrop-filter: var(--g-blur);
 }
-html[data-look="glass"] .btn:hover {
-  background: var(--g-lift), var(--g-fill);
-  box-shadow: var(--g-edge), 0 8px 22px rgba(0, 0, 0, 0.35);
+@media (hover: hover) {
+  html[data-look="glass"] .btn:hover {
+    background: var(--g-lift), var(--g-fill);
+    box-shadow: var(--g-edge), 0 8px 22px rgba(0, 0, 0, 0.35);
+  }
 }
 html[data-look="glass"] .btn-primary,
 html[data-look="glass"] .btn-primary:hover {
@@ -968,10 +976,10 @@ html[data-look="glass"] .btn-primary:hover {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
-html[data-look="glass"] .btn:focus {
+html[data-look="glass"] .btn:focus-visible {
   box-shadow: var(--focus-ring);
 }
-html[data-look="glass"] .btn-primary:focus {
+html[data-look="glass"] .btn-primary:focus-visible {
   box-shadow: var(--focus-ring-light);
 }
 html[data-look="glass"] .resume-btn .resume-peek {
@@ -2475,10 +2483,12 @@ html[data-look="glass"] .quality-pill {
 /* The gear is a nav item that stands alone: chosen, or under the pointer, it
    keeps its pane - the well and the lift lie over the body, not in place of
    it (in place of it, over a bright sky, the button was a tinted hole). */
-html[data-look="glass"] .nav-item.nav-gear:hover:not(:focus-visible),
-html[data-look="glass"] .nav-item.nav-gear:focus:not(:focus-visible) {
-  background: var(--g-lift), var(--g-fill), rgba(10, 12, 22, var(--g-under, 0));
-  box-shadow: var(--g-edge), var(--g-shadow);
+@media (hover: hover) {
+  html[data-look="glass"] .nav-item.nav-gear:hover:not(:focus-visible),
+  html[data-look="glass"] .nav-item.nav-gear:focus:not(:focus-visible) {
+    background: var(--g-lift), var(--g-fill), rgba(10, 12, 22, var(--g-under, 0));
+    box-shadow: var(--g-edge), var(--g-shadow);
+  }
 }
 html[data-look="glass"] .nav-item.nav-gear.active:not(:focus-visible) {
   background: linear-gradient(var(--g-well), var(--g-well)), var(--g-fill), rgba(10, 12, 22, var(--g-under, 0));
@@ -4491,9 +4501,11 @@ html[data-look="glass"] .nav-dl.idle {
   border-color: transparent;
   color: var(--text-dim);
 }
-.nav-dl.idle:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--text);
+@media (hover: hover) {
+  .nav-dl.idle:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text);
+  }
 }
 html[data-look="glass"] .nav-dl.idle {
   color: var(--g-ink);
@@ -4568,8 +4580,10 @@ html[data-look="glass"] .nav-dl.idle {
   font-weight: var(--btn-fw);
   transition: background 0.15s ease;
 }
-.src-filter:hover {
-  background: rgba(255, 255, 255, 0.11);
+@media (hover: hover) {
+  .src-filter:hover {
+    background: rgba(255, 255, 255, 0.11);
+  }
 }
 .src-filter.active {
   background: rgba(255, 255, 255, 0.92);
@@ -4843,8 +4857,10 @@ html[data-look="glass"] .nav-dl.idle {
   overflow: hidden;
   transition: background 0.15s ease;
 }
-.src-act:hover {
-  background: rgba(255, 255, 255, 0.15);
+@media (hover: hover) {
+  .src-act:hover {
+    background: rgba(255, 255, 255, 0.15);
+  }
 }
 .src-act .src-ic {
   display: grid;
@@ -4869,8 +4885,10 @@ html[data-look="glass"] .nav-dl.idle {
   color: #0b0c14;
   box-shadow: none;
 }
-.src-save:hover {
-  background: #fff;
+@media (hover: hover) {
+  .src-save:hover {
+    background: #fff;
+  }
 }
 .src-save .dl-face {
   min-width: 14px;
@@ -4935,8 +4953,10 @@ html[data-look="glass"] .nav-dl.idle {
   font-size: 0.88rem;
   font-weight: 700;
 }
-.src-more:hover {
-  background: rgba(255, 255, 255, 0.12);
+@media (hover: hover) {
+  .src-more:hover {
+    background: rgba(255, 255, 255, 0.12);
+  }
 }
 @media (max-width: 720px) {
   .src-card {
@@ -5099,9 +5119,11 @@ html[data-look="glass"][data-fx="lite"] .look-notice,
 html[data-look="glass"][data-fx="lite"] .hero-picks {
   background: rgba(var(--g-tint), 0.94);
 }
-html[data-look="glass"][data-fx="lite"] .nav-item.nav-gear:hover:not(:focus-visible),
-html[data-look="glass"][data-fx="lite"] .nav-item.nav-gear:focus:not(:focus-visible) {
-  background: var(--g-lift), rgba(var(--g-tint), 0.94);
+@media (hover: hover) {
+  html[data-look="glass"][data-fx="lite"] .nav-item.nav-gear:hover:not(:focus-visible),
+  html[data-look="glass"][data-fx="lite"] .nav-item.nav-gear:focus:not(:focus-visible) {
+    background: var(--g-lift), rgba(var(--g-tint), 0.94);
+  }
 }
 html[data-look="glass"][data-fx="lite"] .nav-item.nav-gear.active:not(:focus-visible) {
   background: linear-gradient(var(--g-well), var(--g-well)), rgba(var(--g-tint), 0.94);
@@ -6827,8 +6849,10 @@ html[data-look="glass"] :is(.calg-arrow, .src-more, .copy-problem) {
   color: var(--g-ink);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
 }
-html[data-look="glass"] :is(.calg-arrow, .src-more, .copy-problem):hover {
-  background: var(--g-lift), var(--g-fill);
+@media (hover: hover) {
+  html[data-look="glass"] :is(.calg-arrow, .src-more, .copy-problem):hover {
+    background: var(--g-lift), var(--g-fill);
+  }
 }
 html[data-look="glass"]:root .calg-arrow {
   box-shadow: var(--g-edge-round);
@@ -6847,8 +6871,10 @@ html[data-look="glass"] .src-filter {
   box-shadow: var(--g-edge-thin);
   color: var(--g-ink);
 }
-html[data-look="glass"] .src-filter:hover {
-  background: var(--g-lift), var(--g-fill-chip);
+@media (hover: hover) {
+  html[data-look="glass"] .src-filter:hover {
+    background: var(--g-lift), var(--g-fill-chip);
+  }
 }
 /* words on the clear glass carry the bar's soft shadow */
 html[data-look="glass"] :is(.btn:not(.btn-primary), .chip:not(.static), .cat-pill, .picker-btn, .src-filter, .season-pill) {
@@ -6864,8 +6890,98 @@ html[data-look="glass"] .src-act:not(.src-save) {
   box-shadow: var(--g-edge-thin);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
 }
-html[data-look="glass"] .src-act:not(.src-save):hover {
-  background: var(--ge-lift), var(--g-fill-on);
+@media (hover: hover) {
+  html[data-look="glass"] .src-act:not(.src-save):hover {
+    background: var(--ge-lift), var(--g-fill-on);
+  }
+}
+
+/* ---------- Words on the sky (2026-12-11) ----------
+   WCAG 1.4.3: a page's own heading stands straight on the living sky, and
+   where the bright green curtain passed behind it the grey sub-lines fell to
+   1.2-1.5:1 and even the white titles to about 2:1 (tools/ui-audit/contrast.js,
+   the worst of fifteen frames). Not a scrim, not a bar, not a dimmer sky:
+   the words carry a dark edge and halo of their own (--sky-ink-shadow), and
+   the quietest of them speak in a near-white (--sky-ink-quiet), never a
+   grey: hierarchy on the sky comes from size and weight. The greys stay for
+   words on a pane, where the pane's own body is behind them. */
+html[data-look="glass"] :is(
+  .browse-head h1,
+  .browse-head .count,
+  .dl-summary,
+  .row-title,
+  .calg-month,
+  .calg-line,
+  .detail-cast,
+  .empty,
+  .dev-offers-title,
+  .home-greeting
+) {
+  text-shadow: var(--sky-ink-shadow);
+}
+/* (a white key inside one of them keeps its own clean letters) */
+html[data-look="glass"] :is(.browse-head, .row-title, .empty) .btn-primary {
+  text-shadow: none;
+}
+html[data-look="glass"] :is(
+  .browse-head .count,
+  .dl-summary,
+  .calg-line,
+  .calg-year,
+  .detail-cast,
+  .detail-cast .cast-label,
+  .row-title .row-sub,
+  .empty-text,
+  .empty-hint,
+  .greet-sub
+) {
+  color: var(--sky-ink-quiet);
+}
+/* the empty page's circle: the bar's clear glass (one per page, so it may
+   carry the blur) */
+html[data-look="glass"] .empty-art {
+  background: var(--g-fill);
+  box-shadow: var(--g-edge-round, var(--g-edge));
+  backdrop-filter: var(--g-blur);
+  -webkit-backdrop-filter: var(--g-blur);
+  color: var(--g-ink);
+}
+
+/* ---------- Button states, the glass parts (2026-12-11) ----------
+   The shared states are at the end of components.css ("Button states").
+   Here: the lift under the pointer and under the finger, and the flat rim of
+   a disabled key, in the clear glass every button and filter wears. A TAB
+   is a word, not a pill (the top bar, a show's seasons, the Calendar's and
+   the Household's first switch): it never gets a fill in any state here —
+   its hover and press are ink and opacity, drawn where tabs are drawn. */
+@media (hover: hover) {
+  html[data-look="glass"]:root :is(
+    .btn:not(.btn-primary), .chip:not(.static), .cat-pill, .picker-btn, .src-filter, .source-filter, .calg-arrow, .src-more,
+    .season-bar-trailing .season-pill, .nav-profile, .nav-dl:not(.ready)
+  ):hover:not(:disabled, [aria-disabled="true"], .disabled, [aria-busy="true"], .on, .active, .danger, .saved, .hh-tabs:not(.cal-tabs) .chip) {
+    background: var(--g-lift), var(--g-fill);
+  }
+  /* (no lift of the key itself: a row of glass keys would knock rims) */
+  html[data-look="glass"]:root .btn:not(.btn-primary):hover:not(:active, .is-down) {
+    transform: none;
+  }
+}
+/* pressed: a step more light than the pointer's */
+html[data-look="glass"]:root :is(
+  .btn:not(.btn-primary), .chip:not(.static), .cat-pill, .picker-btn, .src-filter, .source-filter, .calg-arrow, .src-more,
+  .season-bar-trailing .season-pill, .nav-profile, .nav-dl:not(.ready)
+):is(:active, .is-down):not(:disabled, [aria-disabled="true"], .disabled, [aria-busy="true"], .on, .active, .danger, .saved, .hh-tabs:not(.cal-tabs) .chip) {
+  background: var(--g-lift), var(--g-lift), var(--g-fill);
+}
+html[data-look="glass"]:root .src-act:not(.src-save):is(:active, .is-down):not(:disabled, [aria-busy="true"]) {
+  background: var(--ge-lift), var(--ge-lift), var(--g-fill-on);
+}
+/* disabled: the rim lies flat (no light along the top edge) */
+html[data-look="glass"]:root :is(.btn, .chip, .cat-pill, .picker-btn, .season-pill, .src-filter, .source-filter, .src-act, .src-more, .calg-arrow):is(:disabled, [aria-disabled="true"], .disabled) {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+html[data-look="glass"]:root .btn-primary:is(:disabled, [aria-disabled="true"], .disabled) {
+  box-shadow: none;
 }
 
 /* ---------- Fewer boxes: no shape inside the same shape (2026-12-11) ----------

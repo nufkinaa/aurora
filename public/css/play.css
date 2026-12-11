@@ -275,7 +275,9 @@
   cursor: pointer;
   white-space: nowrap;
 }
-.play-btn:hover { background: var(--play-glass-hi); }
+@media (hover: hover) {
+  .play-btn:hover { background: var(--play-glass-hi); }
+}
 .play-btn svg { flex: none; }
 /* the one warm button: gold, with a chunky bottom edge like an arcade key */
 .play-btn--gold {
@@ -284,16 +286,22 @@
   color: var(--play-gold-ink);
   box-shadow: 0 14px 32px -12px rgba(255, 180, 70, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -3px 0 rgba(150, 80, 0, 0.32);
 }
-.play-btn--gold:hover { background: var(--play-goldfill); filter: brightness(1.06); }
+@media (hover: hover) {
+  .play-btn--gold:hover { background: var(--play-goldfill); filter: brightness(1.06); }
+}
 .play-btn--aurora {
   border-color: transparent;
   background: var(--play-aurora);
   color: #04131a;
   box-shadow: 0 14px 32px -14px rgba(58, 211, 230, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -3px 0 rgba(0, 40, 60, 0.28);
 }
-.play-btn--aurora:hover { background: var(--play-aurora); filter: brightness(1.06); }
+@media (hover: hover) {
+  .play-btn--aurora:hover { background: var(--play-aurora); filter: brightness(1.06); }
+}
 .play-btn--quiet { background: transparent; border-color: transparent; color: var(--play-ink-dim); }
-.play-btn--quiet:hover { color: var(--play-ink); background: var(--play-glass); }
+@media (hover: hover) {
+  .play-btn--quiet:hover { color: var(--play-ink); background: var(--play-glass); }
+}
 .play-icon-btn {
   display: inline-grid;
   place-items: center;
@@ -305,7 +313,9 @@
   color: var(--play-ink);
   cursor: pointer;
 }
-.play-icon-btn:hover { background: rgba(255, 255, 255, 0.18); }
+@media (hover: hover) {
+  .play-icon-btn:hover { background: rgba(255, 255, 255, 0.18); }
+}
 .play-chip {
   display: inline-flex;
   align-items: center;
@@ -1579,10 +1589,14 @@ html[data-look="glass"] .screen.pg > * { animation: none; }
   font: 800 0.88rem/1 var(--play-font);
   white-space: nowrap;
 }
-.pg-tool:hover { background: var(--play-glass-hi); }
+@media (hover: hover) {
+  .pg-tool:hover { background: var(--play-glass-hi); }
+}
 .pg-tool[disabled] { opacity: 0.4; pointer-events: none; }
 .pg-tool--solid { border-color: transparent; background: rgba(255, 255, 255, 0.94); color: #0b0d24; }
-.pg-tool--solid:hover { background: #fff; }
+@media (hover: hover) {
+  .pg-tool--solid:hover { background: #fff; }
+}
 .pg-tool-glyph { font-size: 1.2rem; line-height: 1; }
 
 /* a remark that pops over the game for a moment (stage.js say()) */
@@ -1791,7 +1805,9 @@ html[data-look="glass"] .screen.pg > * { animation: none; }
   white-space: nowrap;
   transition: transform 240ms var(--play-spring), background-color 160ms ease, color 160ms ease;
 }
-.pg button.pg-chip:hover { background: var(--play-glass-hi); color: var(--play-ink); }
+@media (hover: hover) {
+  .pg button.pg-chip:hover { background: var(--play-glass-hi); color: var(--play-ink); }
+}
 .pg button.pg-chip:active { transform: translateY(2px) scale(0.96); transition-duration: 80ms; }
 .pg .pg-chip.on {
   --chip-edge: inset 0 -3px 0 rgba(20, 24, 80, 0.3), 0 10px 22px -12px rgba(170, 200, 255, 0.85);
@@ -1799,7 +1815,9 @@ html[data-look="glass"] .screen.pg > * { animation: none; }
   background: #f1f4ff;
   color: #0b0d24;
 }
-.pg button.pg-chip.on:hover { background: #fff; color: #0b0d24; }
+@media (hover: hover) {
+  .pg button.pg-chip.on:hover { background: #fff; color: #0b0d24; }
+}
 .pg .pg-chip:focus-visible { box-shadow: var(--chip-edge); }
 
 /* three stars taking turns: something is on its way */
@@ -2814,7 +2832,9 @@ html[data-look="glass"] .screen.pg > * { animation: none; }
   text-align: start;
   color: var(--play-ink-dim);
 }
-.pg-pick .pfm-example.pg-chip:hover { border-bottom-color: var(--play-line); color: var(--play-ink); }
+@media (hover: hover) {
+  .pg-pick .pfm-example.pg-chip:hover { border-bottom-color: var(--play-line); color: var(--play-ink); }
+}
 
 /* ---- the stage ---- */
 .pg-draw {

@@ -2,7 +2,7 @@
 // (Discover) titles — one grid, with categories, a genre picker, sort, and a
 // search that spans both. My List is the same grid under filters of its own,
 // because what you want from a saved list is not what you want from a catalogue.
-import { el, icons, toast, appendProgressive, debounce, restoreScrollY } from "../ui.js";
+import { el, icons, toast, appendProgressive, debounce, restoreScrollY, emptyState, setBusy } from "../ui.js";
 import { loadLibrary, state, watchState, refreshProgress } from "../state.js";
 import { api } from "../api.js";
 import { card } from "../components.js";
@@ -95,21 +95,21 @@ const myListScreen = (items) => {
     if (cancelAppend) cancelAppend();
     gridHost.innerHTML = "";
     if (shown.length === 0) {
-      gridHost.append(
-        el("div", { class: "empty", style: { gridColumn: "1/-1" } },
-          "Nothing matches.",
-          el("button", { "data-ui": "browse.filter.clear",
-            class: "btn small focusable",
-            style: { marginTop: "12px" },
-            onclick: () => {
-              genre = "";
-              for (const f of chipDefs) picked[f.group] = null;
-              paint();
-              applyFilters();
-            },
-          }, "Clear filters"),
-        ),
-      );
+      gridHost.append(emptyState({
+        icon: "search",
+        title: "Nothing matches",
+        text: "No title in your list fits all of these filters.",
+        action: {
+          label: "Clear filters",
+          ui: "browse.filter.clear",
+          onclick: () => {
+            genre = "";
+            for (const f of chipDefs) picked[f.group] = null;
+            paint();
+            applyFilters();
+          },
+        },
+      }));
       return;
     }
     cancelAppend = appendProgressive(gridHost, shown.map((i) => card(i)), 24, 12);
@@ -157,16 +157,14 @@ const myListScreen = (items) => {
 
   screen.append(el("div", { class: "browse-head" }, el("h1", {}, "My List"), count));
   if (items.length === 0) {
-    screen.append(
-      el("div", { class: "empty" },
-        el("div", { class: "glyph" }, "🍿"),
-        "My List is empty. Hit + on anything that catches your eye.",
-        el("div", { style: { marginTop: "14px", display: "flex", gap: "10px", justifyContent: "center" } },
-          el("button", { class: "btn small focusable", onclick: () => navigate("#/movies") }, "Browse Movies"),
-          el("button", { class: "btn small focusable", onclick: () => navigate("#/shows") }, "Browse Shows"),
-        ),
-      ),
-    );
+    // (one button: Movies and Shows are both one press away in the bar; Movies
+    // opens on what's trending, the same button Search's empty page has)
+    screen.append(emptyState({
+      icon: "list",
+      title: "My List is empty",
+      text: "Hit + on anything that catches your eye.",
+      action: { label: "Browse what's trending", onclick: () => navigate("#/movies") },
+    }));
     return screen;
   }
 
@@ -388,10 +386,10 @@ const browseScreen = (title, type, localItems, { surprise = false, restore = nul
       // Skeletons are real grid children, so the shimmer lands in the exact
       // shape (and count) of the posters about to replace it.
       if (loading || searching) gridHost.append(...skeletons(18));
-      else gridHost.append(el("div", { class: "empty", style: { gridColumn: "1/-1" } },
-        st.query ? "Nothing by that name." :
-        st.genre ? `Nothing in ${st.genre} here. Try another genre?` :
-        "Nothing matches. Try fewer filters?"));
+      else gridHost.append(emptyState(
+        st.query ? { icon: "search", title: "Nothing by that name", text: "Check the spelling, or try fewer words." } :
+        st.genre ? { icon: "search", title: `Nothing in ${st.genre} here`, text: "Try another genre." } :
+        { icon: "search", title: "Nothing matches", text: "Try fewer filters." }));
     } else {
       // The shimmer (or the empty note) is the only thing ever swept away here;
       // real cards are left alone, which is what keeps the scroll position.
@@ -434,11 +432,12 @@ const browseScreen = (title, type, localItems, { surprise = false, restore = nul
       moreBtn.remove();
       return;
     }
-    moreBtn.innerHTML = "";
-    moreBtn.classList.toggle("busy", loading);
-    if (loading) moreBtn.append(el("span", { class: "mini-spinner" }));
-    moreBtn.append(el("span", {}, loading ? "Loading…" : st.failed ? "Couldn't reach the catalogue — try again" : "Load more"));
+    // (busy: the words stay and the width holds — a spinner says it is working)
+    const words = st.failed ? "Couldn't reach the catalogue — try again" : "Load more";
+    if (!loading) setBusy(moreBtn, false);
+    if (moreBtn.textContent !== words) moreBtn.replaceChildren(el("span", {}, words));
     if (!moreBtn.isConnected) moreHost.append(moreBtn);
+    if (loading) setBusy(moreBtn, true);
   };
 
   // ---------- fetching ----------
@@ -731,11 +730,12 @@ export const renderMyList = async (root) => {
       root.append(
         el("div", { class: "screen" },
           el("div", { class: "browse-head" }, el("h1", {}, "My List")),
-          el("div", { class: "empty" },
-            el("div", { class: "glyph" }, "📡"),
-            "Couldn't load your list right now.",
-            el("div", { style: { marginTop: "14px" } },
-              el("button", { class: "btn small focusable", onclick: () => navigate("#/list") }, "Try again")))));
+          emptyState({
+            icon: "report",
+            title: "Couldn't load your list right now",
+            text: "The server didn't answer.",
+            action: { label: "Try again", onclick: () => navigate("#/list") },
+          })));
       return;
     }
     items = list.items || [];

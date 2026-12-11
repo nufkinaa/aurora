@@ -141,8 +141,10 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.nav-dl:hover {
-  background: rgba(96, 165, 250, 0.24);
+@media (hover: hover) {
+  .nav-dl:hover {
+    background: rgba(96, 165, 250, 0.24);
+  }
 }
 /* your download landed and you haven't opened it yet */
 .nav-dl.ready {
@@ -150,10 +152,12 @@
   border-color: rgba(74, 222, 128, 0.45);
   color: #86efac;
 }
-.nav-dl.ready:hover {
-  background: rgba(74, 222, 128, 0.24);
+@media (hover: hover) {
+  .nav-dl.ready:hover {
+    background: rgba(74, 222, 128, 0.24);
+  }
 }
-.nav-dl:focus {
+.nav-dl:focus-visible {
   box-shadow: var(--focus-ring);
 }
 
@@ -186,10 +190,12 @@
     background var(--t-fast),
     box-shadow var(--t-fast);
 }
-.nav-profile:hover {
-  background: var(--surface-hover);
+@media (hover: hover) {
+  .nav-profile:hover {
+    background: var(--surface-hover);
+  }
 }
-.nav-profile:focus {
+.nav-profile:focus-visible {
   box-shadow: var(--focus-ring);
 }
 .avatar {
@@ -221,14 +227,16 @@
     background var(--t-fast),
     box-shadow var(--t-fast);
 }
-.btn:hover {
-  background: var(--surface-hover);
-  transform: translateY(-1px);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
-    0 8px 22px rgba(0, 0, 0, 0.35);
+@media (hover: hover) {
+  .btn:hover {
+    background: var(--surface-hover);
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+      0 8px 22px rgba(0, 0, 0, 0.35);
+  }
 }
-.btn:focus {
+.btn:focus-visible {
   box-shadow: var(--focus-ring);
 }
 .btn:active {
@@ -246,13 +254,15 @@
   color: #0b0c14;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
 }
-.btn-primary:hover {
-  background: linear-gradient(to bottom, #ffffff 0%, #e0e3f0 100%);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.48);
+@media (hover: hover) {
+  .btn-primary:hover {
+    background: linear-gradient(to bottom, #ffffff 0%, #e0e3f0 100%);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.48);
+  }
 }
-/* Play / Stream only. Must sit after `.btn:focus` — same specificity, so order
+/* Play / Stream only. Must sit after `.btn:focus-visible` — same specificity, so order
    is what decides. Every other focusable is unchanged. */
-.btn-primary:focus {
+.btn-primary:focus-visible {
   box-shadow: var(--focus-ring-light);
 }
 
@@ -275,7 +285,7 @@
   .btn-primary {
     position: relative;
   }
-  .btn-primary:focus::after {
+  .btn-primary:focus-visible::after {
     content: "";
     position: absolute;
     /* -7px out with 4px of padding puts the ring between 3px and 7px from the
@@ -311,7 +321,7 @@
 /* Infinite, so it has to be switched off outright rather than sped up to
    0.01ms — see the note in base.css. The gradient still paints as a ring. */
 @media (prefers-reduced-motion: reduce) {
-  .btn-primary:focus::after {
+  .btn-primary:focus-visible::after {
     animation: none !important;
   }
 }
@@ -1518,6 +1528,102 @@ html:not([data-look="glass"]) body:has(.player) #toasts {
   font-size: 3rem;
   margin-bottom: 12px;
 }
+/* The one pattern (ui.js emptyState, 2026-12-11): a 64 px circle with the
+   site's own icon, a 20 px title, one sentence in the dim ink (44 characters
+   wide at most), at most one button; centred in the page, 64 px under its
+   header. Same on a phone with a 48 px circle. */
+.empty-state {
+  grid-column: 1 / -1; /* (when it stands in a grid of posters) */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 64px var(--page-x) 48px;
+  text-align: center;
+}
+.empty-art {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin: 0 0 16px;
+  border-radius: 50%;
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.empty-art svg {
+  width: 28px;
+  height: 28px;
+  display: block;
+}
+.empty-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  text-wrap: balance;
+}
+.empty-text {
+  margin: 8px 0 0;
+  max-width: 44ch;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--text-dim);
+  text-wrap: pretty;
+}
+.empty-hint {
+  margin: 12px 0 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 20px;
+}
+/* a page with no header of its own (Home): clear of the bar */
+.empty-state.home-empty {
+  padding-top: calc(var(--nav-h) + 120px);
+}
+/* inside a section of a page (a show's sources, before an episode is picked) */
+.empty-state.empty-compact {
+  padding: 28px 0 20px;
+}
+.empty-compact .empty-art {
+  width: 48px;
+  height: 48px;
+  margin-bottom: 12px;
+}
+.empty-compact .empty-art svg {
+  width: 22px;
+  height: 22px;
+}
+.empty-compact .empty-title {
+  font-size: 1.05rem;
+}
+@media (max-width: 720px) {
+  .empty-state {
+    padding-top: 48px;
+  }
+  .empty-art {
+    width: 48px;
+    height: 48px;
+    margin-bottom: 14px;
+  }
+  .empty-art svg {
+    width: 24px;
+    height: 24px;
+  }
+}
 
 /* ---------- Shared by both looks ----------
    .nav-items groups the nav links: display:contents here so the classic bar
@@ -1785,7 +1891,8 @@ html[data-look="glass"] .peek-close { background: rgba(6, 8, 16, 0.6); box-shado
   border: 1px solid var(--line); background: rgba(255, 255, 255, 0.05);
   color: var(--text-dim); font: inherit; font-size: 0.88rem; cursor: pointer; text-align: left;
 }
-.copy-problem:hover, .copy-problem:focus-visible { color: var(--text); background: rgba(255, 255, 255, 0.1); outline: none; box-shadow: var(--focus-ring); }
+@media (hover: hover) { .copy-problem:hover { color: var(--text); background: rgba(255, 255, 255, 0.1); } }
+.copy-problem:focus-visible { color: var(--text); background: rgba(255, 255, 255, 0.1); outline: none; box-shadow: var(--focus-ring); }
 .copy-problem-a { color: var(--text); font-weight: 700; }
 .copy-problem-line { display: flex; }
 .copy-problem.in-sources { margin: 8px 0 12px; }
@@ -2120,7 +2227,9 @@ html[data-look="glass"] .card-hhadd { top: 8px; right: 8px; }
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 .hh-tabs .chip { border-color: transparent; background: transparent; box-shadow: none; min-width: 96px; }
-.hh-tabs .chip:hover { background: rgba(255, 255, 255, 0.06); }
+@media (hover: hover) {
+  .hh-tabs .chip:hover { background: rgba(255, 255, 255, 0.06); }
+}
 .hh-tabs .chip.on { background: var(--accent-strong); color: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
 html[data-look="glass"] .hh-tabs .chip { background: transparent; box-shadow: none; }
 html[data-look="glass"] .hh-tabs .chip.on { background: rgba(255, 255, 255, 0.18); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
@@ -2156,7 +2265,6 @@ html[data-look="glass"] .hh-tabs .chip.on { background: rgba(255, 255, 255, 0.18
   overflow-wrap: anywhere;
   unicode-bidi: plaintext;
 }
-.hh-empty { padding-top: 12vh; max-width: 520px; margin: 0 auto; }
 .hh-sent-item { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .hh-sent-item .card.poster { width: 100%; }
 /* (what you sent is not new to you) */
@@ -2294,6 +2402,8 @@ html[data-look="glass"] .hh-tabs .chip.on { background: rgba(255, 255, 255, 0.18
 .cal-note { padding: 4px var(--page-x) 0; color: var(--text-dim); font-size: 0.92rem; }
 .cal-note[hidden] { display: none; }
 .cal-body { padding: 6px var(--page-x) 0; max-width: 980px; }
+/* (an empty list's message stands in the middle of the page, not of the list's column) */
+.cal-body:has(> .empty-state) { max-width: none; padding: 0; }
 .cal-day { margin-top: 22px; }
 .cal-day-head {
   font-size: 1.02rem;
@@ -2373,7 +2483,6 @@ html[data-look="glass"] .hh-tabs .chip.on { background: rgba(255, 255, 255, 0.18
 .cal-badge.saving, .cal-badge.waiting { background: rgba(127, 209, 232, 0.18); color: #bfe9f5; }
 .cal-actions { flex: none; display: flex; gap: 8px; }
 .cal-actions .btn { white-space: nowrap; justify-content: center; }
-.cal-empty { padding-top: 10vh; max-width: 520px; margin: 0 auto; }
 .cal-skel { display: flex; flex-direction: column; gap: 10px; margin-top: 22px; }
 .cal-skel-row { height: 100px; border-radius: var(--radius); }
 /* a phone: the buttons under the words, full width; nothing cut off at 320 px */
@@ -2525,7 +2634,9 @@ html[data-look="glass"] .hh-tabs .chip.on { background: rgba(255, 255, 255, 0.18
   transition: background var(--t-fast), transform var(--t-fast) var(--ease), opacity var(--t-fast);
 }
 .calg-arrow svg { width: 22px; height: 22px; }
-.calg-arrow:hover:not(:disabled) { background: var(--surface-hover); }
+@media (hover: hover) {
+  .calg-arrow:hover:not(:disabled) { background: var(--surface-hover); }
+}
 .calg-arrow:active:not(:disabled) { transform: scale(0.92); }
 .calg-arrow:disabled { opacity: 0.28; cursor: default; }
 .calg-arrow:focus-visible { outline: none; box-shadow: var(--focus-ring); }
@@ -3039,3 +3150,101 @@ html:root .menu-item.menu-dev::before { content: none; }
 .menu-item.menu-dev .tag { text-transform: none; letter-spacing: 0.02em; font-size: 0.74rem; }
 .menu-item.menu-dev[data-state="saved"] .menu-dev-word { color: var(--text); }
 /* ============ end offline-look (components) ============ */
+
+/* ---------- Button states (2026-12-11) ----------
+   The orchestrator set every button's REST look (one material, one scale);
+   these are the six states around it, the same for every family: the site's
+   buttons, chips, pills, pickers, a version row's actions, the month's
+   arrows, the bar's round buttons and the play room's keys.
+     hover     only where there is a pointer that hovers (a phone kept the
+               hover look of whatever it last tapped): glass.css lays the
+               lift on (--g-lift), 160 ms
+     pressed   scale 0.97, in 90 ms (--t-press); glass.css adds a stronger
+               lift. Every family has one (it was 45 :active rules for 112
+               focus rings)
+     focus     ONE ring for the keyboard and the remote (--focus-ring; the
+               violet --focus-ring-light on a white key), never for the
+               mouse: focus.js gives the pointer's focus without the ring
+     disabled  40 % and still: no hover, no press, a plain arrow
+     busy      ui.js setBusy: the words stay, the width holds, a 16 px
+               spinner takes the icon's place, and it cannot be pressed
+   Reduced motion: no scale, the change is instant (base.css). */
+html:root :is(
+  .btn, .chip:not(.static), .cat-pill, .picker-btn, .season-pill, .src-filter, .source-filter, .src-act, .src-more,
+  .calg-arrow, .nav-profile, .nav-gear, .nav-dl, .play-btn, .pg-chip:not(.static), .pg-tool, button.play-chip, .play-icon-btn
+) {
+  -webkit-tap-highlight-color: transparent;
+}
+/* (the families whose rest look eases colour and edge only: the scale eases too) */
+html:root :is(.btn, .chip:not(.static), .cat-pill, .picker-btn, .season-pill, .src-filter, .source-filter, .src-act, .src-more, .calg-arrow) {
+  transition:
+    background var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease),
+    box-shadow var(--t-fast) var(--ease),
+    opacity var(--t-fast) var(--ease),
+    transform var(--t-fast) var(--ease);
+}
+/* pressed */
+@media (prefers-reduced-motion: no-preference) {
+  html:root :is(
+    .btn, .chip:not(.static), .cat-pill, .picker-btn, .season-pill, .src-filter, .source-filter, .src-act, .src-more,
+    .calg-arrow, .nav-profile, .nav-gear, .nav-dl, .play-btn, .pg-chip:not(.static), .pg-tool, button.play-chip, .play-icon-btn
+  ):is(:active, .is-down):not(:disabled, [aria-disabled="true"], .disabled, [aria-busy="true"]) {
+    transform: scale(0.97);
+    transition-duration: var(--t-press);
+    transition-timing-function: ease-out;
+  }
+}
+/* focus: the one ring, for the keyboard */
+html:root :is(
+  .btn, .chip:not(.static), .cat-pill, .picker-btn, .season-pill, .src-filter, .source-filter, .src-act, .src-more,
+  .calg-arrow, .nav-profile, .nav-dl, .play-btn, .pg-chip:not(.static), .pg-tool, button.play-chip, .play-icon-btn
+):focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+/* …violet, held off the edge, on a white key (a white ring on white is no ring) */
+html:root :is(.btn-primary, .src-save:not(.on), .pg-tool--solid, .pg-chip.on, .play-btn--gold, .play-btn--aurora):focus-visible,
+html:not([data-look="glass"]):root :is(.chip.on, .cat-pill.on, .season-pill.active, .source-filter.active):focus-visible {
+  box-shadow: var(--focus-ring-light);
+}
+/* disabled */
+html:root :is(
+  .btn, .chip:not(.static), .cat-pill, .picker-btn, .season-pill, .src-filter, .source-filter, .src-act, .src-more,
+  .calg-arrow, .nav-profile, .nav-gear, .nav-dl, .play-btn, .pg-chip:not(.static), .pg-tool, button.play-chip, .play-icon-btn
+):is(:disabled, [aria-disabled="true"], .disabled) {
+  opacity: 0.4;
+  cursor: default;
+  transform: none;
+}
+html:root :is(.btn, .chip, .cat-pill, .picker-btn, .season-pill, .src-filter, .source-filter, .src-act, .src-more, .calg-arrow, .play-btn, .pg-chip, .pg-tool, button.play-chip, .play-icon-btn):is(:disabled, .disabled) {
+  pointer-events: none;
+}
+/* busy (ui.js setBusy) */
+html:root [aria-busy="true"]:is(.btn, .chip, .cat-pill, .picker-btn, .season-pill, .src-filter, .src-act, .src-more, .play-btn, .pg-tool) {
+  cursor: progress;
+  pointer-events: none;
+}
+.btn-spin {
+  display: inline-block;
+  vertical-align: middle;
+  width: 16px;
+  height: 16px;
+}
+.busy > .btn-spin + :is(svg, .btn-ic, .dev-ic, .src-ic) {
+  display: none;
+}
+/* (no icon to stand in for: the width is held by setBusy, the sides give
+   up the spinner's room, and the words stay where they were) */
+html:root .busy-bare {
+  justify-content: center;
+  padding-left: 0;
+  padding-right: 0;
+}
+.busy-bare:not(:is(.btn, .play-btn, .pg-tool, .src-act)) > .btn-spin {
+  margin-right: 8px;
+}
+:is(.btn-primary, .src-save:not(.on), .pg-tool--solid) > .btn-spin {
+  border-color: rgba(11, 12, 20, 0.22);
+  border-top-color: #0b0c14;
+}
