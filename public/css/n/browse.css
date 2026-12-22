@@ -73,7 +73,7 @@
 .finding .card { align-self: start; } .finding .card-words.plain { padding-inline-end: 0; } .finding .card-words.plain .card-name { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.28; }
 .find-films .grid-note { justify-content: flex-start; padding-top: 0; }
 .find-heading { margin: 6px calc(var(--x) + var(--safe-l)) 16px; font-size: 1.38rem; font-weight: 680; letter-spacing: -.024em; }
-.find-note { padding: 0 var(--x) 50px; color: var(--ink-2); } .find-note:empty { display: none; } .find-note > .btn { margin-inline-start: 12px; }
+.find-note { padding: 0 var(--x) 50px; color: var(--ink-2); } .find-note .empty { color: var(--ink); } .find-note:empty { display: none; } .find-note > .btn { margin-inline-start: 12px; }
 /* before you type */
 .find-places { display: flex; gap: 26px; margin: 0 calc(var(--x) + var(--safe-l)) 22px; } .find-places a { display: flex; align-items: center; gap: 5px; min-height: 44px; font-size: 1.38rem; font-weight: 690; letter-spacing: -.024em; border-radius: 10px; }
 .find-start { display: flex; gap: 70px; margin: 0 calc(var(--x) + var(--safe-l)) 34px; } .find-start:not(:has(.find-list:not([hidden]))) { display: none; }

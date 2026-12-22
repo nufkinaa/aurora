@@ -23,7 +23,7 @@
 
 /* Tabs are words */
 .words { display: flex; align-items: baseline; gap: 26px; overflow-x: auto; scrollbar-width: none; font-weight: 600; font-size: 1.05rem; color: var(--ink-3); }
-.words > * { flex: none; padding: 10px 0; white-space: nowrap; font-weight: inherit; transition: color 160ms; } .words > *:hover { color: var(--ink); }
+.words > * { flex: none; padding: 10px 0; white-space: nowrap; font-weight: inherit; transition: color 160ms; } @media (hover: hover) { .words > *:hover { color: var(--ink); } }
 .words > [aria-selected="true"], .words > [aria-current], .words > .on { color: #fff; font-weight: 700; }
 
 /* Fields */
@@ -91,7 +91,7 @@ button.line:hover b, a.line:hover b { color: #fff; }
 @media (max-width: 760px) { #toasts { left: 14px; right: 14px; justify-items: stretch; } .toast { max-width: none; } }
 
 .mini-spinner { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid rgba(226, 222, 255, .22); border-top-color: currentColor; animation: spin 800ms linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }
-.empty { display: grid; justify-items: center; gap: 8px; max-width: 440px; margin: 9vh auto; padding: 0 var(--x); text-align: center; } .empty-art { color: var(--ink-3); } .empty-art svg { width: 44px; height: 44px; } .empty-title { font-size: 1.36rem; } .empty-text { color: var(--ink-2); } .empty-hint { color: var(--ink-3); font-size: .93rem; } .empty-actions { display: flex; gap: 10px; margin-top: 14px; }
+.empty { display: grid; justify-items: center; gap: 8px; max-width: 440px; margin: 9vh auto; padding: 0 var(--x); text-align: center; } .empty-art { color: var(--ink-3); } .empty-art svg { width: 44px; height: 44px; } .empty-title { font-size: 1.36rem; } .empty-text { color: var(--ink-2); text-wrap: balance; } .empty-hint { color: var(--ink-3); font-size: .93rem; } .empty-actions { display: flex; gap: 10px; margin-top: 14px; }
 .menu:focus, .menu:focus-visible { outline: none; }
 .menu-title { padding: 8px 13px 10px; font-weight: 700; font-size: 1.1rem; letter-spacing: -.02em; }
 /* one line that wants a word with you: somebody is watching, your year is ready */
