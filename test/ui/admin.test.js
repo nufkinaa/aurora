@@ -3,6 +3,8 @@
 // something, and every screen on a phone.
 const assert = require("node:assert/strict");
 const fs = require("fs");
+const http = require("http");
+const path = require("path");
 const { suite, openAdmin, assertNoHorizontalOverflow, PHONE } = require("./helpers");
 
 const ui = suite();
@@ -50,11 +52,11 @@ ui.test("getting in: nothing is asked before the password, a wrong one is refuse
 });
 
 ui.test("Home's verdict: all well, one thing wrong with its button, and a server that does not answer", { allow: [/Failed to load resource/], viewport: PHONE }, async ({ page, srv }) => {
-  await homeSays(page, calm);
+  let says = calm;
+  await homeSays(page, (d) => says(d));
   await openAdmin(page, srv);
   assert.equal(await page.textContent(".verdict h1"), "Everything works");
-  await page.unroute("**/api/admin/home");
-  await homeSays(page, (d) => { calm(d); d.summary.needs = [{ id: "disk", area: "disk", title: "A drive is almost full", why: "4 GB free.", fix: { label: "Make room", kind: "open", to: "library/room" } }]; });
+  says = (d) => { calm(d); d.summary.needs = [{ id: "disk", area: "disk", title: "A drive is almost full", why: "4 GB free.", fix: { label: "Make room", kind: "open", to: "library/room" } }]; };
   await page.click(".dock [data-place=people]");
   await page.waitForSelector("[data-at=people] .body:not(.early)");
   await page.click(".dock [data-place='']");
@@ -63,7 +65,6 @@ ui.test("Home's verdict: all well, one thing wrong with its button, and a server
   await page.waitForFunction(() => location.hash === "#/library/room");
   await page.click(".dock [data-place='']");
   await page.waitForSelector(".verdict.bad");
-  await page.unroute("**/api/admin/home");
   await page.route("**/api/**", (route) => route.abort());
   await page.getByRole("heading", { name: "Aurora is not answering" }).waitFor({ timeout: 30000 });
   await page.unroute("**/api/**");
@@ -171,6 +172,28 @@ ui.test("deleting a film: it asks, and then the file and the title are gone", as
   await page.click("dialog [data-do=yes]");
   await until(async () => !there() && !(await api.library()).movies.some((m) => m.id === lib.film2.id), "the film is gone");
   await page.waitForFunction(() => location.hash === "#/library");
+});
+
+ui.test("adding a film: a file with its subtitles lands in the library, a link to a web page says so", { viewport: PHONE }, async ({ page, srv, lib }) => {
+  const film = path.join(srv.library.movies, fs.readdirSync(srv.library.movies, { recursive: true }).map(String).find((f) => f.endsWith(".mp4") && f.includes(lib.film1.title)));
+  const site = http.createServer((q, r) => { r.writeHead(200, { "Content-Type": "text/html" }); r.end("<html>Sign up to watch</html>"); });
+  await new Promise((r) => site.listen(0, "127.0.0.1", r));
+  try {
+    await openAdmin(page, srv, "library/add");
+    await page.setInputFiles("[data-change=files]", [
+      { name: "Beach.Day.2024.1080p.mp4", mimeType: "video/mp4", buffer: fs.readFileSync(film) },
+      { name: "Beach.Day.2024.1080p.en.srt", mimeType: "text/plain", buffer: Buffer.from("1\n00:00:01,000 --> 00:00:03,000\nOn the beach\n") }]);
+    assert.equal(await page.inputValue("[data-field=title]"), "Beach Day");
+    await page.click("[data-do=lookup]");
+    await page.click("[data-do=go]");
+    const home = path.join(srv.library.movies, "Beach Day (2024)");
+    await until(() => fs.existsSync(home) && fs.readdirSync(home).filter((f) => /\.(mp4|srt)$/.test(f)).length === 2, "the film and its subtitles are in the library");
+    await page.click("[data-id=link]");
+    await page.fill("[data-input=url]", `http://127.0.0.1:${site.address().port}/film`);
+    await page.fill("[data-field=title]", "Not A Film");
+    await page.click("[data-do=go]");
+    await page.locator(".row", { hasText: "Not A Film" }).locator("[data-do=retry]").waitFor();
+  } finally { site.close(); }
 });
 
 ui.test("the admin's own answers are for the admin only", async ({ api, lib }) => {
