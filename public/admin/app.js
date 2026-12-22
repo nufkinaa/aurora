@@ -72,7 +72,7 @@ class Screen {
       ${root ? h`<button type="button" class="round find-top" aria-label="Find anything" data-do="search">${icon("find")}</button>` : ""}</div>`;
     let body;
     if (this.data) body = d.view(this.data, this);
-    else if (this.error) body = h`<div class="empty" data-k="error">${arc("bad")}<p>${this.error.status === 404 ? this.error.message : this.error.status ? h`This did not open. ${this.error.message}` : "Aurora is not answering. This page keeps trying."}</p>${this.error.status === 404 ? "" : btn("again", "Try again", { cls: "glass" })}</div>`;
+    else if (this.error) body = h`<div class="empty" data-k="error">${arc(this.error.status === 404 ? "" : "bad")}<p>${this.error.status === 404 ? this.error.message : this.error.status ? h`This did not open. ${this.error.message}` : "Aurora is not answering. This page keeps trying."}</p>${this.error.status === 404 ? "" : btn("again", "Try again", { cls: "glass" })}</div>`;
     else body = waiting(d.rows || 5);
     paint(this.el, h`${top}<div class="body ${this.data ? "" : "early"}" data-k="body">${body}</div>`);
     document.title = `${title || "…"} · Aurora admin`;
@@ -124,7 +124,9 @@ const go = async () => {
   const s = new Screen(path, spot, def);
   here = s;
   s.draw();
-  document.getElementById("main").replaceChildren(s.el);
+  const main = document.getElementById("main");
+  main.replaceChildren(s.el);
+  if (document.activeElement === document.body) main.focus({ preventScroll: true });
   scrollTo(0, back ? s.kept.scroll : 0);
   if (def.enter) def.enter(s);
   await s.load();
@@ -247,7 +249,7 @@ const unlock = () => {
   app.innerHTML = String(frame());
   listen();
   // once the first screen is up, the other places are fetched so a tap opens them at once
-  go().then(styles).then(() => { for (const f of ["people", "library", "activity", "server"]) import(`/admin/${f}.js`).catch(() => {}); });
+  go().then(styles).then(() => { for (const f of ["people", "library", "activity", "server", "person", "title", "reports"]) import(`/admin/${f}.js`).catch(() => {}); });
 };
 
 lock();

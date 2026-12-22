@@ -183,6 +183,7 @@ export const toast = (text, undo = null) => {
   const box = document.getElementById("toast");
   clearTimeout(toastTimer);
   box.innerHTML = String(h`<span>${text}</span>${undo ? h`<button type="button">Undo</button>` : ""}`);
+  if (box.showPopover) { if (box.matches(":popover-open")) box.hidePopover(); box.showPopover(); } // (above an open panel)
   box.classList.add("on");
   const b = box.querySelector("button");
   if (b) b.onclick = () => { box.classList.remove("on"); undo(); };

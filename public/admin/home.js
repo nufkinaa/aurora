@@ -118,7 +118,7 @@ const waits = (sum) => [
 ];
 const verdict = (d) => {
   const s = d.summary;
-  if (line.down) return { cls: "bad", head: "Aurora is not answering", say: `Nobody can watch. Since ${ago(line.down)}.` };
+  if (line.down) return { cls: "bad", head: "Aurora is not answering", say: `Nobody can watch. It stopped ${ago(line.down)}.` };
   const bad = s.needs;
   if (bad.length) return { cls: "bad", head: bad.length === 1 ? bad[0].title : `${bad.length} things are wrong`, say: d.counts.watching ? `${n(d.counts.watching, "person is", "people are")} watching.` : "Nobody is watching right now." };
   const w = d.counts.watching;

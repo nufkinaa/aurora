@@ -53,7 +53,7 @@ ui.test("the admin's How well it plays names the slow start and what it waited f
   const slow = starts.recent.find((r) => r.title === "Test Film One");
   assert.ok(slow, JSON.stringify(starts.recent));
   // …and what the server itself did for that start: when its first segment went out
-  assert.ok(slow.server, JSON.stringify(slow));
+  assert.ok(slow.srvSide, JSON.stringify(slow));
   await openAdmin(page, srv, "activity/play");
   const row = page.locator(".row", { hasText: "Test Film One" });
   await row.waitFor();
