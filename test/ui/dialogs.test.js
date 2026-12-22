@@ -42,12 +42,12 @@ ui.test("a question over a dialog: Escape closes only the question, and the typi
   await signIn(await freshProfile());
   await goto("#/");
   await page.evaluate(async () => { (await import("/js/report.js")).showReportSheet(); });
-  const field = page.locator(".report-doing");
+  const field = page.locator(".report textarea");
   await field.fill("It stopped");
   await page.evaluate(async () => { (await import("/js/ui.js")).confirmSheet({ title: "Remove it?", text: "A question.", ok: "Remove", cancel: "Keep it", danger: true }); });
   await page.waitForFunction(() => document.activeElement && document.activeElement.textContent.trim() === "Keep it");
   await page.keyboard.press("Escape");
-  await page.waitForFunction(() => document.activeElement && document.activeElement.classList.contains("report-doing"));
+  await page.waitForFunction(() => document.activeElement && document.activeElement.matches(".report textarea"));
   assert.equal(await field.inputValue(), "It stopped");
   await page.keyboard.press("Escape");
   await field.waitFor({ state: "detached" });

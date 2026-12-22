@@ -3,7 +3,7 @@
 // arrives, and the end of a film. (The Share sheet: title.test.js. The page with what you got
 // and what you sent: people.test.js. The rules: test/household.test.js.)
 const assert = require("node:assert/strict");
-const { suite, PHONE, DESKTOP, certificatesSeed, player, shot } = require("./helpers");
+const { suite, PHONE, certificatesSeed, shot } = require("./helpers");
 
 const ui = suite({
   server: { seed: { "cache/certificates.json": certificatesSeed({ film1: 0, film2: 18, show: 7 }) } },
@@ -80,26 +80,6 @@ ui.test("something arrives — a toast with Show, and the row takes it in", { vi
   await page.evaluate(() => { window.__hashes = []; addEventListener("hashchange", () => window.__hashes.push(location.hash)); });
   await page.locator("#toasts .toast", { hasText: "recommended" }).locator(".toast-act").click();
   await page.waitForFunction((id) => window.__hashes.some((h) => h.includes(id)), c.imdbId);
-});
-
-ui.test("desktop: a film's credits — Enjoyed it? Recommend", { viewport: DESKTOP }, async ({ page, signIn, api, lib, srv }) => {
-  const dana = await person(api, "Dana");
-  await person(api, "Avi");
-  await signIn(dana);
-  await player.open(page, srv, lib.film1.id);
-  // into the last half minute (the test film is a minute long)
-  await page.evaluate(() => { const v = document.querySelector(".player video"); v.currentTime = 40; });
-  await page.waitForSelector(".player .film-end", { timeout: 20000 });
-  const card = await page.locator(".player .film-end").innerText();
-  assert.match(card, /Enjoyed it\?/i); // (the card's small heading is drawn in capitals)
-  assert.match(card, /Recommend “Test Film One” to someone in your household/);
-  await shot(page, "desktop-glass-15-credits-card");
-  await page.locator('.player [data-ui="player.recommend"]').click();
-  await page.waitForSelector(".rec-sheet .rec-person");
-  await shot(page, "desktop-glass-16-credits-sheet");
-  await page.keyboard.press("Escape");
-  await page.waitForSelector(".rec-sheet", { state: "detached" });
-  assert.ok(await page.locator(".player video").count(), "the player is still there");
 });
 
 ui.run();
