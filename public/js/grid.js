@@ -1,7 +1,7 @@
 // A grid of titles that stays light however long it is: a card is made when the
 // page comes near it, and the next page is asked for the same way. Nothing that
 // is on screen is ever made again.
-import { el, icons, reducedMotion } from "./ui.js";
+import { el, icons, reducedMotion, debounce } from "./ui.js";
 import { canList, inMyList, setInMyList } from "./mylist.js";
 
 const STEP = 36; // cards made at a time
@@ -11,22 +11,58 @@ export const placeholders = (n) => Array.from({ length: n }, () => el("div", { c
 
 // make(item, i) -> its card. more(): the page is near the end of the list (the
 // screen asks for more, or does nothing).
-export const titleGrid = ({ cls = "", make, more = null }) => {
-  const box = el("div", { class: `grid${cls ? ` ${cls}` : ""}` });
+// The cards lie in sheets of whole rows: a sheet far from the screen costs the
+// browser nothing, so the five thousandth poster scrolls like the first.
+export const titleGrid = ({ make, more = null }) => {
+  const box = el("div", { class: "grids" });
   const end = el("div", { class: "grid-end" });
   const node = el("div", { class: "grid-host" }, box, end);
   let items = [];
   let made = 0;
   let ghosts = [];
+  let per = 96; // cards on a sheet: whole rows
   const nodes = new Map(); // item -> card
+
+  const sheet = () => {
+    const first = box.firstElementChild;
+    const s = el("div", { class: "grid" });
+    if (first) s.style.containIntrinsicHeight = `auto ${first.offsetHeight}px`;
+    box.append(s);
+    return s;
+  };
+  const measure = () => {
+    const first = box.firstElementChild;
+    const cols = first && first.isConnected ? getComputedStyle(first).gridTemplateColumns.split(" ").length : 0;
+    if (cols) per = cols * Math.ceil(80 / cols);
+  };
+  // every sheet full but the last
+  const level = () => {
+    for (let s = box.firstElementChild; s; s = s.nextElementSibling) {
+      while (s.childElementCount > per) (s.nextElementSibling || sheet()).prepend(s.lastElementChild);
+      for (let next = s.nextElementSibling; next && s.childElementCount < per; next = s.nextElementSibling) {
+        if (next.firstElementChild) s.append(next.firstElementChild); else next.remove();
+      }
+    }
+    box.classList.toggle("long", box.childElementCount > 1);
+  };
+  const append = (cards) => {
+    let s = box.lastElementChild || sheet();
+    if (made > 80) measure();
+    for (const c of cards) {
+      if (s.childElementCount >= per) s = sheet();
+      s.append(c);
+    }
+    level();
+  };
 
   const make1 = (item, i) => { const n = make(item, i); nodes.set(item, n); return n; };
   const fill = (to) => {
     if (made >= items.length) return;
     const upTo = Math.min(items.length, to);
-    const frag = document.createDocumentFragment();
-    for (; made < upTo; made++) frag.append(make1(items[made], made));
-    if (ghosts.length) ghosts[0].before(frag); else box.append(frag);
+    const cards = [];
+    for (; made < upTo; made++) cards.push(make1(items[made], made));
+    for (const g of ghosts) g.remove();
+    append([...cards, ...ghosts]);
   };
   let io = null;
   const look = () => { if (io) { io.unobserve(end); io.observe(end); } }; // (asks again while the end is still near)
@@ -37,6 +73,8 @@ export const titleGrid = ({ cls = "", make, more = null }) => {
     io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) near(); }, { rootMargin: AHEAD });
     io.observe(end);
   }
+  const onResize = debounce(() => { if (box.childElementCount > 1) { measure(); level(); } }, 200);
+  addEventListener("resize", onResize);
   return {
     node, box,
     get items() { return items; },
@@ -50,7 +88,7 @@ export const titleGrid = ({ cls = "", make, more = null }) => {
       ghosts = [];
       box.replaceChildren();
       end.replaceChildren();
-      box.classList.remove("stale");
+      box.classList.remove("stale", "long");
       fill(Math.max(STEP, upTo));
       look();
     },
@@ -63,6 +101,7 @@ export const titleGrid = ({ cls = "", make, more = null }) => {
       const n = nodes.get(item);
       nodes.delete(item);
       if (n) n.remove();
+      level();
       look();
     },
     put: (item, at) => {
@@ -72,7 +111,7 @@ export const titleGrid = ({ cls = "", make, more = null }) => {
       made++;
       const before = items[i + 1] ? nodes.get(items[i + 1]) : null;
       const n = make1(item, i);
-      if (before) before.before(n); else box.append(n);
+      if (before) { before.before(n); level(); } else append([n]);
     },
     swap: (item, next) => {
       const i = items.indexOf(item);
@@ -86,11 +125,11 @@ export const titleGrid = ({ cls = "", make, more = null }) => {
     wait: (n) => {
       for (const g of ghosts) g.remove();
       ghosts = n > 0 ? placeholders(n) : [];
-      box.append(...ghosts);
+      append(ghosts);
     },
     say: (...what) => end.replaceChildren(...what.filter(Boolean)),
     look,
-    stop: () => { if (io) io.disconnect(); io = null; },
+    stop: () => { if (io) io.disconnect(); io = null; onResize.cancel(); removeEventListener("resize", onResize); },
   };
 };
 
@@ -99,7 +138,7 @@ export const glide = (box, change) => {
   if (reducedMotion() || !box.animate) return change();
   const vh = innerHeight;
   const was = new Map();
-  for (const n of box.children) {
+  for (const n of box.querySelectorAll(".card")) {
     const r = n.getBoundingClientRect();
     if (r.bottom > 0 && r.top < vh * 1.5) was.set(n, r);
     else if (r.top >= vh * 1.5) break;
