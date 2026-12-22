@@ -60,5 +60,7 @@
   .pool::before { left: -6px; right: -6px; height: 44px; } .pool::after { left: 50%; right: auto; width: 26px; margin-left: -13px; bottom: auto; top: 0; }
   html.typing .dock, .dock.kids [data-place="downloads"] { display: none; }
 }
-html.film .bar, html.film .dock, html.door .bar, html.door .dock { display: none; }
+html.film .bar, html.film .dock, html.door .dock, html.door:has(.door) .bar, html.door .bar > :not(.brand) { display: none; }
+/* the name stands where the door will have it while the code is on its way */
+html.door .bar { justify-content: center; } html.door .bar .brand { font-size: 1.12rem; gap: 10px; pointer-events: none; }
 html.film #app, html.door #app { padding-bottom: 0; }
