@@ -517,7 +517,7 @@ const toVtt = (text) => {
 };
 
 module.exports = {
-  list, rank, fetchSrt, toVtt, writeSidecars, LANGS, PER_LANG, parseRelease, releaseScore,
+  list, rank, fetchSrt, toVtt, writeSidecars, LANGS, PER_LANG, releaseScore,
   // Test-only: the parts worth pinning — a wrong language filter or a broken
   // zip reader is invisible until someone opens a subtitle menu.
   _internals: { langOf, decode, firstSubtitleInZip, toSrt, rejectReason, microDvdToSrt, subStationToSrt },

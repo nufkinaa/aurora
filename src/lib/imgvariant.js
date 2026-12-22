@@ -308,9 +308,8 @@ if (config.FFMPEG) {
   });
 }
 const hasWebp = () => webp;
-// (`config.IMG_AVIF`: the admin's switch, on unless config.json says false;
-// WebP is the fallback, so no WebP encoder means no AVIF either)
-const hasAvif = () => !!(config.IMG_AVIF !== false && aom && avifMux && webp);
+// (WebP is the fallback, so no WebP encoder means no AVIF either)
+const hasAvif = () => !!(aom && avifMux && webp);
 
 // The filter chain. Blurred: to planar RGB first (boxblur on YUV would blur
 // the subsampled chroma planes at twice the reach), the two-pass box at the
@@ -516,7 +515,4 @@ const variant = async (src, width, opts = {}) => {
 };
 const LATE = Symbol("late");
 
-// The AVIF side, for the admin's health numbers.
-const avifStatus = () => ({ on: hasAvif(), waiting: avifQueue.length, running: avifRunning, ...avifStats });
-
-module.exports = { variant, snap, blurOf, fmtOf, acceptsAvif, wantsAvif, filterFor, blurChain, codecFor, hasWebp, hasAvif, avifStatus, avifFilter, avifCodec, LADDER, MAX_BLUR, DIR, MAX_QUEUE, MAX_QUEUE_CLIENT, TRUST_MS, MAX_WAIT_MS, AVIF_MAX_FILES, forget: () => { fast.clear(); bySrc.clear(); avifWait.clear(); }, _internals: { queue, waitingOf, shedStats, waitStats, roomFor, inflight, fast, fastStats, sweep, sweepAvif, nearest, bySrc, avifQueue, avifInflight, avifWait, avifStats, avifDeps, pumpAvif, probe: { set: (v) => { if ("aom" in v) aom = v.aom; if ("avifMux" in v) avifMux = v.avifMux; if ("webp" in v) webp = v.webp; }, get: () => ({ aom, avifMux, webp }) } } };
+module.exports = { variant, snap, blurOf, fmtOf, acceptsAvif, wantsAvif, filterFor, blurChain, codecFor, hasWebp, hasAvif, avifFilter, avifCodec, LADDER, DIR, MAX_QUEUE, MAX_QUEUE_CLIENT, TRUST_MS, forget: () => { fast.clear(); bySrc.clear(); avifWait.clear(); }, _internals: { queue, waitingOf, shedStats, waitStats, roomFor, inflight, fast, fastStats, sweep, sweepAvif, nearest, bySrc, avifQueue, avifInflight, avifWait, avifStats, avifDeps, pumpAvif, probe: { set: (v) => { if ("aom" in v) aom = v.aom; if ("avifMux" in v) avifMux = v.avifMux; if ("webp" in v) webp = v.webp; }, get: () => ({ aom, avifMux, webp }) } } };

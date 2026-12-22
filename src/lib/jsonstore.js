@@ -1137,8 +1137,6 @@ const flushAll = () => {
   for (const s of instances) if (s.saveTimer || s.dirty || s._busy) s.flush();
   sqlitestore.checkpointAll(); // the SQLite WAL into its main file
 };
-// Every store's writes under way, landed (tests; a tool before it exits).
-const idleAll = async () => { for (const s of [...instances]) await s.idle(); };
 
 // ----------------------------------------------------- for the admin page
 
@@ -1251,9 +1249,9 @@ process.on("beforeExit", onExit);
 process.on("exit", releaseOwnership);
 
 module.exports = {
-  JsonStore, FileWriter, flushAll, idleAll, beforeFlushAll, ownSignals, atomicWriteSync, readChecked, md5,
-  claimOwnership, releaseOwnership, foreignOwnerOf, OWNER_FILE,
+  JsonStore, FileWriter, flushAll, beforeFlushAll, ownSignals, atomicWriteSync, readChecked, md5,
+  claimOwnership, foreignOwnerOf, OWNER_FILE,
   status, inSafeMode, leaveSafeMode, announceRecoveries, acknowledgeRecoveries, recoverySentence,
-  CRITICAL, REBUILDABLE, SHAPES, SQLITE_STORES,
+  REBUILDABLE, SHAPES, SQLITE_STORES,
   _internals: { instances, io, aio, kindFor, renameRetry, sameKind, readRecoveries, fmtSpan, digest, setBackupLookup: (fn) => { backupLookup = fn; }, DEBOUNCE_MS, GOOD_EVERY_MS, RETRY_LATER_MS },
 };

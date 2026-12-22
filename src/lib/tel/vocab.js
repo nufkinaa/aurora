@@ -132,4 +132,4 @@ const SEGMENTS = new Set((
 // the query keys whose (small, numeric) value is kept: a size, not content
 const QUERY_KEEP = new Set(["w", "h"]);
 
-module.exports = { DEVICES, NET_TIERS, AUTH_MODES, INPUTS, FLAG_RE, SCREEN_RE, DIM_RE, ERROR_KINDS, CTX_KEYS, BENIGN, TIMINGS, PATHS, CONTROLS, SEGMENTS, QUERY_KEEP };
+module.exports = { DEVICES, NET_TIERS, AUTH_MODES, INPUTS, FLAG_RE, SCREEN_RE, DIM_RE, ERROR_KINDS, CTX_KEYS, BENIGN, TIMINGS, CONTROLS, SEGMENTS, QUERY_KEEP };

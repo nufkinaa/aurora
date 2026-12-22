@@ -61,8 +61,8 @@ test("a damaged profiles.json with a last-good copy: the household is back by it
     },
   });
   try {
-    const people = await call(srv, "GET", "/api/admin/profiles");
-    assert.deepEqual(people.body.map((p) => p.name), ["Family 0", "Family 1", "Family 2", "Family 3", "Family 4"], "not 'Watcher'");
+    const people = await call(srv, "GET", "/api/admin/people");
+    assert.deepEqual(people.body.people.map((p) => p.name), ["Family 0", "Family 1", "Family 2", "Family 3", "Family 4"], "not 'Watcher'");
     assert.equal((await call(srv, "GET", "/api/server-info")).body.safeMode, undefined);
     // on disk too, at once — and the damaged bytes are kept beside it
     const onDisk = JSON.parse(fs.readFileSync(path.join(srv.dataDir, "profiles.json"), "utf8"));
@@ -109,8 +109,8 @@ test("a damaged profiles.json with only a backup: restored from the newest verif
       waitForLibrary: false,
       seed: { "profiles.json": cutOff(HOUSE(7)), [`backups/${snap.name}`]: fs.readFileSync(snap.path) },
     });
-    const people = await call(srv, "GET", "/api/admin/profiles");
-    assert.equal(people.body.length, 7, "the household from the backup");
+    const people = await call(srv, "GET", "/api/admin/people");
+    assert.equal(people.body.people.length, 7, "the household from the backup");
     const st = await call(srv, "GET", "/api/admin/stores");
     const rec = st.body.recoveries.find((r) => r.store === "profiles.json");
     assert.equal(rec.source, "backup");
@@ -145,8 +145,8 @@ test("nothing good anywhere: SAFE MODE — the damaged files are never overwritt
     assert.equal(info.body.safeMode, true);
     assert.equal(info.body.authMode, "closed", "settings unknown: the wall is closed, not opened");
     // the house looks empty — and that is exactly what must not be saved
-    const people = await call(srv, "GET", "/api/admin/profiles");
-    assert.deepEqual(people.body.map((p) => p.name), ["Watcher"]);
+    const people = await call(srv, "GET", "/api/admin/people");
+    assert.deepEqual(people.body.people.map((p) => p.name), ["Watcher"]);
     await call(srv, "POST", "/api/admin/profiles/default/kids", { kids: false }); // something that saves the profiles
     await new Promise((r) => setTimeout(r, 2500)); // past the save debounce
     assert.equal(fs.readFileSync(path.join(srv.dataDir, "profiles.json"), "utf8"), brokenProfiles, "profiles.json is byte for byte the damaged file");

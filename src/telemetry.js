@@ -49,34 +49,6 @@ for (const s of sessions.data) {
 // (A store kept in SQLite has no file: lib/sqlitestore.js.)
 if (closedAtBoot || (sessions.backend !== "sqlite" && !require("fs").existsSync(sessions.filePath))) sessions.save();
 
-// The one-off repair of the watch time recorded the old way (lib/watchfix.js
-// has the rules): once per VERSION, marked in data/watch-time-fix.json, after
-// a copy of the file is put in the backups folder. Never fatal.
-const runWatchFix = () => {
-  const fs = require("fs");
-  const watchfix = require("./lib/watchfix");
-  const marker = path.join(path.dirname(sessions.filePath), "watch-time-fix.json"); // (beside the file it repaired)
-  let done = null;
-  try { done = JSON.parse(fs.readFileSync(marker, "utf-8")); } catch {}
-  if (done && done.version >= watchfix.VERSION) return null;
-  const p = watchfix.plan(sessions.data);
-  let backup = null;
-  const inSql = sessions.backend === "sqlite";
-  if (p.changes.length && (inSql || fs.existsSync(sessions.filePath))) {
-    const dir = config.BACKUP_DIR || path.join(config.DATA_DIR, "backups");
-    fs.mkdirSync(dir, { recursive: true });
-    backup = path.join(dir, `watch-sessions.before-watch-fix-${watchfix.VERSION}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
-    if (inSql) fs.writeFileSync(backup, JSON.stringify(sessions.data)); // (in SQLite: what it holds, as its file would)
-    else fs.copyFileSync(sessions.filePath, backup);
-  }
-  const changed = watchfix.apply(sessions.data, p);
-  if (changed) sessions.save();
-  fs.writeFileSync(marker, JSON.stringify({ version: watchfix.VERSION, at: new Date().toISOString(), changed, beforeSec: p.before, afterSec: p.after, backup }, null, 2));
-  if (changed) console.log(`[watch-time] repaired ${changed} old viewings: ${Math.round(p.before / 360) / 10} h → ${Math.round(p.after / 360) / 10} h on record (backup: ${backup})`);
-  return { changed, ...p };
-};
-try { runWatchFix(); } catch (e) { console.warn(`[watch-time] the repair of old viewings did not run: ${e && e.message}`); }
-
 // ---------- real watch time (lib/watchtime.js has the rules) ----------
 // Every time here is the SERVER's clock — a device whose clock is wrong
 // changes nothing. Replaceable: the tests drive it by hand.
@@ -719,10 +691,7 @@ module.exports = {
   closeSession,
   liveSessionOf,
   sweep,
-  startSweep,
   addOfflinePlay,
-  STALE_MS,
-  PAUSE_CLOSE_MS,
   analytics,
   todayWatchSec,
   wrappedFor,

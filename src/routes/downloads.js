@@ -75,13 +75,6 @@ router.post("/api/downloads/:id/dismiss", (req, res) => {
   res.json(r);
 });
 
-// What the engine says about every live download: bytes per selected file,
-// speed, connections and seeders. Answers "is this stuck, or just short of
-// peers?" without reading logs.
-router.get("/api/admin/downloads/stats", adminOnly, async (req, res) => {
-  res.json(await downloads.stats());
-});
-
 // ---------- admin actions ----------
 router.post("/api/admin/downloads/:id/approve", adminOnly, gate.requireOn, (req, res) => {
   const r = downloads.approve(req.params.id);

@@ -147,28 +147,6 @@ const HOME = () => ({
   ],
 });
 
-test("filterHome: hero and every row are filtered; emptied rows disappear; the rest is untouched", () => {
-  const src = HOME();
-  const out = kids.filterHome(src, 12, certOf);
-  assert.deepEqual(out.hero.map((i) => i.id), ["m1"]);
-  assert.deepEqual(out.rows.map((r) => r.id), ["continue", "trending-stream", "movies"]);
-  assert.deepEqual(out.rows[0].items.map((i) => i.id), ["e1"]);
-  assert.equal(out.rows[0].items[0].progress.position, 9, "items pass through whole");
-  assert.deepEqual(out.rows[1].items.map((i) => i.title), ["A"]);
-  assert.deepEqual(out.rows[2].items.map((i) => i.id), ["m1"]);
-  assert.equal(out.rows[2].title, "All Movies");
-  assert.equal(src.rows.length, 4, "the source payload is not mutated");
-  assert.equal(src.rows[3].items.length, 3);
-});
-
-test("filterHome at the strictest limit, and on junk", () => {
-  const out = kids.filterHome(HOME(), 0, certOf);
-  assert.deepEqual(out.hero.map((i) => i.id), ["m1"]);
-  assert.deepEqual(out.rows.map((r) => [r.id, r.items.length]), [["movies", 1]]);
-  assert.deepEqual(kids.filterHome({}, 7, certOf), { hero: [], rows: [] });
-  assert.equal(kids.filterHome(null, 7, certOf), null);
-});
-
 // ---------- the profile field ----------
 
 test("cleanKids accepts exactly { maxAge: one of AGES } or an off value", () => {
@@ -421,7 +399,7 @@ test("gate: a request that is not a kids one passes untouched", () => {
 
 test("gate: the admin panel, sign-in, kids routes and static files are never gated", () => {
   const { run } = makeGate(KID, { kidsFor: () => { throw new Error("must not even be asked"); } });
-  for (const path of ["/api/admin/people", "/api/admin/library", "/api/auth/login", "/api/kids/exit", "/api/kids/status", "/js/main.js", "/", "/avatars/a.png"])
+  for (const path of ["/api/admin/people", "/api/auth/login", "/api/kids/exit", "/api/kids/status", "/js/main.js", "/", "/avatars/a.png"])
     assert.equal(run({ path }).passed, true, path);
 });
 
@@ -601,7 +579,7 @@ test("gate: a locked device can't reach another profile, nor undo the kids profi
   }
   for (const [method, path] of [["POST", "/api/profiles/kid/password"], ["POST", "/api/profiles/kid/email"], ["DELETE", "/api/profiles/kid"]])
     assert.equal(run({ method, path }).status, 403, `${method} ${path}`);
-  for (const [method, path] of [["GET", "/api/profiles"], ["GET", "/api/profiles/kid/state"], ["POST", "/api/profiles/kid/progress"], ["PUT", "/api/profiles/kid"], ["POST", "/api/profiles/kid/kids"], ["POST", "/api/profiles/kid/unlock"], ["DELETE", "/api/profiles/kid/progress/m1"]])
+  for (const [method, path] of [["GET", "/api/profiles"], ["GET", "/api/profiles/kid/state"], ["POST", "/api/profiles/kid/progress"], ["PUT", "/api/profiles/kid"], ["POST", "/api/profiles/kid/unlock"], ["DELETE", "/api/profiles/kid/progress/m1"]])
     assert.equal(run({ method, path }).passed, true, `${method} ${path}`);
 
   // recognised only by what the request names (the TV): other profiles' routes are not this gate's business

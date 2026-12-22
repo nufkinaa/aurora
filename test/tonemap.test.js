@@ -11,10 +11,9 @@ const remux = require("../src/media/remux");
 const transcode = require("../src/media/torrent-transcode");
 
 const FAST = { ok: true, zscale: true, tonemap: true, mpps: 235 }; // the dev machine
-const ON = {}; // an environment with no AURORA_TONEMAP set
 const pq = { transfer: "smpte2084", primaries: "bt2020", matrix: "bt2020nc", pixFmt: "yuv420p10le", width: 1920, height: 1080, fps: 24 };
 const hlg = { ...pq, transfer: "arib-std-b67", fps: 25 };
-const f = (o) => tonemap.filterFor({ available: FAST, env: ON, ...o });
+const f = (o) => tonemap.filterFor({ available: FAST, ...o });
 
 test("an SDR source never gets a filter", () => {
   assert.equal(f({ ...pq, transfer: "bt709", primaries: "bt709", matrix: "bt709" }), null);
@@ -73,7 +72,7 @@ test("Dolby Vision without an HDR10/HLG base layer is left alone", () => {
   assert.equal(f({ ...pq, dv: { profile: null, compat: null } }), null); // a DV record we cannot read
   assert.equal(f({ ...pq, dv: { profile: 10, compat: 0 } }), null); // AV1 DV, no base
   assert.equal(f({ ...pq, dv: { profile: 8, compat: 2 } }), null); // SDR base
-  assert.equal(tonemap.decide({ ...pq, dv: { profile: 5, compat: 0 }, available: FAST, env: ON }).why, "dolby-vision-base");
+  assert.equal(tonemap.decide({ ...pq, dv: { profile: 5, compat: 0 }, available: FAST }).why, "dolby-vision-base");
   // profile 8.1 / 7 carry a real HDR10 picture, 8.4 an HLG one: those map
   assert.match(f({ ...pq, dv: { profile: 8, compat: 1 } }), /tin=smpte2084/);
   assert.match(f({ ...pq, dv: { profile: 7, compat: 6 } }), /tin=smpte2084/);
@@ -82,23 +81,22 @@ test("Dolby Vision without an HDR10/HLG base layer is left alone", () => {
 });
 
 test("kill switch: AURORA_TONEMAP=0 turns it off", () => {
-  for (const v of ["0", "off", "false", "no", " OFF "]) {
-    assert.equal(tonemap.filterFor({ ...pq, available: FAST, env: { AURORA_TONEMAP: v } }), null);
-    assert.equal(tonemap.enabled({ AURORA_TONEMAP: v }), false);
-  }
-  for (const v of [undefined, "", "1", "auto", "force"]) assert.equal(tonemap.enabled({ AURORA_TONEMAP: v }), true);
-  assert.equal(tonemap.mode({}), "auto");
-  assert.equal(tonemap.mode({ AURORA_TONEMAP: "force" }), "force");
+  try {
+    process.env.AURORA_TONEMAP = "0";
+    assert.equal(tonemap.enabled(), false);
+    assert.equal(tonemap.filterFor({ ...pq, available: FAST }), null);
+  } finally { delete process.env.AURORA_TONEMAP; }
+  assert.equal(tonemap.enabled(), true);
 });
 
 test("an ffmpeg without the filters (or an unprobed one) never gets the chain", () => {
-  assert.equal(tonemap.filterFor({ ...pq, env: ON }), null);
-  assert.equal(tonemap.filterFor({ ...pq, env: ON, available: null }), null);
-  assert.equal(tonemap.filterFor({ ...pq, env: ON, available: { ok: false, zscale: false, tonemap: true, mpps: 0 } }), null);
-  assert.equal(tonemap.filterFor({ ...pq, env: ON, available: { ok: true } }), null); // works but never timed
-  assert.equal(tonemap.decide({ ...pq, env: ON, available: { ok: false } }).why, "unsupported");
+  assert.equal(tonemap.filterFor({ ...pq }), null);
+  assert.equal(tonemap.filterFor({ ...pq, available: null }), null);
+  assert.equal(tonemap.filterFor({ ...pq, available: { ok: false, zscale: false, tonemap: true, mpps: 0 } }), null);
+  assert.equal(tonemap.filterFor({ ...pq, available: { ok: true } }), null); // works but never timed
+  assert.equal(tonemap.decide({ ...pq, available: { ok: false } }).why, "unsupported");
   // even forced, a missing filter is a missing filter
-  assert.equal(tonemap.filterFor({ ...pq, env: { AURORA_TONEMAP: "force" }, available: { ok: false } }), null);
+  assert.equal(tonemap.filterFor({ ...pq, force: true, available: { ok: false } }), null);
 });
 
 test("speed gate: only where the encode stays comfortably above real time", () => {
@@ -112,19 +110,17 @@ test("speed gate: only where the encode stays comfortably above real time", () =
   assert.equal(f({ ...uhd, fps: 60 }), null);
   assert.equal(f({ ...pq, fps: 50 }), null);
   assert.ok(f({ ...pq, fps: 50, outHeight: 720 }));
-  assert.equal(tonemap.decide({ ...uhd, fps: 60, available: FAST, env: ON }).why, "too-slow");
+  assert.equal(tonemap.decide({ ...uhd, fps: 60, available: FAST }).why, "too-slow");
   // a host a third as fast: 2160p→1080p is refused, the capped renditions of a 1080p file still pass
   const slow = { ...FAST, mpps: 80 };
-  assert.equal(tonemap.filterFor({ ...uhd, available: slow, env: ON }), null);
-  assert.equal(tonemap.filterFor({ ...pq, available: slow, env: ON }), null);
-  assert.ok(tonemap.filterFor({ ...pq, outHeight: 720, available: slow, env: ON }));
+  assert.equal(tonemap.filterFor({ ...uhd, available: slow }), null);
+  assert.equal(tonemap.filterFor({ ...pq, available: slow }), null);
+  assert.ok(tonemap.filterFor({ ...pq, outHeight: 720, available: slow }));
   // another encode already running: twice the headroom is asked for
   assert.equal(f({ ...uhd, busy: true }), null);
   assert.ok(f({ ...pq, outHeight: 720, busy: true }));
-  // the knobs
-  assert.ok(tonemap.filterFor({ ...uhd, fps: 60, available: FAST, env: { AURORA_TONEMAP: "force" } }));
-  assert.equal(tonemap.filterFor({ ...uhd, available: FAST, env: { AURORA_TONEMAP_MIN_SPEED: "2.5" } }), null);
-  assert.ok(tonemap.filterFor({ ...uhd, available: slow, env: { AURORA_TONEMAP_MIN_SPEED: "0.5" } }));
+  // not a live encode: no gate
+  assert.ok(tonemap.filterFor({ ...uhd, fps: 60, available: FAST, force: true }));
   // unknown size is priced as 2160p, unknown frame rate as 30
   const p = tonemap.predictSpeed({ mpps: 235 });
   assert.ok(Math.abs(p - tonemap.predictSpeed({ width: 3840, height: 2160, fps: 30, mpps: 235 })) < 1e-9);
@@ -194,7 +190,7 @@ test("SDR and copy jobs: the ffmpeg video arguments are exactly what they were",
   assert.deepStrictEqual(t("copy", "anything"), ["-c:v", "copy"]);
   // and what an SDR source's facts turn into is null → those same arguments
   const sdr = { transfer: "bt709", primaries: "bt709", matrix: "bt709", width: 3840, height: 2160, fps: 24 };
-  assert.deepStrictEqual(r("h264", tonemap.filterFor({ ...sdr, available: FAST, env: ON })), BEFORE_FULL);
+  assert.deepStrictEqual(r("h264", tonemap.filterFor({ ...sdr, available: FAST })), BEFORE_FULL);
 });
 
 test("an HDR job swaps the one -vf for the chain and changes nothing else", () => {

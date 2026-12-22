@@ -451,6 +451,6 @@ module.exports = {
   DEFAULTS, TIMING, BUDGET_PCT, KINDS, REASONS, REASON_WORDS,
   timingOf, settingsOf, hhmm, inWindow, nextStart, windowEnd, clockOf,
   isFinished, activeShows, upcoming, aheadDepth,
-  copyFacts, h264Facts, h264Height, renditionFacts, needFor, needsOf, pickReady,
+  copyFacts, h264Facts, renditionFacts, needsOf, pickReady,
   estimateBytes, budgetBytes, fit, cleanup, step, statusLine,
 };

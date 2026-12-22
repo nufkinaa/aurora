@@ -18,7 +18,6 @@
 // nobody added to for 45 days is dropped.
 "use strict";
 const fs = require("fs");
-const path = require("path");
 const { TIMINGS, DIM_RE, DEVICES, NET_TIERS } = require("./vocab");
 
 const RATIO = 1.15;

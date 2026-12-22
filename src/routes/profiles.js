@@ -394,48 +394,6 @@ router.post("/api/kids/exit", async (req, res) => {
   res.json({ ok: true });
 });
 
-// Mark / unmark a profile as a kids one, from the app. `gate` proves the
-// caller is inside the profile; the PIN proves they are a grown-up — the
-// profile's own password is the child's and must not be enough.
-//   body: { kids: { maxAge } | null, pin }            — a PIN exists
-//         { kids: { maxAge }, newPin }                — none yet: whoever
-//           switches kids mode on first chooses it (admin can change it later)
-router.post("/api/profiles/:id/kids", gate, async (req, res) => {
-  const b = req.body || {};
-  const want = kidsRules.cleanKids(b.kids);
-  if (want === undefined) {
-    return res.status(400).json({ error: `kids must be null or { maxAge: one of ${kidsRules.AGES.join(", ")} }` });
-  }
-  // CHILDREN MODE (2026-11-11): what the apps released before it send from
-  // their profile editor. Same rules as /child-mode: lowering is free,
-  // raising or switching off takes the account's passcode (`pin`), the
-  // first time on chooses it (`newPin` — or the household PIN, typed).
-  const id = req.params.id;
-  const cur = profiles.kidsOf(id);
-  const needPass = cur ? (!want || want.maxAge > cur.maxAge) : false;
-  if (needPass) {
-    if (!canLeave(id)) return res.status(403).json({ error: NO_PASSCODE(), pinRequired: true, noPasscode: true });
-    const r = await passAttempt(req, id, b.pin);
-    if (!r.ok) return res.status(r.status).json({ error: r.error, pinRequired: true });
-  } else if (want && !cur && !profiles.childPassSet(id)) {
-    let code = kidsRules.validPin(b.newPin) ? b.newPin : null;
-    if (!code && profiles.kidsPinSet() && kidsRules.validPin(b.pin)) {
-      const r = await pinAttempt(realtime.clientIp(req), b.pin);
-      if (!r.ok) return res.status(r.status).json({ error: r.error, pinRequired: true });
-      code = b.pin;
-    }
-    if (!code) return res.status(400).json({ error: "Choose a PIN of 4 to 6 digits.", pinNeeded: true });
-    const set = await profiles.setChildPass(id, code);
-    if (set.error) return res.status(400).json(set);
-  }
-  if (!want && !cur) return res.json({ ok: true, profile: profiles.pub(profiles.list().find((x) => x.id === id)), pinSet: true });
-  const r = profiles.setKids(id, want);
-  if (r.error) return res.status(r.error === "not found" ? 404 : 400).json(r);
-  changed(id, !!want);
-  logChild(!want ? "child-mode-off" : cur ? "child-mode-age" : "child-mode-on", req, id, want ? `${want.maxAge}+ (older app)` : "passcode (older app)");
-  res.json({ ok: true, profile: r.profile, pinSet: true });
-});
-
 // ---------- children mode (2026-11-11, docs/children-mode.md) ----------
 // The ACCOUNT's own switch (account = profile). On: one click with an age —
 // the first time ever the parent also chooses the passcode, and it is
@@ -778,9 +736,6 @@ router.post("/api/profiles/:id/watchlist", gate, (req, res) => {
   if (!item) return res.status(400).json({ error: "valid itemId or stream ref required" });
   const adding = add !== false;
   const watchlist = profiles.toggleWatchlist(req.params.id, item, adding);
-  // Adding to My List only adds to the list (elia, 2026-10-26: the add used
-  // to start a download too — "it's not used well at all"; media/mylistdl.js
-  // now only looks after the copies that feature left behind).
   res.json({ watchlist });
 });
 

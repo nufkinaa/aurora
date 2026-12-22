@@ -838,15 +838,7 @@ const save = async (profileId, { imdbId, type, season = null, episode = null } =
     : { ok: true, state: "saving", job: r.job || null, line: "Saving — My downloads shows how far it has got" };
 };
 
-// What a card says once Save & watch answered (every app the same).
-const afterSave = (entry, r) => {
-  if (!r || !r.ok) return entry;
-  const state = r.state === "have" ? "have" : r.state === "waiting" ? "waiting" : "saving";
-  return { ...entry, state, badge: BADGES[state], canSave: false };
-};
-
 module.exports = {
-  afterSave,
   forProfile,
   restrict,
   refresh,

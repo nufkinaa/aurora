@@ -226,7 +226,6 @@ const rerank = (scored, { size = 16, pool = 120, lambdaDiv = 0.25, lambdaCal = 0
 };
 
 // ---------- reasons ----------
-const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 const joinTitles = (list) => (list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}` : list[0] || "");
 
 // Why this title, in the person's own history: the liked titles it sits
@@ -481,6 +480,6 @@ const buildRows = (model, cands, opts = {}) => {
 };
 
 module.exports = {
-  scoreAll, rerank, buildRows, tasteScore, whyFor, becauseAnchors, genreMix, klDivergence, rand01,
-  W_TASTE, MIX, COLD_MASS, SIZES,
+  scoreAll, rerank, buildRows, genreMix, klDivergence, rand01,
+  W_TASTE, MIX, COLD_MASS,
 };

@@ -18,7 +18,7 @@ const path = require("path");
 const { execFileSync } = require("child_process");
 
 const config = require("../src/config");
-const { parseMp4Index, moovPlace } = require("../src/media/mp4index");
+const { parseMp4Index } = require("../src/media/mp4index");
 const jit = require("../src/media/jit");
 const J = jit._internals;
 
@@ -31,7 +31,6 @@ test("not an MP4: null (junk, empty, a Matroska file's first bytes)", async () =
   assert.equal(await parseMp4Index(bufferRange(Buffer.alloc(0)), 0), null);
   const mkv = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(200)]);
   assert.equal(await parseMp4Index(bufferRange(mkv), mkv.length), null);
-  assert.equal(await moovPlace(bufferRange(junk), junk.length), null);
 });
 
 test("a reader that throws, or hands back less than was asked: null", async () => {
@@ -59,19 +58,6 @@ test("an MP4 with no moov, or with nothing in it: null", async () => {
   const lie = Buffer.concat([ftyp, box("moov", Buffer.alloc(16))]);
   lie.writeUInt32BE(1 << 20, ftyp.length);
   assert.equal(await parseMp4Index(bufferRange(lie), lie.length), null);
-});
-
-test("moovPlace: where the index is and how big, without reading it", async () => {
-  const ftyp = box("ftyp", Buffer.from("isom\0\0\0\0isom"));
-  const moov = box("moov", Buffer.alloc(300));
-  const mdat = box("mdat", Buffer.alloc(1000));
-  const front = Buffer.concat([ftyp, moov, mdat]);
-  const tail = Buffer.concat([ftyp, box("free"), mdat, moov]);
-  assert.deepEqual(await moovPlace(bufferRange(front), front.length), { size: 308, front: true, fragmented: false });
-  assert.deepEqual(await moovPlace(bufferRange(tail), tail.length), { size: 308, front: false, fragmented: false });
-  const frag = Buffer.concat([ftyp, moov, box("moof", Buffer.alloc(40)), mdat]);
-  assert.equal((await moovPlace(bufferRange(frag), frag.length)).fragmented, true);
-  assert.equal(await parseMp4Index(bufferRange(frag), frag.length), null, "a fragmented file is not this reader's");
 });
 
 // ---------- a hand-made index: the tables, one at a time ----------
@@ -249,9 +235,6 @@ test("real ffmpeg: every keyframe's time and place, as ffprobe reports them, for
         assert.equal(index.cues[i].offset, truth[i].pos, `${name}: keyframe ${i} is at byte ${truth[i].pos}`);
       }
       assert.ok(Math.abs(index.durationSec - duration(file)) < 0.15, `${name}: ${index.durationSec}s long, ffprobe says ${duration(file)}`);
-      const place = await moovPlace(bufferRange(buf), buf.length);
-      assert.equal(place.front, args.includes("+faststart"), `${name}: where the index sits`);
-      assert.equal(index.moov.size, place.size);
     }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });

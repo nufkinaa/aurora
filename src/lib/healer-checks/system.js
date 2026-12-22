@@ -512,7 +512,6 @@ const folderBytes = async (dir, budget = { left: 5000 }) => {
 };
 
 const checkGrowth = async (ctx = {}) => {
-  const now = ctx.now || Date.now();
   const config = ctx.config || require("../../config");
   const st = ctx.store || require("./store").get();
   const r = await slowlyOr(ctx)("growth", async () => {

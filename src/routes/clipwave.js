@@ -81,10 +81,6 @@ const intIn = (v, def, min, max) => {
   return Math.min(max, Math.max(min, n));
 };
 const pageOf = (q) => ({ limit: intIn(q.limit, 50, 1, 200), offset: intIn(q.offset, 0, 0, 1e9) });
-const page = (list, q) => {
-  const { limit, offset } = pageOf(q);
-  return { total: list.length, items: list.slice(offset, offset + limit) };
-};
 const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.round(Number(v) * 1000) / 1000 : 0);
 const norm = (s) =>
   String(s || "")

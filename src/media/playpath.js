@@ -269,4 +269,4 @@ const decide = (facts, caps, opts = {}) => {
   return out;
 };
 
-module.exports = { decide, factsOfItem, factsOfRelease, videoVerdict, audioVerdict, neededProfile, hdrVerdict, audioName, COPYABLE };
+module.exports = { decide, factsOfItem, factsOfRelease, audioName, COPYABLE };

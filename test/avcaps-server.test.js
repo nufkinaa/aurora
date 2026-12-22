@@ -106,11 +106,6 @@ test("POST /api/caps → an id; /api/item?caps= carries how the title plays on t
     assert.equal(st.mode, "direct");
     assert.equal(st.audio, "decode");
 
-    // the device checks' own read: every line of why
-    const dbg = (await call(srv, "GET", `/api/caps/${a.body.id}/play/${film2.id}`)).body;
-    assert.equal(dbg.play.mode, "direct");
-    assert.equal(dbg.facts.container, "mkv");
-    assert.ok(dbg.play.why.some((l) => /ac3 passthrough/.test(l)));
     // the server said so in its log, once
     assert.ok(srv.log().some((l) => /\[play\] .*→ direct \(ac3\)/.test(l)), "a [play] line in the log");
   } finally {

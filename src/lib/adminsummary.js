@@ -304,4 +304,4 @@ const gather = async () => {
   };
 };
 
-module.exports = { decide, gather, clock, WATCH_CHECKS, _internals: { LOOP_BAD, LOOP_SLOW_P99, DISK_BAD, DISK_LOW } };
+module.exports = { decide, gather, clock, _internals: { LOOP_BAD, LOOP_SLOW_P99, DISK_BAD, DISK_LOW } };

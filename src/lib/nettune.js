@@ -169,4 +169,4 @@ const run = async (verb) => {
   } finally { busy = false; }
 };
 
-module.exports = { status, run, start, HELPER, SUDOERS, _internals: { deps, snmpTcp, lossNow, parse, setupCommand, versionOf, reset: () => { samples = []; busy = false; if (timer) clearInterval(timer); timer = null; } } };
+module.exports = { status, run, start, _internals: { deps, snmpTcp, lossNow, parse, setupCommand, versionOf, reset: () => { samples = []; busy = false; if (timer) clearInterval(timer); timer = null; } } };

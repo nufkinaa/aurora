@@ -236,8 +236,8 @@ const alsoAsked = (j) => {
 // admin's Downloads screen: "next" (smart downloads; the oldest smart jobs
 // carry no kind and are these), "follow" (a followed show's new episode),
 // "ahead" (the episode after next, downloaded ahead — media/overnight.js), or
-// just "auto" for any other (the old My List downloads: no My List tag is sent
-// any more, mylistdl-queue.test.js) — null for a download a person asked for.
+// just "auto" for any other (rows left by the removed My List downloads) —
+// null for a download a person asked for.
 // (Not `auto`, the stored field, which stays server-side.)
 const autoKind = (j) => {
   if (!j.smart && !j.auto) return null;
@@ -549,18 +549,6 @@ const saveCover = async (posterUrl, destDir) => {
 // ---------- job lifecycle ----------
 const findJob = (id) => store.data.find((j) => j.id === id);
 
-// The copies My List downloads fetched before that feature was removed
-// (2026-10-26) are still looked after (media/mylistdl.js): it hears at once
-// when one of the jobs it queued back then lands, fails or is cancelled. (It
-// also re-reads the queue on its daily pass, so a missed call loses nothing.)
-// Required here, not at the top: it requires this module.
-const tellMyList = (job) => {
-  if (!job || job.auto !== "mylist") return;
-  try { require("./mylistdl").onJob(job); } catch (e) {
-    console.warn("[mylist] pass failed:", e && e.message ? e.message : e);
-  }
-};
-
 // A replacement (media/replace.js) keeps its own record of how it went.
 const tellReplace = (job) => {
   if (!job || !job.replaces) return;
@@ -582,8 +570,6 @@ const tellWishes = (job, how, destPath = null) => {
     console.warn("[offline-wish] not told:", e && e.message ? e.message : e);
   }
 };
-
-const activeCount = () => active.size;
 
 const list = () => store.data.map(publicJob);
 // The list as one viewer sees it ("mine" per job).
@@ -677,21 +663,6 @@ const create = (fields) => {
       !["error", "declined", "canceled"].includes(j.status)
   );
   if (dupe) {
-    // A person pressing Download on the very source a (former) My List
-    // download is fetching or fetched: the job is THEIRS from now on — a hand
-    // request, which no automatic cleanup may touch (mylistdl.js, smartclean.js).
-    if (dupe.auto === "mylist" && !smart) {
-      dupe.auto = null;
-      dupe.smart = false;
-      if (profile) {
-        dupe.profile = String(profile).slice(0, 24);
-        dupe.profileName = fields.profileName ? String(fields.profileName).slice(0, 40) : null;
-      }
-      store.save();
-      broadcast(dupe);
-      console.log(`[download] ${dupe.id.slice(0, 6)} "${dupe.label || dupe.title}" was a My List download — asked for by hand now, so it is kept like any other`);
-      pump(); // …and it moves up the queue, with the other hand requests
-    }
     return { job: publicJob(dupe), duplicate: true };
   }
   // …or the exact file some job is already fetching as its SECOND source.
@@ -830,7 +801,6 @@ const decline = (id) => {
   job.resolvedAt = now();
   store.save();
   broadcast(job);
-  tellMyList(job);
   tellReplace(job);
   tellWishes(job, "declined");
   endOfJob(job);
@@ -852,7 +822,6 @@ const cancel = (id, by = null) => {
   job.resolvedAt = now();
   store.save();
   broadcast(job);
-  tellMyList(job);
   tellReplace(job);
   tellWishes(job, "canceled");
   // Order matters: pump() may start a queued sibling on this same pack, so decide
@@ -1069,7 +1038,6 @@ const fail = (job, message) => {
   store.save();
   broadcast(job);
   notify.send("Aurora: download failed", `"${job.label || job.title}" — ${job.error}${job.replaces ? " The copy in the library stays as it was." : ""}`);
-  tellMyList(job);
   tellReplace(job);
   tellWishes(job, "error");
   endOfJob(job);
@@ -2833,28 +2801,6 @@ const preemptTick = (t) => {
   }
 };
 
-// Deep diagnostics for the admin panel: what aria2 says about every live
-// download, which is now the whole truth about them.
-const stats = async () => {
-  if (!aria2.available()) return [];
-  const live = await aria2.activeDownloads().catch(() => []);
-  return live.map((d) => ({
-    infoHash: d.infoHash || null,
-    downloadSpeed: Number(d.downloadSpeed || 0),
-    connections: Number(d.connections || 0),
-    seeders: Number(d.numSeeders || 0),
-    completed: Number(d.completedLength || 0),
-    total: Number(d.totalLength || 0),
-    files: (d.files || [])
-      .filter((f) => f.selected === "true")
-      .map((f) => ({
-        name: path.basename(f.path),
-        completed: Number(f.completedLength),
-        length: Number(f.length),
-      })),
-  }));
-};
-
 // The file is in the library — record it, fetch the poster, index it.
 const finish = async (job, destPath) => {
   const destDir = path.dirname(destPath);
@@ -2925,7 +2871,6 @@ const finish = async (job, destPath) => {
   // Aurora's share of that drive is counted again shortly (lib/drives recountSoon), not at the 6-hour round
   try { drivesLib().recountSoon(destPath); } catch {}
   console.log(`[download] ${job.id.slice(0, 6)} done "${job.title}"`);
-  tellMyList(job);
   tellReplace(job);
   tellWishes(job, "done", destPath);
   if (job.replaces) notify.send("Aurora: copy replaced", `"${job.label || job.title}" — ${job.replaces.byName || "someone"} replaced the copy (${job.replaces.reasonLabel || job.replaces.reason}).`);
@@ -3127,7 +3072,7 @@ const resume = () => {
 };
 
 module.exports = {
-  list, listFor, create, approve, decline, cancel, cancelOwn, removeOwn, remove, resume, publicJob, publicJobFor, stats, markSeen, pruneGone, diskGate,
+  list, listFor, create, approve, decline, cancel, cancelOwn, removeOwn, remove, resume, publicJob, publicJobFor, markSeen, pruneGone, diskGate,
   queueHealth, liveInfoHashes, restartJob, pumpNow, smartOnDisk, rawJobs, slots, setMaxActive,
   markUrgent, urgentAfter,
   // Pure helpers, exported so test/downloads.test.js can pin the rules that

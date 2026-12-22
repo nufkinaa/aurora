@@ -907,7 +907,6 @@ module.exports = {
   watchHistory,
   isLocal,
   isAdmin,
-  validAdminPassword,
   clientIp,
   parseDevice,
   publicClient,

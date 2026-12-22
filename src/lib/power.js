@@ -94,4 +94,4 @@ const low = () => current().profile === "low";
 const pick = (normal, lowValue) => (low() ? lowValue : normal);
 const status = () => ({ ...current() });
 
-module.exports = { low, pick, status, decide, machine, LOW_MAX_THREADS, LOW_MAX_MEMORY, LOW_MAX_HEAP, _reset: () => { decided = null; } };
+module.exports = { low, pick, status, decide, machine, _reset: () => { decided = null; } };

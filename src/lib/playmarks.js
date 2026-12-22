@@ -216,4 +216,4 @@ const startSummary = (list = starts, now = Date.now(), sinceMs = 24 * 3600 * 100
 const list = () => plays;
 const _reset = () => { plays.length = 0; latest.clear(); starts.length = 0; };
 
-module.exports = { srvOf, record, summarize, troubledJustNow, list, deviceOf, START_GRACE_MS, _reset, recordStart, startSummary, SLOW_START_MS, STEPS };
+module.exports = { record, summarize, troubledJustNow, list, _reset, recordStart, startSummary, SLOW_START_MS };

@@ -252,6 +252,5 @@ const factsFor = (profile, { now = Date.now(), tzo = 0 } = {}) => {
   return facts;
 };
 
-const _reset = () => { cache.clear(); genreIndex = null; };
 
-module.exports = { factsFrom, factsFor, GENRE_WORD, CACHE_MS, _reset };
+module.exports = { factsFrom, factsFor, GENRE_WORD };

@@ -161,27 +161,23 @@ test("the suggestions: what was finished with nobody part-way (a kid counts), th
   assert.equal(small.body.short, false);
 });
 
-test("the order puts stale My List downloads first, oldest add first; fresh ones never (pure)", () => {
+test("the order: last watched longest ago first; one being played is listed, never counted (pure)", () => {
   const now = Date.now();
   const t = {
     movies: [
       { id: "w", title: "Watched", year: 2019, watched: 2, midway: 0, lastWatched: now - 5 * 86400e3, sizeBytes: 5 },
-      { id: "s2", title: "Stale Two", watched: 0, midway: 0, sizeBytes: 3, mylist: { state: "stale", why: "added to My List on 2026-09-20, never watched", addedAt: 20 } },
-      { id: "s1", title: "Stale One", watched: 0, midway: 0, sizeBytes: 4, mylist: { state: "stale", why: "added on day 10", addedAt: 10 } },
-      { id: "f", title: "Fresh", watched: 0, midway: 0, sizeBytes: 9, mylist: { state: "fresh", why: "x", addedAt: 1 } },
       { id: "busy", title: "Busy", watched: 1, midway: 0, streaming: true, lastWatched: 1, sizeBytes: 7 },
     ],
     shows: [],
   };
   const c = freeup.candidates(t, now);
-  assert.deepEqual(c.map((x) => x.id), ["s1", "s2", "busy", "w"]);
-  assert.equal(c[1].why, "My List download — added to My List on 2026-09-20, never watched");
-  assert.equal(c[3].why, "Finished by 2 people, last watched 5 days ago · nobody is part-way through");
+  assert.deepEqual(c.map((x) => x.id), ["busy", "w"]);
+  assert.equal(c[1].why, "Finished by 2 people, last watched 5 days ago · nobody is part-way through");
   // the one being played is listed where it falls, but never counted
   const s = freeup.suggest(t, 100, now);
   assert.equal(s.items.find((x) => x.id === "busy").inUse, true);
-  assert.equal(s.totalBytes, 4 + 3 + 5);
-  assert.equal(s.availableBytes, 12);
+  assert.equal(s.totalBytes, 5);
+  assert.equal(s.availableBytes, 5);
 });
 
 test("the guards: admin only; nothing chosen, a bad list or a bad target is refused", async () => {

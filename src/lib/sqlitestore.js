@@ -882,7 +882,7 @@ const closeAll = () => { for (const d of dbs.values()) d.close(); dbs.clear(); }
 process.on("exit", closeAll);
 
 module.exports = {
-  DB_NAME, SCHEMA_VERSION, LAYOUTS, layoutFor,
+  DB_NAME,
   loadEngine, switchedOff, backendFor, exportFromFile, snapshotTo, backupEntries, status, checkpointAll, closeAll, stamp, md5,
   _internals: { hooks, plan, applied, rebuild, positions, newState, Backend, Db, dbs, dbFor, ck, CHECKPOINT_EVERY_MS, FALLBACK_AFTER_FAILURES, resetEngine: () => { engine = undefined; engineProblem = null; } },
 };

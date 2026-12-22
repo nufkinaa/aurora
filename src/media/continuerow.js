@@ -320,6 +320,5 @@ module.exports = {
   hiddenKey,
   seriesFor,
   norm,
-  seriesKeyOf,
   _internals: { nextUnfinished, plausibleCredits, seriesSet, hiddenAt, EP_DONE, EP_TAIL_S, FILM_DONE, FILM_TAIL_S, TAIL_FLOOR, MAX_ITEMS },
 };

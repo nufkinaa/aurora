@@ -211,4 +211,4 @@ const createLane = (opts = {}) => {
 // The server's one lane for its heavy API routes.
 const heavy = createLane();
 
-module.exports = { createLane, heavy, DEFAULTS };
+module.exports = { createLane, heavy };

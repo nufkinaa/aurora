@@ -7,7 +7,6 @@ require("./src/lib/logbuffer");
 
 const os = require("os");
 const path = require("path");
-const http = require("http");
 const express = require("express");
 
 const config = require("./src/config");
@@ -637,10 +636,6 @@ require("./src/media/scrubsprites").start();
   // …and once a week the newest snapshot is proved restorable: unpacked into
   // a temporary folder, read as the server would read it, counted, removed.
   daily.register("backup-drill", () => require("./src/lib/backup").drillIfDue());
-  // The copies My List downloads fetched (that feature is gone since
-  // 2026-10-26) go stale, then leave, when nobody watches them
-  // (media/mylistdl.js has the rules). Nothing new is ever fetched here.
-  daily.register("my-list-downloads", () => require("./src/media/mylistdl").daily());
   // household recommendations older than 90 days, or from / to a profile that is gone
   daily.register("household-recs", () => require("./src/media/household").instance().daily());
   // The recommender's knowledge of titles (media/recs): what people watched,
@@ -822,8 +817,6 @@ server.listen({ port: config.PORT, backlog: 4096 }, () => {
   // This process now owns data/: no other process (a test, a tool, a second
   // copy) may write the household's files while it runs (lib/jsonstore.js).
   try { require("./src/lib/jsonstore").claimOwnership(config.DATA_DIR); } catch (e) { console.error("[store]", e.message); }
-  // one-time tidy-ups of the stores, done by the server only
-  try { require("./src/profiles").bootMaintenance(); } catch (e) { console.error("[profiles] boot maintenance:", e.message); }
   // admin "Add your own file": link downloads go on, uploads wait for their page (media/uploads.js)
   setTimeout(() => { require("./src/media/uploads").resume().catch((e) => console.warn("[upload] resume:", e && e.message)); }, 3000).unref();
   require("./src/lib/supervisor").tell({ type: "listening", port: config.PORT, pid: process.pid });

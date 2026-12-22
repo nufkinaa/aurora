@@ -298,7 +298,7 @@ for (const mode of ["open", "transition", "closed"]) {
       }
       for (const [m, p] of [["POST", "/api/auth/device/approve"], ["POST", "/api/auth/profile-token"], ["POST", "/api/auth/claim"], ["GET", "/api/auth/claimable/p-ann"],
         ["POST", "/api/auth/google/link"], ["GET", "/api/auth/sessions"], ["DELETE", "/api/auth/sessions/abc"], ["POST", "/api/profiles"], ["GET", "/api/profiles/p-ann/state"],
-        ["POST", "/api/profiles/p-ann/kids"], ["GET", "/api/library"], ["GET", "/img/x"], ["GET", "/stream/x"]]) {
+        ["GET", "/api/library"], ["GET", "/img/x"], ["GET", "/stream/x"]]) {
         assert.equal(again(m, p), false, `${m} ${p}`);
       }
 

@@ -347,4 +347,4 @@ const send = (name) => (req, res) => {
   res.type("html").send(hit.html);
 };
 
-module.exports = { send, facts, render, _internals: { tileHtml, laterHtml, parseChangelog, headline, tvHeadline, notesFrom, scrub, householdWords, wordRe, fmtDate, tvVersionIn } };
+module.exports = { send, facts, _internals: { tileHtml, laterHtml, parseChangelog, headline, tvHeadline, notesFrom, scrub, householdWords, wordRe, fmtDate, tvVersionIn } };

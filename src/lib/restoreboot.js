@@ -218,4 +218,4 @@ const applyPendingSync = ({ dataDir, backupDir, version = null, now = Date.now()
   }
 };
 
-module.exports = { applyPendingSync, PENDING_FILE, LAST_FILE, PENDING_DIR, MAX_AGE_MS, _internals: { householdFiles, putAside, rollBack } };
+module.exports = { applyPendingSync, _internals: { householdFiles, putAside, rollBack } };

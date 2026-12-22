@@ -57,8 +57,6 @@
 //   maybe". Who said no is nobody's business at a sofa.
 "use strict";
 
-const tax = require("./recs/taxonomy");
-
 const DECK_SIZE = 20;
 const LIB_SHARE = 0.5;
 const NEW_SHARE = 0.25;
@@ -329,6 +327,6 @@ const results = ({ deck = [], voters = [], ballots = new Map() } = {}) => {
 
 module.exports = {
   buildDeck, groupScore, results, whyOf, cleanSettings, moodMatch, lengthOk,
-  MOODS, LENGTHS, KINDS, VERDICTS, DECK_SIZE, VOTE_VALUE, MISSING, NEW_SHARE, FAMOUS_POP,
+  MOODS, LENGTHS, KINDS, VERDICTS, NEW_SHARE,
   _internals: { percentiles, rand01, keyOf },
 };

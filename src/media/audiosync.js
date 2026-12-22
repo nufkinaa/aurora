@@ -623,7 +623,6 @@ const ZA_SURE = 20;
 const PZ_NOISE = 2;
 const PZ_SURE = 10;
 const MIN_CONFIDENCE = 0.2; // = z 5.4, zAfter 7.2, a part 3.6
-const MIN_Z = Z_NOISE + MIN_CONFIDENCE * (Z_SURE - Z_NOISE); // (reported; the gate is the confidence)
 const MIN_R = 0.05; // the correlation at the peak: a sanity floor only (r does not separate)
 // s: one offset closer to the original than this is "in time". The right
 // subtitles of the test set peak between -0.27 and +0.16 s of where they
@@ -753,4 +752,4 @@ const describe = (res) => {
   return `Moved ${secs} s ${dir}`;
 };
 
-module.exports = { SCALES, HOP, MIN_Z, MIN_R, MIN_CONFIDENCE, PART_Z, LINE_CAP, align, confidenceOf, capLines, globalAlign, piecewise, applyPlan, describe, cueMask, xcorr, corrAt, _internals: { fft, robust, prefixOf } };
+module.exports = { SCALES, MIN_CONFIDENCE, align, confidenceOf, capLines, piecewise, applyPlan, describe, xcorr, corrAt, _internals: { fft, robust, prefixOf } };

@@ -1,7 +1,6 @@
 // Library API: browse, item details, search, and the composed home screen.
 const path = require("path");
 const express = require("express");
-const config = require("../config");
 const scanner = require("../media/scanner");
 const profiles = require("../profiles");
 const discover = require("../media/discover");
@@ -9,7 +8,6 @@ const hero = require("../media/hero");
 const availability = require("../media/availability");
 const newEpisodes = require("../media/newEpisodes");
 const identity = require("../media/identity");
-const { JsonStore } = require("../lib/jsonstore");
 // Imports that have to stay inside functions (circular), asked for once
 // instead of on every call — lib/lazy.js has the why.
 // (Three of these ran on EVERY request once a kids profile exists.)
@@ -179,13 +177,10 @@ router.post("/api/play-mark/:id", (req, res) => {
   res.json({ ok: true });
 });
 
-// The TV player's start-up tuning (lib/tvtuning.js): config.json's
-// "tvPlayer", checked. {} unless the admin set something. Plus `tvRender`
-// (config.json's "tvRender", for this TV's model — ?model=, Build.MODEL)
-// when the admin switched any rendering switch.
+// The TV player's start-up numbers (lib/tvtuning.js).
 router.get("/api/tv/tuning", (req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  res.json(require("../lib/tvtuning").current(req.query.model));
+  res.json(require("../lib/tvtuning"));
 });
 
 // A library file's keyframe times, for the TV (lib/tvkeys.js): it lands a
@@ -284,12 +279,6 @@ router.post("/api/intro/:key", (req, res) => {
   res.json({ ok: true, ...intros.data[key] });
 });
 
-router.delete("/api/intro/:key", (req, res) => {
-  delete intros.data[req.params.key];
-  intros.save();
-  res.json({ ok: true });
-});
-
 // Drop the episode tree from a LIST entry.
 //
 // `seasons` is 75% of /api/library and 74% of /api/home — 762 KB of the home
@@ -336,9 +325,7 @@ router.get("/api/server-info", (req, res) => {
         google: !!(ids.web || ids.tv),
         googleWeb: !!ids.web,
         googleDevice: !!ids.tv,
-        googleApp: require("./auth")._internals.googleAppFor({ host: req.headers.host, mock: g.mockActive(), webId: ids.web }) &&
-          // (a private test instance can say "no" to try the phone's code-flow fallback)
-          !(g.mockActive() && process.env.AURORA_TEST_GOOGLE_APP_OFF === "1"),
+        googleApp: require("./auth")._internals.googleAppFor({ host: req.headers.host, mock: g.mockActive(), webId: ids.web }),
       };
     })(),
     // Present only on a server with "torrents": false in config.json — the

@@ -163,35 +163,27 @@ test("first ask: the WebP at once, marked pending; the AVIF is made behind it an
   }
 });
 
-test("AVIF switched off (config) or not possible: the WebP, nothing pending, nothing queued", { skip: !CAN }, async () => {
+test("AVIF not possible: the WebP, nothing pending, nothing queued", { skip: !CAN }, async () => {
   await probeLanded();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-avif-off-"));
   const made = new Set();
-  const was = config.IMG_AVIF;
   try {
     const src = picture(dir);
-    config.IMG_AVIF = false;
-    assert.equal(iv.hasAvif(), false);
-    const o = { avif: true, maxWaitMs: MADE };
-    const out = await iv.variant(src, 360, o);
-    made.add(out);
-    assert.match(out, /-w360\.webp$/);
-    assert.equal(o.avifPending, undefined);
-    assert.equal(iv._internals.avifInflight.size, 0);
-    config.IMG_AVIF = was;
     // an ffmpeg without the avif muxer
     const p = iv._internals.probe.get();
     iv._internals.probe.set({ avifMux: false });
     try {
       assert.equal(iv.hasAvif(), false);
-      const o2 = { avif: true };
-      assert.equal(await iv.variant(src, 360, o2), out);
-      assert.equal(o2.avifPending, undefined);
+      const o = { avif: true, maxWaitMs: MADE };
+      const out = await iv.variant(src, 360, o);
+      made.add(out);
+      assert.match(out, /-w360\.webp$/);
+      assert.equal(o.avifPending, undefined);
+      assert.equal(iv._internals.avifInflight.size, 0);
     } finally {
       iv._internals.probe.set(p);
     }
   } finally {
-    config.IMG_AVIF = was;
     await cleanUp(dir, made);
   }
 });

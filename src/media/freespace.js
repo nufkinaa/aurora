@@ -231,4 +231,4 @@ const gather = ({ days = DEFAULT_DAYS, now = Date.now() } = {}) => {
   };
 };
 
-module.exports = { safeTitles, spareCopies, gather, cleanDays, names, totalsOf, DEFAULT_DAYS, STARTED_SEC };
+module.exports = { safeTitles, spareCopies, gather, cleanDays, names };

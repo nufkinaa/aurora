@@ -183,4 +183,4 @@ const _reset = () => {
   state.server = null;
 };
 
-module.exports = { install, run, register, stopping, middleware, GRACE_MS, HARD_MS, _internals: { state, _reset } };
+module.exports = { install, run, register, stopping, middleware, _internals: { state, _reset } };

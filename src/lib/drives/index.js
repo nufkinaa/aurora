@@ -1096,7 +1096,7 @@ const summaryFacts = () => {
 
 module.exports = {
   start, stop, list, use, setNewDownloads, testAgain, recountSoon, pickRoot, setKeepFast, stopUsing, moverView, mover, candidatesFor, onPath, confirm, isDown, spaceOf, rootReadable, guard, unavailableFor, summaryFacts,
-  VIEWER_MESSAGE, PAUSED_MESSAGE, CODE,
+  VIEWER_MESSAGE, PAUSED_MESSAGE,
   deps, limits,
   // for lib/drives/tune.js
   tuneSeams: { live, data, save, stateOf, check, refreshMounts, measureSpeed, testDirFor, dirsOn, pause, unpause, isPaused },

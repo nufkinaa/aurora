@@ -512,8 +512,8 @@ const restore = async ({ location, name, confirm } = {}) => {
 };
 
 module.exports = {
-  start, stop, tick, run, runNow, status, check, inspect, restore, getSettings, setSettings,
-  SWITCH_LABEL, CONFIRM_WORD, KEEP,
+  start, stop, tick, run, runNow, status, check, inspect, restore, setSettings,
+  SWITCH_LABEL, KEEP,
   deps,
   _internals: { live, latestScheduled, nextScheduled, isDue, dirFor, stripSecrets, targets, stage, copyTo, loadState, judge, RETRY_MS, PENDING_FILE, LAST_FILE, PENDING_DIR, reset: () => { live.state = null; live.running = null; live.waiting = null; live.restoring = null; } },
 };

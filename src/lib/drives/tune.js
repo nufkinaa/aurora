@@ -388,8 +388,8 @@ const recover = () => {
 };
 
 module.exports = {
-  preview, start, cardFacts, recover, setupFor,
-  HELPER, SUDOERS, PAUSE_NOTE, WATCHING,
+  preview, start, cardFacts, recover,
+  WATCHING,
   deps, limits,
   _internals: { askHelper, parse, isBetter, figures, helperMessage, current: () => current, reset: () => { current = null; } },
 };

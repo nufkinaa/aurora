@@ -177,7 +177,8 @@ test("Keep pin: pinned is never suggested, listed as Kept by you; a mover's busy
   assert.equal((await call("POST", "/api/admin/library/keep", { body: { id: ids.pinned, on: true } })).status, 200);
   assert.equal((await call("POST", "/api/admin/library/keep", { body: { id: "nope", on: true } })).status, 404);
   assert.equal((await call("POST", "/api/admin/library/keep", { body: { id: ids.pinned } })).status, 400);
-  const done = busyfiles.mark(path.dirname(paths.busy), "being moved to another drive");
+  const busyDir = path.dirname(paths.busy);
+  const done = busyfiles.register((abs) => (abs.startsWith(busyDir) ? "being moved to another drive" : null));
   try {
     const d = await list();
     assert.ok(!d.never.some((r) => r.id === ids.pinned));
