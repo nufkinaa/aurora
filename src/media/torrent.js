@@ -1,10 +1,9 @@
-// Torrent module: resolves a title to an IMDb id (keyless, via Cinemeta),
-// asks Torrentio for stream sources, and streams the chosen file over HTTP
-// with range support via WebTorrent. Everything is cached so repeat opens
-// are instant.
+// Torrent module: resolves a title to an IMDb id (keyless, via Cinemeta), asks
+// Torrentio for stream sources, and streams the chosen file over HTTP with range
+// support via WebTorrent. Everything is cached so repeat opens are instant.
 //
 //   Cinemeta   https://v3-cinemeta.strem.io/catalog/{type}/top/search={q}.json
-//   Torrentio  https://torrentio.strem.fun/lite/stream/{type}/{id}.json
+//   Torrentio  https://torrentio.strem.fun/stream/{type}/{id}.json
 //
 // For personal use on a private network.
 const fs = require("fs");
@@ -25,12 +24,10 @@ const loadWebTorrent = async () => {
   return WebTorrent;
 };
 
-// Loaded ahead, at a quiet moment after boot (preload, from server.js): the
-// module is hundreds of files, and the first torrent played after every
-// restart paid for reading them — 0.65 s on this PC's idle core, ~4 s on a
-// 2-CPU instance with company,
-// the event loop held for the server's every other viewer meanwhile. Only the
-// code: no client is made, no socket opened, until a torrent is played.
+// Loaded ahead, at a quiet moment after boot (preload, from server.js): the module
+// is hundreds of files, and reading them holds the event loop for 0.65 s on an idle
+// desktop core, ~4 s on a busy 2-CPU server. Only the code: no client is made, no
+// socket opened, until a torrent is played.
 const preload = (delayMs = 60 * 1000) => {
   if (!gate.enabled()) return;
   const t = setTimeout(() => { loadWebTorrent().catch(() => {}); }, delayMs);
@@ -40,11 +37,9 @@ const preload = (delayMs = 60 * 1000) => {
 const CACHE_DIR = path.join(config.CACHE_DIR, "torrents");
 
 // ---------- torrent-metadata cache ----------
-// The raw .torrent of every torrent we've ever readied, keyed by infoHash.
-// A cached re-add (replay, post-eviction seek, server restart) skips the
-// swarm metadata hunt entirely — the slowest cold step on weak swarms, and
-// the reason a magnet-only re-add needed a live peer just to remember what
-// the torrent contained. Files run ~20–100KB; capped below.
+// The raw .torrent of every torrent we've ever readied, keyed by infoHash. A cached
+// re-add (replay, post-eviction seek, server restart) skips the swarm metadata hunt,
+// the slowest cold step on weak swarms. Files run ~20–100KB; capped below.
 try {
   fs.mkdirSync(CACHE_DIR, { recursive: true });
 } catch {}
@@ -73,25 +68,21 @@ const sweepMetadataCache = (dir = CACHE_DIR, max = MAX_CACHED_TORRENTS) => {
       });
   } catch {}
 };
-// ---------- verified-bitfield persistence (S5) ----------
-// webtorrent re-hashes a torrent's ENTIRE store every time it is re-added:
-// after a server restart, a fully-downloaded multi-GB film pays a whole-disk
-// hash check before one byte can be served — the "it says downloaded but the
-// seek takes 30s" disease. webtorrent natively accepts a startup `bitfield`
-// (opts.bitfield, applied at metadata time behind its own length guard), so
-// the verified map is saved on every sweep and handed back on re-add.
-// Guards: the store files must still exist with EXACTLY the saved sizes, or
-// the whole map is discarded and a normal verify runs — failures only ever
-// fall toward re-checking. Save ordering is naturally safe: a piece reaches
-// the store BEFORE its bit is set, so a saved bit can never describe
-// unwritten data. Eviction destroys the store, so it drops the sidecar too.
+// ---------- verified-bitfield persistence ----------
+// webtorrent re-hashes a torrent's ENTIRE store every time it is re-added: after a
+// restart, a fully-downloaded film pays a whole-disk hash check before one byte can
+// be served. It accepts a startup `bitfield` (applied at metadata time behind its
+// own length guard), so the verified map is saved on every sweep and handed back on
+// re-add.
+// Guards: the store files must still exist with EXACTLY the saved sizes, or the map
+// is discarded and a normal verify runs. A piece reaches the store BEFORE its bit is
+// set, so a saved bit can never describe unwritten data. Eviction destroys the
+// store, so it drops the sidecar too.
 const bitfieldPath = (infoHash) => path.join(CACHE_DIR, `${infoHash}.bitfield.json`);
-// OFF the event loop (2026-10-26): the sweep ran a statSync per file and a
-// writeFileSync per torrent every minute, and on a busy disk — a torrent
-// arriving fast while streams are written — those waited 6–13 s each, with
-// every request in the house waiting behind them.
-// The map is taken first, the sizes after: a bit is set only once its piece
-// is in the store, so the sizes can only be at least what the map describes.
+// OFF the event loop: on a busy disk a statSync per file and a writeFileSync per
+// torrent wait 6–13 s each, with every request in the house behind them.
+// The map is taken first, the sizes after: a bit is set only once its piece is in
+// the store, so the sizes can only be at least what the map describes.
 const savingBitfield = new Set(); // infoHash: one save at a time per torrent
 const saveBitfield = (t) => {
   try {
@@ -123,12 +114,10 @@ const loadStartupBitfield = (infoHash) => {
 const dropBitfield = (infoHash) => {
   try { fs.unlinkSync(bitfieldPath(infoHash)); } catch {}
 };
-// Corruption tripwire (learned 2026-08-26): skipping re-verification also
-// skips corruption DETECTION — a bitfield that immortalizes bytes damaged by
-// the double-writer era (two instances sharing %TEMP%/webtorrent) makes
-// ffmpeg die on "verified" data forever. Any consumer that catches a hard
-// decode/read failure on a torrent calls this: the sidecar is dropped so the
-// NEXT add runs a full verify, and the store re-earns its trust.
+// Corruption tripwire: skipping re-verification also skips corruption DETECTION, and
+// a bitfield over damaged bytes makes ffmpeg die on "verified" data forever. Any
+// consumer that catches a hard decode/read failure on a torrent calls this: the
+// sidecar is dropped, so the NEXT add runs a full verify.
 const distrustBitfield = (infoHash) => {
   dropBitfield(infoHash);
   console.warn(
@@ -153,27 +142,20 @@ const STORE = new JsonStore(
     ids: {}, // "type|title|year" -> imdbId
   },
 );
-// Tolerate an older on-disk shape (pre-rewrite the file only had { torrents })
+// Tolerate an older on-disk shape (only { torrents })
 if (!STORE.data.streams) STORE.data.streams = {};
 if (!STORE.data.ids) STORE.data.ids = {};
 
-// Full Torrentio (not /lite) - many more sources per title
+// Full Torrentio (not /lite): many more sources per title
 const TORRENTIO_BASE = "https://torrentio.strem.fun";
 const CINEMETA_BASE = "https://v3-cinemeta.strem.io";
 const STREAMS_TTL = 6 * 3600 * 1000;
-// parser/ranking version — older cached lists must recompute.
-// 5: packs no longer penalised. 6: pre-release copies (CAM, TS, TC, screener,
-// HC) and burned-in subtitles read by media/releasekind.js, marked, ranked last.
-// 7: `formats` — the picture and sound badges (media/formats.js).
+// Bump when the parser or the ranking changes: older cached lists must recompute.
 const STREAMS_V = 7;
-// A cached source list is only ever answered from while it is under six hours
-// old and of today's shape (getSources below); after that it is dead weight —
-// and nothing removed it. Every title ever opened stayed in the file, the
-// file was read whole at boot and held in memory, and EVERY new lookup wrote
-// all of it back (3 MB on the live server after ten weeks, one write per
-// title page opened). The lists that can no longer be answered from are
-// dropped when the file is loaded and before each save. `ids` (title ->
-// IMDb id, permanent) is kept as it is.
+// A cached source list is only ever answered from while it is under six hours old
+// and of today's shape (getSources below). Older ones are dropped when the file is
+// loaded and before each save: the file is held in memory and written whole. `ids`
+// (title -> IMDb id, permanent) is kept as it is.
 const liveStreams = (entry, now) =>
   !!entry && entry.v === STREAMS_V && now - entry.at < STREAMS_TTL;
 const pruneStreams = (now = Date.now()) => {
@@ -187,12 +169,9 @@ const pruneStreams = (now = Date.now()) => {
   return dropped;
 };
 pruneStreams();
-// How long Torrentio gets to answer. This was 15s and that is below its floor:
-// measured 2026-07-31 over eleven requests across six titles, it never replied
-// faster than 19.4s, clustering on two plateaus at ~19.4s and ~38.9s (the same
-// scrape window, sometimes run twice). Every lookup therefore aborted, the route
-// returned 502, and both the site and the TV showed no sources at all — for the
-// 22 hours since the last request that beat the old budget.
+// How long Torrentio gets to answer. It never replies faster than 19.4 s and
+// clusters on two plateaus, ~19.4 s and ~38.9 s (the same scrape window, sometimes
+// run twice): anything shorter aborts every lookup and shows no sources at all.
 const SOURCES_TIMEOUT = 51000;
 const VIDEO_EXT = [".mp4", ".mkv", ".webm", ".avi", ".m4v", ".mov"];
 
@@ -205,31 +184,18 @@ const getClient = () => {
   if (!gate.enabled()) return Promise.reject(gate.offError());
   if (!clientPromise) {
     clientPromise = loadWebTorrent().then((W) => {
-      // Cap peer connections per torrent. A completed torrent otherwise keeps
-      // dialing new peers to seed — climbing to 100+ sockets at 0 MB/s, which
-      // both wastes resources and looks alarming in the buffering UI. 40 is
-      // plenty for fast streaming.
-      // seedOutgoingConnections:false makes webtorrent itself ignore peers
-      // offered by trackers/DHT/PEX once a torrent is done — it stops dialing
-      // out the moment there is nothing left to fetch (see quiesce()).
-      // utp:false — with utp-native installed, webtorrent dials EVERY IPv4
-      // peer uTP-first and only falls back to TCP after the whole 21-35s
-      // retry ladder; each dead uTP attempt squats in the maxConns budget.
-      // aria2 dials TCP immediately, and this network is documented UDP-
-      // hostile. Measured 2026-08-23: same swarm, aria2 44 conns vs our 20.
-      // numwant:200 — webtorrent's default asks a tracker for only 50
-      // addresses, once per ~30min; ask for more up front (trackers clamp
-      // as they see fit).
-      // uploadLimit: webtorrent does no choking — every connected peer that
-      // asks is sent pieces as fast as the line takes them. On a home line
-      // the UPLINK is what a remote viewer's stream goes out on, and a
-      // saturated uplink also delays the ACKs of everything coming in, the
-      // torrent's own download included. So uploads are capped (config
-      // "torrentUploadKBps", KB/s; -1 or 0 = no cap). The DEFAULT is -1, no
-      // cap, exactly as before — the owner's decision (2026-10-18: "No cap on
-      // downloads at all"): nothing here limits a torrent's speed or its
-      // connections unless the admin sets this. (512 KB/s, 4 Mbit/s, would
-      // keep a 20 Mbit/s uplink free for a remote viewer's stream.)
+      // Cap peer connections per torrent: a completed torrent otherwise keeps dialing new
+      // peers to seed, past 100 sockets. 40 is plenty for fast streaming.
+      // seedOutgoingConnections:false: webtorrent stops dialing out the moment there is
+      // nothing left to fetch (see quiesce()).
+      // utp:false: with utp-native installed, webtorrent dials EVERY IPv4 peer uTP-first
+      // and only falls back to TCP after a 21-35s retry ladder; each dead uTP attempt
+      // squats in the maxConns budget.
+      // numwant:200: by default it asks a tracker for only 50 addresses, once per ~30min.
+      // uploadLimit: webtorrent does no choking, and on a home line a saturated uplink
+      // also delays the ACKs of everything coming in. config "torrentUploadKBps" (KB/s)
+      // caps it; the default is -1, no cap, the owner's decision: nothing here limits a
+      // torrent's speed or its connections unless the admin sets this.
       clientInstance = new W({
         maxConns: 40,
         seedOutgoingConnections: false,
@@ -237,10 +203,10 @@ const getClient = () => {
         tracker: { getAnnounceOpts: () => ({ numwant: 200 }) },
         ...(config.TORRENT_UPLOAD_KBPS > 0 ? { uploadLimit: config.TORRENT_UPLOAD_KBPS * 1024 } : {}),
       });
-      // Pieces of several MB pass through Buffers at tens of MB a second
-      // while the JavaScript heap stays small, so V8 may not collect for a
-      // long time and the process grows past a GB of garbage (measured:
-      // lib/memnudge.js). While the client exists, a look every 2 s.
+      // Pieces of several MB pass through Buffers at tens of MB a second while the
+      // JavaScript heap stays small, so V8 may not collect for a long time and the process
+      // grows past a GB of garbage (lib/memnudge.js). While the client exists, a look
+      // every 2 s.
       const nudge = setInterval(() => { try { require("../lib/memnudge").check(); } catch {} }, 2000);
       nudge.unref?.();
       // A client-level error with no listener throws out of the event loop;
@@ -257,21 +223,21 @@ const getClient = () => {
   return clientPromise;
 };
 
-// Evict torrents nobody is watching so RAM / sockets / disk don't grow without
-// bound over a long-running server. lastAccess is bumped on every stream/status
-// touch; a torrent idle past the threshold is removed (and its files freed).
+// Evict torrents nobody is watching, so RAM / sockets / disk don't grow without
+// bound. lastAccess is bumped on every stream/status touch; a torrent idle past the
+// threshold is removed (and its files freed).
 const torrentAccess = new Map(); // infoHash -> last-access ms
 const TORRENT_IDLE_MS = 30 * 60 * 1000; // 30 min untouched -> evict
 const MAX_TORRENTS = 12; // hard cap; evict least-recently-used beyond it
 const touchTorrent = (infoHash) => torrentAccess.set(infoHash, Date.now());
 
 // ---------- pre-warm on intent ----------
-// The sources list opening means someone is choosing RIGHT NOW — join the
-// ★ BEST pick's swarm early (metadata + peer connections), so pressing Play
-// starts on a warm torrent instead of a cold add. Strictly bounded: one warm
-// slot (a newer intent replaces the old), one piece selected (an EMPTY
-// selection across ticks is the known piece-picker crash), never allowed to
-// fill the client, and swept after 5 minutes if nobody pressed Play.
+// The sources list opening means someone is choosing RIGHT NOW: join the ★ BEST
+// pick's swarm early (metadata + peer connections), so pressing Play starts on a
+// warm torrent. Strictly bounded: one warm slot (a newer intent replaces the old),
+// one piece selected (an EMPTY selection across ticks crashes the piece picker),
+// never allowed to fill the client, and swept after 5 minutes if nobody pressed
+// Play.
 const WARM_TTL_MS = 5 * 60 * 1000;
 const warmed = new Map(); // infoHash -> warmedAt
 const peerBoosts = new Map(); // infoHash -> last re-discovery nudge
@@ -292,18 +258,15 @@ const warmTorrent = (infoHash) => {
   perf.note(infoHash, "prewarmed", true);
   readyTorrent(infoHash)
     .then((t) => {
-      // Withhold the payload — a warm torrent holds connections, not bytes.
-      // If Play already arrived (any touch after ours), leave the selection
-      // alone: scopeToFile owns it now. (Even a lost race here self-heals —
-      // every range request re-scopes.)
+      // Withhold the payload: a warm torrent holds connections, not bytes. If Play already
+      // arrived (any touch after ours), leave the selection alone: scopeToFile owns it
+      // now, and every range request re-scopes.
       if (!warmed.has(infoHash)) return;
       if ((torrentAccess.get(infoHash) || 0) > warmAt + 1000) return;
       try {
-        // Selections are PER FILE in webtorrent (deselect(0, N) matches no
-        // interval and silently does nothing — measured: a "warm" torrent
-        // downloaded all 123MB). Drop each file's auto-selection, keep piece
-        // 0 so the selection is never empty across ticks (the known
-        // piece-picker crash).
+        // Selections are PER FILE in webtorrent (deselect(0, N) matches no interval and
+        // silently does nothing). Drop each file's auto-selection, keep piece 0 so the
+        // selection is never empty across ticks.
         for (const f of t.files) f.deselect();
         t.select(0, 0, false);
       } catch {}
@@ -311,10 +274,9 @@ const warmTorrent = (infoHash) => {
     .catch(() => warmed.delete(infoHash));
 };
 
-// In-flight remove+destroyStore teardowns. A readyTorrent re-add racing a
-// pending remove reads through half-destroyed store handles — the new
-// instance's reads then hang forever (~4MB then silence; seen live
-// 2026-07-24, and the failed unlinks are why stale staging piles up on C:).
+// In-flight remove+destroyStore teardowns. A readyTorrent re-add racing a pending
+// remove reads through half-destroyed store handles, and the new instance's reads
+// then hang forever.
 const removing = new Map(); // infoHash -> Promise<void>
 
 setInterval(() => {
@@ -347,9 +309,8 @@ setInterval(() => {
     perf.flush(hash, `evict-${why}`);
     console.log(`[torrent] evicted ${why} ${hash.slice(0, 8)}…`);
   };
-  // 0) warm torrents: any real touch after the warm promotes them to normal
-  //    lifecycle; abandoned ones (sources page opened, nothing played) go
-  //    after WARM_TTL_MS instead of holding a swarm for 30 minutes.
+  // 0) warm torrents: any real touch after the warm promotes them to normal lifecycle;
+  // abandoned ones (sources page opened, nothing played) go after WARM_TTL_MS.
   for (const [hash, at] of warmed) {
     const t = cl.torrents.find((x) => x.infoHash === hash);
     if (!t) {
@@ -365,11 +326,10 @@ setInterval(() => {
       evict(t, "warm-abandoned");
     }
   }
-  // 0.5) under-peered ACTIVE streams: webtorrent never re-asks for peers on
-  //      its own (one 50-address announce, then ~30 min of silence; DHT ~15
-  //      min — verified in its lib) — so nudge tracker + DHT for any
-  //      actively-watched torrent running low. Politeness: one nudge per
-  //      torrent per 3 minutes, watched-in-the-last-2-min torrents only.
+  // 0.5) under-peered ACTIVE streams: webtorrent never re-asks for peers on its own
+  // (one announce, then ~30 min of silence; DHT ~15 min), so nudge tracker + DHT for
+  // any actively-watched torrent running low. One nudge per torrent per 3 minutes,
+  // watched-in-the-last-2-min torrents only.
   for (const t of cl.torrents) {
     if (t.done || t._auroraQuiesced || !t.ready) continue;
     if (now - (torrentAccess.get(t.infoHash) || 0) > 120000) continue;
@@ -387,10 +347,9 @@ setInterval(() => {
       `[torrent] peer boost ${t.infoHash.slice(0, 8)}… (${t.numPeers} peers)`,
     );
   }
-  // 1) idle eviction — and stop peer discovery on anything already complete
-  //    (covers torrents that came up 100% from the store, whose 'done' event
-  //    fired before we could listen for it). Surviving torrents get their
-  //    verified bitfield persisted so a server restart never re-hashes them.
+  // 1) idle eviction, and stop peer discovery on anything already complete (covers
+  // torrents that came up 100% from the store, whose 'done' event fired before we
+  // could listen for it). Surviving torrents get their verified bitfield persisted.
   for (const t of [...cl.torrents]) {
     if (now - (torrentAccess.get(t.infoHash) || 0) > TORRENT_IDLE_MS)
       evict(t, "idle");
@@ -415,14 +374,13 @@ setInterval(() => {
 }, 60000).unref?.();
 
 // ---------- quiescing a finished torrent ----------
-// Once every byte we need is verified on disk there is nothing left to find:
-// announcing to trackers, answering DHT and holding wires open only burn
-// sockets and CPU. From here on the file is served straight off disk (see the
-// fast path in recoveringStream), so we stop looking for peers entirely.
+// Once every byte we need is verified on disk, announcing to trackers, answering DHT
+// and holding wires open only burn sockets and CPU: from here on the file is served
+// straight off disk (the fast path in recoveringStream).
 //
-// Deliberately REVERSIBLE — discovery is never destroyed, only silenced — so a
-// later request for a different, incomplete file of the same torrent (packs)
-// can bring it back to life via unquiesce().
+// Deliberately REVERSIBLE: discovery is silenced, never destroyed, so a later
+// request for a different, incomplete file of the same torrent (packs) can bring it
+// back via unquiesce().
 const quiesce = (t, why) => {
   if (!t || t._auroraQuiesced) return;
   t._auroraQuiesced = true;
@@ -482,20 +440,14 @@ const servedContentComplete = (t) =>
 // (bounded: one entry per torrent ever offered otherwise — lib/caches.js)
 const sourcesByHash = new (require("../lib/caches").BoundedMap)({ max: 2000, name: "torrent trackers by hash" });
 
-// Public trackers to always include. HTTP/HTTPS/WSS (TCP-based) come FIRST and
-// are the backbone: many networks — VPNs especially (NordVPN etc.) — block
-// UDP, which kills both DHT and udp:// trackers, leaving peer discovery with
-// no channel. TCP trackers get through. The udp:// entries are kept as a
-// bonus for networks where UDP works (they announce in parallel and simply
-// time out harmlessly where it doesn't).
+// Public trackers to always include. HTTP/HTTPS/WSS (TCP-based) come FIRST and are
+// the backbone: many networks, VPNs especially, block UDP, which kills both DHT and
+// udp:// trackers. The udp:// entries time out harmlessly there.
 const DEFAULT_TRACKERS = [
-  // HTTP/HTTPS/WSS (TCP) — the backbone. On a UDP-filtered connection (many
-  // residential ISPs + VPNs) DHT and udp:// trackers are dead, so the ONLY way
-  // to find peers is TCP trackers. The more live ones we announce to, the more
-  // torrents find reachable peers — so this list is deliberately broad.
-  // All entries were verified reachable 2026-07-23. Refresh from a maintained
-  // source when discovery degrades: github.com/ngosang/trackerslist (the
-  // trackers_all_http / _https / _ws lists), keeping TCP entries first.
+  // HTTP/HTTPS/WSS (TCP): deliberately broad, as the more live ones we announce to,
+  // the more torrents find reachable peers. Refresh from a maintained source when
+  // discovery degrades: github.com/ngosang/trackerslist (the trackers_all_http /
+  // _https / _ws lists).
   "http://tracker.opentrackr.org:1337/announce",
   "https://tracker.pmman.tech:443/announce",
   "https://ht.therarbg.to:443/announce",
@@ -516,15 +468,10 @@ const DEFAULT_TRACKERS = [
   "wss://tracker.webtorrent.dev:443",
   "wss://tracker.openwebtorrent.com:443",
   "wss://tracker.btorrent.xyz:443",
-  // UDP — faster where allowed (home networks without UDP filtering). These
-  // simply time out harmlessly where UDP is blocked.
-  //
-  // Ordered by a real announce to each, 2026-07-27: these four answered in
-  // ~2.5s with 30-50 peers apiece, while opentrackr timed out on both its UDP
-  // and HTTP entries. The download engine tries this group first (see
-  // magnetFor), so a dead tracker at the front is paid for in dead air before
-  // the first peer — re-measure with tools like the announce check in this
-  // file's history if discovery ever degrades again.
+  // UDP: faster where allowed, ordered by a real announce to each (the first four
+  // answer in ~2.5s with 30-50 peers apiece). The download engine tries this group
+  // first (see magnetFor), so a dead tracker at the front is paid for in dead air
+  // before the first peer: re-measure when discovery degrades.
   "udp://open.demonii.com:1337/announce",
   "udp://open.stealth.si:80/announce",
   "udp://tracker.torrent.eu.org:451/announce",
@@ -684,31 +631,28 @@ const parseTags = (name, title) => {
 const releasekind = require("./releasekind");
 const { formats } = require("./formats");
 
-// A dubbed release (re-voiced audio, or foreign-audio-only with no English
-// track) should never be the recommended pick — if it's not the source
-// language it can't be "best". Multi-audio packs that still include English
+// A dubbed release (re-voiced audio, or foreign-audio-only with no English track)
+// should never be the recommended pick. Multi-audio packs that still include English
 // stay eligible.
 const isDubbed = (title, languages) =>
   /\b(dub|dubbed|dublado|dubbing)\b/i.test(title) ||
   (languages.length > 0 && !languages.includes("EN"));
 
 // Collection packs (a movie inside a "Top 250" / trilogy / 110 GB anthology
-// torrent). They're bad sources: swarms are weaker per-file, metadata for a
-// giant torrent is slow to fetch, and the odds of a usable peer for YOUR file
-// are low ("637 seeders" on an IMDb-250 pack found zero usable peers live).
-// For movies, any fileIdx > 0 means multi-file; for series that's the normal
-// season-pack shape, so only name-matched collections are flagged there.
+// torrent): swarms are weaker per file, metadata for a giant torrent is slow to
+// fetch, and the odds of a usable peer for YOUR file are low. For movies, any
+// fileIdx > 0 means multi-file; for series that's the normal season-pack shape, so
+// only name-matched collections are flagged there.
 const PACK_RE =
   /\b(complete|collection|anthology|trilogy|duology|quadrilogy|boxset|box ?set|movie ?pack|top ?\d{2,4}|filmography|collezione|saga)\b/i;
 const isPack = (s, ttType) =>
   PACK_RE.test(s.release || "") || (ttType === "movie" && (s.fileIdx || 0) > 0);
 
-// "Best value" score for ranking + the recommended pick: 1080p is the sweet
-// spot, more seeders is better, and oversized files are penalised (slower to
-// start and heavier to transcode). 4K sits below 1080p here on purpose.
-// `sizeCapGb` is where the penalty starts: ~4.5 GB is fine for a movie, but a
-// single EPISODE at 3.6 GB is remux-grade overkill — without a lower cap it
-// outscored a 500 MB encode of the same episode.
+// "Best value" score for ranking + the recommended pick: 1080p is the sweet spot (4K
+// sits below it on purpose), more seeders is better, and oversized files are
+// penalised (slower to start and heavier to transcode). `sizeCapGb` is where the
+// penalty starts: ~4.5 GB is fine for a movie, but a single EPISODE at 3.6 GB is
+// remux-grade overkill.
 const GB = 1024 ** 3;
 const valueScore = (s, sizeCapGb = 4.5) => {
   if (s.cam || s.prerelease) return -1e6;
@@ -718,10 +662,8 @@ const valueScore = (s, sizeCapGb = 4.5) => {
   const seedBonus = Math.min(s.seeders || 0, 3000) / 100; // 0..30
   const gb = (s.sizeBytes || 0) / GB;
   const sizePenalty = gb > sizeCapGb ? (gb - sizeCapGb) * 8 : 0;
-  // Packs are ranked like any other source (elia 2026-10-18: "we are
-  // penalizing good pack sources when we shouldn't"): a well-seeded pack wins
-  // on quality, seeders and size like everyone else. `pack` stays a label.
-  // Burned-in subtitles cannot be turned off: below every clean copy.
+  // Packs are ranked like any other source: `pack` is only a label. Burned-in
+  // subtitles cannot be turned off: below every clean copy.
   return qBase + seedBonus - sizePenalty - (s.hardsub ? HARDSUB_PENALTY : 0);
 };
 const HARDSUB_PENALTY = 200;
@@ -730,10 +672,9 @@ const HARDSUB_PENALTY = 200;
 // then pre-release copies (releasekind.tierOf); by value inside each.
 const rankCompare = (sizeCap, extra = () => 0) => (a, b) =>
   releasekind.tierOf(a) - releasekind.tierOf(b) || valueScore(b, sizeCap) + extra(b) - (valueScore(a, sizeCap) + extra(a));
-// The ★ Best: the first copy that may be picked for someone — never a
-// pre-release copy, never a dub; a clean one before one with burned-in
-// subtitles. None at all (every copy is a cinema recording): no ★, and
-// nothing anywhere starts by itself.
+// The ★ Best: the first copy that may be picked for someone: never a pre-release
+// copy, never a dub; a clean one before one with burned-in subtitles. None at all
+// (every copy is a cinema recording): no ★, and nothing anywhere starts by itself.
 const markBest = (streams) => {
   const best = streams.find((s) => releasekind.pickable(s) && !s.hardsub) || streams.find((s) => releasekind.pickable(s));
   if (best) best.recommended = true;
@@ -767,11 +708,10 @@ const parseLanguages = (title) => {
 
 // ---------- sources ----------
 
-// What this server has LEARNED about a title's sources (media/sourcememory.js:
-// a source stalled here, failed a second-source probe, lost or won a race)
-// nudges the ranking: a small penalty or bonus on the value score. A list in
-// which no source has a history is returned exactly as it is — same array,
-// same order, same ★ pick. The cached list is never modified.
+// What this server has LEARNED about a title's sources (media/sourcememory.js: a
+// source stalled here, failed a second-source probe, lost or won a race) nudges the
+// ranking on the value score. A list in which no source has a history is returned
+// exactly as it is. The cached list is never modified.
 const withHistory = (streamId, streams, ttType) => {
   let hist = null;
   try { hist = require("./sourcememory").forTitle(String(streamId).toLowerCase()); } catch {}
@@ -838,17 +778,12 @@ const rankList = (rows, ttType) => {
       seen.add(s.infoHash);
       return true;
     })
-    // Best-value first: favour 1080p (the sweet spot), reward seeders, and
-    // penalise oversized files (episodes use a much lower size cap than
-    // movies). Burned-in subtitles below every clean copy, cinema copies at
-    // the very end. Quality-specific browsing still works via the quality
-    // filter pills.
+    // Best-value first (valueScore; episodes use a much lower size cap than movies).
+    // Burned-in subtitles below every clean copy, cinema copies at the very end.
     .sort(rankCompare(ttType === "series" ? 1.4 : 4.5));
 
-  // Cap the list, but reserve slots per quality tier: a flat top-40 by value
-  // let 1080p crowd out nearly every 4K option (large remuxes carry a big
-  // size penalty), leaving the 4K filter pill almost empty. Guarantee the
-  // best few of each tier survive the cap, in value order.
+  // Cap the list, but reserve slots per quality tier: in a flat top-40 by value 1080p
+  // crowds out nearly every 4K option, leaving the 4K filter pill almost empty.
   const kept = new Set(streams.slice(0, 40));
   for (const q of ["2160p", "1080p", "720p", "480p", "SD"]) {
     for (const s of streams
@@ -888,7 +823,7 @@ const getSources = async (type, title, year, season, episode) => {
 
   const cacheKey = `${ttType}|${streamId}`;
   const cached = STORE.data.streams[cacheKey];
-  // Fresh AND in the current shape (older cached entries lack `tags`)
+  // Fresh AND in the current shape
   if (liveStreams(cached, Date.now()) && cached.streams.length) {
     return { imdbId, streams: markBad(streamId, withHistory(streamId, cached.streams, ttType)) };
   }
@@ -910,11 +845,10 @@ const getSources = async (type, title, year, season, episode) => {
 
 // ---------- external subtitles ----------
 //
-// The providers, the Hebrew/English-only policy and the encoding handling all
-// live in media/websubs.js. This is just the two shapes the rest of the server
-// asks for: raw tracks (the download manager saves them as sidecars) and
-// player-ready tracks (proxied, because a browser can't unzip Wizdom's archive
-// or guess Windows-1255).
+// The providers, the language policy and the encoding handling all live in
+// media/websubs.js. This is just the two shapes the rest of the server asks for: raw
+// tracks (the download manager saves them as sidecars) and player-ready tracks
+// (proxied, because a browser can't unzip Wizdom's archive or guess Windows-1255).
 const websubs = require("./websubs");
 
 // opts: { release, fps } — the release being watched, so the subtitles timed
@@ -930,10 +864,9 @@ const getSubtitles = async (type, imdbId, season, episode, opts = {}) =>
     url: `/stream/websub?p=${s.provider}&r=${encodeURIComponent(s.ref)}${s.fps ? `&fps=${s.fps}` : ""}`,
   }));
 
-// One track as WebVTT, for the player.
-// (the punctuation of Hebrew files authored for players without bidi is put
-// right on the way — media/subsync.js; their timing can only be judged against
-// a file we hold, which a stream is not)
+// One track as WebVTT, for the player. The punctuation of Hebrew files authored for
+// players without bidi is put right on the way (media/subsync.js); their timing can
+// only be judged against a file we hold, which a stream is not.
 const fetchSubtitleAsVtt = async (track) => {
   const srt = websubs._internals.toSrt(await websubs.fetchSrt(track)) || "";
   return websubs.toVtt(require("./subsync").repair(srt, { subFps: track.fps }).srt);
@@ -959,10 +892,9 @@ const _readyTorrent = (infoHash) =>
         if (t && t.ready) return resolve(t);
 
         if (!t) {
-          // Trackers MUST be embedded in the magnet URI as &tr= params — passing
-          // them only via the `announce` option leaves WebTorrent DHT-only, which
-          // routinely finds 0 peers ("No nodes to query"). Combine Torrentio's
-          // trackers with a strong public default set.
+          // Trackers MUST be embedded in the magnet URI as &tr= params: passed only via the
+          // `announce` option they leave WebTorrent DHT-only, which routinely finds 0 peers.
+          // Torrentio's trackers plus the public default set.
           const announce = [
             ...new Set([
               ...(sourcesByHash.get(infoHash) || []),
@@ -973,14 +905,13 @@ const _readyTorrent = (infoHash) =>
             .map((t) => "tr=" + encodeURIComponent(t))
             .join("&");
           const magnet = `magnet:?xt=urn:btih:${infoHash}&${trParams}`;
-          // Cached .torrent first: metadata is instant and needs no peer.
-          // (webtorrent merges the `announce` option into every torrentId
-          // type, buffers included — verified against lib/torrent.js — so the
-          // tracker set rides along exactly as it does for magnets.)
+          // Cached .torrent first: metadata is instant and needs no peer. (webtorrent merges
+          // the `announce` option into every torrentId type, buffers included, so the tracker
+          // set rides along.)
           const cached = readCachedMetadata(infoHash);
-          // A persisted verified map (see saveBitfield) skips the full-store
-          // re-hash after a restart; webtorrent length-guards it at metadata
-          // time, and loadStartupBitfield already stat-guarded the files.
+          // A persisted verified map (see saveBitfield) skips the full-store re-hash after a
+          // restart; webtorrent length-guards it at metadata time, and loadStartupBitfield
+          // already stat-guarded the files.
           const startup = loadStartupBitfield(infoHash);
           if (startup) {
             let set = 0;
@@ -1032,14 +963,13 @@ const _readyTorrent = (infoHash) =>
               `[torrent] ${infoHash.slice(0, 8)}… ready, ${t.files.length} files, ${t.numPeers} peers`,
             );
           });
-          // Fully downloaded: stop hunting for peers and serve from disk. Deferred
-          // a tick so webtorrent finishes its own 'done' bookkeeping (it calls
-          // discovery.complete() right after this event) before we silence
-          // discovery and drop wires.
+          // Fully downloaded: stop hunting for peers and serve from disk. Deferred, so
+          // webtorrent finishes its own 'done' bookkeeping (it calls discovery.complete()
+          // right after this event) before we silence discovery and drop wires.
           t.on("done", () => setTimeout(() => quiesce(t, "done"), 1000));
-          // Persistent listener: readyTorrent's once("error") is removed after
-          // ready, so a LATER torrent error (tracker failure, bad piece) would
-          // otherwise be an unhandled 'error' event.
+          // Persistent listener: readyTorrent's once("error") is removed after ready, so a
+          // LATER torrent error (tracker failure, bad piece) would otherwise be an unhandled
+          // 'error' event.
           t.on("error", (err) =>
             console.error(
               `[torrent] ${infoHash.slice(0, 8)}… error:`,
@@ -1048,9 +978,9 @@ const _readyTorrent = (infoHash) =>
           );
         }
 
-        // Use once() + cleanup so repeated requests for the same not-yet-ready
-        // torrent (buffering polls, parallel video/subtitle/HLS calls) don't pile
-        // listeners onto the shared torrent object.
+        // once() + cleanup, so repeated requests for the same not-yet-ready torrent
+        // (buffering polls, parallel video/subtitle/HLS calls) don't pile listeners onto the
+        // shared torrent object.
         const onReady = () => {
           cleanup();
           resolve(t);
@@ -1077,25 +1007,19 @@ const _readyTorrent = (infoHash) =>
     }, reject);
   });
 
-// A file read stream that heals itself. WebTorrent streams created while the
-// torrent is still RE-VERIFYING an existing store can wedge forever: a piece
-// that gets store-verified after the stream attached never wakes the waiting
-// read (seen live twice, 2026-07-24 — playback froze after ~4 MiB on torrents
-// whose data was 100% on disk). If no bytes flow for 10s, destroy the inner
-// stream and recreate it at the exact byte offset — after verification has
-// settled the fresh stream sees the full bitfield and flows immediately. For
-// genuinely starved swarms the periodic recreate is harmless churn.
+// A file read stream that heals itself. WebTorrent streams created while the torrent
+// is still RE-VERIFYING an existing store can wedge forever: a piece that gets
+// store-verified after the stream attached never wakes the waiting read. If no bytes
+// flow for 10s, destroy the inner stream and recreate it at the exact byte offset.
+// For genuinely starved swarms the periodic recreate is harmless.
 const { PassThrough } = require("stream");
-// Give the swarm a REAL readahead target around the playhead. webtorrent's
-// own stream iterator marks at most TWO pieces critical ahead of a read
-// (min(1MB/pieceLength, 2) — which rounds to ZERO for the 4MB pieces of
-// typical movie releases), so a seek into cold territory crawled forward one
-// piece at a time. A critical flag lets a faster wire hotswap-steal a slow
-// wire's in-flight blocks for that piece — the "fetch HERE now" nudge a
-// playhead needs. Upstream never clears _critical flags, but a flag on a
-// completed piece is inert; the window is clamped to the requested range so
-// no marks land outside what a read will actually select (inert flags on a
-// pack's NEIGHBORING files would be permanent).
+// Give the swarm a REAL readahead target around the playhead. webtorrent's own
+// stream iterator marks at most TWO pieces critical ahead of a read
+// (min(1MB/pieceLength, 2), which rounds to ZERO for the 4MB pieces of typical movie
+// releases), so a seek into cold territory crawls forward one piece at a time. A
+// critical flag lets a faster wire steal a slow wire's in-flight blocks. Upstream
+// never clears the flags, but one on a completed piece is inert; the window is
+// clamped to the requested range so no marks land on a pack's NEIGHBORING files.
 const READAHEAD_BYTES = 8 * 1024 * 1024;
 const markCriticalWindow = (t, file, fromByte, lastByte) => {
   try {
@@ -1127,13 +1051,11 @@ const recoveringStream = (file, { start = 0, end, torrent: t } = {}) => {
   let waitingDrain = false; // the client is not reading: we are waiting for it, not for the swarm
   const RESUME_GIVE_UP_MS = 30000;
 
-  // Pick up a range that ended early or failed. Measured live on a cold swarm:
-  // webtorrent returns a *partial* range and emits 'end' (seen at +481308 of
-  // 2097152), so resuming is the difference between a whole range and a lie.
-  // We keep resuming while bytes flow, and give up only after half a minute of
-  // no progress at all — failing loudly matters, because the routes turn a
-  // stream error into a BROKEN response, which ffmpeg retries (-reconnect) and
-  // the browser reports honestly, whereas a short body is taken as real data.
+  // Pick up a range that ended early or failed: on a cold swarm webtorrent returns a
+  // *partial* range and emits 'end'. We keep resuming while bytes flow, and give up
+  // only after half a minute of no progress at all. Failing loudly matters: the routes
+  // turn a stream error into a BROKEN response, which ffmpeg retries (-reconnect),
+  // whereas a short body is taken as real data.
   const resumeOrFail = (why, err) => {
     if (closed) return;
     if (sent !== resumedAt) {
@@ -1153,11 +1075,11 @@ const recoveringStream = (file, { start = 0, end, torrent: t } = {}) => {
       );
       return;
     }
-    // Two things must not happen: a hot loop when the inner read closes
-    // instantly, and the heal timer spawning a SECOND inner read alongside this
-    // one (two live readers would interleave bytes into `out` and corrupt the
-    // range). A short delay fixes the first; refreshing lastData means the
-    // 10-second heal check can't fire inside that window, which fixes the second.
+    // Two things must not happen: a hot loop when the inner read closes instantly, and
+    // the heal timer spawning a SECOND inner read alongside this one (two live readers
+    // would interleave bytes into `out` and corrupt the range). A short delay fixes the
+    // first; refreshing lastData keeps the 10-second heal check out of that window,
+    // which fixes the second.
     lastData = Date.now();
     const again = setTimeout(() => {
       if (!closed) spawn();
@@ -1166,18 +1088,13 @@ const recoveringStream = (file, { start = 0, end, torrent: t } = {}) => {
   };
 
   const spawn = () => {
-    // FAST PATH: when every piece covering the remaining range is already
-    // verified, read straight from the on-disk store file. Measured live
-    // (2026-07-24): webtorrent's own read path wedges even on 100%-verified
-    // torrents at cold offsets — ~one piece per heal cycle, tail reads dead —
-    // while the bytes sit final on an idle disk. WebTorrent is only needed
-    // for pieces that don't exist yet.
+    // FAST PATH: when every piece covering the remaining range is already verified, read
+    // straight from the on-disk store file. webtorrent's own read path wedges even on
+    // 100%-verified torrents at cold offsets, while the bytes sit final on an idle disk.
     try {
       if (t && t.path) {
-        // progress >= 1 outranks the bitfield: on a store-resumed torrent
-        // webtorrent sets its downloaded counters but NOT the public
-        // bitfield (measured live: progress 1, file complete on disk, yet
-        // bitfield reported pieces missing — which also wedges its streams).
+        // progress >= 1 outranks the bitfield: on a store-resumed torrent webtorrent sets
+        // its downloaded counters but NOT the public bitfield.
         let all = t.progress >= 1;
         if (!all && t.bitfield && t.pieceLength) {
           all = true;
@@ -1202,14 +1119,11 @@ const recoveringStream = (file, { start = 0, end, torrent: t } = {}) => {
           wire();
           return;
         }
-        // NOTE: do NOT extend this to serve a PARTIAL verified stretch from
-        // disk. Tried 2026-07-25 and it made streaming far worse: handing the
-        // read back to webtorrent at every gap meant one 10s heal PER PIECE
-        // (measured on Silo S03E04 — 14 heals with offsets marching in exact
-        // 262144-byte steps, ~26 KB/s effective), because a disk read doesn't
-        // drive webtorrent's piece selection the way its own read stream does.
-        // The whole-range check above is only safe because it needs nothing more
-        // from the swarm.
+        // NOTE: do NOT extend this to serve a PARTIAL verified stretch from disk. Handing
+        // the read back to webtorrent at every gap means one 10s heal PER PIECE (~26 KB/s),
+        // because a disk read doesn't drive webtorrent's piece selection the way its own
+        // read stream does. The whole-range check above is only safe because it needs
+        // nothing more from the swarm.
       }
     } catch {}
     // Every (re)spawned swarm read re-anchors the critical window at its
@@ -1218,12 +1132,11 @@ const recoveringStream = (file, { start = 0, end, torrent: t } = {}) => {
     try {
       inner = file.createReadStream({ start: start + sent, end: last });
     } catch (err) {
-      // The torrent was destroyed under us — idle/over-cap eviction, or an
-      // admin remove — and webtorrent throws "File is destroyed" synchronously.
-      // From the heal timer below that was an uncaughtException every 2.5s
-      // forever, with the HTTP response left hanging open (seen live
-      // 2026-07-25). Fail the stream instead: the routes already turn a stream
-      // error into a closed response, so the client can retry.
+      // The torrent was destroyed under us (idle/over-cap eviction, or an admin remove),
+      // and webtorrent throws "File is destroyed" synchronously: from the heal timer below
+      // that is an uncaughtException every 2.5s, with the HTTP response left hanging open.
+      // Fail the stream instead: the routes turn a stream error into a closed response, so
+      // the client can retry.
       if (!closed) {
         closed = true;
         clearInterval(tick);
@@ -1251,13 +1164,11 @@ const recoveringStream = (file, { start = 0, end, torrent: t } = {}) => {
         });
       }
     });
-    // The INNER read finishing is not the same as the RANGE being delivered.
-    // Both routes send Content-Length up front, so ending short here is a lie:
-    // the browser reports ERR_CONTENT_LENGTH_MISMATCH (seen live on the seek
-    // prefetch), and ffmpeg — which reads offset seeks through this very route —
-    // takes the short read as end-of-file, dies with "Invalid data found /
-    // Error muxing a packet", and the player gets a 504 on a seek the swarm
-    // could actually have served. Resume from where it stopped instead.
+    // The INNER read finishing is not the same as the RANGE being delivered. Both routes
+    // send Content-Length up front, so ending short here is a lie: the browser reports
+    // ERR_CONTENT_LENGTH_MISMATCH, and ffmpeg, which reads offset seeks through this
+    // very route, takes the short read as end-of-file and dies. Resume from where it
+    // stopped instead.
     inner.on("end", () => {
       if (closed) return;
       if (sent < wanted) return resumeOrFail("range ended short");
@@ -1278,18 +1189,14 @@ const recoveringStream = (file, { start = 0, end, torrent: t } = {}) => {
       clearInterval(tick);
       return;
     }
-    // A response still open is somebody watching this torrent, whether bytes
-    // are moving or not (a player with a full buffer, or paused). The sweeper
-    // used to hear of a viewer only when a REQUEST arrived — and a TV or a
-    // browser plays a whole film from ONE range request: thirty minutes in,
-    // the torrent was evicted as idle with its store destroyed, the read died
-    // with "File is destroyed", and the film froze while the player asked
-    // again and the swarm was joined from cold (measured: tools/stall-rig).
+    // A response still open is somebody watching this torrent, whether bytes are moving
+    // or not (a full buffer, a pause). A TV or a browser plays a whole film from ONE
+    // range request, so requests alone would have the torrent evicted as idle thirty
+    // minutes in.
     if (t && t.infoHash) touchTorrent(t.infoHash);
-    // The CLIENT not reading (its buffer is full, it paused) is not a stalled
-    // swarm: no bytes are asked for, so none arrive. Recreating the read every
-    // 10 s then only re-aimed the critical pieces at a paused position and
-    // left one more chunk queued per round.
+    // The CLIENT not reading (its buffer is full, it paused) is not a stalled swarm: no
+    // bytes are asked for, so none arrive. Recreating the read would only re-aim the
+    // critical pieces at a paused position and leave one more chunk queued per round.
     if (waitingDrain) {
       lastData = Date.now();
       return;
@@ -1321,12 +1228,11 @@ const recoveringStream = (file, { start = 0, end, torrent: t } = {}) => {
 };
 
 // Scope piece-selection to one file of a multi-file torrent. The default
-// whole-torrent selection makes webtorrent's per-block piece loop walk EVERY
-// piece for every connected wire ON THE MAIN THREAD — a 250-movie collection
-// pack (hundreds of thousands of pieces) was measured at 100%+ CPU and 5-6s
-// HTTP latency. Deselect-all THEN select the file happens in one tick, so the
-// selection is never empty when a peer event fires (the old trySelectWire
-// "null.missing" crash trigger was an empty selection left across ticks).
+// whole-torrent selection makes webtorrent's per-block piece loop walk EVERY piece
+// for every connected wire ON THE MAIN THREAD: a 250-movie pack takes 100%+ CPU and
+// 5-6s of HTTP latency. Deselect-all THEN select the file happens in one tick: an
+// empty selection left across ticks crashes webtorrent (trySelectWire,
+// "null.missing").
 const scopeToFile = (t, file) => {
   try {
     if (
@@ -1385,13 +1291,12 @@ const removeTorrent = (infoHash) =>
     p.then(() => resolve(true));
   });
 
-// How much of the FILE we're actually serving has arrived, 0..1 (null when we
-// aren't scoped to a file yet). `t.progress` can't answer this: it spans the
-// whole torrent — so a 2 GB movie inside a 110 GB pack tops out near 2% — and
-// it counts partly-arrived pieces across everything, which is what made the
-// admin bar leap ahead early and then never land. Bytes over the served file's
-// piece range, read off the bitfield (which, unlike the File.downloaded getter,
-// can't throw out of the piece picker).
+// How much of the FILE we're actually serving has arrived, 0..1 (null when we aren't
+// scoped to a file yet). `t.progress` can't answer this: it spans the whole torrent,
+// so a 2 GB movie inside a 110 GB pack tops out near 2%, and it counts
+// partly-arrived pieces. Bytes over the served file's piece range, read off the
+// bitfield (which, unlike the File.downloaded getter, can't throw out of the piece
+// picker).
 const servedFileProgress = (t) => {
   const file = t && t._auroraFile;
   if (!t || !file || !file.length || !t.bitfield || !t.pieceLength) return null;
@@ -1439,9 +1344,9 @@ const listTorrents = () => {
   }));
 };
 
-// De-dupe concurrent readyTorrent calls for the same infoHash (two profiles
-// opening the same stream, or the buffering poll racing the video request) so
-// they share ONE add instead of racing into a duplicate-add error.
+// De-dupe concurrent readyTorrent calls for the same infoHash (two profiles opening
+// the same stream, or the buffering poll racing the video request), so they share
+// ONE add instead of racing into a duplicate-add error.
 const readying = new Map(); // infoHash -> Promise<torrent>
 const readyTorrent = (infoHash) => {
   if (!gate.enabled()) return Promise.reject(gate.offError());
@@ -1450,14 +1355,12 @@ const readyTorrent = (infoHash) => {
   if (inflight) return inflight;
   const p = _readyTorrent(infoHash);
   readying.set(infoHash, p);
-  // (.finally returns a promise of its own that rejects with p: left alone it
-  // was the "[unhandledRejection] Timed out finding peers" in the log)
+  // (.finally returns a promise of its own that rejects with p)
   p.finally(() => {
     if (readying.get(infoHash) === p) readying.delete(infoHash);
   }).catch(() => {});
-  // The map's reference has no consumer of its own — without this, a shared
-  // rejection ("Timed out finding peers") also fires as an unhandledRejection
-  // even though every real caller handled it.
+  // The map's reference has no consumer of its own: without this, a rejection every
+  // real caller handled also fires as an unhandledRejection.
   p.catch(() => {});
   return p;
 };
@@ -1476,10 +1379,10 @@ const pickVideoFile = (torrent, fileIdx) => {
   );
 };
 
-// A subtitle file's language, read from its name, and its flags:
-// a language NAME anywhere in the path ("Subs/3_Hebrew.srt"), or a code as
-// one of the last two words of the file name ("Movie.2019.1080p.heb.srt",
-// "Movie.en.forced.srt") — never a code found mid-title ("It.Follows").
+// A subtitle file's language, read from its name, and its flags: a language NAME
+// anywhere in the path ("Subs/3_Hebrew.srt"), or a code as one of the last two words
+// of the file name ("Movie.2019.1080p.heb.srt", "Movie.en.forced.srt"), never a code
+// found mid-title ("It.Follows").
 const subtitleFileName = (name) => {
   const subnames = require("./subnames");
   const base = path.basename(name, path.extname(name));
@@ -1529,22 +1432,16 @@ const clearCache = () => {
 // Synchronous peek for telemetry/admin: the client only if it already exists.
 const clientIfLoaded = () => clientInstance;
 
-// Build a magnet URI (+ tracker list) for an infoHash, combining any trackers
-// Torrentio gave us for it with the strong public default set. Used by the
-// download-to-server manager, which persists the result so it survives a
-// restart (after which sourcesByHash is empty).
-// The magnet handed to the DOWNLOAD engine (aria2). Streaming builds its own
-// (see getSources/_readyTorrent) and keeps the list exactly as it is, because
-// WebTorrent needs the wss:// entries to reach browser peers.
+// The magnet (+ tracker list) handed to the DOWNLOAD engine (aria2), which persists
+// it so it survives a restart (sourcesByHash is empty then). Streaming builds its
+// own (_readyTorrent), because WebTorrent needs the wss:// entries to reach browser
+// peers.
 //
-// ORDER MATTERS MORE THAN LENGTH here, measured 2026-07-27 by announcing to
-// every tracker in the list: the first entry was dead, and aria2 worked through
-// it before anything else — 22.3 seconds before the download had a single peer.
-// Leading with the udp:// trackers (which answered in ~2.5s with 30-50 peers
-// each) brought that to 0.8 seconds. The wss:// entries are dropped outright:
-// only a browser can speak to a WebSocket tracker, so for aria2 they are pure
-// waiting. Nothing is hardcoded as "dead" — trackers come back, and a short
-// tracker timeout (see media/aria2.js) is what keeps a dead one cheap.
+// ORDER MATTERS MORE THAN LENGTH: aria2 works through the list from the front. The
+// udp:// trackers first brought the first peer from 22.3 seconds to 0.8. The wss://
+// entries are dropped: only a browser can speak to a WebSocket tracker. Nothing is
+// hardcoded as "dead"; a short tracker timeout (media/aria2.js) is what keeps a dead
+// one cheap.
 const magnetFor = (infoHash) => {
   const all = [
     ...new Set([...(sourcesByHash.get(infoHash) || []), ...DEFAULT_TRACKERS]),
