@@ -126,7 +126,7 @@ module.exports = {
   "franchise.save": "tp",
   // home
   "home.hero.details": "wtp",
-  "home.hero.mute": "wt",
+  "home.hero.mute": "t",
   "home.hero.party": "t",
   "home.hero.play": "wtp",
   "home.hero.more": "w", // the menu of the title on top
@@ -197,14 +197,14 @@ module.exports = {
   // party
   "party.join": "tp",
   // peek
-  "peek.close": "w",
-  "peek.hh.dismiss": "wt",
-  "peek.recommend": "wt",
-  "peek.details": "wt",
-  "peek.mylist": "wt",
-  "peek.play": "wt",
-  "peek.playontv": "w", // [phone-remote]
-  "peek.remove": "w",
+
+  "peek.hh.dismiss": "t",
+  "peek.recommend": "t",
+  "peek.details": "t",
+  "peek.mylist": "t",
+  "peek.play": "t",
+  // [phone-remote]
+
   // pick
   "pick.another": "tp",
   "pick.example": "tp",

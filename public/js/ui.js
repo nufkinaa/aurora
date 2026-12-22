@@ -137,15 +137,13 @@ const PROXY_ART_HOSTS = new Set([
 // drawn 150px wide on a phone doesn't need a 200 KB scan. Local library
 // covers (/img/<id>) and proxied catalogue art both take it; stills, frames
 // and unknown hosts pass through untouched.
-// `full` (artUpgrade.js): the address the picture deserves regardless of the
-// line — the one the idle-time upgrade swaps in later.
 const ART_MAX = 1920;
-export const artUrl = (u, w, { full = false } = {}) => {
+export const artUrl = (u, w) => {
   if (!u || typeof u !== "string") return u;
   // On a slow line (net.js) the picture is asked for at the size it is drawn,
   // not at the screen's 2–3× density: about a third of the bytes, and on a
   // phone-sized poster the difference is hard to see.
-  const density = lite() && !full ? 1 : Math.min(2, window.devicePixelRatio || 1);
+  const density = lite() ? 1 : Math.min(2, window.devicePixelRatio || 1);
   // 1920: as wide as the catalogue's backdrops come. (This stopped at 1280
   // until 1.6.81, and the billboard — drawn ~2100px wide on a 1080p monitor,
   // more on a scaled laptop — was that picture stretched: elia's "the hero
