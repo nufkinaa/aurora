@@ -11,7 +11,7 @@ const make = () => {
   const pic = el("img", { alt: "", decoding: "async" });
   const what = el("b", { dir: "auto" });
   const where = el("small", { dir: "auto" });
-  const go = el("button", { type: "button", class: "tvbar-go focusable", "data-ui": "tvbar.open", onclick: () => navigate(`#/remote/${encodeURIComponent(device.deviceId)}`) }, el("span", { class: "tvbar-pic" }, pic), el("span", { class: "tvbar-words" }, what, where));
+  const go = el("button", { type: "button", class: "tvbar-go focusable", "data-ui": "tvbar.open", onclick: () => navigate(`#/remote/${encodeURIComponent(device.deviceId)}`) }, el("span", { class: "tvbar-pic", html: icons.tv }, pic), el("span", { class: "tvbar-words" }, what, where));
   const pause = el("button", {
     type: "button", class: "icon-btn focusable", "data-ui": "tvbar.playpause",
     onclick: async () => {

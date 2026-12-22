@@ -29,7 +29,7 @@ const downloadsNote = () => {
 export const faceLines = ({ page = false } = {}) => {
   const kids = !!state.profile?.kids;
   return [
-    !kids && !page && { icon: icons.download, label: "Downloads", note: downloadsNote(), to: "#/downloads", ui: "you.downloads" },
+    !kids && !(page && matchMedia("(max-width: 760px)").matches) && { icon: icons.download, label: "Downloads", note: downloadsNote(), to: "#/downloads", ui: "you.downloads" },
     isNews() && { icon: icons.new, label: "What's new", dot: true, to: "#/new", ui: "you.new" },
     { icon: icons.gear, label: "Settings", to: "#/preferences", ui: "you.settings" },
     "-",

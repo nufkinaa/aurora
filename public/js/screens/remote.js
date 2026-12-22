@@ -157,6 +157,7 @@ export const renderRemote = async (root, params = {}) => {
         pic.dataset.src = src;
         pic.classList.remove("in");
         pic.classList.toggle("tall", !n.backdrop);
+        pic.parentNode.hidden = !src; // (nothing to show: the words take its place)
         if (src) pic.src = src; else pic.removeAttribute("src");
       }
       // (a seek of ours that has not landed yet is not undone by an older word from the device)
