@@ -1,19 +1,11 @@
 // "What do we watch tonight?" — the apps' pure half (src/groupPick.ts): the
 // steps, the lines, the code rules; and the website's copy
 // (public/js/groupwords.js) held to it word for word and rule for rule.
-// (node's own modules, without @types/node)
-declare const __dirname: string;
-const fs = require('fs');
-const path = require('path');
 import * as G from '../../src/groupPick';
 import type {GroupSession} from '../../src/groupPick';
+import {loadWeb} from './web-twin';
 
-const web = (() => {
-  const text = fs.readFileSync(path.join(__dirname, '../../../public/js/groupwords.js'), 'utf8');
-  const names = [...text.matchAll(/^export const (\w+)/gm)].map(m => m[1]);
-  // eslint-disable-next-line no-new-func
-  return new Function(`${text.replace(/^export /gm, '')}\nreturn {${names.join(', ')}};`)() as typeof G;
-})();
+const web = loadWeb('groupwords.js') as unknown as typeof G;
 
 const member = (o: Partial<G.GroupMember>): G.GroupMember => ({
   id: 'x|d', profileId: 'x', name: 'X', role: 'voter', app: 'phone', host: false, away: false, answered: 0, done: false, ...o,

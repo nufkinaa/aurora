@@ -17,7 +17,8 @@ const fs = require('fs');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const path = require('path');
 
-const motionStub = {reduced: () => false, tween: () => {}, EASE: {}, clamp: (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))};
+const motion = loadWeb('play/motion.js', {reducedMotion: () => false});
+const motionStub = {rand: motion.rand, reduced: () => false, tween: () => {}, EASE: {}, clamp: (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))};
 const web = {
   reel: loadWeb('play/reel.js'),
   tally: loadWeb('play/tally.js'),

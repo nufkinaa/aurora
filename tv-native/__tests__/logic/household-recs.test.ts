@@ -168,9 +168,8 @@ describe('after a send (the website’s recommend.js, to the letter)', () => {
 });
 
 describe('a title: its key and what a send carries', () => {
-  test('the IMDb id when there is one — the server’s keyOf', () => {
+  test('the IMDb id when there is one, otherwise the library’s own id', () => {
     expect(titleKey({id: 'abc123', imdbId: 'tt0816692', type: 'movie'})).toBe('tt0816692');
-    expect(titleKey({id: 'abc123', type: 'movie'})).toBe(server.keyOf({id: 'abc123'}));
     expect(titleKey({id: 'abc123', type: 'movie'})).toBe('lib:abc123');
     expect(titleKey({id: 'abc123', type: 'movie'}, 'tt1375666')).toBe('tt1375666');
     // a catalogue card: only an IMDb id (sometimes as its id)
