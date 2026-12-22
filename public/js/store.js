@@ -30,6 +30,17 @@ export const rememberProfile = (id, token) => {
 };
 export const forgetProfile = (id) => {
   ls.drop("aurora-profile");
+  ls.drop("aurora-last"); // (the face a closed server's sign-in opens with)
   if (id) sess.drop(`aurora-token-${id}`);
 };
 export const savedToken = (id) => sess.get(`aurora-token-${id}`);
+
+// "Keep me signed in on this device" (the server's half: authz.wallSession): what this person
+// chose here. Before anybody chose: yes on a phone, and on a computer only they have used.
+export const keepHere = (id = "") => {
+  const said = ls.json("aurora-keep", {})[id];
+  if (typeof said === "boolean") return said;
+  const others = ls.json("aurora-recent-profiles", []).filter((x) => x !== id).length;
+  return !others || matchMedia("(pointer: coarse) and (max-width: 760px)").matches;
+};
+export const setKeep = (id, on) => ls.setJson("aurora-keep", { ...ls.json("aurora-keep", {}), [id || ""]: !!on });

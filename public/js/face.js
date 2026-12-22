@@ -6,15 +6,17 @@ import { navigate } from "./router.js";
 import { openMenu } from "./menu.js";
 import { paintFace } from "./shell.js";
 import { showProfileGate } from "./screens/profiles.js";
+import { openDoor } from "./door.js";
 import { showReportSheet } from "./report.js";
 import { isNews } from "./news.js";
 
-export const switchProfile = () =>
+export const switchProfile = (pick = null) =>
   showProfileGate(() => {
+    openDoor();
     paintFace(state.profile);
     navigate("#/");
     dispatchEvent(new HashChangeEvent("hashchange")); // (already on Home: drawn again)
-  }, { dismissable: true });
+  }, { dismissable: true, pick });
 
 const childMode = () => document.dispatchEvent(new CustomEvent("aurora-child-mode"));
 const signOut = () => document.dispatchEvent(new CustomEvent("aurora-sign-out"));
@@ -40,7 +42,7 @@ export const faceLines = ({ page = false } = {}) => {
     { icon: icons.report, label: "Report a problem", do: showReportSheet, ui: "you.report" },
     "-",
     { icon: icons.child, label: kids ? "Leave Children mode" : "Children mode", do: childMode, ui: "child.open" },
-    state.authMode !== "closed" && !kids && { icon: icons.switch, label: "Switch profile", do: switchProfile, ui: "you.switch" },
+    state.authMode !== "closed" && !kids && { icon: icons.switch, label: "Switch profile", do: () => switchProfile(), ui: "you.switch" },
     state.user && !kids && { icon: icons.out, label: "Sign out", do: signOut, ui: "you.signout" },
   ];
 };

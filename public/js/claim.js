@@ -1,93 +1,78 @@
-// The one-time sign-in confirmation (prompt 10, account = profile).
-// In transition mode this modal IS the migration: entering an unclaimed
-// profile at the wall shows it before the profile opens — confirm the
-// username, maybe add an email, set a password only if the profile never had
-// one. elia's spec: "everybody will have to confirm that they remember" — so
-// at the wall it's required (no Later); closing it returns to the wall.
-import { el, toast, openDialog } from "./ui.js";
+// A name to sign in with, once per person (while the server moves to sign-ins, and from Settings
+// for whoever has none): the username, a password if there never was one, and an email if wanted.
+import { toast } from "./ui.js";
 import { api } from "./api.js";
 import { state } from "./state.js";
+import { keepHere } from "./store.js";
+import { passwordProblem } from "./passrules.js";
+import { doorPage, ask, question, quiet, whyNot } from "./door.js";
 
-// `claimable` is {suggestedUsername, hasPassword, name} from api.claimable.
-// opts.required: no "Later" — closing cancels the profile entry (onCancel).
-export const showClaimModal = (claimable, onClaimed, opts = {}) => {
-  const uname = el("input", {
-    type: "text", class: "focusable", value: claimable?.suggestedUsername || "",
-    placeholder: "Username", maxlength: "24",
-    autocapitalize: "none", spellcheck: "false", autocomplete: "username",
-  });
-  const email = el("input", {
-    type: "email", class: "focusable", placeholder: "Email (optional — sign in with it too)",
-    maxlength: "80", autocomplete: "email",
-  });
-  const pw = el("input", { type: "password", class: "focusable", placeholder: "Pick a password (4+ characters)", autocomplete: "new-password" });
-  const pw2 = el("input", { type: "password", class: "focusable", placeholder: "Repeat the password", autocomplete: "new-password" });
-  const err = el("div", { class: "pw-error hidden" });
-  const needsPassword = !claimable?.hasPassword;
+// claimable: { suggestedUsername, hasPassword, name } from api.claimable
+export const showClaim = (claimable, { profileId = state.profile && state.profile.id, onDone, onCancel } = {}) => {
+  const said = { username: claimable.suggestedUsername || "", password: "", email: "" };
+  let done = false;
+  let sending = false;
+  const page = doorPage({ cls: "narrow", label: "Your sign-in", back: () => page.close(), onGone: () => { if (!done && onCancel) onCancel(); } });
+  const step = (spec, f, back) => page.set({ back, body: [question({ ...spec, field: f, hiddenName: said.username })], focus: f.input });
 
-  // (the one dialog layout, ui.js openDialog: Cancel / Later, the X, Esc and a
-  // press outside all cancel)
-  let d = null;
-  let cancelled = true;
-  const close = (wasCancelled) => {
-    cancelled = !!wasCancelled;
-    if (d) d.close();
+  const name = (error = "") => {
+    const f = ask({ key: "username", autocomplete: "username", maxlength: "24", value: said.username, help: "Letters and numbers." });
+    step({
+      title: "Pick a username", sub: "You sign in with it from now on, on every device.",
+      onGo: () => {
+        said.username = f.value().trim();
+        if (!said.username) return f.say("Type a username.");
+        (claimable.hasPassword ? email : password)();
+      },
+    }, f, () => page.close());
+    f.input.select();
+    if (error) f.say(error);
   };
-
-  const submit = async (btn) => {
-    err.classList.add("hidden");
-    if (needsPassword && pw.value !== pw2.value) {
-      err.textContent = "The passwords don't match.";
-      err.classList.remove("hidden");
-      return;
-    }
-    btn.disabled = true;
-    try {
-      const r = await api.claimAccount({
-        profileId: opts.profileId || state.profile?.id,
-        username: uname.value.trim(),
-        email: email.value.trim(),
-        ...(needsPassword ? { password: pw.value } : {}),
-      });
-      state.user = r.user;
-      close(false);
-      toast(`Welcome, @${r.user.username} — you're signed in`, "🎉");
-      onClaimed?.(r.user);
-    } catch (e) {
-      err.textContent = e.message || "That didn't work.";
-      err.classList.remove("hidden");
-    } finally {
-      btn.disabled = false;
-    }
+  const password = (error = "") => {
+    const f = ask({ key: "newPassword", type: "password", autocomplete: "new-password", isNew: true, personal: () => [said.username, claimable.name], value: said.password });
+    step({
+      title: "Choose a password", sub: "You have none yet. It opens your profile and signs you in.",
+      onGo: () => {
+        said.password = f.value();
+        const bad = passwordProblem(said.password);
+        if (bad) return f.say(bad);
+        email();
+      },
+    }, f, () => name());
+    if (error) f.say(error);
   };
-
-  const goBtn = el("button", { class: "btn btn-primary focusable" }, opts.required ? "Confirm & continue" : "Turn my sign-in on");
-  goBtn.addEventListener("click", () => submit(goBtn));
-  for (const i of [uname, email, pw, pw2]) {
-    i.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(goBtn); });
-  }
-
-  d = openDialog({
-    title: opts.required ? "One-time setup" : "Make this profile yours",
-    icon: "🔑", size: "m", cls: "claim-modal", focus: uname,
-    body: [
-      el("p", { class: "claim-sub" },
-        `Aurora now has real sign-in — and your profile IS your account. Confirm the username for `,
-        el("strong", {}, claimable?.name || state.profile?.name || "this profile"),
-        ` once, and every device signs in with it. `,
-        needsPassword
-          ? el("span", { class: "claim-dim" }, "Pick the password you'll sign in with — nothing about your history or list changes.")
-          : el("span", { class: "claim-dim" }, "Your profile password stays your password — nothing new to remember.")),
-      el("div", { class: "field" }, el("label", {}, "Username"), uname),
-      el("div", { class: "field" }, email),
-      needsPassword && el("div", { class: "field" }, pw),
-      needsPassword && el("div", { class: "field" }, pw2),
-      err,
-    ],
-    actions: [
-      el("button", { type: "button", class: "btn focusable", onclick: () => close(true) }, opts.required ? "Cancel" : "Later"),
-      goBtn,
-    ],
-    onClose: () => { if (cancelled) opts.onCancel?.(); },
-  });
+  const email = (error = "") => {
+    const f = ask({ key: "email", type: "email", inputmode: "email", autocomplete: "email", maxlength: "80", placeholder: "you@example.com", value: said.email });
+    const go = async () => {
+      if (sending) return;
+      sending = true;
+      f.busy(true);
+      try {
+        const r = await api.claimAccount({
+          profileId, username: said.username, email: said.email, keep: keepHere(profileId),
+          ...(claimable.hasPassword ? {} : { password: said.password }),
+        });
+        const user = r.session ? r.user : null; // (not kept here: only this tab is in)
+        state.user = user;
+        done = true;
+        toast(`From now on you sign in as ${r.user.username}`);
+        if (onDone) await onDone(user);
+        page.close();
+      } catch (e) {
+        const why = whyNot(e);
+        if (/password/i.test(why)) password(why);
+        else if (/email/i.test(why)) f.say(why);
+        else if (e && e.status && e.status < 500 && e.status !== 429) name(why);
+        else f.say(why);
+      } finally { sending = false; f.busy(false); }
+    };
+    step({
+      title: "Add your email", sub: "It gets you back in if you forget your password.",
+      onGo: () => { said.email = f.value().trim(); if (!said.email) return f.say("Type your email, or press Not now."); go(); },
+      under: [quiet("Not now", () => { said.email = ""; go(); })],
+    }, f, () => (claimable.hasPassword ? name() : password()));
+    if (error) f.say(error);
+  };
+  name();
 };
+export const showClaimModal = (claimable, onClaimed, opts = {}) => showClaim(claimable, { ...opts, onDone: onClaimed });

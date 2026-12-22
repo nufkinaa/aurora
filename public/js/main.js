@@ -21,8 +21,9 @@ import { appRunning, onSigninRequired, onSignedOut } from "./session.js";
 import { showResetWall, resetWallUp } from "./resetwall.js";
 import { renderHome } from "./screens/home.js";
 import { showProfileGate } from "./screens/profiles.js";
+import { openDoor } from "./door.js";
 import { showLoginScreen } from "./screens/login.js";
-import { showClaimModal } from "./claim.js";
+import { showClaim } from "./claim.js";
 import { showShortcutsOverlay } from "./screens/shortcuts.js";
 import { initPrefetch } from "./prefetch.js";
 import { track } from "./usage.js";
@@ -414,7 +415,7 @@ const boot = async () => {
     const link = /^#\/reset\/([A-Za-z0-9_-]{20,200})$/.exec(location.hash || "");
     if (link) {
       try { history.replaceState(history.state, "", "#/"); } catch {}
-      const res = await showLoginScreen({ view: "reset", token: link[1] });
+      const res = await showLoginScreen({ view: "reset", token: link[1], stay: true });
       if (res && res.profile) {
         state.user = res.user || null;
         loginEntry = res;
@@ -425,7 +426,7 @@ const boot = async () => {
       // the next load asks nothing early as the remembered profile (it would
       // only be refused — index.html; setProfile says when it may again).
       ls.drop("aurora-early");
-      const res = await showLoginScreen();
+      const res = await showLoginScreen({ stay: true });
       state.user = (res && res.user) || null;
       if (res && res.profile) loginEntry = res;
     }
@@ -448,6 +449,7 @@ const boot = async () => {
     // (replaceState: no hashchange — setting location.hash here fired one
     // AFTER startRouter's own first render, and the screen was built twice)
     try { history.replaceState(history.state, "", "#/saved"); } catch { location.hash = "#/saved"; }
+    openDoor();
     startRouter(document.getElementById("app"));
     {
       const off = navigator.onLine === false;
@@ -460,6 +462,7 @@ const boot = async () => {
   }
 
   const start = () => {
+    openDoor(); // (nobody was asked anything: the app simply shows)
     paintFace(state.profile);
     startRouter(document.getElementById("app"));
     appRunning(); // from here on, losing the sign-in is session.js's business
@@ -484,18 +487,18 @@ const boot = async () => {
 
   // Transition-mode migration must also reach devices that AUTO-enter a
   // remembered profile (they never touch the wall, so the wall's claim step
-  // would never fire for them). Same one-time modal, same rules; cancelling
-  // drops back to the wall. setProfile has already run here, so the profile
-  // token is attached for the claimable check.
+  // would never fire for them). Same question, same rules; Back is the faces, and
+  // nobody is kept. setProfile has already run here, so the profile token is
+  // attached for the claimable check.
   const claimGateThenStart = async (p) => {
-    if (state.authMode === "transition" && !state.user) {
+    if (state.authMode === "transition" && !(state.user && state.user.claimed)) {
       let claimable = null;
       try { claimable = (await api.claimable(p.id)).claimable; } catch {}
       if (claimable) {
-        showClaimModal(claimable, () => start(), {
-          required: true,
+        showClaim(claimable, {
           profileId: p.id,
-          onCancel: () => showProfileGate(start),
+          onDone: () => start(),
+          onCancel: () => { if (state.user) api.logout().catch(() => {}); state.user = null; showProfileGate(start); },
         });
         return;
       }
@@ -554,7 +557,7 @@ const boot = async () => {
         const r = await api.sessionProfileToken();
         if (r.token && r.profileId === p.id) {
           await setProfile(p, r.token);
-          start(); // signed in — nothing left to claim
+          await claimGateThenStart(p);
           return true;
         }
       } catch {}

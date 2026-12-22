@@ -1,6 +1,6 @@
 // Thin API client.
 import { takeBlur } from "./blur.js";
-import { ls } from "./store.js";
+import { ls, keepHere } from "./store.js";
 
 // Unlock token for the active protected profile, attached to every request so
 // the server lets through reads/writes for that profile.
@@ -467,10 +467,11 @@ export const api = {
 
   serverInfo: () => json("/api/server-info"),
 
-  // Sign-in: the session is an HttpOnly cookie. `token`: an unlock token to ask with before any
+  // Sign-in: the session is an HttpOnly cookie. `keep`: whether this device stays signed in
+  // (store.js keepHere). `token`: an unlock token to ask with before any
   // profile is active.
   me: (token) => json("/api/me", token ? { headers: { "X-Profile-Token": token } } : {}),
-  login: (username, password) => post("/api/auth/login", { username, password }),
+  login: (username, password, keep) => post("/api/auth/login", { username, password, keep }),
   logout: () => post("/api/auth/logout", {}),
   signupRequest: (fields) => post("/api/auth/signup", fields),
   accountSessions: () => json("/api/auth/sessions"),
@@ -482,12 +483,12 @@ export const api = {
   // session → profile unlock token (a signed-in device never retypes the password)
   sessionProfileToken: () => post("/api/auth/profile-token", {}),
   setProfileEmail: (profileId, email) => post(`/api/profiles/${encodeURIComponent(profileId)}/email`, { email }),
-  googleWebFinish: (state) => post("/api/auth/google/web-finish", { state }),
+  googleWebFinish: (state, keep) => post("/api/auth/google/web-finish", { state, keep }),
   // TV pairing by QR: the phone's confirm screen (#/pair/:code)
   devicePairDescribe: (code) => json(`/api/auth/device/describe/${encodeURIComponent(code)}`),
   devicePairApprove: (code) => post("/api/auth/device/approve", { code }),
   googleStart: () => post("/api/auth/google/start", {}),
-  googlePoll: (pollId) => post("/api/auth/google/poll", { pollId }),
+  googlePoll: (pollId, keep) => post("/api/auth/google/poll", { pollId, keep }),
   googleLink: (pollId) => post("/api/auth/google/link", { pollId }),
   // ---- auth-round: Google with a purpose, password reset (docs/auth-round.md) ----
   googleStartFor: (intent) => post("/api/auth/google/start", { intent }),
@@ -499,10 +500,10 @@ export const api = {
   resetWithCodeFor: (profileId, code) => post("/api/auth/reset/code", { profileId, code }),
   resetEmail: (identifier) => post("/api/auth/reset/email", { identifier }),
   resetCheck: (token) => post("/api/auth/reset/check", { token }),
-  resetComplete: (token, newPassword, signOutOthers = true) => post("/api/auth/reset/complete", { token, newPassword, signOutOthers }),
+  resetComplete: (token, newPassword, signOutOthers = true, keep = undefined) => post("/api/auth/reset/complete", { token, newPassword, signOutOthers, keep }),
   passwordOptions: () => json("/api/auth/password/options"),
-  changePassword: (newPassword, currentPassword, signOutOthers = false, clientId) =>
-    post("/api/auth/password", { newPassword, ...(currentPassword ? { currentPassword } : {}), signOutOthers, ...(clientId ? { clientId } : {}) }),
+  changePassword: (newPassword, currentPassword, signOutOthers = false, clientId, keep) =>
+    post("/api/auth/password", { newPassword, keep, ...(currentPassword ? { currentPassword } : {}), signOutOthers, ...(clientId ? { clientId } : {}) }),
   suggest: (q, type, limit, { profileId = "", signal } = {}) =>
     json(
       `/api/search/suggest?v=2&q=${encodeURIComponent(q)}${type ? `&type=${type}` : ""}${limit ? `&limit=${limit}` : ""}` +
@@ -523,11 +524,11 @@ export const api = {
   // `pin`: the household PIN, which opens a grown-up's profile that has no
   // password once the house has a kids profile (the server answers
   // `pinRequired` when it wants one)
-  unlockProfile: (id, password, pin) => post(`/api/profiles/${id}/unlock`, pin ? { password, pin } : { password }),
+  unlockProfile: (id, password, pin, keep = keepHere(id)) => post(`/api/profiles/${id}/unlock`, { password, keep, ...(pin ? { pin } : {}) }),
   // `clientId` (optional): this tab's socket, so a forced reset saved here
   // does not tell this very tab that the profile was signed out
   setPassword: (id, newPassword, currentPassword, clientId) =>
-    post(`/api/profiles/${id}/password`, { newPassword, currentPassword, ...(clientId ? { clientId } : {}) }),
+    post(`/api/profiles/${id}/password`, { newPassword, currentPassword, keep: keepHere(id), ...(clientId ? { clientId } : {}) }),
   createProfile: (fields) => post("/api/profiles", fields),
   // Seconds watched today — only the narrator's "you've been at this a while" uses it.
   todayWatchTime: (id) => json(`/api/profiles/${encodeURIComponent(id)}/today`),

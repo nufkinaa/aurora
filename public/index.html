@@ -74,6 +74,9 @@
         if (named) {
           try { mine = sessionStorage.getItem("aurora-token-" + id); } catch {}
         }
+        // Nobody is kept signed in here: the door is next, so the bar does not show first
+        // (js/door.js; main.js takes the class off if there was nothing to ask).
+        if (!mine && how !== "open" && !JSON.parse(localStorage.getItem("aurora-keep") || "{}")[id]) document.documentElement.classList.add("door");
         ask("/api/me", mine);
         ask("/api/server-info");
         const known = named && (how === "open" || how === "token");

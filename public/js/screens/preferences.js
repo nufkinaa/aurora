@@ -5,7 +5,7 @@ import { el, toast, rerenderInPlace, keptScrollFor, restoreScrollY, promptSheet,
 import { loadLibrary, loadProfiles, state, applyAppearance, setPersonPref } from "../state.js";
 import { api, setAuthToken } from "../api.js";
 import { navigate, untilLeave } from "../router.js";
-import { profileModal, kidsLabel } from "./profiles.js";
+import { profileModal, kidsLabel } from "./profilemodal.js";
 import { applyCueStyle, cuePreview, paintCuePreview } from "./player.js";
 // [player-options] sound + the look of subtitles, the person's (2026-10-19)
 import { readStyle, nextChoice, styleLabel, SUB_STYLE_KEYS, SUB_STYLE_SETTINGS } from "../subStyle.js";
