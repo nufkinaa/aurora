@@ -293,7 +293,8 @@ for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
     assert.equal((await page.textContent(".player .player-name")).trim(), "Holiday Film");
     assert.equal((await page.textContent(".player .player-sub")).trim(), "On this device");
     for (const gone of ["AirPlay", "Episodes", "Next episode"]) assert.equal(await page.locator(`${player.ctrl(gone)}:not(.hidden)`).count(), 0, `${gone} is not offered for a local film`);
-    assert.deepEqual((await player.menu(page, "Settings")).map((i) => i.text).filter((t) => /together|wrong/.test(t)), []);
+    await player.press(page, "Settings");
+    assert.doesNotMatch(await page.locator(".player .player-panel").innerText(), /together|wrong/i);
     await player.closePanel(page);
     assert.match(await page.evaluate(() => document.querySelector(".player video").currentSrc), /^blob:/);
     if (name === "desktop") {

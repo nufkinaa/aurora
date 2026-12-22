@@ -71,7 +71,7 @@ export const addNext = (player) => {
   player.upNextShown = false;
   player.nextAtEnd = null; // the film ends before the count does: it goes on to this one then
   let counting = null;
-  player.nextCard = ({ kicker, title, art = null, scene = false, count = 0, go, going = "Play", goUi = "player.upnext.play", icon = icons.play, stay = "Watch the credits", stayUi = "player.upnext.dismiss", onStay = null, big = false }) => {
+  player.nextCard = ({ kicker, title, art = null, scene = false, count = 0, go, going = "Play", goUi = "player.upnext.play", icon = icons.play, stay = "Watch the credits", stayUi = "player.upnext.dismiss", onStay = null, big = false }) => { // data-ui
     const said = el("span", { class: "card-count", role: "timer" });
     const light = el("i");
     player.showCard(el("div", { class: `player-card upnext${big ? " big" : ""}` },
@@ -112,8 +112,8 @@ export const addNext = (player) => {
     track("feat", { f: "still_watching_shown" });
     player.nextCard({
       kicker: "Nobody touched anything for a while", title: "Still watching?", big: true,
-      go: () => { track("feat", { f: "still_watching_keep" }); go(); }, going: "Keep watching", goUi: "player.stillwatching.keep",
-      stay: "Stop here", stayUi: "player.stillwatching.done", onStay: () => { track("feat", { f: "still_watching_done" }); player.exit(); },
+      go: () => { track("feat", { f: "still_watching_keep" }); go(); }, going: "Keep watching", goUi: "player.stillwatching.keep", // data-ui
+      stay: "Stop here", stayUi: "player.stillwatching.done", onStay: () => { track("feat", { f: "still_watching_done" }); player.exit(); }, // data-ui
     });
   };
   // May something start by itself after this one?

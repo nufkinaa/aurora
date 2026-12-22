@@ -16,15 +16,15 @@ export const addFace = (player) => {
     playBtn,
     button("Forward 10 seconds", icons.forward10, null, () => player.skip(1)));
 
-  const muteBtn = button("Mute", icons.volume, "player.mute", () => toggleMute());
+  const muteBtn = button("Mute", icons.volume, "player.mute", () => toggleMute()); // data-ui
   const volume = player.volSlider = el("input", { type: "range", class: "vol-slider focusable", min: "0", max: "100", "aria-label": "Volume" });
 
-  const soundBtn = button("Subtitles and sound", icons.cc, "player.subtitles.open", () => player.togglePanel("sound"));
+  const soundBtn = button("Subtitles and sound", icons.cc, "player.subtitles.open", () => player.togglePanel("sound")); // data-ui
   // (the season is the server's to list: an episode of the library, watched with it in reach)
-  const episodesBtn = isEpisode ? button("Episodes", icons.episodes, "player.episodes.open", () => player.togglePanel("episodes")) : null;
-  const nextBtn = player.nextBtn = button("Next episode", icons.next, "player.next", () => { if (player.nextKnown) player.goNext(player.nextKnown); }, "next-btn hidden");
-  const gearBtn = button("Settings", icons.gear, "player.settings.open", () => player.togglePanel("gear"));
-  const fullBtn = button("Full screen", icons.fullscreen, "player.fullscreen", () => toggleFullscreen());
+  const episodesBtn = isEpisode ? button("Episodes", icons.episodes, "player.episodes.open", () => player.togglePanel("episodes")) : null; // data-ui
+  const nextBtn = player.nextBtn = button("Next episode", icons.next, "player.next", () => { if (player.nextKnown) player.goNext(player.nextKnown); }, "next-btn hidden"); // data-ui
+  const gearBtn = button("Settings", icons.gear, "player.settings.open", () => player.togglePanel("gear")); // data-ui
+  const fullBtn = button("Full screen", icons.fullscreen, "player.fullscreen", () => toggleFullscreen()); // data-ui
   player.panelButtons = { sound: soundBtn, episodes: episodesBtn, gear: gearBtn };
   player.nextKnown = null;
 
@@ -43,7 +43,7 @@ export const addFace = (player) => {
   // ---------- one icon at the top, when there is something to play on ----------
   // A TV of yours that is on comes first; then AirPlay is a line in the gear.
   const cast = { tvs: [], air: false, onAir: false };
-  const castBtn = button("Play on a TV", icons.tv, "player.playontv", () => player.playOnTv(), "player-cast hidden");
+  const castBtn = button("Play on a TV", icons.tv, "player.playontv", () => player.playOnTv(), "player-cast hidden"); // data-ui
   const airBtn = button("AirPlay", icons.airplay, "player.airplay", () => { if (player.air) player.air.pick(); }, "player-cast hidden");
   player.topBar.append(castBtn, airBtn);
   player.paintCast = (now) => {

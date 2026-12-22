@@ -96,7 +96,7 @@ export const addCues = (player) => {
       redrawActive(tt, moved);
     }
   };
-  const liftCues = player.liftCues = (on) => {
+  player.liftCues = (on) => {
     if (on && video.webkitDisplayingFullscreen) on = false;
     if (on === cuesLifted) return; // showControls runs on every mouse move — act on transitions only
     cuesLifted = on;

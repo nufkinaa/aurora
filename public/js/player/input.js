@@ -104,6 +104,9 @@ export const addInput = (player) => {
   // ---------- arrows, keys, media keys ----------
   const busyElsewhere = () =>
     !!document.querySelector(".modal-backdrop:not(.leaving), .menu-wrap:not(.leaving), .look-notice-wrap") || /INPUT|TEXTAREA|SELECT/.test((document.activeElement && document.activeElement.tagName) || "");
+  // Left and right move the film. On a button they walk the row instead, but only when the keys
+  // brought the focus there: the film starts with it on Play, and a click leaves it behind.
+  let walking = false;
   const onNavMove = player.onNavMove = (e) => {
     const at = document.activeElement;
     const dir = e.detail;
@@ -116,15 +119,15 @@ export const addInput = (player) => {
     if (at !== volSlider && busyElsewhere()) return;
     if (player.panelOpen()) return showControls(); // the arrows walk the panel
     const side = dir === "left" ? -1 : dir === "right" ? 1 : 0;
+    if (!side) walking = true;
     if (controlsHidden()) {
       e.preventDefault();
-      if (side) return skip(side);
+      if (side) { walking = false; return skip(side); }
       showControls();
       return scrubber.focus({ preventScroll: true });
     }
     showControls();
-    // Left and right move the film, except on a button, where they walk the row.
-    const onButton = at && at !== scrubber && overlay.contains(at) && at.closest("button, .vol-slider");
+    const onButton = walking && at && at !== scrubber && overlay.contains(at) && at.closest("button, .vol-slider");
     if (side && !onButton) {
       skip(side);
       e.preventDefault();
@@ -142,6 +145,7 @@ export const addInput = (player) => {
     n: () => { if (player.nextKnown) player.goNext(player.nextKnown); },
   };
   const onKey = player.onKey = (e) => {
+    if (e.key === "Tab") walking = true;
     if (e.ctrlKey || e.metaKey || e.altKey || (document.activeElement !== volSlider && busyElsewhere())) return;
     // (a Hebrew or Russian keyboard: the key by its place, not by the letter it types)
     const place = /^Key[A-Z]$/.test(e.code || "") && !/^[a-z]$/i.test(e.key) ? e.code.slice(3) : e.key;

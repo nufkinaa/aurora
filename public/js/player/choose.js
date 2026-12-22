@@ -64,7 +64,7 @@ export const addChoose = (player) => {
       el("div", { class: "timing-row" },
         small("Earlier", "Subtitles earlier", "player.subtitles.nudge", () => player.nudgeSubs(-0.5)),
         el("span", { class: "timing-now", role: "status" }, off ? `${Math.abs(off).toFixed(1)} s ${off > 0 ? "later" : "earlier"}` : "As it came"),
-        small("Later", "Subtitles later", "player.subtitles.nudge", () => player.nudgeSubs(0.5))),
+        small("Later", "Subtitles later", "player.subtitles.nudge", () => player.nudgeSubs(0.5))), // data-ui
       player.timingSaid ? el("p", { class: "timing-said", role: "status" }, player.timingSaid.text)
         : item._local ? null
           : choice({ key: "match", words: player.resyncable(t) ? "Match them to the sound" : "Load them again", ui: "player.subtitles.resync", cls: "plain", run: () => player.resyncSubs() }),
@@ -101,7 +101,7 @@ export const addChoose = (player) => {
       !tracks.length ? el("p", { class: "panel-said" }, "This one has no subtitles yet") : null,
       on >= 0 ? el("div", { class: "panel-row size" }, el("span", { class: "panel-label" }, "Size"),
         small("A", "Smaller subtitles", "player.subtitles.style", () => { player.setOption("subSize", sizes[size - 1]); player.paintPanel(); }, size <= 0),
-        small("A", "Larger subtitles", "player.subtitles.style", () => { player.setOption("subSize", sizes[size + 1]); player.paintPanel(); }, size >= sizes.length - 1)) : null);
+        small("A", "Larger subtitles", "player.subtitles.style", () => { player.setOption("subSize", sizes[size + 1]); player.paintPanel(); }, size >= sizes.length - 1)) : null); // data-ui
   };
 
   const sound = () => {
@@ -119,7 +119,7 @@ export const addChoose = (player) => {
       voices ? el("div", { class: "voices", role: "group", "aria-label": "Voices" }, VOICES.map(([words, key, note]) =>
         choice({
           key: words, words, small: note, on: voice === key,
-          ui: key === "nightMode" ? "player.audio.night" : key ? "player.audio.dialogue" : "player.audio.normal",
+          ui: key === "nightMode" ? "player.audio.night" : key ? "player.audio.dialogue" : "player.audio.normal", // data-ui
           run: () => {
             for (const k of AUDIO_FX_KEYS) if ((playerPrefs.get(k, false) === true) !== (k === key)) player.setOption(k, k === key);
             player.paintPanel();

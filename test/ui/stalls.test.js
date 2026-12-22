@@ -44,7 +44,7 @@ ui.test("Home is accepted and never answered: the skeleton, then \"Aurora is out
   assert.match(await empty.textContent(), /Aurora is out of reach/);
   assert.equal(await page.locator("#app .empty button", { hasText: "Try again" }).count(), 1);
   // the rest of the app is alive around it
-  assert.equal(await page.locator("#nav .nav-item").first().isVisible(), true);
+  assert.equal(await page.locator("#nav a").first().isVisible(), true);
   // counted once, as a request that got no answer — not passed over like a cancelled one
   const said = await reported(page);
   assert.ok(said.some((s) => /^http\|GET \/api\/home\?profile\|\|0$/.test(s)), `the error reports: ${JSON.stringify(said)}`);

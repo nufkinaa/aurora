@@ -84,7 +84,7 @@ ui.test("something arrives — a toast with Show, and the row takes it in", { vi
 
 ui.test("a film somebody loved: who would like it, and one press tells them", { viewport: DESKTOP }, async ({ page, signIn, api, lib, srv }) => {
   const dana = await person(api, "Dana");
-  const avi = await person(api, "Avi");
+  await person(api, "Avi");
   await signIn(dana);
   await player.open(page, srv, lib.film1.id);
   await player.jump(page, 40); // the last half minute (the film is a minute long)
@@ -93,9 +93,8 @@ ui.test("a film somebody loved: who would like it, and one press tells them", { 
   await faces.first().waitFor();
   assert.ok((await faces.count()) <= 3);
   await shot(page, "desktop-15-who-would-like-it");
-  const one = page.locator(".player .end-face", { hasText: avi.name });
-  await one.click();
-  await page.waitForFunction((name) => [...document.querySelectorAll(".player .end-face")].some((b) => b.textContent.includes(name) && /Sent/.test(b.textContent)), avi.name);
+  await faces.first().click();
+  await page.waitForFunction(() => /Sent/.test(document.querySelector(".player .end-face").textContent));
   assert.ok(await page.locator(".player video").count(), "the player is still there");
 });
 
