@@ -4,13 +4,14 @@ import React, {useEffect, useRef, useState} from 'react';
 import {FlatList, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Btn from '../components/Btn';
-import Icon, {IconName} from '../components/Icon';
+import Icon from '../components/Icon';
 import Line from '../components/Line';
 import NavRail from '../components/NavRail';
 import PageHead from '../components/Page';
 import {useApp} from '../AppContext';
-import {goSection, markNewSeen, NavSection, useMe} from '../navSection';
+import {goSection, markNewSeen, useMe} from '../navSection';
 import {RootStackParamList} from '../navigation';
+import {canTry as mayTry, earlierFor, NewsPlace, NOW} from '../news';
 import theme, {useTvMetrics} from '../theme';
 import {APP_VERSION} from '../update';
 import {useRouteShown} from '../useRouteShown';
@@ -18,45 +19,7 @@ import {useBack} from './door';
 
 const {colors, fontSize, spacing} = theme;
 
-// `to`: where "Try it" goes; without it there is nothing to press. A child is not sent to choose with others.
-type To = NavSection | 'Watched' | 'Wrapped' | 'GroupPick' | 'Downloads';
-type Thing = {icon: IconName; title: string; what: string; to?: To};
-
-// The one list to change at a release: three things. What was there moves to the top of EARLIER.
-const NOW: Thing[] = [
-  {
-    icon: 'home',
-    title: 'A whole new Aurora',
-    what: 'One evening sky, one button that plays, and far fewer things in the way. Home, titles, search, the player and Settings were all made again.',
-    to: 'home',
-  },
-  {
-    icon: 'sparkle',
-    title: 'Help me choose',
-    what: 'Three that fit you, each with a line why. None of them? Three others. Or choose together with whoever is on the sofa.',
-    to: 'ai',
-  },
-  {
-    icon: 'clock',
-    title: "What you've watched, in one list",
-    what: 'Everything you watched, newest first. Take one off, or all of it. Only you see it.',
-    to: 'Watched',
-  },
-];
-const EARLIER: Omit<Thing, 'icon'>[] = [
-  {title: 'Aurora Wrapped 2026', what: 'Your year in Aurora, told as a story. Here until the year ends.', to: 'Wrapped'},
-  {title: 'Choose together, with Aurora', what: 'Everyone says what they feel like, and Aurora picks three titles for the whole room.', to: 'GroupPick'},
-  {title: 'Quicker skips and resume', what: 'A film you come back to and the next episode start faster.'},
-  {title: 'Full sound', what: 'Films with 5.1 sound keep all their channels when your line has room.'},
-  {title: 'Children mode', what: 'One press, and every device signed in as you shows only what suits your child.', to: 'settings'},
-  {title: 'Continue watching, fixed', what: 'One card per series, and it always shows the next episode.', to: 'home'},
-  {title: 'Play on the TV from your phone', what: 'Start a film here from your phone, and steer it from there.'},
-  {title: 'The calendar', what: "What comes out when, and what is already here.", to: 'calendar'},
-  {title: 'Watch a series of films in order', what: 'A film that belongs to one says so on its page.'},
-  {title: 'Hebrew subtitles for everything', what: 'Aurora finds them when a title has none.', to: 'settings'},
-  {title: 'Search in Hebrew, or by voice', what: 'Press the microphone and say what you want to watch.', to: 'search'},
-  {title: 'Say what is wrong with a copy', what: 'Wrong language or a bad picture: Aurora looks for a better one.'},
-];
+const EARLIER = earlierFor('tv');
 
 export default function WhatsNew({navigation}: NativeStackScreenProps<RootStackParamList, 'WhatsNew'>) {
   const {profileId} = useApp();
@@ -69,12 +32,12 @@ export default function WhatsNew({navigation}: NativeStackScreenProps<RootStackP
   useEffect(() => markNewSeen(APP_VERSION), []);
   useBack(older ? () => setOlder(false) : null);
 
-  const go = (to?: To) => {
+  const go = (to?: NewsPlace) => {
     if (!to) return;
     if (to === 'Watched' || to === 'Wrapped' || to === 'GroupPick' || to === 'Downloads') navigation.push(to);
     else goSection(navigation, 'settings', to);
   };
-  const canTry = (t: {to?: To}) => !!t.to && !(kid && t.to === 'GroupPick');
+  const canTry = (t: {to?: NewsPlace}) => mayTry(t, kid);
 
   return (
     <View style={styles.root}>

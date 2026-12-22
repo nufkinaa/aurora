@@ -1,0 +1,47 @@
+// What's new, for the TV and the phone app: this round in three things, the older ones shorter. The one
+// file to change at a release: what was in NOW moves to the top of EARLIER.
+import type {NavSection} from './navSection';
+
+/** Where "Try it" goes; a thing without it is only told. */
+export type NewsPlace = NavSection | 'Watched' | 'Wrapped' | 'GroupPick' | 'Downloads';
+type Thing = {title: string; what: string; to?: NewsPlace; /** said on one of the two only */ on?: 'tv' | 'phone'};
+
+export const NOW: (Thing & {icon: 'home' | 'sparkle' | 'clock'})[] = [
+  {
+    icon: 'home',
+    title: 'A whole new Aurora',
+    what: 'One evening sky, one button that plays, and far fewer things in the way. Home, titles, search, the player and Settings were all made again.',
+    to: 'home',
+  },
+  {
+    icon: 'sparkle',
+    title: 'Help me choose',
+    what: 'Three that fit you, each with a line why. None of them? Three others. Or choose together with whoever is on the sofa.',
+    to: 'ai',
+  },
+  {
+    icon: 'clock',
+    title: "What you've watched, in one list",
+    what: 'Everything you watched, newest first. Take one off, or all of it. Only you see it.',
+    to: 'Watched',
+  },
+];
+const EARLIER: Thing[] = [
+  {title: 'Aurora Wrapped 2026', what: 'Your year in Aurora, told as a story. Here until the year ends.', to: 'Wrapped'},
+  {title: 'Choose together, with Aurora', what: 'Everyone says what they feel like, and Aurora picks three titles for the whole room.', to: 'GroupPick'},
+  {title: 'Quicker skips and resume', what: 'A film you come back to and the next episode start faster.'},
+  {title: 'Full sound', what: 'Films with 5.1 sound keep all their channels when your line has room.'},
+  {title: 'Children mode', what: 'One press, and every device signed in as you shows only what suits your child.', to: 'settings'},
+  {title: 'Continue watching, fixed', what: 'One card per series, and it always shows the next episode.', to: 'home'},
+  {on: 'tv', title: 'Play on the TV from your phone', what: 'Start a film here from your phone, and steer it from there.'},
+  {on: 'phone', title: 'Play on the TV from your phone', what: 'The TV starts it at the same second, and this phone steers it.'},
+  {title: 'The calendar', what: 'What comes out when, and what is already here.', to: 'calendar'},
+  {title: 'Watch a series of films in order', what: 'A film that belongs to one says so on its page.'},
+  {title: 'Hebrew subtitles for everything', what: 'Aurora finds them when a title has none.', to: 'settings'},
+  {on: 'tv', title: 'Search in Hebrew, or by voice', what: 'Press the microphone and say what you want to watch.', to: 'search'},
+  {on: 'phone', title: 'Search in Hebrew', what: 'Type a title the way you say it, and Aurora finds it.', to: 'search'},
+  {title: 'Say what is wrong with a copy', what: 'Wrong language or a bad picture: Aurora looks for a better one.'},
+];
+export const earlierFor = (on: 'tv' | 'phone') => EARLIER.filter(t => !t.on || t.on === on);
+/** A child is not sent to choose with others. */
+export const canTry = (t: {to?: NewsPlace}, kid: boolean) => !!t.to && !(kid && t.to === 'GroupPick');

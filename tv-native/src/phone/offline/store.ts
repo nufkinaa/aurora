@@ -30,7 +30,6 @@ import {showToast} from '../../toast';
 import {ACTIVE_STATES, copyName, defaultSound, fmtSize, fromNative, fromSaver, JobState, MOVING_STATES, noRoomText, OfflineQuality, Option, pickOption, roomFor, SaverStatus, Sound, soundLabel} from './rules';
 import {FINISHED_AT, STORAGE_DEFAULTS, StoragePrefs, Volume} from './storage';
 
-export {OFFLINE_QUALITIES} from './rules';
 
 type Native = {
   // the phone's own saver (OfflineSaver.kt)

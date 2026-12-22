@@ -23,7 +23,7 @@ import {
   spaceLine,
   verifyFailure,
 } from '../../src/phone/update/rules';
-import {askerName, mdPieces, nextRating} from '../../src/phone/words';
+import {askerName, nextRating} from '../../src/phone/words';
 
 const fs = require('fs');
 const path = require('path');
@@ -206,12 +206,5 @@ describe('small pieces', () => {
     expect(nextRating(0, 4)).toBe(4);
     expect(nextRating(4, 4)).toBe(0);
     expect(nextRating(4, 2)).toBe(2);
-  });
-  test('the changelog’s Markdown: **bold** drawn bold, `code` plain', () => {
-    expect(mdPieces('**Fast.** Starts `now` at once')).toEqual([
-      {text: 'Fast.', bold: true},
-      {text: ' Starts now at once', bold: false},
-    ]);
-    expect(mdPieces('plain')).toEqual([{text: 'plain', bold: false}]);
   });
 });

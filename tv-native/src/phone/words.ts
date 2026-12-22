@@ -10,22 +10,6 @@ export const RATING_QUIPS: Record<number, string> = {1: 'brutal', 2: 'not for yo
 /** Tapping star `i` when `cur` is lit: the new rating (the same star again clears it). */
 export const nextRating = (cur: number, i: number) => (cur === i ? 0 : i);
 
-/** A changelog line's Markdown → the pieces to draw: **bold** bold, `code` plain. screens/WhatsNew.tsx */
-export const mdPieces = (line: string): {text: string; bold: boolean}[] => {
-  const out: {text: string; bold: boolean}[] = [];
-  const clean = String(line || '').replace(/`([^`]+)`/g, '$1');
-  const re = /\*\*(.+?)\*\*/g;
-  let at = 0;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(clean))) {
-    if (m.index > at) out.push({text: clean.slice(at, m.index), bold: false});
-    out.push({text: m[1], bold: true});
-    at = m.index + m[0].length;
-  }
-  if (at < clean.length) out.push({text: clean.slice(at), bold: false});
-  return out;
-};
-
 const fmtBytes = (b: number) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1024 ** 2))} MB`);
 const fmtDuration = (sec: number) => {
   const m = Math.round(sec / 60);

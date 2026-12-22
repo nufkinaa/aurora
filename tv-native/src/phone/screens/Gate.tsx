@@ -7,6 +7,7 @@ import {WORDS} from '../../authFlow';
 import {OnChosen, useProfileWall} from '../../profileWall';
 import AuthDoor from '../auth/AuthDoor';
 import {Ask, BigFace, Door, FACE, Links, Next, oldSecret, Tell, useRoom} from '../auth/Door';
+import {takeNextFace} from '../auth/state';
 import {onAuthLink} from '../links';
 import Bone from '../ui/Bone';
 import Face from '../ui/Face';
@@ -89,6 +90,15 @@ export default function Gate({onChosen, notice}: {onChosen: OnChosen; notice: st
     setPin('');
     setPinError('');
   }, [setPinFor, setPwFor, setPin, setPinError]);
+
+  // one was pressed already, in You
+  const [next, setNext] = useState(takeNextFace);
+  useEffect(() => {
+    const p = next && profiles?.find(x => x.id === next && !x.locked);
+    if (!p) return;
+    setNext(null);
+    onTile(p);
+  }, [next, profiles, onTile]);
 
   // one person in the house: nothing to choose
   const only = profiles?.length === 1 ? profiles[0] : null;

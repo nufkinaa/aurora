@@ -62,7 +62,6 @@ const PLACE: Record<string, Tab> = {
   Downloads: 'downloads',
   Household: 'home',
   Settings: 'you',
-  EditProfile: 'you',
   PairTv: 'you',
   WhatsNew: 'you',
   Wrapped: 'you',

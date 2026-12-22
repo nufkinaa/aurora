@@ -46,6 +46,7 @@ const PROFILE: Record<string, string[]> = {
   // [calendar-grid] the day picked on the month: Back from a title lands on it, the next profile starts fresh
   'phone/screens/Calendar.tsx': ['lastPick'],
   'phone/screens/Pick.tsx': ['last'],
+  'phone/settings/server.ts': ['known'],
   'prefetch.ts': ['profileId', 'idleTimer', 'idleRest', 'warmedSections', 'dwell'],
   'realtime.ts': ['identity', 'lastActivity', 'lastLibraryMsg'],
   // [phone-remote] this TV as the profile's target (device_leave when the profile is left)
@@ -129,7 +130,8 @@ const DEVICE: Record<string, Record<string, string>> = {
     authListener: 'the sign-in screen that is up (one at a time)',
     authRecent: 'the sign-in links that just arrived (the same one again within two minutes is a repeat delivery)',
   },
-  'phone/auth/state.ts': {setupFor: 'which profile a sign-in just said has no password yet (keyed by that profile id; read by the set-a-password screen)'},
+  'phone/auth/state.ts': {setupFor: 'which profile a sign-in just said has no password yet (keyed by that profile id; read by the set-a-password screen)', nextFace: 'the face pressed in You, for the wall that opens (taken once)'},
+  'phone/settings/Account.tsx': {google: 'whether this server can connect Google'},
   'passRules.ts': {COMMON: 'a constant (the common passwords the strength hint calls weak)'},
   // "What do we watch tonight?": this box as a session member (person + device); a session itself lives on the server
   'groupPickApi.ts': {deviceId: 'this box, as a member of a group-pick session (person + device)'},

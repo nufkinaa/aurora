@@ -11,10 +11,14 @@ type LineProps = {
   label: string;
   sub?: string | null;
   icon?: IconName;
+  /** something else in the icon's place: a face */
+  lead?: React.ReactNode;
   /** what it is set to, on its right */
   value?: string | null;
   /** a switch on its right; the whole line turns it */
   on?: boolean;
+  /** it opens something: a small arrow at its end */
+  go?: boolean;
   /** anything else on its right */
   right?: React.ReactNode;
   onPress?: () => void;
@@ -28,7 +32,7 @@ type LineProps = {
   style?: StyleProp<ViewStyle>;
 };
 
-export default function Line({label, sub, icon, value, on, right, onPress, danger, disabled, uiId, says, testID, last, style}: LineProps) {
+export default function Line({label, sub, icon, lead, value, on, go, right, onPress, danger, disabled, uiId, says, testID, last, style}: LineProps) {
   const isSwitch = on !== undefined;
   return (
     <Tap
@@ -42,6 +46,7 @@ export default function Line({label, sub, icon, value, on, right, onPress, dange
       accessibilityState={isSwitch ? {checked: on, disabled: !!disabled} : {disabled: !!disabled}}
       accessibilityLabel={says || [label, value, sub].filter(Boolean).join(', ')}
       style={[s.line, last && s.last, disabled && s.off, style]}>
+      {lead}
       {icon ? <Icon name={icon} size={24} color={danger ? colors.bad : colors.textDim} /> : null}
       <View style={s.words}>
         <Text style={[type.name, danger && s.danger]}>{label}</Text>
@@ -54,6 +59,7 @@ export default function Line({label, sub, icon, value, on, right, onPress, dange
       ) : null}
       {right}
       {isSwitch ? <Switch on={on} /> : null}
+      {go ? <Icon name="chevronRight" size={18} color={colors.textFaint} /> : null}
     </Tap>
   );
 }

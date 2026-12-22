@@ -81,7 +81,8 @@ async function openLink(l: PhoneLink) {
       return;
     case 'resetLink':
       // a reset link opened while signed in: the password is changed in Settings here
-      showToast("You're signed in on this phone. Change your password in Settings → Edit profile & password.", '🔑', 6000);
+      push('Settings', {page: 'account'});
+      showToast('You are signed in on this phone. Change your password here.', undefined, 6000);
       return;
   }
 }

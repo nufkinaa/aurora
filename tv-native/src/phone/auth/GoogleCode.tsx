@@ -11,12 +11,13 @@ import {colors} from '../theme';
 type Props = {
   intent: GoogleIntent;
   /** true: it was an answer, so nothing more is asked */
-  onAnswer: (o: GoogleOutcome) => boolean;
+  onAnswer: (o: GoogleOutcome, pollId: string) => boolean;
   onWrong: (words: string) => void;
   onBack: () => void;
 };
 
-export default function GoogleCode({intent, onAnswer, onWrong, onBack}: Props) {
+/** Asks for a code and then, until Google has answered, whether it was typed. */
+export function useGoogleCode(intent: GoogleIntent, onAnswer: Props['onAnswer'], onWrong: Props['onWrong']) {
   const [at, setAt] = useState<{code: string; url: string} | null>(null);
   const to = useRef({onAnswer, onWrong});
   to.current = {onAnswer, onWrong};
@@ -37,7 +38,7 @@ export default function GoogleCode({intent, onAnswer, onWrong, onBack}: Props) {
       const tick = async () => {
         try {
           const o = await api.googlePollFor(r.pollId);
-          if (!live || to.current.onAnswer(o)) return;
+          if (!live || to.current.onAnswer(o, r.pollId)) return;
         } catch (e) {
           // (no answer at all: keep asking; a refusal ends it)
           if (e instanceof ApiError && e.status && e.status !== 429) return no(e);
@@ -51,6 +52,11 @@ export default function GoogleCode({intent, onAnswer, onWrong, onBack}: Props) {
       clearTimeout(poll);
     };
   }, [intent]);
+  return at;
+}
+
+export default function GoogleCode({intent, onAnswer, onWrong, onBack}: Props) {
+  const at = useGoogleCode(intent, onAnswer, onWrong);
   return (
     <Door back={onBack}>
       <Tell

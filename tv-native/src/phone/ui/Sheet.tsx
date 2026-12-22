@@ -5,13 +5,18 @@ import React, {createContext, useCallback, useContext, useEffect, useRef, useSta
 import {Keyboard, Modal, ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import AuroraSheet from '../../specs/AuroraSheetNativeComponent';
-import {IconBtn} from './Btn';
+import Btn, {IconBtn} from './Btn';
 import {colors, edge, radius, ramp, type} from '../theme';
 
 type Close = (then?: () => void) => void;
 const CloseCtx = createContext<Close>(then => then?.());
 /** Sends the sheet this stands in away, then does `then` (which may open another). */
 export const useCloseSheet = () => useContext(CloseCtx);
+/** The button that does nothing but that: Cancel, Not now. */
+export function CloseBtn({onPress, ...p}: React.ComponentProps<typeof Btn>) {
+  const close = useCloseSheet();
+  return <Btn {...p} onPress={() => close(onPress)} />;
+}
 
 type Props = {
   /** left out: it is up as long as it is mounted */

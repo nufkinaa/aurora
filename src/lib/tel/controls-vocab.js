@@ -377,44 +377,56 @@ module.exports = {
   // settings
   "settings.accent": "w",
   "settings.autoplay": "tp",
-  "settings.av.fps": "t", // Match frame rate (TV round 2026-10-19; the site shows it under "On the TV" with settings.toggle)
-  "settings.av.surround": "t", // Surround sound
+  "settings.av.fps": "tp", // Match frame rate (TV round 2026-10-19; the site shows it under "On the TV" with settings.toggle)
+  "settings.av.surround": "tp", // Surround sound
+  "settings.delete": "p",
+  "settings.devices.all": "p",
+  "settings.dlsize": "p",
   "settings.done": "w",
-  "settings.downloads": "tp",
-  "settings.genre": "p",
-  "settings.group": "t", // a group in the list at the left
-  "settings.history": "t", // What you've watched
-  "settings.history.clear": "t",
-  "settings.history.open": "t",
-  "settings.history.remove": "t",
+  "settings.downloads": "t",
+  "settings.email": "p",
+  "settings.email.save": "p",
+  "settings.face": "p", // Name and face
+  "settings.face.photo": "p",
+  "settings.face.save": "p",
+  "settings.google": "p",
+  "settings.group": "tp", // a group in the list at the left
+  "settings.history": "tp", // What you've watched
+  "settings.history.clear": "tp",
+  "settings.history.open": "tp",
+  "settings.history.remove": "tp",
   "settings.hh.mute": "wtp", // Recommendations: Mute / Muted
-  "settings.hh.sent": "p", // Recommendations: What you sent (the site's is settings.link)
   "settings.hh.toggle": "tp", // Recommendations from the household (the site's is settings.toggle)
-  "settings.link": "w",
+  "settings.link": "wp",
   "settings.party": "tp",
+  "settings.password": "p",
   "settings.ready": "tp", // Tell me when it's ready (the person's; the site's is settings.toggle)
   "settings.report": "tp",
   "settings.rows.hide": "w",
-  "settings.signout": "tp",
-  "settings.skipintros": "t",
-  "settings.smartnext": "t", // Have the next episode ready
-  "settings.sound": "t", // How a film sounds
+  "settings.signout": "t",
+  "settings.signout.all": "p",
+  "settings.signout.one": "p",
+  "settings.skipintros": "tp",
+  "settings.smartnext": "tp", // Have the next episode ready
+  "settings.sound": "tp", // How a film sounds
   "settings.taste": "tp",
-  "settings.tidy": "t", // Tidy up after me
-  "settings.tvauto": "t", // Automatic for this TV: the switches show only when it is off
-  "settings.wrapped": "t", // Settings: Your Aurora Wrapped (the phone has its own: phone.settings.wrapped)
+  "settings.tidy": "tp", // Tidy up after me
+  "settings.tvauto": "tp", // Automatic for this TV: the switches show only when it is off
+  "settings.wrapped": "t", // Settings: Your Aurora Wrapped
   "settings.subs.auto": "tp",
-  "settings.subs.bg": "t",
-  "settings.subs.color": "t",
+  "settings.subs.bg": "tp",
+  "settings.subs.color": "tp",
   "settings.subs.lang": "tp",
-  "settings.subs.pos": "t",
-  "settings.subs.size": "t",
-  "settings.subs.weight": "t",
+  "settings.subs.pos": "tp",
+  "settings.subs.size": "tp",
+  "settings.subs.weight": "tp",
   "settings.theme": "w",
   "settings.toggle": "w",
   "settings.tvname": "t", // [phone-remote]
   "settings.update": "tp",
-  "settings.usagestats": "tp",
+  "settings.usagestats": "t",
+  "settings.usage": "p",
+  "settings.wifi": "p",
   "settings.whatsnew": "t",
   // taste (the swipe picker, #/taste)
   // "What do we watch tonight?" (screens/group.js, TV and phone GroupPick.tsx)
@@ -465,8 +477,7 @@ module.exports = {
   // signin
   "signin.getapps": "w", // "Get the apps" at the foot of the sign-in / request-access card
   "signin.mode.google": "t",
-  "signin.mode.qr": "tp",
-  "signin.mode.typed": "p",
+  "signin.mode.qr": "t",
   "signin.submit": "tp",
   // state
   "state.action": "t",
@@ -485,8 +496,8 @@ module.exports = {
   "update.restart": "t",
   "update.retry": "t",
   // whatsnew
-  "whatsnew.go": "wt",
-  "whatsnew.earlier": "t",
+  "whatsnew.go": "wtp",
+  "whatsnew.earlier": "tp",
   // wrapped (Aurora Wrapped, #/wrapped: public/js/screens/wrapped.js)
   "wrapped.all": "wp", // the story's finale: All the numbers
   "wrapped.browse": "w", // Back to browsing / Find something to watch
@@ -505,18 +516,15 @@ module.exports = {
   "you.settings": "p",
   "you.signout": "p",
   "you.switch": "p",
+  "door.back": "p", // the arrow of a page of the door
   // phone — the Android phone app's own controls (tv-native/src/phone)
   "phone.browse.genre": "p", // Browse: the genre chip
   "phone.detail.episodes": "p", // a show's page: All episodes
   "phone.detail.playon": "p", // a title's page: Play on TV
   "phone.detail.share": "p", // a title's page: Share
-  "phone.edit.avatar": "p", // Edit profile: an emoji of the avatar picker
-  "phone.edit.color": "p", // Edit profile: a colour of the colour picker
-  "phone.edit.removepw": "p", // Edit profile: Remove password
   "phone.episode.more": "p", // a show's episode card: its round corner button (the choices)
   "phone.mylist.browse": "p", // an empty My List: Browse movies
   "phone.pair.approve": "p", // Sign in a TV: Yes — sign it in
-  "phone.pair.cancel": "p", // Sign in a TV: Cancel (the code field)
   "phone.pair.continue": "p", // Sign in a TV: Continue (the code field)
   "phone.pair.done": "p", // Sign in a TV: Done / Back to Aurora
   "phone.pair.ignore": "p", // Sign in a TV: No, ignore it
@@ -531,55 +539,32 @@ module.exports = {
   "phone.player.unlock": "p", // the player: Unlock the controls
   "phone.remote.device": "p", // the remote: which TV
   "phone.remote.pair": "p", // Your TVs: Sign in a TV
-  "phone.request.leave": "p", // Request access: Cancel / Back to sign in
   "phone.request.send": "p", // Request access: Send my request
   "phone.save.film": "p", // a film's page: save on this phone
-  "phone.settings.editprofile": "p", // Settings: Edit profile & password
   "phone.settings.pair": "p", // Settings: Sign in a TV
-  "phone.settings.photo": "p", // Settings: Upload a photo / Change photo
-  "phone.settings.photoremove": "p", // Settings: Remove photo
   "phone.settings.remote": "p", // Settings: Your TVs
-  "phone.settings.whatsnew": "p", // Settings: What's new
   "phone.settings.saved": "p", // Settings: On this phone
   "phone.settings.saveto": "p", // Saved on this phone: Save to (this phone / SD card)
-  "phone.settings.switch": "p", // Settings: Switch profile / Sign out
-  "phone.settings.wrapped": "p", // Settings: Your Aurora Wrapped
   "phone.taste.retry": "p", // Swipe your taste / Edit list: Try again (titles did not load)
   "phone.update.allow": "p", // the update: Allow in Settings (install unknown apps)
   "phone.update.done": "p", // the update: Got it (what's new, after the update)
-  "phone.whatsnew.apps": "p", // What's new: every app and its changes (/install/changes)
-  "phone.whatsnew.older": "p", // What's new: Show older
-  "phone.whatsnew.retry": "p", // What's new: Try again
   "phone.wrapped.browse": "p", // Wrapped: Back to browsing / Find something to watch
   "phone.wrapped.retry": "p", // Wrapped: Try again (stats did not load)
   // ---- the sign-in round (auth-round, 2026-10-31): sign in / request access / reset / new password ----
-  "phone.auth.device.back": "p",
-  "phone.auth.device.retry": "p",
-  "phone.auth.forgot": "p",
   "phone.auth.google": "p",
   "phone.auth.google.signup": "p",
-  "phone.auth.reveal": "p",
   "phone.auth.sent.done": "p",
-  "phone.auth.tab.request": "p",
-  "phone.auth.tab.signin": "p",
-  "phone.auth.wall": "p",
-  "phone.edit.forgotcurrent": "p",
-  "phone.edit.signoutothers": "p",
   "phone.reset.admin": "p",
   "phone.reset.admin.send": "p",
-  "phone.reset.back": "p",
-  "phone.reset.code": "p",
   "phone.reset.code.send": "p",
-  "phone.reset.email": "p",
   "phone.reset.email.done": "p",
   "phone.reset.email.send": "p",
   "phone.reset.google": "p",
-  "phone.reset.other": "p",
   "phone.reset.restart": "p",
   "phone.reset.save": "p",
   "phone.reset.signoutothers": "p",
-  "profile.forgot": "wt",
-  "profile.forgotcurrent": "w",
+  "profile.forgot": "wtp",
+  "profile.forgotcurrent": "wp",
   "reset.admin.code": "t",
   "reset.admin.waitback": "t",
   "reset.back": "t",
@@ -590,15 +575,15 @@ module.exports = {
   "reset.new.restart": "t",
   "reset.new.save": "t",
   "reset.way": "t", // a way back in
-  "signin.forgot": "wt",
+  "signin.forgot": "wtp",
   "signin.google.back": "t",
   "signin.google.retry": "t",
   "signin.reset.admin": "w",
-  "signin.reset.code": "w",
+  "signin.reset.code": "wp",
   "signin.reset.email": "w",
   "signin.reset.google": "w",
-  "signin.reveal": "t",
+  "signin.reveal": "tp",
   "signin.sent.back": "t",
-  "signin.tab.request": "wt",
-  "signin.tab.signin": "wt",
+  "signin.tab.request": "wtp",
+  "signin.tab.signin": "wtp",
 };

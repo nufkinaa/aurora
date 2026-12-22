@@ -2,7 +2,7 @@
 // a profile, a forgotten password, Google. The website's (screens/login.js), one question at a time.
 // Google's answer and an emailed reset link arrive as links (links.ts), also into an app that was closed.
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {AppState, StyleSheet, TextInput} from 'react-native';
+import {AppState, StyleSheet, TextInput, View} from 'react-native';
 import Svg, {Path} from 'react-native-svg';
 import {api, ApiError, GoogleOutcome, Profile, ResetOptions} from '../../api';
 import {adminWord, googleNext, refusalWords, WORDS} from '../../authFlow';
@@ -187,7 +187,10 @@ export default function AuthDoor({onSignedIn, start = 'signin', profile = null, 
               const no = filled.current ? await signIn(who, filled.current) : '';
               if (no || !filled.current) go({v: 'password'}, no);
             }}>
-            <TextInput {...HIDDEN} secureTextEntry onChangeText={t => void (filled.current = t)} style={s.filled} />
+            {/* (for a password manager only: no finger can land in it) */}
+            <View pointerEvents="none" importantForAccessibility="no-hide-descendants" style={s.filled}>
+              <TextInput {...HIDDEN} secureTextEntry onChangeText={t => void (filled.current = t)} />
+            </View>
             {googleButton('signin')}
           </Ask>
         </Door>
@@ -259,7 +262,7 @@ export default function AuthDoor({onSignedIn, start = 'signin', profile = null, 
   }
 }
 
-const HIDDEN = {autoComplete: 'current-password', textContentType: 'password', importantForAutofill: 'yes', focusable: false, caretHidden: true, importantForAccessibility: 'no-hide-descendants'} as const;
+const HIDDEN = {autoComplete: 'current-password', textContentType: 'password', importantForAutofill: 'yes', focusable: false, caretHidden: true} as const;
 
 // Google's four-colour G (their geometry)
 const GoogleG = () => (
@@ -272,6 +275,6 @@ const GoogleG = () => (
 );
 
 const s = StyleSheet.create({
-  filled: {position: 'absolute', width: 1, height: 1, opacity: 0},
+  filled: {position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden'},
   google: {alignSelf: 'center', marginTop: 14},
 });

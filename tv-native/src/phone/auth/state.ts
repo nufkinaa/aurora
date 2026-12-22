@@ -25,6 +25,17 @@ export const loadLast = async (): Promise<Last | null> => {
 export const forgetLast = () => AsyncStorage.removeItem(LAST).catch(() => {});
 const keepLast = (p: Profile, as: string) => AsyncStorage.setItem(LAST, JSON.stringify({as, name: p.name, avatar: p.avatar, color: p.color})).catch(() => {});
 
+// Somebody pressed another face in You: the wall opens at that one's password.
+let nextFace: string | null = null;
+export const setNextFace = (id: string | null) => {
+  nextFace = id;
+};
+export const takeNextFace = () => {
+  const id = nextFace;
+  nextFace = null;
+  return id;
+};
+
 /** What a sign-in hands over, once. The lock of children mode follows who signed in: a grown-up's sign-in
  *  answers for a lock left from before; a child's locks this phone to that child. */
 export function useFinish(onSignedIn: OnSignedIn) {
