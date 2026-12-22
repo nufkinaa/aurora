@@ -151,12 +151,12 @@ export const addEnd = (p: Session) => {
     }
     p.set({ended: true, controls: false, panel: null, skip: null, series: null});
     const [, may] = await Promise.all([ask(), unrated()]);
-    if (p.gone) return;
+    if (p.gone || !p.over) return; // (or somebody went back into it)
     if (may && !answered) p.set({how: 'ask'});
     offerSeries();
     if (next) return;
     const id = await imdbId();
     const like = isImdbId(id) ? await api.similar(isEpisode(p) ? 'series' : 'movie', id, p.profileId).catch(() => null) : null;
-    if (!p.gone) p.set({alike: (like?.items || []).slice(0, 3)});
+    if (!p.gone && p.over) p.set({alike: (like?.items || []).slice(0, 3)});
   };
 };

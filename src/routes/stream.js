@@ -738,14 +738,19 @@ router.get("/stream/transcode/:id/jit/index.m3u8", async (req, res) => {
 // those, and sends this beacon on leaving the player; before, its job ran on
 // until the idle sweep, 2.5 minutes later, holding an encoder for nobody.
 router.post("/stream/transcode/:id/jit/bye", (req, res) => {
-  const entry = resolveKind(req.params.id, "video");
-  if (!entry) return res.status(204).end();
-  try {
-    const st = fs.statSync(entry.path);
-    const viewer = viewerOf(req);
-    jit.release(`${req.params.id}-${Math.floor(st.mtimeMs)}`, viewer);
-    remux.release(req.params.id, st.mtimeMs, viewer);
-  } catch {}
+  const viewer = viewerOf(req);
+  // (every version of the title: the one the person chose played, and an older app says
+  // goodbye to the one it had asked for)
+  const several = require("../media/versions").group(req.params.id);
+  for (const id of new Set([req.params.id, ...((several && several.ids) || [])])) {
+    const entry = resolveKind(id, "video");
+    if (!entry) continue;
+    try {
+      const st = fs.statSync(entry.path);
+      jit.release(`${id}-${Math.floor(st.mtimeMs)}`, viewer);
+      remux.release(id, st.mtimeMs, viewer);
+    } catch {}
+  }
   res.status(204).end();
 });
 

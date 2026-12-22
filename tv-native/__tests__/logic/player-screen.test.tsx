@@ -1,8 +1,10 @@
 // The TV's player, driven the way the remote drives it: what is on the picture, where the focus is, what
 // each key does, the panels, the skip button and the end.
 import {act} from 'react-test-renderer';
-import {back, close, episode, film, key, last, mockBack, mockFocus, mockSent, mockServer, mockVideo, nav, next, open, press, report, said, start, told, wait} from './player-rig';
+import {back, close, episode, film, key, last, mockBack, mockFocus, mockPlayed, mockSent, mockServer, mockVideo, nav, next, open, press, report, said, start, told, wait} from './player-rig';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {cueRoom} from '../../src/playback/face/Face';
+import {activePlayer} from '../../src/remote/player';
 
 describe('while it plays', () => {
   test('before the picture its name; after it nothing, and one thing holds the focus', async () => {
@@ -217,7 +219,51 @@ describe('the intro', () => {
   });
 });
 
+test('an intro said to be wrong is not offered again in that episode; one an older Aurora put away stays away for the show', async () => {
+  mockServer.introAuto = {intro: {start: 20, end: 80}};
+  mockServer.report = {};
+  await open(episode);
+  await start(20);
+  expect(said()).toContain('Skip intro');
+  await key('menu');
+  await press('Something wrong with this one?');
+  await press('Skip intro is at the wrong place');
+  expect(last('report')?.[0]).toBe('Skip intro is at the wrong place: Dark S1E4 (0:20 to 1:20)');
+  await report(26);
+  expect(said()).not.toContain('Skip intro');
+  await close();
+  await open(episode);
+  await start(20);
+  expect(said()).not.toContain('Skip intro');
+  await close();
+  await open({...episode, id: 'e5', episode: 5});
+  await start(20);
+  expect(said()).toContain('Skip intro');
+  await close();
+  await AsyncStorage.setItem('aurora.introIgnore', JSON.stringify(['show:s1']));
+  await open({...episode, id: 'e6', episode: 6});
+  await start(20);
+  expect(said()).not.toContain('Skip intro');
+  await AsyncStorage.removeItem('aurora.introIgnore');
+});
+
 describe('the end', () => {
+  test('somebody goes back into a film that had ended: it plays, and its last page is gone', async () => {
+    mockServer.franchiseNext = {next: {kicker: 'Next', position: 2, total: 3, entry: {title: 'Dune: Part Two', type: 'movie', onServer: {id: 'f2', type: 'movie'}}}};
+    await open(film);
+    await start(5890);
+    await act(async () => mockVideo.props.onEnd());
+    await wait(300);
+    expect(said()).toContain('2 of 3 in the series');
+    await act(async () => activePlayer()!.seekTo(1200));
+    await wait(1000);
+    expect(mockVideo.seeks.pop()).toBe(1200);
+    await report(1201);
+    expect(said()).not.toContain('in the series');
+    await wait(20000);
+    expect(nav.replace).not.toHaveBeenCalled();
+  });
+
   test('an episode: the next one is offered at the credits, counts, and starts by itself', async () => {
     mockServer.nextEpisode = next;
     mockServer.introAuto = {credits: {start: 2900}};
@@ -383,6 +429,63 @@ describe('watching together', () => {
 });
 
 describe('when it stops', () => {
+  const busy = () => ({ok: false, status: 503, text: async () => '', headers: {get: () => null}});
+  test('"Less data" the server has no room for: the film goes on, and is not taken for one that waits', async () => {
+    mockServer.features = {};
+    await open(film);
+    await start(600);
+    const uri = mockVideo.props.source.uri;
+    (globalThis as {fetch: unknown}).fetch = jest.fn(async () => busy());
+    await key('menu');
+    await press('Less data');
+    for (let i = 0; i < 60 && !said().includes('A lighter picture'); i++) await wait(1000);
+    expect(said()).toContain('A lighter picture is not possible right now');
+    expect(mockVideo.props.source.uri).toBe(uri);
+    const before = mockPlayed.s;
+    for (let i = 5; i < 25; i++) {
+      await report(600 + i);
+      await wait(1000);
+    }
+    expect(mockPlayed.s - before).toBeGreaterThan(10);
+  });
+
+  test('another language: from the same second in the form it plays in; refused, the old one stays', async () => {
+    mockServer.state = {progress: {f1: {position: 900, duration: 6000}}};
+    await open({...film, audioTracks: [{index: 0, language: 'eng', original: true}, {index: 1, language: 'fre'}]});
+    await act(async () => mockVideo.props.onError({error: {errorString: 'decoder', errorCode: '1'}}));
+    await wait(500);
+    await start(0);
+    const uri = mockVideo.props.source.uri;
+    expect(uri).toContain('v=copy');
+    const was = (globalThis as {fetch: unknown}).fetch;
+    (globalThis as {fetch: unknown}).fetch = jest.fn(async () => ({...busy(), status: 500}));
+    await key('up');
+    await press('French');
+    await wait(3000);
+    expect(said()).toContain("That sound isn't ready yet");
+    expect(mockVideo.props.source.uri).toBe(uri); // (and not the film's beginning)
+    (globalThis as {fetch: unknown}).fetch = was;
+    await press('French');
+    await wait(1000);
+    expect(mockVideo.props.source.uri).toMatch(/hls.f1.89\d.index.m3u8.v=copy&a=1/);
+  });
+
+  test('a history that could not be read is read again with the title: from then on the place is kept', async () => {
+    mockServer.stateIfFresh = null;
+    mockServer.state = () => Promise.reject(new Error('down'));
+    let works = false;
+    await open(film, {}, (id: string) => (works ? {...film, id} : Promise.reject(new Error('down'))));
+    await wait(1500);
+    works = true;
+    mockServer.state = {progress: {}};
+    await press('Try again');
+    await wait(500);
+    await start(600);
+    await report(620);
+    await wait(6000);
+    expect(last('saveProgress')?.[2]).toBe(620);
+  });
+
   test('the picture stands still: a nudge, the same source again, then the card; gone once it moves', async () => {
     await open(film);
     await start(600);

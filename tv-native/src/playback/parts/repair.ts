@@ -111,10 +111,15 @@ export const addRepair = (p: Session) => {
     const base = p.s.item?.transcodeBase;
     if (!base) return;
     p.keepWaiting();
+    const was = p.switched;
     p.switched = true; // (nothing may undo this one)
     if (v === 'h264-480') track('feat', {f: 'slow_start_lower'});
     p.startStreamAt(base, spot(), v).then(ok => {
-      if (!ok && !p.gone) p.tell('A lighter picture is not possible right now');
+      if (ok || p.gone) return;
+      // refused: what plays goes on, and is watched over as before
+      p.switched = was;
+      if (p.everPlayed) p.set({buffering: p.waits});
+      p.tell('A lighter picture is not possible right now');
     });
   };
   p.keepWaiting = () => {

@@ -5,6 +5,7 @@ import {api, imgSrc} from '../../api';
 import {readScrubIndex, SCRUB_REASK_MS} from '../scrubPreview';
 import {warmScrubAround} from '../ScrubThumb';
 import type {Session} from '../session';
+import {fileOf} from './label';
 
 export const usePictures = (p: Session) => {
   const {item, controls} = p.s;
@@ -15,7 +16,7 @@ export const usePictures = (p: Session) => {
     let live = true;
     const ask = (last: boolean) => {
       api
-        .scrubIndex(p.id)
+        .scrubIndex(fileOf(p))
         .then(readScrubIndex, () => null)
         .then(index => {
           if (!live) return;

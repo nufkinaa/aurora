@@ -1879,10 +1879,13 @@ export const api = {
     return memo(path, 45000, () => request<Item>(path), fresh, 600000);
   },
   // For the player: what a page read within ten minutes (a change in the library forgets it), unless
-  // it said the file cannot be played.
-  itemToPlay: async (id: string, profileId: string): Promise<Item> => {
-    const was = await kept<Item>(itemPath(id, profileId))?.catch(() => null);
-    return was && was.videoUrl && !was.unavailable ? was : api.item(id, profileId, !!was);
+  // it said the file cannot be played. `exact`: this very file, whichever of its title this person
+  // chose (a party watches one and the same).
+  itemToPlay: async (id: string, profileId: string, exact = false): Promise<Item> => {
+    const path = itemPath(id, profileId);
+    const was = await kept<Item>(path)?.catch(() => null);
+    if (was && was.videoUrl && !was.unavailable && (!exact || was.id === id)) return was;
+    return exact ? request<Item>(`${path}${path.includes('?') ? '&' : '?'}exact=1`) : api.item(id, profileId, !!was);
   },
   // "Play this file from now on", wherever the title is opened (media/versions.js).
   chooseVersion: (profileId: string, itemId: string) =>

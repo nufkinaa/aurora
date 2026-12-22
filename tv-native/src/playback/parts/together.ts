@@ -24,6 +24,7 @@ import {decide, landTolerance, startsIn, SYNC, SyncState, targetOf} from '../../
 import {isOpen as socketOpen} from '../../realtime';
 import {track} from '../../usage';
 import {fmt, Session} from '../session';
+import {fileOf} from './label';
 
 // How far ahead of the others a frame is held before it is set going: more than the slowest seek here.
 const HOLD_MS = 2000;
@@ -186,7 +187,7 @@ export const addTogether = (p: Session) => {
   p.partyItem = (): PartyItem => {
     const it = p.s.item;
     if (p.stream) return {...p.streamCard(), id: p.stream.id, cover: p.stream.cover ?? null, backdrop: p.stream.backdrop ?? null} as PartyItem;
-    return {id: p.id, title: it?.title || p.title, showTitle: it?.showTitle, season: it?.season, episode: it?.episode, cover: it?.cover ?? null, type: it?.type};
+    return {id: fileOf(p), title: it?.title || p.title, showTitle: it?.showTitle, season: it?.season, episode: it?.episode, cover: it?.cover ?? null, type: it?.type};
   };
 
   p.startParty = async (to = []) => {
@@ -235,7 +236,7 @@ export const useTogether = (p: Session) => {
       }),
       // the one who leads went on to another title: along
       onPartyItem(({item: next, party: one}) => {
-        if (!next || party.role === 'host' || String(next.id) === p.id) return;
+        if (!next || party.role === 'host' || String(next.id) === fileOf(p)) return;
         p.keepParty = true;
         const episode = next.showTitle && next.season != null;
         p.save();

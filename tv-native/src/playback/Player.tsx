@@ -74,6 +74,7 @@ export function Film({p, source, shell}: Of & {source: React.ComponentProps<type
       onError={p.failed}
       onBuffer={({isBuffering}) => {
         console.log(`[player] buffering ${isBuffering ? 'on' : 'off'} at ${p.cur.toFixed(1)}`);
+        p.waits = isBuffering;
         p.set({buffering: isBuffering});
         p.noteBuffering(isBuffering);
       }}

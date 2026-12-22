@@ -25,6 +25,7 @@ import {
   takesServerTiming,
 } from '../resync';
 import {Session, sleep, Track} from '../session';
+import {fileOf} from './label';
 import {delaysForItem, loadDelays, roundDelay, saveDelay} from '../subDelay';
 import {autoPick, buildTracks, followPick, hasLang, langName} from '../subTracks';
 
@@ -81,7 +82,7 @@ export const addSubtitles = (p: Session) => {
     last = {url, at: now};
     p.set({cueLoad: p.s.cueLoad + 1});
   };
-  const bodyOf = (url: string) => resyncBody(p.s.item?.id || p.id, url, p.s.item?.audioTracks, p.s.audioIdx);
+  const bodyOf = (url: string) => resyncBody(fileOf(p), url, p.s.item?.audioTracks, p.s.audioIdx);
   const loadAgain = (url: string) => {
     p.setDelay(url, 0);
     p.reloadCues(url, true);
@@ -160,11 +161,12 @@ export const useSubtitles = (p: Session) => {
     }
   }, [p, tracks, prefsLoaded, prefs.subsDefault, prefs.subLang, prefs.lastSubSet, prefs.lastSubLang, profileId, badSubs]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The phone that opened this film said which language: the first of it, once there is one.
-  const asked = useRef(p.remote?.subLang || null);
+  // The phone that opened this film said which language: the first of it, once there is one. A player
+  // made anew says which file (a track need not name its language).
+  const asked = useRef(p.remote?.subKey || p.remote?.subLang || null);
   useEffect(() => {
     const want = asked.current;
-    const t = want && want !== 'off' ? subForLang(tracks, want) : null;
+    const t = want && want !== 'off' ? tracks.find(x => x.key === want) || (want === p.remote?.subKey ? null : subForLang(tracks, want)) : null;
     if (!want || (want !== 'off' && !t)) return;
     asked.current = null;
     p.subHand = true;
@@ -180,7 +182,7 @@ export const useSubtitles = (p: Session) => {
     if (!want || hasLang(item.subtitles, want)) return;
     fetched.current = true;
     api
-      .subtitlesFetch(p.id, want)
+      .subtitlesFetch(fileOf(p), want)
       .then(r => {
         if (p.gone) return;
         const pending = aiPending(r);
@@ -244,7 +246,7 @@ export const useSubtitles = (p: Session) => {
   useEffect(() => {
     if (p.isTorrent) return;
     return onMessage('subtitle_sync', msg => {
-      if (p.gone || !syncPlan({msgId: msg.id, playingId: p.s.item?.id || p.id, isTorrent: p.isTorrent}).refetch) return;
+      if (p.gone || !syncPlan({msgId: msg.id, playingId: fileOf(p), isTorrent: p.isTorrent}).refetch) return;
       api
         .item(p.id, profileId, true)
         .then(it => {

@@ -225,6 +225,14 @@ const readJson = async <T>(key: string, none: T): Promise<T> => {
   }
 };
 const writeJson = (key: string, value: unknown) => AsyncStorage.setItem(key, JSON.stringify(value)).catch(() => {});
+// Found intros said to be wrong on this device (parts/skips.ts introKeys).
+const INTRO_IGNORE_KEY = 'aurora.introIgnore';
+export const loadIgnoredIntros = async (): Promise<string[]> => {
+  const list = await readJson<string[]>(INTRO_IGNORE_KEY, []);
+  return Array.isArray(list) ? list : [];
+};
+export const ignoreIntro = async (key: string) => writeJson(INTRO_IGNORE_KEY, [key, ...(await loadIgnoredIntros()).filter(k => k !== key)].slice(0, 500));
+
 // The presses on Skip intro, for "Always skip for this show?" (playback/skipRules.ts).
 export const loadSkipRun = (profileId: string) => readJson<Partial<SkipRun> | null>(`aurora.skips.${profileId}`, null);
 export const saveSkipRun = (profileId: string, run: SkipRun) => writeJson(`aurora.skips.${profileId}`, run);

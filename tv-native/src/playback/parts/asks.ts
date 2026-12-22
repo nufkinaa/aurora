@@ -11,7 +11,9 @@ import {replaceOffered} from '../../replaceLogic';
 import {reportContext} from '../../clientContext';
 import {track} from '../../usage';
 import {fmt, PHONE, Session} from '../session';
-import {episodeOf, isEpisode, nameOf, seasonOf} from './label';
+import {ignoreIntro} from '../../storage';
+import {episodeOf, fileOf, isEpisode, nameOf, seasonOf} from './label';
+import {introKeys} from './skips';
 import {trackOn} from './subtitles';
 
 // (after the panel is gone and focus is back where it was: that is where the next one returns it to)
@@ -35,7 +37,6 @@ export const whoIsThis = (p: Session) => {
   });
 };
 
-const libraryId = (p: Session) => p.s.item?.id || p.id;
 /** What may be offered in its place: neither for a child, nor on a server that gets nothing. `another`:
  *  one found and swapped in by Aurora (a film in the library); `versions`: the title to list them for. */
 export const useOthers = (p: Session): {another: boolean; versions: string | null} => {
@@ -58,7 +59,7 @@ export const useOthers = (p: Session): {another: boolean; versions: string | nul
     };
   }, [p, showId]);
   return {
-    another: replaceOffered({libraryId: libraryId(p), isTorrent: p.isTorrent, kids: me?.kids, torrentsOff: off}),
+    another: replaceOffered({libraryId: fileOf(p), isTorrent: p.isTorrent, kids: me?.kids, torrentsOff: off}),
     versions: me?.kids || off ? null : own || show,
   };
 };
@@ -84,7 +85,7 @@ export const toVersions = (p: Session, imdbId: string) => {
 };
 export const getAnother = (p: Session) => {
   track('feat', {f: 'replace_player'});
-  const id = libraryId(p);
+  const id = fileOf(p);
   then(p, () => openReplace({libraryId: id, title: p.label(), context: {title: p.label(), itemId: id, position: Math.floor(p.cur || 0)}}));
 };
 
@@ -93,12 +94,19 @@ export const tellTrouble = (p: Session) => {
   const where = `In the player: ${p.label()} at ${fmt(p.cur)}${p.s.onServer ? `, ${p.codec}` : ', direct'}`;
   then(p, () => openReport(where));
 };
-/** Everything that has to be said is known: sent as it is. */
+/** Everything that has to be said is known: sent as it is. A found one is no longer offered in this
+ *  episode. */
 export const tellWrongIntro = (p: Session) => {
   p.close();
   track('feat', {f: 'report_player'});
   const intro = p.intro || p.autoIntro;
   const at = intro ? ` (${fmt(intro.start)} to ${fmt(intro.end)})` : '';
+  const own = introKeys(p).pop();
+  if (!p.intro && own) {
+    ignoreIntro(own);
+    p.autoIntro = null;
+    p.set({skip: null, marks: p.s.marks + 1});
+  }
   api.report(`Skip intro is at the wrong place: ${p.label()}${at}`, reportContext(PHONE ? 'phone' : 'tv'), null).then(
     () => p.tell('Sent. Thank you'),
     () => p.tell("That didn't work. Try again"),
@@ -115,13 +123,15 @@ export const playBest = (p: Session) => {
   p.save();
   p.keepParty = true;
   const dub = (p.s.item?.audioTracks || []).find(t => t.index === p.s.audioIdx);
+  const {sleep} = p.s;
   p.navigation.replace('Player', {
-    id: p.id,
+    // (a party's player opens the very file it is given)
+    id: party.current ? fileOf(p) : p.id,
     title: p.title,
     epTitle: p.epTitle,
     party: party.current?.code,
-    sleepAt: p.s.sleep?.at || undefined,
-    remote: {position: p.cur, audioLang: dub?.language || undefined, subLang: p.subHand ? trackOn(p)?.lang || 'off' : undefined},
+    sleepAt: sleep ? sleep.at ?? 'end' : undefined,
+    remote: {position: p.cur, audioLang: dub?.language || undefined, subKey: p.subHand ? trackOn(p)?.key || 'off' : undefined},
   });
 };
 
@@ -131,5 +141,7 @@ export const tryLoading = (p: Session) => {
   if (p.s.loadErr) return p.set({loadErr: null, loadTry: p.s.loadTry + 1});
   if (!canNavigate(p.navigation)) return;
   track('feat', {f: 'player_retry'});
-  p.navigation.replace('Player', {id: p.id, title: p.title, epTitle: p.epTitle, stream: p.stream, party: p.partyCode});
+  p.keepParty = true;
+  const code = party.current?.code;
+  p.navigation.replace('Player', {id: code ? fileOf(p) : p.id, title: p.title, epTitle: p.epTitle, stream: p.stream, party: code || p.partyCode});
 };

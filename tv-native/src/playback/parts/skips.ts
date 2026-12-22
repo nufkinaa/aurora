@@ -4,15 +4,23 @@ import {useEffect} from 'react';
 import {api, Episode, Segments} from '../../api';
 import {party} from '../../party';
 import {AUTO_ASK_MS, nextSkipStartIn, rangeOf, skippableAt} from '../../playerRules';
-import {loadSkipRun, saveSkipRun} from '../../storage';
+import {loadIgnoredIntros, loadSkipRun, saveSkipRun} from '../../storage';
 import {track} from '../../usage';
 import type {Session} from '../session';
 import {afterSkip, skipsAlone, withoutShow, withShow} from '../skipRules';
-import {isEpisode} from './label';
+import {fileOf, isEpisode} from './label';
 
 const ASK_MS = 9000;
 
 const showOf = (p: Session) => p.s.item?.showId || (isEpisode(p) ? p.stream?.imdbId : null) || null;
+/** What "this intro is wrong" was said of on this device: the show (as an older Aurora kept it), and the
+ *  episode, last. */
+export const introKeys = (p: Session): string[] => {
+  const {item} = p.s;
+  const s = p.stream;
+  if (item?.showId && !s) return [`show:${item.showId}`, `episode:${fileOf(p)}`];
+  return s?.season && s.imdbId ? [`imdb:${s.imdbId}`, `episode:${s.imdbId}:${s.season}:${s.episode}`] : [];
+};
 const ranges = (p: Session) => ({recap: p.recap, intro: p.intro || p.autoIntro});
 
 export const addSkips = (p: Session) => {
@@ -99,7 +107,8 @@ export const useSkips = (p: Session) => {
     let live = true;
     let again: ReturnType<typeof setTimeout> | null = null;
     // marked by hand once, for the whole show
-    const key = item.showId && !s ? `show:${item.showId}` : s?.season && s.imdbId ? `imdb:${s.imdbId}` : null;
+    const said = introKeys(p);
+    const key = said[0];
     if (key) {
       api
         .intro(key)
@@ -113,22 +122,22 @@ export const useSkips = (p: Session) => {
     // found by the server: in the file for a library episode, by its numbers for one that is not here
     const lib = !s && !!item.showId;
     const take = (n: number, answer: Promise<Segments>) => {
-      answer
-        .then(r => {
+      Promise.all([answer, loadIgnoredIntros()])
+        .then(([r, wrong]) => {
           if (!live || !r) return;
-          p.autoIntro = rangeOf(r.intro) || p.autoIntro;
-          p.recap = rangeOf(r.recap) || p.recap;
+          if (!said.some(k => wrong.includes(k))) p.autoIntro = rangeOf(r.intro) || p.autoIntro;
+          if (!wrong.includes(key)) p.recap = rangeOf(r.recap) || p.recap;
           if (r.credits && isFinite(r.credits.start)) {
             p.credits = r.credits.start;
             p.creditsScene = !!r.credits.scene;
           }
           p.set({marks: p.s.marks + 1});
           // one nobody has measured is read by the server when it is asked about
-          if (r.pending && lib && n < AUTO_ASK_MS.length) again = setTimeout(() => live && take(n + 1, api.introAuto(p.id)), AUTO_ASK_MS[n]);
+          if (r.pending && lib && n < AUTO_ASK_MS.length) again = setTimeout(() => live && take(n + 1, api.introAuto(fileOf(p))), AUTO_ASK_MS[n]);
         })
         .catch(() => {});
     };
-    if (lib) take(0, api.introAuto(p.id));
+    if (lib) take(0, api.introAuto(fileOf(p)));
     else if (s?.imdbId && s.season && s.episode) take(0, api.segments({imdbId: s.imdbId, season: s.season, episode: s.episode, duration: item.duration || 0}));
     return () => {
       live = false;

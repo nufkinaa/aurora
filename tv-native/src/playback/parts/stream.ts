@@ -9,7 +9,7 @@ import {afterClaim, claimFirst, SERVER_BUSY, whenRoom} from '../../serverManners
 import {trail} from '../../trail';
 import {track} from '../../usage';
 import {Clock, clockBaseFor, clockFromHeaders} from '../clock';
-import {filmKbpsOf, roomForSurround} from '../lineRoom';
+import {roomForSurround, streamKbpsOf} from '../lineRoom';
 import {PHONE, Session, sleep} from '../session';
 
 const ASK_MS = 45000;
@@ -22,7 +22,7 @@ export const addStream = (p: Session) => {
   // room for it (on a thin line 5.1 stalled where stereo did not).
   p.streamUrl = (base, sec, v) => {
     const caps = currentCapsId();
-    const surround = outputsMultichannel() && personNow()?.surround !== 'stereo' && roomForSurround(lastLineKbps(), filmKbpsOf(p.s.item));
+    const surround = outputsMultichannel() && personNow()?.surround !== 'stereo' && roomForSurround(lastLineKbps(), streamKbpsOf(v, p.s.item));
     const dub = p.s.audioIdx;
     return `${assetUrl(base)}/${Math.max(0, Math.floor(sec || 0))}/index.m3u8?v=${v}${dub > 0 ? `&a=${dub}` : ''}${caps ? `&caps=${caps}` : ''}${surround ? '&snd=mc' : ''}`;
   };
@@ -163,10 +163,16 @@ export const addStream = (p: Session) => {
     track('feat', {f: 'audio_track'});
     trail('play', {e: 'audio', v: label});
     p.audioChosen = true;
+    const was = p.s.audioIdx;
     p.set({audioIdx: idx});
     p.tell(`Sound: ${label}`);
     const lang = audioPick((p.s.item?.audioTracks || []).find(t => t.index === idx)?.language);
     if (lang) rememberPick(p.profileId, 'audioLang', lang);
-    p.startStreamAt(base, p.cur, 'copy', {fallbackToZero: true});
+    // (in the form it plays in now: a picture this device needs made for it stays one)
+    p.startStreamAt(base, p.cur, p.s.onServer ? p.codec : 'copy', {fallbackToZero: p.cur < 5}).then(ok => {
+      if (ok || p.gone) return;
+      p.set({audioIdx: was, buffering: p.waits});
+      p.tell("That sound isn't ready yet. Try again in a moment");
+    });
   };
 };

@@ -43,6 +43,7 @@ export const useLoad = (p: Session) => {
   const {loadTry} = p.s;
   useEffect(() => {
     let live = true;
+    p.historyUnread = false; // (read again when the title is)
     let sent: string | null = null; // the head start that is on its way
     const take = (item: Item) => {
       p.dur = item.duration || 0;
@@ -103,9 +104,9 @@ export const useLoad = (p: Session) => {
         // Which bytes a start there reads, and the whole pictures around it. Asked with the place as it was
         // last known, which is nearly always the one it still is.
         const guess = placeOf(api.stateKept(profileId)?.progress?.[p.id]);
-        const guessP = askReads(p.id, guess);
+        const asked = askReads(p.id, guess);
 
-        const it = await api.itemToPlay(p.id, profileId);
+        const it = await api.itemToPlay(p.id, profileId, !!p.partyCode);
         if (!live) return;
         if (!it.videoUrl && !it.transcodeBase) return p.set({error: NO_FILE});
         // its disk does not answer: the server's own sentence, at once
@@ -123,13 +124,15 @@ export const useLoad = (p: Session) => {
           beginAhead(file, reads, at, (p.lowRam ? t.headStartLowRamMb : t.headStartMb) * 1048576);
           sent = file;
         };
+        // (the bytes are this file's, and of several of one title another may have been answered with)
+        const guessP = it.id === p.id ? asked : askReads(it.id, guess);
         guessP.then(reads => ahead(onKey(guess, reads), reads));
         const saved = await savedP;
         if (!live) return;
         const at = placeOf(saved, it);
         // A resume lands on a picture that is whole by itself. Waited for only a moment, or as long as the
         // screen takes to change.
-        const readsP = Math.abs(at - guess) < 5 ? guessP : askReads(p.id, at);
+        const readsP = Math.abs(at - guess) < 5 ? guessP : askReads(it.id, at);
         const moment = Promise.all([sleep(at > 0 ? KEYS_WAIT_MS : file ? READS_WAIT_MS : 0), p.rateDone]);
         const reads = await Promise.race([readsP, moment.then(() => null)]);
         if (!live) return;

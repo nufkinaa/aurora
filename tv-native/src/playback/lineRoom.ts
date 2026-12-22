@@ -21,6 +21,14 @@ export const roomForSurround = (lineKbps: number | null, filmKbps: number | null
 export const filmKbpsOf = (it: {sizeBytes?: number | null; duration?: number | null} | null | undefined): number =>
   it && it.sizeBytes && it.sizeBytes > 0 && it.duration && it.duration > 0 ? (it.sizeBytes * 8) / 1000 / it.duration : 0;
 
+/** The lighter pictures are made to a ceiling of their own (the server's media/ladder.js). */
+const LIGHT_KBPS: Record<string, number> = {'h264-720': 2200, 'h264-480': 1000};
+/** kbit/s of what the server sends in this form; 0 = unknown. */
+export const streamKbpsOf = (codec: string, it: Parameters<typeof filmKbpsOf>[0]): number => LIGHT_KBPS[codec] || filmKbpsOf(it);
+/** The rate the line can be measured by; 0 = by none. An encode comes as fast as it is made, which says
+ *  nothing of the line. (`codec` null: the file itself) */
+export const fillKbpsOf = (codec: string | null, it: Parameters<typeof filmKbpsOf>[0]): number => (codec && codec !== 'copy' ? 0 : filmKbpsOf(it));
+
 export type Fill = {t0: number; e0: number; c0: number; done: boolean} | null;
 export type FillIn = {
   now: number; // ms

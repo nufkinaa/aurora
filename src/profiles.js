@@ -1367,15 +1367,17 @@ const titleRows = (profileId, wantEpisodes) => {
 
 // The history as the apps get it (GET …/state). A stop in the end credits is
 // "finished" here by the same rule as Home's row (continuerow.isDone), so a title's
-// page and Home name the same episode. The stored rows stay as they are.
+// page and Home name the same episode. A film is said to be finished only where its credits are
+// known: the row may leave out one stopped at 92 %, but opened again it goes on from there and
+// not from the beginning. The stored rows stay as they are.
 const clientHistory = (profileId) => {
-  const { isDone } = continueRowLib();
+  const { isDone, inCredits } = continueRowLib();
   const state = stateFor(profileId);
   const said = (rows, what) => {
     for (const [id, p] of Object.entries(rows)) {
       if (!p || p.finished || !(p.duration > 0) || p.position < p.duration * 0.6) continue;
       const { episode, creditsAt } = what(id, p);
-      if (isDone(p, { episode, creditsAt })) rows[id] = { ...p, finished: true };
+      if (episode ? isDone(p, { episode, creditsAt }) : inCredits(p, creditsAt)) rows[id] = { ...p, finished: true };
     }
     return rows;
   };

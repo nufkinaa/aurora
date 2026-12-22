@@ -8,6 +8,8 @@ export const at = (season?: number | null, episode?: number | null) => (season &
 const PUT = /\s+·\s+(S\d+)\s*(E\d+)$/;
 
 export const isEpisode = (p: Session) => !!p.s.item?.showId || !!(p.stream?.season && p.stream?.episode) || PUT.test(p.title);
+/** The file that plays: of several of one title, the one this person chose answers for the others. */
+export const fileOf = (p: Session) => p.s.item?.id || p.id;
 /** Its other episodes are here to choose from. */
 export const hasEpisodes = (p: Session) => !!p.s.item?.showId && !p.stream;
 export const seasonOf = (p: Session) => p.s.item?.season ?? p.stream?.season ?? null;

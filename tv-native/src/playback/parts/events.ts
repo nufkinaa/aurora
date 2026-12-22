@@ -7,7 +7,7 @@ import {phoneNative} from '../../phone/native';
 import {seekResumed, seeking} from '../../telemetry';
 import {trail} from '../../trail';
 import {toContent, toMedia} from '../clock';
-import {filmKbpsOf, fillStep} from '../lineRoom';
+import {fillKbpsOf, fillStep} from '../lineRoom';
 import {settleHolds} from '../scrubAccel';
 import {PHONE, Session} from '../session';
 import {tuning} from '../tuning';
@@ -41,6 +41,7 @@ export const addEvents = (p: Session) => {
     p.localDur = d.duration || 0;
     p.dur = Math.max(p.clockBase + p.localDur, p.s.item?.duration || 0);
     p.loaded = true;
+    p.waits = false;
     p.set({duration: p.dur, buffering: false, seekPreview: null});
     if (p.pendingLand) {
       // the party as it is NOW: the answer to the joining is seconds old by the time the film has loaded
@@ -83,7 +84,7 @@ export const addEvents = (p: Session) => {
     p.buf = toContent(p.clockBase, d.playableDuration || 0);
     // how fast the line is, from how fast this source fills
     if (!p.isTorrent && tuning().realBuffer) {
-      const line = fillStep(p.fill, {now, edge: p.buf, cur: at, armedAt: p.armedAt, filmKbps: filmKbpsOf(p.s.item)});
+      const line = fillStep(p.fill, {now, edge: p.buf, cur: at, armedAt: p.armedAt, filmKbps: fillKbpsOf(p.s.onServer ? p.codec : null, p.s.item)});
       p.fill = line.fill;
       if (line.kbps != null) noteLineKbps(line.kbps);
     }

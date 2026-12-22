@@ -151,6 +151,7 @@ const moving = (lastTouch: number) => ({
   localDur: 0,
   codec: 'copy' as VCodec,
   probing: false,
+  waits: false, // the native player's own word: it has nothing to play right now
   probeToken: 0,
   seekSeq: 0,
   gen: 0,
@@ -380,7 +381,7 @@ export const useSession = (params: RootStackParamList['Player'], navigation: Fac
       profileId,
       lowRam: isLowRam(),
     };
-    const it = {...facts, ...moving(params.lastTouch || Date.now()), s: {...first(!params.stream), sleep: params.sleepAt ? {at: params.sleepAt} : null}} as Session;
+    const it = {...facts, ...moving(params.lastTouch || Date.now()), s: {...first(!params.stream), sleep: params.sleepAt ? {at: params.sleepAt === 'end' ? null : params.sleepAt} : null}} as Session;
     it.set = patch => {
       const was = it.s as Record<string, unknown>;
       const to = patch as Record<string, unknown>;

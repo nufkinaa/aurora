@@ -1,5 +1,5 @@
 // Room on the line for 5.1 (src/playback/lineRoom.ts; streaming round 3).
-import {filmKbpsOf, fillStep, FillIn, roomForSurround, SURROUND_EXTRA_KBPS} from '../../src/playback/lineRoom';
+import {FillIn, SURROUND_EXTRA_KBPS, fillKbpsOf, fillStep, filmKbpsOf, roomForSurround, streamKbpsOf} from '../../src/playback/lineRoom';
 
 describe('room for 5.1', () => {
   test('never measured: yes (as the website)', () => {
@@ -62,5 +62,21 @@ describe('the line, from how fast a source fills its buffer', () => {
   });
   test('no film rate: nothing is measured', () => {
     expect(fillStep(null, {...base, filmKbps: 0, edge: 50}).kbps).toBeNull();
+  });
+});
+
+describe('what a rate is of', () => {
+  const film = {sizeBytes: 8e9, duration: 6400}; // 10,000 kbit/s
+  test('a lighter picture is measured by its own ceiling: 5.1 stays where the line carries that', () => {
+    expect(streamKbpsOf('copy', film)).toBe(10000);
+    expect(streamKbpsOf('h264-480', film)).toBe(1000);
+    expect(roomForSurround(4000, streamKbpsOf('copy', film))).toBe(false);
+    expect(roomForSurround(4000, streamKbpsOf('h264-480', film))).toBe(true);
+  });
+  test('an encode comes as fast as it is made: the line is not measured by it', () => {
+    expect(fillKbpsOf(null, film)).toBe(10000);
+    expect(fillKbpsOf('copy', film)).toBe(10000);
+    expect(fillKbpsOf('h264', film)).toBe(0);
+    expect(fillKbpsOf('h264-720', film)).toBe(0);
   });
 });

@@ -51,6 +51,13 @@ export const addSeek = (p: Session) => {
     if (p.pendingSeek == null) return;
     let target = p.pendingSeek;
     p.pendingSeek = null;
+    // Back into a film that had ended (a phone in the room, the others): it plays, not its last page.
+    if (p.over) {
+      p.over = false;
+      p.takeBackNext();
+      p.stopCount();
+      p.set({ended: false, series: null, how: null, ...(party.current ? null : {paused: false})});
+    }
     const loose = p.looseSeek && !party.current;
     p.looseSeek = false;
     console.log(`[player] seek ${p.cur.toFixed(1)} -> ${target.toFixed(1)}`);

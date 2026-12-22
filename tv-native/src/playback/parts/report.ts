@@ -17,6 +17,7 @@ import {APP_ID, PHONE, Session} from '../session';
 import {startSeen} from '../ahead';
 import {tuning} from '../tuning';
 import {sayFrom} from './arm';
+import {fileOf} from './label';
 
 const EVERY_MS = 5000;
 const MAX_MARKS = 40;
@@ -131,7 +132,7 @@ export const useReport = (p: Session) => {
     return () => {
       setPlayingContext(null);
       holdLibraryRefresh(why, false);
-      if (!p.stream) api.playBye(p.id).catch(() => {});
+      if (!p.stream) api.playBye(fileOf(p)).catch(() => {});
       else if (p.stream.infoHash) api.torrentBye(p.stream.infoHash, p.stream.fileIdx).catch(() => {});
     };
   }, [p]);

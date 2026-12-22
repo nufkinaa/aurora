@@ -45,6 +45,9 @@ const TAIL_FLOOR = 0.8;
 const plausibleCredits = (start, duration) =>
   Number.isFinite(start) && duration > 0 && start >= duration * 0.6 && start < duration && duration - start <= 20 * 60;
 
+// Stopped in the end credits, where it is known when they start.
+const inCredits = (prog, creditsAt) => plausibleCredits(creditsAt, Number(prog.duration) || 0) && Number(prog.position) >= creditsAt;
+
 // `creditsAt`: where this file's end credits start (seconds), or null.
 const isDone = (prog, { episode = false, creditsAt = null } = {}) => {
   if (!prog) return false;
@@ -52,7 +55,7 @@ const isDone = (prog, { episode = false, creditsAt = null } = {}) => {
   const pos = Number(prog.position) || 0;
   const dur = Number(prog.duration) || 0;
   if (!(dur > 0) || !(pos > 0)) return false;
-  if (plausibleCredits(creditsAt, dur) && pos >= creditsAt) return true;
+  if (inCredits(prog, creditsAt)) return true;
   const share = pos / dur;
   // (the tail rule only near the end: a two-minute short half-watched has
   // under two minutes left and is anything but finished)
@@ -336,6 +339,7 @@ const pick = (entries, deps, { max = MAX_ITEMS, now = Date.now() } = {}) => {
 module.exports = {
   pick,
   isDone,
+  inCredits,
   seriesTitleOf,
   hiddenKey,
   seriesFor,
