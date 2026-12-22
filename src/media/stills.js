@@ -39,12 +39,23 @@ const runNext = () => {
   });
 };
 
+// A picture whose film's colours are not read yet (tonemap.js picture()): shown under a name of
+// its own, and made again once this old.
+const SOON_MS = 10 * 60 * 1000;
+const soonOf = (outFile) => outFile.replace(/\.jpg$/, "-soon.jpg");
+const isSoon = (file) => file.endsWith("-soon.jpg");
+const fresh = (file) => fs.promises.stat(file).then((st) => Date.now() - st.mtimeMs < SOON_MS, () => false);
+
 // (started from a worker thread: lib/spawner.js; an HDR film's colours are mapped, or its
 // pictures come out grey)
-const shoot = async (videoPath, at, scale, quality, name, outFile) => {
-  const vf = (await require("./tonemap").mapped(videoPath, scale, { from: at }).catch(() => null)) || scale;
-  const r = await spawnerLib().run(config.FFMPEG, ["-v", "error", "-ss", String(at), "-i", videoPath, "-frames:v", "1", "-vf", vf, "-q:v", quality, "-y", outFile], { timeoutMs: 30000, maxBuffer: 64 * 1024, name, lower: true });
-  return r.code === 0 ? fs.promises.access(outFile).then(() => outFile, () => null) : null;
+const shoot = async (videoPath, at, scale, quality, name, keepAs) => {
+  const { vf = null, early = false } = await require("./tonemap").picture(videoPath, scale, at).catch(() => ({}));
+  const outFile = early ? soonOf(keepAs) : keepAs;
+  if (early && (await fresh(outFile))) return outFile;
+  const r = await spawnerLib().run(config.FFMPEG, ["-v", "error", "-ss", String(at), "-i", videoPath, "-frames:v", "1", "-vf", vf || scale, "-q:v", quality, "-y", outFile], { timeoutMs: 30000, maxBuffer: 64 * 1024, name, lower: true });
+  if (r.code !== 0 || !(await fs.promises.access(outFile).then(() => true, () => false))) return null;
+  if (!early) fs.promises.rm(soonOf(keepAs), { force: true }).catch(() => {});
+  return outFile;
 };
 const generate = (videoPath, outFile) => {
   const meta = metadata.getCached(videoPath);
@@ -156,4 +167,4 @@ const hasStill = (videoPath, now = Date.now()) => {
   return false;
 };
 
-module.exports = { getStill, getFrame, hasStill, _internals: { made, notYet } };
+module.exports = { getStill, getFrame, hasStill, isSoon, _internals: { made, notYet } };

@@ -130,6 +130,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
   const [boot, setBoot] = useState(0);
   const [tries, setTries] = useState(0); // how often nobody answered
   const quiet = useRef(false);
+  const busy = useRef(false); // a film saved on this phone plays
   const [session, setLocal] = useState<Session>({
     serverUrl: null,
     profileId: null,
@@ -166,12 +167,15 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     // had already reached home.
     let alive = true;
     // (looked for by itself, the waiting page stays up until it is found)
-    if (!quiet.current) setStage('loading');
+    const byItself = quiet.current;
     quiet.current = false;
+    if (!byItself) setStage('loading');
     const none = () => {
       setStage('offline');
       setTries(n => n + 1);
     };
+    // (and nothing that was opened on it since goes away with it: it is looked for again after that)
+    const go = (to: Stage) => (byItself && (busy.current || overlayOpen()) ? none() : setStage(to));
     (async () => {
       markLaunch('boot');
       const s = await loadSession();
@@ -192,7 +196,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
         // A banned address is refused by the server's HTTP side as well, so
         // "Try again" on the ban screen finds no server: that is still the
         // ban, not an outage.
-        if (wasBanned.current) setStage('banned');
+        if (wasBanned.current) go('banned');
         else none();
         return;
       }
@@ -217,11 +221,11 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       const land = (profileId: string, forced = false) => {
         if (forced) {
           setReset({profileId, typed: null});
-          setStage('reset');
+          go('reset');
         } else {
           if (owed) saveMustReset(null);
           markLaunch('profile');
-          setStage('home');
+          go('home');
         }
       };
       const resetRefused = (e: unknown) => e instanceof ApiError && !!e.passwordResetRequired;
@@ -280,7 +284,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
           if (!alive) return;
         }
         setLocal({...s, serverUrl: live, profileId: null, token: null, session: null});
-        setStage('login');
+        go('login');
         return;
       }
 
@@ -334,7 +338,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
           await clearProfile();
           setToken(null);
           setLocal({...s, serverUrl: live, profileId: null, token: null});
-          setStage('gate');
+          go('gate');
           return;
         }
       }
@@ -395,7 +399,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       }
       setLocal({...s, serverUrl: live});
       if (s.profileId) land(s.profileId);
-      else setStage('gate');
+      else go('gate');
     })();
     return () => {
       alive = false;
@@ -560,7 +564,8 @@ export default function AppRoot({ui}: {ui: RootUi}) {
   // screen saves with — only a real sign-out is.)
   useEffect(() => {
     onSigninRequired(({signedOut}) => {
-      if (stageRef.current === 'reset' && !signedOut) return;
+      // (nor over a film that plays from this phone: the next look for the server settles it)
+      if ((stageRef.current === 'reset' || busy.current) && !signedOut) return;
       clearProfileCaches();
       setToken(null);
       setSession(null);
@@ -640,7 +645,6 @@ export default function AppRoot({ui}: {ui: RootUi}) {
   }, [stage, session.profileId]);
 
   // The server that comes back is walked into without a press, but not over a film or a sheet.
-  const busy = useRef(false);
   useEffect(() => {
     if (stage !== 'offline') return;
     let alive = true;

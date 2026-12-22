@@ -321,12 +321,13 @@ const probeDv5 = async () => {
 //   http   a torrent stream: its curves cannot be read ahead, so it gets the colours
 //          without them (too bright and tinted, but no longer green and purple)
 //   whole  nobody is waiting: the curves of the whole film
+//   picture  one frame of it: the curves that are here already (`early` when there are none)
 const DV5_WAIT_MS = 4000;
-const dv5Ready = async (f, input, { http = false, whole = false } = {}) => {
+const dv5Ready = async (f, input, { http = false, whole = false, picture = false } = {}) => {
   if (!enabled() || hdrKind(f) !== "dv5") return null;
   try {
     // (side by side: the first film ever waits for the timing as well)
-    const reading = http ? dv5.plain() : dv5.curvesOf(input, { waitMs: whole ? 0 : DV5_WAIT_MS });
+    const reading = http ? dv5.plain() : picture ? dv5.curvesHere(input) : dv5.curvesOf(input, { waitMs: whole ? 0 : DV5_WAIT_MS });
     reading.catch(() => {});
     if (!(await probeDv5()).ok) return null;
     const film = await reading;
@@ -502,15 +503,21 @@ const colourFacts = (key, input, opts) => {
 // For pictures and copies nobody waits for in real time: `scale`, and for an HDR file its
 // colours mapped after it. Null: HDR, and it cannot be mapped here. `from`: where the job
 // starts in the file, in seconds; `whole`: it is worth reading all of a profile 5 film first.
-const mapped = async (file, scale, { from = 0, whole = false } = {}) => {
+const mapped = async (file, scale, { from = 0, whole = false } = {}) => (await mapping(file, scale, from, { whole })).vf;
+const mapping = async (file, scale, from, o) => {
   const v = (require("./metadata").getCached(file) || {}).video;
-  if (v && !v.hdr) return scale;
+  if (v && !v.hdr) return { vf: scale };
   const { mtimeMs } = await fs.promises.stat(file);
-  const f = await sourceFacts(`${file}:${Math.floor(mtimeMs)}`, file, { whole });
-  if (f && !isHdr(f) && !(v && v.hdr)) return scale;
-  if (!f || !isHdr(f)) return v && v.hdr ? null : scale;
-  return decide({ ...f, scale, available: await probeSupport(), force: true, from }).vf;
+  const f = await colourFacts(`${file}:${Math.floor(mtimeMs)}`, file, o);
+  if (!f || !isHdr(f)) return { vf: v && v.hdr ? null : scale };
+  if (f.veto) return { vf: null };
+  // (its own answer, not the one a stream of the same film goes by)
+  const film = hdrKind(f) === "dv5" ? await dv5Ready(f, file, o) : null;
+  return { vf: decide({ ...f, dv5: film, scale, available: await probeSupport(), force: true, from }).vf, early: !!(film && film.film.early) };
 };
+/** For one frame of a film → { vf, early }. `early`: a profile 5 film whose curves are not read
+ *  yet, so its colours are near and no more: not a picture to keep. */
+const picture = (file, scale, from) => mapping(file, scale, from, { picture: true });
 
 // For a call site: the -vf for this job (starting with the job's own scale filter),
 // or null to leave the job exactly as it was. Logs what it did for an HDR source,
@@ -541,9 +548,17 @@ const veto = (f, stderr) => {
   return true;
 };
 
+// The same for a job that has only the file: a copy made for a phone.
+const vetoFile = (file, stderr) => {
+  for (const [key, f] of facts) if (key.startsWith(`${file}:`)) return veto(f, stderr);
+  return false;
+};
+
 module.exports = {
   mapped,
+  picture,
   veto,
+  vetoFile,
   isHdr,
   hdrKind,
   filterFor,

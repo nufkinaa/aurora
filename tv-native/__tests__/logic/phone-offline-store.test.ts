@@ -4,6 +4,7 @@ import {NativeModules} from 'react-native';
 import type {Saved} from '../../src/phone/offline/store';
 
 const files = new Set<string>();
+const gone: string[] = [];
 let done = false;
 let small = 0;
 let free = 1e12;
@@ -14,7 +15,7 @@ let free = 1e12;
   stopSave: async () => true,
   // (slow: the saver is asked again while the subtitles are still coming)
   fetchSmall: async () => new Promise(r => setTimeout(() => r(`small${++small}`), 1500)),
-  remove: async (f: string) => files.delete(f),
+  remove: async (f: string) => (gone.push(f), files.delete(f)),
   space: async () => ({free, used: 0}),
   volumes: async () => [],
   setVolume: async () => null,
@@ -93,4 +94,36 @@ test("the film's own file: kept under its own name, with every sound; no languag
   expect(asked).toEqual(['original']);
   expect(store.offlineFor('f4')).toMatchObject({audio: 1, whole, file: expect.stringMatching(/\.mkv$/)});
   store.removeOffline('f4', null);
+});
+
+test('half of it is here and the server now makes another file: that half goes, or the two would be one broken film', async () => {
+  done = false;
+  let url = '/offline/file/f5?q=original';
+  let refused = false;
+  Object.assign(api, {
+    item: async () => ({...film, id: 'f5'}),
+    offlineOptions: async () => ({options: [...(refused ? [] : [{quality: 'original', sizeBytes: 100}]), {quality: '1080', sizeBytes: 50}], audio: []}),
+    offlinePrepare: async (_id: string, q: string) => (refused && q === 'original' ? {state: 'error', error: 'not here'} : {state: 'ready', url: q === 'original' ? url : '/offline/file/f5?q=1080', sizeBytes: 100}),
+  });
+  const here = () => store.offlineFor('f5')!;
+  const again = async () => {
+    await store.pauseOffline('f5');
+    gone.length = 0;
+    await store.resumeOffline('f5');
+    await later(30);
+  };
+  expect(await store.saveOffline({...film, id: 'f5'}, best)).toBe('started');
+  const {file} = here();
+  await again();
+  expect(gone).toEqual([]); // (the same file: it carries on)
+  url = '/offline/file/f5?q=original~a0~full';
+  await again();
+  expect(gone).toEqual([file]);
+  expect(here()).toMatchObject({state: 'saving', from: `${url}|100`});
+  // no longer given to this phone at all: the best that is
+  refused = true;
+  await again();
+  expect(gone).toEqual([file]);
+  expect(here()).toMatchObject({state: 'saving', quality: '1080', error: null});
+  store.removeOffline('f5', null);
 });

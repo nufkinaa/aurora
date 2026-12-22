@@ -48,6 +48,8 @@ export type Saved = {
   whole?: WholeFile | null;
   sizeBytes: number;
   file: string | null;
+  /** what `file` is a copy of (its address and size): only that is carried on */
+  from?: string | null;
   subs: SavedSub[];
   /** the saver's name for it */
   key?: string | null;
@@ -426,6 +428,19 @@ async function fill(it: Saved): Promise<Saved> {
   return getFor(it.id, it.profileId)!;
 }
 
+/** What is here of it is no use for what comes now, and goes. True: it is whole already, and has landed. */
+async function letHalfGo(it: Saved): Promise<boolean> {
+  if (!it.file) return false;
+  const [at] = await N!.saves([it.key || ''], [it.file]).catch((): SaverStatus[] => []);
+  if (at && (at.state === 'done' || (at.state === 'gone' && at.whole))) {
+    await finish(it);
+    return true;
+  }
+  await N!.remove(it.file).catch(() => false);
+  put(it, {file: null, from: null, pct: 0});
+  return false;
+}
+
 /** As far as it goes: the server makes the copy, then the saver brings it down. With no server it rests, and
  *  carries on by itself. `quiet`: nobody has just asked for it. */
 async function drive(first: Saved, quiet = false): Promise<SaveResult> {
@@ -443,6 +458,15 @@ async function drive(first: Saved, quiet = false): Promise<SaveResult> {
     if (it.bare) it = await fill(it);
     const says = await phoneSays();
     let st = await api.offlinePrepare(it.id, it.quality, says, it.audio || 0);
+    if (st.state === 'error' && it.quality === 'original') {
+      // (begun when this phone was still given it: now the best that it is given)
+      if (await letHalfGo(it)) return 'started';
+      const {audio} = it;
+      await fill(it);
+      put(it, {audio});
+      it = getFor(it.id, it.profileId)!;
+      if (it.quality !== 'original') st = await api.offlinePrepare(it.id, it.quality, says, audio || 0);
+    }
     let misses = 0;
     while (st.state === 'queued' || st.state === 'working') {
       if (!alive()) return halt();
@@ -457,11 +481,15 @@ async function drive(first: Saved, quiet = false): Promise<SaveResult> {
     if (!alive()) return halt();
     if (st.state !== 'ready' || !st.url) throw new Error(st.error || 'the server could not make it');
     const size = st.sizeBytes || it.sizeBytes || 0;
+    // The rest of another file does not fit onto what is here; and an original begun before `from` was
+    // noted may be another by now.
+    const from = `${st.url}|${size}`;
+    if (it.file && (it.from ? it.from !== from : it.quality === 'original') && (await letHalfGo(it))) return 'started';
     if (!roomFor(size * (1 - (getFor(it.id, it.profileId)?.pct || 0)), await freeSpace())) throw new Error('no room');
     // (each profile its own file: a child's copy and a grown-up's are never one)
     const key = `${it.profileId}-${it.id}-${it.quality}${it.audio ? `-a${it.audio}` : ''}`;
     const r = await N!.save(key, getBaseUrl() + st.url, mediaHeaders(), `${fileName(it)}.${st.whole?.ext || 'mp4'}`, copyName(it), prefs.wifiOnly && !it.mobile);
-    put(it, {state: 'saving', key: r.key, file: r.file, whole: st.whole || null, sizeBytes: size, waitingWifi: false});
+    put(it, {state: 'saving', key: r.key, file: r.file, from, whole: st.whole || null, sizeBytes: size, waitingWifi: false});
     tick();
     return 'started';
   } catch (e) {

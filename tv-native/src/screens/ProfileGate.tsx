@@ -5,7 +5,7 @@
 // A phone's "Play on TV" lands here too while this page is up (remote/wall.ts): it opens the sender's face
 // as a press would, never past a password or a passcode, which then say what they are for.
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {FlatList, StyleSheet, Text, View} from 'react-native';
+import {Animated, FlatList, StyleSheet, Text, View} from 'react-native';
 import Btn from '../components/Btn';
 import Face from '../components/Face';
 import Focusable from '../components/Focusable';
@@ -44,6 +44,8 @@ export default function ProfileGate({onChosen, notice}: {
   const {finish, done} = useFinish(onChosen);
 
   const listRef = useRef<FlatList<Profile>>(null);
+  // (further down the heading goes out before the screen's edge cuts through its letters)
+  const down = useRef(new Animated.Value(0)).current;
 
   // the title a phone sent, waiting behind the question
   const [ask, setAsk] = useState<{profileId: string; title: string; who: string} | null>(null);
@@ -198,8 +200,10 @@ export default function ProfileGate({onChosen, notice}: {
         </View>
       ) : (
         // (a list, not a scroll view: it brings the focused face into view by itself)
-        <FlatList
+        <Animated.FlatList
           ref={listRef}
+          onScroll={Animated.event([{nativeEvent: {contentOffset: {y: down}}}], {useNativeDriver: true})}
+          scrollEventThrottle={16}
           key={cols}
           data={list.slice(1)}
           numColumns={cols}
@@ -211,7 +215,7 @@ export default function ProfileGate({onChosen, notice}: {
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={
             <View style={styles.top}>
-              <Text style={styles.title}>Who's watching?</Text>
+              <Animated.Text style={[styles.title, {opacity: down.interpolate({inputRange: [30, 70], outputRange: [1, 0], extrapolate: 'clamp'})}]}>Who's watching?</Animated.Text>
               <Text style={[styles.say, !!loadError && styles.bad]} numberOfLines={1}>
                 {loadError || notice || ' '}
               </Text>

@@ -259,6 +259,25 @@ test("a stream does not wait for the whole film: it starts with what is read, an
   });
 });
 
+test("one picture of a film does not wait for its curves, nor is it kept without them", async () => {
+  const file = filmFile();
+  const child = fakeReader(TEN);
+  await withReader(child, async (spawns) => {
+    const reading = dv5.curvesOf(file);
+    const at = await dv5.curvesHere(file);
+    assert.equal(at.early, true);
+    assert.equal(at.cmd, null);
+    await new Promise((r) => setTimeout(r, 5));
+    child.send(0, 10);
+    child.emit("close", 0);
+    await reading;
+    const then = await dv5.curvesHere(file);
+    assert.equal(then.early, undefined);
+    assert.ok(then.cmd);
+    assert.equal(spawns(), 1);
+  });
+});
+
 test("RPUs one picture late (an old mkvmerge) are put back where they belong", async () => {
   const child = fakeReader(TEN, { shifted: true });
   const film = await withReader(child, () => {

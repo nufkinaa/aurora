@@ -151,6 +151,15 @@ test("a browser: the film's channels where it has them, as an MP4 always", () =>
   on(web, () => withMeta(f, uhd([{ codec: "aac", channels: 6 }]), () => assert.deepEqual(originalOf(f, { id: "x", mc: true }), { mode: "remux", track: 0, sound: "" })));
 });
 
+test("a browser keeps an MP4 as it is, but HEVC is named anew: Safari refuses one of its two names", () => {
+  const web = { ...PHONE, client: "web", audio: { decode: ["aac"], passthrough: [], maxChannels: 2 }, containers: { mp4: ["h264", "hevc"] } };
+  const f = "/lib/Mp4 (2024)/Mp4.mp4";
+  on(web, () => {
+    withMeta(f, uhd([{ codec: "aac", channels: 2 }], { codec: "hevc", bitDepth: 8, profile: "Main" }), () => assert.deepEqual(originalOf(f, { id: "x" }), { mode: "remux", track: 0, sound: "" }));
+    withMeta(f, uhd([{ codec: "aac", channels: 2 }], { codec: "h264", bitDepth: 8, profile: "High" }), () => assert.equal(originalOf(f, { id: "x" }).mode, "direct"));
+  });
+});
+
 test("a copy's name says its quality, which sound, and what became of it", () => {
   for (const v of ["original~a2~own", "original~full", "720~a1", "original"]) assert.equal(normQuality(v), v);
   assert.equal(normQuality("original", 3), "original~a3");

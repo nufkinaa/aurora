@@ -171,7 +171,7 @@ router.get("/img/still/:id", async (req, res) => {
     const stills = stillsLib();
     const file = await stills.getStill(entry.path);
     if (!file) return res.status(404).send("No still available");
-    res.setHeader("Cache-Control", "public, max-age=604800");
+    res.setHeader("Cache-Control", `public, max-age=${stills.isSoon(file) ? 600 : 604800}`);
     res.sendFile(file);
   } catch {
     res.status(500).send("Still generation failed");
@@ -216,7 +216,7 @@ router.get("/img/frame/:id", async (req, res) => {
     const stills = stillsLib();
     const file = await stills.getFrame(entry.path, t);
     if (!file) return res.status(404).send("No frame available");
-    res.setHeader("Cache-Control", "public, max-age=604800");
+    res.setHeader("Cache-Control", `public, max-age=${stills.isSoon(file) ? 600 : 604800}`);
     res.sendFile(file);
   } catch {
     res.status(500).send("Frame generation failed");

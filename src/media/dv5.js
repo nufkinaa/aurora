@@ -422,6 +422,16 @@ const films = new Map(); // key -> { done: promise, seen, quiet, early: promise 
 const failed = new Map(); // key -> when reading it failed (not for every segment again)
 const RETRY_MS = 5 * 60 * 1000;
 
+/** The curves that are here already, for something that is not worth reading a film for now: `early`
+ *  when there are none yet (they are then read when it is quiet). */
+const curvesHere = async (file) => {
+  const dir = path.join(DIR(), keyOf(file, await fs.promises.stat(file)));
+  const kept = await readFilm(dir);
+  if (kept) return answer(kept, dir);
+  curvesOf(file, { quiet: true }).catch(() => {});
+  return { ...(await plain()), early: true };
+};
+
 const answer = async (idx, dir) => (idx.why && idx.why !== "no RPU" ? null : idx.cuts > 0 ? filmAt(dir, idx) : plain());
 // The curves of a library file → { first, cmd, peak }, or null when this film cannot be
 // mapped (its RPU says something other than profile 5's colours). Read once, kept.
@@ -452,6 +462,10 @@ const curvesOf = async (file, { waitMs = 0, quiet = false } = {}) => {
         if (!got.ok && got.retry) throw new Error(got.why);
         const cuts = got.ok ? own.seen.cuts : [];
         const peak = own.seen.peak || DEFAULT_PEAK;
+        // (read twice side by side, for a stream and by the sweep: whoever is second leaves the
+        // tables an encode may be opening alone)
+        const theirs = await readFilm(dir);
+        if (theirs) return await answer(theirs, dir);
         if (cuts.length) await writeFilm(dir, cuts, peak);
         else {
           await fs.promises.mkdir(dir, { recursive: true });
@@ -560,6 +574,6 @@ const start = () => {
 };
 
 module.exports = {
-  chain, curvesOf, plain, lutFile, landed, start, FILTERS,
+  chain, curvesOf, curvesHere, plain, lutFile, landed, start, FILTERS,
   _internals: { IPT, iptToSdr, lutText, parseRpu, curveAt, tableOf, tableText, collector, readCurves, writeFilm, optValue, argValue, keyOf, sweep, io, FLAT, POINTS, LUT_SIZE, DIR },
 };

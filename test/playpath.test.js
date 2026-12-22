@@ -226,6 +226,10 @@ test("a browser with more than two speakers starts on the film's own channels", 
   assert.equal(start(tracks({ codec: "aac", channels: 2 }, { codec: "opus", channels: 2 }), six), 0);
   assert.equal(start(mkv, CHROME), 0);
   assert.equal(d(mkv, six).surround, true);
+  // (what no stream can carry stays the file: more channels are not worth an encode of the picture)
+  const av1 = file({ container: "mp4", video: { codec: "av1", bitDepth: 10 }, audio: [{ index: 0, lang: "en", codec: "aac", channels: 2 }, { index: 1, lang: "en", codec: "aac", channels: 6 }] });
+  assert.equal(d(av1, six).mode, "direct");
+  assert.equal(start(av1, six), 0);
   assert.equal(d(mkv, CHROME).surround, undefined);
 });
 

@@ -40,3 +40,42 @@ test("hasStill: false until the still file exists, then true (and remembered)", 
     stills._internals.notYet.clear();
   }
 });
+
+test("a picture made before its film's colours are read is shown, not kept; the right one takes its place", async () => {
+  const tonemap = require("../src/media/tonemap");
+  const spawner = require("../src/lib/spawner");
+  const saved = { picture: tonemap.picture, run: spawner.run, ffmpeg: config.ffmpegAvailable };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-stills-"));
+  const video = path.join(dir, "Five.mkv");
+  fs.writeFileSync(video, "x");
+  let early = true;
+  let runs = 0;
+  const seen = new Set();
+  config.ffmpegAvailable = true;
+  tonemap.picture = async (_f, scale) => ({ vf: scale, early });
+  spawner.run = async (_cmd, args) => { runs++; fs.writeFileSync(args[args.length - 1], "jpeg"); return { code: 0 }; };
+  try {
+    const first = await stills.getStill(video);
+    seen.add(first);
+    assert.ok(stills.isSoon(first));
+    assert.equal(stills.hasStill(video), false, "no placeholder is made of it");
+    assert.equal(await stills.getStill(video), first);
+    assert.equal(runs, 1, "not again for a while");
+    early = false;
+    stills._internals.notYet.clear();
+    const right = await stills.getStill(video);
+    seen.add(right);
+    assert.ok(!stills.isSoon(right));
+    assert.equal(stills.hasStill(video), true);
+    await new Promise((r) => setTimeout(r, 30));
+    assert.ok(!fs.existsSync(first));
+  } finally {
+    Object.assign(tonemap, { picture: saved.picture });
+    spawner.run = saved.run;
+    config.ffmpegAvailable = saved.ffmpeg;
+    for (const f of seen) fs.rmSync(f, { force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
+    stills._internals.made.clear();
+    stills._internals.notYet.clear();
+  }
+});

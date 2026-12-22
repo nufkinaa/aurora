@@ -292,6 +292,10 @@ const decide = (facts, caps, opts = {}) => {
   }
   if (mode === "remux") why.push("the picture is copied; the sound is converted");
   if (mode === "transcode" && vv.ok && !ownOnly) why.push(`${codec} cannot be copied into a stream: re-encoded`);
+  // (a browser takes any track but the first from a stream, which carries the picture only as a
+  // copy: no more channels are worth an encode of a film it plays as it is)
+  const pinned = caps.client === "web" && vv.ok && containerOk && (!COPYABLE.has(codec) || ownDecoderOnly(facts.video));
+  const bestOf = (t) => (pinned && t.index === 0 && t.audio !== "convert" ? t : bestFor(t, tracks));
   const out = {
     v: 1,
     mode,
@@ -301,12 +305,12 @@ const decide = (facts, caps, opts = {}) => {
     container: containerOk,
     why,
     tracks: tracks.map((t) => {
-      const best = bestFor(t, tracks);
+      const best = bestOf(t);
       return { index: t.index, audio: t.audio, ...(t.form ? { form: t.form } : {}), ...(best !== t ? { best: best.index } : {}) };
     }),
   };
   if (av.form) out.form = av.form;
-  if (surround && want && bestFor(want, tracks).channels > 2) out.surround = true;
+  if (surround && want && bestOf(want).channels > 2) out.surround = true;
   if (facts.video && facts.video.fps) out.fps = facts.video.fps;
   if (facts.guessed) out.guessed = true;
   return out;

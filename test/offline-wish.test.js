@@ -248,6 +248,16 @@ test("the copy being ready pushes to the ONE browser that asked, once; no pushKe
   assert.equal(world.pushes[0].profileId, "p1");
   assert.match(world.pushes[0].msg.body, /Ready to save on this device/);
   assert.equal(world.pushes[0].msg.url, "/#/saved");
+  // an original is made for what the device hears, and its name says so
+  fresh();
+  wishes.add("p1", film({ pushKey: key, quality: "original" }));
+  world.paths["/p.mkv"] = "libp";
+  world.probed.add("libp");
+  wishes.landed(job(), "/p.mkv");
+  copyReady("libp", "720");
+  assert.equal(world.pushes.length, 0);
+  copyReady("libp", "original~a1~mc");
+  assert.equal(world.pushes.length, 1);
   // a copy that is ready at once (an MP4 served as it is) pushes right away
   fresh({ library: { "tt1000001||": { id: "lib1" } } });
   world.prepState = "ready";

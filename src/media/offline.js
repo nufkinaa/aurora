@@ -143,8 +143,10 @@ const originalOf = (srcPath, caps = {}, audio = 0) => {
   const track = playpath.bestTrack(first, audio);
   const play = track === audio ? first : playpath.decide(facts, device, { track });
   const web = device.client === "web";
-  // (a browser keeps an MP4, and hears only the first sound of a file)
-  if (play.mode === "direct" && (!web || (track === 0 && DIRECT_CONTAINERS.has(path.extname(srcPath).slice(1).toLowerCase())))) return { mode: "direct", track, sound: "", play };
+  // (a browser keeps an MP4, and hears only the first sound of a file; and HEVC in one may be
+  // named the way Safari refuses, which a repackaging puts right)
+  const keeps = track === 0 && DIRECT_CONTAINERS.has(path.extname(srcPath).slice(1).toLowerCase()) && facts.video.codec !== "hevc";
+  if (play.mode === "direct" && (!web || keeps)) return { mode: "direct", track, sound: "", play };
   if (playpath.decide({ ...facts, container: "mp4", audio: [] }, device).mode !== "direct") return null;
   const t = facts.audio.find((x) => x.index === track);
   if (web) return { mode: "remux", track, sound: forWeb(t) };
@@ -648,6 +650,17 @@ const pumpEncode = () => {
         const m = metadata.getCached(n.e.path);
         const vf = m && m.video && m.video.hdr ? await colours(n.e, n.q, m) : null;
         if (jobs.get(n.key) !== n.job) { lanes.encode = null; continue; } // (cancelled meanwhile)
+        // reading a film's colours can take minutes: the viewers may need the place by now, or
+        // somebody asked for a copy while this one is only made ahead of time
+        const person = n.job.ahead && queue.some((x) => x.lane === "encode" && !x.ahead);
+        if (n.job.shed || person) {
+          lanes.encode = null;
+          queue.unshift({ id: n.id, q: n.q, ahead: !!n.job.ahead, lane: "encode" });
+          if (!n.job.shed) continue;
+          n.job.shed = false;
+          place.release();
+          return pump();
+        }
         start({ ...n, place, vf });
         return;
       } catch (err) {
@@ -740,6 +753,12 @@ const start = ({ id, q, ahead, e, job, place, vf = null }) => {
       try { mb = fs.statSync(out).size / 1e6; } catch {}
       console.log(`[offline] ready ${id} at ${q} (${mb.toFixed(0)} MB in ${((Date.now() - job.startedAt) / 1000).toFixed(0)}s)`);
       for (const fn of readyListeners) { try { fn(id, q); } catch {} }
+    } else if (vf && code && !failure && !job.stalled && require("./tonemap").vetoFile(e.path, err)) {
+      // the colours were what failed: once more without them, as this film was always made
+      try { fs.unlinkSync(tmp); } catch {}
+      job.state = "queued";
+      job.progress = 0;
+      queue.unshift({ id, q, ahead: !!job.ahead, lane });
     } else {
       try { fs.unlinkSync(tmp); } catch {}
       job.state = "error";

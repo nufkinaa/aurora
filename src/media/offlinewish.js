@@ -333,9 +333,11 @@ const pushReady = (w) => {
 };
 const copyReady = (libId, q) => {
   if (!deps) return;
+  // (an original has a word more for what this device hears: original~a1~mc)
+  const made = String(q).startsWith("original") ? "original" : String(q);
   let changed = false;
   for (const w of data()) {
-    if (w.state !== "ready" || w.libraryId !== libId || (w.readyQuality || w.quality) !== String(q)) continue;
+    if (w.state !== "ready" || w.libraryId !== libId || (w.readyQuality || w.quality) !== made) continue;
     w.asked = false;
     pushReady(w);
     tell(w);

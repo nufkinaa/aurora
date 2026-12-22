@@ -343,3 +343,54 @@ test("a repackaging made ahead of time that a person then asks for is raised to 
     assert.equal(set.get(spawned[0].pid), raised ? cpuwork.PRIORITY.viewer : cpuwork.PRIORITY.background);
   });
 });
+
+// Reading an HDR film's colours comes before its encode, and can take minutes.
+const hdrFilms = async (mapped, fn) => {
+  const tonemap = require("../src/media/tonemap");
+  const saved = { mapped: tonemap.mapped, vetoFile: tonemap.vetoFile };
+  tonemap.mapped = mapped;
+  try {
+    await harness(async (h) => {
+      const known = metadata.getCached; // (the harness puts its own back)
+      metadata.getCached = (p) => { const m = known(p); return m && { ...m, video: { ...m.video, hdr: "dolby-vision" } }; };
+      await fn(h, tonemap);
+    });
+  } finally { Object.assign(tonemap, saved); }
+};
+
+test("somebody asks for a copy while one made ahead of time still reads its film's colours: theirs goes first", async () => {
+  const reads = [];
+  await hdrFilms((file) => new Promise((r) => reads.push({ file: path.basename(file, ".mkv"), done: () => r("colours") })), async ({ made }) => {
+    offline.prepare("hevcfilm0001", "1080", {}, AHEAD);
+    await tick();
+    offline.prepare("hevcfilm0002", "720", {});
+    await tick();
+    assert.deepEqual(reads.map((x) => x.file), ["hevcfilm0001"]);
+    reads[0].done();
+    await tick(); await tick();
+    assert.deepEqual(reads.map((x) => x.file), ["hevcfilm0001", "hevcfilm0002"]);
+    reads[1].done();
+    await tick(); await tick();
+    assert.deepEqual(made(), ["hevcfilm0002:encode"]);
+    assert.equal(offline.status("hevcfilm0001", "1080").state, "queued");
+  });
+});
+
+test("a film whose colours cannot be mapped is made once more without them, and only once", async () => {
+  let vetoed = false;
+  await hdrFilms(async () => (vetoed ? null : "zscale=1"), async ({ w, spawned }, tonemap) => {
+    tonemap.vetoFile = (file, err) => (!vetoed && /filter/.test(err) ? (vetoed = true) : false);
+    offline.prepare("hevcfilm0001", "720", {});
+    await tick(); await tick();
+    assert.ok(spawned[0].args.includes("zscale=1"));
+    spawned[0].stderr.emit("data", "Error reinitializing filters!");
+    spawned[0].fail();
+    await w.advance(1000); await tick();
+    assert.equal(spawned.length, 2);
+    assert.ok(!spawned[1].args.includes("zscale=1"));
+    spawned[1].fail();
+    await w.advance(1000);
+    assert.equal(spawned.length, 2);
+    assert.equal(offline.status("hevcfilm0001", "720").state, "error");
+  });
+});
