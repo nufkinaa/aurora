@@ -404,7 +404,7 @@ test('swiping: the buttons answer and move on at once; Undo takes it back; a los
     }),
   );
   expect(has(r, 'Arrival')).toBe(true);
-  expect(has(r, '2016 · 1 h 56 · Sci-Fi')).toBe(true);
+  expect(has(r, '2016 · 1h 56m · Sci-Fi')).toBe(true);
   expect(has(r, 'Avi has seen it')).toBe(true);
   expect(has(r, WORDS.libBadge)).toBe(true);
   expect(texts(r).some(t => /^2:3\d left$/.test(t))).toBe(true);

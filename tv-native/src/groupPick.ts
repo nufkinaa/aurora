@@ -252,14 +252,14 @@ export const peopleOf = (s: Pick<GroupSession, 'members'>): GroupMember[] => {
   return out;
 };
 
-/** "2021 · 1 h 48 · Comedy" — a card's small line. */
+/** "2021 · 1h 48m · Comedy" — a card's small line. */
 export const cardMeta = (c: Pick<GroupCard, 'year' | 'runtime' | 'genres' | 'type'>): string => {
   const parts: string[] = [];
   if (c.year) parts.push(String(c.year));
   if (c.runtime) {
     const h = Math.floor(c.runtime / 60);
     const m = c.runtime % 60;
-    parts.push(c.type === 'show' ? `${c.runtime} min episodes` : h ? `${h} h${m ? ` ${pad2(m)}` : ''}` : `${m} min`);
+    parts.push(c.type === 'show' ? `${c.runtime} min episodes` : h ? `${h}h${m ? ` ${m}m` : ''}` : `${m} min`);
   } else if (c.type === 'show') parts.push('Series');
   if (c.genres && c.genres.length) parts.push(c.genres.slice(0, 2).join(' · '));
   return parts.join(' · ');

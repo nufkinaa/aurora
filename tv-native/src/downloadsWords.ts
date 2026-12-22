@@ -3,6 +3,7 @@
 // (phone/screens/Downloads.tsx). Moved out of screens/Downloads.tsx as it was.
 import type {MyDownload} from './api';
 import {replaceJobLine} from './replaceLogic';
+import {lengthWords} from './when';
 // (the same twelve as detailLogic's MONTHS — not imported from there: that file pulls in api.ts)
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -32,8 +33,7 @@ const eta = (j: MyDownload) => {
   if (known == null && (!j.sizeBytes || !j.downloadSpeed)) return '';
   const s = known != null ? Math.round(known) : Math.round(((j.sizeBytes || 0) * (1 - (j.progress || 0))) / (j.downloadSpeed || 1));
   if (s < 60) return 'under a minute';
-  if (s < 3600) return `${Math.round(s / 60)} min left`;
-  return `${(s / 3600).toFixed(1)} h left`;
+  return `${lengthWords(s)} left`;
 };
 // A row that was to replace a copy says the copy is safe.
 const stays = (j: MyDownload) => (j.replaces ? ' — your copy stays as it was' : '');

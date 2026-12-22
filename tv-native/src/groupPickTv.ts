@@ -22,7 +22,7 @@ export const waitingFor = (s: GroupSession, key: 'done' | 'vibed'): string => {
   const left = s.members.filter(m => m.role === 'voter' && !m[key] && !m.away && m.id !== s.you?.id).map(m => m.name);
   return left.length ? `Waiting for ${names(left)}` : 'Almost there';
 };
-/** "Film, 2021, 1 h 48 min" */
+/** "Film, 2021, 1h 48m" */
 export const cardFacts = (c: GroupCard): string => [c.type === 'show' ? 'Show' : 'Film', c.year, c.runtime && c.type !== 'show' ? lengthWords(c.runtime * 60) : null].filter(Boolean).join(', ');
 /** Why this one stands first. */
 export const pickSays = (p: {everyone: boolean; of: number; why: string}): string => (p.everyone && p.of > 1 ? (p.of === 2 ? 'You both said yes' : `All ${p.of} of you said yes`) : p.why);

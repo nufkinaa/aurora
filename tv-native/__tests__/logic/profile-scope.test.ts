@@ -22,6 +22,7 @@ const SRC = path.join(__dirname, '../../src');
 
 // file (relative to src/) → the variables in it that belong to the profile
 const PROFILE: Record<string, string[]> = {
+  'phone/arrivals.ts': ['lookedAt'],
   'api.ts': ['homeKept', 'libraryKept', 'shelves', 'homeFlight', 'memoStore', 'lastState'],
   'artPrefetch.ts': ['wants', 'queue', 'timer'],
   'homeSnapshot.ts': ['primed'],
@@ -69,8 +70,12 @@ const DEVICE: Record<string, Record<string, string>> = {
   'choose.ts': {SKIP: 'a constant (the rows Help me choose leaves out)'},
   'listRules.ts': {collator: 'a cache: how this device sorts titles'},
   'childMode.ts': {listeners: 'listeners (AppRoot: the account went into or out of children mode)'},
-  'phone/moreItems.ts': {NOT_IN_CHILD_MODE: 'a constant (the More lines Children mode leaves out)'},
   // [android-phone]
+  'when.ts': {hourCycle: 'how this device writes the time (12 or 24 hours)'},
+  'phone/arrivals.ts': {subs: 'listeners (the dock)'},
+  'phone/old/theme.ts': {E_WORDS: 'a constant (goes with the old names)'},
+  'phone/ui/Bone.tsx': {shown: 'how many waiting shapes are on the screen', loop: 'the one breath they all share'},
+  'phone/ui/Hero.tsx': {drawn: 'where the ink is in a drawn name, by its picture address'},
   'phone/tabs.ts': {subs: 'listeners (the tab bar, the tab host)', reselect: 'listeners (a tab scrolls to its top)'},
   'phone/offline/store.ts': {
     items: 'the copies saved on this phone — each tagged with its profile, and a profile is shown only its own',
@@ -102,8 +107,6 @@ const DEVICE: Record<string, Record<string, string>> = {
     stateSubs: 'listeners',
   },
   'phone/ui/Icon.tsx': {MIRRORED: 'a constant (the icons that point along the line of reading)'},
-  'phone/ui/tabBarShown.ts': {shown: 'whether the tab bar is out (the screen’s, not a profile’s)', subs: 'listeners (the tab bar)'},
-  'phone/ui/whereAmI.ts': {MORE_PLACES: 'the route names that have no tab (a fixed list)', under: 'whether the page on show was reached through More (the navigator’s stack: the screen’s, fed on every route change - a profile switch resets the stack)', subs: 'listeners (the tab bar)'},
   'phone/update/store.ts': {
     state: 'the update sheet (the phone app’s own build — the device’s, not a profile’s)',
     subs: 'listeners (the update sheet)',
@@ -128,8 +131,6 @@ const DEVICE: Record<string, Record<string, string>> = {
   },
   'phone/auth/state.ts': {setupFor: 'which profile a sign-in just said has no password yet (keyed by that profile id; read by the set-a-password screen)'},
   'passRules.ts': {COMMON: 'a constant (the common passwords the strength hint calls weak)'},
-  'phone/moreMenu.ts': {open: 'whether the More sheet is up (the screen’s; every line closes it first)', subs: 'listeners (the More sheet, the tab bar)'},
-  'phone/profileMenu.ts': {switchFn: "the app's one handler (AppContext's switchProfile)", nameOf: "the app's one handler (reads the current profile's name)", kidsOf: "the app's one handler (reads whether Children mode is on; wired again when the profile changes)", open: 'whether the menu panel is up (the screen’s; every line closes it first)', subs: 'listeners (the menu panel)'},
   // "What do we watch tonight?": this box as a session member (person + device); a session itself lives on the server
   'groupPickApi.ts': {deviceId: 'this box, as a member of a group-pick session (person + device)'},
   'party.ts': {deviceId: 'this TV, as a party member (person + device)', clockOffset: "the server's clock as this box sees it", samples: 'the clock pings behind it', rejoining: 'a rejoin in flight (the party itself is the profile’s and is left with it)'},

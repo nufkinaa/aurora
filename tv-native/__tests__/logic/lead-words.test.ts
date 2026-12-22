@@ -20,7 +20,7 @@ test('the next episode that is not here yet: the button leads to the title', () 
 });
 test('a film: its facts, hours and minutes; ten seconds in is not a resume', () => {
   const w = say({id: 'm1', type: 'movie', title: 'Arrival', year: 2016, rating: 7.9, genres: ['Drama', 'Mystery', 'Sci-Fi'], progress: at(5, 6960)});
-  expect([w.small, w.big, w.act, w.page]).toEqual(['\u2605 7.9 \u00b7 2016 \u00b7 Drama \u00b7 Mystery', '1 h 56 min left', 'Play', 'Details']);
+  expect([w.small, w.big, w.act, w.page]).toEqual(['\u2605 7.9 \u00b7 2016 \u00b7 Drama \u00b7 Mystery', '1h 56m left', 'Play', 'Details']);
 });
 test('a suggestion that is not here, or a show: a look at its page, one button', () => {
   for (const i of [{id: 'tt2', source: 'stream' as const, type: 'movie' as const, title: 'Dune'}, {id: 's2', type: 'show' as const, title: 'Dark'}]) {

@@ -128,7 +128,7 @@ describe('the titles', () => {
     ];
     const r = render(<SavedTitles copies={all} onPlay={play} />);
     const t = texts(r);
-    expect(t).toMatch(/A Film.*1 h 12 min left · 1.0 GB · Original quality · English/);
+    expect(t).toMatch(/A Film.*1h 12m left · 1.0 GB · Original quality · English/);
     expect(t).toMatch(/2 episodes · 2.0 GB · 1 watched/);
     expect(t).toMatch(/Next up/);
     expect(t).toMatch(/✓ Watched/);
