@@ -10,7 +10,7 @@
 //   node tools/ttff/ioscold.js --label base --title project --at 0.4 --down 10400   (a 6 Mbit/s film on 25.9 Mbit/s)
 //   node tools/ttff/ioscold.js --report base
 //
-// The sequence (public/js/screens/player.js, js/airplay.js, prefetch.js):
+// The sequence (public/js/player/start.js, js/airplay.js, prefetch.js):
 //   t=0        the player opens: prestart's own playlist fetch, with the start
 //              hint (X-Aurora-Start) — the server begins the first segment
 //   t=+20ms    the element is given the plain playlist (video.src): AVPlayer

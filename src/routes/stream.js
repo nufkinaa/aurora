@@ -842,7 +842,7 @@ router.get("/stream/transcode/:id/:ss/index.m3u8", async (req, res) => {
     const dir = await timed(res, "job", () => remux.ensure(entry.path, req.params.id, { vcodec: v, ss, seek: req.query.seek === "1", fmt, vtag, audio, snd }));
     remux.noteViewer(dir, viewerOf(req)); // whose goodbye may stop it (the bye route below)
     // which run of the job this is: a job made again starts at its first
-    // segment, and a player far into the old one must move on (js/screens/player.js pingJob)
+    // segment, and a player far into the old one must move on (js/player/rescue.js pingJob)
     const stamp = remux.jobStamp(dir);
     if (stamp) res.setHeader("X-Aurora-Job", String(stamp));
     // Segment URIs carry ?v= (and &seg= for fMP4 jobs, &a= for a chosen audio

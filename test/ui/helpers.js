@@ -362,7 +362,7 @@ ${file}.test.js declared ${queue.length} test(s) but never called ui.run() — n
 // protected one, this session's unlock token). The wall itself is tested in
 // wall.test.js. Must be called before the first goto().
 // …and the line it remembers (`line`, kbit/s — what hls.js measured the last
-// time a film played here, public/js/screens/player.js lineKbps): a returning
+// time a film played here, public/js/player/start.js lineKbps): a returning
 // device on this machine's own loopback knows a fast line, so a film it can
 // play as the file plays as the file (a line not known to be fast opens the
 // film as its jit stream — playstart.js fileNeedsBuffer). A test's own earlier

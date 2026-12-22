@@ -1,6 +1,6 @@
 // WHICH EPISODE COMES NEXT — one answer for every client.
 //
-// The website's player worked this out by itself (public/js/screens/player.js
+// The website's player worked this out by itself (public/js/player/next.js
 // findNextEpisode) and the TV app by a rule of its own: "the next FILE in the
 // library's list". The library only lists what is on disk, so with E1–E4 and
 // E8 downloaded the TV's Up next after E4 was E8 — three episodes skipped

@@ -77,7 +77,7 @@ const tvTorrentBefore = (name) => {
   if (/atmos|truehd|dts-?hd|\bDTS\b|ddp|dd\+|e-?ac-?3|eac3/i.test(s)) return "remux";
   return "direct";
 };
-// The website (public/js/screens/player.js startPlan, 1.8.2): canPlayType per
+// The website (public/js/player/start.js startPlan, 1.8.2): canPlayType per
 // codec and container — answered here from the same device report, which is
 // what the browser's own answers are — and HEVC in MKV through the copy
 // first (on a page without native HLS).

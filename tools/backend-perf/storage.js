@@ -7,7 +7,7 @@
 // (--hog: a second process writes 16 MB + fsync flat out on the same disk meanwhile)
 //   -> docs/qa/backend-efficiency/results/storage[-today][-label].json and tables
 //
-// Each simulated viewer does what the players do (public/js/screens/player.js,
+// Each simulated viewer does what the players do (public/js/player/,
 // tv-native Player.tsx): a WebSocket with `hello`, then every 5 s one progress
 // POST and one `activity` message, every 20 s a usage batch; once every
 // 3 minutes it SEEKS (the position jumps 10 minutes), and at the end of the
