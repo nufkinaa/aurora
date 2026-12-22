@@ -10,27 +10,24 @@ import {KeepInViewProvider, RevealBox, useKeepInView, useReveal} from '../compon
 import Line, {LineProps} from '../components/Line';
 import NavRail from '../components/NavRail';
 import {Group} from '../components/Sheet';
-import {api, artSrc, getSession, HouseholdSettings, setSession} from '../api';
+import {api, artSrc, getSession, setSession} from '../api';
 import {useApp} from '../AppContext';
 import {soundOf, soundPrefs, Sound, SOUNDS} from '../audioFx';
 import {ageWords} from '../childMode';
 import {useFocusFallback} from '../focus';
 import {askNotificationPermission, setDownloadNotices} from '../homeScreen';
-import {householdChanged} from '../householdLive';
 import {useMe, useNewUnseen} from '../navSection';
 import {RootStackParamList} from '../navigation';
 import {openActions, openChoose, openJoinParty, openReport, openUpdate} from '../overlay';
-import {PERSON_KEYS, PersonKey} from '../personPrefs';
-import {onPersonPrefs, personNow, refreshPerson, setPersonPref} from '../personSync';
 import {CueText, useAudioFx} from '../playerOptions';
 import {setTvName, systemName, TV_NAMES} from '../remote/identity';
 import {useTvName} from '../remote/useTvName';
-import {loadPrefs, Prefs, PREFS_DEFAULTS, saveAuthSession, savePrefs} from '../storage';
+import {ANY_LANG, BEHIND, behindOf, behindPrefs, COLOURS, LANGS, Option, SIZES, useHouse, usePrefs} from '../settings';
+import {Prefs, saveAuthSession} from '../storage';
 import {cueLook, readStyle} from '../subStyle';
 import theme, {useTvMetrics} from '../theme';
 import {showToast} from '../toast';
 import {APP_VERSION, checkForUpdate, UpdateInfo} from '../update';
-import {setUsageEnabled} from '../usage';
 import {pageLine} from '../downloadsPage';
 import {useDownloadLine} from '../useDownloadLine';
 import {useRouteShown} from '../useRouteShown';
@@ -67,7 +64,6 @@ function Row(props: LineProps) {
 const Switch = ({on, set, ...line}: Omit<LineProps, 'on' | 'value' | 'onPress'> & {on: boolean; set: (on: boolean) => void}) => (
   <Row {...line} value={on ? 'On' : 'Off'} onPress={() => set(!on)} />
 );
-type Option = {id: string; label: string; sub?: string};
 function Choice({label, sub, options, value, set, uiId}: {label: string; sub?: string; options: Option[]; value: string; set: (id: string) => void; uiId?: string}) {
   return <Row uiId={uiId} label={label} sub={sub} value={options.find(o => o.id === value)?.label} onPress={() => openChoose({title: label, options, value, onPick: set})} />;
 }
@@ -81,39 +77,9 @@ export default function Settings({navigation}: Props) {
   useRouteShown(true);
 
   const [part, setPart] = useState<Part>('account');
-  const [prefs, setPrefs] = useState<Prefs>(() => ({...PREFS_DEFAULTS, ...personNow()}));
-  useEffect(() => {
-    loadPrefs().then(setPrefs);
-    // (a choice made on the phone a moment ago is what this page shows, and one made meanwhile repaints it)
-    refreshPerson();
-    return onPersonPrefs(person => setPrefs(cur => ({...cur, ...person})));
-  }, []);
-  const now = useRef(prefs);
-  now.current = prefs;
-  const save = useCallback((values: Partial<Prefs>) => {
-    const next = {...now.current, ...values};
-    now.current = next;
-    setPrefs(next);
-    const keys = Object.keys(values) as (keyof Prefs)[];
-    for (const k of keys) if ((PERSON_KEYS as string[]).includes(k)) setPersonPref(k as PersonKey, values[k] as never);
-    if (keys.some(k => !(PERSON_KEYS as string[]).includes(k))) savePrefs(next);
-    if (values.usageStats !== undefined) setUsageEnabled(values.usageStats);
-  }, []);
-
-  // Whose recommendations come in, asked for with the page: its lines are there when their group opens.
-  const [house, setHouse] = useState<HouseholdSettings | null>(null);
-  useEffect(() => {
-    let live = true;
-    if (kid === null) {
-      api
-        .householdSettings(profileId)
-        .then(r => live && setHouse(r))
-        .catch(() => {});
-    }
-    return () => {
-      live = false;
-    };
-  }, [profileId, kid]);
+  const {prefs, save} = usePrefs();
+  // (asked for with the page: its lines are there when their group opens)
+  const house = useHouse(profileId, kid === null);
 
   // Back from a line goes to its group, from there out.
   const chosen = useRef<{requestTVFocus?: () => void} | null>(null);
@@ -179,7 +145,7 @@ export default function Settings({navigation}: Props) {
         <ScrollView ref={scroll} {...keep.scrollProps} fadingEdgeLength={FADE} showsVerticalScrollIndicator={false} contentContainerStyle={[styles.lines, {paddingBottom: safeBottom + spacing.lg}]}>
           <KeepInViewProvider value={reveal}>
             {part === 'account' ? <Account {...shared} /> : null}
-            {part === 'watching' ? <Watching {...shared} house={house} setHouse={setHouse} /> : null}
+            {part === 'watching' ? <Watching {...shared} people={house} /> : null}
             {part === 'subtitles' ? <Subtitles {...shared} /> : null}
             {part === 'downloads' ? <Downloads {...shared} /> : null}
             {part === 'tv' ? <ThisTv {...shared} newUnseen={newUnseen} /> : null}
@@ -238,19 +204,8 @@ function Account({prefs, save, kid, navigation}: Shared) {
   );
 }
 
-function Watching({prefs, save, kid, navigation, profileId, house, setHouse}: Shared & {house: HouseholdSettings | null; setHouse: (h: HouseholdSettings) => void}) {
-  const tell = async (body: {on?: boolean; muted?: string[]}, soon: HouseholdSettings) => {
-    const before = house!;
-    setHouse(soon);
-    try {
-      setHouse(await api.setHouseholdSettings(profileId, body));
-      householdChanged(); // Home's row follows
-    } catch {
-      setHouse(before);
-      showToast("Couldn't save that. Try again.");
-    }
-  };
-  const muted = house ? house.people.filter(p => p.muted) : [];
+function Watching({prefs, save, kid, navigation, people}: Shared & {people: ReturnType<typeof useHouse>}) {
+  const {house, muted} = people;
   // (the line stays while you are here, also when the last one is heard again: focus stands on it)
   const [hadMuted, setHadMuted] = useState(muted.length > 0);
   if (muted.length && !hadMuted) setHadMuted(true);
@@ -266,7 +221,7 @@ function Watching({prefs, save, kid, navigation, profileId, house, setHouse}: Sh
       <Row uiId="settings.history" label="What you've watched" onPress={() => navigation.push('Watched')} />
       {house && kid === null ? (
         <>
-          <Switch uiId="settings.hh.toggle" label="Let people recommend to you" sub="Films and shows from the others here, on your Home." on={house.on} set={on => tell({on}, {...house, on})} />
+          <Switch uiId="settings.hh.toggle" label="Let people recommend to you" sub="Films and shows from the others here, on your Home." on={house.on} set={people.recommend} />
           {hadMuted && house.on ? (
             <Row
               uiId="settings.hh.mute"
@@ -279,7 +234,7 @@ function Watching({prefs, save, kid, navigation, profileId, house, setHouse}: Sh
                   sub: "What they recommend does not reach you. They aren't told.",
                   options: muted.map(p => ({id: p.id, label: p.name})),
                   value: '',
-                  onPick: id => tell({muted: muted.filter(p => p.id !== id).map(p => p.id)}, {...house, people: house.people.map(p => (p.id === id ? {...p, muted: false} : p))}),
+                  onPick: people.hearAgain,
                 })
               }
             />
@@ -292,33 +247,6 @@ function Watching({prefs, save, kid, navigation, profileId, house, setHouse}: Sh
   );
 }
 
-const LANGS: Option[] = [
-  {id: 'he', label: 'Hebrew'},
-  {id: 'en', label: 'English'},
-  {id: 'ru', label: 'Russian'},
-];
-const SIZES = [
-  {id: 'S', label: 'Small'},
-  {id: 'M', label: 'Medium'},
-  {id: 'L', label: 'Large'},
-  {id: 'XL', label: 'Extra large'},
-];
-const COLOURS = [
-  {id: 'white', label: 'White'},
-  {id: 'yellow', label: 'Yellow'},
-  {id: 'cyan', label: 'Light blue'},
-  {id: 'green', label: 'Green'},
-];
-// What is behind the words, and how dark it is: one question.
-const BEHIND = [
-  {id: 'none', label: 'Nothing'},
-  {id: 'shadow', label: 'A soft shadow'},
-  {id: 'outline', label: 'A dark outline'},
-  {id: 'box-25', label: 'A faint box'},
-  {id: 'box-50', label: 'A light box'},
-  {id: 'box-75', label: 'A dark box'},
-  {id: 'box-100', label: 'A black box'},
-];
 const CUE = {S: 18, M: 24, L: 30, XL: 36};
 
 function Subtitles({prefs, save}: Shared) {
@@ -332,7 +260,7 @@ function Subtitles({prefs, save}: Shared) {
         uiId="settings.subs.lang"
         label="Your language"
         sub="Aurora finds them when a title has none."
-        options={[{id: 'any', label: 'Whatever there is'}, ...LANGS]}
+        options={[ANY_LANG, ...LANGS]}
         value={prefs.subLang}
         set={id => save({subLang: id as Prefs['subLang'], ...(prefs.subLang2 === id ? {subLang2: 'none'} : {})})}
       />
@@ -343,16 +271,7 @@ function Subtitles({prefs, save}: Shared) {
       <Sample prefs={prefs} />
       <Choice uiId="settings.subs.size" label="Size" options={SIZES} value={look.subSize} set={id => save({subSize: id as Prefs['subSize']})} />
       <Choice uiId="settings.subs.color" label="Colour" options={COLOURS} value={look.subColor} set={id => save({subColor: id as Prefs['subColor']})} />
-      <Choice
-        uiId="settings.subs.bg"
-        label="Behind the words"
-        options={BEHIND}
-        value={look.subBg === 'box' ? `box-${look.subOpacity}` : look.subBg}
-        set={id => {
-          const [subBg, dark] = id.split('-') as [Prefs['subBg'], string?];
-          save(dark ? {subBg, subOpacity: Number(dark) as Prefs['subOpacity']} : {subBg});
-        }}
-      />
+      <Choice uiId="settings.subs.bg" label="Behind the words" options={BEHIND} value={behindOf(look)} set={id => save(behindPrefs(id))} />
       <Switch uiId="settings.subs.weight" label="Bold letters" on={look.subWeight === 'bold'} set={on => save({subWeight: on ? 'bold' : 'normal'})} />
       <Switch uiId="settings.subs.pos" label="A little higher" sub="Clear of words that are part of the picture." on={look.subPos === 'raised'} set={on => save({subPos: on ? 'raised' : 'lower'})} />
       <Group>Sound</Group>

@@ -42,6 +42,22 @@ export const useTab = () => {
   return t;
 };
 
+/** Goes up each time `mine` is opened: what a tab asks the server for when it comes up. (A tab that is
+ *  not on show is frozen, so it cannot tell by itself.) */
+export const useVisits = (mine: Tab) => {
+  const [n, setN] = useState(1);
+  useEffect(() => {
+    const came = (t: Tab) => {
+      if (t === mine) setN(x => x + 1);
+    };
+    subs.add(came);
+    return () => {
+      subs.delete(came);
+    };
+  }, [mine]);
+  return n;
+};
+
 // the next profile starts on Home
 registerProfileCache('phone/tabs', () => {
   current = 'home';
@@ -63,7 +79,6 @@ const PLACE: Record<string, Tab> = {
   Downloads: 'downloads',
   Household: 'home',
   Settings: 'you',
-  EditProfile: 'you',
   PairTv: 'you',
   WhatsNew: 'you',
   Wrapped: 'you',

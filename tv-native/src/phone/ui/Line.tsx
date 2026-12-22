@@ -11,10 +11,14 @@ type LineProps = {
   label: string;
   sub?: string | null;
   icon?: IconName;
+  /** something else in the icon's place: a face */
+  lead?: React.ReactNode;
   /** what it is set to, on its right */
   value?: string | null;
   /** a switch on its right; the whole line turns it */
   on?: boolean;
+  /** it opens something: a small arrow at its end */
+  go?: boolean;
   /** anything else on its right */
   right?: React.ReactNode;
   onPress?: () => void;
@@ -28,11 +32,12 @@ type LineProps = {
   style?: StyleProp<ViewStyle>;
 };
 
-export default function Line({label, sub, icon, value, on, right, onPress, danger, disabled, uiId, says, testID, last, style}: LineProps) {
+export default function Line({label, sub, icon, lead, value, on, go, right, onPress, danger, disabled, uiId, says, testID, last, style}: LineProps) {
   const isSwitch = on !== undefined;
   return (
     <Tap
       flat
+      wide
       testID={testID}
       uiId={uiId}
       hitSlop={0}
@@ -42,18 +47,24 @@ export default function Line({label, sub, icon, value, on, right, onPress, dange
       accessibilityState={isSwitch ? {checked: on, disabled: !!disabled} : {disabled: !!disabled}}
       accessibilityLabel={says || [label, value, sub].filter(Boolean).join(', ')}
       style={[s.line, last && s.last, disabled && s.off, style]}>
+      {lead ? <View style={s.lead}>{lead}</View> : null}
       {icon ? <Icon name={icon} size={24} color={danger ? colors.bad : colors.textDim} /> : null}
       <View style={s.words}>
         <Text style={[type.name, danger && s.danger]}>{label}</Text>
         {sub ? <Text style={type.small}>{sub}</Text> : null}
       </View>
       {value ? (
-        <Text style={[type.body, s.value]} numberOfLines={2}>
+        <Text style={[type.body, s.value, !sub && s.wide]} numberOfLines={2}>
           {value}
         </Text>
       ) : null}
       {right}
       {isSwitch ? <Switch on={on} /> : null}
+      {go ? (
+        <View style={s.go}>
+          <Icon name="chevronRight" size={18} color={colors.textFaint} />
+        </View>
+      ) : null}
     </Tap>
   );
 }
@@ -91,6 +102,10 @@ const s = StyleSheet.create({
   last: {borderBottomWidth: 0},
   words: {flex: 1, minWidth: 0},
   value: {flexShrink: 1, maxWidth: '45%', textAlign: 'right'},
+  wide: {maxWidth: '62%'},
+  go: {marginLeft: -8, marginRight: -4},
+  // (a face is wider than an icon: the words beside both start at one place)
+  lead: {width: 24, alignItems: 'center'},
   danger: {color: colors.bad},
   off: {opacity: DISABLED},
   menuLine: {minHeight: size.menuLine, paddingVertical: 6, paddingHorizontal: 13, flexDirection: 'row', alignItems: 'center', gap: 13, borderRadius: radius.picture, overflow: 'hidden'},

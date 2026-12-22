@@ -21,6 +21,8 @@ export const colors = {
   // the one white button of a screen, and what is written on it
   primary: '#ffffff',
   onPrimary: '#0b0a16',
+  // the planet's edge, where nothing lights it
+  edgeLine: 'rgba(226,222,255,0.42)',
   accent: shared.accent,
   good: shared.good,
   bad: shared.bad,
@@ -52,6 +54,8 @@ export const ramp = {
   beside: 'linear-gradient(90deg, rgba(7,7,13,0.82), rgba(7,7,13,0.46) 34%, rgba(7,7,13,0) 64%)',
   // the lower part of a card, under its track
   cardFoot: 'linear-gradient(0deg, rgba(7,7,13,0.72), rgba(7,7,13,0) 40%)',
+  // where a still from a film would be, when there is none
+  still: 'linear-gradient(160deg, #2b3f5e, #1c2036 48%, #37253a)',
   track: `linear-gradient(90deg, ${track.colors.map((c, i) => `${c} ${track.stops[i] * 100}%`).join(', ')})`,
 };
 
@@ -62,7 +66,7 @@ export const edge =
     : {boxShadow: 'inset 0 1px 0 0 rgba(255,255,255,0.30), inset 0 0 0 1px rgba(226,222,255,0.12)'};
 
 // (the website's corners are squircles of 14, 17 and 24; round ones look like them a little smaller)
-export const radius = {picture: 12, button: 14, small: 11, mark: 8, panel: 22};
+export const radius = {picture: 12, button: 14, small: 11, mark: 8, ask: 16, panel: 22};
 
 export const space = {
   // from the sides of the screen
@@ -81,6 +85,8 @@ export const size = {
   buttonSheet: 52,
   iconButton: 46,
   field: 52,
+  // the one field of a question on the door
+  ask: 58,
   // a line of settings, a line of a menu
   line: 68,
   menuLine: 54,
@@ -98,6 +104,8 @@ export const size = {
 /** Kinds of text. Weights: 400, 600 and 700 are the ones there are. */
 export const type = StyleSheet.create({
   page: {color: colors.text, fontSize: 31, lineHeight: 36, fontWeight: '700', letterSpacing: -1.05},
+  // a question on the door
+  ask: {color: colors.text, fontSize: 28.8, lineHeight: 33, fontWeight: '700', letterSpacing: -1, textAlign: 'center'},
   sheet: {color: colors.text, fontSize: 21.5, lineHeight: 26, fontWeight: '700', letterSpacing: -0.4},
   menu: {color: colors.text, fontSize: 17.5, lineHeight: 24, fontWeight: '700', letterSpacing: -0.35},
   row: {color: colors.text, fontSize: 18.9, lineHeight: 24, fontWeight: '700', letterSpacing: -0.42},

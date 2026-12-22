@@ -23,7 +23,7 @@ import {
   spaceLine,
   verifyFailure,
 } from '../../src/phone/update/rules';
-import {askerName, mdPieces} from '../../src/phone/words';
+import {askerName} from '../../src/phone/words';
 
 const fs = require('fs');
 const path = require('path');
@@ -68,10 +68,10 @@ describe("a TV's sign-in QR opens the app on “Sign in this TV?”", () => {
     expect(pairCode('AAAA1A')).toBeNull();
   });
   test('who is asking, in the website’s words', () => {
-    expect(askerName({device: {device: 'Mi TV Stick', os: 'Android'}})).toBe('Mi TV Stick · Android');
+    expect(askerName({device: {device: 'Mi TV Stick', os: 'Android'}})).toBe('Mi TV Stick, Android');
     expect(askerName({device: {device: 'Other', os: 'Android'}})).toBe('Android');
-    expect(askerName({device: {device: 'Other', os: 'Other'}})).toBe('A device');
-    expect(askerName(null)).toBe('A device');
+    expect(askerName({device: {device: 'Other', os: 'Other'}})).toBe('A TV');
+    expect(askerName(null)).toBe('A TV');
   });
 });
 
@@ -165,28 +165,21 @@ describe('the self-update decides', () => {
     expect(spaceLine(size, 20 * 1024 ** 2)).toMatch(/needs about 165 MB free, and 20\.0 MB is/);
   });
   test('the download’s line: progress, or why it waits', () => {
-    expect(dmLine({status: 'running', bytes: 23 * 1024 ** 2, total: 46 * 1024 ** 2})).toBe('Downloading… 50% of 46.0 MB');
-    expect(dmLine({status: 'running', bytes: 0, total: -1}, 46 * 1024 ** 2)).toBe('Downloading… 0% of 46.0 MB');
+    expect(dmLine({status: 'running', bytes: 23 * 1024 ** 2, total: 46 * 1024 ** 2})).toBe('50% of 46.0 MB');
+    expect(dmLine({status: 'running', bytes: 0, total: -1}, 46 * 1024 ** 2)).toBe('0% of 46.0 MB');
     expect(dmLine({status: 'paused', reason: 2})).toMatch(/Waiting for a connection/);
     expect(dmLine({status: 'paused', reason: 1})).toMatch(/didn't answer/);
-    expect(dmLine({status: 'pending'})).toBe('Starting the download…');
+    expect(dmLine({status: 'pending'})).toBe('One moment');
     expect(dmFraction({status: 'running', bytes: 5, total: 10})).toBe(0.5);
     expect(dmFraction({status: 'running', bytes: 5, total: 0})).toBe(0);
   });
-  test('every failure in plain words', () => {
-    expect(dmFailure(1006)).toMatch(/enough free space/);
-    expect(dmFailure(404)).toMatch(/no longer on the server/);
-    expect(dmFailure(503)).toMatch(/answered 503/);
-    expect(dmFailure(undefined)).toMatch(/stopped/);
-    expect(verifyFailure('sha256')).toMatch(/damaged/);
-    expect(verifyFailure('size')).toMatch(/damaged/);
-    expect(verifyFailure('signer')).toMatch(/signed/);
-    expect(verifyFailure('older')).toMatch(/not newer/);
-    expect(verifyFailure('package')).toMatch(/isn't Aurora/);
-    expect(installFailure('aborted')).toMatch(/wasn't installed/);
-    expect(installFailure('storage')).toMatch(/free space/);
-    expect(installFailure('failed', 'INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match')).toMatch(/doesn't match/);
-    expect(installFailure('failed', '')).toMatch(/didn't install/);
+  test('every failure says something, and no room, a wrong file and a damaged one are told apart', () => {
+    for (const r of [1001, 1002, 1004, 1006, 1007, 404, 503, undefined]) expect(dmFailure(r)).toMatch(/\.$/);
+    expect(installFailure('storage')).toBe(dmFailure(1006));
+    expect(verifyFailure('size')).toBe(verifyFailure('sha256'));
+    expect(new Set(['sha256', 'signer', 'older', 'package', 'x'].map(verifyFailure)).size).toBe(5);
+    const refused = ['INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match', 'INSTALL_FAILED_VERSION_DOWNGRADE', ''].map(m => installFailure('failed', m));
+    expect(new Set([...refused, installFailure('aborted')]).size).toBe(4);
   });
   test('a damaged file is fetched again by itself; a wrong one is not', () => {
     expect(retryable('sha256')).toBe(true);
@@ -199,15 +192,5 @@ describe('the self-update decides', () => {
     expect(justUpdated('1.0.1', '1.0.1')).toBe(false);
     expect(justUpdated(null, '1.0.1')).toBe(false); // a first install: nothing to say
     expect(justUpdated('1.0.2', '1.0.1')).toBe(false);
-  });
-});
-
-describe('small pieces', () => {
-  test('the changelog’s Markdown: **bold** drawn bold, `code` plain', () => {
-    expect(mdPieces('**Fast.** Starts `now` at once')).toEqual([
-      {text: 'Fast.', bold: true},
-      {text: ' Starts now at once', bold: false},
-    ]);
-    expect(mdPieces('plain')).toEqual([{text: 'plain', bold: false}]);
   });
 });

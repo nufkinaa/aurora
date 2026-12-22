@@ -50,6 +50,7 @@ module.exports = {
   "menu.mute": "wp", // on a recommendation: "No more from Dana"
   "menu.remove": "wtp",
   "menu.watched": "wtp",
+  "mylist.browse": "wp", // an empty list: Find something
   // detail
   "detail.download.cancel": "wtp",
   "detail.download.device": "w",
@@ -100,39 +101,12 @@ module.exports = {
   "downloads.all": "wtp", // the rest of a long list
   "settings.apps": "w",
   "settings.back": "w",
-  "settings.delete": "w",
-  "settings.devices.all": "w",
-  "settings.devname": "w",
-  "settings.dlsize": "w",
-  "settings.email": "w",
-  "settings.face": "w",
-  "settings.face.save": "w",
-  "settings.google": "w",
   "downloads.cancel": "wtp",
   "downloads.offline.wish": "wp", // a download on its way: "This device too"
   "downloads.open": "wtp",
   "downloads.play": "wp",
   "downloads.remove": "wtp",
   "downloads.retry": "wt",
-  "downloads.clearwatched": "wp",
-  "downloads.file": "w",
-  "downloads.find": "wp", // an empty page: Find something
-  "downloads.more": "wp", // the "…" of one on its way
-  "downloads.save": "wp", // what came: onto this device
-  "downloads.trip": "wp", // "Fill up for a trip"
-  "downloads.trip.go": "wp", // a length was chosen
-  "report.answer": "wp",
-  // one copy on this device, or on its way to it
-  "download.again": "wp",
-  "download.line": "w",
-  "download.mobile": "wp", // "Use mobile data this time"
-  "download.pause": "wp",
-  "download.play": "w",
-  "download.remove": "w",
-  "download.size": "wp", // the size, asked once for ever
-  "download.sound": "wp", // the language of its sound
-  "download.stop": "wp",
-  "download.unwish": "wp", // not wanted any more, before it was there
   "downloads.row": "t",
   // franchise (the franchise page, #/franchise/:id)
   "franchise.entry": "t",
@@ -157,14 +131,12 @@ module.exports = {
   "home.wrapped.hide": "wp",
   "home.switchprofile": "t",
   // mylist
-  "mylist.browse": "wp", // an empty list: Find something
   "mylist.calendar": "wtp", // Coming up: the calendar
   "mylist.edit": "wp", // a phone: choose several
   "mylist.remove": "wp",
   "mylist.retry": "wp",
   "mylist.watched": "wp", // the fold of finished ones
   "person.close": "w", // somebody from a film (public/js/personSheet.js)
-  // a person (somebody from a film)
   "person.retry": "wp",
   "person.search": "wp",
   "person.story": "w",
@@ -210,9 +182,9 @@ module.exports = {
   "player.next": "wtp",
   "party.ask.close": "w", // the people one asks in to watch together (public/js/recommend.js askTogether)
   "party.ask.link": "w", // start with nobody asked: a link
-  "player.offline": "w", // the settings menu's "Save to this device" row
   "party.ask.person": "wtp", // the people one asks in to watch together
   "party.ask.send": "w",
+  "player.offline": "w", // the settings menu's "Save to this device" row
   "player.party": "wtp",
   "player.party.ask": "wtp", // Ask somebody in
   "player.party.end": "wtp",
@@ -315,7 +287,6 @@ module.exports = {
   // row
   "row.arrow": "w",
   // saved
-  "saved.episodes": "wp", // a show on this device: its episodes
   "saved.play": "wp",
   "saved.remove": "wp",
   "saved.rest.open": "wp", // a title page with no connection: "On this device"
@@ -337,58 +308,85 @@ module.exports = {
   "search.voice": "wtp",
   "search.voice.lang": "wtp",
   // settings
+  "download.again": "wp",
+  "download.line": "w",
+  "download.mobile": "wp", // "Use mobile data this time"
+  "download.pause": "wp",
+  "download.play": "w",
+  "download.remove": "w",
+  "download.size": "wp", // the size, asked once for ever
+  "download.sound": "wp", // the language of its sound
+  "download.stop": "wp",
+  "download.unwish": "wp", // not wanted any more, before it was there
+  "downloads.clearwatched": "wp",
+  "downloads.file": "w",
+  "downloads.find": "wp", // an empty page: Find something
+  "downloads.more": "wp", // the "…" of one on its way
+  "downloads.save": "wp", // what came: onto this device
+  "downloads.trip": "wp", // "Fill up for a trip"
+  "downloads.trip.go": "wp", // a length was chosen
+  "report.answer": "wp",
+  "saved.episodes": "wp", // a show on this device: its episodes
   "settings.autoplay": "tp",
-  "settings.av.fps": "t", // Match frame rate (TV round 2026-10-19; the site shows it under "On the TV" with settings.toggle)
-  "settings.av.surround": "t", // Surround sound
-  "settings.downloads": "tp",
-  "settings.genre": "p",
-  "settings.group": "wt", // a group in the list at the left
-  "settings.history": "wt", // What you've watched
-  "settings.history.clear": "wt",
+  "settings.av.fps": "tp", // Match frame rate (TV round 2026-10-19; the site shows it under "On the TV" with settings.toggle)
+  "settings.av.surround": "tp", // Surround sound
+  "settings.delete": "wp",
+  "settings.devices.all": "wp",
+  "settings.devname": "w",
+  "settings.dlsize": "wp",
+  "settings.downloads": "t",
+  "settings.email": "wp",
+  "settings.email.save": "p",
+  "settings.face": "wp", // Name and face
+  "settings.face.photo": "p",
+  "settings.face.save": "wp",
+  "settings.google": "wp",
+  "settings.group": "wtp", // a group in the list at the left
+  "settings.history": "wtp", // What you've watched
+  "settings.history.clear": "wtp",
   "settings.history.more": "w",
-  "settings.history.open": "wt",
-  "settings.history.remove": "wt",
+  "settings.history.open": "wtp",
+  "settings.history.remove": "wtp",
   "settings.internet": "w",
   "settings.keepnext": "w",
   "settings.next": "w",
   "settings.notify": "w",
   "settings.pair": "w",
-  "settings.password": "w",
-  "settings.recommend": "w",
-  "settings.signout.all": "w",
-  "settings.signout.one": "w",
   "settings.hh.mute": "wtp", // Recommendations: Mute / Muted
-  "settings.hh.sent": "p", // Recommendations: What you sent (the site's is settings.link)
   "settings.hh.toggle": "tp", // Recommendations from the household (the site's is settings.toggle)
-  "settings.link": "w",
+  "settings.link": "wp",
   "settings.party": "tp",
+  "settings.password": "wp",
+  "settings.recommend": "w",
   "settings.ready": "tp", // Tell me when it's ready (the person's; the site's is settings.toggle)
   "settings.report": "tp",
-  "settings.signout": "tp",
-  "settings.skipintros": "wt",
-  "settings.smartnext": "wt", // Have the next episode ready
-  "settings.sound": "wt", // How a film sounds
+  "settings.signout": "t",
+  "settings.signout.all": "wp",
+  "settings.signout.one": "wp",
+  "settings.skipintros": "wtp",
+  "settings.smartnext": "wtp", // Have the next episode ready
+  "settings.sound": "wtp", // How a film sounds
   "settings.sublang": "w",
   "settings.sublook": "w",
   "settings.subs": "w",
   "settings.target": "w",
   "settings.taste": "wtp",
-  "settings.tidy": "wt", // Tidy up after me
+  "settings.tidy": "wtp", // Tidy up after me
   "settings.tv": "w",
-  "settings.tvauto": "wt", // Automatic for this TV: the switches show only when it is off
-  "settings.usage": "w",
-  "settings.wifi": "w",
-  "settings.wrapped": "t", // Settings: Your Aurora Wrapped (the phone has its own: phone.settings.wrapped)
+  "settings.tvauto": "wtp", // Automatic for this TV: the switches show only when it is off
+  "settings.wrapped": "t", // Settings: Your Aurora Wrapped
   "settings.subs.auto": "tp",
-  "settings.subs.bg": "t",
-  "settings.subs.color": "t",
+  "settings.subs.bg": "tp",
+  "settings.subs.color": "tp",
   "settings.subs.lang": "tp",
-  "settings.subs.pos": "t",
-  "settings.subs.size": "t",
-  "settings.subs.weight": "t",
+  "settings.subs.pos": "tp",
+  "settings.subs.size": "tp",
+  "settings.subs.weight": "tp",
   "settings.tvname": "t", // [phone-remote]
   "settings.update": "tp",
-  "settings.usagestats": "tp",
+  "settings.usagestats": "t",
+  "settings.usage": "wp",
+  "settings.wifi": "wp",
   "settings.whatsnew": "t",
   // taste (the swipe picker, #/taste)
   // "What do we watch tonight?" (screens/group.js, TV and phone GroupPick.tsx)
@@ -425,11 +423,8 @@ module.exports = {
   "taste.search": "wt", // Look for one
   "taste.unnope": "wp",
   // signin
-  "door.back": "w", // the arrow of a page of the door (public/js/door.js)
-  "signin.keep": "w", // Keep me signed in on this device
   "signin.mode.google": "t",
-  "signin.mode.qr": "tp",
-  "signin.mode.typed": "p",
+  "signin.mode.qr": "t",
   "signin.submit": "tp",
   // state
   "state.action": "t",
@@ -447,8 +442,8 @@ module.exports = {
   "update.restart": "t",
   "update.retry": "t",
   // whatsnew
-  "whatsnew.go": "wt",
-  "whatsnew.earlier": "wt",
+  "whatsnew.go": "wtp",
+  "whatsnew.earlier": "wtp",
   "you.downloads": "w",
   // wrapped (Aurora Wrapped, #/wrapped: public/js/screens/wrapped.js)
   "wrapped.all": "wp", // the story's finale: All the numbers
@@ -466,12 +461,10 @@ module.exports = {
   "you.settings": "wp",
   "you.signout": "wp",
   "you.switch": "wp",
+  "door.back": "wp", // the arrow of a page of the door
+  "signin.keep": "w", // Keep me signed in on this device
   // phone — the Android phone app's own controls (tv-native/src/phone)
-  "phone.edit.avatar": "p", // Edit profile: an emoji of the avatar picker
-  "phone.edit.color": "p", // Edit profile: a colour of the colour picker
-  "phone.edit.removepw": "p", // Edit profile: Remove password
   "phone.pair.approve": "p", // Sign in a TV: Yes — sign it in
-  "phone.pair.cancel": "p", // Sign in a TV: Cancel (the code field)
   "phone.pair.continue": "p", // Sign in a TV: Continue (the code field)
   "phone.pair.done": "p", // Sign in a TV: Done / Back to Aurora
   "phone.pair.ignore": "p", // Sign in a TV: No, ignore it
@@ -484,51 +477,28 @@ module.exports = {
   "phone.player.unlock": "p", // the player: Unlock the controls
   "phone.remote.device": "p", // the remote: which TV
   "phone.remote.pair": "p", // Your TVs: Sign in a TV
-  "phone.request.leave": "p", // Request access: Cancel / Back to sign in
   "phone.request.send": "p", // Request access: Send my request
-  "phone.settings.editprofile": "p", // Settings: Edit profile & password
   "phone.settings.pair": "p", // Settings: Sign in a TV
-  "phone.settings.photo": "p", // Settings: Upload a photo / Change photo
-  "phone.settings.photoremove": "p", // Settings: Remove photo
   "phone.settings.remote": "p", // Settings: Your TVs
-  "phone.settings.whatsnew": "p", // Settings: What's new
   "phone.settings.saved": "p", // Settings: On this phone
   "phone.settings.saveto": "p", // Saved on this phone: Save to (this phone / SD card)
-  "phone.settings.switch": "p", // Settings: Switch profile / Sign out
-  "phone.settings.wrapped": "p", // Settings: Your Aurora Wrapped
   "phone.update.allow": "p", // the update: Allow in Settings (install unknown apps)
   "phone.update.done": "p", // the update: Got it (what's new, after the update)
-  "phone.whatsnew.apps": "p", // What's new: every app and its changes (/install/changes)
-  "phone.whatsnew.older": "p", // What's new: Show older
-  "phone.whatsnew.retry": "p", // What's new: Try again
   // ---- the sign-in round (auth-round, 2026-10-31): sign in / request access / reset / new password ----
-  "phone.auth.device.back": "p",
-  "phone.auth.device.retry": "p",
-  "phone.auth.forgot": "p",
   "phone.auth.google": "p",
   "phone.auth.google.signup": "p",
-  "phone.auth.reveal": "p",
   "phone.auth.sent.done": "p",
-  "phone.auth.tab.request": "p",
-  "phone.auth.tab.signin": "p",
-  "phone.auth.wall": "p",
-  "phone.edit.forgotcurrent": "p",
-  "phone.edit.signoutothers": "p",
   "phone.reset.admin": "p",
   "phone.reset.admin.send": "p",
-  "phone.reset.back": "p",
-  "phone.reset.code": "p",
   "phone.reset.code.send": "p",
-  "phone.reset.email": "p",
   "phone.reset.email.done": "p",
   "phone.reset.email.send": "p",
   "phone.reset.google": "p",
-  "phone.reset.other": "p",
   "phone.reset.restart": "p",
   "phone.reset.save": "p",
   "phone.reset.signoutothers": "p",
-  "profile.forgot": "wt",
-  "profile.forgotcurrent": "w",
+  "profile.forgot": "wtp",
+  "profile.forgotcurrent": "wp",
   "reset.admin.code": "t",
   "reset.admin.waitback": "t",
   "reset.back": "t",
@@ -539,15 +509,15 @@ module.exports = {
   "reset.new.restart": "t",
   "reset.new.save": "t",
   "reset.way": "t", // a way back in
-  "signin.forgot": "wt",
+  "signin.forgot": "wtp",
   "signin.google.back": "t",
   "signin.google.retry": "t",
   "signin.reset.admin": "w",
-  "signin.reset.code": "w",
+  "signin.reset.code": "wp",
   "signin.reset.email": "w",
   "signin.reset.google": "w",
-  "signin.reveal": "t",
+  "signin.reveal": "tp",
   "signin.sent.back": "t",
-  "signin.tab.request": "wt",
-  "signin.tab.signin": "wt",
+  "signin.tab.request": "wtp",
+  "signin.tab.signin": "wtp",
 };

@@ -44,7 +44,6 @@ export type PhoneStackParamList = RootStackParamList & {
   Remote: undefined;
   OfflinePlayer: {id: string};
   PairTv: {code?: string | null} | undefined;
-  EditProfile: undefined; // Settings → Edit profile & password
   Wrapped: undefined;
   // Choose together. `code`: from a QR, joined at once. `stage`: the cards are up, the dock is not
   GroupPick: {code?: string | null; stage?: boolean} | undefined;
@@ -66,7 +65,6 @@ const SCREENS = {
   MyList: () => require('./screens/MyList').default,
   OfflinePlayer: () => require('./screens/OfflinePlayer').default,
   PairTv: () => require('./screens/PairTv').default,
-  EditProfile: () => require('./screens/EditProfile').default,
   WhatsNew: () => require('./screens/WhatsNew').default,
   Taste: () => require('./screens/Taste').default,
   Wrapped: () => require('./screens/Wrapped').default,
@@ -96,7 +94,7 @@ const navTheme = {...DefaultTheme, dark: true, colors: {...DefaultTheme.colors, 
 const full = () => ({statusBarHidden: true, navigationBarHidden: true, orientation: heldNow().wide ? 'landscape' : 'portrait'}) as const;
 // no dock over these, nor anything that stands on it
 const FILM = ['Player', 'OfflinePlayer'];
-const NO_DOCK = [...FILM, 'Remote', 'Wrapped'];
+const NO_DOCK = [...FILM, 'Remote', 'Wrapped', 'PairTv'];
 
 export default function PhoneNavigator() {
   useEffect(() => warm(), []);
@@ -158,7 +156,6 @@ export default function PhoneNavigator() {
           <Stack.Screen name="Search" getComponent={SCREENS.Search} />
           <Stack.Screen name="MyList" getComponent={SCREENS.MyList} />
           <Stack.Screen name="PairTv" getComponent={SCREENS.PairTv} />
-          <Stack.Screen name="EditProfile" getComponent={SCREENS.EditProfile} />
           <Stack.Screen name="WhatsNew" getComponent={SCREENS.WhatsNew} />
           <Stack.Screen name="Taste" getComponent={SCREENS.Taste} />
           <Stack.Screen name="Wrapped" getComponent={SCREENS.Wrapped} />

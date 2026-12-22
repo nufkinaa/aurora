@@ -302,6 +302,7 @@ export function useProfileWall(onChosen: OnChosen) {
   return {
     profiles,
     ordered,
+    recent,
     loadError,
     setLoadError,
     pwFor,

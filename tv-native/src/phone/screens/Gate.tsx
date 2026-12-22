@@ -1,295 +1,262 @@
-// "Who's watching?" — the profile wall on the phone (the website's picker:
-// the faces in a grid, a lit tile for the one this phone used last). Every
-// rule — a password, the household PIN, the kids lock, a locked profile — is
-// the TV's wall's, shared (profileWall.ts); this file only draws it. The last
-// tile, "Add profile", opens the sign-in panel on "Request access" (phone/auth
-// AuthDoor: a request the admin approves; "Sign in" beside it signs in with a
-// password or Google). A protected profile's password asks "Forgot password?".
-// Google's answer (aurora-phone://auth/google?…) that arrives while the wall is up —
-// the app was closed while Google's page was open — opens the panel to finish it.
-import React, {useCallback, useEffect, useState} from 'react';
-import {ActivityIndicator, BackHandler, Image, KeyboardAvoidingView, ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {imgSrc, Profile} from '../../api';
+// Who is watching: the faces, and the password of the one you press, in its place. Whoever used this phone
+// last stands first and larger. What a press does and what every answer means is profileWall.ts, the TV's.
+import React, {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {Animated, Keyboard, ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
+import {Profile} from '../../api';
+import {WORDS} from '../../authFlow';
 import {OnChosen, useProfileWall} from '../../profileWall';
-import Tap from '../ui/Tap';
-import Field from '../ui/Field';
-import {GlassButton, PrimaryButton} from '../old/Buttons';
-import {REQUEST} from '../profiles';
 import AuthDoor from '../auth/AuthDoor';
+import {Ask, BigFace, Door, FACE, Links, Next, oldSecret, Tell, useRoom} from '../auth/Door';
+import {takeNextFace} from '../auth/state';
 import {onAuthLink} from '../links';
-import {AuthField, AuthShell, Foot, MainButton, TextLink} from '../auth/ui';
-import {readable, W} from '../auth/rules';
-import {colors, G_EDGE, GUTTER} from '../old/theme';
+import Bone from '../ui/Bone';
+import Face from '../ui/Face';
+import Field from '../ui/Field';
+import Tap from '../ui/Tap';
+import {colors, DISABLED, EASE, FIXED, size, space, type} from '../theme';
 
-/** A tile is the face plus this much (the website's 10 each side, and 12 more for the
- *  name under it: three still fit across a 411 dp phone with the 14 dp gaps). */
-const TILE_ROOM = 32;
+// from this many faces on: less sky, then a field to find one
+const LOTS = 9;
+const FIND = 13;
+/** A word this long would be cut in two under its face in large letters. */
+const LONG = /[^\s-]{9}/;
+// (Android would sooner cut a long name in half than end a line at its hyphen)
+const broken = (name: string) => (name || '').replace(/-/g, '-\u200b');
+const digits = (t: string) => t.replace(/\D/g, '').slice(0, 6);
 
-function Tile({p, first, onPress, size}: {p: Profile; first: boolean; onPress: () => void; size: number}) {
+type Rect = {x: number; y: number; width: number};
+const rectOf = (v: View | null): Rect | null => (v as unknown as {getBoundingClientRect?: () => Rect} | null)?.getBoundingClientRect?.() || null;
+
+type PersonProps = {p: Profile; size: number; width?: number; big?: boolean; busy?: boolean; onPress: (p: Profile, at: Rect | null) => void};
+function Person({p, size: face, width, big, busy, onPress}: PersonProps) {
+  const at = useRef<View>(null);
+  const {short} = useRoom();
   return (
     <Tap
       uiId="profile.pick"
+      give={0.95}
       accessibilityRole="button"
-      accessibilityLabel={`${p.name}${p.kids ? ', kids profile' : ''}${p.hasPassword ? ', has a password' : ''}${p.locked ? ', locked' : ''}`}
-      onPress={onPress}
-      style={[s.tile, first && s.tileFirst, p.locked && s.dim, {width: size + TILE_ROOM}]}>
-      <View style={[s.avatar, {width: size, height: size, borderRadius: 20, backgroundColor: p.color || colors.surfaceHover}, first && s.avatarFirst]}>
-        {p.avatarImage ? (
-          <Image source={imgSrc(p.avatarImage) || undefined} style={StyleSheet.absoluteFill} resizeMode="cover" />
-        ) : (
-          <Text style={{fontSize: 40}} allowFontScaling={false}>
-            {p.avatar || '🍿'}
-          </Text>
-        )}
-        {p.kids ? (
-          <View style={s.kids}>
-            <Text style={s.kidsText}>KIDS</Text>
-          </View>
-        ) : null}
+      accessibilityLabel={[p.name, p.kids && 'Children', p.hasPassword && 'has a password', p.locked && 'locked'].filter(Boolean).join(', ')}
+      accessibilityState={{busy: !!busy}}
+      onPress={() => onPress(p, rectOf(at.current))}
+      style={[s.person, {width}, p.locked ? s.locked : busy && s.busy]}>
+      <View ref={at} collapsable={false}>
+        <Face who={p} size={face} />
       </View>
-      {/* the name gives way, never the lock after it ("Claude QA 🔒" was cut to "Claude QA …") */}
-      <View style={s.nameRow}>
-        <Text style={[s.name, s.nameShrink, first && s.nameFirst]} numberOfLines={1}>
-          {p.name}
+      <View style={s.names}>
+        <Text style={big ? [s.bigName, short && s.bigNameShort] : s.name} numberOfLines={2} textBreakStrategy="simple" maxFontSizeMultiplier={big ? undefined : LONG.test(p.name || '') ? 1 : FIXED}>
+          {broken(p.name)}
         </Text>
-        {p.locked || p.hasPassword ? (
-          <Text style={[s.name, first && s.nameFirst]} allowFontScaling={false}>
-            {p.locked ? ' 🚫' : ' 🔒'}
-          </Text>
-        ) : null}
+        {p.kids ? <Text style={s.child}>Children</Text> : null}
       </View>
     </Tap>
   );
 }
 
-/** The wall's last tile (.profile-tile.add): a "＋" in an outlined square, "Add profile". */
-function AddTile({onPress, size}: {onPress: () => void; size: number}) {
+/** The pressed face goes to the place where its password is asked. */
+function Arriving({p, from}: {p: Profile; from: Rect | null}) {
+  const at = useRef<View>(null);
+  const x = useRef(new Animated.Value(1)).current;
+  const [way, setWay] = useState<{x: number; y: number; k: number} | null>(null);
+  useLayoutEffect(() => {
+    const now = rectOf(at.current);
+    if (!from || !now?.width) return;
+    setWay({x: from.x + from.width / 2 - now.x - now.width / 2, y: from.y + from.width / 2 - now.y - now.width / 2, k: from.width / now.width});
+    x.setValue(0);
+    Animated.timing(x, {toValue: 1, duration: GLIDE, easing: EASE, useNativeDriver: true}).start();
+    // (once: it arrives when the page does)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const to = (v: number, end = 0) => x.interpolate({inputRange: [0, 1], outputRange: [v, end]});
   return (
-    <Tap uiId="profile.add" accessibilityRole="button" accessibilityLabel={REQUEST.addProfile} onPress={onPress} style={[s.tile, {width: size + TILE_ROOM}]}>
-      <View style={[s.addFace, {width: size, height: size}]}>
-        <Text style={s.addPlus} allowFontScaling={false}>
-          ＋
-        </Text>
-      </View>
-      <Text style={s.name} numberOfLines={1}>
-        {REQUEST.addProfile}
-      </Text>
-    </Tap>
+    <Animated.View ref={at} collapsable={false} style={way && {transform: [{translateX: to(way.x)}, {translateY: to(way.y)}, {scale: to(way.k, 1)}]}}>
+      <BigFace who={p} />
+    </Animated.View>
   );
 }
+const GLIDE = 380;
 
-function Door({insets, children}: {insets: {top: number; bottom: number}; children: React.ReactNode}) {
-  return (
-    <View style={s.root}>
-      <KeyboardAvoidingView behavior="height" style={s.root}>
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[s.door, {paddingTop: insets.top + 60, paddingBottom: insets.bottom + 24}]}>
-          {children}
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </View>
-  );
-}
-
-function PasswordDoor({p, password, setPassword, error, busy, onUnlock, onBack, onForgot}: {
-  p: Profile;
-  password: string;
-  setPassword: (s: string) => void;
-  error: string;
-  busy: boolean;
-  onUnlock: () => void;
-  onBack: () => void;
-  onForgot: () => void;
-}) {
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      onBack();
-      return true;
-    });
-    return () => sub.remove();
-  }, [onBack]);
-  return (
-    <AuthShell>
-      <View style={s.who}>
-        <View style={[s.avatar, s.whoFace, {backgroundColor: p.color || colors.surfaceHover}]}>
-          {p.avatarImage ? (
-            <Image source={imgSrc(p.avatarImage) || undefined} style={StyleSheet.absoluteFill} />
-          ) : (
-            <Text style={{fontSize: 30}} allowFontScaling={false}>
-              {p.avatar || '🍿'}
-            </Text>
-          )}
-        </View>
-        <Text style={s.whoName} accessibilityRole="header" numberOfLines={2}>
-          {p.name}
-        </Text>
-      </View>
-      <AuthField
-        label={W.password}
-        aside={<TextLink uiId="phone.auth.forgot" compact label={W.forgot} onPress={onForgot} />}
-        secret
-        value={password}
-        onChangeText={setPassword}
-        error={readable(error) || null}
-        autoFocus
-        autoComplete="current-password"
-        textContentType="password"
-        importantForAutofill="yes"
-        returnKeyType="go"
-        onSubmitEditing={onUnlock}
-      />
-      <MainButton uiId="profile.unlock" label="Unlock" busy={busy} onPress={onUnlock} />
-      <Foot>
-        <TextLink uiId="phone.auth.wall" label={W.backToProfiles} onPress={onBack} />
-      </Foot>
-    </AuthShell>
-  );
-}
+type Over = {start: 'signup' | 'forgot' | 'signin'; profile?: Profile; link?: string};
 
 export default function Gate({onChosen, notice}: {onChosen: OnChosen; notice: string}) {
   const w = useProfileWall(onChosen);
-  const insets = useSafeAreaInsets();
-  const {width} = useWindowDimensions();
-  // .big-avatar: 84 (the lit one a step larger)
-  const size = width < 360 ? 76 : 84;
-  // the sign-in panel over the wall: from "Add profile", "Forgot password?" or Google's answer
-  const [door, setDoor] = useState<{start: 'request' | 'forgot' | 'signin'; link?: string} | null>(null);
-  const leaveDoor = useCallback(() => setDoor(null), []);
-  useEffect(() => {
-    if (door) return;
-    return onAuthLink(url => setDoor({start: 'signin', link: url}));
-  }, [door]);
-  // Back on the household PIN goes back to the wall (as on the password's door), not out of the app
-  const pinOpen = !!w.pinFor;
-  const {setPinFor, setPin, setPinError} = w;
-  const leavePin = useCallback(() => {
+  const {profiles, pwFor, pinFor, setPinFor, setPwFor, setPin, setPinError, onTile} = w;
+  // a page of the door over the faces: asking for a profile, a forgotten password, Google's answer
+  const [over, setOver] = useState<Over | null>(null);
+  const [from, setFrom] = useState<Rect | null>(null);
+  const [pressed, setPressed] = useState('');
+  useEffect(() => (over ? undefined : onAuthLink(link => setOver({start: 'signin', link}))), [over]);
+  const faces = useCallback(() => {
+    Keyboard.dismiss(); // (there is no field among the faces; left alone it would stay up over them)
     setPinFor(null);
+    setPwFor(null);
     setPin('');
     setPinError('');
-  }, [setPinFor, setPin, setPinError]);
+  }, [setPinFor, setPwFor, setPin, setPinError]);
+
+  // one was pressed already, in You
+  const [next, setNext] = useState(takeNextFace);
   useEffect(() => {
-    if (!pinOpen || door) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      leavePin();
-      return true;
-    });
-    return () => sub.remove();
-  }, [pinOpen, door, leavePin]);
+    const p = next && profiles?.find(x => x.id === next && !x.locked);
+    if (!p) return;
+    setNext(null);
+    onTile(p);
+  }, [next, profiles, onTile]);
 
-  if (door) {
-    return (
-      <AuthDoor
-        start={door.start}
-        initialLink={door.link}
-        onLeave={leaveDoor}
-        onSignedIn={(id, token, sid, extra) => onChosen(id, token, sid, extra)}
-      />
-    );
-  }
+  // one person in the house: nothing to choose
+  const only = profiles?.length === 1 ? profiles[0] : null;
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!only?.hasPassword || only.locked || asked.current) return;
+    asked.current = true;
+    onTile(only);
+  }, [only, onTile]);
 
-  // the household PIN (leaving a kids profile, or a profile with no password)
-  if (w.pinFor) {
-    const from = w.lock && w.pinFor.mode === 'exit' ? (w.profiles || []).find(x => x.id === w.lock!.id) : null;
+  const newHere = {label: 'New here? Ask for a profile', uiId: 'profile.add', onPress: () => setOver({start: 'signup'})};
+  if (over) return <AuthDoor start={over.start} profile={over.profile} link={over.link} onLeave={() => (Keyboard.dismiss(), setOver(null))} onSignedIn={onChosen} />;
+
+  if (pinFor) {
+    const leaving = pinFor.mode === 'exit';
+    const child = leaving && w.lock && profiles?.find(x => x.id === w.lock!.id);
     return (
-      <Door insets={insets}>
-        <Text style={s.heading}>{w.pinFor.mode === 'exit' ? 'Children mode' : 'Grown-ups only'}</Text>
-        <Text style={s.sub}>
-          {w.pinFor.mode === 'exit'
-            ? `Enter the passcode to leave Children mode${from ? ` on “${from.name}”` : ''}.`
-            : `“${w.pinFor.profile.name}” has no password, so the household PIN opens it.`}
-        </Text>
-        <Field
-          value={w.pin}
-          onChangeText={t => w.setPin(t.replace(/\D/g, '').slice(0, 6))}
-          secureTextEntry
-          autoFocus
+      <Door back={faces}>
+        <Ask
+          key="pin"
+          title={leaving ? 'Leave Children mode' : 'Grown-ups only'}
+          sub={leaving ? `Its passcode, please${child ? ` (${child.name})` : ''}.` : `${pinFor.profile.name} has no password, so the household passcode opens it.`}
+          label="Passcode"
+          placeholder="Passcode"
+          secret
           keyboardType="number-pad"
-          maxLength={6}
-          placeholder={w.pinFor.mode === 'exit' ? 'Passcode' : 'PIN'}
-          onSubmitEditing={w.submitPin}
-          style={s.field}
+          importantForAutofill="no"
+          clean={digits}
+          onChange={setPin}
+          empties
+          wrong={w.pinError}
+          busy={w.busy}
+          go={leaving ? 'Leave' : 'Open'}
+          uiId="profile.pin.submit"
+          onGo={async () => void (await w.submitPin())}
         />
-        {w.pinError ? <Text style={s.error}>{w.pinError}</Text> : null}
-        <View style={s.row}>
-          <PrimaryButton uiId="profile.pin.submit" label={w.pinFor.mode === 'exit' ? 'Unlock' : 'Open'} onPress={w.submitPin} busy={w.busy} style={s.grow} />
-          <GlassButton label="Back" onPress={leavePin} />
-        </View>
       </Door>
     );
   }
-
-  // a protected profile's password — the sign-in panel's look (phone/auth/ui.tsx):
-  // the face and name, a labelled field with "Forgot password?" by its label
-  if (w.pwFor) {
-    const p = w.pwFor;
+  if (pwFor)
     return (
-      <PasswordDoor
-        p={p}
-        password={w.password}
-        setPassword={w.setPassword}
-        error={w.pwError}
-        busy={w.busy}
-        onUnlock={() => w.choose(p, w.password)}
-        onBack={() => w.setPwFor(null)}
-        onForgot={() => setDoor({start: 'forgot'})}
-      />
+      <Door back={only ? undefined : faces} foot={only ? newHere : null}>
+        <Ask
+          key={pwFor.id}
+          title={pwFor.name}
+          sub={only ? notice : null}
+          face={<Arriving p={pwFor} from={from} />}
+          label={`Password for ${pwFor.name}`}
+          placeholder="Password"
+          {...oldSecret}
+          empties
+          wrong={w.pwError}
+          busy={w.busy}
+          go="Open"
+          uiId="profile.unlock"
+          onGo={async v => {
+            if (!v) return WORDS.noPassword;
+            await w.choose(pwFor, v);
+          }}>
+          <Links links={[{label: 'Forgot your password?', uiId: 'profile.forgot', onPress: () => (Keyboard.dismiss(), setOver({start: 'forgot', profile: pwFor}))}, !only && {label: 'Someone else', onPress: faces}]} />
+        </Ask>
+      </Door>
     );
-  }
-
+  if (!profiles && w.loadError)
+    return (
+      <Door>
+        <Tell title="Can't reach Aurora" sub="Check your connection.">
+          <Next label="Try again" onPress={w.retry} />
+        </Tell>
+      </Door>
+    );
   return (
-    <View style={s.root}>
-      <ScrollView contentContainerStyle={[s.wall, {paddingTop: insets.top + 40, paddingBottom: insets.bottom + 40}]}>
-        <Text style={s.heading} accessibilityRole="header">Who's watching?</Text>
-        {notice ? <Text style={s.notice}>{notice}</Text> : null}
-        {w.profiles === null && !w.loadError ? <ActivityIndicator color={colors.text} style={{marginTop: 24}} /> : null}
-        {w.loadError ? <Text style={s.error}>{w.loadError}</Text> : null}
-        {w.loadError && w.profiles === null ? (
-          <GlassButton label="Try again" icon="replay" onPress={w.retry} style={s.retry} />
-        ) : null}
-        <View style={s.grid}>
-          {w.ordered.map((p, i) => (
-            <Tile key={p.id} p={p} first={i === 0} size={size} onPress={() => w.onTile(p)} />
-          ))}
-          {w.profiles !== null ? <AddTile size={size} onPress={() => setDoor({start: 'request'})} /> : null}
-        </View>
-        {w.busy ? <ActivityIndicator color={colors.text} style={{marginTop: 20}} /> : null}
-      </ScrollView>
-    </View>
+    <Faces
+      wall={w}
+      notice={notice}
+      foot={profiles ? newHere : null}
+      waiting={w.busy ? pressed : ''}
+      onPress={(p, at) => {
+        setFrom(at);
+        setPressed(p.id);
+        onTile(p);
+      }}
+    />
   );
 }
 
+type FacesProps = {
+  wall: ReturnType<typeof useProfileWall>;
+  notice: string;
+  foot: React.ComponentProps<typeof Door>['foot'];
+  /** whose door is being opened */
+  waiting: string;
+  onPress: PersonProps['onPress'];
+};
+function Faces({wall: {profiles, ordered, recent, loadError}, notice, foot, waiting, onPress}: FacesProps) {
+  const {width, height} = useWindowDimensions();
+  const [find, setFind] = useState('');
+  const scroller = useRef<ScrollView>(null);
+  // (what is said stands at the top, and a long house is scrolled away from it)
+  useEffect(() => {
+    if (loadError) scroller.current?.scrollTo({y: 0, animated: true});
+  }, [loadError]);
+
+  const flat = height < 480;
+  const last = ordered.find(p => !p.locked && recent.includes(p.id)) || (ordered.length === 1 ? ordered[0] : null);
+  // (sideways the field would stand where the faces are)
+  const many = !flat && ordered.length >= FIND;
+  const q = find.trim().toLowerCase();
+  const list = q ? ordered.filter(p => (p.name || '').toLowerCase().includes(q)) : ordered.filter(p => p !== last);
+  // four across under the last one, three when nobody was here before
+  const room = Math.min(width, 700) - 2 * space.page;
+  const across = last || q ? 4 : 3;
+  const gap = last || q ? 8 : 10;
+  const cell = flat ? 104 : Math.floor((room - (across - 1) * gap) / across);
+  const small = flat ? 66 : across === 4 ? 66 : 88;
+  return (
+    <Door foot={foot} lots={ordered.length >= LOTS} scroller={scroller}>
+      <Text style={[s.say, !!(loadError || notice) && s.said]} accessibilityRole={loadError ? 'alert' : undefined} accessibilityLiveRegion="polite">
+        {loadError || notice || ' '}
+      </Text>
+      {profiles ? null : (
+        <View style={s.row}>
+          {[0, 1, 2].map(i => (
+            <Bone key={i} w={small} h={small} r={small / 3.6} style={{marginHorizontal: (cell - small) / 2}} />
+          ))}
+        </View>
+      )}
+      {last && !q ? <Person p={last} big size={flat ? FACE.bigShort : FACE.big} busy={waiting === last.id} onPress={onPress} /> : null}
+      {many ? <Field value={find} onChangeText={setFind} onClear={() => setFind('')} icon="search" placeholder="Find your name" accessibilityLabel="Find your name" autoCorrect={false} autoCapitalize="none" returnKeyType="search" style={[s.find, !last && s.findFirst]} /> : null}
+      <View style={[s.row, {maxWidth: room, columnGap: gap, rowGap: across === 4 ? 20 : 26}, (last || many) && {marginTop: flat ? 18 : many ? 26 : 34}]}>
+        {list.map(p => (
+          <Person key={p.id} p={p} size={small} width={cell} busy={waiting === p.id} onPress={onPress} />
+        ))}
+        {profiles && !list.length && q ? <Text style={[type.body, s.none]}>{`Nobody here is called “${find.trim()}”.`}</Text> : null}
+      </View>
+    </Door>
+  );
+}
+
+const SAY = 26;
 const s = StyleSheet.create({
-  root: {flex: 1},
-  grow: {flex: 1},
-  dim: {opacity: 0.45},
-  wall: {flexGrow: 1, justifyContent: 'center', paddingHorizontal: GUTTER},
-  // .profiles-head h1: 28.8/900 on a 43.2 line
-  heading: {color: colors.text, fontSize: 28.8, fontWeight: '900', letterSpacing: -0.58, lineHeight: 43.2, textAlign: 'center'},
-  sub: {color: colors.textDim, fontSize: 16, textAlign: 'center', marginTop: 8, lineHeight: 22},
-  notice: {color: '#ffd28a', fontSize: 15, textAlign: 'center', marginTop: 12},
-  error: {color: '#ffb3b3', fontSize: 15, textAlign: 'center', marginTop: 12},
-  retry: {marginTop: 16, alignSelf: 'center'},
-  // .profiles-row: tiles 14 apart, 34 under the heading; .profile-tile 10 inside, 24 round
-  grid: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', marginTop: 34, gap: 14},
-  tile: {alignItems: 'center', padding: 10, gap: 10, borderRadius: 24, borderWidth: 1, borderColor: 'transparent'},
-  tileFirst: {backgroundColor: 'rgba(255,255,255,0.07)', ...G_EDGE},
-  avatar: {alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)'},
-  avatarFirst: {transform: [{scale: 1.07}], marginVertical: 3},
-  kids: {position: 'absolute', bottom: 6, alignSelf: 'center', backgroundColor: '#86efac', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1},
-  kidsText: {color: '#0b1a12', fontSize: 11, fontWeight: '900', letterSpacing: 0.5},
-  name: {color: colors.textDim, fontSize: 14.4, fontWeight: '700', lineHeight: 21.6},
-  nameRow: {flexDirection: 'row', alignItems: 'center', maxWidth: '100%'},
-  nameShrink: {flexShrink: 1},
-  nameFirst: {color: colors.text},
-  // .profile-tile.add .big-avatar: no fill, a 2 dp inset line, the plus 40 in the dim grey
-  addFace: {alignItems: 'center', justifyContent: 'center', borderRadius: 20, borderWidth: 2, borderColor: 'rgba(255,255,255,0.14)'},
-  addPlus: {color: colors.textDim, fontSize: 40, lineHeight: 48},
-  door: {flexGrow: 1, paddingHorizontal: GUTTER + 8, maxWidth: 520, width: '100%', alignSelf: 'center'},
-  field: {marginTop: 24},
-  row: {flexDirection: 'row', gap: 10, marginTop: 20},
-  who: {flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 18},
-  whoFace: {width: 56, height: 56, borderRadius: 16},
-  whoName: {flex: 1, color: colors.text, fontSize: 22, fontWeight: '800', letterSpacing: -0.3},
+  // (it takes its room from the sky above the faces)
+  say: {...type.body, color: colors.text, textAlign: 'center', minHeight: SAY, marginTop: -SAY, marginBottom: 0, maxWidth: 420},
+  said: {marginBottom: 14},
+  row: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center'},
+  person: {alignItems: 'center', gap: 9, minWidth: size.tap},
+  locked: {opacity: DISABLED},
+  busy: {opacity: 0.5},
+  // (a name may use the room between two faces)
+  names: {alignSelf: 'stretch', alignItems: 'center', marginHorizontal: -4},
+  name: {color: colors.textDim, fontSize: 14.4, lineHeight: 18, fontWeight: '600', textAlign: 'center'},
+  bigName: {color: colors.text, fontSize: 26, lineHeight: 33, fontWeight: '700', letterSpacing: -0.7, textAlign: 'center', marginTop: 3},
+  bigNameShort: {fontSize: 19.2, lineHeight: 25, marginTop: 0},
+  child: {color: colors.textFaint, fontSize: 12.8, lineHeight: 17, marginTop: 2},
+  find: {width: '100%', maxWidth: 320, marginTop: 30},
+  findFirst: {marginTop: 0},
+  none: {paddingVertical: 20, textAlign: 'center'},
 });

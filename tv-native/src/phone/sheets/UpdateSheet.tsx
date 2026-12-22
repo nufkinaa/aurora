@@ -1,82 +1,68 @@
-// "Update ready": the phone's own new build (phone/update/store.ts has every step). Update
-// fetches it and opens Android's installer, which asks to confirm; Later holds that version
-// back for a day. The first time, Android has to allow Aurora to install apps — the sheet
-// says so in plain words and opens that switch. After the update, the new version says
-// what's new here, once.
+// "Update Aurora": the app's own new version (update/store.ts has every step). Android asks to confirm,
+// and the first time to allow Aurora to install apps. Later holds that version back for a day. The new
+// version says what is new here, once.
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import Sheet, {SheetButtons} from '../old/Sheet';
-import { GlassButton, PrimaryButton } from '../old/Buttons';
-import { Bar } from '../old/Cards';
-import { colors, GUTTER } from '../old/theme';
-import { allowInstalls, dismissUpdated, later, running, updateNow, useUpdate } from '../update/store';
+import {StyleSheet, Text} from 'react-native';
+import {allowInstalls, dismissUpdated, later, running, updateNow, useUpdate} from '../update/store';
+import Btn, {Stack} from '../ui/Btn';
+import Sheet, {CloseBtn} from '../ui/Sheet';
+import Track from '../ui/Track';
+import {colors, type} from '../theme';
+
+const WORKING = {downloading: 'Downloading', verifying: 'Checking', installing: 'Waiting for Android', confirm: 'Waiting for Android'} as const;
 
 export default function UpdateSheet() {
   const u = useUpdate();
   const v = u.info?.version || '';
-  const busy = u.phase === 'downloading' || u.phase === 'verifying' || u.phase === 'installing' || u.phase === 'confirm';
-  if (u.phase === 'updated') {
+  if (u.phase === 'updated')
     return (
-      <Sheet visible onClose={dismissUpdated} title={`Aurora is updated to ${v}`} sub="What's new on this phone">
-        <View style={s.pad}>
-          <Text style={s.notes}>{u.info?.notes || 'This phone has the newest Aurora. Your sign-in and what you saved on this phone are all still here.'}</Text>
-          <SheetButtons>
-            <PrimaryButton uiId="phone.update.done" label="Got it" onPress={dismissUpdated} />
-          </SheetButtons>
-        </View>
+      <Sheet
+        title={`This is Aurora ${v}`}
+        onClose={dismissUpdated}
+        footer={
+          <Stack>
+            <CloseBtn primary uiId="phone.update.done" label="Got it" />
+          </Stack>
+        }>
+        <Text style={type.body}>{u.info?.notes || 'You have the newest version. You are still signed in, and what you downloaded is still here.'}</Text>
       </Sheet>
     );
-  }
-  const primary =
-    u.phase === 'failed'
-      ? 'Try again'
-      : u.phase === 'notInstalled'
-      ? 'Install the update'
-      : u.phase === 'downloading'
-      ? 'Downloading…'
-      : u.phase === 'verifying'
-      ? 'Checking…'
-      : u.phase === 'installing' || u.phase === 'confirm'
-      ? 'Waiting for Android…'
-      : 'Update';
+  const working = u.phase in WORKING ? WORKING[u.phase as keyof typeof WORKING] : null;
   return (
-    <Sheet visible={u.phase !== 'hidden'} onClose={later} title="Update ready" sub={`Aurora for Android ${v} · this phone has ${running().versionName}`}>
-      <View style={s.pad}>
-        {u.info?.notes ? <Text style={s.notes}>{u.info.notes}</Text> : null}
-        {u.phase === 'permission' ? (
-          <Text style={s.body}>Android asks once: allow Aurora to install apps, then come back here — the update goes on by itself.</Text>
-        ) : null}
-        {busy ? (
-          <View style={s.progress}>
-            {u.phase === 'downloading' ? <Bar f={Math.max(0.02, u.pct)} bead={false} /> : null}
-            <Text style={s.line} accessibilityLiveRegion="polite">
-              {u.line}
-            </Text>
-          </View>
-        ) : null}
-        {u.error && (u.phase === 'failed' || u.phase === 'notInstalled' || u.phase === 'permission') ? (
-          <Text style={u.phase === 'notInstalled' ? s.body : s.error} accessibilityRole="alert">
-            {u.phase === 'failed' ? `Couldn't update — ${u.error}` : u.error}
-          </Text>
-        ) : null}
-        <SheetButtons>
+    <Sheet
+      visible={u.phase !== 'hidden'}
+      onClose={later}
+      title="There is a new Aurora"
+      sub={`Version ${v}. This phone has ${running().versionName}.`}
+      footer={
+        <Stack>
           {u.phase === 'permission' ? (
-            <PrimaryButton uiId="phone.update.allow" label="Allow in Settings" icon="gear" onPress={allowInstalls} />
+            <Btn primary uiId="phone.update.allow" label="Open Android's settings" onPress={allowInstalls} />
           ) : (
-            <PrimaryButton uiId="update.install" label={primary} icon="download" busy={busy} disabled={busy} onPress={updateNow} />
+            <Btn primary uiId="update.install" label={working || (u.phase === 'failed' ? 'Try again' : u.phase === 'notInstalled' ? 'Install it' : 'Update')} busy={!!working} onPress={updateNow} />
           )}
-          <GlassButton uiId="update.later" label={u.phase === 'downloading' || u.phase === 'verifying' ? 'Cancel' : 'Later'} onPress={later} />
-        </SheetButtons>
-      </View>
+          <CloseBtn uiId="update.later" label={u.phase === 'downloading' || u.phase === 'verifying' ? 'Cancel' : 'Later'} />
+        </Stack>
+      }>
+      {u.info?.notes && !working ? <Text style={type.body}>{u.info.notes}</Text> : null}
+      {u.phase === 'permission' ? <Text style={[type.body, s.next]}>Android asks this once: allow Aurora to install apps, then come back. The update goes on by itself.</Text> : null}
+      {u.phase === 'downloading' ? <Track share={Math.max(0.02, u.pct)} style={s.track} /> : null}
+      {working ? (
+        <Text style={type.body} accessibilityLiveRegion="polite">
+          {u.line}
+        </Text>
+      ) : null}
+      {u.error && !working ? (
+        <Text style={[type.body, s.next, u.phase === 'failed' && s.bad]} accessibilityRole="alert">
+          {u.error}
+        </Text>
+      ) : null}
     </Sheet>
   );
 }
 
 const s = StyleSheet.create({
-  pad: { paddingHorizontal: GUTTER + 4 },
-  notes: { color: colors.text, fontSize: 15, lineHeight: 22, marginTop: 6, marginBottom: 6 },
-  body: { color: colors.textDim, fontSize: 15, lineHeight: 22, marginVertical: 8 },
-  progress: { marginVertical: 10, gap: 8 },
-  line: { color: colors.textDim, fontSize: 14 },
-  error: { color: colors.danger, fontSize: 15, lineHeight: 21, marginVertical: 8 },
+  next: {marginTop: 12, color: colors.text},
+  track: {marginTop: 12, marginBottom: 12},
+  bad: {color: colors.bad},
 });

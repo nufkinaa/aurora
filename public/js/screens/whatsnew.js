@@ -8,7 +8,7 @@ import { ls } from "../store.js";
 import { available } from "../offline.js";
 
 // The one list to change at a release: three things. What was there moves to the top of EARLIER.
-// The TV and the phone keep the same list (tv-native/src/screens/WhatsNew.tsx), each with what is
+// The TV and the phone keep the same list (tv-native/src/news.ts), each with what is
 // theirs. `to`: where "Try it" goes; without it there is nothing to press.
 const NOW = [
   {

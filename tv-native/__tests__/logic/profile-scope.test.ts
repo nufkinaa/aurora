@@ -31,8 +31,6 @@ const PROFILE: Record<string, string[]> = {
   'householdLive.ts': ['profile', 'newest', 'asking'],
   'navSection.ts': ['cache', 'cacheAt', 'loading'],
   'party.ts': ['pending'],
-  // [remarks] Home's remark: the line held and the ids shown, per profile (AsyncStorage keeps them)
-  'remark.ts': ['kept'],
   'personSync.ts': ['active', 'asking', 'entering'],
   // [android-phone] the tab the phone's bottom bar is on goes back to Home for the next profile
   'phone/tabs.ts': ['current'],
@@ -45,6 +43,7 @@ const PROFILE: Record<string, string[]> = {
   'phone/offline/wishes.ts': ['wishes', 'subs', 'armed', 'gen', 'busy', 'syncing'],
   // [calendar-grid] the day picked on the month: Back from a title lands on it, the next profile starts fresh
   'phone/screens/Calendar.tsx': ['lastPick'],
+  'phone/settings/server.ts': ['known'],
   'prefetch.ts': ['profileId', 'idleTimer', 'idleRest', 'warmedSections', 'dwell'],
   'realtime.ts': ['identity', 'lastActivity', 'lastLibraryMsg'],
   // [phone-remote] this TV as the profile's target (device_leave when the profile is left)
@@ -73,7 +72,6 @@ const DEVICE: Record<string, Record<string, string>> = {
   // [android-phone]
   'when.ts': {hourCycle: 'how this device writes the time (12 or 24 hours)'},
   'phone/arrivals.ts': {subs: 'listeners (the dock)'},
-  'phone/old/theme.ts': {E_WORDS: 'a constant (goes with the old names)'},
   'phone/ui/Bone.tsx': {shown: 'how many waiting shapes are on the screen', loop: 'the one breath they all share'},
   'phone/ui/foot.ts': {standing: 'what stands above the dock on this phone', subs: 'listeners'},
   'phone/ui/Hero.tsx': {drawn: 'where the ink is in a drawn name, by its picture address'},
@@ -138,7 +136,8 @@ const DEVICE: Record<string, Record<string, string>> = {
     authListener: 'the sign-in screen that is up (one at a time)',
     authRecent: 'the sign-in links that just arrived (the same one again within two minutes is a repeat delivery)',
   },
-  'phone/auth/state.ts': {setupFor: 'which profile a sign-in just said has no password yet (keyed by that profile id; read by the set-a-password screen)'},
+  'phone/auth/state.ts': {setupFor: 'which profile a sign-in just said has no password yet (keyed by that profile id; read by the set-a-password screen)', nextFace: 'the face pressed in You, for the wall that opens (taken once)'},
+  'phone/settings/Account.tsx': {google: 'whether this server can connect Google'},
   'passRules.ts': {COMMON: 'a constant (the common passwords the strength hint calls weak)'},
   // "What do we watch tonight?": this box as a session member (person + device); a session itself lives on the server
   'groupPickApi.ts': {deviceId: 'this box, as a member of a group-pick session (person + device)'},

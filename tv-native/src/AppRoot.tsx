@@ -44,7 +44,8 @@ import {markLaunch, primeSnapshot} from './homeSnapshot';
 import {disconnect, onMessage} from './realtime';
 import {showToast} from './toast';
 import {AppContext} from './AppContext';
-import {ChildChange, fromAudience, fromWord, limitOf, onChildModeChanged, toastFor} from './childMode';
+import {ChildChange, fromAudience, fromWord, limitOf, onChildModeChanged, own, toastFor} from './childMode';
+import {closeOverlay} from './overlay';
 import {
   api,
   ApiError,
@@ -565,6 +566,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     if (c.kids) await saveKidsLock({id: pid, maxAge: c.kids.maxAge});
     else await clearKidsLock();
     clearProfileCaches(); // the lists held were someone else's
+    closeOverlay(); // (and so is what a sheet shows)
     setEpoch(n => n + 1);
     const t = toastFor(known === undefined ? (now === null ? 0 : null) : known, now, c.note);
     if (t) showToast(t[0], t[1], 6000);
@@ -601,12 +603,12 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       // another device of the account (or the admin's page) switched it
       onMessage('child_mode', d => {
         const c = fromWord(d, pid);
-        if (c) applyRef.current(c);
+        if (c && !own.asking) applyRef.current(c);
       }),
     ];
     // an answer filtered for another audience than the one known: ask the server
     onAudienceChange((who, said) => {
-      if (who !== pid || kidsRef.current === undefined) return;
+      if (who !== pid || own.asking || kidsRef.current === undefined) return;
       const k = fromAudience(said);
       if ((k ? k.maxAge : null) !== kidsRef.current) recheck();
     });

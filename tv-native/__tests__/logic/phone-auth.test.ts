@@ -1,28 +1,9 @@
-// [auth-round] The phone's sign-in screens: Google's way back into the app, the hand-off kept
-// across a cold start, which Google way runs, the forms' checks and the server's refusals in
-// the contract's words, and the ask-the-admin wait.
+// Signing in on the phone: Google's way back into the app, the hand-off kept across a cold start, which
+// Google way runs. (What an answer or a refusal means is shared with the TV: auth-flow.test.ts.)
 export {};
 declare const __dirname: string;
 import {isAuthLink, parseGoogleAuth, parsePhoneLink} from '../../src/phone/linkParse';
-import {
-  askStep,
-  firstProblem,
-  googleRefusal,
-  googleStep,
-  googleWay,
-  hasProblems,
-  isVerifier,
-  newPasswordProblems,
-  PENDING_TTL_MS,
-  readPending,
-  refusalProblem,
-  requestBody,
-  requestProblems,
-  resetWays,
-  signInProblems,
-  typedResetCode,
-  W,
-} from '../../src/phone/auth/rules';
+import {googleWay, isVerifier, PENDING_TTL_MS, readPending} from '../../src/phone/auth/handoff';
 
 const fs = require('fs');
 const path = require('path');
@@ -119,107 +100,6 @@ describe('which Google way runs (the server decides with googleApp)', () => {
     expect(googleWay({googleApp: false, googleDevice: false})).toBeNull();
     expect(googleWay({})).toBeNull();
     expect(googleWay(null)).toBeNull();
-  });
-});
-
-describe('what a finished Google step means', () => {
-  test('a linked profile signs in; an unknown account goes on to the request form; reset goes to the new password', () => {
-    expect(googleStep({profile: {id: 'p1'}, profileToken: 't', session: 's'}).kind).toBe('signedIn');
-    expect(googleStep({signup: {email: 'a@b.c', name: 'Ann'}, pollId: 'P'})).toEqual({kind: 'signup', email: 'a@b.c', name: 'Ann', pollId: 'P'});
-    expect(googleStep({reset: {token: 'RT', name: 'Ann'}})).toEqual({kind: 'reset', token: 'RT', name: 'Ann'});
-    expect(googleStep({pending: true}).kind).toBe('pending');
-    expect(googleStep({}).kind).toBe('unknown');
-    expect(googleStep({signup: {email: 'a@b.c'}}).kind).toBe('unknown'); // no proof to send with it
-  });
-  test('a used or expired hand-off says so plainly', () => {
-    expect(googleRefusal({status: 410, code: 'used'})).toBe(W.errGoogleUsed);
-    expect(googleRefusal({status: 410, code: 'expired'})).toBe(W.errGoogleLate);
-    expect(googleRefusal({status: 400, message: "This sign-in was started on another device."})).toBe('This sign-in was started on another device.');
-    expect(googleRefusal({status: 0, message: 'Cannot reach server'})).toBe(W.errOffline);
-  });
-});
-
-describe('the forms check before they send (contract words, next to the field)', () => {
-  test('sign in', () => {
-    expect(signInProblems('', '')).toEqual({identifier: W.errIdentifier, password: W.errPassword});
-    expect(signInProblems('  ', 'x')).toEqual({identifier: 'Enter your username or email.'});
-    expect(hasProblems(signInProblems('dana', 'x'))).toBe(false);
-  });
-  const f = (o: object = {}) => ({name: 'Dana', username: 'dana', email: '', password: 'abcd', confirm: 'abcd', note: '', ...o});
-  test('request access: a password ALWAYS (Google or not), typed twice', () => {
-    expect(requestProblems(f({password: '', confirm: ''}))).toEqual({password: 'Use at least 4 characters.'});
-    expect(requestProblems(f({password: '', confirm: ''}), true)).toEqual({password: 'Use at least 4 characters.'});
-    expect(requestProblems(f({confirm: 'abce'}))).toEqual({confirm: "The passwords don't match."});
-    expect(requestProblems(f())).toEqual({});
-  });
-  test('request access: a name; a username or an email (Google brings the email)', () => {
-    expect(requestProblems(f({name: ' '})).name).toBe(W.errName);
-    expect(requestProblems(f({username: '', email: ''})).username).toBe(W.errHow);
-    expect(requestProblems(f({username: '', email: ''}), true)).toEqual({});
-    expect(requestProblems(f({email: 'not-an-email'})).email).toBe(W.errEmail);
-    expect(firstProblem(requestProblems(f({name: '', confirm: 'x'})), ['name', 'username', 'email', 'password', 'confirm'])).toBe('name');
-  });
-  test('the request body: trimmed, the password as typed, the Google proof when there is one', () => {
-    expect(requestBody(f({name: ' Dana ', note: ' hi ', password: ' pw1 '}))).toEqual({name: 'Dana', username: 'dana', email: '', password: ' pw1 ', note: 'hi'});
-    expect(requestBody(f(), 'POLL').pollId).toBe('POLL');
-    expect('pollId' in requestBody(f(), null)).toBe(false);
-  });
-  test('a new password: the rule, then the match; the current one only when asked for', () => {
-    expect(newPasswordProblems({fresh: 'ab', confirm: 'ab'})).toEqual({newPassword: W.errShort});
-    expect(newPasswordProblems({fresh: 'abcd', confirm: 'abce'})).toEqual({confirm: W.errMismatch});
-    expect(newPasswordProblems({fresh: 'abcd', confirm: 'abcd', askCurrent: true, current: ''})).toEqual({current: W.errCurrent});
-    expect(newPasswordProblems({fresh: 'abcd', confirm: 'abcd'})).toEqual({});
-  });
-});
-
-describe('the server’s refusals, said where they belong', () => {
-  test('too many tries: the wait, in minutes', () => {
-    expect(refusalProblem({status: 429, retryAfter: 600, message: 'x'})).toEqual({text: 'Too many tries. Wait 10 minutes, then try again.'});
-    expect(refusalProblem({status: 429, retryAfter: 30})).toEqual({text: 'Too many tries. Wait 1 minute, then try again.'});
-  });
-  test('no connection', () => {
-    expect(refusalProblem({status: 0, message: 'Cannot reach server'})).toEqual({text: W.errOffline});
-  });
-  test('a wrong sign-in goes under the password, in the server’s words or the contract’s', () => {
-    expect(refusalProblem({status: 401, message: ''}, {wrongField: 'password'})).toEqual({field: 'password', text: W.errWrong});
-    expect(refusalProblem({status: 401, message: "That username and password don't match. Check them, or reset your password."}, {wrongField: 'password'}).field).toBe('password');
-  });
-  test('the server’s field and code put the words next to the right input', () => {
-    expect(refusalProblem({status: 400, field: 'username', code: 'taken', message: 'That username is taken'})).toEqual({field: 'username', text: 'That username is taken.'});
-    expect(refusalProblem({status: 400, field: 'password', code: 'short', message: ''})).toEqual({field: 'password', text: W.errShort});
-    expect(refusalProblem({status: 400, field: 'password', code: 'short'}, {fieldMap: {password: 'newPassword'}}).field).toBe('newPassword');
-    expect(refusalProblem({status: 400, code: 'same'})).toEqual({field: 'newPassword', text: W.errSame});
-    expect(refusalProblem({status: 500, message: '500 /api/auth/signup'})).toEqual({text: W.failed});
-  });
-});
-
-describe('password reset', () => {
-  test('the ways offered: Google only where it runs here, email only when the server has it on', () => {
-    expect(resetWays({google: true, email: false, admin: true}, true)).toEqual({google: true, admin: true, code: true, email: false});
-    expect(resetWays({google: true, email: true, admin: true}, false)).toEqual({google: false, admin: true, code: true, email: true});
-    expect(resetWays(null, true)).toEqual({google: false, admin: true, code: true, email: false});
-  });
-  test('the ask-the-admin wait: approved carries on by itself; declined and expired say so', () => {
-    expect(askStep({status: 'pending'})).toEqual({kind: 'wait'});
-    expect(askStep({status: 'approved', token: 'T', name: 'Dana'})).toEqual({kind: 'approved', token: 'T', name: 'Dana'});
-    expect(askStep({status: 'approved'})).toEqual({kind: 'wait'});
-    expect(askStep({status: 'declined'})).toEqual({kind: 'declined'});
-    expect(askStep({status: 'expired'})).toEqual({kind: 'expired'});
-    expect(askStep({status: 'used'})).toEqual({kind: 'expired'});
-    expect(askStep(null)).toEqual({kind: 'wait'});
-  });
-  test('a reset code as typed: capitals, no spaces or dashes', () => {
-    expect(typedResetCode('ab12-cd 34')).toBe('AB12CD34');
-    expect(typedResetCode('x'.repeat(40)).length).toBe(12);
-  });
-  test('the words the contract fixes', () => {
-    expect(W.forgotTitle).toBe('Reset your password');
-    expect(W.wayAdmin('Elia')).toBe('Ask Elia');
-    expect(W.askSentLine('Elia')).toBe('Keep this screen open. When Elia approves, you can choose a new password here. You can also ask Elia for a reset code.');
-    expect(W.requestLine('the admin')).toBe("The admin approves new people. Once you're approved, sign in with the details you set here.");
-    expect(W.elsewhere).toBe('Still signed in on your phone or computer? Change it in Settings there.');
-    expect(W.google).toBe('Continue with Google');
-    expect(W.googleSignUp).toBe('Sign up with Google');
   });
 });
 

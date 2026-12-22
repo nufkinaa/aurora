@@ -1,29 +1,9 @@
-// The phone app's self-update — Aurora is on no app store, so this is how every phone gets
-// every new version. The decisions are rules.ts's (tested); the native half is
-// PhoneUpdaterModule.kt ("AuroraPhoneUpdater", phone build only).
-//
-//   when it looks   a few seconds after start, on coming back to the app (at most every
-//                   30 minutes), and from Settings → Check for updates (which says what it
-//                   found — up to date, or that the server could not be reached)
-//   the offer       "Update ready" with the version's notes (sheets/UpdateSheet.tsx);
-//                   Later holds that version back for a day
-//   the permission  Android's "Install unknown apps" for Aurora, once: the sheet opens that
-//                   switch, and back in the app the update goes on by itself — also when
-//                   Android restarted the app meanwhile (`wanted`, below)
-//   the room        free space for the file and Android's copy of it, asked first
-//   the download    Android's DownloadManager: it carries on with the app in the background
-//                   or closed, waits for a lost connection and picks up again; coming back
-//                   (or a new run) finds it again and goes on from where it is
-//   the check       size + SHA-256 against the announcement, and the APK itself: Aurora's
-//                   package, a higher build number, the same signing key. A damaged file is
-//                   thrown away and fetched once more by itself
-//   the install     Android asks "Do you want to update this app?"; Cancel there is heard
-//                   (the sheet offers it again, the file kept); a yes ends this run and
-//                   Android opens the new version
-//   after           the new version says what's new, once, and the old file is cleaned up
-//
-// Never: an older or the same version offered, a prompt that comes back by itself after
-// Later, or anything installed without the person's yes.
+// The phone app's own update: it is in no app store. What is decided is in rules.ts, what is done to the
+// phone in PhoneUpdaterModule.kt. It looks a few seconds after the start, on coming back, and when
+// Settings, Devices is asked. The download goes on while the app is closed and is found again; the file is
+// checked (size, SHA-256, package, build number, signature) before Android asks whether to install it.
+// Never: an older or the same version offered, a question that comes back by itself after Later, or
+// anything installed without a yes.
 import {AppState, NativeEventEmitter, NativeModules} from 'react-native';
 import {useSyncExternalStore} from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -54,7 +34,7 @@ import {
 
 type Phase =
   | 'hidden'
-  | 'offer' // "Update ready" — Update / Later
+  | 'offer' // Update / Later
   | 'permission' // Android must allow installing apps first
   | 'downloading'
   | 'verifying'
@@ -219,7 +199,7 @@ async function boot() {
     return;
   }
   if (cur && cur.version === r.info.version) {
-    set({phase: 'downloading', info: r.info, line: 'Picking up where it left off…', pct: 0, error: ''});
+    set({phase: 'downloading', info: r.info, line: 'Going on where it stopped', pct: 0, error: ''});
     dlId = cur.id;
     dlFile = cur.file;
     return void follow();
@@ -234,7 +214,7 @@ async function boot() {
   if (!busy()) offer(r.info);
 }
 
-/** Settings → Check for updates: what it found, said by Settings unless the sheet comes up. */
+/** Settings, Devices: what it found, said there unless the sheet comes up. */
 export const checkNow = async (): Promise<'offered' | 'latest' | 'none' | 'offline' | 'server' | 'refused'> => {
   if (busy()) return 'offered'; // the sheet is up already
   lastCheckAt = Date.now();
@@ -290,7 +270,7 @@ export const updateNow = async () => {
     free = await N.space();
   } catch {}
   if (!hasRoom(info.sizeBytes, free)) return void set({phase: 'failed', error: spaceLine(info.sizeBytes || 0, free)});
-  set({phase: 'downloading', pct: 0, line: 'Starting the download…', error: ''});
+  set({phase: 'downloading', pct: 0, line: 'One moment', error: ''});
   try {
     const r = await N.start(`${getBaseUrl()}/download/phone`, getSession() ? {'X-Session': getSession() as string} : {}, info.version, 'Aurora update');
     dlId = r.id;
@@ -341,7 +321,7 @@ function follow() {
 async function verifyAndInstall() {
   const info = state.info;
   if (!info || !N || !dlFile) return;
-  set({phase: 'verifying', line: 'Checking the download…', error: ''});
+  set({phase: 'verifying', line: 'One moment', error: ''});
   let v: {ok: boolean; reason?: string};
   try {
     v = await N.verify(dlFile, info.sha256 || '', info.sizeBytes || 0);
@@ -407,7 +387,7 @@ export const allowInstalls = async () => {
     } catch {}
     if (state.phase !== 'permission') return;
     if (ok) updateNow();
-    else set({error: "Aurora isn't allowed to install apps yet — turn on “Allow from this source” for Aurora, then come back."});
+    else set({error: "Aurora may not install apps yet. Turn on “Allow from this source” for Aurora, then come back."});
   });
 };
 
