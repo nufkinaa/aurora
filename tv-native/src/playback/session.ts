@@ -293,7 +293,8 @@ type Does = {
   // together
   applyParty: (st: PartyStateMsg, announce: boolean) => void;
   partyItem: () => PartyItem;
-  startParty: () => void;
+  /** `to`: the people asked in. */
+  startParty: (to?: string[]) => Promise<void>;
   endParty: () => void;
   handOver: () => void;
 };
