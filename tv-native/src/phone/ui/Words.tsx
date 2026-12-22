@@ -5,9 +5,9 @@ import Tap from './Tap';
 import {colors, FIXED, size, space} from '../theme';
 
 type Word<T> = {key: T; label: string; says?: string};
-type Props<T> = {words: Word<T>[]; value: T; onChange: (key: T) => void; uiId?: string; style?: StyleProp<ViewStyle>};
+type Props<T> = {words: Word<T>[]; value: T; onChange: (key: T) => void; uiId?: string; /** they lie on a title's picture */ over?: boolean; style?: StyleProp<ViewStyle>};
 
-export default function Words<T extends string | number>({words, value, onChange, uiId, style}: Props<T>) {
+export default function Words<T extends string | number>({words, value, onChange, uiId, over, style}: Props<T>) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[s.scroller, style]} contentContainerStyle={s.row} accessibilityRole="tablist" keyboardShouldPersistTaps="handled">
       {words.map(w => {
@@ -22,7 +22,7 @@ export default function Words<T extends string | number>({words, value, onChange
             accessibilityLabel={w.says || w.label}
             onPress={() => onChange(w.key)}
             style={s.tab}>
-            <Text style={[s.word, on && s.on]} maxFontSizeMultiplier={FIXED}>
+            <Text style={[s.word, over && s.over, on && s.on]} maxFontSizeMultiplier={FIXED}>
               {w.label}
             </Text>
           </Tap>
@@ -38,5 +38,6 @@ const s = StyleSheet.create({
   row: {gap: 26, paddingHorizontal: space.page, alignItems: 'center'},
   tab: {minHeight: size.tap, justifyContent: 'center'},
   word: {color: colors.textFaint, fontSize: 16.8, lineHeight: 24, fontWeight: '600'},
+  over: {color: colors.onPicture, textShadowColor: 'rgba(0,0,0,0.7)', textShadowRadius: 10},
   on: {color: colors.primary, fontWeight: '700'},
 });

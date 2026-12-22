@@ -41,9 +41,8 @@ export type PhoneStackParamList = RootStackParamList & {
   OfflinePlayer: {id: string};
   PairTv: {code?: string | null} | undefined;
   EditProfile: undefined; // Settings → Edit profile & password
-  TasteList: undefined; // Edit list (#/taste/list); Taste itself is the TV's route name
   Wrapped: undefined;
-  GroupPick: {code?: string | null} | undefined; // "What do we watch tonight?" (a code from the TV's QR: joined at once)
+  GroupPick: {code?: string | null} | undefined; // Choose together (a code from a QR: joined at once)
 };
 
 const SCREENS = {
@@ -64,7 +63,6 @@ const SCREENS = {
   EditProfile: () => require('./screens/EditProfile').default,
   WhatsNew: () => require('./screens/WhatsNew').default,
   Taste: () => require('./screens/Taste').default,
-  TasteList: () => require('./screens/Taste').TasteList,
   Wrapped: () => require('./screens/Wrapped').default,
   Pick: () => require('./screens/Pick').default,
   GroupPick: () => require('./screens/GroupPick').default,
@@ -150,7 +148,6 @@ export default function PhoneNavigator() {
           <Stack.Screen name="EditProfile" getComponent={SCREENS.EditProfile} />
           <Stack.Screen name="WhatsNew" getComponent={SCREENS.WhatsNew} />
           <Stack.Screen name="Taste" getComponent={SCREENS.Taste} />
-          <Stack.Screen name="TasteList" getComponent={SCREENS.TasteList} />
           <Stack.Screen name="Wrapped" getComponent={SCREENS.Wrapped} />
           <Stack.Screen name="Pick" getComponent={SCREENS.Pick} />
           <Stack.Screen name="GroupPick" getComponent={SCREENS.GroupPick} />
