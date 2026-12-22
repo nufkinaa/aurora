@@ -15,6 +15,7 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
+const { pathKey: norm } = require("./util");
 
 const CACHE_MS = 15000;
 let cache = { at: 0, list: [] };
@@ -39,10 +40,6 @@ const missing = (now = Date.now()) => {
   return cache.list;
 };
 
-const norm = (p) => {
-  const r = path.resolve(String(p || ""));
-  return process.platform === "win32" ? r.toLowerCase() : r;
-};
 // PURE: is `abs` inside one of `dirs`?
 const isUnder = (abs, dirs) => {
   const a = norm(abs);

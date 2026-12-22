@@ -1,4 +1,4 @@
-// What a problem report carries besides the words (docs/report-trail.md):
+// What a problem report carries besides the words:
 // the viewer's last steps (`trail`), facts about the device and app (`env`),
 // the player's state (`player`) and the last request timings (`reqs`) — as the
 // client sent them, cleaned here — and what only the server knows (`srv`),
@@ -138,4 +138,4 @@ const serverFacts = ({ profileId = null, clientId = null, app = null, now = Date
   return out;
 };
 
-module.exports = { cleanTrail, cleanEnv, cleanPlayer, cleanReqs, serverFacts, scrubber, LIMITS, KINDS };
+module.exports = { cleanTrail, cleanEnv, cleanPlayer, cleanReqs, serverFacts, LIMITS };

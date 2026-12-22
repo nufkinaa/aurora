@@ -144,4 +144,4 @@ const apply = (key, streams) => {
   return out;
 };
 
-module.exports = { REASONS, AUTO_REASONS, DEAD_DAYS, reasonLabel, validReason, forTitle, match, record, unrecord, apply, _internals: { store, relKey } };
+module.exports = { REASONS, reasonLabel, validReason, forTitle, match, record, unrecord, apply, _internals: { store, relKey } };

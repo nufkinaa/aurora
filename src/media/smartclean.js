@@ -1,147 +1,169 @@
 // Smart cleanup: the other half of smart downloads (media/smartdl.js). An
 // episode that smart downloads fetched FOR someone leaves the disk once that
-// person has finished it and moved on to a later episode — so a binge doesn't
-// quietly fill the drive with episodes nobody will play twice.
+// person is done with it, so a binge does not fill the drive with episodes
+// nobody plays twice.
 //
-// Deliberately narrow. It only ever touches files smart downloads created
-// (job.smart), never a hand-requested download or anything already in the
-// library. And it refuses whenever keeping the file could still matter:
-//   - the requester hasn't FINISHED that episode (by any means — library
-//     file, torrent stream, or "mark watched"), or isn't actually past it;
-//   - anyone else is part-way through that exact file (deleting it would pull
-//     the rug from under a paused episode);
-//   - someone ASKED for the same file by hand (a manual job shares the path);
-//   - someone is PLAYING the file right now (lib/fileinuse.js) — the next
-//     progress save after the throttle simply asks again;
-//   - the requester switched the feature off (prefs.smartCleanup === false).
+// elia, 2026-12-22: "we need more merciful system for episodes you watched,
+// not by much, but not delete them right after a user finished the episode,
+// and … not delete the episode if another user watches the same show and will
+// get to that episode soon." So, looked at once an hour, an episode goes only
+// when ALL of this holds:
+//   - smart downloads fetched it (never a file somebody asked for, never
+//     anything that was already in the library, never one somebody ALSO asked
+//     for by hand);
+//   - the person it was fetched for finished it two days ago or longer
+//     (KEEP_MS; half a day when the disk is nearly full) and has gone on to a
+//     later episode;
+//   - nobody else is on their way to it: no one is part-way through it, and
+//     no one who watched the show in the last three weeks is within eight
+//     episodes before it (COMING_*);
+//   - nobody is playing the file right now (lib/fileinuse.js);
+//   - the person did not switch this off (prefs.smartCleanup === false).
 // Deletion goes through libfiles.deleteVideoFile, which refuses anything
 // outside a library root and takes the episode's sidecar subtitles with it.
 const path = require("path");
 const fs = require("fs");
 const config = require("../config");
 const scanner = require("./scanner");
+const discover = require("./discover");
 const downloads = require("./downloads");
 const profiles = require("../profiles");
 const libfiles = require("../lib/libfiles");
 const { fileInUse } = require("../lib/fileinuse");
 const realtime = require("../realtime");
-const { watchedIndex, watchedEpisodesFor } = require("./watched");
-const { episodeOf } = require("./smartdl");
 
-// "Started the next episode" = genuinely into it, not an autoplay blip that
-// was cancelled, and not a single seek past the credits.
-const STARTED_S = 60;
-// Mid-watch for someone else = real progress, not a two-second peek.
-const OTHERS_MIDWAY_S = 30;
-// Progress saves arrive every few seconds; the check only needs to run now
-// and then per (profile, show).
-const THROTTLE_MS = 60 * 1000;
-const lastRun = new (require("../lib/caches").BoundedMap)({ max: 5000, name: "smart clean: last run" }); // "profile|imdbId" -> ts (bounded)
+const HOUR = 3600e3;
+const DAY = 24 * HOUR;
+const KEEP_MS = 2 * DAY;
+const KEEP_TIGHT_MS = 12 * HOUR;
+const COMING_MS = 21 * DAY;
+const COMING_EPISODES = 8;
+const PARTWAY_MS = 60 * DAY; // left half-way longer ago than this: nobody is coming back for it
+const WATCHED_S = 60;        // in an episode this long = really watching it
+const EVERY_MS = HOUR;
 
 const before = (a, b) => a.season < b.season || (a.season === b.season && a.episode < b.episode);
+const same = (a, b) => a.season === b.season && a.episode === b.episode;
+const watched = (r) => r.finished || r.position >= WATCHED_S;
 
-// The whole rulebook, pure: every input is handed in, so the tests can pin
-// each refusal without a library, a store or a disk.
-//
-//   job          the smart download (raw job: smart, status, profile, imdbId,
-//                season, episode, destPath)
-//   requester    {id, name, prefs}
-//   now          {imdbId, season, episode, position, duration} — the episode
-//                the requester is watching right now
-//   finished     Set of "s:e" the requester has finished for this show
-//   others       [{ position, finished }] — every OTHER profile's progress on
-//                this exact file
+// How many episodes lie between `a` (watched) and `b` (the file), by the
+// show's real list when it is known; without it a new season counts as near
+// only at its start.
+const apart = (a, b, order) => {
+  const at = (x) => (order || []).findIndex((e) => Number(e.season) === x.season && Number(e.episode) === x.episode);
+  const i = at(a);
+  const j = at(b);
+  if (i >= 0 && j >= 0) return j - i;
+  if (a.season === b.season) return b.episode - a.episode;
+  return b.season === a.season + 1 ? b.episode : Infinity;
+};
+
+// The whole rulebook, pure: every input is handed in.
+//   job          the smart download as stored
+//   requester    { id, name, prefs }
+//   mine         the requester's rows of this show:
+//                [{ season, episode, position, finished, updatedAt }]
+//   others       [rows] of every other person who has any of this show
+//   order        the show's episodes in order ([{ season, episode }]) or null
 //   manualShare  true when a non-smart job points at the same file
 //   inUse        true when somebody is reading the file's bytes right now
-const decide = ({ job, requester, now, finished, others = [], manualShare = false, inUse = false }) => {
-  if (!job || !job.smart) return { clean: false, why: "not a smart download" };
-  if (job.status !== "done" || !job.destPath) return { clean: false, why: "not finished downloading" };
-  if (!requester || (job.profile !== requester.id && job.profile !== requester.name)) {
-    return { clean: false, why: "fetched for someone else" };
-  }
-  if (requester.prefs && requester.prefs.smartCleanup === false) return { clean: false, why: "switched off" };
-  if (!now || job.imdbId !== now.imdbId) return { clean: false, why: "different show" };
+//   tight        true when the disk is nearly full
+const decide = ({ job, requester, mine = [], others = [], order = null, manualShare = false, inUse = false, tight = false, now = Date.now() }) => {
+  const keep = (why) => ({ clean: false, why });
+  if (!job || !job.smart) return keep("not a smart download");
+  if (job.status !== "done" || !job.destPath) return keep("not finished downloading");
+  if (!requester || (job.profile !== requester.id && job.profile !== requester.name)) return keep("fetched for someone else");
+  if (requester.prefs && requester.prefs.smartCleanup === false) return keep("switched off");
   const ep = { season: Number(job.season), episode: Number(job.episode) };
-  if (!before(ep, now)) return { clean: false, why: "not behind the episode being watched" };
-  if (!(now.position >= STARTED_S)) return { clean: false, why: "next episode barely started" };
-  if (!finished || !finished.has(`${ep.season}:${ep.episode}`)) return { clean: false, why: "not finished" };
-  if (manualShare) return { clean: false, why: "someone asked for it by hand" };
-  const midway = others.find((o) => o && !o.finished && o.position >= OTHERS_MIDWAY_S);
-  if (midway) return { clean: false, why: "someone else is part-way through it" };
-  if (inUse) return { clean: false, why: "someone is playing it right now" };
+  const own = mine.find((r) => same(r, ep));
+  if (!own || !own.finished) return keep("not finished");
+  if (!mine.some((r) => before(ep, r) && watched(r))) return keep("nothing later watched yet");
+  if (now - (own.updatedAt || 0) < (tight ? KEEP_TIGHT_MS : KEEP_MS)) return keep("finished a short while ago");
+  if (manualShare) return keep("someone asked for it by hand");
+  for (const rows of others) {
+    const theirs = rows.find((r) => same(r, ep));
+    if (theirs && theirs.finished) continue;
+    if (theirs && watched(theirs) && now - (theirs.updatedAt || 0) < PARTWAY_MS) return keep("someone else is part-way through it");
+    const last = rows.filter(watched).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+    if (!last || !(last.updatedAt > 0) || now - last.updatedAt >= COMING_MS || !before(last, ep)) continue;
+    if (apart(last, ep, order) <= COMING_EPISODES) return keep("someone else gets to it soon");
+  }
+  if (inUse) return keep("someone is playing it right now");
   return { clean: true, why: "watched and moved on" };
 };
 
-// Fired from the progress route after the response (never on its critical
-// path), alongside smartdl.onProgress.
-const onProgress = async (profileId, itemId, position, duration, meta) => {
-  const now = episodeOf(itemId, meta);
-  if (!now) return { cleaned: [] };
-  const throttleKey = `${profileId}|${now.imdbId}`;
-  if (Date.now() - (lastRun.get(throttleKey) || 0) < THROTTLE_MS) return { cleaned: [] };
-  lastRun.set(throttleKey, Date.now());
+// Under a tenth of the drive free, or under 40 GB: the short grace.
+const isTight = (dir) => {
+  try {
+    const s = require("../lib/disk").spaceSync(dir);
+    return !!s && s.free != null && (s.free < 40e9 || (s.total > 0 && s.free / s.total < 0.1));
+  } catch {
+    return false;
+  }
+};
+const orderOf = (imdbId) => {
+  try {
+    const m = discover.metaCached("series", imdbId);
+    return m && m.seasons ? m.seasons.filter((s) => Number(s.number) > 0).flatMap((s) => s.episodes || []) : null;
+  } catch {
+    return null;
+  }
+};
 
-  const requester = profiles.list().find((p) => p.id === profileId);
-  if (!requester) return { cleaned: [] };
-  const candidates = downloads
-    .smartOnDisk()
-    .filter((j) => j.imdbId === now.imdbId && (j.profile === requester.id || j.profile === requester.name));
-  if (!candidates.length) return { cleaned: [] };
-
-  const watched = watchedIndex({
-    progress: profiles.getProgress(profileId) || {},
-    streamItems: profiles.getStreamItems(profileId) || {},
-  });
-  const finished = watchedEpisodesFor(watched, { imdbId: now.imdbId });
-  const allJobs = downloads.rawJobs();
+const sweep = async ({ now = Date.now(), tight = isTight } = {}) => {
+  const jobs = downloads.smartOnDisk().filter((j) => j.imdbId);
+  if (!jobs.length) return { cleaned: [] };
+  const people = profiles.list();
+  const all = downloads.rawJobs();
   const roots = [...config.LIBRARIES.movies, ...config.LIBRARIES.shows];
+  const shows = new Map(); // imdbId -> { order, rows: Map(profile id -> rows) }
+  const showOf = (imdbId) => {
+    if (!shows.has(imdbId)) {
+      shows.set(imdbId, { order: orderOf(imdbId), rows: new Map(people.map((p) => [p.id, profiles.showHistory(p.id, imdbId)])) });
+    }
+    return shows.get(imdbId);
+  };
   const cleaned = [];
-
-  for (const job of candidates) {
-    const libraryId = scanner.idForPath(job.destPath);
-    const others = profiles
-      .list()
-      .filter((p) => p.id !== profileId)
-      .map((p) => (libraryId ? (profiles.getProgress(p.id) || {})[libraryId] : null))
-      .filter(Boolean);
-    const manualShare = allJobs.some((j) => j !== job && !j.smart && j.destPath === job.destPath);
+  for (const job of jobs) {
+    const requester = people.find((p) => job.profile === p.id || job.profile === p.name);
+    if (!requester) continue;
+    const show = showOf(job.imdbId);
     const verdict = decide({
       job,
       requester,
-      now: { ...now, position, duration },
-      finished,
-      others,
-      manualShare,
+      mine: show.rows.get(requester.id) || [],
+      others: [...show.rows].filter(([id, rows]) => id !== requester.id && rows.length).map(([, rows]) => rows),
+      order: show.order,
+      manualShare: all.some((j) => j !== job && !j.smart && j.destPath === job.destPath),
       inUse: fileInUse(job.destPath),
+      tight: tight(path.dirname(job.destPath)),
+      now,
     });
-    if (!verdict.clean) {
-      if (verdict.why === "someone is playing it right now") {
-        console.log(`[smart] not cleaning ${job.label || path.basename(job.destPath)} yet: someone is playing it — asked again later`);
-      }
-      continue;
-    }
+    if (!verdict.clean) continue;
     try {
       const r = libfiles.deleteVideoFile(job.destPath, roots, config.SUBTITLE_EXTENSIONS);
       cleaned.push({ job: job.id, label: job.label, freedBytes: r.freedBytes });
-      console.log(
-        `[smart] cleaned ${job.label || path.basename(job.destPath)} for ${requester.name} ` +
-          `(watched, now on S${now.season}E${now.episode}) — freed ${Math.round(r.freedBytes / 1e6)} MB`,
-      );
+      console.log(`[smart] cleaned ${job.label || path.basename(job.destPath)} for ${requester.name} — freed ${Math.round(r.freedBytes / 1e6)} MB`);
     } catch (err) {
-      // A file still open on Windows refuses to unlink. Nothing is lost: the
-      // next progress save after the throttle simply tries again.
-      if (fs.existsSync(job.destPath)) {
-        console.warn(`[smart] could not clean ${job.label || job.destPath} yet: ${err.message}`);
-      }
+      // A file still open on Windows refuses to unlink: the next hour asks again.
+      if (fs.existsSync(job.destPath)) console.warn(`[smart] could not clean ${job.label || job.destPath} yet: ${err.message}`);
     }
   }
-
   if (cleaned.length) {
     scanner.scan();
-    downloads.pruneGone(); // the finished jobs whose files just left drop off every downloads page
+    downloads.pruneGone(); // the jobs whose files just left drop off every downloads page
     realtime.libraryUpdated();
   }
   return { cleaned };
 };
 
-module.exports = { onProgress, _internals: { decide, before, STARTED_S, OTHERS_MIDWAY_S, lastRun } };
+let timer = null;
+const start = () => {
+  if (timer) return;
+  const run = () => sweep().catch((e) => console.warn("[smart] cleanup failed:", e && e.message ? e.message : e));
+  setTimeout(run, 10 * 60 * 1000).unref();
+  timer = setInterval(run, EVERY_MS);
+  timer.unref();
+};
+
+module.exports = { sweep, start, _internals: { decide, before, apart, KEEP_MS, KEEP_TIGHT_MS, COMING_MS, COMING_EPISODES, PARTWAY_MS } };

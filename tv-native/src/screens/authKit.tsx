@@ -1,5 +1,5 @@
 // [auth-round] The pieces of the TV's sign-in screens (SignIn.tsx, Reset.tsx,
-// NewPassword.tsx), in the round's look (docs/auth-round.md section 3), the
+// NewPassword.tsx), in the round's look, the
 // same as the website and the phone app, sized for ten feet:
 //
 //   - the night sky with the aurora glow (the app's own ambient canvas) as the
@@ -18,7 +18,6 @@ import {
   AccessibilityInfo,
   ActivityIndicator,
   Animated,
-  Easing,
   Image,
   Keyboard,
   ScrollView,
@@ -36,6 +35,7 @@ import Focusable from '../components/Focusable';
 import {useCanvasScale} from '../canvas';
 import {liftFor} from '../authLift';
 import {passwordStrength} from '../passRules';
+import {EASE} from '../theme';
 
 const BEAM = require('../assets/logo-mark.png');
 
@@ -112,7 +112,7 @@ export function AuthShell({children, top, width = 840}: {children: React.ReactNo
       if (Math.abs(to - lifted.current) < 1) return;
       lifted.current = to;
       if (reduced) y.setValue(-to);
-      else Animated.timing(y, {toValue: -to, duration: 200, easing: Easing.bezier(0.2, 0.7, 0.2, 1), useNativeDriver: true}).start();
+      else Animated.timing(y, {toValue: -to, duration: 200, easing: EASE, useNativeDriver: true}).start();
     },
     [reduced, y],
   );

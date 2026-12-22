@@ -9,8 +9,8 @@
 // the three or four people who press Play within seconds of each other
 // competed for the cores with the encoders that had started a few seconds
 // earlier and were filling their viewers' buffers at full speed: on eight
-// cores 3 starts at once p95 2.3–7.1 s, 4 at once up to 11 s
-// (docs/qa/perf-ttff/REPORT.md). An encoder whose viewer already has two
+// cores 3 starts at once p95 2.3–7.1 s, 4 at once up to 11 s.
+// An encoder whose viewer already has two
 // segments of film made beyond where it is watching loses nothing by
 // pausing for the second or two the newcomer's first segment takes.
 //

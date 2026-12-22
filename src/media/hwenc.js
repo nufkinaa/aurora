@@ -16,8 +16,7 @@
 //
 // FAMILIES, in order of preference:
 //   nvenc  NVIDIA (Windows, Linux): NVDEC decode, scale_cuda, h264_nvenc.
-//          The only one measured (the house server's RTX 3090:
-//          docs/qa/server-round/STREAMING.md).
+//          The only one measured (the house server's RTX 3090).
 //   vaapi  Intel / AMD on Linux (/dev/dri/renderD128): VA-API decode,
 //          scale_vaapi, h264_vaapi. DESIGNED, NOT TESTED on real hardware
 //          here — the probe's step 3 is what stands between it and a viewer.
@@ -30,7 +29,7 @@
 // in config.json, or the admin's setting of the same name:
 //   "auto" (the default) — a family whose probe passed AND whose picture was
 //          measured at least as good as x264's at the same ceilings
-//          (QUALITY_PROVEN: NVENC, every rung — STREAMING.md), while one of
+//          (QUALITY_PROVEN: NVENC, every rung), while one of
 //          its sessions is free; anything else is encoded on the CPU, as before
 //   "on"   — any family whose probe passed, measured or not
 //   "off"  — never
@@ -51,7 +50,7 @@ const { execFile } = require("child_process");
 const config = require("../config");
 
 // Sessions the card may hold at once, by default. GeForce drivers allow 5
-// (8 on recent ones — measured on this PC: STREAMING.md), professional cards
+// (8 on recent ones — measured on this PC), professional cards
 // and Intel more; another program may hold some. config `hwEncodeSessions`.
 const DEFAULT_SESSIONS = 3;
 const REFUSED_HOLD_MS = 60 * 1000; // after the card refused: software only, this long
@@ -59,7 +58,7 @@ const PROBE_TIMEOUT_MS = 20 * 1000;
 const RETRY_PROBE_MS = 10 * 60 * 1000;
 const RENDER_NODE = "/dev/dri/renderD128";
 // constant quality the encoders aim at (under the rung's ceiling); chosen by
-// measurement against x264 superfast crf 18 (STREAMING.md): at 19 the full
+// measurement against x264 superfast crf 18: at 19 the full
 // 1080p rung spends about what x264 does and scores higher; the 720p / 480p
 // rungs are held by their ceilings whatever it is
 const CQ = 19;
@@ -109,7 +108,7 @@ const mode = () => {
 };
 // Families whose picture was measured at least as good as libx264 superfast
 // crf 18 at the ladder's own ceilings, on every rung (VMAF higher on all 12
-// clip × rung pairs, SSIM within 0.001, at 15-90x less CPU — STREAMING.md).
+// clip × rung pairs, SSIM within 0.001, at 15-90x less CPU).
 // "auto" uses only these; "on" uses any family whose probe passed.
 const QUALITY_PROVEN = new Set(["nvenc"]);
 
@@ -299,7 +298,7 @@ const probe = ({ force = false } = {}) => {
 
 let started = false;
 const start = (delayMs = 40 * 1000) => {
-  if (started) return;
+  if (started || !config.MEASURE) return;
   started = true;
   const t = setTimeout(() => { probe().catch(() => {}); }, delayMs);
   t.unref?.();
@@ -373,8 +372,6 @@ const argsFor = (f, { dims, rate, level, fmt = null, cq = CQ, fam = family() } =
   const onCard = gpuDecodes(f, fam);
   return { ...ARGS[fam]({ dims, rate, level, fmt, cq, onCard }), onCard, family: fam };
 };
-// (the NVIDIA arguments by name: the bench and the tests)
-const nvencArgs = (f, opts = {}) => argsFor(f, { ...opts, fam: "nvenc" });
 
 const track = (run, proc) => {
   state.sessions.add(run);
@@ -435,7 +432,7 @@ const status = () => ({
 });
 
 module.exports = {
-  start, probe, mode, family, decide, canUse, QUALITY_PROVEN, LABEL, gpuDecodes, argsFor, nvencArgs, track, noteExit, busy, capacity, status, sentence,
+  start, probe, mode, family, decide, canUse, LABEL, gpuDecodes, argsFor, track, noteExit, busy, capacity, status, sentence,
   CQ, DEFAULT_SESSIONS,
   _internals: { deps, state, listEncoders, REFUSAL_RE, firstLine, ARGS,
     reset: () => { state.result = null; state.probing = null; state.refusedUntil = 0; state.sessions.clear(); state.used = 0; state.fallbacks = 0; started = false; },

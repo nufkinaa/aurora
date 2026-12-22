@@ -4,23 +4,20 @@
 // never half a file under a library name (the bytes go to a hidden temp file
 // first, and only a complete one is put in place).
 //
-// The same private-root trick as test/dlrace-queue.test.js: src/ is copied to
-// a temp folder with its own config.json, data/ and library and required from
-// there; the engine (media/aria2.js) is an in-memory fake; fetch is refused.
-const { test, before, after } = require("node:test");
+// Private server and fake download engine: test/support/home.js, fake-engine.js.
+const { test, before } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 const { Readable } = require("stream");
+const home = require("./support/home");
+const makeEngine = require("./support/fake-engine");
 
-const REPO = path.join(__dirname, "..");
-let root, stagingRoot;
+let root;
 let downloads, D, config, scanner, inuse;
 let engine;
 let T = Date.now();
-const realFetch = global.fetch;
 
 const HASH = (c) => String(c).repeat(40).slice(0, 40);
 const flush = async (n = 6) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
@@ -34,91 +31,23 @@ const until = async (fn, what, ms = 15000) => {
 };
 const sha = (p) => crypto.createHash("sha1").update(fs.readFileSync(p)).digest("hex");
 
-// ---------- a fake engine: one "torrent" per hash, its file real bytes on disk ----------
-const makeEngine = (fileProgress) => {
-  const torrents = new Map();
-  const byGid = new Map();
-  let seq = 0;
-  return {
-    define(infoHash, { length = 200000, ext = ".mkv", fill = 1 } = {}) {
-      const dir = path.join(stagingRoot, infoHash);
-      fs.mkdirSync(dir, { recursive: true });
-      const p = path.join(dir, `release${ext}`);
-      fs.writeFileSync(p, Buffer.alloc(length, fill));
-      torrents.set(infoHash, { infoHash, gid: null, state: "active", files: [{ index: 1, path: p, length, completed: 0, selected: false }] });
-      return p;
-    },
-    finish(infoHash) { const t = torrents.get(infoHash); t.files[0].completed = t.files[0].length; },
-    reset() { torrents.clear(); byGid.clear(); },
-    available: () => true,
-    running: () => true,
-    stagingDir: (h) => path.join(stagingRoot, h),
-    fileProgress,
-    add(magnet, infoHash, fileIndex) {
-      const t = torrents.get(infoHash);
-      if (!t) return Promise.reject(new Error(`unknown torrent ${infoHash}`));
-      if (!t.gid) { t.gid = `gid${++seq}`; byGid.set(t.gid, t); }
-      t.files.find((f) => f.index === fileIndex).selected = true;
-      return Promise.resolve(t.gid);
-    },
-    async status(gid) {
-      const t = byGid.get(gid);
-      if (!t) throw new Error(`aria2.tellStatus: GID ${gid} is not found`);
-      return { state: t.state, error: null, downloadSpeed: 1000, peers: 3, seeders: 3, connections: 3, infoHash: t.infoHash, files: t.files.map((f) => ({ ...f })) };
-    },
-    async select() { return true; },
-    async remove(gid) { byGid.delete(gid); },
-    async removeByInfoHash(h) { const t = torrents.get(h); if (t && t.gid) byGid.delete(t.gid); return 1; },
-    async purge() {}, // the staging bytes stay: some tests read them back
-    applyEnginePlan: async () => ({ applied: true }),
-  };
-};
-
 before(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-dlland-"));
-  stagingRoot = path.join(root, "staging");
-  fs.cpSync(path.join(REPO, "src"), path.join(root, "src"), { recursive: true });
-  fs.copyFileSync(path.join(REPO, "package.json"), path.join(root, "package.json"));
-  fs.symlinkSync(path.join(REPO, "node_modules"), path.join(root, "node_modules"), "junction");
-  const movies = path.join(root, "media", "movies");
-  const shows = path.join(root, "media", "shows");
-  fs.mkdirSync(movies, { recursive: true });
-  fs.mkdirSync(shows, { recursive: true });
-  fs.mkdirSync(path.join(root, "data", "cache"), { recursive: true });
-  fs.writeFileSync(path.join(root, "config.json"), JSON.stringify({
-    port: 0, libraries: { movies: [movies], shows: [shows] },
-    onlineMetadata: false, skipDatabases: false, prewarmStreams: false, autoOcrSubtitles: false,
-    preconvert: false, notifications: {}, downloadMinFreePercent: 0, authMode: "open",
-  }));
-  global.fetch = async () => { throw new Error("network is not allowed in this test"); };
-
-  const S = (p) => require(path.join(root, "src", p));
+  const H = home();
+  root = H.root;
+  const shows = H.shows;
+  const { S } = H;
   config = S("config");
-  assert.ok(config.DATA_DIR.startsWith(root), "the private root is in use, not the repo's data/");
   downloads = S("media/downloads");
   scanner = S("media/scanner");
   inuse = S("lib/inuse");
   D = downloads._internals;
-  engine = makeEngine(S("media/aria2").fileProgress);
+  engine = makeEngine({ staging: H.staging, fileProgress: S("media/aria2").fileProgress, speed: 1000, people: 3, length: 200000, keepBytes: true });
   D.setEngine(engine);
   D.seams.auto = false;
   D.seams.probe = async () => null; // (the fake files are not films: ffprobe would call them fakes — test/dlv2-queue.test.js covers that)
   D.seams.clock = () => T;
   D.seams.load = () => ({ watching: 0, streams: 0 });
   D.seams.findSources = async () => { throw new Error("no second sources in this test"); };
-});
-
-after(async () => {
-  global.fetch = realFetch;
-  await new Promise((r) => setTimeout(r, 200));
-  try { fs.rmdirSync(path.join(root, "node_modules")); } catch { try { fs.unlinkSync(path.join(root, "node_modules")); } catch {} }
-  if (!fs.existsSync(path.join(root, "node_modules"))) {
-    for (let i = 0; i < 20 && fs.existsSync(root); i++) {
-      try { fs.rmSync(root, { recursive: true, force: true }); } catch {}
-      if (fs.existsSync(root)) await new Promise((r) => setTimeout(r, 150));
-    }
-  }
-  setTimeout(() => process.exit(process.exitCode || 0), 50).unref();
 });
 
 const reset = async () => {
@@ -233,7 +162,7 @@ test("two downloads of one film: the first lands under the usual name, the secon
   assert.equal(m.id, filmId, "the film's library id (everyone's progress) is still the original file's");
   // the admin's "More than one copy" (media/copies.js, fix-web-batch) lists the
   // " (2)" as a real second copy, with the download that wrote it on its row
-  const copies = require(path.join(root, "src", "media", "copies"));
+  const copies = require("../src/media/copies");
   const { files, jobs } = copies.collect();
   const grp = copies.group(files, jobs).find((x) => x.title === req.title);
   assert.ok(grp, "the film is listed as having more than one copy");
@@ -273,7 +202,7 @@ test("an episode already on disk — by hand, in another container, being played
   assert.equal(eps.length, 2, "both copies are in the library");
   assert.equal(eps[0].id, epId, "the original is listed first");
   {
-    const copies = require(path.join(root, "src", "media", "copies"));
+    const copies = require("../src/media/copies");
     const { files, jobs } = copies.collect();
     const grp = copies.group(files, jobs).find((x) => x.kind === "episode" && x.season === 1 && x.episode === 2);
     assert.ok(grp, "the episode twice is listed");

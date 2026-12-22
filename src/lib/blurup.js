@@ -174,7 +174,7 @@ const collect = (node, out, depth = 0, wide = null) => {
 // answer is looked up in memory only. Before, every picture an answer named
 // was queued — the library list names 2,523 (a cover and a backdrop per
 // title), 1,262 ffmpeg starts in the first minute after a first visit
-// (docs/qa/backend-efficiency) for placeholders no answer could carry: an
+// for placeholders no answer could carry: an
 // answer carries at most MAX_PER_RESPONSE of them.
 const HERO_BACKDROPS = 8;
 const annotate = (body) => {

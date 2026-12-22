@@ -1,77 +1,39 @@
 package com.auroratv.ui.input
 
 /**
- * render switch `keyrate` (AuroraRender.kt; docs/qa/native-deep/DEVICE-PLAN.md §keyrate).
- * The policy only — no Android types, so the JVM tests can feed it synthetic event streams
- * (KeyRepeatGateTest, KeyRepeatSimTest). MainActivity.kt wires it to the real keys and frames.
+ * How fast a HELD D-pad key moves focus. Android repeats it every ~50 ms and the focus engine moves
+ * on every repeat; on a weak TV a move costs more than that, so repeats queue up: the picture jumps
+ * two or three cards at once and the shelf runs on after the key is let go.
  *
- * THE PROBLEM. A held D-pad key repeats every ~50 ms (Android's key-repeat delay, after the
- * 400–500 ms repeat timeout), and the focus engine moves on EVERY repeat, whatever the app
- * can draw. On a weak TV a move costs more than 50 ms of UI-thread time (a shelf mounts a
- * card, Home re-aims its spring, React commits), so repeats queue up in the input channel:
- * several moves land between two frames (the picture jumps two or three cards), and the
- * queue is still being worked off after the key is let go (the shelf runs on past where the
- * viewer stopped). Leanback's grid has the same problem and answers it by remembering up to
- * ten unhandled moves and finishing them AFTER release (BaseGridView
- * setSmoothScrollMaxPendingMoves) — the overshoot this switch exists to remove.
+ * So the hardware's repeats are swallowed, and while the key is down ONE move is made on a frame, at
+ * a steady rate, never faster than the remote repeats. A press (repeatCount 0) is never touched, and
+ * nothing can move after the release.
  *
- * THE RULE. While a key is held, the hardware's repeats no longer move focus themselves:
- *  - a PRESS (repeatCount 0) is never touched: it moves at once, as it always did, so a tap
- *    is never lost or delayed;
- *  - a REPEAT (repeatCount > 0) of the held key is consumed and only noted ("still held");
- *  - on each frame (Choreographer), ONE move is made when the key is still held, a hardware
- *    repeat has arrived since the last move (never faster than the remote), the last
- *    hardware repeat is recent (LOST_MS — a stalled input pipe or a lost key-up does not
- *    keep scrolling) and at least [intervalMs] − [slackMs] have passed since the last move;
- *  - the key-up ends it: nothing is pending, so nothing can move after release.
- * So focus moves at most once per frame, at a steady rate that does not depend on how
- * evenly the remote repeats, and a frame that took long simply delays the next move instead
- * of letting a backlog through.
- *
- * THE RATE. [INTERVAL_MS] = 66 with [SLACK_MS] = 6 → one move every 4th refresh at 59.94 Hz
- * (66.7 ms, 15 a second), every 3rd at 50 Hz (60 ms, 16.7 a second); a slower frame rate
- * stretches it to the next frame (2 × 33 ms at 30 fps). The system's own repeat is 20 a
- * second; 15 keeps the shelf's spring within a card or two of focus (rowWindow.ts measured
- * it running 5–7 cards behind at 15–20 presses a second on the Mi TV) while a 24-card shelf
- * still crosses in under two seconds. It is ONE constant; the device pass may tune it
- * (DEVICE-PLAN §keyrate, the QA command `keyrate <ms>`).
+ * The policy only, without Android types (KeyRepeatGateTest); MainActivity wires it to the keys.
  */
-class KeyRepeatGate(
-  val intervalMs: Long = INTERVAL_MS,
-  val slackMs: Long = SLACK_MS,
-  val lostMs: Long = LOST_MS,
-) {
+class KeyRepeatGate {
   enum class Verdict {
-    /** Let the event through untouched (Android moves focus for a press as before). */
+    /** Let the event through untouched. */
     PASS,
-    /** Swallow it: a hardware repeat of the held key — the gate moves on the frames instead. */
+    /** Swallow it: the gate moves on the frames instead. */
     CONSUME,
   }
 
   /** The D-pad key being held (0 = none). */
   var heldCode = 0
     private set
-  /** Repeats have started for [heldCode]: the gate is driving moves. */
+  /** Repeats have started for [heldCode]: the caller is to call [onFrame] on every frame. */
   var repeating = false
     private set
   private var lastMoveAt = 0L
   private var lastRepeatAt = 0L
   private var repeatSince = false
-  private var synthCount = 0
 
-  /** Counters for the QA / bench log line at the end of a hold. */
-  var hardwareRepeats = 0
-    private set
-  var moves = 0
+  /** The repeatCount the synthesized event carries (1, 2, 3, … per hold). */
+  var repeatCount = 0
     private set
 
-  /** The frame clock should call [onFrame] (a hold is being driven). */
-  val wantsFrames: Boolean get() = repeating
-
-  /**
-   * One key event of a D-pad direction key, as the activity receives it. `eventTimeMs` is
-   * KeyEvent.getEventTime() (uptime ms).
-   */
+  /** One key event of a D-pad direction key. `eventTimeMs` is KeyEvent.getEventTime() (uptime ms). */
   fun onKey(code: Int, down: Boolean, repeatCount: Int, eventTimeMs: Long): Verdict {
     if (down) {
       if (repeatCount == 0) {
@@ -80,44 +42,29 @@ class KeyRepeatGate(
         repeating = false
         repeatSince = false
         lastMoveAt = eventTimeMs
-        synthCount = 0
-        hardwareRepeats = 0
-        moves = 1
+        this.repeatCount = 0
         return Verdict.PASS
       }
-      if (code != heldCode) return Verdict.PASS // not ours (a press we never saw): leave it alone
-      hardwareRepeats++
+      if (code != heldCode) return Verdict.PASS // a press we never saw: leave it alone
       lastRepeatAt = eventTimeMs
       repeatSince = true
       repeating = true
       return Verdict.CONSUME
     }
-    if (code == heldCode) {
-      heldCode = 0
-      repeating = false
-      repeatSince = false
-    }
+    if (code == heldCode) reset()
     return Verdict.PASS
   }
 
-  /**
-   * A frame starts (`frameTimeMs` = Choreographer's frame time, `nowMs` = uptime now). True
-   * when the caller is to make one move now (a synthesized repeat of the held key).
-   */
+  /** A frame starts (`frameTimeMs` = its time, `nowMs` = uptime now). True = make one move now. */
   fun onFrame(frameTimeMs: Long, nowMs: Long): Boolean {
-    if (!repeating) return false
-    if (!repeatSince) return false
-    if (nowMs - lastRepeatAt > lostMs) return false
-    if (frameTimeMs - lastMoveAt < intervalMs - slackMs) return false
+    if (!repeating || !repeatSince) return false
+    if (nowMs - lastRepeatAt > LOST_MS) return false
+    if (frameTimeMs - lastMoveAt < INTERVAL_MS - SLACK_MS) return false
     lastMoveAt = frameTimeMs
     repeatSince = false
-    synthCount++
-    moves++
+    repeatCount++
     return true
   }
-
-  /** The repeatCount the synthesized event carries (1, 2, 3, … per hold). */
-  fun syntheticRepeatCount(): Int = synthCount
 
   /** Forget everything (the window lost focus, the activity paused). */
   fun reset() {
@@ -127,12 +74,12 @@ class KeyRepeatGate(
   }
 
   companion object {
+    // One move every 4th refresh at 60 Hz (15 a second): slow enough for the shelf's spring to stay
+    // within a card or two of focus. src/rowWindow.ts reads a hold as ONE run at this pace
+    // (__tests__/logic/keyrate-compat.test.ts).
     const val INTERVAL_MS = 66L
     const val SLACK_MS = 6L
     /** No hardware repeat for this long: the key is probably up (its key-up still in flight). */
     const val LOST_MS = 150L
-    /** Accepted range for the QA override (`keyrate <ms>`). */
-    const val MIN_INTERVAL_MS = 16L
-    const val MAX_INTERVAL_MS = 250L
   }
 }

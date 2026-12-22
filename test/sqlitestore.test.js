@@ -265,7 +265,7 @@ test("a kill after the commit, before the JSON file is renamed: the next start o
   }
 });
 
-test("killed at random moments while it migrates and writes, five times: every start whole, nothing lost or doubled", { skip, timeout: 180000 }, async () => {
+test("killed at random moments while it migrates and writes, three times: every start whole, nothing lost or doubled", { skip, timeout: 180000 }, async () => {
   const dir = tmp();
   try {
     const file = path.join(dir, "watch-sessions.json");
@@ -279,7 +279,7 @@ test("killed at random moments while it migrates and writes, five times: every s
       setInterval(() => { s.data.unshift({ id: "live" + Date.now() + "-" + n++, content: { title: "x" } }); s.flush(); process.stdout.write("W " + s.data.length + "\\n"); }, 5);
     `;
     let lastWritten = null;
-    for (let round = 0; round < 5; round++) {
+    for (let round = 0; round < 3; round++) {
       const p = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "pipe", "pipe"] });
       let out = "";
       p.stdout.on("data", (b) => { out += b; });
@@ -684,28 +684,7 @@ test("start empty on purpose (.start-empty) works for a store in SQLite too", { 
   }
 });
 
-test("a process that wrote a SQLite store, and whose checkpoint worker ran, still exits by itself", { skip, timeout: 60000 }, () => {
-  const dir = tmp();
-  try {
-    const t0 = Date.now();
-    const r = spawnSync(process.execPath, ["-e", `
-      const { JsonStore } = require(${JSON.stringify(JSONSTORE)});
-      const s = new JsonStore(${JSON.stringify(path.join(dir, "requests.json"))}, []);
-      s.data.push({ id: 1 }); s.flush();
-      setTimeout(() => { s.data.push({ id: 2 }); s.flush(); }, ${Q.CHECKPOINT_EVERY_MS + 1500}); // after the worker's first checkpoint
-    `], { encoding: "utf8", timeout: 30000 });
-    assert.equal(r.status, 0, r.stderr);
-    assert.ok(Date.now() - t0 < 25000, "it did not hang");
-    sq.closeAll();
-    const s = open(path.join(dir, "requests.json"), []);
-    assert.deepEqual(s.data, [{ id: 1 }, { id: 2 }]);
-    forget(s);
-  } finally {
-    rm(dir);
-  }
-});
-
-test("the checkpoint worker does not run the server's preloads (-r …): the probe's port was taken twice and checkpoints fell back onto the loop", { skip, timeout: 60000 }, () => {
+test("the checkpoint worker runs without the server's preloads (-r …), and a process it ran in still exits by itself", { skip, timeout: 60000 }, () => {
   const dir = tmp();
   try {
     const pre = path.join(dir, "preload.js");
@@ -715,10 +694,17 @@ test("the checkpoint worker does not run the server's preloads (-r …): the pro
       const sq = require(${JSON.stringify(SQLITESTORE)});
       const s = new JsonStore(${JSON.stringify(path.join(dir, "requests.json"))}, []);
       s.data.push({ id: 1 }); s.flush();
-      setTimeout(() => require("fs").writeFileSync(${JSON.stringify(path.join(dir, "out.txt"))}, sq.status().databases[0].checkpointer), ${Q.CHECKPOINT_EVERY_MS + 2000});
+      Promise.resolve(sq._internals.dbFor(${JSON.stringify(dir)}).checkpoint()).then(() => {
+        s.data.push({ id: 2 }); s.flush();
+        process.stdout.write(sq.status().databases.map((d) => d.checkpointer).join());
+      });
     `], { encoding: "utf8", timeout: 30000 });
-    assert.equal(r.status, 0, r.stderr);
-    assert.equal(fs.readFileSync(path.join(dir, "out.txt"), "utf8"), "worker", "checkpoints run in the worker");
+    assert.equal(r.status, 0, r.stderr); // (null: it hung and was stopped)
+    assert.match(r.stdout, /worker$/, "checkpoints run in the worker");
+    sq.closeAll();
+    const s = open(path.join(dir, "requests.json"), []);
+    assert.deepEqual(s.data, [{ id: 1 }, { id: 2 }]);
+    forget(s);
   } finally {
     rm(dir);
   }

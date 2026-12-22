@@ -52,7 +52,6 @@ const apiRouter = require("../src/routes/api");
 const profilesRouter = require("../src/routes/profiles");
 const adminRouter = require("../src/routes/admin");
 const { fails } = authRouter._internals;
-const { undo } = require("../scripts/children-mode-undo");
 
 // ---------- a stub Google: the device flow, one account at a time ----------
 const G = { device: null, tokens: new Map() };
@@ -310,9 +309,7 @@ test("no way out without the passcode: old exit, old kids switch, plain update, 
     assert.ok([401, 403].includes(r.status), "kids/exit " + JSON.stringify(body) + " → " + r.status);
   }
   await still("old exit without the passcode");
-  // the old kids switch, the plain update, the stored fields by name
-  assert.equal((await srv.call("POST", "/api/profiles/mum/kids", { kids: null }, T, { ...jar })).status, 401);
-  assert.equal((await srv.call("POST", "/api/profiles/mum/kids", { kids: { maxAge: 16 } }, T, { ...jar })).status, 401, "raising through the old switch");
+  // the plain update, the stored fields by name
   await srv.call("PUT", "/api/profiles/mum", { name: "Mum", kids: null, childMode: null, childPass: null }, T, { ...jar });
   await still("the plain profile update");
   assert.equal(raw("mum").name, "Mum", "(the update itself went through)");
@@ -427,9 +424,7 @@ test("the admin page: People shows children mode per account; Turn off and Clear
 test("older apps: the account reads as a kids profile; their PIN screen takes the account's passcode and lifts only that device's lock", withServer("open", async (srv) => {
   await family();
   const T = { "X-Profile-Token": (await srv.call("POST", "/api/profiles/mum/unlock", { password: "mum-pass" })).body.token };
-  // the old editor's switch, first time: newPin becomes the account's passcode
-  const on = await srv.call("POST", "/api/profiles/mum/kids", { kids: { maxAge: 7 }, newPin: "2468" }, T);
-  assert.deepEqual([on.status, on.body.profile.kids], [200, { maxAge: 7 }]);
+  assert.equal((await srv.call("POST", "/api/profiles/mum/child-mode", { maxAge: 7, newPasscode: "2468" }, T)).status, 200);
   assert.equal(await profiles.verifyChildPass("mum", "2468"), true);
   const wall = (await srv.call("GET", "/api/profiles")).body.find((p) => p.id === "mum");
   assert.deepEqual(wall.kids, { maxAge: 7 }, "the wall badge");
@@ -440,15 +435,10 @@ test("older apps: the account reads as a kids profile; their PIN screen takes th
   assert.equal((await srv.call("POST", "/api/kids/exit", { profile: "mum", pin: "2468" })).status, 200);
   assert.deepEqual(profiles.kidsOf("mum"), { maxAge: 7 }, "children mode stays on for the account");
   assert.deepEqual(ids((await srv.call("GET", "/api/library", null, { "X-Profile": "mum" })).body), ["m-all"], "and the account stays filtered");
-  // the old switch: off takes the passcode
-  assert.equal((await srv.call("POST", "/api/profiles/mum/kids", { kids: null, pin: "2468" }, T)).status, 200);
-  assert.equal(profiles.kidsOf("mum"), null);
 }));
 
 test("an account in children mode with no passcode (an old kids profile in a house without a PIN) is left only by the admin", withServer("open", async (srv) => {
   await addProfile("noa", { kids: { maxAge: 7 } });
-  const r = profiles.migrateChildMode(profiles._internals.store.data, { dir: fs.mkdtempSync(path.join(os.tmpdir(), "cm-")), log: () => {} });
-  assert.equal(r, 1);
   assert.deepEqual([profiles.kidsOf("noa"), profiles.childPassSet("noa")], [{ maxAge: 7 }, false]);
   assert.deepEqual((await srv.call("POST", "/api/kids/exit", { profile: "noa" })).body.noPasscode, true, "the old route no longer lets it go for free");
   assert.equal((await srv.call("POST", "/api/profiles/noa/child-mode/off", { passcode: "0000" })).status, 403);
@@ -458,72 +448,7 @@ test("an account in children mode with no passcode (an old kids profile in a hou
   assert.equal(profiles.kidsOf("noa"), null);
 }));
 
-// ---------- the migration ----------
-
-test("migration: every kids profile becomes children mode at its old age, its passcode the household PIN; backed up, logged, once; undo restores it", async () => {
-  reset("open");
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cm-"));
-  await profiles.setKidsPin("4321");
-  await addProfile("small", { kids: { maxAge: 0 } });
-  await addProfile("big", { kids: { maxAge: 12 } });
-  await addProfile("teen", { password: "teen-pass", kids: { maxAge: 16 } });
-  await addProfile("dad", { password: "dad-pass" });
-  const data = profiles._internals.store.data;
-  const before = JSON.stringify(data);
-  const ages = { small: profiles.kidsOf("small"), big: profiles.kidsOf("big"), teen: profiles.kidsOf("teen") };
-  const lines = [];
-  assert.equal(profiles.migrateChildMode(data, { dir, now: 1700000000000, log: (l) => lines.push(l) }), 3);
-  // the backup is the whole file as it was
-  assert.equal(fs.readFileSync(path.join(dir, "profiles.pre-children-mode-1700000000000.json"), "utf8"), JSON.stringify(JSON.parse(before), null, 1));
-  assert.match(lines[0], /migrated 3 kids profile\(s\) to children mode/);
-  assert.ok(!lines[0].includes(data.kidsPin.hash), "no secret in the log line");
-  for (const id of ["small", "big", "teen"]) {
-    assert.deepEqual(profiles.kidsOf(id), ages[id], id + " keeps its age");
-    assert.equal(raw(id).kids, undefined);
-    assert.equal(raw(id).childMode.migrated, true);
-    assert.equal(await profiles.verifyChildPass(id, "4321"), true, id + ": the household PIN's digits open it");
-    assert.equal(await profiles.verifyChildPass(id, "1234"), false);
-  }
-  assert.equal(profiles.kidsOf("dad"), null, "a grown-up is not touched");
-  assert.equal(raw("dad").childMode, undefined);
-  assert.deepEqual(data.migrations.childMode.map((r) => r.profiles.map((p) => p.id)), [["small", "big", "teen"]]);
-  // once: a second boot changes nothing and writes no second backup
-  assert.equal(profiles.migrateChildMode(data, { dir, now: 1700000099999, log: () => {} }), 0);
-  assert.equal(fs.readdirSync(dir).length, 1);
-  // the household PIN is still needed (copied passcodes), so the admin can't remove it yet
-  assert.equal(profiles.householdPinNeeded(), true);
-  // the admin changes the PIN: the copies follow
-  await profiles.setKidsPin("8642");
-  assert.equal(await profiles.verifyChildPass("big", "8642"), true);
-  // an account that chose its own passcode no longer leans on the PIN
-  for (const id of ["small", "big", "teen"]) await profiles.setChildPass(id, "1111");
-  assert.equal(profiles.householdPinNeeded(), false);
-  // undo (rolling back to a server from before children mode): kids profiles again, at the age they have now
-  profiles.setChildMode("big", 7);       // made stricter since: undo keeps it stricter
-  profiles.setChildMode("small", null);  // a grown-up turned it off since: stays off
-  const said = undo(data);
-  assert.equal(said.length, 3);
-  assert.deepEqual([raw("big").kids, raw("teen").kids, raw("small").kids], [{ maxAge: 7 }, { maxAge: 16 }, undefined]);
-  assert.equal(raw("big").childMode, undefined);
-  assert.equal(data.migrations.childMode, undefined);
-  reset("open");
-});
-
-test("migration fails closed: no backup written → nothing migrated, and the old kids profiles stay exactly as strict", async () => {
-  reset("open");
-  await addProfile("noa", { kids: { maxAge: 7 } });
-  const data = profiles._internals.store.data;
-  // (a "folder" that is a file: nothing can be written in it)
-  const notDir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "cm-")), "a-file");
-  fs.writeFileSync(notDir, "x");
-  const r = profiles.migrateChildMode(data, { dir: notDir, log: () => {} });
-  assert.equal(r, 0);
-  assert.deepEqual(raw("noa").kids, { maxAge: 7 });
-  assert.deepEqual(profiles.kidsOf("noa"), { maxAge: 7 });
-  reset("open");
-});
-
-test("a lock from an EARLIER stretch of children mode never pulls a device back in; a migrated kids profile's locks stand", withServer("open", async (srv) => {
+test("a lock from an EARLIER stretch of children mode never pulls a device back in; an old kids profile's locks stand", withServer("open", async (srv) => {
   await family();
   const token = (await srv.call("POST", "/api/profiles/mum/unlock", { password: "mum-pass" })).body.token;
   const T = { "X-Profile-Token": token };
@@ -546,13 +471,12 @@ test("a lock from an EARLIER stretch of children mode never pulls a device back 
   assert.equal((await srv.call("POST", "/api/kids/exit", {}, {}, clear)).status, 200);
   assert.equal(clear.aurora_kid, undefined);
 
-  // a migrated kids profile: its devices' locks from before the migration stand
+  // a profile still carrying the old kids field: its devices' locks stand
   await profiles.setKidsPin("4321");
   await addProfile("noa", { kids: { maxAge: 0 } });
   const oldLock = { aurora_kid: encodeURIComponent("noa.1000") };
-  profiles.migrateChildMode(profiles._internals.store.data, { dir: fs.mkdtempSync(path.join(os.tmpdir(), "cm-")), log: () => {} });
   const kid = await srv.call("GET", "/api/library", null, { "X-Profile": "dad" }, oldLock);
-  assert.deepEqual([ids(kid.body), kid.kids], [["m-all"], "0"], "the child's tablet stays locked through the migration");
+  assert.deepEqual([ids(kid.body), kid.kids], [["m-all"], "0"], "the child's tablet stays locked");
   profiles.setChildMode("noa", 0);
   assert.deepEqual(ids((await srv.call("GET", "/api/library", null, {}, oldLock)).body), ["m-all"], "…and after an age change");
 }));

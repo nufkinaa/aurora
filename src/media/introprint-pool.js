@@ -123,6 +123,4 @@ const read = (file, start, length, { urgent = false } = {}) =>
     pump(lane);
   });
 
-const status = () => Object.fromEntries(Object.entries(lanes).map(([k, l]) => [k, { helpers: l.helpers.length, busy: l.helpers.filter((h) => h.busy).length, queued: l.queue.length }]));
-
-module.exports = { read, status, _internals: { readHere, lanes, broken: () => broken } };
+module.exports = { read, _internals: { readHere, lanes, broken: () => broken } };

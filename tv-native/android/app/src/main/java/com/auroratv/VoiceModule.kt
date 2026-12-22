@@ -29,7 +29,7 @@ import java.util.Locale
  * AuroraVoice: voice search with the remote's microphone (tv-native/src/voice.ts drives it;
  * src/voiceLogic.ts has the rules, shared with the website).
  *
- * Two ways to hear, because TVs differ (docs/qa/voice-search/REPORT.md has the device checks):
+ * Two ways to hear, because TVs differ:
  *
  *  1. SpeechRecognizer — Android's recognition SERVICE (on Android TV the Google app,
  *     com.google.android.katniss). Aurora draws its own panel and the words appear in the

@@ -451,6 +451,6 @@ const decode = (t) => {
 
 module.exports = {
   SR, N, HOP, NB, FPS,
-  fingerprint, fingerprintAsync, offsets, stretches, match, agree, cut, encode, decode, timeOf, frameAt, popcount, creditsCandidates, audibleAfter, loudness, reheard, sameRecording,
-  AGREE_S, SAME_RECORDING_S,
+  fingerprint, fingerprintAsync, match, agree, cut, encode, decode, timeOf, frameAt, popcount, creditsCandidates, audibleAfter, loudness, reheard, sameRecording,
+  AGREE_S,
 };

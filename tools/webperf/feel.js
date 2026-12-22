@@ -9,7 +9,7 @@
 //        [--session 600]  (seconds of browsing for --only session)
 //        [--flows title,back]  (only these flows)
 //
-// The line: Chrome → an HTTPS/HTTP-2 front (tools/mobile-perf/front.js, where
+// The line: Chrome → an HTTPS/HTTP-2 front (front.js, where
 // Caddy stands on nufurora.com) → slowproxy.js (every request waits a round
 // trip, every byte is paced to the line's speed) → the private instance. The
 // front sees every request that crossed the line — the service worker's
@@ -49,7 +49,7 @@ const path = require("path");
 const fs = require("fs");
 const { spawn } = require("child_process");
 const { OUT, argv, list, DEVICES, launch, sleep, median, writeJson } = require("./lib");
-const { startFront } = require("../mobile-perf/front");
+const { startFront } = require("./front");
 
 const LINES = { fast: { rtt: 70, mbit: 50 }, slow: { rtt: 250, mbit: 3 }, local: null };
 const DEV = { desktop: { d: "desktop-1440", cpu: 1 }, phone: { d: "phone-390", cpu: 4 } };

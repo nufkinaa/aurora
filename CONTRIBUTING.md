@@ -1,11 +1,10 @@
 # Contributing to Aurora
 
-Thanks for wanting to help! Aurora is a small, dependency-light codebase on
-purpose — one Node server, a vanilla-JS frontend with **no build step**, and a
-React Native TV client. Most contributions need nothing but Node and a media
-folder.
+One Node server, a plain JavaScript website with no build step, and a React Native app for Android TV and Android phones.
 
-## Getting a dev environment running
+## Get it running
+
+You need Node 22.13 or newer.
 
 ```bash
 git clone https://github.com/nufkinaa/aurora.git
@@ -13,48 +12,29 @@ cd aurora
 npm install
 cp config.example.json config.json   # point it at any folder with a video file
 cp .env.example .env                 # set AURORA_ADMIN_PASSWORD
-npm start                            # → http://localhost:4000
+npm start                            # http://localhost:4000
 ```
 
-- Frontend changes are live on refresh (`public/` is served statically,
-  no-cache). Server changes need a restart.
-- `npm test` runs the unit suite (`node --test`, no network, a few seconds).
-  **Please keep it green** — it runs in CI on every PR.
-- Optional tools unlock more features: ffmpeg (transcoding/subtitles), aria2
-  (downloads), Tesseract + Python 3 (subtitle OCR). Everything degrades
-  gracefully without them.
+Website changes (`public/`) show on a refresh. Server changes need a restart. ffmpeg, aria2 and Tesseract are optional; without them the parts that need them are off. The apps have their own guide: [docs/apps.md](docs/apps.md).
 
-## Code style
+## Before you open a pull request
 
-Match what's around you — the codebase is consistent and hand-written:
+1. `npm test` passes. If you touched the website, run its browser tests for that page too: [docs/testing.md](docs/testing.md).
+2. You tried the change: in a browser, at phone width, and with the keyboard arrows if it can be focused.
+3. If you changed an API route, both users of it still work: the website (`public/js/`) and the apps (`tv-native/src/api.ts`).
+4. The description says what was wrong or missing and how you checked it.
 
-- Plain Node (CommonJS) on the server, vanilla ES modules in `public/js/`.
-  No frameworks, no TypeScript, no build step — that's a feature.
-- Comments explain **why**, not what. The existing files set the tone: if a
-  decision was measured or hard-won, the comment says so.
-- Keep dependencies at zero unless there's a very strong case (the server has
-  four runtime deps, on purpose).
-- Small, focused commits and PRs. One fix or feature per PR.
+One fix or feature per pull request.
 
-## Before you open a PR
+## Code
 
-1. `npm test` passes.
-2. You've actually exercised the change in a browser (and on a phone-sized
-   viewport if it touches UI, and with keyboard arrows if it touches anything
-   focusable — the TV spatial navigation rides on DOM focus).
-3. If you changed an API route, check both consumers: the web app
-   (`public/js/`) and the TV app (`tv-native/src/api.ts`).
-4. Describe what was broken / missing, and how you verified the fix.
+- Match what is around you. Plain CommonJS on the server, plain ES modules in `public/js/`; no framework, TypeScript only in `tv-native/`.
+- Comments say why, not what.
+- No new dependency without a very good reason: the server has four.
+- Words in the interface are plain, short and friendly.
 
-## Good first contributions
+## Useful without code
 
-- Bug reports with reproduction steps are gold.
-- Subtitle-provider quirks, codec edge cases, and device-specific playback
-  reports (TV model, browser, file details) — even without a fix.
-- Translations of UI strings are not wired up yet — open an issue first if
-  you're interested.
+Bug reports with steps to reproduce, and playback reports that name the device, the browser and the file's format.
 
-## Questions
-
-Open a [discussion or issue](https://github.com/nufkinaa/aurora/issues) —
-there's no chat server yet.
+Questions: [open an issue](https://github.com/nufkinaa/aurora/issues). Security problems: [SECURITY.md](SECURITY.md).

@@ -332,6 +332,7 @@ test("the play-ready copy (offline.js) obeys all of it: waits for viewers, cappe
 });
 
 test("for real: the OS priority of a background process is the lowest, and (POSIX) it really stops and continues", { timeout: 60000 }, async () => {
+  require("./support/setup").realPriorities();
   C._reset();
   const child = spawn(process.execPath, ["-e", "let n = 0; setInterval(() => { n++; }, 20);"], { stdio: "ignore", windowsHide: true });
   const viewerChild = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000);"], { stdio: "ignore", windowsHide: true });

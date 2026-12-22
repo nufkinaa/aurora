@@ -1,5 +1,5 @@
 // A download of something the server does not have yet: this device waits for it (a "wish",
-// docs/offline-wishes.md).
+// docs/downloads.md).
 //   addWish(target, quality)   this device waits for a film / an episode / a
 //                              whole season still on its way to the library
 //   syncWishes()               ask the server for this device's wishes and save

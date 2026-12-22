@@ -365,7 +365,7 @@ const watch = async ({ force = false, fetch: f = null } = {}) => {
 };
 
 module.exports = {
-  enabled, ask, messagesFor, bodyFor, usageOf, costOf, parseJson, priceOf, PRICES, ENDPOINT, MODELS_URL,
-  watch, judge, modelsInUse, WARN_DAYS,
+  enabled, ask, messagesFor, bodyFor, costOf, PRICES, ENDPOINT, MODELS_URL,
+  watch, judge, modelsInUse,
   _internals: { deps, watched },
 };

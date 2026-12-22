@@ -1,4 +1,4 @@
-// The trail a problem report carries (docs/report-trail.md): what the viewer
+// The trail a problem report carries: what the viewer
 // did in the minutes before pressing Report, step by step — the TV app and
 // the phone app alike, with the site's rules and words (trailCore.ts). In
 // memory only (the last 60 steps; the last ten minutes of them are sent), and

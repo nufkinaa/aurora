@@ -80,4 +80,4 @@ const deleteVideoFile = (absPath, roots, subExts = SUB_EXTS, videoExts = VIDEO_E
   return { deleted, freedBytes };
 };
 
-module.exports = { deleteVideoFile, insideARoot, VIDEO_EXTS };
+module.exports = { deleteVideoFile, insideARoot };

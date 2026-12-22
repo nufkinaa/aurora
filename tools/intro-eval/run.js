@@ -3,7 +3,7 @@
 // 16-frequency fingerprint, +-3 min of shift, the season's first three
 // episodes, seasons of two or more) and now (analysis 3 — introprint.js:
 // band energies, offsets by voting, the show's known intros, its other
-// seasons) on a labelled set of synthetic shows (synth.js), in the ways an
+// seasons) on a labelled set of synthetic shows (test/support/intro-synth.js), in the ways an
 // episode meets the detector:
 //   season   the whole season is on disk; each episode is compared with its
 //            siblings, in the order the background pass reads them
@@ -19,7 +19,7 @@
 "use strict";
 const introdetect = require("../../src/media/introdetect");
 const introprint = require("../../src/media/introprint");
-const synth = require("./synth");
+const synth = require("../../test/support/intro-synth");
 
 const I = introdetect._internals;
 const HIT_S = 3;

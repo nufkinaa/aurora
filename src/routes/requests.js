@@ -7,6 +7,7 @@ const config = require("../config");
 const scanner = require("../media/scanner");
 const realtime = require("../realtime");
 const { JsonStore } = require("../lib/jsonstore");
+const { wordsOf: normalize } = require("../lib/util");
 
 const store = new JsonStore(path.join(config.DATA_DIR, "requests.json"), []);
 const router = express.Router();
@@ -155,9 +156,6 @@ router.get("/api/discover/collection/:type/:id", async (req, res) => {
     res.json({ collection: null, director: null, creator: null, network: null });
   }
 });
-
-const normalize = (s) =>
-  s.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
 
 router.get("/api/requests", (req, res) => {
   res.json(store.data);

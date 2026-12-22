@@ -537,4 +537,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { OPS, ddSeconds, io, TEST_FILE };
+module.exports = { OPS, io, TEST_FILE };

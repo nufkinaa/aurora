@@ -1,6 +1,6 @@
 // Server-side sessions (prompt 10). Maps a session to its PROFILE (account = profile). One table, two transports: an HttpOnly
 // cookie for browsers and a bearer header (X-Session) for the TV app.
-// Design per findings/auth.md:
+// The design:
 //   - the session id is 32 random bytes; only its sha256 is STORED, so a
 //     leaked sessions.json cannot be replayed;
 //   - sliding expiry with cheap persistence (lastSeenAt written at most

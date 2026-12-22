@@ -684,6 +684,6 @@ const stop = () => {
 };
 
 module.exports = {
-  start, stop, tick, runNow, status, settings, setSettings, sawDevice, devicesFor, preparedFor, sweepAhead, replan, gatherWants,
+  start, stop, tick, runNow, status, settings, setSettings, sawDevice, preparedFor, gatherWants,
   _internals: { deps, run, theState, setState: (s) => { state = s; }, aheadJobs, progressRows, closeRun, reset: () => { run.job = null; run.queue = []; run.forced = false; run.planAt = 0; run.planning = null; run.lastPlan = null; run.lastBusyAt = 0; run.current = null; run.failed.clear(); lastAhead = null; } },
 };

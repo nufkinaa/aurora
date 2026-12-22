@@ -40,7 +40,7 @@ const versionP = api.version ? api.version().then((c) => { version = (c && c.ver
 // (Get another version files its report with this whole context: replaceCopy.js → reportContext)
 export const appVersion = () => versionP.then(() => version);
 
-// ---------- what goes with a report besides the words (docs/report-trail.md) ----------
+// ---------- what goes with a report besides the words ----------
 // Every fact is asked for on its own and a failure is only a missing line:
 // nothing here may stop a report from going.
 const fact = (fn) => { try { const v = fn(); return v == null || v === "" ? undefined : v; } catch { return undefined; } };

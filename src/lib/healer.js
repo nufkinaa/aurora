@@ -41,7 +41,6 @@
 // or setting if it needs a human.
 const fs = require("fs");
 const path = require("path");
-const os = require("os");
 const util = require("./healer-checks/util");
 const repairs = require("./healer-checks/repairs");
 const logChecks = require("./healer-checks/logs");
@@ -95,7 +94,7 @@ const note = (kind, detail) => {
 const { fmtBytes, fmtAge, normalizeMessage, topMessages, worst } = util; // shared with healer-checks/*
 
 const withTimeout = (p, ms, fallback) =>
-  Promise.race([p, new Promise((r) => setTimeout(() => r(fallback), ms))]);
+  Promise.race([p, new Promise((r) => setTimeout(() => r(fallback), ms).unref())]);
 
 // ---------- pure helpers (tested) ----------
 

@@ -665,7 +665,7 @@
     .fl-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; color: var(--text-dim); font-size: 0.86rem; margin: -4px 0 10px; font-variant-numeric: tabular-nums; }
     @media (prefers-reduced-motion: reduce) { .fl-track i { transition: none; } }
 
-    /* ================= Activity (2026-11-04, docs/watch-time.md) =================
+    /* ================= Activity (2026-11-04) =================
        elia: "improve how the activity tab looks … modern UI", and "keeps
        updating without reloading the page". The numbers on top, then who is
        watching, every open screen, real watch time, recent plays. Every row is
@@ -1792,7 +1792,7 @@
         </div>
       </details>
       <!-- [/clipwave] -->
-      <!-- [net] Network for streaming (routes/nettune.js, lib/nettune.js, docs/network-for-streaming.md) -->
+      <!-- [net] Network for streaming (routes/nettune.js, lib/nettune.js, docs/nufurora.md) -->
       <details class="more" data-more="sv-net" data-title="Network for streaming" data-sub="how this server sends video over long or lossy connections (BBR), with one press">
         <div class="more-body">
       <div class="card">
@@ -2689,7 +2689,7 @@
     // ---------- shared renderers ----------
     const deviceIcon = (d) => (d === "TV" ? "📺" : d === "Mobile" ? "📱" : "💻");
 
-    // ================= Activity (docs/watch-time.md) =================
+    // ================= Activity =================
     // One answer (GET /api/admin/activity) painted into rows that are made
     // once and then only updated: a row keeps its node by its key, a text is
     // written only when it changed, a bar moves by a transform. Between
@@ -4999,7 +4999,7 @@
 
     // ---------- problem reports ----------
     // [report trail] what the viewer did before (newest last), the device and app, the player, and
-    // what the server knew at that moment (docs/report-trail.md). The words are the site's own
+    // what the server knew at that moment. The words are the site's own
     // (/js/trail-core.js) — the same the viewer saw under "See what will be sent". Escaped, all of it.
     let trailWordsP = null;
     const trailWords = () => (trailWordsP = trailWordsP || import("/js/trail-core.js").catch(() => { trailWordsP = null; return null; }));
@@ -5653,10 +5653,10 @@
     const byTag = (j) =>
       (j.replaces ? ` <span class="pill warn" title="Replaces the copy in the library when it lands">replaces · ${esc(j.replaces.reasonLabel || j.replaces.reason || "")}</span>` : "");
     // What a download in hand is doing, in one word for its pill — the ONE
-    // place a new state goes (downloads-v2, docs/downloads-v2.md "For the
-    // admin screen"): each rule is [does it apply, its words, its tone].
+    // place a new state goes (docs/downloads.md "For the
+    // admin page"): each rule is [does it apply, its words, its tone].
     // Fields a server does not send are simply never matched.
-    // downloads-v2 (docs/downloads-v2.md §5): `health` while downloading
+    // downloads-v2 (docs/downloads.md): `health` while downloading
     // (starting / ok / slow / stalled / dead), `heldBack` for a "watching
     // now" download, `retryAt` while it waits for a copy, `sources` once a
     // copy was given up on, `priority` { label, urgent }, `note` in words.
@@ -7688,7 +7688,7 @@
           const [o, a] = await Promise.all([json("/api/admin/overview"), json("/api/admin/activity")]);
           const pos = (r) => (r.position != null ? `${fmtClock(r.position)}${r.duration ? " / " + fmtClock(r.duration) : ""}` : "—");
           return [
-            "Watch time counts only real play (docs/watch-time.md): not paused, not loading, not a screen left on.",
+            "Watch time counts only real play: not paused, not loading, not a screen left on.",
             MD.list([["watching now", a.counts.watching], ["paused", a.counts.paused], ["screens open", a.counts.screens], ["in the background", a.counts.away],
               ["watched today", `${fmtMin(a.today.watchSec)} in ${a.today.plays} plays`], ["watched, 7 days", `${fmtMin(a.week.watchSec)} in ${a.week.plays} plays`],
               ["library", `${o.movieCount} movies, ${o.showCount} shows, ${o.episodeCount} episodes`], ["peak at once", o.peakConcurrent], ["up", fmtUptime((Date.now() - o.startedAt) / 1000)]]),

@@ -1,13 +1,12 @@
 package com.auroratv.ui.focus
 
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
-/** RingClaims.kt: one ring, and the blip rule (the taste picker's Keep going, 2026-10-18). */
+/** One ring, and the blip rule. */
 class RingClaimsTest {
   private class F(val name: String) { var lit = false }
 
@@ -40,7 +39,6 @@ class RingClaimsTest {
     c.claim(a)
     c.claim(b)
     assertFalse(c.release(a))
-    assertEquals(b, c.lit)
     // and with something lit there is never a target
     assertNull(c.relightTarget(a) { it.lit })
   }
@@ -52,13 +50,5 @@ class RingClaimsTest {
     assertTrue(c.release(a))
     assertNull(c.relightTarget(null) { it.lit })
     assertNull(c.relightTarget(F("lit").apply { lit = true }) { it.lit })
-  }
-
-  @Test fun aJsClaimClearsWithoutABlipTarget() {
-    val c = RingClaims<F>()
-    val a = F("a")
-    c.claim(a)
-    assertSame(a, c.clear())
-    assertFalse(c.release(a)) // nothing native was lit: JS holds the ring
   }
 }

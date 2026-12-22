@@ -15,7 +15,7 @@ const scanner = require("../src/media/scanner");
 const metadata = require("../src/media/metadata");
 const introdetect = require("../src/media/introdetect");
 const recaprules = require("../src/media/recaprules");
-const synth = require("../tools/intro-eval/synth");
+const synth = require("./support/intro-synth");
 const I = introdetect._internals;
 
 // never write the worktree's data/ from a test
@@ -126,9 +126,9 @@ test("pressing Play on an episode nobody measured: pending, then its intro, to a
       const w = path.join(dir, `e${e}.wav`);
       wav(w, all);
       const out = path.join(dir, `Show S01E0${e}.mkv`);
-      await ffmpeg(["-i", w, "-c:a", "aac", "-b:a", "96k", "-ac", "2", "-ar", "48000", out]);
-      eps.push({ id: `introv3-e${e}`, episode: e, file: out });
+      eps.push({ id: `introv3-e${e}`, episode: e, file: out, made: ffmpeg(["-i", w, "-c:a", "ac3", "-ac", "2", "-ar", "48000", out]) });
     }
+    await Promise.all(eps.map((e) => e.made));
     scanner.index.shows = [{ id: "introv3-show", title: "Theme Show", seasons: [{ number: 1, episodes: eps.map((e) => ({ id: e.id, episode: e.episode, season: 1 })) }] }];
     scanner.resolve = (id) => { const e = eps.find((x) => x.id === id); return e ? { path: e.file, kind: "video" } : saved.resolve(id); };
     metadata.getCached = (p) => (eps.some((e) => e.file === p) ? { duration: 70 } : saved.getCached(p));

@@ -90,7 +90,4 @@ const trackOf = (meta, audio = 0) => {
   return { channels: t && t.channels > 0 ? t.channels : 2, layout: (t && t.layout) || null };
 };
 
-/** A folder tag back to its plan's channel count (the routes pass tags through URLs' answers). */
-const TAG_RE = /^-s([3-6])$/;
-
-module.exports = { plan, args, wantFromQuery, trackOf, fullRange, TAG_RE, STEREO_KBPS, PAIR_KBPS, MAX_CHANNELS };
+module.exports = { plan, args, wantFromQuery, trackOf };
