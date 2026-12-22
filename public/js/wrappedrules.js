@@ -79,7 +79,7 @@ export const hoursFelt = (sec) => {
 };
 
 export const weekendShare = (w) => share(sum((w.byWeekday || []).filter((_, i) => i === 0 || i >= 5)), sum(w.byWeekday));
-export const lateShare = (w) => share(sum((w.byHour || []).slice(0, 5)), sum(w.byHour));
+const lateShare = (w) => share(sum((w.byHour || []).slice(0, 5)), sum(w.byHour));
 // the hour most of the watching starts in, or null without the data
 export const primeHour = (w) => {
   const b = w.byHour || [];
@@ -209,7 +209,7 @@ const CASUAL = {
   stars: [[22, 60], [44, 40], [66, 58], [84, 36]],
   lines: [[0, 1], [1, 2], [2, 3]],
 };
-export const TYPE_IDS = [...TYPES.map((t) => t.id), NEWCOMER.id, CASUAL.id];
+const TYPE_IDS = [...TYPES.map((t) => t.id), NEWCOMER.id, CASUAL.id];
 
 export const viewerType = (w, { kids = false } = {}) => {
   let pick = null;

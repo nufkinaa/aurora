@@ -343,7 +343,6 @@ ui.test("Play on this computer: a phone starts a film on a desktop browser of th
         sessionStorage.setItem("seed", "1");
         localStorage.setItem("aurora-profile", id);
         localStorage.setItem("aurora-kbd-hint", "1");
-        localStorage.setItem("aurora-nav-hinted", "1");
         localStorage.setItem("aurora-device-name", "Office PC");
       } catch {}
     }, { id: profile.id });

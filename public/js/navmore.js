@@ -13,7 +13,7 @@
 // the phone app's icon for it (js/navicons.js; elia 2026-11-10: "on the side
 // panel on web mobile put icons also"). The map: docs/web-nav.md.
 // The tab itself is in index.html; desktop and tablet never show it.
-import { el, $ } from "./ui.js";
+import { el } from "./ui.js";
 import { navigate, hasRoute } from "./router.js";
 import { pushScope, popScope } from "./focus.js";
 import { navIcon, MIRRORED } from "./navicons.js";
@@ -247,7 +247,7 @@ const spills = (bar) => {
   }
   return false;
 };
-export const fitBar = () => {
+const fitBar = () => {
   const bar = document.querySelector(".nav-items");
   const more = tab();
   // only where the bar is a phone's tab bar (More is shown)
@@ -284,5 +284,3 @@ export const initMore = () => {
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(refit).catch(() => {});
 };
 
-// (for tests: the open menu, if any)
-export const sheetNow = () => (open ? $(".nav-more-sheet") : null);

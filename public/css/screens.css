@@ -2161,19 +2161,6 @@ html:root .screen .search-grid .card-tag.kind svg {
   vertical-align: middle;
   white-space: nowrap;
 }
-/* Download in flight (or waiting on the admin) — informative, not a trophy */
-.source-getting {
-  margin-left: 8px;
-  font-size: 0.66rem;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  color: #60a5fa;
-  border: 1px solid rgba(96, 165, 250, 0.45);
-  border-radius: 4px;
-  padding: 0 5px;
-  vertical-align: middle;
-  white-space: nowrap;
-}
 /* Downloaded episode in the Discover episode list */
 .episode.owned {
   border-left: 3px solid #4ade80;
@@ -5030,23 +5017,6 @@ html:not([data-fx="lite"]) .trailer-frame iframe {
 .pair-card a:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 /* ---- intro marking chip: the second press lives on the video, not in a menu ---- */
-.player .mark-chip {
-  position: absolute;
-  right: 40px;
-  bottom: 130px;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 8px 8px 14px;
-  border-radius: 999px;
-  background: rgba(12, 13, 20, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  font-weight: 700;
-  font-size: 0.9rem;
-  animation: screen-in 0.3s ease both;
-}
-.player .mark-chip-k { white-space: nowrap; }
 
 /* ---- double-tap ripple (phone): a soft disc where the finger landed ---- */
 .player .tap-ripple {

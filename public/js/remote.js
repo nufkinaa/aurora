@@ -20,31 +20,28 @@ import { send, onMessage } from "./ws.js";
 import { el, toast } from "./ui.js";
 import { navigate } from "./router.js";
 import { PLAY_ON, playOnResult, playOnTitle } from "./playOnWords.js"; // [play-on-tv] the same words as the phone app
+import { ls } from "./store.js";
 
 // ---------------------------------------------------------------- this device
 const KEY_ID = "aurora-device-id";
 const KEY_NAME = "aurora-device-name";
 const KEY_TARGET = "aurora-device-target"; // "0": this device is not offered to the others
 
-const store = {
-  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
-  set: (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch {} },
-};
 let memId = null;
 export const deviceId = () => {
-  let id = store.get(KEY_ID);
+  let id = ls.get(KEY_ID);
   if (!id || !/^[A-Za-z0-9_-]{8,48}$/.test(id)) {
     const rnd = (crypto && crypto.getRandomValues) ? [...crypto.getRandomValues(new Uint8Array(9))].map((b) => b.toString(16).padStart(2, "0")).join("") : Math.random().toString(16).slice(2, 20);
     id = memId || `web-${rnd}`;
     memId = id;
-    store.set(KEY_ID, id);
+    ls.set(KEY_ID, id);
   }
   return id;
 };
 
 const ua = () => (typeof navigator !== "undefined" ? navigator.userAgent || "" : "");
 // What this device is, in the word the TV shows ("Controlled from Elia's iPad").
-export const deviceWord = () => {
+const deviceWord = () => {
   const u = ua();
   if (/iPhone|iPod/.test(u)) return "iPhone";
   if (/iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1)) return "iPad";
@@ -74,17 +71,17 @@ export const defaultDeviceName = () => {
   const w = deviceWord();
   return w === "iPad" || w === "Android tablet" ? w : `${browserName()} on ${w === "computer" ? "this computer" : w}`;
 };
-export const deviceName = () => (store.get(KEY_NAME) || "").trim() || defaultDeviceName();
+export const deviceName = () => (ls.get(KEY_NAME) || "").trim() || defaultDeviceName();
 export const setDeviceName = (name) => {
   const v = String(name || "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 40);
-  store.set(KEY_NAME, v || null);
+  (v ? ls.set(KEY_NAME, v) : ls.drop(KEY_NAME));
   announce();
   return deviceName();
 };
 export const targetAllowed = () => formOf() !== "phone";
-export const targetEnabled = () => targetAllowed() && store.get(KEY_TARGET) !== "0";
+export const targetEnabled = () => targetAllowed() && ls.get(KEY_TARGET) !== "0";
 export const setTargetEnabled = (on) => {
-  store.set(KEY_TARGET, on ? null : "0");
+  (on ? ls.drop(KEY_TARGET) : ls.set(KEY_TARGET, "0"));
   announce();
 };
 
@@ -476,7 +473,7 @@ const remembered = () => {
 };
 
 /** What a library item / episode looks like on the wire (the item the TV opens). */
-export const wireItem = (it) => ({
+const wireItem = (it) => ({
   id: it.id,
   title: it.title || "",
   showTitle: it.showTitle || null,

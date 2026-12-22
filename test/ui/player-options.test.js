@@ -452,7 +452,7 @@ ui.test("Settings: the sample changes as you press, the profile carries it, and 
   try {
     await other.route((url) => url.origin !== srv.url && /^https?:$/.test(url.protocol), (route) => route.fulfill({ status: 404, body: "" }).catch(() => {}));
     const p2 = await other.newPage();
-    await p2.addInitScript((id) => { try { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem("aurora-profile", id); localStorage.setItem("aurora-kbd-hint", "1"); localStorage.setItem("aurora-nav-hinted", "1"); } } catch {} }, me.id);
+    await p2.addInitScript((id) => { try { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem("aurora-profile", id); localStorage.setItem("aurora-kbd-hint", "1"); } } catch {} }, me.id);
     await player.open(p2, srv, lib.film1.id);
     await player.pick(p2, "Subtitles", "English");
     await p2.keyboard.press("Escape");

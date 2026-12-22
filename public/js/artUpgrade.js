@@ -51,7 +51,7 @@
 // is not drawn at this size): then the address is simply replaced, as before.
 // A slide that turns while it runs takes the layer along (it is inside the
 // slide), and an element given another picture drops it at once.
-import { artUrl, pictureWait, picturesIn } from "./ui.js";
+import { artUrl, pictureWait, picturesIn, reducedMotion } from "./ui.js";
 import { lite, onNet } from "./net.js";
 
 const IDLE_MS = 2500; // no input for this long = the viewer is reading/watching
@@ -120,7 +120,7 @@ const tick = () => {
 const PRE_MS = 120;  // the layer is there this long, unseen, before it comes in
 const FADE_MS = 420; // (the same figure is in the CSS: glass.css ".art-up")
 const HOLD_MS = 260; // the layer stays this long over the element's own new picture
-const plain = () => document.documentElement.dataset.fx === "lite" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+const plain = () => document.documentElement.dataset.fx === "lite" || reducedMotion();
 const absolute = (css) => {
   const m = /^url\("?(.*?)"?\)$/.exec(String(css).trim());
   if (!m) return null;

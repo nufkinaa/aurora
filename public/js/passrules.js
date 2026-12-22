@@ -3,8 +3,8 @@
 // (tv-native/src/passRules.ts): at least 4 characters. The strength line is
 // a hint only — length counts most, then variety; a common word or the
 // person's own name is weak whatever its length. PURE (tested in Node).
-export const MIN_PASSWORD = 4;
-export const MAX_PASSWORD = 128;
+const MIN_PASSWORD = 4;
+const MAX_PASSWORD = 128;
 export const PASSWORD_HELP = `At least ${MIN_PASSWORD} characters. Longer is stronger.`;
 
 export const passwordProblem = (pw) => {

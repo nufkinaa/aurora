@@ -1,5 +1,5 @@
 // Shared UI pieces: media cards and horizontal rows.
-import { el, icons, fmtDuration, toast, posterImg, backupPosterUrl, viewWidth } from "./ui.js";
+import { el, icons, toast, posterImg, backupPosterUrl, viewWidth } from "./ui.js";
 import { navigate } from "./router.js";
 import { state, progressFor, ratingFor } from "./state.js";
 import { api } from "./api.js";
@@ -552,10 +552,3 @@ export const continueRow = (title, items, profileId, api, extra = {}) => {
   return row;
 };
 
-export const metaLine = (item) => {
-  const parts = [];
-  if (item.year) parts.push(String(item.year));
-  if (item.type === "show") parts.push(`${item.episodeCount} episodes`);
-  if (item.duration) parts.push(fmtDuration(item.duration));
-  return parts;
-};

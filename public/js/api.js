@@ -1,5 +1,6 @@
 // Thin API client.
 import { takeBlur } from "./blur.js";
+import { ls } from "./store.js";
 
 // Unlock token for the active protected profile, attached to every request so
 // the server lets through reads/writes for that profile.
@@ -11,16 +12,12 @@ export const setAuthToken = (t) => { authToken = t || null; };
 // load's id at once — the same browser says the same thing — until this
 // load's report is answered.
 const CAPS_KEY = "aurora-caps-id";
-let capsIdNow = null;
-try {
-  const v = localStorage.getItem(CAPS_KEY);
-  if (v && /^[0-9a-f]{16}$/.test(v)) capsIdNow = v;
-} catch {}
+let capsIdNow = /^[0-9a-f]{16}$/.test(ls.get(CAPS_KEY)) ? ls.get(CAPS_KEY) : null;
 export const capsId = () => capsIdNow;
 export const setCapsId = (id) => {
   if (typeof id !== "string" || !/^[0-9a-f]{16}$/.test(id)) return;
   capsIdNow = id;
-  try { localStorage.setItem(CAPS_KEY, id); } catch {}
+  ls.set(CAPS_KEY, id);
 };
 
 const withToken = (headers = {}) =>
@@ -351,8 +348,7 @@ export const api = {
   // after a page refresh (harmless for library items).
   // `low`: a prefetch (prefetch.js) — same answer, queued behind real work
   item: (id, { low = false } = {}) => {
-    let profile = "";
-    try { profile = localStorage.getItem("aurora-profile") || ""; } catch {}
+    const profile = ls.get("aurora-profile") || "";
     // ?caps=: how the file plays in THIS browser comes back with it (`play`)
     const caps = capsIdNow ? `${profile ? "&" : "?"}caps=${capsIdNow}` : "";
     return warmed(`/api/item/${encodeURIComponent(id)}${profile ? `?profile=${encodeURIComponent(profile)}` : ""}${caps}`, 60 * 1000, { low });
@@ -564,13 +560,6 @@ export const api = {
   subtitleResyncStatus: (body) => post("/api/subtitles/resync/status", body),
   subtitleResyncUndo: (body) => post("/api/subtitles/resync/undo", body),
   report: (text, context, profile) => post("/api/reports", { text, context, profile }),
-  setIntro: (key, start, end) => {
-    let by = null;
-    try { by = (JSON.parse(localStorage.getItem("aurora-profile-name") || "null")); } catch {}
-    return post(`/api/intro/${encodeURIComponent(key)}`, { start, end, by });
-  },
-  clearIntro: (key) =>
-    json(`/api/intro/${encodeURIComponent(key)}`, { method: "DELETE" }),
   profiles: () => json("/api/profiles"),
   // `pin`: the household PIN, which opens a grown-up's profile that has no
   // password once the house has a kids profile (the server answers
@@ -626,9 +615,6 @@ export const api = {
   childModeForgot: (id, body) => post(`/api/profiles/${encodeURIComponent(id)}/child-mode/forgot`, body),
   kidsEnter: (profile, pin) => post("/api/kids/enter", { profile, pin }),
   kidsExit: (pin) => post("/api/kids/exit", { pin }),
-  // body: { kids: { maxAge } | null, pin } — or { kids, newPin } while the
-  // household has no PIN yet
-  setKids: (id, body) => post(`/api/profiles/${encodeURIComponent(id)}/kids`, body),
   profileState: (id) => json(`/api/profiles/${id}/state`),
   // `item` (optional) is the torrent play-item meta, so Continue Watching can
   // render + resume streamed content.

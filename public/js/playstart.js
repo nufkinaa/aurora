@@ -258,8 +258,8 @@ export const lineTimeOnly = (stats, floor = SERVER_WAIT_FLOOR_MS) => {
 // to play, while the sources list had others. Nobody at all after 25 s, or
 // nothing at all arrived after 45 s, and the next source is tried. (The TV
 // app keeps the same rule: tv-native/src/playerRules.ts deadSource.)
-export const DEAD_SOURCE_PEERLESS_MS = 25000;
-export const DEAD_SOURCE_EMPTY_MS = 45000;
+const DEAD_SOURCE_PEERLESS_MS = 25000;
+const DEAD_SOURCE_EMPTY_MS = 45000;
 export const deadSource = ({ elapsedMs = 0, peers = 0, progress = 0, everPlayed = false } = {}) =>
   !everPlayed && !(progress > 0) && ((elapsedMs >= DEAD_SOURCE_PEERLESS_MS && !(peers > 0)) || elapsedMs >= DEAD_SOURCE_EMPTY_MS);
 

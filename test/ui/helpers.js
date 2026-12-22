@@ -378,7 +378,6 @@ const signIn = async (page, srv, profile, { hints = true, line = 100000 } = {}) 
       if (hints) {
         // one-time coach marks, already seen
         localStorage.setItem("aurora-kbd-hint", "1");
-        localStorage.setItem("aurora-nav-hinted", "1");
       }
       if (line > 0 && !localStorage.getItem("aurora-line-kbps")) localStorage.setItem("aurora-line-kbps", JSON.stringify({ kbps: line, at: Date.now() }));
     } catch {}

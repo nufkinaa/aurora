@@ -17,14 +17,8 @@
 //       seed (tested)
 //
 // Under reduced motion, or with the page hidden, nothing is drawn.
-import { reduced } from "./motion.js";
-
-const rand = (seed) => () => {
-  seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-};
+import { reducedMotion } from "../ui.js";
+import { rand } from "./motion.js";
 
 export const sparks = (count = 32, seed = 1, cone = Math.PI * 2, angle = -Math.PI / 2) => {
   const r = rand(seed);
@@ -76,7 +70,7 @@ export const warmSparks = (colors = ["#ffe08a", "#ffd166", "#fff2c2", "#7ef7c9"]
 
 export const sparkBurst = (host, { x = 0.5, y = 0.5, count = 32, colors = ["#ffe08a", "#ffd166", "#fff2c2", "#7ef7c9"], ms = 1300, reach = 0.32, gravity = 0.3, cone = Math.PI * 2, angle = -Math.PI / 2, size = 1, seed = (Date.now() % 9973) + 1 } = {}) =>
   new Promise((resolve) => {
-    if (!host || reduced() || document.hidden) return resolve();
+    if (!host || reducedMotion() || document.hidden) return resolve();
     const box = host.getBoundingClientRect();
     if (!box.width || !box.height) return resolve();
     const dpr = Math.min(1.5, window.devicePixelRatio || 1);

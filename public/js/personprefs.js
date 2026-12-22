@@ -9,8 +9,8 @@
 // like the subtitle language, the download switches and usage stats already
 // were. Subtitle size and background, and trailers on the home page, stay
 // with the device.
-export const PERSON_SWITCHES = ["autoplayNext", "subsDefault"]; // both default ON
-export const SUB_LANGS = ["any", "he", "en", "ru"];
+const PERSON_SWITCHES = ["autoplayNext", "subsDefault"]; // both default ON
+const SUB_LANGS = ["any", "he", "en", "ru"];
 
 // What this browser's player settings should hold for `profile`, and what (if
 // anything) the profile is owed.

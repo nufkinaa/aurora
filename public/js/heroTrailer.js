@@ -12,21 +12,11 @@
 // refuses muted autoplay, an ad, a dead id) the art simply stays and the
 // billboard rotates as it always has. The player is the "nocookie" host, so
 // nothing is set until the viewer unmutes.
-import { el } from "./ui.js";
+import { el, reducedMotion } from "./ui.js";
 import { api } from "./api.js";
 import { track } from "./usage.js";
 import { lite } from "./net.js";
-
-// The device-local player settings, read straight from storage (the same
-// key playerPrefs writes) — the player module itself is loaded lazily.
-const pref = (key, fallback) => {
-  try {
-    const all = JSON.parse(localStorage.getItem("aurora-player") || "{}");
-    return key in all ? all[key] : fallback;
-  } catch {
-    return fallback;
-  }
-};
+import { playerPrefs } from "./store.js";
 
 // The trailer APPEARS after the dwell — and it used to only START LOADING
 // then: the YouTube script, then the player, then its first buffer, so the
@@ -61,13 +51,13 @@ const loadYt = () => {
 
 // Why a device sits this out — checked at every arm, so a setting change
 // or going offline takes effect on the next pick.
-export const heroTrailersWanted = () => {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+const heroTrailersWanted = () => {
+  if (reducedMotion()) return false;
   if (navigator.connection && navigator.connection.saveData) return false;
   if (lite()) return false; // a slow line: the trailer would starve the page
   if (!navigator.onLine) return false;
   const coarse = matchMedia("(pointer: coarse)").matches && innerWidth < 900;
-  return pref("heroTrailers", !coarse);
+  return playerPrefs.get("heroTrailers", !coarse);
 };
 
 // Open the connections and fetch YouTube's player script ahead of need (once).

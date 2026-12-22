@@ -19,7 +19,7 @@
 // X-Ray left it, and closing the sheet returns focus to the person pressed.
 // Back / Escape / the phone's back gesture close the top layer only — the
 // enlarged photo, then this sheet, then X-Ray.
-import { el, artUrl, icons, toast, LIST_ADDED, posterImg, backupPosterUrl, haptic } from "./ui.js";
+import { el, artUrl, icons, toast, LIST_ADDED, posterImg, backupPosterUrl, haptic, reducedMotion } from "./ui.js";
 import { api } from "./api.js";
 import { state } from "./state.js";
 import { navigate } from "./router.js";
@@ -210,7 +210,7 @@ export const openPerson = (who, { inPlayer = false } = {}) => {
     big.style.opacity = "0.01"; // (not 0: at 0 nothing is drawn, so nothing would be made ready)
     img.after(big);
     if (document.hidden) return done(); // (nobody is looking)
-    const soft = !(document.documentElement.dataset.fx === "lite" || matchMedia("(prefers-reduced-motion: reduce)").matches);
+    const soft = !(document.documentElement.dataset.fx === "lite" || reducedMotion());
     requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
       if (over) return;
       if (soft) big.classList.add("in");
@@ -450,4 +450,3 @@ export const openPerson = (who, { inPlayer = false } = {}) => {
   return { close };
 };
 
-export const personSheetOpen = () => !!current;

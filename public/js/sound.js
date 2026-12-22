@@ -13,6 +13,8 @@
 // A browser on two speakers downmixes the 5.1 itself, with the same matrix
 // ffmpeg's stereo used: the same loudness as before (measured, sound.js).
 // localStorage aurora-surround=0 keeps a device on stereo (an off switch).
+import { ls } from "./store.js";
+
 const AAC = 'audio/mp4; codecs="mp4a.40.2"';
 
 let refused = false; // decodingInfo said no to six channels
@@ -50,9 +52,8 @@ export const appleWebKit = (ua = (typeof navigator !== "undefined" && navigator.
   /iPhone|iPad|iPod/.test(ua) || (/AppleWebKit/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|CriOS|Edg|Android/.test(ua));
 
 /** Does this browser take more than two channels? */
-export const surroundOk = () => {
-  let pref = null;
-  try { pref = localStorage.getItem("aurora-surround"); } catch {}
+const surroundOk = () => {
+  const pref = ls.get("aurora-surround");
   if (pref === "0") return false;
   if (appleWebKit() && pref !== "1") return false;
   return !refused && aacDecodes();

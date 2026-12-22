@@ -24,7 +24,7 @@ export const COPY_PROBLEM = "Problem with this copy?";
 export const GET_ANOTHER = "Get another version";
 const GET_ANOTHER_NEXT = "Pick another version";
 // The sheet's words, the TV's and the phone's letter for letter (tv-native replaceLogic.ts WORDS)
-export const RC_WORDS = {
+const RC_WORDS = {
   step1Body: "Pick one. Nothing downloads until you pick another version — your place, My List and ratings stay.",
   step2Body: "Pick one and it starts downloading now. Your copy stays playable until the new one is in.",
   otherHeading: "What's wrong with it?",
@@ -38,14 +38,14 @@ export const RC_WORDS = {
   askNo: "No — just send it",
   sent: "Sent — thank you. Your copy stays as it was.",
 };
-export const COPY_NOTE_MAX = 300;
+const COPY_NOTE_MAX = 300;
 // The report "No — just send it" files: the first line is the server's own for a
 // replacement (src/media/replace.js), the TV's copyReport word for word.
-export const copyReport = ({ reasonLabel, note }) =>
+const copyReport = ({ reasonLabel, note }) =>
   `Problem with this copy: ${reasonLabel || "Other"} — ${String(note || "").replace(/\s+/g, " ").trim()}\nNo other version asked for — the copy stays.`;
 
 // The words for a replacement on its way — the TV says the same (tv-native).
-export const replaceStatusText = (r) => {
+const replaceStatusText = (r) => {
   if (!r) return "";
   if (r.waiting) return "Ready — it takes over once nobody is playing this copy.";
   if (r.status === "done") return "The new version is in.";
@@ -69,7 +69,7 @@ const factsOf = (s) => [s.qualityLabel || s.quality, s.sizeBytes ? fmtBytes(s.si
 // replacing a copy BECAUSE of burned-in subtitles is never pointed at another
 // copy with burned-in subtitles (then there is no clean one left: no ★). The
 // TV's replaceRowText says the same.
-export const replaceBestOf = (s, reason) => !!(s && s.recommended && !isEarly(s) && !s.dubbed && !(reason === "burned" && s.hardsub));
+const replaceBestOf = (s, reason) => !!(s && s.recommended && !isEarly(s) && !s.dubbed && !(reason === "burned" && s.hardsub));
 
 // Who may see the entry at all: a grown-up profile on a server with sources.
 export const canOfferReplace = () => !!(state.profile && !state.profile.kids && state.torrents !== false);

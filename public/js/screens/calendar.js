@@ -27,16 +27,17 @@
 // A card opens the title. "Play" plays what the server has; "Save & watch"
 // asks for the best copy of what it has not (the title page's own pick and
 // request, POST …/calendar/save) — only ever on a press.
-import { el, posterImg, toast, restoreScrollY, icons, emptyState, setBusy } from "../ui.js";
+import { el, posterImg, toast, restoreScrollY, icons, emptyState, setBusy, reducedMotion } from "../ui.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { openItem } from "../components.js";
 import { navigate } from "../router.js";
 import { track } from "../usage.js";
 import { CAL_WORDS, KINDS, monthWeeks, cellOf, monthInfo, monthKeys, firstPick, monthOf, monthPick } from "../calgrid.js";
+import { ls } from "../store.js";
 
 // The screen's own words (tv-native/src/calendar.ts has the same).
-export const CALENDAR_TITLE = "Calendar";
+const CALENDAR_TITLE = "Calendar";
 const TABS = [["upcoming", "Coming up"], ["recent", "Recently out"]];
 const VIEWS = [["month", CAL_WORDS.month], ["list", CAL_WORDS.list]];
 const SAVE_WORD = "Save & watch";
@@ -56,17 +57,10 @@ let lastY = 0;
 let lastMonth = null;
 let lastPick = null;
 
-const readView = () => {
-  try { return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "month"; } catch { return "month"; }
-};
-const keepView = (v) => {
-  try { localStorage.setItem(VIEW_KEY, v); } catch {}
-};
+const readView = () => (ls.get(VIEW_KEY) === "list" ? "list" : "month");
+const keepView = (v) => ls.set(VIEW_KEY, v);
 const hoverPointer = () => {
   try { return matchMedia("(hover: hover)").matches; } catch { return false; }
-};
-const reducedMotion = () => {
-  try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; }
 };
 
 const tabLabel = (cal, key, label) => {

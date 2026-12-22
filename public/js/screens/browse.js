@@ -3,7 +3,7 @@
 // search that spans both. My List is the same grid under filters of its own,
 // because what you want from a saved list is not what you want from a catalogue.
 import { el, icons, toast, appendProgressive, debounce, restoreScrollY, emptyState, setBusy } from "../ui.js";
-import { loadLibrary, state, watchState, refreshProgress } from "../state.js";
+import { loadLibrary, state, watchState, refreshProgress, audienceKey } from "../state.js";
 import { api } from "../api.js";
 import { card } from "../components.js";
 import { deviceDownloadedAt } from "../downloadPicker.js";
@@ -229,11 +229,9 @@ const viewState = new Map();
 // back (`whose`). Clearing on the switch alone is not enough: the grid that
 // was open UNDER the profile wall saves its snapshot when the router leaves
 // it — after the switch.
-const whose = () =>
-  state.profile ? `${state.profile.id}${state.profile.kids ? `~k${state.profile.kids.maxAge}` : ""}` : "";
 const recall = (key) => {
   const s = viewState.get(key);
-  return s && s.owner === whose() ? s : undefined;
+  return s && s.owner === audienceKey() ? s : undefined;
 };
 window.addEventListener("aurora-profile", (e) => {
   if (e.detail && e.detail.relist) viewState.clear();
@@ -645,29 +643,7 @@ const browseScreen = (title, type, localItems, { surprise = false, restore = nul
   // page is tall enough to hold it. Any real scroll input wins immediately, and
   // so does leaving the page — otherwise a half-finished restore would still be
   // yanking the NEXT screen around.
-  const ABORT_ON = ["wheel", "touchstart", "keydown"];
-  let stopRestore = () => {};
-  const restoreScroll = (y) => {
-    if (!y) return;
-    let tries = 0;
-    let stop = false;
-    const give = () => {
-      stop = true;
-      for (const ev of ABORT_ON) window.removeEventListener(ev, give, true);
-    };
-    for (const ev of ABORT_ON) window.addEventListener(ev, give, true);
-    stopRestore = give;
-    const tick = () => {
-      if (stop) return;
-      window.scrollTo(0, y);
-      document.body.scrollTop = y;
-      const at = window.scrollY || document.body.scrollTop || 0;
-      if (Math.abs(at - y) > 4 && tries++ < 40) setTimeout(tick, 50);
-      else give();
-    };
-    setTimeout(tick, 0);
-  };
-  restoreScroll(st.scrollY);
+  const stopRestore = restoreScrollY(st.scrollY);
 
   return {
     screen,
@@ -681,7 +657,7 @@ const browseScreen = (title, type, localItems, { surprise = false, restore = nul
 // to the same filters, the same fetched pages and the same scroll position.
 const browseRoute = (title, type, pick) => async (root) => {
   const lib = await loadLibrary();
-  const owner = whose(); // whoever this grid was built for
+  const owner = audienceKey(); // whoever this grid was built for
   let view = browseScreen(title, type, pick(lib), { surprise: true, restore: recall(type) });
   root.append(view.screen);
   // The grid follows the library (2026-10-07): a download that lands, a file

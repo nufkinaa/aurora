@@ -11,7 +11,7 @@ try {
 import { $, el, toast, icons, openDialog } from "./ui.js";
 import { pushScope, popScope } from "./focus.js"; // (the profile menu holds the keyboard while it is open)
 import { route, startRouter, navigate } from "./router.js";
-import { state, loadProfiles, setProfile, savedToken, downloads, myDownloads, readyDownloads, refreshPersonPrefs } from "./state.js";
+import { state, loadProfiles, setProfile, downloads, myDownloads, readyDownloads, refreshPersonPrefs, isKids } from "./state.js";
 import { downloadCountLine } from "./dlcancel.js";
 import { api, setAuthToken, forgetWarm } from "./api.js";
 import { connect, reconnect, onMessage, emit } from "./ws.js";
@@ -31,6 +31,7 @@ import { track } from "./usage.js";
 import { watchArrivals } from "./recommend.js";
 import "./telemetry.js"; // [analytics] error reports, timings, control counts — behind the same switch
 import { onNet, netInfo } from "./net.js";
+import { ls, forgetProfile, savedToken } from "./store.js";
 
 // "The first screen is done": it has painted and the pictures in view have
 // arrived (or enough time has passed that waiting longer helps nobody). Work
@@ -255,16 +256,14 @@ onMessage("library_updated", () => forgetWarm("/api/catalog"));
 // A mouse-and-keyboard device only (phones and TVs have no "?" to press).
 {
   const desktop = matchMedia("(pointer: fine)").matches && !("ontouchstart" in window) && innerWidth > 900;
-  let seen = true;
-  try { seen = !!localStorage.getItem("aurora-kbd-hint"); } catch {}
-  if (desktop && !seen) {
-    // Not over a wall (profile gate, sign-in, the look note): wait it out.
+  if (desktop && !ls.get("aurora-kbd-hint")) {
+    // Not over a wall (profile gate, sign-in, a sheet): wait it out.
     const tryHint = (left) => setTimeout(() => {
       if (document.querySelector(".profiles-gate, .login-card, .modal-backdrop, .look-notice, .peek-wrap")) {
         if (left > 0) tryHint(left - 1);
         return;
       }
-      try { localStorage.setItem("aurora-kbd-hint", "1"); } catch {}
+      ls.set("aurora-kbd-hint", "1");
       toast("Press ? any time for the keyboard shortcuts", "⌨️", { label: "Show me", onClick: showShortcutsOverlay });
     }, 6000);
     tryHint(10);
@@ -491,7 +490,7 @@ onMessage("library_updated", () => forgetWarm("/api/catalog"));
       else toast(text, "✅", { label: "Play", onClick: () => navigate(`#/play/${job.libraryId}`) });
       if (on) try {
         // with Web Push on, the server's notification is the one (same tag, so even a race shows once)
-        if (document.hidden && localStorage.getItem("aurora-push") !== "1" && localStorage.getItem("aurora-notify-ready") === "1" && "Notification" in window && Notification.permission === "granted") {
+        if (document.hidden && !pushOn() && ls.get("aurora-notify-ready") === "1" && "Notification" in window && Notification.permission === "granted") {
           const n = new Notification("Ready to watch", { body: name, tag: `aurora-ready-${job.id}` });
           n.onclick = () => { window.focus(); navigate(`#/play/${job.libraryId}`); n.close(); };
         }
@@ -580,7 +579,7 @@ onMessage("library_updated", () => forgetWarm("/api/catalog"));
 // entered (boot, a switch at the wall, a sign-in) it is filed again under
 // that profile; signing out takes it off the server (signOutHere below).
 // push.js is only loaded where the switch is on.
-const pushOn = () => { try { return localStorage.getItem("aurora-push") === "1"; } catch { return false; } };
+const pushOn = () => ls.get("aurora-push") === "1";
 window.addEventListener("aurora-profile", () => {
   if (pushOn()) import("./push.js").then((m) => m.rebind()).catch(() => {});
 });
@@ -595,10 +594,7 @@ const signOutHere = async () => {
   }
   try { await api.logout(); } catch {}
   // forget the device's shortcuts back in
-  try {
-    localStorage.removeItem("aurora-profile");
-    if (state.profile) sessionStorage.removeItem(`aurora-token-${state.profile.id}`);
-  } catch {}
+  forgetProfile(state.profile && state.profile.id);
   location.reload();
 };
 document.addEventListener("aurora-sign-out", () => signOutHere());
@@ -609,36 +605,9 @@ document.addEventListener("aurora-sign-out", () => signOutHere());
 {
   const gear = $(".nav-gear");
   let version = null;
-  const paint = () => {
-    let seen = null;
-    try { seen = localStorage.getItem("aurora-seen-version"); } catch {}
-    gear.classList.toggle("has-new", !!version && seen !== version);
-  };
+  const paint = () => gear.classList.toggle("has-new", !!version && ls.get("aurora-seen-version") !== version);
   api.version().then((d) => { version = d && d.version; paint(); }).catch(() => {});
   window.addEventListener("aurora-version-seen", paint);
-}
-
-// On narrow screens the nav is a swipeable strip. Fade the clipped edge so
-// it's visible that more items exist, and nudge it once so the swipe is
-// discoverable without knowing.
-{
-  const nav = $("#nav");
-  const paintEdges = () => {
-    nav.classList.toggle("clip-right", nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 4);
-    nav.classList.toggle("clip-left", nav.scrollLeft > 4);
-  };
-  nav.addEventListener("scroll", paintEdges, { passive: true });
-  window.addEventListener("resize", paintEdges);
-  paintEdges();
-
-  // One-time peek: scroll a little and back so the strip visibly moves
-  if (nav.scrollWidth > nav.clientWidth && !localStorage.getItem("aurora-nav-hinted")) {
-    localStorage.setItem("aurora-nav-hinted", "1");
-    setTimeout(() => {
-      nav.scrollTo({ left: 90, behavior: "smooth" });
-      setTimeout(() => nav.scrollTo({ left: 0, behavior: "smooth" }), 650);
-    }, 900);
-  }
 }
 
 // Back behaves like a TV app: leave sub-pages toward home, never exit blindly.
@@ -716,13 +685,12 @@ const startRemote = () => import("./remote.js").then((m) => { remoteMod = m; m.i
 // Children mode (js/childmode.js, loaded when first needed): the menu's
 // line, the socket's word from another device of the account, and an answer
 // that says the account changed while this tab was not looking.
-const kidsNow = () => !!(state.profile && state.profile.kids);
 const childMod = () => import("./childmode.js");
 const openChildMode = () => childMod().then((m) => m.openChildMode()).catch(() => toast("Couldn't open Children mode", "⚠️"));
 document.addEventListener("aurora-child-mode", () => openChildMode());
 window.addEventListener("aurora-kids-answer", (e) => {
   const said = e.detail ? e.detail.kids : null;
-  const mine = kidsNow() ? String(state.profile.kids.maxAge) : null;
+  const mine = isKids() ? String(state.profile.kids.maxAge) : null;
   if ((said || null) !== mine) childMod().then((m) => m.onAnswer(e.detail || {})).catch(() => {});
 });
 
@@ -743,7 +711,7 @@ const loadMenuKit = () => Promise.all([import("./navicons.js"), import("./navmor
   .then(([icons, more]) => (menuKit = { navIcon: icons.navIcon, tvWords: more.tvWords }));
 let closeProfileMenu = null; // the open menu's way out
 const profileMenuLines = () => {
-  const kids = kidsNow();
+  const kids = isKids();
   const mine = myDownloads();
   const dev = !kids && state.deviceLine ? state.deviceLine() : null; // (js/offlineUi.js, as in More)
   const tvs = (remoteMod && remoteMod.getDevices()) || []; // [phone-remote]
@@ -971,14 +939,14 @@ const boot = async () => {
     // itself, the unlock token of the remembered profile is sent along — so
     // a reload (or a deep link) of a profile that owes a new password lands
     // on the "pick a new password" screen again, and nowhere else.
-    let remembered = null;
-    try { const id = localStorage.getItem("aurora-profile"); remembered = id ? savedToken(id) : null; } catch {}
+    const lastId = ls.get("aurora-profile");
+    const remembered = lastId ? savedToken(lastId) : null;
     const me = await api.me(remembered || undefined);
     state.authMode = me.authMode || "open";
     state.user = me.user || null;
     // (remembered for the next load: index.html's early requests ask for the
     // profile list only where this visit could read it)
-    try { localStorage.setItem("aurora-authmode", state.authMode); } catch {}
+    ls.set("aurora-authmode", state.authMode);
     if (me.passwordResetRequired && me.resetProfile) {
       // Saved: this tab holds fresh credentials (the token is kept where an
       // unlock keeps it, the profile is the remembered one) and boot goes on
@@ -1003,7 +971,7 @@ const boot = async () => {
       // No sign-in on a server that requires one: until somebody is in again
       // the next load asks nothing early as the remembered profile (it would
       // only be refused — index.html; setProfile says when it may again).
-      try { localStorage.removeItem("aurora-early"); } catch {}
+      ls.drop("aurora-early");
       const res = await showLoginScreen();
       state.user = (res && res.user) || null;
       if (res && res.profile) loginEntry = res;

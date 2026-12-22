@@ -46,21 +46,6 @@
   .nav-profile {
     padding: 5px 6px;
   }
-
-  /* Swipe affordance: fade the edge where items are clipped off-screen
-     (classes maintained by main.js from the strip's scroll position) */
-  .nav.clip-right {
-    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
-    mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
-  }
-  .nav.clip-left {
-    -webkit-mask-image: linear-gradient(to right, transparent, #000 48px);
-    mask-image: linear-gradient(to right, transparent, #000 48px);
-  }
-  .nav.clip-left.clip-right {
-    -webkit-mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent);
-    mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent);
-  }
 }
 
 /* ---------- Phones (≤ 600px) ---------- */

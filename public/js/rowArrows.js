@@ -14,7 +14,7 @@
 //   once leaves nothing to anchor against and reads as a jump cut, so once six or
 //   more cards fit, two of them stay on screen as a hinge. Below that the row is
 //   small enough that a full turn is still followable.
-import { el, icons } from "./ui.js";
+import { el, icons, reducedMotion } from "./ui.js";
 
 // Cards kept on screen between presses, once the row is wide enough to spare them.
 const OVERLAP = 2;
@@ -24,9 +24,6 @@ const OVERLAP_FROM = 6;
 // Slack for fractional scroll positions: browsers report scrollLeft as a float and
 // scrollWidth as an integer, so an exact comparison never reports "at the end".
 const EPSILON = 2;
-
-const reducedMotion = () =>
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // The arrows only exist for a mouse on a wide screen — components.css shows
 // .row-nav under exactly this query and `display: none` otherwise, and

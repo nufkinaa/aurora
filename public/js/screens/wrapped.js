@@ -16,7 +16,7 @@
 // The words and rules are pure, in ../wrappedrules.js. The share card is
 // painted here on a canvas (paintShareCard): the profile's own name and
 // stats, nothing else.
-import { el as uiEl, artUrl, haptic, toast } from "../ui.js";
+import { el as uiEl, artUrl, haptic, toast, reducedMotion } from "../ui.js";
 import { api } from "../api.js";
 import { state, isKids } from "../state.js";
 import { navigate } from "../router.js";
@@ -27,7 +27,7 @@ import { createStory } from "../play/story.js";
 import { odometer } from "../play/count.js";
 import { tilt } from "../play/tilt.js";
 import { pressAll } from "../play/press.js";
-import { reduced, cssVars } from "../play/motion.js";
+import { cssVars } from "../play/motion.js";
 import { wrapLines, fitSize, roundRect, loadImage, drawCover, paintStars, shareOrSave } from "../play/sharecard.js";
 import * as R from "../wrappedrules.js";
 
@@ -1118,7 +1118,7 @@ export const renderWrapped = async (root) => {
       label: "Aurora Wrapped",
       chapters,
       start,
-      still: reduced(),
+      still: reducedMotion(),
       top: el("span", { class: "play-chip wr-story-chip" }, el("span", { class: "wr-story-dot", html: STAR }), el("span", { dir: "auto" }, name)),
       onChapter: (i, c) => { sky.setMood(R.MOOD[c.id]); sky.pan(chapters.length > 1 ? i / (chapters.length - 1) : 0); },
       onExit: () => ctx.closeStory(),
@@ -1153,7 +1153,7 @@ export const renderWrapped = async (root) => {
   cleanups.push(() => { if (undoPage) undoPage(); });
   const close = ctx.closeStory;
   ctx.closeStory = () => { drawPage(); close(); };
-  if (!reduced()) openStory(0);
+  if (!reducedMotion()) openStory(0);
   else drawPage();
   return cleanup;
 };

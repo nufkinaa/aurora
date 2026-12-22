@@ -25,15 +25,15 @@
 // than a page's worth per screen.
 import { lite, fastNet } from "./net.js";
 
-export const WARM_FLIGHT = 4; // asked for at once
+const WARM_FLIGHT = 4; // asked for at once
 // …and while the page is being scrolled. (Measured 70 ms away, a scroll begun
 // 1.5 s after a cold load, 3000 px/s, six runs each: none 99 % of the posters
 // in on arrival, two 100 %, four 99 % — against 51 % before; begun 0.6 s
 // after the load the three are alike.)
-export const WARM_FLIGHT_SCROLL = 2;
-export const WARM_MAX = 240; // per screen
-export const WARM_SLOT_MS = 8000; // one that never answers gives its place back
-export const SCROLL_QUIET_MS = 200; // no scroll for this long: the page is at rest
+const WARM_FLIGHT_SCROLL = 2;
+const WARM_MAX = 240; // per screen
+const WARM_SLOT_MS = 8000; // one that never answers gives its place back
+const SCROLL_QUIET_MS = 200; // no scroll for this long: the page is at rest
 
 // A poster that still waits for the browser's lazy-load (it has its address,
 // it is on the page, nothing has arrived).
