@@ -20,6 +20,7 @@
 const path = require("path");
 const assert = require("node:assert/strict");
 const { suite, PHONE, shot } = require("./helpers");
+const { pollPage } = require("./support/poll");
 const { opener, controlled, pick } = require("./support/offline-page");
 
 const ui = suite({
