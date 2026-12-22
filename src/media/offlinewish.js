@@ -15,7 +15,7 @@
 // on). The device fetches its wishes whenever it is open or comes back, saves
 // every ready one by itself, and says so (POST …/saved), which ends the wish.
 //
-// The contract (routes, shapes, states) is docs/offline-wishes.md — the
+// The contract (routes, shapes, states) is docs/downloads.md — the
 // website and the phone app build on it; change it only by adding.
 //
 // Rules elia set: no cap on downloads; nothing is deleted automatically. The

@@ -6,7 +6,7 @@
 // available over https or localhost — `available()` says whether this
 // address qualifies, and the UI explains when it doesn't.
 //
-// HOW A COPY IS KEPT (2026-11-10, docs/offline-audit.md). A saved film used to
+// HOW A COPY IS KEPT (2026-11-10). A saved film used to
 // be ONE cache entry, written by one long download: any interruption — a
 // reload, a closed tab, a phone that froze the page, a few seconds without a
 // line, a server restart — threw every byte away, and Chrome then spent

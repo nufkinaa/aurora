@@ -1,5 +1,5 @@
 // Admin → Server → "Network for streaming" (lib/nettune.js,
-// docs/network-for-streaming.md).
+// docs/nufurora.md).
 //   GET  /api/admin/net         what is in force, data resent lately, the helper
 //   POST /api/admin/net/apply   BBR + fq + no slow start after a pause
 //   POST /api/admin/net/undo    what was there before

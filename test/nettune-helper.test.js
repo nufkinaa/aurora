@@ -1,5 +1,5 @@
 // scripts/nufurora/aurora-net-helper — the root helper behind the admin's
-// "Network for streaming" (docs/network-for-streaming.md). Run here in its
+// "Network for streaming" (docs/nufurora.md). Run here in its
 // test mode: a folder standing in for / (its proc/sys files are plain files)
 // and stub ip / tc / modprobe that keep the card's queues in a file. Nothing
 // real changes; what the helper writes, its way back and its refusals are held.

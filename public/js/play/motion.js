@@ -1,7 +1,6 @@
 // Aurora Play — the motion helpers every play screen shares. The kit is
 // public/js/play/*.js (each file says what it offers at its top) and
-// public/css/play.css (the matching classes, tokens and keyframes); a demo of
-// every piece: node tools/play-demo/serve.js.
+// public/css/play.css (the matching classes, tokens and keyframes).
 //
 //   reduced()                 true when the person asked for less motion
 //   EASE.out(t) …             easing curves, t in 0..1 (pure)

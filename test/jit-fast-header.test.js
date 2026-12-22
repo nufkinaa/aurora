@@ -4,7 +4,7 @@
 // Constrained Baseline with no B-frames; where it handed over to the ladder's
 // High-with-B-frames the decoder met a new header mid-play and started over —
 // a 120–140 ms hitch and dropped frames ~9 s after every seek on a CPU encode
-// (measured on a watch party's CPU-encoded guest, tools/ttff/party.js).
+// (measured on a watch party's CPU-encoded guest).
 // Real ffmpeg for the header check; skipped without libx264.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");

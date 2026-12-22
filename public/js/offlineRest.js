@@ -12,7 +12,7 @@
 //                           the player opens on an answer the worker kept)
 //
 // Loaded only on those failure paths (a dynamic import) — nothing of it is in
-// the way of a page that opens. Values and words: docs/offline-look.md.
+// the way of a page that opens.
 import { el, icons, toast } from "./ui.js";
 import { state, progressFor } from "./state.js";
 import { navigate } from "./router.js";

@@ -36,7 +36,7 @@
 //    then three mounted at once in view.) A press now re-renders this Row —
 //    eleven memoised cards that bail out — and mounts one card, off screen.
 //
-// THE RENDER SWITCHES (render.ts; docs/qa/native-lab/), all off by default:
+// THE RENDER SWITCHES (render.ts), all off by default:
 //   `row`   the track is the Fabric view AuroraRow (AuroraRowView.kt) instead of
 //           the Animated.View: it starts the slide itself, on the UI thread, in
 //           the call that moved focus (the same spring, the same target), so

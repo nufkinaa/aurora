@@ -9,10 +9,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The recycling shelf / grid arithmetic against src/poolMath.ts (tools/gen-pool-fixtures.js →
- * src/test/resources/pool-fixtures.json; the generator proves the invariants on the JS over
- * its focus walks before it writes anything). Regenerate with `node tools/gen-pool-fixtures.js`
- * after touching poolMath.ts, Row.tsx's window constants or NativeGrid.tsx.
+ * The recycling shelf / grid arithmetic against src/poolMath.ts, recorded in
+ * src/test/resources/pool-fixtures.json.
  *
  * The second half replays walks with the Kotlin functions alone and checks the same
  * invariants, so the twin is held to the rule and not only to the sampled cases.

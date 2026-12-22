@@ -242,12 +242,12 @@ const playlistText = (entry, suffix, fmt, { start = null } = {}) => {
 // player's seek to the resume point can only be made at loadedmetadata,
 // which comes after the first segment of the film has been asked for, made
 // and fetched. Measured (Chrome's own HLS with an iPhone's user agent, the
-// nearest stand-in; tools/ttff/vps.js iphone-jit-resume): a resume asked for
+// nearest stand-in): a resume asked for
 // segment 0 AND segment 1 of a cold copy, then the resume segment — 3.9 s to
 // the first frame where the same start from the top took 0.9 s — and on the
 // server the first-segment warm-up for the resume point was taken over by a
 // producer for segment 0, then a third one was started back at the resume
-// point (tools/ttff/ioscold.js: 3 producer starts for one resume). So the
+// point (3 producer starts for one resume). So the
 // player names where it begins (?start=<s>) and the playlist says so
 // (EXT-X-START, the HLS way to say "begin here"): the native player's first
 // segment is the resume point's. Bounded so an address handed on can't

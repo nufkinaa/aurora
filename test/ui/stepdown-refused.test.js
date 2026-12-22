@@ -3,7 +3,7 @@
 // refused — its job died on a damaged stretch, its segments are gone (404).
 // The player goes back to the file, which was playing, once, and steps down no
 // more for this film: no rebuilding the dead stream until the error card.
-// (tools/stream-net-rig, 2026-11-28: a damaged MP4 on 1.5 Mbit/s stood still
+// (2026-11-28: a damaged MP4 on 1.5 Mbit/s stood still
 // for two minutes; its server restarted the dying encode 36 and 47 times.)
 // The browser's buffer is played by the page, as in direct-buffer.test.js.
 const assert = require("node:assert/strict");

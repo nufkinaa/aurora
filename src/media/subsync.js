@@ -2,7 +2,7 @@
 //
 // "Subs are almost always out of sync, especially in Hebrew" (the admin
 // inbox, 2026-10). The player's clock is right on every path (measured with
-// tools/subs-rig, docs/qa/subtitles/REPORT.md); what is wrong is the FILE: the
+// tools/subs-rig); what is wrong is the FILE: the
 // providers' subtitles are timed for whichever release their uploader had —
 // another frame rate (a 25 fps PAL release runs 4.3 % faster than the 23.976
 // film, so its subtitles drift a minute and a half over two hours), another

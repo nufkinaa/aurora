@@ -1,4 +1,4 @@
-// The QA receiver's `nav` command (tools/tv-bench/tv-pixel-diff/PROTOCOL.md §3): steer
+// The QA receiver's `nav` command: steer
 // the app to a known route, popping to the root first, and answer once the navigation
 // was dispatched (`route=<name>`) — or `err …`. Queued until the navigator is ready (a
 // fresh launch), up to 10 s. Only a QA variant (-PqaReceiver=true) listens at all: in

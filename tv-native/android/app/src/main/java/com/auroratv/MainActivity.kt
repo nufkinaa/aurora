@@ -131,13 +131,13 @@ class MainActivity : ReactActivity() {
     if (g != null && isDpad(code) && !(event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && isDoublePress(event))) {
       if (gateKey(g, event)) return true
     }
-    // QA trace (tools/tv-bench/tv-pixel-diff/PROTOCOL.md §4): every key the activity receives, on
+    // QA trace: every key the activity receives, on
     // the key's own uptime clock, so the harness can align [anim] steps on it. A QA build only
     // (AuroraQa.trace is never set otherwise).
     if (AuroraQa.trace && event.action == KeyEvent.ACTION_DOWN) {
       Log.d(AuroraQa.TAG_ANIM, "[key] ${event.eventTime} ${KeyEvent.keyCodeToString(code)}")
     }
-    // the release, for the held-key bench (docs/qa/native-deep/DEVICE-PLAN.md §keyrate: a focus
+    // the release, for the held-key bench (a focus
     // gain later than this line is a move the viewer did not make — "overshoot")
     if (AuroraQa.trace && event.action == KeyEvent.ACTION_UP && isDpad(code)) {
       Log.d(AuroraQa.TAG_ANIM, "[keyup] ${event.eventTime} ${KeyEvent.keyCodeToString(code)} repeats=${event.repeatCount}")
@@ -170,8 +170,8 @@ class MainActivity : ReactActivity() {
     event.keyCode == lastDpadCode && event.eventTime - lastDpadAt < DOUBLE_PRESS_MS
 
   // =====================================================================================
-  // render switch `keyrate` (ui/input/KeyRepeatGate.kt has the rule and the why;
-  // docs/qa/native-deep/DEVICE-PLAN.md the device checks). Off: none of this runs.
+  // render switch `keyrate` (ui/input/KeyRepeatGate.kt has the rule and the why).
+  // Off: none of this runs.
   // =====================================================================================
 
   /** Made in onCreate (the switches are read once per process, AuroraRender.kt). */

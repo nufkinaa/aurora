@@ -704,7 +704,7 @@
    bar, and New was not in it at all. The bar now holds Home, Movies, Shows,
    My List, More and Search; More opens the TV's side menu (tv-native
    src/components/NavRail.tsx), made for a finger, with every place
-   (js/navmore.js, docs/web-nav.md). The TV has one look, so the menu is the
+   (js/navmore.js). The TV has one look, so the menu is the
    same in both of the site's. Desktop and tablet: no More, nothing moves. */
 .nav-more {
   display: none;
@@ -902,7 +902,7 @@
     border-radius: 999px;
     background: var(--accent);
   }
-  /* the words fit, measured (js/navmore.js fitBar, NAV.md section 1):
+  /* the words fit, measured (js/navmore.js fitBar):
      narrower sides, then smaller words, then More as the menu's three lines */
   html:not([data-look="glass"]) .nav-items.fit-pad .nav-item { padding-left: 2px; padding-right: 2px; }
   html:not([data-look="glass"]) .nav-items.fit-small .nav-item { font-size: 10.5px; }

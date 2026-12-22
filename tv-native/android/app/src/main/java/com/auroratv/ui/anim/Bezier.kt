@@ -3,12 +3,12 @@ package com.auroratv.ui.anim
 /**
  * React Native's `Libraries/Animated/bezier.js` (Gaëtan Renaudeau's unit bezier),
  * ported line for line so a pre-sampled timing curve is bit-identical to the one
- * `Animated.timing` hands its native driver (01-architecture.md §6.1).
+ * `Animated.timing` hands its native driver.
  *
  * The sample table is a Float32Array in JS, so it is a FloatArray here; every
  * read widens to double before arithmetic, exactly as JS does. Pure JVM: no
- * Android imports (the unit test runs it against fixtures generated from the
- * JS by tools/gen-anim-fixtures.js).
+ * Android imports (the unit test runs it against fixtures recorded from the
+ * JS).
  */
 class Bezier(private val mX1: Double, private val mY1: Double, private val mX2: Double, private val mY2: Double) {
   init {

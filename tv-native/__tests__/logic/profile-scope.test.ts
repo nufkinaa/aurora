@@ -233,7 +233,7 @@ const DEVICE: Record<string, Record<string, string>> = {
   'profileScope.ts': {clearers: 'the registry itself'},
   'routeTiming.ts': {cur: 'the visit being timed (a usage event; the queue it goes to is the profile’s)', early: 'the same'},
   'realtime.ts': {
-    beatTimer: 'the socket’s heartbeat timer (docs/watch-time.md)',
+    beatTimer: 'the socket’s heartbeat timer',
     answerTimer: 'the socket’s heartbeat timer',
     beatsAsked: 'the socket’s heartbeat count',
     beatsAnswered: 'the socket’s heartbeat count',

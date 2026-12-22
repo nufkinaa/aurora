@@ -1,7 +1,7 @@
 // Home's column and billboard arithmetic, stated once as pure functions so three
 // things can share it: Home.tsx's native path (render.ts nativeOn.hero), the Kotlin twin
 // (android/.../ui/home/HomeMath.kt) and the fixtures that hold the two together
-// (tools/gen-home-fixtures.js → src/test/resources/home-fixtures.json).
+// (src/test/resources/home-fixtures.json).
 //
 // The JS reference (Home.tsx with the hero switch off) keeps these same expressions
 // INLINE, untouched — the fixture generator re-states them from Home.tsx and

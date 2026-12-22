@@ -296,7 +296,7 @@ const publicJob = (j) => ({
   // read just "Canceled", which left a person (and the admin reading a report)
   // guessing who did it (Niso's report, 2026-10-31). Null on older jobs.
   canceledBy: j.status === "canceled" ? j.canceledBy || null : null,
-  // ---- downloads v2 (docs/downloads-v2.md, "For the admin screen") ----
+  // ---- downloads v2 (docs/downloads.md, "For the admin page") ----
   // The plain sentence about what is going on right now, for every client
   // ("No one is sharing this copy right now — trying another"); null when
   // there is nothing to say beyond the status.
@@ -2205,7 +2205,7 @@ const raceTick = (t, cfg) => {
 };
 
 // ====================================================================
-// downloads v2 (docs/downloads-v2.md): health, the next copy, priority
+// downloads v2 (docs/downloads.md): health, the next copy, priority
 // ====================================================================
 const lc = (s) => String(s || "").toLowerCase();
 const isoAt = (wallMs) => new Date(wallMs).toISOString();

@@ -11,7 +11,7 @@
 //   one name   words() — what each state is called, everywhere.
 //
 // The machinery is js/offline.js (not this file): this module only reads it.
-// docs/offline-look.md lists the values so the phone app can match.
+// The phone app draws the same marks (tv-native/src/phone/offline/Mark.tsx).
 //
 // Cost on screens that have nothing to do with offline: none. Cards are only
 // asked about (state.cardMark) while this device holds a copy, a save or a

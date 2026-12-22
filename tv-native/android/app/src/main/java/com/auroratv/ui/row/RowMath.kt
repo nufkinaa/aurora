@@ -4,8 +4,8 @@ import com.auroratv.ui.anim.AuroraSpring
 
 /**
  * The shelf's arithmetic — the Kotlin twin of src/rowMath.ts, which restates Row.tsx's
- * inline expressions. Pure JVM; held to the JS by tools/gen-row-fixtures.js →
- * src/test/resources/row-fixtures.json → RowMathTest.
+ * inline expressions. Pure JVM; held to the JS by
+ * src/test/resources/row-fixtures.json (RowMathTest).
  *
  * P3 uses [slideTarget], [indexOfLeft] and the spring constants (AuroraRowView). [nextAnchor] and [windowRange]
  * are the mounted-window rule, still decided in JS in P3; they are here, tested, for the
@@ -18,7 +18,7 @@ object RowMath {
   const val WINDOW_SLACK = 3
 
   // motion.ts SLIDE_SPRING {speed: 12, bounciness: 0} through RN's SpringConfig.js
-  // → stiffness 342.1 / damping 36.93 (mass 1), critically damped (01-architecture.md §6.3).
+  // → stiffness 342.1 / damping 36.93 (mass 1), critically damped.
   private val SLIDE = AuroraSpring.fromBouncinessAndSpeed(0.0, 12.0)
   val SLIDE_STIFFNESS: Double = SLIDE.first
   val SLIDE_DAMPING: Double = SLIDE.second

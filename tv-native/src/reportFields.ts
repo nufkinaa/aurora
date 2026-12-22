@@ -26,7 +26,7 @@ export const clientFields = (o: {
 };
 
 // [report trail] Facts about this device and app, gathered when a report is
-// sent (docs/report-trail.md) — the same names as the site's `env`. PURE: the
+// sent — the same names as the site's `env`. PURE: the
 // values are handed in (clientContext.ts reads them); a missing one is left out.
 export const originOf = (url?: string | null) => {
   const m = /^(https?:\/\/[^/?#]+)/i.exec(String(url || ''));

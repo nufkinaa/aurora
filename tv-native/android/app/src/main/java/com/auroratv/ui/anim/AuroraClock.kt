@@ -15,7 +15,7 @@ interface AuroraDriver {
  * The frame clock for the native components' animations: every active driver is stepped
  * once per vsync from ReactChoreographer's NATIVE_ANIMATED_MODULE phase — the same phase
  * React Native's own native-driver animations run in, so ordering relative to them is
- * unchanged (01-architecture.md §6, §10). UI thread only.
+ * unchanged. UI thread only.
  *
  * `[anim] <frameTimeNanos> <id> <value>` lines (tag AuroraAnim) are written by the drivers
  * through [trace] while the QA receiver has tracing on; nothing is formatted otherwise.
@@ -24,7 +24,7 @@ object AuroraClock {
   private const val TAG = "AuroraAnim"
   private val active = ArrayList<AuroraDriver>()
   private var posted = false
-  // ---- render fixes `unstuff` / `unstuffq` (AuroraRender.kt; docs/qa/native-lab/6-followup-menu-bug-and-frame-delay.md) ----
+  // ---- render fixes `unstuff` / `unstuffq` (AuroraRender.kt) ----
   // Android 14 has no recovery from a stuffed buffer queue: once a finished buffer waits in
   // front of SurfaceFlinger, a 60 fps producer keeps it there until the motion ends, and each
   // frame is shown a vsync later than it could be. It comes in two depths, both read here
@@ -134,7 +134,7 @@ object AuroraClock {
     }
   }
 
-  /** `[anim] <frameTimeNanos> <id> <value>` while tracing (02-verification.md §4.3). */
+  /** `[anim] <frameTimeNanos> <id> <value>` while tracing. */
   fun trace(frameTimeNanos: Long, id: String, value: Double) {
     if (!AuroraQa.trace) return
     Log.d(TAG, "[anim] $frameTimeNanos $id ${String.format(java.util.Locale.US, "%.6f", value)}")

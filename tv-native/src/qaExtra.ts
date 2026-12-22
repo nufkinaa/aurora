@@ -1,4 +1,4 @@
-// QA trace helpers beside qa.ts (tools/tv-bench/tv-pixel-diff/PROTOCOL.md §4), for values
+// QA trace helpers beside qa.ts, for values
 // qa.ts's `traceValue` cannot name: something DERIVED from a native-driven
 // Animated.Value (an interpolation has no listener of its own to attach to).
 // Inert unless tracing is on, like everything in qa.ts.

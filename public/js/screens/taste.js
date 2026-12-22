@@ -21,7 +21,7 @@ import { state, loadLibrary } from "../state.js";
 import { navigate, untilLeave } from "../router.js";
 import { currentScope } from "../focus.js";
 import { uiHit } from "../telemetry.js"; // [analytics]
-// the look (2026-11-10, docs/play/taste.md): a deck on the night sky
+// the look (2026-11-10): a deck on the night sky
 import { mountPlay, star, say } from "../play/stage.js";
 import { pullOf, setPull, depthOf, slam, SLAM_MS } from "../play/deck.js";
 import { pressable } from "../play/press.js";

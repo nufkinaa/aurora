@@ -1,4 +1,4 @@
-// QA hooks (tools/tv-bench/tv-pixel-diff/PROTOCOL.md). Inert unless the com.auroratv.QA
+// QA hooks. Inert unless the com.auroratv.QA
 // broadcast turned something on: every check here is a boolean read, and the
 // native module is only called while tracing/focus-logging is on. Only a QA
 // variant (built with -PqaReceiver=true) has a receiver that can turn anything
@@ -62,7 +62,7 @@ export const isFrozen = () => state.frozen;
 /** `freeze on,trailer`: frozen, but a trailer may still start. */
 export const trailerAllowed = () => !state.frozen || state.trailer;
 /** `freeze on,mid`: Home's atTop fade, its column slide and the rail's slide rest HALF WAY,
- *  so a blended frame can be captured still (tools/tv-pixel-diff, the `mid-*` states). */
+ *  so a blended frame can be captured still (the `mid-*` states). */
 export const isMid = () => state.mid;
 export const isTracing = () => state.trace;
 export const isFocusLogging = () => state.focuslog;
@@ -74,7 +74,7 @@ export const onQaChange = (fn: () => void) => {
   };
 };
 
-/** The phase a frozen loop holds at (02-verification.md §2: mid-way, so a
+/** The phase a frozen loop holds at (mid-way, so a
  *  gradient is visible but still). */
 export const FROZEN_PHASE = 0.37;
 

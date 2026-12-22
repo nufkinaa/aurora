@@ -136,7 +136,7 @@ const publicClient = (c) => ({
   streamReady: c.streamReady,
   connectedAt: c.connectedAt,
   lastSeen: c.lastSeen,
-  // presence (docs/watch-time.md): what the screen is doing, as the server
+  // presence: what the screen is doing, as the server
   // last heard it, and whether this client keeps a heartbeat at all (old ones don't)
   presence: presenceOf(c),
   playState: c.playState || null,
@@ -146,7 +146,7 @@ const publicClient = (c) => ({
   lastBeatAt: c.lastMsgAt ? new Date(c.lastMsgAt).toISOString() : c.lastSeen,
 });
 
-// ---------- presence: who is really there (docs/watch-time.md) ----------
+// ---------- presence: who is really there ----------
 // A client is CONNECTED while its socket is open AND it keeps answering:
 //   - every socket is pinged every HEARTBEAT_MS (below); one that misses a
 //     ping is ended (a device switched off, a laptop asleep, Wi-Fi gone)

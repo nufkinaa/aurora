@@ -8,7 +8,7 @@
 // ranked by how many different people recommended the title, then by the
 // newest; one press adds it to their My List; "Not for me" takes it away.
 // The full list (and what you sent yourself) is the "Show all recommended"
-// page. docs/qa/household-recs/DESIGN.md has every decision and its why.
+// page.
 //
 // THE RULES
 //   Who        any profile on this server but yourself. Not a profile the

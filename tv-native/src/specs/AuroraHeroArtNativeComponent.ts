@@ -1,4 +1,4 @@
-// Home's billboard art stack (P4 of docs/native-rewrite/00-plan.md; 01-architecture.md §2.4).
+// Home's billboard art stack.
 // Fabric codegen reads this file; the Kotlin side is android/app/src/main/java/com/auroratv/
 // ui/view/AuroraHeroArtView.kt + AuroraHeroArtManager.kt.
 //
@@ -12,7 +12,7 @@
 //
 // Every address arrives RESOLVED from Home.tsx's `heroLayers` (api.ts imgSrc / artPath):
 // this file does not know what an art URL looks like, it loads what it is handed with the
-// request React Native's own <Image> would make (01-architecture.md §7), so the bitmaps are
+// request React Native's own <Image> would make, so the bitmaps are
 // the ones already in the cache.
 import {codegenNativeComponent} from 'react-native';
 import type {CodegenTypes as CT, HostComponent, ViewProps} from 'react-native';

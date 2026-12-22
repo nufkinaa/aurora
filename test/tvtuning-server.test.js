@@ -1,6 +1,6 @@
 // GET /api/tv/tuning on a real (private) server: the rendering switches of
 // config.json's "tvRender" reach the TV that asks — by its model — and a server
-// that sets nothing answers with the measured start-up only (docs/qa/native-port/DEVICE-PLAN.md).
+// that sets nothing answers with the measured start-up only.
 // A private instance (the UI tests' harness: a temp folder, a free port, no
 // outbound network); without ffmpeg (its library is made with it) it is skipped.
 const test = require("node:test");

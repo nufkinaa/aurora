@@ -34,7 +34,7 @@ export function wrappedPromo(profile, now = Date.now()) {
     el("span", { class: "wp-text" },
       el("span", { class: "wp-k" }, `Aurora Wrapped ${year}`),
       el("strong", { class: "wp-title" }, name ? `${name}, your year is ready.` : "Your year is ready."),
-      // (children's accounts are never on the board: docs/play/wrapped.md)
+      // (children's accounts are never on the board)
       el("span", { class: "wp-sub" }, profile.kids
         ? "Your hours, your favourites, and a few awards."
         : "Your hours, your place on the board, and a few awards nobody asked for.")),

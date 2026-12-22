@@ -21,7 +21,7 @@
 // like a blink: the browser stops drawing the old picture that moment and
 // draws the new one only when it has decoded it for this size, so for a few
 // frames the hero was EMPTY (measured: its brightness fell from 91 to 34 for
-// two frames at full speed, longer on a slow phone — tools/webperf/artswap.js).
+// two frames at full speed, longer on a slow phone).
 // So the sharp picture arrives on top of the one that is there:
 //   1. a layer (`.art-up`, a child of whatever draws the picture) gets the
 //      very same background with only the address changed, and stays unseen

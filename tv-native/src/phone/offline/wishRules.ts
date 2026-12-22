@@ -1,5 +1,5 @@
 // "Save it to this device as soon as it is on the server" — the rules, PURE (no React Native),
-// tested. The contract is docs/offline-wishes.md; the website's half is public/js/offlineWish.js
+// tested. The contract is docs/downloads.md; the website's half is public/js/offlineWish.js
 // and devicejobs.js (the words below are its words).
 import type {OfflineWish} from '../../api';
 import type {Tone} from './rules';

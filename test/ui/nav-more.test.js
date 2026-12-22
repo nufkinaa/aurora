@@ -3,8 +3,8 @@
 // elia's iPhone (glass): the tab bar held "AI Home Movies Shows My List" and
 // the magnifier; New and Saved fell off or needed a sideways swipe nobody
 // sees, and on a 320 px phone with AI and Saved on, Search itself went past
-// the edge. The bar now holds Home, Movies, Shows, My List, More and Search
-// (docs/android-phone/NAV.md, docs/web-nav.md); More's sheet has every other
+// the edge. The bar now holds Home, Movies, Shows, My List, More and Search;
+// More's sheet has every other
 // place. Checked here, at 320, 360, 375 and 430 px, in a Safari tab and
 // from the Home Screen (Chrome's safe-area emulation, as
 // iphone-content-clear.test.js does):
@@ -41,7 +41,7 @@ const CASES = [
 ];
 const BAR = ["nav.home", "nav.movies", "nav.shows", "nav.mylist", "nav.more", "nav.search"];
 // [data-more, the words, where it leads] — the TV rail's places in its order
-// and words, then NAV.md's set and words, then Settings and you at the foot
+// and words, then the agreed set and words, then Settings and you at the foot
 // (js/navmore.js). "profile" carries the person's name.
 const MENU = [
   ["search", "Search", "#/search"],

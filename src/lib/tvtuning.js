@@ -53,11 +53,10 @@
 //   }
 //
 // Anything else in the object is dropped; a value out of range is dropped
-// (not clamped to an edge nobody chose). docs/qa/ttff/REPORT.md has the
-// measurement plan these exist for.
+// (not clamped to an edge nobody chose).
 //
 // THE RENDERING SWITCHES ride on the same answer, as `tvRender` — config.json's
-// "tvRender" (docs/qa/native-port/DEVICE-PLAN.md). The native lab rebuilt five
+// "tvRender". The native lab rebuilt five
 // drawing components natively and found a few render fixes; the TV runs each
 // one only when told to, so they can be turned on per TV without a new APK.
 // Every key is true / false; anything not named is off. A TV keeps what it was
@@ -73,10 +72,10 @@
 //
 // The switches: focusable, card, row, hero, rail (native components);
 // cardlayer, cull, shadowcache, unstuff, unstuffq, pool (render fixes);
-// keyrate, cardtext, ringshare, herotext (the deeper options, docs/qa/native-deep/DEVICE-PLAN.md).
+// keyrate, cardtext, ringshare, herotext (the deeper options).
 // "recommended" = the five components + cardlayer, cull, shadowcache, unstuff,
 // pool, ringshare, herotext (the 2026-10-17 Mi TV pass), keyrate, cardtext (the
-// 2026-10-19/20 pass, docs/qa/tv-smooth/REPORT.md). Unknown keys and
+// 2026-10-19/20 pass). Unknown keys and
 // non-boolean values are dropped; no "tvRender", or one that names nothing, adds
 // nothing to the answer — and a TV told nothing runs "recommended" (its release
 // default, tv-native/src/renderRules.ts releaseDefault). So this section is the
@@ -141,13 +140,13 @@ const renderFor = (raw, model) => {
 
 // The measured start-up (see the top). Frozen: callers get copies.
 // startBufferMs 2500 since the Mi TV pass of 2026-11-28 (research-stream-
-// efficiency, docs/qa/streaming-efficiency REPORT "Built"): an HEVC film from
+// efficiency): an HEVC film from
 // its start on a 4 Mbit/s, 70 ms line, 3 plays each — 1000 ms: first frame
 // 2.2 s, an early stall (~5 s) in 2 of 3; 2500 ms: 3.2 s, in 1 of 3, median 0;
 // 5000 ms: 5.6 s, none. A second of start for most of the early stops.
-// resumeOnKey since streaming round 2 (docs/qa/streaming-round-2/tv.md): a resume
+// resumeOnKey since streaming round 2: a resume
 // lands on a keyframe inside its own leeway. seekSnapMs stays 0 (see the top).
-// The round-3 keys (seekWindowMs … tapSeekNow): docs/qa/streaming-round-3/tv.md.
+// The round-3 keys: seekWindowMs … tapSeekNow.
 const DEFAULT_PLAYER = Object.freeze({
   startBufferMs: 2500, rebufferMs: 5000, resumeAtSource: true, resumeOnKey: true, seekSnapMs: 0,
   seekWindowMs: 1500, fastStartMs: 1000, fastStartRatioPct: 150, bodyTimeoutMs: 8000, realBuffer: true, tapSeekNow: true, bufferCap: true,

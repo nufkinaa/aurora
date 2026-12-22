@@ -5,7 +5,7 @@ import { backToSignIn, onProfileSignedOut } from "./session.js";
 import { wsDown, wsUp } from "./telemetry.js"; // [analytics]
 
 const listeners = new Map(); // type -> Set<fn>
-export const _listeners = listeners; // (read-only, for tools/mobile-perf/holders.js and tests: handlers per message type)
+export const _listeners = listeners; // (read-only, for tests: handlers per message type)
 
 export const onMessage = (type, fn) => {
   if (!listeners.has(type)) listeners.set(type, new Set());
@@ -22,7 +22,7 @@ export const send = (data) => {
 export const reportActivity = (action, details = null, extra = null) =>
   send({ type: "activity", action, details, ...(extra || {}) });
 
-// ---------- presence: this screen is really here (docs/watch-time.md) ----------
+// ---------- presence: this screen is really here ----------
 // Every BEAT_MS a tiny "presence" message, answered by the server
 // ("presence_ok"). It proves both ends are alive:
 //   - the server ends a client that promised a heartbeat (hello `hb`) and

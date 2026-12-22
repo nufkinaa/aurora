@@ -209,7 +209,7 @@ const assetNow = (publicDir, url) => {
 // THE FIRST PAGE LOAD AFTER A START used to re-print every module there and
 // then, one esbuild transformSync after another, on the event loop: 14 s of
 // a two-core box under load in which nothing else was answered (server round
-// 2026-10-18 — docs/qa/server-round/EVENTLOOP.md). warm() does the same work
+// 2026-10-18). warm() does the same work
 // right after the server starts listening, with esbuild's asynchronous API
 // (its own process does the printing) and asynchronous reads, and files the
 // results exactly where asset() looks for them — so asset() finds them made.

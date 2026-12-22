@@ -153,14 +153,13 @@ export const rungNeeds = ({ peak = 0, avg = 0, ahead = 0, est = 0, segSec = 10 }
 // and only on a ladder of ONE codec. An HEVC copy over H.264 rungs is left to
 // the rules it has today: held there (by its average or by its peak), its far
 // seek on 8 Mbit/s took 10–14 s on the copy's busy segments where the encode
-// took 3.9 (a far seek there also fetches the whole previous segment —
-// docs/qa/streaming-round-2/web.md).
+// took 3.9 (a far seek there also fetches the whole previous segment).
 //   levels: [{ avg, peak, encoded, codec }]; fragSec: the segment length (s)
 export const SEEK_HOLD_HEADROOM = 1.25;
 export const SEEK_HOLD_FETCH_S = 4;
 // `mixed`: the two-codec ladder too (an experiment, off: localStorage
 // aurora-seek-hold-mixed=1 — streaming round 3 measured it after the hls.js
-// backtrack fix; docs/qa/streaming-round-3/web.md)
+// backtrack fix)
 // …and (streaming round 3, 2026-11-29) a SEEK is held only while the picture
 // AT ITS TARGET comes soon from the held rung: the target is `offset` seconds
 // into its segment, and everything before it has to arrive first — the rung's

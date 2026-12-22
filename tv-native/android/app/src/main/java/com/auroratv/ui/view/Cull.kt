@@ -5,7 +5,7 @@ import android.view.ViewGroup
 import com.facebook.react.uimanager.PixelUtil
 
 /**
- * render fix `cull` (AuroraRender.kt; docs/qa/native-lab/2-render-thread-and-fixes.md).
+ * render fix `cull` (AuroraRender.kt).
  *
  * WHY. An RN view never clips (`clipChildren = false` all the way up), and HWUI only rejects a
  * whole RenderNode when it clips to its bounds (RenderNodeDrawable::drawContent:

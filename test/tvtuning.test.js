@@ -46,7 +46,7 @@ test("switches are true or false, nothing else; unknown keys never reach the app
   assert.deepEqual(sanitize(Object.create({ startBufferMs: 1000, resumeAtSource: true })), {}, "only the object's own keys");
 });
 
-// ---- the rendering switches (`tvRender`, docs/qa/native-port/DEVICE-PLAN.md) ----
+// ---- the rendering switches (`tvRender`) ----
 const { renderFor, RENDER_KEYS } = require("../src/lib/tvtuning");
 
 test("tvRender: nothing set, nothing told — every rendering switch stays off on the TV", () => {

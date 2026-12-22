@@ -7,7 +7,7 @@ import android.view.View
 import com.facebook.react.R
 
 /**
- * The QA flags (tools/tv-bench/tv-pixel-diff/PROTOCOL.md), compiled into every build and inert until
+ * The QA flags, compiled into every build and inert until
  * the com.auroratv.QA broadcast sets them. Kept in SharedPreferences "aurora_qa" so a
  * restart between the harness's A and B captures keeps them, and mirrored here as plain
  * volatile booleans so the hot paths pay one field read.
@@ -69,7 +69,7 @@ object AuroraQa {
     if (gain) logMounts()
   }
 
-  // ---- views created / dropped (docs/qa/native-lab/7-card-recycling-and-grid.md) --------------------------------
+  // ---- views created / dropped --------------------------------
   // `[mounts] <uptimeMs> focusable=+c/-d card=+c/-d` after every focus gain while the focus log is
   // on: how many AuroraFocusable / AuroraCard views Fabric created and dropped since the previous
   // line, anywhere in the app. It is the one count that reads the same for a FlatList (which has

@@ -69,7 +69,7 @@ const resolveKind = (id, kind) => {
 // server (validators, If-Range, 416, HEAD) is lib/rangeserve.js; how the
 // bytes leave the disk is lib/diskread.js — 1 MB reads that take turns per
 // disk, so many viewers on one hard disk share it fairly instead of making
-// its head jump between them on every 64 KB (measured: STREAMING.md).
+// its head jump between them on every 64 KB (measured).
 const rangeserve = require("../lib/rangeserve");
 const diskread = require("../lib/diskread");
 const disktype = require("../lib/disktype");

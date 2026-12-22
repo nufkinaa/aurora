@@ -29,7 +29,7 @@ const PEERS_MIN = 55;
 // aria2 counts a magnet's metadata fetch as a download of its own for a few
 // seconds; without headroom a fresh add would sit "waiting" behind real ones.
 const METADATA_HEADROOM = 2;
-// Downloads v2 (docs/downloads-v2.md): a stalled download keeps looking for
+// Downloads v2 (docs/downloads.md): a stalled download keeps looking for
 // peers inside the engine without holding a slot — up to PARKED_LIVE of them
 // at once (beyond that one is taken out and tried again later) — and a
 // "watching now" download may run NOW_EXTRA past the setting (media/dlprio.js).

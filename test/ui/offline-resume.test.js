@@ -1,5 +1,5 @@
 // Saving to this device survives what browsers and phones do to pages
-// (audit 2026-11-10, docs/offline-audit.md): a copy is saved in PARTS
+// (audit 2026-11-10): a copy is saved in PARTS
 // (js/offline.js); a reload, a closed tab or a dropped line no longer throws
 // away what has landed — the save carries on by itself from the first missing
 // part. Then: the copy plays and seeks with the network cut (the worker

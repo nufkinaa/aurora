@@ -1,7 +1,7 @@
 package com.auroratv.ui.input
 
 /**
- * render switch `keyrate` (AuroraRender.kt; docs/qa/native-deep/DEVICE-PLAN.md §keyrate).
+ * render switch `keyrate` (AuroraRender.kt).
  * The policy only — no Android types, so the JVM tests can feed it synthetic event streams
  * (KeyRepeatGateTest, KeyRepeatSimTest). MainActivity.kt wires it to the real keys and frames.
  *

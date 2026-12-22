@@ -1,7 +1,7 @@
 // Aurora Wrapped — your viewing, told as a story in the night sky, and lovingly
 // roasted. Year-round (elia's spec: "playful and insulting"), and honest about
 // its window: it says "since <date>" because the session store is a ring
-// buffer. The design and its reasons: docs/play/wrapped.md.
+// buffer.
 //
 // The page at #/wrapped is "All the numbers" — every stat, plainly, as text.
 // On arrival the STORY plays over it (js/play/story.js): chapters with the

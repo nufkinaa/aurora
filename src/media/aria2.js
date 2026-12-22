@@ -53,7 +53,7 @@ let proc = null;
 let startup = null;
 
 // The engine's options, as one list. Pure (tested): `plan` is enginePlan(),
-// `eng` config.json's "downloadEngine" (docs/downloads-v2.md), `dataDir` and
+// `eng` config.json's "downloadEngine" (docs/downloads.md), `dataDir` and
 // `platform` where it runs.
 //
 // What was chosen, and why (measured on the local rig, tools/dl-rig/):

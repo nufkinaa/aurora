@@ -37,7 +37,7 @@
 // questions from the same person are kept for a day.
 const config = require("../config");
 // (discover and the scanner are asked for when a search runs, not at load:
-// tools/ai-eval loads this file for its prompt and must not open the stores)
+// loading this file for its prompt must not open the stores)
 
 const TIMEOUT_MS = 45000;
 const WANT = 16;          // how many we aim to show
@@ -403,8 +403,7 @@ const optionsFor = (askFor) => ({
   log: "[ai]",
 });
 
-// Every call one search makes: [{ flavour, prompt, options }]. The server
-// and tools/ai-eval both send exactly these.
+// Every call one search makes: [{ flavour, prompt, options }].
 const requestsFor = (vibe, mix, eraId, lenId, { taste = null, avoid = [] } = {}) => {
   const askFor = eraId === "any" && lenId === "any" ? ASK_LOOSE : ASK_TIGHT;
   return FLAVOURS.map((flavour, i) => ({

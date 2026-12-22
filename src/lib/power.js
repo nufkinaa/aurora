@@ -1,5 +1,5 @@
 // How much machine this is: the LOW-POWER profile for small boxes (server
-// round, 2026-10-18 — docs/qa/server-round/EVENTLOOP.md).
+// round, 2026-10-18).
 //
 // A Raspberry-Pi-class box, an old two-core laptop or a small VPS runs the
 // same server as an eight-core desktop. On a small one the background work

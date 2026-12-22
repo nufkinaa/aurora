@@ -9,14 +9,14 @@ import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.UiThreadUtil
 
 /**
- * The rendering switches (docs/qa/native-port/DEVICE-PLAN.md): which of the native components
- * measured in the native lab (docs/qa/native-lab/) draw the app, and which render fixes are on.
+ * The rendering switches: which of the native components
+ * measured in the native lab draw the app, and which render fixes are on.
  * EVERY ONE IS OFF unless something turned it on, so a build that never hears of them draws
  * exactly what the JS reference draws.
  *
  *   components  focusable, card, row, hero (billboard art + the sliding column), rail
  *   fixes       cardlayer, cull, shadowcache, unstuff, unstuffq, pool
- *   deeper      keyrate, cardtext, ringshare, herotext (docs/qa/native-deep/DEVICE-PLAN.md; ringshare and
+ *   deeper      keyrate, cardtext, ringshare, herotext (ringshare and
  *               herotext are in the preset since the 2026-10-17 Mi TV pass, keyrate and cardtext are not)
  *
  * Read ONCE per process (a component swapped while mounted would move focus; the fixes are
@@ -48,10 +48,10 @@ object AuroraRender {
   val KEYS: List<String> = COMPONENTS + FIXES
 
   /**
-   * The set the Mi TV measured best (docs/qa/native-lab/6-…md "ccsu" + 7-…md pool, and the
-   * 2026-10-17 device pass, docs/qa/release-next/PASS-REPORT.md): all five components, cardlayer +
+   * The set the Mi TV measured best (the native lab's, and the
+   * 2026-10-17 device pass): all five components, cardlayer +
    * cull + shadowcache + unstuff, the shelf pool, ringshare and herotext; keyrate and cardtext
-   * since the 2026-10-19/20 pass (docs/qa/tv-smooth/REPORT.md). JS resolves it as the
+   * since the 2026-10-19/20 pass. JS resolves it as the
    * release default when the server says nothing (renderRules.ts releaseDefault) and stores it for
    * the next launch.
    * `unstuffq` is NOT in it (a trade of one repeated frame for latency — a call for an eye on

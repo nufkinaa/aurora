@@ -28,7 +28,7 @@ const loadWebTorrent = async () => {
 // Loaded ahead, at a quiet moment after boot (preload, from server.js): the
 // module is hundreds of files, and the first torrent played after every
 // restart paid for reading them — 0.65 s on this PC's idle core, ~4 s on a
-// 2-CPU instance with company (tools/ttff/vps.js torrent-warm: add=+4010ms),
+// 2-CPU instance with company,
 // the event loop held for the server's every other viewer meanwhile. Only the
 // code: no client is made, no socket opened, until a torrent is played.
 const preload = (delayMs = 60 * 1000) => {
@@ -89,7 +89,7 @@ const bitfieldPath = (infoHash) => path.join(CACHE_DIR, `${infoHash}.bitfield.js
 // OFF the event loop (2026-10-26): the sweep ran a statSync per file and a
 // writeFileSync per torrent every minute, and on a busy disk — a torrent
 // arriving fast while streams are written — those waited 6–13 s each, with
-// every request in the house waiting behind them (docs/qa/capacity-2026-10).
+// every request in the house waiting behind them.
 // The map is taken first, the sizes after: a bit is set only once its piece
 // is in the store, so the sizes can only be at least what the map describes.
 const savingBitfield = new Set(); // infoHash: one save at a time per torrent

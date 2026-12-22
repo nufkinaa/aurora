@@ -1,5 +1,5 @@
 // The device's Wi-Fi switched off and back on (streaming round 2,
-// 2026-11-28 — docs/qa/streaming-round-2/web.md): while it is offline every
+// 2026-11-28): while it is offline every
 // request fails at once and hls.js asks again on its back-off (2, 4, then 8 s
 // apart); the moment the browser is online again the stream asks for what it
 // needs, instead of waiting out the rest of that back-off.

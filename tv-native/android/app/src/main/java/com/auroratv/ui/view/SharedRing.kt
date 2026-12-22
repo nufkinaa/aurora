@@ -5,7 +5,7 @@ import com.auroratv.ui.focus.RingPool
 import com.facebook.react.views.view.ReactViewGroup
 
 /**
- * render switch `ringshare` (AuroraRender.kt; docs/qa/native-deep/DEVICE-PLAN.md §ringshare).
+ * render switch `ringshare` (AuroraRender.kt).
  *
  * WHY. Every native Focusable with a plain ring (every card, every row of a list) used to
  * create its ring decoration up front — a ReactViewGroup carrying RN's BorderDrawable and the

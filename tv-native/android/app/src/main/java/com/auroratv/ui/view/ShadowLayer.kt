@@ -12,7 +12,7 @@ import kotlin.math.ceil
 import kotlin.math.max
 
 /**
- * render fix `shadowcache` (AuroraRender.kt; docs/qa/native-lab/2-render-thread-and-fixes.md).
+ * render fix `shadowcache` (AuroraRender.kt).
  *
  * WHY. React Native paints `box-shadow` with `OutsetBoxShadowDrawable`: a `clipOutPath` and a
  * `drawPath` through a `BlurMaskFilter`, re-issued on EVERY frame the view is on screen. On

@@ -23,8 +23,7 @@ import com.facebook.react.modules.core.DeviceEventManagerModule
 import java.security.MessageDigest
 
 /**
- * `com.auroratv.QA` — the harness's door (tools/tv-bench/tv-pixel-diff/PROTOCOL.md, the contract;
- * 02-verification.md §2, the intent). Manifest-registered and exported, so an explicit
+ * `com.auroratv.QA` — the harness's door. Manifest-registered and exported, so an explicit
  * `am broadcast -n <pkg>/com.auroratv.ui.qa.QaReceiver` reaches it whether or not the
  * process is running.
  *

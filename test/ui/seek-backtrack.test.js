@@ -1,5 +1,5 @@
 // A far seek fetches only the segment it needs (streaming round 3,
-// 2026-11-29 — docs/qa/streaming-round-3/web.md; the patches at the top of
+// 2026-11-29; the patches at the top of
 // public/js/vendor/hls.min.js).
 //
 // With segments played as they arrive (progressive loading), a seek that cut

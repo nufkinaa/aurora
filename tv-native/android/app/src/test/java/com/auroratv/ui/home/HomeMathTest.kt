@@ -12,9 +12,8 @@ import org.junit.Test
 
 /**
  * Home's native column and billboard arithmetic against the JS reference
- * (tools/gen-home-fixtures.js → src/test/resources/home-fixtures.json: constants read out of
+ * (src/test/resources/home-fixtures.json: constants read out of
  * Home.tsx / theme.ts, the rules re-stated from Home.tsx and checked against src/homeMath.ts).
- * Regenerate with `node tools/gen-home-fixtures.js` after touching Home.tsx's column or art.
  */
 class HomeMathTest {
   private val fx: JSONObject by lazy {
