@@ -1,7 +1,6 @@
 // [household] Household recommendations on the TV (src/householdRecs.ts,
-// src/householdLive.ts): the words are the table's and the server's to the
-// letter (docs/qa/household-recs/DESIGN.md "Words"; src/media/household.js
-// `names` / `fromLine` / `cleanNote`), the picker's rules, the key of a title
+// src/householdLive.ts): the words are the server's to the letter
+// (src/media/household.js `names` / `fromLine` / `cleanNote`), the picker's rules, the key of a title
 // and what a send carries, the Show all tile, and the arrival toast — said
 // once per arrival.
 import {
@@ -58,7 +57,6 @@ const server = (() => {
   new Function('module', 'exports', 'require', src)(mod, mod.exports, noRequire);
   return mod.exports;
 })();
-const DESIGN: string = fs.readFileSync(path.join(ROOT, 'docs', 'qa', 'household-recs', 'DESIGN.md'), 'utf8');
 
 describe('the words', () => {
   test('names / fromLine: the server’s, for 0 to 5 people', () => {
@@ -71,13 +69,6 @@ describe('the words', () => {
     expect(fromLine(['Dana'])).toBe('From Dana');
     expect(fromLine(['Dana', 'Avi'])).toBe('From Dana and Avi');
     expect(fromLine(['Dana', 'Avi', 'Noa'])).toBe('From Dana and 2 others');
-  });
-  test('every fixed word is in the design’s Words table', () => {
-    const table = DESIGN.slice(DESIGN.indexOf('## Words'));
-    for (const [k, v] of Object.entries(WORDS)) {
-      // (the doc writes the apostrophes as typed: straight)
-      expect({k, inTable: table.includes(v)}).toEqual({k, inTable: true});
-    }
   });
   test('the lines that carry names and numbers', () => {
     expect(newLine(0)).toBe('');

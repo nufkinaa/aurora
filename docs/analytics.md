@@ -1,6 +1,6 @@
 # Aurora's usage stats — the contract
 
-What the website and the TV app tell the server about how they are used and what goes wrong on them; what is never told; how long it is kept; how a person switches it off; and how to add to it. `test/tel-contract.test.js` fails when this document and the code disagree about a name.
+What the website, the TV app and the phone app tell the server about how they are used and what goes wrong on them; what is never told; how long it is kept; how a person switches it off; and how to add to it. The lists themselves (timings, error kinds, controls) are code: `src/lib/tel/vocab.js` and `src/lib/tel/controls-vocab.js`; `test/tel-contract.test.js` checks that the clients only use what is on them.
 
 Everything here goes to **this household's own server** and nowhere else. It is read on the admin page: **Insights → Analytics** (screens, features, plays) and **Insights → App health** (errors, timings, most used).
 
@@ -26,7 +26,7 @@ One deliberate exception to "a session is required": while the server requires s
 - **Ids** — library ids, IMDb ids, session ids, tokens, cookies, passwords, PINs.
 - **Addresses** — full URLs, host names, IP addresses. A request is reported by its *shape*: `GET /img/:id?w=256 → 401`.
 - **File paths.**
-- **The profile** — the batch carries a profile id so the server can check the switch; it is used for the "active profiles per day" count of the older usage events and is **not** stored with error reports, timings or control counts.
+- **The profile** — the batch carries a profile id so the server can check the switch; it is used for the "active profiles per day" count of the usage events and is **not** stored with error reports, timings or control counts.
 - **A device fingerprint** — the website sends its browser family and major version and the system's family (`chrome 141`, `android`); the TV its model and Android level. The "install id" is a random number made on the device, tied to nothing, hashed again with a server-side salt and cut to six characters before it is stored — enough to count "three different devices", useless for anything else.
 
 How this is held, in order:
@@ -58,7 +58,7 @@ One `POST /api/usage` per batch, at most every 20 seconds while there is somethi
 }
 ```
 
-### Usage events (`events`, as before)
+### Usage events (`events`)
 
 | `n` | Fields | Meaning |
 |---|---|---|
@@ -89,15 +89,6 @@ One entry per **kind of thing that went wrong**, with a count — forty failed p
 
 The fingerprint — the id a kind is known by — is made **on the server**: `sha1(app | kind | reduced message | reduced location)`, ten characters. Because numbers, ids, hosts, paths and line numbers are gone before it is computed, the same fault from any device in any week is the same fingerprint, and a new release does not make every error "new".
 
-| Before (what the device saw) | After (what is stored) |
-|---|---|
-| `GET http://10.0.0.5:4000/img/3f9a2c1b7d4e?w=256` answered 401, 37 times | `image /img/:id?w=256 → 401` ×37, status 401 |
-| `Cannot read properties of undefined (reading 'duration')` at `http://10.0.0.5:4000/js/screens/player.js?v=ab12:onStall:120:33` | `Cannot read properties of undefined (reading 'duration')` @ `screens/player.js:onStall` |
-| `Could not open "The Example Film (1999)" from D:\Movies\The Example Film (1999)\The Example Film.mkv` | `Could not open '…' from <path>` |
-| `Request timed out after 30000 ms (attempt 3)` | `Request timed out after N ms (attempt N)` |
-| `token=abc123def456 rejected for anna@example.com` | `token=<redacted> rejected for <email>` |
-| `console.warn("[player] stalled", item.title)` | `[player] stalled <string>` |
-
 Client limits: one entry per kind (repeats count up), 40 kinds a session, 120 kinds a device a day, 20 entries a batch; a batch that did not get through keeps its reports for the next one; nothing is sent offline; everything held is forgotten when the switch is off.
 
 ### Timings (`tel.t`)
@@ -108,7 +99,7 @@ Client limits: one entry per kind (repeats count up), 40 kinds a session, 120 ki
 |---|---|---|
 | `app_start_home` | the page's navigation start / the TV bundle starting to run → **Home usable**: the first row's cards are in the layout and one frame has been drawn. Only when the app opened straight onto Home (no profile wall), in the foreground | – |
 | `gate_home` | a profile accepted at the wall (password and PIN already answered) → Home usable | – |
-| `nav_paint` | **navigation start → first content painted**: the route change is dispatched → the first frame after the destination screen has rendered its content. Website: the router's own clock around the screen's render. TV: ONE clock, `tv-native/src/routeTiming.ts` — the press that asked for the screen (or the navigator's state change when nothing was pressed) → the screen says its content is on (`useRouteShown`: its first list has arrived and is committed). The same number is the `route` event's `ms`, as on the website; a return to a screen that is still mounted is counted (`route` without `ms`) and not timed. **Not** the previous screen's dwell time — before 5.1.32 the TV's `route` event reported that as `ms` | screen pattern |
+| `nav_paint` | **navigation start → first content painted**: the route change is dispatched → the first frame after the destination screen has rendered its content. Website: the router's own clock around the screen's render. TV: ONE clock, `tv-native/src/routeTiming.ts` — the press that asked for the screen (or the navigator's state change when nothing was pressed) → the screen says its content is on (`useRouteShown`: its first list has arrived and is committed). The same number is the `route` event's `ms`, as on the website; a return to a screen that is still mounted is counted (`route` without `ms`) and not timed. | screen pattern |
 | `title_content` | a title page asked for → its hero block (title, buttons) laid out, plus a frame | `library` `catalogue` |
 | `title_backdrop` | a title page asked for → its backdrop picture loaded | `library` `catalogue` |
 | `grid_first_poster` | a screen with a grid or shelves asked for → the first card poster loaded | screen pattern |
@@ -137,94 +128,7 @@ A control is tagged where it is built:
 - website: `"data-ui": "detail.play"` on the element (one delegated click listener reads it; nothing is ever guessed from a control's text). A control that is not a click on an element — a keyboard shortcut, a tap zone — calls `uiHit("player.seek.fwd")`.
 - TV: `uiId="detail.play"` on a `Focusable`, `Btn` or `Chip` (and the small wrappers that pass it through). Without it nothing happens.
 
-The vocabulary (`src/lib/tel/controls-vocab.js`) — 508 ids: 324 on the website, 256 on the TV, 168 on both. 362 on the phone app (letter `p`, the table after this one).
-
-| Area | Website only | TV app only | Both |
-|---|---|---|---|
-| actions | – | `actions.pick` | – |
-| browse | `browse.chip.pick` `browse.filter.clear` `browse.genre.open` `browse.loadmore` `browse.option.pick` `browse.sort.open` | `browse.retry` | `browse.category.pick` `browse.surprise` `browse.unwatched` |
-| card | `card.remove` `card.hh.add` | – | `card.open` |
-| child | `child.google` | – | `child.age` `child.forgot` `child.off` `child.on` `child.open` (Children mode: js/childmode.js, screens/ChildMode.tsx — docs/children-mode.md) |
-| detail | `detail.download.device` `detail.more` `detail.episode.download` `detail.episode.offline` `detail.episode.playontv` `detail.episode.watched` `detail.offline` `detail.offline.wish` `detail.episode.wish` `detail.playontv` `detail.rollagain` `detail.save` `detail.season.open` `detail.sources.fold` `detail.sources.more` `detail.sources.retry` `detail.synopsis.more` `detail.trailer.close` `detail.trailer.pick` | `detail.season.pick` `detail.season.watched` `detail.similar` `detail.source.pick` | `detail.download.cancel` `detail.episode.play` `detail.episode.replace` `detail.follow` `detail.mylist` `detail.play` `detail.replace` `detail.restart` `detail.source.download` `detail.source.play` `detail.sources` `detail.trailer` `detail.watched` `detail.xray` `detail.hh.dismiss` `detail.recommend` `detail.franchise` |
-| calendar | – | – | `calendar.day` `calendar.month` `calendar.next` `calendar.open` `calendar.play` `calendar.retry` `calendar.save` `calendar.tab` `calendar.today` `calendar.view` |
-| downloadpicker | `downloadpicker.confirm` | – | – |
-| downloads | `downloads.another` `downloads.cancel` `downloads.offline.save` `downloads.offline.wish` `downloads.open` `downloads.play` `downloads.remove` `downloads.retry` | `downloads.row` | – |
-| home | `home.hero.pick` `home.wrapped.hide` | `home.hero.party` `home.switchprofile` | `home.hero.details` `home.hero.mute` `home.hero.play` `home.retry` `home.hh.all` `home.wrapped` (the Wrapped season shortcut, until 2027-01-01) |
-| mylist | – | `mylist.filter` | – |
-| nav | `nav.downloads` `nav.getapps` `nav.more` `nav.new` `nav.remote` `nav.saved` | – | `nav.ai` `nav.calendar` `nav.home` `nav.movies` `nav.mylist` `nav.profile` `nav.search` `nav.settings` `nav.shows` |
-| more | `more.apps` `more.calendar` `more.children` `more.downloads` `more.home` `more.household` `more.list` `more.movies` `more.new` `more.pair` `more.party` `more.pick` `more.profile` `more.remote` `more.report` `more.saved` `more.search` `more.settings` `more.shows` `more.taste` `more.wrapped` | – | – |
-| newpassword | – | `newpassword.signout` `newpassword.submit` | – |
-| party | – | `party.join` | – |
-| peek | `peek.close` `peek.playontv` `peek.remove` | – | `peek.details` `peek.mylist` `peek.play` `peek.hh.dismiss` `peek.recommend` |
-| pick | – | `pick.retry` `pick.unfold` | `pick.another` `pick.example` `pick.go` `pick.open` `pick.option` |
-| picker | – | `picker.open` `picker.pick` | – |
-| player | `player.airplay` `player.fullscreen` `player.offline` `player.party.share` `player.party.tapjoin` `player.pip` `player.playontv` `player.quality.pick` `player.recommend` | `player.autoplay` `player.back` `player.slowstart.lower` `player.slowstart.wait` `player.stall.lower` `player.stall.retry` | `player.audio.dialogue` `player.audio.night` `player.audio.pick` `player.mute` `player.next` `player.party` `player.party.handover` `player.party.react` `player.party.start` `player.playpause` `player.replace` `player.retry` `player.scrub` `player.seek.back` `player.seek.fwd` `player.settings.open` `player.skipintro` `player.speed.open` `player.speed.pick` `player.startover` `player.stillwatching.done` `player.stillwatching.keep` `player.subtitles.open` `player.subtitles.pick` `player.subtitles.resync` `player.subtitles.style` `player.subtitles.undo` `player.upnext.dismiss` `player.upnext.play` `player.xray` `player.franchise.dismiss` `player.franchise.open` `player.franchise.play` `player.franchise.save` |
-| profile | `profile.add` `profile.gate.close` `profile.save` | `profile.pin.submit` | `profile.pick` `profile.unlock` |
-| household | – | – | `household.filter` `household.tab` |
-| group | – | – | `group.open` `group.start` `group.join` `group.option` `group.deal` `group.yes` `group.maybe` `group.no` `group.undo` `group.add` `group.extend` `group.finish` `group.play` `group.next` `group.again` `group.leave` `group.end` `group.howto` `group.tutorial.next` `group.tutorial.skip` `group.screen` `group.votehere` `group.ai` `group.vibe` `group.vibe.done` `group.vibe.any` `group.vibe.change` `group.ask` `group.swipe` |
-| franchise | – | – | `franchise.entry` `franchise.order` `franchise.play` `franchise.save` |
-| rating | `rating.star` | – | – |
-| remote | `remote.audio` `remote.back` `remote.close` `remote.continuehere` `remote.device.open` `remote.device.pick` `remote.dpad` `remote.home` `remote.more` `remote.mute` `remote.next` `remote.padmode` `remote.play` `remote.playpause` `remote.rename` `remote.seek` `remote.sheet.pick` `remote.skip` `remote.stop` `remote.subdelay` `remote.subtitles` `remote.view` `remote.volume` | – | – |
-| recommend | – | – | `recommend.close` `recommend.person` `recommend.send` |
-| replace | `replace.other.note` | `replace.cancel.ask` `replace.early` `replace.other.voice` | `replace.cancel` `replace.next` `replace.other` `replace.other.another` `replace.other.next` `replace.other.send` `replace.pick` `replace.reason` |
-| report | – | – | `report.peek` `report.send` |
-| row | `row.arrow` | – | – |
-| saved | `saved.clear.watched` `saved.next.save` `saved.offer.save` `saved.pack` `saved.pack.go` `saved.pack.length` `saved.pack.pick` `saved.play` `saved.play.next` `saved.remove` `saved.remove.show` `saved.rest.open` `saved.rest.play` `saved.rest.retry` `saved.smartnext` `saved.wish.cancel` `saved.wish.dismiss` | – | – |
-| search | `search.clear` | – | `search.recent.pick` `search.suggestion.pick` `search.voice` `search.voice.lang` `search.retry` |
-| settings | `settings.accent` `settings.done` `settings.link` `settings.look` `settings.rows.hide` `settings.theme` `settings.toggle` | `settings.audio.dialogue` `settings.audio.night` `settings.autoplay` `settings.av.fps` `settings.av.surround` `settings.downloads` `settings.genre` `settings.notices` `settings.party` `settings.ready` `settings.report` `settings.signout` `settings.taste` `settings.wrapped` `settings.subs.auto` `settings.subs.bg` `settings.subs.color` `settings.subs.lang` `settings.subs.opacity` `settings.subs.pos` `settings.subs.size` `settings.subs.weight` `settings.trailers` `settings.tvname` `settings.tvname.pick` `settings.update` `settings.usagestats` `settings.whatsnew` `settings.hh.sent` `settings.hh.toggle` | `settings.hh.mute` |
-| taste | `taste.back` `taste.edit` `taste.key` `taste.swipe` `taste.unnope` | – | `taste.done` `taste.love` `taste.more` `taste.nope` `taste.skip` `taste.undo` |
-| signin | `signin.getapps` | `signin.mode.google` `signin.submit` | – |
-| state | – | `state.action` | – |
-| story (the Aurora Play story frame, js/play/story.js: Wrapped; on the TV screens/Wrapped.tsx) | `story.close` `story.skip` | – | `story.next` `story.pause` `story.prev` |
-| update | – | `update.install` `update.later` `update.restart` `update.retry` | – |
-| whatsnew | – | `whatsnew.log` | `whatsnew.go` |
-| wrapped | `wrapped.all` `wrapped.browse` `wrapped.share` `wrapped.story` | `wrapped.done` | `wrapped.replay` `wrapped.retry` |
-| xray | `xray.more` | – | – |
-
-<!-- phone-controls -->
-
-**The Android phone app** (`"p"`; `tv-native/src/phone`, plus the player it shares with the TV, `tv-native/src/playback`). Tagged like the TV (`uiId="…"`, `uiHit(id, 'touch')`), counted under its own app — `app: "phone"` in the batch. A phone control that means the same as one on the TV or the site reuses that id; the ones only the phone has start with `phone.`.
-
-| Area | Phone app only | Shared with the TV and/or the site |
-|---|---|---|
-| phone | `phone.browse.genre` `phone.detail.episodes` `phone.detail.playon` `phone.detail.share` `phone.episode.more` `phone.home.remove` `phone.menu.calendar` `phone.menu.downloads` `phone.menu.party` `phone.menu.remote` `phone.menu.report` `phone.menu.settings` `phone.menu.switch` `phone.mylist.browse` `phone.peek.details` `phone.peek.recommend` `phone.player.fit` `phone.player.lock` `phone.player.pip` `phone.player.playontv` `phone.player.rotate` `phone.player.unlock` `phone.remote.device` `phone.save.film` `phone.settings.remote` `phone.settings.saved` `phone.settings.switch` `phone.settings.wrapped` `phone.taste.retry` `phone.wrapped.browse` `phone.wrapped.retry` `phone.edit.avatar` `phone.edit.color` `phone.edit.removepw` `phone.request.leave` `phone.request.send` `phone.settings.editprofile` `phone.settings.photo` `phone.settings.photoremove` `phone.update.allow` `phone.menu.apps` `phone.menu.whatsnew` `phone.pair.approve` `phone.pair.cancel` `phone.pair.continue` `phone.pair.done` `phone.pair.ignore` `phone.pair.retry` `phone.pair.signin` `phone.pair.type` `phone.remote.pair` `phone.settings.pair` `phone.settings.whatsnew` `phone.update.done` `phone.whatsnew.apps` `phone.whatsnew.older` `phone.whatsnew.retry` `phone.settings.saveto` | – |
-| more | – | `more.apps` `more.calendar` `more.children` `more.downloads` `more.home` `more.household` `more.list` `more.movies` `more.new` `more.pair` `more.party` `more.pick` `more.profile` `more.remote` `more.report` `more.saved` `more.search` `more.settings` `more.shows` `more.taste` `more.wrapped` (the More sheet = the website's menu behind More, docs/android-phone/NAV.md) |
-| remote | – | `remote.audio` `remote.back` `remote.close` `remote.continuehere` `remote.device.open` `remote.device.pick` `remote.dpad` `remote.home` `remote.more` `remote.mute` `remote.next` `remote.padmode` `remote.play` `remote.playpause` `remote.rename` `remote.seek` `remote.sheet.pick` `remote.skip` `remote.stop` `remote.subdelay` `remote.subtitles` `remote.view` `remote.volume` (the remote screen, the website's own ids — 2026-11-11) |
-| actions | – | `actions.pick` |
-| browse | – | `browse.category.pick` `browse.retry` `browse.unwatched` |
-| card | – | `card.open` |
-| child | – | `child.age` `child.forgot` `child.off` `child.on` `child.open` (Children mode's sheet, phone/sheets/ChildModeSheet.tsx) |
-| detail | – | `detail.follow` `detail.mylist` `detail.play` `detail.recommend` `detail.restart` `detail.season.pick` `detail.season.watched` `detail.sources` `detail.trailer` `detail.watched` `detail.xray` `detail.franchise` `detail.episode.offline` `detail.episode.wish` `detail.offline.wish` `detail.offline.choose` |
-| calendar | – | `calendar.day` `calendar.month` `calendar.next` `calendar.open` `calendar.play` `calendar.retry` `calendar.save` `calendar.tab` `calendar.today` `calendar.view` |
-| downloads | – | `downloads.row` `downloads.offline.save` `downloads.offline.wish` |
-| franchise | – | `franchise.entry` `franchise.order` `franchise.play` `franchise.save` |
-| home | – | `home.hero.details` `home.hero.play` `home.retry` `home.wrapped` |
-| mylist | – | `mylist.filter` |
-| nav | `nav.more` | `nav.home` `nav.movies` `nav.mylist` `nav.profile` `nav.remote` `nav.search` `nav.settings` `nav.shows` |
-| newpassword | – | `newpassword.signout` `newpassword.submit` |
-| offline (the size sheet, offline/SizeSheet.tsx) | `offline.always` `offline.notnow` `offline.scope.pick` `offline.size.pick` `offline.sound.pick` | `offline.choose.all` `offline.choose.cancel` `offline.choose.clear` `offline.choose.pick` `offline.choose.save` `offline.choose.season` `offline.choose.size` (Choose episodes, the website's too) |
-| party | – | `party.join` |
-| player | – | `player.audio.dialogue` `player.audio.night` `player.audio.pick` `player.autoplay` `player.back` `player.mute` `player.next` `player.party` `player.party.handover` `player.party.react` `player.party.start` `player.playpause` `player.replace` `player.retry` `player.scrub` `player.seek.back` `player.seek.fwd` `player.settings.open` `player.skipintro` `player.slowstart.lower` `player.slowstart.wait` `player.speed.open` `player.speed.pick` `player.stall.lower` `player.stall.retry` `player.startover` `player.stillwatching.done` `player.stillwatching.keep` `player.subtitles.open` `player.subtitles.pick` `player.subtitles.resync` `player.subtitles.style` `player.subtitles.undo` `player.upnext.dismiss` `player.upnext.play` `player.xray` `player.franchise.dismiss` `player.franchise.open` `player.franchise.play` `player.franchise.save` |
-| profile | – | `profile.pick` `profile.pin.submit` `profile.unlock` |
-| recommend | – | `recommend.close` `recommend.send` |
-| report | – | `report.peek` `report.send` |
-| saved (On this device, offline/Place.tsx) | `saved.job.cancel` `saved.job.dismiss` `saved.job.pause` `saved.job.resume` `saved.job.retry` | `saved.clear.watched` `saved.next.save` `saved.play` `saved.play.next` `saved.remove` `saved.remove.show` `saved.rest.open` `saved.rest.play` `saved.rest.retry` `saved.smartnext` `saved.wish.cancel` `saved.wish.dismiss` |
-| search | – | `search.recent.pick` `search.retry` `search.suggestion.pick` `search.voice` `search.voice.lang` |
-| settings | – | `settings.autoplay` `settings.downloads` `settings.genre` `settings.hh.mute` `settings.hh.sent` `settings.hh.toggle` `settings.party` `settings.ready` `settings.report` `settings.signout` `settings.subs.auto` `settings.subs.lang` `settings.update` `settings.usagestats` |
-| signin | `signin.mode.qr` `signin.mode.typed` | `signin.submit` |
-| toast | `toast.action` | – |
-| update | – | `update.install` `update.later` |
-
-<!-- /phone-controls -->
-
-**The sign-in round (auth-round, 2026-10-31).** The sign-in, request-access, reset and new-password screens on every app (docs/auth-round.md). `signin.request` and `phone.request.done` are gone (the Sign in · Request access switch replaced them); `signin.mode.qr` and `signin.mode.typed` are the phone's only now.
-
-| App | Controls |
-|---|---|
-| Website | `profile.forgot` `profile.forgotcurrent` `signin.forgot` `signin.reset.admin` `signin.reset.code` `signin.reset.email` `signin.reset.google` `signin.tab.request` `signin.tab.signin` |
-| TV app | `gsignup.submit` `profile.forgot` `request.google` `request.submit` `reset.admin.again` `reset.admin.back` `reset.admin.code` `reset.admin.send` `reset.admin.waitback` `reset.back` `reset.code.back` `reset.code.send` `reset.email.back` `reset.email.done` `reset.email.send` `reset.new.back` `reset.new.others` `reset.new.restart` `reset.new.save` `signin.forgot` `signin.google.back` `signin.google.retry` `signin.reveal` `signin.sent.back` `signin.tab.request` `signin.tab.signin` |
-| Phone app | `phone.auth.device.back` `phone.auth.device.retry` `phone.auth.forgot` `phone.auth.google` `phone.auth.google.signup` `phone.auth.reveal` `phone.auth.sent.done` `phone.auth.tab.request` `phone.auth.tab.signin` `phone.auth.wall` `phone.edit.forgotcurrent` `phone.edit.signoutothers` `phone.reset.admin` `phone.reset.admin.send` `phone.reset.back` `phone.reset.code` `phone.reset.code.send` `phone.reset.email` `phone.reset.email.done` `phone.reset.email.send` `phone.reset.google` `phone.reset.other` `phone.reset.restart` `phone.reset.save` `phone.reset.signoutothers` |
-
+The ids, and which app has which, are in `src/lib/tel/controls-vocab.js` (`w` the website, `t` the TV app, `p` the phone app). The phone reuses an id when the control means the same as on the TV or the site; the ones only it has start with `phone.`.
 
 ## What the server keeps (Retention)
 
@@ -232,7 +136,7 @@ Aggregates, not logs. Nothing below grows with use beyond its cap.
 
 | Store (under `data/usage/`) | Holds | Bounds |
 |---|---|---|
-| `events-YYYY-MM.jsonl` | the older usage events, one line per batch (no `tel`) | 30 MB a month, 3 months |
+| `events-YYYY-MM.jsonl` | the usage events, one line per batch (no `tel`) | 30 MB a month, 3 months |
 | `tel-errors.json` | per fingerprint: message, where, counts, versions, models, screens, sign-in mode, connection, context numbers, per-day and per-hour counts, hashed device ids per day, first seen / first version, known-or-ignored | 300 fingerprints (the stalest goes first), 30 days of days, 48 h of hours, 40 device ids a day, 12 values per breakdown; a fingerprint unseen for 30 days is dropped |
 | `tel-timings.json` | one histogram per metric × app × version × device class × connection × split: 140 buckets, each 15 % wider than the last (a percentile is within ±7 %) | 3000 histograms, the 4 newest versions per app, 45 days untouched |
 | `tel-controls.json` | per day × app × control: presses, sessions that used it, by screen, by input | 30 days |
@@ -254,26 +158,19 @@ One alert carries everything that qualified since the last one; at most one per 
 
 "Mark as known" keeps a kind in the lists and stops it being announced as new; "Ignore" keeps counting it but takes it out of the lists and the alerts. A few kinds are born ignored (`BENIGN` in `src/lib/tel/vocab.js`): the browser's "ResizeObserver loop" notice, "Script error." from another origin, aborted requests, refused autoplay, a cut-short page cross-fade, React Native's development notices, and a 401 / 403 / 429 answer to a password, PIN or code (somebody's slip, not a fault — still counted, and visible under Ignored, where a sign-in that broke for everyone would show as a very large number).
 
-## What it costs
+## Watch time and presence
 
-`node scripts/tel-bench.js` prints these on the machine it runs on (a TV box's CPU is roughly 10–30× slower than the laptop these are from):
+Kept apart from the usage stats (`src/lib/watchtime.js`, `data/watch-sessions.json`), and shown in the admin under Home → Activity and Insights.
 
-| | |
-|---|---|
-| a key press | one assignment (`lastInput = now`) — about 80 ns |
-| a press on a tagged control | two property reads and an increment, nothing allocated — about 20 ns; a million presses grow the heap by ~30 KB |
-| a repeat of a known error | a map lookup and an increment — about 0.4 µs |
-| a new error message | reduced and counted — about 6 µs, once per kind per session |
-| a batch on the wire | ~340 bytes ordinary, ~1.6 KB busy; an evening of browsing is a few dozen batches, ~20 KB |
-| a batch on the server | ~130 µs for a busy one (scrub, fingerprint, count) — thirty devices sending three a minute is 0.02 % of one core |
-| the timing middleware | ~0.2 µs on a request it does not watch, ~0.35 µs on one it does |
-| on disk | 30 devices × 30 days: ~170 KB in all, and it stops there — every store is a fixed-size aggregate |
-
-Nothing is written to storage per event on either client: the website writes one small `localStorage` entry when a batch with error reports goes out; the TV writes to AsyncStorage when the app comes to the front or leaves it, and when a batch with error reports goes out. Nothing is sent during a key-repeat burst or between a player's mount and its first frame: the sender asks `quiet()` first and tries again in 1.5 s.
+- **Watch time is media that really played**, times the server's clock allows: each report adds at most what the clock let through since the last one, never more than 60 seconds, and a session never counts more than twice the title's length plus five minutes. A paused player, a sleeping laptop and a device with a wrong clock add nothing.
+- **A session ends** after 45 seconds without a report, after 30 minutes on pause, or when the player closes; its end is the last moment something played.
+- **Two screens of one person on one title** count once. Two people count twice.
+- **A saved copy watched offline** is reported when the server can be reached again, one record per sitting.
+- **Connected** means the screen's socket answers. The server pings every 30 seconds; a client that says nothing for 150 seconds is gone. "Not answering" is a screen that said it was playing and then went quiet for 45 seconds.
 
 ## How to add
 
-**A control.** Tag it (`"data-ui": "area.thing"` / `uiId="area.thing"`), add the id to `src/lib/tel/controls-vocab.js` with the letters of the apps that have it — `"w"` the site, `"t"` the TV app, `"p"` the phone app (`"wt"`, `"tp"`, `"wtp"`…), add it to the table above. `npm test` fails until all three agree. Use an existing id when the other app already has the same control.
+**A control.** Tag it (`"data-ui": "area.thing"` / `uiId="area.thing"`), and add the id to `src/lib/tel/controls-vocab.js` with the letters of the apps that have it (`"wt"`, `"tp"`, `"wtp"`…). `npm test` fails until the two agree. Use an existing id when the other app already has the same control.
 
 **A timing.** Add it to `TIMINGS` in `src/lib/tel/vocab.js` (label, longest value kept, the split if any) and to the table above with its exact from → to; then one line where it ends: `tmStart("x")` … `tmEnd("x", split)` for a span, `sinceNav("x", split)` for "since this screen was asked for", `tmValue("x", ms, split)` for a value measured elsewhere. Define it once and use the same definition on both apps — a timing that means two things compares nothing.
 

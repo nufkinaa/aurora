@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Splits the browser tests (test/ui/*.test.js) into shards of about the same
-// length, for the GitHub workflow .github/workflows/ui.yml (docs/ci.md).
+// length, for the GitHub workflow .github/workflows/ui.yml (docs/testing.md).
 //
 //   node tools/ci/ui-shards.js                      # 8 shards of every file, as JSON
 //   node tools/ci/ui-shards.js --shards 6

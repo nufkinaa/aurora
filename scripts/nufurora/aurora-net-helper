@@ -1,9 +1,9 @@
 #!/bin/bash
 # aurora-net-helper — the ONE root task Aurora may ask for about the network:
 # make the server send over TCP with BBR, the fq queue and no slow start after
-# a pause (what kept films playing on lossy long lines in
-# docs/qa/streaming-efficiency/REPORT.md §3.2), or put back what was there.
-# The admin's Server → "Network for streaming" (docs/network-for-streaming.md).
+# a pause (what keeps films playing on lossy long lines), or put back what was
+# there.
+# The admin's Server → "Network for streaming" (docs/nufurora.md).
 #
 # Installed once by the admin, root-owned, OUTSIDE the repo (Aurora's own user
 # can write the repo; a root helper it could edit would be root for anyone):

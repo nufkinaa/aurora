@@ -1,9 +1,9 @@
 # Runs aurora-update.service every ten minutes (and five minutes after boot).
 # Nothing to edit here. Pause the updates:  sudo systemctl disable --now aurora-update.timer
-# docs/nufurora-auto-update.md has the details.
+# docs/nufurora.md has the details.
 [Unit]
 Description=Aurora auto-update every ten minutes
-Documentation=https://github.com/nufkinaa/aurora/blob/master/docs/nufurora-auto-update.md
+Documentation=https://github.com/nufkinaa/aurora/blob/master/docs/nufurora.md
 
 [Timer]
 OnBootSec=5min

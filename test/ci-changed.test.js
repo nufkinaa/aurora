@@ -24,7 +24,7 @@ test("prefix matching: a folder prefix, or a whole path", () => {
   assert.equal(matchesAny("tv-native/src/api.ts", PREFIXES), true);
   assert.equal(matchesAny(".github/workflows/ci.yml", PREFIXES), true);
   assert.equal(matchesAny("tv-native-old/x", PREFIXES), false);
-  assert.equal(matchesAny("docs/ci.md", PREFIXES), false);
+  assert.equal(matchesAny("docs/testing.md", PREFIXES), false);
   assert.equal(matchesAny("tv-native", ["tv-native"]), true);
   assert.equal(matchesAny("tv-native/a", ["tv-native"]), true);
   assert.equal(matchesAny("tv-nativex", ["tv-native"]), false);
@@ -82,9 +82,9 @@ test("the CLI writes run=true|false for the workflow, and refuses no --match", {
   }
 });
 
-// The tv-native job's gate and checkout must cover every repo file outside
-// tv-native/ that its logic tests read (the website/server parity checks), or a
-// change there would skip the job, or the job would fail on a missing file.
+// The tv-native job's gate must cover every repo file outside tv-native/ that
+// its logic tests read (the website/server parity checks), or a change there
+// would skip the job.
 // The reads are found the way the tests write them: '../../../x' literals, and
 // path.join(ROOT, 'a', 'b') after a ROOT = path.join(__dirname, …) of literals.
 function externalReads() {
@@ -112,7 +112,7 @@ function externalReads() {
   return found;
 }
 
-test("the tv-native job's gate and checkout cover every file outside tv-native/ its tests read", () => {
+test("the tv-native job's gate covers every file outside tv-native/ its tests read", () => {
   const yml = fs.readFileSync(path.join(ROOT, ".github", "workflows", "ci.yml"), "utf8");
   const job = yml.slice(yml.indexOf("\n  tv-native:"));
   assert.ok(job.length > 20, "the tv-native job is in ci.yml");
@@ -124,14 +124,5 @@ test("the tv-native job's gate and checkout cover every file outside tv-native/ 
   for (const [p, file] of reads) {
     assert.ok(fs.existsSync(path.join(ROOT, p)), `${file} reads ${p}, which exists`);
     assert.ok(matchesAny(p, matches), `${file} reads ${p}: add "--match ${p}" to the tv-native job's gate in ci.yml`);
-    if (/^docs\/(qa|android-phone)\//.test(p)) {
-      const sparse = job.slice(job.indexOf("sparse-checkout: |"), job.indexOf("- uses: actions/setup-node"));
-      const reincluded = [...sparse.matchAll(/^\s+(\/docs\/\S+)$/gm)].map((m) => m[1]).some((pat) => {
-        const body = pat.slice(1).split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g, (c) => "\\" + c)).join("[^/]*");
-        const re = new RegExp(`^${body}${pat.endsWith("/") ? "" : "$"}`);
-        return re.test(p);
-      });
-      assert.ok(reincluded, `${file} reads ${p}, which the job's sparse checkout leaves out`);
-    }
   }
 });
