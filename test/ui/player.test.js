@@ -167,7 +167,7 @@ ui.test("started over, then loaded again in the middle: it goes on, it does not 
   await player.open(page, srv, lib.film1.id, { query: "?restart=1" });
   await player.scrubTo(page, 0.5);
   await page.waitForFunction((want) => Math.abs(document.querySelector(".player video").currentTime - want) < 3, FILM_SECONDS / 2);
-  await player.advancing(page, { by: 3 });
+  await player.advancing(page, { by: 7 }); // (its place is saved every five seconds)
   await page.reload();
   await player.playing(page, { id: lib.film1.id });
   assert.ok((await player.state(page)).t > FILM_SECONDS / 2 - 6, "back at the start");
