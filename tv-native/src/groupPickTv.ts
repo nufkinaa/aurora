@@ -1,56 +1,46 @@
-// "What do we watch tonight?" on the TV — the small rules only the TV screen
-// (screens/GroupPick.tsx) needs, kept pure so __tests__/logic/group-pick-tv.test.ts
-// holds them: which view is up, this box's own answers while the server has
-// not said them back yet, the countdown, a person's line, where Play goes.
-// The words and the rules every app shares are groupPick.ts.
-import type {GroupCard, GroupMember, GroupOptions, GroupSession, GroupSettings, GroupVerdict} from './groupPick';
-import {WORDS, currentPick, hasNextPick, limitLabel, playsHere, secondsLeft, stepOf, timeLeft} from './groupPick';
+// "Choose together" on the TV: the small rules only its screen needs (useGroup.ts, screens/GroupPick.tsx).
+// Pure. The rules every app shares are groupPick.ts.
+import type {GroupCard, GroupMember, GroupSession, GroupVerdict} from './groupPick';
+import {currentPick, playsHere, stepOf} from './groupPick';
+import {lengthWords} from './when';
 
-// ---------- which view ----------
-type TvView = 'loading' | 'failed' | 'tutorial' | 'start' | 'lobby' | 'swipe' | 'waiting' | 'result' | 'nomatch' | 'vibe' | 'vibed' | 'thinking' | 'ai' | 'chosen' | 'ended';
-export const viewOf = (o: {
-  options: GroupOptions | null;
-  optionsFailed: boolean;
-  session: GroupSession | null;
-  lost: string | null; // the server no longer knows this session (its message)
-  tutorial: boolean; // the explanation is open (first time, or "How it works")
-}): TvView => {
-  if (o.tutorial) return 'tutorial';
-  if (o.lost != null) return 'ended';
-  if (o.session) {
-    const step = stepOf(o.session);
-    if (step === 'result') return currentPick(o.session) ? 'result' : 'nomatch';
-    return step;
-  }
-  if (o.optionsFailed) return 'failed';
-  if (!o.options) return 'loading';
-  return 'start';
+// ---------- which page ----------
+export type RoomStep = 'closed' | 'lobby' | 'swipe' | 'waiting' | 'result' | 'nomatch' | 'vibe' | 'vibed' | 'thinking' | 'ai' | 'chosen';
+/** `s`: null while the room opens, which already shows its lobby. `lost`: the server no longer knows it. */
+export const roomStep = (s: GroupSession | null, lost: string | null): RoomStep => {
+  if (lost != null) return 'closed';
+  if (!s) return 'lobby';
+  const step = stepOf(s);
+  if (step === 'result') return currentPick(s) ? 'result' : 'nomatch';
+  return step === 'ended' ? 'closed' : step;
 };
 
-/** The start form's first choices: the server's defaults (films, anything, any length, 3 min). */
-export const firstSettings = (options: GroupOptions | null): GroupSettings => {
-  const limits = options?.limits || [];
-  return {
-    kind: 'movie',
-    mood: 'any',
-    length: 'any',
-    limitSec: limits.includes(180) ? 180 : limits[0] || 180,
-  };
+// ---------- the words ----------
+const names = (n: string[]): string => (n.length < 2 ? n[0] || '' : n.length > 3 ? `${n.length} people` : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`);
+/** "Waiting for Dana and Avi": who has not answered (`done`) or not said their mood (`vibed`). */
+export const waitingFor = (s: GroupSession, key: 'done' | 'vibed'): string => {
+  const left = s.members.filter(m => m.role === 'voter' && !m[key] && !m.away && m.id !== s.you?.id).map(m => m.name);
+  return left.length ? `Waiting for ${names(left)}` : 'Almost there';
 };
+/** "Film, 2021, 1 h 48 min" */
+export const cardFacts = (c: GroupCard): string => [c.type === 'show' ? 'Show' : 'Film', c.year, c.runtime && c.type !== 'show' ? lengthWords(c.runtime * 60) : null].filter(Boolean).join(', ');
+/** Why this one stands first. */
+export const pickSays = (p: {everyone: boolean; of: number; why: string}): string => (p.everyone && p.of > 1 ? (p.of === 2 ? 'You both said yes' : `All ${p.of} of you said yes`) : p.why);
+/** The first two got the very same answers, and it was not a clean yes. */
+export const isTie = (r: NonNullable<GroupSession['result']>): boolean => {
+  const [a, b] = r.picks;
+  return r.index === 0 && !!b && !a.everyone && (['yes', 'maybe', 'no', 'missing'] as const).every(k => (a[k] || 0) === (b[k] || 0));
+};
+/** How far a person is, 0 to 1. */
+export const shareOf = (s: GroupSession, m: GroupMember): number =>
+  s.phase === 'vibe' || s.phase === 'thinking' ? (m.vibed ? 1 : 0) : s.phase !== 'swiping' ? 0 : m.done ? 1 : (m.answered || 0) / Math.max(1, s.deck.length);
 
-/** "Films · Funny · Any length · 3 min" — the chosen settings on one line. */
-export const settingsLine = (s: GroupSettings, options: GroupOptions | null): string => {
-  const label = (list: {id: string; label: string}[] | undefined, id: string) => (list || []).find(x => x.id === id)?.label || '';
-  return [label(options?.kinds, s.kind), label(options?.moods, s.mood), label(options?.lengths, s.length), s.limitSec ? limitLabel(s.limitSec) : '']
-    .filter(Boolean)
-    .join(' · ');
-};
+/** The remote on a card: the way it is thrown is the answer (OK is a yes too, UP leads to the buttons). */
+export const verdictForKey = (eventType: string): GroupVerdict | null => (eventType === 'right' ? 'yes' : eventType === 'left' ? 'no' : eventType === 'down' ? 'maybe' : null);
 
 // ---------- this box's answers, before the server says them back ----------
-// A vote is answered {ok} and not a session; the next copy of the session
-// carries it. Until then the card must not come back (a slow poll that left
-// before the vote landed would bring it back for a moment). `local` holds
-// key → verdict (null: taken back) until the server agrees.
+// A vote is answered {ok}, not with a session, and a slow poll that left before it landed would bring the
+// card back for a moment. `local` holds key to verdict (null: taken back) until the server agrees.
 export type LocalVotes = Record<string, GroupVerdict | null>;
 export const mergeMine = (server: Record<string, GroupVerdict>, local: LocalVotes): Record<string, GroupVerdict> => {
   const out: Record<string, GroupVerdict> = {...server};
@@ -81,36 +71,8 @@ export const undoTarget = (history: string[], mine: Record<string, GroupVerdict>
   return {key: null, history: h};
 };
 
-// ---------- the countdown ----------
-/** The line and how full the bar is (1 → 0), counted from the copy's arrival. */
-export const countdown = (s: Pick<GroupSession, 'deadline' | 'now' | 'limitSec'>, sinceMs: number): {text: string; frac: number; left: number} => {
-  const left = secondsLeft(s, sinceMs);
-  const whole = Math.max(s.limitSec || 0, left, 1);
-  return {text: timeLeft(s, sinceMs), frac: s.deadline ? Math.max(0, Math.min(1, left / whole)) : 0, left};
-};
-
-/** "Let Aurora pick": a voting seat as the seats draw it — its ribbon full and
- *  "Done" once its vibe is in (a seat's vibe is one answer of one). */
+/** "Let Aurora choose" on the phone: a seat is full once its mood is in. */
 export const vibeSeat = (m: GroupMember): GroupMember => ({...m, done: !!m.vibed, answered: m.vibed ? 1 : 0});
-/** Its small words: the device, and Away or Done. */
-export const vibeBadge = (m: GroupMember): string =>
-  [m.on || '', m.role === 'screen' ? WORDS.screenBadge : m.away ? WORDS.awayBadge : m.vibed ? WORDS.doneBadge : ''].filter(Boolean).join(' · ');
-/** The voters only (the room's screens are not swiping), one per person. */
-export const votersOf = (people: GroupMember[]): GroupMember[] => people.filter(m => m.role === 'voter');
-
-// ---------- the result ----------
-/** "Something else": the next pick, or back to the first once they are all seen. */
-export const nextPick = (s: GroupSession): {index: number; label: string} | null => {
-  const r = s.result;
-  if (!r || r.picks.length < 2) return null;
-  return hasNextPick(s) ? {index: r.index + 1, label: WORDS.somethingElse} : {index: 0, label: WORDS.firstPick};
-};
-/** "Pick 2 of 3", or nothing with only one. */
-export const pickCount = (s: GroupSession): string => {
-  const r = s.result;
-  if (!r || r.picks.length < 2) return '';
-  return `${Math.min(r.index, r.picks.length - 1) + 1} of ${r.picks.length}`;
-};
 
 // ---------- Play ----------
 /** groupPickApi.playTarget's answer, turned into the screen the TV opens. */
@@ -145,6 +107,5 @@ export const autoStart = (s: GroupSession, pressedKey: string | null, startedFor
   return playsHere(s, pressedHere) ? s.chosen.card : null;
 };
 
-/** Is this box inside a session that is still going (Back then asks first)? */
-export const sessionLive = (s: GroupSession | null, lost: string | null): boolean =>
-  !!s && lost == null && (s.phase === 'lobby' || s.phase === 'swiping' || s.phase === 'result' || s.phase === 'vibe' || s.phase === 'thinking' || s.phase === 'ai');
+/** Is this box in a room that is still going? */
+export const sessionLive = (s: GroupSession | null, lost: string | null): boolean => !!s && lost == null && s.phase !== 'chosen' && s.phase !== 'ended';
