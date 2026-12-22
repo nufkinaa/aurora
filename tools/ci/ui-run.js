@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // One runner's part of the browser tests (.github/workflows/ui.yml):
 //
-//   node tools/ci/ui-run.js 2/6
+//   node tools/ci/ui-run.js 2/5
 //
 // Two files at a time, each with its own private server and Chrome. A file that
 // fails is run once more, alone: a pass then is reported as FLAKY, not hidden.

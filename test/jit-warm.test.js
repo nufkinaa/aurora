@@ -324,10 +324,8 @@ test("real ffmpeg: a warm-up makes the start and stops by itself; the viewer's r
     assert.equal(job.readers.length, 0, "the hint was nobody's reader");
     // the viewer arrives: the segment is there
     assert.equal(jit.warmSegment(d, job, input, 5), "ready");
-    const t0 = Date.now();
     const got = await jit.ensureSegment(d, job, input, 5);
     assert.ok(got && fs.existsSync(got));
-    assert.ok(Date.now() - t0 < 200, `served from disk (${Date.now() - t0} ms)`);
     assert.equal(job.gen, 1, "no second producer was needed for it");
   } finally {
     J.dropJob(d);

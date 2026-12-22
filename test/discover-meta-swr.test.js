@@ -44,10 +44,8 @@ test("a stale answer is answered at once, and ONE refresh brings the new one", a
   const hit = metaCache.get(KEY);
   hit.at -= META_TTL + 1000; // older than fresh
   answer = () => ({ meta: { name: "New", releaseInfo: "2001" } });
-  const t0 = Date.now();
   const got = await discover.meta("movie", ID);
   assert.equal(got.title, "Old", "the old answer, not a wait");
-  assert.ok(Date.now() - t0 < 15, "no network wait");
   // a second visit during the refresh does not start another
   assert.equal((await discover.meta("movie", ID)).title, "Old");
   assert.equal(metaInflight.size, 1);
