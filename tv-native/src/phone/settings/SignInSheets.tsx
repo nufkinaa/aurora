@@ -17,11 +17,11 @@ export function EmailSheet({id, user, onDone}: {id: string; user: SigninUser; on
   const had = user.email || '';
   return (
     <Sheet title="Email" sub="Sign in with it, and get back in if you forget your password." onClose={closeOverlay}>
-      <EmailForm id={id} had={had} onDone={onDone} />
+      <EmailForm id={id} had={had} mayGo={!!had && !!(user.username || user.hasGoogle)} onDone={onDone} />
     </Sheet>
   );
 }
-function EmailForm({id, had, onDone}: {id: string; had: string; onDone: () => void}) {
+function EmailForm({id, had, mayGo, onDone}: {id: string; had: string; mayGo: boolean; onDone: () => void}) {
   const close = useCloseSheet();
   const field = useFirstField();
   const [email, setText] = useState(had);
@@ -44,7 +44,8 @@ function EmailForm({id, had, onDone}: {id: string; had: string; onDone: () => vo
       <Field ref={field} value={email} onChangeText={t => (setText(t), setBad(''))} error={bad} accessibilityLabel="Email" placeholder="you@example.com" maxLength={80} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" returnKeyType="done" onSubmitEditing={() => save(email.trim())} style={s.first} />
       <Stack style={s.acts}>
         <Btn primary label="Save" uiId="settings.email.save" busy={busy} onPress={() => save(email.trim())} />
-        {had ? <Btn danger label="Remove" disabled={busy} onPress={() => save('')} /> : <CloseBtn label="Cancel" />}
+        {/* (somebody known by nothing but the email keeps it) */}
+        {mayGo ? <Btn danger label="Remove" disabled={busy} onPress={() => save('')} /> : <CloseBtn label="Cancel" />}
       </Stack>
     </>
   );

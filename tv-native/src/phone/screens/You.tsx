@@ -19,13 +19,13 @@ import {colors, EASE, motion, space, type} from '../theme';
 
 /** The other people who use this phone, the last one first: one press asks for their password. */
 function useOthers(profileId: string, on: boolean, visit: number) {
-  const [others, setOthers] = useState<Profile[]>([]);
+  const [others, setOthers] = useState<Profile[] | null>(null);
   useEffect(() => {
     let live = true;
     if (on)
       Promise.all([api.profiles(), loadRecentProfiles()])
         .then(([all, ids]) => live && setOthers(ids.flatMap(id => all.filter(p => p.id === id && id !== profileId && !p.locked)).slice(0, 3)))
-        .catch(() => {});
+        .catch(() => live && setOthers(was => was || []));
     return () => {
       live = false;
     };
@@ -57,7 +57,7 @@ function Voice({profileId}: {profileId: string}) {
 export default function You() {
   const {profileId, switchProfile} = useApp();
   const me = useMe(profileId);
-  const {user} = useUser(profileId);
+  const {user, waiting} = useUser(profileId);
   const news = useNewUnseen();
   const top = useTop();
   const kids = !!me?.kids;
@@ -81,7 +81,8 @@ export default function You() {
         {news ? <Line icon="new" label="What's new" uiId="you.new" right={<View style={s.dot} />} onPress={() => pushPhone('WhatsNew')} /> : null}
         <Line icon="gear" label="Settings" uiId="you.settings" onPress={() => pushPhone('Settings')} />
         <Line icon="child" label={kids ? 'Leave Children mode' : 'Children mode'} uiId="child.open" onPress={openChildMode} style={s.apart} />
-        {kids ? null : (
+        {/* (these come together: a face that came later would push the others from under a finger) */}
+        {kids || !others || waiting ? null : (
           <View style={s.apart}>
             {others.map(p => (
               <Line key={p.id} lead={<Face who={p} size={30} />} label={p.name} says={`Switch to ${p.name}`} uiId="you.switch" onPress={() => leave(p.id)} />

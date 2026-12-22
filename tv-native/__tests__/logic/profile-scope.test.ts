@@ -137,7 +137,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     authRecent: 'the sign-in links that just arrived (the same one again within two minutes is a repeat delivery)',
   },
   'phone/auth/state.ts': {setupFor: 'which profile a sign-in just said has no password yet (keyed by that profile id; read by the set-a-password screen)', nextFace: 'the face pressed in You, for the wall that opens (taken once)'},
-  'phone/settings/Account.tsx': {google: 'whether this server can connect Google'},
+  'phone/settings/Account.tsx': {known: 'what this server is: whether it can connect Google, whether more than one person is here'},
   'passRules.ts': {COMMON: 'a constant (the common passwords the strength hint calls weak)'},
   // "What do we watch tonight?": this box as a session member (person + device); a session itself lives on the server
   'groupPickApi.ts': {deviceId: 'this box, as a member of a group-pick session (person + device)'},
