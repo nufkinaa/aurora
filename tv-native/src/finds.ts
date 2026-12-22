@@ -47,21 +47,24 @@ export function viewOf(r: Answer, sentence = false): Finds {
   return {lead, episode: (lead && r.episode) || null, person: theirs.length ? r.person! : null, theirs, list: r.episode ? [] : knownFirst(rest)};
 }
 
-/** The next answer of the same question laid under what is shown: nothing that is there moves. */
-export function grown(shown: Finds, next: Finds): Finds {
+/** The next answer of the same question laid under what is shown: nothing that is there moves. `late`:
+ *  somebody the first answer did not know. */
+export function grown(shown: Finds, next: Finds): Finds & {late: {person: SearchPerson; items: SearchItem[]} | null} {
   const have = new Set([shown.lead, ...shown.theirs, ...shown.list].filter(i => !!i).map(keyOf));
   const fresh = (i: SearchItem | null) => !!i && !have.has(keyOf(i)) && !!have.add(keyOf(i));
   const guess = !shown.lead || (tierOf(shown.lead) < PART && tierOf(next.lead) >= 1000);
   const lead = !shown.person && guess && fresh(next.lead) ? next.lead : null;
   const theirs = next.theirs.filter(fresh);
-  const list = [...(lead && shown.lead ? [shown.lead] : []), ...[next.lead, ...next.list].filter(fresh)] as SearchItem[];
-  const known = !shown.person && theirs.length ? next.person : null;
+  const late = !shown.person && next.person && theirs.length ? {person: next.person, items: theirs} : null;
+  // (a guess goes on standing, lower down)
+  const list = [...(lead && shown.lead ? [shown.lead] : []), ...(late ? [] : theirs), ...[next.lead, ...next.list].filter(fresh)] as SearchItem[];
   return {
     lead: lead || shown.lead,
     episode: lead ? next.episode : shown.episode,
-    person: shown.person || known,
-    theirs: [...shown.theirs, ...(shown.person || known ? theirs : [])],
+    person: shown.person && next.person?.name === shown.person.name && !shown.person.photo ? next.person : shown.person,
+    theirs: shown.theirs,
     list: [...shown.list, ...list.slice(0, Math.max(0, LIST + 6 - shown.list.length))],
+    late,
   };
 }
 

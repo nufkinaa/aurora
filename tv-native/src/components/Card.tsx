@@ -51,7 +51,7 @@ type CardProps = {
   caption?: boolean;
   // A few words at the picture's foot ("New episode").
   mark?: string | null;
-  // The green tick of a title that is here, where others are not (not under words or a bar).
+  // The green tick of a title that is here, where others are not.
   tick?: boolean;
   // Forwarded to the Focusable (requestTVFocus).
   ref?: React.Ref<View>;
@@ -122,8 +122,8 @@ function Card({
   // [household] the card's own line ("From Dana and 2 others"), when the shelf asks for it
   const line = caption && !frame && !isEpisode && item.meta ? cardLinesShown(String(item.meta), item.hh?.from).filter(Boolean).join(' ') : '';
   const says = !hideLabel && (landscape || item.upNext || !!line);
-  const title = mark || (says ? ltr(String((isEpisode && item.showTitle) || item.title || '')) : '');
-  const sub = mark || !says ? '' : isEpisode ? `S${item.season} E${item.episode}${item.title && item.title !== item.showTitle ? ` · ${item.title}` : ''}` : line;
+  const title = says && !mark ? ltr(String((isEpisode && item.showTitle) || item.title || '')) : '';
+  const sub = mark ? ltr(mark) : !says ? '' : isEpisode ? `S${item.season} E${item.episode}${item.title && item.title !== item.showTitle ? ` · ${item.title}` : ''}` : line;
 
   // ---- the picture's life, as native reports it -----------------------------
   const art = React.useRef<React.ElementRef<typeof AuroraCard> | null>(null);
@@ -196,7 +196,7 @@ function Card({
         onImageFailed={onImageFailed}
         onImageRetry={onImageRetry}
       />
-      {tick && !title && pct === null ? <Image source={HERE} style={styles.here} fadeDuration={0} /> : null}
+      {tick ? <Image source={HERE} style={styles.here} fadeDuration={0} /> : null}
     </Focusable>
   );
 }
@@ -210,7 +210,7 @@ const styles = StyleSheet.create({
   cardWide: {width: WIDE_W, height: WIDE_H, borderRadius: radius.m, borderWidth: 0, backgroundColor: colors.picture},
   cardFrame: {width: FRAME_W, height: FRAME_H, borderRadius: radius.m, borderWidth: 0, backgroundColor: colors.picture},
   layer: {position: 'absolute', left: 0, top: 0, right: 0, bottom: 0},
-  here: {position: 'absolute', left: 8, bottom: 8, width: 24, height: 24},
+  here: {position: 'absolute', right: 8, top: 8, width: 24, height: 24},
   allTile: {alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 12, backgroundColor: colors.bgRaised},
   allText: {color: colors.text, fontSize: 16, lineHeight: 20, fontWeight: '700', textAlign: 'center'},
 });

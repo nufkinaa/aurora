@@ -60,6 +60,7 @@ const PROFILE: Record<string, string[]> = {
   'trail.ts': ['reqs'],
   'trailers.ts': ['resolved', 'prepared'],
   'useBrowse.ts': ['kept'],
+  'useSearch.ts': ['askable', 'answers'],
   'usage.ts': ['queue', 'profile', 'errors', 'profileAllows'],
 };
 

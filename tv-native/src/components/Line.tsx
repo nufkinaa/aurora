@@ -25,18 +25,21 @@ export type LineProps = {
   // Still focusable, reads as not possible (say why in `sub`).
   off?: boolean;
   focus?: boolean;
+  // On a page: LEFT from here opens the rail.
+  edgeLeft?: boolean;
   onPress?: () => void;
   onFocusChange?: (focused: boolean) => void;
   uiId?: string; // [analytics]
   ref?: React.Ref<unknown>;
 };
 
-export default function Line({label, sub, value, icon, leading, leadingW = 40, on, danger, off, focus, onPress, onFocusChange, uiId, ref}: LineProps) {
+export default function Line({label, sub, value, icon, leading, leadingW = 40, on, danger, off, focus, edgeLeft, onPress, onFocusChange, uiId, ref}: LineProps) {
   const line = (
     <Focusable
       ref={ref as never}
       noScale
       hasTVPreferredFocus={focus}
+      edgeLeft={edgeLeft}
       uiId={uiId}
       accessibilityLabel={[label, sub, value, on ? 'chosen' : null].filter(Boolean).join(', ')}
       onFocusChange={onFocusChange}

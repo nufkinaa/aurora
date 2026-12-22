@@ -126,7 +126,8 @@ const Title = React.memo(function Title({c, listed, focus, first, onPress}: {c: 
   );
 });
 
-function PersonSheet({who, of, type, onClose}: {who: XrayPerson; of?: string | null; type?: 'movie' | 'series' | null; onClose: () => void}) {
+/** One person and what they made. */
+export function PersonSheet({who, of, type, onClose}: {who: XrayPerson; of?: string | null; type?: 'movie' | 'series' | null; onClose: () => void}) {
   const {profileId} = rootNav();
   const [data, setData] = useState<PersonData | null>(null);
   const [failed, setFailed] = useState(false);
