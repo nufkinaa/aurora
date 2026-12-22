@@ -271,6 +271,7 @@ const showWords = (eps) => {
 
 const FILM_WORDS = { cinema: "In cinemas", home: "Out to stream or buy" };
 
+// A month at a glance: "9 releases · 2 premieres · 1 film" (null: nothing).
 const monthLine = (items) => {
   if (!items.length) return null;
   const premieres = items.filter((e) => e.kind === "premiere").length;

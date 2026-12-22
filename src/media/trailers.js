@@ -23,6 +23,9 @@
 //                  Apple id" for 30 days, a failed lookup for a day
 //   clips[appleId] Apple's answer: a playlist for 7 days (the URL form may
 //                  change), "no trailer" for 30 days, an error for a day
+//   gone[ytKey]    when a TV last said YouTube does not give this video out
+//                  (private, removed, not in this country): offered LAST for
+//                  30 days, so the next TV starts with one that plays
 // The playlist URL is kept as Apple served it; nothing is downloaded.
 //
 // Every outside answer is counted (lib/signals.js: provider "wikidata:…" /
@@ -41,7 +44,9 @@ const TTL = {
   clipHit: 7 * DAY,
   clipMiss: 30 * DAY,
   error: DAY,
+  gone: 30 * DAY,
 };
+const GONE_MAX = 2000;
 // The Apple TV web app's own parameters. `utsk` and `sf` (the storefront,
 // 143441 = US) may change one day: anything Apple answers that is not the
 // expected shape is "no trailer today" (cached a day), counted, and the
@@ -61,6 +66,7 @@ const getStore = () => {
   if (!store) store = new JsonStore(path.join(config.CACHE_DIR, "trailers.json"), { ids: {}, clips: {} });
   if (!store.data.ids) store.data.ids = {};
   if (!store.data.clips) store.data.clips = {};
+  if (!store.data.gone) store.data.gone = {};
   return store;
 };
 // lib/upstream.js: timeout, a fair share per host, a breaker for a host that
@@ -215,10 +221,13 @@ const appleClip = async (appleId, kind, now) => {
 // typed "Trailer" first). `meta` is injectable for the tests.
 const defaultMeta = (type, id) => require("./discover").meta(type, id);
 let metaImpl = defaultMeta;
-const youtubeIds = async (imdbId, type) => {
+const youtubeIds = async (imdbId, type, now) => {
   try {
     const m = await metaImpl(type === "show" ? "series" : "movie", imdbId);
-    return ((m && m.trailers) || []).filter((k) => typeof k === "string" && YT_RE.test(k)).slice(0, 3);
+    const ids = ((m && m.trailers) || []).filter((k) => typeof k === "string" && YT_RE.test(k));
+    const { gone } = getStore().data;
+    const isGone = (k) => Object.hasOwn(gone, k) && now - gone[k] < TTL.gone;
+    return [...ids.filter((k) => !isGone(k)), ...ids.filter(isGone)].slice(0, 3);
   } catch {
     return [];
   }
@@ -238,7 +247,7 @@ const trailerFor = async ({ imdbId, type } = {}, now = Date.now()) => {
       const clip = await appleClip(idEntry.id, idEntry.kind || (type === "show" ? "shows" : "movies"), now);
       if (clip.hls) return { source: "apple", hls: clip.hls, id: idEntry.id, quality: 1080 };
     }
-    const ids = await youtubeIds(imdbId, type);
+    const ids = await youtubeIds(imdbId, type, now);
     if (ids.length) return { source: "youtube", ids };
     return { source: "none", why: "no trailer known for this title" };
   })();
@@ -251,7 +260,16 @@ const trailerFor = async ({ imdbId, type } = {}, now = Date.now()) => {
 };
 
 // ---------------------------------------------------------------- TV reports
-const report = (b = {}, who = "") => {
+// A TV saying a trailer failed: one log line and one count. `stage` is
+// "resolve" (no playable URL came out) or "play" (the player gave up).
+const rememberGone = (key, now) => {
+  const st = getStore();
+  for (const k of Object.keys(st.data.gone)) if (now - st.data.gone[k] >= TTL.gone) delete st.data.gone[k];
+  if (!Object.hasOwn(st.data.gone, key) && Object.keys(st.data.gone).length >= GONE_MAX) return;
+  st.data.gone[key] = now;
+  st.save();
+};
+const report = (b = {}, who = "", now = Date.now()) => {
   b = b && typeof b === "object" ? b : {};
   const source = ["apple", "youtube"].includes(b.source) ? b.source : "other";
   const stage = ["resolve", "play"].includes(b.stage) ? b.stage : "play";
@@ -260,6 +278,9 @@ const report = (b = {}, who = "") => {
   const why = tidy(b.why, 120) || "unknown";
   console.log(`[trailer] ${source} ${stage} failed on a TV: ${imdbId}${vid} — ${why}${who ? ` (${tidy(who, 40)})` : ""}`);
   try { signals().hit("trailer-fail", `${source}:${stage}`); } catch {}
+  // "unavailable" is YouTube's word about the VIDEO; blocked, timeout, network
+  // and parse are about this TV or this moment, and say nothing about it.
+  if (vid && source === "youtube" && stage === "resolve" && /^unavailable:/.test(why)) rememberGone(String(b.id), now);
   return { source, stage };
 };
 

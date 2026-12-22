@@ -400,6 +400,30 @@ const encode = (src, out, width, blur = 0) =>
       });
   });
 
+// Does this picture have see-through parts (a title's logo art)? The AVIF is
+// 4:2:0 without an alpha plane, so such a picture keeps its WebP: as AVIF it
+// arrived on a black or white box. PNG says so in its colour type (or a tRNS
+// chunk before the pixels), WebP in its header flags.
+const seeThrough = new Map(); // src -> boolean
+const hasAlpha = (src) => {
+  if (seeThrough.has(src)) return seeThrough.get(src);
+  let yes = false;
+  try {
+    const fd = fs.openSync(src, "r");
+    const b = Buffer.alloc(1024);
+    let n = 0;
+    try { n = fs.readSync(fd, b, 0, b.length, 0); } finally { fs.closeSync(fd); }
+    if (n > 26 && b.readUInt32BE(0) === 0x89504e47) yes = b[25] === 4 || b[25] === 6 || b.subarray(0, n).includes("tRNS");
+    else if (n > 26 && b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP") {
+      const kind = b.toString("latin1", 12, 16);
+      yes = (kind === "VP8X" && (b[20] & 0x10) !== 0) || (kind === "VP8L" && (b[24] & 0x10) !== 0);
+    }
+  } catch { return false; }
+  if (seeThrough.size >= FAST_MAX) seeThrough.clear();
+  seeThrough.set(src, yes);
+  return yes;
+};
+
 // The path of a variant of `src` at `width` (ladder-snapped), made if it
 // doesn't exist yet. Resolves null when no variant can be had — callers
 // then send the original. When the reason is "too many waiting" the opts
@@ -421,7 +445,7 @@ const variant = async (src, width, opts = {}) => {
   const now = Date.now();
   // The AVIF first, for an asker that can have it: made → sent; on its way →
   // the WebP meanwhile; not known → looked for on disk below.
-  const avifKey = !blur && w && opts && opts.avif && hasAvif() ? `${src}|${w}|0|avif` : null;
+  const avifKey = !blur && w && opts && opts.avif && hasAvif() && !hasAlpha(src) ? `${src}|${w}|0|avif` : null;
   let lookForAvif = false;
   if (avifKey) {
     const a = fast.get(avifKey);
