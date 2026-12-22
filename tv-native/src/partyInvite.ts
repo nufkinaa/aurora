@@ -1,0 +1,25 @@
+// Somebody asks this person in to watch together (they stand on Home too: useParties.ts). On the phone
+// the words can be pressed; on the TV toasts take no focus, so they say where to go.
+import {resolvePartyRoute} from './party';
+import {isPhone} from './formFactor';
+import {onMessage} from './realtime';
+import {pushScreen} from './rootNav';
+import {ltr} from './householdRecs';
+import {showToast} from './toast';
+import {track} from './usage';
+
+const join = async (code: string) => {
+  const route = await resolvePartyRoute(code);
+  if (!route) return showToast('They stopped watching');
+  track('feat', {f: 'party_join'});
+  pushScreen('Player', {...route, party: code});
+};
+
+export const startPartyInvites = () =>
+  onMessage('party_invite', d => {
+    const p = d.party as {code?: string; title?: string} | undefined;
+    if (!p?.code) return;
+    const words = ltr(`${d.by} is watching ${p.title}.`);
+    if (isPhone()) showToast(`${words} Come along?`, undefined, 8000, {label: 'Join', onPress: () => void join(p.code!)});
+    else showToast(`${words} Join them from Home`, undefined, 8000);
+  });

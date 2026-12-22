@@ -17,7 +17,7 @@ const profiles = require("../profiles");
 const sessions = require("../lib/sessions");
 const realtime = require("../realtime");
 const {
-  readCookie, setSessionCookie, clearSessionCookie, sessionFor, appKind, trustedForReset,
+  readCookie, setSessionCookie, visitOnly, clearSessionCookie, sessionFor, appKind, trustedForReset,
 } = require("../lib/authz");
 const resetgate = require("../lib/resetgate");
 const limit = require("../lib/authlimit");
@@ -49,7 +49,7 @@ const logDevice = (req) => {
 const adminNameFor = (req) => (authmodeLib().get() !== "closed" || sessionFor(req) ? config.ADMIN_NAME : "the admin");
 // A new sign-in session, remembering what asked and how the person proved it.
 const newSession = (req, profileId, via) =>
-  sessions.create(profileId, { ip: realtime.clientIp(req), device: deviceOf(req), kind: appKind(req), via });
+  sessions.create(profileId, { ip: realtime.clientIp(req), device: deviceOf(req), kind: appKind(req), via, visit: visitOnly(req) });
 
 // Minimal health endpoint for the TV's server resolver: stays 200 in every
 // auth mode, carries nothing personal.
@@ -283,9 +283,12 @@ router.post("/api/auth/claim", async (req, res) => {
     recordFail("claim:" + ip);
     return res.status(result.claimed ? 409 : 400).json(result);
   }
-  // claiming signs you in on the spot
-  const sid = newSession(req, result.profileId, "claim");
-  setSessionCookie(req, res, sid);
+  // claiming signs you in on the spot — unless this device was asked not to
+  // keep anybody (authz.wallSession): the tab's unlock is all it has then
+  const old = readCookie(req);
+  if (old) sessions.revoke(old);
+  const sid = visitOnly(req) ? null : newSession(req, result.profileId, "claim");
+  if (sid) setSessionCookie(req, res, sid);
   res.json({ ok: true, user: result.user, profile: result.profile, session: sid, mustReset: !!result.mustReset });
 });
 
@@ -367,7 +370,11 @@ router.post("/api/auth/password", async (req, res) => {
   });
   if (due) return res.json({ ok: true, ...resetgate.finish(req, res, id) });
   // (the change ended the profile's unlock tokens: this device gets a new one)
-  const others = signOutOthers || forgot ? sessions.revokeAllExcept(id, s.sessionKey) : 0;
+  // Being kept signed in ends with the password: every other BROWSER asks for
+  // the new one. The TVs and phones stay, unless "sign out the others" was asked.
+  const others = sessions.revokeAllExcept(id, s.sessionKey, { web: !(signOutOthers || forgot) });
+  const { clientId } = req.body || {}; // (a page that does not say which it is would put itself out)
+  if (clientId) resetgate.tellSignedOut(id, clientId, { web: true });
   res.json({ ok: true, token: profiles.issueToken(id), ...(others ? { signedOutOthers: others } : {}) });
 });
 
@@ -655,6 +662,7 @@ router.post("/api/auth/google/poll", async (req, res) => {
     gPolls.delete(pollId);
     if (p.reset) return res.json({ ok: true, reset: p.reset });
     if (p.childReset) return res.json({ ok: true, childReset: p.childReset });
+    if (visitOnly(req)) sessions.makeVisit(p.session);
     setSessionCookie(req, res, p.session);
     return res.json(outcomeBody(p));
   }
@@ -834,6 +842,7 @@ router.post("/api/auth/google/web-finish", (req, res) => {
   // channel the device flow uses — one consumption path
   if (o.signupSub) return res.json(holdSignup(o.signupSub));
   if (o.reset || o.childReset) return res.json(outcomeBody(o));
+  if (visitOnly(req)) sessions.makeVisit(o.session);
   setSessionCookie(req, res, o.session);
   res.json(outcomeBody(o));
 });

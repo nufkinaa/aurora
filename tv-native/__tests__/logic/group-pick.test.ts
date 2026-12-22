@@ -40,10 +40,9 @@ test('time left, from the server clock', () => {
   }
 });
 
-test('the lines: who is in, who is done, a card, who has seen it', () => {
+test('the lines: who is in, a card, who has seen it', () => {
   const s = session();
   for (const g of [G, web]) {
-    expect(g.progressLine(s)).toBe('1 of 2 done');
     expect(g.joinedLine(s)).toBe('Dana and Avi are in');
     expect(g.joinedLine({members: [s.members[0]]})).toBe(G.WORDS.waiting);
     expect(g.joinedLine({members: [s.members[1]]})).toBe('Dana is in');
@@ -89,7 +88,6 @@ test('the TV voting beside a phone on the same profile: two seats, each named, e
       ['elia|ph', 'phone'],
       ['dana|1', ''],
     ]);
-    expect(g.progressLine(s)).toBe('1 of 2 done');
     expect(g.joinedLine(s)).toBe('Elia (TV) and Elia (phone) are in');
   }
   expect(s.members.map(G.seatName)).toEqual(['Elia (TV)', 'Elia (phone)', 'Dana']);
@@ -124,11 +122,11 @@ test('the pick on screen, and whether there is something else', () => {
 test('codes and the QR address', () => {
   for (const g of [G, web]) {
     expect(g.tidyCode(' ab-c d9 ')).toBe('ABCD');
-    expect(g.codeOk('AB2C')).toBe(true);
-    expect(g.codeOk('AB1C')).toBe(false); // no 1 / I / 0 / O
-    expect(g.codeOk('ABC')).toBe(false);
     expect(g.joinUrl('https://nufurora.com/', 'AB2C')).toBe('https://nufurora.com/#/group/AB2C');
   }
+  expect(G.codeOk('AB2C')).toBe(true);
+  expect(G.codeOk('AB1C')).toBe(false); // no 1 / I / 0 / O
+  expect(G.codeOk('ABC')).toBe(false);
 });
 
 test('an older answer never replaces a newer one', () => {

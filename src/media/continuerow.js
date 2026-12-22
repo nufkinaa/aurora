@@ -35,12 +35,17 @@
 //      something of it is watched again (`hidden`, written by clearProgress) —
 //      without it, taking the newest episode off brought an older one back.
 //
+//   5. What nobody went on with for two months leaves by itself, but the row
+//      never empties that way: its newest four stay.
+//
 // Barely-started rows (10 s or less, not finished) count for nothing: they
 // neither make a card nor claim the series.
 
 const { titleKey: norm } = require("../lib/util");
 
 const MAX_ITEMS = 12;
+const ALWAYS = 4; // the newest few stay however long somebody was away
+const LEAVES_MS = 60 * 86400e3; // the rest leave the row two months after they were last played
 const STARTED_S = 10;
 const PEEK_S = 120;
 const PEEK_PART = 0.25;
@@ -304,7 +309,7 @@ const pick = (entries, deps, { max = MAX_ITEMS, now = Date.now() } = {}) => {
 
   for (let i = 0; i < sorted.length; i++) {
     const [itemId, prog] = sorted[i];
-    if (items.length >= max) break;
+    if (items.length >= (prog && now - (prog.updatedAt || 0) > LEAVES_MS ? Math.min(ALWAYS, max) : max)) break;
     // (barely started: neither a card nor a claim on the series; marked
     // watched and never played here — a mark keeps the stamp it found, 0 when
     // there was none: "seen elsewhere" is not being watched)

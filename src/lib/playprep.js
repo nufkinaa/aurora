@@ -6,7 +6,7 @@
 //    it is. A browser cannot show a frame of an MP4 until it has that whole
 //    box — megabytes for a film — so the player uses the figure to decide
 //    whether a thin line is better served the film as a stream (see
-//    public/js/screens/player.js, "a long index on a thin line"). A few
+//    public/js/player/begin.js, "a long index on a thin line"). A few
 //    16-byte reads, remembered per file.
 //
 //  • warm: for a file the jit stream can serve from its own keyframe index

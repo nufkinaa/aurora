@@ -386,7 +386,8 @@ router.get("/img/ext", async (req, res) => {
         throw new Error("still being fetched");
       }
     }
-    await sendArt(res, file, req.query.w, req.query.blur);
+    const ink = require("../lib/logoink");
+    await sendArt(res, ink.isLogo(url) ? await ink.readable(file) : file, req.query.w, req.query.blur);
   } catch (e) {
     // said out loud: a TV with no pictures is otherwise a silent 502 (2026-10-09)
     // (a picture the catalogue does not have is one line, not one per screen that asks again)

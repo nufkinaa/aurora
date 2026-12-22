@@ -1,0 +1,33 @@
+/* A row of titles: the pictures speak, nothing is printed on them */
+.row { margin-bottom: 42px; content-visibility: auto; contain-intrinsic-size: auto 330px; }
+.row-title { padding: 0 calc(var(--x) + var(--safe-r)) 0 calc(var(--x) + var(--safe-l)); margin-bottom: 12px; font-size: 1.36rem; } .row-sub { margin-inline-start: 12px; font-size: .95rem; font-weight: 500; letter-spacing: 0; color: var(--ink-3); }
+.row-scroller { display: flex; gap: 16px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 10px calc(var(--x) + var(--safe-r)) 16px calc(var(--x) + var(--safe-l)); scroll-padding: 0 var(--x); scroll-snap-type: x proximity; } .row-scroller::-webkit-scrollbar { display: none; }
+.card { position: relative; flex: none; display: block; width: clamp(128px, 12.2vw, 200px); text-align: start; scroll-snap-align: start; border-radius: var(--r); }
+.card.wide { width: clamp(250px, 23.5vw, 380px); }
+.card-pic { position: relative; aspect-ratio: 2 / 3; border-radius: var(--r); corner-shape: squircle; overflow: hidden; background: var(--pic); transition: transform 300ms var(--ease), box-shadow 300ms; } .card.wide .card-pic { aspect-ratio: 16 / 9; }
+.card-pic::after { content: ""; position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07); pointer-events: none; } .card-pic.skeleton::after { box-shadow: none; }
+.card-poster { width: 100%; height: 100%; object-fit: cover; background: center / cover no-repeat; }
+.card-fallback { position: absolute; inset: 0; display: grid; place-items: center; padding: 14px; text-align: center; font-weight: 640; color: var(--ink-2); overflow-wrap: anywhere; }
+@media (hover: hover) { .card:hover .card-pic { transform: translateY(-5px) scale(1.03); box-shadow: 0 22px 44px -18px rgba(0, 0, 0, .85), 0 0 0 2px rgba(255, 255, 255, .88); } }
+.card:focus-visible { outline: none; } .card:focus-visible .card-pic { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px #fff; }
+.card:active .card-pic { transform: scale(.975); transition-duration: var(--t-press); }
+.card-words { margin-top: 10px; } .card-name { font-weight: 620; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .card-meta { color: var(--ink-3); font-size: .92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* how far: the colours belong to the whole track */
+.track { position: relative; height: 4px; border-radius: 4px; overflow: hidden; background: rgba(255, 255, 255, .26); } .track i { position: absolute; inset: 0; border-radius: inherit; background: var(--track); clip-path: inset(0 calc(100% - var(--p, 0) * 100%) 0 0 round 4px); transition: clip-path 500ms var(--ease); }
+.card .track { position: absolute; left: 12px; right: 12px; bottom: 11px; } .card.has-track .card-pic::before { content: ""; position: absolute; z-index: 1; inset: 60% 0 0; background: linear-gradient(0deg, rgba(7, 7, 13, .72), transparent); } .card .track { z-index: 2; }
+/* at most one small word about a title: here already, or something new */
+.mark { position: absolute; z-index: 2; left: 9px; bottom: 9px; display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: 9px; font-size: .78rem; font-weight: 660; background: rgba(9, 8, 18, .82); color: var(--ink); } .mark svg { width: 15px; height: 15px; color: var(--green); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 26px 18px; padding: 0 calc(var(--x) + var(--safe-r)) 40px calc(var(--x) + var(--safe-l)); } .grid .card { width: auto; content-visibility: auto; contain-intrinsic-size: auto 260px; }
+/* arrows at the ends of a row, for a mouse (js/rowArrows.js) */
+.row { position: relative; } .row-nav { position: absolute; z-index: 3; top: calc(var(--row-nav-y, 50%) - 70px); height: 140px; width: calc(var(--x) - 4px); display: none; place-items: center; color: #fff; opacity: 0; pointer-events: none; transition: opacity 160ms, transform 160ms; } .row-nav svg { width: 30px; height: 30px; filter: drop-shadow(0 2px 8px #000); } .row-nav.prev { left: 0; } .row-nav.next { right: 0; }
+@media (hover: hover) and (min-width: 861px) { .row-nav { display: grid; } .row.can-prev:hover .prev, .row.can-next:hover .next { opacity: .78; pointer-events: auto; } .row-nav:hover { opacity: 1 !important; transform: scale(1.12); } }
+.row-all { margin-inline-start: 14px; font-size: .95rem; font-weight: 600; letter-spacing: 0; color: var(--ink-3); } .row-all:hover { color: var(--ink); }
+/* a landscape card's own menu, at the end of its words */
+.card-words { position: relative; padding-inline-end: 34px; } .card-more { position: absolute; right: -8px; top: -4px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; color: var(--ink-3); } .card-more svg { width: 20px; height: 20px; } .card-more:hover { color: #fff; background: var(--fill); }
+@media (max-width: 1000px) { .grid { grid-template-columns: repeat(auto-fill, minmax(146px, 1fr)); } }
+@media (max-width: 760px) {
+  .row { margin-bottom: 28px; } .row-title { font-size: 1.18rem; margin-bottom: 6px; } .row-scroller { gap: 11px; padding-top: 6px; }
+  .card { width: 30.5vw; } .card.wide { width: 66vw; } .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; }
+}
+/* Home: what is said once a year stands after the first row, never above it */
+.home > .under-hero { display: flex; flex-direction: column; align-items: stretch; } .home-rows { display: contents; } .home-rows > * { order: 2; min-width: 0; } .home-rows > :first-child { order: 0; } .home-year { order: 1; } .home-choose { order: 3; }

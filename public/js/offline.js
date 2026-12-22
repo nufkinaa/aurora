@@ -125,6 +125,33 @@ const QUALITY_KEY = "aurora-offline-quality";
 export const preferredQuality = () => ls.get(QUALITY_KEY) || "ask";
 export const setPreferredQuality = (q) => ls.set(QUALITY_KEY, q);
 
+// The size asked for, or the nearest smaller one this file can be had in.
+export const qualityLike = (want, options) => {
+  if (options.some((o) => o.quality === want)) return want;
+  const order = ["original", "1080", "720", "480"];
+  const from = Math.max(0, order.indexOf(want));
+  return order.slice(from).find((q) => options.some((o) => o.quality === q)) || (options[0] || {}).quality;
+};
+
+// Downloads wait for Wi-Fi (on, until this device says otherwise). Only a phone's Chrome tells
+// what kind of line it is on; elsewhere there is nothing to ask, and nothing waits.
+//   wifiOnly.known()   can this browser tell?      wifiOnly.get() / set(on)
+//   letOnMobile(id)    this one may, now
+const WIFI_KEY = "aurora-offline-wifi";
+const netLine = () => (typeof navigator !== "undefined" && navigator.connection && typeof navigator.connection.type === "string" ? navigator.connection : null);
+const onMobile = () => !!netLine() && netLine().type === "cellular";
+const wifiHeld = (id) => wifiOnly.get() && onMobile() && !(jobs.get(id) || {}).anyLine;
+const lineMoved = () => {
+  if (wifiOnly.get() && onMobile()) { for (const id of [...jobCtl.keys()]) if (wifiHeld(id)) holdForWifi(id); }
+  else resumeSaves().catch(() => {});
+};
+export const wifiOnly = {
+  known: () => !!netLine(),
+  get: () => ls.get(WIFI_KEY) !== "0",
+  set: (on) => { ls.set(WIFI_KEY, on ? "1" : "0"); lineMoved(); },
+};
+export const letOnMobile = (id) => { setJob(id, { anyLine: true }); return retryJob(id); };
+
 // The page must be CONTROLLED by the worker for a saved copy to play (the
 // worker is what answers /offline/media/…). A first visit registers it but
 // isn't controlled until the worker claims the page — wait for that, briefly.
@@ -249,7 +276,11 @@ export const pauseJob = (id) => {
   stopBackground(id).catch(() => {}); // (the browser's own fetch of it, too — what it stored stays)
   return true;
 };
-// "Waiting for its turn" — the episodes of "Save the next 3" after the first.
+// The line became mobile data and this device waits for Wi-Fi: it stops, and keeps what it has.
+const holding = new Set();
+const holdForWifi = (id) => { const c = jobCtl.get(id); if (c) { holding.add(id); c.abort(); } };
+if (netLine() && netLine().addEventListener) netLine().addEventListener("change", lineMoved);
+// "Waiting for its turn": the episodes of a batch after the first.
 export const queueJob = (item) => {
   const j = jobs.get(item.id);
   if (j && ACTIVE_JOB.has(j.state)) return;
@@ -262,7 +293,7 @@ export const retryJob = (id, choose = null) => {
   if (!j) return Promise.resolve(null);
   return saveItem(j.item, () => {}, async (options) => {
     if (Number.isInteger(j.audio)) options.chosenAudio = j.audio; // (the same sound as the first time)
-    return options.some((o) => o.quality === j.quality) ? j.quality : choose ? choose(options) : (options[0] || {}).quality;
+    return options.some((o) => o.quality === j.quality) ? j.quality : choose ? choose(options) : qualityLike(preferredQuality() === "ask" ? "720" : preferredQuality(), options);
   });
 };
 
@@ -327,6 +358,7 @@ export const saveItem = async (item, onProgress = () => {}, choose = null, signa
   } catch (e) {
     if (started) {
       if (e && e.name === "AbortError" && pausing.has(item.id)) setJob(item.id, { state: "paused", why: "user", speed: 0, note: "", error: null });
+      else if (e && e.name === "AbortError" && holding.has(item.id)) setJob(item.id, { state: "paused", why: "wifi", speed: 0, note: "", error: null });
       else if (e && e.name === "AbortError") { dismissJob(item.id); stopBackground(item.id).catch(() => {}); dropUnfinished(item.id).catch(() => {}); }
       else if (e && e.name === "BusyElsewhere") { /* the other tab's job is the truth */ }
       else if (e && e.pause) setJob(item.id, { state: "paused", why: e.pause, error: null, speed: 0, note: "" });
@@ -336,6 +368,7 @@ export const saveItem = async (item, onProgress = () => {}, choose = null, signa
   } finally {
     if (jobCtl.get(item.id) === ctl) jobCtl.delete(item.id);
     pausing.delete(item.id);
+    holding.delete(item.id);
   }
 };
 
@@ -348,7 +381,8 @@ export const resumeSaves = async () => {
   if (available()) Promise.resolve().then(() => smartNext.check()).catch(() => {});
   if (!available() || resuming || (typeof navigator !== "undefined" && navigator.onLine === false)) return 0;
   // (one the person paused waits for their Resume)
-  const todo = listJobs().filter((j) => j.state === "paused" && j.why !== "user" && !jobCtl.has(j.id) && j.quality);
+  // (the rest of a batch that never had its turn has no size yet: the person's own is known by then)
+  const todo = listJobs().filter((j) => j.state === "paused" && j.why !== "user" && !jobCtl.has(j.id) && (j.quality || preferredQuality() !== "ask") && !wifiHeld(j.id));
   if (!todo.length) return 0;
   resuming = true;
   let n = 0;
@@ -387,6 +421,7 @@ const defaultSound = async (item, sounds) => {
     liked = (state.profile && state.profile.prefs && state.profile.prefs.audioLang) || null;
   } catch {}
   if (!liked) liked = playerPrefs.get("audioLang", null); // (the player keeps it here too)
+  sounds.liked = !!liked && sounds.some((t) => t && !t.commentary && sameAudio(t.language, liked));
   const fit = (t) => t && !t.commentary;
   if (liked) {
     const i = sounds.findIndex((t) => fit(t) && sameAudio(t.language, liked));
@@ -436,7 +471,14 @@ const saveOne = async (item, onProgress, choose, signal) => {
   // size sheet shows them (options.audio) with the person's language picked
   // (options.chosenAudio — the sheet may change it)
   options.audio = sounds && sounds.length > 1 ? sounds : [];
-  if (options.audio.length && !Number.isInteger(options.chosenAudio)) options.chosenAudio = await defaultSound(item, options.audio);
+  if (options.audio.length && !Number.isInteger(options.chosenAudio)) {
+    options.chosenAudio = await defaultSound(item, options.audio);
+    // Asked only where it matters: the film also speaks the person's own language (the one they
+    // read subtitles in), and they never chose a sound in the player.
+    const own = playerPrefs.get("subLang", "any");
+    const at = options.audio[options.chosenAudio];
+    options.askSound = !options.audio.liked && own !== "any" && !(at && sameAudio(at.language, own)) && options.audio.some((t) => t && !t.commentary && sameAudio(t.language, own));
+  }
   const picked = choose ? await choose(options) : (options.find((o) => o.quality === "720") || options[0]).quality;
   if (!picked) {
     onProgress({ phase: "cancelled", pct: 0 });
@@ -464,7 +506,7 @@ const saveOne = async (item, onProgress, choose, signal) => {
     // 1. a playable file at that quality. A copy that has to wait says why;
     // a Cancel tells the server too.
     // (a pause leaves the server's copy being made: Resume finds it further on)
-    const stopServer = () => { if (!pausing.has(item.id)) api.offlineCancel(item.id, variant).catch(() => {}); };
+    const stopServer = () => { if (!pausing.has(item.id) && !holding.has(item.id)) api.offlineCancel(item.id, variant).catch(() => {}); };
     let st;
     for (let misses = 0; ; ) {
       try { st = await api.offlinePrepare(item.id, variant, hevc); break; } catch (e) {
@@ -550,6 +592,7 @@ const saveOne = async (item, onProgress, choose, signal) => {
       savedAt: Date.now(),
     };
     if (!had || had.pending) await tx("items", "readwrite", (s) => s.put(saved));
+    if (wifiHeld(item.id)) throw Object.assign(new Error("waiting for Wi-Fi"), { pause: "wifi" });
     // 3. the bytes, in parts (see the top of this file) — one save at a time
     const meta = await oneAtATime(
       () => transfer(item.id, st, onProgress, signal, { title: nameFor(item), quality, variant }),
@@ -596,7 +639,7 @@ const partsHere = async (id) => {
 // and Background Fetch stay in the cache, and the worker reads either. localStorage
 // "aurora-offline-opfs": "0" never, "1" always.
 const OPFS_DIR = "aurora-offline";
-export const opfsUsed = () => {
+const opfsUsed = () => {
   try {
     const k = ls.get("aurora-offline-opfs");
     if (k === "0") return false;
@@ -946,7 +989,7 @@ const startBackground = async (id, m, have) => {
   const bid = ["aurora-save", id, m.part, m.size, hashOf(m.validator || ""), Date.now() % 1e9, encodeURIComponent(m.url), encodeURIComponent(String(m.title || "").slice(0, 80))].join("~");
   const reqs = todo.map((n) => new Request(m.url, { headers: { Range: `bytes=${n * m.part}-${Math.min(m.size, (n + 1) * m.part) - 1}` } }));
   return reg.backgroundFetch.fetch(bid, reqs, {
-    title: `Saving “${m.title}” to this device`,
+    title: `Downloading ${m.title}`,
     icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }],
     downloadTotal: total,
   });
@@ -1004,7 +1047,7 @@ const waitForLine = (ms, signal) => new Promise((resolve) => {
 //   introMark  the household's hand-marked intro
 //   xray       cast, crew and ratings (text only)
 // Best effort. `extrasAt` says it was tried, so backfill does not ask forever.
-export const extrasFor = async (item) => {
+const extrasFor = async (item) => {
   const out = {};
   const show = !!item.showId;
   if (show) {
@@ -1335,12 +1378,6 @@ export const smartNext = {
     }
     return n;
   },
-};
-const qualityLike = (want, options) => {
-  if (options.some((o) => o.quality === want)) return want;
-  const order = ["original", "1080", "720", "480"];
-  const from = Math.max(0, order.indexOf(want));
-  return order.slice(from).find((q) => options.some((o) => o.quality === q)) || (options[0] || {}).quality;
 };
 const smartFor = async (it) => {
   let r;

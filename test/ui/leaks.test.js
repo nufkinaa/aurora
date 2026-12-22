@@ -45,7 +45,7 @@ ui.test("title pages, Search and the grids: after five visits each, none of the 
   for (const hash of routes) await goto(hash);
   await goto("#/downloads");
   // (and the screens the app warms in the background once it is idle — the player brings the watch party's handlers)
-  await page.evaluate(() => Promise.all(["player", "discover-detail", "search", "browse", "preferences"].map((s) => import(`/js/screens/${s}.js`))));
+  await page.evaluate(() => Promise.all(["player", "title", "search", "browse", "preferences"].map((s) => import(`/js/screens/${s}.js`))));
   // (the same settle as before the count below: sampled at once, the screens
   // just left were sometimes still letting go — untilLeave 5 → 2 — and the
   // count AFTER came out lower than this one, a failure with nothing leaked)
@@ -55,9 +55,9 @@ ui.test("title pages, Search and the grids: after five visits each, none of the 
     for (const hash of routes) {
       await goto(hash);
       if (hash === "#/search") {
-        await page.locator('.screen input[type="search"]').fill("Test");
+        await page.locator("#find").fill("Test");
         // (a locator, not waitForSelector: that hands back a handle, and a handle the test holds keeps the card — and its screen — alive)
-        await page.locator("#app .screen > .grid .card").first().waitFor();
+        await page.locator("#app .find-best .btn-primary").waitFor();
       }
       await remember(page, "#app .screen");
     }

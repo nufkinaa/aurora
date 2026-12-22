@@ -130,12 +130,6 @@ export const secondsLeft = (s: Pick<GroupSession, 'deadline' | 'now'>, sinceMs =
 
 /** A seat's name: "Dana", or "Dana (TV)" / "Dana (phone)" when one profile votes on two devices. */
 export const seatName = (m: Pick<GroupMember, 'name' | 'label'> | null | undefined): string => (m && (m.label || m.name)) || '';
-/** "2 of 3 done" — the voting seats that have answered every card (every voting device is a seat). */
-export const progressLine = (s: Pick<GroupSession, 'members'>): string => {
-  const seats = s.members.filter(m => m.role === 'voter');
-  const done = seats.filter(m => m.done).length;
-  return seats.length ? `${done} of ${seats.length} done` : '';
-};
 /** "3 people are in" · "Dana is in" — the lobby's count, one name per voting seat. */
 export const joinedLine = (s: Pick<GroupSession, 'members'>): string => {
   const names: string[] = [];

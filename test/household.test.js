@@ -22,6 +22,8 @@ const rig = ({ people = null } = {}) => {
   const facts = {}; // pid -> { inList:Set, watching:Set, watched:Set }
   const ages = { tt1000001: 0, tt1000002: 18 }; // anything else: unrated
   const pinged = [];
+  const told = [];
+  const soon = [];
   const store = { data: { v: 1, recs: [], sends: {}, settings: {} }, saves: 0, save() { this.saves++; } };
   const hh = household.make({
     store,
@@ -40,12 +42,18 @@ const rig = ({ people = null } = {}) => {
       return a <= p.kids.maxAge ? "ok" : "too-old";
     },
     notify: (to) => pinged.push(to),
+    tellLoved: (from) => told.push(from),
+    later: (fn, ms) => soon.push({ at: t + ms, fn }),
   });
   const fact = (pid, kind, key) => {
     facts[pid] = facts[pid] || { inList: new Set(), watching: new Set(), watched: new Set() };
     facts[pid][kind].add(key);
   };
-  return { hh, store, pinged, fact, advance: (ms) => { t += ms; }, now: () => t, people: pp };
+  const advance = (ms) => {
+    t += ms;
+    for (const s of soon.splice(0)) if (s.at <= t) s.fn(); else soon.push(s);
+  };
+  return { hh, store, pinged, told, fact, advance, now: () => t, people: pp };
 };
 const T = (n, extra = {}) => ({ imdbId: `tt${String(2000000 + n)}`, type: "movie", title: `Film ${n}`, year: 2020, ...extra });
 
@@ -286,6 +294,34 @@ test("the recipient's Home stamp moves when something arrives for them — and o
   assert.equal(hh.stamp("ben"), b);
 });
 
+test("they loved it: whoever sent it hears so once, after it has stood a moment; any other answer is never told", () => {
+  const { hh, told, advance } = rig();
+  hh.send("dana", ["avi", "ben"], T(1), "");
+  hh.send("ben", ["avi"], T(1), "");
+  hh.send("dana", ["avi"], T(2), "");
+  const [one, two] = [T(1).imdbId, T(2).imdbId];
+  hh.loved("avi", [`lib:x`, one], true);
+  assert.deepEqual(hh.takeLoved("dana"), [], "not in the first moment");
+  hh.loved("avi", [two], true);
+  hh.loved("avi", [two], false); // taken back
+  advance(household.LOVED_WAIT_MS + 1000);
+  assert.deepEqual([...new Set(told)].sort(), ["ben", "dana"]);
+  hh.loved("ben", [one], true);
+  advance(household.LOVED_WAIT_MS + 1000);
+  assert.equal(hh.hasLoved("dana"), true);
+  assert.deepEqual(hh.takeLoved("dana"), [{ key: one, title: "Film 1", who: ["Avi", "Ben"], line: "Avi and Ben loved Film 1" }]);
+  assert.deepEqual(hh.takeLoved("dana"), [], "once");
+  assert.equal(hh.hasLoved("dana"), false);
+  assert.deepEqual(hh.sentBy("dana").find((g) => g.key === one).to.map((p) => p.loved), [true, true]);
+  assert.equal(hh.sentBy("dana").find((g) => g.key === two).to[0].loved, undefined);
+  // somebody who muted the sender: the sender hears nothing
+  hh.setSettings("avi", { muted: ["dana"] });
+  hh.send("dana", ["avi"], T(3), "");
+  hh.loved("avi", [T(3).imdbId], true);
+  advance(household.LOVED_WAIT_MS + 1000);
+  assert.deepEqual(hh.takeLoved("dana"), []);
+});
+
 test("prune: older than 90 days goes, and anything from or to a profile that is gone", () => {
   const people = [{ id: "dana", name: "Dana" }, { id: "avi", name: "Avi" }, { id: "ben", name: "Ben" }];
   const { hh, advance, store } = rig({ people });
@@ -323,4 +359,20 @@ test("a damaged store is read as empty, never thrown on", () => {
   store.data = { recs: "nope", sends: null, settings: 3 };
   assert.deepEqual(hh.forRecipient("avi").items, []);
   assert.equal(hh.send("dana", ["avi"], T(1), "").sent.length, 1);
+});
+
+test("asking somebody in to watch: not who takes nothing, not above an age, and a muted sender never knows", () => {
+  const { hh } = rig();
+  const st = (to, t = T(1)) => hh.askState("dana", to, t);
+  assert.equal(st("avi"), "ok");
+  for (const nobody of ["dana", "lock", "nobody"]) assert.equal(st(nobody), "unknown");
+  assert.equal(st("noa", { imdbId: "tt1000001", title: "Fine" }), "ok");
+  assert.equal(st("noa", { imdbId: "tt1000002", title: "Old" }), "kids");
+  assert.equal(st("noa", null), "kids", "what it is is not known");
+  hh.setSettings("avi", { muted: ["dana"] });
+  assert.equal(st("avi"), "muted");
+  assert.equal(hh.askable("dana", T(1)).find((p) => p.id === "avi").state, "ok");
+  hh.setSettings("avi", { muted: [], off: true });
+  assert.equal(st("avi"), "off");
+  assert.equal(hh.askable("dana", T(1)).find((p) => p.id === "avi").line, "Not taking invitations");
 });

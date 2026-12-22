@@ -209,7 +209,7 @@ test("no copy left: it waits and tries again (15, 30, 60, 120, 240 min), then sa
   assert.equal(downloads.publicJob(job).retryAt, job.retryAt);
   const waits = [];
   let last = T;
-  for (let round = 0; round < 8 && jobOf(j.id).status !== "error"; round++) {
+  for (let round = 0; round < 25 && jobOf(j.id).status !== "error"; round++) {
     job = jobOf(j.id);
     if (job.status === "approved" && job.retryAt) {
       waits.push(Math.round((Date.parse(job.retryAt) - T) / MIN));
@@ -221,15 +221,41 @@ test("no copy left: it waits and tries again (15, 30, 60, 120, 240 min), then sa
     last = T;
   }
   job = jobOf(j.id);
-  assert.deepEqual(waits, [15, 30, 60, 120, 240]);
+  assert.deepEqual(waits, [15, 30, 60, 120, 240, ...Array(14).fill(1440)], "then once a day for two weeks");
   assert.equal(job.status, "error");
-  assert.match(job.error, /^No one is sharing this right now — tried 1 copy over \d/);
-  assert.ok(lookups <= 7, `the source list was asked ${lookups} times, not in a loop`);
-  assert.equal(engine.log.added.filter((x) => x.startsWith(A)).length, 6, "the copy was tried six times in ~8 hours, no more");
+  assert.match(job.error, /^No one is sharing this right now — tried 1 copy over 14 days/);
+  assert.ok(lookups <= 21, `the source list was asked ${lookups} times, not in a loop`);
+  assert.equal(engine.log.added.filter((x) => x.startsWith(A)).length, 20, "the copy was tried once a round, no more");
   void last;
 });
 
-test("an automatic download gives up sooner (3 rounds) than a person's (5)", async () => {
+test("what nobody shared today and turns up on a later day is found and taken", async () => {
+  await reset();
+  const [A, B] = ["a", "b"].map(HASH);
+  engine.define(A, { meta: false });
+  engine.define(B);
+  const req = movie(A);
+  sources[req.imdbId] = [source(A)];
+  const j = downloads.create(req).job;
+  await flush();
+  for (let round = 0; round < 9 && jobOf(j.id).infoHash !== B; round++) {
+    const job = jobOf(j.id);
+    if (job.status === "approved" && job.retryAt) {
+      if (Date.parse(job.retryAt) - T > 12 * 60 * MIN) {
+        assert.match(job.note, /trying again tomorrow$/);
+        sources[req.imdbId] = [source(A), source(B)];
+      }
+      T = Date.parse(job.retryAt) + 1000;
+      downloads.pumpNow();
+      await flush();
+    }
+    await runUntil(() => jobOf(j.id).status !== "downloading" || jobOf(j.id).infoHash === B, 900);
+  }
+  assert.equal(jobOf(j.id).infoHash, B);
+  assert.equal(jobOf(j.id).status, "downloading");
+});
+
+test("an automatic download gives up sooner (3 rounds) than a person's", async () => {
   await reset();
   const A = HASH("a");
   engine.define(A);

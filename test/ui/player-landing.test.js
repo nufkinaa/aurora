@@ -11,12 +11,6 @@ const ui = suite({
   setup: async (srv) => { await warmJit(srv, srv.lib.film2.id); },
 });
 
-const menuPick = async (page, label) => {
-  await player.press(page, "Settings");
-  await page.waitForSelector(".player .menu .menu-title");
-  await page.locator(".player .menu .menu-item", { hasText: label }).first().click();
-};
-
 ui.test("two sound switches in a row, the second before the first stream has landed: the film stays where it was", async ({ page, srv, signIn, freshProfile, lib }) => {
   await signIn(await freshProfile());
   // the second track's segments are slow to come: its stream lands late
@@ -30,11 +24,11 @@ ui.test("two sound switches in a row, the second before the first stream has lan
   const at = await page.evaluate(() => document.querySelector(".player video").currentTime);
   assert.ok(at > FILM_SECONDS * 0.4, `playing at ${at}`);
 
-  await menuPick(page, "Hebrew");
+  await player.pick(page, "Sound", "Hebrew");
   // (the new stream is on the element and has not landed: its clock reads 0)
   await page.waitForFunction(() => (document.querySelector(".player video").currentTime || 0) < 0.5, null, { timeout: 5000 });
   asked.length = 0;
-  await menuPick(page, "English");
+  await player.pick(page, "Sound", "English");
   await player.playing(page, { timeout: 30000, min: 0.3 });
   const now = await page.evaluate(() => document.querySelector(".player video").currentTime);
   assert.ok(Math.abs(now - at) < 15, `after the second switch the film plays at ${now.toFixed(1)} s — it was at ${at.toFixed(1)} s`);

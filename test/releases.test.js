@@ -1,8 +1,6 @@
 // The one list of releases (src/lib/releases.js) and what /install draws from
-// it (src/lib/installpage.js tileHtml / laterHtml): every entry well formed,
-// a file "available" exactly when it exists and reads, its checksum worked
-// out, /download/<id>/latest handing it over by name — and the glyphs
-// (src/lib/platform-icons.js) inline, monochrome, one per entry.
+// it: every entry well formed, a file "available" exactly when it exists and
+// reads, its checksum worked out, /download/<id>/latest handing it over by name.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
@@ -12,7 +10,6 @@ const http = require("http");
 const crypto = require("crypto");
 const express = require("express");
 const releases = require("../src/lib/releases");
-const icons = require("../src/lib/platform-icons");
 const { _internals: ip } = require("../src/lib/installpage");
 
 const REPO = path.join(__dirname, "..");
@@ -37,7 +34,7 @@ const until = async (fn, ms = 60000) => {
   }
 };
 
-test("every entry is well formed: a unique id, a family, a glyph, and what its kind needs", () => {
+test("every entry is well formed: a unique id, a family, and what its kind needs", () => {
   const ids = new Set();
   for (const e of releases.RELEASES) {
     assert.match(e.id, /^[a-z][a-z0-9-]*$/, `${e.id}: an id that can be a path word`);
@@ -45,39 +42,32 @@ test("every entry is well formed: a unique id, a family, a glyph, and what its k
     ids.add(e.id);
     assert.ok(e.name && typeof e.name === "string", `${e.id}: a name`);
     assert.ok(["tv", "phone", "computer", "web"].includes(e.family), `${e.id}: family ${e.family}`);
-    assert.ok(icons.TILE[e.icon] || icons.LATER[e.icon], `${e.id}: the glyph ${e.icon} exists`);
     if (e.planned) {
       assert.ok(!e.file && !e.href, `${e.id}: a planned entry has nothing to hand over yet`);
       continue;
     }
-    assert.ok(["file", "web", "webapp"].includes(e.kind), `${e.id}: kind ${e.kind}`);
-    assert.ok(Array.isArray(e.for) && e.for.length, `${e.id}: the devices it is first on`);
-    assert.ok(e.action, `${e.id}: the words on its button`);
+    assert.ok(["file", "web"].includes(e.kind), `${e.id}: kind ${e.kind}`);
     if (e.kind === "file") {
       assert.ok(e.file && ["apk", "sidecar"].includes(e.read), `${e.id}: a file and how to read it`);
       assert.match(e.filename, /^Aurora-[A-Za-z-]+-\{version\}\.\w+$/, `${e.id}: its name on the disk carries the version`);
-      assert.ok(icons.TILE[e.icon], `${e.id}: a tile glyph`);
     } else {
       assert.ok(e.href, `${e.id}: where it is`);
     }
   }
-  // today's: the TV, the phone, the iPhone's web app and the website; and the planned ones elia named
+  // today's: the TV, the phone and the website; and the planned ones
   const live = releases.RELEASES.filter((e) => !e.planned).map((e) => e.id);
-  assert.deepEqual(live, ["tv", "phone", "ios", "web"]);
+  assert.deepEqual(live, ["tv", "phone", "web"]);
   const planned = releases.RELEASES.filter((e) => e.planned).map((e) => e.id);
   for (const id of ["windows", "macos", "linux", "firetv", "samsung", "lg", "appletv"]) assert.ok(planned.includes(id), id);
   // the two doors that TVs, phones and Downloader know stay where they are
   assert.equal(releases.RELEASES.find((e) => e.id === "tv").door, "/download");
   assert.equal(releases.RELEASES.find((e) => e.id === "phone").door, "/download/phone");
-  // the website is the fallback for every device that has no app of its own
-  const web = releases.RELEASES.find((e) => e.id === "web");
-  for (const d of ["windows", "mac", "linux", "chromeos", "android", "ios", "smarttv", "other"]) assert.ok(web.for.includes(d), d);
 });
 
 test("states: a file is 'soon' until it exists, then 'available' with its version, size, date and name", { skip: !haveApk && "no APK in public/" }, async () => {
   const root = tmpRoot();
   try {
-    const entry = { id: "tv", name: "Android TV", family: "tv", icon: "android-tv", for: ["tv"], kind: "file", file: "public/aurora-tv.apk", read: "apk", dated: "changelog", filename: "Aurora-TV-{version}.apk", action: "Download" };
+    const entry = { id: "tv", name: "Android TV", family: "tv", kind: "file", file: "public/aurora-tv.apk", read: "apk", dated: "changelog", filename: "Aurora-TV-{version}.apk" };
     let r = releases.resolve(entry, { root });
     assert.equal(r.state, "soon");
     assert.equal(r.href, null);
@@ -110,7 +100,7 @@ test("states: a file is 'soon' until it exists, then 'available' with its versio
 test("states: a sidecar-read file (how a Windows or Mac build would come in), a planned entry, the website", async () => {
   const root = tmpRoot();
   try {
-    const entry = { id: "windows", name: "Windows", family: "computer", icon: "windows", for: ["windows"], kind: "file", file: "public/Aurora-Setup.exe", read: "sidecar", meta: "public/windows-version.json", filename: "Aurora-Windows-{version}.exe", action: "Download" };
+    const entry = { id: "windows", name: "Windows", family: "computer", kind: "file", file: "public/Aurora-Setup.exe", read: "sidecar", meta: "public/windows-version.json", filename: "Aurora-Windows-{version}.exe" };
     assert.equal(releases.resolve(entry, { root }).state, "soon");
     fs.writeFileSync(path.join(root, "public", "Aurora-Setup.exe"), Buffer.alloc(4096, 7));
     assert.equal(releases.resolve(entry, { root }).state, "soon", "no version known yet");
@@ -154,10 +144,10 @@ const get = (s, url, method = "GET") => new Promise((resolve, reject) => {
 test("/download/<id>/latest: the file as an attachment named for its version; nothing for what is not there", { skip: !haveApk && "no APK in public/" }, async () => {
   const root = tmpRoot();
   const list = [
-    { id: "tv", name: "Android TV", family: "tv", icon: "android-tv", for: ["tv"], kind: "file", file: "public/aurora-tv.apk", read: "apk", filename: "Aurora-TV-{version}.apk", action: "Download" },
-    { id: "phone", name: "Android phone", family: "phone", icon: "android-phone", for: ["android"], kind: "file", file: "public/aurora-phone.apk", read: "apk", filename: "Aurora-Phone-{version}.apk", action: "Download" },
-    { id: "web", name: "Web", family: "web", icon: "web", for: ["other"], kind: "web", href: "/", read: "package", action: "Open" },
-    { id: "linux", name: "Linux", family: "computer", icon: "linux", planned: true },
+    { id: "tv", name: "Android TV", family: "tv", kind: "file", file: "public/aurora-tv.apk", read: "apk", filename: "Aurora-TV-{version}.apk" },
+    { id: "phone", name: "Android phone", family: "phone", kind: "file", file: "public/aurora-phone.apk", read: "apk", filename: "Aurora-Phone-{version}.apk" },
+    { id: "web", name: "Web", family: "web", kind: "web", href: "/", read: "package" },
+    { id: "linux", name: "Linux", family: "computer", planned: true },
   ];
   fs.copyFileSync(TV_APK, path.join(root, "public", "aurora-tv.apk"));
   const s = await serve({ root, releases: list });
@@ -188,17 +178,22 @@ test("/download/<id>/latest: the file as an attachment named for its version; no
 
 // ---------- what the page draws ----------
 const sample = (over = {}) => ({
-  id: "tv", name: "Android TV", detail: "and Google TV", family: "tv", icon: "android-tv", for: ["tv"], kind: "file", action: "Download",
-  steps: "#tv", notes: "tv", note: "", short: "", installable: false, state: "available", version: "5.8.1", sizeBytes: 47081389,
-  date: "2026-10-29", sha256: "ab".repeat(32), href: "/download/tv/latest", filename: "Aurora-TV-5.8.1.apk", door: "/download", ...over,
+  id: "windows", name: "Windows", family: "computer", kind: "file", state: "available", version: "5.8.1", sizeBytes: 47081389,
+  date: "2026-10-29", sha256: "ab".repeat(32), href: "/download/windows/latest", filename: "Aurora-Windows-5.8.1.exe", ...over,
 });
 
-test("a file's tile downloads it by its name; no checksum yet, no Verify; everything is escaped", () => {
-  const html = ip.tileHtml(sample());
-  assert.match(html, /href="\/download\/tv\/latest" download="Aurora-TV-5\.8\.1\.apk"/);
-  assert.ok(html.includes("ab".repeat(32)));
-  assert.ok(!/verify/i.test(ip.tileHtml(sample({ sha256: null }))));
-  const evil = ip.tileHtml(sample({ name: '<img src=x onerror=alert(1)>', filename: 'a"b.apk' }));
+test("a new platform's file gets a line that downloads it by its name; the TV's and the phone's have their own", () => {
+  const html = ip.moreHtml([sample(), sample({ id: "tv" }), sample({ id: "phone" }), sample({ id: "macos", state: "soon" })]);
+  assert.equal(html.match(/<a /g).length, 1);
+  assert.match(html, /href="\/download\/windows\/latest" download="Aurora-Windows-5\.8\.1\.exe"/);
+  const evil = ip.moreHtml([sample({ name: "<img src=x onerror=alert(1)>", filename: 'a"b.exe' })]);
   assert.ok(!evil.includes("<img"), "names are escaped");
-  assert.ok(evil.includes('download="a&quot;b.apk"'));
+  assert.ok(evil.includes('download="a&quot;b.exe"'));
+});
+
+test("checksums only once they are known; what is not made yet is one line, and no line when all is made", () => {
+  assert.ok(ip.sumsHtml([sample()]).includes("ab".repeat(32)));
+  assert.equal(ip.sumsHtml([sample({ sha256: null })]), "");
+  assert.match(ip.laterHtml([sample({ state: "planned" }), sample({ name: "LG TV", state: "planned" })]), /Windows and LG TV/);
+  assert.equal(ip.laterHtml([sample()]), "");
 });

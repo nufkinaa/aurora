@@ -196,7 +196,7 @@ export const HeroWords = React.memo(function HeroWordsBlock({
         {w.page ? <Btn uiId="home.hero.details" label={w.page} onFocusChange={onFocus} onPress={() => onPage(item)} /> : null}
         <Btn uiId="home.hero.more" label="" icon="more" onFocusChange={onFocus} onPress={() => onMore(item)} />
         {parties.slice(0, 2).map(p => (
-          <Btn uiId="home.hero.party" key={p.code} label={`Join ${p.host}: ${p.title.length > 22 ? `${p.title.slice(0, 21)}\u2026` : p.title}`} onFocusChange={onFocus} onPress={() => onJoin(p)} />
+          <Btn uiId="home.hero.party" key={p.code} label={`${p.mine ? 'Join' : `Join ${p.host}`}: ${p.title.length > 22 ? `${p.title.slice(0, 21)}\u2026` : p.title}`} onFocusChange={onFocus} onPress={() => onJoin(p)} />
         ))}
         {children}
       </View>

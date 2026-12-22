@@ -1,19 +1,16 @@
-// Home: rotating hero billboard + shelves (Continue Watching, My List, ...)
-import { el, emptyState, icons, fmtDuration, fmtClock, formatRow, artUrl, heroArtWidth, heroCover, heroShowsPoster, restoreScrollY, holdWhileOffscreen, pictureWait, releaseInView, reducedMotion } from "../ui.js";
-import { upgradeArt } from "../artUpgrade.js";
-import { blurOf } from "../blur.js";
+// Home: what you are watching, with the horizon lit as far as you are, then
+// the rows. Nobody in progress: one title picked for you.
+import { el, emptyState, icons, fmtDuration, endsAt, restoreScrollY, releaseInView } from "../ui.js";
 import { api, forgetWarm } from "../api.js";
-import { heldRemark, localRemark, fetchRemark, noteShown } from "../remark.js";
-import { state, progressFor } from "../state.js";
-import { shelfRow, continueRow, openItem, ensureRowFilled, patchShelf } from "../components.js";
+import { state } from "../state.js";
+import { hero, playButton, moreButton } from "../hero.js";
+import { openCardMenu, pageOf, warmMyList } from "../cardmenu.js";
+import { shelfRow, continueRow, letGo, openItem, placeIn, timeLeft, ensureRowFilled, patchShelf } from "../components.js";
 import { itemKey, locksFor, mergeHome, visibleMoves } from "../homeMerge.js";
 import { navigate } from "../router.js";
 import { onMessage } from "../ws.js";
-import { createHeroTrailer } from "../heroTrailer.js";
-import { fromHome as prefetchFromHome, warmHero } from "../prefetch.js";
+import { fromHome as prefetchFromHome, warmTitle } from "../prefetch.js";
 import { homeUsable } from "../telemetry.js"; // [analytics]
-import { toneNavFromImage } from "../glassTone.js";
-import { SHOW_ALL } from "../recommend.js";
 import { wrappedPromo } from "../wrappedPromo.js";
 import { ls } from "../store.js";
 
@@ -91,12 +88,6 @@ const IDLE_APPLY_MS = 5000;
 // the new answer ("quiet" again, with the new view).
 const VIEW_SETTLE_MS = 250;
 
-// How long each billboard title holds before the next slides in. The focus-pull
-// animation in screens.css is deliberately SHORTER than this: the art reaches
-// fully sharp partway through and then simply stays there, so a longer dwell buys
-// more time on a clear image rather than a slower blur.
-const HERO_DWELL_MS = 9000;
-
 // Session-lived scroll memory (module scope survives route changes)
 let homeScrollY = 0;
 // ...and where each shelf was scrolled sideways (row id -> scrollLeft), so
@@ -124,516 +115,149 @@ const restoreRowScroll = (section, x) => {
   io.observe(section);
 };
 
+// The page opens on ONE title: the newest thing you are in the middle of, else
+// the first of the server's picks. It is taken out of "Continue Watching" (the
+// row below is what ELSE you are watching), and put back before an answer is
+// kept, so what is kept is always the server's own shape.
+const CW = "continue";
+const cwOf = (home) => ((home.rows || []).find((r) => r.id === CW) || {}).items || [];
+const open = (home, keep = null) => {
+  const items = cwOf(home);
+  const lead = (keep && items.find((x) => itemKey(x) === keep)) || items[0] || null;
+  const pick = lead ? null : (home.hero || [])[0] || null;
+  return {
+    ...home, lead, pick, hero: [], heroKept: home.hero,
+    rows: home.rows.map((r) => (r.id === CW ? { ...r, title: "Also watching", items: r.items.filter((x) => x !== lead) } : r)),
+  };
+};
+const whole = ({ lead, pick, heroKept, ...home }) => ({
+  ...home, hero: heroKept || [],
+  rows: home.rows.map((r) => (r.id === CW ? { ...r, title: "Continue Watching", items: lead ? [lead, ...r.items] : r.items } : r)),
+});
+
+// What the first screen says about it.
+const leadSpec = (item, { onMore }) => {
+  const p = placeIn(item);
+  const share = p && p.duration > 0 && !p.finished ? p.position / p.duration : 0;
+  const episode = item.season != null && item.episode != null;
+  const length = (p && p.duration) || item.duration || 0;
+  const more = moreButton(null, { "data-ui": "home.hero.more" });
+  more.onclick = (e) => onMore(more, e.detail === 0);
+  const page = pageOf(item);
+  return {
+    item,
+    p: share,
+    small: episode ? `${item.upNext ? "Up next \u00b7 " : ""}S${item.season} E${item.episode}${item.showTitle && item.title && item.title !== item.showTitle ? ` \u00b7 ${item.title}` : ""}` : [item.year, (item.genres || [])[0]].filter(Boolean).join(" \u00b7 "),
+    big: length ? [share > 0 ? timeLeft(p) : fmtDuration(length), endsAt(share > 0 ? length - p.position : length)] : null,
+    actions: [
+      playButton(share > 0 && p.position > 10 ? "Resume" : "Play", () => openItem(item), { "data-ui": "home.hero.play" }),
+      page && el("a", { class: "btn focusable", href: page, "data-ui": "home.hero.details" }, episode ? "Episodes" : "Details"),
+      more,
+    ],
+  };
+};
+const pickSpec = (item, { onMore }) => {
+  const more = moreButton(null, { "data-ui": "home.hero.more" });
+  more.onclick = (e) => onMore(more, e.detail === 0);
+  const here = item.source !== "stream" && item.type !== "show";
+  return {
+    item,
+    p: 0,
+    facts: [
+      item.rating ? el("span", { class: "score", html: `${icons.star}<span>${item.rating}</span>` }) : null,
+      item.year ? el("span", {}, String(item.year)) : null,
+      item.duration ? el("span", {}, fmtDuration(item.duration)) : null,
+      item.duration && item.type !== "show" ? endsAt(item.duration) : null,
+      ...(item.genres || []).slice(0, 2).map((g) => el("span", {}, g)),
+    ].filter(Boolean),
+    story: item.synopsis || null,
+    actions: [
+      here
+        ? playButton("Play", () => navigate(`#/play/${item.id}`), { "data-ui": "home.hero.play" })
+        : el("a", { class: "btn btn-primary focusable", href: pageOf(item), "data-ui": "home.hero.details" }, "Have a look"),
+      more,
+    ],
+  };
+};
+
 export const renderHome = async (root) => {
-  const screen = el("div", { class: "screen" });
+  const screen = el("div", { class: "screen home" });
   root.append(screen);
   const cleanups = [];
-
-  // Skeletons while loading
-  screen.append(
-    el("div", { class: "hero" },
-      el("div", { class: "hero-fade" }),
-      el("div", { class: "hero-inner" },
-        el("div", { class: "hero-info" },
-          el("div", { class: "skeleton", style: { width: "420px", maxWidth: "70vw", height: "56px", marginBottom: "16px" } }),
-          el("div", { class: "skeleton", style: { width: "220px", height: "20px" } })
-        )
-      )
-    )
-  );
-
   const pid = state.profile?.id;
-  let data = lastHome(pid);
-  const painted = !!data; // from the last answer: refreshed below, once the rows exist
-  // (for the tests and the timing bench: what the shelves were first drawn from)
-  screen.dataset.homeSrc = painted ? "snapshot" : "network";
-  if (!data) try {
-    data = await api.home(pid);
-    if (!audOk(pid, data)) { forgetWarm("/api/home"); data = await api.home(pid); }
-    rememberHome(pid, data);
-  } catch {
-    screen.innerHTML = "";
-    screen.append(emptyState({
-      icon: "report",
-      title: "Couldn't load the library",
-      text: "Is the server awake?",
-      action: { label: "Try again", ui: "home.retry", onclick: () => navigate("#/") }, // data-ui (emptyState tags its button)
-      cls: "home-empty",
-    }));
-    return;
-  }
+  const kids = !!state.profile?.kids;
 
-  screen.innerHTML = "";
+  // The page's own outline while the first answer is on its way.
+  const outline = () => el("div", { "aria-hidden": "true" },
+    el("section", { class: "hero" }, el("div", { class: "hero-art over-horizon" }), el("div", { class: "hero-say" },
+      el("div", { class: "skeleton", style: "width:min(340px,70vw);height:84px" }),
+      el("div", { class: "skeleton", style: "width:160px;height:30px;margin-top:22px" }),
+      el("div", { class: "skeleton", style: "width:150px;height:54px;margin-top:22px" }))),
+    ...[0, 1].map(() => el("section", { class: "row" }, el("div", { class: "row-scroller" },
+      ...Array.from({ length: 9 }, () => el("div", { class: "card" }, el("div", { class: "card-pic skeleton" })))))));
 
-  // ----- hero -----
-  let heroTimer = null;
-  // The billboard, once it is built, and what it runs after each slide has
-  // painted (the greeting on it re-checks its room: below).
-  let heroSlab = null;
-  let afterSlide = () => {};
-  let heroAt = 0; // the slide on show (the merge keeps it)
-  if (data.hero.length > 0) {
-    let idx = 0;
-    // The first billboard picture is the page's largest paint, and as a CSS
-    // background it is only discovered once the slab is styled. Ask for it
-    // now, at high priority — the layer below then finds it in the cache.
-    // A portrait phone shows the poster (see the orientation rule in CSS).
+  let answer = lastHome(pid);
+  const painted = !!answer; // from what this device kept: asked again below
+  screen.dataset.homeSrc = painted ? "snapshot" : "network"; // (tests, timing bench)
+  if (!answer) {
+    screen.append(outline());
     try {
-      const first = data.hero[0];
-      const portrait = matchMedia("(max-width: 900px) and (orientation: portrait)").matches;
-      const src = portrait || !first.backdrop ? artUrl(first.cover, 400) : artUrl(first.backdrop, heroArtWidth());
-      if (src) {
-        const pre = new Image();
-        pre.fetchPriority = "high";
-        pre.src = src;
-        pictureWait(pre); // the cards out of view wait for it (ui.js)
-      }
-    } catch {}
-    // TWO backdrop layers, cross-faded by opacity. A single layer had to swap
-    // its background-image outright — `transition: background-image` animates
-    // nothing in any engine — so every rotation was a hard cut with the blur
-    // animation restarting on top of it. Alternating layers dissolve properly.
-    // `fade` opts these two into the cross-fade (start transparent, `.on` shows
-    // one at a time). A plain .hero-backdrop stays visible — that's what the
-    // detail pages use.
-    const layers = [
-      el("div", { class: "hero-backdrop fade" }),
-      el("div", { class: "hero-backdrop fade" }),
-    ];
-    let front = 0;
-    let trailer = null; // the billboard's trailer player, built with the slab below
-    const info = el("div", { class: "hero-info" });
-    // Dots are real buttons now, so they're tappable on a phone (a bare 8px
-    // span is not a touch target). `go` is defined below — only called on tap.
-    // Tonight's picks (glass look): the billboard's titles as rows you can
-    // step through, with a poster thumb — the dots' job, done legibly.
-    const picks = el("div", { class: "hero-picks" },
-      el("div", { class: "hero-picks-k" }, "Tonight's picks"),
-      data.hero.map((h, j) =>
-        el("button", { "data-ui": "home.hero.pick",
-          class: "hero-pick focusable",
-          "aria-label": h.title,
-          onclick: () => go(j),
-        },
-          // lazy: the panel is hidden in both looks today, and a lazy image
-          // with no layout box is never fetched
-          h.cover ? el("img", { src: artUrl(h.cover, 80), alt: "", loading: "lazy" }) : el("span", { class: "hero-pick-thumb" }),
-          el("span", { class: "hero-pick-text" },
-            el("span", { class: "hero-pick-title" }, h.title),
-            el("span", { class: "hero-pick-sub" }, h.source === "stream" ? "Stream" : h.type === "show" ? "In your library" : "On disk")))),
-    );
-    const dots = el("div", { class: "hero-dots" },
-      data.hero.map((_, i) =>
-        el("button", { "data-ui": "home.hero.pick",
-          class: "hero-dot", "aria-label": `Show title ${i + 1}`,
-          onclick: () => go(i),
-        }, el("span", { class: i === 0 ? "on" : "" }))
-      )
-    );
-
-    // `dir`: 1 = moving forward (slide in from the right), -1 = backward,
-    // 0 = first paint (no slide).
-    const count = data.hero.length;
-    const show = (i, dir = 1) => {
-      idx = i;
-      heroAt = i;
-      const item = data.hero[i];
-      // Three backdrop treatments: library video-frame stills stay sharp,
-      // real landscape art (stream titles) gets a whisper of blur, and only
-      // the portrait-poster fallback keeps the heavy blur.
-      const isStill = !!item.backdrop && item.backdrop.startsWith("/img/still");
-      const incoming = dir === 0 ? layers[front] : layers[1 - front];
-      incoming.classList.toggle("sharp", isStill);
-      incoming.classList.toggle("art", !!item.backdrop && !isStill);
-      // Hand CSS both images and let it decide which one shows: a portrait phone
-      // wants the poster, everything else the landscape art (see the
-      // orientation: portrait rule in screens.css). Setting background-image
-      // here instead would freeze that choice until the next rotation.
-      // sized for this screen — the catalogue's backdrops are 1920px JPEGs
-      // of up to 1.3 MB, which a phone would have drawn 360px wide
-      incoming.style.setProperty("--hero-art", item.backdrop ? `url("${artUrl(item.backdrop, heroArtWidth())}")` : "none");
-      // the nav floats over this picture: tint its glass to match (glassTone.js)
-      toneNavFromImage(item.backdrop ? artUrl(item.backdrop, heroArtWidth()) : null);
-      incoming.style.setProperty("--hero-poster", `url("${artUrl(item.cover, 400)}")`);
-      // under both: the picture's 16px placeholder, so a slide is never dark
-      // while its art is on the way (blur.js)
-      {
-        const b = blurOf(item.backdrop) || blurOf(item.cover);
-        incoming.style.setProperty("--hero-blur", b ? `url("${b}")` : "none");
-      }
-      // Painted small (a slow line, a narrow window)? The full-size picture
-      // comes later, when the viewer is idle and the line has room
-      // (artUpgrade.js) — the same picture, sharper.
-      if (item.backdrop) upgradeArt(incoming, "--hero-art", item.backdrop, () => heroArtWidth({ full: true }));
-      // On a portrait phone the poster IS the hero: the card-sized one painted
-      // above is replaced by the large one straight away (decoded off screen,
-      // then swapped: the same picture, sharper). Elsewhere it is a hidden
-      // fallback layer and stays small.
-      if (item.cover) {
-        if (heroShowsPoster()) upgradeArt(incoming, "--hero-poster", heroCover(item.cover), () => Math.min(780, heroArtWidth({ full: true })), { now: true });
-        else upgradeArt(incoming, "--hero-poster", item.cover, () => 400);
-      }
-      // The focus pull lives on the ::after veil, keyed to `.on` — toggling
-      // the class across rotations restarts it, no forced reflow needed.
-      incoming.classList.add("on");
-      if (incoming !== layers[front]) {
-        layers[front].classList.remove("on");
-        front = 1 - front;
-      }
-
-      // Slide the text in from the direction of travel.
-      if (dir !== 0) {
-        info.classList.remove("slide-next", "slide-prev");
-        void info.offsetWidth;
-        info.classList.add(dir > 0 ? "slide-next" : "slide-prev");
-      }
-      [...dots.querySelectorAll("span")].forEach((d, j) => d.classList.toggle("on", j === i));
-      [...picks.querySelectorAll(".hero-pick")].forEach((d, j) => d.classList.toggle("on", j === i));
-
-      const meta = [];
-      if (item.year) meta.push(String(item.year));
-      if (item.type === "show" && item.episodeCount) meta.push(`${item.episodeCount} episodes`);
-      else if (item.source === "stream") meta.push(item.type === "show" ? "Series" : "Film");
-      if (item.duration) meta.push(fmtDuration(item.duration));
-      if (item.genres && item.genres.length) meta.push(item.genres.slice(0, 3).join(" · "));
-      const fmt = formatRow(item, { max: 4 });
-      // Where you are in it — the glass look shows this as a small capsule under
-      // the synopsis; the classic look leaves the billboard as it was.
-      const prog = item.type !== "show" ? progressFor(item.id) : null;
-      const mid = prog && !prog.finished && prog.position > 10 && prog.duration > 0 ? prog : null;
-
-      info.innerHTML = "";
-      // DOM append() stringifies null ("null" showed up under the synopsis
-      // the first time a billboard title had no format badges) — filter first.
-      info.append(...[
-        el("div", { class: "hero-kicker" }, item.type === "show" ? "Series" : "Film"),
-        el("h1", { class: "hero-title" }, item.title),
-        el("div", { class: "hero-meta" },
-          item.rating && el("span", { class: "rating-star" }, `★ ${item.rating}`),
-          meta.join(" · "),
-          fmt
-        ),
-        item.synopsis && el("p", { class: "hero-synopsis" }, item.synopsis),
-        mid && el("div", { class: "hero-progress" },
-          el("span", { class: "progress" }, el("i", { style: { width: `${Math.round((mid.position / mid.duration) * 100)}%` } })),
-          el("span", {}, `${fmtClock(mid.position)} in · ${fmtDuration(mid.duration - mid.position)} left`)),
-        el("div", { class: "hero-actions" },
-          el("button", { "data-ui": "home.hero.play",
-            class: "btn btn-primary focusable",
-            html: icons.play + `<span>${item.source === "stream" ? "Stream" : "Play"}</span>`,
-            onclick: () => {
-              if (item.source === "stream") openItem(item); // -> Discover detail
-              else if (item.type === "show") navigate(`#/show/${item.id}`);
-              else navigate(`#/play/${item.id}`);
-            },
-          }),
-          el("button", { "data-ui": "home.hero.details",
-            class: "btn focusable",
-            html: icons.info + "<span>Details</span>",
-            onclick: () => openItem(item),
-          })
-        )
-      ].filter(Boolean));
-      // The picks panel shows a window of four around the active title, so a
-      // long billboard never overflows the slab (glass look).
-      const start = Math.max(0, Math.min(i - 1, count - 4));
-      [...picks.querySelectorAll(".hero-pick")].forEach((d, j) => d.classList.toggle("hidden", j < start || j >= start + 4));
-      if (trailer) trailer.arm(item, { visible: () => !pastHero });
-      warmHero(item); // its page, once it has held still a moment
-      afterSlide();
-    };
-    // (the first paint happens below, once the slab and its trailer layer exist)
-
-    // Jump to a specific title (dot tap / swipe), and hold the auto-rotation
-    // off for a while so it can't yank the hero away mid-browse.
-    let holdUntil = 0;
-    const go = (i, dir) => {
-      const next = ((i % count) + count) % count;
-      holdUntil = Date.now() + 15000;
-      if (next === idx) return;
-      show(next, dir ?? (next > idx ? 1 : -1));
-    };
-
-    let pastHero = false; // set by the scroll handler below
-    // Reduced-motion means no self-rotating billboard at all — its slide
-    // keyframes are already disabled in CSS, which left a hard CUT every
-    // 9s: more jarring than the motion the user asked to avoid. The dots
-    // still switch it manually.
-    const calm = reducedMotion();
-    heroTimer = calm ? null : setInterval(() => {
-      // Don't rotate while the user is interacting with hero buttons or just
-      // moved it themselves — and don't burn image decodes + cross-fades when
-      // nobody can see it (background tab, or scrolled down into the rows;
-      // the TV app had exactly this bug and it re-rendered the world).
-      if (document.hidden || pastHero) return;
-      if (Date.now() < holdUntil) return;
-      if (trailer && trailer.isActive()) return; // a trailer is on, or about to be: it ends the dwell itself
-      if (!info.contains(document.activeElement)) show((idx + 1) % count, 1);
-    }, HERO_DWELL_MS);
-
-    // The trailer layer sits between the art and the scrim, so the text
-    // stays legible over video exactly as over a still.
-    const heroEl = el("div", { class: "hero" },
-      layers[0],
-      layers[1],
-      el("div", { class: "hero-fade" }),
-      el("div", { class: "hero-inner" }, info),
-      dots,
-      picks
-    );
-    trailer = createHeroTrailer(heroEl, {
-      // a trailer that ran its course moves the billboard on
-      onEnd: () => { if (!pastHero && !document.hidden) show((idx + 1) % count, 1); },
-    });
-    heroEl.insertBefore(trailer.layer, heroEl.querySelector(".hero-fade"));
-    screen.append(heroEl);
-    cleanups.push(() => trailer.destroy());
-    heroSlab = heroEl;
-    show(0, 0);
-
-    // ----- swipe (touch) -----
-    // Horizontal drag moves between titles; vertical is left alone so the page
-    // still scrolls normally (CSS keeps touch-action: pan-y on the hero).
-    if (count > 1) {
-      const SWIPE_MIN = 45; // px of horizontal travel before it counts
-      let sx = 0, sy = 0, tracking = false;
-      heroEl.addEventListener("touchstart", (e) => {
-        if (e.touches.length !== 1) return (tracking = false);
-        sx = e.touches[0].clientX;
-        sy = e.touches[0].clientY;
-        tracking = true;
-      }, { passive: true });
-      heroEl.addEventListener("touchend", (e) => {
-        if (!tracking) return;
-        tracking = false;
-        const t = e.changedTouches[0];
-        if (!t) return;
-        const dx = t.clientX - sx;
-        const dy = t.clientY - sy;
-        // Clearly horizontal, or it's a scroll/tap and none of our business.
-        if (Math.abs(dx) < SWIPE_MIN || Math.abs(dx) < Math.abs(dy) * 1.4) return;
-        const dir = dx < 0 ? 1 : -1; // drag left = next title
-        go(idx + dir, dir);
-      }, { passive: true });
+      answer = await api.home(pid);
+      if (!audOk(pid, answer)) { forgetWarm("/api/home"); answer = await api.home(pid); }
+      rememberHome(pid, answer);
+    } catch {
+      screen.replaceChildren(emptyState({
+        title: "Aurora is out of reach",
+        text: "The server may be starting again. Give it a moment.",
+        action: { label: "Try again", ui: "home.retry", onclick: () => navigate("#/") },
+      }));
+      return;
     }
+    screen.replaceChildren();
+  }
+  let data = open(answer);
 
-    // Scrolled past the hero but it's still peeking? Hold the depth-of-field
-    // veil (see .hero.scrolled in screens.css) instead of the focus pull.
-    // body is the real scroll container here, so listen to scroll wherever it
-    // happens (capture — scroll events don't bubble) and read both scrollers.
-    // rAF-coalesced, with the hero height cached: the old version read
-    // offsetHeight (a forced layout) on EVERY scroll event.
-    let heroH = 0;
-    const measureHero = () => { heroH = heroEl.offsetHeight || 0; };
-    let scrollQueued = false;
-    const onHeroScroll = () => {
-      if (scrollQueued) return;
-      scrollQueued = true;
-      requestAnimationFrame(() => {
-        scrollQueued = false;
-        const y = window.scrollY || document.body.scrollTop || 0;
-        // Two different thresholds on purpose: the depth-of-field veil kicks
-        // in early (rows overlapping), but rotation only pauses once the hero
-        // is genuinely out of view — at 0.2 it still fills most of the screen.
-        heroEl.classList.toggle("scrolled", y > heroH * 0.2);
-        pastHero = y > heroH * 0.9;
-        if (pastHero && trailer) trailer.stop(false);
-      });
-    };
-    measureHero();
-    document.addEventListener("scroll", onHeroScroll, { passive: true, capture: true });
-    window.addEventListener("resize", measureHero);
-    cleanups.push(() => {
-      document.removeEventListener("scroll", onHeroScroll, { capture: true });
-      window.removeEventListener("resize", measureHero);
-    });
-  } else {
-    // A kids profile with nothing rated for its age is not a server to set up
-    // (the TV's Home says the same — tv-native/src/browseCopy.ts emptyHomeLine).
-    const kidsAge = state.profile?.kids ? state.profile.kids.maxAge : null;
+  // ----- the first screen -----
+  let top = null;
+  const onMore = (item, live) => (anchor, keys) => openCardMenu(anchor, item, live
+    ? { paged: true, removeLabel: "Stop watching this", onRemove: () => letGo(item, (on) => (on ? refresh() : dropLead(item))) }
+    : { paged: true }, { keys });
+  const specOf = (home) => home.lead ? leadSpec(home.lead, { onMore: onMore(home.lead, true) })
+    : home.pick ? pickSpec(home.pick, { onMore: onMore(home.pick, false) }) : null;
+  const paintTop = (home) => {
+    const spec = specOf(home);
+    if (!spec) { if (top) { top.node.remove(); top = null; } return; }
+    if (top) return top.set(spec);
+    top = hero(spec);
+    screen.prepend(top.node);
+    warmTitle(spec.item);
+  };
+  paintTop(data);
+  if (!top && !data.rows.some((r) => (r.items || []).length)) {
     screen.append(emptyState({
-      icon: "movies",
-      title: kidsAge != null ? "Nothing for this age here yet." : "Nothing here yet",
-      text: kidsAge != null
-        ? `This profile shows titles rated ${kidsAge > 0 ? `for ages up to ${kidsAge}` : "for all ages"} — none are in the library yet.`
-        : "Point config.json at your Movies and Shows folders.",
-      cls: "home-empty",
+      title: kids ? "Nothing for this age yet" : "Nothing here yet",
+      text: kids ? "Titles that fit appear here by themselves." : "Films and shows appear here as soon as they are in the library.",
     }));
   }
 
-  // ----- rows -----
-  // The greeting (elia round 2): a proper headline — the name shines in
-  // aurora gradient, and a cheeky line reads the profile's actual habits.
-  if (state.profile) {
-    const now = new Date();
-    const h = now.getHours();
-    const part = h < 5 ? "Up late" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
-    const sub = el("div", { class: "greet-sub" }, " ");
-    const name = el("b", { class: "greet-name" }, state.profile.name);
-    const greet = el("div", { class: "home-greeting big" },
-      el("div", { class: "greet-line" },
-        (part === "Up late" ? "Up late, " : part + ", "),
-        name,
-        part === "Up late" ? "?" : ""),
-      sub,
-    );
-    screen.append(greet);
-    // A phone held upright (glass look): the greeting sits ON the billboard,
-    // over the top of its picture, and the billboard starts under the top
-    // buttons (elia, 2026-11-10 — glass.css "Home on a phone held upright").
-    // Everywhere else, and with no billboard (an empty library, a kids
-    // profile with nothing for its age), it stays where it was: under it.
-    // The billboard's own words keep the bottom; if a long title would run
-    // into the greeting, the remark under the name gives way — two lines,
-    // then one, then none — and stays that way for this visit, so the
-    // greeting does not jump from one slide to the next.
-    const upright = matchMedia("(max-width: 720px) and (orientation: portrait)");
-    // (room: 2 = the remark in up to two lines, 1 = one, 0 = none, -1 = and
-    // the title in two lines, -2 = and no Film/Series tag — glass.css)
-    let room = 2;
-    const fitGreet = () => {
-      if (!heroSlab || greet.parentNode !== heroSlab) return;
-      const info = heroSlab.querySelector(".hero-info");
-      for (;;) {
-        heroSlab.dataset.room = String(room);
-        if (!info || room === -2) return;
-        if (info.getBoundingClientRect().top - greet.getBoundingClientRect().bottom >= 12) return;
-        room--;
-      }
-    };
-    // Scrolling (2026-11-12): the greeting rides up with the billboard and has
-    // faded out before its words reach the logo and the round buttons — never
-    // drawn under them. The phone app's numbers (ui/greetFade.ts greetShown):
-    // gone 4px before it gets there, over 16px of scroll. Its words fade, not
-    // the shade it lays on the picture (glass.css --greet-shown).
-    // (at the top it is whole — the slab is laid out 10px under the buttons,
-    // the words 18px down it; scrolled, where they are is read each time,
-    // but only near the top: further down it is long gone)
-    let greetFrame = 0;
-    let greetWas = 1;
-    const fadeGreet = () => {
-      greetFrame = 0;
-      let o = 1;
-      if (heroSlab && greet.parentNode === heroSlab) {
-        const y = window.scrollY || 0;
-        o = y <= 0 ? 1 : 0;
-        if (y > 0 && y < innerHeight / 2) {
-          let bar = 0;
-          for (const sel of [".nav-logo", ".nav-dl", ".nav-remote", ".nav-gear", ".nav-profile"]) {
-            const b = document.querySelector(sel)?.getBoundingClientRect();
-            if (b && b.height) bar = Math.max(bar, b.bottom);
-          }
-          const gap = greet.firstChild.getBoundingClientRect().top - bar; // its words' top under the buttons
-          o = Math.min(1, Math.max(0, Math.round(((gap - 4) / 16) * 100) / 100));
-        }
-      }
-      if (o === greetWas) return;
-      greetWas = o;
-      if (o === 1) greet.style.removeProperty("--greet-shown");
-      else greet.style.setProperty("--greet-shown", String(o));
-    };
-    const onGreetScroll = () => { if (!greetFrame) greetFrame = requestAnimationFrame(fadeGreet); };
-    const placeGreet = () => {
-      onGreetScroll();
-      const onSlab = !!heroSlab && upright.matches;
-      if (onSlab && greet.parentNode !== heroSlab) heroSlab.insertBefore(greet, heroSlab.querySelector(".hero-dots"));
-      else if (!onSlab && heroSlab && greet.parentNode === heroSlab) heroSlab.after(greet);
-      if (heroSlab) heroSlab.classList.toggle("greeted", onSlab);
-      room = 2;
-      if (onSlab) fitGreet();
-      else if (heroSlab) delete heroSlab.dataset.room;
-    };
-    placeGreet();
-    afterSlide = fitGreet;
-    upright.addEventListener("change", placeGreet);
-    window.addEventListener("resize", placeGreet);
-    try { document.fonts.ready.then(() => { if (screen.isConnected) fitGreet(); }); } catch {}
-    window.addEventListener("scroll", onGreetScroll, { passive: true });
-    cleanups.push(() => {
-      upright.removeEventListener("change", placeGreet);
-      window.removeEventListener("resize", placeGreet);
-      window.removeEventListener("scroll", onGreetScroll);
-      if (greetFrame) cancelAnimationFrame(greetFrame);
-    });
-    // the name's shine (screens.css greet-shine) never ends: held while the
-    // greeting is a screen away, at no change to what is on screen (ui.js)
-    cleanups.push(holdWhileOffscreen(name));
-    // The remark (src/lib/remarks, through ../remark.js): Aurora's voice from
-    // the server — a different line each visit, held for ten minutes. A line
-    // of the page's own shows at once; the server's takes its place as soon as
-    // it comes (a quick swap, or a short cross-fade once the page is on
-    // screen), and under the billboard only when it needs no more room than
-    // the one it replaces, so the page never moves. On the billboard the
-    // greeting makes its own room (fitGreet). A kids profile gets no line of
-    // the page's own (those tease): only the server's, which is kind to kids;
-    // until it comes, an empty line keeps its room.
-    const profileId = state.profile.id;
-    const held = heldRemark(profileId);
-    sub.textContent = held ? held.text : state.profile.kids ? "\u00a0" : localRemark(now);
-    if (!held) {
-      const asked = performance.now();
-      fetchRemark(profileId).then((r) => {
-        if (!r || !sub.isConnected || r.text === sub.textContent) { if (r) noteShown(profileId, r); return; }
-        const swap = () => {
-          const onSlab = !!heroSlab && greet.parentNode === heroSlab;
-          const before = sub.offsetHeight;
-          const mine = sub.textContent;
-          sub.textContent = r.text;
-          if (!onSlab && sub.offsetHeight > before) { sub.textContent = mine; return; }
-          if (onSlab) { room = 2; fitGreet(); }
-          noteShown(profileId, r);
-        };
-        if (performance.now() - asked < 120 || reducedMotion()) return swap();
-        sub.style.transition = "opacity .18s ease";
-        sub.style.opacity = "0";
-        setTimeout(() => {
-          if (!sub.isConnected) return;
-          swap();
-          sub.style.opacity = "";
-          setTimeout(() => { sub.style.transition = ""; }, 220);
-        }, 180);
-      });
-    }
-  }
+  const under = el("div", { class: top ? "under-hero" : "no-hero" });
+  screen.append(under);
 
-  // Watching together right now: a strip above the shelves with who is
-  // hosting what, one press to join. Live over party_list.
-  const partyStrip = el("div", { class: "party-strip hidden" });
-  screen.append(partyStrip);
-  const paintParties = (parties) => {
-    partyStrip.innerHTML = "";
-    const list = (parties || []).filter((p) => p.code);
-    partyStrip.classList.toggle("hidden", list.length === 0);
-    for (const p of list) {
-      partyStrip.append(
-        el(
-          "button",
-          { class: "party-strip-item focusable", onclick: () => navigate(`#/party/${p.code}`) },
-          el("span", { class: "party-strip-icon" }, "👥"),
-          el(
-            "span",
-            { class: "party-strip-text" },
-            el("strong", {}, p.host),
-            ` is watching ${p.title} together`,
-            el("span", { class: "party-strip-sub" }, ` · ${p.members} watching · code ${p.code}`),
-          ),
-          el("span", { class: "party-strip-cta" }, "Join"),
-        ),
-      );
-    }
-  };
+  // Someone is watching together right now: one line, one press to join.
+  const parties = el("div", { class: "notes" });
+  under.append(parties);
+  const paintParties = (list) => parties.replaceChildren(...(list || []).filter((p) => p.code).map((p) =>
+    el("div", { class: "note" }, el("button", { type: "button", class: "note-go focusable", "data-ui": "home.party", onclick: () => navigate(`#/party/${p.code}`) },
+      el("span", { html: icons.people, class: "note-icon", "aria-hidden": "true" }),
+      el("span", { class: "note-words" }, p.mine ? `You are watching ${p.title} together` : `${p.host} is watching ${p.title}`),
+      el("b", {}, "Join")))));
   api.parties().then((d) => paintParties(d.parties)).catch(() => {});
-  const unsubParties = onMessage("party_list", ({ parties }) => {
-    if (!screen.isConnected) return unsubParties();
-    paintParties(parties);
-  });
+  cleanups.push(onMessage("party_list", ({ parties: list }) => paintParties(list)));
 
-  // Wrapped season: the shortcut to the year, until 2027-01-01 (wrappedPromo.js)
-  const promo = wrappedPromo(state.profile);
-  if (promo) screen.append(promo);
-
-  const rowsHost = el("div");
-  screen.append(rowsHost);
+  const rowsHost = el("div", { class: "home-rows" });
+  const promo = wrappedPromo(state.profile); // the year, until 1 January; it stands after the first row
+  if (promo) promo.classList.add("home-year");
+  under.append(rowsHost, ...(promo ? [promo] : []), el("a", { class: "btn focusable home-choose", href: "#/choose", "data-ui": "home.choose" }, "Help me choose")); // (screens/choose.js)
 
   // Progressive render: the first few shelves fill the space under the hero
   // and paint immediately; the rest (offscreen) are appended one-per-frame so
@@ -641,17 +265,14 @@ export const renderHome = async (root) => {
   // deferred shelves are below the fold and land within a few frames.
   let renderToken = 0;
   const EAGER_ROWS = 3;
-  // Home's shelves are the one place films and series sit side by side in the same
-  // row, so this is where a card has to say which it is. The Movies and Shows
-  // pages know already, and Continue Watching's labels read as episodes.
   // `idx`: the row's position — the first few are on screen at once, so their
   // leading cards fetch their art eagerly (the rest stay lazy).
   const buildRow = (r, idx) => {
     const eagerCards = idx < EAGER_ROWS ? 3 : 0;
     const node =
-      r.id === "continue" && state.profile
-        ? continueRow(r.title, r.items, state.profile.id, api, { eagerCards })
-        : shelfRow(r.title, r.items, { showKind: true, eagerCards, sub: r.sub || "" });
+      r.id === CW && state.profile
+        ? continueRow(r.title, r.items, { eagerCards })
+        : shelfRow(r.title, r.items, { eagerCards });
     if (node) {
       node.dataset.rowId = r.id;
       node.dataset.kind = r.id === "continue" ? "continue" : "shelf";
@@ -660,24 +281,13 @@ export const renderHome = async (root) => {
     }
     return node;
   };
-  // "Recommended by your household": after the row, "Show all recommended" —
-  // only when there are more than the row shows (the server says: `more`)
-  // (a wide screen draws it at the right end of the row's title line, a
-  // phone under the shelf — the same button, placed by CSS: .row.has-all)
+  // "Recommended by your household": its title leads to all of them, when
+  // there are more than the row shows (the server says: `more`)
   const syncShowAll = (node, r) => {
-    let link = node.querySelector(".hh-all");
-    node.classList.toggle("has-all", !!r.more);
-    if (!r.more) { if (link) link.remove(); return; }
-    if (!link) {
-      link = el("button", {
-        "data-ui": "home.hh.all",
-        type: "button",
-        class: "btn small focusable hh-all",
-        onclick: () => navigate("#/household"),
-      }, el("span", {}, SHOW_ALL), el("span", { class: "hh-all-chev", "aria-hidden": "true", html: icons.chevronRight }));
-      node.append(link);
-    }
-    link.setAttribute("aria-label", `${SHOW_ALL} (${r.total})`);
+    const h = node.querySelector(".row-title");
+    const had = h.querySelector(".row-all");
+    if (had) had.remove();
+    if (r.more) h.append(el("a", { class: "row-all focusable", href: "#/household", "data-ui": "home.hh.all", "aria-label": `See all ${r.total || ""} recommended` }, "See all"));
   };
   // Append, then put the shelf back where it was (a detached node can't scroll).
   const place = (node, r) => {
@@ -712,7 +322,7 @@ export const renderHome = async (root) => {
   // The server's newer answer goes in by homeMerge.js's rule: the shelves
   // from the top down to the last one on screen keep their places, the cards
   // on screen keep theirs (their data — progress, a NEW tag — updates in
-  // place), the focused card never moves, the billboard keeps its slide; the
+  // place), the focused card never moves, the title the page opened on stays; the
   // rest takes the new answer at once, and the held parts catch up at the
   // natural moments: a scroll that ends ("quiet" again, with the new view),
   // five seconds without a touch ("idle": on-screen shelves update slot by
@@ -761,17 +371,12 @@ export const renderHome = async (root) => {
       const index = r ? r.items.findIndex((x) => x === c._item || itemKey(x) === itemKey(c._item)) : -1;
       if (index >= 0) focus = { rowId: id, key: itemKey(c._item), index };
     }
-    // (the billboard keeps its list while Home is up: its dots and picks are built once)
-    return { rows, above, focus, heroVisible: true, heroIndex: heroAt };
+    return { rows, above, focus };
   };
   let lastLook = null;
   // The page now shows `next` instead of `prev`: only what differs is touched.
   const patchRows = (prev, next) => {
     ++renderToken; // a first-render pump still adding shelves stops; they are built here
-    // the billboard: same list (held), each pick's data in place
-    if (next.hero !== prev.hero && next.hero.length === data.hero.length) {
-      for (let j = 0; j < next.hero.length; j++) data.hero[j] = next.hero[j];
-    }
     const have = rowNodes();
     const prevById = new Map(prev.rows.map((r) => [r.id, r]));
     const want = new Set(next.rows.map((r) => r.id));
@@ -831,15 +436,35 @@ export const renderHome = async (root) => {
     idleTimer = 0;
     applyFresh("idle");
   };
-  const takeFresh = (next) => {
-    next = withoutTakenOff(next);
-    rememberHome(pid, next);
-    fresh = next;
-    if (screen.isConnected) applyFresh("quiet");
+  // The first screen follows the answer: the same title takes its new place
+  // and words at once; another title takes over only while nobody has touched
+  // the page yet, or once the first screen is out of sight.
+  let touched = false;
+  let sentAway = null; // the title just let go from the first screen
+  const takeFresh = (raw) => {
+    raw = withoutTakenOff(raw);
+    if (sentAway) raw = { ...raw, rows: raw.rows.map((r) => (r.id === CW ? { ...r, items: r.items.filter((x) => x.id !== sentAway) } : r)) };
+    rememberHome(pid, raw);
+    const was = shown.lead || shown.pick;
+    const hold = touched && scrollY < innerHeight * 0.7 && was && itemKey(was) !== null;
+    fresh = open(raw, hold && shown.lead ? itemKey(shown.lead) : null);
+    if (hold && shown.pick && fresh.pick) fresh.pick = shown.pick;
+    if (!screen.isConnected) return;
+    paintTop(fresh);
+    shown = { ...shown, lead: fresh.lead, pick: fresh.pick, heroKept: fresh.heroKept };
+    applyFresh("quiet");
+  };
+  const refresh = () => { sentAway = null; forgetWarm("/api/home"); return api.home(pid).then(takeFresh).catch(() => {}); };
+  const dropLead = (item) => {
+    sentAway = item.id;
+    const rest = whole({ ...shown, lead: null });
+    touched = false;
+    takeFresh({ ...rest, rows: rest.rows.map((r) => (r.id === CW ? { ...r, items: r.items.filter((x) => x.id !== item.id) } : r)) });
   };
   // anything the viewer does puts "idle" off; a scroll or a focus move that
   // has ended is the moment for shelves that left the screen to catch up
   const onActivity = (e) => {
+    if (e.isTrusted) touched = true;
     if (!pending) return;
     clearTimeout(idleTimer);
     idleTimer = setTimeout(onIdle, IDLE_APPLY_MS);
@@ -900,77 +525,54 @@ export const renderHome = async (root) => {
     // leaving Home ("away"): what comes back is the new answer, around the
     // place the viewer left (the shelves above it and the one they were in)
     if (fresh && pending && shown) {
-      const v = screen.isConnected ? look() : lastLook || { rows: [], above: 0, focus: null, heroVisible: false, heroIndex: heroAt };
+      const v = screen.isConnected ? look() : lastLook || { rows: [], above: 0, focus: null };
       const r = mergeHome(shown, fresh, locksFor("away", v, shown.rows));
-      rememberHome(pid, r.home, { device: false });
-    } else if (shown) rememberHome(pid, shown, { device: false });
+      rememberHome(pid, whole(r.home), { device: false });
+    } else if (shown) rememberHome(pid, whole(shown), { device: false });
   });
 
   renderRows(data.rows);
-  requestAnimationFrame(homeUsable); // [analytics] "Home is usable": the first row's cards are on the screen
+  requestAnimationFrame(homeUsable); // [analytics] the first row's cards are on the screen
   try { performance.mark("aurora-home-rows", { detail: { from: screen.dataset.homeSrc } }); } catch {}
-  prefetchFromHome(data); // Continue Watching's next titles, quietly, at idle
-  if (painted) {
-    api.home(pid).then((next) => {
-      takeFresh(next);
-      try { performance.mark("aurora-home-fresh"); } catch {}
-    }).catch(() => {});
-  } else {
+  prefetchFromHome(answer); // the next titles, quietly, at idle
+  setTimeout(warmMyList, 1500);
+  if (painted) api.home(pid).then((next) => {
+    takeFresh(next);
+    try { performance.mark("aurora-home-fresh"); } catch {}
+  }).catch(() => {});
+  else {
     fresh = data;
     screen.dataset.homeFresh = "merged";
   }
 
-  // Refresh rows when the library changes (new files, OCR finished...)
-  const unsub = onMessage("library_updated", async () => {
+  // The library changed, somebody recommended something, or this tab was away
+  // while you watched on the TV: ask again. Merged as any answer is.
+  const again = async () => {
     try {
-      const next = await api.home(state.profile?.id);
-      if (!screen.isConnected) return rememberHome(state.profile?.id, next);
-      takeFresh(next);
+      const next = await api.home(pid);
+      if (screen.isConnected) takeFresh(next); else rememberHome(pid, next);
     } catch {}
-  });
-
-  // Back to this tab after a while (cw-fix, 2026-11-19): somebody may have
-  // watched on the TV or the phone meanwhile — Continue Watching above all is
-  // read again (it waited for the next visit to Home). Merged as any fresh
-  // answer is, so nothing on screen jumps but that row.
-  let shownAt = Date.now();
-  const onVisible = async () => {
-    if (document.visibilityState !== "visible" || !screen.isConnected || !state.profile) return;
-    if (Date.now() - shownAt < 15000) return;
-    shownAt = Date.now();
-    try {
-      const next = await api.home(state.profile.id);
-      if (screen.isConnected) takeFresh(next);
-    } catch {}
+  };
+  cleanups.push(onMessage("library_updated", again));
+  cleanups.push(onMessage("household_recs", (msg) => { if (!msg || !msg.profile || msg.profile === pid) again(); }));
+  let seenAt = Date.now();
+  const onVisible = () => {
+    if (document.visibilityState !== "visible" || Date.now() - seenAt < 15000) return;
+    seenAt = Date.now();
+    again();
   };
   document.addEventListener("visibilitychange", onVisible);
   cleanups.push(() => document.removeEventListener("visibilitychange", onVisible));
 
-  // Something was recommended to this person: the row takes it in (the toast
-  // is js/recommend.js watchArrivals, wherever the person is)
-  const unsubHh = onMessage("household_recs", async (msg) => {
-    if (!state.profile || (msg && msg.profile && msg.profile !== state.profile.id)) return;
-    try {
-      const next = await api.home(state.profile.id);
-      if (!screen.isConnected) return rememberHome(state.profile.id, next);
-      takeFresh(next);
-    } catch {}
-  });
-
-  // Coming back from a title lands where you left, not at the hero again.
-  const stopRestore = restoreScrollY(homeScrollY);
+  const stopRestore = restoreScrollY(homeScrollY); // back from a title: where you were
 
   return () => {
-    homeScrollY = window.scrollY || document.body.scrollTop || 0;
+    homeScrollY = scrollY || 0;
     for (const node of rowsHost.querySelectorAll("[data-row-id]")) {
       const scroller = node.querySelector(".row-scroller");
       if (scroller) rowScrollX.set(node.dataset.rowId, scroller.scrollLeft);
     }
     stopRestore();
-    if (heroTimer) clearInterval(heroTimer);
     for (const fn of cleanups) fn();
-    unsub();
-    unsubHh();
-    unsubParties();
   };
 };

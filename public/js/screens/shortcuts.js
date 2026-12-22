@@ -5,11 +5,13 @@ const SHORTCUTS = [
   ["Arrows", "Move around (D-pad on remotes)"],
   ["Enter", "Select / OK"],
   ["Esc / Back", "Go back, close menus"],
-  ["Space", "Play / pause"],
-  ["← / →", "Skip 10s — keep tapping to jump faster"],
-  ["C", "Subtitles menu"],
-  ["M", "Mute"],
-  ["F", "Fullscreen"],
+  ["Space, K", "Play or pause"],
+  ["← →", "Back or forward 10 seconds; keep pressing to go faster"],
+  ["S", "Skip the intro"],
+  ["N", "Next episode"],
+  ["C", "Subtitles and sound"],
+  ["M", "Sound off or on"],
+  ["F", "Full screen"],
   ["?", "This overlay"],
 ];
 

@@ -1,11 +1,10 @@
 // Preloaded (node -r) into the screenshot instance, after the UI tests' own
 // fence (test/ui/support/server-preload.js: no outbound network at all). It
 // answers the two outside services Home is built from with the invented
-// catalogue (catalogue.js) and its painted artwork (make-art.py), exactly the
-// way tools/webperf/fixture-preload.js does — but every title gets its
-// OWN poster and backdrop, with its own name on it.
+// catalogue (catalogue.js) and the pictures painted for it (paint.py):
+// every title has its own poster and backdrop, with its name on it.
 //
-//   IP_ART_DIR     the folder make-art.py wrote
+//   IP_ART_DIR     the folder paint.py wrote
 //   IP_CATALOGUE   this folder's catalogue.js
 "use strict";
 const fs = require("fs");
@@ -22,7 +21,7 @@ const image = (file) => {
   const p = path.join(ART, file);
   if (!fs.existsSync(p)) return new Response("", { status: 404 });
   const buf = fs.readFileSync(p);
-  return new Response(buf, { status: 200, headers: { "content-type": "image/jpeg", "content-length": String(buf.length) } });
+  return new Response(buf, { status: 200, headers: { "content-type": file.endsWith(".png") ? "image/png" : "image/jpeg", "content-length": String(buf.length) } });
 };
 
 const answer = (u) => {
@@ -48,8 +47,8 @@ const answer = (u) => {
   }
   if (u.host === "images.metahub.space") {
     const m = /^\/(poster|background|logo)\/[a-z]+\/(tt\d+)\/img$/.exec(u.pathname);
-    if (!m || m[1] === "logo") return new Response("", { status: 404 });
-    return image(`${m[1] === "poster" ? "poster" : "backdrop"}-${m[2]}.jpg`);
+    if (!m) return new Response("", { status: 404 });
+    return image(m[1] === "logo" ? `logo-${m[2]}.png` : `${m[1] === "poster" ? "poster" : "backdrop"}-${m[2]}.jpg`);
   }
   return null;
 };

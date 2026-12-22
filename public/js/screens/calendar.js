@@ -1,573 +1,198 @@
-// The Calendar (#/calendar): what is coming up and what just came out for this person's list
-// and shows. The server makes it and every word on it (src/media/calendar.js); the TV and phone
-// show the same (tv-native/src/calendar.ts: keep in step).
-// 
-//   Month   weekdays from this device's first day of the week, six weeks; a day
-//           fans out its posters, with an edge for the kind and a tick for what
-//           the server has. Picking a day lists its releases beside the grid.
-//           Arrows move, PageUp / PageDown change month, a phone swipes.
-//   List    the agenda, day by day; also what an older server gets.
-// 
-// "Save & watch" (POST …/calendar/save) only ever on a press.
-import { el, posterImg, toast, restoreScrollY, icons, emptyState, setBusy, reducedMotion } from "../ui.js";
+// The calendar (#/calendar): a month with the pictures of what comes out on its
+// days, and beside it (under it on a phone) the day you chose and the days after.
+// The server makes the days and their words (src/media/calendar.js).
+//   Keys: arrows move by day, PageUp / PageDown by month, Home / End to the ends
+//   of the week, Enter into the day's titles. A phone swipes the month.
+import { el, icons, posterImg, restoreScrollY, emptyState, reducedMotion, viewWidth } from "../ui.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { openItem } from "../components.js";
 import { navigate } from "../router.js";
 import { track } from "../usage.js";
-import { CAL_WORDS, KINDS, monthWeeks, cellOf, monthInfo, monthKeys, firstPick, monthOf, monthPick } from "../calgrid.js";
-import { ls } from "../store.js";
+import { attachMenu, warmMyList } from "../cardmenu.js";
+import { monthWeeks, cellOf, monthInfo, monthKeys, firstPick, monthOf, monthPick, addDays } from "../calgrid.js";
+import { playNow } from "../playnow.js";
 
-// The screen's own words (tv-native/src/calendar.ts has the same).
-const CALENDAR_TITLE = "Calendar";
-const TABS = [["upcoming", "Coming up"], ["recent", "Recently out"]];
-const VIEWS = [["month", CAL_WORDS.month], ["list", CAL_WORDS.list]];
-const SAVE_WORD = "Save & watch";
-const PLAY_WORD = "Play";
-const FAILED_LINE = "Couldn't load the calendar right now.";
-const RETRY_WORD = "Try again";
-const SAVE_FAILED = "Couldn't ask for that download right now.";
-const BADGES = { have: "On the server", saving: "Saving", waiting: "Waiting for approval" };
+const AFTER = 8; // titles listed from the chosen day on
+let kept = {}; // back from a title: the same month, day and place
 
-const VIEW_KEY = "aurora-cal-view";
-// a day narrower than this shows one poster filling it, not a fan of three
-const FAN_MIN_CELL = 76;
-
-// kept for the session: Back from a title lands on the same view, tab, month and day
-let lastTab = null;
-let lastY = 0;
-let lastMonth = null;
-let lastPick = null;
-
-const readView = () => (ls.get(VIEW_KEY) === "list" ? "list" : "month");
-const keepView = (v) => ls.set(VIEW_KEY, v);
-
-const tabLabel = (cal, key, label) => {
-  const n = cal ? cal.counts[key] : 0;
-  return n > 0 ? `${label} · ${n}` : label;
+const intl = () => { try { return Intl.DateTimeFormat().resolvedOptions(); } catch { return {}; } };
+const canPlay = (e) => !!e.play || e.canSave;
+const play = (e, button) => {
+  if (e.play) return navigate(`#/play/${encodeURIComponent(e.play.id)}`);
+  const ep = e.type === "show" && (e.episodes || [])[0];
+  return playNow({ ...e.item, imdbId: e.imdbId }, { episode: ep ? { season: ep.season, episode: ep.episode } : null, button });
 };
-const dayHeading = (d) => (d.date ? `${d.label} · ${d.date}` : d.label);
-const emptyLine = (cal, tab) => {
-  if (!cal || (cal[tab] || []).length) return null;
-  return cal.counts.titles ? cal.empty[tab] : cal.empty.noTitles;
-};
-const firstTab = (cal) => (cal && !cal.upcoming.length && cal.recent.length ? "recent" : "upcoming");
-const canPlay = (e) => !!e.play && (e.state === "have" || e.state === "partial");
-const afterSave = (e, r) => {
-  if (!r || !r.ok) return e;
-  const st = r.state === "have" ? "have" : r.state === "waiting" ? "waiting" : "saving";
-  return { ...e, state: st, badge: BADGES[st], canSave: false };
-};
-const locale = () => {
-  try { return Intl.DateTimeFormat().resolvedOptions().locale || navigator.language || "en-GB"; } catch { return "en-GB"; }
-};
-const timeZone = () => {
-  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch { return null; }
-};
-const posterOf = (e) => e.poster || (e.item && e.item.cover) || null;
-
-// the small marks on a poster: a tick for what the server has, an arrow for
-// what it is saving, a clock for what waits for the admin
-const STATE_MARK = {
-  have: icons.check,
-  partial: icons.check,
-  saving: icons.download,
-  waiting: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 10.6 3.4 2-1 1.7L11 13.4V6h2z"/></svg>',
-};
+const WAITS = { saving: "Getting ready", waiting: "Asked for" };
 
 export const renderCalendar = async (root) => {
-  const screen = el("div", { class: "screen calendar" });
-  root.append(screen);
   if (!state.profile) { navigate("#/"); return; }
-  const pid = state.profile.id;
   track("feat", { f: "calendar" });
+  const phone = viewWidth() <= 760;
+  const title = el("h1", { class: "page-title", id: "cal-month", "aria-live": "polite" }, new Date().toLocaleDateString(intl().locale, { month: "long" }));
+  const nav = el("div", { class: "cal-nav" });
+  const body = el("div", { class: "cal-in", "aria-busy": "true" },
+    el("div", { class: "cal-grid" }, ...Array.from({ length: 5 }, (_, r) => el("div", { class: "cal-row" }, ...Array.from({ length: 7 }, (_, c) => el("div", { class: "cal-ghost" }, (r * 4 + c) % 5 ? null : el("div", { class: "skeleton" })))))),
+    el("div", { class: "cal-side" }));
+  const screen = el("div", { class: "screen browse cal" }, el("header", { class: "browse-head" }, title, nav), body);
+  root.append(screen);
+  warmMyList();
 
-  let view = readView();
-  const switcher = el("div", { class: "hh-tabs cal-views" });
-  const tabs = el("div", { class: "filter-bar hh-tabs cal-tabs" }); // (the segmented track of the household page)
-  const note = el("div", { class: "cal-note", role: "status" });
-  const body = el("div", { class: "cal-body" });
-  screen.append(el("div", { class: "browse-head cal-head" }, el("h1", {}, CALENDAR_TITLE), switcher), tabs, note, body);
+  let cal;
+  try {
+    cal = await api.calendar(state.profile.id, intl().locale || navigator.language || "en-GB", intl().timeZone || null);
+  } catch {
+    title.textContent = "Calendar";
+    body.replaceWith(emptyState({ title: "The calendar did not come", text: "The server didn't answer. Give it a moment.", action: { label: "Try again", ui: "calendar.retry", onclick: () => navigate("#/calendar") } }));
+    return;
+  }
+  if (!screen.isConnected) return;
+  if (!cal.counts.titles) {
+    title.textContent = "Calendar";
+    body.replaceWith(emptyState({ title: "Nothing to wait for yet", text: "Add shows and films to My List, and the days they come out show up here.", action: { label: "Find something", href: "#/shows", ui: "mylist.browse" } }));
+    return;
+  }
+  body.removeAttribute("aria-busy");
 
-  let cal = null;
-  let month = null; // the month view's live parts, while it is on screen
+  const { grid, today } = cal;
+  const months = monthKeys(grid);
+  const inRange = (key) => months.includes(monthOf(key));
+  let pick = kept.pick && grid.byDay[kept.pick] && inRange(kept.pick) ? kept.pick : firstPick(cal);
+  if (!inRange(pick)) pick = today;
+  let shown = monthOf(pick);
 
-  // ---------- the Month / List switch ----------
-  const hasGrid = () => !!(cal && cal.grid && cal.grid.byDay && Array.isArray(cal.grid.months) && cal.grid.months.length);
-  const paintSwitch = () => {
-    // (an older server has no month grid: the list is all there is)
-    switcher.hidden = !hasGrid();
-    switcher.replaceChildren(el("div", { class: "hh-tabs-track", role: "tablist", "aria-label": CALENDAR_TITLE },
-      ...VIEWS.map(([key, label]) => el("button", {
-        "data-ui": "calendar.view",
-        type: "button",
-        role: "tab",
-        "aria-selected": view === key ? "true" : "false",
-        class: `chip focusable${view === key ? " on" : ""}`,
-        onclick: () => {
-          if (view === key) return;
-          view = key;
-          keepView(key);
-          lastY = 0;
-          paintSwitch();
-          paintBody();
-        },
-      }, label))));
-  };
+  // ---------- the month ----------
+  const arrow = (dir, label, icon) => el("button", { type: "button", class: "btn-icon focusable", "data-ui": "calendar.month", "aria-label": label, html: icon, onclick: () => goMonth(dir) });
+  const prev = arrow(-1, "Previous month", icons.chevronLeft);
+  const next = arrow(1, "Next month", icons.chevronRight);
+  const back = el("button", { type: "button", class: "btn quiet focusable", "data-ui": "calendar.today", onclick: () => pickDay(today) }, "Today");
+  nav.append(back, prev, next);
+  const sheet = el("div", { class: "cal-sheet" });
+  const table = el("div", { class: "cal-grid", role: "grid", "aria-labelledby": "cal-month" },
+    el("div", { class: "cal-week", role: "row" }, ...grid.weekdays.map((w) => el("div", { role: "columnheader", "aria-label": w.short }, phone ? w.narrow : w.short))),
+    sheet);
+  const side = el("aside", { class: "cal-side" });
+  body.replaceChildren(table, side);
 
-  // ---------- the list view's tabs ----------
-  const paintTabs = () => {
-    tabs.hidden = view !== "list" && hasGrid();
-    if (tabs.hidden) return;
-    tabs.replaceChildren(el("div", { class: "hh-tabs-track", role: "tablist", "aria-label": CALENDAR_TITLE },
-      ...TABS.map(([key, label]) => el("button", {
-        "data-ui": "calendar.tab",
-        type: "button",
-        role: "tab",
-        "aria-selected": lastTab === key ? "true" : "false",
-        class: `chip focusable${lastTab === key ? " on" : ""}`,
-        onclick: () => {
-          if (lastTab === key) return;
-          lastTab = key;
-          lastY = 0;
-          paintTabs();
-          paintBody();
-        },
-      }, tabLabel(cal, key, label)))));
-  };
-
-  // ---------- one release, in full (both views) ----------
-  const badge = (e) => (e.badge ? el("span", { class: `cal-badge ${e.state}` }, e.badge) : null);
-
-  const saveButton = (e) => {
-    const btn = el("button", {
-      "data-ui": "calendar.save",
-      type: "button",
-      class: "btn small btn-primary focusable cal-save",
-      onclick: async (ev) => {
-        ev.stopPropagation();
-        if (btn.classList.contains("busy")) return;
-        setBusy(btn, true); // (its words stay: a spinner says it is working)
-        let r = null;
-        try { r = await api.calendarSave(pid, e.save); } catch (err) {
-          toast((err && err.message) || SAVE_FAILED, "⚠️");
-        }
-        if (r && r.line) toast(r.line, r.ok ? "⬇️" : "🔍");
-        if (r && r.ok) {
-          replaceEntry(e.key, (x) => afterSave(x, r));
-          return;
-        }
-        if (!btn.isConnected) return;
-        setBusy(btn, false);
-      },
-    }, SAVE_WORD);
-    return btn;
-  };
-
-  const entryRow = (e) => {
-    const open = () => openItem(e.item);
-    const actions = [];
-    if (canPlay(e)) {
-      actions.push(el("button", {
-        "data-ui": "calendar.play",
-        type: "button",
-        class: "btn small btn-primary focusable cal-play",
-        onclick: (ev) => { ev.stopPropagation(); navigate(`#/play/${encodeURIComponent(e.play.id)}`); },
-      }, PLAY_WORD));
-    }
-    if (e.canSave) actions.push(saveButton(e));
-    const label = [e.title, e.what, e.detail, e.badge].filter(Boolean).join(", ");
-    return el("div", { class: `cal-entry kind-${e.kind}`, "data-key": e.key },
+  const pictures = phone ? 1 : 2;
+  const nameOf = (key) => { const d = grid.byDay[key]; return d ? [d.label, d.date].filter(Boolean).join(", ") : key; };
+  const dayCell = (key) => {
+    const c = cellOf(grid, key, shown, today);
+    const more = c.items.length - pictures;
+    const live = inRange(key);
+    return el("div", { class: "cal-cell", role: "gridcell", "aria-selected": String(key === pick) },
       el("button", {
-        "data-ui": "calendar.open",
-        type: "button",
-        class: "cal-open focusable",
-        "aria-label": label,
-        onclick: open,
-      },
-        el("span", { class: "cal-poster" }, (() => {
-          const src = posterOf(e);
-          // no picture known: the title in the slot at once, not an empty box
-          return src ? posterImg(src, e.title, "cal-poster-img", "cal-poster-fallback", { w: 160 }) : el("div", { class: "cal-poster-fallback" }, el("span", {}, e.title));
-        })()),
-        el("span", { class: "cal-text" },
-          el("span", { class: "cal-title" }, e.title),
-          el("span", { class: "cal-what" }, e.what),
-          e.detail ? el("span", { class: "cal-detail" }, e.detail) : null,
-          el("span", { class: "cal-meta" }, badge(e), e.why ? el("span", { class: "cal-why" }, e.why) : null))),
-      actions.length ? el("div", { class: "cal-actions" }, ...actions) : null);
-  };
-
-  // A Save & watch answer: the entry changes everywhere it is listed.
-  const replaceEntry = (key, next) => {
-    const map = (days) => days.map((d) => (d.items.some((i) => i.key === key) ? { ...d, items: d.items.map((i) => (i.key === key ? next(i) : i)) } : d));
-    // (the grid's days are changed in place: the month view on screen reads them)
-    let day = null;
-    const byDay = cal.grid && cal.grid.byDay;
-    if (byDay) {
-      for (const [k, d] of Object.entries(byDay)) {
-        if (d.items.some((i) => i.key === key)) { d.items = d.items.map((i) => (i.key === key ? next(i) : i)); day = k; }
-      }
-    }
-    cal = { ...cal, upcoming: map(cal.upcoming), recent: map(cal.recent) };
-    const entry = (day && cal.grid.byDay[day].items.find((i) => i.key === key))
-      || [...cal.upcoming, ...cal.recent].flatMap((d) => d.items).find((i) => i.key === key);
-    const node = body.querySelector(`.cal-entry[data-key="${CSS.escape(key)}"]`);
-    if (node && entry) node.replaceWith(entryRow(entry));
-    if (month && day) month.refreshDay(day);
-  };
-
-  // ---------- the list view ----------
-  const paintList = () => {
-    const days = (cal && cal[lastTab]) || [];
-    const empty = emptyLine(cal, lastTab);
-    if (empty) {
-      // (the sentence is the server's, the same in every app; the title only
-      // names the state, so it does not say the sentence twice)
-      const title = !(cal && cal.counts && cal.counts.titles) ? "Nothing on your calendar yet" : "All quiet for now";
-      body.replaceChildren(emptyState({ icon: "calendar", title, text: empty, cls: "cal-empty" }));
-      return;
-    }
-    body.replaceChildren(...days.map((d) => el("section", { class: "cal-day", "data-day": d.day },
-      el("h2", { class: `cal-day-head${d.label === "Today" ? " today" : ""}` }, dayHeading(d)),
-      el("div", { class: "cal-list" }, ...d.items.map(entryRow)))));
-  };
-
-  // ---------- the month view ----------
-  const paintMonth = () => {
-    const grid = cal.grid;
-    const today = cal.today;
-    const months = monthKeys(grid);
-    let pick = lastPick && grid.byDay[lastPick] && months.includes(monthOf(lastPick)) ? lastPick : firstPick(cal);
-    if (!months.includes(monthOf(pick))) pick = `${months.includes(monthOf(today)) ? monthOf(today) : months[0]}-01`;
-    let shown = lastMonth && months.includes(lastMonth) ? lastMonth : monthOf(pick);
-    if (monthOf(pick) !== shown) pick = shown === monthOf(today) ? today : `${shown}-01`;
-    lastPick = pick;
-    lastMonth = shown;
-    let fan = true; // three posters a day, or one filling it (set from the grid's width)
-
-    // the next release: a line that takes you to its day
-    const nextUp = (() => {
-      const n = cal.next;
-      if (!n || !grid.byDay[n.day]) return null;
-      const e = grid.byDay[n.day].items.find((i) => i.key === n.key) || null;
-      const src = e && posterOf(e);
-      return el("button", {
-        "data-ui": "calendar.next",
-        type: "button",
-        class: `calg-next focusable k-${n.kind || "episode"}`,
-        "aria-label": `${CAL_WORDS.nextUp}: ${n.title}, ${n.what}, ${n.when}`,
-        onclick: () => pickDay(n.day, { focus: true }),
-      },
-        el("span", { class: "calg-next-pic" }, src ? posterImg(src, n.title, "calg-img", "calg-img-fallback", { w: 64, eager: true }) : null),
-        el("span", { class: "calg-next-text" },
-          el("span", { class: "calg-next-eyebrow" }, CAL_WORDS.nextUp),
-          el("span", { class: "calg-next-line" },
-            el("span", { class: "calg-next-title" }, n.title),
-            el("span", { class: "calg-next-what" }, n.what))),
-        el("span", { class: "calg-next-when" }, n.when));
-    })();
-
-    // the month's heading, its line and the arrows
-    const monthName = el("span", { class: "calg-mname" });
-    const yearName = el("span", { class: "calg-year" });
-    const heading = el("h2", { class: "calg-month", id: "calg-month", "aria-live": "polite" }, monthName, " ", yearName);
-    const line = el("p", { class: "calg-line" });
-    const arrow = (dir) => el("button", {
-      "data-ui": "calendar.month",
-      type: "button",
-      class: "calg-arrow focusable",
-      "aria-label": dir < 0 ? CAL_WORDS.prev : CAL_WORDS.next,
-      title: dir < 0 ? CAL_WORDS.prev : CAL_WORDS.next,
-      html: dir < 0 ? icons.chevronLeft : icons.chevronRight,
-      onclick: () => goMonth(dir),
-    });
-    const prev = arrow(-1);
-    const next = arrow(1);
-    const todayBtn = el("button", {
-      "data-ui": "calendar.today",
-      type: "button",
-      class: "chip focusable calg-today",
-      onclick: () => pickDay(today, { focus: false }),
-    }, CAL_WORDS.today);
-    const bar = el("div", { class: "calg-bar" }, heading, line, todayBtn, el("div", { class: "calg-nav" }, prev, next));
-
-    // the weekdays, from this device's first day of the week
-    const weekdays = el("div", { class: "calg-wk", role: "row" },
-      ...grid.weekdays.map((w) => el("div", { class: "calg-wd", role: "columnheader", "aria-label": w.short },
-        el("span", { class: "calg-wd-short", "aria-hidden": "true" }, w.short),
-        el("span", { class: "calg-wd-narrow", "aria-hidden": "true" }, w.narrow))));
-    const sheetHolder = el("div", { class: "calg-sheets" });
-    const gridEl = el("div", { class: "calg-grid", role: "grid", "aria-labelledby": "calg-month" }, weekdays, sheetHolder);
-    // nothing in the list at all: the empty month says how to fill it
-    const blank = cal.counts.titles ? null : el("div", { class: "calg-blank" },
-      el("div", { class: "calg-blank-card" }, el("div", { class: "calg-blank-icon", html: icons.plus }), el("p", {}, cal.empty.noTitles)));
-    const legend = el("div", { class: "calg-legend", "aria-hidden": "true" },
-      ...KINDS.map((k) => el("span", { class: `calg-key k-${k}` }, el("i"), CAL_WORDS[k])),
-      el("span", { class: "calg-key calg-key-have" }, el("i", { html: icons.check }), CAL_WORDS.have));
-    const panel = el("aside", { class: "calg-panel" });
-    const main = el("div", { class: "calg-main" }, bar, el("div", { class: "calg-frame" }, gridEl, blank), legend);
-    // (next up sits over the day's list beside the grid; above the grid when there is one column)
-    const wrap = el("div", { class: "calg" }, nextUp, main, panel);
-    body.replaceChildren(wrap);
-
-    // ---- one day ----
-    const ariaFor = (c) => {
-      const d = grid.byDay[c.key];
-      const head = d ? dayHeading(d) : c.key;
-      return c.items.length ? `${head}: ${c.items.map((e) => `${e.title}, ${e.what}`).join("; ")}` : head;
-    };
-    const picture = (e) => {
-      const src = posterOf(e);
-      const mark = STATE_MARK[e.state];
-      return el("span", { class: `calg-pic k-${e.kind}${e.state && e.state !== "none" ? ` s-${e.state}` : ""}` },
-        src
-          ? posterImg(src, e.title, "calg-img", "calg-img-fallback", { w: fan ? 64 : 80 })
-          : el("span", { class: "calg-img-fallback" }, el("span", {}, e.title)),
-        mark ? el("span", { class: "calg-st", html: mark }) : null);
-    };
-    const inRange = (key) => months.includes(monthOf(key));
-    const dayButton = (c) => {
-      const pics = c.items.slice(0, fan ? 3 : 1);
-      const more = c.items.length - pics.length;
-      const live = inRange(c.key);
-      const cls = ["calg-day", c.inMonth ? "" : "other", c.past ? "past" : "", c.today ? "today" : "", c.items.length ? "has" : "", c.items.some((e) => e.kind === "premiere") ? "prem" : "",
-        c.key === pick ? "sel" : "", live ? "focusable" : "off", `n${Math.min(pics.length, 3)}`].filter(Boolean).join(" ");
-      return el("button", {
-        type: "button",
-        class: cls,
-        "data-ui": "calendar.day",
-        "data-day": c.key,
-        tabindex: c.key === pick ? "0" : "-1",
+        type: "button", "data-ui": "calendar.day", "data-day": key, disabled: live ? null : true, tabindex: key === pick ? "0" : "-1",
+        class: ["cal-day", live ? "focusable" : "", c.inMonth ? "" : "other", c.past ? "past" : "", c.today ? "today" : "", key === pick ? "sel" : ""].filter(Boolean).join(" "),
         "aria-current": c.today ? "date" : null,
-        "aria-label": ariaFor(c),
-        disabled: live ? null : true,
-        onclick: () => {
-          if (c.key === pick && monthOf(c.key) === shown) { openDay(); return; }
-          pickDay(c.key, { focus: false });
-        },
+        "aria-label": c.items.length ? `${nameOf(key)}: ${c.items.map((e) => `${e.title}, ${e.what}`).join("; ")}` : nameOf(key),
+        onclick: () => (key === pick && monthOf(key) === shown ? intoDay() : pickDay(key)),
       },
-        el("span", { class: "calg-num" }, String(c.n)),
-        pics.length ? el("span", { class: "calg-pics" }, ...pics.map(picture)) : null,
-        more > 0 ? el("span", { class: "calg-more" }, `+${more}`) : null);
-    };
-    const cellFor = (key, i) => {
-      // (the picked day is said on the cell: ARIA has no aria-selected for a button)
-      const cell = el("div", { class: "calg-cell", role: "gridcell", "aria-selected": key === pick ? "true" : "false" }, dayButton(cellOf(grid, key, shown, today)));
-      cell.style.setProperty("--i", String(i));
-      return cell;
-    };
+        el("span", { class: "cal-num" }, el("span", {}, String(c.n)), more > 0 ? el("small", {}, `+${more}`) : null),
+        el("span", { class: "cal-pics" }, ...c.items.slice(0, pictures).map((e) => el("span", { class: "cal-pic" }, posterImg(e.poster || (e.item && e.item.cover), e.title, "card-poster", "card-fallback", { w: 60 }))))));
+  };
+  const paintMonth = (from = 0) => {
+    const info = monthInfo(grid, shown);
+    title.replaceChildren(info.month, ...(info.year === today.slice(0, 4) ? [] : [" ", el("span", { class: "cal-year" }, info.year)]));
+    sheet.replaceChildren(...monthWeeks(shown, grid.weekStart).map((w) => el("div", { class: "cal-row", role: "row" }, ...w.map(dayCell))));
+    prev.disabled = shown === months[0];
+    next.disabled = shown === months[months.length - 1];
+    if (from && !reducedMotion()) sheet.animate([{ opacity: 0, transform: `translateX(${from * 28}px)` }, {}], { duration: 320, easing: "cubic-bezier(.22, .8, .24, 1)" });
+  };
+  const buttonOf = (key) => sheet.querySelector(`[data-day="${key}"]`);
 
-    // ---- a month's weeks ----
-    let sheet = null;
-    const paintSheet = (anim) => {
-      const weeks = monthWeeks(shown, grid.weekStart);
-      const fresh = el("div", { class: `calg-sheet${fan ? " fan" : " fill"}` },
-        ...weeks.map((w, r) => el("div", { class: "calg-row", role: "row" }, ...w.map((key, c) => cellFor(key, r + c)))));
-      if (anim && !reducedMotion()) fresh.classList.add(anim);
-      if (sheet) sheet.replaceWith(fresh);
-      else sheetHolder.append(fresh);
-      sheet = fresh;
-      const info = monthInfo(grid, shown);
-      monthName.textContent = info ? info.month : shown;
-      yearName.textContent = info ? info.year : "";
-      line.textContent = (info && info.line) || (cal.counts.titles ? cal.empty.month || "" : "");
-      line.classList.toggle("quiet", !(info && info.line));
-      prev.disabled = months.indexOf(shown) <= 0;
-      next.disabled = months.indexOf(shown) >= months.length - 1;
-    };
-    const buttonOf = (key) => sheet && sheet.querySelector(`.calg-day[data-day="${key}"]`);
-
-    // ---- the picked day, in full ----
-    const paintPanel = () => {
-      const d = grid.byDay[pick] || { label: pick, date: null, items: [] };
-      const head = el("h2", { class: `calg-panel-head${pick === today ? " today" : ""}` },
-        el("span", { class: "calg-panel-label" }, d.label),
-        d.date ? el("span", { class: "calg-panel-date" }, d.date) : null);
-      panel.classList.toggle("past", pick < today);
-      panel.replaceChildren(head, d.items.length
-        ? el("div", { class: "cal-list" }, ...d.items.map(entryRow))
-        : el("p", { class: "calg-panel-empty" }, (cal.counts.titles ? cal.empty.day : cal.empty.noTitles) || ""));
-      if (!reducedMotion()) {
-        panel.classList.remove("swap");
-        void panel.offsetWidth; // (restart the short fade: one element, once per pick)
-        panel.classList.add("swap");
-      }
-    };
-
-    const pickDay = (key, { focus = false } = {}) => {
-      if (!grid.byDay[key] || !inRange(key)) return;
-      const to = monthOf(key);
-      const was = pick;
-      pick = key;
-      lastPick = key;
-      if (to !== shown) {
-        const dir = to > shown ? "from-next" : "from-prev";
-        shown = to;
-        lastMonth = to;
-        paintSheet(dir);
-      } else {
-        const a = buttonOf(was);
-        if (a) { a.classList.remove("sel"); a.tabIndex = -1; if (a.parentElement) a.parentElement.setAttribute("aria-selected", "false"); }
-        const b = buttonOf(key);
-        if (b) { b.classList.add("sel"); b.tabIndex = 0; if (b.parentElement) b.parentElement.setAttribute("aria-selected", "true"); }
-      }
-      paintPanel();
-      if (focus) {
-        const b = buttonOf(key);
-        if (b) b.focus({ preventScroll: true });
-      }
-    };
-    const goMonth = (dir, keepDay = false) => {
-      const i = months.indexOf(shown) + dir;
-      if (i < 0 || i >= months.length) return;
-      // the same day of the month there (the 31st: that month's last), today in today's month
-      pickDay(monthPick(grid, pick, months[i], today, keepDay), { focus: false });
-    };
-    // Enter on the picked day: into its releases
-    const openDay = () => {
-      const first = panel.querySelector(".cal-open");
-      if (!first) return;
-      if (matchMedia("(max-width: 1099px)").matches) panel.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
-      first.focus({ preventScroll: true });
-    };
-
-    // ---- the keyboard ----
-    const KEY_STEP = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
-    const onKey = (ev) => {
-      const from = ev.target && ev.target.closest && ev.target.closest(".calg-day");
-      if (!from || !sheet || !sheet.contains(from)) return;
-      const at = from.dataset.day;
-      if (ev.key in KEY_STEP) {
-        // the six weeks on screen: an arrow off their edge leaves the grid
-        // (a remote reaches the arrows above and the day's list beside)
-        const cells = [...sheet.querySelectorAll(".calg-day")];
-        const i = cells.indexOf(from);
-        const step = KEY_STEP[ev.key];
-        const j = i + step;
-        const sameRow = Math.abs(step) !== 1 || Math.floor(j / 7) === Math.floor(i / 7);
-        if (j < 0 || j >= cells.length || !sameRow) return;
-        const key = cells[j].dataset.day;
-        if (!inRange(key)) return;
-        ev.preventDefault();
-        pickDay(key, { focus: true });
-      } else if (ev.key === "PageUp" || ev.key === "PageDown") {
-        ev.preventDefault();
-        if (at !== pick) pickDay(at);
-        goMonth(ev.key === "PageUp" ? -1 : 1, true);
-        const b = buttonOf(pick);
-        if (b) b.focus({ preventScroll: true });
-      } else if (ev.key === "Home" || ev.key === "End") {
-        ev.preventDefault();
-        const row = from.closest(".calg-row");
-        const days = row ? [...row.querySelectorAll(".calg-day:not(.off)")] : [];
-        const b = ev.key === "Home" ? days[0] : days[days.length - 1];
-        if (b) pickDay(b.dataset.day, { focus: true });
-      }
-    };
-    // the site's own arrow-key walker (focus.js) gives way inside the grid
-    const onNavMove = (ev) => {
-      const a = document.activeElement;
-      if (!a || !a.classList || !a.classList.contains("calg-day") || !sheet || !sheet.contains(a)) return;
-      const cells = [...sheet.querySelectorAll(".calg-day")];
-      const i = cells.indexOf(a);
-      const step = { left: -1, right: 1, up: -7, down: 7 }[ev.detail];
-      const j = i + step;
-      const sameRow = Math.abs(step) !== 1 || Math.floor(j / 7) === Math.floor(i / 7);
-      if (j >= 0 && j < cells.length && sameRow && inRange(cells[j].dataset.day)) ev.preventDefault();
-    };
-    sheetHolder.addEventListener("keydown", onKey);
-    document.addEventListener("nav-move", onNavMove);
-
-    // ---- a sideways swipe on a phone ----
-    let touch = null;
-    gridEl.addEventListener("touchstart", (ev) => {
-      const t = ev.touches[0];
-      touch = ev.touches.length === 1 ? { x: t.clientX, y: t.clientY, at: Date.now() } : null;
-    }, { passive: true });
-    gridEl.addEventListener("touchend", (ev) => {
-      if (!touch) return;
-      const t = ev.changedTouches[0];
-      const dx = t.clientX - touch.x;
-      const dy = t.clientY - touch.y;
-      const quick = Date.now() - touch.at < 800;
-      touch = null;
-      if (quick && Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.6) goMonth(dx < 0 ? 1 : -1);
-    }, { passive: true });
-
-    // ---- the grid's width: a fan of posters, or one filling the day ----
-    const fanFits = () => {
-      const w = sheetHolder.clientWidth || gridEl.clientWidth || window.innerWidth;
-      return w / 7 >= FAN_MIN_CELL;
-    };
-    fan = fanFits();
-    paintSheet(lastY ? null : "enter");
-    paintPanel();
-    let ro = null;
-    if (typeof ResizeObserver === "function") {
-      ro = new ResizeObserver(() => {
-        const f = fanFits();
-        if (f !== fan) { fan = f; paintSheet(null); }
-      });
-      ro.observe(sheetHolder);
+  // ---------- the chosen day, and what comes after it ----------
+  const line = (e) => {
+    const open = el("button", { type: "button", class: "cal-title focusable", "data-ui": "calendar.open", "aria-label": [e.title, e.what, e.detail].filter(Boolean).join(", "), onclick: () => openItem(e.item) },
+      el("span", { class: "soon-pic" }, posterImg(e.poster || (e.item && e.item.cover), e.title, "card-poster", "card-fallback", { w: 60 })),
+      el("span", { class: "soon-words" },
+        el("span", { class: "card-name", dir: "auto" }, e.title),
+        el("span", { class: "card-meta" }, WAITS[e.state] || e.what),
+        e.detail && !WAITS[e.state] ? el("span", { class: "card-meta", dir: "auto" }, e.detail) : null));
+    const go = canPlay(e) ? el("button", { type: "button", class: "btn small focusable", "data-ui": "calendar.play", "aria-label": `Play ${e.title}`, html: `${icons.play}<span>Play</span>`, onclick: () => play(e, go) }) : null;
+    attachMenu(open, e.item);
+    return el("div", { class: "cal-line" }, open, go);
+  };
+  const paintSide = () => {
+    const part = (key, items) => el("section", { "data-day": key }, el("h2", { class: key === today ? "now" : null }, nameOf(key)), ...(items.length ? items.map(line) : [el("p", {}, "Nothing out on this day.")]));
+    const parts = [part(pick, grid.byDay[pick].items)];
+    let left = AFTER - grid.byDay[pick].items.length;
+    for (let d = addDays(pick, 1); left > 0 && grid.byDay[d] && inRange(d); d = addDays(d, 1)) {
+      const items = grid.byDay[d].items;
+      if (items.length) { parts.push(part(d, items)); left -= items.length; }
     }
-
-    month = {
-      refreshDay: (key) => {
-        const b = buttonOf(key);
-        if (b) b.replaceWith(dayButton(cellOf(grid, key, shown, today)));
-      },
-      stop: () => {
-        document.removeEventListener("nav-move", onNavMove);
-        if (ro) ro.disconnect();
-      },
-    };
+    side.replaceChildren(...parts, ...(cal.empty.pending ? [el("p", {}, cal.empty.pending)] : []));
+    if (!reducedMotion()) side.animate([{ opacity: 0.2 }, {}], { duration: 200, easing: "ease-out" });
+  };
+  const intoDay = () => {
+    const first = side.querySelector(".cal-title");
+    if (!first) return;
+    if (viewWidth() < 1100) side.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+    first.focus({ preventScroll: true });
   };
 
-  // ---------- painting ----------
-  const stopMonth = () => {
-    if (month) month.stop();
-    month = null;
+  const pickDay = (key, focus = false) => {
+    if (!grid.byDay[key] || !inRange(key)) return;
+    const was = pick;
+    const to = monthOf(key);
+    pick = key;
+    if (to !== shown) {
+      const from = to > shown ? 1 : -1;
+      shown = to;
+      paintMonth(from);
+    } else for (const k of [was, key]) { const old = buttonOf(k); if (old) old.parentElement.replaceWith(dayCell(k)); }
+    back.hidden = pick === today;
+    paintSide();
+    if (focus) buttonOf(key).focus({ preventScroll: true });
   };
-  const paintBody = () => {
-    note.textContent = (cal && cal.empty && cal.empty.pending) || "";
-    note.hidden = !note.textContent;
-    stopMonth();
-    paintTabs();
-    screen.classList.toggle("cal-month-view", view === "month" && hasGrid());
-    if (view === "month" && hasGrid()) paintMonth();
-    else paintList();
-    if (lastY) restoreScrollY(lastY);
+  // another month opens on its first day that brings something (this one: today)
+  const goMonth = (dir, keepDay = false) => {
+    const to = months[months.indexOf(shown) + dir];
+    if (!to) return;
+    const first = Object.keys(grid.byDay).sort().find((d) => monthOf(d) === to && grid.byDay[d].items.length);
+    pickDay(keepDay || to === monthOf(today) || !first ? monthPick(grid, pick, to, today, keepDay) : first);
   };
 
-  const failed = () => emptyState({ icon: "report", title: FAILED_LINE, action: { label: RETRY_WORD, ui: "calendar.retry", onclick: () => load() } }); // data-ui (emptyState tags its button)
-
-  const load = async () => {
-    stopMonth();
-    body.replaceChildren(view === "month"
-      ? el("div", { class: "calg-skel" }, el("div", { class: "calg-skel-bar skeleton" }), el("div", { class: "calg-skel-grid" }, ...Array.from({ length: 35 }, () => el("div", { class: "skeleton" }))))
-      : el("div", { class: "cal-skel" }, ...Array.from({ length: 4 }, () => el("div", { class: "cal-skel-row skeleton" }))));
-    paintSwitch();
-    try {
-      cal = await api.calendar(pid, locale(), timeZone());
-    } catch {
-      if (!screen.isConnected) return;
-      cal = null;
-      if (!lastTab) lastTab = "upcoming";
-      paintSwitch();
-      tabs.hidden = true;
-      note.hidden = true;
-      body.replaceChildren(failed());
-      return;
+  // ---------- keys, a swipe ----------
+  // the day an arrow leads to; off the edge of the weeks shown it leads out of the grid
+  const STEP = { left: -1, right: 1, up: -7, down: 7 };
+  const stepped = (from, dir) => {
+    if (!from || !from.dataset || !from.dataset.day || !sheet.contains(from)) return null;
+    const cells = [...sheet.querySelectorAll(".cal-day")];
+    const i = cells.indexOf(from), j = i + STEP[dir];
+    const row = Math.abs(STEP[dir]) !== 1 || Math.floor(j / 7) === Math.floor(i / 7);
+    return j >= 0 && j < cells.length && row && inRange(cells[j].dataset.day) ? cells[j].dataset.day : null;
+  };
+  sheet.addEventListener("keydown", (ev) => {
+    const from = ev.target.closest(".cal-day");
+    if (!from) return;
+    const dir = /^Arrow/.test(ev.key) ? ev.key.slice(5).toLowerCase() : null;
+    const to = dir && stepped(from, dir);
+    if (to) { ev.preventDefault(); pickDay(to, true); }
+    else if (ev.key === "PageUp" || ev.key === "PageDown") { ev.preventDefault(); goMonth(ev.key === "PageUp" ? -1 : 1, true); buttonOf(pick).focus({ preventScroll: true }); }
+    else if (ev.key === "Home" || ev.key === "End") {
+      ev.preventDefault();
+      const days = [...from.closest(".cal-row").querySelectorAll(".cal-day:not(:disabled)")];
+      pickDay(days[ev.key === "Home" ? 0 : days.length - 1].dataset.day, true);
     }
-    if (!screen.isConnected) return;
-    if (!lastTab) lastTab = firstTab(cal);
-    paintSwitch();
-    paintBody();
-  };
-  await load();
+  });
+  const onNavMove = (ev) => { if (stepped(document.activeElement, ev.detail)) ev.preventDefault(); }; // (the site's own arrow walker gives way)
+  document.addEventListener("nav-move", onNavMove);
+  let touch = null;
+  table.addEventListener("touchstart", (ev) => { const t = ev.touches[0]; touch = ev.touches.length === 1 ? { x: t.clientX, y: t.clientY, at: Date.now() } : null; }, { passive: true });
+  table.addEventListener("touchend", (ev) => {
+    if (!touch) return;
+    const dx = ev.changedTouches[0].clientX - touch.x, dy = ev.changedTouches[0].clientY - touch.y;
+    if (Date.now() - touch.at < 800 && Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.6) goMonth(dx < 0 ? 1 : -1);
+    touch = null;
+  }, { passive: true });
+
+  back.hidden = pick === today;
+  paintMonth();
+  paintSide();
+  if (kept.y) restoreScrollY(kept.y);
   return () => {
-    lastY = window.scrollY || document.body.scrollTop || 0;
-    stopMonth();
+    kept = { pick, y: scrollY || 0 };
+    document.removeEventListener("nav-move", onNavMove);
   };
 };

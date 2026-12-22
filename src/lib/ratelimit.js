@@ -1,6 +1,6 @@
 // Per-client rate limits on the PUBLIC endpoints that cost something: the
 // ones that ask an outside provider (search, catalogue, title pages, people,
-// X-Ray, trailers, pictures fetched from a picture host, the web proxy) or
+// X-Ray, trailers, pictures fetched from a picture host) or
 // burn CPU (subtitle Resync). Never on admin authentication, never on video.
 //
 // One token bucket per client per group: `burst` requests at once, refilled
@@ -46,7 +46,6 @@ const GROUPS = {
   xray: { rate: 20, burst: 60, label: "X-Ray and trailers" },
   "img-fetch": { rate: 150, burst: 300, label: "Pictures fetched from a picture host (misses only)" },
   resync: { rate: 10, burst: 30, label: "Subtitle Resync" },
-  proxy: { rate: 50, burst: 300, label: "Web proxy (the TV's built-in browser: a page is many requests)" },
 };
 const LAN_FACTOR = 4;
 const MAX_KEYS = 20000;
@@ -61,7 +60,6 @@ const groupOf = (method, p) => {
     if (p === "/api/catalog" || p === "/api/catalog/genres" || p === "/api/discover" || p.startsWith("/api/discover/")) return "catalogue";
     if (p.startsWith("/api/person/")) return "person";
     if (p === "/api/xray" || p === "/api/trailer") return "xray";
-    if (p === "/proxy") return "proxy";
   } else if (method === "POST") {
     if (p === "/api/subtitles/resync") return "resync";
   }

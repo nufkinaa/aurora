@@ -11,6 +11,7 @@ import {artForget, artIdle, limits} from '../artPrefetch';
 import {prefetchable} from '../cardArt';
 import {atRightEdge, focusJustMoved, pressMovedFocus, railOpen, useListClaim, useTVKeys} from '../focus';
 import {GAP, GridGroup, gridOf, GridRow, TITLE_H} from '../gridRows';
+import {cardFocused} from '../holdHint';
 import {useListFocus} from '../listFocus';
 import {isLowRam} from '../perfTier';
 import {warmItem} from '../prefetch';
@@ -132,6 +133,7 @@ export default function Grid({
   const onFocus = useCallback(
     (item: HeroItem, index: number) => {
       at.current = index;
+      cardFocused();
       warmItem(item);
       // the pictures below what is mounted, once the remote rests
       artIdle('grid', () => {

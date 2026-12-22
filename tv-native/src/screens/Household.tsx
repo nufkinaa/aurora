@@ -71,7 +71,7 @@ const sentOf = ({hh, ...item}: HouseholdSentCard): Entry => {
     item,
     who: to,
     line: '',
-    notes: [ltr([...to.slice(0, 4).map(t => `${iso(t.name)} ${BECAME[t.status] || BECAME.sent}`), ...(rest > 0 ? [`and ${rest} ${rest === 1 ? 'other' : 'others'}`] : [])].join(', '))],
+    notes: [ltr([...to.slice(0, 4).map(t => `${iso(t.name)} ${t.loved ? 'loved it' : BECAME[t.status] || BECAME.sent}`), ...(rest > 0 ? [`and ${rest} ${rest === 1 ? 'other' : 'others'}`] : [])].join(', '))],
   };
 };
 

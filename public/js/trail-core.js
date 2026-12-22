@@ -326,7 +326,7 @@ const rowsOf = (o, table, fmt) => {
 };
 export const factRows = (env) => rowsOf(env, FACTS, { up: (v) => clock(v), mem: (v) => (typeof v === "number" ? `${v} GB` : String(v)) });
 export const playerRows = (p) => rowsOf(p, PLAYER, { pos: clock, dur: clock, ahead: (v) => `${v} s`, waiting: (v) => dur(v) });
-export const reqLine = (r) => `${trailAgo(r.t)}  ${r.m || "GET"} ${r.p || "?"} → ${r.s === 0 ? "no answer" : r.s} in ${dur(r.ms)}`;
+const reqLine = (r) => `${trailAgo(r.t)}  ${r.m || "GET"} ${r.p || "?"} → ${r.s === 0 ? "no answer" : r.s} in ${dur(r.ms)}`;
 // The whole of it as text (Copy for Claude, and the sheet's disclosure).
 export const trailText = ({ trail = [], env = null, player = null, reqs = [] } = {}) => {
   const out = [];

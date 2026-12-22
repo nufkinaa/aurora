@@ -148,21 +148,18 @@ const handle = (data) => {
       // `reset`: the admin asked this profile for a new password — it is
       // signed out everywhere, and the next sign-in is met by resetwall.js
       backToSignIn(data.reset
-        ? `${state.adminName} asked for a new password — sign in again to choose one`
-        : `${state.adminName} pulled the plug on this session`, data.reset ? "🔑" : "🚫");
+        ? "It's time for a new password. Sign in to choose one."
+        : "You were signed out. Sign in again.");
       break;
     // "Sign out everywhere else", pressed on another device of this profile
     case "profile_signed_out":
       onProfileSignedOut(data.profileId);
       break;
     case "banned": {
-      document.body.innerHTML =
-        `<div style="display:flex;align-items:center;justify-content:center;height:100vh;text-align:center">` +
-        `<div><div style="font-size:3rem">🚫</div><h2>Access denied</h2>` +
-        `<p style="color:#9aa1b5;margin-top:8px"></p></div></div>`;
+      document.body.innerHTML = '<main class="empty"><h2>This device has no access</h2><p></p></main>';
       // textContent, not markup — the reason is admin-typed free text.
       document.body.querySelector("p").textContent =
-        data.reason || "You have been banned from this server.";
+        data.reason || "Ask whoever runs this Aurora.";
       break;
     }
   }
@@ -193,36 +190,32 @@ const showOfflineBanner = () => {
   if (!b) {
     b = document.createElement("div");
     b.id = BANNER_ID;
+    b.className = "net-line"; // (lists.css)
     b.setAttribute("role", "status");
-    // styled in screens.css (#offline-banner): a pill at the bottom edge on
-    // desktop and TV, ABOVE the floating tab bar on a phone
     document.body.append(b);
   }
   b.dataset.why = why;
   const say = document.createElement("span");
-  say.textContent = why === "line" ? "No connection" : "Can't reach Aurora";
-  if (why === "server") {
-    // (the second half gives way on a narrow phone — screens.css)
-    const more = document.createElement("span");
-    more.className = "ob-more";
-    more.textContent = " — trying again…";
-    say.append(more);
-  }
+  say.textContent = why === "line" ? "No connection" : "Can't reach Aurora. Trying again.";
   b.replaceChildren(say);
   if (window.isSecureContext && "serviceWorker" in navigator) {
     const a = document.createElement("a");
-    a.href = "#/saved";
-    a.textContent = "On this device";
+    a.href = "#/downloads";
+    a.textContent = "Downloads";
     b.append(a);
   }
   document.documentElement.classList.add("net-off");
+  dispatchEvent(new Event("aurora-net-off")); // (posters that can't play now rest: offlineUi.js)
   bannerPlace();
 };
-// On "On this device" itself the line has nowhere to lead: its link gives way. Set on each
-// change of screen; a body:has() rule cost every scroll of Home style work.
+// Over something that plays from this device the line has nothing to say, and Downloads says it
+// itself. Set on each change of screen; a body:has() rule cost every scroll of Home style work.
 const bannerPlace = () => {
   const b = document.getElementById(BANNER_ID);
-  if (b) b.toggleAttribute("data-there", /^#\/saved(?![\w-])/.test(location.hash));
+  if (!b) return;
+  const there = /^#\/(downloads|saved)(?![\w-])/.test(location.hash);
+  b.toggleAttribute("data-there", there);
+  b.hidden = (there && b.dataset.why === "line") || /^#\/play\/.*[?&](offline|local)=1/.test(location.hash);
 };
 window.addEventListener("aurora-route-start", bannerPlace);
 window.addEventListener("hashchange", bannerPlace);

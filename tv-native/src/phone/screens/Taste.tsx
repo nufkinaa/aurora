@@ -33,7 +33,8 @@ export default function Taste({navigation, route}: NativeStackScreenProps<PhoneS
   const bar = useTop();
   const dock = useDockHeight();
   const insets = useSafeAreaInsets();
-  const {width} = useWindowDimensions();
+  const {width, height} = useWindowDimensions();
+  const flat = width > height; // (on its side there is no height to spare)
   const {cols, gap, card} = gridOf(width);
   const list = useRef<ScrollView>(null);
   const home = useCallback(() => navigation.replace('Home'), [navigation]);
@@ -68,6 +69,19 @@ export default function Taste({navigation, route}: NativeStackScreenProps<PhoneS
   const looking = !!t.hits;
   const twelve = t.hits ? t.hits.list : t.twelve;
   const under = first ? insets.bottom : dock;
+  const field = (
+    <Field
+      icon="search"
+      value={t.words}
+      onChangeText={t.setWords}
+      onClear={() => t.setWords('')}
+      placeholder="Or look for one"
+      accessibilityLabel="Look for a title"
+      autoCorrect={false}
+      returnKeyType="search"
+      style={flat ? s.fieldFlat : s.field}
+    />
+  );
   return (
     <View style={s.fill}>
       <ScrollView
@@ -78,18 +92,8 @@ export default function Taste({navigation, route}: NativeStackScreenProps<PhoneS
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{paddingBottom: under + FOOT + 12}}>
-        <Head title="Tap a few you loved" sub="Home learns from them.">
-          <Field
-            icon="search"
-            value={t.words}
-            onChangeText={t.setWords}
-            onClear={() => t.setWords('')}
-            placeholder="Or look for one"
-            accessibilityLabel="Look for a title"
-            autoCorrect={false}
-            returnKeyType="search"
-            style={s.field}
-          />
+        <Head title="Tap a few you loved" sub="Home learns from them." right={flat ? field : null}>
+          {flat ? null : field}
         </Head>
         <View style={[s.grid, {columnGap: gap.across, rowGap: gap.across, minHeight: looking ? card * 1.5 : 0}]}>
           {twelve
@@ -104,9 +108,9 @@ export default function Taste({navigation, route}: NativeStackScreenProps<PhoneS
           </>
         )}
       </ScrollView>
-      <View style={[s.foot, {bottom: 0, paddingBottom: under + 14}]} pointerEvents="box-none">
-        {looking ? null : <Btn wide label="Show me others" uiId="taste.more" busy={t.asking} disabled={!t.twelve} onPress={others} style={s.solid} />}
-        <Btn wide primary={!first || t.said} label={first && !t.said ? 'Skip' : 'Done'} uiId="taste.done" onPress={leave} style={first && !t.said ? s.solid : undefined} />
+      <View style={[s.foot, flat && s.footFlat, {paddingBottom: under + 14}]} pointerEvents="box-none">
+        {looking ? null : <Btn wide={!flat} label="Show me others" uiId="taste.more" busy={t.asking} disabled={!t.twelve} onPress={others} style={s.solid} />}
+        <Btn wide={!flat} primary={!first || t.said} label={first && !t.said ? 'Skip' : 'Done'} uiId="taste.done" onPress={leave} style={first && !t.said ? s.solid : undefined} />
       </View>
       <Top bar={bar} title="Tap a few you loved" />
     </View>
@@ -173,6 +177,7 @@ const s = StyleSheet.create({
   fill: {flex: 1},
   middle: {flex: 1, justifyContent: 'center'},
   field: {marginTop: 14},
+  fieldFlat: {width: 300},
   grid: {flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: space.page},
   poster: {borderRadius: radius.picture, backgroundColor: colors.picture},
   off: {opacity: 0.35},
@@ -184,6 +189,7 @@ const s = StyleSheet.create({
   row: {gap: space.gap, paddingHorizontal: space.page},
   foot: {
     position: 'absolute',
+    bottom: 0,
     left: 0,
     right: 0,
     flexDirection: 'row',
@@ -192,6 +198,7 @@ const s = StyleSheet.create({
     paddingHorizontal: space.page,
     experimental_backgroundImage: 'linear-gradient(0deg, rgba(7,7,13,0.96) 44%, rgba(7,7,13,0))',
   },
+  footFlat: {justifyContent: 'flex-end', paddingTop: 14},
   // (posters pass behind it)
   solid: {backgroundColor: '#24223a'},
 });

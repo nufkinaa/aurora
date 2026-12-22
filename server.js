@@ -209,14 +209,13 @@ app.use(require("./src/lib/airtoken").middleware);
   // Everything that serves DATA: the API, video streams, avatars, the artwork
   // proxy-cache (/img/*), prepared offline copies (/offline/* — a whole film;
   // it was missing here until 1.6.91, so one could be fetched with no session)
-  // and the generic URL proxy (/proxy). Deliberately NOT
-  // gated: the app shell + login screen assets, /admin + /web shells (their
-  // APIs gate themselves), /download and /download/phone (the TV and phone
+  // Deliberately NOT gated: the app shell + login screen assets, the /admin
+  // shell (its APIs gate themselves), /download and /download/phone (the TV and phone
   // installers — a device needs one before it can ever sign in; they carry no
   // personal data), and /.well-known/assetlinks.json (Android reads it with
   // no session).
   const GATED = (p) =>
-    /^\/(api|stream|avatars|img|offline)\//.test(p) || p === "/proxy";
+    /^\/(api|stream|avatars|img|offline)\//.test(p);
   // (bounded: the key is the start of any refused path, which a client with
   // no session chooses — lib/sayonce.js, perf-server 2026-11-10)
   const wallSaid = require("./src/lib/sayonce").sayOnce({ max: 500, windowMs: 60 * 1000 });
@@ -294,7 +293,6 @@ app.use(require("./src/routes/avcaps")); // what a device can play, and how a ti
 // /clipwave/v1 with an access key the admin makes (routes/clipwave.js)
 app.use(require("./src/routes/clipwave"));
 app.use(require("./src/routes/nettune"));
-app.use(require("./src/routes/proxy"));
 
 // Processed profile avatars (re-encoded 256px JPEGs — see routes/profiles.js).
 // Immutable long-cache is safe: re-uploads change the ?v the clients use.
@@ -355,8 +353,6 @@ app.get("/admin", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "admin", "index.html"), { headers: { "Cache-Control": "no-cache" } });
 });
 
-app.get("/web", (req, res) => shell(res, "browser.html"));
-
 // The TV-pairing QR encodes this short path; it lands the phone in the SPA's
 // confirm screen. A plain redirect so the QR stays small and the page gets
 // the full app (sign-in included) for free.
@@ -369,11 +365,10 @@ app.get("/link", (req, res) => {
   res.redirect(code ? `/#/pair/${code}` : "/#/pair");
 });
 
-// The product page: every app there is, its current version, how to install
-// it and what changed lately (src/lib/installpage.js). Public on purpose — a
-// new TV or phone meets it before it can sign in — and it says nothing about
-// the household: no library, no names, only the apps' versions. Its pictures
-// are public/install/* (static, below).
+// "Get Aurora" (src/lib/installpage.js): the app for the device that asks, how
+// to get it on the others, and what changed lately. Public on purpose (a new
+// TV or phone meets it before it can sign in), and it says nothing about the
+// household. Its pictures are public/install/* (static, below).
 const installpage = require("./src/lib/installpage");
 app.get("/install", installpage.send("install.html"));
 app.get("/install/changes", installpage.send("install-changes.html"));
@@ -424,7 +419,7 @@ app.get("/download/phone", (req, res) => {
 app.get("/aurora-phone.apk", (req, res) => res.redirect(302, "/download/phone"));
 // Every release with a file, by its name in the one list (lib/releases.js):
 // /download/tv/latest is the TV's APK as "Aurora-TV-<version>.apk",
-// /download/phone/latest the phone's — what /install's Download tiles link
+// /download/phone/latest the phone's — what /install's buttons link
 // to. Open in every sign-in mode like the two doors above (which stay as
 // they are: TVs and Downloader know them). Their checksums are worked out a
 // moment after start, so the page has them from its first visitor.
@@ -463,7 +458,8 @@ app.use(
       // TV's update banner lags a release by up to 24h (measured on the
       // Streamer: the device kept serving the previous versionName from HTTP
       // cache). It must always revalidate, like code.
-      if (/\.css$/i.test(filePath) && /[?&]v=/.test((res.req && res.req.originalUrl) || "")) {
+      // (a typeface that changes gets another file name)
+      if (/\.woff2$/i.test(filePath) || (/\.css$/i.test(filePath) && /[?&]v=/.test((res.req && res.req.originalUrl) || ""))) {
         res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
       } else if (/\.(js|css|html)$/i.test(filePath) || /(tv|phone)-version\.json$/i.test(filePath)) {
         res.setHeader("Cache-Control", "no-cache");
