@@ -18,7 +18,13 @@ function Screen({target}: {target: {requestTVFocus: () => void}}) {
   useFocusFallback(ref);
   return null;
 }
-const nav = (focused: {on: boolean}) => ({isFocused: () => focused.on, addListener: () => () => {}});
+const nav = (focused: {on: boolean; blur?: () => void}) => ({
+  isFocused: () => focused.on,
+  addListener: (what: string, fn: () => void) => {
+    if (what === 'blur') focused.blur = fn;
+    return () => {};
+  },
+});
 
 let tree: TestRenderer.ReactTestRenderer | null = null;
 const show = (el: React.ReactElement) => act(() => {
@@ -59,6 +65,49 @@ it('a covered screen is skipped, not the end of the search', () => {
   lose();
   expect(top.requestTVFocus).toHaveBeenCalledTimes(1);
   expect(home.requestTVFocus).not.toHaveBeenCalled();
+});
+
+// Back from the player: the system's own restore came later than the wait, and the first button took focus.
+describe('a page that was covered', () => {
+  const cover = () => {
+    const button = node();
+    const card = node();
+    const on: {on: boolean; blur?: () => void} = {on: true};
+    show(<Ctx.Provider value={nav(on)}><Screen target={button} /></Ctx.Provider>);
+    noteFocus(card, false);
+    on.on = false;
+    on.blur!();
+    const player = node();
+    noteFocus(player, false);
+    on.on = true;
+    return {button, card, player};
+  };
+
+  it('has focus go back to where it was', () => {
+    const {button, card, player} = cover();
+    card.requestTVFocus.mockImplementation(() => noteFocus(card, false));
+    noteFocusLost(player);
+    jest.advanceTimersByTime(500);
+    expect(card.requestTVFocus).toHaveBeenCalledTimes(1);
+    expect(button.requestTVFocus).not.toHaveBeenCalled();
+  });
+
+  it('gives it to its first button when that is gone', () => {
+    const {button, card, player} = cover();
+    noteFocusLost(player);
+    jest.advanceTimersByTime(500);
+    expect(card.requestTVFocus).toHaveBeenCalledTimes(1);
+    expect(button.requestTVFocus).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets the old place once focus has moved there', () => {
+    const {button, card, player} = cover();
+    noteFocusLost(player);
+    noteFocus(card, false); // the system was in time
+    lose();
+    expect(card.requestTVFocus).not.toHaveBeenCalled();
+    expect(button.requestTVFocus).toHaveBeenCalledTimes(1);
+  });
 });
 
 it('outside the navigator (the profile gate, a sheet) it always counts', () => {
