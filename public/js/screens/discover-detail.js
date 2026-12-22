@@ -413,7 +413,7 @@ const sourceRow = (stream, onPlay, onDownload, job, best = null) => {
     ? "Play your copy"
     : stream.recommended
       ? guidanceFor(stream)
-      : best
+      : best && best !== stream
         ? `Compared with the best pick: ${whyNotBest(stream, best).join(" · ")}`
         : "Save to the library";
   const main = el(
@@ -625,6 +625,7 @@ const playStream = (stream, base, label, season, episode, alts = []) => {
     );
   } catch {}
   const item = sourceItem(stream, base, label, season, episode);
+  const { id } = item;
   // The next sources, best first: the player moves on to them by itself when
   // this one turns out to have nobody sharing it (playstart.js deadSource).
   item._alts = (alts || []).map((a) => sourceItem(a, base, label, season, episode));
@@ -1035,7 +1036,9 @@ const loadSources = async (
     );
     renderList(streams);
     return { streams, best, jobs: dlStates, release };
-  } catch {
+  } catch (e) {
+    // (a fault of this page's own is not the provider's: say so where it is counted)
+    if (e instanceof TypeError || e instanceof ReferenceError) console.warn("the source list could not be drawn", e);
     host.innerHTML = "";
     // the copy you own stays playable when the provider is down
     host.append(...ownedRows(owned));
