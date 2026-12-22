@@ -21,7 +21,7 @@ import {titleShown} from '../telemetry';
 import {showToast} from '../toast';
 import {prepareTrailer} from '../trailers';
 import {track} from '../usage';
-import {airedOf, asCard, At, copiesOf, Ep, epCode, episodesOf, fileOf, findEp, isWatched, likedOf, Place, placeIn, playWord, progressOf, SeasonOf} from './data';
+import {airedOf, asCard, At, copiesOf, Ep, epCode, episodesOf, fileOf, findEp, firstWord, isWatched, likedOf, Place, placeIn, playWord, progressOf, SeasonOf} from './data';
 import {jobOf, waited, wishOf} from './get';
 import {FAILED, look, useTitle} from './useTitle';
 
@@ -410,7 +410,7 @@ export function usePage(
       : null,
     /** The one button: its word (`nothing`: there is nothing it could do), and a press on it. */
     act: {
-      word: waiting ? 'Keep browsing' : nothing || (ready ? playWord(t, place, !!asked, !brief) : 'Play'),
+      word: waiting ? 'Keep browsing' : nothing || (ready ? playWord(t, place, !!asked, !brief) : firstWord(card)),
       nothing: !!nothing,
       busy: asking || eager,
       looking: asking,

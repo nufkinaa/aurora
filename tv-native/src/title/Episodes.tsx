@@ -3,7 +3,7 @@
 // held OK opens the rest.
 import React, {useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
 import {StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
-import {FRAME_H, FRAME_W} from '../components/Card';
+import {FRAME_H, FRAME_W, LYING_SCALE} from '../cardArt';
 import Focusable from '../components/Focusable';
 import {Lead, makeLead} from '../components/HomeHero';
 import {styles as shelf} from '../components/Row';
@@ -49,6 +49,7 @@ const EpisodeCard = React.memo(function EpisodeCard({
     <Focusable
       uiId="detail.episode.play"
       light
+      scaleTo={LYING_SCALE}
       shadow={cardAura.shadow}
       ref={ref}
       hasTVPreferredFocus={focus}
@@ -140,6 +141,7 @@ export default function Episodes({
         <Focusable
           uiId="detail.sources.fold"
           light
+          scaleTo={LYING_SCALE}
           shadow={cardAura.shadow}
           ref={p.ref}
           edgeLeft

@@ -1,7 +1,7 @@
 // The title page's rules (src/title/data.ts): which episode Play means, which of several copies it plays,
 // and the words on the page.
 import type {DiscoverMeta, Episode, HeroItem, Item, ProfileState, Progress} from '../../src/api';
-import {asCard, buildTitle, copiesOf, copyWords, epCards, epCode, factsOf, findEp, foldAt, markOf, placeIn, playWord, seriesWords, tierOf, watchId} from '../../src/title/data';
+import {asCard, buildTitle, copiesOf, copyWords, epCards, epCode, factsOf, findEp, firstWord, foldAt, markOf, placeIn, playWord, seriesWords, tierOf, watchId} from '../../src/title/data';
 
 const DAY = 86400e3;
 const NOW = Date.UTC(2026, 11, 20);
@@ -142,4 +142,12 @@ test('the films it belongs with, in words', () => {
   expect(seriesWords(2, 3, 'Before Sunrise', 'Before Midnight')).toBe('Second of three. Before this: Before Sunrise');
   expect(seriesWords(1, 3, null, 'Before Sunset')).toBe('First of three. After this: Before Sunset');
   expect(seriesWords(12, 34, 'Thor')).toBe('Number 12 of 34. Before this: Thor');
+});
+
+test('until the page knows, the button says what its card knew', () => {
+  const card = (progress?: object) => ({id: 'a', title: 'A', type: 'movie', progress}) as never;
+  expect(firstWord(card({position: 600, duration: 3000}))).toBe('Resume');
+  expect(firstWord(card({position: 4, duration: 3000}))).toBe('Play');
+  expect(firstWord(card({position: 2990, duration: 3000, finished: true}))).toBe('Play');
+  expect(firstWord(card())).toBe('Play');
 });
