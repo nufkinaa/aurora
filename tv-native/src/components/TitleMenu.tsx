@@ -6,6 +6,7 @@ import Line from './Line';
 import Sheet, {Say} from './Sheet';
 import {api, artSrc, HeroItem, ImgSource, LIST_ADDED} from '../api';
 import {afterFocusLeaves} from '../focus';
+import {holdKnown} from '../holdHint';
 import {householdChanged} from '../householdLive';
 import {fromLine, ltr, noteLineShown, titleKey} from '../householdRecs';
 import {leadWords} from '../leadWords';
@@ -31,6 +32,7 @@ export default function TitleMenu({item, onRemove}: {item: HeroItem; onRemove?: 
   const [listed, setListed] = useState<boolean | null>(inList || null);
   const [seen, setSeen] = useState<boolean | null>(item.progress ? !!item.progress.finished : null);
   useEffect(() => {
+    holdKnown();
     track('feat', {f: 'peek'});
     if (!profileId) return;
     let live = true;

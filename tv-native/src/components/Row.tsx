@@ -14,6 +14,7 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {View, Text, Image, StyleSheet, TVFocusGuideView, useWindowDimensions} from 'react-native';
 import Card, {CARD_W, CARD_H, FRAME_W, FRAME_H} from './Card';
 import {HeroItem} from '../api';
+import {cardFocused} from '../holdHint';
 import {defer} from '../motion';
 import {aheadOf, heldWindow, nextRun, restWindow, rowWindow, runMargins, visibleRange, Dir, Margins, MARGINS, MARGINS_LOW, Run, RowGeom, SETTLE_MS} from '../rowWindow';
 import {prefetchable} from '../cardArt';
@@ -210,6 +211,7 @@ function Row({
   const focusCard = useCallback(
     (item: HeroItem, index: number) => {
       onItemFocus?.(item, rowIndex ?? 0);
+      cardFocused();
       pinShelf = me;
       focusKey.current = pinKey(item);
       focusItem.current = item;
