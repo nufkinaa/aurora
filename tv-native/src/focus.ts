@@ -178,7 +178,9 @@ export const afterFocusLeaves = (fn: () => void, maxMs = 400) => {
 
 // ------------------------------------------------------- focus is never lost
 
-const fallbacks: NodeRef[] = [];
+// `live`: is the screen that registered it the one on top? Asked when it is needed,
+// never kept: a screen under another one stays mounted, and so does its entry here.
+const fallbacks: {ref: NodeRef; live: () => boolean}[] = [];
 let checking = false;
 
 /** Called by a Focusable that is unmounting while it holds focus. */
@@ -195,7 +197,12 @@ export const noteFocusLost = (node: FocusNode) => {
     checking = false;
     if (held) return; // someone took it; the guard was not needed
     for (let i = fallbacks.length - 1; i >= 0; i--) {
-      const node2 = fallbacks[i].current;
+      // Never one on a screen that is covered. Opening a section from the rail
+      // unmounts the rail's row; when the new screen's first focus reached JS later
+      // than this check, Home's hidden Play button was asked for focus: it claimed
+      // the one lit ring, and the item really focused (Settings' first chip) lost its.
+      if (!fallbacks[i].live()) continue;
+      const node2 = fallbacks[i].ref.current;
       if (node2?.requestTVFocus) {
         // (device evidence: a focused element unmounted and nobody took focus)
         console.log('[focus] lost: fallback');
@@ -210,13 +217,16 @@ export const noteFocusLost = (node: FocusNode) => {
  *  so a modal's own fallback beats the page's. Point it at whatever the state's
  *  own action is — a Retry button, a Switch profile button, the first cell. */
 export function useFocusFallback(ref: NodeRef) {
+  // (no navigator above it — the profile gate, a sheet — is always live, as useIsLive)
+  const nav = useContext(NavigationContext);
   useEffect(() => {
-    fallbacks.push(ref);
+    const entry = {ref, live: () => (nav ? nav.isFocused() : true)};
+    fallbacks.push(entry);
     return () => {
-      const i = fallbacks.indexOf(ref);
+      const i = fallbacks.indexOf(entry);
       if (i >= 0) fallbacks.splice(i, 1);
     };
-  }, [ref]);
+  }, [ref, nav]);
 }
 
 /** Claim focus for a list's first cell ONCE, on the first fill.
