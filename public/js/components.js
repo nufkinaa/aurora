@@ -1,5 +1,5 @@
 // Shared UI pieces: media cards and horizontal rows.
-import { el, icons, fmtDuration, toast, posterImg, backupPosterUrl, viewWidth } from "./ui.js";
+import { el, icons, toast, posterImg, backupPosterUrl, viewWidth } from "./ui.js";
 import { navigate } from "./router.js";
 import { state, progressFor, ratingFor } from "./state.js";
 import { api } from "./api.js";
@@ -109,10 +109,9 @@ export const card = (item, { wide = false, onRemove = null, showKind = false, ea
       : null;
   // (a household recommendation not looked at yet is new too)
   const isNew = ((item.addedAt && Date.now() - item.addedAt < NEW_WINDOW_MS) || (item.hh && item.hh.unseen)) && !prog;
-  // Glass look only: how much is left, under the label of a card mid-way.
-  const glass = document.documentElement.dataset.look === "glass";
+  // how much is left, under the label of a card mid-way
   const left =
-    glass && prog && pct !== null && prog.duration > 0
+    prog && pct !== null && prog.duration > 0
       ? `${Math.max(1, Math.round((prog.duration - prog.position) / 60))} min left`
       : null;
 
@@ -553,10 +552,3 @@ export const continueRow = (title, items, profileId, api, extra = {}) => {
   return row;
 };
 
-export const metaLine = (item) => {
-  const parts = [];
-  if (item.year) parts.push(String(item.year));
-  if (item.type === "show") parts.push(`${item.episodeCount} episodes`);
-  if (item.duration) parts.push(fmtDuration(item.duration));
-  return parts;
-};

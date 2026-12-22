@@ -324,14 +324,6 @@ const sharedOf = (x, y) => {
   }
   return out.sort((p, q) => q[1] - p[1]).map((e) => e[0]);
 };
-const explain = (a, b, weights = W_SIM) => {
-  const parts = {};
-  for (const blk of BLOCKS) parts[blk] = a[blk] && b[blk] ? Math.round(dot(a[blk], b[blk]) * 1000) / 1000 : null;
-  return {
-    sim: similarity(a, b, weights), parts,
-    themes: sharedOf(a.theme, b.theme), keywords: sharedOf(a.kw, b.kw), people: sharedOf(a.people, b.people),
-  };
-};
 
 // ---------- priors ----------
 // Bayesian-shrunk rating on 0..1 (a 9.1 from 12 votes is not a 9.1). A lite
@@ -356,8 +348,8 @@ const freshnessOf = (rec, now = Date.now()) => {
 };
 
 module.exports = {
-  buildStats, vectorOf, similarity, explain, sharedOf, dot, dotMap, pack, unpack, intern, nameOf,
-  qualityOf, popularityOf, freshnessOf, themesFor, tokens,
+  buildStats, vectorOf, similarity, sharedOf, dot, dotMap, unpack, intern, nameOf,
+  qualityOf, popularityOf, freshnessOf,
   W_SIM, BLOCKS,
   _internals: { softGenreShare, eraOf, runtimeBand, ageBand },
 };

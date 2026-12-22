@@ -15,7 +15,6 @@
 // twice a minute.
 "use strict";
 const fs = require("fs");
-const path = require("path");
 const crypto = require("crypto");
 const scrub = require("./scrub");
 const { ERROR_KINDS, BENIGN, CTX_KEYS, SCREEN_RE } = require("./vocab");
@@ -366,7 +365,7 @@ const markAlerted = (fp, what, now = Date.now()) => { if (state.fps[fp]) { state
 const _reset = () => { state = fresh(); recent.clear(); dirty = false; file = null; if (saveTimer) clearTimeout(saveTimer); saveTimer = null; };
 
 module.exports = {
-  record, clean, summary, text, setState, stateOf, boot, saveNow, list, recentOf, spikeOf, devicesOf, latestVersions, cmpVer,
+  record, clean, summary, text, setState, stateOf, boot, saveNow, list, recentOf, spikeOf, cmpVer,
   alertState, markAlerted, noteVersion, touch, _reset,
   LIMITS: { MAX_FPS, KEEP_DAYS, KEEP_HOURS, MAX_IDS_PER_DAY, MAX_FACETS, MAX_PER_BATCH, MAX_COUNT_PER_REPORT },
   _internals: { get state() { return state; }, anon, dayOf, hourOf },

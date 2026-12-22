@@ -1,4 +1,4 @@
-// Real watch time, end to end in real Chrome (docs/watch-time.md): a film
+// Real watch time, end to end in real Chrome: a film
 // plays in the app while the admin's Activity is open in another tab of the
 // same browser. Playing counts; a pause does not; a hidden tab says so; a
 // page frozen by the browser (what a closed laptop lid does to it) counts
@@ -52,8 +52,8 @@ ui.test("play, pause, hide, freeze, close: only the playing seconds count, and t
   }, v);
   await setVisible(false);
   await sleep(1500);
-  const clients = await fetch(`${srv.url}/api/admin/clients`, { headers: { "X-Admin-Password": srv.adminPassword } }).then((r) => r.json());
-  const mine = clients.find((c) => c.profile === who.name);
+  const clients = await fetch(`${srv.url}/api/admin/people`, { headers: { "X-Admin-Password": srv.adminPassword } }).then((r) => r.json());
+  const mine = clients.clients.find((c) => c.profile === who.name);
   assert.equal(mine.visible, false, "the hidden tab said so");
   assert.equal(mine.hb, 60, "and it keeps a heartbeat");
   await setVisible(true);

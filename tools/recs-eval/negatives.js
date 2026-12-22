@@ -5,7 +5,7 @@
 //   node tools/recs-eval/negatives.js
 //
 // For every synthetic persona (personas.js — made-up people, so titles can be
-// printed), on the index build-index.js made (data/cache/recs-titles.json):
+// printed), on the index build-index.js made (data/cache/cache.db):
 //
 //   1. its top 20 ("Recommended for You", re-ranked) as things stand;
 //   2. it says "Not for me" to the three best-placed titles of one genre in

@@ -61,9 +61,9 @@ test("speed: a quick drive runs every step to the end and is not partial", { tim
 
 test("speed: killed on its deadline — its progress still counts; the sweep removes its file", { timeout: 30000 }, async (t) => {
   const dir = fs.mkdtempSync(path.join(base, "killed-"));
-  slow(t, 100); // 8 MB (one sync) = 0.8 s
+  slow(t, 25); // 8 MB (one sync) = 0.2 s, all of it 12 s
   const key = "test:killed";
-  const res = await run.ask("speed", { dir, sizeMB: 128, budgetMs: 60000, network: true }, { timeoutMs: 2500, key });
+  const res = await run.ask("speed", { dir, sizeMB: 512, budgetMs: 60000, network: true }, { timeoutMs: 2500, key });
   assert.equal(res.timeout, true);
   assert.ok(res.pid > 0);
   assert.ok(res.progress && res.progress.writeMBps > 0 && res.progress.writtenMB > 0, JSON.stringify(res.progress));
@@ -89,11 +89,11 @@ test("sweep: files of gone processes and old ones go; a live check's fresh file 
 });
 
 test("the server: a speed check past its deadline keeps a partial score, leaves no file, and the drive still answers", { timeout: 40000 }, async (t) => {
-  slow(t, 100);
+  slow(t, 25);
   const savedMovies = config.LIBRARIES.movies.slice();
   config.LIBRARIES.movies.splice(0, config.LIBRARIES.movies.length, movies);
   const savedLimits = drives.limits.speed.network;
-  drives.limits.speed.network = { sizeMB: 128, budgetMs: 60000, timeoutMs: 3000 };
+  drives.limits.speed.network = { sizeMB: 512, budgetMs: 60000, timeoutMs: 2500 };
   Object.assign(drives.deps, { windowsDisks: async () => "[]", readMountinfo: () => "", watchingNow: () => 0, titlesUnder: () => 0, announce: () => {} });
   t.after(() => { config.LIBRARIES.movies.splice(0, config.LIBRARIES.movies.length, ...savedMovies); drives.limits.speed.network = savedLimits; });
   const id = path.resolve(netDrive);

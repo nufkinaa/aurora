@@ -11,6 +11,7 @@ const express = require("express");
 
 const config = require("../src/config");
 const ratelimit = require("../src/lib/ratelimit");
+const { clientIp } = require("../src/lib/netaddr");
 const { _internals } = ratelimit;
 
 let now = 1_000_000;
@@ -89,16 +90,16 @@ test("a LAN address gets more; X-Forwarded-For is believed only from the proxy o
   for (let i = 0; i < burst * 4; i++) assert.equal(ratelimit.take("person", req("/a", { ip: "192.168.1.20" })).ok, true);
   assert.equal(ratelimit.take("person", req("/a", { ip: "192.168.1.20" })).ok, false);
   // a LAN device cannot pretend to be someone else
-  assert.equal(_internals.addressOf(req("/a", { ip: "192.168.1.20", xff: "203.0.113.50" })), "192.168.1.20");
+  assert.equal(clientIp(req("/a", { ip: "192.168.1.20", xff: "203.0.113.50" })), "192.168.1.20");
   // the reverse proxy on this machine: its header is the client
   // (the right-most hop is the one the proxy itself saw; what is left of it the client wrote)
-  assert.equal(_internals.addressOf(req("/a", { ip: "127.0.0.1", xff: "203.0.113.50, 10.0.0.1" })), "10.0.0.1");
-  assert.equal(_internals.addressOf(req("/a", { ip: "127.0.0.1", xff: "203.0.113.50" })), "203.0.113.50");
-  assert.equal(_internals.addressOf(req("/a", { ip: "::ffff:127.0.0.1", xff: "203.0.113.51" })), "203.0.113.51");
+  assert.equal(clientIp(req("/a", { ip: "127.0.0.1", xff: "203.0.113.50, 10.0.0.1" })), "10.0.0.1");
+  assert.equal(clientIp(req("/a", { ip: "127.0.0.1", xff: "203.0.113.50" })), "203.0.113.50");
+  assert.equal(clientIp(req("/a", { ip: "::ffff:127.0.0.1", xff: "203.0.113.51" })), "203.0.113.51");
 });
 
 test("trustProxy: a proxy elsewhere is named in config; X-Forwarded-For is read from the right", () => {
-  const addr = _internals.addressOf;
+  const addr = clientIp;
   // the client sent its own header through the local proxy: the proxy's hop wins
   assert.equal(addr(req("/a", { ip: "127.0.0.1", xff: "9.9.9.9, 203.0.113.60" })), "203.0.113.60");
   // a Docker bridge in front: not believed until configured

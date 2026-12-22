@@ -31,7 +31,7 @@ export const entryAction = (e) => {
     : { kind: "save", label: "Save & watch", href: `#/discover/movie/${encodeURIComponent(e.imdbId)}?save=1` };
 };
 
-export const franchiseHref = (id) => `#/franchise/${encodeURIComponent(id)}`;
+const franchiseHref = (id) => `#/franchise/${encodeURIComponent(id)}`;
 
 // "Part of the Marvel Cinematic Universe · 12 of 34  [Watch in order]" — a
 // placeholder placed under the hero at once (hidden), filled when the

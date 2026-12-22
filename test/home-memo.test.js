@@ -1,7 +1,5 @@
-// /api/home and /api/library through the real routes, in a PRIVATE copy of
-// the server (the trick of test/recs-api.test.js: src/ copied to a temp root
-// with its own config.json and data/ — the repo's data/ and the live server
-// are out of reach, every outside request is refused).
+// /api/home and /api/library through the real routes, on a private
+// server (test/support/home.js).
 //
 // What is pinned: an unchanged Home is served from memory with the same bytes
 // and a strong validator, and is a 304 for a client that has it; and the
@@ -9,17 +7,15 @@
 // must (that profile's own writes: only that profile's; the library, the
 // settings, who the profiles are: everybody's), a kids profile's answer is
 // its own, and the TV's slim shape and the placeholder variant are their own.
-const { test, before, after } = require("node:test");
+const { test, before } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const http = require("http");
 const zlib = require("zlib");
+const home = require("./support/home");
 
-const REPO = path.join(__dirname, "..");
-let root, server, base, S, profiles, memo, scanner;
-const realFetch = global.fetch;
+let root, base, S, profiles, memo, scanner;
 
 // a raw request: the validator and the encoding are what is being tested
 const get = (url, headers = {}) =>
@@ -41,23 +37,10 @@ const get = (url, headers = {}) =>
   });
 
 before(async () => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-home-memo-"));
-  fs.cpSync(path.join(REPO, "src"), path.join(root, "src"), { recursive: true });
-  fs.copyFileSync(path.join(REPO, "package.json"), path.join(root, "package.json"));
-  fs.symlinkSync(path.join(REPO, "node_modules"), path.join(root, "node_modules"), "junction");
-  fs.mkdirSync(path.join(root, "data", "cache"), { recursive: true });
-  fs.writeFileSync(path.join(root, "config.json"), JSON.stringify({
-    port: 0, libraries: { movies: [], shows: [] }, onlineMetadata: false, skipDatabases: false,
-    autoOcrSubtitles: false, notifications: {}, authMode: "open",
-  }));
-  delete process.env.TMDB_API_KEY;
-  global.fetch = async (url, ...rest) => {
-    if (String(url).startsWith("http://127.0.0.1:")) return realFetch(url, ...rest);
-    throw new Error("network is not allowed in this test");
-  };
-  S = (p) => require(path.join(root, "src", p));
+  const H = home({ libraries: { movies: [], shows: [] } });
+  root = H.root;
+  S = H.S;
   const config = S("config");
-  assert.ok(config.DATA_DIR.startsWith(root), "the private root is in use, not the repo's data/");
 
   // a catalogue of 40 films, half of them rated for small children
   const movies = [];
@@ -77,20 +60,7 @@ before(async () => {
   memo = S("lib/answermemo");
   scanner = S("media/scanner");
 
-  const express = require(path.join(root, "node_modules", "express"));
-  const app = express();
-  app.use(express.json());
-  app.use(S("lib/blurup").middleware);
-  app.use(S("routes/api"));
-  server = http.createServer(app);
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  base = `http://127.0.0.1:${server.address().port}`;
-});
-
-after(() => {
-  global.fetch = realFetch;
-  if (server) server.close();
-  try { fs.rmSync(root, { recursive: true, force: true }); } catch {}
+  base = await H.listen(S("lib/blurup").middleware, "routes/api");
 });
 
 // Was this request answered from memory? (the module's own count)

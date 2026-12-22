@@ -5,7 +5,7 @@
 //
 // Why: each question is a blocking child process at boot, before the server
 // listens. Five of them cost 0.8-1.1 s of a 5 s boot on a two-core box
-// (measured, docs/qa/backend-efficiency: `where` goes through cmd.exe, and
+// (`where` goes through cmd.exe, and
 // starting a process on Windows is tens of milliseconds each). One process
 // answers the same five questions with the same program and the same rules,
 // so the answers cannot differ:
@@ -57,6 +57,14 @@ const locate = (names) => {
   const list = [...new Set(names)].filter((n) => SAFE_NAME.test(n));
   const none = Object.fromEntries(names.map((n) => [n, null]));
   if (!list.length) return none;
+  // (already looked up by the process that started this one: `npm test` asks
+  // once for its few hundred test files — test/support/setup.js)
+  if (process.env.AURORA_TOOLS) {
+    try {
+      const known = JSON.parse(process.env.AURORA_TOOLS);
+      if (list.every((n) => n in known)) return { ...none, ...Object.fromEntries(list.map((n) => [n, known[n]])) };
+    } catch {}
+  }
   try {
     if (isWindows) {
       let text = "";

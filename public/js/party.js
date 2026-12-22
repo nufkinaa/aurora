@@ -5,6 +5,7 @@ import { state } from "./state.js";
 import { send, onMessage } from "./ws.js";
 import { toast } from "./ui.js";
 import { bestClock, clockFrom } from "./partySync.js";
+import { ls } from "./store.js";
 
 export const party = {
   current: null, // the public party object, or null
@@ -15,11 +16,10 @@ export const party = {
 // This device's id for parties: the server knows a member by person +
 // device, so a reload or a dropped socket takes the same place again.
 const deviceId = (() => {
-  let id = null;
-  try { id = localStorage.getItem("aurora-party-device"); } catch {}
+  let id = ls.get("aurora-party-device");
   if (!id) {
     id = Math.random().toString(36).slice(2, 12) + Date.now().toString(36).slice(-4);
-    try { localStorage.setItem("aurora-party-device", id); } catch {}
+    ls.set("aurora-party-device", id);
   }
   return id;
 })();
@@ -31,7 +31,7 @@ const deviceId = (() => {
 let clockOffset = null; // server clock - ours, in ms
 let samples = []; // { rtt, offset, at }
 export const serverNow = () => Date.now() + (clockOffset || 0);
-export const clockKnown = () => clockOffset != null;
+const clockKnown = () => clockOffset != null;
 const syncClock = () => {
   for (let i = 0; i < 5; i++) setTimeout(() => send({ type: "party_ping", t0: Date.now() }), i * 250);
 };

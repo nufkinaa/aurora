@@ -3,8 +3,8 @@
 // subscription to the live socket that was written to remove itself "the
 // next time its event arrives" — and the event never arrived (router.js
 // untilLeave); for the player, subtitle tracks the browser keeps on a list of
-// the document's (player.js cleanup). Measured the way tools/mobile-perf/
-// holders.js measures it, in small: a weak reference to each visit's screen,
+// the document's (player.js cleanup). Measured with
+// a weak reference to each visit's screen,
 // a forced collection, and how many are still there.
 const assert = require("node:assert/strict");
 const { suite, player, waitForScreen } = require("./helpers");

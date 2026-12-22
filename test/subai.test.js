@@ -18,19 +18,16 @@
 //   * off without a key, or with "subtitleAi": { "enabled": false };
 //   * the ★: a translated track has it only where it is its language's only
 //     full track.
-const { test, before, after } = require("node:test");
+const { test, before } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
-const http = require("http");
+const home = require("./support/home");
 
-const REPO = path.join(__dirname, "..");
-let root, server, base, S, scanner, subai, subsync, config, movies;
-const realFetch = global.fetch;
+let base, S, scanner, subai, subsync, config, movies;
 
 const call = async (method, url, body) => {
-  const r = await realFetch(base + url, {
+  const r = await fetch(base + url, {
     method,
     headers: body !== undefined ? { "Content-Type": "application/json" } : {},
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -89,26 +86,10 @@ const idle = async () => { for (let i = 0; i < 400 && !subai.idle(); i++) await 
 let films;
 const providerCalls = [];
 before(async () => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-subai-"));
-  fs.cpSync(path.join(REPO, "src"), path.join(root, "src"), { recursive: true });
-  fs.copyFileSync(path.join(REPO, "package.json"), path.join(root, "package.json"));
-  fs.symlinkSync(path.join(REPO, "node_modules"), path.join(root, "node_modules"), "junction");
-  movies = path.join(root, "media", "movies");
-  fs.mkdirSync(path.join(root, "data", "cache"), { recursive: true });
-  fs.writeFileSync(path.join(root, "config.json"), JSON.stringify({
-    port: 0, libraries: { movies: [movies], shows: [] }, onlineMetadata: false, prewarmStreams: false,
-    autoOcrSubtitles: false, preconvert: false, notifications: {}, authMode: "open",
-    // a key, so the feature is on — the model itself is the fake above
-    openrouterApiKey: "sk-test-not-a-key",
-    subtitleAi: { batch: 25, batchChars: 1500 },
-  }));
-  global.fetch = async (url, ...rest) => {
-    if (String(url).startsWith("http://127.0.0.1:")) return realFetch(url, ...rest);
-    throw new Error("network is not allowed in this test");
-  };
-  S = (p) => require(path.join(root, "src", p));
+  const H = home({ openrouterApiKey: "sk-test-not-a-key", subtitleAi: { batch: 25, batchChars: 1500 } });
+  movies = H.movies;
+  S = H.S;
   config = S("config");
-  assert.ok(config.DATA_DIR.startsWith(root), "the private root is in use, not the repo's data/");
   const srt = (cues) => S("media/subsync").toSrt(cues);
   films = {
     en: mkFilm("English Only (2031)", { English: srt(englishCues(120)) }),
@@ -137,28 +118,7 @@ before(async () => {
   // (server.js does this on "ready": the library lists the new file)
   subai.events.on("ready", () => scanner.scan());
 
-  const express = require(path.join(root, "node_modules", "express"));
-  const app = express();
-  app.use(express.json());
-  app.use(S("routes/subtitles"));
-  app.use(S("routes/stream"));
-  server = http.createServer(app);
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  base = `http://127.0.0.1:${server.address().port}`;
-});
-
-after(async () => {
-  global.fetch = realFetch;
-  await new Promise((r) => server.close(r));
-  await new Promise((r) => setTimeout(r, 200));
-  try { fs.rmdirSync(path.join(root, "node_modules")); } catch { try { fs.unlinkSync(path.join(root, "node_modules")); } catch {} }
-  if (!fs.existsSync(path.join(root, "node_modules"))) {
-    for (let i = 0; i < 20 && fs.existsSync(root); i++) {
-      try { fs.rmSync(root, { recursive: true, force: true }); } catch {}
-      if (fs.existsSync(root)) await new Promise((r) => setTimeout(r, 150));
-    }
-  }
-  setTimeout(() => process.exit(process.exitCode || 0), 50).unref();
+  base = await H.listen("routes/subtitles", "routes/stream");
 });
 
 test("who wants Hebrew: Settings, or Hebrew as the last pick by hand — a pick of another language wins over Settings", () => {
@@ -236,7 +196,7 @@ test("a title with English only: translated in batches, written beside the video
   assert.match(ai.url, /^\/stream\/subtitle\//);
   assert.equal(subs.indexOf(ai), subs.length - 1);
   // served like any sidecar (WebVTT), the same cues
-  const r = await realFetch(`${base}${ai.url}`);
+  const r = await fetch(`${base}${ai.url}`);
   assert.equal(r.status, 200);
   const vtt = await r.text();
   assert.match(vtt, /^WEBVTT/);

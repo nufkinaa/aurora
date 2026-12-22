@@ -1,18 +1,10 @@
-// Files from THIS device, played in Aurora's own player (js/localplay.js):
-// the pure half — subtitle text out of bytes, SRT / ASS / SSA turned into
-// WebVTT (the only format a <track> takes), the language of a subtitle file,
-// and what a video file carries (codecs, sniffed from its first and last
-// bytes) so a file the browser refuses gets a sentence that says why.
-// PURE — no DOM, no imports: test/localsubs.test.js runs it under Node.
+// Files from THIS device in Aurora's player (js/localplay.js), the PURE half: subtitle bytes to
+// text, SRT / ASS / SSA to WebVTT, a subtitle's language, and what a video file carries, so a
+// refused file gets a sentence that says why. Tests: test/localsubs.test.js.
 
-// ---------- text out of bytes ----------
-// Strict UTF-8 first (with or without a BOM), UTF-16 when a BOM says so, else
-// the legacy code page whose letters the file is made of: Hebrew subtitles
-// from the wild are Windows-1255 as often as UTF-8, Russian ones Windows-1251
-// — the same bytes are one alphabet in one page and the other in the other
-// (the server's rule, src/media/subtitles.js decodeSubtitle). A file name that
-// says the language ("film.heb.srt") settles a tie; nothing of either
-// alphabet: Windows-1252 (accented Latin).
+// Text out of bytes: strict UTF-8, UTF-16 with a BOM, else the legacy page whose letters the
+// file is made of (Windows-1255 Hebrew, 1251 Russian, else 1252). A name that says the language
+// ("film.heb.srt") settles a tie. The server's rule: src/media/subtitles.js decodeSubtitle.
 const HEB = /[א-ת]/g;
 const CYR = /[А-яёЁ]/g;
 export const decodeSubtitle = (buf, name = "") => {
@@ -44,11 +36,8 @@ export const nameLang = (name) => {
   for (let i = words.length - 1; i >= 0; i--) if (CODES[words[i]]) return CODES[words[i]];
   return /עברית/.test(String(name || "")) ? "he" : null;
 };
-// From the words themselves when the name does not say: the script first
-// (Hebrew, Arabic, Cyrillic, Greek, Thai, Japanese kana, Korean, Chinese),
-// and for Latin letters the little words every sentence is made of ("the",
-// "and" / "le", "et" / "der", "und"…). Cheap: a count of characters and a
-// few dozen words. null when it is not clear.
+// The language from the words: the script first, for Latin letters the little words every
+// sentence has. null when it is not clear.
 const SCRIPTS = [
   ["he", HEB],
   ["ar", /[؀-ۿ]/g],
@@ -105,10 +94,8 @@ export const srtToVtt = (text) => {
   return out.join("\n");
 };
 
-// ---------- ASS / SSA → WebVTT ----------
-// The [Events] section's Dialogue lines, in the order of its own Format line;
-// override blocks ({\pos(…)}, {\i1}) dropped, \N a line break, \h a space.
-// Vector drawings ({\p1} m 0 0 l …) are not words and are left out.
+// ASS / SSA to WebVTT: the [Events] Dialogue lines in their Format's order; override blocks
+// dropped, \N a line break, \h a space. Vector drawings are left out.
 const assTime = (t) => {
   const m = /(\d+):(\d{1,2}):(\d{1,2})(?:[.,](\d{1,3}))?/.exec(t || "");
   if (!m) return null;
@@ -118,7 +105,7 @@ const fmtSec = (sec) => {
   const ms = Math.max(0, Math.round(sec * 1000));
   return `${pad(Math.floor(ms / 3600000))}:${pad(Math.floor(ms / 60000) % 60)}:${pad(Math.floor(ms / 1000) % 60)}.${pad(ms % 1000, 3)}`;
 };
-export const assToVtt = (text) => {
+const assToVtt = (text) => {
   const lines = String(text || "").replace(/\r\n?/g, "\n").split("\n");
   let inEvents = false;
   let fields = null;
@@ -148,11 +135,9 @@ export const assToVtt = (text) => {
 // ---------- right-to-left lines ----------
 const RTL_CHAR = /[֐-׿؀-ۿ]/;
 const LEAD = /^([.,!?:;…]+)(\s*)(?=[֐-׿؀-ۿ"'])/;
-// Files authored for players without bidi carry their punctuation at the
-// START (".שלום"): put it back at the end when such lines are common — the
-// server's repair (src/media/subsync.js fixRtlPunctuation), here for files
-// that never reach it.
-export const fixRtlPunctuation = (lines) => {
+// Files made for players without bidi carry punctuation at the START (".שלום"): moved to the
+// end when such lines are common (the server's src/media/subsync.js fixRtlPunctuation).
+const fixRtlPunctuation = (lines) => {
   const rtl = lines.filter((l) => RTL_CHAR.test(l));
   if (rtl.length < 20) return lines;
   const reversed = rtl.filter((l) => LEAD.test(l.replace(/<[^>]*>/g, "").trim()) || /[֐-׿؀-ۿ]\s*-\s*$/.test(l)).length;
@@ -168,12 +153,10 @@ export const fixRtlPunctuation = (lines) => {
     return pre + body + post;
   });
 };
-// Every cue line with Hebrew or Arabic in it is held between two RIGHT-TO-LEFT
-// MARKS: the line reads right to left with its full stop, question mark and
-// dialogue dash where a Hebrew reader expects them — even when the cue opens
-// with an English word or a number, or sits under an English line.
+// Every line with Hebrew or Arabic goes between two RIGHT-TO-LEFT MARKS, so its punctuation
+// lands right even when the cue opens with an English word.
 const RLM = "‏";
-export const markRtl = (vtt) => {
+const markRtl = (vtt) => {
   const lines = String(vtt).split("\n");
   const fixed = fixRtlPunctuation(lines);
   return fixed
@@ -196,11 +179,8 @@ export const toVtt = (text, name = "") => {
 // How many cues a WebVTT text holds (0: the file was not subtitles at all).
 export const cueCount = (vtt) => (String(vtt).match(/-->/g) || []).length;
 
-// ---------- what a video file carries ----------
-// Read from its first and last megabyte (an MP4 keeps its index at one end or
-// the other; an MKV names its codecs in the first kilobytes): enough to say
-// "HEVC" or "AC-3" in the sentence a refused file gets. A guess from bytes —
-// never used to refuse a file, only to explain a refusal.
+// What a video file carries, read from its first and last megabyte. A guess, only ever used to
+// explain a refusal.
 const VIDEO = [
   ["HEVC", /V_MPEGH\/ISO\/HEVC|hvc1|hev1/],
   ["AV1", /V_AV1|av01/],

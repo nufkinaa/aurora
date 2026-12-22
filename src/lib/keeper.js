@@ -650,4 +650,4 @@ const reapOrphan = async (stateFile, deps = {}) => {
   return { reaped: s.childPid };
 };
 
-module.exports = { Keeper, DEFAULTS, EXIT, classify, isCrash, backoffMs, jittered, shouldGiveUp, probeVerdict, httpProbe, killTree, killGroup, pidAlive, cmdlineOf, reapOrphan, writeJsonAtomic };
+module.exports = { Keeper, DEFAULTS, EXIT, classify, isCrash, backoffMs, jittered, shouldGiveUp, probeVerdict, killTree, killGroup, pidAlive, cmdlineOf, reapOrphan };

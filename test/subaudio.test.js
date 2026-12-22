@@ -19,20 +19,17 @@
 //     and the library marks ONE ★ per language;
 //   * once the audio has the last word, the older correction against the
 //     video's own text track is not applied on top.
-const { test, before, after } = require("node:test");
+const { test, before } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
-const http = require("http");
+const home = require("./support/home");
 
-const REPO = path.join(__dirname, "..");
-let root, server, base;
+let base;
 let S, scanner, subaudio, audiosync, subsync;
-const realFetch = global.fetch;
 
 const call = async (method, url, body) => {
-  const r = await realFetch(base + url, {
+  const r = await fetch(base + url, {
     method,
     headers: body !== undefined ? { "Content-Type": "application/json" } : {},
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -59,7 +56,7 @@ const dialogue = (n, seed) => {
 const TRUTH = dialogue(260, 7);
 const DUR = Math.ceil(TRUTH[TRUTH.length - 1].end + 30);
 const shifted = (cues, d, k = 1) => cues.map((c) => ({ ...c, start: Math.round((c.start * k + d) * 1000) / 1000, end: Math.round((c.end * k + d) * 1000) / 1000 }));
-const srtOf = (cues) => require(path.join(REPO, "src/media/subsync")).toSrt(cues);
+const srtOf = (cues) => require("../src/media/subsync").toSrt(cues);
 
 // the film's speech: talk where the right lines are (a little noise around)
 const speechOf = (cues) => {
@@ -75,25 +72,11 @@ let film, dir, files, showsRoot;
 const speechCalls = [];
 
 before(async () => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-subaudio-"));
-  fs.cpSync(path.join(REPO, "src"), path.join(root, "src"), { recursive: true });
-  fs.copyFileSync(path.join(REPO, "package.json"), path.join(root, "package.json"));
-  fs.symlinkSync(path.join(REPO, "node_modules"), path.join(root, "node_modules"), "junction");
-  const movies = path.join(root, "media", "movies");
-  showsRoot = path.join(root, "media", "shows");
-  fs.mkdirSync(showsRoot, { recursive: true });
-  fs.mkdirSync(path.join(root, "data", "cache"), { recursive: true });
-  fs.writeFileSync(path.join(root, "config.json"), JSON.stringify({
-    port: 0, libraries: { movies: [movies], shows: [showsRoot] }, onlineMetadata: false, prewarmStreams: false,
-    autoOcrSubtitles: false, preconvert: false, notifications: {}, authMode: "open",
-  }));
-  global.fetch = async (url, ...rest) => {
-    if (String(url).startsWith("http://127.0.0.1:")) return realFetch(url, ...rest);
-    throw new Error("network is not allowed in this test");
-  };
-  S = (p) => require(path.join(root, "src", p));
+  const H = home();
+  const movies = H.movies;
+  showsRoot = H.shows;
+  S = H.S;
   const config = S("config");
-  assert.ok(config.DATA_DIR.startsWith(root), "the private root is in use, not the repo's data/");
 
   dir = path.join(movies, "Talk Film (2030)");
   fs.mkdirSync(dir, { recursive: true });
@@ -128,28 +111,7 @@ before(async () => {
   // (server.js does this on "synced": the library learns the new verdicts)
   subaudio.events.on("synced", () => scanner.scan());
 
-  const express = require(path.join(root, "node_modules", "express"));
-  const app = express();
-  app.use(express.json());
-  app.use(S("routes/subtitles"));
-  app.use(S("routes/stream"));
-  server = http.createServer(app);
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  base = `http://127.0.0.1:${server.address().port}`;
-});
-
-after(async () => {
-  global.fetch = realFetch;
-  await new Promise((r) => server.close(r));
-  await new Promise((r) => setTimeout(r, 200));
-  try { fs.rmdirSync(path.join(root, "node_modules")); } catch { try { fs.unlinkSync(path.join(root, "node_modules")); } catch {} }
-  if (!fs.existsSync(path.join(root, "node_modules"))) {
-    for (let i = 0; i < 20 && fs.existsSync(root); i++) {
-      try { fs.rmSync(root, { recursive: true, force: true }); } catch {}
-      if (fs.existsSync(root)) await new Promise((r) => setTimeout(r, 150));
-    }
-  }
-  setTimeout(() => process.exit(process.exitCode || 0), 50).unref();
+  base = await H.listen("routes/subtitles", "routes/stream");
 });
 
 const item = () => scanner.findById(scanner.idForPath(film));
@@ -158,7 +120,7 @@ const trackOf = (file) => {
   return item().subtitles.find((t) => t.url === `/stream/subtitle/${id}`);
 };
 const served = async (file) => {
-  const r = await realFetch(`${base}/stream/subtitle/${scanner.idForPath(file)}`);
+  const r = await fetch(`${base}/stream/subtitle/${scanner.idForPath(file)}`);
   const text = await r.text();
   return { cues: subsync.parse(text), repair: r.headers.get("x-aurora-subtitle-repair"), cache: r.headers.get("cache-control") };
 };
@@ -242,7 +204,7 @@ test("a library build that fails half-way changes nothing: every listed track st
   for (const t of listed) {
     const subId = t.url.split("/").pop();
     assert.ok(scanner.resolve(subId), `${t.label}: its id still resolves`);
-    assert.equal((await realFetch(`${base}${t.url}`)).status, 200, `${t.label}: still served`);
+    assert.equal((await fetch(`${base}${t.url}`)).status, 200, `${t.label}: still served`);
     assert.equal((await statusOf(id, t.url)).status, 200, `${t.label}: still this title's`);
   }
   assert.equal(scanner.idForPath(film), id, "the path → id map kept too");

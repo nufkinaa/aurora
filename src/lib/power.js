@@ -1,5 +1,5 @@
 // How much machine this is: the LOW-POWER profile for small boxes (server
-// round, 2026-10-18 — docs/qa/server-round/EVENTLOOP.md).
+// round, 2026-10-18).
 //
 // A Raspberry-Pi-class box, an old two-core laptop or a small VPS runs the
 // same server as an eight-core desktop. On a small one the background work
@@ -94,4 +94,4 @@ const low = () => current().profile === "low";
 const pick = (normal, lowValue) => (low() ? lowValue : normal);
 const status = () => ({ ...current() });
 
-module.exports = { low, pick, status, decide, machine, LOW_MAX_THREADS, LOW_MAX_MEMORY, LOW_MAX_HEAP, _reset: () => { decided = null; } };
+module.exports = { low, pick, status, decide, machine, _reset: () => { decided = null; } };

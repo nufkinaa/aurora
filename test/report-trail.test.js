@@ -1,4 +1,4 @@
-// The trail a problem report carries (docs/report-trail.md): the ring of the
+// The trail a problem report carries: the ring of the
 // viewer's last steps and its rules (public/js/trail-core.js — and the apps'
 // tv-native/src/trailCore.ts, run over the same cases), and what the server
 // does with it at receipt (src/lib/reporttrail.js, src/routes/reports.js).

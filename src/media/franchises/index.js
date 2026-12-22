@@ -34,8 +34,6 @@ const fs = require("fs");
 const path = require("path");
 
 const DATA_DIR = path.join(__dirname, "list");
-const { ORDER_LABELS } = require("./logic");
-const ORDERS = Object.keys(ORDER_LABELS);
 const TYPES = new Set(["movie", "series"]);
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const IMDB_RE = /^tt\d{7,10}$/;
@@ -231,4 +229,4 @@ const warm = () =>
     if (!cache) cache = build(merge(shipped, local));
   })().catch(() => {}));
 
-module.exports = { catalogue, warm, readAll, readAllAsync, validate, build, ORDERS, ORDER_LABELS, DATA_DIR, localDir, _reset };
+module.exports = { catalogue, warm, readAll, readAllAsync, validate, build, DATA_DIR, _reset };

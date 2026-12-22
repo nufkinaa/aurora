@@ -24,6 +24,7 @@
 const path = require("path");
 const config = require("../config");
 const { RowStore } = require("../lib/rowstore");
+const { wordsOf: norm } = require("../lib/util");
 
 const UA = { "User-Agent": "Aurora/1.6 (personal media server; X-Ray)" };
 const TITLE_TTL = 14 * 24 * 3600 * 1000;
@@ -60,9 +61,7 @@ let failures = 0;
 const PARTIAL_TTL = 10 * 60 * 1000;
 const quiet = (p) => p.catch(() => null);
 // (the entities in TVMaze's HTML decoded too: see online.js)
-const { plainText } = require("../lib/htmltext");
-const stripHtml = (s) => plainText(String(s || "").replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
-const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const { stripHtml } = require("../lib/htmltext");
 const list = (v) => (Array.isArray(v) ? v : v ? String(v).split(/,\s*/) : []).map((s) => String(s).trim()).filter(Boolean);
 
 // ---------- people ----------

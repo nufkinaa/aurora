@@ -104,6 +104,6 @@ const bearerOf = (req) => {
 };
 
 module.exports = {
-  list, create, remove, check, bearerOf, hashOf, MAX_TOKENS, PREFIX,
+  list, create, remove, check, bearerOf, MAX_TOKENS,
   _internals: { db, reset: () => { store = null; lastWrite.clear(); } },
 };

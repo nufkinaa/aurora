@@ -29,9 +29,3 @@ test("partySync: the clock, buffered-ahead, ready, the waiting words", async () 
   for (const c of cases.readyToGo) assert.equal(s.readyToGo(c.o), c.want, `readyToGo ${JSON.stringify(c)}`);
   for (const c of cases.waitingWords) assert.equal(s.waitingWords(c.names), c.want);
 });
-
-test("partySync: the TV's copy has the same constants", async () => {
-  const s = await load();
-  const ts = require("fs").readFileSync(path.join(__dirname, "..", "tv-native", "src", "partySync.ts"), "utf8");
-  for (const [k, v] of Object.entries(s.SYNC)) assert.match(ts, new RegExp(`(^|[^A-Za-z])${k}: ${String(v).split(".").join("[.]")},`, "m"), `SYNC.${k} = ${v} on the TV too`);
-});

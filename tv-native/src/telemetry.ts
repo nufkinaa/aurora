@@ -308,11 +308,15 @@ let navOnce: Record<string, 1> = {};
 let lastPath = 'direct';
 const startedAt = Date.now(); // the bundle began to run
 
-/** The navigator says a screen was opened (routeTiming.ts routeStarted hands it on). */
-export const setScreen = (pattern: string) => {
+/** The navigator says a screen was opened (routeTiming.ts routeStarted hands it on).
+ *  `back`: a return to one that is still drawn — its pictures have loaded and say
+ *  nothing again, so the next one that loads is wherever the person scrolled to, and
+ *  timing it gave the time they spent looking (Movies' "first poster", 2026-12-22:
+ *  91 samples from 23 openings). Nothing is timed on a return. */
+export const setScreen = (pattern: string, back = false) => {
   screen = pattern;
   navAt = Date.now();
-  navOnce = {};
+  navOnce = back ? {title_content: 1, title_backdrop: 1, grid_first_poster: 1} : {};
   if (pattern === 'tv:player') {
     playAt = Date.now();
     if (active) markRun('play');
@@ -399,6 +403,11 @@ export const seekResumed = (position: number) => {
   if (!seekAt || position < seekTo - 1 || position > seekTo + 8) return;
   timers.value('seek_resume', Date.now() - seekAt, lastPath);
   seekAt = 0;
+};
+/** The picture stopped by itself mid-film and moves again (Player.tsx noteBuffering). */
+export const PLAY_FREEZE_MIN_MS = 250;
+export const playFreeze = (ms: number) => {
+  if (ms >= PLAY_FREEZE_MIN_MS) timers.value('play_freeze', ms, lastPath);
 };
 /** Is a seek being timed? (so the player's progress handler pays one boolean) */
 export const seeking = () => seekAt > 0;

@@ -1,5 +1,5 @@
 // "More" — the tab bar's last word: a sheet with every place that has no tab
-// (moreItems.ts has the lines; docs/android-phone/NAV.md the agreed list). A
+// (moreItems.ts has the lines). A
 // phone-only store, like profileMenu.ts (the shared overlay.ts is the TV's too).
 import {useSyncExternalStore} from 'react';
 import {Linking} from 'react-native';

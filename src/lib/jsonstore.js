@@ -55,8 +55,8 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const crypto = require("crypto");
 const sqlitestore = require("./sqlitestore");
+const { sleepSync, md5, mtimeOf } = require("./util");
 
 const DEBOUNCE_MS = 1500;
 const GOOD_EVERY_MS = 10 * 60 * 1000; // a last-good copy at most this often
@@ -129,8 +129,6 @@ const kindFor = (filePath) => {
   if (path.resolve(filePath).split(path.sep).includes("cache")) return "cache";
   return "state";
 };
-
-const sleepSync = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch {} };
 
 // Test seam: the file-system calls a write makes, replaceable one by one.
 const io = {
@@ -343,9 +341,7 @@ const readChecked = (file, check, { keepRaw = false } = {}) => {
   return { ok: true, data, bytes: Buffer.byteLength(raw), ...(keepRaw ? { raw } : {}) };
 };
 
-const md5 = (text) => crypto.createHash("md5").update(text).digest("hex");
-const digest = (text) => (text.length < 4096 ? text : `${text.length}:${crypto.createHash("md5").update(text).digest("hex")}`);
-const mtimeOf = (file) => { try { return fs.statSync(file).mtimeMs; } catch { return 0; } };
+const digest = (text) => (text.length < 4096 ? text : `${text.length}:${md5(text)}`);
 
 // ------------------------------------------------------ the recovery record
 // <dir>/store-recovery.json: what was recovered, from what, and what was
@@ -1147,8 +1143,6 @@ const flushAll = () => {
   for (const s of instances) if (s.saveTimer || s.dirty || s._busy) s.flush();
   sqlitestore.checkpointAll(); // the SQLite WAL into its main file
 };
-// Every store's writes under way, landed (tests; a tool before it exits).
-const idleAll = async () => { for (const s of [...instances]) await s.idle(); };
 
 // ----------------------------------------------------- for the admin page
 
@@ -1261,9 +1255,9 @@ process.on("beforeExit", onExit);
 process.on("exit", releaseOwnership);
 
 module.exports = {
-  JsonStore, FileWriter, flushAll, idleAll, beforeFlushAll, ownSignals, atomicWriteSync, readChecked, md5,
-  claimOwnership, releaseOwnership, foreignOwnerOf, OWNER_FILE,
+  JsonStore, FileWriter, flushAll, beforeFlushAll, ownSignals, atomicWriteSync, readChecked, md5,
+  claimOwnership, foreignOwnerOf, OWNER_FILE,
   status, inSafeMode, leaveSafeMode, announceRecoveries, acknowledgeRecoveries, recoverySentence,
-  CRITICAL, REBUILDABLE, SHAPES, SQLITE_STORES,
+  REBUILDABLE, SHAPES, SQLITE_STORES,
   _internals: { instances, io, aio, kindFor, renameRetry, sameKind, readRecoveries, fmtSpan, digest, setBackupLookup: (fn) => { backupLookup = fn; }, DEBOUNCE_MS, GOOD_EVERY_MS, RETRY_LATER_MS },
 };

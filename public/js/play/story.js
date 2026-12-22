@@ -1,58 +1,28 @@
-// Aurora Play — the story shell: a full-screen run of chapters with the
-// segments of progress along the top (Wrapped's form, ready for any feature
-// that tells something in steps).
-//
-//   const story = createStory({
-//     host,                   where it mounts (it covers the viewport itself)
-//     label,                  what it is called ("Aurora Wrapped") — the
-//                             dialog's name for screen readers
-//     chapters: [{ id, label, ms, hold, build(stage, api) }],
-//                             `ms` how long it stays before moving on by
-//                             itself; `hold` never moves on by itself (a
-//                             finale). build() draws the chapter into
-//                             `stage` and may return { enter(), leave() }.
-//     start = 0, still = reduced(),
-//                             still: no auto-advance and no motion (the
-//                             person moves on by hand; every chapter is drawn
-//                             at its final state)
-//     top,                    a node for the top-left corner (a title chip)
-//     onExit(),               Esc / Back / the close button
-//     onSkip(),               "Skip to the summary"
-//     onEnd(),                moving on from the last chapter
-//     onChapter(i, chapter, dir),  a chapter is being shown (the room behind
-//                             the story changes with it)
-//   })
+// Aurora Play's story shell: a full-screen run of chapters with progress segments along the top
+// (Wrapped's form).
+// 
+//   createStory({ host, label, chapters, start, still, top,
+//                 onExit, onSkip, onEnd, onChapter(i, chapter, dir) })
 //   -> { el, go(i), next(), prev(), pause(), resume(), destroy(), get index }
-//
-//   api (given to build): { still, at(ms, fn), signal, say(text), story }
-//     at(ms, fn)   run fn `ms` into the chapter on the STORY's clock: it
-//                  stops while the story is paused (hold, Space, the tab
-//                  hidden) and is dropped when the chapter is left. Timed
-//                  beats inside a chapter use this or CSS animation delays
-//                  (which .is-paused freezes too) — never a bare setTimeout.
-//     signal       aborted when the chapter is left
-//     say(text)    tell screen readers what the motion shows
-//
-// Carried pieces (shared elements): an element marked data-carry="key" in
-// the chapter being left and one with the same key in the NEXT chapter are
-// one thing to the eye — a copy flies from where it was to where it will be
-// (transform only), the new one appears as it lands, and its own entrance is
-// skipped. With data-carry-fade on the new one the two look different (a
-// huge number becoming a small one): the copy fades out as the new one fades
-// in. Only going forward to the very next chapter, never in a still story.
-//
-// Moving: tap the right two thirds / swipe left / Right arrow / the > button
-// for next; tap the left third / swipe right / Left arrow for back; press
-// and hold anywhere to pause (let go to carry on); Space or K pauses too;
-// Home goes to the first chapter, End to the summary, Esc / Back leaves
-// (the arrows and Back arrive through the app's key hub, focus.js: a TV
-// remote works the same; the frame is a .ui-overlay with its own focus scope). Controls
-// inside a chapter (buttons, links, [data-no-tap]) keep their own presses.
-// The frame's own buttons are tagged story.* for the usage stats (the screen
-// they were pressed on says which story).
-import { el } from "../ui.js";
+// 
+//   chapters   [{ id, label, ms, hold, build(stage, api) }]: `ms` until it
+//              moves on by itself, `hold` never does; build() draws into
+//              `stage` and may return { enter(), leave() }
+//   still      no auto-advance and no motion (default: reduced motion)
+//   api        { still, at(ms, fn), signal, say(text), story }. at() runs on
+//              the STORY's clock: it stops while paused and is dropped when the
+//              chapter is left, so never use a bare setTimeout in a chapter.
+//              signal aborts when it is left; say() is for screen readers
+// 
+// Carried pieces: data-carry="key" in the chapter being left and in the NEXT one are one thing
+// to the eye; a copy flies between the two places. data-carry-fade: the two look different, so
+// the copy fades. Only forward by one, never in a still story.
+// 
+// Moving: right two thirds / swipe left / Right for next, left third / swipe right / Left for
+// back, press and hold (or Space, K) to pause, Home, End, Esc / Back. Controls inside a chapter
+// (buttons, links, [data-no-tap]) keep their own presses.
+import { el, reducedMotion } from "../ui.js";
 import { pushScope, popScope } from "../focus.js";
-import { reduced } from "./motion.js";
 import { pressable } from "./press.js";
 
 const ICON = {
@@ -69,7 +39,7 @@ const LEAVE_MS = 420;
 
 const CARRY_MS = 760;
 
-export const createStory = ({ host, label = "Story", chapters, start = 0, still = reduced(), top = null, onExit, onSkip, onEnd, onChapter, skipLabel = "Skip to the summary" }) => {
+export const createStory = ({ host, label = "Story", chapters, start = 0, still = reducedMotion(), top = null, onExit, onSkip, onEnd, onChapter, skipLabel = "Skip to the summary" }) => {
   let index = -1;
   let userPaused = false;
   let holding = false;
@@ -251,12 +221,9 @@ export const createStory = ({ host, label = "Story", chapters, start = 0, still 
       node.classList.add("is-in");
       try { current.ctl && current.ctl.enter && current.ctl.enter(); } catch (e) { console.warn("[play] a chapter failed to start:", e && e.message); }
     };
-    // The chapter being left starts leaving in THIS frame (a class: nothing
-    // to lay out), and the new one is drawn in the next: its first layout —
-    // the dearest frame of a chapter — then lands under a leave that is
-    // already running on the compositor, instead of holding the press up.
-    // Not with carried pieces (they are measured against the new chapter
-    // now), not for the first chapter, not in a still story.
+    // The chapter being left starts leaving in THIS frame, the new one is drawn in the next:
+    // its first layout then lands under a leave that already runs on the compositor. Not with
+    // carried pieces, the first chapter or a still story.
     const later = !still && hadOne && !(carried && carried.size);
     if (later) requestAnimationFrame(() => { if (here()) { draw(); requestAnimationFrame(begin); } });
     else {

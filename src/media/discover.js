@@ -5,7 +5,6 @@
 // With a TMDB key in config.json, movies upgrade to TMDB trending/search.
 const path = require("path");
 const config = require("../config");
-const scanner = require("./scanner");
 const certification = require("./certification");
 const { JsonStore } = require("../lib/jsonstore");
 const { RowStore } = require("../lib/rowstore");
@@ -14,6 +13,7 @@ const { RowStore } = require("../lib/rowstore");
 const lazy = require("../lib/lazy");
 const identityLib = lazy(require, "./identity");
 const kidsLib = lazy(require, "../lib/kids");
+const { wordsOf: normalize } = require("../lib/util");
 
 const cache = new JsonStore(path.join(config.CACHE_DIR, "discover.json"), {
   fetchedAt: 0,
@@ -46,12 +46,8 @@ const ask = (waiting) => (waiting ? PAGE_ASK : undefined);
 const SEARCH_ASK = { ...PAGE_ASK, strike: false };
 const searchAsk = (waiting) => (waiting ? SEARCH_ASK : undefined);
 
-const normalize = (s) =>
-  s.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
-
 // (the entities in TVMaze's HTML decoded too: see online.js)
-const { plainText } = require("../lib/htmltext");
-const stripHtml = (s) => plainText((s || "").replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
+const { stripHtml } = require("../lib/htmltext");
 
 // Map every result onto one shape the frontend renders directly
 const showItem = (s) => ({
@@ -549,7 +545,7 @@ const searchLive = async (q, waiting = false) => {
   // (an answer made while Cinemeta failed or was slow is not kept for the
   // hour: the next ask tries again — and finds the late answer kept)
   let degraded = false;
-  const soft = (e) => { degraded = true; return []; };
+  const soft = () => { degraded = true; return []; };
   let [shows, movies] = await Promise.all([
     searchCinemeta(q, "series", waiting).catch(soft),
     searchCinemeta(q, "movie", waiting).catch(soft),
@@ -992,7 +988,7 @@ const stamp = () => `${cache.rev}.${metaRev}.${certRev}`;
 
 module.exports = {
   stamp,
-  trending, trendingCached, search, meta, metaCached, metaAge, metaRecentlyFailed, catalog, catalogCachedItems, genres, CATALOGS, normalize,
+  trending, trendingCached, search, meta, metaCached, metaAge, metaRecentlyFailed, catalog, catalogCachedItems, genres, normalize,
   certificateCached, certificateAge, certificateByTitle, warmCertificate, refreshCertificates, noteCertificate,
   searchCached, metaIndex, metaOnFile,
   _internals: { showItem, metaCache, metaInflight, metaFails, metaStats, fetchMetaOnce, META_TTL, META_STALE_MAX, META_FAIL_MS, setFetchJson: (fn) => { fetchJsonImpl = fn; }, cacheKey, isNewRelease, isFullPage, PAGE_SIZE, NEW_SPAN, certStore, noteCertificate, certFresh, CERT_V },

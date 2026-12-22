@@ -611,13 +611,6 @@ const recheck = () => {
   sendLists();
 };
 
-// A profile was signed out everywhere / locked: its targets and remotes stop.
-const dropProfile = (profileId) => {
-  for (const [cid, c] of controllers) if (c.profileId === profileId) { controllers.delete(cid); if (c.watch) syncWatch(c.watch); }
-  for (const t of [...targets.values()]) if (t.profileId === profileId) for (const cid of [...t.clientIds]) leaveTarget(cid, { quiet: true });
-  sendLists();
-};
-
 const status = () => ({
   targets: targets.size,
   controllers: controllers.size,
@@ -642,13 +635,10 @@ module.exports = {
   ack,
   dropClient,
   recheck,
-  dropProfile,
   status,
   listFor,
-  mayControl,
   ACK_MS,
   MAX_WALL_TARGETS,
-  CMD_RATE,
   CMD_BURST,
   _internals: { targets, targetOf, controllers, pending, cleanState, coarse, COMMANDS, cleanItem, controllerLabel, _reset, deps },
 };

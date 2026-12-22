@@ -3,8 +3,8 @@
 // elia's iPhone (glass): the tab bar held "AI Home Movies Shows My List" and
 // the magnifier; New and Saved fell off or needed a sideways swipe nobody
 // sees, and on a 320 px phone with AI and Saved on, Search itself went past
-// the edge. The bar now holds Home, Movies, Shows, My List, More and Search
-// (docs/android-phone/NAV.md, docs/web-nav.md); More's sheet has every other
+// the edge. The bar now holds Home, Movies, Shows, My List, More and Search;
+// More's sheet has every other
 // place. Checked here, at 320, 360, 375 and 430 px, in a Safari tab and
 // from the Home Screen (Chrome's safe-area emulation, as
 // iphone-content-clear.test.js does):
@@ -41,7 +41,7 @@ const CASES = [
 ];
 const BAR = ["nav.home", "nav.movies", "nav.shows", "nav.mylist", "nav.more", "nav.search"];
 // [data-more, the words, where it leads] — the TV rail's places in its order
-// and words, then NAV.md's set and words, then Settings and you at the foot
+// and words, then the agreed set and words, then Settings and you at the foot
 // (js/navmore.js). "profile" carries the person's name.
 const MENU = [
   ["search", "Search", "#/search"],
@@ -145,108 +145,105 @@ const shot = async (page, name) => {
   await page.screenshot({ path: path.join(SHOTS, `${name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.png`) }).catch(() => {});
 };
 
-for (const look of ["glass", "legacy"]) {
-  for (const [name, width, height, inset] of CASES) {
-    const device = { screen: { width, height }, deviceScaleFactor: 2, userAgent: IPHONE };
-    // (a library frame the private server has not made yet answers 404 on
-    // some of the screens visited: the browser's own line, not a defect)
-    ui.test(`${look}, ${name}: the bar fits Home · Movies · Shows · My List · More · Search, and every place in More opens`, { viewport: { width, height }, device, allow: [/Failed to load resource.*\/img\/still\//] }, async ({ page, context, api, signIn, freshProfile, goto }) => {
-      const me = await freshProfile();
-      if (look === "legacy") await api.ok("PUT", `/api/profiles/${me.id}`, { look: "legacy" }, await api.as(me));
-      await aiOn(page);
-      await emulate(page, context, inset);
-      await signIn(me);
-      await goto("#/");
-      await page.waitForFunction(() => !document.getElementById("nav-pick").classList.contains("hidden"));
-      await page.waitForTimeout(400);
-      assertBar(await page.evaluate(readBar), "Home");
-      // AI, Saved and New's dot all on: they stay in More, the bar keeps its six
-      await page.evaluate(() => {
-        document.getElementById("nav-saved").classList.remove("hidden");
-        document.getElementById("nav-new").classList.add("has-new");
-      });
-      await page.waitForFunction(() => document.getElementById("nav-more").classList.contains("has-new"));
-      assertBar(await page.evaluate(readBar), "Home, with AI, Saved and news");
-      await shot(page, `${look}-${name}-bar`);
-
-      // the bar's own places
-      for (const [ui, hash] of [["nav.movies", "#/movies"], ["nav.shows", "#/shows"], ["nav.mylist", "#/list"], ["nav.search", "#/search"], ["nav.home", "#/"]]) {
-        await page.locator(`.nav-items [data-ui="${ui}"]`).click();
-        await page.waitForFunction((h) => (location.hash || "#/") === h, hash);
-      }
-
-      // every line of More: on screen, its words whole, and where it leads
-      await openSheet(page);
-      await shot(page, `${look}-${name}-more`);
-      const words = await page.$$eval(".nav-more-item .nav-more-label", (ls) => ls.map((l) => l.textContent));
-      assert.deepEqual(words, MENU.map(([, w]) => w || me.name), "the menu's lines, in order");
-      for (const [id, wordsOf, to] of MENU) {
-        const want = wordsOf || me.name;
-        if (!(await page.locator(".nav-more-sheet").isVisible())) await openSheet(page);
-        const line = await lineOf(page, id);
-        assert.ok(line, `${id}: not in the sheet`);
-        assert.equal(line.words, want);
-        assert.ok(line.inSheet && line.onScreen, `${id}: "${want}" is not on screen in the sheet (${JSON.stringify(line)})`);
-        assert.ok(!line.cut, `${id}: "${want}" is cut off`);
-        assert.ok(line.tall >= 44, `${id}: a ${line.tall}px line is smaller than a finger`);
-        if (to === "/install") {
-          assert.equal(await page.locator(`.nav-more-item[data-more="${id}"]`).getAttribute("href"), "/install");
-          continue;
-        }
-        await page.locator(`.nav-more-item[data-more="${id}"]`).click();
-        if (to.startsWith("sheet:")) {
-          await page.waitForSelector(to.slice(6), { state: "visible" });
-          await page.waitForSelector(".nav-more-wrap", { state: "detached" }); // (More gives way to its sheet)
-          // (the join sheet's code field keeps Escape for itself: its Cancel)
-          if (id === "party") await page.locator(".party-join button", { hasText: "Cancel" }).click();
-          else await page.keyboard.press("Escape");
-          await page.waitForSelector(to.slice(6), { state: "detached" });
-          continue;
-        }
-        await page.waitForFunction((h) => (h === "#/" ? (location.hash || "#/") === "#/" : location.hash.startsWith(h)), to);
-        await page.waitForSelector(".nav-more-wrap", { state: "detached" });
-        if (id === "remote") {
-          // the remote takes the whole screen (its own ⌄ and "Your TVs" at the top)
-          await page.waitForSelector(".remote-screen");
-          await goto("#/");
-          continue;
-        }
-        // More is lit on a screen only it leads to; the bar's own places light their tab
-        if (IN_BAR.has(id)) await page.waitForFunction(() => !document.getElementById("nav-more").classList.contains("active"));
-        else await page.waitForFunction(() => document.getElementById("nav-more").classList.contains("active"));
-        assert.equal(await page.locator(".nav-items .nav-item.active:visible").count(), 1, `${to}: not exactly one tab lit`);
-        // the screen is there with its bar, nothing pushed sideways
-        assertBar(await page.evaluate(readBar), to);
-      }
-
-      // the menu's look: from the left edge, the whole height, the mark and the word on top
-      await openSheet(page);
-      const box = await page.evaluate(() => {
-        const p = document.querySelector(".nav-more-sheet").getBoundingClientRect();
-        return { left: p.left, top: p.top, bottom: p.bottom, width: p.width, brand: document.querySelector(".nav-more-brand").textContent, mark: document.querySelector(".nav-more-logo .logo-mark").getBoundingClientRect().width };
-      });
-      assert.equal(box.left, 0);
-      assert.equal(box.top, 0);
-      assert.ok(Math.abs(box.bottom - height) <= 1 && box.width >= 240 && box.width <= Math.min(288, width * 0.86) + 1, JSON.stringify(box));
-      assert.equal(box.brand, "Aurora");
-      assert.equal(box.mark, 36);
-      // closing: a tap beside it, a swipe to the left, Back (on a narrow phone
-      // the menu covers More itself, as the TV's panel covers its page)
-      await page.mouse.click(width - 6, Math.round(height / 2));
-      await page.waitForSelector(".nav-more-wrap", { state: "detached" });
-      await openSheet(page);
-      const cdp = await context.newCDPSession(page);
-      const y = Math.round(height / 2);
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 200, y }] });
-      for (let i = 1; i <= 6; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: 200 - i * 25, y }] });
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-      await cdp.detach();
-      await page.waitForSelector(".nav-more-wrap", { state: "detached" });
-      await openSheet(page);
-      await page.keyboard.press("Escape");
-      await page.waitForSelector(".nav-more-wrap", { state: "detached" });
+for (const [name, width, height, inset] of CASES) {
+  const device = { screen: { width, height }, deviceScaleFactor: 2, userAgent: IPHONE };
+  // (a library frame the private server has not made yet answers 404 on
+  // some of the screens visited: the browser's own line, not a defect)
+  ui.test(`${name}: the bar fits Home · Movies · Shows · My List · More · Search, and every place in More opens`, { viewport: { width, height }, device, allow: [/Failed to load resource.*\/img\/still\//] }, async ({ page, context, api, signIn, freshProfile, goto }) => {
+    const me = await freshProfile();
+    await aiOn(page);
+    await emulate(page, context, inset);
+    await signIn(me);
+    await goto("#/");
+    await page.waitForFunction(() => !document.getElementById("nav-pick").classList.contains("hidden"));
+    await page.waitForTimeout(400);
+    assertBar(await page.evaluate(readBar), "Home");
+    // AI, Saved and New's dot all on: they stay in More, the bar keeps its six
+    await page.evaluate(() => {
+      document.getElementById("nav-saved").classList.remove("hidden");
+      document.getElementById("nav-new").classList.add("has-new");
     });
-  }
+    await page.waitForFunction(() => document.getElementById("nav-more").classList.contains("has-new"));
+    assertBar(await page.evaluate(readBar), "Home, with AI, Saved and news");
+    await shot(page, `${name}-bar`);
+
+    // the bar's own places
+    for (const [ui, hash] of [["nav.movies", "#/movies"], ["nav.shows", "#/shows"], ["nav.mylist", "#/list"], ["nav.search", "#/search"], ["nav.home", "#/"]]) {
+      await page.locator(`.nav-items [data-ui="${ui}"]`).click();
+      await page.waitForFunction((h) => (location.hash || "#/") === h, hash);
+    }
+
+    // every line of More: on screen, its words whole, and where it leads
+    await openSheet(page);
+    await shot(page, `${name}-more`);
+    const words = await page.$$eval(".nav-more-item .nav-more-label", (ls) => ls.map((l) => l.textContent));
+    assert.deepEqual(words, MENU.map(([, w]) => w || me.name), "the menu's lines, in order");
+    for (const [id, wordsOf, to] of MENU) {
+      const want = wordsOf || me.name;
+      if (!(await page.locator(".nav-more-sheet").isVisible())) await openSheet(page);
+      const line = await lineOf(page, id);
+      assert.ok(line, `${id}: not in the sheet`);
+      assert.equal(line.words, want);
+      assert.ok(line.inSheet && line.onScreen, `${id}: "${want}" is not on screen in the sheet (${JSON.stringify(line)})`);
+      assert.ok(!line.cut, `${id}: "${want}" is cut off`);
+      assert.ok(line.tall >= 44, `${id}: a ${line.tall}px line is smaller than a finger`);
+      if (to === "/install") {
+        assert.equal(await page.locator(`.nav-more-item[data-more="${id}"]`).getAttribute("href"), "/install");
+        continue;
+      }
+      await page.locator(`.nav-more-item[data-more="${id}"]`).click();
+      if (to.startsWith("sheet:")) {
+        await page.waitForSelector(to.slice(6), { state: "visible" });
+        await page.waitForSelector(".nav-more-wrap", { state: "detached" }); // (More gives way to its sheet)
+        // (the join sheet's code field keeps Escape for itself: its Cancel)
+        if (id === "party") await page.locator(".party-join button", { hasText: "Cancel" }).click();
+        else await page.keyboard.press("Escape");
+        await page.waitForSelector(to.slice(6), { state: "detached" });
+        continue;
+      }
+      await page.waitForFunction((h) => (h === "#/" ? (location.hash || "#/") === "#/" : location.hash.startsWith(h)), to);
+      await page.waitForSelector(".nav-more-wrap", { state: "detached" });
+      if (id === "remote") {
+        // the remote takes the whole screen (its own ⌄ and "Your TVs" at the top)
+        await page.waitForSelector(".remote-screen");
+        await goto("#/");
+        continue;
+      }
+      // More is lit on a screen only it leads to; the bar's own places light their tab
+      if (IN_BAR.has(id)) await page.waitForFunction(() => !document.getElementById("nav-more").classList.contains("active"));
+      else await page.waitForFunction(() => document.getElementById("nav-more").classList.contains("active"));
+      assert.equal(await page.locator(".nav-items .nav-item.active:visible").count(), 1, `${to}: not exactly one tab lit`);
+      // the screen is there with its bar, nothing pushed sideways
+      assertBar(await page.evaluate(readBar), to);
+    }
+
+    // the menu's look: from the left edge, the whole height, the mark and the word on top
+    await openSheet(page);
+    const box = await page.evaluate(() => {
+      const p = document.querySelector(".nav-more-sheet").getBoundingClientRect();
+      return { left: p.left, top: p.top, bottom: p.bottom, width: p.width, brand: document.querySelector(".nav-more-brand").textContent, mark: document.querySelector(".nav-more-logo .logo-mark").getBoundingClientRect().width };
+    });
+    assert.equal(box.left, 0);
+    assert.equal(box.top, 0);
+    assert.ok(Math.abs(box.bottom - height) <= 1 && box.width >= 240 && box.width <= Math.min(288, width * 0.86) + 1, JSON.stringify(box));
+    assert.equal(box.brand, "Aurora");
+    assert.equal(box.mark, 36);
+    // closing: a tap beside it, a swipe to the left, Back (on a narrow phone
+    // the menu covers More itself, as the TV's panel covers its page)
+    await page.mouse.click(width - 6, Math.round(height / 2));
+    await page.waitForSelector(".nav-more-wrap", { state: "detached" });
+    await openSheet(page);
+    const cdp = await context.newCDPSession(page);
+    const y = Math.round(height / 2);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 200, y }] });
+    for (let i = 1; i <= 6; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: 200 - i * 25, y }] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await cdp.detach();
+    await page.waitForSelector(".nav-more-wrap", { state: "detached" });
+    await openSheet(page);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".nav-more-wrap", { state: "detached" });
+  });
 }
 
 // Every line wears its icon (elia, 2026-11-10: "on the side panel on web
@@ -257,221 +254,206 @@ for (const look of ["glass", "legacy"]) {
 // words. With AI and the Calendar listed, at 320, 360 and 414, in both looks,
 // and once read right to left. SHOTS: the open menu, scrolled to its top and
 // to its foot.
-for (const look of ["glass", "legacy"]) {
-  for (const [width, height] of [[320, 568], [360, 780], [414, 896]]) {
-    ui.test(`${look}, ${width} px: every line of More has its icon, the words line up`, { viewport: { width, height }, device: { screen: { width, height }, deviceScaleFactor: 2, userAgent: IPHONE } }, async ({ page, api, signIn, freshProfile, goto }) => {
-      const me = await freshProfile();
-      if (look === "legacy") await api.ok("PUT", `/api/profiles/${me.id}`, { look: "legacy" }, await api.as(me));
-      await aiOn(page);
-      await signIn(me);
-      await goto("#/movies");
-      await page.waitForFunction(() => !document.getElementById("nav-pick").classList.contains("hidden"));
-      await page.evaluate(() => document.getElementById("nav-new").classList.add("has-new"));
-      await openSheet(page);
-      const read = () => page.evaluate(() => [...document.querySelectorAll(".nav-more-item")].map((row) => {
-        const icon = row.querySelector(":scope > .nav-more-icon");
-        const avatar = row.querySelector(":scope > .avatar");
-        const label = row.querySelector(".nav-more-label");
-        const b = row.getBoundingClientRect();
-        const i = icon && icon.getBoundingClientRect();
-        const s = icon && icon.querySelector("svg").getBoundingClientRect();
-        const l = label.getBoundingClientRect();
-        const range = document.createRange();
-        range.selectNodeContents(label);
-        return {
-          id: row.dataset.more, words: label.textContent,
-          svgs: row.querySelectorAll("svg").length, iconHidden: !!icon && icon.getAttribute("aria-hidden") === "true",
-          avatarHidden: !!avatar && avatar.getAttribute("aria-hidden") === "true",
-          box: i ? [Math.round(i.width * 10) / 10, Math.round(i.height * 10) / 10] : null,
-          glyph: s ? [Math.round(s.width * 10) / 10, Math.round(s.height * 10) / 10] : null,
-          iconColor: icon ? getComputedStyle(icon.querySelector("svg")).color : null, rowColor: getComputedStyle(row).color,
-          // the icon centred on the words' block, and in the row
-          iconMid: i ? i.top + i.height / 2 : null, textMid: l.top + l.height / 2,
-          iconIn: !i || (i.left >= b.left && i.right <= b.right && i.top >= b.top && i.bottom <= b.bottom),
-          wordsAt: Math.round(range.getClientRects()[0].left * 10) / 10,
-          wordsEnd: Math.max(...[...range.getClientRects()].map((r) => r.right)), right: b.right,
-          lines: new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size,
-          tall: b.height, active: row.classList.contains("active"),
-        };
-      }));
-      const rows = await read();
-      const want = MENU.map(([id, w]) => [id, w || me.name]);
-      assert.deepEqual(rows.map((r) => [r.id, r.words]), want, "the lines and their words, unchanged");
-      for (const r of rows) {
-        const where = `${look} ${width}: ${r.id}`;
-        // its accessible name is its words alone (the icon and the avatar are not read)
-        assert.equal(await page.locator(".nav-more-sheet").getByRole(r.id === "apps" ? "link" : "button", { name: r.words, exact: true }).count(), 1, `${where}: no line is named "${r.words}"`);
-        assert.ok(r.tall >= 44, `${where}: ${r.tall}px is smaller than a finger`);
-        assert.ok(r.wordsEnd <= r.right + 0.5, `${where}: the words run out of the line`);
-        if (r.id === "profile") {
-          assert.equal(r.svgs, 0, `${where}: the profile wears the avatar, not a glyph`);
-          assert.ok(r.avatarHidden, `${where}: the avatar is read out as part of the name`);
-          continue;
-        }
-        assert.equal(r.svgs, 1, `${where}: ${r.svgs} icons`);
-        assert.ok(r.iconHidden, `${where}: the icon is not hidden from assistive tech`);
-        assert.deepEqual(r.box, [22, 22], `${where}: the icon's box`);
-        assert.deepEqual(r.glyph, [20, 20], `${where}: the glyph's size`);
-        assert.equal(r.iconColor, r.rowColor, `${where}: the icon is not drawn in the line's colour`);
-        assert.ok(r.iconIn, `${where}: the icon leaves its line`);
-        assert.ok(Math.abs(r.iconMid - r.textMid) <= 1.5, `${where}: the icon sits off the words (${r.iconMid} / ${r.textMid})`);
+for (const [width, height] of [[320, 568], [360, 780], [414, 896]]) {
+  ui.test(`${width} px: every line of More has its icon, the words line up`, { viewport: { width, height }, device: { screen: { width, height }, deviceScaleFactor: 2, userAgent: IPHONE } }, async ({ page, api, signIn, freshProfile, goto }) => {
+    const me = await freshProfile();
+    await aiOn(page);
+    await signIn(me);
+    await goto("#/movies");
+    await page.waitForFunction(() => !document.getElementById("nav-pick").classList.contains("hidden"));
+    await page.evaluate(() => document.getElementById("nav-new").classList.add("has-new"));
+    await openSheet(page);
+    const read = () => page.evaluate(() => [...document.querySelectorAll(".nav-more-item")].map((row) => {
+      const icon = row.querySelector(":scope > .nav-more-icon");
+      const avatar = row.querySelector(":scope > .avatar");
+      const label = row.querySelector(".nav-more-label");
+      const b = row.getBoundingClientRect();
+      const i = icon && icon.getBoundingClientRect();
+      const s = icon && icon.querySelector("svg").getBoundingClientRect();
+      const l = label.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      return {
+        id: row.dataset.more, words: label.textContent,
+        svgs: row.querySelectorAll("svg").length, iconHidden: !!icon && icon.getAttribute("aria-hidden") === "true",
+        avatarHidden: !!avatar && avatar.getAttribute("aria-hidden") === "true",
+        box: i ? [Math.round(i.width * 10) / 10, Math.round(i.height * 10) / 10] : null,
+        glyph: s ? [Math.round(s.width * 10) / 10, Math.round(s.height * 10) / 10] : null,
+        iconColor: icon ? getComputedStyle(icon.querySelector("svg")).color : null, rowColor: getComputedStyle(row).color,
+        // the icon centred on the words' block, and in the row
+        iconMid: i ? i.top + i.height / 2 : null, textMid: l.top + l.height / 2,
+        iconIn: !i || (i.left >= b.left && i.right <= b.right && i.top >= b.top && i.bottom <= b.bottom),
+        wordsAt: Math.round(range.getClientRects()[0].left * 10) / 10,
+        wordsEnd: Math.max(...[...range.getClientRects()].map((r) => r.right)), right: b.right,
+        lines: new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size,
+        tall: b.height, active: row.classList.contains("active"),
+      };
+    }));
+    const rows = await read();
+    const want = MENU.map(([id, w]) => [id, w || me.name]);
+    assert.deepEqual(rows.map((r) => [r.id, r.words]), want, "the lines and their words, unchanged");
+    for (const r of rows) {
+      const where = `${width}: ${r.id}`;
+      // its accessible name is its words alone (the icon and the avatar are not read)
+      assert.equal(await page.locator(".nav-more-sheet").getByRole(r.id === "apps" ? "link" : "button", { name: r.words, exact: true }).count(), 1, `${where}: no line is named "${r.words}"`);
+      assert.ok(r.tall >= 44, `${where}: ${r.tall}px is smaller than a finger`);
+      assert.ok(r.wordsEnd <= r.right + 0.5, `${where}: the words run out of the line`);
+      if (r.id === "profile") {
+        assert.equal(r.svgs, 0, `${where}: the profile wears the avatar, not a glyph`);
+        assert.ok(r.avatarHidden, `${where}: the avatar is read out as part of the name`);
+        continue;
       }
-      // one column: every line's words start at the same x (the avatar's pill too)
-      const at = rows.map((r) => r.wordsAt);
-      assert.ok(Math.max(...at) - Math.min(...at) <= 1, `${look} ${width}: the words start at ${JSON.stringify(rows.map((r) => [r.id, r.wordsAt]))}`);
-      // the long line: wraps no worse than to two lines, the icon beside the pair
-      const hh = rows.find((r) => r.id === "household");
-      assert.ok(hh.lines <= 2, `${look} ${width}: "Recommended by your household" runs to ${hh.lines} lines`);
-      // the lit line is the screen we are on, and its icon is lit with it
-      assert.deepEqual(rows.filter((r) => r.active).map((r) => r.id), ["movies"]);
-      // the news dot still follows What's new's words
-      const dot = await page.evaluate(() => {
-        const row = document.querySelector('.nav-more-item[data-more="new"]');
-        const d = row.querySelector(".nav-more-dot");
-        return d && { dot: d.getBoundingClientRect().left, words: row.querySelector(".nav-more-label").getBoundingClientRect().right };
-      });
-      assert.ok(dot && dot.dot >= dot.words, `${look} ${width}: the news dot ${JSON.stringify(dot)}`);
-      await shot(page, `more-icons-${look}-${width}-top`);
-      // a keyboard's focus: the line inverts, its icon with it
-      // (a key first, so the browser draws the focus as a keyboard's)
-      await page.keyboard.press("Shift");
-      await page.locator('.nav-more-item[data-more="downloads"]').focus();
-      const focused = await page.evaluate(() => {
-        const row = document.querySelector('.nav-more-item[data-more="downloads"]');
-        return { row: getComputedStyle(row).color, icon: getComputedStyle(row.querySelector("svg")).color, visible: row.matches(":focus-visible") };
-      });
-      if (focused.visible) assert.equal(focused.icon, focused.row, "the focused line's icon is drawn in its inverted colour");
-      await page.evaluate(() => { const l = document.querySelector(".nav-more-list"); l.scrollTop = l.scrollHeight; });
-      await page.waitForTimeout(150);
-      await shot(page, `more-icons-${look}-${width}-foot`);
-      await page.keyboard.press("Escape");
-      await page.waitForSelector(".nav-more-wrap", { state: "detached" });
-      // read right to left: the icon leads on the right, the paper plane turned round
-      if (width === 360) {
-        await page.evaluate(() => document.documentElement.setAttribute("dir", "rtl"));
-        await openSheet(page);
-        const rtl = await page.evaluate(() => [...document.querySelectorAll(".nav-more-item:not(.nav-more-profile)")].map((row) => {
-          const i = row.querySelector(".nav-more-icon").getBoundingClientRect();
-          const l = row.querySelector(".nav-more-label").getBoundingClientRect();
-          return { id: row.dataset.more, iconFirst: i.left >= l.right, flip: getComputedStyle(row.querySelector("svg")).transform };
-        }));
-        for (const r of rtl) assert.ok(r.iconFirst, `rtl: ${r.id}'s icon is not ahead of its words`);
-        assert.notEqual(rtl.find((r) => r.id === "household").flip, "none", "rtl: the paper plane points the way the words read");
-        assert.equal(rtl.find((r) => r.id === "home").flip, "none");
-        await shot(page, `more-icons-${look}-${width}-rtl`);
-      }
+      assert.equal(r.svgs, 1, `${where}: ${r.svgs} icons`);
+      assert.ok(r.iconHidden, `${where}: the icon is not hidden from assistive tech`);
+      assert.deepEqual(r.box, [22, 22], `${where}: the icon's box`);
+      assert.deepEqual(r.glyph, [20, 20], `${where}: the glyph's size`);
+      assert.equal(r.iconColor, r.rowColor, `${where}: the icon is not drawn in the line's colour`);
+      assert.ok(r.iconIn, `${where}: the icon leaves its line`);
+      assert.ok(Math.abs(r.iconMid - r.textMid) <= 1.5, `${where}: the icon sits off the words (${r.iconMid} / ${r.textMid})`);
+    }
+    // one column: every line's words start at the same x (the avatar's pill too)
+    const at = rows.map((r) => r.wordsAt);
+    assert.ok(Math.max(...at) - Math.min(...at) <= 1, `${width}: the words start at ${JSON.stringify(rows.map((r) => [r.id, r.wordsAt]))}`);
+    // the long line: wraps no worse than to two lines, the icon beside the pair
+    const hh = rows.find((r) => r.id === "household");
+    assert.ok(hh.lines <= 2, `${width}: "Recommended by your household" runs to ${hh.lines} lines`);
+    // the lit line is the screen we are on, and its icon is lit with it
+    assert.deepEqual(rows.filter((r) => r.active).map((r) => r.id), ["movies"]);
+    // the news dot still follows What's new's words
+    const dot = await page.evaluate(() => {
+      const row = document.querySelector('.nav-more-item[data-more="new"]');
+      const d = row.querySelector(".nav-more-dot");
+      return d && { dot: d.getBoundingClientRect().left, words: row.querySelector(".nav-more-label").getBoundingClientRect().right };
     });
-  }
+    assert.ok(dot && dot.dot >= dot.words, `${width}: the news dot ${JSON.stringify(dot)}`);
+    await shot(page, `more-icons-${width}-top`);
+    // a keyboard's focus: the line inverts, its icon with it
+    // (a key first, so the browser draws the focus as a keyboard's)
+    await page.keyboard.press("Shift");
+    await page.locator('.nav-more-item[data-more="downloads"]').focus();
+    const focused = await page.evaluate(() => {
+      const row = document.querySelector('.nav-more-item[data-more="downloads"]');
+      return { row: getComputedStyle(row).color, icon: getComputedStyle(row.querySelector("svg")).color, visible: row.matches(":focus-visible") };
+    });
+    if (focused.visible) assert.equal(focused.icon, focused.row, "the focused line's icon is drawn in its inverted colour");
+    await page.evaluate(() => { const l = document.querySelector(".nav-more-list"); l.scrollTop = l.scrollHeight; });
+    await page.waitForTimeout(150);
+    await shot(page, `more-icons-${width}-foot`);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".nav-more-wrap", { state: "detached" });
+    // read right to left: the icon leads on the right, the paper plane turned round
+    if (width === 360) {
+      await page.evaluate(() => document.documentElement.setAttribute("dir", "rtl"));
+      await openSheet(page);
+      const rtl = await page.evaluate(() => [...document.querySelectorAll(".nav-more-item:not(.nav-more-profile)")].map((row) => {
+        const i = row.querySelector(".nav-more-icon").getBoundingClientRect();
+        const l = row.querySelector(".nav-more-label").getBoundingClientRect();
+        return { id: row.dataset.more, iconFirst: i.left >= l.right, flip: getComputedStyle(row.querySelector("svg")).transform };
+      }));
+      for (const r of rtl) assert.ok(r.iconFirst, `rtl: ${r.id}'s icon is not ahead of its words`);
+      assert.notEqual(rtl.find((r) => r.id === "household").flip, "none", "rtl: the paper plane points the way the words read");
+      assert.equal(rtl.find((r) => r.id === "home").flip, "none");
+      await shot(page, `more-icons-${width}-rtl`);
+    }
+  });
 }
 
 // Larger words (a reader's text zoom): the bar fits itself instead of cutting.
-for (const look of ["glass", "legacy"]) {
-  // (26px a rem at 320: the bar cannot hold the words without its steps)
-  for (const [px, width] of [[18, 320], [22, 320], [26, 320], [24, 360]]) {
-    ui.test(`${look}, ${width} px with the words at ${px}px a rem: the bar steps down and nothing is cut`, { viewport: { width, height: 640 }, device: { deviceScaleFactor: 2, userAgent: IPHONE } }, async ({ page, api, signIn, freshProfile, goto }) => {
-      const me = await freshProfile();
-      if (look === "legacy") await api.ok("PUT", `/api/profiles/${me.id}`, { look: "legacy" }, await api.as(me));
-      await signIn(me);
-      await goto("#/");
-      await page.waitForTimeout(300);
-      await page.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; window.dispatchEvent(new Event("resize")); }, px);
-      // (the fit runs on the next frame)
-      await page.waitForFunction(() => {
-        const bar = document.querySelector(".nav-items");
-        return bar.scrollWidth <= bar.clientWidth + 1 && [...bar.children].every((i) => i.scrollWidth <= i.clientWidth + 1);
-      }, null, { timeout: 3000 }).catch(() => {});
-      await page.waitForTimeout(100);
-      const m = await page.evaluate(readBar);
-      if (px >= 26) assert.ok(m.fit.length > 0, `at ${px}px the bar took no step: ${JSON.stringify(m.items.map((i) => i.text))}`);
-      assertBar(m, `${px}px words`);
-      await shot(page, `${look}-${width}-zoom-${px}`);
-      // back to the normal size: back to the words as they were
-      await page.evaluate(() => { document.documentElement.style.fontSize = ""; window.dispatchEvent(new Event("resize")); });
-      await page.waitForTimeout(300);
-      const n = await page.evaluate(readBar);
-      assert.deepEqual(n.fit, [], "the steps are taken back");
-      assertBar(n, "normal words");
-    });
-  }
+// (26px a rem at 320: the bar cannot hold the words without its steps)
+for (const [px, width] of [[18, 320], [22, 320], [26, 320], [24, 360]]) {
+  ui.test(`${width} px with the words at ${px}px a rem: the bar steps down and nothing is cut`, { viewport: { width, height: 640 }, device: { deviceScaleFactor: 2, userAgent: IPHONE } }, async ({ page, api, signIn, freshProfile, goto }) => {
+    const me = await freshProfile();
+    await signIn(me);
+    await goto("#/");
+    await page.waitForTimeout(300);
+    await page.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; window.dispatchEvent(new Event("resize")); }, px);
+    // (the fit runs on the next frame)
+    await page.waitForFunction(() => {
+      const bar = document.querySelector(".nav-items");
+      return bar.scrollWidth <= bar.clientWidth + 1 && [...bar.children].every((i) => i.scrollWidth <= i.clientWidth + 1);
+    }, null, { timeout: 3000 }).catch(() => {});
+    await page.waitForTimeout(100);
+    const m = await page.evaluate(readBar);
+    if (px >= 26) assert.ok(m.fit.length > 0, `at ${px}px the bar took no step: ${JSON.stringify(m.items.map((i) => i.text))}`);
+    assertBar(m, `${px}px words`);
+    await shot(page, `${width}-zoom-${px}`);
+    // back to the normal size: back to the words as they were
+    await page.evaluate(() => { document.documentElement.style.fontSize = ""; window.dispatchEvent(new Event("resize")); });
+    await page.waitForTimeout(300);
+    const n = await page.evaluate(readBar);
+    assert.deepEqual(n.fit, [], "the steps are taken back");
+    assertBar(n, "normal words");
+  });
 }
 
 // Your TVs, one tap away: the top bar's button while a TV is on, the sheet
 // says which, and both open the remote.
-for (const look of ["glass", "legacy"]) {
-  ui.test(`${look}, 320 px: with a TV on, Your TVs is in the top bar and More says which TV`, { viewport: { width: 320, height: 568 }, device: { deviceScaleFactor: 2, userAgent: IPHONE } }, async ({ page, srv, api, signIn, freshProfile, goto }) => {
-    const me = await freshProfile();
-    if (look === "legacy") await api.ok("PUT", `/api/profiles/${me.id}`, { look: "legacy" }, await api.as(me));
-    const tv = new SimTV({ url: srv.url, profile: me, name: "Living room TV" });
-    await tv.start();
-    try {
-      await signIn(me);
-      await goto("#/");
-      await page.waitForSelector("#nav-remote:not([hidden])", { timeout: 20000 });
-      // (its look comes with remote.css, fetched when the first TV appears)
-      await page.waitForFunction(() => document.getElementById("nav-remote").getBoundingClientRect().width >= 32);
-      const top = await page.evaluate(() => {
-        const b = document.getElementById("nav-remote").getBoundingClientRect();
-        const logo = document.querySelector(".nav-logo").getBoundingClientRect();
-        return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, w: b.width, name: document.getElementById("nav-remote").getAttribute("aria-label"), vw: document.documentElement.clientWidth, logoRight: logo.right };
-      });
-      assert.equal(top.name, "Your TVs");
-      assert.ok(top.w >= 32 && top.left > top.logoRight && top.right <= top.vw && top.top >= 0, `the TV button is not clear on screen: ${JSON.stringify(top)}`);
-      assertBar(await page.evaluate(readBar), "with a TV on");
-      await openSheet(page);
-      const line = await lineOf(page, "remote");
-      assert.equal(line.sub, "Living room TV · on");
-      await shot(page, `${look}-320-tv-on-more`);
-      await page.locator('.nav-more-item[data-more="remote"]').click();
-      await page.waitForFunction(() => location.hash.startsWith("#/remote"));
-      await goto("#/");
-      await page.locator("#nav-remote").click();
-      await page.waitForFunction(() => location.hash.startsWith("#/remote"));
-    } finally {
-      await tv.stop();
-    }
-  });
-}
+ui.test(`320 px: with a TV on, Your TVs is in the top bar and More says which TV`, { viewport: { width: 320, height: 568 }, device: { deviceScaleFactor: 2, userAgent: IPHONE } }, async ({ page, srv, api, signIn, freshProfile, goto }) => {
+  const me = await freshProfile();
+  const tv = new SimTV({ url: srv.url, profile: me, name: "Living room TV" });
+  await tv.start();
+  try {
+    await signIn(me);
+    await goto("#/");
+    await page.waitForSelector("#nav-remote:not([hidden])", { timeout: 20000 });
+    // (its look comes with remote.css, fetched when the first TV appears)
+    await page.waitForFunction(() => document.getElementById("nav-remote").getBoundingClientRect().width >= 32);
+    const top = await page.evaluate(() => {
+      const b = document.getElementById("nav-remote").getBoundingClientRect();
+      const logo = document.querySelector(".nav-logo").getBoundingClientRect();
+      return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, w: b.width, name: document.getElementById("nav-remote").getAttribute("aria-label"), vw: document.documentElement.clientWidth, logoRight: logo.right };
+    });
+    assert.equal(top.name, "Your TVs");
+    assert.ok(top.w >= 32 && top.left > top.logoRight && top.right <= top.vw && top.top >= 0, `the TV button is not clear on screen: ${JSON.stringify(top)}`);
+    assertBar(await page.evaluate(readBar), "with a TV on");
+    await openSheet(page);
+    const line = await lineOf(page, "remote");
+    assert.equal(line.sub, "Living room TV · on");
+    await shot(page, `320-tv-on-more`);
+    await page.locator('.nav-more-item[data-more="remote"]').click();
+    await page.waitForFunction(() => location.hash.startsWith("#/remote"));
+    await goto("#/");
+    await page.locator("#nav-remote").click();
+    await page.waitForFunction(() => location.hash.startsWith("#/remote"));
+  } finally {
+    await tv.stop();
+  }
+});
 
 // Swipe your taste's list (#/taste/list): its heading starts where My List's
 // does. It added the nav's height twice (the page's own padding on top of its
 // .browse-head's), a whole bar of empty screen above "What do you love?".
-for (const look of ["glass", "legacy"]) {
-  for (const [name, width, height, inset] of [["375, Safari tab", 375, 667, 0], ["430, Home Screen", 430, 932, 59], ["desktop", 1280, 720, 0]]) {
-    const device = width < 600 ? { screen: { width, height }, deviceScaleFactor: 2, userAgent: IPHONE } : null;
-    ui.test(`${look}, ${name}: the Taste list starts at My List's spacing`, { viewport: { width, height }, ...(device ? { device } : {}) }, async ({ page, context, api, signIn, freshProfile, goto }) => {
-      const me = await freshProfile();
-      if (look === "legacy") await api.ok("PUT", `/api/profiles/${me.id}`, { look: "legacy" }, await api.as(me));
-      if (inset) await emulate(page, context, inset);
-      await signIn(me);
-      const top = async (route) => {
-        await goto(route);
-        await page.locator("#app .browse-head h1").first().waitFor();
-        await page.evaluate(() => window.scrollTo(0, 0));
-        await page.waitForTimeout(500);
-        return page.evaluate(() => document.querySelector("#app .browse-head h1").getBoundingClientRect().top);
-      };
-      const list = await top("#/list");
-      const taste = await top("#/taste/list");
-      assert.ok(Math.abs(taste - list) <= 1, `the Taste list's heading at ${taste}, My List's at ${list}`);
-      // (and no stray "null" where the "Not for me" answers go when there are none)
-      assert.doesNotMatch(await page.locator("#app .taste").innerText(), /null/);
-    });
-  }
+for (const [name, width, height, inset] of [["375, Safari tab", 375, 667, 0], ["430, Home Screen", 430, 932, 59], ["desktop", 1280, 720, 0]]) {
+  const device = width < 600 ? { screen: { width, height }, deviceScaleFactor: 2, userAgent: IPHONE } : null;
+  ui.test(`${name}: the Taste list starts at My List's spacing`, { viewport: { width, height }, ...(device ? { device } : {}) }, async ({ page, context, api, signIn, freshProfile, goto }) => {
+    const me = await freshProfile();
+    if (inset) await emulate(page, context, inset);
+    await signIn(me);
+    const top = async (route) => {
+      await goto(route);
+      await page.locator("#app .browse-head h1").first().waitFor();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForTimeout(500);
+      return page.evaluate(() => document.querySelector("#app .browse-head h1").getBoundingClientRect().top);
+    };
+    const list = await top("#/list");
+    const taste = await top("#/taste/list");
+    assert.ok(Math.abs(taste - list) <= 1, `the Taste list's heading at ${taste}, My List's at ${list}`);
+    // (and no stray "null" where the "Not for me" answers go when there are none)
+    assert.doesNotMatch(await page.locator("#app .taste").innerText(), /null/);
+  });
 }
 
 // A desktop: no More; the nav is the one it was.
-for (const look of ["glass", "legacy"]) {
-  ui.test(`${look}, desktop: no More, the nav keeps its places`, { viewport: DESKTOP }, async ({ page, api, signIn, freshProfile, goto }) => {
-    const me = await freshProfile();
-    if (look === "legacy") await api.ok("PUT", `/api/profiles/${me.id}`, { look: "legacy" }, await api.as(me));
-    await signIn(me);
-    await goto("#/");
-    assert.equal(await page.locator("#nav-more").isVisible(), false);
-    for (const ui of ["nav.search", "nav.home", "nav.movies", "nav.shows", "nav.mylist", "nav.settings", "nav.profile"]) {
-      assert.equal(await page.locator(`[data-ui="${ui}"]`).isVisible(), true, ui);
-    }
-    if (look === "glass") assert.equal(await page.locator("#nav-new").isVisible(), true, "the glass desktop keeps New");
-  });
-}
+ui.test(`desktop: no More, the nav keeps its places`, { viewport: DESKTOP }, async ({ page, api, signIn, freshProfile, goto }) => {
+  const me = await freshProfile();
+  await signIn(me);
+  await goto("#/");
+  assert.equal(await page.locator("#nav-more").isVisible(), false);
+  for (const ui of ["nav.search", "nav.home", "nav.movies", "nav.shows", "nav.mylist", "nav.settings", "nav.profile"]) {
+    assert.equal(await page.locator(`[data-ui="${ui}"]`).isVisible(), true, ui);
+  }
+  assert.equal(await page.locator("#nav-new").isVisible(), true, "the desktop keeps New");
+});
 
 ui.run({ concurrency: 3 });

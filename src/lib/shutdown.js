@@ -130,7 +130,7 @@ const run = async (o = {}) => {
       try { await h.fn({ reason: state.reason, code }); did(`hook:${h.name}`); } catch (e) { log(`${h.name}: ${(e && e.message) || e}`); }
     }),
   );
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms).unref()); // (the hard deadline above keeps the process up)
   // (closed: with a server whose requests do not pass the middleware, or none)
   await Promise.race([Promise.all([open.size ? Promise.race([closed, onlyFilmsLeft()]) : closed, hooks]), wait(graceMs)]);
   try {
@@ -201,4 +201,4 @@ const _reset = () => {
   open.clear();
 };
 
-module.exports = { install, run, register, stopping, middleware, GRACE_MS, HARD_MS, _internals: { state, _reset } };
+module.exports = { install, run, register, stopping, middleware, _internals: { state, _reset } };

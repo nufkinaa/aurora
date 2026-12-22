@@ -57,7 +57,7 @@ const look = (canvas) => {
   return { calm, mobile, weak, state, size };
 };
 
-// tools/webperf/skywatch.js and the cadence test count the sky's paints (a
+// The cadence test counts the sky's paints (a
 // canvas whose drawing went to a worker cannot be watched from the page).
 const watching = () => !!window.__auroraSkyWatch;
 // (`at`: when, on the painter's own clock — a worker's word reaches the page late when the page is busy)
@@ -237,7 +237,7 @@ const startWorker = (canvas, opts) => {
 // look's page sky (elia: "a bit slower" — a sky behind everything must
 // breathe, not drift). `stars` toggles the starfield. `offMain` asks for the
 // worker where there is one (see the top of this file). `seed` and `frames`
-// are for tools/webperf/skyproof.js: the same sky twice, at given moments.
+// are for tests: the same sky twice, at given moments.
 export const initAuroraSky = (canvas, { pace = 1, stars = true, offMain = false, seed = null, frames = null } = {}) => {
   if (!canvas) return () => {};
   const opts = { pace, stars, seed, frames };

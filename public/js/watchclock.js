@@ -1,4 +1,4 @@
-// What this device really PLAYED (docs/watch-time.md). The player ticks it on
+// What this device really PLAYED. The player ticks it on
 // every timeupdate with where the film is and whether it is playing; it adds
 // the stretches where the position moved forward at about the speed the
 // clock allows — not paused, not seeking, not stalled — divided by the
@@ -11,7 +11,7 @@
 // so this is the honest measure and the server the referee.
 //
 // The same rules as tv-native/src/watchClock.ts (the TV and phone players).
-export const MAX_STEP_SEC = 5; // ticks further apart than this are a stall or a sleep
+const MAX_STEP_SEC = 5; // ticks further apart than this are a stall or a sleep
 const SPEED_SLACK = 1.5;
 const POS_SLACK_SEC = 0.5;
 

@@ -1,4 +1,4 @@
-// Who is connected, made trustworthy (docs/watch-time.md, src/realtime.js
+// Who is connected, made trustworthy (src/realtime.js
 // "presence"): heartbeats that stop end a client; the page saying goodbye ends
 // it at once; a hidden page is "away"; a server restart forgets everyone and
 // the clients announce themselves again.

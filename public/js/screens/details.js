@@ -1,7 +1,7 @@
 // Shared pieces of the detail page: the hero block and the library-side
 // "My List" button. The page itself lives in discover-detail.js, which serves
 // library titles and streamable titles as one screen.
-import { el, icons, resBadge, toast, LIST_ADDED, LIST_REMOVED, listFailedLine, posterImg, artUrl, formatRow, heroArtWidth, heroCover, heroShowsPoster, smooth, haptic } from "../ui.js";
+import { el, icons, toast, LIST_ADDED, LIST_REMOVED, listFailedLine, posterImg, artUrl, formatRow, heroArtWidth, heroCover, heroShowsPoster, smooth, haptic, reducedMotion } from "../ui.js";
 import { upgradeArt } from "../artUpgrade.js";
 import { blurOf } from "../blur.js";
 import { api } from "../api.js";
@@ -11,10 +11,10 @@ import { titleShown } from "../telemetry.js"; // [analytics]
 import { untilLeave } from "../router.js";
 import { edgeFade } from "../edgefade.js";
 import { pushScope, popScope } from "../focus.js";
-// Exported for the unified detail page (discover-detail.js), which uses this
-// variant whenever the title has a library copy — the stream variant keys the
-// watchlist by IMDb id, this one by library id.
-export const watchlistButton = (item) => {
+// My List, on or off. `ref` is what the server keeps: a library id, or a
+// title's reference (imdbId, type, title…) when the library has no copy.
+export const watchlistButton = (ref) => {
+  const mine = (x, libraryId) => (typeof ref === "string" ? libraryId === ref : x.imdbId === ref.imdbId);
   let inList = false;
   const btn = el("button", { "data-ui": "detail.mylist", class: "btn focusable" });
 
@@ -24,7 +24,7 @@ export const watchlistButton = (item) => {
 
   if (state.profile) {
     api.watchlist(state.profile.id).then(({ items }) => {
-      inList = items.some((x) => x.id === item.id);
+      inList = items.some((x) => mine(x, x.id));
       paint();
     }).catch(() => {});
   }
@@ -32,7 +32,7 @@ export const watchlistButton = (item) => {
   // the same title put on (or taken off) the list from a person's sheet
   const onElsewhere = (e) => {
     if (!btn.isConnected) return window.removeEventListener("aurora-watchlist", onElsewhere);
-    if (e.detail && e.detail.libraryId === item.id) { inList = !!e.detail.inList; paint(); }
+    if (e.detail && mine(e.detail, e.detail.libraryId)) { inList = !!e.detail.inList; paint(); }
   };
   window.addEventListener("aurora-watchlist", onElsewhere);
   untilLeave(() => window.removeEventListener("aurora-watchlist", onElsewhere)); // (the event may never come: router.js)
@@ -43,7 +43,7 @@ export const watchlistButton = (item) => {
     haptic(8);
     paint();
     try {
-      await api.toggleWatchlist(state.profile.id, item.id, inList);
+      await api.toggleWatchlist(state.profile.id, ref, inList);
       toast(inList ? LIST_ADDED : LIST_REMOVED, inList ? "➕" : "➖");
     } catch {
       // it did not happen: the button goes back, and says so
@@ -85,14 +85,11 @@ export const heroBlock = (item, actions, metaParts, { rateKey = null, serverInfo
   return hero;
 };
 
-// The phone's cover drifts: as the page scrolls up over it the picture moves
-// at under half the page's speed and its words fade, and a pull down past the
-// top (the rubber band) swells it a little — the Apple TV app's gesture, in
-// CSS variables the cover's styles read (glass.css: --py, --pf, --pz). One
-// passive scroll listener, one frame per change, gone with the hero. Skipped
-// for reduced motion.
+// The phone's cover drifts: scrolling up, the picture moves at under half the page's speed and
+// its words fade; a pull past the top swells it a little. CSS variables --py, --pf, --pz. Not
+// under reduced motion.
 const coverDrift = (hero) => {
-  if (window.innerWidth > 720 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (window.innerWidth > 720 || reducedMotion()) return;
   let raf = 0;
   const paint = () => {
     raf = 0;
@@ -119,20 +116,15 @@ const heroNode = (item, actions, metaParts, { rateKey = null, serverInfo = null 
       ? posterImg(item.cover, item.title, "detail-poster", "detail-poster card-fallback", { w: 300 })
       : el("div", { class: "detail-poster card-fallback" }, item.title),
     el("div", { class: "detail-info" },
-      // The head — kicker, title, the meta line. On wide screens the wrapper
-      // is `display: contents` (nothing changes); on a phone it IS the cover:
-      // the poster fills it and these three sit on its lower part, so
-      // everything above Play is on the picture and Play comes right under
-      // it (elia's report from the iPhone).
+      // The head: kicker, title, meta line. On wide screens `display: contents`; on a phone it
+      // IS the cover, with these three on its lower part.
       el("div", { class: "detail-head" },
       el("div", { class: "hero-kicker" }, item.type === "show" ? "Series" : "Film"),
       el("h1", { class: "detail-title" }, item.title),
       el("div", { class: "detail-meta" },
         item.rating && el("span", { class: "rating-star" }, `★ ${item.rating}`),
-        // A node rather than a bare text node so callers can rewrite it in place.
-        // A show's line changes with the active season (its year, and when the
-        // next episode lands), and there is nothing to hang that on if this is
-        // pre-joined into the parent.
+        // A node, so callers can rewrite it in place: a show's line changes with the active
+        // season.
         el("span", { class: "detail-meta-parts" }, metaParts.filter(Boolean).join(" · ")),
         item.certificate &&
           el(
@@ -167,34 +159,18 @@ const heroNode = (item, actions, metaParts, { rateKey = null, serverInfo = null 
   );
 };
 
-// ---------- the actions under a title ----------
-// ONE thing to do (Play, Resume, Save & watch), a few more with their words,
-// and the rest behind "More" (2026-12-11: a film's page had eleven buttons of
-// equal weight in three or four wrapped rows, and nothing told the eye which
-// one mattered).
-//
-// A PHONE (720px and under) keeps what it had: the primary across the page,
-// then ONE strip of tiles that scrolls sideways (responsive.css, glass.css).
-// The strip says that it goes on (elia, 2026-11-10): its tiles are sized so
-// half of one is cut by the edge, and the side that has more fades
-// (js/edgefade.js).
-//
-// A WIDER SCREEN lays the same buttons out as
-//   row 1   the primary, beside it its other half (Start over; Stream
-//           instead; Roll again) and, while a TV is on, Play on TV
-//   row 2   the ones pressed most, with their words: Save to this device /
-//           Choose episodes, My List, Trailer — then More (•••)
-//   More    everything else, as a menu (the site's .menu)
-// They are the SAME nodes in every place — their ids, their state, their
-// press — so nothing is copied and nothing goes stale: a node only moves.
-//
-// Nothing here ever wraps to a new line, whatever comes and goes (a TV coming
-// on, a download starting, "My List" turning into "In My List"). fit() sees
-// to that by measuring: in row 2 a button gives up its words when the row is
-// too narrow for them (the most familiar icon first — it then says its name
-// in a tooltip); in row 1 the primary's other half goes to the top of More
-// when the row cannot hold it. Room for the TV button is kept whether a TV is
-// on or not, so the row is the same either way.
+// The actions under a title. ONE thing to do (Play, Resume, Save & watch), a few more with
+// their words, the rest behind "More":
+// 
+//   row 1   the primary, its other half (Start over; Stream instead; Roll
+//           again) and, while a TV is on, Play on TV
+//   row 2   Save to this device / Choose episodes, My List, Trailer, then More
+//   More    everything else, as a menu
+// They are the SAME nodes everywhere: a node only moves, nothing is copied.
+// 
+// Nothing here wraps to a new line. fit() measures: in row 2 a button gives up its words when
+// the row is too narrow; in row 1 the primary's other half goes to the top of More. Room for
+// the TV button is always kept.
 const WIDE = "(min-width: 721px)";
 // where an action lives on a wide screen (a node can say otherwise: data-slot)
 const SLOT = {
@@ -211,11 +187,8 @@ const SLOT = {
 // (with the catalogue's details), and then only More moves.
 const ROW = ["detail.offline", "detail.offline.choose", "detail.mylist", "detail.trailer"];
 const slotOf = (b) => (b.dataset && b.dataset.slot) || SLOT[b.getAttribute("data-ui")] || "menu";
-// The order in which row 2 gives up its words: a latecomer first, then
-// Trailer, then My List (a plus is My List everywhere). The device button is
-// last: its words are where the page says "Saving 43%" and "Saved on this
-// device" — a state has to stay readable, and must not cost the others their
-// words at the moment a save starts.
+// The order in which row 2 gives up its words. The device button is last: its words carry a
+// state ("Saving 43%") that must stay readable.
 const SHRINK = ["detail.offline.wish", "detail.trailer", "detail.mylist", "detail.offline.choose", "detail.offline"];
 // the menu's second group: about the copy and what you have seen, not about the title
 const TIDY = new Set(["detail.download.device", "detail.watched"]);
@@ -239,10 +212,8 @@ const iconOnly = (b, on) => {
   }
 };
 
-// ---------- More (•••) ----------
-// One at a time. The actions themselves are the menu's lines: each wears the
-// menu's classes while the menu is open and goes back to being a button (in
-// the page's hidden holder) when it closes.
+// More: one menu at a time. The actions themselves are its lines: each wears the menu's classes
+// while it is open and is a button again when it closes.
 let moreOpen = null;
 const closeMore = (refocus = false) => { if (moreOpen) moreOpen(refocus); };
 const worn = new WeakMap();
@@ -518,18 +489,13 @@ const actionsBlock = (actions) => {
   return root;
 };
 
-// Both pictures handed to CSS as variables (the same trick the home
-// billboard uses): the landscape art for wide screens, the POSTER for a
-// portrait phone, where a 16:9 crop is a sliver of someone's shoulder.
-// Sized for the screen: a 1920px catalogue backdrop is a megabyte a phone
-// never needed (the server resizes, imgvariant.js). setProperty, not the
-// style object — custom properties can't be assigned as properties.
+// Both pictures as CSS variables: landscape art for wide screens, the POSTER for a portrait
+// phone, each sized for the screen (imgvariant.js). setProperty: custom properties cannot be
+// assigned as properties.
 const backdropLayer = (item) => el("div", { class: `hero-backdrop ${item.backdrop ? "sharp" : ""}` });
 
-// The phone draws the secondary actions as icon tiles with a word under
-// each; an icon-only button (download to device, mark watched) carries its
-// word in `title` — copy it into a span the tile can show. Hidden on wide
-// screens (details.css: .btn-label).
+// The phone shows secondary actions as icon tiles with a word under each; an icon-only button
+// carries its word in `title`, copied here into a span (.btn-label, hidden on wide screens).
 const labelled = (actions) => {
   for (const b of actions || []) {
     if (!b || !b.querySelector || b.querySelector(".btn-label")) continue;

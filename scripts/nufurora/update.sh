@@ -21,7 +21,7 @@
 # default. The file read is $AURORA_UPDATE_CONF, else /etc/aurora-update.conf,
 # else <repo>/data/auto-update.conf. A key set in the environment wins over
 # the file (handy for `DRY_RUN=1 scripts/nufurora/update.sh`).
-# The install steps: docs/nufurora-auto-update.md.
+# The install steps: docs/nufurora.md.
 #
 # Exit codes
 #   0  nothing to do; put off (someone watching, the server just started,
@@ -241,7 +241,7 @@ decide_restart() {
       RESTART_WHY="systemctl restart $SYSTEMD_UNIT"
       return 0
     fi
-    RESTART_WHY="the systemd unit '$SYSTEMD_UNIT' is active but this user may not restart it (see the sudoers line in docs/nufurora-auto-update.md)"
+    RESTART_WHY="the systemd unit '$SYSTEMD_UNIT' is active but this user may not restart it (see the sudoers line in docs/nufurora.md)"
     return 1
   fi
   if pm2_has; then

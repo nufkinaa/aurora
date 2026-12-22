@@ -5,7 +5,7 @@
 // thing and write it down. No ffmpeg, nothing platform-specific: this runs on
 // Windows and on Linux CI alike. The waits are long on purpose (a loaded
 // machine); a healthy run takes a few seconds.
-const test = require("node:test");
+const { test, describe } = require("node:test");
 const assert = require("node:assert");
 const fs = require("fs");
 const os = require("os");
@@ -64,6 +64,7 @@ const killTree = (pid) => {
   else { try { process.kill(-pid, "SIGKILL"); } catch {} try { process.kill(pid, "SIGKILL"); } catch {} }
 };
 
+describe("the keeper", { concurrency: true }, () => {
 test("the keeper brings a server back after a crash, a hang and a restart request, and stops it cleanly", { timeout: 240000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-keeper-it-"));
   const script = path.join(dir, "fake-server.js");
@@ -72,7 +73,7 @@ test("the keeper brings a server back after a crash, a hang and a restart reques
   const stateFile = path.join(data, "keeper-state.json");
   const state = () => { try { return JSON.parse(fs.readFileSync(stateFile, "utf8")); } catch { return null; } };
   const args = [KEEPER, "--script", script, "--data", data, "--no-alert", "--quiet",
-    "--set", "probeEveryMs=250", "--set", "probeTimeoutMs=2000", "--set", "probeFailures=3",
+    "--set", "probeEveryMs=250", "--set", "probeTimeoutMs=1000", "--set", "probeFailures=2",
     "--set", "baseDelayMs=100", "--set", "stopTimeoutMs=5000", "--set", "stableMs=600000"];
   const env = { ...process.env };
   delete env.AURORA_SUPERVISOR; delete env.AURORA_KEEPER_STATE;
@@ -177,4 +178,5 @@ test("a keeper that is killed takes its server with it (the channel closes), so 
     await new Promise((r) => setTimeout(r, 200));
     try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
   }
+});
 });

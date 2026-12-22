@@ -1,33 +1,10 @@
-// The focused title keeps its place when its shelf is re-read.
+// The focused title keeps its place when its shelf is re-read. Two reads of /api/home are never
+// the same shelf (the billboard is random, the recommendations re-rank), and Row knows focus only
+// as an INDEX: without this the pressed card leaves the window on BACK, unmounts under the focus,
+// and focus lands on the billboard.
 //
-// Home reads /api/home again whenever it comes back on screen and its last
-// read is 15 s old or more (Home.tsx), and the server composes a fresh answer
-// whenever its kept one is older than 30 s or anything it was built from
-// changed (src/lib/answermemo.js). A fresh answer is NOT the same shelf: the
-// billboard is drawn at random each time and the shelves leave out whatever
-// the billboard shows, so the titles of a shelf shift by a place or more
-// between two reads — and Continue Watching reorders after a film.
-//
-// Row knows focus only as an INDEX (its window, its slide, the pool's kept
-// slot are all derived from it). So after a long visit to Home (more than
-// 15 s, then a card, then BACK) the re-read moved the pressed title to
-// another index while focus was on it; the window, still built around the
-// old index, no longer held it; the card unmounted under the focus that
-// Android had just given back to it, and focus.ts's rescue sent it to the
-// billboard's Play button — "BACK takes me to the hero" (2026-10-18).
-//
-// The rule: on the shelf that last held a focused card, the title focus was
-// on stays at the index focus was on; every other title keeps the server's
-// order around it. A title that is gone from the new list is HELD there too
-// when the pin carries it (`item`): the device pass found the recommendation
-// shelves re-ranked by every write of the profile (a taste answer, a My List
-// add on another screen), so the pressed title had often left its shelf
-// altogether — its card unmounted under the focus and focus.ts sent focus to
-// the billboard just the same. It stays until the next re-read with focus
-// elsewhere. Without `item` (and after a ✕, which drops the pin: Row.tsx) a
-// title that is gone is not brought back.
-//
-// Pure — tested in __tests__/logic/shelf-pin.test.tsx.
+// A title that is gone from the new list is HELD there when the pin carries it (`item`); after a
+// ✕ (which drops the pin) it is not brought back.
 
 /** The title focus was on (by identity), where it stood (by index), and the
  *  title itself — what is held in place if the re-read no longer has it. */

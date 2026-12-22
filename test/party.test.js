@@ -22,7 +22,6 @@ test("create: a four-letter code, the host is the first member, the item is kept
   assert.equal(r.party.members.length, 1);
   assert.equal(r.party.host.name, "Elia");
   assert.equal(r.party.item._probePromise, undefined, "client-only handles are dropped");
-  assert.equal(party.codeFor("h"), r.party.code);
 });
 
 test("create refuses junk items", () => {
@@ -74,7 +73,6 @@ test("leave: a guest leaving updates the rest; the host leaving ends it for ever
   assert.equal(party.leave(mk("h"), send), true);
   assert.equal(party.get(p.code), null);
   assert.ok(log.some((m) => m.id === "k" && m.type === "party_ended"));
-  assert.equal(party.codeFor("k"), null);
   assert.equal(party.leave(mk("k"), send), false); // already gone
 });
 

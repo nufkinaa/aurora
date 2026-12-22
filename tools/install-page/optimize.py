@@ -6,9 +6,10 @@ public/install/.
   python tools/install-page/optimize.py
 
 Sources: tools/install-page/.cache/raw/*.png (shots.js — a private instance
-with made-up titles and people) and two photos of the TV app taken on the
-test TV with the UI tests' library (docs/qa/tv-5.7.0; no household names or
-library in them). AVIF is encoded by ffmpeg (libaom), WebP by Pillow.
+with made-up titles and people) and two photos of the TV app, put in the same
+folder by hand as tv-hero.png and tv-home.png (1920x1080 screencaps from the
+test TV on a private instance: no household names or library in them). A
+source that is not there is skipped and its published pictures stay. AVIF is encoded by ffmpeg (libaom), WebP by Pillow.
 """
 import os, subprocess, sys
 from PIL import Image
@@ -17,17 +18,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
 RAW = os.path.join(HERE, ".cache", "raw")
 OUT = os.path.join(REPO, "public", "install")
-QA = os.path.join(REPO, "docs", "qa", "tv-5.7.0")
 
 # name -> (source, widths, crop box in the source's pixels or None). The
 # feature cards show the part of a screen that the card is about, at a size
 # that can be read (the desktop shots are 2880x1800: 1440x900 at 2x).
 JOBS = {
     "hero-laptop": (os.path.join(RAW, "home-desktop.png"), [480, 800, 1200, 1600], None),
-    "hero-tv": (os.path.join(QA, "c18-held-right-mid.png"), [480, 960, 1440], None),
+    "hero-tv": (os.path.join(RAW, "tv-hero.png"), [480, 960, 1440], None),
     "hero-phone": (os.path.join(RAW, "home-phone.png"), [240, 360, 540], None),
     "f-home": (os.path.join(RAW, "home-desktop-rows.png"), [480, 800, 1200, 1600], (0, 250, 2880, 1800)),
-    "f-tv": (os.path.join(QA, "c16-noa-home.png"), [480, 960, 1440], None),
+    "f-tv": (os.path.join(RAW, "tv-home.png"), [480, 960, 1440], None),
     "f-title": (os.path.join(RAW, "title-desktop.png"), [480, 800, 1200], (0, 260, 2240, 1660)),
     "f-player": (os.path.join(RAW, "player-desktop.png"), [480, 800, 1200], (360, 450, 2520, 1800)),
     "f-party": (os.path.join(RAW, "party-desktop.png"), [480, 800, 1200], (1100, 140, 2880, 1252)),
@@ -49,6 +49,9 @@ def main():
     total = 0
     for name, (src, widths, box) in JOBS.items():
         if only and name not in only:
+            continue
+        if not os.path.exists(src):
+            print(f"{name}: no {os.path.relpath(src, REPO)}, skipped")
             continue
         im = Image.open(src).convert("RGB")
         if box:

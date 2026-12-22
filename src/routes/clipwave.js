@@ -62,7 +62,7 @@ router.use("/clipwave", (req, res, next) => {
   const key = tokens.bearerOf(req);
   const who = key ? tokens.check(key) : null;
   if (!who) {
-    const ip = (req.ip || "").replace("::ffff:", "");
+    const ip = realtime.clientIp(req);
     if (saidBadKey(ip)) console.warn(`[clipwave] 401 ${key ? "wrong key" : "no key"} from ${ip}`);
     return fail(res, "unauthorized", key ? "This access key is not valid (it may have been removed in Aurora's admin panel)." : "An access key is required: Authorization: Bearer <key>.");
   }
@@ -81,10 +81,6 @@ const intIn = (v, def, min, max) => {
   return Math.min(max, Math.max(min, n));
 };
 const pageOf = (q) => ({ limit: intIn(q.limit, 50, 1, 200), offset: intIn(q.offset, 0, 0, 1e9) });
-const page = (list, q) => {
-  const { limit, offset } = pageOf(q);
-  return { total: list.length, items: list.slice(offset, offset + limit) };
-};
 const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.round(Number(v) * 1000) / 1000 : 0);
 const norm = (s) =>
   String(s || "")
@@ -600,7 +596,7 @@ router.get(`${BASE}/items/:id/audio`, async (req, res) => {
 router.use("/clipwave", (req, res) => fail(res, "not_found", `No such endpoint: ${req.method} ${req.path.slice(0, 100)}`));
 
 // ---------- the admin's keys (admin panel → Server → Clipwave access) ----------
-const adminOnly = (req, res, next) => (realtime.isAdmin(req) ? next() : res.status(403).json({ error: "Admin access required" }));
+const { adminOnly } = realtime;
 router.get("/api/admin/clipwave/tokens", adminOnly, (req, res) => {
   res.json({ tokens: tokens.list(), max: tokens.MAX_TOKENS, path: "/clipwave", publicUrl: config.PUBLIC_URL || null });
 });

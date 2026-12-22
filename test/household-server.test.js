@@ -7,16 +7,10 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { spawnSync } = require("child_process");
+const { skip } = require("./support/media");
 
-const haveFfmpeg = () => {
-  try {
-    const win = process.platform === "win32";
-    return spawnSync(win ? "where" : "which", [win ? "ffmpeg.exe" : "ffmpeg"], { stdio: "ignore", windowsHide: true }).status === 0;
-  } catch { return false; }
-};
 
-test("household recommendations, end to end", { skip: !haveFfmpeg() && "ffmpeg not found", timeout: 240000 }, async (t) => {
+test("household recommendations, end to end", { skip, timeout: 240000 }, async (t) => {
   const { start, certificatesSeed, IDS } = require("../scripts/ui-test-server");
   const { makeApi } = require("./ui/helpers");
   const srv = await start({ seed: { "cache/certificates.json": certificatesSeed({ film1: 0, film2: 18, show: 7 }) } });

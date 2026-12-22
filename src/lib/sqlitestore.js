@@ -74,7 +74,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const crypto = require("crypto");
+const { sleepSync, md5, mtimeOf } = require("./util");
 
 const DB_NAME = "aurora.db";
 const SCHEMA_VERSION = 1;
@@ -84,7 +84,6 @@ const WAL_LIMIT_BYTES = 64 * 1024 * 1024; // the WAL is truncated after a checkp
 const FALLBACK_AFTER_FAILURES = 3; // consecutive failed SQLite writes before a store goes back to JSON
 const OPEN_TRIES = 20; // x 100 ms: a database locked for a moment is not damaged
 const DAMAGE = /not a database|malformed|corrupt|SQLITE_CORRUPT|SQLITE_NOTADB/i;
-const sleepSync = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch {} };
 
 // How each store is split into rows. A store not listed here splits at the
 // top level ("" : the array or map itself).
@@ -100,9 +99,7 @@ const layoutFor = (name) => LAYOUTS[String(name).toLowerCase()] || [""];
 const hooks = { row: null, beforeRename: null };
 
 const isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
-const md5 = (text) => crypto.createHash("md5").update(text).digest("hex");
 const stamp = (ms = Date.now()) => new Date(ms).toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15); // 20261109-121700
-const mtimeOf = (file) => { try { return fs.statSync(file).mtimeMs; } catch { return 0; } };
 // own property, even "__proto__"
 const put = (o, k, v) => {
   if (k === "__proto__") Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true });
@@ -115,7 +112,7 @@ let engineProblem = null;
 const switchedOff = () => {
   if (/^(0|false|off|no)$/i.test(String(process.env.AURORA_SQLITE || "").trim())) return "AURORA_SQLITE=0";
   try {
-    const c = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "config.json"), "utf8"));
+    const c = JSON.parse(fs.readFileSync(path.join(process.env.AURORA_HOME || path.join(__dirname, "..", ".."), "config.json"), "utf8"));
     if (c && c.sqlite === false) return "\"sqlite\": false in config.json";
   } catch {}
   return null;
@@ -915,7 +912,7 @@ const closeAll = () => { for (const d of dbs.values()) d.close(); dbs.clear(); }
 process.on("exit", closeAll);
 
 module.exports = {
-  DB_NAME, SCHEMA_VERSION, LAYOUTS, layoutFor,
+  DB_NAME,
   loadEngine, switchedOff, backendFor, exportFromFile, snapshotTo, backupEntries, status, checkpointAll, closeAll, stamp, md5,
   _internals: { hooks, plan, applied, rebuild, positions, newState, Backend, Db, dbs, dbFor, ck, CHECKPOINT_EVERY_MS, FALLBACK_AFTER_FAILURES, resetEngine: () => { engine = undefined; engineProblem = null; } },
 };

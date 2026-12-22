@@ -15,7 +15,7 @@
 // on). The device fetches its wishes whenever it is open or comes back, saves
 // every ready one by itself, and says so (POST …/saved), which ends the wish.
 //
-// The contract (routes, shapes, states) is docs/offline-wishes.md — the
+// The contract (routes, shapes, states) is docs/downloads.md — the
 // website and the phone app build on it; change it only by adding.
 //
 // Rules elia set: no cap on downloads; nothing is deleted automatically. The
@@ -25,7 +25,6 @@
 "use strict";
 
 const QUALITIES = ["original", "1080", "720", "480"];
-const SCOPES = ["title", "season", "show"]; // "show": every new episode of the show (2026-11-10 round 2)
 const DEVICE_RE = /^[A-Za-z0-9_-]{8,48}$/;
 const IMDB_RE = /^tt\d{5,10}$/;
 const MAX_PER_PROFILE = 500;
@@ -410,7 +409,7 @@ module.exports = {
   landed: (...a) => ensure() && landed(...a),
   ended: (...a) => ensure() && ended(...a),
   prune: () => ensure() && prune(),
-  QUALITIES, SCOPES, MAX_PER_PROFILE, KEEP_COPY_MS,
+  MAX_PER_PROFILE,
   _internals: {
     realDeps,
     setDeps: (d) => { deps = d; try { d.offline.onReady && d.offline.onReady(copyReady); } catch {} },
