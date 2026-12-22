@@ -1,60 +1,32 @@
-// "More like this", by VIBE (v2 of the row, elia 2026-09-23: "similar
-// recommendations on different movies and not really good ones based on the
-// movie vibe").
+// "More like this", by VIBE. TMDB's own /recommendations is collaborative: it
+// follows what sits on the same platform or in the same popularity band, not what a
+// film FEELS like (Interstellar gets The Last Mimzy). It is one vote here among
+// several:
 //
-// What was wrong with v1, measured on the cached rows: it was TMDB's
-// /recommendations (collaborative — "people who watched this also watched")
-// topped up with /similar. Collaborative data is dominated by what happens to
-// sit on the same streaming platform or in the same popularity band, not by
-// what a film FEELS like: Interstellar got Stargate: The Ark of Truth and The
-// Last Mimzy, Silo got NOS4A2 and House of Cards, Spider-Man got its own
-// franchise (which already has a shelf of its own).
+//   generate   three candidate pools: /recommendations, /similar, and discover
+//              queries built from the source's own keywords
+//   pre-rank   cheaply, on the fields the list endpoints already carry
+//   enrich     the best ~36 with their keywords (one call each, which also
+//              returns the IMDb id the client navigates by)
+//   rank       weighted keyword overlap does the heavy lifting: a rare shared
+//              keyword ("tesseract") says a lot, a generic one nothing. Shared
+//              THEMES (recs/taxonomy.json) catch one idea under two spellings
+//              ("heist", "caper"); the same director or creator, genre, era,
+//              quality, language and runtime vote too.
 //
-// v2 keeps that collaborative signal as ONE vote among several and ranks on
-// what TMDB knows about a title's vibe — its keywords ("time loop", "slow
-// burn", "grief", "dystopia") — plus genre, era, quality, language and
-// runtime:
+// The rules on top: no animation under live action (or the reverse), no
+// documentaries under fiction, kids' TV only under kids' TV, one film per franchise
+// and none from the source's own (it has a shelf of its own), and a penalty for the
+// blockbuster that is 10x more popular than the source.
 //
-//   generate   three candidate pools: /recommendations, /similar, and a
-//              keyword discover query built from the source's own keywords
-//   pre-rank   cheaply, on the fields list endpoints already carry
-//   enrich     the best ~30 with their keywords (one call each, which also
-//              returns the IMDb id the client navigates by — the call v1 made
-//              per item anyway)
-//   rank       weighted keyword overlap does the heavy lifting: a keyword
-//              most of the neighbourhood shares says little, a rare shared
-//              one ("tesseract") says a lot, a generic one ("based on
-//              novel or book") says nothing at all
-//
-// Plus the rules that make a row feel curated rather than computed: no
-// animation under live action (or the reverse), no documentaries under
-// fiction, kids' TV only under kids' TV, one film per franchise (and none
-// from the source's own — the franchise shelf shows those), and a penalty
-// for the blockbuster that is 10x more popular than the film you're on.
-//
-// v3 (2026-10-10, with the recommender in media/recs): two things keywords
-// alone could not see.
-//   themes   TMDB's keywords are a folksonomy — "heist", "bank robbery" and
-//            "caper" are three spellings of one idea, and two films tagged
-//            with different ones shared nothing. The taxonomy
-//            (recs/taxonomy.json) maps the spellings onto themes; shared
-//            themes now vote next to shared keywords, and name the "why"
-//            when no keyword is shared word for word.
-//   makers   the same director or creator is a vote of its own (style is the
-//            thing keywords never carry).
-// And nothing fetched is thrown away any more: every title this ranker
-// enriches is handed to the recommender's title index, so a row viewed today
-// widens what Home can recommend tomorrow at no extra request.
-//
-// rankCandidates() is pure — every weight and rule is pinned in
-// test/vibe.test.js without a network.
+// Every title enriched here goes to the recommender's title index too. rankCandidates() is pure.
 const config = require("../config");
 const taxonomy = require("./recs/taxonomy");
 
 const TMDB = "https://api.themoviedb.org/3";
-// One retry on a dropped connection, a 429 or a 5xx (lib/upstream.js does
-// it, after a random wait, and not while TMDB's breaker is open): a row is
-// ~45 calls, and one slow answer used to sink the whole thing.
+// One retry on a dropped connection, a 429 or a 5xx (lib/upstream.js does it, after
+// a random wait, and not while TMDB's breaker is open): a row is ~45 calls, and one
+// slow answer must not sink the whole thing.
 const tmdb = async (pathname, params = "") => {
   const res = await require("../lib/upstream").fetch(`${TMDB}/${pathname}?api_key=${config.TMDB_KEY}${params}`, {
     timeoutMs: 8000,
@@ -70,9 +42,9 @@ const DOCUMENTARY = 99;
 const TV_KIDS = 10762;
 const TV_MOVIE = 10770;
 
-// Keywords that describe paperwork, not vibe: sources, production facts,
-// ubiquitous settings and relationships. They weigh ZERO — without this, two
-// films "match" because both are based on a novel and set in New York.
+// Keywords that describe paperwork, not vibe: sources, production facts, ubiquitous
+// settings and relationships. They weigh ZERO, or two films "match" because both are
+// based on a novel and set in New York.
 const STOP = new Set([
   "based on novel or book", "based on comic", "based on true story", "based on young adult novel",
   "based on play or musical", "based on short story", "based on video game", "based on manga",
@@ -155,22 +127,17 @@ const qualityOf = (c) => {
   return clamp01((bayes - 5.5) / 3);
 };
 
-// TONE. Two films can share every keyword ("space travel", "time travel")
-// and feel nothing alike — Interstellar and Avengers: Endgame do exactly
-// that. What separates them is register: a contemplative drama vs an action
-// spectacle vs a comedy vs a scare. Each flip on these axes (the source has
-// it, the candidate doesn't, or the reverse) costs the candidate. TV has its
-// own ids for action (10759 "Action & Adventure").
-// Weighted: TV's "Action & Adventure" is stamped on so many dramas that it
-// is half as telling as a film's Action.
+// TONE. Two films can share every keyword ("space travel", "time travel") and feel
+// nothing alike: Interstellar and Avengers: Endgame do exactly that. Each flip on
+// these axes (one has it, the other does not) costs the candidate. TV's "Action &
+// Adventure" (10759) is stamped on so many dramas that it counts half.
 const TONE_AXES = [
   { ids: [35], w: 1 }, // comedy
   { ids: [28], w: 1 }, // action (film)
   { ids: [10759], w: 0.5 }, // action & adventure (tv)
   { ids: [27], w: 1 }, // horror
   { ids: [10751], w: 1 }, // family
-  // speculative vs grounded: Silo and House of Cards share "politics ·
-  // corruption", but one is a sealed-off future and the other is Washington
+  // speculative vs grounded: Silo and House of Cards share "politics · corruption"
   { ids: [878, 14, 10765], w: 1 }, // sci-fi / fantasy (film), sci-fi & fantasy (tv)
 ];
 const toneFlips = (src, c) =>
@@ -229,14 +196,11 @@ const keywordSim = (src, c, w) => {
   return { sim: num / Math.sqrt(sw * cw), shared };
 };
 
-// Shared themes, as a cosine over the two titles' theme weights. Themes that
-// rest on one keyword weigh 0.7, on two or more 1.2+ (taxonomy.themesOf), so
-// a passing mention counts for less than what the title is built on.
-// `credited`: themes a literally-shared keyword already stands for. Those
-// were paid for by the keyword match (and weighed by its rarity there);
-// counting the theme again would let "space travel" — which the whole
-// neighbourhood shares — outvote a rare shared keyword. Themes only add what
-// keywords missed: the same idea under a different spelling.
+// Shared themes, as a cosine over the two titles' theme weights (a theme on one
+// keyword weighs 0.7, on two or more 1.2+: taxonomy.themesOf).
+// `credited`: themes a literally shared keyword already stands for. Counting them
+// again would let "space travel", which the whole neighbourhood shares, outvote a
+// rare shared keyword.
 const themeSim = (src, c, credited = null) => {
   if (!src.themes || !c.themes) return { sim: 0, shared: [] };
   let num = 0;
@@ -267,11 +231,10 @@ const WEIGHTS = {
   era: 0.07,
   lang: 0.04,
   runtime: 0.03,
-  // Collaborative "people also liked", scaled by TMDB's own rank. Tuned on
-  // the 12-title judgment set (good/bad in top 10, v1 = 29/12): 0.08 with no
-  // trust exemption scored 55/8; raising it to 0.14-0.2, or letting the top
-  // 6-10 recommendations skip the no-shared-vibe penalty, only let back the
-  // platform-mates keywords had filtered out (House of Cards under Silo).
+  // Collaborative "people also liked", scaled by TMDB's own rank. Tuned on 12 judged
+  // titles: raising it to 0.14-0.2, or letting the top 6-10 recommendations skip the
+  // no-shared-vibe penalty, only lets back the platform-mates the keywords had
+  // filtered out (House of Cards under Silo).
   voteRec: 0.08,
   recTrustTop: 0, // top-N recommendations vouched for without shared keywords (off; see above)
   voteKw: 0.04, // surfaced by the keyword pool
@@ -294,9 +257,9 @@ const rankCandidates = (src, cands, { limit = 14, explain = false, weights = {} 
       !(src.collectionId && c.collectionId === src.collectionId),
   );
   const w = keywordWeights(src, pool);
-  // Keyword similarity lands in a narrow band (~0.03-0.25 in practice), so
-  // on its raw scale it was out-voted by a plain genre match. Normalised to
-  // the best vibe match in THIS neighbourhood, the closest in feel scores 1.
+  // Keyword similarity lands in a narrow band (~0.03-0.25), where a plain genre match
+  // outvotes it. Normalised to the best vibe match in THIS neighbourhood, the closest
+  // in feel scores 1.
   const sims = new Map(pool.map((c) => [c, keywordSim(src, c, w)]));
   const maxKw = Math.max(0, ...[...sims.values()].map((x) => x.sim));
   const themeSims = new Map(pool.map((c) => {
@@ -317,12 +280,9 @@ const rankCandidates = (src, cands, { limit = 14, explain = false, weights = {} 
     const runtime =
       src.runtime && c.runtime ? 1 - Math.min(1, Math.abs(src.runtime - c.runtime) / 90) : 0.5;
     const lang = src.lang && c.lang === src.lang ? 1 : 0;
-    // collaborative filtering still gets a vote — it's often right, just not
-    // alone; the keyword pool is itself evidence of shared vibe
-    // …and TMDB's ORDER matters: its top recommendations are the strongest
-    // evidence of style, the thing keywords can't see (every Wes Anderson film
-    // shares a look, not a plot — Grand Budapest's keywords are "hotel, art
-    // theft", which found The Big Kahuna)
+    // TMDB's ORDER matters: its top recommendations are the strongest evidence of style,
+    // the thing keywords can't see (every Wes Anderson film shares a look, not a plot).
+    // The keyword pool is itself evidence of shared vibe.
     const recVote = c.recRank != null ? W.voteRec * (1 - Math.min(c.recRank, 19) / 20) : 0;
     const votes = recVote + (c.pools.has("kw") ? W.voteKw : 0);
     const vouched = c.recRank != null && c.recRank < W.recTrustTop;
@@ -331,11 +291,10 @@ const rankCandidates = (src, cands, { limit = 14, explain = false, weights = {} 
     const popRatio = src.popularity > 0 && c.popularity > 0 ? Math.log10(c.popularity / src.popularity) : 0;
     const magnet = kw < 0.3 ? W.magnet * clamp01(popRatio - 1) : 0;
     const tone = W.tone * toneFlips(src, c);
-    // Vibe evidence required. A candidate with real keywords that shares
-    // none with the source is out of vibe; one with barely any keywords
-    // (NOS4A2 has one) is UNVERIFIED — and on TV, genre can't vouch for it,
-    // because "Sci-Fi & Fantasy" lumps horror, fantasy and sci-fi together.
-    // (a shared THEME is vibe evidence too: "bank robbery" under "heist")
+    // Vibe evidence required. A candidate with real keywords that shares none with the
+    // source (nor a theme) is out of vibe; one with barely any keywords is UNVERIFIED,
+    // and on TV genre can't vouch for it, because "Sci-Fi & Fantasy" lumps horror,
+    // fantasy and sci-fi together.
     const noVibe = !vouched && hasVibe(src) && vibeCount(c) >= 3 && shared.length === 0 && th.shared.length === 0 ? W.noVibe : 0;
     const sparse = !vouched && hasVibe(src) && vibeCount(c) < 3 ? W.sparse : 0;
     const score =
@@ -388,11 +347,10 @@ const toItem = (c) => ({
   ...(c.why ? { why: c.why } : {}),
 });
 
-// Which source keywords seed the keyword pools. TMDB lists them in no useful
-// order: the first eight of Interstellar's are "spacecraft, race against
-// time, expedition, dystopia…", broad enough to pull in any acclaimed film.
-// Specific phrases ("black hole", "quantum mechanics") say more than single
-// words ("space"). "both" seeds one pool from each and is the default.
+// Which source keywords seed the keyword pools. TMDB lists them in no useful order.
+// Specific phrases ("black hole", "quantum mechanics") say more than single words
+// ("space"), which pull in any acclaimed film. "both" seeds one pool from each and
+// is the default.
 const seedKeywords = (srcRaw, mode) => {
   const all = (srcRaw.keywords ? srcRaw.keywords.keywords || srcRaw.keywords.results || [] : []).filter(
     (k) => !STOP.has(lc(k.name)),
@@ -408,9 +366,8 @@ const seedKeywords = (srcRaw, mode) => {
   return [first, specific];
 };
 
-// Network half: the source, its candidate pools, and the enriched shortlist.
-// Split from ranking so the evaluation harness can fetch once and re-rank
-// many ways.
+// Network half: the source, its candidate pools, and the enriched shortlist. Split
+// from ranking so the evaluation can fetch once and re-rank many ways.
 const gather = async (type, tmdbId, sourceImdbId, { seed = "both", shortlist = 36 } = {}) => {
   const kind = type === "series" ? "tv" : "movie";
   // The full append (credits, ratings, TMDB's own neighbour lists) costs no
@@ -442,9 +399,8 @@ const gather = async (type, tmdbId, sourceImdbId, { seed = "both", shortlist = 3
   // right broad area without demanding every genre at once
   const genreOr = [...src.genreIds].join("|");
   const minVotes = kind === "movie" ? 150 : 60;
-  // Per seed set, two queries: the best-KNOWN films sharing the vibe, and
-  // the best-RATED. The first alone skews to mega-hits (Avengers shares
-  // "space travel" with everything); the second is where the Moons and
+  // Per seed set, two queries: the best-KNOWN films sharing the vibe, and the
+  // best-RATED. The first alone skews to mega-hits; the second is where the Moons and
   // Sunshines of a neighbourhood come from.
   const kwQuery = (keywords, sort) =>
     keywords.length
@@ -465,11 +421,9 @@ const gather = async (type, tmdbId, sourceImdbId, { seed = "both", shortlist = 3
   add(sim.results, "sim");
   for (const p of kwPools) add(p.results, "kw");
 
-  // enrich the most promising — hard mismatches never cost a call
-  // TMDB's top 12 recommendations are always enriched: six keyword queries
-  // bring ~120 candidates, and on pre-score alone they crowded the
-  // recommendations out (Moonrise Kingdom never reached Grand Budapest's
-  // shortlist). The rest of the slots go to the best pre-scores.
+  // Enrich the most promising; hard mismatches never cost a call. TMDB's top 12
+  // recommendations are always in: the keyword queries bring ~120 candidates, which
+  // crowd them out on pre-score alone. The other slots go to the best pre-scores.
   const eligible = [...byId.values()].filter((c) => !hardMismatch(src, c));
   const recTop = eligible
     .filter((c) => c.recRank != null)

@@ -1,22 +1,11 @@
-// The download engine: an aria2c daemon, driven over its JSON-RPC API.
+// The download engine: an aria2c daemon, driven over its JSON-RPC API. It owns the
+// daemon and the RPC and knows nothing about jobs or the library
+// (media/downloads.js).
 //
-// Streaming still uses the in-process WebTorrent client — it is good at "give me
-// these bytes now". Downloading to the library is a different job, and our own
-// engine could never answer its two central questions honestly:
-//
-//   * how much of THIS file (one episode out of a 7-file pack) is on disk?
-//   * is it finished?
-//
-// Measured 2026-07-27 on the same pack: WebTorrent's bitfield was missing 300+
-// pieces that were verifiably intact in its own store, so reported progress went
-// 65 → 68 → 70 → 68 → 66 and then sat frozen; completion needed a hand-rolled
-// SHA-1 sweep of the staging directory to detect at all. aria2 downloaded the
-// same episode with 0 backwards steps in 106 samples, at 17 MB/s, and said
-// "complete" when it was complete. `files[].completedLength` is the answer to
-// the first question and `status` is the answer to the second.
-//
-// This module owns the daemon and the RPC. It knows nothing about jobs or the
-// library; media/downloads.js keeps that.
+// aria2 and not the in-process WebTorrent client, because only it answers honestly
+// how much of ONE file of a pack is on disk (`files[].completedLength`) and whether
+// it is finished (`status`): WebTorrent's bitfield missed 300+ pieces that were
+// intact in its own store, so progress went backwards and froze.
 const { spawn } = require("child_process");
 const crypto = require("crypto");
 const fs = require("fs");
@@ -37,10 +26,10 @@ const ENDPOINT = `http://127.0.0.1:${PORT}/jsonrpc`;
 
 const available = () => !!config.ARIA2;
 
-// How many downloads aria2 itself may run, and how many peers each torrent
-// may hold — both follow the admin's "Downloads at once" setting
-// (media/dlslots.js): room for that many, plus a second-source race, plus the
-// metadata fetches; fewer peers per torrent as more torrents run.
+// How many downloads aria2 itself may run, and how many peers each torrent may hold.
+// Both follow the admin's "Downloads at once" (media/dlslots.js): room for that
+// many, plus a second-source race, plus the metadata fetches; fewer peers per
+// torrent as more torrents run.
 const enginePlan = () => {
   const dlslots = require("./dlslots");
   const dlrace = require("./dlrace");
@@ -52,32 +41,26 @@ const enginePlan = () => {
 let proc = null;
 let startup = null;
 
-// The engine's options, as one list. Pure (tested): `plan` is enginePlan(),
-// `eng` config.json's "downloadEngine" (docs/downloads.md), `dataDir` and
-// `platform` where it runs.
-//
-// What was chosen, and why (measured on the local rig, tools/dl-rig/):
-//   * --seed-time=0: Aurora is not a seedbox. It still uploads while it
-//     downloads (that is how a swarm trades); it stops the moment the file
-//     is complete. --bt-detach-seed-only keeps a torrent that is only
-//     seeding from ever holding one of the engine's download places.
-//   * --disk-cache=64M: fewer, larger writes (aria2's default is 16M); the
-//     server has 16 GB of memory and this is shared by every download.
-//   * --auto-save-interval=10: the resume file (.aria2) every 10 s instead of
-//     60. A kill — the engine dying, the server crashing, a restart that could
-//     not stop it tidily — loses what came in since the last save: measured on
-//     the rig at 3 MB/s, a download killed at 30% came back at 10-18% with 30 s.
+// The engine's options, as one list. Pure: `plan` is enginePlan(), `eng`
+// config.json's "downloadEngine" (docs/downloads.md), `dataDir` and `platform` where
+// it runs. Why (tools/dl-rig measures them):
+//   * --seed-time=0: it uploads while it downloads and stops when the file is
+//     complete. --bt-detach-seed-only keeps a torrent that is only seeding from
+//     holding a download place.
+//   * --disk-cache=64M: fewer, larger writes (aria2's default is 16M).
+//   * --auto-save-interval=10: the resume file (.aria2). A kill loses what came
+//     in since the last save: at 3 MB/s and 30 s, a download killed at 30 %
+//     came back at 10-18 %.
 //   * --file-allocation: "none" unless downloadEngine.fileAllocation says
-//     otherwise. "falloc" is instant on ext4/NVMe and catches a full disk
-//     at the start instead of in the middle; it is left to the admin because
-//     it has not been measured on the production file system with a season
-//     pack of which only one episode is wanted.
-//   * --bt-request-peer-speed-limit: aria2 keeps asking for more peers while
-//     a torrent is slower than this. 10M (the old value) suits a household
-//     line; downloadEngine.peerSpeedTarget raises it on a 2.5 Gbit server.
-//   * the listening port: fixed when downloadEngine.listenPort is set — a
-//     port the firewall lets in makes this server reachable to peers that
-//     cannot be called, which is often half a public swarm.
+//     otherwise. "falloc" is instant on ext4/NVMe and catches a full disk at
+//     the start instead of in the middle, but is unmeasured for a season pack
+//     of which one episode is wanted.
+//   * --bt-request-peer-speed-limit: aria2 keeps asking for more peers while a
+//     torrent is slower than this. 10M suits a household line;
+//     downloadEngine.peerSpeedTarget raises it.
+//   * the listening port: fixed when downloadEngine.listenPort is set. A port
+//     the firewall lets in makes this server reachable to peers that cannot be
+//     called, often half a public swarm.
 const engineArgs = ({ plan, eng = {}, dataDir, port = PORT, secret = SECRET, stagingRoot = STAGING_ROOT, pid = process.pid }) => {
   const list = (v) => (Array.isArray(v) ? v : String(v || "").split(/[\s,]+/)).map((x) => String(x).trim()).filter(Boolean);
   const alloc = ["none", "prealloc", "trunc", "falloc"].includes(eng.fileAllocation) ? eng.fileAllocation : "none";
@@ -101,11 +84,8 @@ const engineArgs = ({ plan, eng = {}, dataDir, port = PORT, secret = SECRET, sta
     "--bt-load-saved-metadata=true",       // …so a second episode of a pack skips the metadata hunt
     `--file-allocation=${alloc}`,          // "none": preallocating a 4 GB pack stalls the add on Windows
     `--disk-cache=${cache}`,
-    "--auto-save-interval=10",            // the resume file every 10 s: a crash or a kill loses at most 10 s of each download
-    // Keep the DHT routing table between runs. Without a path aria2 looks for
-    // one in ~/.cache and logs "Failed to load DHT routing table" on every
-    // start, beginning each boot with an empty table; persisting it lets peer
-    // discovery warm up instead of starting cold every time.
+    "--auto-save-interval=10",
+    // Keep the DHT routing table between runs, or peer discovery starts cold every time.
     `--dht-file-path=${path.join(dataDir, "aria2", "dht.dat")}`,
     `--dht-file-path6=${path.join(dataDir, "aria2", "dht6.dat")}`,
     `--enable-dht=${dht}`,
@@ -120,15 +100,14 @@ const engineArgs = ({ plan, eng = {}, dataDir, port = PORT, secret = SECRET, sta
     "--console-log-level=warn",
     `--max-concurrent-downloads=${plan.maxConcurrent}`,
     `--bt-max-peers=${plan.btMaxPeers}`,
-    // A dead tracker must not hold up the start. The defaults are 60s each, and
-    // one unreachable entry near the front of the list cost 22 seconds before a
-    // single peer was found (measured 2026-07-27).
+    // A dead tracker must not hold up the start: with the default 60 s each, one
+    // unreachable entry near the front of the list costs 22 seconds before a single peer
+    // is found.
     "--bt-tracker-timeout=8",
     "--bt-tracker-connect-timeout=5",
-    // Fetch the first and last pieces of the wanted file first. Progress for one
-    // file inside a pack only moves when a whole PIECE of that file completes,
-    // so without this the job sits at 0% while aria2 fills pieces elsewhere —
-    // 62 seconds of apparent nothing in the same measurement, versus 2 with it.
+    // Fetch the first and last pieces of the wanted file first. Progress for one file
+    // inside a pack only moves when a whole PIECE of that file completes: 2 seconds with
+    // this, 62 without.
     "--bt-prioritize-piece=head,tail",
     `--bt-request-peer-speed-limit=${speed}`, // keep asking for peers until it's genuinely fast
     "--follow-torrent=true",
@@ -170,9 +149,8 @@ const ensure = async () => {
       try {
         const v = await call("aria2.getVersion");
         console.log(`[aria2] ready — version ${v.version}`);
-        // Re-apply the persisted speed caps on EVERY spawn: the daemon
-        // starts from a fixed arg list with a fresh secret, so any limit
-        // not re-applied here would silently die with the old process.
+        // Re-apply the persisted speed caps on EVERY spawn: any limit not set here would
+        // silently die with the old process.
         try {
           const settings = require("../lib/settings");
           const dl = String(settings.data.aria2MaxDownload || "0");
@@ -196,10 +174,9 @@ const ensure = async () => {
     }
     throw new Error("aria2 did not start (RPC never answered)");
   })();
-  // A start that fails must not be the answer forever: `startup` used to keep
-  // the rejected promise while the daemon sat there deaf, so every later add
-  // and poll failed with "did not start" until the process happened to exit.
-  // Kill it and forget it, and the next caller spawns a fresh one.
+  // A start that fails must not be the answer forever, or every later add and poll
+  // fails until the process happens to exit. Kill it and forget it, and the next
+  // caller spawns a fresh one.
   startup.catch(() => {
     console.warn("[aria2] start failed — the daemon will be respawned on the next request");
     shutdown();
@@ -238,33 +215,29 @@ const rpc = async (method, params) => {
 
 // ---------- downloads ----------
 
-// A magnet arrives as TWO downloads: aria2 first fetches the torrent's details
-// under one GID — a placeholder it names "[METADATA]<hash>" — and then follows
-// it with the real download under another. Only the second one has the files, so
-// this is how we tell them apart. (Guessing from the file extension does not
-// work: the placeholder has no ".torrent" suffix, and taking it for the real
-// download left jobs sitting at 0% while aria2 quietly finished the episode.)
+// A magnet arrives as TWO downloads: aria2 first fetches the torrent's details under
+// one GID, a placeholder it names "[METADATA]<hash>", and then follows it with the
+// real download under another. Only the second one has the files. (Not to be told
+// from a file extension: the placeholder has no ".torrent" suffix.)
 const isMetadataPlaceholder = (files) =>
   files.length === 1 && /\[METADATA\]/i.test(files[0].path || "");
 
-// Adds that haven't registered their infoHash yet: infoHash -> Promise<gid>.
-// Two episodes of one pack are requested in the same tick, and aria2 refuses a
-// second add of the same torrent ("InfoHash … is already registered"), so the
-// second caller has to wait for the first and join it.
+// Adds that haven't registered their infoHash yet: infoHash -> Promise<gid>. Two
+// episodes of one pack are requested in the same tick, and aria2 refuses a second
+// add of the same torrent ("InfoHash … is already registered"), so the second caller
+// waits for the first and joins it.
 const adding = new Map();
 
-// Start (or join) the download of one torrent, wanting `fileIndex` (1-based, the
-// way aria2 numbers files). Returns the GID of the real torrent download.
+// Start (or join) the download of one torrent, wanting `fileIndex` (1-based, the way
+// aria2 numbers files). Returns the GID of the real torrent download.
 //
-// NOT an async function on purpose: the in-flight entry has to be registered in
-// the same tick as the call. Two episodes of a pack are requested together, and
-// if the first `await` happens before the map is written, the second caller
-// still sees nothing in flight and adds the torrent a second time — which aria2
-// rejects with "InfoHash … is already registered" and the episode never starts.
+// NOT an async function on purpose: the in-flight entry has to be registered in the
+// same tick as the call. If an `await` came first, a second episode of the pack
+// would see nothing in flight and add the torrent again, which aria2 rejects.
 //   opts.metaTimeoutMs  how long to wait for the details (default 5 min). The
 //                       queue passes a longer one: its own stall rules
-//                       (media/dlhealth.js) decide when a copy is dead, and
-//                       take it away (removeByInfoHash) — which ends this wait.
+//                       (media/dlhealth.js) decide when a copy is dead and take
+//                       it away (removeByInfoHash), which ends this wait.
 const add = (magnet, infoHash, fileIndex, opts = {}) => {
   const joined = adding.get(infoHash);
   if (joined) return joined.then((gid) => select(gid, fileIndex, true).then(() => gid));
@@ -292,9 +265,8 @@ const add = (magnet, infoHash, fileIndex, opts = {}) => {
       if (st.status === "error") {
         throw new Error(st.errorMessage || "aria2 could not fetch the torrent details");
       }
-      // Taken away while its details were still being looked for
-      // (removeByInfoHash: a second source that failed its probe). Without
-      // this the loop would keep asking about a dead download for 5 minutes.
+      // Taken away while its details were still being looked for (removeByInfoHash).
+      // Without this the loop would keep asking about a dead download for 5 minutes.
       if (st.status === "removed") throw new Error("the download was removed before its details arrived");
       // A cached .torrent (bt-load-saved-metadata) means there was never a
       // placeholder to follow — this GID is already the real download.
@@ -305,8 +277,7 @@ const add = (magnet, infoHash, fileIndex, opts = {}) => {
   })();
 
   adding.set(infoHash, p);                    // synchronous: see the note above
-  // (.catch: `finally` returns a NEW promise that rejects with p — unhandled,
-  // it was logged as an uncaught error every time a torrent had no details)
+  // (.catch: `finally` returns a NEW promise that rejects with p)
   p.finally(() => { if (adding.get(infoHash) === p) adding.delete(infoHash); }).catch(() => {});
 
   // Make sure this caller's file is selected even when it joined an add that was
@@ -330,13 +301,12 @@ const findByInfoHash = async (infoHash) => {
   return null;
 };
 
-// Add (or drop) a file from what this download is fetching. aria2 takes the
-// complete list every time, so read the current selection and adjust it.
+// Add (or drop) a file from what this download is fetching. aria2 takes the complete
+// list every time, so read the current selection and adjust it.
 //
-// One change at a time PER DOWNLOAD: two episodes of a pack joining at once
-// used to read the same selection ({1}), each add its own file and write it
-// back — the second write dropped the first episode, which then sat at 0%
-// for good. The changes for one GID now queue behind each other.
+// One change at a time PER DOWNLOAD: two episodes of a pack joining at once would
+// read the same selection, and the second write would drop the first episode, which
+// then sits at 0% for good.
 const selecting = new Map(); // gid -> the last change's promise
 const select = (gid, fileIndex, wanted) => {
   const prev = selecting.get(gid) || Promise.resolve();
@@ -390,23 +360,22 @@ const status = async (gid) => {
   };
 };
 
-// One file's progress within a download. `null` when the download no longer
-// knows about that index (removed, or metadata not in yet).
+// One file's progress within a download. `null` when the download doesn't know that
+// index (removed, or metadata not in yet).
 const fileProgress = (st, fileIndex) => {
   const f = st.files.find((x) => x.index === Number(fileIndex));
   if (!f || !f.length) return null;
   return { ...f, fraction: Math.min(1, f.completed / f.length) };
 };
 
-// Hold a download back (pre-empting, media/dlprio.js) or let it go again:
-// aria2's per-download speed limit, which it changes on a RUNNING download
-// without restarting it — the download keeps its peers and its place, where
-// a pause would drop them and have to find them again. 0 = no limit.
+// Hold a download back (pre-empting, media/dlprio.js) or let it go again: aria2's
+// per-download speed limit works on a RUNNING download, which keeps its peers and
+// its place, where a pause would drop them. 0 = no limit.
 const limit = (gid, bps) => rpc("aria2.changeOption", [gid, { "max-download-limit": String(Math.max(0, Math.floor(Number(bps) || 0))) }]);
 
 // Who a download is connected to, with what each of them has (bitfields):
-// media/dlhealth.js availability() works out from this whether the people
-// connected even have the pieces still missing.
+// media/dlhealth.js availability() works out from this whether the people connected
+// even have the pieces still missing.
 const peers = (gid) => rpc("aria2.getPeers", [gid]);
 
 // Stop a download and forget it. The bytes on disk are left alone — deciding
@@ -416,9 +385,9 @@ const remove = async (gid) => {
   try { await rpc("aria2.removeDownloadResult", [gid]); } catch {}
 };
 
-// Stop EVERYTHING aria2 holds for a torrent — the "[METADATA]" placeholder
-// included, which is the only thing there is while the details are still
-// being looked for (and which add() has not returned a GID for yet).
+// Stop EVERYTHING aria2 holds for a torrent, the "[METADATA]" placeholder included:
+// the only thing there is while the details are being looked for (and which add()
+// has not returned a GID for yet).
 const removeByInfoHash = async (infoHash) => {
   if (!proc) return 0;
   const wanted = String(infoHash).toLowerCase();
@@ -464,11 +433,10 @@ const shutdown = () => {
 // --stop-with-process covers a hard kill; this is the tidy path.
 process.on("exit", shutdown);
 
-// A server that is asked to stop (a restart, a deploy) lets aria2 stop
-// itself first: aria2.forceShutdown writes every unfinished download's
-// resume file (.aria2) on the way out, where a kill loses whatever came in
-// since the last periodic save (see --auto-save-interval above). lib/shutdown.js
-// gives the hooks a few seconds; the kill in shutdown() still follows.
+// A server that is asked to stop lets aria2 stop itself first: aria2.forceShutdown
+// writes every unfinished download's resume file (.aria2) on the way out, where a
+// kill loses whatever came in since the last periodic save. lib/shutdown.js gives
+// the hooks a few seconds; the kill in shutdown() still follows.
 const rawCall = (method) => new Promise((resolve, reject) => {
   const body = JSON.stringify({ jsonrpc: "2.0", id: "stop", method, params: [`token:${SECRET}`] });
   const req = require("http").request({ host: "127.0.0.1", port: PORT, path: "/jsonrpc", method: "POST", headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) }, timeout: 2000 }, (res) => {
@@ -501,9 +469,8 @@ const stopTidy = async () => {
 try { require("../lib/shutdown").register("download engine", stopTidy); } catch {}
 
 // ---------- global options (admin speed caps) ----------
-// The RPC methods are aria2.getGlobalOption / aria2.changeGlobalOption
-// (there is no setGlobalOption). Values are aria2 strings: "0" = unlimited,
-// "5M", "500K", or plain bytes/sec.
+// aria2.getGlobalOption / aria2.changeGlobalOption (there is no setGlobalOption).
+// Values are aria2 strings: "0" = unlimited, "5M", "500K", or plain bytes/sec.
 const getGlobalOptions = () => rpc("aria2.getGlobalOption", []);
 const setGlobalLimits = ({ download, upload }) =>
   rpc("aria2.changeGlobalOption", [
@@ -516,10 +483,9 @@ const setGlobalLimits = ({ download, upload }) =>
 // must not BOOT the daemon just to display a number).
 const running = () => !!proc;
 
-// Tell a RUNNING daemon the current plan ("Downloads at once" was changed).
-// The global options cover downloads added from now on; the per-download
-// call brings the ones already running to the same peer limit. Never spawns:
-// a daemon that starts later reads the plan in spawnDaemon().
+// Tell a RUNNING daemon the current plan ("Downloads at once" was changed). The
+// global options cover downloads added from now on; the per-download call brings the
+// ones already running to the same peer limit. Never spawns.
 const applyEnginePlan = async () => {
   const plan = enginePlan();
   if (!proc) return { applied: false, ...plan };

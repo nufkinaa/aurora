@@ -1,75 +1,42 @@
-// The Calendar (elia, 2026-11-09: "Let's have a calendar tab with all
-// releases for series and movies a user has in its list.")
-//
-// One person's upcoming and recent releases, for everything they care about:
-//
-//   My List      films and shows they added (library ids and stream refs);
-//   Following    the shows they follow (profiles.followsOf — the follow
-//                feature's own list; what IT downloads is media/follows.js,
-//                nothing here starts anything);
-//   Watching     the shows they have played an episode of in the last
-//                WATCHING_DAYS (the profile's shared title history).
-//
-// …deduped by IMDb id (one title, one set of dates, every reason it is here).
+// The Calendar: one person's upcoming and recent releases, for My List, the shows
+// they follow (nothing here starts a download) and the shows they have played in the
+// last WATCHING_DAYS; one title once, by IMDb id, with every reason it is here.
 //
 // WHAT IS A RELEASE
 //   a show     every episode whose air date (Cinemeta's `released`) falls in
-//              the window. Episodes of one show on one day (a whole season
-//              dropped at once) are ONE entry: "8 new episodes", "S2 E1–E8".
-//              An episode 1 makes it a premiere: "Season 2 premiere"
-//              ("Series premiere" for season 1).
-//   a film     its first cinema date and its first date at home (digital,
-//              physical or TV) — TMDB's, through media/availability.js. Two
-//              entries when both fall in the window. Without a TMDB key films
-//              have no dates (the calendar then lists shows only).
+//              the window. Episodes of one show on one day are ONE entry:
+//              "8 new episodes", "S2 E1–E8". An episode 1 makes it a premiere.
+//   a film     its first cinema date and its first date at home (TMDB's,
+//              through media/availability.js). No TMDB key: no film dates.
 //
-// THE WINDOW  "Coming up" is today and the next AHEAD_DAYS days; "Recently out"
-// the RECENT_DAYS days before today. Grouped by day, in the HOUSEHOLD's time
-// zone (the server's clock — the admin's dates use the same, adminsummary
-// clock()): today is the house's today, whatever device asks — unless the
-// device names its own zone (?tz=, an IANA name; the month grid's apps do),
-// then it is that device's today and its days.
+// THE WINDOW  "Coming up" is today and the next AHEAD_DAYS days; "Recently out" the
+// RECENT_DAYS days before today. In the HOUSEHOLD's time zone (the server's clock),
+// unless the device names its own (?tz=, an IANA name).
 //
-// THE MONTH GRID (`grid`, 2026-11-10: elia, "make it look really like a
-// calendar"). The apps draw whole months, six weeks each, so besides the two
-// lists above the answer carries every day of the months a person can page
-// through: the month before this one, this one, and on to the month that
-// holds today + AHEAD_DAYS (four months as a rule, three or five at some turns) — plus the six days
-// either side of them that a six-week grid shows greyed. One flat map, day →
-// { label, date, items }, every day present (an empty day has items: []), so
-// a picked day always has its heading. Same entries, same words as the lists;
-// built in the same one pass over the same caches (a wider date filter costs
-// nothing: every episode is looked at either way). Older apps (TV 5.9.1,
-// phone 1.1.1) read only `upcoming`/`recent`/`counts`/`empty`, which keep
-// their 60/14-day window and shape exactly.
+// THE MONTH GRID (`grid`)  every day of the months a person can page through: the
+// month before this one to the one that holds today + AHEAD_DAYS, plus the six days
+// either side that a six-week grid shows greyed. One flat map, day → { label, date,
+// items }, every day present. Older apps read only
+// `upcoming`/`recent`/`counts`/`empty`: their window and shape must not change.
 //
-// TIME ZONES. Both sources write most dates as midnight UTC
-// ("2026-11-14T00:00:00.000Z"): that is a calendar DATE, not an instant, and
-// read as an instant it would land on the 13th anywhere west of Greenwich. So
-// a timestamp at exactly 00:00:00.000Z is the date it names, in every time
-// zone; any other timestamp is a real moment (an air time) and lands on the
+// TIME ZONES  Both sources write most dates as midnight UTC: that is a calendar
+// DATE, not an instant, and read as an instant it would land on the day before
+// anywhere west of Greenwich. So a timestamp at exactly 00:00:00.000Z is the date it
+// names, in every zone; any other timestamp is a real moment and lands on the
 // household's day it falls in.
 //
-// THE WORDS are made here, so the website, the TV and the phone print the same
-// ones (`what`, `detail`, `why`, `badge`, the day labels). Day labels follow
-// the asking device's locale (?locale=, a BCP-47 tag) for weekday and month
-// names; "Today", "Tomorrow" and "Yesterday" are the app's own English.
+// THE WORDS are made here (`what`, `detail`, `why`, `badge`, the day labels), so the
+// website, the TV and the phone print the same ones. Weekday and month names follow
+// ?locale=; "Today", "Tomorrow" and "Yesterday" are the app's own English.
 //
-// ON THE SERVER, OR NOT. Each entry says whether the server has it (`state`
-// have / partial / saving / waiting / none, and the badge for it). For what
-// it has not, a released episode or a film out at home offers Save & watch
-// (`canSave`): POST /api/profiles/:id/calendar/save → save() below, which is
-// the title page's own Save & watch — the same pick (smartdl.pickSource: the
-// ★ best clean copy, never a cinema recording, a dub or a release reported
-// bad here) and the same download request, for this person. Only ever on a
-// press: the calendar itself never downloads anything.
+// ON THE SERVER, OR NOT  `state` is have / partial / saving / waiting / none. What
+// is out and not here offers Save & watch (`canSave`): save() below, only ever on a
+// press.
 //
-// CACHE-ONLY. The route reads cached metadata (discover.metaCached, which
-// starts a background refresh of an old entry) and cached release dates
-// (availability.cached). The daily round (refresh(), lib/daily.js
-// "calendar") asks again for every title anyone's calendar holds, and a
-// calendar with titles it knows nothing about yet warms a few in the
-// background (warmFew) — so a new title's dates arrive within minutes.
+// CACHE-ONLY  The route reads cached metadata (discover.metaCached) and cached
+// release dates (availability.cached). The daily round (refresh(), lib/daily.js)
+// asks again for every title, and a calendar with titles it knows nothing about yet
+// warms a few in the background (warmFew).
 "use strict";
 const { plural } = require("../lib/util");
 
@@ -83,7 +50,7 @@ const IMDB = /^tt\d{4,12}$/;
 
 // ---------- days ----------
 
-// "2026-11-14" for a key, ms at its UTC midnight for arithmetic.
+// "2026-11-14" for a key; ms at its UTC midnight for arithmetic.
 const keyMs = (key) => Date.parse(`${key}T00:00:00.000Z`);
 const msKey = (ms) => new Date(ms).toISOString().slice(0, 10);
 const addDays = (key, n) => msKey(keyMs(key) + n * DAY_MS);
@@ -99,11 +66,10 @@ const lastOfMonth = (mk) => addDays(`${addMonths(mk, 1)}-01`, -1);
 const GRID_EDGE = 6; // the other months' days a week row shows before the 1st
 const GRID_TAIL = 14; // …and after the last (six rows: up to two weeks of the next month)
 
-// A zone by its standard name ("eUrOpE/pArIs" → "Europe/Paris", "US/Pacific"
-// → "America/Los_Angeles"), or null when it is not one. Intl takes a zone in
-// any mix of capitals and by every old alias: asked for by name from outside
-// (?tz=), only the standard name may key a cache — a few hundred of them,
-// not every spelling a client can think of.
+// A zone by its standard name ("eUrOpE/pArIs" → "Europe/Paris", "US/Pacific" →
+// "America/Los_Angeles"), or null when it is not one. Intl takes any mix of capitals
+// and every old alias; only the standard name may key a cache, or a client could
+// fill it with spellings.
 const canonTz = (tz) => {
   if (!tz || typeof tz !== "string" || tz.length > 64) return null;
   try {
@@ -134,9 +100,8 @@ const dayIn = (ms, tz) => {
   return `${get("year")}-${get("month")}-${get("day")}`;
 };
 
-// A source's date → { day, at, dateOnly } in the household's zone, or null.
-// `at` is when it counts as out: the instant itself, or — for a plain date —
-// the start of that day (UTC midnight; what matters for a date is the day).
+// A source's date → { day, at, dateOnly } in the household's zone, or null. `at` is
+// when it counts as out: the instant itself, or, for a plain date, UTC midnight.
 const MIDNIGHT_UTC = /T00:00(?::00(?:\.0+)?)?(?:Z|\+00:00)$/;
 const readDate = (value, tz) => {
   if (value == null || value === "") return null;
@@ -195,8 +160,7 @@ const dayLabel = (day, today, locale) => {
   return { label: fmt(locale, { weekday: "short", day: "numeric", month: "short" }).format(d), date: null };
 };
 
-// The first day of the week where the asking device lives: 0 Sunday … 6
-// Saturday (Israel and the US start on Sunday, most of Europe on Monday).
+// The first day of the week where the asking device lives: 0 Sunday … 6 Saturday.
 // Intl's week data when the runtime has it, else a small table by region.
 const SUNDAY_REGIONS = new Set(["US", "CA", "IL", "JP", "BR", "MX", "PH", "KR", "TW", "HK", "IN", "ZA", "AU", "SA", "PE", "CO", "VE", "AR", "GT", "PA", "DO", "PR", "SG", "TH", "ID", "MO", "KE", "PK", "BD", "NP", "ZW", "BZ", "BS", "JM", "TT", "HN", "NI", "SV", "PY", "BT", "KH", "LA", "MM", "MT", "WS", "UM", "VI", "GU", "AS", "MH", "ET", "MZ", "BW", "YE"]);
 const SATURDAY_REGIONS = new Set(["AE", "AF", "BH", "DJ", "DZ", "EG", "IQ", "IR", "JO", "KW", "LY", "OM", "QA", "SD", "SY"]);
@@ -292,9 +256,10 @@ const badgeFor = (state, owned, total) =>
 // ---------- the titles one person cares about ----------
 
 // deps: { watchlist, follows, episodeRows, findById, imdbIdFor, now }
-//   watchlist    profiles.getWatchlist — library id strings / stream refs
-//   follows      profiles.followsOf — [{ imdbId, title, at }]
-//   episodeRows  profiles.streamEpisodeProgress — { "tt1:2:3": { position, finished, updatedAt } }
+//   watchlist    profiles.getWatchlist: library id strings / stream refs
+//   follows      profiles.followsOf: [{ imdbId, title, at }]
+//   episodeRows  profiles.streamEpisodeProgress:
+//                { "tt1:2:3": { position, finished, updatedAt } }
 // → [{ imdbId, type, title, year, poster, libId, why: [..] }] (no duplicates)
 const collect = ({ watchlist = [], follows = [], episodeRows = {}, findById = () => null, imdbIdFor = () => null, now = Date.now() } = {}) => {
   const byId = new Map();
@@ -344,14 +309,13 @@ const collect = ({ watchlist = [], follows = [], episodeRows = {}, findById = ()
 
 // titles   collect()'s list
 // deps     metaOf(imdbId) → the series meta ({ title, year, poster, seasons }) or null (shows)
-//          filmOf(imdbId) → { title, year, poster } or null (films; may be null — the title from the list stands)
+//          filmOf(imdbId) → { title, year, poster } or null (films; null: the list's title stands)
 //          availOf(imdbId) → { homeAt, theatricalAt } or null (films)
 //          ownedOf({ imdbId, type, title, year, season?, episode? }) → the library item or null
 //          libraryOf({ imdbId, type, title, year }) → the library film/show or null (to open it)
 //          jobOf({ imdbId, type, season?, episode? }) → a live download job or null
 // opts     now, tz, locale, torrentsOn, aheadDays, recentDays,
-//          grid: false → the two lists only, no `grid` / `next` (an app that
-//          does not draw the month: forProfile)
+//          grid: false → the two lists only, no `grid` / `next`
 const build = (titles, deps = {}, opts = {}) => {
   const now = opts.now || Date.now();
   const tz = canonTz(opts.tz) || "UTC";
@@ -361,8 +325,7 @@ const build = (titles, deps = {}, opts = {}) => {
   const today = dayIn(now, tz);
   const first = addDays(today, -back);
   const last = addDays(today, ahead);
-  // the month grid's days (see THE MONTH GRID above): the month before this
-  // one to the month holding the window's last day, and the greyed edges
+  // the month grid's days (THE MONTH GRID above), and the greyed edges
   const months = [];
   for (let mk = addMonths(monthOf(today), -1); mk <= monthOf(last); mk = addMonths(mk, 1)) months.push(mk);
   const gridFrom = addDays(`${months[0]}-01`, -GRID_EDGE);
@@ -518,7 +481,7 @@ const build = (titles, deps = {}, opts = {}) => {
       .sort((a, b) => (newestFirst ? (a < b ? 1 : -1) : a < b ? -1 : 1))
       .map((day) => ({ day, ...dayLabel(day, today, locale), items: days.get(day).sort(dayOrder) }));
   };
-  // (the two lists keep their own 60/14-day window: what older apps were built on)
+  // (the two lists keep their own window: older apps are built on it)
   const upcoming = group(entries.filter((e) => e.day >= today && e.day <= last), false);
   const recent = group(entries.filter((e) => e.day < today && e.day >= first), true);
   const count = (g) => g.reduce((n, d) => n + d.items.length, 0);
@@ -565,11 +528,9 @@ const finishGrid = (grid) => ({
   }),
 });
 
-// What comes next: the first release from today on that is not out yet —
-// { key, day, title, what, kind, when: "Today" | "Tomorrow" | "In 3 days" }.
-// Only as far as the last month's last day: the greyed days after it are on
-// the grid, but nobody can page to them, and a line that leads nowhere is
-// worse than none.
+// What comes next: the first release from today on that is not out yet, { key, day,
+// title, what, kind, when: "Today" | "Tomorrow" | "In 3 days" }. Only as far as the
+// last month's last day: nobody can page to the greyed days after it.
 const nextOf = (grid, today) => {
   if (!grid || !grid.byDay) return null;
   const months = Array.isArray(grid.months) ? grid.months : [];
@@ -583,9 +544,9 @@ const nextOf = (grid, today) => {
   return null;
 };
 
-// The calendar with only the entries `keep(items) → items` lets through (a
-// kids profile's gate, lib/kids.js): both lists, their counts, the grid's
-// days, the months' lines and the next-up line, all made again.
+// The calendar with only the entries `keep(items) → items` lets through (a kids
+// profile's gate, lib/kids.js): the lists, their counts, the grid's days, the
+// months' lines and the next-up line, all made again.
 const restrict = (body, keep) => {
   if (!body || typeof body !== "object") return body;
   const pick = (items) => (Array.isArray(items) ? keep(items) || [] : []);
@@ -658,9 +619,8 @@ const serverLocale = () => {
   try { return Intl.DateTimeFormat().resolvedOptions().locale || "en-GB"; } catch { return "en-GB"; }
 };
 
-// One person's calendar, from the caches. Sync.
-// grid: false — the two lists alone (what TV 5.9.1 and phone 1.1.1 ask for and
-// read: the month's days would triple what they download for nothing).
+// One person's calendar, from the caches. Sync. grid: false: the two lists alone,
+// for older apps (the month's days would triple what they download for nothing).
 const forProfile = (profileId, { locale = null, tz = null, grid = true, now = Date.now() } = {}, mods = live()) => {
   const { scanner, identity, discover, availability, downloads } = mods;
   const titles = titlesOf(profileId, mods);
@@ -673,8 +633,8 @@ const forProfile = (profileId, { locale = null, tz = null, grid = true, now = Da
       metaOf: (id) => discover.metaCached("series", id),
       filmOf: (id) => discover.metaCached("movie", id),
       availOf: (id) => availability.cached(id),
-      // a film whose dates are still to come in: one from this year or last
-      // (older ones are out by now and have no dates worth asking for)
+      // a film whose dates are still to come in: one from this year or last (older ones
+      // are out by now)
       filmPending: (t) => availability.isAmbiguous({ ...t, type: "movie" }, now) && !!require("../config").TMDB_KEY,
       ownedOf: (want) => identity.findLibraryPlayable(want, maps),
       libraryOf: (want) => identity.findLibraryFor(want, maps),
@@ -714,10 +674,10 @@ const warmFew = async (titles, mods = live(), max = MAX_WARM) => {
   return spent;
 };
 
-// The daily round ("calendar", lib/daily.js): every title on anyone's
-// calendar is asked again — a show's episode list when its answer is a day
-// old (a show that has not aired for half a year: once a week), a recent
-// film's release dates when they are not settled. Two at a time.
+// The daily round ("calendar", lib/daily.js): every title on anyone's calendar is
+// asked again: a show's episode list when its answer is a day old (a show that has
+// not aired for half a year: once a week), a recent film's release dates when they
+// are not settled. Two at a time.
 const REFRESH_AGE_MS = 20 * 3600 * 1000;
 const QUIET_REFRESH_MS = 7 * DAY_MS;
 const QUIET_AFTER_MS = 180 * DAY_MS;
@@ -768,8 +728,8 @@ const refresh = async (mods = live(), now = Date.now()) => {
 // ---------- Save & watch ----------
 
 // The title page's Save & watch, for one calendar entry: the best source
-// (smartdl.pickSource, the rule the TV's playBest and the website use) asked
-// for as this person's download. Never called by anything but a press.
+// (smartdl.pickSource: never a cinema recording, a dub or a release reported bad
+// here) asked for as this person's download. Never called by anything but a press.
 // → { ok: true, state, line, job? } | { ok: false, why, line }
 const save = async (profileId, { imdbId, type, season = null, episode = null } = {}, mods = live()) => {
   const { profiles, discover, identity, downloads } = mods;
