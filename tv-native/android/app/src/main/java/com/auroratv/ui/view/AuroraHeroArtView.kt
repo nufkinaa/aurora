@@ -1,8 +1,12 @@
 package com.auroratv.ui.view
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.PointF
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.Animatable
@@ -20,6 +24,7 @@ import com.auroratv.ui.home.ColumnLink
 import com.auroratv.ui.home.Horizon
 import com.auroratv.ui.image.AuroraBitmaps
 import com.auroratv.ui.image.AuroraImages
+import com.auroratv.ui.image.HeroLight
 import com.auroratv.ui.image.PictureSense
 import com.facebook.drawee.backends.pipeline.Fresco
 import com.facebook.drawee.controller.BaseControllerListener
@@ -32,8 +37,9 @@ import com.facebook.react.views.view.ReactViewGroup
 /**
  * "AuroraHeroArt": the picture that carries Home and a title's page, and the horizon where it ends.
  * Bottom to top: the picture (the last one stays until the next has loaded, then they cross-fade),
- * the React children (a trailer), the shade the words lie on, all cut along the planet's edge; then
- * the light over it ([Horizon]), which slides from the last title's place to this one's.
+ * the React children (a trailer), the shade the words lie on, beside the words the picture's own light
+ * ([HeroLight]), all cut along the planet's edge; then the light over it ([Horizon]), which slides from
+ * the last title's place to this one's.
  *
  * The art goes with the AuroraSlideColumn that shares `link`, and fades as it leaves.
  * Pictures go through the request React Native's own `<Image>` would build ([AuroraImages]).
@@ -55,7 +61,10 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   var linkProp = ""
 
   // ---- the pictures: the one shown, and the one that comes ------------------------------------
-  private class Slot(val holder: DraweeHolder<GenericDraweeHierarchy>)
+  private class Slot(val holder: DraweeHolder<GenericDraweeHierarchy>) {
+    var light: Bitmap? = null
+    var lit = 0.0
+  }
   private val slots = Array(2) {
     Slot(DraweeHolder.create(AuroraImages.hierarchy(context, ScalingUtils.ScaleType.FOCUS_CROP, 0), context))
   }
@@ -78,6 +87,9 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   private var attachedToWindow = false
   private val art = Rect()
   private val shade = RectF()
+  private val beside = RectF()
+  // light on light: the stars go on shining through it
+  private val lightPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN) }
 
   private inner class Move(private val frames: DoubleArray, private val to: Double, val get: () -> Double, val set: (Double) -> Unit) : AuroraDriver {
     private val t = AuroraTiming(frames, to)
@@ -146,6 +158,9 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
       topAlpha = 0.0
     }
     moves.remove("art")?.let { AuroraClock.remove(it) }
+    moves.remove("light")?.let { AuroraClock.remove(it) }
+    slots[top].light = null
+    slots[top].lit = 0.0
     submit(gen, uri.ifEmpty { fallbackUri }, if (uri.isEmpty()) fallbackHeadersJson else headersJson, if (uri.isEmpty()) fallbackBlur else 0f)
   }
 
@@ -166,6 +181,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
         .setControllerListener(object : BaseControllerListener<Any>() {
           override fun onFinalImageSet(id: String?, imageInfo: Any?, animatable: Animatable?) {
             if (gen != generation) return
+            if (stands < 1) shine(gen, slot, at, headers)
             aim = { then -> aimAt(gen, slot, at, headers, blurDp, then) }
             aim?.invoke(appear)
           }
@@ -177,6 +193,24 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
           }
         })
         .build()
+  }
+
+  /** The picture's light behind the words: it comes a moment after the picture, once its colours are read. */
+  private fun shine(gen: Int, slot: Int, at: Uri, headers: String) {
+    PictureSense.read(
+      context, at, AuroraImages.headersOf(headers), 72,
+      { px, w, h ->
+        val light = Bitmap.createBitmap(HeroLight.of(px, w, h, 1 - stands, COMES_IN), HeroLight.W, HeroLight.H, Bitmap.Config.ARGB_8888)
+        post {
+          if (gen == generation) {
+            val s = slots[slot]
+            s.light = light
+            move("light", UiTheme.horizonFrames, 1.0, { s.lit }, { s.lit = it })
+          }
+        }
+      },
+      {},
+    )
   }
 
   /** A window taller than wide shows a piece of the picture: the piece with the faces. */
@@ -234,6 +268,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     val up = ((tall - h) * HEADROOM).toInt()
     art.set(w - wide, -up, w, tall - up)
     if (stands < 1) shade.set(art) else shade.set(0f, 0f, w.toFloat(), h.toFloat())
+    beside.set(0f, 0f, (w * HeroLight.OVER).toFloat(), h.toFloat())
   }
 
   override fun dispatchDraw(canvas: Canvas) {
@@ -259,6 +294,17 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     if (uri.isEmpty() && fallbackUri.isEmpty()) return
     // (beside the words: the sky itself, which the picture's left side and its foot go over into)
     AuroraBitmaps.raw(context, if (stands < 1) R.drawable.aurora_hero_side else R.drawable.aurora_hero_scrim)?.let { canvas.drawBitmap(it, null, shade, AuroraImages.BITMAP_PAINT) }
+    if (stands < 1) {
+      // (the last one goes as the new picture comes)
+      if (topAlpha < 1.0) light(canvas, 1 - top, 1 - topAlpha)
+      light(canvas, top, 1.0)
+    }
+  }
+
+  private fun light(canvas: Canvas, slot: Int, k: Double) {
+    val s = slots[slot]
+    lightPaint.alpha = alpha8(s.lit * k)
+    if (lightPaint.alpha > 0) s.light?.let { canvas.drawBitmap(it, null, beside, lightPaint) }
   }
 
   private fun picture(canvas: Canvas, slot: Int, alpha: Int) {
@@ -333,11 +379,17 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     generation++
     still()
     dropLink()
-    for (s in slots) s.holder.controller = null
+    for (s in slots) {
+      s.holder.controller = null
+      s.light = null
+      s.lit = 0.0
+    }
   }
 
   companion object {
     private const val HEADROOM = .22f
     private const val NARROW = .72 // (of the picture's width)
+    /** Over how much of its width the picture comes in (tools/gen_night.py, aurora_hero_side). */
+    private const val COMES_IN = .42
   }
 }
