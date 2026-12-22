@@ -20,7 +20,7 @@ section > details > summary { font-size: 16px; padding: 18px 0; color: var(--ink
 .finder .seek { margin: 0; padding-right: 0; }
 .finder .x { position: absolute; right: 14px; top: 5px; }
 .hits h3 { font-size: 14px; font-weight: 600; color: var(--ink3); margin: 22px 0 4px; }
-.hits { outline: 0; }
+.look { outline: 0; }
 .hits p { padding: 22px 0; }
 .map > div { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; padding: 12px 0; border-bottom: 1px solid var(--line); } .map > div:last-child { border: 0; }
 .map .hit { min-height: 44px; gap: 11px; padding: 5px 12px; font-size: 15px; } .map .hit b { font-weight: 560; } .map .hit:first-child { grid-column: 1 / -1; } .map .hit:first-child b { font-size: 17px; font-weight: 680; }

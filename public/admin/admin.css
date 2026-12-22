@@ -282,7 +282,7 @@ body:has(dialog[open]) #toast { inset: calc(14px + env(safe-area-inset-top)) aut
   .top { margin: 34px 0 30px; } .screen { padding-bottom: 40px; position: relative; }
   .verdict { padding-top: 40px; } .verdict h1 { max-width: none; } .verdict .arc { --tall: 90px; margin-top: -60px; margin-bottom: -84px; margin-left: 0; margin-right: 0; }
   .two { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr); gap: 0 56px; }
-  .two section:first-child { margin-top: 0; } .two > .numbers { grid-column: 1 / -1; margin: 0 0 40px; }
+  .two section:first-child { margin-top: 0; } .two .desk section:first-child { margin-top: 44px; } .two > .numbers { grid-column: 1 / -1; margin: 0 0 40px; }
   .rows.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 56px; }
   a.into:hover b, .row a:hover b { color: #fff; } a.into:hover .chev { color: var(--ink); }
   #toast { bottom: 36px; } #quiet { bottom: 0; }

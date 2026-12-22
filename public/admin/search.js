@@ -30,12 +30,12 @@ export const open = () => {
   const s = sheet(() => {
     let i = 0;
     const groups = found();
-    return h`<form class="look"><label class="seek"><span class="sr">Find anything</span>${icon("find")}<input type="search" placeholder="A person, a title, a page" autocomplete="off" enterkeyhint="go"><button type="button" class="x" data-do="close" aria-label="Close">${icon("close")}</button></label>
-      <div class="hits ${q.trim() ? "" : "map"}" tabindex="-1"${raw(touch ? " autofocus" : "")}>${groups.length ? groups.map(([name, a]) => h`<h3 data-k="${name}"${raw(q.trim() ? "" : ' class="sr"')}>${name}</h3><div data-k="in-${name}">${a.map((x) => { const k = i++; return h`<a data-k="${name}-${x.to}-${x.name}" class="hit" href="#/${x.to}"${raw(k === at ? ' aria-selected="true"' : "")}>${x.lead || h`<span class="ic t${placeOf(x.to)}">${icon(x.ic)}</span>`}<b>${nm(x.name)}</b>${x.note ? h`<small>${nm(x.note)}</small>` : ""}</a>`; })}</div>`) : h`<p>Nothing by that name.</p>`}</div></form>`;
+    return h`<form class="look" tabindex="-1"${raw(touch ? " autofocus" : "")}><label class="seek"><span class="sr">Find anything</span>${icon("find")}<input type="search" placeholder="A person, a title, a page" autocomplete="off" enterkeyhint="go"><button type="button" class="x" data-do="close" aria-label="Close">${icon("close")}</button></label>
+      <div class="hits ${q.trim() ? "" : "map"}">${groups.length ? groups.map(([name, a]) => h`<h3 data-k="${name}"${raw(q.trim() ? "" : ' class="sr"')}>${name}</h3><div data-k="in-${name}">${a.map((x) => { const k = i++; return h`<a data-k="${name}-${x.to}-${x.name}" class="hit" href="#/${x.to}"${raw(k === at ? ' aria-selected="true"' : "")}>${x.lead || h`<span class="ic t${placeOf(x.to)}">${icon(x.ic)}</span>`}<b>${nm(x.name)}</b>${x.note ? h`<small>${nm(x.note)}</small>` : ""}</a>`; })}</div>`) : h`<p>Nothing by that name.</p>`}</div></form>`;
   });
   s.el.classList.add("finder");
   const input = s.el.querySelector("input");
-  if (!touch) input.focus();
+  if (touch) s.el.scrollTop = 0; else input.focus();
   const draw = () => { if (s.el.isConnected) s.paint(); };
   shared("/api/admin/people").then((d) => { people = d.people; draw(); }).catch(() => {});
   shared("/api/admin/titles", 120000).then((d) => { titles = d.titles; draw(); }).catch(() => {});
