@@ -36,7 +36,7 @@ const ui = suite({
   },
 });
 
-const PRIMARY = ".detail-actions > .btn-primary";
+const PRIMARY = '[data-ui="detail.play"]';
 const REFUSED_403 = /Failed to load resource.*403/;
 const WALL_401 = /Failed to load resource.*401/;
 

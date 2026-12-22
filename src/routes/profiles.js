@@ -618,6 +618,15 @@ router.post("/api/profiles/:id/progress/mark", gate, (req, res) => {
   res.json({ ok: true, count: entries.length });
 });
 
+// The file this person plays a title with, when there are several of it
+// (media/versions.js). Body: { itemId } — the version's own library id.
+router.post("/api/profiles/:id/version", gate, (req, res) => {
+  const { itemId } = req.body || {};
+  if (badItemId(itemId)) return res.status(400).json({ error: "itemId required" });
+  if (!require("../media/versions").choose(req.params.id, itemId)) return res.status(404).json({ error: "Not found" });
+  res.json({ ok: true, itemId });
+});
+
 router.post("/api/profiles/:id/progress", gate, (req, res) => {
   const { itemId, position, duration, item } = req.body || {};
   if (badItemId(itemId) || typeof position !== "number" || typeof duration !== "number") {

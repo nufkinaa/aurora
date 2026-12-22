@@ -47,6 +47,7 @@ const stateFor = (profileId) => {
   if (!s.streamItems) s.streamItems = {};  // torrent id -> play-item meta (for Continue Watching)
   if (!s.upNextDismissed) s.upNextDismissed = {}; // showId -> dismissed NEXT-episode id
   if (!s.titles) s.titles = {};            // title key (imdbId[:s:e]) -> shared history row
+  if (!s.versions) s.versions = {};        // title key -> the library file chosen to play it (media/versions.js)
   return s;
 };
 
@@ -1935,6 +1936,17 @@ const markProgress = (profileId, entries) => {
   store.save();
 };
 
+// Which file of a title this person plays, when the library holds several
+// (media/versions.js finds the title's key and checks the file is still there).
+const versionFor = (profileId, key) => (profileId && exists(profileId) && stateFor(profileId).versions[key]) || null;
+const setVersion = (profileId, key, itemId) => {
+  const { versions } = stateFor(profileId);
+  if ((versions[key] || null) === (itemId || null)) return;
+  if (itemId) versions[key] = String(itemId);
+  else delete versions[key];
+  store.save();
+};
+
 // Hide the synthesized "up next" card for one show. clearProgress cannot do
 // this — the card's id is the NEXT episode's, while the progress row that
 // spawns it lives under the PREVIOUS one, so deleting by the card's id was a
@@ -1948,6 +1960,8 @@ const dismissUpNext = (profileId, showId, episodeId) => {
 };
 
 module.exports = {
+  versionFor,
+  setVersion,
   PREF_SWITCHES,
   PLAYER_OPTIONS,
   shapeStamp,

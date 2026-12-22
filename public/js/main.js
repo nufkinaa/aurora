@@ -14,6 +14,7 @@ import { openFaceMenu } from "./face.js";
 import { askNews } from "./news.js";
 import { watchDownloads } from "./arrivals.js";
 import { route, startRouter, navigate } from "./router.js";
+import { reload } from "./back.js";
 import { state, loadProfiles, setProfile, refreshPersonPrefs, isKids } from "./state.js";
 import { api, setAuthToken, forgetWarm, trustEarly } from "./api.js";
 import { connect, reconnect, onMessage } from "./ws.js";
@@ -79,8 +80,9 @@ const firstScreen = new Promise((resolve) => {
 // function still reaches current.cleanup; they're all warmed right after
 // boot (see the idle callback at the bottom) so a real click never waits
 // on the network.
-const renderDetailLazy = (root, opts) =>
-  import("./screens/discover-detail.js").then((m) => m.renderDetail(root, opts));
+// (a title's page: its address may name an episode, `?s=2&e=5`)
+const titlePage = (root, opts) =>
+  import("./screens/title.js").then((m) => m.renderTitle(root, opts));
 // A page that is still on its way (the screen's code, then its first data)
 // shows its outline instead of an empty dark page (2026-10-07): a heading bar
 // and a grid of cards, shimmering. Gone the moment the screen has painted.
@@ -117,9 +119,9 @@ route("/search/:q", (root, p) => import("./screens/search.js").then((m) => {
   return m.renderSearch(root);
 }));
 // One detail page for everything — a title looks the same whether it is on
-// disk, streamable, or both (see screens/discover-detail.js).
-route("/movie/:id", (root, p) => renderDetailLazy(root, { source: "library", type: "movie", id: p.id }));
-route("/show/:id", (root, p) => renderDetailLazy(root, { source: "library", type: "show", id: p.id }));
+// disk, streamable, or both (see screens/title.js).
+route("/movie/:id", (root, p) => titlePage(root, { source: "library", type: "movie", address: p.id }));
+route("/show/:id", (root, p) => titlePage(root, { source: "library", type: "show", address: p.id }));
 route("/play/:id", (root, p) => import("./screens/player.js").then((m) => m.renderPlayer(root, p)));
 route("/downloads", (root, p) => import("./screens/downloads.js").then((m) => m.renderDownloads(root, p)));
 // Join a watch party by code: look the party up, hand its item to the
@@ -137,17 +139,7 @@ route("/party/:code", async (root, p) => {
   if (String(party.item.id).startsWith("torrent|")) state.pendingItems[party.item.id] = party.item;
   navigate(`#/play/${encodeURIComponent(party.item.id)}?party=${code}`);
 });
-// `#/discover/series/tt123?s=2&e=5` opens season 2 with episode 5's sources
-// showing — where Up next lands for a streamed show.
-route("/discover/:type/:id", (root, p) => {
-  const [id, q = ""] = String(p.id).split("?");
-  const qs = new URLSearchParams(q);
-  const s = parseInt(qs.get("s") || "", 10);
-  const e = parseInt(qs.get("e") || "", 10);
-  // `?save=1`: opened from a franchise page's Save & watch — the page presses
-  // its own Save & watch once (that press, carried over; discover-detail.js)
-  return renderDetailLazy(root, { source: "discover", type: p.type, id, jump: s > 0 && e > 0 ? { season: s, episode: e } : null, save: qs.get("save") === "1" });
-});
+route("/discover/:type/:id", (root, p) => titlePage(root, { source: "discover", type: p.type, address: p.id }));
 route("/preferences", (root, p) => import("./screens/preferences.js").then((m) => m.renderPreferences(root, p)));
 route("/preferences/:group", (root, p) => import("./screens/preferences.js").then((m) => m.renderPreferences(root, p)));
 route("/you", lazy("./screens/you.js", "renderYou"));
@@ -299,7 +291,7 @@ const signOutHere = async () => {
   try { await api.logout(); } catch {}
   // forget the device's shortcuts back in
   forgetProfile(state.profile && state.profile.id);
-  location.reload();
+  reload();
 };
 document.addEventListener("aurora-sign-out", () => signOutHere());
 
@@ -575,7 +567,7 @@ firstScreen.then(async () => {
   await whenIdle();
   startRemote(); // [phone-remote]
   for (const f of [
-    "./screens/browse.js", "./screens/search.js", "./screens/discover-detail.js",
+    "./screens/browse.js", "./screens/search.js", "./screens/title.js",
     "./screens/player.js", "./screens/preferences.js",
     "./screens/wrapped.js", "./screens/taste.js", "./screens/mylist.js", "./screens/choose.js",
   ]) {

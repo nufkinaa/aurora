@@ -4,6 +4,8 @@ import { trailToast } from "./trail.js"; // [report trail] the words of every to
 import { blurOf } from "./blur.js";
 import { warmOffer, warmReset, warmGo } from "./warm.js";
 import { icons } from "./icons.js";
+import { holdBack } from "./back.js";
+import { land } from "./land.js";
 export { icons };
 
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -135,15 +137,13 @@ const PROXY_ART_HOSTS = new Set([
 // drawn 150px wide on a phone doesn't need a 200 KB scan. Local library
 // covers (/img/<id>) and proxied catalogue art both take it; stills, frames
 // and unknown hosts pass through untouched.
-// `full` (artUpgrade.js): the address the picture deserves regardless of the
-// line — the one the idle-time upgrade swaps in later.
 const ART_MAX = 1920;
-export const artUrl = (u, w, { full = false } = {}) => {
+export const artUrl = (u, w) => {
   if (!u || typeof u !== "string") return u;
   // On a slow line (net.js) the picture is asked for at the size it is drawn,
   // not at the screen's 2–3× density: about a third of the bytes, and on a
   // phone-sized poster the difference is hard to see.
-  const density = lite() && !full ? 1 : Math.min(2, window.devicePixelRatio || 1);
+  const density = lite() ? 1 : Math.min(2, window.devicePixelRatio || 1);
   // 1920: as wide as the catalogue's backdrops come. (This stopped at 1280
   // until 1.6.81, and the billboard — drawn ~2100px wide on a 1080p monitor,
   // more on a scaled laptop — was that picture stretched: elia's "the hero
@@ -170,15 +170,6 @@ export const heroCover = (u) =>
   typeof u === "string" && /^https:\/\/[a-z0-9.-]*metahub\.space\/poster\/(small|medium)\//.test(u)
     ? u.replace(/\/poster\/(small|medium)\//, "/poster/large/")
     : u;
-// Is the poster what this screen's hero shows (the portrait rule in CSS)?
-export const heroShowsPoster = () => {
-  try { return matchMedia("(max-width: 900px) and (orientation: portrait)").matches; } catch { return false; }
-};
-
-// How wide a full-bleed hero backdrop is worth fetching for this screen.
-// (CSS pixels — artUrl multiplies by the screen's density and stops at the
-// source's own 1920.)
-export const heroArtWidth = ({ full = false } = {}) => Math.min(lite() && !full ? 780 : ART_MAX, window.innerWidth);
 
 // A poster <img> that can never strand a grey tile. Browsers never retry a
 // failed image on their own, so one transient CDN hiccup used to leave a
@@ -896,6 +887,7 @@ export const openDialog = ({
   const close = (reason = "close") => {
     if (closed) return;
     closed = true;
+    letGo();
     const at = dialogStack.lastIndexOf(me);
     if (at >= 0) dialogStack.splice(at, 1);
     document.removeEventListener("ui-back", onBack, true);
@@ -905,7 +897,7 @@ export const openDialog = ({
     if (removeDelay) setTimeout(() => wrap.remove(), removeDelay);
     else wrap.remove();
     if (returnTo && returnTo.isConnected && (!document.activeElement || document.activeElement === document.body || wrap.contains(document.activeElement))) {
-      returnTo.focus({ preventScroll: true });
+      land(returnTo);
     }
     if (onClose) onClose(reason);
   };
@@ -953,6 +945,9 @@ export const openDialog = ({
     else close("esc");
   };
   window.addEventListener("keydown", onKey, true);
+  // The browser's Back: one step back inside the dialog, or it closes. (One
+  // that must be answered holds nothing.)
+  const letGo = dismissible ? holdBack(() => { if (back) back(); else close("esc"); return !closed; }) : () => {};
   const wrap = el("div", {
     class: `modal-backdrop ui-overlay${wrapCls ? ` ${wrapCls}` : ""}`,
     onclick: (e) => { if (e.target === wrap && dismissible) close("outside"); },
@@ -970,15 +965,13 @@ export const openDialog = ({
   focusMod().then((m) => {
     if (closed) return;
     m.pushScope(wrap);
-    const t = pick();
-    if (t) t.focus({ preventScroll: true });
+    land(pick());
     // (what opened it may still be settling its own focus — the wall lands on
     // a tile a moment later: the dialog keeps the focus it chose, unless another
     // one has opened over it)
     setTimeout(() => {
       if (closed || dialogStack[dialogStack.length - 1] !== me || wrap.contains(document.activeElement)) return;
-      const again = pick();
-      if (again) again.focus({ preventScroll: true });
+      land(pick());
     }, 80);
   }).catch(() => {});
   const set = (spec = {}) => {
@@ -989,7 +982,7 @@ export const openDialog = ({
     foot.hidden = !a.length;
     bodyEl.scrollTop = 0;
     focus = spec.focus ?? null;
-    setTimeout(() => { if (!closed) { const t = pick(); if (t) t.focus({ preventScroll: true }); } }, 40);
+    setTimeout(() => { if (!closed) land(pick()); }, 40);
   };
   return { wrap, card, head, body: bodyEl, foot, close, set };
 };

@@ -8,9 +8,6 @@ import { ls } from "./store.js";
 
 export const PLACE = "On this device";
 export const deviceIcon = icons.downloadDevice;
-// The file itself (into the computer's own folder, not a copy inside Aurora)
-export const fileIcon =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.500 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.500z"/><path d="M13.500 3v5.500H19"/><path d="M12 11.300v5.900m-2.600-2.500 2.600 2.600 2.600-2.600"/></svg>';
 
 // ---------- the words ----------
 export const pctOf = (p) => Math.max(0, Math.min(100, Math.round((Number(p) || 0) * 100)));

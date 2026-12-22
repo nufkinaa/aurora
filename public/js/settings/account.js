@@ -3,6 +3,7 @@ import { el, toast, openDialog, confirmSheet } from "../ui.js";
 import { state, setProfile, loadProfiles } from "../state.js";
 import { api } from "../api.js";
 import { paintFace } from "../shell.js";
+import { reload } from "../back.js";
 import { forgetProfile, ls } from "../store.js";
 import { goLine, switchLine, part, prefNow, savePref } from "./lines.js";
 
@@ -221,7 +222,7 @@ const deleteMe = async () => {
   if (!sure) return;
   try { await api.deleteProfile(p.id); } catch (e) { return toast((e && e.message) || "Couldn't delete it."); }
   forgetProfile(p.id);
-  location.reload();
+  reload();
 };
 
 // Can this server connect Google? Remembered, so the page waits for it once a device at most.

@@ -8,10 +8,19 @@ import { emit, onMessage } from "./ws.js";
 import { navigate } from "./router.js";
 import { paintBusy } from "./shell.js";
 import { isNews } from "./news.js";
-import { replaceEndedLine } from "./replaceCopy.js";
 import { readyText } from "./readyNotice.js";
 import { watchArrivals } from "./recommend.js";
 import { ls } from "./store.js";
+
+// Another version of yours that ended without you (it failed, or the admin took it back)
+const replaceEndedLine = (job) => {
+  if (!job || !job.replaces || !job.mine) return null;
+  const name = job.title || "That title";
+  if (job.status === "error") return `${name}: the other copy didn't come through. Yours stays.`;
+  if (job.status === "declined") return `${name}: ${state.adminName} said no to another copy. Yours stays.`;
+  if (job.status === "canceled" && job.canceledBy === "admin") return `${name}: ${state.adminName} stopped the other copy. Yours stays.`;
+  return null;
+};
 
 const MOVING = ["pending", "approved", "downloading"];
 
@@ -89,7 +98,8 @@ const pushOn = () => ls.get("aurora-push") === "1";
 // A film is on: a finished download may say one quiet line, nothing more.
 const watching = () => !!document.querySelector(".player");
 
-// `caughtUp`: from a list read after a gap, not live
+// `caughtUp`: from a list read after a gap, not live. state.waitingFor: the
+// title page that shows it getting ready starts it by itself (screens/title.js)
 const onUpdate = ({ job, caughtUp }) => {
   if (!job) return;
   const was = downloads.get(job.id);
@@ -97,7 +107,7 @@ const onUpdate = ({ job, caughtUp }) => {
     const ended = replaceEndedLine(job); // another version that ended without you
     if (ended) toast(ended);
   }
-  const landed = was && job.status === "done" && job.libraryId && job.mine && !job.smart && !job.seenAt && !(was.status === "done" && was.libraryId);
+  const landed = was && job.status === "done" && job.libraryId && job.mine && !job.smart && !job.seenAt && job.id !== state.waitingFor && !(was.status === "done" && was.libraryId);
   downloads.set(job.id, job);
   paint();
   // (the server's words, the same on the TV and the phone; the person can

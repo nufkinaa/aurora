@@ -2,7 +2,7 @@
 // film is out at home (CAM, TS, TC, screener, HC — the server reads them off
 // the release name, src/media/releasekind.js, and sends `cam`, `prerelease`,
 // `hardsub`, `badge` and `warning` per source). Shared by the title page's
-// source list (screens/discover-detail.js) and "Get another version"
+// source list (title/versions.js) and "Get another version"
 // (replaceCopy.js). The TV app has the same words to the letter
 // (tv-native/src/releaseWords.ts; __tests__/logic/release-words.test.ts reads
 // this file).

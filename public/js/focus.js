@@ -6,6 +6,7 @@
 // "media-key" events the player listens for. Pointer remotes (LG magic
 // remote) focus on hover, so both input styles stay in sync.
 
+import { land } from "./land.js";
 import { trail } from "./trail.js"; // [report trail] a sheet opened / closed
 
 const BACK_KEYS = new Set(["Escape", "GoBack", "XF86Back", "BrowserBack"]);
@@ -26,7 +27,7 @@ export const pushScope = (element) => {
   scopes.push(element);
   trail("sheet", { s: scopeName(element), on: true });
   const first = firstFocusable(element);
-  if (first) first.focus({ preventScroll: true });
+  land(first);
 };
 
 export const popScope = (element) => {
@@ -59,7 +60,7 @@ const firstFocusable = (scope) => {
 export const focusFirst = (selector) => {
   const scope = currentScope();
   const target = selector ? scope.querySelector(selector) : firstFocusable(scope);
-  if (target) target.focus({ preventScroll: true });
+  land(target);
   return !!target;
 };
 

@@ -30,15 +30,15 @@ const ROUTES = (lib) => ({
   "/search": { hash: "#/search", selector: ".screen.finding" },
   "/search/:q": { hash: "#/search/Test%20Film", lands: "#/search", selector: ".screen.finding", text: "Test Film One" },
   "/movie/:id": { hash: `#/movie/${lib.film1.id}`, text: "Test Film One" },
-  "/show/:id": { hash: `#/show/${lib.show.id}`, selector: ".screen .episode-list", text: "Test Show" },
+  "/show/:id": { hash: `#/show/${lib.show.id}`, selector: ".screen .episodes .ep", text: "Test Show" },
   "/play/:id": { hash: `#/play/${lib.film1.id}`, selector: ".player video" },
   "/downloads": { hash: "#/downloads", text: "Downloads" },
   "/saved": { hash: "#/saved", text: "Downloads" },
   // no such party: a toast, and Home
   "/party/:code": { hash: "#/party/ZZZZ", lands: "#/", toast: "That party has ended" },
   // A catalogue title needs the outside world for everything it shows. With
-  // none in reach the page must say so and leave, not hang or throw.
-  "/discover/:type/:id": { hash: "#/discover/movie/tt0000001", lands: null, toast: "Couldn't load that title" },
+  // none in reach the page must say so, with a way on; not hang or throw.
+  "/discover/:type/:id": { hash: "#/discover/movie/tt0000001", selector: ".screen.title-page .empty .btn" },
   "/preferences": { hash: "#/preferences", text: "Settings" },
   "/you": { hash: "#/you", text: "Settings" },
   "/preferences/:group": { hash: "#/preferences/devices", text: "Devices" },
@@ -150,7 +150,7 @@ ui.test("Back and Forward walk the history; the Back key leaves a sub-page", asy
   await page.waitForSelector('.grid .card[aria-label^="Test Film One"]');
   await page.click('.grid .card[aria-label^="Test Film One"]');
   await page.waitForFunction((id) => location.hash === `#/movie/${id}`, lib.film1.id);
-  await page.waitForSelector(".detail-title");
+  await page.waitForSelector(".title-page .tools");
 
   await page.goBack();
   await page.waitForFunction(() => location.hash === "#/movies");
@@ -159,7 +159,7 @@ ui.test("Back and Forward walk the history; the Back key leaves a sub-page", asy
 
   await page.goForward();
   await page.waitForFunction((id) => location.hash === `#/movie/${id}`, lib.film1.id);
-  assert.equal(await page.textContent(".detail-title"), "Test Film One");
+  await page.waitForFunction(() => /Test Film One/.test(document.title));
 
   // Escape is "Back" on a keyboard (and on a TV remote)
   await page.keyboard.press("Escape");
@@ -197,7 +197,7 @@ ui.test("Back while a title page is still loading leaves one screen: the one Bac
   await page.waitForTimeout(1500);
   await page.unroute(`**/api/item/${lib.film1.id}*`);
   assert.equal(await page.locator("#app .screen").count(), 1, "one screen in #app");
-  assert.equal(await page.locator("#app .detail-hero, #app .detail-head").count(), 0, "the late title page is not drawn");
+  assert.equal(await page.locator("#app .title-page").count(), 0, "the late title page is not drawn");
   // and the Search that stayed works
   await page.locator("#find").fill("test film");
   await page.waitForSelector("#app .find-best .btn-primary");

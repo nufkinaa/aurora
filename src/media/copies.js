@@ -212,7 +212,8 @@ const collect = () => {
     if (!known) {
       try { const st = fs.statSync(abs); size = st.size; addedAt = st.mtimeMs; } catch { return null; }
     }
-    const libraryId = known ? known.id : null;
+    // (a second file of a film has an id too: it can be chosen and played)
+    const libraryId = known ? known.id : scanner.idForPath(abs);
     const meta = metadata.getCached(abs);
     return {
       ...base,
@@ -223,7 +224,7 @@ const collect = () => {
       sizeBytes: size || 0,
       addedAt: addedAt || 0,
       libraryId,
-      indexed: !!libraryId,
+      indexed: !!known, // the one Aurora plays unless somebody chose another
       quality: qualityOf(known ? known.height : meta && meta.height, path.basename(abs), null),
       streaming: libraryId ? inuse.streamingNow(libraryId) : false,
       lastPlayedAt: libraryId ? inuse.lastAt(libraryId) || null : null,

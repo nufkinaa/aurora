@@ -17,6 +17,7 @@ import * as wishes from "../offlineWish.js";
 import { onDownloads, linesOf } from "../offlineButtons.js";
 import { leaving, removeCopies, keepCopies, words, failWords } from "../offlineUi.js";
 import { askCancelDownload } from "../dlcancel.js";
+import { whenWords, shareOf } from "../onway.js";
 import { yourFilesSection } from "../localview.js";
 import { sinceWords } from "../settings/lines.js";
 
@@ -28,28 +29,9 @@ const ms = (iso) => Date.parse(iso) || 0;
 const byAt = (a, b) => ms(a.at) - ms(b.at);
 
 // ---------- words ----------
-const about = (secs) => {
-  if (secs < 50) return "in a moment";
-  const m = Math.max(1, Math.round(secs / 60));
-  if (m < 10) return `in about ${m} minute${m === 1 ? "" : "s"}`;
-  if (m < 60) return `in about ${Math.round(m / 5) * 5} minutes`;
-  const h = Math.round(m / 60);
-  return h <= 24 ? `in about ${h === 1 ? "an hour" : `${h} hours`}` : "in a day or more";
-};
 const left = (secs) => (secs < 60 ? "Less than a minute left" : secs < 3600 ? `${Math.round(secs / 60)} min left` : `${Math.floor(secs / 3600)} h ${Math.round((secs % 3600) / 60)} min left`);
 const size = (b) => (b >= 1e10 ? `${Math.round(b / 1e9)} GB` : fmtBytes(b));
 const nameOfJob = (j) => (j.label || j.title || "").replace(/ — another version$/, "");
-const when = (j) => {
-  if (j.status === "done") return "Almost ready";
-  if (j.status === "pending") return `Waiting for ${state.adminName || "the admin"} to say yes`;
-  if (j.status === "approved") return j.retryAt ? "No copy yet. Aurora keeps looking." : "Waiting for its turn";
-  if (j.replaceWait) return "Ready. It takes over when nobody is watching the old one.";
-  if (j.phase === "copying") return "Almost ready";
-  if (j.heldBack) return "Waiting a moment for something being watched";
-  if (Number.isFinite(j.etaSec)) return `Ready ${about(j.etaSec)}`;
-  return j.progress > 0 ? "Getting it" : "Looking for a good copy";
-};
-const shareOf = (j) => (j.status !== "downloading" ? 0 : j.phase === "copying" ? 1 : j.progress || 0);
 const savingWords = (j) => (j.state === "saving" && j.eta > 0 ? left(j.eta) : j.state === "saving" ? "Coming onto this device" : j.state === "failed" ? failWords(j.error) : words(j.state, j.pct, j.why));
 
 // ---------- pieces ----------
@@ -170,7 +152,7 @@ export const renderDownloads = async (root) => {
 
   // ---------- what the server fetches ----------
   const serverRows = () => myDownloads().filter((j) => !j.smart && (["pending", "approved", "downloading"].includes(j.status) || (j.status === "done" && !j.libraryId))).sort((a, b) => (b.status === "downloading") - (a.status === "downloading") || byAt(a, b)).map((j) => ({
-    key: `s:${j.id}`, name: nameOfJob(j), cover: j.poster, note: when(j), share: shareOf(j),
+    key: `s:${j.id}`, name: nameOfJob(j), cover: j.poster, note: whenWords(j), share: shareOf(j),
     lines: () => [
       can && j.imdbId && !wishes.wishFor(wanted(j)) && { icon: icons.downloadDevice, label: "Download when it's ready", sub: "Onto this device", do: () => wishes.askWish(wanted(j)).catch(() => toast("That didn't work. Try again.")), ui: "downloads.offline.wish" },
       titlePage(j) && { icon: icons.info, label: "About this title", to: titlePage(j), ui: "downloads.open" },
