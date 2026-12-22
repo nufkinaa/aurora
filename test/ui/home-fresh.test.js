@@ -263,7 +263,7 @@ ui.test("a profile made a kids one since the copy was kept is not painted from i
   await page.waitForFunction((pid) => { const v = JSON.parse(localStorage.getItem(`aurora-home-${pid}`) || "null"); return v && Date.now() - v.at < 60000; }, me.id, { timeout: 10000 });
   if (!srv.kidsAvailable) return;
   // made a kids profile: its copy (kept as a grown-up's) must not be painted
-  await api.adminPost(`/api/admin/profiles/${me.id}/kids`, { kids: { maxAge: 7 } });
+  await api.childMode(me, 7);
   g = gate();
   st.hold = g.p;
   await page.reload({ waitUntil: "domcontentloaded" });

@@ -14,8 +14,8 @@ import { openFaceMenu } from "./face.js";
 import { askNews } from "./news.js";
 import { watchDownloads } from "./arrivals.js";
 import { route, startRouter, navigate } from "./router.js";
-import { state, loadProfiles, setProfile, refreshPersonPrefs, isKids } from "./state.js";
-import { api, setAuthToken, forgetWarm } from "./api.js";
+import { state, loadProfiles, setProfile, adoptToken, refreshPersonPrefs, isKids } from "./state.js";
+import { api, setAuthToken, forgetWarm, trustEarly } from "./api.js";
 import { connect, reconnect, onMessage } from "./ws.js";
 import { appRunning, onSigninRequired, onSignedOut } from "./session.js";
 import { showResetWall, resetWallUp } from "./resetwall.js";
@@ -124,7 +124,7 @@ route("/downloads", (root, p) => import("./screens/downloads.js").then((m) => m.
 // Join a watch party by code: look the party up, hand its item to the
 // player (a torrent play-item travels with the party; a library id is
 // enough on its own), and open the player in party mode.
-route("/saved", (root, p) => import("./screens/saved.js").then((m) => m.renderSaved(root, p)));
+route("/saved", (root, p) => import("./screens/downloads.js").then((m) => m.renderDownloads(root, p))); // (its old address)
 route("/party/:code", async (root, p) => {
   const code = String(p.code || "").toUpperCase();
   let party = null;
@@ -149,6 +149,7 @@ route("/discover/:type/:id", (root, p) => {
   return renderDetailLazy(root, { source: "discover", type: p.type, id, jump: s > 0 && e > 0 ? { season: s, episode: e } : null, save: qs.get("save") === "1" });
 });
 route("/preferences", (root, p) => import("./screens/preferences.js").then((m) => m.renderPreferences(root, p)));
+route("/preferences/:group", (root, p) => import("./screens/preferences.js").then((m) => m.renderPreferences(root, p)));
 route("/you", lazy("./screens/you.js", "renderYou"));
 route("/wrapped", lazy("./screens/wrapped.js", "renderWrapped"));
 route("/taste", lazy("./screens/taste.js", "renderTaste"));
@@ -321,7 +322,7 @@ document.addEventListener("ui-back", (e) => {
 // it learns whether a TV is on, and this computer becomes one the phone can
 // play on. Nothing of it is on the boot path.
 let remoteMod = null;
-const startRemote = () => import("./remote.js").then((m) => { remoteMod = m; m.initRemote(); m.onDevices(() => dispatchEvent(new Event("aurora-tvs"))); }).catch(() => {});
+const startRemote = () => import("./remote.js").then((m) => { remoteMod = m; m.initRemote(); return import("./remotebar.js").then((b) => b.start()); }).catch(() => {});
 state.tvs = () => (remoteMod ? remoteMod.getDevices() : []); // (the menus ask)
 // [/phone-remote]
 
@@ -438,27 +439,13 @@ const boot = async () => {
   try {
     await loadProfiles();
   } catch {
-    // No server in reach. If this device holds saved copies, that is exactly
-    // the moment they exist for: open Saved (it and the player work from the
-    // device's own store) instead of a dead end — the old screen said "can't
-    // reach the server" and stopped, with the films right there.
-    // Even with nothing saved, Saved is not a dead end now: a video from
-    // this device plays there (js/localplay.js), and the screen says the
-    // server is out of reach, with Try again.
-    let saved = [];
-    try { saved = await (await import("./offline.js")).listSaved(); } catch {}
+    // No server in reach: Downloads holds what is on this device, and plays it from the
+    // device's own store. The page says that Aurora is out of reach, with Try again.
     state.noServer = true;
     // (replaceState: no hashchange — setting location.hash here fired one
     // AFTER startRouter's own first render, and the screen was built twice)
-    try { history.replaceState(history.state, "", "#/saved"); } catch { location.hash = "#/saved"; }
+    try { history.replaceState(history.state, "", "#/downloads"); } catch { location.hash = "#/downloads"; }
     startRouter(document.getElementById("app"));
-    {
-      const off = navigator.onLine === false;
-      const say = saved.length
-        ? `${off ? "No connection" : "Can't reach Aurora"} — here is what's on this device`
-        : `${off ? "No connection" : "Can't reach Aurora"} — a video from this device still plays here`;
-      import("./offlineUi.js").then((ui) => toast(say, ui.mark(saved.length ? "saved" : "none"), null, { quiet: true })).catch(() => toast(say));
-    }
     return;
   }
 
@@ -470,19 +457,9 @@ const boot = async () => {
     // 2026-10-19, parity with the TV app): the title reads after it come back
     // with how each file plays HERE (avcaps.js, src/media/playpath.js).
     import("./avcaps.js").then((m) => m.reportCaps()).catch(() => {});
-    // Booted from the worker's cached answers with no network: Home would be
-    // a wall of titles that can't play. Saved is where the playable ones are.
-    if (!navigator.onLine) {
-      import("./offline.js").then(async (o) => {
-        const list = await o.listSaved().catch(() => []);
-        // (nothing saved: Saved still plays a file from this device)
-        if ((location.hash || "#/") === "#/") {
-          navigate("#/saved");
-          const say = list.length ? "No connection — here is what's on this device" : "No connection — a video from this device still plays here";
-          import("./offlineUi.js").then((ui) => toast(say, ui.mark(list.length ? "saved" : "none"), null, { quiet: true })).catch(() => toast(say));
-        }
-      }).catch(() => {});
-    }
+    // Booted from the worker's cached answers with no network: Home would be a wall of titles
+    // that can't play. What can is on Downloads.
+    if (!navigator.onLine && (location.hash || "#/") === "#/") navigate("#/downloads");
   };
 
   // Transition-mode migration must also reach devices that AUTO-enter a
@@ -518,10 +495,19 @@ const boot = async () => {
 
   // Enter a profile without the gate when we safely can: password-free ones
   // freely, protected ones if this browser session still holds a valid
-  // unlock token (survives reloads, not a browser restart) — or, new with
-  // sign-in, if the SIGNED-IN account is this profile: the session was
-  // minted by the same password, so it converts to an unlock token.
+  // unlock token (survives reloads, not a browser restart) — or at once if the
+  // SIGNED-IN account is this profile.
   const enterProtectedWithToken = async (p, afterReset = false) => {
+    // Signed in as this very profile: the cookie opens everything of it, so nothing is waited for.
+    // The unlock token (the socket and the phone remote carry it) follows by itself.
+    if (state.user && state.user.profileId === p.id) {
+      trustEarly();
+      const tok = savedToken(p.id);
+      await setProfile(p, tok);
+      start();
+      if (!tok) api.sessionProfileToken().then((r) => adoptToken(r.profileId, r.token)).catch(() => {});
+      return true;
+    }
     const tok = savedToken(p.id);
     if (tok) {
       setAuthToken(tok);
@@ -551,16 +537,6 @@ const boot = async () => {
         setAuthToken(null);
         return enterProtectedWithToken(p, true);
       }
-    }
-    if (state.user && state.user.profileId === p.id) {
-      try {
-        const r = await api.sessionProfileToken();
-        if (r.token && r.profileId === p.id) {
-          await setProfile(p, r.token);
-          start(); // signed in — nothing left to claim
-          return true;
-        }
-      } catch {}
     }
     return false;
   };

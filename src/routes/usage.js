@@ -108,10 +108,5 @@ router.post("/api/admin/telemetry/errors/:fp/state", adminOnly, (req, res) => {
   res.json({ ok: true, state: tel.errors.stateOf(req.params.fp) });
 });
 
-// The alert rules (lib/healer-checks/clients.js), kept in data/settings.json.
-router.post("/api/admin/telemetry/alert-rules", adminOnly, (req, res) => {
-  res.json({ ok: true, alertRules: tel.saveAlertSettings(req.body || {}) });
-});
-
 module.exports = router;
 module.exports._internals = { overLimit, PER_MINUTE };

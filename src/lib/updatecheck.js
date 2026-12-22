@@ -1,7 +1,6 @@
-// Update check + the two actions the admin's Server tab hangs off it.
-// The CHECK stays read-only and fails silent when offline (the pill just
-// doesn't show). pull() and the restart route in admin.js only ever run
-// when an admin presses their buttons — nothing here acts by itself.
+// Update check: is there something newer on GitHub, and does this process run
+// what is on disk? Read-only, silent when offline. (Updating is an action:
+// lib/adminactions.js.)
 //
 // "Different sha" is NOT enough: this server routinely runs commits that
 // haven't been pushed yet (elia's local-until-approved workflow), so HEAD
@@ -110,25 +109,4 @@ const resetLock = (root = ROOT) =>
     });
   });
 
-// The Pull button. --ff-only on purpose: a merge or rebase can leave a
-// conflicted half-applied tree on an unattended server — if the histories
-// diverged, fail loudly and let a human untangle it at a real terminal.
-const pull = async () => {
-  const note = await resetLock();
-  return new Promise((resolve) => {
-    execFile(
-      "git",
-      ["pull", "--ff-only", "origin", "master"],
-      { cwd: ROOT, timeout: 120000, env: GIT_ENV },
-      (err, out, errOut) => {
-        cache = { at: 0, result: null }; // whatever happened, re-check fresh
-        const output = [note, String(out || "").trim(), String(errOut || "").trim()]
-          .filter(Boolean)
-          .join("\n");
-        resolve({ ok: !err, output: output.slice(0, 4000) });
-      },
-    );
-  });
-};
-
-module.exports = { check, pull, resetLock, captureBoot, _internals: { git, isAncestor } };
+module.exports = { check, resetLock, captureBoot, _internals: { git, isAncestor } };

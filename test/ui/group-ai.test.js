@@ -138,6 +138,7 @@ ui.test("let Aurora pick: a big screen and two phones, each with its vibe, see t
     await shot(page, "web-tv-3-picks");
     await shot(danaP, "web-phone-2-picks");
     await assertNoHorizontalOverflow(danaP, "phone picks");
+    assert.equal(await danaP.$$eval(".gp-ai-pick", (l) => l.filter((n) => n.scrollWidth > n.clientWidth).length), 0, "everything stays inside its card");
     // the phone's Play says where it plays
     assert.match(await danaP.$eval('.gp-ai-pick [data-ui="group.play"]', (n) => n.textContent), /Play on the big screen|Play on the TV/);
 

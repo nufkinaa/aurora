@@ -1,12 +1,11 @@
 // Your face: the menu behind it on a computer, the same lines as a page
 // (#/you) on a phone. One list for both.
 import { el, icons, toast, openDialog } from "./ui.js";
-import { state, myDownloads } from "./state.js";
+import { state, myDownloads, readyToWatch } from "./state.js";
 import { navigate } from "./router.js";
 import { openMenu } from "./menu.js";
 import { paintFace } from "./shell.js";
 import { showProfileGate } from "./screens/profiles.js";
-import { showReportSheet } from "./report.js";
 import { isNews } from "./news.js";
 
 export const switchProfile = () =>
@@ -23,21 +22,16 @@ const signOut = () => document.dispatchEvent(new CustomEvent("aurora-sign-out"))
 const downloadsNote = () => {
   const mine = myDownloads().filter((j) => !j.smart);
   const moving = mine.filter((j) => ["pending", "approved", "downloading"].includes(j.status) || (j.status === "done" && !j.libraryId)).length;
-  const ready = mine.filter((j) => j.status === "done" && j.libraryId && !j.seenAt).length;
+  const ready = readyToWatch({ fresh: true }).length;
   return moving ? `${moving} on the way` : ready ? `${ready} ready` : "";
 };
 
 export const faceLines = ({ page = false } = {}) => {
   const kids = !!state.profile?.kids;
-  const tvs = state.tvs ? state.tvs() : [];
   return [
-    !kids && !page && { icon: icons.download, label: "Downloads", note: downloadsNote(), to: "#/downloads", ui: "you.downloads" },
-    !kids && tvs.length > 0 && { icon: icons.tv, label: tvs.length === 1 ? tvs[0].name : "Your TVs", note: "Remote", to: "#/remote", ui: "you.remote" },
-    !kids && { icon: icons.people, label: "Choose together", to: "#/group", ui: "you.group" },
+    !kids && !(page && matchMedia("(max-width: 760px)").matches) && { icon: icons.download, label: "Downloads", note: downloadsNote(), to: "#/downloads", ui: "you.downloads" },
     isNews() && { icon: icons.new, label: "What's new", dot: true, to: "#/new", ui: "you.new" },
-    "-",
     { icon: icons.gear, label: "Settings", to: "#/preferences", ui: "you.settings" },
-    { icon: icons.report, label: "Report a problem", do: showReportSheet, ui: "you.report" },
     "-",
     { icon: icons.child, label: kids ? "Leave Children mode" : "Children mode", do: childMode, ui: "child.open" },
     state.authMode !== "closed" && !kids && { icon: icons.switch, label: "Switch profile", do: switchProfile, ui: "you.switch" },

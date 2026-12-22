@@ -699,6 +699,26 @@ router.delete("/api/profiles/:id/progress/:itemId", gate, (req, res) => {
   res.json({ ok: true });
 });
 
+// What this person has watched, one line per film or show: read, one line gone, or all of it.
+// A child does not clear it (the parent reads it on this very list).
+const notAChild = (req, res, next) =>
+  profiles.kidsOf(req.params.id) ? res.status(403).json({ error: "Not in Children mode", childMode: true }) : next();
+router.get("/api/profiles/:id/watch-history", gate, (req, res) => {
+  res.json({ items: profiles.watchHistory(req.params.id) });
+});
+router.delete("/api/profiles/:id/watch-history", gate, notAChild, (req, res) => {
+  res.json({ ok: true, removed: profiles.forgetHistory(req.params.id) });
+});
+router.delete("/api/profiles/:id/watch-history/:key", gate, notAChild, (req, res) => {
+  if (badItemId(req.params.key)) return res.status(400).json({ error: "key required" });
+  res.json({ ok: true, removed: profiles.forgetHistory(req.params.id, req.params.key) });
+});
+
+// What this person reported and the admin has closed since: each is told once.
+router.post("/api/profiles/:id/reports/told", gate, (req, res) => {
+  res.json({ reports: require("./reports").tell(req.params.id) });
+});
+
 router.post("/api/profiles/:id/watchlist", gate, (req, res) => {
   const { itemId, stream, add } = req.body || {};
   // Local library item (validated) OR a stream ref {imdbId, type, title, poster,

@@ -28,6 +28,10 @@ const withBlur = (options, headers) =>
 // A plain GET that matches one takes that answer, once, only while fresh, and only a 200: a
 // refusal or an old answer must never stand in for a real one.
 const EARLY_MAX_AGE_MS = 15000;
+// Signed in as the remembered profile (main.js, once "who am I" says so): what was asked with the
+// cookie alone is that profile's own answer, whatever unlock token the call carries by now.
+let earlyIsMine = false;
+export const trustEarly = () => { earlyIsMine = true; };
 const takeEarly = (url, options) => {
   try {
     const store = window.__auroraEarly;
@@ -41,7 +45,7 @@ const takeEarly = (url, options) => {
       if (names.length !== 1 || names[0] !== "X-Profile-Token") return null;
       token = options.headers["X-Profile-Token"] || "";
     }
-    const key = `${url}|${token}`;
+    const key = !store[`${url}|${token}`] && earlyIsMine ? `${url}|` : `${url}|${token}`;
     const hit = store[key];
     if (!hit) return null;
     delete store[key];
@@ -519,6 +523,7 @@ export const api = {
   subtitleResyncStatus: (body) => post("/api/subtitles/resync/status", body),
   subtitleResyncUndo: (body) => post("/api/subtitles/resync/undo", body),
   report: (text, context, profile) => post("/api/reports", { text, context, profile }),
+  reportsFixed: (id) => post(`/api/profiles/${id}/reports/told`, {}),
   profiles: () => json("/api/profiles"),
   // `pin`: the household PIN, which opens a grown-up's profile that has no
   // password once the house has a kids profile (the server answers
@@ -582,6 +587,10 @@ export const api = {
     historyWrite(post(`/api/profiles/${id}/progress`, { itemId, position, duration, item, ...(extra || {}) })),
   clearProgress: (id, itemId) =>
     historyWrite(json(`/api/profiles/${id}/progress/${encodeURIComponent(itemId)}`, { method: "DELETE" })),
+  // What this person has watched, one line per film or show; one line of it gone, or (no key) all.
+  watchHistory: (id) => json(`/api/profiles/${id}/watch-history`),
+  forgetHistory: (id, key = null) =>
+    historyWrite(json(`/api/profiles/${id}/watch-history${key ? `/${encodeURIComponent(key)}` : ""}`, { method: "DELETE", keepalive: true })),
   // Marked by hand: never read as "watched it just now". Unwatched puts back what the mark
   // replaced; `restore` sends the row to put back. One entry, or { items: [...] }.
   markWatched: (id, entry) => historyWrite(post(`/api/profiles/${id}/progress/mark`, entry)),

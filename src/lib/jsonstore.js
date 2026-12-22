@@ -81,7 +81,7 @@ const REBUILDABLE = new Set(["metadata-cache.json", "online-metadata.json", "ocr
 // small config-like files stay JSON files. A constructor's `sqlite:
 // true|false` overrides this (tests).
 const SQLITE_STORES = new Set([
-  "watch-sessions.json", "telemetry-hours.json", "watch-history.json",
+  "watch-sessions.json",
   "downloads.json", "uploads.json", "requests.json", "reports.json", "replacements.json", "auth-log.json",
   "sub-audiosync.json", "sub-langs.json", "intro-auto.json", "intro-prints.json", "healer.json",
 ]);

@@ -93,7 +93,7 @@ const makeApi = (srv) => {
     requestProfile: (name, password = "pass-" + name.toLowerCase()) =>
       ok("POST", "/api/profiles", { name, password, realName: `${name} Tester`, avatar: "🦊", color: "#2c9fe0" }),
     // ...or see it all the way through: request, approve, optionally drop the
-    // password again (open: true), optionally make it a kids profile.
+    // password again (open: true), optionally in children mode.
     //   -> { id, name, password }
     createProfile: async (name, { password = "pass-" + name.toLowerCase(), open = false, kids = null } = {}) => {
       const { request } = await api.requestProfile(name, password);
@@ -105,11 +105,15 @@ const makeApi = (srv) => {
         profile.password = "";
       }
       if (kids) {
-        await api.adminPost(`/api/admin/profiles/${p.id}/kids`, { kids });
+        await api.childMode(profile, kids.maxAge);
         profile.kids = kids;
       }
       return profile;
     },
+    // Children mode the way the account turns it on (`code` is the way out, and the household PIN where one is set); maxAge null: off, by the admin.
+    childMode: async (profile, maxAge, code = "4321") => (maxAge === null
+      ? api.adminPost(`/api/admin/profiles/${profile.id}/child-mode`, { on: false })
+      : ok("POST", `/api/profiles/${profile.id}/child-mode`, { maxAge, newPasscode: code }, await api.as({ ...profile, pin: code }))),
     state: async (profile) => ok("GET", `/api/profiles/${profile.id}/state`, undefined, await api.as(profile)),
     setProgress: async (profile, itemId, position, duration) =>
       ok("POST", `/api/profiles/${profile.id}/progress`, { itemId, position, duration }, await api.as(profile)),

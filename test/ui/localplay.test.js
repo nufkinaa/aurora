@@ -1,7 +1,7 @@
-// "Your files" on "On this device" (public/js/localview.js, localplay.js): any
+// "Play a file from this device" on Downloads (public/js/localview.js, localplay.js): any
 // mix of videos, subtitles and folders from this computer or phone — one
-// pick, one drop — becomes a small library: one card per title (a thumbnail
-// from the video, the cleaned title, episodes grouped by show and season),
+// pick, one drop — becomes a small library: one card per title (a picture
+// from the video, the cleaned title, episodes in order),
 // each subtitle paired with its video by name, whether the file plays here
 // told before Play, and Aurora's own player from object URLs — nothing is
 // uploaded, no server is needed. Kept across reloads: the list itself (and in
@@ -167,7 +167,7 @@ const settled = (page, n) => page.waitForFunction((n) => {
   return cards.length >= n && cards.every((c) => !["new", "checking"].includes(c.dataset.state));
 }, n, { timeout: 30000 });
 const addFiles = async (page, names, n = null) => {
-  await page.waitForSelector(".lf-drop");
+  await page.waitForSelector(".lf-input", { state: "attached" });
   await page.setInputFiles(".lf-input", names.map(F));
   if (n) await settled(page, n);
 };
@@ -175,7 +175,8 @@ const playCard = async (page, name) => {
   await card(page, name).locator(".lf-play").click();
   await page.waitForSelector(".player video");
 };
-const chips = (page, name) => card(page, name).locator(".lf-lang").allTextContents();
+const says = (page, name) => card(page, name).locator(".card-meta").innerText();
+const names = (page) => page.locator(".lf-card .card-name").allInnerTexts();
 const showingCue = (page) => page.evaluate(() => {
   const t = [...document.querySelector(".player video").textTracks].find((x) => x.mode === "showing");
   return t ? { label: t.label, cue: t.activeCues && t.activeCues[0] ? t.activeCues[0].text : null, count: t.cues ? t.cues.length : 0 } : null;
@@ -184,116 +185,51 @@ const waitCue = (page, test = "true") => page.waitForFunction(new Function(`
   const t = [...document.querySelector(".player video").textTracks].find((x) => x.mode === "showing");
   const cue = t && t.activeCues && t.activeCues[0] ? t.activeCues[0].text : null;
   return !!cue && (${test});`));
-const thumbsDrawn = (page) => page.evaluate(() => [...document.querySelectorAll(".lf-card")].map((c) => {
-  const img = c.querySelector("img.lf-img");
-  return { key: c.dataset.key.split("|")[0], w: img ? img.naturalWidth : 0, h: img ? img.naturalHeight : 0 };
-}));
 
 // ---------- many files at once ----------
-for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
-  ui.test(`${name}: three videos and four subtitles in one pick become a library — paired by name and episode, cleaned titles, the episodes in order, thumbnails, attach by hand, remove, add more without doubles, Next episode in the player`, { viewport }, async ({ page, srv, api, signIn, freshProfile }) => {
-    const profile = await freshProfile();
-    await signIn(profile);
-    const reqs = recordRequests(page, srv);
-    await goto(page, srv, "#/saved");
-    // the empty page: a header, the big drop zone that is a button, the sections
-    assert.match(await page.textContent(".browse-head h1"), /On this device/);
-    const drop = page.locator(".lf-drop");
-    assert.match(await drop.innerText(), viewport === PHONE ? /Choose videos and subtitles/ : /Drop videos and subtitles here/);
-    assert.match(await drop.innerText(), /Nothing is uploaded/);
-    assert.equal(await drop.evaluate((n) => n.tagName), "BUTTON");
-    assert.match(await page.textContent(".saved-section"), /Saved for offline[\s\S]*Nothing saved for offline yet/);
-    await assertNoHorizontalOverflow(page, `${name} empty`);
-    await shot(page, `${name}-empty`);
-
-    await addFiles(page, MANY, 3);
-    // paired: by name with its flags, by the episode code, a forced one; one waits
-    assert.deepEqual(await chips(page, EP1), ["HE"]);
-    assert.deepEqual(await chips(page, EP2), ["HE"]);
-    assert.deepEqual(await chips(page, FILM), ["EN forced"]);
-    assert.equal(await page.locator(".lf-loose-row").count(), 1);
-    assert.match(await page.textContent(".lf-loose-row"), /subs-from-a-friend\.srt[\s\S]*Russian/);
-    // cleaned titles, the year kept, the show grouped by season, in episode order
-    assert.match(await card(page, FILM).locator(".card-label").innerText(), /^Holiday Film$/);
-    assert.match(await card(page, FILM).locator(".lf-meta").innerText(), /^2024 · 1:00 · /);
-    assert.match(await page.locator('.lf-group[data-group^="the office us"] .lf-group-title').innerText(), /The Office US[\s\S]*Season 1 · 2 episodes/);
-    const order = await page.locator('.lf-group[data-group^="the office us"] .lf-card').evaluateAll((cs) => cs.map((c) => c.dataset.key.split("|")[0]));
-    assert.deepEqual(order, [EP1, EP2], "E1 before E2, whatever order they were picked in");
-    assert.match(await card(page, EP2).locator(".card-label").innerText(), /The Office US\s*S1 E2/);
-    assert.match(await card(page, EP2).locator(".lf-meta").innerText(), /^0:14 · /);
-    // a thumbnail drawn from each video, poster-shaped; the card did not move when it came
-    // (each card's state is settled; its thumbnail <img> may still be decoding)
-    await page.waitForFunction(() => [...document.querySelectorAll(".lf-card")].every((c) => { const i = c.querySelector("img.lf-img"); return i && i.complete && i.naturalWidth > 0; }), null, { timeout: 30000 });
-    for (const t of await thumbsDrawn(page)) assert.ok(t.w === 240 && t.h === 360, `thumbnail of ${t.key}: ${t.w}x${t.h}`);
-    const box = await card(page, FILM).locator(".lf-play").boundingBox();
-    assert.ok(Math.abs(box.height / box.width - 1.5) < 0.02, `a 2:3 card: ${box.width}x${box.height}`);
-    if (viewport === PHONE) {
-      const cols = await page.locator(".lf-grid").first().evaluate((g) => getComputedStyle(g).gridTemplateColumns.split(" ").length);
-      assert.equal(cols, 3, "three columns on a phone, as on Movies");
-    }
-    assert.equal(await page.textContent(".lf-count"), "3");
-    await assertNoHorizontalOverflow(page, `${name} with files`);
-    await shot(page, `${name}-library`);
-
-    // attach the waiting one by hand: it lands on that card, the strip goes
-    await page.selectOption(".lf-loose-row select", { label: "The Office US · S1 E1" });
-    await page.waitForSelector(".lf-loose-row", { state: "detached" });
-    assert.deepEqual(await chips(page, EP1), ["HE", "RU"]);
-
-    // the ⋯ menu, by keyboard: opens, arrows move, Escape closes and gives the focus back
-    const more = card(page, FILM).locator(".lf-more");
-    await more.focus();
-    await page.keyboard.press("Enter");
-    await page.waitForSelector(".lf-menu[role=menu] .menu-item");
-    assert.equal(await more.getAttribute("aria-expanded"), "true");
-    const items = await page.locator(".lf-menu .menu-item").allInnerTexts();
-    assert.deepEqual(items.map((t) => t.trim()), ["Play", "Add subtitles…", "Unpair English (forced) (Holiday.Film.2024.en.forced.srt)", "Remove from Your files"]);
-    await page.keyboard.press("ArrowDown");
-    assert.equal((await page.evaluate(() => document.activeElement.textContent)).trim(), "Add subtitles…");
-    await shot(page, `${name}-menu`);
-    await page.keyboard.press("Escape");
-    await page.waitForSelector(".lf-menu", { state: "detached" });
-    assert.ok(await more.evaluate((n) => n === document.activeElement), "the focus is back on ⋯");
-
-    // remove one (Undo is offered), then add everything again: nothing doubles
-    await more.click();
-    await page.locator(".lf-menu .menu-item", { hasText: "Remove from Your files" }).click();
-    await card(page, FILM).waitFor({ state: "detached" });
-    await page.locator("#toasts .toast", { hasText: "Removed “Holiday Film”" }).first().waitFor();
-    assert.equal(await page.textContent(".lf-count"), "2");
-    await addFiles(page, MANY, 3);
-    assert.equal(await page.locator(".lf-card").count(), 3, "added again, de-duplicated by name and size");
-    assert.deepEqual(await chips(page, EP1), ["HE", "RU"], "subtitles already paired are not paired twice");
-    assert.deepEqual(await chips(page, FILM), ["EN forced"]);
-    assert.equal(await page.locator(".lf-loose-row").count(), 0);
-
-    // the first episode, then the next one from the player
-    const ep2Id = await card(page, EP2).getAttribute("data-id");
-    await playCard(page, EP1);
-    await player.playing(page, { min: 0.3 });
-    assert.equal((await page.textContent(".player .player-name")).trim(), "The Office US");
-    assert.equal((await page.textContent(".player .player-sub")).trim(), "S1 E1");
-    await page.waitForSelector(`${player.ctrl("Next episode")}:not(.hidden)`, { state: "attached" });
-    await player.tag(page);
-    await player.press(page, "Next episode");
-    await page.waitForFunction((id) => location.hash === `#/play/${id}?local=1`, ep2Id);
-    await player.playing(page, { id: ep2Id, min: 0.3, fresh: true });
-    assert.equal((await page.textContent(".player .player-sub")).trim(), "S1 E2");
-    await waitCue(page, "/פרק שני/.test(cue)");
-    await shot(page, `${name}-next-episode`);
-
-    // nothing about any of it went to the server
-    nothingAbout(reqs, ["Office", "Holiday", "friend"]);
-  });
-}
-
-// ---------- one drop: the page takes it anywhere, and folders ----------
+ui.test("a phone: three videos and four subtitles in one pick become a small library, paired by name; one left over is put with its film by hand; nothing doubles; the next episode plays", { viewport: PHONE }, async ({ page, srv, signIn, freshProfile }) => {
+  await signIn(await freshProfile());
+  const reqs = recordRequests(page, srv);
+  await goto(page, srv, "#/downloads");
+  await addFiles(page, MANY, 3);
+  assert.deepEqual(await names(page), ["Holiday Film", "The Office US", "The Office US"]);
+  assert.match(await says(page, EP1), /^S1 E1 · .*Hebrew$/);
+  assert.match(await says(page, EP2), /^S1 E2 · .*Hebrew$/);
+  assert.match(await says(page, FILM), /^1:00 · English/);
+  await page.waitForFunction(() => [...document.querySelectorAll(".lf-card img")].filter((i) => i.complete && i.naturalWidth > 0).length === 3, null, { timeout: 30000 });
+  await assertNoHorizontalOverflow(page, "with files");
+  // the subtitles no film claimed: the person says whose they are
+  const loose = page.locator(".lf-loose .line");
+  assert.match(await loose.innerText(), /subs-from-a-friend\.srt[\s\S]*Russian/);
+  await loose.locator("select").selectOption({ label: "The Office US · S1 E1" });
+  await loose.waitFor({ state: "detached" });
+  assert.match(await says(page, EP1), /Hebrew, Russian/);
+  // taken off the list and picked again: once each, with the subtitles they had
+  await card(page, FILM).locator(".card-more").click();
+  await page.locator('[role="menuitem"]', { hasText: "Remove from this list" }).click();
+  await card(page, FILM).waitFor({ state: "detached" });
+  await addFiles(page, MANY, 3);
+  assert.equal(await page.locator(".lf-card").count(), 3);
+  assert.match(await says(page, EP1), /Hebrew, Russian/);
+  assert.equal(await loose.count(), 0);
+  // an episode, then the next one from the player
+  const ep2Id = await card(page, EP2).getAttribute("data-id");
+  await playCard(page, EP1);
+  await player.playing(page, { min: 0.3 });
+  await page.waitForSelector(`${player.ctrl("Next episode")}:not(.hidden)`, { state: "attached" });
+  await player.tag(page);
+  await player.press(page, "Next episode");
+  await page.waitForFunction((id) => location.hash === `#/play/${id}?local=1`, ep2Id);
+  await player.playing(page, { id: ep2Id, min: 0.3, fresh: true });
+  await waitCue(page, "/פרק שני/.test(cue)");
+  nothingAbout(reqs, ["Office", "Holiday", "friend"]);
+});
 
 // ---------- kept across reloads ----------
 
 ui.test("kept across a reload in Chrome: files from a drop (their handles) and from the file picker reopen by themselves and play — no picking again", async ({ page, srv, signIn, freshProfile }) => {
   await signIn(await freshProfile());
-  await goto(page, srv, "#/saved");
+  await goto(page, srv, "#/downloads");
   await page.waitForSelector(".lf-drop");
   // real file handles: the page's own private folder (the browser grants it always)
   await page.evaluate(() => { const i = document.createElement("input"); i.type = "file"; i.multiple = true; i.id = "test-files"; i.hidden = true; document.body.append(i); });
@@ -319,19 +255,21 @@ ui.test("kept across a reload in Chrome: files from a drop (their handles) and f
   });
   await settled(page, 2);
   await page.click(".lf-add");
+  await page.locator('[role="menuitem"]', { hasText: "Files" }).click();
   await settled(page, 3);
-  assert.deepEqual((await page.locator('.lf-group[data-group^="dropped show"] .lf-card .card-label').allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim()), ["Dropped Show S2 E1", "Dropped Show S2 E2"]);
-  assert.deepEqual(await chips(page, "02.mp4"), ["HE"]);
+  assert.deepEqual(await names(page), ["Holiday Film", "Dropped Show", "Dropped Show"]);
+  assert.match(await says(page, "01.mp4"), /^S2 E1 /);
+  assert.match(await says(page, "02.mp4"), /^S2 E2 .*Hebrew$/);
   // a fresh load: every card is ready again by itself, and plays
   await page.reload({ waitUntil: "domcontentloaded" });
   await settled(page, 3);
   const states = await page.locator(".lf-card").evaluateAll((cs) => cs.map((c) => c.dataset.state));
   assert.deepEqual(states, ["ok", "ok", "ok"]);
-  assert.equal(await page.locator(".lf-reconnect.hidden").count(), 1, "nothing to reconnect");
+  assert.equal(await page.locator(".lf-reconnect").isVisible(), false, "nothing to open again");
   await playCard(page, "02.mp4");
   await player.playing(page, { min: 0.5 });
   await waitCue(page, "/פרק שני/.test(cue)");
-  await player.press(page, "Back");
+  await page.evaluate(() => { location.hash = "#/downloads"; });
   await playCard(page, FILM);
   await player.playing(page, { min: 0.5 });
 });
@@ -341,11 +279,10 @@ for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
   ui.test(`${name}: a video and its subtitles from this device play in Aurora's player — cues above the dock, Hebrew right to left, the delay buttons, nothing sent to the server`, { viewport }, async ({ page, srv, signIn, freshProfile }) => {
     await signIn(await freshProfile());
     const reqs = recordRequests(page, srv);
-    await goto(page, srv, "#/saved");
-    assert.match(await page.locator(".lf").innerText(), /Your files/);
-    assert.match(await page.locator(".lf").innerText(), /Nothing is uploaded — your files play straight from this device/);
+    await goto(page, srv, "#/downloads");
+    assert.match(await page.locator(".lf").innerText(), /Play a file from this device[\s\S]*Nothing is uploaded/);
     await addFiles(page, [FILM, "Holiday.Film.2024.he.srt", "Holiday.Film.2024.heb.srt", "Holiday.Film.2024.en.ass"], 1);
-    assert.deepEqual(await chips(page, FILM), ["HE", "HE", "EN"]);
+    assert.match(await says(page, FILM), /Hebrew, English/);
     assert.equal(await card(page, FILM).getAttribute("data-state"), "ok", "it plays here — known before Play");
     const before = reqs.length;
     await playCard(page, FILM);
@@ -432,11 +369,11 @@ for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
 
 ui.test("a file this browser can't play says so on its card before Play — and the player says why, never a broken player", async ({ page, srv, signIn, freshProfile }) => {
   await signIn(await freshProfile());
-  await goto(page, srv, "#/saved");
+  await goto(page, srv, "#/downloads");
   await addFiles(page, ["Not.A.Video.mp4", "Old.Xvid.Rip.mkv", "Dolby.Sound.mkv", FILM], 4);
   // found before pressing play
   assert.equal(await card(page, "Not.A.Video.mp4").getAttribute("data-state"), "refused");
-  assert.equal(await card(page, "Not.A.Video.mp4").locator(".lf-tag").getAttribute("data-t"), "WON'T PLAY");
+  assert.equal(await card(page, "Not.A.Video.mp4").locator(".mark").innerText(), "Won't play here");
   assert.match(await card(page, "Not.A.Video.mp4").locator(".lf-play").getAttribute("title"), /^This browser can't play this file\./);
   assert.equal(await card(page, "Old.Xvid.Rip.mkv").getAttribute("data-state"), "novideo");
   assert.match(await card(page, "Old.Xvid.Rip.mkv").locator(".lf-play").getAttribute("title"), /MPEG-4 Part 2 \(Xvid\/DivX\)/);
@@ -479,7 +416,7 @@ ui.test("fully offline: the worker's precache holds the player and every module 
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e && e.stack || e)));
     await seedSignIn(page, srv, profile);
-    await page.goto(`${srv.url}/#/saved`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${srv.url}/#/downloads`, { waitUntil: "domcontentloaded" });
     await page.waitForSelector(".lf-drop");
     // the worker controls the page and has stamped a complete precache
     // (polled by hand: waitForFunction takes an async predicate's promise for "true")
@@ -496,7 +433,7 @@ ui.test("fully offline: the worker's precache holds the player and every module 
     const cached = await page.evaluate(async () => {
       const c = await caches.open("aurora-shell-v1");
       const out = {};
-      for (const p of ["/js/localplay.js", "/js/localview.js", "/js/localnames.js", "/js/localsubs.js", "/js/screens/player.js", "/js/screens/saved.js", "/js/main.js", "/"]) out[p] = !!(await c.match(p));
+      for (const p of ["/js/localplay.js", "/js/localview.js", "/js/localnames.js", "/js/localsubs.js", "/js/screens/player.js", "/js/screens/downloads.js", "/js/main.js", "/"]) out[p] = !!(await c.match(p));
       out.keys = (await c.keys()).map((r) => new URL(r.url).pathname + new URL(r.url).search);
       return out;
     });
@@ -520,7 +457,5 @@ ui.test("fully offline: the worker's precache holds the player and every module 
     await context.close().catch(() => {});
   }
 });
-
-// ---------- "On this device" while ONLINE: saves under way, the saved titles ----------
 
 ui.run({ concurrency: 2 });

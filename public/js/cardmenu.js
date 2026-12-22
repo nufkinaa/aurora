@@ -7,7 +7,7 @@ import { navigate } from "./router.js";
 import { openMenu } from "./menu.js";
 import { attachHold } from "./hold.js";
 import { canList, inMyList, loadMyList, setInMyList } from "./mylist.js";
-import { canRecommend, openRecommend, dismissRec, fromLine } from "./recommend.js";
+import { canRecommend, openRecommend, dismissRec, muteFrom, fromLine } from "./recommend.js";
 import { track } from "./usage.js";
 
 const isEpisode = (item) => !!item.showId && item.type !== "show";
@@ -65,6 +65,7 @@ export const linesFor = (item, { onRemove = null, removeLabel = "Remove from thi
       },
     },
     canRecommend(item) && { icon: icons.recommend, label: "Recommend to someone", do: () => openRecommend(item), ui: "menu.recommend" },
+    ...(item.hh ? item.hh.from || [] : []).filter((f) => f.id).slice(0, 3).map((f) => ({ icon: icons.volumeOff, label: `No more from ${f.name}`, sub: "They aren't told", do: () => muteFrom(item, f), ui: "menu.mute" })),
   ];
 };
 

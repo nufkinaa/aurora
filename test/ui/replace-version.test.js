@@ -191,8 +191,6 @@ ui.test("the real server: a grown-up may, a source the title does not offer is r
   assert.ok(bad.status >= 400 && ["provider", "source"].includes(bad.body.code), JSON.stringify(bad));
   assert.equal((await api.call("POST", `/api/replace/${lib.film1.id}/cancel`, { profile: me.id })).status, 404);
   assert.equal((await api.call("GET", "/api/replace/000000000000?profile=" + me.id)).status, 404);
-  // the admin's list is there (empty: nothing was replaced)
-  assert.deepEqual((await api.adminGet("/api/admin/replacements")).replacements, []);
   const people = await api.adminGet("/api/admin/people");
   assert.ok(people.people.every((p) => Array.isArray(p.replaced)), "every person's sheet carries their replaced copies");
 });
