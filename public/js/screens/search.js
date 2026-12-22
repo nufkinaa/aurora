@@ -16,7 +16,7 @@ import { wideField } from "../shell.js";
 import { openPerson } from "../personSheet.js";
 import { attachRowArrows } from "../rowArrows.js";
 import { attachVoice } from "../voice.js";
-import { runSearch, SEARCH_TEXT, noResultsText } from "../searchflow.js";
+import { runSearch, noResultsText } from "../searchflow.js";
 import { viewOf, added, isSure, isSentence, lineOf } from "../finds.js";
 import { leadOf, leadGhost } from "../lead.js";
 import { recents } from "../recents.js";
@@ -24,10 +24,9 @@ import { recents } from "../recents.js";
 // Coming back to Search: the words, the results and the place.
 let searchMemory = null;
 addEventListener("aurora-profile", (e) => { if (e.detail && e.detail.relist) searchMemory = null; answers.clear(); });
-// #/search/<words> (a cast card in the player links there)
-export const presetSearch = (q) => {
-  if (q && q.trim()) searchMemory = { q: q.trim().slice(0, 80), scrollY: 0, owner: audienceKey() };
-};
+// #/search/<words>: a name to search for, from a person's sheet or the player
+let given = "";
+export const presetSearch = (q) => { given = String(q || "").trim(); };
 
 const pid = () => (state.profile && state.profile.id) || "";
 const TYPING = 150; // ms after the last letter
@@ -189,6 +188,7 @@ export const renderSearch = async (root) => {
       painted = true;
       clearTimeout(hold);
       paintFirst(first, isSentence(text, first));
+      if (committed && (shown.lead || shown.theirs.length || shown.list.length)) recents.add(q); // (they may be gone again before it settles)
       if (films) films();
     };
     // (asked while the catalogue looks for a title that is really called that)
@@ -229,7 +229,7 @@ export const renderSearch = async (root) => {
     clearTimeout(ghost);
     if (!done || !live()) return;
     clearTimeout(hold);
-    const again = el("button", { type: "button", class: "btn small focusable", "data-ui": "search.retry", onclick: () => search(text, { committed: true, voice }) }, SEARCH_TEXT.retry);
+    const again = el("button", { type: "button", class: "btn small focusable", "data-ui": "search.retry", onclick: () => search(text, { committed: true, voice }) }, "Try again");
     if (!done.answer) { // the server itself did not answer
       tidy();
       shown = null;
@@ -244,7 +244,7 @@ export const renderSearch = async (root) => {
     const settle = (asked) => {
       if (!live() || !parts) return;
       const empty = !some && !asked;
-      parts.note.replaceChildren(...(done.failed && some ? [`${SEARCH_TEXT.partial} `, again]
+      parts.note.replaceChildren(...(done.failed && some ? ["There may be more: the film catalogue did not answer. ", again]
         : !empty ? []
         : [done.failed ? emptyState({ title: "The catalogue did not answer", text: "Nothing on this server is called that.", action: { label: "Try again", ui: "search.retry", onclick: () => search(text, { committed: true, voice }) } })
           : done.note === "short" ? emptyState({ compact: true, text: "Keep typing, or press Enter to look further." })
@@ -339,7 +339,8 @@ export const renderSearch = async (root) => {
   let stopRestore = () => {};
   if (searchMemory && searchMemory.owner !== audienceKey()) searchMemory = null; // somebody else's
   const typed = wide && wide.value.trim(); // (the first letter, typed in the bar on another page)
-  if (typed) type(typed);
+  if (given) { type(given, { go: true }); if (wide) wide.value = q; given = ""; } // (over the words still in the bar)
+  else if (typed) type(typed);
   else if (searchMemory && searchMemory.q) {
     const y = searchMemory.scrollY;
     type(searchMemory.q, { go: true });

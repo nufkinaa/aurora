@@ -5,7 +5,7 @@
 .browse-kinds .other { display: none; color: var(--ink-3); } .browse-kinds .other:hover { color: var(--ink-2); }
 .genre-box { position: relative; display: flex; align-items: center; min-width: 0; padding-top: 6px; }
 .genres { flex: 1; min-width: 0; gap: 24px; scroll-behavior: auto; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); padding-inline-end: 40px; }
-.genres-more { flex: none; width: 40px; height: 44px; display: grid; place-items: center; color: var(--ink-3); } .genres-more:hover { color: #fff; } .genres-more svg { width: 20px; height: 20px; }
+.genres-more[hidden] { display: none; } .genres-more { flex: none; width: 40px; height: 44px; display: grid; place-items: center; color: var(--ink-3); } .genres-more:hover { color: #fff; } .genres-more svg { width: 20px; height: 20px; }
 @media (hover: none) { .genres-more { display: none; } }
 .btn.tune { padding: 0 0 0 8px; } .tune-icon svg { width: 20px; height: 20px; } .tune.set { color: var(--ink); } .tune.set .tune-icon { color: var(--violet); }
 .grids .grid { padding-bottom: 0; } .grids .grid + .grid { margin-top: 26px; }
@@ -50,7 +50,7 @@
 .bar:has(~ #app .finding)::before { opacity: 0; }
 .bar:has(~ #app .finding) .find { width: min(420px, 34vw); }
 .find-field { display: none; }
-.find .search-mic, .find-field .search-mic { flex: none; width: 34px; height: 38px; margin-inline-end: -8px; display: grid; place-items: center; border-radius: 10px; color: var(--ink-3); } .search-mic:hover { color: #fff; } .search-mic.listening { color: var(--red); } .find .search-mic svg { width: 19px; height: 19px; }
+.find .search-mic, .find-field .search-mic { flex: none; width: 42px; height: 42px; margin-inline-end: -12px; display: grid; place-items: center; border-radius: 10px; color: var(--ink-3); } .search-mic:hover { color: #fff; } .search-mic.listening { color: var(--red); } .find .search-mic svg { width: 19px; height: 19px; }
 .find:has(.search-mic) kbd { display: none; }
 .finding { padding-top: calc(var(--bar-h) + 22px); min-height: 100vh; }
 .find-body { transition: opacity 120ms; } .find-body.stale { opacity: .34; pointer-events: none; }
@@ -116,7 +116,7 @@
 .cal-week, .cal-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); } .cal-week { padding-bottom: 8px; font-size: .88rem; font-weight: 600; color: var(--ink-3); } .cal-week > * { padding-inline-start: 10px; }
 .cal-row { border-top: 1px solid var(--line); } .cal-cell { min-width: 0; padding: 3px; }
 .cal-ghost { height: 128px; padding: 40px 10px 0; } .cal-ghost .skeleton { width: 52px; height: 78px; border-radius: 9px; } .cal-nav svg { width: 24px; height: 24px; }
-.cal-day { display: flex; flex-direction: column; gap: 6px; width: 100%; height: 122px; padding: 7px; border-radius: 16px; corner-shape: squircle; text-align: start; transition: background 140ms; } .cal-day:hover { background: var(--fill); } .cal-day.sel { background: var(--fill-2); }
+.cal-day { display: flex; flex-direction: column; gap: 6px; width: 100%; height: 122px; padding: 7px; border-radius: 16px; corner-shape: squircle; text-align: start; transition: background 140ms; } @media (hover: hover) { .cal-day:hover { background: var(--fill); } } .cal-day.sel { background: var(--fill-2); }
 .cal-num { display: flex; align-items: center; justify-content: space-between; height: 24px; padding-inline-start: 3px; font-size: .95rem; font-weight: 620; color: var(--ink-2); } .cal-num small { font-size: .82rem; color: var(--ink-3); } .past .cal-num, .other .cal-num { color: var(--ink-3); }
 .today .cal-num span { display: grid; place-items: center; min-width: 26px; height: 26px; margin-inline-start: -5px; border-radius: 50%; background: #fff; color: #0b0a16; font-weight: 720; }
 .cal-pics { display: flex; gap: 6px; min-height: 0; flex: 1; } .cal-pic { position: relative; height: 100%; aspect-ratio: 2 / 3; min-width: 0; flex: 0 1 auto; border-radius: 9px; corner-shape: squircle; overflow: hidden; background: var(--pic); } .past .cal-pic { opacity: .5; } .other { opacity: .45; }

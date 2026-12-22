@@ -40,6 +40,8 @@ const wordRow = (label, onPick) => {
   const box = el("div", { class: "genre-box" }, words, next);
   const atEnd = () => words.scrollLeft + words.clientWidth >= words.scrollWidth - 4;
   next.onclick = () => words.scrollTo({ left: atEnd() ? 0 : words.scrollLeft + words.clientWidth * 0.7, behavior: "smooth" });
+  const fit = () => { next.hidden = words.scrollWidth <= words.clientWidth + 4; };
+  if (typeof ResizeObserver === "function") new ResizeObserver(fit).observe(words);
   const paint = (list, chosen) => {
     words.replaceChildren(...list.map((w) => el("button", {
       type: "button", class: `focusable${w.id === chosen ? " on" : ""}`, "aria-pressed": String(w.id === chosen), "data-ui": "browse.genre.pick",
@@ -50,6 +52,7 @@ const wordRow = (label, onPick) => {
         onPick(w.id);
       },
     }, w.label)));
+    fit();
     const on = words.querySelector(".on");
     if (on && chosen) requestAnimationFrame(() => centre(on, "instant"));
   };
@@ -140,6 +143,7 @@ const browse = (type) => async (root) => {
   // The list from what is known now: another filter, or the first pages again.
   const lay = ({ upTo = 0 } = {}) => {
     paintTune();
+    if (!lib) return;
     taken = new Set();
     since = 0;
     const items = hereOnly() ? locals() : weave(st.got);
@@ -159,6 +163,7 @@ const browse = (type) => async (root) => {
     Object.assign(st, { got: [], page: -1, hasMore: true, failed: false });
     paintTune();
     scrollTo({ top: 0, behavior: "instant" });
+    if (!lib) return; // (pressed before the page knows what is here: it starts with this)
     if (hereOnly()) return lay();
     if (grid.made) grid.box.classList.add("stale");
     else { grid.set([]); grid.wait(18); }
@@ -176,7 +181,7 @@ const browse = (type) => async (root) => {
       el("button", { type: "button", class: "btn small focusable", "data-ui": "browse.retry", onclick: () => { st.failed = false; grid.say(); next(); } }, "Try again")));
   };
   const next = async () => {
-    if (busy || !st.hasMore || st.failed) return;
+    if (!lib || busy || !st.hasMore || st.failed) return;
     busy = true;
     const my = seq;
     const first = st.page < 0;
