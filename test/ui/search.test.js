@@ -41,10 +41,7 @@ const ui = suite({
     },
   },
   setup: async (srv) => {
-    srv.profiles.kid = await srv.api.createProfile("Kiddo", { open: true });
-    await srv.api.adminPost("/api/admin/kids-pin", { pin: "4321" }); // PIN, below
-    await srv.api.adminPost(`/api/admin/profiles/${srv.profiles.kid.id}/kids`, { kids: { maxAge: 7 } });
-    srv.profiles.kid.kids = { maxAge: 7 };
+    srv.profiles.kid = await srv.api.createProfile("Kiddo", { open: true, kids: { maxAge: 7 } });
   },
 });
 

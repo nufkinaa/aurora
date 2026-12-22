@@ -16,7 +16,7 @@ const seeded = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647
 // The light is the day itself: noon at both ends, midnight in the middle, and every hour as high
 // as it was watched. (Without the hours of an old server: a quiet evening.)
 const EVENING = [6, 3, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 3, 4, 6, 8, 10, 10, 9, 8];
-export const paintLight = (g, w, h, byHour) => {
+const paintLight = (g, w, h, byHour) => {
   const hours = (byHour || []).some(Boolean) ? byHour : EVENING;
   const max = Math.max(...hours);
   const from = (n) => Math.sqrt((hours[((n % 24) + 24) % 24] || 0) / max);
@@ -66,7 +66,7 @@ const picture = (url, ms = 3500) => new Promise((done) => {
 });
 
 // The words of `text` in lines no wider than `wide`; what does not fit ends in "…".
-export const wrapLines = (measure, text, wide, most = 2) => {
+const wrapLines = (measure, text, wide, most = 2) => {
   const cut = (s) => { let t = s; while (t.length > 1 && measure(`${t}…`) > wide) t = t.slice(0, -1).trimEnd(); return `${t}…`; };
   const lines = [];
   const words = String(text || "").split(/\s+/).filter(Boolean);

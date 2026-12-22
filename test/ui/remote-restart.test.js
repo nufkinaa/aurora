@@ -29,11 +29,9 @@ ui.test("a server restart: the TV and the phone find each other again, and the r
   await tv.start();
   try {
     await signIn(profile);
-    await page.goto(`${srv.url}/#/movie/${lib.film1.id}`, { waitUntil: "domcontentloaded" });
-    await page.waitForSelector(".rm-playon:not([hidden])", { timeout: 20000 });
-    await page.locator(".rm-playon").click();
-    await page.locator(".rm-sheet-wrap.on .rm-sheet-row", { hasText: "Living room TV" }).first().click(); // [play-on-tv] the one-press confirmation
-    await page.waitForSelector('.remote-screen[data-state="playing"]');
+    await tv.open_(lib.film1.id);
+    await page.goto(`${srv.url}/#/remote/${tv.deviceId}`, { waitUntil: "domcontentloaded" });
+    await page.waitForSelector('.rm[data-state="playing"]', { timeout: 20000 });
     await until("watched", () => tv.watched);
     const connects = tv.connects;
 
@@ -41,7 +39,7 @@ ui.test("a server restart: the TV and the phone find each other again, and the r
     assert.equal(r.status, 200);
     // the phone says it is reconnecting, then the TV is back on its own
     await until("the TV reconnected and announced again", () => tv.connects > connects && tv.announces >= 2, 60000);
-    await page.waitForSelector('.remote-screen[data-state="playing"] .rm-dot.live', { timeout: 60000 });
+    await page.waitForFunction(() => document.querySelector('.rm[data-state="playing"]') && document.querySelector(".rm-news").hidden, null, { timeout: 60000 });
     await until("watched again after the restart", () => tv.watched, 30000);
     // a press after the restart reaches the TV and is answered
     tv.log.length = 0;

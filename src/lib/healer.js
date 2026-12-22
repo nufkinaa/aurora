@@ -81,7 +81,6 @@ const state = {
   slow: {}, // id -> { at, result } for the every-few-minutes checks
   diskTrend: new Map(), // volume key -> [{ at, free }] (hourly, in memory)
   encodeBusyRounds: 0,
-  running: false,
   timer: null,
 };
 
@@ -643,9 +642,7 @@ const maybeNotify = (id, name, result, send = sendAlert) => {
 };
 
 // One round. `o` is for tests: { checks: [[id, name, group, fn]…], send }.
-const run = async (o = {}) => {
-  if (state.running) return state.last;
-  state.running = true;
+const round = async (o) => {
   const t0 = Date.now();
   const checks = [];
   const ctx = context();
@@ -667,10 +664,12 @@ const run = async (o = {}) => {
   state.last = report;
   state.history.push({ at: report.at, overall, fail: checks.filter((c) => c.status === "fail").length, warn: checks.filter((c) => c.status === "warn").length });
   if (state.history.length > HISTORY_MAX) state.history.shift();
-  state.running = false;
   try { require("../realtime").broadcastAdmins({ type: "healer_update", report: status() }); } catch {}
   return report;
 };
+// One round at a time: whoever asks while one is under way gets that one's answer.
+let under = null;
+const run = (o = {}) => (under = under || round(o).finally(() => { under = null; }));
 
 const status = () => {
   let auto = { auto: true, off: [] };

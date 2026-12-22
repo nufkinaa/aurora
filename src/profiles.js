@@ -14,6 +14,7 @@ const identityLib = lazy(require, "./media/identity");
 const imdbLib = lazy(require, "./media/imdb");
 const discoverLib = lazy(require, "./media/discover");
 const continueRowLib = lazy(require, "./media/continuerow");
+const watchHistoryLib = lazy(require, "./media/watchhistory");
 const introdetectLib = lazy(require, "./media/introdetect");
 const skipsegmentsLib = lazy(require, "./media/skipsegments");
 
@@ -366,7 +367,7 @@ const kidsTokenProfile = (token) => {
 // (lib/kids.js has the rules, routes/api.js the gate). It is NOT one of the
 // fields update() accepts: the profile's own password must not be enough to
 // switch it off — only the household PIN (routes/profiles.js) or the admin
-// (routes/admin.js) reach setKids.
+// (routes/admin.js) reach setChildMode.
 const kidsRules = require("./lib/kids");
 // { maxAge } while the profile is limited (children mode, or an old kids
 // profile), else null. EVERY age check on the server reads this —
@@ -382,17 +383,6 @@ const childSince = (id) => {
 };
 // Is any account limited? (the gate's one array scan per request)
 const anyLimited = () => store.data.profiles.some((p) => !!limitOfRaw(p));
-// The old name, kept for the admin route and the pre-children-mode app route:
-// it switches CHILDREN MODE now (and drops any old kids field).
-const setKids = (id, value) => {
-  const p = getRaw(id);
-  if (!p) return { error: "not found" };
-  const clean = kidsRules.cleanKids(value);
-  if (clean === undefined) {
-    return { error: `kids must be null or { maxAge: one of ${kidsRules.AGES.join(", ")} }` };
-  }
-  return setChildMode(id, clean ? clean.maxAge : null);
-};
 
 // ---------- children mode (2026-11-11, docs/children-mode.md) ----------
 // Per ACCOUNT (account = profile): `childMode: { maxAge, since }` while on,
@@ -461,17 +451,6 @@ const verifyChildPass = async (id, code) => {
   if (p && !(p.childPass && p.childPass.hash) && p.kids && typeof p.kids.maxAge === "number") return verifyKidsPin(code);
   await hashPassword("0000");
   return false;
-};
-// An account in children mode with no passcode of its own gets a copy of
-// the household PIN (when one is set) — what the migration does, for the
-// admin routes from before children mode. True when it got one.
-const copyHouseholdPin = (id) => {
-  const p = getRaw(id);
-  const pin = store.data.kidsPin;
-  if (!p || (p.childPass && p.childPass.hash) || !pin || !pin.hash) return false;
-  p.childPass = { salt: pin.salt, hash: pin.hash, setAt: Date.now(), from: "household-pin" };
-  store.save();
-  return true;
 };
 // Does anything still lean on the household PIN? A passcode the migration
 // copied from it and nobody has changed since, or a kids profile not
@@ -904,7 +883,7 @@ const THEMES = ["aurora", "oled", "warm"];
 // (groupTutorialSeen: "What do we watch tonight?" has shown this person its
 // first-time explanation — on any device, so it is not shown again on another.
 // tasteAsked: "Tap a few you loved" has been offered once, before the first Home)
-const PREF_SWITCHES = ["smartDownloads", "smartCleanup", "usageStats", "autoplayNext", "subsDefault", "readyNotice", "groupTutorialSeen", "tasteAsked"];
+const PREF_SWITCHES = ["smartDownloads", "smartCleanup", "usageStats", "autoplayNext", "subsDefault", "readyNotice", "groupTutorialSeen", "tasteAsked", "skipIntros"];
 // Player options that follow the person (2026-10-19), each a closed set:
 //   nightMode, dialogueBoost   the sound (default off)
 //   subSize … subPos           how subtitles look (defaults: M, white, box,
@@ -925,7 +904,7 @@ const PLAYER_OPTIONS = {
 const update = (id, fields) => {
   const p = store.data.profiles.find((x) => x.id === id);
   if (!p) return null;
-  // `fields.kids` is deliberately NOT read here — see setKids: this route is
+  // `fields.kids` is deliberately NOT read here — see setChildMode: this route is
   // reachable with the profile's own password, kids mode needs the PIN.
   if (fields.name) p.name = String(fields.name).slice(0, 24);
   if (typeof fields.color === "string" && HEX_COLOR.test(fields.color)) p.color = fields.color;
@@ -950,7 +929,10 @@ const update = (id, fields) => {
   //   subsDefault     subtitles on by themselves            default on
   //   readyNotice     tell me when a download is ready (the
   //                   in-app notice and Web Push; media/downloads.js) default on
+  //   skipIntros      skip intros and recaps by itself       default off
   //   subLang         subtitle language (any|he|en|ru)      default any
+  //   subLang2        the language after it, for a title that has nothing
+  //                   in the first (none|he|en|ru)          default none
   //   voiceLang       voice search listens in (auto|he|en)  default auto
   //   audioLang, subPick   what was last picked in the player
   //   nightMode, dialogueBoost, subSize, subColor, subBg, subOpacity,
@@ -966,6 +948,7 @@ const update = (id, fields) => {
     }
     // The subtitle language is a closed set, so it can ride along too.
     if (["any", "he", "en", "ru"].includes(fields.prefs.subLang)) p.prefs.subLang = fields.prefs.subLang;
+    if (["none", "he", "en", "ru"].includes(fields.prefs.subLang2)) p.prefs.subLang2 = fields.prefs.subLang2;
     // ---- player options (2026-10-19): sound and the look of subtitles ----
     // Closed sets too, by name (PLAYER_OPTIONS above; the same table is
     // public/js/subStyle.js + audiofx.js on the site and tv-native/src/
@@ -1736,6 +1719,32 @@ const clearProgress = (profileId, itemId) => {
   store.save();
 };
 
+// ---------- what you've watched (Settings, Watching; media/watchhistory.js) ----------
+const historyDeps = () => {
+  const identity = identityLib();
+  const maps = identity._internals.libraryMaps();
+  return {
+    titleKey: titleKeyOf,
+    libraryItem: (id) => scanner.findById(id) || null,
+    byImdb: (id) => maps.byImdb.get(id) || null,
+    catalogue: (type, id) => { try { return discoverLib().metaCached(type === "show" ? "series" : "movie", id); } catch { return null; } },
+  };
+};
+const watchHistory = (profileId) => {
+  ensureTitles();
+  return watchHistoryLib().list(stateFor(profileId), historyDeps());
+};
+// One line of it (a film, or a show with all its episodes), or all of it with no key.
+const forgetHistory = (profileId, key = null) => {
+  ensureTitles();
+  const state = stateFor(profileId);
+  const n = key ? watchHistoryLib().forget(state, key, historyDeps()) : watchHistoryLib().forgetAll(state);
+  if (!n) return 0;
+  bumpSignals(profileId);
+  store.save();
+  return n;
+};
+
 // The ✕ on an episode's card takes its WHOLE series off Continue Watching
 // (one card per series — without this an older episode of it took the
 // card's place): stamped now, read by media/continuerow.js, which shows the
@@ -1968,7 +1977,6 @@ module.exports = {
   kidsGuard,
   needsKidsPin,
   kidsOf,
-  setKids,
   kidsPinSet,
   setKidsPin,
   clearKidsPin,
@@ -1982,7 +1990,6 @@ module.exports = {
   clearChildPass,
   verifyChildPass,
   householdPinNeeded,
-  copyHouseholdPin,
   unlock,
   setPassword,
   requestProfile,
@@ -2020,6 +2027,8 @@ module.exports = {
   clearProgress,
   markProgress,
   dismissUpNext,
+  watchHistory,
+  forgetHistory,
   toggleWatchlist,
   continueWatching,
   watchlistItems,

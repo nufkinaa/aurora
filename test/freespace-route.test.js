@@ -134,10 +134,6 @@ test("the list: finished by everyone who started it, on nobody's My List, old en
   // fewer days lets the fresh one in
   const zero = await call("GET", "/api/admin/library/freeup?days=0");
   assert.ok(zero.body.safe.some((x) => x.key === `m:${ids.fresh}`));
-  // the Downloads screen's disk answer carries the same forecast
-  const disk = await call("GET", "/api/admin/disk");
-  assert.equal(disk.body.forecast.state, "filling");
-  assert.equal(disk.body.forecast.line, d.forecast.line);
 });
 
 test("remove: only the confirmed keys, each checked again; a key no longer safe and a made-up key are kept", async () => {

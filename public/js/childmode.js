@@ -41,7 +41,7 @@ const applyProfile = async (pub, { note = "" } = {}) => {
 
 // Ask the server how the account stands now, and follow.
 let checking = null;
-export const recheck = () => {
+const recheck = () => {
   if (checking || !state.profile) return checking;
   const id = state.profile.id;
   checking = api.profiles()

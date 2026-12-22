@@ -119,7 +119,6 @@ export const doorPage = ({ cls = "", label = "", body = [], foot = [], back: goB
   if (focus) land(node, focus);
   return page;
 };
-export const doorUp = () => !!night;
 
 // You are in: the light runs once round the planet's edge, and the app is there behind it.
 export const openDoor = () => {

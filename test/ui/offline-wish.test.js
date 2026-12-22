@@ -8,9 +8,8 @@
 // worker, so they make their own contexts (as offline.test.js does).
 const path = require("path");
 const fs = require("fs");
-const assert = require("node:assert/strict");
 const { suite, DESKTOP, PHONE } = require("./helpers");
-const { opener, controlled, until, pick, listSaved } = require("./support/offline-page");
+const { open: openPage, until, all, plays, row, card, menu, assert } = require("./support/saving");
 
 const ui = suite({
   server: { preload: [path.join(__dirname, "support", "wish-stage.js")], env: { UI_WISH_STAGE: "1" } },
@@ -38,113 +37,91 @@ const hashOf = (s) => require("crypto").createHash("sha1").update(s + Date.now()
 const filmFile = (srv) => path.join(srv.media, "movies", "Test Film One (2020)", "Test Film One (2020).mp4");
 const episodeFile = (srv, e) => path.join(srv.media, "shows", "Test Show", "Season 1", `Test Show S01E0${e}.mp4`);
 
-const open = opener(ui);
-const BG = { set: { "aurora-offline-bg": "1" } }; // (the browser may fetch the parts, as it does for people)
-const savedHere = async (page, title) => (await listSaved(page)).some((s) => s.title === title);
+const open = (srv, profile, viewport, context = null) => openPage(ui, srv, profile, viewport, { context });
+const savedHere = (page, title) => page.evaluate(async (t) => (await (await import("/js/offline.js")).listSaved()).some((s) => s.title === t), title);
 const wishesOf = async (srv, profile) => (await srv.api.get(`/api/profiles/${profile.id}/offline-wishes`, await srv.api.as(profile))).wishes;
 
-ui.test("phone: a film on its way → 'This device too' on My downloads → it lands → saved here by itself, and plays with the network cut", { allow: [/Failed to load resource/, /ERR_INTERNET_DISCONNECTED/, /WebSocket/] }, async ({ srv, freshProfile }) => {
+const onItsWay = (page, title) => page.locator('.dl-row[data-key^="s:"]', { hasText: title });
+const waits = (page, title) => page.locator('.dl-row[data-key^="w:"]', { hasText: title });
+// "Download when it's ready", from the menu of a film on its way
+const wish = async (page, title, size = "Best") => {
+  await menu(page, onItsWay(page, title), "Download when it's ready");
+  await page.locator('[data-ui="download.size"]', { hasText: new RegExp(`^${size}`) }).click();
+  await waits(page, title).waitFor();
+};
+
+ui.test("a phone: a film on its way → Download when it's ready → it lands → it is here by itself, and plays with the network cut", { allow: [/Failed to load resource/, /ERR_INTERNET_DISCONNECTED/, /WebSocket/] }, async ({ srv, freshProfile }) => {
   const profile = await freshProfile();
   const hash = hashOf("film");
   await stage(srv, { op: "create", hash, src: filmFile(srv), fields: { type: "movie", imdbId: "tt9810001", title: "Wish Film", year: 2024, quality: "1080p", profile: profile.id } });
-  const { context, page, errors, go } = await open(srv, profile, PHONE, BG);
+  const { context, page, errors } = await open(srv, profile, PHONE);
   try {
-    await go("#/downloads", '[data-ui="downloads.offline.wish"]');
-    await controlled(page);
-    const btn = page.locator('[data-ui="downloads.offline.wish"]').first();
-    assert.match(await btn.innerText(), /This device too/);
-    await btn.click();
-    await page.waitForSelector(".offline-sheet .offline-opt");
-    assert.match(await page.locator(".offline-sheet").innerText(), /isn't on the server yet[\s\S]*saved inside Aurora on this device as soon as it arrives/);
-    await pick(page, "Original");
-    await page.waitForFunction(() => /Will be saved here/.test(document.querySelector('[data-ui="downloads.offline.wish"]').innerText));
-    // the row that says what this device waits for
-    const row = page.locator('.device-wish[data-state="wish-waiting"]');
-    await row.waitFor();
-    assert.match(await row.innerText(), /Wish Film[\s\S]*Waiting for the server's copy[\s\S]*saved here by itself/);
-    const w = await wishesOf(srv, profile);
-    assert.equal(w.length, 1);
-    assert.equal(w[0].state, "waiting");
-    assert.equal(w[0].quality, "original");
-    await go("#/saved", '.device-wish[data-state="wish-waiting"]');
-    // it lands: saved here with nobody pressing anything
+    await wish(page, "Wish Film");
+    assert.match(await waits(page, "Wish Film").innerText(), /Downloads when it's ready/);
+    const [w] = await wishesOf(srv, profile);
+    assert.deepEqual([w.state, w.quality], ["waiting", "original"]);
     await stage(srv, { op: "land", hash });
-    await until(() => savedHere(page, "Wish Film"), "the title to be saved by itself");
-    await page.waitForSelector(".device-jobs.hidden", { state: "attached", timeout: 30000 });
+    await card(page, "Wish Film").waitFor({ timeout: 60000 });
     await until(async () => (await wishesOf(srv, profile)).length === 0, "the wish to end");
-    await page.locator("#toasts .toast", { hasText: "arrived and is saved on this device" }).first().waitFor();
-    await page.locator(".saved-section .dl-row", { hasText: "Wish Film" }).waitFor();
-    // and it plays from here, with no network
     await context.setOffline(true);
-    await page.locator(".saved-section .dl-row", { hasText: "Wish Film" }).locator('[data-ui="saved.play"]').click();
-    await page.waitForFunction(() => { const v = document.querySelector(".player video"); return v && v.currentTime > 1 && /\/offline\/media\//.test(v.currentSrc); }, null, { timeout: 30000 });
+    await card(page, "Wish Film").click();
+    await plays(page);
     await context.setOffline(false);
     assert.deepEqual(errors, []);
-  } finally {
-    await context.close().catch(() => {});
-  }
+  } finally { await context.close().catch(() => {}); }
 });
 
-ui.test("desktop: the wish is made, the page is closed, the film lands — the next time Aurora is opened it saves by itself", async ({ srv, freshProfile }) => {
+ui.test("the page is closed, the film lands: the next time Aurora is opened it downloads by itself", async ({ srv, freshProfile }) => {
   const profile = await freshProfile();
   const hash = hashOf("closed");
   await stage(srv, { op: "create", hash, src: filmFile(srv), fields: { type: "movie", imdbId: "tt9810002", title: "Later Film", year: 2024, quality: "720p", profile: profile.id } });
-  const first = await open(srv, profile, DESKTOP, BG);
-  const { context } = first;
+  const { context, page } = await open(srv, profile, DESKTOP);
   try {
-    await first.go("#/downloads", '[data-ui="downloads.offline.wish"]');
-    await controlled(first.page);
-    await first.page.locator('[data-ui="downloads.offline.wish"]').first().click();
-    await pick(first.page, "Original");
+    await wish(page, "Later Film");
     await until(async () => (await wishesOf(srv, profile)).length === 1, "the wish");
-    await first.page.close();
+    await page.close();
     await stage(srv, { op: "land", hash });
-    await until(async () => (await wishesOf(srv, profile))[0].state === "ready", "the wish to be ready on the server");
-    // Aurora opened again, on Home: nothing to press
-    const again = await open(srv, profile, DESKTOP, { ...BG, context });
-    await again.go("#/", "#app .screen");
-    await until(() => savedHere(again.page, "Later Film"), "saved by itself on opening", 60000);
+    await until(async () => (await wishesOf(srv, profile))[0].state === "ready", "the server has it ready");
+    const again = await open(srv, profile, DESKTOP, context);
+    await again.go("#/");
+    await until(() => savedHere(again.page, "Later Film"), "here by itself");
     await until(async () => (await wishesOf(srv, profile)).length === 0, "the wish to end");
     assert.deepEqual(again.errors, []);
-  } finally {
-    await context.close().catch(() => {});
-  }
+  } finally { await context.close().catch(() => {}); }
 });
 
-ui.test("phone: 'and every new episode of season 1' — each episode that lands is saved by itself; Cancel ends it", async ({ srv, freshProfile }) => {
+ui.test("a film that will not come: its line says so, and Stop clears it here and on the server", async ({ srv, freshProfile }) => {
   const profile = await freshProfile();
-  const h1 = hashOf("e1");
-  await stage(srv, { op: "create", hash: h1, src: episodeFile(srv, 1), fields: { type: "show", imdbId: "tt9810004", title: "Wish Show", season: 1, episode: 1, quality: "720p", profile: profile.id } });
-  const { context, page, errors, go } = await open(srv, profile, PHONE, BG);
+  const { jobId } = await stage(srv, { op: "create", hash: hashOf("cancel"), src: filmFile(srv), fields: { type: "movie", imdbId: "tt9810003", title: "Gone Film", year: 2024, quality: "720p", profile: profile.id } });
+  const { context, page, errors } = await open(srv, profile, PHONE);
   try {
-    await go("#/downloads", '[data-ui="downloads.offline.wish"]');
-    await controlled(page);
-    await page.locator('[data-ui="downloads.offline.wish"]').first().click();
-    await page.waitForSelector(".offline-sheet .offline-toggle");
-    assert.deepEqual(await page.locator(".offline-sheet .offline-toggle").allInnerTexts(), ["And every new episode of season 1", "And every new episode of this show"]);
-    await page.locator(".offline-sheet .offline-toggle", { hasText: "season 1" }).click();
-    await pick(page, "Original");
-    await go("#/saved", '.device-wish[data-state="wish-season"]');
-    assert.match(await page.locator('.device-wish[data-state="wish-season"]').innerText(), /Wish Show · S1[\s\S]*Every new episode of season 1/);
-    const w = await wishesOf(srv, profile);
-    assert.equal(w.length, 1);
-    assert.equal(w[0].scope, "season");
-    await stage(srv, { op: "land", hash: h1 });
-    await until(() => listSaved(page).then((l) => l.filter((s) => s.showTitle === "Wish Show").length === 1), "episode 1 saved by itself");
-    // a second episode, downloaded later by anybody, lands too
-    const h2 = hashOf("e2");
-    await stage(srv, { op: "create", hash: h2, src: episodeFile(srv, 2), fields: { type: "show", imdbId: "tt9810004", title: "Wish Show", season: 1, episode: 2, quality: "720p" } });
-    await stage(srv, { op: "land", hash: h2 });
-    await until(() => listSaved(page).then((l) => l.filter((s) => s.showTitle === "Wish Show").length === 2), "episode 2 saved by itself");
-    // the season wish waits on; Cancel ends it
-    const season = page.locator('.device-wish[data-state="wish-season"]');
-    await season.waitFor();
-    await season.locator('[data-ui="saved.wish.cancel"]').click();
-    await until(async () => (await wishesOf(srv, profile)).length === 0, "the season wish gone");
+    await wish(page, "Gone Film", "Good");
+    await stage(srv, { op: "fail", jobId });
+    await waits(page, "Gone Film").filter({ hasText: "It didn't download" }).waitFor({ timeout: 30000 });
+    await menu(page, waits(page, "Gone Film"), "Stop");
+    await until(async () => (await wishesOf(srv, profile)).length === 0, "gone on the server");
     assert.deepEqual(errors, []);
-  } finally {
-    await context.close().catch(() => {});
-  }
+  } finally { await context.close().catch(() => {}); }
+});
+
+// (made on the phone app, or before this page: they go on working, and can be stopped)
+ui.test("every new episode of a show: each one that lands downloads by itself, another season's too, until it is stopped", async ({ srv, freshProfile }) => {
+  const profile = await freshProfile();
+  const { context, page, errors } = await open(srv, profile, PHONE);
+  try {
+    await page.evaluate(async () => (await import("/js/offlineWish.js")).addWish({ type: "show", imdbId: "tt9810005", scope: "show", showTitle: "Long Show", title: "Long Show" }, "original"));
+    await waits(page, "Long Show").filter({ hasText: "New episodes download by themselves" }).waitFor();
+    for (const [season, src] of [[1, 1], [2, 2]]) {
+      const hash = hashOf(`s${season}`);
+      await stage(srv, { op: "create", hash, src: episodeFile(srv, src), fields: { type: "show", imdbId: "tt9810005", title: "Long Show", season, episode: 1, quality: "720p" } });
+      await stage(srv, { op: "land", hash });
+      await until(async () => (await all(page)).length === season, `season ${season}'s first is here`, 90000);
+    }
+    await menu(page, waits(page, "Long Show"), "Stop");
+    await until(async () => (await wishesOf(srv, profile)).length === 0, "stopped");
+    assert.equal((await all(page)).length, 2, "what is here stays");
+    assert.deepEqual(errors, []);
+  } finally { await context.close().catch(() => {}); }
 });
 
 ui.run({ concurrency: 2 });

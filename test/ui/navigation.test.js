@@ -32,8 +32,8 @@ const ROUTES = (lib) => ({
   "/movie/:id": { hash: `#/movie/${lib.film1.id}`, text: "Test Film One" },
   "/show/:id": { hash: `#/show/${lib.show.id}`, selector: ".screen .episode-list", text: "Test Show" },
   "/play/:id": { hash: `#/play/${lib.film1.id}`, selector: ".player video" },
-  "/downloads": { hash: "#/downloads", text: "My downloads" },
-  "/saved": { hash: "#/saved", text: "On this device" },
+  "/downloads": { hash: "#/downloads", text: "Downloads" },
+  "/saved": { hash: "#/saved", text: "Downloads" },
   // no such party: a toast, and Home
   "/party/:code": { hash: "#/party/ZZZZ", lands: "#/", toast: "That party has ended" },
   // A catalogue title needs the outside world for everything it shows. With
@@ -41,13 +41,14 @@ const ROUTES = (lib) => ({
   "/discover/:type/:id": { hash: "#/discover/movie/tt0000001", lands: null, toast: "Couldn't load that title" },
   "/preferences": { hash: "#/preferences", text: "Settings" },
   "/you": { hash: "#/you", text: "Settings" },
+  "/preferences/:group": { hash: "#/preferences/devices", text: "Devices" },
   "/wrapped": { hash: "#/wrapped", selector: ".screen.wrapped" }, // (an empty year, or the show)
   "/taste": { hash: "#/taste", text: "Tap a few you loved" },
   "/choose": { hash: "#/choose", text: "Help me choose" },
   "/pick": { hash: "#/pick", lands: "#/choose" },
   "/surprise": { hash: "#/surprise", lands: "#/choose" },
   "/ai": { hash: "#/ai", lands: "#/search" },
-  "/new": { hash: "#/new", text: "New in Aurora" },
+  "/new": { hash: "#/new", text: "What's new" },
   // household recommendations: the Show all page, and its "You sent" tab
   "/household": { hash: "#/household", text: "From people you know" },
   "/household/sent": { hash: "#/household/sent", text: "You sent" },
@@ -66,8 +67,8 @@ const ROUTES = (lib) => ({
   // "What do we watch tonight?": start or join; a code nobody issued goes back to the start
   "/group": { hash: "#/group", lands: null, selector: ".screen .lobby" },
   "/group/:code": { hash: "#/group/ZZZZ", text: "That room is closed" },
-  "/remote": { hash: "#/remote", lands: null, selector: ".remote-screen .rm-picker" },
-  "/remote/:id": { hash: "#/remote/tv-gone-000000", lands: null, selector: ".remote-screen .rm-picker" },
+  "/remote": { hash: "#/remote", lands: null, selector: ".screen.rm" },
+  "/remote/:id": { hash: "#/remote/tv-gone-000000", lands: null, selector: ".screen.rm" },
 });
 // The browser's own "Failed to load resource" line for the answers above
 // that are SUPPOSED to be a 404.
@@ -75,7 +76,7 @@ const EXPECTED_404 = [/Failed to load resource.*404.*\/api\/(party|auth\/device\
 
 test("the route table covers every route in public/js/main.js", () => {
   const src = fs.readFileSync(path.join(__dirname, "..", "..", "public", "js", "main.js"), "utf-8");
-  const declared = [...src.matchAll(/^route\(\s*"([^"]+)"/gm)].map((m) => m[1]);
+  const declared = [...src.matchAll(/^route\(\s*"([^"]+)"|\["(\/[\w/]+)", "#\//gm)].map((m) => m[1] || m[2]); // (and the old addresses that lead on)
   assert.ok(declared.length >= 15, `only found ${declared.length} route() calls — did main.js change shape?`);
   const known = Object.keys(ROUTES({ film1: {}, show: {} }));
   assert.deepEqual(declared.filter((r) => !known.includes(r)), [], "routes in main.js that navigation.test.js does not visit");

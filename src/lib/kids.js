@@ -46,16 +46,6 @@ const ageOf = (label) => {
   return digits ? Number(digits[0]) : null;
 };
 
-// The one shape a profile's kids setting may have. Returns the clean value,
-// `null` for "not a kids profile" (null / false / {maxAge: null}), and
-// `undefined` for anything else — callers refuse that rather than guess.
-const cleanKids = (v) => {
-  if (v === null || v === false) return null;
-  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
-  if (v.maxAge === null) return null;
-  return typeof v.maxAge === "number" && AGES.includes(v.maxAge) ? { maxAge: v.maxAge } : undefined;
-};
-
 // The household PIN: 4 to 6 digits, as a string (a number would lose "0042").
 const validPin = (pin) => typeof pin === "string" && /^\d{4,6}$/.test(pin);
 
@@ -593,7 +583,7 @@ const createGate = (deps) => {
 };
 
 module.exports = {
-  AGES, ageOf, cleanKids, validPin, makeCertOf, allowed,
+  AGES, ageOf, validPin, makeCertOf, allowed,
   COOKIE, readLock, lockCookie, clearCookie, resolveKids, createGate,
   readRelease, releaseCookie, clearRelease, scopeNote,
 };
