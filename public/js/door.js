@@ -3,6 +3,8 @@
 // Back takes it down. The app behind is held still until openDoor(). Look: css/n/door.css.
 import { el, icons, reducedMotion } from "./ui.js";
 import { horizon, rise } from "./horizon.js";
+import { api } from "./api.js";
+import { state, setPersonPref } from "./state.js";
 import { pushScope, popScope, currentScope } from "./focus.js";
 import { PASSWORD_HELP, passwordStrength, tooManyWords } from "./passrules.js";
 
@@ -142,6 +144,16 @@ export const openDoor = () => {
   };
   window.addEventListener("aurora-route", show);
   setTimeout(show, 1500);
+};
+
+// Somebody new sees one page before their first Home: "Tap a few you loved" (screens/taste.js).
+// -> its address, or null. Asked of the server once per person, and never makes anybody wait long.
+export const firstStop = async ({ anywhere = false } = {}) => {
+  const p = state.profile;
+  if (!p || p.kids || (p.prefs && p.prefs.tasteAsked) || (!anywhere && location.hash.length > 2)) return null;
+  const r = await Promise.race([api.tasteNew(p.id), new Promise((ok) => setTimeout(ok, 1200))]).catch(() => null);
+  if (r && !r.fresh) setPersonPref("tasteAsked", true);
+  return (state.firstVisit = !!(r && r.fresh)) ? "#/taste" : null;
 };
 
 // A person's picture, whoever draws them

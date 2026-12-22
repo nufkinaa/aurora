@@ -21,7 +21,7 @@ import { appRunning, onSigninRequired, onSignedOut } from "./session.js";
 import { showResetWall, resetWallUp } from "./resetwall.js";
 import { renderHome } from "./screens/home.js";
 import { showProfileGate } from "./screens/profiles.js";
-import { openDoor } from "./door.js";
+import { openDoor, firstStop } from "./door.js";
 import { showLoginScreen } from "./screens/login.js";
 import { showClaim } from "./claim.js";
 import { showShortcutsOverlay } from "./screens/shortcuts.js";
@@ -152,7 +152,6 @@ route("/preferences", (root, p) => import("./screens/preferences.js").then((m) =
 route("/you", lazy("./screens/you.js", "renderYou"));
 route("/wrapped", lazy("./screens/wrapped.js", "renderWrapped"));
 route("/taste", lazy("./screens/taste.js", "renderTaste"));
-route("/taste/list", lazy("./screens/taste.js", "renderTasteList"));
 route("/pick", lazy("./screens/pickforme.js", "renderPickForMe"));
 route("/new", lazy("./screens/whatsnew.js", "renderWhatsNew"));
 route("/group", lazy("./screens/group.js", "renderGroup")); // "What do we watch tonight?" — start or join
@@ -461,7 +460,9 @@ const boot = async () => {
     return;
   }
 
-  const start = () => {
+  const start = async () => {
+    const stop = await firstStop();
+    if (stop) history.replaceState(history.state, "", stop);
     openDoor(); // (nobody was asked anything: the app simply shows)
     paintFace(state.profile);
     startRouter(document.getElementById("app"));

@@ -827,7 +827,12 @@ router.delete("/api/profiles/:id/avatar-image", gate, (req, res) => {
 
 // Taste onboarding: the titles this profile SAID they love. Read by the
 // picker (to show current picks) and by prompt 9's recommender.
+// ?new=1 -> { fresh }: nothing watched, saved or said yet, and enough posters to ask with.
 router.get("/api/profiles/:id/taste", gate, (req, res) => {
+  if (req.query.new) {
+    const { love, nope, skip } = profiles.tasteCounts(req.params.id);
+    return res.json({ fresh: !love && !nope && !skip && !tasteExclude(req.params.id).size && tastePool().length >= 12 });
+  }
   // each answer with the picture the picker showed (the list draws them)
   let byKey = null;
   try {
@@ -937,7 +942,7 @@ const tasteCards = (req, profileId, { n, queued }) => {
   return cards.map(tastedeck.cardOf);
 };
 const queuedOf = (v) => (Array.isArray(v) ? v : String(v || "").split(","))
-  .map((s) => String(s).trim()).filter((s) => /^tt\d{4,12}$/.test(s)).slice(0, 40);
+  .map((s) => String(s).trim()).filter((s) => /^tt\d{4,12}$/.test(s)).slice(0, 120);
 const countOf = (v, dflt) => {
   const n = parseInt(v, 10);
   return Number.isFinite(n) ? Math.max(0, Math.min(20, n)) : dflt;

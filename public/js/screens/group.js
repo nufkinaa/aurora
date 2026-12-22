@@ -115,7 +115,7 @@ export const renderGroup = async (root, params = {}) => {
     const code = asked || sess.get(ROOM);
     if (code) {
       try { first = (await api.group.join(pid, { code, device, role: "voter", app: "web" })).session; }
-      catch (e) { if (asked) return failed("That room is closed", e.message); }
+      catch (e) { if (asked) return failed("That room is closed", "Ask for a new code, or start your own."); }
       if (first && !asked && G.stepOf(first) === "chosen") first = null; // (that evening is decided)
     }
     if (!first) first = (await api.group.create(pid, { settings: { kind: "movie", mood: "any", length: "any", limitSec: 180 }, device, role: "voter", app: "web" })).session;

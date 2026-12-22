@@ -1,20 +1,21 @@
 // Your face: the menu behind it on a computer, the same lines as a page
 // (#/you) on a phone. One list for both.
-import { el, icons, openDialog, escapeHtml } from "./ui.js";
+import { icons, escapeHtml } from "./ui.js";
 import { state, myDownloads, recentProfileIds } from "./state.js";
 import { navigate } from "./router.js";
 import { openMenu } from "./menu.js";
 import { paintFace } from "./shell.js";
 import { showProfileGate } from "./screens/profiles.js";
-import { openDoor } from "./door.js";
+import { openDoor, firstStop } from "./door.js";
 import { showReportSheet } from "./report.js";
 import { isNews } from "./news.js";
 
 export const switchProfile = (pick = null) =>
-  showProfileGate(() => {
+  showProfileGate(async () => {
+    const stop = await firstStop({ anywhere: true });
     openDoor();
     paintFace(state.profile);
-    navigate("#/");
+    navigate(stop || "#/");
     dispatchEvent(new HashChangeEvent("hashchange")); // (already on Home: drawn again)
   }, { dismissable: true, pick });
 
@@ -62,20 +63,5 @@ export const openFaceMenu = (anchor, keys) => {
   openMenu(anchor, faceLines(), { label: `${state.profile.name}, your menu`, keys });
 };
 
-// "Join": a four-letter code from whoever started watching together.
-export const joinParty = () => {
-  const input = el("input", { class: "in code focusable", type: "text", maxlength: "4", placeholder: "K7MQ", autocapitalize: "characters", autocomplete: "off", "aria-label": "Code" });
-  const go = () => {
-    const code = input.value;
-    if (code.length < 4) return void input.focus();
-    d.close();
-    navigate(`#/party/${code}`);
-  };
-  const d = openDialog({
-    title: "Watch together", sub: "The four letters on the other screen. The film opens where they are.", size: "s", body: [input], focus: input,
-    actions: [el("button", { type: "button", class: "btn focusable", onclick: () => d.close() }, "Cancel"), el("button", { type: "button", class: "btn btn-primary focusable", onclick: go }, "Join")],
-  });
-  input.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
-  input.addEventListener("input", () => { input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); if (input.value.length === 4) go(); });
-};
-document.addEventListener("aurora-join-party", joinParty);
+// "Join": the four letters of whoever started a film, or a room to choose in.
+document.addEventListener("aurora-join-party", () => import("./screens/group.js").then((m) => m.askForCode()));
