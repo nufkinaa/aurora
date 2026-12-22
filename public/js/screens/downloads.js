@@ -85,7 +85,7 @@ const makeCard = (r) => {
   const n = el("button", { type: "button", class: "card focusable", "data-key": r.key, "data-ui": r.ui, onclick: () => n._row.open() },
     pic(r.cover, r.name, "card-pic", 200),
     el("div", { class: "card-words", "aria-hidden": "true" }, name, meta,
-      el("span", { class: "card-more", role: "button", "data-ui": "downloads.more", html: icons.more, onpointerdown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); menu(e.currentTarget); } })));
+      el("span", { class: "card-more", role: "button", "aria-label": "More", "data-ui": "downloads.more", html: icons.more, onpointerdown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); menu(e.currentTarget); } })));
   n.querySelector(".card-pic").append(track);
   const menu = (anchor, extra = {}) => openMenu(anchor, n._row.lines(), { label: r.name, title: r.name, ...extra });
   attachHold(n, (at) => menu(n, { at, keys: !at }));

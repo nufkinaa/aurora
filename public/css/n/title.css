@@ -77,7 +77,7 @@
   .title-page .tools { width: 100%; justify-content: space-between; gap: 0; } .title-page .tool { flex: 1; min-width: 0; padding: 7px 2px; }
   .title-page .hero-story { display: none; } .title-page .hero-say { bottom: calc(var(--bend) + 26px); }
   .title-story { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; margin: 0 var(--x) 22px; color: #d5d3e4; } .title-story:empty { display: none; }
-  .trailer-mark { right: 14px; min-height: 44px; gap: 9px; font-size: .95rem; } .trailer-play { width: 38px; height: 38px; }
+  .trailer-mark { right: calc(var(--x) + var(--safe-r)); min-height: 44px; gap: 9px; font-size: .95rem; } .trailer-play { width: 38px; height: 38px; }
   .episodes { margin-bottom: 30px; } .seasons .words { font-size: 1.08rem; gap: 22px; margin-inline-start: calc(var(--x) * -1); padding-inline-start: var(--x); }
   .ep { gap: 0; } .ep > .icon-btn { margin-inline-end: -12px; } .ep-go { grid-template-columns: 128px minmax(0, 1fr); column-gap: 14px; padding: 10px 0; } .ep-story { display: none; }
   .ep.waits .ep-go { grid-template-columns: 0 minmax(0, 1fr) auto; } .ep.waits .ep-line { grid-area: 1 / 3 / -1 / 3; margin: 0; }

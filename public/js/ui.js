@@ -6,6 +6,7 @@ import { warmOffer, warmReset, warmGo } from "./warm.js";
 import { icons } from "./icons.js";
 import { holdBack } from "./back.js";
 import { land } from "./land.js";
+import { pullAway } from "./pull.js";
 export { icons };
 
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -853,8 +854,9 @@ export const toast = (message, icon = "ℹ️", action = null, { quiet = false }
 // card: a head (title, an optional one-line note, a 40 px X), a body that is
 // the ONLY part that scrolls, and a foot that stays in view with the buttons
 // on the right — Cancel, then the one primary on the far right. On a phone
-// (720 px and under) the card is a bottom sheet with a grabber and the foot's
-// buttons stack full width, the primary on top (components.css, "Dialogs").
+// (760 px and under) the card is a bottom sheet with a grabber, pulled down to
+// put it away (pull.js), and the foot's buttons stack full width, the primary
+// on top (css/n/kit.css).
 //
 //   openDialog({ title, sub, icon, body, actions, size, ... })
 //     title    words (or nodes) for the head; also names the dialog
@@ -958,6 +960,7 @@ export const openDialog = ({
     class: `modal-backdrop ui-overlay${wrapCls ? ` ${wrapCls}` : ""}`,
     onclick: (e) => { if (e.target === wrap && dismissible) close("outside"); },
   }, card);
+  if (dismissible) pullAway(card, () => close("outside"));
   document.addEventListener("ui-back", onBack, true);
   (root || document.fullscreenElement || document.body).append(wrap);
   const pick = () => {

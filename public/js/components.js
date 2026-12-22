@@ -84,7 +84,7 @@ export const card = (item, { wide = false, eager = false, onRemove = null, remov
     landscape ? el("div", { class: "card-words", "aria-hidden": "true" },
       el("div", { class: "card-name", dir: "auto" }, name),
       el("div", { class: "card-meta" }, fact || "\u00a0"),
-      el("span", { class: "card-more", role: "button", "data-ui": "card.more", html: icons.more }))
+      el("span", { class: "card-more", role: "button", "aria-label": "More", "data-ui": "card.more", html: icons.more }))
       : words ? el("div", { class: "card-words plain", "aria-hidden": "true" },
         el("div", { class: "card-name", dir: "auto" }, name),
         el("div", { class: "card-meta", dir: "auto" }, words(item) || "\u00a0")) : null);

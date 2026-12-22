@@ -12,6 +12,7 @@ export const attachHold = (node, onHold) => {
   let timer = null;
   let sx = 0, sy = 0;
   let fired = false;
+  let firedAt = -1e4;
   const cancel = () => { clearTimeout(timer); timer = null; };
   node.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
@@ -21,6 +22,7 @@ export const attachHold = (node, onHold) => {
     timer = setTimeout(() => {
       timer = null;
       fired = true;
+      firedAt = performance.now();
       hapticOnRelease(); // the hold "lands", like Haptic Touch (an iPhone taps as the finger lifts)
       onHold({ x: sx, y: sy });
     }, HOLD_MS);
@@ -38,6 +40,7 @@ export const attachHold = (node, onHold) => {
   node.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     cancel();
+    if (performance.now() - firedAt < 900) return; // (a phone's own long press, a moment after ours)
     onHold(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : null);
   });
 };

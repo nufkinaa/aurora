@@ -26,7 +26,7 @@
 .find { cursor: text; } .find:focus-within { width: 320px; background: rgba(30, 27, 52, .82); box-shadow: 0 0 0 2px rgba(255, 255, 255, .85); color: #fff; } .find:focus-within kbd { opacity: 0; }
 .find:hover { background: rgba(46, 42, 74, .62); color: #fff; }
 .find svg { width: 18px; height: 18px; flex: none; }
-.find kbd { margin-left: auto; font: 600 .74rem var(--font); color: var(--ink-3); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+.find kbd { margin-left: auto; font: 600 .75rem var(--font); color: var(--ink-3); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
 .face { position: relative; width: 42px; height: 42px; flex: none; display: grid; place-items: center; border-radius: 14px; }
 .face .avatar { width: 100%; height: 100%; }
 /* what the server is fetching, as a ring round your face */
@@ -49,7 +49,7 @@
   .bar { gap: 12px; } .bar .tabs, .bar .find, .bar .face { display: none; }
   .bar .brand { font-size: 1.06rem; gap: 10px; }
   .dock { position: fixed; z-index: 40; inset: auto 0 0; height: var(--dock-h); padding: 0 calc(6px + var(--safe-r)) max(var(--safe-b), 8px) calc(6px + var(--safe-l)); display: flex; overflow: hidden; background: rgba(12, 11, 22, .80); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: inset 0 1px 0 var(--line); }
-  .dock a, .dock button { position: relative; flex: 1; min-width: 0; display: grid; place-items: center; align-content: center; gap: 4px; font-size: .72rem; font-weight: 600; color: rgba(244, 243, 250, .64); transition: color 160ms, transform var(--t-press); }
+  .dock a, .dock button { position: relative; flex: 1; min-width: 0; display: grid; place-items: center; align-content: center; gap: 4px; font-size: .75rem; font-weight: 600; color: rgba(244, 243, 250, .64); transition: color 160ms, transform var(--t-press); }
   .dock a:active { transform: scale(.94); }
   .dock svg { width: 24px; height: 24px; }
   .dock [aria-current] { color: #fff; }

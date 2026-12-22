@@ -62,7 +62,7 @@ export const renderCalendar = async (root) => {
   let shown = monthOf(pick);
 
   // ---------- the month ----------
-  const arrow = (dir, label, icon) => el("button", { type: "button", class: "btn-icon focusable", "data-ui": "calendar.month", "aria-label": label, html: icon, onclick: () => goMonth(dir) });
+  const arrow = (dir, label, icon) => el("button", { type: "button", class: "icon-btn focusable", "data-ui": "calendar.month", "aria-label": label, html: icon, onclick: () => goMonth(dir) });
   const prev = arrow(-1, "Previous month", icons.chevronLeft);
   const next = arrow(1, "Next month", icons.chevronRight);
   const back = el("button", { type: "button", class: "btn quiet focusable", "data-ui": "calendar.today", onclick: () => pickDay(today) }, "Today");
