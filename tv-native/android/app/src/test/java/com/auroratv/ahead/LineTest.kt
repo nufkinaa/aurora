@@ -57,7 +57,7 @@ class LineTest {
   @Test fun theFilmAStartNeeds() {
     assertEquals("not known", 2500, Line.needed(0, 150, 2500))
     assertEquals("hardly faster than the film", 2500, Line.needed(150, 150, 2500))
-    assertEquals("twice as fast", 2100, Line.needed(200, 150, 2500))
+    assertEquals("twice as fast", 1680, Line.needed(200, 150, 2500))
     assertEquals("far faster: a second", 1000, Line.needed(1000, 150, 2500))
     assertEquals("never more than a slow line waits for", 600, Line.needed(1000, 150, 600))
   }

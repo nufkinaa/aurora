@@ -371,7 +371,7 @@ object HeadStart : RNVExoplayerPlugin {
     private fun goOn() {
       if (next != null || pos - spec.position < FILM) return
       val (to, coming) = h.run(pos) ?: return
-      if (to >= end || coming > maxOf(FILM, h.line.quarter())) return
+      if (to >= end || coming > maxOf(FILM, h.line.half())) return
       val more = factory.createDataSource()
       for (l in listeners) more.addTransferListener(l)
       next = Next(more, spec.subrange(to - spec.position))

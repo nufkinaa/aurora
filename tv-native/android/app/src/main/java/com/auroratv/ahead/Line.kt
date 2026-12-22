@@ -42,9 +42,9 @@ class Line {
     return if (filmBytesPerSec <= 0 || ms < LOOK_MS) 0 else look.bytes * 100_000 / (filmBytesPerSec * ms)
   }
 
-  /** What it brings in a quarter of a second, as far as is known. */
+  /** What it brings in half a second, as far as is known. */
   @Synchronized
-  fun quarter(): Long = (if (steady.ms >= STEADY_MS) steady else all).let { if (it.ms > 0) it.bytes * 250 / it.ms else 0 }
+  fun half(): Long = (if (steady.ms >= STEADY_MS) steady else all).let { if (it.ms > 0) it.bytes * 500 / it.ms else 0 }
 
   companion object {
     private const val EASE_MS = 250L
@@ -57,6 +57,6 @@ class Line {
      * the percent that counts as faster at all. (What the player's own rule for a fast line comes to.)
      */
     fun needed(percent: Long, least: Long, full: Long): Long =
-        if (percent <= least) full else (35 * least * percent / 100 / (percent - least) * 10).coerceIn(minOf(1000L, full), full)
+        if (percent <= least) full else (28 * least * percent / 100 / (percent - least) * 10).coerceIn(minOf(1000L, full), full)
   }
 }
