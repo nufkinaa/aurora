@@ -102,21 +102,6 @@ writePng(
   ]),
 );
 
-// .card-shade — linear-gradient(to top, rgba(5,6,12,0.92) 0%, transparent 45%).
-// Always on for wide cards (it's what the label sits on), so the label stays
-// readable over any still.
-writePng(
-  path.join(OUT, 'card-shade.png'),
-  4,
-  256,
-  rampFrom([
-    [0, 0],
-    [0.55, 0],
-    [1, 0.92],
-  ]),
-  () => [5, 6, 12],
-);
-
 // .player-bottom — linear-gradient(to top, rgba(0,0,0,.88) 0%,
 //   rgba(0,0,0,.45) 55%, transparent 100%). Written top-down, so the site's
 // "to top" stops are reversed here.
