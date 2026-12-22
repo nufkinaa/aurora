@@ -4,7 +4,8 @@
 // one of its frames; a link (a local fake server standing in for Drive /
 // a direct link) is downloaded by the server itself; a web page where a
 // video was expected says so. Desktop and phone width — the card stays
-// inside the screen. Screenshots are kept in docs/qa/admin-upload/.
+// inside the screen. UPLOAD_SHOTS=1 also writes the screenshots to
+// docs/qa/admin-upload/ (opt-in: a plain test run must not rewrite tracked files).
 //
 // Its own private instance (scripts/ui-test-server.js): this file adds files
 // to the library.
@@ -55,6 +56,7 @@ const enter = async (page, srv) => {
 };
 const job = (page, title) => page.locator("#up-jobs .up-job", { hasText: title });
 const shot = async (page, name) => {
+  if (process.env.UPLOAD_SHOTS !== "1") return; // opt-in: a test run must not rewrite tracked files
   fs.mkdirSync(SHOTS, { recursive: true });
   await page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: false });
 };
