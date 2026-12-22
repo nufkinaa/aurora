@@ -28,7 +28,7 @@ import {loadPrefs} from '../../storage';
 import {showToast} from '../../toast';
 import {openActions} from '../../overlay';
 import Tap from '../ui/Tap';
-import {colors, RG_LINES} from '../theme';
+import {colors, RG_LINES} from '../old/theme';
 
 type Params = {OfflinePlayer: {id: string}};
 

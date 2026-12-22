@@ -54,7 +54,7 @@ const addProfile = async (id, { username = null, password = null, googleSub = nu
 // stand-ins for the routers that serve titles, video and pictures: the gate
 // decides on the path, before any of them runs.
 // (/avatars is the profile wall's faces: asked "as nobody" — see the signing-in-again test)
-const DATA_ROUTES = ["/api/library", "/stream/abc", "/img/abc", "/offline/file/abc", "/proxy"];
+const DATA_ROUTES = ["/api/library", "/stream/abc", "/img/abc", "/offline/file/abc"];
 const boot = async () => {
   const app = express();
   app.use(express.json());
@@ -630,7 +630,7 @@ test("kids and PIN-opened profiles: the household PIN is not this password — a
     await addProfile("p-late", { password: "late-pass" });
     assert.equal((await force(srv, "p-late")).body.mustReset, true);
     assert.strictEqual(profiles.resetDue("p-late"), true);
-    profiles.setKids("p-late", { maxAge: 7 });
+    profiles.setChildMode("p-late", 7);
     assert.strictEqual(profiles.resetDue("p-late"), false);
     const late = await srv.call("POST", "/api/profiles/p-late/unlock", { password: "late-pass" });
     assert.deepEqual([late.status, late.body.mustReset], [200, false]);

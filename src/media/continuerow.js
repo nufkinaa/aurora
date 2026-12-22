@@ -27,12 +27,16 @@
 //      a second time and the card is S1 E2, not the one after the last
 //      episode of a year ago (elia, 2026-12-22: "the latest episode of a show
 //      you watched and not the newest episode you watched some time ago").
-//   3b. A peek is not watching: an episode opened for under two minutes does
-//      not take the card from the one really being watched.
+//   3b. A peek is not watching: an episode opened for under two minutes (and
+//      not a quarter of it: a cartoon can be five minutes long) does not take
+//      the card from the one really being watched.
 //   4. The ✕: an up-next card is hidden per (show, next episode) as before
 //      (upNextDismissed); any other card's ✕ hides the whole series until
 //      something of it is watched again (`hidden`, written by clearProgress) —
 //      without it, taking the newest episode off brought an older one back.
+//
+//   5. What nobody went on with for two months leaves by itself, but the row
+//      never empties that way: its newest four stay.
 //
 // Barely-started rows (10 s or less, not finished) count for nothing: they
 // neither make a card nor claim the series.
@@ -40,8 +44,11 @@
 const { titleKey: norm } = require("../lib/util");
 
 const MAX_ITEMS = 12;
+const ALWAYS = 4; // the newest few stay however long somebody was away
+const LEAVES_MS = 60 * 86400e3; // the rest leave the row two months after they were last played
 const STARTED_S = 10;
 const PEEK_S = 120;
+const PEEK_PART = 0.25;
 const DAY = 86400e3;
 const AGAIN_MS = 14 * DAY; // seen this long before the episode just finished: a second round
 const FETCH_MS = 30 * DAY; // a next episode that is not here is offered this long
@@ -286,7 +293,7 @@ const pick = (entries, deps, { max = MAX_ITEMS, now = Date.now() } = {}) => {
   const known = new Map();
   const look = (id, prog) => { if (!known.has(id)) known.set(id, resolve(id, prog, deps)); return known.get(id); };
   const started = (prog) => !!prog && prog.updatedAt > 0 && (prog.finished || (prog.position || 0) > STARTED_S);
-  const peek = (prog) => !prog.finished && (prog.position || 0) < PEEK_S;
+  const peek = (prog) => !prog.finished && (prog.position || 0) < Math.min(PEEK_S, prog.duration > 0 ? prog.duration * PEEK_PART : PEEK_S);
   // Something of this series that was really watched, further down the list?
   const watchedBefore = (from, ser) => {
     const mine = seriesSet();
@@ -302,7 +309,7 @@ const pick = (entries, deps, { max = MAX_ITEMS, now = Date.now() } = {}) => {
 
   for (let i = 0; i < sorted.length; i++) {
     const [itemId, prog] = sorted[i];
-    if (items.length >= max) break;
+    if (items.length >= (prog && now - (prog.updatedAt || 0) > LEAVES_MS ? Math.min(ALWAYS, max) : max)) break;
     // (barely started: neither a card nor a claim on the series; marked
     // watched and never played here — a mark keeps the stamp it found, 0 when
     // there was none: "seen elsewhere" is not being watched)

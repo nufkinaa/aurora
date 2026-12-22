@@ -24,6 +24,7 @@
 //   aurora-phone://auth/google?code=…|error=…     Google's way back (the sign-in screens')
 //   (aurora-phone://<same hash path> works too: aurora-phone://movie/<id>, aurora-phone://pair/<CODE>)
 import {codeOk, tidyCode} from '../groupPick';
+import type {Tab} from './tabs';
 
 type LinkItem = {id: string; title: string; type?: 'movie' | 'show'; imdbId?: string; source?: 'stream' | 'downloaded'} & Record<string, unknown>;
 export type PhoneLink =
@@ -34,9 +35,9 @@ export type PhoneLink =
   | {kind: 'search'; q: string}
   | {kind: 'pair'; code: string | null}
   | {kind: 'play'; id: string}
-  | {kind: 'screen'; name: 'Remote' | 'Downloads' | 'Settings' | 'WhatsNew' | 'Household' | 'Wrapped' | 'Taste' | 'TasteList' | 'Pick'; params?: Record<string, unknown>}
+  | {kind: 'screen'; name: 'Remote' | 'Browse' | 'Calendar' | 'Settings' | 'WhatsNew' | 'Household' | 'Wrapped' | 'Taste' | 'TasteList' | 'Pick'; params?: Record<string, unknown>}
   | {kind: 'web'; path: string}
-  | {kind: 'tab'; tab: 'home' | 'movies' | 'shows' | 'list' | 'search'}
+  | {kind: 'tab'; tab: Tab}
   // [auth-round] the Custom Tab's way back after Google (aurora-phone://auth/google?code=… or
   // ?error=…): handled by the sign-in screens (phone/auth), never by the app's navigator
   | {kind: 'googleAuth'; code: string | null; error: string | null}
@@ -154,13 +155,14 @@ export function parsePhoneLink(url: string | null | undefined, hosts: string[] =
     case 'pair':
       return {kind: 'pair', code: pairCode(parts[1])};
     case 'downloads':
-      return {kind: 'screen', name: 'Downloads'};
+    case 'saved':
+      return {kind: 'tab', tab: 'downloads'};
     case 'preferences':
     case 'settings':
       return {kind: 'screen', name: 'Settings'};
     case 'search': {
       const q = (get(query, 'q') || parts.slice(1).join(' ') || '').trim().slice(0, 80);
-      return q ? {kind: 'search', q} : {kind: 'tab', tab: 'search'};
+      return q ? {kind: 'search', q} : {kind: 'tab', tab: 'browse'};
     }
     case 'play':
       return parts[1] && id.test(parts[1]) ? {kind: 'play', id: parts[1]} : null;
@@ -168,8 +170,6 @@ export function parsePhoneLink(url: string | null | undefined, hosts: string[] =
       return {kind: 'screen', name: 'WhatsNew'};
     case 'household':
       return {kind: 'screen', name: 'Household', params: parts[1] === 'sent' ? {tab: 'sent'} : undefined};
-    case 'saved':
-      return {kind: 'screen', name: 'Downloads'};
     case 'wrapped':
       return {kind: 'screen', name: 'Wrapped'};
     case 'taste':
@@ -182,10 +182,16 @@ export function parsePhoneLink(url: string | null | undefined, hosts: string[] =
       return {kind: 'web', path: parts[0]};
     case 'list':
       return {kind: 'tab', tab: 'list'};
+    case 'browse':
+      return {kind: 'tab', tab: 'browse'};
+    case 'you':
+      return {kind: 'tab', tab: 'you'};
     case 'movies':
-      return {kind: 'tab', tab: 'movies'};
+      return {kind: 'screen', name: 'Browse', params: {kind: 'movie'}};
     case 'shows':
-      return {kind: 'tab', tab: 'shows'};
+      return {kind: 'screen', name: 'Browse', params: {kind: 'show'}};
+    case 'calendar':
+      return {kind: 'screen', name: 'Calendar'};
     default:
       return null;
   }

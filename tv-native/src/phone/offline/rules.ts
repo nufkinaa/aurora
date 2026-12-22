@@ -5,6 +5,8 @@
 // picks (or their saved choice is used), the server prepares it, the phone
 // fetches it. The words are the site's (public/js/devicejobs.js):
 // one place "On this device", one action "Save to this device".
+import {lengthWords} from '../../when';
+
 export type OfflineQuality = 'ask' | 'original' | '1080' | '720' | '480';
 export const OFFLINE_QUALITIES: {id: OfflineQuality; label: string}[] = [
   {id: 'ask', label: 'Ask each time'},
@@ -98,8 +100,7 @@ export const pctOf = (p?: number) => Math.max(0, Math.min(100, Math.round((Numbe
 const timeLeft = (secs: number) => {
   if (!(secs > 0)) return '';
   if (secs < 60) return 'under a minute left';
-  if (secs < 3600) return `about ${Math.round(secs / 60)} min left`;
-  return `about ${(secs / 3600).toFixed(1)} h left`;
+  return `about ${lengthWords(secs)} left`;
 };
 const speedText = (bps: number) => (bps > 0 ? `${bps >= 1024 ** 2 ? (bps / 1024 ** 2).toFixed(1) + ' MB' : Math.max(1, Math.round(bps / 1024)) + ' KB'}/s` : '');
 

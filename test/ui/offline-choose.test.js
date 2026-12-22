@@ -1,194 +1,72 @@
-// "Choose episodes" (js/offlineChoose.js) — elia, 2026-11-11: "save next 3 is confusing, why
-// not just give the user the ability to choose which episodes to download?"
-//
-// A show's page has ONE button for this device: Choose episodes. Its sheet lists the season's
-// episodes with a tick box each, the season switch inside it; the saved one is shown saved and
-// cannot be ticked; one the server does not have yet says it saves here when it arrives (a
-// wish); the next unwatched ones come ticked; Select all / Clear; the size once for all; the
-// running total and the room; one Save. The catalogue's answer (what the show has beyond the
-// files on the server) is given by the test: the private instance has no way out.
-const fs = require("fs");
-const path = require("path");
-const assert = require("node:assert/strict");
-const { suite, DESKTOP, PHONE } = require("./helpers");
+// "Download episodes" (js/offlineChoose.js): one list to tick, whatever the season; what is here
+// already says so, what the server does not have yet comes by itself later, and the size is
+// asked once.
+const { suite, DESKTOP, PHONE, assertNoHorizontalOverflow } = require("./helpers");
+const { open, until, save, all, assert } = require("./support/saving");
 
-// the catalogue (cache/meta.json, discover.js): season 1 has a 4th episode the server does not
-// hold; season 2 is not out yet
-const day = (n) => new Date(Date.now() + n * 86400000).toISOString();
-const series = (imdbId, title, eps) => ({
-  at: Date.now(), v: 4,
-  data: {
-    id: imdbId, type: "show", imdbId, title, year: 2020, poster: null, backdrop: null, logo: null, synopsis: "", genres: [], rating: null, runtime: null, cast: [], director: null,
-    seasons: Object.values(eps.reduce((acc, [s, e, released]) => { (acc[s] = acc[s] || { number: s, episodes: [] }).episodes.push({ season: s, episode: e, title: `Episode ${e}`, overview: "", thumbnail: null, released }); return acc; }, {})),
-    episodeCount: eps.length, tmdbId: null, trailers: [], certificate: null, kidsAge: null, originalLanguage: null,
-  },
-});
-const ui = suite({ server: { seed: { "cache/meta.json": { "series|tt9000003": series("tt9000003", "Test Show", [[1, 1, day(-30)], [1, 2, day(-30)], [1, 3, day(-30)], [1, 4, day(-2)], [2, 1, day(300)]]) } } } });
-const SHOTS = path.join(__dirname, "..", "..", "docs", "qa", "phone-1.1.3", "offline-phone", "choose");
-const shot = async (page, name) => {
-  if (!process.env.UI_SHOTS) return;
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }).catch(() => {});
-};
-const until = async (fn, what, ms = 45000) => {
-  const end = Date.now() + ms;
-  for (;;) {
-    if (await fn().catch(() => false)) return;
-    if (Date.now() > end) throw new Error(`timed out: ${what}`);
-    await new Promise((r) => setTimeout(r, 200));
-  }
-};
-const open = async (srv, profile, viewport) => {
-  const phone = viewport.width < 600;
-  const context = await ui.browser.newContext({ viewport, serviceWorkers: "allow", ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}) });
-  await context.route((url) => url.origin !== srv.url && /^https?:$/.test(url.protocol), (route) => route.fulfill({ status: 404, body: "" }).catch(() => {}));
-  const page = await context.newPage();
-  page.setDefaultTimeout(20000);
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String((e && e.stack) || e)));
-  await page.addInitScript(({ id }) => {
-    try {
-      localStorage.setItem("aurora-offline-bg", "0");
-      if (sessionStorage.getItem("ui-test-seeded")) return;
-      sessionStorage.setItem("ui-test-seeded", "1");
-      localStorage.setItem("aurora-profile", id);
-      localStorage.setItem("aurora-kbd-hint", "1");
-    } catch {}
-  }, { id: profile.id });
-  await page.goto(`${srv.url}/#/saved`, { waitUntil: "domcontentloaded", timeout: 60000 });
-  await page.waitForSelector("#app .screen", { timeout: 30000 });
-  await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 30000 });
-  return { context, page, errors };
-};
-const save = (page, id) => page.evaluate(async (x) => {
-  const o = await import("/js/offline.js");
-  const { api } = await import("/js/api.js");
-  return !!(await o.saveItem(await api.item(x), () => {}, async (opts) => (opts.some((q) => q.quality === "original") ? "original" : opts[0].quality)));
+const ui = suite();
+// the show as its page hands it over: the three episodes on the server, a fourth that is out but
+// not here yet, and a second season that is not out
+const choose = (page, id) => page.evaluate(async (x) => {
+  const [{ openChooser }, { api }] = await Promise.all([import("/js/offlineChoose.js"), import("/js/api.js")]);
+  const show = await api.item(x);
+  const day = (n) => new Date(Date.now() + n * 86400000).toISOString();
+  openChooser({
+    title: show.title, id: show.id, imdbId: show.imdbId || "tt9000003", poster: null,
+    seasons: [
+      { number: 1, episodes: [...show.seasons[0].episodes.map((e) => ({ season: 1, episode: e.episode, title: e.title, local: e })), { season: 1, episode: 4, title: "Episode 4", released: day(-2) }] },
+      { number: 2, episodes: [{ season: 2, episode: 1, title: "Episode 1", released: day(300) }] },
+    ],
+  });
 }, id);
-const savedIds = (page) => page.evaluate(async () => (await (await import("/js/offline.js")).listSaved()).map((s) => s.id));
-const rowText = (page, key) => page.locator(`.choose-row[data-key="${key}"]`).innerText();
-const ticked = (page) => page.$$eval(".choose-row.on", (rows) => rows.map((r) => r.dataset.key));
+const words = (page, key) => page.locator(`.pick-many .line[data-key="${key}"]`).innerText();
+const ticked = (page) => page.$$eval('.pick-many .line[aria-checked="true"]', (rows) => rows.map((r) => r.dataset.key));
 
 for (const [name, viewport] of [["phone", PHONE], ["desktop", DESKTOP]]) {
-  ui.test(`${name}: Choose episodes — saved, on the server, not yet; the next ones ticked; Select all / Clear; the size once; Save saves and wishes`, async ({ srv, freshProfile }) => {
+  ui.test(`${name}: the next ones come ticked; one press downloads what is there and asks for the rest`, async ({ srv, freshProfile }) => {
     const profile = await freshProfile();
-    await srv.api.setProgress(profile, srv.lib.e1.id, 44, 45); // the first one watched
-    const { context, page, errors } = await open(srv, profile, viewport);
+    const { lib } = srv;
+    await srv.api.setProgress(profile, lib.e1.id, 44, 45); // the first one watched
+    const { context, page, errors } = await open(ui, srv, profile, viewport);
     try {
-      assert.ok(await save(page, srv.lib.e2.id), "E2 is on this device");
-      await page.evaluate((id) => { location.hash = `#/show/${id}`; }, srv.lib.show.id);
-      const btn = page.locator('[data-ui="detail.offline.choose"]').first();
-      await btn.waitFor();
-      assert.match(await btn.innerText(), /Save episodes/);
-      // the old buttons are gone
-      assert.equal(await page.locator('[data-ui="detail.offline.season"], [data-ui="detail.offline.seasonall"]').count(), 0);
-      assert.equal(await page.getByText(/Save (the )?next 3/).count(), 0);
-      await btn.click();
-      await page.waitForSelector(".choose-sheet .choose-row");
-      const sheet = page.locator(".choose-sheet");
-      assert.match(await sheet.innerText(), /Save episodes[\s\S]*Test Show/);
-      // each row says where it stands
-      assert.match(await rowText(page, "1x2"), /E2[\s\S]*Saved on this device/);
-      assert.equal(await page.locator('.choose-row[data-key="1x2"]').evaluate((n) => n.tagName), "DIV", "a saved one cannot be ticked");
-      assert.match(await rowText(page, "1x4"), /E4[\s\S]*Not on the server yet — saves here when it arrives/);
-      assert.match(await rowText(page, "1x3"), /E3[\s\S]*\d+ ?m(in)? · ≈ [\d.]+ (MB|GB)/);
-      // ticked to begin with: the next ones not watched (E1 is, E2 is here) — across the season end
+      await save(page, lib.e2.id);
+      await choose(page, lib.show.id);
+      await page.waitForSelector(".pick-many .line");
+      assert.match(await words(page, "1x2"), /On this device/);
+      assert.equal(await page.locator('.line[data-key="1x2"]').evaluate((n) => n.tagName), "DIV", "one that is here cannot be ticked");
+      assert.match(await words(page, "1x4"), /Downloads when it's ready/);
       assert.deepEqual(await ticked(page), ["1x3", "1x4"]);
-      assert.match(await page.locator(".choose-total").innerText(), /^3 episodes · ≈ .* · 2 when they arrive$/);
-      assert.match(await page.locator(".choose-season.on").innerText(), /Season 1\s*· 2/);
-      await shot(page, `after-${name}-chooser-open`);
-      // season 2 inside the sheet: not out yet, ticked
-      await page.locator(".choose-season", { hasText: "Season 2" }).click();
-      assert.match(await rowText(page, "2x1"), /Not out yet — saves here when it arrives/);
+      await page.getByRole("tab", { name: "Season 2" }).click();
+      assert.match(await words(page, "2x1"), /Downloads when it's out/);
       assert.deepEqual(await ticked(page), ["2x1"]);
-      await page.locator('[data-ui="offline.choose.clear"]').click();
-      await page.locator(".choose-season", { hasText: "Season 1" }).click();
-      // Select all: every one that can be ticked (not the saved one); Clear: none
-      await page.locator('[data-ui="offline.choose.all"]').click();
+      await page.click('.line[data-key="2x1"]');
+      await page.getByRole("tab", { name: "Season 1" }).click();
+      const everything = page.locator('[data-ui="offline.choose.all"]');
+      await everything.click();
       assert.deepEqual(await ticked(page), ["1x1", "1x3", "1x4"]);
-      await page.locator('[data-ui="offline.choose.clear"]').click();
-      assert.deepEqual(await ticked(page), []);
-      assert.equal(await page.locator(".choose-total").innerText(), "No episodes ticked");
-      assert.ok(await page.locator('[data-ui="offline.choose.save"]').isDisabled());
-      // tick E3 and E4, the size once: Original
-      await page.locator('.choose-row[data-key="1x3"]').click();
-      await page.locator('.choose-row[data-key="1x4"]').click();
-      await page.locator(".choose-size", { hasText: "Original" }).click();
-      assert.match(await page.locator(".choose-total").innerText(), /^2 episodes · ≈ .* · 1 when it arrives$/);
-      assert.match(await page.locator('[data-ui="offline.choose.save"]').innerText(), /^Save 2 episodes$/);
-      if (name === "phone") assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, "no sideways scroll");
-      await page.locator('[data-ui="offline.choose.save"]').click();
-      await page.waitForSelector(".choose-sheet", { state: "detached" });
-      // E3 saved here at Original (nothing more asked), E4 a wish at Original
-      await until(async () => (await savedIds(page)).includes(srv.lib.e3.id), "E3 saved");
-      assert.equal(await page.locator(".offline-sheet:not(.choose-sheet)").count(), 0, "the size was asked once — in the chooser");
-      const w = (await srv.api.get(`/api/profiles/${profile.id}/offline-wishes`, await srv.api.as(profile))).wishes;
-      assert.equal(w.length, 1);
-      assert.equal(w[0].season, 1);
-      assert.equal(w[0].episode, 4);
-      assert.equal(w[0].quality, "original");
-      // open again: E3 is saved, E4 waits for the server's copy — neither can be ticked now
-      await page.locator('[data-ui="detail.offline.choose"]').first().click();
-      await page.waitForSelector(".choose-sheet .choose-row");
-      assert.match(await rowText(page, "1x3"), /Saved on this device/);
-      assert.match(await rowText(page, "1x4"), /Will be saved when it arrives/);
-      await shot(page, `after-${name}-chooser-after-save`);
-      await page.locator('[data-ui="offline.choose.cancel"]').click();
-      await page.waitForSelector(".choose-sheet", { state: "detached" });
+      await everything.click();
+      const go = page.locator('[data-ui="offline.choose.save"]');
+      assert.equal(await go.isDisabled(), true, "nothing ticked");
+      await page.click('.line[data-key="1x3"]');
+      await page.click('.line[data-key="1x4"]');
+      assert.equal(await go.innerText(), "Download 2");
+      const box = await go.boundingBox();
+      assert.ok(box.y >= 0 && box.y + box.height <= viewport.height, "the button is on the screen");
+      await assertNoHorizontalOverflow(page, "choosing episodes");
+      await go.click();
+      await page.locator('[data-ui="download.size"]', { hasText: "Best" }).click();
+      await until(async () => (await all(page)).includes(lib.e3.id), "episode 3 is here");
+      const wishes = async () => (await srv.api.get(`/api/profiles/${profile.id}/offline-wishes`, await srv.api.as(profile))).wishes;
+      await until(async () => (await wishes()).length === 1, "episode 4 is asked for");
+      const [w] = await wishes();
+      assert.deepEqual([w.season, w.episode, w.quality], [1, 4, "original"], "at the size that was chosen, asked once");
+      await choose(page, lib.show.id);
+      await page.waitForSelector(".pick-many .line");
+      assert.match(await words(page, "1x3"), /On this device/);
+      assert.equal(await page.locator('.line[data-key="1x4"]').evaluate((n) => n.tagName), "DIV", "nor one that is on its way");
       assert.deepEqual(errors, []);
-    } finally {
-      await context.close().catch(() => {});
-    }
+    } finally { await context.close().catch(() => {}); }
   });
 }
-
-ui.test("phone: the 'keep the next episode ready' offer never covers an open sheet — it waits for the sheet to close, then says it once", async ({ srv, freshProfile }) => {
-  const profile = await freshProfile();
-  const { context, page, errors } = await open(srv, profile, PHONE);
-  try {
-    await page.evaluate((id) => { location.hash = `#/show/${id}`; }, srv.lib.show.id);
-    await page.locator('[data-ui="detail.offline.choose"]').first().click();
-    await page.waitForSelector(".choose-sheet .choose-row");
-    // (every line said, with its moment — for the message should the offer not come)
-    await page.evaluate(() => {
-      window.__said = [];
-      new MutationObserver((recs) => { for (const r of recs) for (const n of r.addedNodes) if (n.nodeType === 1) window.__said.push([Math.round(performance.now()), n.textContent]); })
-        .observe(document.getElementById("toasts"), { childList: true });
-    });
-    // an episode lands on this device while the sheet is open (the moment the offer is due)
-    assert.ok(await save(page, srv.lib.e1.id));
-    // the landing line first ("… is on this device"): it is said once the
-    // app's offline look has started — in an idle moment after the first
-    // screen, which on a GitHub runner came after this save had landed (the
-    // landing went unsaid, and the offer with it, until js/offline.js kept
-    // the landings for it: takeLandings)
-    await page.waitForFunction(() => window.__said.some(([, t]) => /is on this device/.test(t)), null, { timeout: 20000 });
-    const landedAt = await page.evaluate(() => window.__said.find(([, t]) => /is on this device/.test(t))[0]);
-    await page.waitForFunction((at) => performance.now() > at + 8500, landedAt, { timeout: 20000, polling: 250 }); // (the offer comes 6 s after the landing line)
-    const offer = page.locator("#toasts .toast", { hasText: "Want the next episode saved here" });
-    assert.equal(await offer.count(), 0, "nothing on top of the open sheet");
-    // the Save button and the total are not covered by any toast
-    const covered = await page.evaluate(() => {
-      const b = document.querySelector('[data-ui="offline.choose.save"]').getBoundingClientRect();
-      return [...document.querySelectorAll("#toasts .toast")].some((t) => { const r = t.getBoundingClientRect(); return r.bottom > b.top && r.top < b.bottom && r.right > b.left && r.left < b.right; });
-    });
-    assert.equal(covered, false);
-    await page.locator('[data-ui="offline.choose.cancel"]').click();
-    await page.waitForSelector(".choose-sheet", { state: "detached" });
-    await offer.first().waitFor({ timeout: 10000 }).catch(async (e) => {
-      const why = await page.evaluate(async ({ landedAt, e1 }) => ({
-        now: Math.round(performance.now()), landedAt, said: window.__said,
-        asked: localStorage.getItem("aurora-offline-next-asked"),
-        overlays: [...document.querySelectorAll(".ui-overlay, .modal-backdrop")].map((n) => n.className),
-        indexed: (await import("/js/offline.js")).savedNow(e1),
-        hash: location.hash,
-      }), { landedAt, e1: srv.lib.e1.id }).catch((x) => String(x));
-      throw new Error(`${e.message.split("\n")[0]}\n${JSON.stringify(why)}`);
-    });
-    assert.deepEqual(errors, []);
-  } finally {
-    await context.close().catch(() => {});
-  }
-});
 
 ui.run({ concurrency: 1 });

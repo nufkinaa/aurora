@@ -21,6 +21,7 @@ import {showToast} from './toast';
 import {setUsageEnabled, setUsageProfile, track} from './usage';
 import {startTarget, stopTarget} from './remote/target'; // [phone-remote]
 import {startHouseholdLive} from './householdLive'; // [household]
+import {startPartyInvites} from './partyInvite';
 import {isPhone} from './formFactor'; // [android-phone]
 
 export default function SessionWiring() {
@@ -98,6 +99,7 @@ export default function SessionWiring() {
   // [household] someone recommended a title to this profile: a toast and a
   // fresh Home row (householdLive.ts)
   useEffect(() => startHouseholdLive(profileId), [profileId]);
+  useEffect(startPartyInvites, [profileId]);
 
   const saidEnded = useRef(new Set<string>());
   useEffect(() => {

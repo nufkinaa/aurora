@@ -7,7 +7,8 @@
 // the page only ever files or withdraws that endpoint (it never asks for a
 // test notification), and the private server cannot reach any other host.
 const assert = require("node:assert/strict");
-const { suite, waitForScreen } = require("./helpers");
+const { suite } = require("./helpers");
+const { face, inside } = require("./support/door");
 
 const ui = suite({
   setup: async (srv) => {
@@ -75,10 +76,10 @@ ui.test("switching profile on a shared browser moves its notifications to the ne
   assert.equal(await devicesOf(api, profiles.ann, 1), 1);
 
   // Ben takes the browser over
-  await page.click("#nav-profile");
-  await page.click('.nav-menu-item:has-text("Switch profile")');
-  await page.click(`.profiles-gate .profile-tile[title="${profiles.ben.name}"]`);
-  await page.waitForSelector(".profiles-gate", { state: "detached" });
+  await page.click("#face");
+  await page.click('[data-ui="you.switch"]');
+  await face(page, profiles.ben.name).click();
+  await inside(page, profiles.ben.name);
   const moved = await push.wait((c) => c.profile === profiles.ben.id, "the subscription being filed under Ben");
   assert.equal(moved.status, 200);
   assert.deepEqual(moved.body, { endpoint });
@@ -110,13 +111,13 @@ ui.test("signing out takes the browser's notifications off the profile", async (
   await push.wait((c) => c.profile === p.id && c.body.on !== false, "the subscription being filed under Cleo");
   assert.equal(await devicesOf(api, p, 1), 1);
 
-  await page.click("#nav-profile");
-  await page.click('.nav-menu-item:has-text("Sign out")');
+  await page.click("#face");
+  await page.click('[data-ui="you.signout"]');
   const off = await push.wait((c) => c.profile === p.id && c.body.on === false, "the subscription being withdrawn");
   assert.equal(off.status, 200);
   assert.equal(off.body.endpoint, endpoint);
   // signed out: back at the wall (this server does not require sign-in)
-  await page.waitForSelector(".profiles-gate");
+  await face(page, p.name).waitFor();
   assert.equal((await api.get("/api/me", { "X-Session": login.session })).user, null, "the session is gone too");
   assert.equal(await devicesOf(api, p, 2), 1, "only the probe is left on file for Cleo");
   // the switch itself is still on for the next person in

@@ -1,40 +1,58 @@
-// Every touchable in the phone app: an Android ripple inside the shape, and a
-// small press-in so a tap reads even on a picture where the ripple is faint.
-import React from 'react';
-import {GestureResponderEvent, Pressable, PressableProps, StyleProp, ViewStyle} from 'react-native';
+// Everything a finger presses. It gives a little under the finger; a line in a list (`flat`) lights up
+// instead. Its press is counted (`uiId`), never what it was pressed on.
+import React, {useRef} from 'react';
+import {Animated, GestureResponderEvent, Pressable, PressableProps, StyleProp, ViewStyle} from 'react-native';
 import {uiHit} from '../../telemetry';
-import {trail} from '../../trail'; // [report trail]
+import {trail} from '../../trail';
+import {colors, EASE, motion} from '../theme';
 
-type Props = Omit<PressableProps, 'style'> & {
+type Props = Omit<PressableProps, 'style' | 'children'> & {
   style?: StyleProp<ViewStyle>;
-  /** the ripple spreads past the box (round icon buttons) */
-  borderless?: boolean;
-  /** no press-in scale (rows, wide surfaces) */
+  /** how small it gets under the finger */
+  give?: number;
   flat?: boolean;
-  rippleColor?: string;
-  /** [analytics] which control this is (src/lib/tel/vocab.js CONTROLS, the phone's "p"): a
-   *  press is counted, never what it was pressed on */
+  /** the control's name in src/lib/tel/vocab.js */
   uiId?: string;
   children?: React.ReactNode;
 };
 
-export default function Tap({style, borderless, flat, rippleColor, uiId, children, ...rest}: Props) {
-  const press = rest.onPress;
-  // (an untagged control is named in a report's trail by its label — never by what it holds)
+const Giving = Animated.createAnimatedComponent(Pressable);
+
+export default function Tap({style, give = 0.965, flat, uiId, children, onPress, onPressIn, onPressOut, ...rest}: Props) {
+  const held = useRef<Animated.Value | null>(null);
+  if (!held.current) held.current = new Animated.Value(0);
+  const to = (v: number) => Animated.timing(held.current!, {toValue: v, duration: v ? motion.press : motion.out, easing: EASE, useNativeDriver: true}).start();
   const label = rest.accessibilityLabel;
-  const onPress = press && (uiId || label) ? (e: GestureResponderEvent) => {
-    if (uiId) uiHit(uiId, 'touch');
-    else trail('tap', {r: 'button', l: String(label).slice(0, 40)}); // [report trail]
-    press(e);
-  } : press;
+  const press = onPress
+    ? (e: GestureResponderEvent) => {
+        if (uiId) uiHit(uiId, 'touch');
+        else if (label) trail('tap', {r: 'button', l: String(label).slice(0, 40)});
+        onPress(e);
+      }
+    : undefined;
+  if (flat)
+    return (
+      <Pressable hitSlop={4} {...rest} onPress={press} onPressIn={onPressIn} onPressOut={onPressOut} style={({pressed}) => [style, pressed && LIT]}>
+        {children}
+      </Pressable>
+    );
   return (
-    <Pressable
-      android_ripple={{color: rippleColor || 'rgba(255,255,255,0.16)', borderless: !!borderless, foreground: true}}
-      hitSlop={6}
+    <Giving
+      hitSlop={4}
       {...rest}
-      onPress={onPress}
-      style={({pressed}) => [style, pressed && !flat ? {transform: [{scale: 0.97}]} : null]}>
+      onPress={press}
+      onPressIn={(e: GestureResponderEvent) => {
+        to(1);
+        onPressIn?.(e);
+      }}
+      onPressOut={(e: GestureResponderEvent) => {
+        to(0);
+        onPressOut?.(e);
+      }}
+      style={[style, {transform: [{scale: held.current.interpolate({inputRange: [0, 1], outputRange: [1, give]})}]}]}>
       {children}
-    </Pressable>
+    </Giving>
   );
 }
+
+const LIT = {backgroundColor: colors.fillStrong};

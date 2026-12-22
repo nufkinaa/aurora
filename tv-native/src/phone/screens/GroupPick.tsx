@@ -85,18 +85,18 @@ import {phoneNative} from '../native';
 import {usePNav} from '../nav';
 import {cardSize} from '../tasteSwipe';
 import {answer as answerLocal, Answers, BUTTONS, cardLabel, flyTo, forget, GLYPH, groupVerdict, LABEL, noAnswers, settle, STAMP, TINT, undo as undoLocal, withMine} from '../groupSwipe';
-import {BackBar, useColumn, usePageTop} from '../ui/PageHead';
-import {useTabBarSpace} from '../ui/TabBar';
-import {useBarTop} from '../ui/TopBar';
-import {artSrc} from '../ui/Cards';
-import Avatar from '../ui/Avatar';
+import {BackBar, useColumn, usePageTop} from '../old/PageHead';
+import {useDockSpace} from '../ui/Dock';
+import {useBarTop} from '../old/TopBar';
+import {artSrc} from '../old/Cards';
+import Avatar from '../old/Avatar';
 import Field from '../ui/Field';
-import Glass from '../ui/Glass';
-import Sheet from '../ui/Sheet';
-import SearchBox from '../ui/SearchBox';
+import Glass from '../old/Glass';
+import Sheet from '../old/Sheet';
+import SearchBox from '../old/SearchBox';
 import Tap from '../ui/Tap';
-import {GlassButton, PrimaryButton} from '../ui/Buttons';
-import {colors, GUTTER, radius} from '../theme';
+import {GlassButton, PrimaryButton} from '../old/Buttons';
+import {colors, GUTTER, radius} from '../old/theme';
 import Burst from '../../play/Burst';
 import Meter from '../../play/Meter';
 import {Plates} from '../../play/Cards';
@@ -496,7 +496,7 @@ function AnswerButton({v, onPress, off}: {v: GroupVerdict; onPress: () => void; 
   const big = v !== 'maybe';
   const press = usePress();
   return (
-    <Tap uiId={v === 'yes' ? 'group.yes' : v === 'no' ? 'group.no' : 'group.maybe'} flat rippleColor="rgba(0,0,0,0)" disabled={off} accessibilityRole="button" accessibilityLabel={LABEL[v]} onPress={onPress} onPressIn={press.onPressIn} onPressOut={press.onPressOut} style={s.answer}>
+    <Tap uiId={v === 'yes' ? 'group.yes' : v === 'no' ? 'group.no' : 'group.maybe'} flat disabled={off} accessibilityRole="button" accessibilityLabel={LABEL[v]} onPress={onPress} onPressIn={press.onPressIn} onPressOut={press.onPressOut} style={s.answer}>
       <Animated.View style={[s.disc, big ? s.discBig : s.discSmall, v === 'yes' ? s.discYes : v === 'no' ? s.discNo : s.discMaybe, {transform: [{scale: press.scale}]}]}>
         <Text style={[s.discGlyph, !big && s.discGlyphSmall, {color: v === 'maybe' ? PLAY.ink : '#1b0f22'}]}>{GLYPH[v]}</Text>
       </Animated.View>
@@ -639,7 +639,7 @@ function RevealShow({result, onEnd, bottom}: {result: NonNullable<GroupSession['
   }, []);
   return (
     <Animated.View style={[StyleSheet.absoluteFill, s.show, {opacity: fade}]}>
-      <Tap flat rippleColor="rgba(0,0,0,0)" accessible={false} onPress={() => end(false)} style={StyleSheet.absoluteFill}>
+      <Tap flat accessible={false} onPress={() => end(false)} style={StyleSheet.absoluteFill}>
         <PlayRoom />
         <View style={s.showIn}>
           <Text style={[ty.h1, s.showWords]} accessibilityLiveRegion="polite">
@@ -680,7 +680,7 @@ export default function GroupPick() {
   const top = usePageTop();
   const barTop = useBarTop();
   const column = useColumn();
-  const bottom = useTabBarSpace();
+  const bottom = useDockSpace();
   const win = useWindowDimensions();
   const calm = useCalm();
   const pcalm = usePlayCalm(); // (the play look's still state: Remove animations, a lite phone)

@@ -2,6 +2,7 @@
 // send() — no sockets.
 const test = require("node:test");
 const assert = require("node:assert");
+const until = require("./support/until");
 
 const party = require("../src/lib/party");
 const { parties, byClient, keyOfClient } = party._internals;
@@ -22,6 +23,27 @@ test("create: a four-letter code, the host is the first member, the item is kept
   assert.equal(r.party.members.length, 1);
   assert.equal(r.party.host.name, "Elia");
   assert.equal(r.party.item._probePromise, undefined, "client-only handles are dropped");
+});
+
+test("for whom: the people asked in see it, anybody can ask more, a stranger needs the code; an older app's party is everybody's", () => {
+  reset();
+  const { send } = sentTo();
+  const codes = (who) => party.list(who).map((p) => p.code);
+  const host = mk("h", "Elia");
+  const { party: p } = party.create(host, { id: "lib1", title: "Arrival" }, send, { to: [] });
+  assert.deepEqual([codes("p-h"), codes("p-g"), codes(null)], [[p.code], [], []]);
+  assert.deepEqual(party.invite(host, ["p-g", "p-g", "p-h", 7]).fresh, ["p-g"], "once, never somebody who is in it");
+  assert.deepEqual(party.invite(host, ["p-g"]).fresh, []);
+  assert.deepEqual(codes("p-g"), [p.code]);
+  assert.deepEqual(codes("p-x"), []);
+  const guest = mk("g", "Dana");
+  assert.ok(party.invite(guest, ["p-x"]).error, "not from outside");
+  party.join(guest, p.code, send);
+  assert.deepEqual(party.invite(guest, ["p-x"]).fresh, ["p-x"]);
+  assert.ok(!party.join(mk("s", "Sam"), p.code, send).error, "the code is enough");
+  assert.deepEqual(codes("p-s"), [p.code], "and whoever is in sees it");
+  const old = party.create(mk("o", "Old"), { id: "lib2" }, send).party;
+  assert.ok(codes("p-nobody").includes(old.code) && codes(null).includes(old.code));
 });
 
 test("create refuses junk items", () => {
@@ -146,15 +168,14 @@ test("a host away past the grace hands the party to the next member; a guest awa
   party.join(mkd("g", "Dana", "pd"), p.code, send, { device: "b" });
   party.join(mkd("k", "Kim", "pk"), p.code, send, { device: "c" });
   party.drop(mkd("h", "Elia", "pe"), send);
-  await new Promise((r) => setTimeout(r, 80));
+  await until(() => party.get(p.code).host.name === "Dana", "handed over");
   const now = party.get(p.code);
   assert.ok(now, "handed over, not ended");
   assert.equal(now.host.name, "Dana");
   assert.equal(now.members.length, 2);
   assert.ok(log.some((m) => m.id === "g" && m.type === "party_update" && m.data.host === "Dana" && m.data.party.you === m.data.party.host.id));
   party.drop(mkd("k", "Kim", "pk"), send);
-  await new Promise((r) => setTimeout(r, 80));
-  assert.equal(party.get(p.code).members.length, 1);
+  await until(() => party.get(p.code).members.length === 1, "Kim is out");
   // explicit End party from the (new) host ends it
   party.leave(mkd("g", "Dana", "pd"), send);
   assert.equal(party.get(p.code), null);
@@ -260,8 +281,7 @@ test("a waiting member who goes away is not waited for; nor one who takes too lo
   assert.ok(log.some((m) => m.data.kind === "resume"), "away: the others go on");
   party.setBuffering(mkd("k", "Kim", "pk"), { buffering: true, position: 12 }, send);
   log.length = 0;
-  await new Promise((r) => setTimeout(r, 90));
-  const gave = log.find((m) => m.data.kind === "resume");
+  const gave = await until(() => log.find((m) => m.data.kind === "resume"), "the others go on");
   assert.ok(gave && gave.data.gaveUp && gave.data.gaveUp[0] === "Kim", "gave up on Kim, and says so");
   party.configure({ startLeadMs: 400, waitGiveUpMs: 20000 });
 });

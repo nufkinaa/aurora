@@ -92,8 +92,9 @@ const ask = (msg: Record<string, unknown>) =>
 
 const roleOf = (p: Party | null) => (p && p.host && p.you && p.host.id === p.you ? 'host' : 'guest');
 
-export const createParty = async (item: PartyItem) => {
-  const p = await ask({type: 'party_create', item, device: deviceId});
+// `to`: the people asked in (ids). They, whoever is in and whoever has the code see it.
+export const createParty = async (item: PartyItem, to: string[] = []) => {
+  const p = await ask({type: 'party_create', item, device: deviceId, to});
   party.current = p;
   party.role = 'host';
   party.me = p.you || null;
@@ -108,6 +109,8 @@ export const joinParty = async (code: string) => {
   syncClock();
   return p;
 };
+// More people, while it runs.
+export const askMore = (to: string[]) => party.current && send({type: 'party_ask', to});
 // `handover`: a host leaves the party running — the next member hosts.
 export const leaveParty = ({handover = false}: {handover?: boolean} = {}) => {
   if (!party.current) return;

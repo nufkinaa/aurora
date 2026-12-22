@@ -196,19 +196,21 @@ export const attachVoice = (box, input, { onInterim, onHeard, onCancel } = {}) =
   };
   window.addEventListener("keydown", onKey, true); // (before focus.js, which reads Escape as Back on the document)
   // typing takes over from the microphone
-  input.addEventListener("input", () => {
+  const onType = () => {
     if (voiceActive(vs) || vs.phase === "error") {
       release();
       vs = { ...VOICE_IDLE, lang: vs.lang };
       paint();
     }
-  });
+  };
+  input.addEventListener("input", onType);
   paint();
   const stop = () => {
     release();
     vs = { ...VOICE_IDLE, lang: vs.lang };
     paint();
     window.removeEventListener("keydown", onKey, true);
+    input.removeEventListener("input", onType); // (the bar's field outlives the page)
   };
   return { mic, panel, stop, cancel };
 };

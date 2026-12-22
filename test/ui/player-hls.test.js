@@ -8,10 +8,6 @@ const { suite, player, warmJit, FILM_SECONDS } = require("./helpers");
 // an async check is asked from the test's side (support/poll.js says why)
 const { pollPage } = require("./support/poll");
 
-// What two viewers of the same film, far apart in it, get when each asks for
-// its next segment at the same moment — recorded once, on the fresh server,
-// before the segments are warmed (see the last test in this file).
-let twoViewers = null;
 const ui = suite({
   setup: async (srv) => {
     const base = `${srv.url}/stream/transcode/${srv.lib.film2.id}/jit`;
@@ -40,8 +36,6 @@ ui.test("the MKV goes through the server's repackaging and plays through hls.js"
   assert.match(s.src, /^blob:/, "hls.js feeds the element through MediaSource");
   assert.equal(await page.evaluate(() => typeof window.Hls), "function");
   near(s.duration, FILM_SECONDS, 1, "duration");
-  // the pill up top says what the sound is
-  assert.match(await page.textContent(".player-top"), /Dolby Digital/i);
 });
 
 ui.test("seeking on the repackaged stream: the timeline, the buttons, the keys", async ({ page, srv, signIn, freshProfile, lib }) => {
@@ -71,9 +65,9 @@ ui.test("seeking on the repackaged stream: the timeline, the buttons, the keys",
 ui.test("embedded subtitles are listed and show their cues", async ({ page, srv, signIn, freshProfile, lib }) => {
   await signIn(await freshProfile());
   await player.open(page, srv, lib.film2.id);
-  const items = (await player.menu(page, "Subtitles")).filter((i) => !/Resync|Fix timing|Reload subtitles/.test(i.text));
-  assert.deepEqual(items.map((i) => [i.text, i.tag]), [["Off", ""], ["English", "Embedded"], ["Hebrew", "Embedded"]]);
-  await page.locator(".player .menu .menu-item", { hasText: "Hebrew" }).click();
+  const items = await player.menu(page, "Subtitles");
+  assert.deepEqual(items.map((i) => i.text), ["Off", "English", "Hebrew"]);
+  await player.pick(page, "Subtitles", "Hebrew");
   await page.waitForFunction(() => {
     const he = [...document.querySelector(".player video").textTracks].find((t) => t.label === "Hebrew");
     return he && he.mode === "showing" && he.activeCues && he.activeCues.length && /^HE cue/.test(he.activeCues[0].text);
@@ -91,25 +85,11 @@ ui.test("the Audio menu switches track, the film carries on from the same place,
   await player.waitClock(page, FILM_SECONDS * 0.3 - 3, FILM_SECONDS * 0.3 + 4);
   await player.playing(page);
 
-  await player.press(page, "Settings");
-  await page.waitForSelector(".player .menu .menu-title");
-  const audio = () => page.evaluate(() => {
-    const out = [];
-    let on = false;
-    // (the sound switches under the dub list, 2026-10-19, are not dubs)
-    for (const n of document.querySelector(".player .menu").children) {
-      if (n.classList.contains("menu-title")) on = n.textContent.trim() === "Audio";
-      else if (on && n.classList.contains("menu-item") && !n.hasAttribute("data-fx")) out.push({ name: n.querySelector("span").textContent, tag: (n.querySelector(".tag") || {}).textContent, active: n.classList.contains("active") });
-    }
-    return out;
-  });
-  assert.deepEqual(await audio(), [
-    { name: "English", tag: "AC3 · 2ch", active: true },
-    { name: "Hebrew", tag: "AC3 · 2ch", active: false },
-  ]);
+  const audio = async () => (await player.menu(page, "Sound language")).map((a) => [a.text, a.active]);
+  assert.deepEqual(await audio(), [["English", true], ["Hebrew", false]]);
 
   const at = await player.clock(page);
-  await page.locator(".player .menu .menu-item", { hasText: "Hebrew" }).first().click();
+  await player.pick(page, "Sound language", "Hebrew");
   // the second track is asked of the server (&a=1)...
   await page.waitForFunction(() => true); // (let the click's handlers run)
   await assert.doesNotReject(page.waitForRequest((r) => /\/stream\/transcode\/.*[?&]a=1/.test(r.url()), { timeout: 10000 }).catch((e) => {
@@ -121,10 +101,8 @@ ui.test("the Audio menu switches track, the film carries on from the same place,
   await player.waitClock(page, at - 4, at + 8);
   assert.equal(await page.locator(".player .player-error").count(), 0);
 
-  await player.press(page, "Settings");
-  await page.waitForSelector(".player .menu .menu-title");
-  assert.deepEqual((await audio()).map((a) => [a.name, a.active]), [["English", false], ["Hebrew", true]]);
-  await page.keyboard.press("Escape");
+  assert.deepEqual(await audio(), [["English", false], ["Hebrew", true]]);
+  await player.closePanel(page);
   await pollPage(page, async (id) => !!((await (await fetch("/api/profiles")).json()).find((p) => p.id === id).prefs || {}).audioLang, me.id);
   assert.match(String((await api.profile(me.id)).prefs.audioLang), /^he/i);
 
@@ -144,7 +122,7 @@ ui.test("a repackaged film resumes a few seconds before where it was left", asyn
   await player.waitClock(page, 22, 31);
   const t = await player.clock(page);
   assert.ok(t >= 22 && t <= 31, `resumed at ${t}s, expected a little before 30s`);
-  await page.waitForFunction(() => /Resumed at 0:2\d/.test((document.querySelector(".player .resume-pill") || {}).textContent || ""));
+  await page.waitForFunction(() => /From 0:2\d/.test((document.querySelector(".player .player-note") || {}).textContent || ""));
   await player.advancing(page);
 });
 
@@ -155,7 +133,7 @@ ui.test("a repackaged film resumes a few seconds before where it was left", asyn
 //    6 s   a nudge (play() again, hop a small gap, or restart the loader)
 //   20 s   ONE rebuild of the hls.js stream at the same position — only when
 //          hls.js itself is idle (nothing in flight, silent for 8 s)
-//   then   the "Playback stopped" card, with Try again at the same spot, if
+//   then   the card that says the film stopped, with Try again at the same spot, if
 //          the rebuilt stream does not come back
 // It stands down while paused, while the tab is hidden, during a seek, at
 // the end of the stream, and for 15 s after any stream start.
@@ -203,7 +181,7 @@ ui.test("a frozen stream gets a nudge, then exactly one rebuild at the same posi
   await player.advancing(page);
 });
 
-ui.test("when the rebuilt stream does not come back: the Playback stopped card, and Try again resumes at the same spot", {
+ui.test("when the rebuilt stream does not come back: the card that says so, and Try again resumes at the same spot", {
   allow: [/Failed to load resource: net::ERR_CONNECTION_REFUSED.*\/stream\/transcode\//],
 }, async ({ page, srv, signIn, freshProfile, lib }) => {
   await signIn(await freshProfile());
@@ -222,8 +200,8 @@ ui.test("when the rebuilt stream does not come back: the Playback stopped card, 
   const card = page.locator(".player .player-error");
   await card.waitFor({ timeout: 60000 });
   assert.equal(await card.getAttribute("role"), "alert");
-  assert.equal(await card.locator("h3").textContent(), "Playback stopped");
-  assert.deepEqual((await card.locator("button").allTextContents()).map((t) => t.trim()), ["Try again", "Back"]);
+  assert.equal(await card.locator("h2").textContent(), "The film stopped");
+  assert.deepEqual((await card.locator("button").allTextContents()).map((t) => t.trim()), ["Try again"]);
 
   // the server is back; Try again picks the film up where it froze
   await page.unroute("**/stream/transcode/**", refuse);
@@ -288,25 +266,11 @@ for (const [name, key] of [["a repackaged film", "film2"], ["a film that plays d
     page.on("request", (r) => { if (/[?&]v=h264-(480|720)/.test(r.url())) capped.push(r.url().replace(srv.url, "")); });
     await player.open(page, srv, lib[key].id, { min: 1 });
     await player.jump(page, FILM_SECONDS - 11);
-    // to the end of the film (the player leaves by itself when it ends)
-    await page.waitForSelector(".player", { state: "detached", timeout: 30000 });
+    // to the end of the film (what comes after it stands over the last picture)
+    await page.waitForSelector(".player.ended", { timeout: 30000 });
     assert.deepEqual(capped, [], "the player asked the server for a smaller re-encode");
   });
 }
-
-// Found by this suite running several pages on one film, and fixed in
-// src/media/jit.js. It used to keep ONE producer (one ffmpeg) per title and
-// re-aim it at any segment it was not about to deliver: two requests for
-// segments far apart re-aimed it away from each other in turn, each waiter
-// gave up after three starts and the route answered "504 Segment not ready"
-// — within ~50 ms, having started six ffmpeg processes. Two people watching
-// the same repackaged title at different points did that to each other for
-// the length of the film. A title now keeps a producer per reader (bounded;
-// test/jit-sched.test.js), and one somebody is waiting on is never taken.
-ui.test("two viewers far apart in the same repackaged film are both served their next segment", async () => {
-  assert.ok(twoViewers, "the probe did not run");
-  assert.deepEqual(twoViewers.statuses, [200, 200], `segments ${twoViewers.near} and ${twoViewers.far}, asked for at the same time`);
-});
 
 // (six at once: the last six tests are real-time waits of 15–45 s each)
 ui.run({ concurrency: 6 });

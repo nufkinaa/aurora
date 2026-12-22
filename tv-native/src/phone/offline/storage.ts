@@ -12,6 +12,8 @@
 // elia (2026-11-10/11): no cap on what is saved, and NOTHING leaves a device by itself — the
 // space limit and the day-after tidy-up of phone 1.1.2 are gone.
 
+import {lengthWords} from '../../when';
+
 export type StoragePrefs = {
   /** the folder of the chosen volume (getExternalFilesDirs); null: the phone's own storage */
   volume: string | null;
@@ -128,13 +130,9 @@ export function groupSaved<C extends Copy>(copies: C[]): Group<C>[] {
   }
   return out;
 }
-const hm = (secs: number) => {
-  const m = Math.max(1, Math.round(secs / 60));
-  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ''}`.trim() : `${m} min`;
-};
-/** "1 h 12 min left · 1.2 GB · Original quality · English" (a film's line, the site's). */
+/** "1h 12m left · 1.2 GB · Original quality · English" (a film's line, the site's). */
 export function copyLine(c: Copy & {audioLabel?: string | null}, fmt: (b: number) => string): string {
-  const left = isWatched(c) ? 'Watched' : c.duration > 0 && (c.position || 0) > 10 ? `${hm(c.duration - (c.position || 0))} left` : c.duration > 0 ? hm(c.duration) : null;
+  const left = isWatched(c) ? 'Watched' : c.duration > 0 && (c.position || 0) > 10 ? `${lengthWords(c.duration - (c.position || 0))} left` : c.duration > 0 ? lengthWords(c.duration) : null;
   const q = c.quality ? (c.quality === 'original' ? 'Original quality' : `${c.quality}p`) : null;
   return [left, c.sizeBytes ? fmt(c.sizeBytes) : null, q, c.audioLabel || null].filter(Boolean).join(' · ');
 }

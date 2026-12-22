@@ -5,10 +5,10 @@
 // "Always use the size I pick", and Not now. One sheet for every place that saves.
 import React, {useEffect, useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
-import Sheet, {SheetButtons} from '../ui/Sheet';
+import Sheet, {SheetButtons} from '../old/Sheet';
 import Tap from '../ui/Tap';
-import {ChipButton, GlassButton} from '../ui/Buttons';
-import {colors, CTL, CTL_ON, GUTTER, radius, RG_LINES} from '../theme';
+import {ChipButton, GlassButton} from '../old/Buttons';
+import {colors, CTL, CTL_ON, GUTTER, radius, RG_LINES} from '../old/theme';
 import {fmtSize, Option, sizeText, Sound, soundLabel} from './rules';
 import {MINT} from './Mark';
 

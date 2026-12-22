@@ -65,6 +65,7 @@ class MainApplication : Application(), ReactApplication {
           add(AuroraUiPackage())
           if (BuildConfig.PHONE) add(PhonePackage())
         },
+      jsMainModulePath = if (BuildConfig.PHONE) "index.phone" else "index", // what Metro serves to a development build
     )
   }
 

@@ -84,6 +84,12 @@ const status = () => {
       (lowMem ? " — little memory left: encoders and picture work will be refused or slow" : ""),
     cores, total, available: avail, heapLimit,
   });
+  if (require("./memlimits").mallocMissing()) {
+    checks.push({
+      id: "allocator", level: "warn",
+      text: "Aurora was started without its memory settings (MALLOC_ARENA_MAX and two more), so it holds a few hundred MB more than it needs. They are read when the process starts: under pm2, run once — pm2 delete aurora && pm2 start ecosystem.config.js && pm2 save",
+    });
+  }
   const lim = fdLimit();
   if (lim) {
     const open = fdOpen();

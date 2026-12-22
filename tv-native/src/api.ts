@@ -18,6 +18,8 @@ import {currentCapsId} from './av';
 import {isPhone} from './formFactor';
 import {withSaveRetry} from './progressRetry';
 
+declare const __DEV__: boolean;
+
 let baseUrl = '';
 let token: string | null = null;
 
@@ -39,9 +41,14 @@ export const SERVER_CANDIDATES = [
   "http://10.0.0.1:4000",
 ];
 
+// A development bundle (Metro) reaches only this computer's test address, whatever the list says.
+const DEV_SERVER = 'http://127.0.0.1:4000';
+const devOnly = typeof __DEV__ !== 'undefined' && __DEV__;
+if (devOnly) SERVER_CANDIDATES.splice(0, SERVER_CANDIDATES.length, DEV_SERVER);
+
 export const setBaseUrl = (url: string) => {
   // normalize: no trailing slash
-  baseUrl = url.replace(/\/+$/, '');
+  baseUrl = devOnly && url ? DEV_SERVER : url.replace(/\/+$/, '');
 };
 export const getBaseUrl = () => baseUrl;
 export const setToken = (t: string | null) => {
@@ -291,7 +298,7 @@ export type HeroItem = {
 // [household] what a recommended card carries
 type HouseholdFrom = {id: string; name: string; note?: string; at: number};
 type HouseholdHh = {key: string; from: HouseholdFrom[]; count?: number; at?: number; unseen?: boolean; note?: string; noteBy?: string};
-type HouseholdSentTo = {id: string; name: string; status: string; at: number; note?: string};
+type HouseholdSentTo = {loved?: boolean; id: string; name: string; status: string; at: number; note?: string};
 export type HouseholdSentCard = HeroItem & {hh: {key: string; to: HouseholdSentTo[]; at: number}};
 export type HouseholdPerson = {
   id: string;
@@ -304,6 +311,8 @@ export type HouseholdPerson = {
   line?: string;
   waitMin?: number;
   note?: string;
+  /** might love it, a guess: 0 to 0.1, lower is surer */
+  might?: number;
 };
 export type HouseholdSettings = {
   on: boolean;
@@ -364,6 +373,7 @@ export type MarkEntry = {
   item?: Record<string, unknown>;
   restore?: Progress | null;
 };
+export type How = 'loved' | 'good' | 'notforme';
 export type ProfileState = {
   progress: Record<string, Progress>;
   // The two maps a downloaded-only `progress` lookup misses entirely
@@ -894,6 +904,8 @@ export type PartySummary = {
   title: string;
   cover?: string | null;
   members: number;
+  /** This person is in it, on some device of theirs. */
+  mine?: boolean;
 };
 
 /** The same parties, as the hero band draws them (so a list that arrives
@@ -903,7 +915,7 @@ export const sameParties = (a: PartySummary[], b: PartySummary[]) =>
   (a.length === b.length &&
     a.every((p, i) => {
       const q = b[i];
-      return p.code === q.code && p.host === q.host && p.title === q.title && p.members === q.members && (p.cover || null) === (q.cover || null);
+      return p.code === q.code && p.host === q.host && p.title === q.title && p.members === q.members && !p.mine === !q.mine && (p.cover || null) === (q.cover || null);
     }));
 
 // What the server knows about an episode's skippable parts (both
@@ -1590,7 +1602,7 @@ export function imgSrc(pathOrUrl: string | null | undefined): ImgSource | null {
 // The server's ladder (imgvariant.js LADDER), kept in step: a request is
 // snapped UP to one of these, never down, so the picture always covers the
 // box it was asked for.
-export const ART_LADDER = [240, 256, 352, 360, 448, 480, 640, 800, 960, 1280];
+export const ART_LADDER = [256, 360, 480, 640, 800, 960, 1280, 1600, 1920];
 // Hosts the server proxies and caches (/img/ext — its allow-list).
 const PROXY_ART_HOSTS = new Set([
   'image.tmdb.org',
@@ -1897,6 +1909,10 @@ export const api = {
     }),
   rate: (profileId: string, itemId: string, stars: number) =>
     post<{ratings: Record<string, number>}>(`/api/profiles/${profileId}/rating`, {itemId, stars}),
+  /** "How was it?" at the end: may this title be asked about? A yes counts; once each, on any screen. */
+  mayAskHow: (profileId: string, itemId: string) => post<{ask: boolean}>(`/api/profiles/${profileId}/verdict`, {itemId, ask: true}),
+  /** The answer, kept as stars. `itemId` is what was playing; the server knows its title. */
+  sayHow: (profileId: string, itemId: string, verdict: How) => post<{stars: number}>(`/api/profiles/${profileId}/verdict`, {itemId, verdict}),
   state: (profileId: string) =>
     request<ProfileState>(`/api/profiles/${profileId}/state`).then(st => {
       lastState = {profileId, at: Date.now(), st};
@@ -2283,7 +2299,8 @@ export const api = {
         releases: {version: string; date: string | null; items: string[]}[];
       }>('/api/changelog'),
     ),
-  parties: () => request<{parties: PartySummary[]}>('/api/party'),
+  // (yours, and those you were asked into)
+  parties: (profileId?: string | null) => request<{parties: PartySummary[]}>(`/api/party?profile=${encodeURIComponent(profileId || '')}`),
   party: (code: string) => request<Party>(`/api/party/${encodeURIComponent(code)}`),
   // [android-phone] A copy to keep ON THE PHONE — the website's offline flow
   // (src/media/offline.js): what can be made for this file, ask for one, poll
@@ -2388,6 +2405,9 @@ export const api = {
     request<{people: HouseholdPerson[]; noteMax: number; perPerson: number; perHour: number}>(
       `/api/profiles/${profileId}/recommend/people?key=${encodeURIComponent(key)}&type=${type}`,
     ),
+  /** Who can be asked in to watch this title together. */
+  askable: (profileId: string, key: string, type: 'movie' | 'show') =>
+    request<{people: HouseholdPerson[]}>(`/api/profiles/${profileId}/recommend/people?key=${encodeURIComponent(key)}&type=${type}&together=1`),
   recommend: (profileId: string, body: {to: string[]; title: Record<string, unknown>; note: string}) =>
     post<{sent: {to: string; name: string; updated: boolean}[]; refused: {to: string; name: string; reason: string; line: string; waitMin?: number}[]; line: string; key: string}>(
       `/api/profiles/${profileId}/recommend`,
@@ -2404,6 +2424,7 @@ export const api = {
   householdSeen: (profileId: string) => post<{ok: boolean; n?: number}>(`/api/profiles/${profileId}/household/seen`, {}),
   householdSent: (profileId: string) =>
     request<{items: HouseholdSentCard[]}>(`/api/profiles/${profileId}/household/sent?slim=1`),
+  householdLoved: (profileId: string) => request<{items: {key: string; title: string; who: string[]; line: string}[]}>(`/api/profiles/${profileId}/household/loved`),
   householdSettings: (profileId: string) => request<HouseholdSettings>(`/api/profiles/${profileId}/household/settings`),
   setHouseholdSettings: (profileId: string, body: {on?: boolean; muted?: string[]}) =>
     post<HouseholdSettings>(`/api/profiles/${profileId}/household/settings`, body),

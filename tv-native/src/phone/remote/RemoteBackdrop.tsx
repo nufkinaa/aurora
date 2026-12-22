@@ -8,7 +8,7 @@ import {Animated, Easing, Image, StyleSheet, View, useWindowDimensions} from 're
 import Svg, {Defs, Ellipse, RadialGradient, Stop} from 'react-native-svg';
 import {artPath, imgSrc} from '../../api';
 import {RM} from './rmLook';
-import {colors} from '../theme';
+import {colors} from '../old/theme';
 
 export default function RemoteBackdrop({pic, calm}: {pic: string | null; calm?: boolean}) {
   const {width, height} = useWindowDimensions();

@@ -1,5 +1,5 @@
-// "Save it to this device too" — before the server has it (elia, 2026-11-10).
-// The website's half of docs/downloads.md:
+// A download of something the server does not have yet: this device waits for it (a "wish",
+// docs/downloads.md).
 //   addWish(target, quality)   this device waits for a film / an episode / a
 //                              whole season still on its way to the library
 //   syncWishes()               ask the server for this device's wishes and save
@@ -8,7 +8,7 @@
 //                              Aurora opens, comes back to the front, when the
 //                              socket (re)connects and on "offline_wish" (main.js)
 //   listWishes() / onWishes(fn) / wishFor(target) / removeWish(id)
-//   askWish(target, label)     the size sheet + addWish, for the buttons
+//   askWish(target)            the size (when never asked) + addWish, for the buttons
 // The device is the one "Play on TV" knows (remote.js deviceId()).
 import { api } from "./api.js";
 import { state } from "./state.js";
@@ -89,11 +89,10 @@ export const removeWish = async (id) => {
   if (state.profile) await api.offlineWishRemove(state.profile.id, id).catch(() => {});
 };
 
-// The size sheet for a title that is not in the library yet (the server lays
-// out the choices: /api/offline/wish-options), then the wish. A standing
-// size preference skips the sheet. → the wish, or null when dismissed.
-export const askWish = async (target, label = "") => {
-  target = { ...target };
+// A title that is not here yet: it downloads by itself when it is. The size is asked only if
+// it never was (the server lays out the choices: /api/offline/wish-options).
+// -> the wish, or null when the question was closed
+export const askWish = async (target) => {
   const q = {
     type: target.type === "show" || target.type === "series" ? "show" : "movie",
     imdbId: target.imdbId || "",
@@ -104,29 +103,11 @@ export const askWish = async (target, label = "") => {
   };
   let options = [];
   try { options = (await api.offlineWishOptions(q)).options || []; } catch {}
-  if (!options.length) options = [{ quality: "720", label: "720p", detail: "", sizeBytes: 0, estimated: true }];
-  // an episode: "and every new episode of this season" — one wish for the season
-  const isEp = q.type === "show" && target.season != null && target.episode != null && target.scope !== "season";
-  const toggle = isEp ? [
-    { label: `And every new episode of season ${target.season}`, value: false, scope: "season" },
-    { label: "And every new episode of this show", value: false, scope: "show" },
-  ] : null;
-  const quality = await pickOfflineQuality(options, {
-    title: label,
-    lead: target.scope === "show"
-      ? `Every new episode of “${target.showTitle || label}” that arrives on the server is saved inside Aurora on this device — by itself, the next time Aurora is open here.`
-      : target.scope === "season"
-      ? `Every episode of season ${target.season} that arrives on the server is saved inside Aurora on this device — by itself, the next time Aurora is open here.`
-      : `“${label}” isn't on the server yet. It will be saved inside Aurora on this device as soon as it arrives — by itself, the next time Aurora is open here.`,
-    toggle,
-  });
+  if (!options.length) options = [{ quality: "720", sizeBytes: 0, estimated: true }];
+  const quality = await pickOfflineQuality(options);
   if (!quality) return null;
-  const chosen = toggle && toggle.find((t) => t.value);
-  if (chosen && chosen.scope === "season") target = { ...target, scope: "season", episode: undefined };
-  if (chosen && chosen.scope === "show") target = { ...target, scope: "show", season: undefined, episode: undefined };
   const w = await addWish(target, quality);
-  toast(target.scope === "show" ? `Every new episode of “${target.showTitle || label}” will be saved to this device as it arrives`
-    : target.scope === "season" ? `Every new episode of season ${target.season} will be saved to this device as it arrives` : `“${label}” will be saved to this device when it arrives`, "📱");
+  toast("It downloads by itself when it's ready");
   return w;
 };
 
@@ -160,8 +141,8 @@ export const syncWishes = () => {
   return syncing;
 };
 
-// One ready wish: saved like any title (its job shows on Downloads and On
-// this device), at the size the server prepared, then the server is told.
+// One ready wish: saved like any title (its job shows on Downloads), at the size the server
+// prepared, then the server is told. (offlineUi.js says it when it has landed.)
 const saveWish = async (w) => {
   if (saving.has(w.id)) return false;
   const pid = state.profile && state.profile.id;
@@ -193,8 +174,6 @@ const saveWish = async (w) => {
     await api.offlineWishSaved(pid, w.id).catch(() => {});
     wishes = wishes.filter((x) => x.id !== w.id);
     emit();
-    const name = it.showTitle && it.season != null ? `${it.showTitle} S${it.season} E${it.episode}` : it.title;
-    toast(`“${name}” arrived and is saved on this device`, "📱", { label: "Open", onClick: () => { location.hash = "#/saved"; } });
     return true;
   } catch {
     return false; // its job row says why, with Retry; the wish stays ready
@@ -216,53 +195,4 @@ export const onWishMessage = (msg) => {
   if (!mine(w)) return;
   upsert(w);
   if (w.state === "ready") syncWishes().catch(() => {});
-};
-
-// ---------- the button ----------
-// "📱 This device too" for a title on its way to the server; it follows this
-// device's wishes live ("📱 Will be saved here" — press again to stop).
-//   target: as addWish · label: the title's words · { ep: true } the small
-//   round button of a phone's episode card · `onLeave`: the screen's untilLeave
-export const wishButton = (target, label, { ep = false, onLeave = null } = {}) => {
-  if (!offline.available() || !target || !target.imdbId) return null;
-  const btn = document.createElement("button");
-  btn.setAttribute("data-ui", ep ? "detail.episode.wish" : "detail.offline.wish");
-  btn.className = ep ? "ep-action ep-offline focusable btn-offline ep-wish" : "btn focusable btn-offline detail-wish";
-  const paint = () => {
-    const w = wishFor(target);
-    const on = !!w && w.state !== "failed";
-    btn.classList.toggle("on", on);
-    btn.setAttribute("aria-pressed", on ? "true" : "false");
-    const words = on ? (w.scope === "show" ? "Every new episode will be saved to this device" : w.scope === "season" ? `Every new episode of season ${w.season} will be saved to this device` : "Will be saved to this device when it arrives") : "Save to this device too, as soon as it arrives";
-    btn.title = on ? `${words} — press to stop that` : words;
-    btn.setAttribute("aria-label", ep ? `${label}: ${words}` : words);
-    btn.innerHTML = "";
-    const icon = document.createElement("span");
-    icon.textContent = on ? "📲" : "📱";
-    btn.append(icon);
-    if (!ep) {
-      const t = document.createElement("span");
-      t.textContent = on ? "Will be saved to this device" : "This device too";
-      btn.append(t);
-    }
-  };
-  btn.onclick = async () => {
-    const w = wishFor(target);
-    btn.disabled = true;
-    try {
-      if (w && w.state !== "failed") {
-        await removeWish(w.id);
-        toast(`“${label}” won't be saved to this device`, "📱");
-      } else await askWish(target, label);
-    } catch (e) {
-      toast(`Couldn't: ${e.message}`, "⚠️");
-    } finally {
-      btn.disabled = false;
-      paint();
-    }
-  };
-  paint();
-  const off = onWishes(paint);
-  if (onLeave) onLeave(off);
-  return btn;
 };

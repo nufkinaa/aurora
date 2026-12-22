@@ -283,9 +283,9 @@ const hookExit = () => {
 //                   on top of the default (the library's IMDb ids, see imdbMapSeed)
 //   config          extra keys merged into config.json
 //   waitForLibrary  (default true) resolve only once every file has been probed
-//   preload         extra files to `node -r` after the fence (absolute paths) — the
-//                   webperf rig answers the catalogue's lookups with a
-//                   made-up one this way (tools/webperf); the tests pass none
+//   preload         extra files to `node -r` after the fence (absolute paths) — tools/install-page
+//                   answers the catalogue's lookups with a made-up one this way; the
+//                   tests pass none
 //   env             extra environment for the instance (read by such a preload)
 //   ownCode         run on a copy of the code (srv.code), so the test may write into it
 //   verbose         echo the server's output
@@ -380,6 +380,7 @@ const start = async (opts = {}) => {
       GIT_DIR: path.join(root, "no-git"),
       AURORA_MEASURE: "0", // (no speed tests of this machine beside the test)
       AURORA_QUICK_PACK: "1",
+      AURORA_NO_LOWER: "1", // (as in the preload, for the worker that starts processes)
       TEMP: path.join(root, "tmp"), TMP: path.join(root, "tmp"), TMPDIR: path.join(root, "tmp"),
       ...(opts.env || {}),
     });

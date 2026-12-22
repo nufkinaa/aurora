@@ -1258,6 +1258,13 @@ const settle = (job, run) => {
 // speed here instead of 1.9x — most of the head start, without the seam.
 const FAST_PRESET = "ultrafast";
 const FAST_X264 = "8x8dct=1:bframes=3:b-adapt=0:b-pyramid=normal";
+// In fMP4 "says of itself" is not enough. The header stands ONCE, in the
+// init segment, for every piece of the film (in MPEG-TS each piece carries its
+// own), and it also holds the picture header: CAVLC or CABAC, weighted
+// prediction. A piece made with other settings than the init segment's cannot
+// be decoded at all — measured in Chrome's own HLS player: a seek into a
+// fast-made piece, "video decode error" three times of three. So there the
+// whole header is the ladder's, byte for byte (ladder.js ONE_HEADER_X264).
 const fastArgs = (args) => {
   const out = args.slice();
   const i = out.indexOf("-preset");
@@ -1265,7 +1272,7 @@ const fastArgs = (args) => {
   // time: the ladder's own producers make that same stream, nothing to add)
   if (i < 0 || out[i + 1] == null || out[i + 1] === FAST_PRESET) return out;
   out[i + 1] = FAST_PRESET;
-  out.splice(i + 2, 0, "-x264-params", FAST_X264);
+  out.splice(i + 2, 0, "-x264-params", out.includes("+global_header") ? require("./ladder").ONE_HEADER_X264 : FAST_X264);
   return out;
 };
 const handOver = (dir, job, run) => {
@@ -1674,11 +1681,24 @@ const release = (title, viewer, now = Date.now()) => {
       for (const at of j.viewers.values()) if (now - at <= ABANDONED_MS) others = true;
       if (others) continue; // somebody else is in this film
     }
-    if (!j.producers.length || j.waiting > 0) continue;
+    if (!j.producers.length) continue;
+    if (j.waiting > 0) { if (owned) againSoon(d, j); continue; }
     n += j.producers.length;
     park(d, j, "its viewer left");
   }
   return n;
+};
+// The goodbye travels beside the request that is dropped with it, and often arrives first: that
+// request still counts as somebody waiting. So it is looked at once more a moment later, and
+// stopped unless anybody has asked it for something since. (Without this the producer ran on for IDLE_MS, and
+// for that long no start elsewhere in the film could be prepared: "busy".)
+const BYE_AGAIN_MS = 800;
+const againSoon = (d, j) => {
+  const { asks } = j;
+  setTimeout(() => {
+    if (jobs.get(d) !== j || j.waiting > 0 || j.asks !== asks) return;
+    park(d, j, "its viewer left");
+  }, BYE_AGAIN_MS).unref();
 };
 
 // The segment of a table that holds second `sec` of the film (the one a
@@ -1775,6 +1795,7 @@ const jobFor = (dir, entry, { enc = false, hw = false } = {}) => {
     jobs.set(dir, job);
   }
   job.lastAccess = Date.now();
+  job.asks = (job.asks || 0) + 1; // (see againSoon)
   return job;
 };
 

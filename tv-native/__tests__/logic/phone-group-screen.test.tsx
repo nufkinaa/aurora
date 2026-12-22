@@ -86,32 +86,17 @@ jest.mock('react-native-qrcode-svg', () => ({__esModule: true, default: 'QRCode'
 jest.mock('../../src/phone/native', () => ({
   phoneNative: {haptic: () => {}},
 }));
-jest.mock('../../src/phone/theme', () => ({
-  colors: {
-    text: '#fff',
-    textDim: '#ccc',
-    textFaint: '#999',
-    chip: '#111',
-    chipEdge: '#222',
-    bgRaised: '#000',
-    surface: '#111',
-    owned: '#6fe0b0',
-    accent: '#88f',
-  },
-  GUTTER: 16,
-  radius: {s: 8, m: 12, l: 16, xl: 20, pill: 999},
-}));
-jest.mock('../../src/phone/ui/PageHead', () => ({
+jest.mock('../../src/phone/old/PageHead', () => ({
   BackBar: () => null,
   useColumn: () => null,
   usePageTop: () => 100,
 }));
-jest.mock('../../src/phone/ui/TabBar', () => ({useTabBarSpace: () => 80}));
-jest.mock('../../src/phone/ui/TopBar', () => ({useBarTop: () => 20}));
-jest.mock('../../src/phone/ui/Cards', () => ({
+jest.mock('../../src/phone/ui/Dock', () => ({useDockSpace: () => 80}));
+jest.mock('../../src/phone/old/TopBar', () => ({useBarTop: () => 20}));
+jest.mock('../../src/phone/old/Cards', () => ({
   artSrc: () => ({src: null}),
 }));
-jest.mock('../../src/phone/ui/Avatar', () => ({
+jest.mock('../../src/phone/old/Avatar', () => ({
   __esModule: true,
   default: () => null,
 }));
@@ -122,21 +107,21 @@ jest.mock('../../src/phone/ui/Field', () => {
     default: (p: Record<string, unknown>) => R.createElement('Field', p),
   };
 });
-jest.mock('../../src/phone/ui/SearchBox', () => {
+jest.mock('../../src/phone/old/SearchBox', () => {
   const R = jest.requireActual('react');
   return {
     __esModule: true,
     default: (p: Record<string, unknown>) => R.createElement('SearchBox', p),
   };
 });
-jest.mock('../../src/phone/ui/Glass', () => {
+jest.mock('../../src/phone/old/Glass', () => {
   const R = jest.requireActual('react');
   return {
     __esModule: true,
     default: (p: Record<string, unknown>) => R.createElement('Glass', p, p.children as never),
   };
 });
-jest.mock('../../src/phone/ui/Sheet', () => {
+jest.mock('../../src/phone/old/Sheet', () => {
   const R = jest.requireActual('react');
   return {
     __esModule: true,
@@ -150,7 +135,7 @@ jest.mock('../../src/phone/ui/Tap', () => {
     default: (p: Record<string, unknown>) => R.createElement('Tap', p, p.children as never),
   };
 });
-jest.mock('../../src/phone/ui/Buttons', () => {
+jest.mock('../../src/phone/old/Buttons', () => {
   const R = jest.requireActual('react');
   const b = (name: string) => (p: Record<string, unknown>) => R.createElement(name, p);
   return {
@@ -419,7 +404,7 @@ test('swiping: the buttons answer and move on at once; Undo takes it back; a los
     }),
   );
   expect(has(r, 'Arrival')).toBe(true);
-  expect(has(r, '2016 · 1 h 56 · Sci-Fi')).toBe(true);
+  expect(has(r, '2016 · 1h 56m · Sci-Fi')).toBe(true);
   expect(has(r, 'Avi has seen it')).toBe(true);
   expect(has(r, WORDS.libBadge)).toBe(true);
   expect(texts(r).some(t => /^2:3\d left$/.test(t))).toBe(true);

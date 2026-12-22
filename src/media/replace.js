@@ -529,10 +529,10 @@ const land = async (job, ctx) => {
 
 // ---------- for the admin ----------
 const statusById = () => new Map(entries().map((e) => [e.id, { status: e.status, endedAt: e.endedAt || null, error: e.error || null, canceledBy: e.canceledBy || null, byName: e.byName || null }]));
-const adminList = () => {
+const forProfile = (profileId) => {
   let jobs = [];
   try { jobs = downloadsLib().rawJobs(); } catch {}
-  return entries().map((e) => {
+  return entries().filter((e) => e.by === profileId).map((e) => {
     const job = jobs.find((j) => j.id === e.jobId);
     // a replacement still on its way: where its download is NOW
     const live = job && LIVE.includes(job.status)
@@ -541,6 +541,5 @@ const adminList = () => {
     return { ...e, status: live || e.status, reasonLabel: badreleases.reasonLabel(e.reason), progress: job ? job.progress || 0 : e.status === "done" ? 1 : 0, waiting: !!(job && job.replaceWait) };
   });
 };
-const forProfile = (profileId) => adminList().filter((e) => e.by === profileId);
 
-module.exports = { view, sources, request, cancel, onJob, land, statusById, adminList, forProfile, _internals: { seams, log, entries, currentOf, isCurrent } };
+module.exports = { view, sources, request, cancel, onJob, land, statusById, forProfile, _internals: { seams, log, entries, currentOf, isCurrent } };

@@ -1,19 +1,11 @@
 // "What do we watch tonight?" — the apps' pure half (src/groupPick.ts): the
 // steps, the lines, the code rules; and the website's copy
 // (public/js/groupwords.js) held to it word for word and rule for rule.
-// (node's own modules, without @types/node)
-declare const __dirname: string;
-const fs = require('fs');
-const path = require('path');
 import * as G from '../../src/groupPick';
 import type {GroupSession} from '../../src/groupPick';
+import {loadWeb} from './web-twin';
 
-const web = (() => {
-  const text = fs.readFileSync(path.join(__dirname, '../../../public/js/groupwords.js'), 'utf8');
-  const names = [...text.matchAll(/^export const (\w+)/gm)].map(m => m[1]);
-  // eslint-disable-next-line no-new-func
-  return new Function(`${text.replace(/^export /gm, '')}\nreturn {${names.join(', ')}};`)() as typeof G;
-})();
+const web = loadWeb('groupwords.js') as unknown as typeof G;
 
 const member = (o: Partial<G.GroupMember>): G.GroupMember => ({
   id: 'x|d', profileId: 'x', name: 'X', role: 'voter', app: 'phone', host: false, away: false, answered: 0, done: false, ...o,
@@ -56,8 +48,8 @@ test('the lines: who is in, who is done, a card, who has seen it', () => {
     expect(g.joinedLine({members: [s.members[0]]})).toBe(G.WORDS.waiting);
     expect(g.joinedLine({members: [s.members[1]]})).toBe('Dana is in');
     expect(g.joinedLine({members: [...s.members, member({profileId: 'ben', name: 'Ben'})]})).toBe('3 people are in');
-    expect(g.cardMeta({year: 2021, runtime: 108, genres: ['Comedy', 'Drama', 'Crime'], type: 'movie'})).toBe('2021 · 1 h 48 · Comedy · Drama');
-    expect(g.cardMeta({year: 2019, runtime: 120, type: 'movie'})).toBe('2019 · 2 h');
+    expect(g.cardMeta({year: 2021, runtime: 108, genres: ['Comedy', 'Drama', 'Crime'], type: 'movie'})).toBe('2021 · 1h 48m · Comedy · Drama');
+    expect(g.cardMeta({year: 2019, runtime: 120, type: 'movie'})).toBe('2019 · 2h');
     expect(g.cardMeta({year: 2019, runtime: 45, type: 'movie'})).toBe('2019 · 45 min');
     expect(g.cardMeta({type: 'show'})).toBe('Series');
     expect(g.cardMeta({type: 'show', runtime: 30})).toBe('30 min episodes');

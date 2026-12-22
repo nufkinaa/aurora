@@ -24,7 +24,7 @@ import {WORDS as REPLACE_WORDS} from '../../replaceLogic';
 import {nextChoice, readStyle, styleLabel, SUB_STYLE_KEYS, SUB_STYLE_NAMES, SubStyleKey} from '../../subStyle';
 import theme from '../../theme';
 import {phoneNative} from '../native';
-import {E as GLASS, E_EDGE_THICK as EDGE} from '../theme';
+import {E as GLASS, E_EDGE_THICK as EDGE} from '../old/theme';
 import PhoneChrome from './PhoneChrome';
 import PhoneGestures from './PhoneGestures';
 import type {PhoneShell} from './usePhoneShell';
@@ -365,7 +365,7 @@ const PartyMenu = ({p}: {p: Session}) => {
           <Text style={styles.partyHint}>
             Start a party and Aurora hands you a four-letter code. Anyone on another device joins with it, and play, pause and jumps stay in step. Everyone on Aurora sees the party on their Home and can join.
           </Text>
-          <MenuItem uiId="player.party.start" label="Start a party" onPress={p.startParty} />
+          <MenuItem uiId="player.party.start" label="Start a party" onPress={() => p.startParty()} />
           <MenuItem label="Close" onPress={p.close} />
         </ScrollView>
       </>

@@ -19,6 +19,7 @@ const path = require("path");
 const http = require("http");
 const { execFileSync } = require("child_process");
 const express = require("express");
+const until = require("./support/until");
 
 const config = require("../src/config");
 const scanner = require("../src/media/scanner");
@@ -166,7 +167,6 @@ const get = (p, headers = {}) => new Promise((resolve, reject) => {
     res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(parts) }));
   }).on("error", reject);
 });
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test("route: the native player's playlist carries EXT-X-START, the server begins that segment at once, and keeps the start's server side", { skip: !HAVE_FFMPEG && "no ffmpeg" }, async () => {
   starttrace._reset();
@@ -193,8 +193,7 @@ test("route: the native player's playlist carries EXT-X-START, the server begins
   assert.equal(init.status, 200);
   const seg = await get(`/stream/transcode/film/jit/${names[k]}`);
   assert.equal(seg.status, 200);
-  await sleep(50);
-  const s = starttrace.of("127.0.0.1", "film");
+  const s = await until(() => { const x = starttrace.of("127.0.0.1", "film"); return x && x.segAt >= 0 && x; }, "the server kept this start");
   assert.ok(s, "the server kept this start");
   assert.equal(s.k, k);
   assert.ok(s.segAt >= 0 && s.init >= 0 && s.n === 1);

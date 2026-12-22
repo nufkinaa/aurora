@@ -130,7 +130,7 @@ test('the facts are three or four plain words; the specials are no season', () =
   const t = buildTitle({...card, year: 2019, genres: ['Drama', 'Crime', 'Mystery']} as HeroItem, show([{number: 0, episodes: [file('x', 1)]}, {number: 1, episodes: [file('e1', 1)]}]), null, 'tt7');
   expect(factsOf(t)).toEqual(['2019', '1 season', 'Drama', 'Crime']);
   expect(t.seasons.map(s => s.number)).toEqual([1, 0]); // (they come last)
-  expect(factsOf(buildTitle(filmCard, film({genres: ['Comedy']}), null, null))).toEqual(['2024', '1 h 55 min', 'Comedy']);
+  expect(factsOf(buildTitle(filmCard, film({genres: ['Comedy']}), null, null))).toEqual(['2024', '1h 55m', 'Comedy']);
 });
 
 test('as a card it keeps the copy that is here, else the catalogue number', () => {

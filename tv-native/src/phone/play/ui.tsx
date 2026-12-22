@@ -22,7 +22,7 @@ import Tap from '../ui/Tap';
 import {EASE, SPRING, tween, useTimers, useValue} from '../../play/anim';
 import {GLOW_SRC, Star} from '../../play/Star';
 import {PLAY} from '../../play/tokens';
-import {RG_BODY, RG_LINES} from '../theme';
+import {RG_BODY, RG_LINES} from '../old/theme';
 
 const ROOM_SRC = require('../assets/play-room.png');
 
@@ -182,7 +182,7 @@ export function Key({
     <Tap
       uiId={uiId}
       flat
-      rippleColor="rgba(0,0,0,0)"
+     
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel || label}
       accessibilityState={{disabled: !!disabled}}
@@ -215,7 +215,7 @@ export function Key({
 export function RoundKey({glyph, onPress, label, uiId, size = 44}: {glyph: React.ReactNode; onPress: () => void; label: string; uiId?: string; size?: number}) {
   const press = usePress();
   return (
-    <Tap uiId={uiId} flat rippleColor="rgba(0,0,0,0)" accessibilityRole="button" accessibilityLabel={label} onPress={onPress} onPressIn={press.onPressIn} onPressOut={press.onPressOut} hitSlop={8}>
+    <Tap uiId={uiId} flat accessibilityRole="button" accessibilityLabel={label} onPress={onPress} onPressIn={press.onPressIn} onPressOut={press.onPressOut} hitSlop={8}>
       <Animated.View style={[st.round, {width: size, height: size, borderRadius: size / 2, transform: [{scale: press.scale}]}]}>
         {typeof glyph === 'string' ? <Text style={st.roundGlyph}>{glyph}</Text> : glyph}
       </Animated.View>
@@ -230,7 +230,7 @@ export function GameChip({label, on, onPress, uiId, small, disabled}: {label: st
     <Tap
       uiId={uiId}
       flat
-      rippleColor="rgba(0,0,0,0)"
+     
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{selected: !!on, disabled: !!disabled}}

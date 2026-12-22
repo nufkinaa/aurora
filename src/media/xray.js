@@ -1,8 +1,7 @@
 // X-Ray: who is in this, who made it, and what people thought of it — for a
 // title, and for ONE EPISODE of a series.
 //
-// The title page's X-Ray view (public/js/xray.js) replaces everything under
-// the hero with this. The point of the per-episode half is the anthology:
+// The title page's people and the player's "Who is this?" come from here. The point of the per-episode half is the anthology:
 // Black Mirror or Modern Love has no cast of its own — every episode is a
 // different film with different people — so a series-level cast list is
 // either empty or wrong for the episode you are about to watch. Here the
@@ -23,7 +22,7 @@
 // month (people don't change), an empty answer for a day.
 const path = require("path");
 const config = require("../config");
-const { JsonStore } = require("../lib/jsonstore");
+const { RowStore } = require("../lib/rowstore");
 const { wordsOf: norm } = require("../lib/util");
 
 const UA = { "User-Agent": "Aurora/1.6 (personal media server; X-Ray)" };
@@ -31,9 +30,17 @@ const TITLE_TTL = 14 * 24 * 3600 * 1000;
 const EPISODE_TTL = 30 * 24 * 3600 * 1000;
 const EMPTY_TTL = 24 * 3600 * 1000;
 const V = 1;
-const MAX_ENTRIES = 600; // a long series is ~100 kB on its own: this keeps the file to a few MB
+const MAX_ENTRIES = 3000; // (rows on disk, a few of them in memory: lib/rowstore.js)
 
-const store = new JsonStore(path.join(config.CACHE_DIR, "xray.json"), {});
+// `cast`: who plays whom among the first-billed — in memory for every title,
+// the search index reads it.
+const store = new RowStore("xray", {
+  dir: config.CACHE_DIR,
+  max: MAX_ENTRIES,
+  keepBytes: 2 * 1048576,
+  note: (hit) => (hit.data && Array.isArray(hit.data.cast) ? { cast: hit.data.cast.slice(0, 10).filter((p) => p && p.name).map((p) => (p.role ? { name: p.name, role: p.role } : { name: p.name })) } : null),
+  legacy: { file: path.join(config.CACHE_DIR, "xray.json"), rows: (all) => all },
+});
 
 // (lib/upstream.js: the panel waits 2.5 s per provider at most; a slower
 // answer is kept for the next open, a 404 is remembered)
@@ -300,13 +307,7 @@ const buildEpisode = async (title, season, episode) => {
 
 const fresh = (hit, ttl) => hit && hit.v === V && Date.now() - hit.at < (hit.partial ? Math.min(ttl, PARTIAL_TTL) : ttl);
 const remember = (key, data, empty, partial) => {
-  const keys = Object.keys(store.data);
-  if (keys.length > MAX_ENTRIES) {
-    // the oldest fifth goes: the file stays bounded on a small disk
-    keys.sort((a, b) => (store.data[a].at || 0) - (store.data[b].at || 0)).slice(0, Math.ceil(MAX_ENTRIES / 5)).forEach((k) => delete store.data[k]);
-  }
-  store.data[key] = { at: Date.now(), v: V, empty: !!empty, data, ...(partial ? { partial: true } : {}) };
-  store.save();
+  store.set(key, { at: Date.now(), v: V, empty: !!empty, data, ...(partial ? { partial: true } : {}) });
 };
 
 const inflight = new Map();
@@ -322,13 +323,13 @@ const get = async ({ type, imdbId, season = null, episode = null, rateKeys = [] 
   type = type === "series" || type === "show" ? "series" : "movie";
   if (!/^tt\d{5,10}$/.test(String(imdbId || ""))) return { error: "no IMDb id for this title" };
   const tKey = `t|${type}|${imdbId}`;
-  let hit = store.data[tKey];
+  let hit = store.get(tKey);
   if (!fresh(hit, hit && hit.empty ? EMPTY_TTL : TITLE_TTL)) {
     const f0 = failures;
     const data = await once(tKey, () => buildTitle(type, imdbId));
     const empty = !data.cast.length && !data.ratings.length;
     remember(tKey, data, empty, failures !== f0);
-    hit = store.data[tKey];
+    hit = store.get(tKey);
   }
   const title = hit.data;
   let ep = null;
@@ -336,12 +337,12 @@ const get = async ({ type, imdbId, season = null, episode = null, rateKeys = [] 
   episode = parseInt(episode, 10);
   if (type === "series" && season >= 1 && episode >= 1) {
     const eKey = `e|${imdbId}|${season}|${episode}`;
-    let eHit = store.data[eKey];
+    let eHit = store.get(eKey);
     if (!fresh(eHit, eHit && eHit.empty ? EMPTY_TTL : EPISODE_TTL)) {
       const f1 = failures;
       const data = await once(eKey, () => buildEpisode(title, season, episode));
       remember(eKey, data, !data.guests.length && !data.overview, failures !== f1);
-      eHit = store.data[eKey];
+      eHit = store.get(eKey);
     }
     ep = eHit.data;
     // Someone stepping through a season asks for the next one next: have it
@@ -349,7 +350,7 @@ const get = async ({ type, imdbId, season = null, episode = null, rateKeys = [] 
     const next = (title._videos || []).find((v) => (v.season === season && v.episode === episode + 1) || (v.season === season + 1 && v.episode === 1));
     if (next) {
       const nKey = `e|${imdbId}|${next.season}|${next.episode}`;
-      if (!store.data[nKey] && !inflight.has(nKey)) {
+      if (!store.has(nKey) && !inflight.has(nKey)) {
         once(nKey, () => buildEpisode(title, next.season, next.episode))
           .then((data) => remember(nKey, data, !data.guests.length && !data.overview))
           .catch(() => {});
@@ -361,13 +362,14 @@ const get = async ({ type, imdbId, season = null, episode = null, rateKeys = [] 
   return { ...pub, imdbId, type, episode: ep, household: home };
 };
 
-// The cast lists already on disk, per title: [{ imdbId, cast: [{name, role, photo}] }].
-// Sync, cache only — the search index reads actor and character names from it.
+// The first-billed of every title looked up so far: [{ imdbId, cast: [{ name, role? }] }].
+// Sync, from memory — the search index reads actor and character names from it.
 const titleCasts = () => {
   const out = [];
-  for (const [key, hit] of Object.entries(store.data)) {
+  for (const key of store.keys()) {
     const m = /^t\|(?:movie|series)\|(tt\d+)$/.exec(key);
-    if (m && hit && hit.data && Array.isArray(hit.data.cast)) out.push({ imdbId: m[1], cast: hit.data.cast });
+    const about = m && store.note(key);
+    if (about && about.cast.length) out.push({ imdbId: m[1], cast: about.cast });
   }
   return out;
 };
@@ -377,7 +379,7 @@ const titleCasts = () => {
 // the title has never been looked up.
 const cachedCredits = (type, imdbId) => {
   const t = type === "series" || type === "show" ? "series" : "movie";
-  const hit = store.data[`t|${t}|${imdbId}`];
+  const hit = store.get(`t|${t}|${imdbId}`);
   if (!hit || !hit.data) return null;
   const crew = Array.isArray(hit.data.crew) ? hit.data.crew : [];
   const facts = Array.isArray(hit.data.facts) ? hit.data.facts : [];

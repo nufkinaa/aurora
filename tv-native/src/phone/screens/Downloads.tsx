@@ -26,11 +26,11 @@ import {openActions, openReplace} from '../../overlay';
 import {cancelQuestion, countLine, DownloadAction, downloadActions, downloadCounts, isReady, rowStatus, startedBy} from '../../downloadsLogic';
 import {ACTIVE, fmtBytes, statusLine} from '../../downloadsWords';
 import {pushPhone, usePNav} from '../nav';
-import {BackBar, useColumn, useSolidBar} from '../ui/PageHead';
-import {useTabBarSpace} from '../ui/TabBar';
+import {BackBar, useColumn, useSolidBar} from '../old/PageHead';
+import {useDockSpace} from '../ui/Dock';
 import Tap from '../ui/Tap';
 import Icon from '../ui/Icon';
-import {artSrc, Bar} from '../ui/Cards';
+import {artSrc, Bar} from '../old/Cards';
 import {offlineAvailable, saveOffline, useOffline, useOfflineUsage} from '../offline/store';
 import {markOf, MOVING_STATES, PLACE} from '../offline/rules';
 import {chooseQuality} from '../offline/choose';
@@ -40,7 +40,7 @@ import {wishFor, wishOn} from '../offline/wishRules';
 import {useNoConnection} from '../offline/reach';
 import Mark from '../offline/Mark';
 import {EmptyPlace, JobRow, NoServerLine, RoomBlock, s as place, SavedTitles, SmartNextFoot, useLanded, WishRow} from '../offline/Place';
-import {BTN, colors, CTL, GUTTER, radius, RG_LINES, edgeAll, RG_ROW} from '../theme';
+import {BTN, colors, CTL, GUTTER, radius, RG_LINES, edgeAll, RG_ROW} from '../old/theme';
 
 const LABEL: Record<DownloadAction, string> = {play: 'Play', title: 'Title page', retry: 'Try again', another: 'Pick another version', remove: 'Remove from this list', confirmCancel: 'Cancel'};
 
@@ -82,7 +82,7 @@ export default function Downloads() {
   const live = useIsFocused();
   const {profileId} = useApp();
   const insets = useSafeAreaInsets();
-  const bottom = useTabBarSpace();
+  const bottom = useDockSpace();
   const phone = useOffline();
   const usage = useOfflineUsage();
   const wishes = useWishes();

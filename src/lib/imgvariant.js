@@ -56,15 +56,10 @@ try {
   fs.mkdirSync(DIR, { recursive: true });
 } catch {}
 
-// 256 / 352 / 448: the TV app's poster, landscape and Continue Watching cards
-// on a 1080p set (124 / 176 / 224 dp × 2), so each is fetched at the size it
-// is drawn and decoded without a re-encode on the box.
-// 1600 / 1920: the website's full-bleed hero on a desktop monitor, which is
-// drawn wider than 1280 and used to be handed the 1280 step stretched. (The
-// TV app's own ladder stops at 1280 — above it the box asks for the plain
-// address, so these two steps are never what a TV receives; the LAB app's
-// title-page backdrop is the one exception, behind its artWebp switch.)
-const LADDER = [240, 256, 352, 360, 448, 480, 640, 800, 960, 1280, 1600, 1920];
+// Few steps, so the TV, the phones and the website share what is made: 256 a TV's poster, 360 its wide
+// card, 480 a poster on a phone or a sharp screen, 1600 and 1920 the picture across a desktop monitor
+// (the TV app asks for the plain address above 1280).
+const LADDER = [256, 360, 480, 640, 800, 960, 1280, 1600, 1920];
 // From here up the picture fills a monitor and is looked at, not glanced at:
 // a finer WebP (1920: ~0.98 SSIM against the source at 84, ~0.967 at 78).
 const HERO_STEP = 1600;
@@ -88,7 +83,8 @@ const queue = [];
 const inflight = new Map(); // out path -> promise
 const failed = new Map(); // out path -> failedAt (don't retry a broken source every request)
 const FAIL_TTL = 10 * 60 * 1000;
-const MAX_FILES = 6000;
+// (a library of 3,000 titles in three sizes, and what people browse beside it: some 15 KB each)
+const MAX_FILES = 24000;
 let writes = 0;
 let avifWrites = 0;
 
@@ -174,14 +170,11 @@ const nearest = (src, w, blur, fmt) => {
   return (up || down || {}).out || null;
 };
 
-// WAITING IS BOUNDED BY TIME TOO (server round, 2026-10-18). Two encoders
-// and a queue of up to 200 can mean most of a minute behind other people's
-// pictures on a busy machine: a request whose variant is not made within
-// MAX_WAIT_MS gets, at once, the nearest size already made — or the original
-// (null) — marked `opts.shed` so the route caches that answer for a minute
-// only. The variant goes on being made (one encode, however many asked) and
-// is the answer next time.
-const MAX_WAIT_MS = 2500;
+// A picture is not waited for longer than limits.waitMs: then the nearest size already made goes out, or
+// the original (null), marked `opts.shed` so the route caches that answer for a minute only. The variant
+// goes on being made (one encode, however many asked) and is the answer next time. Thirty new posters
+// on a busy machine: all there after 2 s with 0.3 s, after 8 to 17 s with 2.5 s.
+const limits = { waitMs: 400 };
 const waitStats = { waited: 0, gaveNearest: 0, gaveOriginal: 0 };
 
 // (asynchronous, a few files at a time: lib/dirsweep.js — the blocking
@@ -191,7 +184,7 @@ const waitStats = { waited: 0, gaveNearest: 0, gaveOriginal: 0 };
 const isAvifName = (n) => n.endsWith(".avif");
 const sweep = () =>
   require("./dirsweep").trim(DIR, { max: MAX_FILES, down: MAX_FILES - 500, filter: (n) => !isAvifName(n), onRemoved: () => { fast.clear(); bySrc.clear(); } }).catch(() => 0);
-const AVIF_MAX_FILES = 6000;
+const AVIF_MAX_FILES = 24000;
 const sweepAvif = () =>
   require("./dirsweep").trim(DIR, { max: AVIF_MAX_FILES, down: AVIF_MAX_FILES - 500, filter: isAvifName, onRemoved: () => { fast.clear(); bySrc.clear(); } }).catch(() => 0);
 
@@ -516,7 +509,7 @@ const variant = async (src, width, opts = {}) => {
       failed.set(out, Date.now());
     });
   }
-  const maxWait = opts && opts.maxWaitMs != null ? opts.maxWaitMs : MAX_WAIT_MS;
+  const maxWait = opts && opts.maxWaitMs != null ? opts.maxWaitMs : limits.waitMs;
   let timer = null;
   const late = new Promise((resolve) => { timer = setTimeout(() => resolve(LATE), maxWait); });
   try {
@@ -538,4 +531,4 @@ const variant = async (src, width, opts = {}) => {
 };
 const LATE = Symbol("late");
 
-module.exports = { variant, snap, blurOf, fmtOf, acceptsAvif, wantsAvif, filterFor, blurChain, codecFor, hasWebp, hasAvif, avifFilter, avifCodec, LADDER, DIR, MAX_QUEUE, MAX_QUEUE_CLIENT, TRUST_MS, forget: () => { fast.clear(); bySrc.clear(); avifWait.clear(); }, _internals: { queue, waitingOf, shedStats, waitStats, roomFor, inflight, fast, fastStats, sweep, sweepAvif, nearest, bySrc, avifQueue, avifInflight, avifWait, avifStats, avifDeps, pumpAvif, probe: { set: (v) => { if ("aom" in v) aom = v.aom; if ("avifMux" in v) avifMux = v.avifMux; if ("webp" in v) webp = v.webp; }, get: () => ({ aom, avifMux, webp }) } } };
+module.exports = { variant, snap, blurOf, fmtOf, acceptsAvif, wantsAvif, filterFor, blurChain, codecFor, hasWebp, hasAvif, LADDER, DIR, MAX_QUEUE, MAX_QUEUE_CLIENT, TRUST_MS, forget: () => { fast.clear(); bySrc.clear(); avifWait.clear(); }, _internals: { limits, queue, waitingOf, shedStats, waitStats, roomFor, inflight, fast, fastStats, sweep, sweepAvif, nearest, bySrc, avifQueue, avifInflight, avifWait, avifStats, avifDeps, pumpAvif, probe: { set: (v) => { if ("aom" in v) aom = v.aom; if ("avifMux" in v) avifMux = v.avifMux; if ("webp" in v) webp = v.webp; }, get: () => ({ aom, avifMux, webp }) } } };

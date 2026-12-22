@@ -43,6 +43,9 @@ Environment=NODE_ENV=production
 # libuv's pool serves every streaming read (the keeper sets the same default;
 # 16 leaves room when a network drive stops answering — docs/storage-drives.md).
 Environment=UV_THREADPOOL_SIZE=16
+# (glibc's memory settings — src/lib/memlimits.js MALLOC_ENV — are set by the
+# keeper. Running server.js straight from a unit instead? Then add them here:
+# Environment=MALLOC_ARENA_MAX=2 MALLOC_MMAP_THRESHOLD_=131072 MALLOC_TRIM_THRESHOLD_=131072)
 
 Restart=always
 RestartSec=3

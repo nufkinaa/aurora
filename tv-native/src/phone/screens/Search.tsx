@@ -21,16 +21,16 @@ import {kindSpoken, suggestionKind} from '../../searchKind';
 import type {RootStackParamList} from '../../navigation';
 import {usePNav} from '../nav';
 import Grid from '../ui/Grid';
-import {ChipButton, GlassButton} from '../ui/Buttons';
-import SearchBox from '../ui/SearchBox';
-import TopBar, {useBarTop} from '../ui/TopBar';
-import {BackBar, useSolidBar} from '../ui/PageHead';
+import {ChipButton, GlassButton} from '../old/Buttons';
+import Btn from '../ui/Btn';
+import SearchBox from '../old/SearchBox';
+import TopBar, {useBarTop} from '../old/TopBar';
+import {BackBar, useSolidBar} from '../old/PageHead';
 import Tap from '../ui/Tap';
-import {PosterCard} from '../ui/Cards';
-import {useTabBarSpace} from '../ui/TabBar';
+import {PosterCard} from '../old/Cards';
 import {onReselect, useTab} from '../tabs';
 import {phoneNative} from '../native';
-import {colors, GUTTER, radius, RG_PANE} from '../theme';
+import {colors, GUTTER, radius, RG_PANE} from '../old/theme';
 
 const EMPTY: SearchAnswer = {results: [], related: [], relatedLabel: null, pending: false};
 const clip = (s: string) => (s.length > 34 ? `${s.slice(0, 33)}…` : s);
@@ -45,11 +45,10 @@ function SearchScreen({pushed, startVoice: startWithVoice, startQ}: {pushed?: bo
   const navigation = usePNav();
   const focused = useIsFocused();
   const tab = useTab();
-  const shownTab = pushed || tab === 'search';
+  const shownTab = pushed || tab === 'browse';
   const {profileId} = useApp();
   const barTop = useBarTop();
   const bar = useSolidBar();
-  const bottom = useTabBarSpace();
   const [q, setQ] = useState('');
   const [answer, setAnswer] = useState<SearchAnswer>(EMPTY);
   const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
@@ -195,7 +194,7 @@ function SearchScreen({pushed, startVoice: startWithVoice, startQ}: {pushed?: bo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // the Search tab tapped again: the field, keyboard up
-  useEffect(() => onReselect(t => t === 'search' && inputRef.current?.focus()), []);
+  useEffect(() => onReselect(t => t === 'browse' && inputRef.current?.focus()), []);
 
   const open = useCallback((it: HeroItem) => openItem(navigation, it), [navigation]);
   const pickSuggestion = (s: SearchSuggestion) => {
@@ -263,6 +262,14 @@ function SearchScreen({pushed, startVoice: startWithVoice, startQ}: {pushed?: bo
           ) : null}
         </View>
       ) : null}
+      {/* (until Browse is rebuilt: the way to the two lists and the calendar) */}
+      {idle && !pushed ? (
+        <View style={s.places}>
+          <Btn small label="Films" uiId="nav.movies" onPress={() => navigation.push('Browse', {kind: 'movie'})} />
+          <Btn small label="Shows" uiId="nav.shows" onPress={() => navigation.push('Browse', {kind: 'show'})} />
+          <Btn small label="Calendar" uiId="nav.calendar" onPress={() => navigation.push('Calendar', undefined)} />
+        </View>
+      ) : null}
       {idle && recent.length ? (
         <View style={s.block}>
           <View style={s.blockHead}>
@@ -307,7 +314,7 @@ function SearchScreen({pushed, startVoice: startWithVoice, startQ}: {pushed?: bo
                 uiId="search.suggestion.pick"
                 key={`${sg.kind}-${i}`}
                 label={chipLabel(sg)}
-                icon={sg.kind === 'person' ? 'person' : sg.kind === 'genre' ? 'sparkle' : kind || 'search'}
+                icon={sg.kind === 'person' ? 'person' : sg.kind === 'genre' ? 'new' : kind || 'search'}
                 iconColor={kind === 'series' ? colors.kindSeries : kind === 'film' ? colors.kindFilm : undefined}
                 a11yLabel={kind ? kindSpoken(chipLabel(sg), kind) : undefined}
                 onPress={() => pickSuggestion(sg)}
@@ -325,7 +332,7 @@ function SearchScreen({pushed, startVoice: startWithVoice, startQ}: {pushed?: bo
       {!idle && noteText && phase === 'done' ? (
         <View style={s.noteBox}>
           <Text style={s.noteText}>{noteText}</Text>
-          {note === 'offline' || note === 'unreachable' ? <GlassButton uiId="search.retry" label={SEARCH_TEXT.retry} icon="refresh" onPress={() => run(q, true)} style={{alignSelf: 'flex-start'}} /> : null}
+          {note === 'offline' || note === 'unreachable' ? <GlassButton uiId="search.retry" label={SEARCH_TEXT.retry} icon="replay" onPress={() => run(q, true)} style={{alignSelf: 'flex-start'}} /> : null}
         </View>
       ) : null}
     </View>
@@ -344,7 +351,7 @@ function SearchScreen({pushed, startVoice: startWithVoice, startQ}: {pushed?: bo
     ) : null;
   return (
     <View style={s.root}>
-      <Grid items={idle ? [] : answer.results} onPress={open} header={head} footer={foot} bottomPad={bottom + 16} onScroll={bar.onScroll} />
+      <Grid items={idle ? [] : answer.results} onPress={open} header={head} footer={foot} onScroll={bar.onScroll} />
       {pushed ? <BackBar solid={bar.solid} /> : <TopBar solid={bar.solid} />}
     </View>
   );
@@ -361,6 +368,7 @@ export function SearchRoute() {
 }
 
 const s = StyleSheet.create({
+  places: {flexDirection: 'row', gap: 10, paddingHorizontal: GUTTER, paddingTop: 14, paddingBottom: 6},
   root: {flex: 1},
   // .search-wrap: 16 in, 10 under the field
   fieldRow: {flexDirection: 'row', alignItems: 'center', paddingHorizontal: GUTTER, paddingBottom: 10},

@@ -15,6 +15,7 @@ const path = require("path");
 const { spawnSync } = require("child_process");
 const home = require("./support/home");
 const makeEngine = require("./support/fake-engine");
+const until = require("./support/until");
 
 let S;
 let downloads, D, config, wishes, offline, push, profiles;
@@ -25,14 +26,6 @@ const pushes = []; // what web push would have carried
 
 const HASH = (c) => String(c).repeat(40).slice(0, 40);
 const flush = async (n = 6) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
-const until = async (fn, what, ms = 60000) => {
-  const end = Date.now() + ms;
-  for (;;) {
-    if (await fn()) return;
-    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((r) => setTimeout(r, 50));
-  }
-};
 const FFMPEG = (() => {
   try {
     const r = spawnSync(process.platform === "win32" ? "where" : "which", ["ffmpeg"], { encoding: "utf-8" });
@@ -189,8 +182,7 @@ test("a whole season: each episode that lands is its own ready wish; a cancelled
   assert.equal((await call("DELETE", `/api/profiles/p-wish/offline-wishes/${season.id}`)).status, 200);
   assert.equal((await mine()).length, 0);
   // the store is on disk, in the instance's data folder
-  wishes._internals.realDeps && (await new Promise((r) => setTimeout(r, 1700)));
-  assert.ok(fs.existsSync(path.join(config.DATA_DIR, "offline-wishes.json")), "kept in data/offline-wishes.json");
+  await until(() => fs.existsSync(path.join(config.DATA_DIR, "offline-wishes.json")), "kept in data/offline-wishes.json");
 });
 
 test("lib/push sendToKey queues for that one browser of the profile and no other", { skip: !FFMPEG && "no ffmpeg" }, async () => {

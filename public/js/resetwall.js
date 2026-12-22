@@ -1,193 +1,97 @@
-// "Choose a new password" / "Set a password" — the screen a due password puts
-// in front of everything:
-//   - a forced reset (the admin's People → "Reset password"), or
-//   - a FIRST password, owed by a profile that signs in with Google only
-//     (auth-round, 2026-10-31: elia, signing up with Google without a
-//     password "is not good at all" — `opts.passwordSetup`).
+// A new password is due: the admin asked for one, or a profile that signs in with Google has none
+// yet (`passwordSetup`). The server is what forces it (src/lib/resetgate.js); this page is the
+// polite half, and there is no way past it: Back does nothing, a reload or a link comes straight
+// back (main.js), and "Sign out" is the only other thing here.
 //
-// The server is what forces it: until a password is saved, every credential
-// of that profile opens nothing but the routes that save one
-// (src/lib/resetgate.js). This screen is the polite half, and it BLOCKS: no
-// close button, no click-outside, Escape and Back do nothing, and a reload or
-// a deep link comes straight back to it (boot asks /api/me, and any request
-// the server refuses for this reason raises it — main.js). It offers two
-// things: save the password, or sign out. It wears the sign-in screens' look
-// (authui.js, the night sky and one panel).
-//
-// Who may save a NEW password: whoever knows the CURRENT one — a sign-in
-// that has just typed it hands it over — or a session the server trusts to
-// change it without (signed in moments ago, or the person's own phone or
-// browser: /api/auth/password/options). A first password asks for nothing.
-import { el, toast } from "./ui.js";
+// Who may save one: whoever knows the CURRENT password (a sign-in that has just typed it hands it
+// over), or a session the server trusts without it (/api/auth/password/options).
 import { api, setAuthToken } from "./api.js";
 import { state } from "./state.js";
-import { pushScope, popScope } from "./focus.js";
 import { reconnect } from "./ws.js";
-import { initAuroraSky } from "./aurora-sky.js";
 import { passwordProblem } from "./passrules.js";
-import { cap, passwordField, primaryButton, formError, placeError, brand, holdPage } from "./authui.js";
-import { rememberProfile, forgetProfile } from "./store.js";
+import { doorPage, ask, question, quiet, whyNot, cap } from "./door.js";
+import { rememberProfile, forgetProfile, keepHere } from "./store.js";
+import { el } from "./ui.js";
+import { reload } from "./back.js";
 
-let up = null; // the one wall on screen — a second ask gets the same promise
+let up = null; // the one on screen: a second ask gets the same promise
 export const resetWallUp = () => !!up;
 
-// opts.profile          { id, name, avatar } — whose password
-// opts.currentPassword  the password just typed, or null to ask for it
-// opts.token            the (restricted) unlock token to ask with, when there
-//                       is no sign-in session — a profile with no username
-// opts.passwordSetup    a first password (no current one exists)
-// Resolves { token, session?, user? } — this device's fresh credentials —
-// once a password is saved. "Sign out" never resolves: the page reloads.
-export const showResetWall = (opts = {}) => {
+// `profile`: { id, name } whose it is. `currentPassword`: the one just typed, or null. `token`:
+// the (restricted) unlock to ask with where there is no session. -> { token, session, user,
+// close() }: this device's fresh credentials. The page stays up for the door to open from
+// (openDoor), or for close(). "Sign out" never answers: the page reloads.
+export const showResetWall = ({ profile = {}, currentPassword = null, token = null, passwordSetup: setup = false } = {}) => {
   if (up) return up;
-  const profile = opts.profile || {};
-  if (opts.token) setAuthToken(opts.token);
-  const setup = !!opts.passwordSetup;
-  const known = typeof opts.currentPassword === "string" && opts.currentPassword !== "";
-  const admin = cap(state.adminName || "the admin");
-
+  if (token) setAuthToken(token);
   up = new Promise((resolve) => {
-    const formErr = formError();
-    const current = known || setup ? null
-      : passwordField({ key: "currentPassword", label: "Current password", autocomplete: "current-password", required: true, enterkeyhint: "next" });
-    const fresh = passwordField({ key: "newPassword", label: setup ? "Password" : "New password", autocomplete: "new-password", isNew: true, personal: () => [profile.name], required: true, enterkeyhint: "next" });
-    const again = passwordField({ key: "confirm", label: "Confirm password", autocomplete: "new-password", required: true, enterkeyhint: "go" });
-    // (for password managers: the name this person signs in with, when known)
-    const signInName = profile.username || (state.user && state.user.profileId === profile.id && (state.user.username || state.user.email)) || profile.name || "";
-    const hiddenUser = el("input", { type: "text", name: "username", autocomplete: "username", value: signInName, hidden: true, "aria-hidden": "true", tabindex: "-1" });
-    const save = primaryButton(setup ? "Save password" : "Save new password", "Saving…");
-    const out = el("button", { type: "button", class: "auth-link focusable" }, "Sign out");
-    const forgotNote = el("p", { class: "auth-hint", hidden: !current },
-      `Don't remember it? Sign out, then use "Forgot password?" on the sign-in screen, or ask ${state.adminName || "the admin"}.`);
-    // without the current password, when the server trusts this session
-    let trusted = false;
-    if (current) {
-      api.passwordOptions().then((o) => {
-        if (!o || o.needsCurrent || !current.wrap.isConnected) return;
-        trusted = true;
-        current.wrap.remove();
-        forgotNote.hidden = true;
-      }).catch(() => {});
-    }
-
-    // Back / Escape: swallowed before anything behind this screen hears them
-    // (the router, a sheet that was open when the refusal arrived).
-    const onBack = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
-    let wrap = null;
-    let stopSky = () => {};
-    let releasePage = () => {};
-    const close = () => {
-      window.removeEventListener("ui-back", onBack, true);
-      stopSky();
-      releasePage();
-      popScope(wrap);
-      wrap.remove();
-      up = null;
-    };
-
-    let busy = false;
-    const leave = (message) => {
-      // this sign-in is over (another device finished the reset, or the admin
-      // signed the profile out again): nothing here can go through any more
-      formErr.show(message);
-      setTimeout(() => location.reload(), 1800);
-    };
-    const submit = async () => {
-      if (busy) return;
-      formErr.clear();
-      const askCurrent = !!current && !trusted;
-      const cur = known ? opts.currentPassword : askCurrent ? current.value() : "";
-      if (askCurrent && !cur) { current.setError("Enter your current password."); return current.focus(); }
-      const bad = passwordProblem(fresh.value());
-      if (bad) { fresh.setError(bad); return fresh.focus(); }
-      if (fresh.value() !== again.value()) { again.setError("The passwords don't match."); return again.focus(); }
-      if (cur && fresh.value() === cur) { fresh.setError("That's the old password. Choose a different one."); return fresh.focus(); }
-      busy = true;
-      save.busy(true);
-      try {
-        const r = cur
-          ? await api.setPassword(profile.id, fresh.value(), cur, state.clientId)
-          : await api.changePassword(fresh.value(), undefined, false, state.clientId);
-        // The answer carries this device's fresh credentials; everything the
-        // profile held before is gone. Kept the way an unlock keeps them, so
-        // a reload stays inside.
-        const token = (r && r.token) || null;
-        setAuthToken(token);
-        rememberProfile(profile.id, token);
-        if (r && r.user) state.user = r.user;
-        // the socket connected as a stranger's (the server drops what a
-        // must-reset sign-in says): connect again, signed in
-        reconnect();
-        close();
-        toast(setup ? "Password saved. You can sign in with it anywhere." : "New password saved. It's your sign-in password too.", "✅");
-        resolve({ token, session: (r && r.session) || null, user: (r && r.user) || null });
-      } catch (e) {
-        const msg = (e && e.message) || "";
-        if (/wrong password|current password is wrong/i.test(msg)) {
-          if (current && current.wrap.isConnected) {
-            current.setError("That's not the current password.");
-            current.focus();
-          } else {
-            formErr.show("The password you signed in with is no longer the current one. Sign out and sign in again.");
-          }
-        } else if (e && (e.code === "same" || e.code === "needed" || e.code === "short" || e.status === 400 || e.status === 429)) {
-          placeError(e, [current, fresh, again], formErr);
-        } else if (e && (e.status === 401 || e.status === 403 || e.status === 404)) {
-          if (e.field === "currentPassword" && current) {
-            if (!current.wrap.isConnected) { trusted = false; forgotNote.before(current.wrap); forgotNote.hidden = false; }
-            current.setError("Enter your current password.");
-            current.focus();
-          } else {
-            leave("This sign-in has ended. One moment…");
-          }
-        } else {
-          formErr.show("Can't reach Aurora. Check your connection and try again.");
-        }
-      } finally {
-        busy = false;
-        save.busy(false);
-      }
-    };
-    const signOut = async () => {
-      if (busy) return;
-      busy = true;
-      out.disabled = true;
-      // the session and the restricted unlock both end on the server
+    let current = currentPassword || "";
+    let trusted = setup; // the server wants no old one
+    let sending = false;
+    const page = doorPage({ cls: "narrow", label: "Choose a new password", onGone: () => { up = null; } });
+    const foot = [quiet("Sign out", async () => {
       try { await api.logout(); } catch {}
       setAuthToken(null);
       forgetProfile(profile.id);
-      location.reload(); // boot knows where a tab without a sign-in belongs
-    };
-    out.addEventListener("click", signOut);
-    const chain = [current, fresh, again].filter(Boolean);
-    chain.forEach((f, i) => f.input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && chain[i + 1] && chain[i + 1].wrap.isConnected) { e.preventDefault(); chain[i + 1].focus(); }
-    }));
+      reload();
+    })];
+    // (for password managers: the name this person signs in with)
+    const as = profile.username || (state.user && state.user.profileId === profile.id && (state.user.username || state.user.email)) || profile.name || "";
+    const name = profile.name || "you";
 
-    const formNode = el("form", { class: "auth-form", novalidate: true },
-      hiddenUser, current && current.wrap, forgotNote, fresh.wrap, again.wrap, formErr, save);
-    formNode.addEventListener("submit", (e) => { e.preventDefault(); submit(); });
-    const panel = el("main", { class: "auth-panel reset-panel reset-wall-box", role: "dialog", "aria-modal": "true", "aria-labelledby": "reset-wall-title" },
-      brand(),
-      el("h1", { class: "auth-title", id: "reset-wall-title" }, setup ? "Set a password" : "Choose a new password"),
-      el("p", { class: "auth-lede reset-wall-why" }, setup
-        ? `“${profile.name || "Your profile"}” signs in with Google only. Add a password so you can sign in anywhere.`
-        : `${admin} asked for a new password on “${profile.name || "this profile"}”. It has been signed out everywhere, and nothing else works on it until a new one is saved.`),
-      formNode,
-      el("p", { class: "auth-foot" }, out),
-    );
-    const sky = el("canvas", { class: "login-sky", "aria-hidden": "true" });
-    wrap = el("div", { class: "ui-overlay login-wrap reset-wall" }, sky, el("div", { class: "auth-shell" }, panel));
-    window.addEventListener("ui-back", onBack, true);
-    document.body.append(wrap);
-    releasePage = holdPage(wrap);
-    stopSky = initAuroraSky(sky);
-    pushScope(wrap);
-    setTimeout(() => {
-      const a = document.activeElement;
-      if (a && a !== document.body && panel.contains(a)) return; // already typing
-      (current || fresh).input.focus();
-    }, 50);
+    const askOld = (error = "") => {
+      const f = ask({ key: "currentPassword", type: "password", autocomplete: "current-password" });
+      page.set({ foot, focus: f.input, body: [question({
+        title: "Your password now", sub: el("span", {}, `${cap(state.adminName || "the admin")} asked for a new one for `, el("bdi", {}, name), ". First the one you have."), field: f, hiddenName: as,
+        onGo: () => { if (!f.value()) return f.say("Type your password."); current = f.value(); askNew(); },
+      })] });
+      if (error) f.say(error);
+    };
+    const askNew = () => {
+      const f = ask({ key: "newPassword", type: "password", autocomplete: "new-password", isNew: true, personal: () => [profile.name], go: "Save" });
+      const send = async () => {
+        if (sending) return;
+        const pw = f.value();
+        const bad = passwordProblem(pw);
+        if (bad) return f.say(bad);
+        if (current && pw === current) return f.say("That's the old password. Choose a different one.");
+        sending = true;
+        f.busy(true);
+        try {
+          const r = current
+            ? await api.setPassword(profile.id, pw, current, state.clientId)
+            : await api.changePassword(pw, undefined, false, state.clientId, keepHere(profile.id));
+          // Everything the profile held before is gone; the answer is what this device goes on with
+          // (kept the way an unlock keeps it, so a reload stays inside).
+          const fresh = (r && r.token) || null;
+          setAuthToken(fresh);
+          rememberProfile(profile.id, fresh);
+          if (r && r.user) state.user = r.user;
+          reconnect(); // (the socket had connected as a stranger's)
+          up = null;
+          resolve({ token: fresh, session: (r && r.session) || null, user: (r && r.user) || null, close: () => page.close() });
+        } catch (e) {
+          const said = String((e && e.message) || "");
+          if (/wrong password|current password is wrong/i.test(said)) { current = ""; return askOld("That's not it. Try again."); }
+          if (e && e.field === "currentPassword") { trusted = false; return askOld(); }
+          if (e && [401, 403, 404].includes(e.status)) { // finished on another device, or signed out again
+            f.say("This sign-in has ended. One moment.");
+            return setTimeout(() => reload(), 1800);
+          }
+          f.say(whyNot(e));
+        } finally { sending = false; f.busy(false); }
+      };
+      page.set({ foot, focus: f.input, body: [question({
+        title: setup ? "Choose a password" : "Choose a new password", hiddenName: as, field: f, onGo: send,
+        sub: setup ? "You sign in with Google. A password lets you in where Google can't." : el("span", {}, `${cap(state.adminName || "the admin")} asked for a new one for `, el("bdi", {}, name), "."),
+      })] });
+    };
+    if (current || trusted) askNew();
+    else { // (asked before a question is drawn, so that it never changes under somebody's fingers)
+      page.set({ foot });
+      Promise.race([api.passwordOptions(), new Promise((r) => setTimeout(r, 3000))]).catch(() => null)
+        .then((o) => { if (!page.open) return; trusted = !!o && !o.needsCurrent; trusted ? askNew() : askOld(); });
+    }
   });
   return up;
 };

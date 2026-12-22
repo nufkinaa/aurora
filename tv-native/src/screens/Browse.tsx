@@ -135,7 +135,6 @@ export default function Browse({route, navigation}: NativeStackScreenProps<RootS
         empty={empty}
         foot={foot}
         dim={waiting}
-        tick={!hereOnly(view)}
         onOpen={openTitle}
         onRight={openPanel}
         onEnd={failed ? undefined : next}

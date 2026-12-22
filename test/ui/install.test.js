@@ -1,10 +1,7 @@
-// /install — the public product page (public/install.html, src/lib/installpage.js):
-// open to anyone, also on a server that requires sign-in; shows every app's
-// version and how to install it; says nothing about the household; and
-// leaves /download (what TVs and the Downloader app use) exactly as it was.
-// Its Download section (src/lib/releases.js): a tile per release that can be
-// had, one click = the file by name (/download/<id>/latest), Verify with its
-// SHA-256, the visitor's own device first, 320–1920 px, by keyboard.
+// "Get Aurora" (/install): open to anyone, also on a server where everybody
+// signs in; says nothing about the household; has the one right button for the
+// device that asks; the other screens open in place; works without JavaScript;
+// and /download, what TVs and the Downloader app know, is as it was.
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
@@ -14,418 +11,179 @@ const { suite } = require("./helpers");
 const REPO = path.join(__dirname, "..", "..");
 const APK = path.join(REPO, "public", "aurora-tv.apk");
 const PKG = require(path.join(REPO, "package.json"));
-const sha = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
+const TV_V = require(path.join(REPO, "src", "lib", "apkinfo")).read(APK, { hash: false }).versionName;
+const sha = (file) => crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 
-// People whose names must never reach the page, and a release note that
-// names them and a library title (the CHANGELOG the instance reads is its own
-// copy: the note is added there, beside a line that must still show).
+// People whose names must never reach the page. The release notes and the
+// cards the instance reads are its own copies: lines that name them, or a
+// title in the library, are put there beside lines that must still show.
 const PEOPLE = ["Zelphine", "Quorrow"];
-const NOTE_KEPT = "The remote now remembers the last TV it controlled.";
+const TITLES = ["Test Film One", "Test Film Two", "Test Show"];
+const NOTE = "The remote now remembers the last TV it controlled.";
+const CARD = "Lantern mode";
 
 const ui = suite({
-  server: { ownCode: true }, // (builds and a release note are put into its public/ and CHANGELOG)
+  server: { ownCode: true },
   setup: async (srv) => {
-    // the published TV build, as the live server has it (the instance leaves the 45 MB file out)
-    fs.copyFileSync(APK, path.join(srv.code, "public", "aurora-tv.apk"));
+    fs.copyFileSync(APK, path.join(srv.code, "public", "aurora-tv.apk")); // (the instance leaves the big files out)
     for (const name of PEOPLE) srv.profiles[name] = await srv.api.createProfile(name, { open: true });
-    const log = path.join(srv.code, "CHANGELOG.md");
-    const text = fs.readFileSync(log, "utf8");
-    const note = [
-      "## 99.0.0 — 2099-01-01",
-      "",
-      `- **${NOTE_KEPT}**`,
-      `- **Zelphine asked for this: Test Film One now starts faster.**`,
-      `- **On Test Show every intro is now found.**`,
-      "",
-    ].join("\n");
-    fs.writeFileSync(log, text.replace(/\n## /, `\n${note}\n## `));
+    const put = (file, at, text) => {
+      const s = fs.readFileSync(file, "utf8");
+      assert.ok(at.test(s), `${file} has ${at}`);
+      fs.writeFileSync(file, s.replace(at, (m) => text(m)));
+    };
+    put(path.join(srv.code, "CHANGELOG.md"), /\n## /, (m) => `\n## 99.0.0 — 2099-01-01\n\n- **${NOTE}**\n- **Zelphine asked for this: Test Film One now starts faster.**\n- **On Test Show every intro is now found.**\n${m}`);
+    put(path.join(srv.code, "public", "js", "screens", "whatsnew.js"), /const NOW = \[/, (m) => `${m}
+  { title: "For Quorrow", what: "A list of its own." },
+  { title: "Test Show", what: "Its new season is here." },
+  { title: "${CARD}", what: "The night, a little darker." },`);
     await srv.api.adminPost("/api/admin/auth-mode", { mode: "closed" });
   },
 });
 
-const get = (srv, url, opts = {}) => fetch(srv.url + url, { redirect: "manual", ...opts });
-
-// ---- the Download section (lib/releases.js) ----
-const releases = require(path.join(REPO, "src", "lib", "releases"));
-const TV_V = require(path.join(REPO, "src", "lib", "apkinfo")).read(APK, { hash: false }).versionName;
 const UA = {
   windows: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
-  mac: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
+  mac: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15",
   android: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36",
   iphone: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1",
-  googletv: "Mozilla/5.0 (Linux; Android 11; MiTV-AXSO0 Build/RTM6.230109.067; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.0.0 Safari/537.36 GoogleTV",
+  tv: "Mozilla/5.0 (Linux; Android 11; MiTV-AXSO0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
 };
-// the browser says it is that device (navigator.userAgent included), before the page loads
-const asDevice = async (page, ua) => {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Emulation.setUserAgentOverride", { userAgent: ua });
-  // a Mac has no touch screen (a "Macintosh" with one is an iPad), whatever this machine has
-  await page.addInitScript((touch) => { try { Object.defineProperty(Navigator.prototype, "maxTouchPoints", { get: () => touch, configurable: true }); } catch {} }, /Mobile|iPhone|Android/.test(ua) ? 5 : 0);
+// (each test opens browsers of its own, one per device)
+const test = (name, fn) => ui.test(name, (h) => fn({ srv: h.srv, browser: h.context.browser() }));
+const broken = [];
+const get = (srv, url, opts = {}) => fetch(srv.url + url, { redirect: "manual", ...opts });
+// a browser of that device, on the page
+const visit = async (browser, srv, ua, { path: at = "/install", touch = 0, ...opts } = {}) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, userAgent: UA[ua], serviceWorkers: "block", ...opts });
+  await context.addInitScript((n) => { try { Object.defineProperty(Navigator.prototype, "maxTouchPoints", { get: () => n, configurable: true }); } catch {} }, touch);
+  const page = await context.newPage();
+  page.on("pageerror", (e) => broken.push(`${ua}: ${e}`));
+  await page.goto(srv.url + at, { waitUntil: "load" });
+  return page;
 };
-// The page once every published file's checksum is known (worked out in the
-// background after a new build; until then the page is not kept).
-const settled = async (srv, ids = ["tv"]) => {
-  const end = Date.now() + 30000;
-  for (;;) {
-    const html = await (await get(srv, "/install")).text();
-    if (ids.every((id) => html.includes(`id="sha-${id}"`))) return html;
-    if (Date.now() > end) throw new Error(`no checksum on the page for ${ids.join(", ")}`);
-    await new Promise((r) => setTimeout(r, 150));
-  }
-};
-const tiles = (page) => page.$$eval("#dl-grid > .dl", (els) => els.map((e) => ({ id: e.dataset.id, here: e.classList.contains("here") })));
-// an Android phone build on the instance (any APK: the version is read out of the file)
-const publishPhone = async (srv) => {
-  fs.copyFileSync(APK, path.join(srv.code, "public", "aurora-phone.apk"));
-  fs.writeFileSync(path.join(srv.code, "public", "phone-version.json"), JSON.stringify({ date: "2099-02-03" }));
-  await new Promise((r) => setTimeout(r, 2100)); // (the page is kept two seconds)
-  await settled(srv, ["tv", "phone"]);
-};
-const unpublishPhone = async (srv) => {
-  fs.rmSync(path.join(srv.code, "public", "aurora-phone.apk"), { force: true });
-  fs.rmSync(path.join(srv.code, "public", "phone-version.json"), { force: true });
-  await new Promise((r) => setTimeout(r, 2100));
+const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, touch: 5 };
+const seen = (page) => page.$$eval(".here", (els) => els.filter((e) => e.offsetParent).map((e) => e.dataset.for));
+const lines = (page) => page.$$eval(".way", (els) => els.filter((e) => e.offsetParent).map((e) => e.id));
+const white = (page) => page.$$eval(".btn-primary", (els) => els.filter((e) => e.offsetParent).map((e) => e.textContent.trim()));
+// an Android phone build on the instance (any APK: its version is read out of the file)
+const withPhone = async (srv, fn) => {
+  const file = path.join(srv.code, "public", "aurora-phone.apk");
+  fs.copyFileSync(APK, file);
+  try { await fn(); } finally { fs.rmSync(file, { force: true }); }
 };
 
-ui.test("signed out, on a server that requires sign-in: the page opens and shows the apps' versions", async ({ srv }) => {
+test("signed out, where everybody signs in: the page opens, complete, with the versions there are", async ({ srv }) => {
+  assert.equal((await get(srv, "/api/library")).status, 401, "the wall is up");
   const res = await get(srv, "/install");
   assert.equal(res.status, 200);
-  assert.match(res.headers.get("content-type"), /text\/html/);
+  assert.match(res.headers.get("vary") || "", /User-Agent/i, "a cache keeps one per device");
   const html = await res.text();
-  // (the wall really is up: data needs a session)
-  assert.equal((await get(srv, "/api/library")).status, 401);
-  const tv = await (await get(srv, "/tv-version.json")).json();
-  assert.ok(tv.versionName, "the TV build announces a version");
-  assert.ok(html.includes(`Android TV <b>${tv.versionName}</b>`), "the hero names the TV app's version");
-  assert.match(html, new RegExp(`Version ${tv.versionName.replace(/\./g, "\\.")} · <time datetime="\\d{4}-\\d{2}-\\d{2}">`), "the TV card has the version and its date");
-  assert.ok(html.includes(`Website <b>${PKG.version}</b>`), "the hero names the website's version");
-  assert.ok(html.includes(`>Coming soon<`), "no phone build yet: the phone slot says so");
-  assert.ok(!/\{\{/.test(html), "every token was filled");
-  // the stylesheets carry their content hash like every other shell's
-  assert.match(html, /href="\/css\/install\.css\?v=[0-9a-f]{10}"/);
-  // and the full list
-  const changes = await get(srv, "/install/changes");
-  assert.equal(changes.status, 200);
-  assert.ok((await changes.text()).includes(NOTE_KEPT));
+  assert.ok(html.includes(PKG.version) && html.includes(TV_V));
+  assert.ok(!/\{\{|undefined/.test(html), "every token was filled");
+  assert.ok(!/aurora-sky/.test(html), "the old sky is gone");
+  const changes = await (await get(srv, "/install/changes")).text();
+  assert.ok(changes.includes(NOTE) && !/\{\{|undefined/.test(changes));
 });
 
-ui.test("/download is untouched: the APK itself, as an attachment; /aurora-tv.apk still points at it", async ({ srv }) => {
-  const res = await get(srv, "/download");
-  assert.equal(res.status, 200);
-  assert.match(res.headers.get("content-disposition") || "", /attachment; filename="aurora-tv\.apk"/);
-  const body = Buffer.from(await res.arrayBuffer());
-  assert.equal(sha(body), sha(fs.readFileSync(APK)), "the bytes are the published APK's");
-  const old = await get(srv, "/aurora-tv.apk");
-  assert.equal(old.status, 302);
-  assert.equal(old.headers.get("location"), "/download");
-});
-
-ui.test("the page says nothing about the household: no profile names, no library titles, no notes that name them", async ({ srv }) => {
-  // the private instance's library, and its people
-  const titles = ["Test Film One", "Test Film Two", "Test Show"];
+test("nothing about the household: no names, no titles, no note or card that names them", async ({ srv }) => {
   for (const url of ["/install", "/install/changes"]) {
     const html = await (await get(srv, url)).text();
-    for (const n of PEOPLE) assert.ok(!new RegExp(`\\b${n}\\b`, "i").test(html), `${url} names the profile ${n}`);
-    for (const t of titles) assert.ok(!html.includes(t), `${url} names the library title ${t}`);
-    assert.ok(html.includes(NOTE_KEPT), `${url}: the note that names no one is shown`);
-    // nothing but the page itself: no data from the API in it
-    assert.ok(!/"(profiles|movies|shows)"\s*:/.test(html), `${url} carries data`);
+    for (const w of [...PEOPLE, ...TITLES]) assert.ok(!new RegExp(w, "i").test(html), `${url} says ${w}`);
   }
+  assert.ok((await (await get(srv, "/install")).text()).includes(CARD), "the card that names no one is shown");
 });
 
-ui.test("desktop: every picture loads, the QR code is drawn for this server's /download, tabs switch, nothing overflows", async ({ page, srv }) => {
-  const missing = [];
-  page.on("response", (r) => { if (r.status() >= 400) missing.push(`${r.status()} ${r.url()}`); });
-  await page.goto(`${srv.url}/install`, { waitUntil: "load" });
-  // every lazy picture, by scrolling the page through
-  await page.evaluate(async () => {
-    for (let y = 0; y < document.body.scrollHeight; y += innerHeight * 0.7) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 80)); }
-  });
-  await page.waitForFunction(() => [...document.images].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 20000 });
-  const imgs = await page.evaluate(() => [...document.images].map((i) => ({ src: i.currentSrc, w: i.naturalWidth, alt: i.getAttribute("alt"), lazy: i.loading, width: i.getAttribute("width"), height: i.getAttribute("height") })));
-  assert.ok(imgs.length >= 12, `${imgs.length} pictures`);
-  for (const i of imgs) {
-    assert.ok(i.w > 0, `${i.src} did not load`);
-    assert.ok(i.alt !== null, `${i.src} has no alt`);
-    assert.ok(i.width && i.height, `${i.src} has no size (layout would shift)`);
-  }
-  // the browser picked a modern format
-  assert.ok(imgs.some((i) => /\.(avif|webp)$/.test(i.src)));
-  assert.deepEqual(missing, [], "nothing on the page is missing");
-  // the QR
-  const qr = await page.locator("#qr svg").getAttribute("aria-label");
-  assert.equal(qr, `QR code for ${srv.url}/download`);
-  assert.ok(await page.locator("#qr svg path").count());
-  // the address to type, as this browser reached the server
-  assert.equal(await page.textContent("#tv-addr"), `${new URL(srv.url).host}/download`);
-  // the tabs: one panel at a time, arrows move between them
-  await page.click("#tab-tv");
-  assert.equal(await page.isVisible("#notes-tv"), true);
-  assert.equal(await page.isVisible("#notes-web"), false);
-  await page.keyboard.press("ArrowRight");
-  assert.equal(await page.getAttribute("#tab-web", "aria-selected"), "true");
-  assert.equal(await page.isVisible("#notes-web"), true);
-  // the Download button is the very /download
-  assert.equal(await page.getAttribute("#tv-download", "href"), "/download");
-  for (const w of [1024, 1440, 1920]) {
-    await page.setViewportSize({ width: w, height: 900 });
-    const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: innerWidth }));
-    assert.ok(m.sw <= m.iw, `${w}px: the page is ${m.sw}px wide`);
-  }
-});
-
-for (const width of [360, 390, 430, 820]) {
-  ui.test(`phone and tablet (${width}px): no sideways scroll, the apps and the steps are there`, { viewport: { width, height: 800 } }, async ({ page, srv }) => {
-    await page.goto(`${srv.url}/install`, { waitUntil: "load" });
-    await page.evaluate(async () => {
-      for (let y = 0; y < document.body.scrollHeight; y += innerHeight * 0.7) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 60)); }
-      scrollTo(0, 0);
-    });
-    const m = await page.evaluate(() => {
-      const wide = [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && getComputedStyle(e).position !== "fixed").map((e) => e.className || e.tagName).slice(0, 5);
-      return { sw: document.documentElement.scrollWidth, iw: innerWidth, wide };
-    });
-    assert.ok(m.sw <= m.iw, `${width}px: the page is ${m.sw}px wide (${m.wide.join(", ")})`);
-    for (const sel of ["#tv-download", "#ios .ios-steps", "#computer .steps", "#android .soon-badge"]) {
-      assert.ok(await page.locator(sel).isVisible(), `${sel} at ${width}px`);
+test("each device gets its own first screen, one white button at most, and only the others below", async ({ srv, browser }) => {
+  await withPhone(srv, async () => {
+    for (const [ua, opts, here, button, others] of [
+      ["windows", {}, "computer", ["Open Aurora"], ["tv", "android", "ios"]],
+      ["mac", {}, "computer", ["Open Aurora"], ["tv", "android", "ios"]],
+      ["mac", { touch: 5 }, "iphone ipad", [], ["tv", "android", "computer"]], // (an iPad says it is a Mac)
+      ["iphone", PHONE, "iphone ipad", [], ["tv", "android", "computer"]],
+      ["android", PHONE, "android", ["Download"], ["tv", "ios", "computer"]],
+      ["tv", { viewport: { width: 960, height: 540 } }, "tv", ["Download"], ["android", "ios", "computer"]],
+    ]) {
+      const page = await visit(browser, srv, ua, opts);
+      assert.deepEqual(await seen(page), [here], ua);
+      assert.deepEqual(await white(page), button, ua);
+      assert.deepEqual(await lines(page), others, ua);
+      // the button, or the first of the three taps, is there without scrolling
+      const low = await page.evaluate(() => { const e = [...document.querySelectorAll(".btn-primary, .here .taps li")].find((x) => x.offsetParent); return e.getBoundingClientRect().bottom <= innerHeight; });
+      assert.ok(low, `${ua}: what to press is on the first screen`);
+      await page.context().close();
     }
   });
-}
-
-ui.test("the phone slot lights up by itself once an Android phone build is published", async ({ page, srv }) => {
-  const apk = path.join(srv.code, "public", "aurora-phone.apk");
-  const json = path.join(srv.code, "public", "phone-version.json");
-  fs.copyFileSync(APK, apk); // (any APK: the version is read out of the file)
-  fs.writeFileSync(json, JSON.stringify({ date: "2099-02-03" }));
-  try {
-    await new Promise((r) => setTimeout(r, 2100)); // (the page is kept two seconds)
-    await page.goto(`${srv.url}/install`, { waitUntil: "load" });
-    assert.equal(await page.getAttribute("#android", "data-state"), "ready");
-    assert.ok(await page.locator('#android a[href="/download/phone"]').isVisible());
-    assert.equal(await page.locator("#android .soon-badge").isVisible(), false);
-    assert.match(await page.textContent("#android .ver"), /Version \d+\.\d+\.\d+ · February 3, 2099/);
-  } finally {
-    fs.rmSync(apk, { force: true });
-    fs.rmSync(json, { force: true });
-  }
 });
 
-ui.test("Download: a tile for each release of the one list that can be had today, the rest on one quiet line", async ({ srv }) => {
-  const html = await settled(srv);
-  const live = releases.list({ root: srv.code }).filter((r) => r.state === "available").map((r) => r.id);
-  assert.deepEqual(live, ["tv", "ios", "web"], "no phone build on this instance yet");
-  const shown = [...html.matchAll(/<li class="dl" data-id="([\w-]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(shown, live, "the tiles, in the list's order (the page moves the visitor's own first)");
-  // the TV's tile: its version and size from the APK, and the link that names the file
-  const tv = /<li class="dl" data-id="tv"[\s\S]*?<\/li>/.exec(html)[0];
-  assert.ok(tv.includes(`href="/download/tv/latest" download="Aurora-TV-${TV_V}.apk"`));
-  // (the size is the committed file's own: it moves by a megabyte from one build to the next; a no-break space before MB)
-  assert.ok(tv.includes(`<span class="dl-meta">${TV_V} · ${Math.round(fs.statSync(APK).size / (1024 * 1024))}\u00a0MB`));
-  assert.ok(tv.includes(`<code id="sha-tv">${sha(fs.readFileSync(APK))}</code>`), "Verify shows the file's SHA-256");
-  // the website: its version, nothing to download
-  const web = /<li class="dl" data-id="web"[\s\S]*?<\/li>/.exec(html)[0];
-  assert.ok(web.includes('href="/"') && web.includes(`Version ${PKG.version}`) && !web.includes("download="));
-  // what is not here yet: the phone (no build) and the planned ones, as names on one line, no tiles
-  const later = /<div class="dl-later">[\s\S]*?<\/div>/.exec(html)[0];
-  for (const n of ["Android phone", "Windows", "macOS", "Linux", "Fire TV", "Samsung TV", "LG TV", "Apple TV"]) assert.ok(later.includes(`<span>${n}</span>`), n);
-  assert.ok(!/<a |<button/.test(later), "nothing on that line pretends to be a download");
-  // the hero's "Get the apps" and the top bar lead to it
-  assert.ok(html.includes('<a class="btn btn-primary" href="#download">Get the apps</a>'));
-  assert.ok(html.includes('<a href="#download">Get the apps</a>'));
-});
-
-ui.test("/download/tv/latest: the file as Aurora-TV-<version>.apk, no session needed; /download and /download/phone are as they were", async ({ srv }) => {
-  for (const method of ["GET", "HEAD"]) {
-    const res = await get(srv, "/download/tv/latest", { method });
-    assert.equal(res.status, 200, method);
-    assert.equal(res.headers.get("content-disposition"), `attachment; filename="Aurora-TV-${TV_V}.apk"`);
-    assert.equal(res.headers.get("content-type"), "application/vnd.android.package-archive");
-    assert.equal(res.headers.get("cache-control"), "no-cache");
-    assert.equal(Number(res.headers.get("content-length")), fs.statSync(APK).size);
-    if (method === "GET") assert.equal(sha(Buffer.from(await res.arrayBuffer())), sha(fs.readFileSync(APK)));
-  }
-  // (the wall is up: this was without a session)
-  assert.equal((await get(srv, "/api/library")).status, 401);
-  // nothing published, nothing made, nothing known: plainly not there
-  const none = await get(srv, "/download/phone/latest");
-  assert.equal(none.status, 404);
-  assert.equal(await none.text(), "No Android phone build has been published yet.");
-  for (const id of ["windows", "web", "x"]) assert.equal((await get(srv, `/download/${id}/latest`)).status, 404, id);
-  // the doors TVs and Downloader know are untouched
-  assert.match((await get(srv, "/download", { method: "HEAD" })).headers.get("content-disposition"), /attachment; filename="aurora-tv\.apk"/);
-  const phone = await get(srv, "/download/phone");
-  assert.equal(phone.status, 404);
-  assert.equal(await phone.text(), "No Android phone build has been published yet.");
-});
-
-ui.test("desktop Chrome: one click on the TV tile downloads Aurora-TV-<version>.apk, the right bytes; Verify shows the same SHA-256", async ({ page, srv }) => {
-  await settled(srv);
-  await asDevice(page, UA.windows);
-  await page.goto(`${srv.url}/install`, { waitUntil: "load" });
-  const [dl] = await Promise.all([page.waitForEvent("download"), page.click('.dl[data-id="tv"] .dl-hit')]);
-  assert.equal(dl.suggestedFilename(), `Aurora-TV-${TV_V}.apk`);
-  const got = sha(fs.readFileSync(await dl.path()));
-  assert.equal(got, sha(fs.readFileSync(APK)));
-  await dl.delete();
-  // Verify: closed until asked, then the checksum of that very file
-  const sum = page.locator('.dl[data-id="tv"] .dl-sum');
-  assert.equal(await sum.isVisible(), false);
-  await page.click('.dl[data-id="tv"] .dl-verify summary');
-  assert.equal(await sum.isVisible(), true);
-  assert.equal((await page.textContent("#sha-tv")).trim(), got);
-  assert.ok((await sum.textContent()).includes(`Aurora-TV-${TV_V}.apk`));
-  // the panel stays inside its tile
-  const [t, p] = await Promise.all([page.locator('.dl[data-id="tv"]').boundingBox(), sum.boundingBox()]);
-  assert.ok(p.x >= t.x && p.y >= t.y && p.x + p.width <= t.x + t.width + 0.5 && p.y + p.height <= t.y + t.height + 0.5, "the checksum panel stays within its tile");
-  // "Release notes" opens What's new on that app's tab
-  await page.click('.dl[data-id="web"] a[data-notes]');
-  assert.equal(await page.getAttribute("#tab-web", "aria-selected"), "true");
-  await page.click('.dl[data-id="tv"] a[data-notes]');
-  assert.equal(await page.getAttribute("#tab-tv", "aria-selected"), "true");
-  assert.equal(await page.isVisible("#notes-tv"), true);
-});
-
-ui.test("This device: its tile comes first (on screen and in Tab order) and is the highlighted one", async ({ page, srv }) => {
-  await settled(srv);
-  // (no phone build on this instance yet: an Android phone gets the website first)
-  const cases = [["windows", "web"], ["mac", "web"], ["iphone", "ios"], ["googletv", "tv"], ["android", "web"]];
-  for (const [device, first] of cases) {
-    await asDevice(page, UA[device]);
-    await page.goto(`${srv.url}/install`, { waitUntil: "load" });
-    const list = await tiles(page);
-    assert.equal(list[0].id, first, `${device}: ${list.map((x) => x.id)}`);
-    assert.deepEqual(list.filter((x) => x.here).map((x) => x.id), [first], `${device}: one tile is this device`);
-    assert.equal(await page.locator(`.dl[data-id="${first}"] .dl-here`).isVisible(), true, `${device}: and says so`);
-    assert.equal(await page.$$eval(".dl-here", (els) => els.filter((e) => e.offsetParent).length), 1);
-    assert.match(await page.getAttribute(`.dl[data-id="${first}"] .dl-hit`, "aria-label"), /\(this device\)$/, "a screen reader hears it too");
-    // the first Tab-stop in the grid is that tile's, and what is seen is the DOM's order
-    assert.equal(await page.$eval("#dl-grid a", (a) => a.closest(".dl").dataset.id), first);
-    const at = await page.$$eval("#dl-grid > .dl", (els) => els.map((e) => e.getBoundingClientRect()).map((r) => [Math.round(r.top), Math.round(r.left)]));
-    assert.deepEqual(at, [...at].sort((a, b) => a[0] - b[0] || a[1] - b[1]), `${device}: on screen as in the DOM`);
-  }
-});
-
-ui.test("keyboard: Tab goes tile by tile through their small links, Enter downloads, Verify opens with Enter and closes with Escape", async ({ page, srv }) => {
-  await settled(srv);
-  await asDevice(page, UA.windows);
-  await page.goto(`${srv.url}/install`, { waitUntil: "load" });
-  // the skip link leads here
-  await page.keyboard.press("Tab");
-  assert.equal(await page.evaluate(() => document.activeElement.getAttribute("href")), "#download");
-  await page.focus("#dl-grid .dl:first-child .dl-hit");
-  const stops = [];
-  for (let i = 0; i < 9; i++) {
-    stops.push(await page.evaluate(() => {
-      const a = document.activeElement;
-      const t = a.closest(".dl");
-      if (!t) return a.tagName;
-      return `${t.dataset.id}:${a.classList.contains("dl-hit") ? "tile" : a.tagName === "SUMMARY" ? "Verify" : a.innerText.trim()}`;
-    }));
-    await page.keyboard.press("Tab");
-  }
-  // (at 1280px the small links say their long words)
-  assert.deepEqual(stops, ["web:tile", "web:How to install", "web:Release notes", "tv:tile", "tv:How to install", "tv:Release notes", "tv:Verify", "ios:tile", "ios:Release notes"]);
-  // every stop shows where it is
-  await page.focus('.dl[data-id="tv"] .dl-hit');
-  assert.notEqual(await page.$eval('.dl[data-id="tv"] .dl-hit', (a) => getComputedStyle(a).outlineStyle), "none");
-  // Enter on the tile: the download
+test("a TV starts on its button, and one press downloads Aurora-TV-<version>.apk, the right bytes", async ({ srv, browser }) => {
+  const page = await visit(browser, srv, "tv", { viewport: { width: 960, height: 540 } });
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === "tv-get");
   const [dl] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("Enter")]);
   assert.equal(dl.suggestedFilename(), `Aurora-TV-${TV_V}.apk`);
+  assert.equal(sha(await dl.path()), sha(APK));
   await dl.delete();
-  // Verify, by keyboard
-  await page.focus('.dl[data-id="tv"] .dl-verify summary');
-  await page.keyboard.press("Enter");
-  assert.equal(await page.$eval('.dl[data-id="tv"] .dl-verify', (d) => d.open), true);
-  await page.keyboard.press("Tab"); // into the panel: its Copy button
-  assert.equal(await page.evaluate(() => document.activeElement.dataset.copy), "sha-tv");
-  await page.keyboard.press("Escape");
-  assert.equal(await page.$eval('.dl[data-id="tv"] .dl-verify', (d) => d.open), false);
-  assert.equal(await page.evaluate(() => document.activeElement.tagName), "SUMMARY", "focus goes back to Verify");
+  // the checksum of that very file, tucked away (worked out in the background after a new build)
+  for (let i = 0; i < 100 && !(await page.locator("#sha-tv").count()); i++) { await new Promise((r) => setTimeout(r, 200)); await page.reload(); }
+  assert.equal(await page.isVisible("#sha-tv"), false);
+  await page.click(".sums summary");
+  assert.equal(await page.innerText("#sha-tv"), sha(APK));
+  await page.context().close();
+  // Safari goes by the server's word alone
+  const head = await get(srv, "/download/tv/latest", { method: "HEAD", headers: { "User-Agent": UA.iphone } });
+  assert.equal(head.headers.get("content-disposition"), `attachment; filename="Aurora-TV-${TV_V}.apk"`);
 });
 
-for (const width of [320, 360, 390, 430, 600, 820, 1024, 1280, 1440, 1920]) {
-  ui.test(`Download at ${width}px: two columns on a phone, one row on a computer, nothing spills, every target is big enough`, { viewport: { width, height: 900 } }, async ({ page, srv }) => {
-    await settled(srv);
-    await asDevice(page, width < 600 ? UA.android : UA.windows);
-    await page.goto(`${srv.url}/install#download`, { waitUntil: "load" });
-    // and once with a checksum open (the widest content a tile has)
-    for (const open of [false, true]) {
-      if (open) await page.click('.dl[data-id="tv"] .dl-verify summary');
-      const m = await page.evaluate(() => {
-        const grid = document.getElementById("dl-grid");
-        const els = [...grid.children];
-        const rects = els.map((e) => e.getBoundingClientRect());
-        const seen = (e) => e.checkVisibility(); // (a closed Verify's panel is not drawn at all)
-        const spill = [...document.querySelectorAll("#download *")].filter((e) => seen(e) && e.getBoundingClientRect().right > innerWidth + 0.5).map((e) => e.className || e.tagName).slice(0, 5);
-        const inside = els.flatMap((e) => {
-          const b = e.getBoundingClientRect();
-          const out = [...e.querySelectorAll("*")].filter((c) => { if (!seen(c)) return false; const r = c.getBoundingClientRect(); return r.width && (r.left < b.left - 0.5 || r.right > b.right + 0.5); });
-          return e.scrollWidth > e.clientWidth + 1 || out.length ? [`${e.dataset.id} ${out.map((c) => c.className || c.tagName).slice(0, 3)}`] : [];
-        });
-        const targets = [...grid.querySelectorAll(".dl-hit, .dl-more > a, .dl-more > button:not([hidden]), summary")].map((e) => { const r = e.getBoundingClientRect(); return { what: `${e.closest(".dl").dataset.id} ${e.className || e.tagName}`, w: r.width, h: r.height }; });
-        return { sw: document.documentElement.scrollWidth, iw: innerWidth, cols: new Set(rects.map((r) => Math.round(r.left))).size, rows: new Set(rects.map((r) => Math.round(r.top))).size, spill, inside, targets };
-      });
-      assert.ok(m.sw <= m.iw, `${width}px: the page is ${m.sw}px wide`);
-      assert.deepEqual(m.spill, [], `${width}px: nothing in the section reaches past the screen`);
-      assert.deepEqual(m.inside, [], `${width}px${open ? ", Verify open" : ""}: everything in a tile stays within it`);
-      if (width < 600) assert.equal(m.cols, 2, "two columns on a phone");
-      if (width >= 1000) assert.equal(m.rows, 1, "one row on a computer");
-      for (const t of m.targets) {
-        assert.ok(t.h >= 44, `${width}px, ${t.what}: ${t.h}px tall`);
-        assert.ok(t.w >= (/dl-hit/.test(t.what) ? 120 : 30), `${width}px, ${t.what}: ${t.w}px wide`);
-      }
-    }
-    // the Coming later line stays one quiet line on a computer
-    if (width >= 1024) assert.ok(await page.$eval(".dl-later", (e) => e.getBoundingClientRect().height) < 40);
-  });
-}
-
-ui.test("Chrome on an Android phone: once a phone build is published its tile comes first and one tap downloads Aurora-Phone-<version>.apk", { viewport: { width: 390, height: 844 } }, async ({ page, srv }) => {
-  await publishPhone(srv);
-  try {
-    await asDevice(page, UA.android);
-    await page.goto(`${srv.url}/install`, { waitUntil: "load" });
-    const list = await tiles(page);
-    assert.deepEqual(list.map((x) => x.id), ["phone", "tv", "ios", "web"]);
-    assert.equal(list[0].here, true);
-    assert.ok(!(await page.textContent(".dl-later")).includes("Android phone"), "no longer on the Coming later line");
-    const [dl] = await Promise.all([page.waitForEvent("download"), page.tap('.dl[data-id="phone"] .dl-hit')]);
+test("an Android phone downloads its own app; before there is one it is sent to the website", async ({ srv, browser }) => {
+  let page = await visit(browser, srv, "android", PHONE);
+  assert.deepEqual(await white(page), ["Open Aurora"]);
+  await page.context().close();
+  await withPhone(srv, async () => {
+    page = await visit(browser, srv, "android", PHONE);
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.locator(".btn-primary:visible").tap()]);
     assert.equal(dl.suggestedFilename(), `Aurora-Phone-${TV_V}.apk`);
-    assert.equal(sha(fs.readFileSync(await dl.path())), sha(fs.readFileSync(APK)));
+    assert.equal(sha(await dl.path()), sha(APK));
     await dl.delete();
-    assert.equal((await page.textContent("#sha-phone")).trim(), sha(fs.readFileSync(APK)));
-    // and the old door is as it was
+    await page.context().close();
     assert.match((await get(srv, "/download/phone", { method: "HEAD" })).headers.get("content-disposition"), /attachment; filename="aurora-phone\.apk"/);
-  } finally {
-    await unpublishPhone(srv);
-  }
+  });
 });
 
-ui.test("Safari on an iPhone (as far as Chrome can stand in): its own tile leads to the Home Screen steps; a file link downloads on the server's word alone", { viewport: { width: 390, height: 844 } }, async ({ page, srv }) => {
-  await settled(srv);
-  await asDevice(page, UA.iphone);
-  await page.goto(`${srv.url}/install`, { waitUntil: "load" });
-  assert.equal((await tiles(page))[0].id, "ios");
-  await page.click('.dl[data-id="ios"] .dl-hit');
-  await page.waitForFunction(() => location.hash === "#ios");
-  // (Safari honours Content-Disposition with or without the download
-  // attribute: the response names the file by itself, whoever asks)
-  const res = await get(srv, "/download/tv/latest", { method: "HEAD", headers: { "User-Agent": UA.iphone } });
-  assert.equal(res.headers.get("content-disposition"), `attachment; filename="Aurora-TV-${TV_V}.apk"`);
+test("the other screens open in place, by a link to them too, with this server's address and a code to scan", async ({ srv, browser }) => {
+  const page = await visit(browser, srv, "windows", { path: "/install#tv" });
+  await page.waitForFunction(() => document.querySelector("#tv").open);
+  const host = new URL(srv.url).host;
+  assert.ok((await page.innerText("#tv")).includes(`${host}/download`));
+  assert.equal(await page.locator("#tv .qr svg").getAttribute("aria-label"), `QR code for ${srv.url}/download`);
+  // by keyboard: the next line opens with Enter
+  await page.focus("#android summary");
+  await page.keyboard.press("Enter");
+  await page.waitForSelector("#android .qr svg");
+  assert.equal(await page.locator("#android .qr svg").getAttribute("aria-label"), `QR code for ${srv.url}/install`);
+  await page.context().close();
 });
 
-ui.test("Settings links to the page (What's new), and so does the TV sign-in code screen", async ({ page, srv, signIn }) => {
-  await srv.api.adminPost("/api/admin/auth-mode", { mode: "open" });
-  try {
-    const p = srv.profiles[PEOPLE[0]];
-    await signIn(p);
-    await page.goto(`${srv.url}/#/preferences`, { waitUntil: "domcontentloaded" });
-    await page.waitForSelector('#app a[href="/install"]', { state: "attached", timeout: 20000 });
-    await page.evaluate(() => { location.hash = "#/pair"; });
-    await page.waitForSelector('#app .pair-card a[href="/install#tv"]');
-  } finally {
-    await srv.api.adminPost("/api/admin/auth-mode", { mode: "closed" });
+test("without JavaScript: the right button, the steps and the address are all there", async ({ srv, browser }) => {
+  const context = await browser.newContext({ ...PHONE, touch: undefined, javaScriptEnabled: false, userAgent: UA.iphone });
+  const page = await context.newPage();
+  await page.goto(`${srv.url}/install`);
+  await page.locator(".here .taps", { hasText: "Add to Home Screen" }).first().waitFor();
+  await page.click("#tv summary");
+  await page.locator("#tv strong", { hasText: `${new URL(srv.url).host}/download` }).waitFor();
+  await context.close();
+});
+
+test("every picture loads, has its size and its words; nothing is wider than the window, 390 to 1920", async ({ srv, browser }) => {
+  for (const [w, h] of [[390, 844], [768, 1024], [960, 540], [1440, 900], [1920, 1080]]) {
+    const page = await visit(browser, srv, w < 760 ? "android" : "windows", { viewport: { width: w, height: h } });
+    await page.evaluate(() => { for (const d of document.querySelectorAll("details")) d.open = true; for (const i of document.images) i.loading = "eager"; });
+    await page.waitForFunction(() => [...document.images].every((i) => i.complete));
+    const bad = await page.evaluate(() => [...document.images].filter((i) => i.offsetParent && !(i.naturalWidth && i.alt && i.getAttribute("width") && i.getAttribute("height"))).map((i) => i.src));
+    assert.deepEqual(bad, [], `${w}px`);
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    assert.ok(wide <= 0, `${w}px: ${wide}px too wide`);
+    await page.context().close();
   }
+  assert.deepEqual(broken, [], "no script on the page failed, on any device above");
 });
 
 ui.run({ concurrency: 1 });

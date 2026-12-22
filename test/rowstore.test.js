@@ -1,0 +1,113 @@
+// lib/rowstore.js: a large cache on disk with only a part of it in memory.
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { RowStore, FILE, closeAll } = require("../src/lib/rowstore");
+const sqlite = require("../src/lib/sqlitestore").loadEngine();
+
+const dirs = [];
+const folder = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-rows-")); dirs.push(d); return d; };
+test.after(() => { closeAll(); for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); });
+const big = (i, n = 2000) => ({ at: i, title: `Film ${i} — עברית`, text: "x".repeat(n) });
+
+test("what was set is there after a restart, deletions too", () => {
+  const dir = folder();
+  let s = new RowStore("films", { dir });
+  for (let i = 0; i < 50; i++) s.set(`k${i}`, big(i));
+  s.set("k3", { changed: true });
+  s.delete("k4");
+  assert.deepEqual(s.get("k3"), { changed: true }, "before it is on the disk as well");
+  closeAll();
+  s = new RowStore("films", { dir });
+  assert.equal(s.size, 49);
+  assert.deepEqual(s.get("k3"), { changed: true });
+  assert.equal(s.get("k4"), undefined);
+  assert.deepEqual(s.get("k7"), big(7));
+  const seen = [];
+  s.each((v, k) => seen.push(k));
+  assert.equal(seen.length, 49);
+});
+
+test("memory is bounded by bytes and the number of rows by max, the oldest going first", { skip: !sqlite && "no node:sqlite" }, () => {
+  const s = new RowStore("films", { dir: folder(), max: 100, keepBytes: 20000, note: (v) => ({ at: v.at }) });
+  for (let i = 0; i < 150; i++) s.set(`k${i}`, big(i));
+  s.flush();
+  assert.equal(s.size, 100);
+  assert.equal(s.has("k0"), false);
+  assert.ok(s.hotBytes <= 20000, `${s.hotBytes} bytes in memory`);
+  // what is not in memory is read; what is noted needs no read
+  const reads = s.reads;
+  assert.deepEqual(s.note("k60"), { at: 60 });
+  assert.equal(s.reads, reads);
+  assert.equal(s.get("k60").at, 60);
+  assert.equal(s.reads, reads + 1);
+  assert.equal(s.get("k60").at, 60);
+  assert.equal(s.reads, reads + 1, "the second time from memory");
+  for (let i = 60; i < 140; i++) { s.get(`k${i}`); s.set(`k${i}`, big(i, 1500)); s.delete(`k${i - 1}`); }
+  s.flush();
+  s.drop();
+  assert.equal(s.hotBytes, 0, "the count of bytes comes back to nothing");
+});
+
+test("an older build's JSON file is moved in once, and again when that build wrote it since", { skip: !sqlite && "no node:sqlite" }, () => {
+  const dir = folder();
+  const file = path.join(dir, "films.json");
+  const legacy = { file, rows: (d) => d.rows };
+  fs.writeFileSync(file, JSON.stringify({ rows: { a: { n: 1 }, b: { n: 2 } } }));
+  let s = new RowStore("films", { dir, legacy });
+  assert.equal(s.get("a").n, 1);
+  s.set("a", { n: 10 });
+  closeAll();
+  s = new RowStore("films", { dir, legacy });
+  assert.equal(s.get("a").n, 10, "not taken from the old file a second time");
+  closeAll();
+  fs.writeFileSync(file, JSON.stringify({ rows: { a: { n: 100 } } }));
+  const later = new Date(Date.now() + 60000);
+  fs.utimesSync(file, later, later);
+  s = new RowStore("films", { dir, legacy });
+  assert.equal(s.get("a").n, 100);
+  assert.equal(s.get("b").n, 2);
+  closeAll();
+  // a new shape of the rows: what is there is no use
+  s = new RowStore("films", { dir, version: 2 });
+  assert.equal(s.size, 0);
+});
+
+test("a damaged file is started again and the server goes on", { skip: !sqlite && "no node:sqlite" }, () => {
+  const dir = folder();
+  let s = new RowStore("films", { dir });
+  for (let i = 0; i < 200; i++) s.set(`k${i}`, big(i));
+  closeAll();
+  for (const ext of ["-wal", "-shm"]) fs.rmSync(path.join(dir, FILE + ext), { force: true });
+  fs.writeFileSync(path.join(dir, FILE), Buffer.alloc(8192, 7));
+  const warn = console.warn;
+  console.warn = () => {};
+  try { s = new RowStore("films", { dir }); } finally { console.warn = warn; }
+  assert.equal(s.size, 0);
+  s.set("a", { n: 1 });
+  closeAll();
+  assert.equal(new RowStore("films", { dir }).get("a").n, 1);
+});
+
+test("without SQLite: the same store, in memory and one JSON file", () => {
+  const dir = folder();
+  process.env.AURORA_SQLITE = "0";
+  try {
+    let s = new RowStore("films", { dir, max: 3, note: (v) => ({ at: v.at }) });
+    for (let i = 0; i < 5; i++) s.set(`k${i}`, big(i, 10));
+    assert.equal(s.get("k4").at, 4);
+    const seen = [];
+    s.each((v, k) => seen.push(k));
+    assert.deepEqual(seen, ["k2", "k3", "k4"]);
+    s.flush();
+    s.json.flush();
+    closeAll();
+    assert.equal(fs.existsSync(path.join(dir, FILE)), false);
+    s = new RowStore("films", { dir });
+    assert.equal(s.size, 3);
+    assert.equal(s.get("k2").at, 2);
+  } finally { delete process.env.AURORA_SQLITE; }
+});

@@ -4,6 +4,41 @@ Shown inside the app under What's new. Newest first; one "## version — date"
 heading per release, plain bullets under it. Releases before 1.15.31 are in this
 file's git history.
 
+## 1.16.0 — 2026-12-23 (TV 6.0.0, phone 2.0.0)
+
+**A whole new Aurora**, on the website, the TV and the phone at once. elia: "make big changes, dont be afraid to try or experiment… something that looks and feels a lot better and not just small changes", "remove the auroras from the background lets just do subtle stars", "I still want the green purple aurora vibe".
+
+- **The horizon.** The picture ends on the edge of a planet; its line is lit green to violet as far as you have watched, with a small sun where you stopped. The player's timeline is the same line. Behind everything: a still sky of small stars. One white button that plays, clear glass or plain words for the rest, no box in a box. Letters: Mona Sans.
+- **The website was written again**: a quiet bar on a computer (Home, Movies, Shows, My List, search, your face), a dock of five on a phone, Home that opens on what you are watching, one menu for every card, one sheet for every question, Settings in five plain groups, search with one answer that never moves, a player with two panels instead of nine menus. A fifth of the old style code (175 KB for 830 KB).
+- **The TV app**: one panel instead of seven kinds of dialog, five places at the left, title pages with one button and five quiet tools, a player with everything in one gear.
+- **The phone app** has the website's pages, made by hand for a phone: five places, sheets pulled down with a finger, episodes and trips saved with one question.
+- **Critic matching.** elia: "match the ratings and the stuff that someone liked to a few critics that also rated it about the same". Tested on 32 million ratings (MovieLens, GroupLens, University of Minnesota): people whose taste matches yours above 80 were too few to answer for most films, so Aurora asks the same question film by film: what did the people who loved what you loved also love, and what did they dislike. A verdict at the end of a film (Loved it, It was good, Not for me) counts at once. The server needs `data/alsoloved.bin` for it.
+- **Help me choose** offers one title at a time and says why; **Choose together** is one room that is still there when you come back.
+- **The copy you choose is the copy that plays**, on every app (it used to play the "best" one).
+- **Watch together is for the people you ask in.** Pick them from the title or from inside the player; nobody else sees it. A link still works.
+- **Recommending**: the people you send to and hear from come first, then who might love it, with a search field for a long list. When they loved it, you hear so once.
+- **Finds you again**: a film left for more than a day starts 20 seconds earlier; a film's end time is on its page ("ends 22:41"); what you have watched is one list you can clean.
+- **Downloads** that found nothing keep looking for 14 days and say so; what nobody watched for 60 days is offered for removal, never taken.
+- **Faster.** On a slow phone with a 3 TB library, against 1.15.55: Movies opens in 0.43 s (3.4 s), a scroll runs at 99 frames a second (32), a page takes 10 MB (23). On the TV the film is loaded while the screen changes to 24 frames, which was the longest wait at a start.
+- The x on Continue Watching cards is gone: take a title off from its menu.
+- Gone with the old look: 24 routes, the Aurora Browser page, the old stylesheets, and every setting that asked something Aurora can decide by itself.
+
+## 1.15.56 — 2026-12-22
+
+The server and the website; the TV and phone apps stay at 5.9.17 and 1.1.14. Nothing new to look at yet: this is what the coming redesign stands on.
+
+- **The server no longer restarts by itself.** elia: "the server restarts a lot lets find out why and fix". It was not a leak: large caches lived in memory and the watchdog's limit was fixed at 1,300 MB whatever the machine. The caches are on disk now (data/cache/cache.db, a bounded part in memory), the limits follow the machine, and above them the server tidies up first and restarts only when nobody has watched for a while. If it does restart, films go on where they were.
+- **On nufurora once, when nobody watches:** `pm2 delete aurora && pm2 start ecosystem.config.js && pm2 save` (a plain restart keeps the old memory settings).
+- **Films no longer stop on an iPhone.** A converted film's playlist stopped growing whenever the encoder rested; the phone now gets the whole film's playlist at once. Two people in the same film no longer stop each other's stream with a jump. AirPlay picked up again answers at once.
+- **Continue Watching follows what you watch now**: the episode you watched last leads, not the furthest one from long ago. (The x on its cards goes with the redesign.)
+- **Watched episodes stay two more days**, and longer while somebody else on the server is about to get to them.
+- **The next episode comes earlier**: three minutes into the one before, and when few people share it, the one after that right behind it.
+- **A new admin page** in five places (Home, People, Library, Activity, Server), made for a phone first. Every check says in plain words what is wrong and where to press.
+- **Home** shows at most eight rows and no title twice.
+- **Ready for 3 TB**: measured with 2,500 films and 7,500 episodes. A film that lands or goes makes the server read its own folder only (it used to read the whole library), search does half the work per key, posters are made ahead and nobody waits more than 0.4 s for one.
+- Fixed: a title's drawn name lost its transparency; streaming a source from the list; Resync while a title plays; a second seat when joining Pick together by QR; the reset wall after a reload.
+- About 30,000 lines nothing used are gone (code, tests, pictures, old looks), and the full test run takes two and a half minutes.
+
 ## 1.15.55 — 2026-12-11 (TV 5.9.17, phone 1.1.14)
 
 - **One clean look** (website, TV, phone). elia: "can we make the btns the same across everything… that grey fade, it should be transparent + blur… the pill container on top of the seasons, why it's there?… also in the nav the pill inside a pill". Website: every button, chip, filter and the search field wear the top bar's clear glass (no grey), in three sizes (48 / 40 / 34 px) and one weight; a main button that cannot be pressed yet is an unlit key. Tabs are words with one small lit mark (the top bar and a phone's tab bar, a show's seasons, the Calendar's and the Household's switches); filters keep a violet capsule; a title's score, year, length and genres are words, FILM / SERIES a label.

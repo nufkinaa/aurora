@@ -2,10 +2,12 @@ package com.auroratv.ui.view
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.Animatable
 import android.graphics.drawable.Drawable
+import android.net.Uri
 import android.view.View
 import com.auroratv.R
 import com.auroratv.ui.UiTheme
@@ -18,6 +20,7 @@ import com.auroratv.ui.home.ColumnLink
 import com.auroratv.ui.home.Horizon
 import com.auroratv.ui.image.AuroraBitmaps
 import com.auroratv.ui.image.AuroraImages
+import com.auroratv.ui.image.PictureSense
 import com.facebook.drawee.backends.pipeline.Fresco
 import com.facebook.drawee.controller.BaseControllerListener
 import com.facebook.drawee.drawable.ScalingUtils
@@ -53,12 +56,13 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   // ---- the pictures: the one shown, and the one that comes ------------------------------------
   private class Slot(val holder: DraweeHolder<GenericDraweeHierarchy>)
   private val slots = Array(2) {
-    Slot(DraweeHolder.create(AuroraImages.hierarchy(context, ScalingUtils.ScaleType.CENTER_CROP, 0), context))
+    Slot(DraweeHolder.create(AuroraImages.hierarchy(context, ScalingUtils.ScaleType.FOCUS_CROP, 0), context))
   }
   private var top = 0          // the newer one
   private var topAlpha = 1.0   // 0 while it loads
   private var applied: String? = null
   private var generation = 0
+  private var aim: ((then: () -> Unit) -> Unit)? = null
 
   // ---- the light ------------------------------------------------------------------------------
   private val horizon = Horizon()
@@ -133,6 +137,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
 
   private fun show() {
     val gen = ++generation
+    aim = null
     // Two titles stepped over before either loaded: the slot that was still empty is used again.
     if (topAlpha > 0.0) {
       top = 1 - top
@@ -149,13 +154,18 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
       move("art", UiTheme.horizonFrames, 1.0, { topAlpha }, { topAlpha = it })
       return
     }
-    val req = AuroraImages.request(AuroraImages.uriOf(context, address), AuroraImages.headersOf(headers), null, blurDp)
+    val at = AuroraImages.uriOf(context, address)
+    val req = AuroraImages.request(at, AuroraImages.headersOf(headers), null, blurDp)
+    val slot = top
+    val appear = { move("art", UiTheme.horizonFrames, 1.0, { topAlpha }, { topAlpha = it }) }
     holder.controller =
       Fresco.newDraweeControllerBuilder()
         .setImageRequest(req)
         .setControllerListener(object : BaseControllerListener<Any>() {
           override fun onFinalImageSet(id: String?, imageInfo: Any?, animatable: Animatable?) {
-            if (gen == generation) move("art", UiTheme.horizonFrames, 1.0, { topAlpha }, { topAlpha = it })
+            if (gen != generation) return
+            aim = { then -> aimAt(gen, slot, at, headers, blurDp, then) }
+            aim?.invoke(appear)
           }
 
           override fun onFailure(id: String?, throwable: Throwable?) {
@@ -165,6 +175,24 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
           }
         })
         .build()
+  }
+
+  /** A window taller than wide shows a piece of the picture: the piece with the faces. */
+  private fun aimAt(gen: Int, slot: Int, at: Uri, headers: String, blurDp: Float, then: () -> Unit) {
+    fun look(x: Float, y: Float) {
+      slots[slot].holder.hierarchy?.setActualImageFocusPoint(PointF(x, y))
+      then()
+    }
+    val seen = if (height > 0) width * 9.0 / (height * 16.0) else 1.0
+    if (seen >= NARROW || blurDp > 0f) return look(.5f, .5f)
+    PictureSense.read(
+      context, at, AuroraImages.headersOf(headers), 72,
+      { px, w, h ->
+        val x = PictureSense.aim(px, w, h, seen).toFloat()
+        post { if (gen == generation) look(x, 0f) }
+      },
+      { post { if (gen == generation) then() } },
+    )
   }
 
   private fun dropLink() {
@@ -198,6 +226,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     val up = ((tall - h) * HEADROOM).toInt()
     art.set(0, -up, w, tall - up)
     shade.set(0f, 0f, w.toFloat(), h.toFloat())
+    if (oldw > 0) aim?.invoke {} // (the phone was turned)
   }
 
   override fun dispatchDraw(canvas: Canvas) {
@@ -294,6 +323,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
 
   companion object {
     private const val HEADROOM = .22f
+    private const val NARROW = .72 // (of the picture's width)
     private const val BEHIND = -.55 // the art moves up at not quite half the column's speed
   }
 }

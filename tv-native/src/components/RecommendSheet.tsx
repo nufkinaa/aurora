@@ -38,15 +38,15 @@ import theme from '../theme';
 
 const {colors} = theme;
 type Focus = {requestTVFocus?: () => void};
-type Entry = {key: string; head?: string; p?: HouseholdPerson};
+type Entry = {key: string; head?: string; p?: HouseholdPerson; says?: string};
 
-const Person = React.memo(function Person({p, on, focus, onPress}: {p: HouseholdPerson; on: boolean; focus: boolean; onPress: (p: HouseholdPerson) => void}) {
+const Person = React.memo(function Person({p, says, on, focus, onPress}: {p: HouseholdPerson; says?: string; on: boolean; focus: boolean; onPress: (p: HouseholdPerson) => void}) {
   return (
     <Line
       uiId="recommend.person"
       leading={<Face name={p.name} uri={p.avatarImage} emoji={p.avatar} color={p.color} />}
       label={ltr(iso(p.name))}
-      sub={p.line}
+      sub={p.line || says}
       on={on}
       off={!pickable(p)}
       focus={focus}
@@ -98,10 +98,12 @@ export default function RecommendSheet({title, imdbId}: {title: TitleLike; imdbI
   }, [profileId, key]);
 
   const rows = useMemo(() => {
-    const {near, rest} = pickerOrder(people || [], recent);
-    const heads = near.length > 0 && rest.length > 0;
-    const of = (list: HouseholdPerson[]): Entry[] => list.map(p => ({key: p.id, p}));
-    return [...(heads ? [{key: 'near', head: 'You and them'}] : []), ...of(near), ...(heads ? [{key: 'all', head: WORDS.everyone}] : []), ...of(rest)] as Entry[];
+    const {near, might, rest} = pickerOrder(people || [], recent);
+    const of = (key: string, head: string, list: HouseholdPerson[]): Entry[] => [
+      ...(list.length && list.length < (people || []).length ? [{key, head}] : []),
+      ...list.map(p => ({key: p.id, p, says: p.might !== undefined && list !== might ? 'Might love it' : undefined})),
+    ];
+    return [...of('near', 'You and them', near), ...of('might', 'Might love it', might), ...of('all', WORDS.everyone, rest)];
   }, [people, recent]);
   const first = useMemo(() => (rows.find(r => r.p && pickable(r.p)) || rows.find(r => r.p))?.key, [rows]);
   const toggle = useCallback((p: HouseholdPerson) => setPicked(s => togglePick(s, p)), []);
@@ -156,7 +158,7 @@ export default function RecommendSheet({title, imdbId}: {title: TitleLike; imdbI
           fadingEdgeLength={28}
           initialNumToRender={10}
           windowSize={9}
-          renderItem={({item: r}) => (r.p ? <Person p={r.p} on={picked.has(r.p.id)} focus={r.key === first} onPress={toggle} /> : <Group>{r.head!}</Group>)}
+          renderItem={({item: r}) => (r.p ? <Person p={r.p} says={r.says} on={picked.has(r.p.id)} focus={r.key === first} onPress={toggle} /> : <Group>{r.head!}</Group>)}
         />
         <TVFocusGuideView style={styles.send} destinations={send_ ? [send_ as never] : undefined}>
           <TextInput

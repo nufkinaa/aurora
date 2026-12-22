@@ -1,0 +1,51 @@
+/* Downloads, and the lists that dialogs hold (pick one, pick many) */
+.dl-page { padding: 0 var(--x); } .dl { margin-bottom: 46px; }
+.dl-head { display: flex; align-items: baseline; justify-content: space-between; gap: 18px; margin-bottom: 12px; } .dl-head h2 { font-size: 1.36rem; }
+.dl-note { margin-bottom: 26px; color: var(--ink-2); }
+.downloads .page-head { justify-content: space-between; align-items: center; }
+.dl-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 8px 44px; }
+.dl-row { display: flex; align-items: center; gap: 18px; min-height: 92px; }
+.dl-pic { position: relative; flex: none; width: 52px; aspect-ratio: 2 / 3; border-radius: 10px; corner-shape: squircle; overflow: hidden; background: var(--pic); } .dl-pic .card-fallback { padding: 3px; font-size: 0; }
+.dl-words { flex: 1; min-width: 0; } .dl-words b { display: block; font-weight: 620; font-size: 1.04rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dl-words small { display: block; color: var(--ink-2); font-size: .95rem; font-variant-numeric: tabular-nums; } .dl-words .track { display: block; margin-top: 9px; }
+.dl-row .icon-btn { margin-inline-end: -11px; } .dl-row .track.idle { visibility: hidden; }
+.dl-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 26px 18px; } .dl-cards .card { width: auto; align-self: start; } .dl-cards .card-name, .dl-words b { text-align: left; } .dl-cards .card-pic { display: block; }
+.dl-failed { margin: -22px 0 38px; } .dl-failed:empty { display: none; } .dl-failed .line { min-height: 60px; padding: 6px 0; max-width: 680px; gap: 4px; } .dl-failed .icon-btn { margin-inline-end: -11px; }
+.dl-room { display: flex; align-items: center; gap: 18px; margin: -2px 0 22px; color: var(--ink-2); } .dl-room .track { flex: none; width: 220px; }
+.lf .lf-drop { max-width: 680px; border-bottom: 0; } .lf-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 26px 18px; } .lf-cards .card { width: 100%; } .lf-cards .card-pic { display: block; }
+.lf-loose { max-width: 680px; margin-top: 20px; } .lf-loose select { width: auto; max-width: 46%; flex: none; }
+.lf-veil { position: fixed; z-index: 80; inset: 0; display: grid; place-items: center; background: rgba(7, 7, 13, .86); font-size: 1.95rem; font-weight: 700; letter-spacing: -.03em; }
+.dev-mark { display: inline-grid; place-items: center; flex: none; } .dev-mark svg { width: 20px; height: 20px; } .tool .dev-mark svg, .icon-btn .dev-mark svg { width: 23px; height: 23px; } .dev-mark[data-state="saved"] { color: var(--green); } .dev-mark[data-state="failed"] { color: var(--red); }
+/* a page that waits for the connection */
+.rest { margin-top: calc(var(--bar-h) + 6vh); } .rest-pic { width: 168px; aspect-ratio: 2 / 3; object-fit: cover; margin-bottom: 14px; border-radius: var(--r); corner-shape: squircle; }
+
+/* what's new: the last release, big; the older ones as lines */
+.wn > * { max-width: 640px; } .wn > .page-title { margin-bottom: 34px; }
+.wn-one { padding-bottom: 30px; } .wn-one + .wn-one { padding-top: 28px; border-top: 1px solid var(--line); }
+.wn-one h2 { font-size: 1.5rem; font-weight: 690; letter-spacing: -.025em; line-height: 1.2; text-wrap: balance; } .wn-one p { max-width: 34em; margin-top: 9px; color: var(--ink-2); font-size: 1.06rem; text-wrap: pretty; } .wn-one .btn { margin-top: 24px; }
+.wn > .btn { justify-self: start; } .wn-old { border-top: 1px solid var(--line); } .wn-old .line { padding: 14px 0; } .wn-old .line:last-child { border-bottom: 0; }
+
+/* one press picks; or tick a few */
+.pick-one .modal-body { padding-top: 2px; }
+.pick-one .line, .pick-list .line { width: auto; min-width: calc(100% + 28px); margin-inline: -14px; padding-inline: 14px; border: 0; border-radius: 14px; corner-shape: squircle; transition: background 140ms; }
+.pick-one .line { min-height: 64px; padding-block: 10px; } :is(.pick-one, .pick-list) button.line:is(:hover, :focus-visible), .line-go-main:is(:hover, :focus-visible) { background: var(--fill); outline: none; }
+.pick-one .pair { gap: 4px; padding: 0; } .line-go-main { flex: 1; min-width: 0; padding: 10px 14px; text-align: start; border-radius: 14px; corner-shape: squircle; } .pair[data-out] .line-go-main { opacity: .5; pointer-events: none; } .pair .icon-btn, .pair .btn { margin-inline-end: 3px; }
+.pick-top { position: sticky; z-index: 1; top: -8px; display: flex; align-items: baseline; justify-content: space-between; gap: 18px; margin-top: -8px; } .pick-top .words { min-width: 0; } .pick-top .link-btn { flex: none; padding: 10px 0; }
+.pick-list .line { min-height: 60px; padding-block: 8px; } .pick-list .still { color: var(--ink-3); } .pick-list .still .dev-mark { width: 26px; }
+.tick { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 9px; corner-shape: squircle; box-shadow: inset 0 0 0 1.5px rgba(226, 222, 255, .34); color: transparent; transition: background 140ms; } .tick svg { width: 17px; height: 17px; stroke-width: 2.6; } [aria-checked="true"] > .tick { background: #fff; color: #0b0a16; box-shadow: none; }
+[role="radio"] > .tick { border-radius: 50%; corner-shape: round; }
+.pick-note { color: var(--ink-2); font-size: .95rem; padding-top: 12px; } .modal-foot .pick-note { flex: 1; align-self: center; padding: 0; } .pick-note.bad { color: var(--red); }
+
+/* No connection: one line above the dock, and what can't play now rests */
+.net-line { position: fixed; z-index: 38; left: 50%; bottom: calc(var(--dock-h) + 14px); translate: -50% 0; display: flex; align-items: center; gap: 14px; min-height: 44px; padding: 0 18px; white-space: nowrap; color: var(--ink-2); background: var(--glass-solid); box-shadow: var(--glass-edge), var(--lift); border-radius: 14px; corner-shape: squircle; animation: fade-in 240ms; }
+.net-line a { color: #fff; font-weight: 640; } .net-line[data-there] a { display: none; }
+html.film .net-line { z-index: 95; top: calc(var(--safe-t) + 18px); bottom: auto; }
+html.net-off .tvbar { display: none; }
+.net-off .card[data-rest] { opacity: .4; } @media (max-width: 760px) { html.net-off #toasts { bottom: calc(var(--dock-h) + 70px); } }
+@media (max-width: 760px) {
+  .downloads .page-head { padding: calc(var(--bar-h) + 8px) var(--x) 24px; } .dl { margin-bottom: 36px; } .dl-head h2 { font-size: 1.18rem; } .dl-list { gap: 2px; }
+  .dl-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 11px; } .dl-cards .card-words { padding: 0; margin-top: 8px; } .dl-cards .card-name { font-size: .95rem; } .dl-cards .card-meta { min-height: 32px; padding-inline-end: 28px; font-size: .82rem; line-height: 1.3; white-space: normal; } .dl-cards .card-more { top: auto; bottom: -4px; right: -9px; }
+  .wn > .page-title { margin-bottom: 24px; } .wn-one h2 { font-size: 1.36rem; } .wn-one .btn { margin-top: 18px; }
+  .lf-cards { grid-template-columns: 1fr; } .dl-room { display: grid; gap: 9px; font-size: .95rem; } .dl-room .track { width: auto; }
+  .modal-foot .pick-note { text-align: center; }
+}
+@media (max-width: 1100px) { .dl-failed .line, .lf .lf-drop, .lf-loose { max-width: none; } }

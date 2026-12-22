@@ -125,7 +125,7 @@ const save = (p, entry) => {
   store.data[p] = { v: V, mtime: mtimeOf(p), at: new Date().toISOString(), ...entry };
   // a background job's result: a burst of them is one write (at most 30 s
   // late; a hard kill loses at most that much, and it is worked out again)
-  store.save({ within: 30 * 1000 });
+  store.save({ within: 30 * 1000, keys: [p] });
 };
 
 const runFile = async (job) => {
@@ -184,7 +184,7 @@ const runSync = async (job) => {
   }
   // a background job's result: a burst of them is one write (at most 30 s
   // late; a hard kill loses at most that much, and it is worked out again)
-  store.save({ within: 30 * 1000 });
+  store.save({ within: 30 * 1000, keys: job.subs.map((sub) => `sync:${sub}`) });
 };
 
 const pump = () => {

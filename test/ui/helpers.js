@@ -23,6 +23,12 @@ const server = require("../../scripts/ui-test-server");
 const ARTIFACTS = path.join(__dirname, "artifacts");
 const HEADED = !!process.env.HEADED && process.env.HEADED !== "0";
 
+// Midday in every test, whatever the hour: at night the server does its
+// night's work (02:00 to 07:00) beside the test, and "today" can end part-way.
+const utcHour = new Date().getUTCHours();
+const ZONE = utcHour === 12 ? "Etc/GMT" : `Etc/GMT${utcHour < 12 ? "-" : "+"}${Math.abs(12 - utcHour)}`; // (their sign is the other way round)
+process.env.TZ = ZONE; // (the private server has it too)
+
 const DESKTOP = { width: 1280, height: 720 };
 const PHONE = { width: 390, height: 844 };
 
@@ -87,7 +93,7 @@ const makeApi = (srv) => {
     requestProfile: (name, password = "pass-" + name.toLowerCase()) =>
       ok("POST", "/api/profiles", { name, password, realName: `${name} Tester`, avatar: "🦊", color: "#2c9fe0" }),
     // ...or see it all the way through: request, approve, optionally drop the
-    // password again (open: true), optionally make it a kids profile.
+    // password again (open: true), optionally in children mode.
     //   -> { id, name, password }
     createProfile: async (name, { password = "pass-" + name.toLowerCase(), open = false, kids = null } = {}) => {
       const { request } = await api.requestProfile(name, password);
@@ -99,11 +105,15 @@ const makeApi = (srv) => {
         profile.password = "";
       }
       if (kids) {
-        await api.adminPost(`/api/admin/profiles/${p.id}/kids`, { kids });
+        await api.childMode(profile, kids.maxAge);
         profile.kids = kids;
       }
       return profile;
     },
+    // Children mode the way the account turns it on (`code` is the way out, and the household PIN where one is set); maxAge null: off, by the admin.
+    childMode: async (profile, maxAge, code = "4321") => (maxAge === null
+      ? api.adminPost(`/api/admin/profiles/${profile.id}/child-mode`, { on: false })
+      : ok("POST", `/api/profiles/${profile.id}/child-mode`, { maxAge, newPasscode: code }, await api.as({ ...profile, pin: code }))),
     state: async (profile) => ok("GET", `/api/profiles/${profile.id}/state`, undefined, await api.as(profile)),
     setProgress: async (profile, itemId, position, duration) =>
       ok("POST", `/api/profiles/${profile.id}/progress`, { itemId, position, duration }, await api.as(profile)),
@@ -190,6 +200,15 @@ const watch = (page, origin, allowed) => {
   return { problems, lines };
 };
 
+// A picture of the page to look at by hand: with UI_SHOTS=1 it goes to
+// test/ui/artifacts/, otherwise nothing is done.
+const shot = async (page, name) => {
+  if (process.env.UI_SHOTS !== "1") return;
+  await page.waitForTimeout(700); // (screens, sheets and pictures fade in)
+  fs.mkdirSync(ARTIFACTS, { recursive: true });
+  await page.screenshot({ path: path.join(ARTIFACTS, `${path.basename(require.main ? require.main.filename : "ui", ".test.js")}-${name}.png`) }).catch(() => {});
+};
+
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
 
 // ---------- the suite ----------
@@ -233,6 +252,7 @@ const suite = (opts = {}) => {
       const { srv, browser } = ctx;
       const phone = viewport.width < 600;
       const context = await browser.newContext({
+        timezoneId: ZONE,
         viewport,
         // a phone is a touch device with a coarse pointer: the app branches on both
         ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}),
@@ -254,6 +274,13 @@ const suite = (opts = {}) => {
       if (!wrappedPromo) await context.addInitScript(() => { try { localStorage.setItem("aurora.wrappedPromo.hidden.all", "1"); } catch {} });
       const page = await context.newPage();
       page.setDefaultTimeout(15000);
+      // Something that closes takes its own history entry back (public/js/back.js), a moment
+      // later. No person presses reload within that moment; a test does, and the step calls it off.
+      const reload = page.reload.bind(page);
+      page.reload = async (o) => {
+        await page.waitForFunction(() => !(history.state && history.state.over), null, { timeout: 1000 }).catch(() => {});
+        return reload(o);
+      };
       const watched = watch(page, srv.url, allow);
 
       const h = {
@@ -292,7 +319,7 @@ const suite = (opts = {}) => {
               currentTime: v.currentTime, duration: v.duration, paused: v.paused, ended: v.ended, seeking: v.seeking,
               readyState: v.readyState, networkState: v.networkState, playbackRate: v.playbackRate, buffered,
               error: v.error ? `${v.error.code} ${v.error.message}` : null, src: v.currentSrc,
-              clock: (document.querySelector(".player .scrub-row > span") || {}).textContent,
+              clock: (document.querySelector(".player .track-time") || {}).textContent,
               spinner: !!document.querySelector(".player > .spinner:not(.hidden)"),
               card: (document.querySelector(".player .player-error") || {}).innerText || null,
               pill: (document.querySelector(".player .quality-pill") || {}).innerText || null,
@@ -362,7 +389,7 @@ ${file}.test.js declared ${queue.length} test(s) but never called ui.run() — n
 // protected one, this session's unlock token). The wall itself is tested in
 // wall.test.js. Must be called before the first goto().
 // …and the line it remembers (`line`, kbit/s — what hls.js measured the last
-// time a film played here, public/js/screens/player.js lineKbps): a returning
+// time a film played here, public/js/player/start.js lineKbps): a returning
 // device on this machine's own loopback knows a fast line, so a film it can
 // play as the file plays as the file (a line not known to be fast opens the
 // film as its jit stream — playstart.js fileNeedsBuffer). A test's own earlier
@@ -426,7 +453,18 @@ const quietFor = async (page, problems, ms) => {
 // ---------- the player ----------
 // Everything here goes through what a viewer has: the controls by their
 // aria-labels, the clock printed beside the timeline, the <video> element.
-const CTRL = (label) => `.player .pbtn[aria-label="${label}"]`;
+// (the play button says what a press does: Play or Pause)
+const CTRL = (label) => (label === "Play/Pause" ? ".player .player-keys .big" : `.player .pbtn[aria-label="${label}"]`);
+// What can be chosen in the player, and the panel it is in.
+const CHOICES = {
+  Subtitles: ["Subtitles and sound", '[aria-label="Subtitles"] [role=menuitemradio]'],
+  Sound: ["Subtitles and sound", '[aria-label="Sound"] [role=menuitemradio]'],
+  "Sound language": ["Subtitles and sound", '[aria-label="Sound"] [aria-label="Language"] [role=menuitemradio]'],
+  Quality: ["Settings", '[aria-label="Quality"] [role=radio]'],
+  Speed: ["Settings", '[aria-label="Speed"] [role=radio]'],
+  Settings: ["Settings", ".menu-line"],
+  Episodes: ["Episodes", ".epi"],
+};
 const player = {
   ctrl: CTRL,
   // The marks the player posts to the server's [play] log (/api/play-mark):
@@ -511,13 +549,13 @@ const player = {
   // left of the timeline. On a repackaged stream the media element's own
   // clock can restart from zero after a seek; this one never does.
   clock: (page) => page.evaluate(() => {
-    const el = document.querySelector(".player .scrub-row > span");
+    const el = document.querySelector(".player .track-time");
     const parts = el ? el.textContent.trim().split(":").map(Number) : [];
     return parts.length && parts.every((n) => Number.isFinite(n)) ? parts.reduce((a, n) => a * 60 + n, 0) : null;
   }),
   waitClock: (page, min, max, timeout = 15000) =>
     page.waitForFunction(({ min, max }) => {
-      const el = document.querySelector(".player .scrub-row > span");
+      const el = document.querySelector(".player .track-time");
       if (!el) return false;
       const t = el.textContent.trim().split(":").map(Number).reduce((a, n) => a * 60 + n, 0);
       return t >= min && t <= max;
@@ -531,30 +569,29 @@ const player = {
     const vw = (page.viewportSize() || { width: 1280 }).width;
     const x = vw > 540 ? wakeX : Math.round(vw / 2) + (wakeX === 500 ? -10 : 10);
     await page.mouse.move(x, 250);
-    await page.waitForFunction(() => { const p = document.querySelector(".player"); return !!p && !p.classList.contains("controls-hidden"); });
+    await page.waitForFunction(() => { const p = document.querySelector(".player"); return !!p && !p.classList.contains("quiet") && !p.classList.contains("waiting"); });
   },
   press: async (page, label) => {
     await player.wake(page);
     await page.click(CTRL(label));
   },
-  // Open one of the three menus (Subtitles / Speed / Settings); -> its items' text
-  // (the subtitle-look rows and the two sound switches, which every Subtitles /
-  // Settings menu has since 2026-10-19, are left out unless `all`: the tests
-  // that read a menu's tracks and qualities read just those —
-  // player-options.test.js reads the others)
-  menu: async (page, label, { all = false } = {}) => {
-    if (await page.locator(".player .menu").count()) { await page.keyboard.press("Escape"); await page.waitForSelector(".player .menu", { state: "detached" }); }
-    await player.press(page, label);
-    await page.waitForSelector(".player .menu .menu-item");
-    return page.evaluate((all) => [...document.querySelectorAll(".player .menu .menu-item")].filter((b) => all || !(b.hasAttribute("data-style") || b.hasAttribute("data-fx"))).map((b) => ({
-      text: (b.childNodes[0].textContent || "").trim() || b.textContent.trim(),
-      tag: (b.querySelector(".tag") || {}).textContent || "",
-      active: b.classList.contains("active"),
-    })), all);
+  // Open the panel that has these choices (CHOICES); -> [{ text, small, active }]
+  menu: async (page, what) => {
+    const [button, lines] = CHOICES[what];
+    if (!(await page.locator(`.player .player-panel[aria-label="${button}"]:not(.leaving)`).count())) await player.press(page, button);
+    await page.waitForSelector(`.player .player-panel:not(.leaving) :is(${lines})`);
+    return page.evaluate((lines) => [...document.querySelectorAll(`.player .player-panel:not(.leaving) :is(${lines})`)].map((b) => {
+      const words = b.querySelector(".menu-words") || b;
+      return { text: words.childNodes[0].textContent.trim(), small: (words.querySelector("small") || {}).textContent || "", active: b.getAttribute("aria-checked") === "true" };
+    }), lines);
   },
-  pick: async (page, label, itemText) => {
-    await player.menu(page, label);
-    await page.locator(".player .menu .menu-item").filter({ hasText: itemText }).first().click();
+  pick: async (page, what, text) => {
+    await player.menu(page, what);
+    await page.locator(`.player .player-panel:not(.leaving) :is(${CHOICES[what][1]})`).filter({ hasText: text }).first().click();
+  },
+  closePanel: async (page) => {
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".player .player-panel", { state: "detached" });
   },
   // Click the timeline at a fraction of its width.
   scrubTo: async (page, fraction) => {
@@ -572,18 +609,18 @@ const player = {
 };
 let wakeX = 500;
 
-// The admin's "Details" sections are closed by default (the calm admin,
-// 2026-11-03): open one the way a person does, by pressing its row (not its
-// Copy for Claude button), and wait for it to be open.
-const openDetails = async (page, key) => {
-  const d = page.locator(`details.more[data-more="${key}"]`);
-  if (!(await d.evaluate((el) => el.open))) await d.locator(":scope > summary .more-t").click();
-  await page.waitForFunction((k) => document.querySelector(`details.more[data-more="${k}"]`).open, key);
+// The admin page, signed in with the private instance's own made-up password,
+// on one of its screens ("library/rules").
+const openAdmin = async (page, srv, screen = "") => {
+  await page.goto(`${srv.url}/admin#/${screen}`);
+  await page.fill("input[type=password]", srv.adminPassword);
+  await page.press("input[type=password]", "Enter");
+  await page.waitForSelector(`.screen[data-at="${screen}"] .body:not(.early)`);
 };
 
 module.exports = {
-  suite, signIn, goto, waitForScreen, assertNoHorizontalOverflow, quietFor, player,
-  launchBrowser, makeApi, describeLibrary, warmJit, openDetails,
+  shot, suite, signIn, goto, waitForScreen, assertNoHorizontalOverflow, quietFor, player,
+  launchBrowser, makeApi, describeLibrary, warmJit, openAdmin,
   DESKTOP, PHONE, ARTIFACTS,
   FILM_SECONDS: server.FILM_SECONDS, EPISODE_SECONDS: server.EPISODE_SECONDS, IDS: server.IDS, certificatesSeed: server.certificatesSeed,
 };

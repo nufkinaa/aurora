@@ -61,7 +61,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   const lookNow = useRef<() => Look>(() => ({}));
   const {data, error, retry, remove, viewMoved} = useHome(profileId, live, lookNow);
   useUpdateOffer(live);
-  const parties = useParties(live);
+  const parties = useParties(live, profileId);
   const wrapped = useWrappedShortcut();
   useRouteShown(data !== null);
   // Where focus goes when it is lost: the first button of whatever state shows.

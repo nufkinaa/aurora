@@ -1,6 +1,5 @@
-// AirPlay from an iPhone, and the iPhone's own stream when it stops — on a
-// private server, in real Chrome given an iPhone's user agent (Matan's, from
-// his report of 2026-10-26) and a phone's screen. Chrome plays HLS natively
+// AirPlay from an iPhone, on a private server that requires sign-in, in real
+// Chrome given an iPhone's user agent and screen. Chrome plays HLS natively
 // (it answers "maybe" for application/vnd.apple.mpegurl, as Safari does), so
 // the player takes exactly the iPhone's path: no hls.js, the jit stream in
 // fMP4 on the element's own src. WebKit's AirPlay API is stubbed (no Apple
@@ -11,9 +10,6 @@
 // that requires sign-in, iOS handed the TV the session's own address the
 // moment AirPlay was picked; the TV was refused it. Now the element is on
 // the link's twin of its stream as soon as a TV is in reach (js/airplay.js).
-// "…and it still gets stuck" — the iPhone's stream had no way back from a
-// stop but the full encode; now: the same stream again, a seek where it
-// stands, the stream re-pointed, then the card.
 const assert = require("node:assert/strict");
 const { suite, player } = require("./helpers");
 
@@ -73,14 +69,9 @@ let wakeX = 150;
 const wake = async (page) => {
   wakeX = wakeX === 150 ? 170 : 150;
   await page.mouse.move(wakeX, 300);
-  await page.waitForFunction(() => { const p = document.querySelector(".player"); return !!p && !p.classList.contains("controls-hidden"); });
+  await page.waitForFunction(() => { const p = document.querySelector(".player"); return !!p && !p.classList.contains("quiet") && !p.classList.contains("waiting"); });
 };
 const press = async (page, label) => { await wake(page); await page.click(player.ctrl(label)); };
-const pick = async (page, label, text) => {
-  await press(page, label);
-  await page.waitForSelector(".player .menu .menu-item");
-  await page.locator(".player .menu .menu-item").filter({ hasText: text }).first().click();
-};
 const uris = (m3u8) => m3u8.split(/\r?\n/).filter((l) => l && !l.startsWith("#"));
 // signed in the way a browser is on a closed server: the session cookie
 const cookieSignIn = async (srv, context, p) => {
@@ -118,7 +109,7 @@ ui.test("an iPhone on a server that requires sign-in: on the link's twin as soon
   allow: [WALL_401],
 }, async ({ page, context, srv, api, lib, profiles, signIn, t }) => {
   const p = profiles.viewer;
-  await signIn(p);
+  await signIn(p); // (asked while the server is still open)
   await setMode(api, "closed");
   try {
     const sid = await cookieSignIn(srv, context, p);
@@ -151,7 +142,7 @@ ui.test("an iPhone on a server that requires sign-in: on the link's twin as soon
     await player.advancing(page, { by: 1, timeout: 20000 });
     const after = await player.clock(page);
     assert.ok(after >= before - 1, `went on from ${before}s, at ${after}s`);
-    assert.equal(await page.locator(".player .resume-card, .player .player-error").count(), 0);
+    assert.equal(await page.locator(".player .player-error").count(), 0);
     // what the TV will fetch: no cookie, no header — and it plays
     const media = await bare(viaSrv(srv, twin));
     assert.equal(media.status, 200, media.text);
@@ -178,24 +169,25 @@ ui.test("an iPhone on a server that requires sign-in: on the link's twin as soon
     assert.match(inf, /CODECS="avc1\.[0-9a-f]{6},mp4a\.40\.2"/, inf);
     assert.match(inf, /SUBTITLES="subs"/, inf);
     assert.match(master.text, /#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="English"[^\n]*DEFAULT=YES/);
-    await page.locator("#toasts .toast", { hasText: "Playing on the TV." }).last().waitFor({ timeout: 5000 });
+    await page.locator(".player .player-note", { hasText: "Playing on the TV." }).waitFor({ timeout: 15000 });
     await wireless(page, false);
     // (back where the TV was: the address says where it begins — playstart.js nativeStartUrl)
     await page.waitForFunction(() => /\/air\/[^/]+\/stream\/transcode\/[^?]+\/jit\/index\.m3u8\?seg=fmp4(&start=\d+&until=\d+)?$/.test(document.querySelector(".player video").getAttribute("src") || ""), null, { timeout: 15000 });
     await page.waitForFunction(() => document.querySelector(".player video").readyState >= 2, null, { timeout: 15000 });
     await page.evaluate(() => document.querySelector(".player video").play().catch(() => {}));
     await player.advancing(page, { by: 0.5, timeout: 20000 });
-    await page.waitForFunction(() => !document.querySelector("#toasts .toast"), null, { timeout: 10000 });
+    await page.waitForFunction(() => !document.querySelector(".player .note-act"), null, { timeout: 15000 });
 
     // ---- subtitles off, AirPlay again: nothing on the element changes ----
-    await pick(page, "Subtitles", "Off");
+    await player.pick(page, "Subtitles", "Off");
     const twinNow = await srcOf(page);
     await wireless(page, true);
-    const toastAct = page.locator("#toasts .toast", { hasText: "Playing on the TV." }).locator("button.toast-act");
-    await toastAct.waitFor({ timeout: 5000 });
+    const toastAct = page.locator(".player .player-note", { hasText: "Playing on the TV." }).locator(".note-act");
+    // (the element was given another address a moment ago: for ten seconds after that Safari's word is
+    // taken for its own change — js/airplay.js SETTLE_MS)
+    await toastAct.waitFor({ timeout: 15000 });
     assert.equal(await toastAct.textContent(), "No picture there?");
     assert.equal(await srcOf(page), twinNow, "the TV plays the very address the phone played");
-    await page.screenshot({ path: require("path").join(__dirname, "artifacts", "airplay-iphone-on-tv.png") }).catch(() => {});
 
     // ---- 'No picture there?': the encode, which every Apple TV decodes ----
     await toastAct.click();
@@ -229,7 +221,7 @@ ui.test("an iPhone's twin stops working (its link expired, or the server restart
   allow: [WALL_401, /Failed to load resource.*\/air\//],
 }, async ({ page, context, srv, api, lib, profiles, signIn, t }) => {
   const p = profiles.viewer;
-  await signIn(p);
+  await signIn(p); // (asked while the server is still open)
   await setMode(api, "closed");
   try {
     const sid = await cookieSignIn(srv, context, p);
@@ -263,56 +255,6 @@ ui.test("an iPhone's twin stops working (its link expired, or the server restart
   } finally {
     await setMode(api, "open");
   }
-});
-
-ui.test("an iPhone's stream that errors after playing a while is the same stream again at that spot — not the full encode (a far server, a dropped connection)", {
-  viewport: IPHONE,
-}, async ({ page, srv, lib, signIn, freshProfile }) => {
-  await signIn(await freshProfile());
-  await asIPhone(page);
-  const marks = player.marks(page);
-  await player.open(page, srv, lib.film2.id, { min: 1 });
-  const plain = await srcOf(page);
-  assert.match(plain, /\/jit\/index\.m3u8\?seg=fmp4$/);
-  // half a minute of the copy, played here: this device decodes it
-  await player.waitClock(page, 33, 58, 60000);
-  const at = await player.clock(page);
-  await page.evaluate(() => document.querySelector(".player video").dispatchEvent(new Event("error")));
-  await marks.wait((m) => m.name === "media-error" && m.did === "again", 5000, "the same stream again");
-  await player.advancing(page, { by: 1, timeout: 20000 });
-  assert.equal(await srcOf(page), plain, "the same stream (no &v=h264, no offset job)");
-  const now = await player.clock(page);
-  assert.ok(now >= at - 2, `the same spot: ${at}s before, ${now}s after`);
-  assert.equal(await page.locator("#toasts .toast", { hasText: "re-encoding" }).count(), 0, "no 'refused the fast path'");
-  assert.equal(marks.all.filter((m) => m.name === "media-error" && m.did === "h264").length, 0);
-});
-
-ui.test("an iPhone's stream that stops coming (segments asked for and never answered): a nudge, then at 20 s a seek where it stands — and it plays on when the answers come", {
-  viewport: IPHONE,
-}, async ({ page, srv, lib, signIn, freshProfile }) => {
-  await signIn(await freshProfile());
-  await asIPhone(page);
-  const marks = player.marks(page);
-  // the first segments come; from the fourth on, the requests are taken and held
-  const held = [];
-  await page.route(/\/jit\/seg000(0[3-9]|[1-9]\d)\.m4s/, (route) => { held.push(route); });
-  await player.open(page, srv, lib.film2.id, { min: 1 });
-  const plain = await srcOf(page);
-  await marks.wait((m) => m.name === "stall" && m.stage === "nudge", 60000, "the nudge");
-  const kick = await marks.wait((m) => m.name === "stall" && m.stage === "kick", 30000, "the kick");
-  assert.equal(kick.did, "seek", "no AirPlay link here: a seek where it stands");
-  // the phone kept the film's own picture: a short buffer on Safari's own
-  // player is no reason to step down onto a live encode (the line is fast)
-  assert.equal(marks.named("step-down").length, 0, JSON.stringify(marks.all));
-  assert.equal(await srcOf(page), plain, "the same stream, not re-pointed yet");
-  assert.ok(held.length >= 1, "the segments were asked for");
-  // the answers come
-  await page.unroute(/\/jit\/seg000(0[3-9]|[1-9]\d)\.m4s/);
-  for (const r of held.splice(0)) r.continue().catch(() => {});
-  await player.advancing(page, { by: 1, timeout: 30000 });
-  assert.equal(await srcOf(page), plain);
-  assert.equal(await page.locator(".player .player-error").count(), 0);
-  assert.equal(await page.locator("#toasts .toast", { hasText: "re-encoding" }).count(), 0);
 });
 
 ui.run({ concurrency: 1 });

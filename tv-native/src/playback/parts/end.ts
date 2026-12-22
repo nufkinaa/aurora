@@ -1,21 +1,20 @@
 // The end of a film, or of a show with nothing after it: "How was it?" in three words, who would like
 // it, and what to watch next: the next film of its series, or three like it. Over the credits first; the
 // whole screen when the picture has ended. (The phone keeps its one card, the next film.)
-import {api, FranchiseNext, HouseholdPerson} from '../../api';
+import {api, FranchiseNext, HouseholdPerson, How} from '../../api';
 import {entryItem, franchiseEndStep, isImdbId, planFranchiseEnd, readFranchiseNext} from '../../franchiseRules';
 import {sendTitle, titleKey} from '../../householdRecs';
 import {peekMe} from '../../navSection';
-import {firstAsk} from '../../storage';
 import {track} from '../../usage';
 import {PHONE, Session} from '../session';
 import {isEpisode} from './label';
 import {asleepNow, isGuest} from './next';
 import {sleepsAfter} from './sleeping';
 
-export const HOW: [number, string][] = [
-  [5, 'Loved it'],
-  [4, 'It was good'],
-  [1, 'Not for me'],
+export const HOW: [How, string][] = [
+  ['loved', 'Loved it'],
+  ['good', 'It was good'],
+  ['notforme', 'Not for me'],
 ];
 
 export const addEnd = (p: Session) => {
@@ -51,10 +50,7 @@ export const addEnd = (p: Session) => {
           .catch(() => {}));
   };
   // Once for a title, and only one they have not rated.
-  const unrated = () =>
-    (mayAsk ??= Promise.all([key(), api.state(p.profileId)])
-      .then(([k, st]) => !st.ratings?.[k] && !st.ratings?.[p.s.item?.showId || p.id] && firstAsk(p.profileId, k))
-      .catch(() => false));
+  const unrated = () => (mayAsk ??= api.mayAskHow(p.profileId, p.id).then(r => r.ask, () => false));
 
   const plan = () =>
     next && planFranchiseEnd({next, autoplayPref: p.s.prefs.autoplayNext && !sleepsAfter(p), guest: isGuest(), asleep: asleepNow(p)});
@@ -90,15 +86,15 @@ export const addEnd = (p: Session) => {
     }
   };
 
-  p.rate = async stars => {
+  p.rate = async how => {
     answered = true;
-    track('feat', {f: `end_rate_${stars}`});
+    track('feat', {f: `end_rate_${how}`});
     p.set({how: null});
     api
-      .rate(p.profileId, await key(), stars)
+      .sayHow(p.profileId, p.id, how)
       .then(() => api.forgetState())
       .catch(() => p.tell("That wasn't kept. Try again from its page"));
-    if (stars === 5 && !peekMe(p.profileId)?.kids) {
+    if (how === 'loved' && !peekMe(p.profileId)?.kids) {
       const it = p.titleLike();
       const k = titleKey(it, await imdbId());
       const people = k

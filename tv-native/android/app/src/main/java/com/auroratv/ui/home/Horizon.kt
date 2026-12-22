@@ -33,6 +33,7 @@ class Horizon {
 
   private val airPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
   private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+  private val restPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0x42E2DEFF }
   private val sunPaint = Paint(Paint.DITHER_FLAG)
 
   fun layout(w: Float, h: Float, bend: Float, density: Float, bitmap: Bitmap?, track: IntArray, stops: FloatArray) {
@@ -75,18 +76,16 @@ class Horizon {
       airPaint.alpha = 34
       canvas.drawRect(0f, airTop, w, h, airPaint)
       if (p > 0f && power > 0f) {
-        val soft = SOFT * dp
+        val soft = SOFT * bend
         if (p < 1f) {
-          val end = LinearGradient(x - soft, 0f, x + soft * .15f, 0f, Color.WHITE, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+          val end = LinearGradient(x - soft, 0f, x + soft, 0f, Color.WHITE, Color.TRANSPARENT, Shader.TileMode.CLAMP)
           airPaint.shader = ComposeShader(a, end, PorterDuff.Mode.DST_IN)
         }
         airPaint.alpha = (power * 255).toInt()
         canvas.drawRect(0f, airTop, minOf(w, x + soft), h, airPaint)
       }
     }
-    linePaint.strokeWidth = 1.4f * dp
-    linePaint.alpha = 72
-    canvas.drawPath(edge, linePaint)
+    canvas.drawPath(edge, restPaint.apply { strokeWidth = 1.4f * dp })
     if (p > 0f && power > 0f) {
       canvas.save()
       canvas.clipRect(0f, 0f, x, h + dp * 2)
@@ -108,6 +107,6 @@ class Horizon {
   companion object {
     private const val BAKED_BEND = 25f
     private const val SUN = 34f
-    private const val SOFT = 90f
+    private const val SOFT = 2.1f // the light ends round the sun, over so many bends each way
   }
 }

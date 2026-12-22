@@ -386,7 +386,8 @@ router.get("/img/ext", async (req, res) => {
         throw new Error("still being fetched");
       }
     }
-    await sendArt(res, file, req.query.w, req.query.blur);
+    const ink = require("../lib/logoink");
+    await sendArt(res, ink.isLogo(url) ? await ink.readable(file) : file, req.query.w, req.query.blur);
   } catch (e) {
     // said out loud: a TV with no pictures is otherwise a silent 502 (2026-10-09)
     // (a picture the catalogue does not have is one line, not one per screen that asks again)
@@ -678,6 +679,7 @@ router.get("/stream/transcode/:id/jit/index.m3u8", async (req, res) => {
     const sound = await soundFor(entry.path, audio, req.query.snd);
     if (v !== "copy") {
       if (jit.encodeDeclined(key)) return res.status(404).send("This file cannot be re-encoded on the full timeline");
+      if (!(await ladder.hasRendition(key, entry.path, v))) return res.status(404).send("No such rendition of this file");
       // no encoder free: say so now, before the player commits to the rendition
       // (&need=1: the master playlist offered this rung because the full
       // encode did not fit — it is this viewer's only way to play)
@@ -839,20 +841,14 @@ router.get("/stream/transcode/:id/:ss/index.m3u8", async (req, res) => {
     const audio = Math.max(0, Math.min(31, parseInt(req.query.a, 10) || 0)); // which audio stream (multi-dub)
     // &snd=mc: the film's own channels (remux.soundOf); rides every segment URI below
     const snd = soundLib.wantFromQuery(req.query.snd) && remux.soundOf(entry.path, audio, "mc").tag ? "mc" : null;
-    const dir = await timed(res, "job", () => remux.ensure(entry.path, req.params.id, { vcodec: v, ss, seek: req.query.seek === "1", fmt, vtag, audio, snd }));
+    const dir = await timed(res, "job", () => remux.ensure(entry.path, req.params.id, { vcodec: v, ss, seek: req.query.seek === "1", fmt, vtag, audio, snd, viewer: viewerOf(req) }));
     remux.noteViewer(dir, viewerOf(req)); // whose goodbye may stop it (the bye route below)
-    // which run of the job this is: a job made again starts at its first
-    // segment, and a player far into the old one must move on (js/screens/player.js pingJob)
-    const stamp = remux.jobStamp(dir);
-    if (stamp) res.setHeader("X-Aurora-Job", String(stamp));
     // Segment URIs carry ?v= (and &seg= for fMP4 jobs, &a= for a chosen audio
     // stream, EXT-X-MAP included) so the segment route can resolve this
     // exact job dir.
     const q = `?v=${v}${fmt ? "&seg=fmp4" : ""}${audio ? `&a=${audio}` : ""}${snd ? "&snd=mc" : ""}`;
-    let made = fs.readFileSync(path.join(dir, "index.m3u8"), "utf-8");
-    // an iPhone's list never stands still while the encoder is paused (remux.js, EDGE_HOLD)
-    if (remux.isApplePlayer(req.get("user-agent"))) made = remux.steadyPlaylist(dir, made);
-    let text = made
+    let text = fs
+      .readFileSync(path.join(dir, "index.m3u8"), "utf-8")
       .split("\n")
       .map((line) => {
         const t = line.trim();

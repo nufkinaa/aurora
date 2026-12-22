@@ -7,7 +7,7 @@ import {StyleSheet, Text, View} from 'react-native';
 import {api} from '../../api';
 import {showToast} from '../../toast';
 import Tap from './Tap';
-import {colors} from '../theme';
+import {colors} from '../old/theme';
 import {nextRating, RATING_QUIPS} from '../words';
 
 export default function StarRating({profileId, rateKey}: {profileId: string; rateKey: string | null | undefined}) {
@@ -40,7 +40,7 @@ export default function StarRating({profileId, rateKey}: {profileId: string; rat
     <View style={s.row} accessibilityRole="radiogroup" accessibilityLabel="Your rating">
       <Text style={s.label}>Your rating</Text>
       {[1, 2, 3, 4, 5].map(i => (
-        <Tap key={i} uiId="rating.star" borderless onPress={() => rate(i)} accessibilityRole="button" accessibilityLabel={`${i} star${i > 1 ? 's' : ''}`} accessibilityState={{selected: i <= val}} style={s.star}>
+        <Tap key={i} uiId="rating.star" onPress={() => rate(i)} accessibilityRole="button" accessibilityLabel={`${i} star${i > 1 ? 's' : ''}`} accessibilityState={{selected: i <= val}} style={s.star}>
           <Text style={[s.glyph, i <= val && s.on]}>★</Text>
         </Tap>
       ))}

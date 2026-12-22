@@ -65,16 +65,16 @@ jest.mock('../../src/openItem', () => ({openItem: (...a: unknown[]) => mockOpen(
 jest.mock('../../src/phone/native', () => ({phoneNative: {haptic: () => {}}}));
 jest.mock('../../src/phone/aiStatus', () => ({aiKnown: () => true, aiEnabled: () => Promise.resolve(true)}));
 jest.mock('../../src/phone/nav', () => ({usePNav: () => ({push: jest.fn(), addListener: () => () => {}, isFocused: () => true})}));
-jest.mock('../../src/phone/ui/Cards', () => ({artSrc: () => ({src: null})}));
+jest.mock('../../src/phone/old/Cards', () => ({artSrc: () => ({src: null})}));
 jest.mock('../../src/phone/ui/Grid', () => ({gridColumns: () => 3}));
-jest.mock('../../src/phone/ui/PageHead', () => ({BackBar: () => null, useColumn: () => null, usePageTop: () => 100, useSolidBar: () => ({solid: false, onScroll: () => {}})}));
-jest.mock('../../src/phone/ui/TabBar', () => ({useTabBarSpace: () => 80}));
-jest.mock('../../src/phone/ui/TopBar', () => ({useBarTop: () => 20}));
+jest.mock('../../src/phone/old/PageHead', () => ({BackBar: () => null, useColumn: () => null, usePageTop: () => 100, useSolidBar: () => ({solid: false, onScroll: () => {}})}));
+jest.mock('../../src/phone/ui/Dock', () => ({useDockSpace: () => 80}));
+jest.mock('../../src/phone/old/TopBar', () => ({useBarTop: () => 20}));
 jest.mock('../../src/phone/ui/Tap', () => {
   const R = jest.requireActual('react');
   return {__esModule: true, default: (p: Record<string, unknown>) => R.createElement('Tap', p, p.children as never)};
 });
-jest.mock('../../src/phone/ui/Buttons', () => {
+jest.mock('../../src/phone/old/Buttons', () => {
   const R = jest.requireActual('react');
   const b = (name: string) => (p: Record<string, unknown>) => R.createElement(name, p);
   return {PrimaryButton: b('PrimaryButton'), GlassButton: b('GlassButton'), ChipButton: b('ChipButton')};

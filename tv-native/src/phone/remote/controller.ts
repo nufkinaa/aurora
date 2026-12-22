@@ -149,6 +149,28 @@ export function useDeviceState(id: string | null): RemoteState | null {
   return s;
 }
 
+/** A TV of yours that plays something now. */
+const playing = () => devices.find(d => d.mine && d.state?.now && d.state.appState !== 'background') || null;
+export function usePlayingTv(): Device | null {
+  const [tv, setTv] = useState<Device | null>(playing);
+  useEffect(() => {
+    // (its state changes in place: a copy, so what shows it is drawn again)
+    const fn = () => {
+      const d = playing();
+      setTv(d && {...d});
+    };
+    listSubs.add(fn);
+    stateSubs.add(fn);
+    fn();
+    subscribe();
+    return () => {
+      listSubs.delete(fn);
+      stateSubs.delete(fn);
+    };
+  }, []);
+  return tv;
+}
+
 /** What a library item / episode is on the wire (website remote.js wireItem). */
 export const wireItem = (it: {id: string; title?: string; showTitle?: string | null; showId?: string | null; season?: number | null; episode?: number | null; type?: string | null; imdbId?: string | null; cover?: string | null; poster?: string | null; duration?: number | null}) => ({
   id: it.id,

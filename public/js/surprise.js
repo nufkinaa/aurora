@@ -9,7 +9,6 @@
 import { toast } from "./ui.js";
 import { navigate } from "./router.js";
 import { progressFor } from "./state.js";
-import * as narrator from "./narrator.js";
 
 let pool = null; // the candidate list the last roll came from
 let dest = null; // the hash that roll navigated to
@@ -37,13 +36,12 @@ const pickFrom = (items) => {
 export const roll = (items, libraryType) => {
   const all = (items || []).filter(Boolean);
   if (!all.length) {
-    toast("Nothing to roll for yet", "🎲");
+    toast("Nothing to roll for yet");
     return false;
   }
   const pick = pickFrom(all);
   if (!pick) return false;
-  toast(`The dice say: ${pick.title}`, "🎲");
-  narrator.call("onSurprise");
+  toast(`The dice say: ${pick.title}`);
   pool = all;
   dest = hashFor(pick, libraryType);
   // A beat, so the toast is readable before the page changes underneath it.

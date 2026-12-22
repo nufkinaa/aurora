@@ -1,9 +1,8 @@
 // A copy keeps EVERY subtitle track the title has, each selectable offline
 // (a copy used to keep 6, then 8, and drop the rest — a film with Hebrew 9th
-// lost it), and carries ONE sound, chosen on the size sheet: the person's
-// own language by default (the dub they pick in the player), else the
-// file's first. (js/offline.js, offlinePicker.js, src/media/offline.js —
-// 2026-11-10 round 2)
+// lost it), and carries ONE sound: the language the person chose before, else the film's own;
+// it asks only when the film also speaks the person's language and they never chose.
+// (js/offline.js, offlinePicker.js, src/media/offline.js)
 //
 // The film is made here with ffmpeg: three sounds (English, Hebrew, French,
 // AC-3) and eleven subtitle tracks (ten inside, one beside it), dropped into
@@ -13,6 +12,7 @@ const path = require("path");
 const { spawnSync } = require("child_process");
 const assert = require("node:assert/strict");
 const { suite, PHONE } = require("./helpers");
+const { open: openPage, until, press, saved: savedCopy } = require("./support/saving");
 
 const LANGS = ["eng", "heb", "fre", "spa", "ger", "ita", "por", "ara", "rus", "jpn"];
 const FOLDER = "Test Babel (2023)";
@@ -57,35 +57,13 @@ const ui = suite({
   },
 });
 
-const open = async (srv, profile) => {
-  const ctx = await ui.browser.newContext({ viewport: PHONE, serviceWorkers: "allow", hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
-  await ctx.route((url) => url.origin !== srv.url && /^https?:$/.test(url.protocol), (route) => route.fulfill({ status: 404, body: "" }).catch(() => {}));
-  const page = await ctx.newPage();
-  page.setDefaultTimeout(20000);
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String((e && e.stack) || e)));
-  await page.addInitScript(({ id }) => {
-    try {
-      if (sessionStorage.getItem("ui-test-seeded")) return;
-      sessionStorage.setItem("ui-test-seeded", "1");
-      localStorage.setItem("aurora-profile", id);
-      localStorage.setItem("aurora-kbd-hint", "1");
-    } catch {}
-  }, { id: profile.id });
-  await page.goto(`${srv.url}/#/movie/${filmId}`, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector('[data-ui="detail.offline"]', { timeout: 30000 });
-  await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 30000 });
-  return { context: ctx, page, errors };
+const open = async (srv, profile, prefs) => {
+  await srv.api.ok("PUT", `/api/profiles/${profile.id}`, { prefs }, await srv.api.as(profile));
+  const h = await openPage(ui, srv, profile, PHONE);
+  await press(h.page, filmId);
+  return h;
 };
-const saved = (page) => page.evaluate(async (id) => (await import("/js/offline.js")).getSaved(id), filmId);
-const until = async (fn, what, ms = 90000) => {
-  const end = Date.now() + ms;
-  for (;;) {
-    if (await fn().catch(() => false)) return;
-    if (Date.now() > end) throw new Error(`timed out: ${what}`);
-    await new Promise((r) => setTimeout(r, 300));
-  }
-};
+const saved = (page) => savedCopy(page, filmId);
 const probeCopy = (srv, audio) => {
   const dir = path.join(srv.dataDir, "cache", "offline");
   const f = fs.readdirSync(dir).find((n) => n.startsWith(filmId) && n.endsWith(audio ? `-original-a${audio}.mp4` : "-original.mp4"));
@@ -94,18 +72,12 @@ const probeCopy = (srv, audio) => {
   return JSON.parse(r.stdout).streams;
 };
 
-ui.test("phone, Hebrew is this person's language: the sheet offers the three sounds with Hebrew chosen; the copy carries Hebrew only, and all eleven subtitle tracks play offline", { allow: [/Failed to load resource/, /ERR_INTERNET_DISCONNECTED/, /WebSocket/] }, async ({ srv, freshProfile }) => {
+ui.test("a phone: Hebrew is what this person listens to, so the copy carries Hebrew only with nothing asked, and all eleven subtitle tracks play offline", { allow: [/Failed to load resource/, /ERR_INTERNET_DISCONNECTED/, /WebSocket/] }, async ({ srv, freshProfile }) => {
   const profile = await freshProfile();
-  await srv.api.ok("PUT", `/api/profiles/${profile.id}`, { prefs: { audioLang: "he" } }, await srv.api.as(profile));
-  const { context, page, errors } = await open(srv, profile);
+  const { context, page, errors } = await open(srv, profile, { audioLang: "he" });
   try {
-    await page.locator('[data-ui="detail.offline"]').first().click();
-    await page.waitForSelector(".offline-sheet .offline-sound");
-    const chips = await page.$$eval(".offline-sheet .offline-sound", (els) => els.map((e) => [e.textContent.trim(), e.getAttribute("aria-pressed")]));
-    assert.deepEqual(chips.map((c) => c[0]), ["English", "Hebrew", "French"]);
-    assert.deepEqual(chips.map((c) => c[1]), ["false", "true", "false"], "the person's own language, chosen for them");
-    await page.locator(".offline-sheet .offline-opt", { hasText: "Original" }).first().click();
-    await until(async () => { const s = await saved(page); return s && !s.pending; }, "saved");
+    await until(() => saved(page), "saved");
+    assert.equal(await page.locator('[data-ui="download.sound"]').count(), 0, "nothing more is asked");
     const s = await saved(page);
     assert.equal(s.audio, 1);
     assert.equal(s.audioLang, "heb");
@@ -136,17 +108,15 @@ ui.test("phone, Hebrew is this person's language: the sheet offers the three sou
   }
 });
 
-ui.test("phone, no language on file for the person: the file's first sound is chosen; picking French saves French", async ({ srv, freshProfile }) => {
+ui.test("a phone: the film speaks English first and Hebrew too, and this person never chose: asked once, and the answer is what is saved", async ({ srv, freshProfile }) => {
   const profile = await freshProfile();
-  const { context, page, errors } = await open(srv, profile);
+  const { context, page, errors } = await open(srv, profile, { subLang: "he" });
   try {
-    await page.locator('[data-ui="detail.offline"]').first().click();
-    await page.waitForSelector(".offline-sheet .offline-sound");
-    assert.equal(await page.locator('.offline-sheet .offline-sound[aria-pressed="true"]').innerText(), "English");
-    await page.locator(".offline-sheet .offline-sound", { hasText: "French" }).click();
-    assert.equal(await page.locator('.offline-sheet .offline-sound[aria-pressed="true"]').innerText(), "French");
-    await page.locator(".offline-sheet .offline-opt", { hasText: "Original" }).first().click();
-    await until(async () => { const s = await saved(page); return s && !s.pending; }, "saved");
+    const sounds = page.locator('[data-ui="download.sound"]');
+    await sounds.first().waitFor();
+    assert.deepEqual(await sounds.locator("b").allInnerTexts(), ["English", "Hebrew", "French"]);
+    await sounds.filter({ hasText: "French" }).click();
+    await until(() => saved(page), "saved");
     const s = await saved(page);
     assert.equal(s.audio, 2);
     assert.equal(s.audioLang, "fre");

@@ -14,10 +14,9 @@ import React, {useMemo, useRef, useState} from 'react';
 import {Image, PanResponder, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Tap from '../ui/Tap';
-import Icon, {PhoneIconName} from '../ui/Icon';
+import Icon, {IconName} from '../ui/Icon';
 import {phoneNative} from '../native';
-import {E, E_WELL, E_WORDS, RG_BODY, RG_EDGE, RG_EDGE_SMALL} from '../theme';
-import GlassRim from '../ui/GlassRim';
+import {E, E_WELL, E_WORDS, RG_BODY, RG_EDGE, RG_EDGE_SMALL} from '../old/theme';
 import PlayOnTvSlot from '../remote/PlayOnTvSlot'; // [play-on-tv]
 // [scrub-previews] the picture above the scrub point while the bar is dragged
 import ScrubThumb, {ScrubPics, thumbOuterWidth} from '../../playback/ScrubThumb';
@@ -74,17 +73,16 @@ const fmt = (s: number) => {
   return (h ? `${h}:${String(m).padStart(2, '0')}` : `${m}`) + `:${String(sec).padStart(2, '0')}`;
 };
 
-function Btn({icon, label, onPress, big, badge, on, mid, uiId, px}: {icon: PhoneIconName; label: string; onPress: () => void; big?: boolean; badge?: string; on?: boolean; mid?: boolean; uiId?: string; px?: number}) {
+function Btn({icon, label, onPress, big, badge, on, mid, uiId, px}: {icon: IconName; label: string; onPress: () => void; big?: boolean; badge?: string; on?: boolean; mid?: boolean; uiId?: string; px?: number}) {
   const size = big ? 76 : mid ? 56 : px || 48;
   return (
     <Tap
       uiId={uiId}
-      borderless
+
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
       style={[s.btn, {width: size, height: size, borderRadius: size / 2}, big && s.big, mid && s.mid, on && s.on]}>
-      {big || mid ? <GlassRim w={size} h={size} small={mid} /> : null}
       <Icon name={icon} size={big ? 40 : 26} color="#fff" />
       {badge ? <Text style={s.badge}>{badge}</Text> : null}
     </Tap>
@@ -249,7 +247,6 @@ export default function PhoneChrome(p: ChromeProps) {
               style={row.nextWord ? s.next : [s.next, s.nextRound, {width: row.size, height: row.size, borderRadius: row.size / 2}]}
               accessibilityRole="button"
               accessibilityLabel={`Next episode — ${p.next}`}>
-              {row.nextWord ? <GlassRim h={40} /> : <GlassRim w={row.size} h={row.size} small />}
               <Icon name="next" size={22} color="#fff" />
               {row.nextWord ? (
                 <Text style={s.nextText} numberOfLines={1}>

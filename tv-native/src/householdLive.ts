@@ -22,7 +22,7 @@
 // row holds (a ping, Not for me, a send) tells Home, which reads its rows
 // again the way it does on library_updated.
 import {api} from './api';
-import {arrivalToast, ltr, newestAt, HhCard} from './householdRecs';
+import {arrivalToast, lovedToast, ltr, newestAt, HhCard} from './householdRecs';
 import {registerProfileCache} from './profileScope';
 import {onMessage} from './realtime';
 import {showToast} from './toast';
@@ -65,7 +65,7 @@ const check = async () => {
     noteShown(items);
     if (text) {
       // (a line that starts with a Hebrew name still reads left to right: householdRecs.ts ltr)
-      showToast(ltr(text), '💌');
+      showToast(ltr(text));
       track('feat', {f: 'hhrec-toast'});
     }
   } catch {
@@ -76,15 +76,25 @@ const check = async () => {
   householdChanged();
 };
 
-/** SessionWiring: listen for the ping as `profileId`. Returns the unsubscribe. */
+/** Somebody loved what this person sent: one line, once. */
+const checkLoved = async () => {
+  const me = profile;
+  if (!me) return;
+  const text = lovedToast((await api.householdLoved(me).catch(() => null))?.items);
+  if (text && profile === me) showToast(ltr(text), undefined, 5000);
+};
+
+/** SessionWiring: listen for the pings as `profileId`. Returns the unsubscribe. */
 export const startHouseholdLive = (profileId: string) => {
   profile = profileId;
   const off = onMessage('household_recs', d => {
     if (String(d.profile || '') !== profile) return;
     check();
   });
+  const offLoved = onMessage('household_loved', d => void (String(d.profile || '') === profile && checkLoved()));
   return () => {
     off();
+    offLoved();
     if (profile === profileId) profile = null;
   };
 };

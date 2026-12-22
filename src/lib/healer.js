@@ -81,7 +81,6 @@ const state = {
   slow: {}, // id -> { at, result } for the every-few-minutes checks
   diskTrend: new Map(), // volume key -> [{ at, free }] (hourly, in memory)
   encodeBusyRounds: 0,
-  running: false,
   timer: null,
 };
 
@@ -133,7 +132,7 @@ const checkProcess = async () => {
   let status = "ok";
   const notes = [];
   if (n.rss > t.hardRss) { status = "fail"; notes.push("memory over the restart line"); }
-  else if (n.rss > t.softRss) { status = "warn"; notes.push("memory high"); }
+  else if (n.rss > t.restRss) { status = "warn"; notes.push(w.waiting ? "memory high — it restarts itself when nobody is watching" : "memory high"); }
   if (n.lagMs > t.hardLagMs) { status = "fail"; notes.push("event loop stuck"); }
   else if (n.lagMs > t.softLagMs && status === "ok") { status = "warn"; notes.push("event loop sluggish"); }
   // (more than the encoder limit allows, plus the copies and helpers that ride beside it — the limit follows the machine: media/encbudget.js)
@@ -565,47 +564,47 @@ const GROUPS = ["Process & memory", "Logs", "Playback", "Streaming & transcoding
 
 // [id, name, group, fn]
 const CHECKS = [
-  ["process", "Process", "Process & memory", checkProcess],
-  ["memtrend", "Memory and load trend", "Process & memory", statChecks.checkMemTrend],
-  ["helpers", "Helper processes", "Process & memory", statChecks.checkHelpers],
-  ["supervisor", "Supervisor", "Process & memory", sysChecks.checkSupervisor],
+  ["process", "Memory and speed", "Process & memory", checkProcess],
+  ["memtrend", "Memory over days", "Process & memory", statChecks.checkMemTrend],
+  ["helpers", "Helper programs", "Process & memory", statChecks.checkHelpers],
+  ["supervisor", "Starting again by itself", "Process & memory", sysChecks.checkSupervisor],
 
   ["errors", "Errors in the log", "Logs", logChecks.checkErrors],
-  ["newerrors", "New kinds of error", "Logs", logChecks.checkNewErrors],
-  ["offenders", "Repeat offenders", "Logs", logChecks.checkOffenders],
-  ["errtrend", "Error rate", "Logs", logChecks.checkErrorTrend],
+  ["newerrors", "New errors", "Logs", logChecks.checkNewErrors],
+  ["offenders", "The same error again and again", "Logs", logChecks.checkOffenders],
+  ["errtrend", "How many errors", "Logs", logChecks.checkErrorTrend],
   ["clienterrors", "Errors on people's devices", "Logs", clientChecks.checkClientErrors], // [analytics] lib/tel + its own alert
 
-  ["playback", "Playback health", "Playback", statChecks.checkPlayback],
-  ["sessions", "Viewers and sessions", "Playback", statChecks.checkSessions],
+  ["playback", "Playing films", "Playback", statChecks.checkPlayback],
+  ["sessions", "People watching", "Playback", statChecks.checkSessions],
   ["realtime", "Devices", "Playback", checkRealtime],
-  ["trailers", "TV trailers", "Playback", statChecks.checkTrailers],
+  ["trailers", "Trailers on TV", "Playback", statChecks.checkTrailers],
 
-  ["encoding", "Encoding", "Streaming & transcoding", checkEncoding],
-  ["transcoding", "Transcoding", "Streaming & transcoding", statChecks.checkTranscoding],
-  ["streaming", "Streaming client", "Streaming & transcoding", checkStreaming],
-  ["upstream", "Upstream providers", "Streaming & transcoding", checkUpstream],
+  ["encoding", "Converting video", "Streaming & transcoding", checkEncoding],
+  ["transcoding", "Converting while somebody watches", "Streaming & transcoding", statChecks.checkTranscoding],
+  ["streaming", "Playing before the download is done", "Streaming & transcoding", checkStreaming],
+  ["upstream", "Sites Aurora asks", "Streaming & transcoding", checkUpstream],
 
   ["downloads", "Download queue", "Downloads", checkDownloads],
   ["aria2", "Download engine", "Downloads", checkAria2],
-  ["staging", "Staging", "Downloads", checkStaging],
-  ["dlstats", "Download results", "Downloads", statChecks.checkDownloadStats],
+  ["staging", "Unfinished downloads", "Downloads", checkStaging],
+  ["dlstats", "How downloads end", "Downloads", statChecks.checkDownloadStats],
 
   ["disk", "Disk", "Library & data", checkDisk],
   ["library", "Library folders and files", "Library & data", sysChecks.checkLibrary],
-  ["scanner", "Library scan", "Library & data", checkScanner],
+  ["scanner", "Finding new files", "Library & data", checkScanner],
   ["temp", "Temporary files", "Library & data", checkTemp],
   ["data", "Data files", "Library & data", checkData],
-  ["stores", "Data safety", "Library & data", sysChecks.checkStores],
-  ["growth", "Data growth", "Library & data", sysChecks.checkGrowth],
+  ["stores", "Damaged data files", "Library & data", sysChecks.checkStores],
+  ["growth", "Files that keep growing", "Library & data", sysChecks.checkGrowth],
   ["backups", "Backups", "Library & data", sysChecks.checkBackups],
 
-  ["updates", "Update state", "Updates & delivery", sysChecks.checkUpdates],
-  ["delivery", "Alert delivery", "Updates & delivery", sysChecks.checkDelivery],
+  ["updates", "Updates", "Updates & delivery", sysChecks.checkUpdates],
+  ["delivery", "Alerts", "Updates & delivery", sysChecks.checkDelivery],
   ["clock", "Clock", "Updates & delivery", sysChecks.checkClock],
   ["tvapp", "TV app", "Updates & delivery", checkTvApp],
   ["phoneapp", "Phone app", "Updates & delivery", checkPhoneApp],
-  ["aimodel", "AI model", "Updates & delivery", checkAiModel],
+  ["aimodel", "Aurora's AI", "Updates & delivery", checkAiModel],
 ];
 
 // A check flipping to fail (or recovering from one) goes out once, with a
@@ -622,7 +621,7 @@ const alertBody = (r) => {
   if (f && f.text) lines.push(f.text);
   const did = (f && f.did) || r.healed;
   if (did) lines.push(`Did: ${did}`);
-  if (f && f.press) lines.push(`Press: ${f.press.label}`);
+  if (f && f.press) lines.push(`Press: ${f.press.label} (Admin → Server → Checks)`);
   else if (f && f.setting) lines.push(f.setting);
   return lines.join("\n").slice(0, 900);
 };
@@ -643,9 +642,7 @@ const maybeNotify = (id, name, result, send = sendAlert) => {
 };
 
 // One round. `o` is for tests: { checks: [[id, name, group, fn]…], send }.
-const run = async (o = {}) => {
-  if (state.running) return state.last;
-  state.running = true;
+const round = async (o) => {
   const t0 = Date.now();
   const checks = [];
   const ctx = context();
@@ -667,10 +664,12 @@ const run = async (o = {}) => {
   state.last = report;
   state.history.push({ at: report.at, overall, fail: checks.filter((c) => c.status === "fail").length, warn: checks.filter((c) => c.status === "warn").length });
   if (state.history.length > HISTORY_MAX) state.history.shift();
-  state.running = false;
   try { require("../realtime").broadcastAdmins({ type: "healer_update", report: status() }); } catch {}
   return report;
 };
+// One round at a time: whoever asks while one is under way gets that one's answer.
+let under = null;
+const run = (o = {}) => (under = under || round(o).finally(() => { under = null; }));
 
 const status = () => {
   let auto = { auto: true, off: [] };

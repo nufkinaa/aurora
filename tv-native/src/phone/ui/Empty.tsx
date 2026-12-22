@@ -1,59 +1,59 @@
-// ONE empty state (2026-12-11): the icon in a glass circle, a title, one
-// sentence, at most one button - what is empty, what will come here, and the
-// one way to fill it. "On this device" drew it this way already (its mint ring
-// is its own: the offline colour); My List, the Calendar, the Household's
-// page, a grid with nothing in it and a list that failed now do too, in place
-// of a bare grey icon over a paragraph.
-// https://www.nngroup.com/articles/empty-state-interface-design/
+// Nothing here: a piece of the horizon, what is empty, what will come or what went wrong, and at most
+// two ways on.
 import React from 'react';
-import {StyleProp, StyleSheet, Text, View, ViewStyle} from 'react-native';
-import Icon, {PhoneIconName} from './Icon';
-import {GlassButton} from './Buttons';
-import {colors, CTL, RG_LINES} from '../theme';
+import {StyleProp, StyleSheet, Text, View, ViewStyle, useWindowDimensions} from 'react-native';
+import Svg, {Defs, LinearGradient, Path, Stop} from 'react-native-svg';
+import Btn from './Btn';
+import {space, type} from '../theme';
 
-export default function Empty({
-  icon,
-  title,
-  line,
-  action,
-  onAction,
-  actionIcon,
-  uiId,
-  style,
-}: {
-  icon: PhoneIconName;
-  /** what is empty, in a few words (left out: the sentence alone says it) */
+type Act = {label: string; onPress: () => void; uiId?: string};
+type Props = {
   title?: string;
-  /** one sentence: what will show up here, or what went wrong */
-  line: string;
-  /** the one button (left out: nothing to do from here) */
-  action?: string;
-  onAction?: () => void;
-  actionIcon?: PhoneIconName;
-  uiId?: string;
+  text?: string | null;
+  action?: Act;
+  other?: Act;
+  /** one part of a page, not all of it: no horizon, less room */
+  small?: boolean;
   style?: StyleProp<ViewStyle>;
-}) {
+};
+
+const ARC_H = 46;
+const Arc = ({w}: {w: number}) => (
+  <Svg width={w} height={ARC_H}>
+    <Defs>
+      <LinearGradient id="fade" x1="0" y1="0" x2="1" y2="0">
+        <Stop offset="0" stopColor="#e2deff" stopOpacity={0} />
+        <Stop offset="0.5" stopColor="#e2deff" stopOpacity={0.42} />
+        <Stop offset="1" stopColor="#e2deff" stopOpacity={0} />
+      </LinearGradient>
+    </Defs>
+    <Path d={`M0 ${ARC_H}A${w / 2} ${ARC_H - 1} 0 0 1 ${w} ${ARC_H}`} stroke="url(#fade)" strokeWidth={1.5} fill="none" />
+  </Svg>
+);
+
+export default function Empty({title, text, action, other, small, style}: Props) {
+  const {width, height} = useWindowDimensions();
   return (
-    <View style={[s.root, style]}>
-      <View style={s.disc}>
-        <Icon name={icon} size={26} color={colors.textDim} />
-      </View>
+    <View style={[s.root, {marginVertical: small ? 24 : height * 0.09}, style]}>
+      {small ? null : <Arc w={Math.min(340, width * 0.78)} />}
       {title ? (
-        <Text style={s.title} accessibilityRole="header">
+        <Text style={[type.sheet, s.center]} accessibilityRole="header">
           {title}
         </Text>
       ) : null}
-      <Text style={s.line}>{line}</Text>
-      {action && onAction ? <GlassButton uiId={uiId} small label={action} icon={actionIcon} onPress={onAction} style={s.btn} /> : null}
+      {text ? <Text style={[type.body, s.center]}>{text}</Text> : null}
+      {action || other ? (
+        <View style={s.acts}>
+          {action ? <Btn primary {...action} /> : null}
+          {other ? <Btn {...other} /> : null}
+        </View>
+      ) : null}
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  root: {alignItems: 'center', paddingHorizontal: 32, paddingTop: 40, paddingBottom: 32},
-  // the control's body and the look's lines: a still glass circle, 64 across
-  disc: {width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: CTL.page, ...RG_LINES, marginBottom: 16},
-  title: {color: colors.text, fontSize: 20, fontWeight: '700', lineHeight: 26, textAlign: 'center', marginBottom: 6},
-  line: {color: colors.textDim, fontSize: 16, lineHeight: 23, textAlign: 'center', maxWidth: 320},
-  btn: {marginTop: 20},
+  root: {alignItems: 'center', gap: 8, alignSelf: 'center', maxWidth: 440, paddingHorizontal: space.page},
+  center: {textAlign: 'center'},
+  acts: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginTop: 14},
 });

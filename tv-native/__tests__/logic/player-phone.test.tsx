@@ -5,7 +5,6 @@ import {act} from 'react-test-renderer';
 jest.mock('../../src/formFactor', () => ({isPhone: () => true, appId: () => 'phone', markPhone: () => {}}));
 jest.mock('react-native-safe-area-context', () => ({useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 jest.mock('../../src/phone/ui/Icon', () => ({__esModule: true, default: () => null}));
-jest.mock('../../src/phone/ui/GlassRim', () => ({__esModule: true, default: () => null}));
 jest.mock('../../src/phone/remote/PlayOnTvSlot', () => ({__esModule: true, default: () => null}));
 jest.mock('../../src/phone/player/PhoneGestures', () => ({__esModule: true, default: () => null}));
 jest.mock('../../src/phone/ui/Tap', () => {

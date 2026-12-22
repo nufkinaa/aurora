@@ -75,15 +75,15 @@ import {
 } from '../../detailLogic';
 import type {RootStackParamList} from '../../navigation';
 import {usePNav} from '../nav';
-import {ActionCircle, ActionWidth, PrimaryButton} from '../ui/Buttons';
+import {ActionCircle, ActionWidth, PrimaryButton} from '../old/Buttons';
 import {stripItemWidth} from '../ui/stripFit';
-import {artSrc, Bar, PosterCard} from '../ui/Cards';
+import {artSrc, Bar, PosterCard} from '../old/Cards';
 import Icon from '../ui/Icon';
 import Tap from '../ui/Tap';
-import WordTabs from '../ui/WordTabs';
-import {BackBar} from '../ui/PageHead';
-import {scrollReporter} from '../ui/tabBarShown';
-import {useTabBarSpace} from '../ui/TabBar';
+import WordTabs from '../old/WordTabs';
+import {BackBar} from '../old/PageHead';
+import {useTop} from '../ui/Top';
+import {useDockSpace} from '../ui/Dock';
 import {shareLink} from '../linkParse';
 import {phoneNative} from '../native';
 import {FADE_MS, LOW_END} from '../lowEnd';
@@ -101,8 +101,7 @@ import {wishFor, wishOn} from '../offline/wishRules';
 import {useDevices} from '../remote/controller';
 import {sendToTv} from '../remote/playOnTv'; // [play-on-tv]
 import {PLAY_ON} from '../../remote/playOnWords';
-import {colors, EP_W, G_EDGE, G_FILL, GUTTER, radius, SHELF_GAP, SLAB, edgeAll} from '../theme';
-import {heroCover, showsPoster} from '../heroArt';
+import {colors, EP_W, G_EDGE, G_FILL, GUTTER, radius, SHELF_GAP, SLAB, edgeAll} from '../old/theme';
 
 const isStream = (it: HeroItem) => it.source === 'stream' || !it.id;
 
@@ -180,7 +179,7 @@ const EpisodeCard = React.memo(function EpisodeCard({ep, onPress, onLong}: {ep: 
           {ep.hasSubs ? <Text style={s.cc}>CC</Text> : null}
         </View>
       </View>
-      <Tap uiId="phone.episode.more" borderless hitSlop={6} onPress={() => onLong(ep)} style={s.epAction} accessibilityRole="button" accessibilityLabel={`${ep.label}: more`}>
+      <Tap uiId="phone.episode.more" hitSlop={6} onPress={() => onLong(ep)} style={s.epAction} accessibilityRole="button" accessibilityLabel={`${ep.label}: more`}>
         <Icon name="check" size={18} color={ep.watched ? '#fff' : 'rgba(243,244,248,0.55)'} />
       </Tap>
     </Tap>
@@ -195,7 +194,7 @@ export default function Detail() {
   const {item, play: autoPlay, save: autoSave} = route.params;
   const {profileId} = useApp();
   const insets = useSafeAreaInsets();
-  const bottom = useTabBarSpace();
+  const bottom = useDockSpace();
   const {width, height} = useWindowDimensions();
   const stream = isStream(item);
   const isShow = item.type === 'show';
@@ -237,7 +236,7 @@ export default function Detail() {
   // scrolled past the picture: the top bar carries the title on dark glass
   const [pastArt, setPastArt] = useState(false);
   const [lockH, setLockH] = useState(0);
-  const [reportScroll] = useState(scrollReporter);
+  const top = useTop();
   const [seasonPick, setSeasonPick] = useState<number | null>(null);
   const [hhFrom, setHhFrom] = useState<{id: string; name: string; note?: string}[]>([]);
   const [hhHidden, setHhHidden] = useState(false);
@@ -490,8 +489,8 @@ export default function Detail() {
   const keyArt = imdb ? `https://images.metahub.space/background/medium/${imdb}/img` : null;
   // a phone held upright shows the POSTER (large) across the top, as the site does (ui.js
   // heroShowsPoster / heroCover); held sideways, the title's wide key art
-  const portraitArt = showsPoster(width, height);
-  const posterArt = heroCover(item.cover || item.poster || meta?.poster);
+  const portraitArt = height > width && width <= 900;
+  const posterArt = item.cover || item.poster || meta?.poster;
   const art = artSrc(portraitArt ? posterArt || keyArt || item.backdrop || meta?.backdrop : keyArt || item.backdrop || meta?.backdrop || item.cover || item.poster, width).src;
 
   // a film you don't hold: is there a good copy yet? (releaseWords.ts — the site's words)
@@ -1108,11 +1107,11 @@ export default function Detail() {
       ) : null}
       {/* [offline-choose] which episodes go onto this phone (offline/ChooseSheet.tsx) */}
       {isShow && offlineAvailable() && (full || imdb) ? <ActionCircle uiId="detail.offline.choose" icon="downloadDevice" label="Save episodes" onPress={chooseEpisodes} /> : null}
-      {ownedMovieId && movieResume ? <ActionCircle uiId="detail.restart" icon="refresh" label="Start over" onPress={() => navigation.push('Player', {id: ownedMovieId, title, restart: true})} /> : null}
+      {ownedMovieId && movieResume ? <ActionCircle uiId="detail.restart" icon="replay" label="Start over" onPress={() => navigation.push('Player', {id: ownedMovieId, title, restart: true})} /> : null}
       {isShow ? <ActionCircle uiId="phone.detail.episodes" icon="series" label="All episodes" onPress={() => scrollRef.current?.scrollTo({y: artH + 160, animated: true})} /> : null}
       {heroJob?.mine ? <ActionCircle uiId="detail.download.cancel" icon="close" label="Cancel download" onPress={() => askCancelJob(heroJob, isShow && heroEp ? `${title} · S${heroEp.season} E${heroEp.episode}` : title)} /> : null}
       <ActionCircle uiId="detail.mylist" icon={inList ? 'check' : 'plus'} label="My List" on={inList} onPress={toggleList} />
-      <ActionCircle uiId="detail.recommend" icon="send" label="Recommend" onPress={() => openRecommend(title && !item.title ? {...item, title} : item, imdb)} />
+      <ActionCircle uiId="detail.recommend" icon="recommend" label="Recommend" onPress={() => openRecommend(title && !item.title ? {...item, title} : item, imdb)} />
       {isShow && followImdb ? <ActionCircle uiId="detail.follow" icon={following ? 'check' : 'bell'} label={following ? 'Following' : 'Follow'} on={following} onPress={toggleFollow} /> : null}
       {imdb || full ? (
         <ActionCircle uiId="detail.xray"
@@ -1122,7 +1121,7 @@ export default function Detail() {
         />
       ) : null}
       {ownedMovieId ? <ActionCircle uiId="detail.watched" icon="check" label={movieWatched ? 'Watched' : 'Mark watched'} on={movieWatched} onPress={toggleMovieWatched} /> : null}
-      {ownedMovieId && replaceOffered({libraryId: ownedMovieId, kids: peekMe(profileId)?.kids, torrentsOff}) ? <ActionCircle uiId="detail.replace" icon="refresh" label="Another version" onPress={() => openReplace({libraryId: ownedMovieId, title, context: {title, itemId: ownedMovieId}})} /> : null}
+      {ownedMovieId && replaceOffered({libraryId: ownedMovieId, kids: peekMe(profileId)?.kids, torrentsOff}) ? <ActionCircle uiId="detail.replace" icon="replay" label="Another version" onPress={() => openReplace({libraryId: ownedMovieId, title, context: {title, itemId: ownedMovieId}})} /> : null}
       {trailers.length || imdb ? <ActionCircle uiId="detail.trailer" icon="film" label="Trailer" onPress={() => openTrailer(trailers, title, {imdbId: imdb, type: isShow ? 'show' : 'movie', year})} /> : null}
       <ActionCircle uiId="phone.detail.share" icon="share" label="Share" onPress={share} />
     </>
@@ -1137,7 +1136,7 @@ export default function Detail() {
           copies={copiesOfTitle(saved, {id: item.inLibrary || item.id, showId: item.inLibrary || item.id})}
           onRetry={() => setLibraryTick(t => t + 1)}
         />
-        <BackBar solid={false} />
+        <BackBar />
       </View>
     );
   }
@@ -1149,7 +1148,7 @@ export default function Detail() {
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={32}
         onScroll={e => {
-          reportScroll(e.nativeEvent.contentOffset.y);
+          top.onScroll(e);
           // as soon as the lockup's top (the kicker) reaches the back button
           const past = e.nativeEvent.contentOffset.y > (lockH ? artH - 14 - lockH - barBottom : artH - insets.top - 260);
           if (past !== pastArt) setPastArt(past);
@@ -1305,7 +1304,7 @@ export default function Detail() {
           </View>
         ) : null}
       </ScrollView>
-      <BackBar solid={pastArt} />
+      <BackBar solid={top} title={title} />
     </View>
   );
 }

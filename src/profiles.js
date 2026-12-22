@@ -14,6 +14,7 @@ const identityLib = lazy(require, "./media/identity");
 const imdbLib = lazy(require, "./media/imdb");
 const discoverLib = lazy(require, "./media/discover");
 const continueRowLib = lazy(require, "./media/continuerow");
+const watchHistoryLib = lazy(require, "./media/watchhistory");
 const introdetectLib = lazy(require, "./media/introdetect");
 const skipsegmentsLib = lazy(require, "./media/skipsegments");
 
@@ -46,6 +47,7 @@ const stateFor = (profileId) => {
   if (!s.streamItems) s.streamItems = {};  // torrent id -> play-item meta (for Continue Watching)
   if (!s.upNextDismissed) s.upNextDismissed = {}; // showId -> dismissed NEXT-episode id
   if (!s.titles) s.titles = {};            // title key (imdbId[:s:e]) -> shared history row
+  if (!s.versions) s.versions = {};        // title key -> the library file chosen to play it (media/versions.js)
   return s;
 };
 
@@ -366,7 +368,7 @@ const kidsTokenProfile = (token) => {
 // (lib/kids.js has the rules, routes/api.js the gate). It is NOT one of the
 // fields update() accepts: the profile's own password must not be enough to
 // switch it off — only the household PIN (routes/profiles.js) or the admin
-// (routes/admin.js) reach setKids.
+// (routes/admin.js) reach setChildMode.
 const kidsRules = require("./lib/kids");
 // { maxAge } while the profile is limited (children mode, or an old kids
 // profile), else null. EVERY age check on the server reads this —
@@ -382,17 +384,6 @@ const childSince = (id) => {
 };
 // Is any account limited? (the gate's one array scan per request)
 const anyLimited = () => store.data.profiles.some((p) => !!limitOfRaw(p));
-// The old name, kept for the admin route and the pre-children-mode app route:
-// it switches CHILDREN MODE now (and drops any old kids field).
-const setKids = (id, value) => {
-  const p = getRaw(id);
-  if (!p) return { error: "not found" };
-  const clean = kidsRules.cleanKids(value);
-  if (clean === undefined) {
-    return { error: `kids must be null or { maxAge: one of ${kidsRules.AGES.join(", ")} }` };
-  }
-  return setChildMode(id, clean ? clean.maxAge : null);
-};
 
 // ---------- children mode (2026-11-11, docs/children-mode.md) ----------
 // Per ACCOUNT (account = profile): `childMode: { maxAge, since }` while on,
@@ -461,17 +452,6 @@ const verifyChildPass = async (id, code) => {
   if (p && !(p.childPass && p.childPass.hash) && p.kids && typeof p.kids.maxAge === "number") return verifyKidsPin(code);
   await hashPassword("0000");
   return false;
-};
-// An account in children mode with no passcode of its own gets a copy of
-// the household PIN (when one is set) — what the migration does, for the
-// admin routes from before children mode. True when it got one.
-const copyHouseholdPin = (id) => {
-  const p = getRaw(id);
-  const pin = store.data.kidsPin;
-  if (!p || (p.childPass && p.childPass.hash) || !pin || !pin.hash) return false;
-  p.childPass = { salt: pin.salt, hash: pin.hash, setAt: Date.now(), from: "household-pin" };
-  store.save();
-  return true;
 };
 // Does anything still lean on the household PIN? A passcode the migration
 // copied from it and nobody has changed since, or a kids profile not
@@ -902,8 +882,9 @@ const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const THEMES = ["aurora", "oled", "warm"];
 // The on/off choices a profile carries (see `update` for what each one is).
 // (groupTutorialSeen: "What do we watch tonight?" has shown this person its
-// first-time explanation — on any device, so it is not shown again on another)
-const PREF_SWITCHES = ["smartDownloads", "smartCleanup", "usageStats", "autoplayNext", "subsDefault", "readyNotice", "groupTutorialSeen"];
+// first-time explanation — on any device, so it is not shown again on another.
+// tasteAsked: "Tap a few you loved" has been offered once, before the first Home)
+const PREF_SWITCHES = ["smartDownloads", "smartCleanup", "usageStats", "autoplayNext", "subsDefault", "readyNotice", "groupTutorialSeen", "tasteAsked", "skipIntros"];
 // Player options that follow the person (2026-10-19), each a closed set:
 //   nightMode, dialogueBoost   the sound (default off)
 //   subSize … subPos           how subtitles look (defaults: M, white, box,
@@ -924,7 +905,7 @@ const PLAYER_OPTIONS = {
 const update = (id, fields) => {
   const p = store.data.profiles.find((x) => x.id === id);
   if (!p) return null;
-  // `fields.kids` is deliberately NOT read here — see setKids: this route is
+  // `fields.kids` is deliberately NOT read here — see setChildMode: this route is
   // reachable with the profile's own password, kids mode needs the PIN.
   if (fields.name) p.name = String(fields.name).slice(0, 24);
   if (typeof fields.color === "string" && HEX_COLOR.test(fields.color)) p.color = fields.color;
@@ -949,7 +930,10 @@ const update = (id, fields) => {
   //   subsDefault     subtitles on by themselves            default on
   //   readyNotice     tell me when a download is ready (the
   //                   in-app notice and Web Push; media/downloads.js) default on
+  //   skipIntros      skip intros and recaps by itself       default off
   //   subLang         subtitle language (any|he|en|ru)      default any
+  //   subLang2        the language after it, for a title that has nothing
+  //                   in the first (none|he|en|ru)          default none
   //   voiceLang       voice search listens in (auto|he|en)  default auto
   //   audioLang, subPick   what was last picked in the player
   //   nightMode, dialogueBoost, subSize, subColor, subBg, subOpacity,
@@ -965,6 +949,7 @@ const update = (id, fields) => {
     }
     // The subtitle language is a closed set, so it can ride along too.
     if (["any", "he", "en", "ru"].includes(fields.prefs.subLang)) p.prefs.subLang = fields.prefs.subLang;
+    if (["none", "he", "en", "ru"].includes(fields.prefs.subLang2)) p.prefs.subLang2 = fields.prefs.subLang2;
     // ---- player options (2026-10-19): sound and the look of subtitles ----
     // Closed sets too, by name (PLAYER_OPTIONS above; the same table is
     // public/js/subStyle.js + audiofx.js on the site and tv-native/src/
@@ -986,6 +971,12 @@ const update = (id, fields) => {
     // Browsers can do neither; the website shows both under "On the TV".
     if (["auto", "off"].includes(fields.prefs.matchFrameRate)) p.prefs.matchFrameRate = fields.prefs.matchFrameRate;
     if (["auto", "stereo"].includes(fields.prefs.surround)) p.prefs.surround = fields.prefs.surround;
+    // Shows whose intro is skipped by itself ("Always skip for this show?", asked in the
+    // player): show ids, the newest first.
+    if (Array.isArray(fields.prefs.skipShows)) {
+      const ids = fields.prefs.skipShows.filter((x) => typeof x === "string" && /^[\w-]{1,80}$/.test(x));
+      p.prefs.skipShows = [...new Set(ids)].slice(0, 200);
+    }
     // What the viewer last picked in the player, so it follows the profile to
     // every title and device (2026-10-07): an audio language tag ("he", "en",
     // "ru", or another dub's tag as the file carries it — "fre"). A short
@@ -1448,6 +1439,35 @@ const titleRows = (profileId, wantEpisodes) => {
   return out;
 };
 
+// The history as the apps get it (GET …/state). A stop in the end credits is
+// "finished" here by the rule Home's row has (continuerow.isDone), so a title's
+// page and Home always name the same episode. The stored rows stay as they are.
+const clientHistory = (profileId) => {
+  const { isDone } = continueRowLib();
+  const state = stateFor(profileId);
+  const said = (rows, what) => {
+    for (const [id, p] of Object.entries(rows)) {
+      if (!p || p.finished || !(p.duration > 0) || p.position < p.duration * 0.6) continue;
+      const { episode, creditsAt } = what(id, p);
+      if (isDone(p, { episode, creditsAt })) rows[id] = { ...p, finished: true };
+    }
+    return rows;
+  };
+  const stream = (meta, p) => ({ episode: !!meta && meta.season != null && meta.season !== "", creditsAt: streamCreditsAt(meta, p) });
+  return {
+    progress: said(getProgressView(profileId), (id, p) => {
+      if (/^(torrent|stream)\|/.test(id)) return stream(state.streamItems[id], p);
+      const it = scanner.findById(id);
+      return it && it.showId ? { episode: true, creditsAt: libraryCreditsAt(id, it.showId, p) } : { episode: false, creditsAt: null };
+    }),
+    episodeProgress: said(titleRows(profileId, true), (key, p) => {
+      const [imdbId, season, episode] = key.split(":");
+      return stream({ imdbId, season: Number(season), episode: Number(episode) }, p);
+    }),
+    streamProgress: said(titleRows(profileId, false), (imdbId, p) => stream({ imdbId }, p)),
+  };
+};
+
 // One title's shared history row as stored ("tt123" / "tt123:1:4"), marks
 // and all. Null when this profile has no history of it.
 const getTitleRow = (profileId, key) => {
@@ -1526,6 +1546,46 @@ const setRating = (profileId, itemId, stars) => {
 };
 
 const getRatings = (profileId) => stateFor(profileId).ratings;
+
+// The one question at the end of a film or a season: "Loved it / It was good /
+// Not for me". The answer is kept as stars, so everything that reads a rating
+// understands it. A title is asked about ONCE, on whichever screen gets there
+// first, and never when it already has stars.
+const VERDICT_STARS = { loved: 5, good: 4, notforme: 1 };
+const ASKED_MAX = 2000;
+// What was playing (an episode, a stream, a file) -> the title it belongs to:
+// every id its stars may be kept under, the one they are WRITTEN under first
+// (the library's own id when we have the title — what its page reads).
+const titleIdsOf = (profileId, itemId) => {
+  const identity = identityLib();
+  const tt = (v) => (/^tt\d{4,12}/.exec(String(v || "")) || [null])[0];
+  let lib = scanner.findById(itemId);
+  if (lib && lib.showId) lib = scanner.findById(lib.showId);
+  const imdbId = tt(itemId) || tt(titleKeyOf(itemId, stateFor(profileId).streamItems[itemId])) || (lib && identity.imdbIdFor(lib)) || null;
+  if (!lib && imdbId) lib = identity.findLibraryFor({ imdbId });
+  return [...new Set([lib && lib.id, imdbId].filter(Boolean))];
+};
+// May this title be asked about now? A yes counts as asked.
+const askVerdict = (profileId, itemId) => {
+  const state = stateFor(profileId);
+  const ids = titleIdsOf(profileId, itemId);
+  const asked = state.verdictAsked || {};
+  if (!ids.length || kidsOf(profileId) || ids.some((id) => state.ratings[id] || asked[id])) return false;
+  const kept = Object.entries(asked).sort((a, b) => a[1] - b[1]).slice(-(ASKED_MAX - 1));
+  state.verdictAsked = Object.fromEntries([...kept, [ids[ids.length - 1], Date.now()]]);
+  store.save();
+  return true;
+};
+// The answer (null takes it back). -> { itemId, stars } or null
+const setVerdict = (profileId, itemId, verdict) => {
+  const ids = titleIdsOf(profileId, itemId);
+  if (!ids.length || (verdict !== null && !Object.hasOwn(VERDICT_STARS, verdict))) return null;
+  const { ratings } = stateFor(profileId);
+  for (const id of ids) delete ratings[id];
+  const stars = verdict === null ? 0 : VERDICT_STARS[verdict];
+  setRating(profileId, ids[0], stars);
+  return { itemId: ids[0], stars };
+};
 
 const setLikedGenres = (profileId, genres) => {
   bumpSignals(profileId);
@@ -1735,6 +1795,32 @@ const clearProgress = (profileId, itemId) => {
   store.save();
 };
 
+// ---------- what you've watched (Settings, Watching; media/watchhistory.js) ----------
+const historyDeps = () => {
+  const identity = identityLib();
+  const maps = identity._internals.libraryMaps();
+  return {
+    titleKey: titleKeyOf,
+    libraryItem: (id) => scanner.findById(id) || null,
+    byImdb: (id) => maps.byImdb.get(id) || null,
+    catalogue: (type, id) => { try { return discoverLib().metaCached(type === "show" ? "series" : "movie", id); } catch { return null; } },
+  };
+};
+const watchHistory = (profileId) => {
+  ensureTitles();
+  return watchHistoryLib().list(stateFor(profileId), historyDeps());
+};
+// One line of it (a film, or a show with all its episodes), or all of it with no key.
+const forgetHistory = (profileId, key = null) => {
+  ensureTitles();
+  const state = stateFor(profileId);
+  const n = key ? watchHistoryLib().forget(state, key, historyDeps()) : watchHistoryLib().forgetAll(state);
+  if (!n) return 0;
+  bumpSignals(profileId);
+  store.save();
+  return n;
+};
+
 // The ✕ on an episode's card takes its WHOLE series off Continue Watching
 // (one card per series — without this an older episode of it took the
 // card's place): stamped now, read by media/continuerow.js, which shows the
@@ -1925,6 +2011,17 @@ const markProgress = (profileId, entries) => {
   store.save();
 };
 
+// Which file of a title this person plays, when the library holds several
+// (media/versions.js finds the title's key and checks the file is still there).
+const versionFor = (profileId, key) => (profileId && exists(profileId) && stateFor(profileId).versions[key]) || null;
+const setVersion = (profileId, key, itemId) => {
+  const { versions } = stateFor(profileId);
+  if ((versions[key] || null) === (itemId || null)) return;
+  if (itemId) versions[key] = String(itemId);
+  else delete versions[key];
+  store.save();
+};
+
 // Hide the synthesized "up next" card for one show. clearProgress cannot do
 // this — the card's id is the NEXT episode's, while the progress row that
 // spawns it lives under the PREVIOUS one, so deleting by the card's id was a
@@ -1938,6 +2035,8 @@ const dismissUpNext = (profileId, showId, episodeId) => {
 };
 
 module.exports = {
+  versionFor,
+  setVersion,
   PREF_SWITCHES,
   PLAYER_OPTIONS,
   shapeStamp,
@@ -1967,7 +2066,6 @@ module.exports = {
   kidsGuard,
   needsKidsPin,
   kidsOf,
-  setKids,
   kidsPinSet,
   setKidsPin,
   clearKidsPin,
@@ -1981,7 +2079,6 @@ module.exports = {
   clearChildPass,
   verifyChildPass,
   householdPinNeeded,
-  copyHouseholdPin,
   unlock,
   setPassword,
   requestProfile,
@@ -2009,6 +2106,7 @@ module.exports = {
   getProgress,
   stateOf,
   getProgressView,
+  clientHistory,
   getStreamItem,
   getTitleRow,
   getStreamItems,
@@ -2019,12 +2117,18 @@ module.exports = {
   clearProgress,
   markProgress,
   dismissUpNext,
+  watchHistory,
+  forgetHistory,
   toggleWatchlist,
   continueWatching,
   watchlistItems,
   nextEpisode,
+  realEpisodeName,
   setRating,
   getRatings,
+  askVerdict,
+  setVerdict,
+  titleIdsOf,
   setLikedGenres,
   getLikedGenres,
   // sign-in identity (prompt 10: account = profile)

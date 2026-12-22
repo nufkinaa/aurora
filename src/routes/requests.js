@@ -217,14 +217,6 @@ router.post("/api/admin/requests/:id/status", (req, res) => {
   res.json({ request });
 });
 
-router.delete("/api/admin/requests/:id", (req, res) => {
-  const i = store.data.findIndex((r) => r.id === req.params.id);
-  if (i === -1) return res.status(404).json({ error: "Not found" });
-  store.data.splice(i, 1);
-  store.save();
-  res.json({ ok: true });
-});
-
 // After every scan, auto-resolve pending requests that now exist
 scanner.events.on("scanned", (info) => {
   if (info && info.changed === false) return; // the library holds what it held
@@ -247,5 +239,7 @@ scanner.events.on("scanned", (info) => {
 // How many title requests still need an answer (the admin tab badge).
 router.pendingCount = () =>
   store.data.filter((r) => r.status === "pending").length;
+
+router.pending = () => store.data.filter((r) => r.status === "pending");
 
 module.exports = router;

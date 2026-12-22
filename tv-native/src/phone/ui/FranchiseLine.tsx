@@ -8,7 +8,7 @@ import Tap from './Tap';
 import Icon from './Icon';
 import {useFranchiseFor} from '../../useFranchise';
 import {FR_WORDS} from '../../franchiseRules';
-import {colors, radius, RG_PANE} from '../theme';
+import {colors, radius, RG_PANE} from '../old/theme';
 
 function FranchiseLine({
   imdbId,

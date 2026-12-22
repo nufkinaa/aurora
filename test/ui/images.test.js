@@ -1,13 +1,13 @@
 // Pictures: blur-up placeholders give way to the real poster (none is left
 // blurred), and a poster that cannot be loaded becomes the titled tile.
 const assert = require("node:assert/strict");
-const { suite, PHONE } = require("./helpers");
+const { suite } = require("./helpers");
 
 const ui = suite();
 
 // Every poster on the page, as the browser has it.
 const posters = (page, scope = "#app") =>
-  page.evaluate((scope) => [...document.querySelectorAll(`${scope} img.card-poster, ${scope} img.detail-poster`)].map((img) => ({
+  page.evaluate((scope) => [...document.querySelectorAll(`${scope} img.card-poster`)].map((img) => ({
     src: img.getAttribute("src"),
     loaded: img.complete && img.naturalWidth > 0,
     in: img.classList.contains("img-in"),
@@ -26,13 +26,13 @@ const blurPx = (filter) => { const m = /blur\(([\d.]+)px\)/.exec(filter || ""); 
 // bug this file is for, and shows up as a timeout here.
 const settled = async (page, n, where = "the page") => {
   // lazy pictures only load near the viewport: bring each one there first
-  await page.waitForFunction((n) => document.querySelectorAll("#app img.card-poster, #app img.detail-poster").length >= n, n);
-  for (const img of await page.locator("#app img.card-poster, #app img.detail-poster").all()) {
+  await page.waitForFunction((n) => document.querySelectorAll("#app img.card-poster").length >= n, n);
+  for (const img of await page.locator("#app img.card-poster").all()) {
     if (await img.isVisible()) await img.scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => {});
   }
   try {
     await page.waitForFunction(() => {
-      const imgs = [...document.querySelectorAll("#app img.card-poster, #app img.detail-poster")].filter((i) => i.offsetParent !== null);
+      const imgs = [...document.querySelectorAll("#app img.card-poster")].filter((i) => i.offsetParent !== null);
       return imgs.every((i) => {
         const cs = getComputedStyle(i);
         const blur = /blur\(([\d.]+)px\)/.exec(cs.filter || "");
@@ -55,49 +55,21 @@ const assertSharp = (list, where, { min = 1 } = {}) => {
   }
 };
 
-for (const [label, viewport] of [["desktop", undefined], ["phone", PHONE]]) {
-  ui.test(`posters end sharp on Movies, Shows, Home and a title page (${label})`, viewport ? { viewport } : {}, async ({ page, goto, signIn, freshProfile, lib }) => {
-    await signIn(await freshProfile());
-    await goto("#/movies");
-    await settled(page, 2, "Movies");
-    assertSharp(await posters(page), "Movies");
-    await goto("#/shows");
-    await settled(page, 1, "Shows");
-    assertSharp(await posters(page), "Shows");
-    await goto(`#/movie/${lib.film2.id}`);
-    await settled(page, 1, "the film's page");
-    // (a phone's title page drops the poster: the backdrop is the picture there)
-    assertSharp(await posters(page), "the film's page", { min: viewport ? 0 : 1 });
-    await goto("#/");
-    await page.waitForSelector("#app .card img.card-poster");
-    await settled(page, 1, "Home");
-    assertSharp(await posters(page), "Home");
-  });
-}
-
-ui.test("while a poster is still coming, its slot shows the blurred placeholder; then the real one takes over", async ({ page, goto, signIn, freshProfile, lib }) => {
-  await signIn(await freshProfile());
-  // hold Film One's poster back until the test lets it through
-  const cover = lib.film1.cover; // "/img/<id>"
-  let release;
-  const gate = new Promise((r) => { release = r; });
-  await page.route(`**${cover}*`, async (route) => { await gate; await route.continue(); });
-
+ui.test("posters end sharp on Movies, Shows and Home", async ({ page, goto, signIn, freshProfile, api, lib }) => {
+  const p = await freshProfile();
+  await api.post(`/api/profiles/${p.id}/progress`, { itemId: lib.film1.id, position: 20, duration: 60 }, await api.as(p));
+  await api.post(`/api/profiles/${p.id}/progress`, { itemId: lib.film2.id, position: 20, duration: 60 }, await api.as(p)); // (two to go on with: the second is a card on Home)
+  await signIn(p);
   await goto("#/movies");
-  const img = page.locator('.grid .card[aria-label^="Test Film One"] img.card-poster');
-  await img.waitFor({ state: "attached" });
-  const waiting = await img.evaluate((i) => ({
-    blurup: i.classList.contains("img-blurup"), in: i.classList.contains("img-in"),
-    placeholder: i.style.backgroundImage, loaded: i.complete && i.naturalWidth > 0,
-  }));
-  assert.equal(waiting.loaded, false);
-  assert.equal(waiting.in, false, "the poster is marked loaded before it has arrived");
-  assert.equal(waiting.blurup, true, "this poster came without a blur-up placeholder (the server sends them beside /api/library)");
-  assert.match(waiting.placeholder, /^url\("data:image\//, "the slot is not showing the placeholder");
-
-  release();
-  await settled(page, 2);
-  assertSharp((await posters(page)).filter((p) => p.src.startsWith(cover)), "Film One, once it arrived");
+  await settled(page, 2, "Movies");
+  assertSharp(await posters(page), "Movies");
+  await goto("#/shows");
+  await settled(page, 1, "Shows");
+  assertSharp(await posters(page), "Shows");
+  await goto("#/");
+  await page.waitForSelector("#app .card img.card-poster");
+  await settled(page, 1, "Home");
+  assertSharp(await posters(page), "Home");
 });
 
 ui.test("a poster that cannot be loaded falls back to the tile with the title on it", {

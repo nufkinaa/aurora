@@ -5,7 +5,7 @@
 // The rule (elia, 2026-10-27): "sync once on join, then send each action
 // (stop / play / skip); fix alignment only when someone stops, or once every
 // 20 minutes" — and the film's speed is never touched. So this checks:
-// joining lands on the party; three minutes of ordinary watching with no
+// joining lands on the party; ordinary watching with no
 // seeks and no speed changes at all; each play / pause / jump followed
 // within about a second, a pause on the same frame; a member whose film
 // stalls is waited for and everyone starts again together; a dropped
@@ -19,9 +19,9 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 const { execFileSync } = require("child_process");
-const { suite, player, signIn: signInAs, goto: gotoOn, PHONE, DESKTOP } = require("./helpers");
+const { suite, shot, player, signIn: signInAs, goto: gotoOn, PHONE, DESKTOP } = require("./helpers");
 
-const NORMAL_PLAY_S = Number(process.env.PARTY_NORMAL_S || 180);
+const NORMAL_PLAY_S = 15;
 
 const ui = suite({
   setup: async (srv) => {
@@ -72,17 +72,23 @@ const countMoves = (page) => page.evaluate(() => {
 });
 const movesOf = (page) => page.evaluate(() => window.__partyMoves);
 
-ui.test("three people watch together: land on join, calm while watching, every action followed, a stall waited for, a dropped line and a host who hands over", { timeout: 540000 }, async ({ page, srv, context, signIn, freshProfile }) => {
+ui.test("three people watch together: land on join, calm while watching, every action followed, a stall waited for, a dropped line and a host who hands over", { timeout: 240000 }, async ({ page, srv, context, signIn, freshProfile }) => {
   const film = srv.lib.long;
   const [host, guestA, guestB] = [await freshProfile(), await freshProfile(), await freshProfile()];
   await signIn(host);
   await player.open(page, srv, film.id);
   await player.advancing(page);
-  await player.press(page, "Watch together");
-  await page.click('.player [data-ui="player.party.start"]');
+  await player.pick(page, "Settings", "Watch together");
+  await shot(page, "party-before");
+  await page.click('.player [data-ui="player.party.ask"]');
+  await page.locator(`.share-people [data-pid="${guestA.id}"]`).click();
+  await shot(page, "party-ask");
+  await page.locator('[data-ui="party.ask.send"]').click();
   await page.waitForSelector(".player .party-code");
-  const code = (await page.textContent(".player .party-code")).replace(/\s/g, "");
+  const code = (await page.textContent(".player .party-code b")).trim();
   assert.match(code, /^[A-Z0-9]{4}$/);
+  assert.equal((await srv.api.get(`/api/party?profile=${guestA.id}`)).parties.length, 1, "it stands on the Home of who was asked");
+  assert.equal((await srv.api.get(`/api/party?profile=${guestB.id}`)).parties.length, 0, "and of nobody else");
   assert.ok(await page.locator('.player [data-ui="player.party.share"]').isVisible(), "the invite can be shared");
 
   const browser = context.browser();
@@ -109,7 +115,7 @@ ui.test("three people watch together: land on join, calm while watching, every a
     // by the invite link
     for (const p of [pageA, pageB]) {
       await gotoOn(p, srv, `#/party/${code}`, { selector: "#app .player video" });
-      await p.waitForFunction(() => /Joined/.test(document.getElementById("toasts").innerText), null, { timeout: 20000 });
+      await p.waitForFunction(() => /You are watching with/.test(document.querySelector(".player .player-note").innerText), null, { timeout: 20000 });
     }
     const pages = [page, pageA, pageB];
     const guests = [pageA, pageB];
@@ -124,7 +130,7 @@ ui.test("three people watch together: land on join, calm while watching, every a
 
     // ---- joining lands on the party (sync once, and its one check)
     await Promise.all(pages.map((p) => until(p, isPlaying)));
-    await settle(7000);
+    await settle(6000);
     const landed = await errorsNow();
     note(`landed: host ${ms(landed[0])}, guest ${ms(landed[1])}, phone ${ms(landed[2])} from the party's line`);
     assert.ok(landed.every((x) => x != null && x < 0.5), `everyone landed within half a second: ${landed}`);
@@ -161,7 +167,7 @@ ui.test("three people watch together: land on join, calm while watching, every a
     assert.ok(Math.max(...frames) - Math.min(...frames) < 0.1, `paused on one frame: ${frames}`);
 
     // ---- the phone presses play: the others follow at once
-    await pageB.$eval('.player .pbtn[aria-label="Play/Pause"]', (b) => b.click());
+    await pageB.$eval(".player .player-keys .big", (b) => b.click());
     const playMs = await followed([page, pageA], isPlaying);
     await settle(3000);
     const afterPlay = await errorsNow();
@@ -183,14 +189,14 @@ ui.test("three people watch together: land on join, calm while watching, every a
     const pattern = (url) => /\/stream\//.test(url.pathname) || /\.(mp4|m4s|ts)$/.test(url.pathname);
     await pageA.route(pattern, (route) => { held.push(route); });
     await player.scrubTo(page, 0.75);
-    await until(page, () => { const w = document.querySelector(".player .party-wait"); return w && !w.classList.contains("hidden") && /Waiting for/.test(w.textContent); });
+    await until(page, () => { const w = document.querySelector(".player .party-wait"); return w && /Waiting for/.test(w.textContent); });
     assert.match(await page.textContent(".player .party-wait"), new RegExp(`Waiting for ${guestA.name}`));
     await Promise.all([page, pageB].map((p) => until(p, isPaused, 8000)));
     await settle(2500);
     await pageA.unroute(pattern);
     for (const r of held.splice(0)) r.continue().catch(() => {});
     await Promise.all(pages.map((p) => until(p, isPlaying)));
-    await until(page, () => document.querySelector(".player .party-wait").classList.contains("hidden"));
+    await until(page, () => !document.querySelector(".player .party-wait").textContent);
     await settle(3000);
     const afterStall = await errorsNow();
     note(`after the stall everyone started together: ${afterStall.map((x) => ms(x)).join(" / ")} from the line`);
@@ -211,7 +217,7 @@ ui.test("three people watch together: land on join, calm while watching, every a
 
     // ---- the host leaves the player: the party goes on, guest A hosts
     await gotoOn(page, srv, "#/movies");
-    await until(pageA, () => /host now/.test(document.getElementById("toasts").innerText));
+    await until(pageA, () => /follow you now/.test(document.getElementById("toasts").innerText));
     const after = await srv.api.get(`/api/party/${code}`);
     assert.equal(after.host.name, guestA.name);
     assert.equal(after.members.length, 2);

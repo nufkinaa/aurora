@@ -73,11 +73,10 @@ const readShell = (abs) => {
 // the wrong kind would download every module twice. The script sits ahead of
 // the stylesheet so it never waits for it.
 //
-// Beside main.js's own graph, two modules boot imports dynamically are on the
+// Beside main.js's own graph, one module boot imports dynamically is on the
 // list: offline.js (awaited before the first screen can build — state.js
-// refreshProgress) and aurora-sky.js (the glass look's sky; it was on the
-// hand-kept list too).
-const BOOT_ENTRIES = ["/js/main.js", "/js/offline.js", "/js/aurora-sky.js"];
+// refreshProgress).
+const BOOT_ENTRIES = ["/js/main.js", "/js/offline.js"];
 // Address (location.hash) -> the screen module main.js loads for it. READ
 // FROM main.js's own route table (`route("/movies", lazy("./screens/browse.js"
 // …))`) every time the file changes — this was a table kept by hand here, and
@@ -101,7 +100,7 @@ const routeEntries = (publicDir) => {
   }
   const toUrl = (spec) => path.posix.normalize(path.posix.join("/js", spec));
   // helpers that stand for one screen: `const renderDetailLazy = (root, opts) =>
-  //   import("./screens/discover-detail.js")…`
+  //   import("./screens/title.js")…`
   const helpers = new Map();
   for (const m of source.matchAll(/^const (\w+) = \([^)]*\) =>\s*import\("(\.\/[^"]+\.js)"\)/gm)) helpers.set(m[1], toUrl(m[2]));
   const byModule = new Map(); // module URL -> [address patterns]

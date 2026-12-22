@@ -1,288 +1,239 @@
-// Saving to a PHONE (elia, 2026-10-20: "phone is the second most popular
-// platform so it has to be fast, stable and polished").
+// Keeping films on the device, as a person does it: one press, one question about the size (once
+// for ever), and it is on Downloads, playing with no network at all.
 //
-// The report: on his iPhone, an episode's offline button → Original "just
-// says 'Preparing on the server' and does not start the download". The
-// server had ONE slot for every copy, and a play-ready copy made ahead of
-// time after a download held it while somebody's stream was being encoded;
-// the person's ten-second repackaging waited behind it, saying nothing
-// (src/media/offline.js, test/offline-queue.test.js). This server is put in
-// that state on purpose (support/offline-busy.js): a viewer encode that does
-// not end, and a made-ahead copy of Test Film Two waiting for the encoder.
-//
-// And what a phone is offered: Save offline (kept inside Aurora, playable with
-// no server) wherever it used to be handed the raw file (on an iPhone that
-// went to Files, outside Aurora, with no progress here) — the episode card,
-// the title page, the season bar, a sources sheet. A computer keeps both.
-//
-// These pages have a service worker (it is what plays a saved copy), so they
-// make their own contexts instead of the suite's.
+// The server is busy on purpose (support/offline-busy.js): a viewer's encode that does not end,
+// and a copy of Test Film Two made ahead of time that waits for the encoder. That is how elia's
+// iPhone once said "Preparing on the server" for ever.
 const path = require("path");
-const fs = require("fs");
-const assert = require("node:assert/strict");
-const { suite, DESKTOP, PHONE } = require("./helpers");
-// an async check is asked from the test's side (support/poll.js says why)
-const { pollPage } = require("./support/poll");
+const { suite, DESKTOP, PHONE, assertNoHorizontalOverflow } = require("./helpers");
+const { open, until, press, save, saved, all, job, parts, plays, row, card, menu, assert } = require("./support/saving");
 
-const ui = suite({
-  server: { preload: [path.join(__dirname, "support", "offline-busy.js")], env: { UI_OFFLINE_BUSY: "1" } },
-});
-const SMALL = { width: 375, height: 667 };
-const SHOTS = path.join(__dirname, "..", "..", "docs", "qa", "phone-offline");
-const shot = async (page, name) => {
-  if (!process.env.UI_SHOTS) return;
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await page.screenshot({ path: path.join(SHOTS, `test-${name}.png`) }).catch(() => {});
+const ui = suite({ server: { preload: [path.join(__dirname, "support", "offline-busy.js")], env: { UI_OFFLINE_BUSY: "1" } } });
+const CUT = [/Failed to load resource/, /ERR_INTERNET_DISCONNECTED/, /WebSocket/, /net::ERR/];
+const withPage = (viewport, fn, opts) => async ({ srv, freshProfile }) => {
+  const profile = await freshProfile(opts && opts.person);
+  const h = await open(ui, srv, profile, viewport, opts);
+  try { await fn({ ...h, srv, lib: srv.lib, profile }); assert.deepEqual(h.errors, []); } finally { await h.context.close().catch(() => {}); }
 };
+const toastSays = (page, text) => page.locator("#toasts .toast", { hasText: text }).first().waitFor();
 
-const seedSignIn = async (page, profile) => {
-  await page.addInitScript(({ id }) => {
-    try {
-      if (sessionStorage.getItem("ui-test-seeded")) return;
-      sessionStorage.setItem("ui-test-seeded", "1");
-      localStorage.setItem("aurora-profile", id);
-      localStorage.setItem("aurora-kbd-hint", "1");
-    } catch {}
-  }, { id: profile.id });
-};
+ui.test("a phone: the best size lands though the server is busy, and the size is never asked again", withPage(PHONE, async ({ page, srv, lib }) => {
+  await press(page, lib.film2.id, "Best"); // (an MKV: repackaged on the server)
+  await card(page, "Test Film Two").waitFor({ timeout: 120000 });
+  assert.equal((await srv.api.get(`/api/offline/status/${lib.film2.id}?q=1080`)).state, "queued", "the copy made ahead of time still waits its turn");
+  await press(page, lib.film1.id, null);
+  await card(page, "Test Film One").waitFor({ timeout: 30000 });
+  assert.match(await page.innerText(".dl-room"), /used, room for/);
+}));
 
-// A page with its service worker, as a phone (touch, coarse pointer) or a computer.
-const open = async (srv, profile, viewport, { init = null } = {}) => {
-  const phone = viewport.width < 600;
-  const context = await ui.browser.newContext({ viewport, serviceWorkers: "allow", ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}) });
-  await context.route((url) => url.origin !== srv.url && /^https?:$/.test(url.protocol), (route) => route.fulfill({ status: 404, body: "" }).catch(() => {}));
-  const page = await context.newPage();
-  page.setDefaultTimeout(20000);
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String((e && e.stack) || e)));
-  await seedSignIn(page, profile);
-  if (init) await page.addInitScript(init);
-  const go = async (hash, selector = "#app .screen") => {
-    if (!page.url().startsWith(srv.url)) await page.goto(`${srv.url}/${hash}`, { waitUntil: "domcontentloaded" });
-    else await page.evaluate((h) => { location.hash = h; }, hash);
-    await page.waitForSelector(selector, { timeout: 30000 });
-  };
-  return { context, page, errors, go };
-};
-const controlled = (page) => page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 30000 });
-const pick = async (page, label) => {
-  await page.waitForSelector(".offline-sheet .offline-opt");
-  await page.locator(".offline-sheet .offline-opt", { hasText: label }).first().click();
-};
+ui.test("from a title's page: Download, its progress on the button, then Downloaded, where Remove is; an episode from its own menu", withPage(PHONE, async ({ page, go, lib }) => {
+  const tool = page.locator('[data-ui="detail.offline"]');
+  let release;
+  const held = new Promise((r) => { release = r; });
+  await page.route("**/stream/video/**", async (route) => { await held; route.continue().catch(() => {}); });
+  await go(`#/movie/${lib.film1.id}`, '[data-ui="detail.offline"]:not([disabled])');
+  await tool.click();
+  await page.locator('[data-ui="download.size"]', { hasText: /^Best/ }).click();
+  await tool.filter({ hasText: "%" }).waitFor();
+  release();
+  await tool.filter({ hasText: "Downloaded" }).waitFor({ timeout: 30000 });
+  await tool.click();
+  await page.locator(".menu-line", { hasText: "Remove from this device" }).click();
+  await tool.filter({ hasText: /^Download$/ }).waitFor();
+  await go(`#/show/${lib.show.id}`, '[data-ep="1x1"]');
+  await page.locator('[data-ep="1x1"] .icon-btn').click();
+  await page.locator(".menu-line", { hasText: "Download" }).click();
+  await until(async () => (await all(page)).includes(lib.e1.id), "the episode is here");
+}));
 
-ui.test("the iPhone report: Original is saved in seconds while the server is busy with somebody's stream and a copy made ahead of time — never 'Preparing' for ever", async ({ srv, freshProfile }) => {
-  const { context, page, errors, go } = await open(srv, await freshProfile(), PHONE);
+ui.test("one that has to wait is there from the first second, says so in plain words, and Stop stops it on the server too", withPage(PHONE, async ({ page, srv, lib }) => {
+  // an encode: it waits behind somebody's stream
+  await page.evaluate(async (id) => {
+    const [o, { api }] = await Promise.all([import("/js/offline.js"), import("/js/api.js")]);
+    o.saveItem(await api.item(id), () => {}, async () => "480").catch(() => {});
+  }, lib.film2.id);
+  await row(page, lib.film2.id).waitFor();
+  assert.match(await row(page, lib.film2.id).innerText(), /Test Film Two\s+(Getting ready|Waiting)/);
+  await until(async () => (await srv.api.get(`/api/offline/status/${lib.film2.id}?q=480`)).state === "queued", "asked for on the server");
+  await menu(page, row(page, lib.film2.id), "Stop");
+  await row(page, lib.film2.id).waitFor({ state: "detached" });
+  await until(async () => (await srv.api.get(`/api/offline/status/${lib.film2.id}?q=480`)).state === "idle", "the server was told");
+}));
+
+ui.test("an episode on a phone: its progress, then it plays with the network cut; the page says there is no connection and keeps what is here", { allow: CUT }, withPage(PHONE, async ({ page, context, lib }) => {
+  let release;
+  const held = new Promise((r) => { release = r; });
+  await page.route("**/stream/video/**", async (r) => { await held; r.continue().catch(() => {}); });
+  await press(page, lib.e1.id);
+  await row(page, lib.e1.id).waitFor();
+  assert.match(await row(page, lib.e1.id).innerText(), /Test Show S1 E1/);
+  release();
+  await card(page, "Test Show").waitFor({ timeout: 30000 });
+  await context.setOffline(true);
+  await page.waitForFunction(() => /No connection/.test(document.querySelector(".dl-note:not([hidden])")?.innerText || ""));
+  assert.equal(await page.locator('[data-ui="downloads.trip"]').isVisible(), false, "nothing is offered that needs a connection");
+  await assertNoHorizontalOverflow(page, "no connection");
+  await card(page, "Test Show").click();
+  await plays(page);
+  await context.setOffline(false);
+}));
+
+ui.test("opened from cold with no server: Aurora comes up on Downloads, and what is here plays", { allow: CUT }, withPage(PHONE, async ({ page, context, srv, lib, profile }) => {
+  assert.equal(await save(page, lib.film1.id), "original");
+  await page.waitForTimeout(800); // (the worker keeps who you are for a start with no server)
+  await page.close();
+  await context.setOffline(true);
+  const cold = await context.newPage();
+  await cold.addInitScript((id) => localStorage.setItem("aurora-profile", id), profile.id);
+  await cold.goto(`${srv.url}/`, { waitUntil: "domcontentloaded" });
+  await card(cold, "Test Film One").click({ timeout: 30000 });
+  await plays(cold);
+  await context.setOffline(false);
+}));
+
+ui.test("a show is one poster; its episodes come off one by one or all at once, and Undo brings them back", withPage(DESKTOP, async ({ page, lib }) => {
+  for (const e of [lib.e1, lib.e2, lib.e3]) await save(page, e.id);
+  const show = card(page, "Test Show");
+  await show.filter({ hasText: "3 episodes" }).waitFor();
+  await show.click();
+  await page.click('.modal [aria-label="Remove S1 E2"]');
+  await page.click('.modal .btn:visible:has-text("Undo")');
+  await page.waitForTimeout(6500);
+  assert.equal((await all(page)).length, 3, "Undo kept it");
+  await page.click('.modal [aria-label="Remove S1 E2"]');
+  await until(async () => (await all(page)).length === 2, "gone once the Undo has passed");
+  await page.keyboard.press("Escape");
+  await menu(page, show, "Remove them all");
+  await show.waitFor({ state: "detached" });
+  await page.click(".toast-act");
+  await show.filter({ hasText: "2 episodes" }).waitFor();
+}));
+
+ui.test("what you finished goes in one press", withPage(DESKTOP, async ({ page, srv, lib, profile }) => {
+  for (const f of [lib.film1, lib.e1]) await save(page, f.id);
+  await srv.api.setProgress(profile, lib.film1.id, 59, 60);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.click('[data-ui="downloads.clearwatched"]:has-text("Remove 1 watched")');
+  await until(async () => (await all(page)).join() === lib.e1.id, "only the watched one went");
+}));
+
+ui.test("no room on the device: said before anything is fetched, with a way on; one stopped half-way leaves nothing behind", withPage(PHONE, async ({ page, lib }) => {
+  await page.evaluate(() => sessionStorage.setItem("tight", "1"));
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#app .screen");
+  await press(page, lib.film1.id);
+  await toastSays(page, "Not enough room on this device");
+  await row(page, lib.film1.id).filter({ hasText: "Not enough room" }).waitFor();
+  await menu(page, row(page, lib.film1.id), "Stop");
+  await page.evaluate(() => sessionStorage.removeItem("tight"));
+  await page.waitForFunction(() => !(history.state && history.state.over)); // (the menu's own step back has landed)
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#app .screen");
+  await page.route("**/stream/video/**", () => {}); // never answered
+  await press(page, lib.film1.id, null);
+  await row(page, lib.film1.id).waitFor();
+  await page.waitForTimeout(1000);
+  await menu(page, row(page, lib.film1.id), "Stop");
+  await until(() => page.evaluate(async () => {
+    if ((await (await caches.open("aurora-media")).keys()).length) return false;
+    try { const base = await (await navigator.storage.getDirectory()).getDirectoryHandle("aurora-offline"); for await (const [, d] of base.entries()) for await (const _ of d.entries()) return false; } catch {}
+    return true;
+  }), "no half a film anywhere", 15000);
+}, { init: () => { try { if (sessionStorage.getItem("tight")) navigator.storage.estimate = async () => ({ quota: 4 * 1024 * 1024, usage: 3 * 1024 * 1024 }); } catch {} } }));
+
+ui.test("Fill up for a trip: what you are watching and what else there is, within the time and the room; one press brings it", withPage(PHONE, async ({ page, srv, lib, profile }) => {
+  await srv.api.setProgress(profile, lib.e1.id, 20, 45);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.click('[data-ui="downloads.trip"]');
+  const first = page.locator('[data-ui="downloads.trip.go"]').first();
+  await first.filter({ hasText: /2 hours[\s\S]*Test Show/ }).waitFor();
+  assert.match(await first.innerText(), /MB$/, "and what it comes to");
+  await first.click();
+  await page.locator('[data-ui="download.size"]', { hasText: "Best" }).click();
+  await until(async () => { const ids = await all(page); return ids.includes(lib.e1.id) && ids.includes(lib.film1.id); }, "the episode you stopped in and a film are here", 120000);
+}));
+
+ui.test("Children mode on the same device sees only its own: not on the page, not by the address; and the grown-up's copy is still there afterwards", { allow: [/403/] }, async ({ srv, freshProfile }) => {
+  const [grown, kid] = [await freshProfile(), await freshProfile({ kids: { maxAge: 7 } })];
+  const a = await open(ui, srv, grown, DESKTOP);
   try {
-    // the server is in the reported state: a made-ahead copy of this very film waits for the encoder
-    const film = srv.lib.film2; // an MKV: Original is a repackaging (video copied, sound to AAC)
-    await go(`#/movie/${film.id}`, '[data-ui="detail.offline"]');
-    await controlled(page);
-    const btn = page.locator('[data-ui="detail.offline"]').first();
-    const t0 = Date.now();
-    await btn.click();
-    await pick(page, "Original");
-    await page.waitForFunction(() => /Saved/.test(document.querySelector('[data-ui="detail.offline"]').textContent), null, { timeout: 30000 });
-    const secs = (Date.now() - t0) / 1000;
-    assert.ok(secs < 25, `saved in ${secs.toFixed(1)} s`);
-    assert.ok(srv.log().some((l) => /\[offline\] ready \w+ at original/.test(l)), "the server made the copy");
-    // it is on the device, and the made-ahead copy is still waiting (nothing was lost)
-    await go("#/saved", ".saved-section");
-    await page.locator(".saved-section .dl-row", { hasText: film.title }).waitFor();
-    const ahead = await srv.api.get(`/api/offline/status/${film.id}?q=1080`);
-    assert.equal(ahead.state, "queued");
-    assert.deepEqual(errors, []);
-  } finally {
-    await context.close().catch(() => {});
-  }
+    await save(a.page, srv.lib.film1.id);
+    await card(a.page, "Test Film One").waitFor();
+    const b = await open(ui, srv, kid, DESKTOP, { context: a.context });
+    await b.page.waitForSelector(".empty");
+    assert.equal(await b.page.locator(".card").count(), 0);
+    await b.go(`#/play/${srv.lib.film1.id}?offline=1`);
+    await b.page.waitForTimeout(1500);
+    assert.ok(!/#\/play\//.test(b.page.url()), "and it does not play by its address");
+    assert.ok(await saved(a.page, srv.lib.film1.id));
+  } finally { await a.context.close().catch(() => {}); }
 });
 
-ui.test("a save that has to wait says why — on the title, My downloads and On this device, with a moving bar and Cancel; Cancel stops it on the server too", async ({ srv, freshProfile }) => {
-  const { context, page, errors, go } = await open(srv, await freshProfile(), PHONE);
-  try {
-    const film = srv.lib.film1;
-    await go(`#/movie/${film.id}`, '[data-ui="detail.offline"]');
-    await controlled(page);
-    const btn = page.locator('[data-ui="detail.offline"]').first();
-    await btn.click();
-    await pick(page, "480p"); // an encode: it waits while somebody's stream is being encoded
-    await page.waitForFunction(() => /Waiting/.test(document.querySelector('[data-ui="detail.offline"]').textContent), null, { timeout: 15000 });
-    const row = page.locator('.device-job[data-state="preparing"]');
-    for (const [hash, heading] of [["#/downloads", /Saving to this device/], ["#/saved", /Saving now/]]) {
-      await go(hash, ".device-jobs:not(.hidden) .device-job");
-      assert.match(await page.locator(".device-jobs .row-title").innerText(), heading);
-      const text = await row.innerText();
-      assert.match(text, /Waiting for the server/);
-      assert.match(text, /converting somebody's stream/);
-      const bar = await row.locator(".dl-bar.dl-bar-idle").boundingBox();
-      assert.ok(bar && bar.height >= 2 && bar.width > 100, "a bar that shows it is alive");
-      const cancel = await row.locator("button", { hasText: "Cancel" }).boundingBox();
-      assert.ok(cancel && cancel.height >= 40, "Cancel is a real tap target");
-      await shot(page, `waiting-${hash.slice(2)}`);
-    }
-    // On this device: the save under way comes before Your files' picker (it was below the fold)
-    const order = await page.evaluate(() => [".saving-host", ".lf"].map((s) => (document.querySelector(s) || { getBoundingClientRect: () => ({ top: -1 }) }).getBoundingClientRect().top));
-    assert.ok(order[0] >= 0 && order[0] < order[1], `Saving now above Your files (${order})`);
-    assert.ok(order[0] < 844, "and on the first screen");
-    const status = await srv.api.get(`/api/offline/status/${film.id}?q=480`);
-    assert.equal(status.state, "queued");
-    assert.equal(status.wait.reason, "viewers");
-    await row.locator("button", { hasText: "Cancel" }).click();
-    await page.waitForSelector(".device-jobs.hidden", { state: "attached" });
-    await pollPage(page, async (id) => (await (await fetch(`/api/offline/status/${id}?q=480`)).json()).state === "idle", film.id, { timeout: 10000 });
-    assert.ok(srv.log().some((l) => new RegExp(`${film.id} at 480: cancelled`).test(l)), "the server was told");
-    assert.deepEqual(errors, []);
-  } finally {
-    await context.close().catch(() => {});
-  }
-});
+// ---------- interrupted ----------
+// (128 KB a part: the film is twenty of them)
+const SMALL = { "aurora-offline-part-bytes": "131072" };
 
-for (const [name, viewport] of [["phone 390", PHONE], ["desktop", DESKTOP]]) {
-  const phone = viewport.width < 600;
-  ui.test(`${name}: what each download button does — ${phone ? "Save offline inside Aurora on the episode card, the title page, the season bar and the sources sheet" : "the file to this computer, and Save offline beside it"}`, async ({ srv, freshProfile }) => {
-    const { context, page, errors, go } = await open(srv, await freshProfile(), viewport);
-    try {
-      await go(`#/show/${srv.lib.show.id}`, ".episode-wrap");
-      await page.waitForTimeout(800);
-      const count = (sel) => page.locator(sel).count();
-      if (phone) {
-        assert.equal(await count('.episode-wrap [data-ui="detail.episode.offline"]'), 3, "every episode on disk: Save offline");
-        assert.equal(await count('[data-ui="detail.episode.download"]'), 0, "no raw file on a phone's card");
-        // (Save the next 3 / Save the season gave way to one button: Choose episodes — offline-choose.test.js)
-        assert.match(await page.locator('[data-ui="detail.offline.choose"]').first().innerText(), /Save episodes/);
-        assert.equal(await count('[data-ui="detail.offline.seasonall"]'), 0);
-        assert.equal(await count(".season-pill:has-text('Download the files')"), 0);
-        // 40 px to the finger, nothing on top of them, nothing past the edge
-        await page.evaluate(() => document.querySelector(".episode-wrap").scrollIntoView({ block: "center", inline: "nearest" }));
-        await page.waitForTimeout(400);
-        const boxes = await page.evaluate(() => [...document.querySelectorAll(".episode-wrap")].slice(0, 1).flatMap((w) => [...w.querySelectorAll(":scope > .ep-action")].filter((b) => !b.hidden).map((b) => { const r = b.getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { ui: b.dataset.ui, w: r.width, h: r.height, hit: !!at && (at === b || b.contains(at)) }; })));
-        for (const b of boxes) assert.ok(b.w >= 40 && b.h >= 40 && b.hit, `${b.ui}: ${Math.round(b.w)}×${Math.round(b.h)}, tappable ${b.hit}`);
-        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, "no sideways scroll");
-        await shot(page, `buttons-${name.replace(/ /g, "-")}-show`);
-        // the hold sheet (a long press on the card opens its sources): the "Yours" row keeps it inside Aurora
-        await page.locator('.episode-wrap .episode[data-ep="1x1"]').dispatchEvent("contextmenu");
-        await page.waitForSelector(".src-card.owned");
-        assert.equal(await count('.src-card.owned [data-ui="detail.source.download"]'), 0);
-        assert.equal(await count('.src-card.owned [data-ui="detail.offline"]'), 1);
-        await shot(page, `buttons-${name.replace(/ /g, "-")}-sheet`);
-      } else {
-        assert.equal(await count('[data-ui="detail.episode.download"]'), 3, "a computer: the file, from each card");
-        // (offline-look 2026-11-10: a computer keeps copies inside Aurora too — both, side by side)
-        assert.equal(await count('[data-ui="detail.episode.offline"]'), 3, "and Save to this device beside it");
-        assert.match(await page.locator('[data-ui="detail.offline.choose"]').first().innerText(), /Save episodes/);
-        assert.match(await page.locator(".season-pill", { hasText: "Download the files" }).innerText(), /\(3\)/);
-      }
-      await go(`#/movie/${srv.lib.film1.id}`, '[data-ui="detail.offline"]');
-      assert.equal(await count('[data-ui="detail.download.device"]'), phone ? 0 : 1);
-      assert.ok(await count('[data-ui="detail.offline"]') >= 1, "Save offline on the title page");
-      assert.deepEqual(errors, []);
-    } finally {
-      await context.close().catch(() => {});
-    }
+ui.test("a reload in the middle: it carries on by itself from what is already here, and the copy plays and seeks with the network cut", { allow: CUT }, withPage(PHONE, async ({ page, context, lib }) => {
+  const asked = [];
+  let reloaded = false;
+  let release;
+  const held = new Promise((r) => { release = r; });
+  await context.route("**/stream/video/**", async (route) => {
+    asked.push({ part: Number((/bytes=(\d+)/.exec(route.request().headers().range) || [])[1]) / 131072, reloaded });
+    if (!reloaded && asked.length > 6) { await held; return route.abort("connectionreset").catch(() => {}); }
+    route.continue().catch(() => {});
   });
-}
+  await press(page, lib.film1.id);
+  await until(async () => (await parts(page)) === 6, "six parts in");
+  reloaded = true;
+  await page.reload({ waitUntil: "domcontentloaded" });
+  release();
+  await card(page, "Test Film One").waitFor({ timeout: 60000 });
+  assert.equal(await parts(page), 20, "every part, once");
+  assert.deepEqual(asked.filter((x) => x.reloaded && x.part < 6), [], "nothing already here is fetched again");
+  await context.setOffline(true);
+  await card(page, "Test Film One").click();
+  await plays(page);
+  const at = await page.evaluate(async () => {
+    const v = document.querySelector(".player video");
+    await new Promise((r) => { v.addEventListener("seeked", r, { once: true }); v.currentTime = v.duration - 3; });
+    return v.currentTime;
+  });
+  assert.ok(at > 50, `far ahead (${at})`);
+  await context.setOffline(false);
+}, { device: SMALL }));
 
-ui.test("phone 375: an episode saved from its card (progress on the card and in My downloads), played with the network cut, and removed from its card only after asking", { allow: [/Failed to load resource/, /ERR_INTERNET_DISCONNECTED/, /WebSocket/] }, async ({ srv, freshProfile }) => {
-  const { context, page, errors, go } = await open(srv, await freshProfile(), SMALL);
-  try {
-    await go(`#/show/${srv.lib.show.id}`, '.episode-wrap [data-ui="detail.episode.offline"]');
-    await controlled(page);
-    // the bytes held back: the save is seen under way
-    let release;
-    const held = new Promise((r) => { release = r; });
-    await page.route("**/stream/video/**", async (route) => { await held; route.continue().catch(() => {}); });
-    const epBtn = page.locator('.episode-wrap:has(.episode[data-ep="1x1"]) [data-ui="detail.episode.offline"]');
-    await epBtn.click();
-    await pick(page, "Original");
-    await page.waitForFunction(() => /%/.test((document.querySelector('.episode-wrap:has(.episode[data-ep="1x1"]) [data-ui="detail.episode.offline"]') || {}).textContent || ""));
-    assert.match(await epBtn.getAttribute("aria-label"), /episode 1: Saving \d+%/);
-    await go("#/downloads", '.device-job[data-state="saving"]');
-    assert.match(await page.locator(".device-job").innerText(), /Test Show · S1 E1[\s\S]*Saving to this device · \d+%/);
-    assert.equal(await page.locator(".device-job .dl-bar").count(), 1);
-    assert.match(await page.locator(".dl-empty .empty-title").innerText(), /Nothing downloading to the server/, "the server's empty list does not contradict the save above it");
-    await shot(page, "episode-saving-downloads");
-    release();
-    await page.unroute("**/stream/video/**");
-    await page.waitForSelector(".device-jobs.hidden", { state: "attached", timeout: 30000 });
-    // played from the device, with no network at all
-    await go("#/saved", '[data-ui="saved.play"]');
-    assert.match(await page.locator(".saved-section .dl-row").innerText(), /Test Show · S1 E1/);
-    await context.setOffline(true);
-    await page.locator('[data-ui="saved.play"]').first().click();
-    await page.waitForFunction(() => { const v = document.querySelector(".player video"); return v && !v.paused && v.currentTime > 1; }, null, { timeout: 30000 });
-    assert.match(await page.evaluate(() => document.querySelector(".player video").currentSrc), /\/offline\/media\//);
-    await shot(page, "episode-offline-playing");
-    await context.setOffline(false);
-    // the card says it is here; one tap asks before anything is removed
-    await go(`#/show/${srv.lib.show.id}`, '.episode-wrap [data-ui="detail.episode.offline"]');
-    await page.waitForFunction(() => document.querySelector('.episode-wrap:has(.episode[data-ep="1x1"]) [data-ui="detail.episode.offline"]').classList.contains("saved"));
-    await epBtn.click();
-    const ask = page.locator("#toasts .toast:has(button:has-text('Remove'))");
-    await ask.waitFor();
-    assert.equal(await epBtn.evaluate((b) => b.classList.contains("saved")), true, "nothing removed by the tap itself");
-    await ask.locator("button", { hasText: "Remove" }).click();
-    await page.waitForFunction(() => !document.querySelector('.episode-wrap:has(.episode[data-ep="1x1"]) [data-ui="detail.episode.offline"]').classList.contains("saved"));
-    assert.deepEqual(errors, []);
-  } finally {
-    await context.close().catch(() => {});
-  }
-});
+ui.test("as Safari keeps it: the line drops in the middle, the page says it waits, and it carries on by itself", { allow: CUT }, withPage(DESKTOP, async ({ page, context, lib }) => {
+  let down = false;
+  let seen = 0;
+  await context.route("**/stream/video/**", (route) => {
+    if (++seen === 5) down = true;
+    if (down) return route.abort("connectionreset").catch(() => {});
+    route.continue().catch(() => {});
+  });
+  await press(page, lib.film1.id);
+  await row(page, lib.film1.id).filter({ hasText: "Waiting for the connection" }).waitFor();
+  down = false;
+  await card(page, "Test Film One").waitFor({ timeout: 60000 });
+  assert.equal((await saved(page, lib.film1.id)).store, "cache");
+}, { device: { ...SMALL, "aurora-offline-opfs": "0" } }));
 
-ui.test("phone: no room on the device says so before anything is fetched; a save cancelled half-way leaves nothing behind", async ({ srv, freshProfile }) => {
-  // a browser with 1 MB to spare
-  const tight = () => {
-    try {
-      if (!sessionStorage.getItem("tight")) return;
-      navigator.storage.estimate = async () => ({ quota: 4 * 1024 * 1024, usage: 3 * 1024 * 1024 });
-    } catch {}
-  };
-  const { context, page, errors, go } = await open(srv, await freshProfile(), PHONE, { init: tight });
-  try {
-    const film = srv.lib.film1;
-    await go(`#/movie/${film.id}`, '[data-ui="detail.offline"]');
-    await controlled(page);
-    await page.evaluate(() => sessionStorage.setItem("tight", "1"));
-    await page.reload({ waitUntil: "domcontentloaded" });
-    const btn = page.locator('[data-ui="detail.offline"]').first();
-    await btn.waitFor();
-    await btn.click();
-    await pick(page, "Original");
-    await page.locator("#toasts .toast", { hasText: "not enough room on this device" }).first().waitFor();
-    await go("#/saved", '.device-job[data-state="failed"]');
-    assert.match(await page.locator(".device-job").innerText(), /Didn't save[\s\S]*not enough room on this device[\s\S]*Try a smaller size/);
-    assert.equal(await page.locator(".device-job button", { hasText: "Retry" }).count(), 1);
-    await shot(page, "storage-full");
-    await page.locator(".device-job button", { hasText: "Dismiss" }).click();
-    await page.evaluate(() => sessionStorage.removeItem("tight"));
-    await page.reload({ waitUntil: "domcontentloaded" });
-    // cancelled while the bytes come in
-    await page.route("**/stream/video/**", () => {}); // never answered
-    await go(`#/movie/${film.id}`, '[data-ui="detail.offline"]');
-    await btn.click();
-    await pick(page, "Original");
-    await go("#/saved", '.device-job[data-state="saving"]');
-    await page.locator(".device-job button", { hasText: "Cancel" }).click();
-    await page.waitForSelector(".device-jobs.hidden", { state: "attached" });
-    await page.locator("#toasts .toast", { hasText: "Save cancelled" }).first().waitFor();
-    // (the clear-up runs on after the job is gone and the toast is up: the
-    // record, then the subtitles saved before the picture — on a Linux runner
-    // the two subtitle entries were still there when this was asked at once)
-    const leftHere = () => page.evaluate(async () => {
-      const cache = (await caches.open("aurora-media").then((c) => c.keys())).map((r) => new URL(r.url).pathname);
-      // …nor in the browser's file system (where Chrome saves since round 2)
-      let files = 0;
-      try { const base = await (await navigator.storage.getDirectory()).getDirectoryHandle("aurora-offline"); for await (const [, d] of base.entries()) for await (const _ of d.entries()) files++; } catch {}
-      return { cache, files };
-    });
-    let left = await leftHere();
-    for (const end = Date.now() + 10000; (left.cache.length || left.files) && Date.now() < end; left = await leftHere()) await page.waitForTimeout(200);
-    assert.deepEqual(left.cache, [], "no half a film in the cache");
-    assert.equal(left.files, 0, "no half a film in the file system");
-    assert.equal(await page.locator(".saved-section .dl-row").count(), 0);
-    await page.unroute("**/stream/video/**");
-    assert.deepEqual(errors, []);
-  } finally {
-    await context.close().catch(() => {});
-  }
-});
+// ---------- keep the next episode with me ----------
+ui.test("an episode of mine watched to the end: the next one downloads by itself, once, and nothing is taken away", withPage(PHONE, async ({ page, lib }) => {
+  const engine = (what) => page.evaluate(async (w) => { const o = await import("/js/offline.js"); return w === "on" ? o.smartNext.set(true) : o.smartNext.check(); }, what);
+  await save(page, lib.e1.id);
+  await engine("on");
+  await page.evaluate((x) => { location.hash = `#/play/${x}?offline=1`; }, lib.e1.id);
+  await plays(page);
+  await page.evaluate(() => { const v = document.querySelector(".player video"); v.currentTime = v.duration - 1.5; });
+  await page.waitForFunction(() => { const v = document.querySelector(".player video"); return !v || v.ended || v.currentTime >= v.duration - 0.6; });
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => { location.hash = "#/downloads"; });
+  await until(async () => (await all(page)).includes(lib.e2.id), "episode 2 is here");
+  assert.equal((await saved(page, lib.e2.id)).quality, "original", "the same size as the one watched");
+  await engine("check");
+  assert.equal(await job(page), null, "not started again");
+  assert.ok((await all(page)).includes(lib.e1.id), "episode 1 stays");
+}));
 
 ui.run({ concurrency: 2 });

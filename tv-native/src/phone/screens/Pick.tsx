@@ -27,12 +27,12 @@ import {showToast} from '../../toast';
 import {WORDS as GROUP} from '../../groupPick'; // [group-pick]
 import {usePNav} from '../nav';
 import {aiEnabled, aiKnown} from '../aiStatus';
-import {BackBar, useColumn, usePageTop, useSolidBar} from '../ui/PageHead';
-import {useBarTop} from '../ui/TopBar';
-import {useTabBarSpace} from '../ui/TabBar';
+import {BackBar, useColumn, usePageTop, useSolidBar} from '../old/PageHead';
+import {useBarTop} from '../old/TopBar';
+import {useDockSpace} from '../ui/Dock';
 import Tap from '../ui/Tap';
 import {phoneNative} from '../native';
-import {GUTTER, RG_FIELD, RG_FIELD_ON} from '../theme';
+import {GUTTER, RG_FIELD, RG_FIELD_ON} from '../old/theme';
 import Burst from '../../play/Burst';
 import {LINEAR, tween, useCalm, useInFront, useTimers, useValue} from '../../play/anim';
 import {GLOW_SRC, Star} from '../../play/Star';
@@ -230,7 +230,7 @@ export default function Pick() {
   const bar = useSolidBar();
   const top = usePageTop();
   const column = useColumn();
-  const bottom = useTabBarSpace();
+  const bottom = useDockSpace();
   const navigation = usePNav();
   const front = useInFront(navigation as never);
   const {profileId} = useApp();

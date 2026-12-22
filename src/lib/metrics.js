@@ -1,6 +1,6 @@
 // Why is the server slow? The numbers the admin needs to answer that, in one
 // place: GET /api/admin/metrics (admin only; JSON, or Prometheus text with
-// ?fmt=prom) and the admin page's Server → Health card.
+// ?fmt=prom) and the admin page (Server).
 //
 //   requests     per route GROUP — the request's shape ("/api/item/:id",
 //                lib/tel/scrub.js: a path word the server does not have is
@@ -43,7 +43,7 @@ let scrub = null;
 const groupOf = (req) => {
   const p = req.path || req.url || "/";
   // the shells and the static files are one group each: their names are not routes
-  if (p === "/" || p === "/admin" || p === "/web" || p === "/link") return `page ${p}`;
+  if (p === "/" || p === "/admin" || p === "/link") return `page ${p}`;
   if (/^\/(css|js|vendor)\//.test(p) || /\.(js|css|png|ico|webmanifest|svg|woff2|json|html|txt|apk)$/i.test(p)) {
     if (!/^\/(api|stream|img)\//.test(p)) return "static";
   }

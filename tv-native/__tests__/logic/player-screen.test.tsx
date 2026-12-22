@@ -247,13 +247,14 @@ describe('the end', () => {
 
   test('a film: how it was, in one press; then like it, or the end', async () => {
     mockServer.similar = {items: ['A', 'B', 'C', 'D'].map(t => ({id: t, imdbId: `tt${t}`, title: `Film ${t}`, type: 'movie'}))};
+    mockServer.mayAskHow = {ask: true};
     await open(film);
     await start(5890);
     await report(5940);
     await wait(100);
     expect(said()).toContain('How was it?');
     await press('It was good');
-    expect(last('rate')).toEqual(['me', 'tt1160419', 4]);
+    expect(last('sayHow')).toEqual(['me', 'f1', 'good']);
     expect(said()).not.toContain('How was it?');
     await act(async () => mockVideo.props.onEnd());
     await wait(300);
@@ -265,7 +266,6 @@ describe('the end', () => {
 
   test('a film of a series: the next one, counting on the last screen', async () => {
     mockServer.franchiseNext = {next: {kicker: 'Next', position: 2, total: 3, entry: {title: 'Dune: Part Two', type: 'movie', onServer: {id: 'f2', type: 'movie'}}}};
-    mockServer.state = {progress: {}, ratings: {tt1160419: 5}}; // (rated already: not asked)
     await open(film);
     await start(5890);
     await report(5940);
@@ -333,12 +333,36 @@ describe('watching together', () => {
     expect(mockSent.pop()).toEqual({type: 'party_leave'});
   });
 
+  test('one press asks somebody in: the first starts the watching together, the next goes along', async () => {
+    const who = (id: string, name: string, state = 'ok', line = '') => ({id, name, state, line, waitMin: 0});
+    mockServer.askable = {people: [who('z', 'Zoe'), who('a', 'Avi'), who('k', 'Kid', 'kids', "Not for Kid's age")]};
+    mockServer.household = {items: []};
+    mockServer.householdSent = {items: [{hh: {to: [{id: 'z', at: 5}]}}]};
+    await open(film);
+    await start(300);
+    await key('menu');
+    await press('Watch together');
+    await press('Ask somebody in');
+    expect(said()).toMatch(/You and them.*Zoe.*Everyone.*Avi.*Kid.*Not for Kid's age/s);
+    mockSent.length = 0;
+    await press('\u200eZoe');
+    expect(mockSent.find(d => d.type === 'party_create')).toMatchObject({to: ['z']});
+    await told('party_created', {party: {...others({playing: true, position: 304}), you: 'h'}});
+    expect(said()).toContain('Asked');
+    await press('\u200eAvi');
+    expect(mockSent.find(d => d.type === 'party_ask')).toEqual({type: 'party_ask', to: ['a']});
+    await back();
+    expect(said()).toContain('Watching together');
+    expect(said()).toContain('ABCD');
+    await close();
+  });
+
   test('a leader sends the others along, and leaves only at the second Back', async () => {
     await open(film);
     await start(300);
     await key('menu');
     await press('Watch together');
-    await press('Start');
+    await press('Start with a code');
     await told('party_created', {party: {...others({playing: true, position: 304}), you: 'h'}});
     expect(said()).toContain('ABCD');
     await back();

@@ -50,11 +50,9 @@ before(async () => {
 const STATE = (p) => `/api/profiles/${p}/state`;
 // what the route composes, as Express's res.json writes it
 const composed = (p) => JSON.stringify({
-  progress: profiles.getProgressView(p),
+  ...profiles.clientHistory(p),
   ratings: profiles.getRatings(p),
   likedGenres: profiles.getLikedGenres(p),
-  episodeProgress: profiles.streamEpisodeProgress(p),
-  streamProgress: profiles.streamTitleProgress(p),
 });
 const ask = async (p, headers) => {
   const before = pool.stats.hits;
@@ -85,6 +83,21 @@ test("the answer is what the route composes, and is kept while nothing changes",
   // not a profile: refused before anything is kept
   assert.equal((await get(STATE("nobody"))).status, 404);
   assert.ok(![...pool._internals.entries.keys()].some((k) => k.includes("nobody")));
+});
+
+test("a stop in the end credits is finished in the answer, as in Home's row; what is stored stays", () => {
+  const film = `torrent|${"c".repeat(40)}|0`;
+  const episode = `torrent|${"d".repeat(40)}|0`;
+  profiles.setProgress("bob", film, 5600, 6000, { title: "Long", imdbId: "tt9300001", type: "movie" }); // 93 %
+  profiles.setProgress("bob", episode, 610, 660, { title: "Short", imdbId: "tt9300002", season: 1, episode: 1 }); // 50 s left
+  profiles.setProgress("bob", `torrent|${"e".repeat(40)}|0`, 5000, 6000, { title: "Not yet", imdbId: "tt9300003", type: "movie" });
+  const said = profiles.clientHistory("bob");
+  assert.equal(said.progress[film].finished, true);
+  assert.equal(said.progress[episode].finished, true);
+  assert.equal(said.episodeProgress["tt9300002:1:1"].finished, true);
+  assert.equal(said.streamProgress.tt9300001.finished, true);
+  assert.equal(said.streamProgress.tt9300003.finished, false);
+  assert.equal(profiles.getProgressView("bob")[film].finished, false);
 });
 
 test("every write that changes the answer ends the kept one at once", async () => {

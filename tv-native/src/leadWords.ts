@@ -1,6 +1,7 @@
 // What Home's first screen says about the title it carries (the website's screens/home.js leadSpec,
 // pickSpec). Pure.
 import type {HeroItem} from './api';
+import {lengthWords} from './when';
 
 export type LeadWords = {
   name: string;
@@ -8,6 +9,8 @@ export type LeadWords = {
   imdb: string | null;
   small: string;
   big: string;
+  /** Seconds of it still to run (0: not known). */
+  left: number;
   /** How far through, 0 to 1. */
   share: number;
   /** The one button. `opens`: it leads to the title's page, there is nothing to play yet. */
@@ -19,11 +22,6 @@ export type LeadWords = {
 
 const isEpisode = (i: HeroItem) => i.season != null && i.episode != null;
 export const imdbOf = (i: HeroItem): string | null => (/tt\d+/.exec(`${i.imdbId || ''} ${i.seriesKey || ''}`) || [null])[0];
-/** "2 h 14 min" */
-export const lengthWords = (s: number) => {
-  const m = Math.max(1, Math.round(s / 60));
-  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
-};
 
 export function leadWords(i: HeroItem): LeadWords {
   const p = i.upNext ? null : i.progress;
@@ -39,6 +37,7 @@ export function leadWords(i: HeroItem): LeadWords {
       ? `${i.upNext ? 'Up next \u00b7 ' : ''}S${i.season} E${i.episode}${i.showTitle && i.title && i.title !== i.showTitle ? ` \u00b7 ${i.title}` : ''}`
       : [i.rating ? `\u2605 ${i.rating}` : null, i.year, ...(i.genres || []).slice(0, 2)].filter(Boolean).join(' \u00b7 '),
     big: share > 0 ? `${lengthWords(p!.duration - p!.position)} left` : runs ? lengthWords(runs) : '',
+    left: share > 0 ? p!.duration - p!.position : runs,
     share,
     act: share > 0 && p!.position > 10 ? 'Resume' : opens && !i.seriesKey ? 'Have a look' : 'Play',
     opens,

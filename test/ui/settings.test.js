@@ -1,277 +1,168 @@
-// Settings: every section renders, switches flip and stay flipped across
-// navigation and a reload, the theme changes, the notifications switch copes
-// with a browser that says no.
+// Settings: five groups, and what a person sets there is still so after a reload and on their
+// other devices.
 const assert = require("node:assert/strict");
 const { suite, waitForScreen, PHONE, assertNoHorizontalOverflow } = require("./helpers");
-// an async check is asked from the test's side (support/poll.js says why)
-const { pollPage } = require("./support/poll");
 
 const ui = suite();
+const GROUPS = ["Account", "Watching", "Subtitles", "Downloads", "Devices"];
+const line = (page, label) => page.locator(".set-main .line", { hasText: label }).first();
+const open = async (h, group) => { await h.goto(`#/preferences/${group}`); await h.page.waitForSelector(".set-main .line"); };
+const prefs = async (h, p) => ((await h.api.get("/api/profiles")).profiles || (await h.api.get("/api/profiles"))).find((x) => x.id === p.id).prefs || {};
+// asked from here until it is so (these ask the server, not the page)
+const until = async (fn, what) => { for (const end = Date.now() + 10000; ;) { if (await fn()) return; assert.ok(Date.now() < end, what); await new Promise((r) => setTimeout(r, 100)); } };
+const said = (page, re) => page.waitForFunction((s) => new RegExp(s).test(document.getElementById("toasts").innerText), re.source);
 
-// What the page is made of: three sections up front, the rest behind "More settings".
-const UP_FRONT = ["Your profile", "Appearance", "Watching", "Subtitles"];
-// (A "Sign-in" section joins these once sign-in mode is transition/closed;
-// the private instance runs in mode "open", where it is not rendered.)
-const BEHIND_MORE = ["Your home page", "Downloads", "On the TV", "Internet", "Watch without internet", "Privacy", "What's new"];
-
-const headings = (page, onlyVisible = false) =>
-  page.evaluate((onlyVisible) => [...document.querySelectorAll("#app .pref-section")]
-    .filter((s) => !onlyVisible || s.offsetParent !== null)
-    .map((s) => (s.querySelector(".pref-head") || {}).textContent.trim()), onlyVisible);
-const sw = (label) => `#app button[role="switch"][aria-label="${label}"]`;
-// the rows are built after the screen appears (some wait on the server)
-const SWITCHES = 8;
-const ready = (page) => page.waitForFunction((n) => document.querySelectorAll('#app button[role="switch"]').length >= n, SWITCHES);
-const openMore = async (page) => {
-  await ready(page);
-  const more = page.locator(".pref-more-toggle");
-  if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
-  await page.waitForSelector(".pref-more.open");
-};
-
-ui.test("every section renders, and More settings opens the rest", async ({ page, goto, signIn, freshProfile }) => {
-  const me = await freshProfile();
-  await signIn(me);
+ui.test("a phone: five names, each opens its own page and Back returns; nothing is wider than the screen", { viewport: PHONE }, async ({ page, goto, signIn, freshProfile }) => {
+  await signIn(await freshProfile());
   await goto("#/preferences");
-  assert.match(await page.textContent(".browse-head"), new RegExp(`Settings\\s*for ${me.name}`));
-  assert.equal(await page.textContent(".pref-profile-name"), me.name);
+  assert.deepEqual(await page.locator(".set-list b").allInnerTexts(), GROUPS);
+  for (const name of GROUPS) {
+    await page.locator(".set-list .line", { hasText: name }).first().click();
+    await page.locator(".set-main h2", { hasText: name }).waitFor();
+    await assertNoHorizontalOverflow(page, name);
+    await page.click(".set-back");
+    await page.waitForSelector(".set-list");
+  }
+});
 
-  const all = await headings(page);
-  for (const name of [...UP_FRONT, ...BEHIND_MORE]) assert.ok(all.includes(name), `no "${name}" section; the page has ${JSON.stringify(all)}`);
-
-  const more = page.locator(".pref-more-toggle");
-  assert.equal(await more.getAttribute("aria-expanded"), "false");
-  const before = await headings(page, true);
-  for (const name of UP_FRONT) assert.ok(before.includes(name), `"${name}" should be visible without opening More settings`);
-  for (const name of BEHIND_MORE) assert.ok(!before.includes(name), `"${name}" is visible before More settings is opened`);
-
-  await more.click();
-  assert.equal(await more.getAttribute("aria-expanded"), "true");
-  await page.waitForFunction((want) => {
-    const seen = [...document.querySelectorAll("#app .pref-section")].filter((s) => s.offsetParent !== null).map((s) => s.querySelector(".pref-head").textContent.trim());
-    return want.every((w) => seen.includes(w));
-  }, BEHIND_MORE);
-  // no section is an empty shell
-  const empty = await page.evaluate(() => [...document.querySelectorAll("#app .pref-section")]
-    .filter((s) => s.offsetParent !== null && s.innerText.trim().length <= s.querySelector(".pref-head").textContent.trim().length)
-    .map((s) => s.querySelector(".pref-head").textContent.trim()));
-  assert.deepEqual(empty, [], "sections with nothing in them");
-
-  // open stays open on the next visit
+ui.test("a computer: the names stay at the left, one press shows another group, Back leaves Settings", async ({ page, goto, signIn, freshProfile }) => {
+  await signIn(await freshProfile());
   await goto("#/movies");
   await goto("#/preferences");
-  assert.equal(await page.locator(".pref-more-toggle").getAttribute("aria-expanded"), "true");
+  assert.deepEqual(await page.locator(".set-side a").allInnerTexts(), GROUPS);
+  for (const name of ["Subtitles", "Devices"]) {
+    await page.click(`.set-side a:has-text("${name}")`);
+    await page.locator(".set-main h2", { hasText: name }).waitFor();
+  }
+  await page.goBack();
+  await page.waitForFunction(() => location.hash === "#/movies");
 });
 
-ui.test("the page fits a phone, sections and all", { viewport: PHONE }, async ({ page, goto, signIn, freshProfile }) => {
-  await signIn(await freshProfile());
-  await goto("#/preferences");
-  await assertNoHorizontalOverflow(page, "Settings");
-  await openMore(page);
-  await assertNoHorizontalOverflow(page, "Settings with More settings open");
-  assert.ok((await headings(page, true)).length >= 9);
-});
-
-ui.test("every switch flips, and stays flipped across navigation and a reload", async ({ page, goto, signIn, freshProfile, api }) => {
-  const me = await freshProfile();
-  await signIn(me);
-  await goto("#/preferences");
-  await openMore(page);
-  // (the notifications switch asks the browser first, and "Help improve
-  // Aurora" does not persist — a reported bug: each has its own test below)
-  const labels = (await page.evaluate(() => [...document.querySelectorAll('#app button[role="switch"]')].map((b) => b.getAttribute("aria-label"))))
-    .filter((l) => l !== "Notifications on this device" && l !== "Help improve Aurora");
-  // ("Dark box behind subtitles" became the subtitle look's Background choice,
-  // 2026-10-19; night mode and dialogue boost are switches — player-options.test.js)
-  for (const want of ["Trailers on the home page", "Play the next episode", "Subtitles on by themselves", "Night mode", "Dialogue boost", "Get the next episode ready", "Tidy up after watching", "Tell me when it's ready"]) {
-    assert.ok(labels.includes(want), `no "${want}" switch; found ${JSON.stringify(labels)}`);
-  }
-
-  const read = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#app button[role="switch"]')].map((b) => [b.getAttribute("aria-label"), b.getAttribute("aria-checked")])));
-  const start = await read();
-  for (const label of labels) {
-    const flipped = start[label] === "true" ? "false" : "true";
-    await page.click(sw(label));
-    await page.waitForFunction(([sel, v]) => document.querySelector(sel).getAttribute("aria-checked") === v, [sw(label), flipped]);
-    // the word on the switch agrees with its state
-    assert.equal((await page.textContent(sw(label))).trim(), flipped === "true" ? "On" : "Off", label);
-  }
-  const want = Object.fromEntries(labels.map((l) => [l, start[l] === "true" ? "false" : "true"]));
-  const only = (o) => Object.fromEntries(labels.map((l) => [l, o[l]]));
-
-  // the two that live on the profile reached the server
-  await pollPage(page, async (id) => {
-    const p = ((await (await fetch("/api/profiles")).json()).find((x) => x.id === id).prefs) || {};
-    return p.smartDownloads === false && p.readyNotice === false;
-  }, me.id);
-
-  await goto("#/movies");
-  await goto("#/preferences");
-  await ready(page);
-  assert.deepEqual(only(await read()), want, "after going to Movies and back");
-
-  await page.reload();
+ui.test("what is chosen belongs to the person: kept on the profile and there after a reload", async (h) => {
+  const { page } = h;
+  const p = await h.freshProfile();
+  await h.signIn(p);
+  await open(h, "watching");
+  await line(page, "Always skip intros").click();
+  await line(page, "Play the next episode").click();
+  await open(h, "subtitles");
+  await line(page, "Your language").click();
+  await page.click('.menu-line:has-text("Hebrew")');
+  await line(page, "If there is none").click();
+  await page.click('.menu-line:has-text("English")');
+  await line(page, "Size").click();
+  await page.click('.menu-line:has-text("Large"):not(:has-text("Extra"))');
+  await until(async () => { const v = await prefs(h, p); return v.skipIntros === true && v.autoplayNext === false && v.subLang === "he" && v.subLang2 === "en" && v.subSize === "L"; }, "the profile holds all five");
+  await page.reload({ waitUntil: "domcontentloaded" });
   await waitForScreen(page);
-  await ready(page);
-  assert.deepEqual(only(await read()), want, "after a reload");
-  assert.equal((await api.profile(me.id)).prefs.smartDownloads, false);
-  assert.equal((await api.profile(me.id)).prefs.readyNotice, false, "Tell me when it's ready follows the person");
-
-  // and back again: a switch is not a one-way door
-  await openMore(page);
-  for (const label of labels) {
-    await page.click(sw(label));
-    await page.waitForFunction(([sel, v]) => document.querySelector(sel).getAttribute("aria-checked") === v, [sw(label), start[label]]);
-  }
-  assert.deepEqual(only(await read()), only(start));
+  await open(h, "subtitles");
+  assert.match(await line(page, "Your language").innerText(), /Hebrew/);
+  assert.match(await line(page, "If there is none").innerText(), /English/);
+  await open(h, "watching");
+  assert.equal(await line(page, "Always skip intros").getAttribute("aria-checked"), "true");
+  assert.equal(await line(page, "Play the next episode").getAttribute("aria-checked"), "false");
 });
 
-// APPLICATION BUG (reported, not fixed here). Settings → Privacy → "Help
-// improve Aurora" saves { prefs: { usageStats: false } } with PUT
-// /api/profiles/:id, but profiles.update() in src/profiles.js only keeps the
-// boolean prefs it names — ["smartDownloads", "smartCleanup"] — so the server
-// drops it without a word. The switch reads Off until the page is loaded
-// again; then it is On, and usage events are sent again (public/js/usage.js
-// reads the same field). The opt-out does not survive a reload or reach
-// another device.
-ui.test("turning \"Help improve Aurora\" off survives a reload", async ({ page, goto, signIn, freshProfile, api }) => {
-  const me = await freshProfile();
-  await signIn(me);
-  await goto("#/preferences");
-  await openMore(page);
-  const label = "Help improve Aurora";
-  assert.equal(await page.getAttribute(sw(label), "aria-checked"), "true");
-  const saved = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().endsWith(`/api/profiles/${me.id}`));
-  await page.click(sw(label));
-  await page.waitForFunction((sel) => document.querySelector(sel).getAttribute("aria-checked") === "false", sw(label));
-  await saved;
-  assert.equal((await api.profile(me.id)).prefs.usageStats, false, "the server did not keep the opt-out");
-  await page.reload();
-  await waitForScreen(page);
-  await ready(page);
-  assert.equal(await page.getAttribute(sw(label), "aria-checked"), "false", "the switch is back On after a reload");
+ui.test("a setting the server does not take goes back and says so", { allow: [/500/] }, async (h) => {
+  const { page } = h;
+  const p = await h.freshProfile();
+  await h.signIn(p);
+  await open(h, "watching");
+  await page.route(`**/api/profiles/${p.id}`, (r) => (r.request().method() === "GET" ? r.fallback() : r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"The disk is full"}' })));
+  await line(page, "Always skip intros").click();
+  await said(page, /disk is full/);
+  assert.equal(await line(page, "Always skip intros").getAttribute("aria-checked"), "false");
 });
 
-ui.test("\"Play the next episode\" is the player's own autoplay setting", async ({ page, goto, signIn, freshProfile }) => {
-  await signIn(await freshProfile());
-  await goto("#/preferences");
-  await ready(page);
-  const stored = () => page.evaluate(() => { try { return JSON.parse(localStorage.getItem("aurora-player") || "{}").autoplayNext; } catch { return "unreadable"; } });
-  assert.notEqual(await stored(), false);
-  await page.click(sw("Play the next episode"));
-  await page.waitForFunction((sel) => document.querySelector(sel).getAttribute("aria-checked") === "false", sw("Play the next episode"));
-  assert.equal(await stored(), false);
+ui.test("what you've watched: one line a title; Undo keeps it, without Undo it is gone; and all of it can go", async (h) => {
+  const { page, lib, api } = h;
+  const p = await h.freshProfile();
+  await api.setProgress(p, lib.film1.id, 40, 60);
+  await api.setProgress(p, lib.film2.id, 30, 60);
+  await h.signIn(p);
+  await h.goto("#/preferences/watched");
+  const rows = page.locator(".seen .line:not([hidden])");
+  await rows.nth(1).waitFor();
+  const seen = async () => (await api.get(`/api/profiles/${p.id}/watch-history`)).items.length;
+  await page.click('[aria-label="Remove Test Film One"]');
+  assert.equal(await rows.count(), 1);
+  await page.click(".toast-act");
+  assert.equal(await rows.count(), 2);
+  await page.click('[aria-label="Remove Test Film One"]');
+  await h.goto("#/preferences/watching"); // (leaving settles it)
+  await until(async () => (await seen()) === 1, "gone on the server once the Undo has passed");
+  await h.goto("#/preferences/watched");
+  await page.click('[data-ui="settings.history.clear"]');
+  await page.click('.modal .btn:has-text("Clear everything")');
+  await page.waitForSelector(".empty");
+  assert.equal(await seen(), 0);
 });
 
-ui.test("Subtitle language cycles, and is saved on the profile", async ({ page, goto, signIn, freshProfile, api }) => {
-  const me = await freshProfile();
-  await signIn(me);
-  await goto("#/preferences");
-  const row = page.locator('#app .pref-item:has(.pref-item-label:text-is("Subtitle language"))');
-  const value = row.locator(".pref-item-value");
-  const first = (await value.textContent()).trim();
-  const seen = [first];
-  for (let i = 0; i < 6; i++) {
-    const was = (await value.textContent()).trim();
-    await value.click();
-    await page.waitForFunction(([w]) => {
-      const rows = [...document.querySelectorAll("#app .pref-item")].filter((r) => r.querySelector(".pref-item-label").textContent === "Subtitle language");
-      return rows.length && rows[0].querySelector(".pref-item-value").textContent.trim() !== w;
-    }, [was]);
-    const now = (await value.textContent()).trim();
-    if (now === first) break;
-    seen.push(now);
-  }
-  assert.ok(seen.length >= 3, `the row only ever showed ${JSON.stringify(seen)}`);
-  assert.ok(seen.some((s) => /Hebrew/i.test(s)) && seen.some((s) => /English/i.test(s)), JSON.stringify(seen));
-
-  // settle on Hebrew and check it rode to the server
-  for (let i = 0; i < 6 && !/Hebrew/i.test(await value.textContent()); i++) await value.click();
-  await pollPage(page, async (id) => ((await (await fetch("/api/profiles")).json()).find((x) => x.id === id).prefs || {}).subLang === "he", me.id);
-  assert.equal((await api.profile(me.id)).prefs.subLang, "he");
+ui.test("the name and the face change everywhere at once", async (h) => {
+  const { page } = h;
+  await h.signIn(await h.freshProfile());
+  await open(h, "account");
+  await page.click('[data-ui="settings.face"]');
+  await page.fill(".face-dialog input", "Noa");
+  await page.click('.face-grid button:has-text("🐼")');
+  await page.click('[data-ui="settings.face.save"]');
+  await page.waitForSelector(".face-dialog", { state: "detached" });
+  assert.match(await page.innerText(".set-main .who"), /Noa/);
+  assert.equal((await page.innerText("#bar .avatar")).trim(), "🐼");
 });
 
-ui.test("the theme and the accent are on the page at once, on the profile, and there after a reload", async ({ page, goto, signIn, freshProfile, api }) => {
-  const me = await freshProfile();
-  await signIn(me);
-  await goto("#/preferences");
-  await page.click('#app [data-ui="settings.theme"]:has-text("OLED")');
-  await page.waitForFunction(() => document.documentElement.dataset.theme === "oled");
-  await page.click('#app [data-ui="settings.accent"][title="#3ddc97"]');
-  await page.waitForFunction(() => document.documentElement.style.getPropertyValue("--accent") === "#3ddc97");
-  const saved = await api.profile(me.id);
-  assert.deepEqual([saved.theme, saved.accent], ["oled", "#3ddc97"]);
-  await page.reload();
-  await waitForScreen(page);
-  assert.deepEqual(await page.evaluate(() => [document.documentElement.dataset.theme, document.documentElement.style.getPropertyValue("--accent")]), ["oled", "#3ddc97"]);
-  await page.click('#app [data-ui="settings.theme"]:has-text("Aurora")');
-  await page.waitForFunction(() => !document.documentElement.dataset.theme);
+ui.test("a new password: the old one is asked, a wrong one is said on the spot, and this device stays in", { allow: [/401/] }, async (h) => {
+  const { page, api } = h;
+  const p = await api.createProfile("Pwd" + Date.now().toString(36).slice(-5));
+  await h.signIn(p);
+  await open(h, "account");
+  await page.click('[data-ui="settings.password"]');
+  const [old, fresh] = [page.locator(".modal input").nth(0), page.locator(".modal input").nth(1)];
+  await old.fill("not-this-one");
+  await fresh.fill("a-new-one-1");
+  await page.click('.modal .btn-primary');
+  await page.waitForFunction(() => /not your password/.test(document.querySelector(".modal .set-trouble").textContent));
+  await old.fill(p.password);
+  await page.click('.modal .btn-primary');
+  await said(page, /New password saved/);
+  await h.goto("#/movies");
+  await page.waitForSelector(".card");
+  assert.equal((await api.call("POST", `/api/profiles/${p.id}/unlock`, { password: "a-new-one-1" })).status, 200);
 });
 
-ui.test("the notifications switch, in a browser that refuses: a toast, the switch stays off, nothing throws", async ({ page, goto, signIn, freshProfile }) => {
-  await signIn(await freshProfile());
-  // The viewer answers "Block" to the browser's question. (Playwright can
-  // grant a permission but has no way to deny one, and a real prompt would
-  // sit there for ever in a headed run — so the answer is given here.)
-  await page.addInitScript(() => {
-    if ("Notification" in window) Notification.requestPermission = () => Promise.resolve("denied");
-  });
-  await goto("#/preferences");
-  await openMore(page);
-  assert.notEqual(await page.evaluate(() => Notification.permission), "granted");
+ui.test("signed-in devices: one line per kind of device, five then All; Sign out everywhere else keeps this one", async (h) => {
+  const { page, api, context, srv } = h;
+  const p = await api.createProfile("Sess" + Date.now().toString(36).slice(-5));
+  const username = p.name.toLowerCase();
+  await api.post("/api/auth/claim", { profileId: p.id, username }, await api.as(p));
+  const UA = ["Windows NT 10.0) Chrome/120.0", "Macintosh; Intel Mac OS X 10_15) Version/17.0 Safari/605", "X11; Linux x86_64) Chrome/120.0", "Windows NT 10.0; rv:120.0) Gecko/20100101 Firefox/120.0", "iPhone; CPU iPhone OS 17_0 like Mac OS X) Version/17.0 Mobile Safari/604", "Linux; Android 14; Pixel 8) Chrome/120.0 Mobile Safari/537"];
+  for (let i = 0; i < 24; i++) await fetch(`${srv.url}/api/auth/login`, { method: "POST", headers: { "Content-Type": "application/json", "User-Agent": `Mozilla/5.0 (${UA[i % UA.length]}` }, body: JSON.stringify({ username, password: p.password }) });
+  await context.request.post(`${srv.url}/api/auth/login`, { data: { username, password: p.password } });
+  await h.signIn(p);
+  await open(h, "devices");
+  await page.waitForSelector('[data-ui="settings.devices.all"]');
+  const names = () => page.locator('.set-part:has(h3:has-text("Signed in")) .line b').allInnerTexts();
+  assert.equal((await names()).length, 6, "five and Sign out everywhere else");
+  await page.click('[data-ui="settings.devices.all"]');
+  const all = (await names()).slice(0, -1);
+  assert.ok(all.length >= 6 && new Set(all).size === all.length, `no device twice: ${all}`);
+  await page.click('[data-ui="settings.signout.all"]');
+  await page.click('.modal .btn:has-text("Sign out")');
+  await said(page, /Only this device/);
+  await h.goto("#/movies");
+  await page.waitForSelector(".card");
+});
 
-  const toggle = page.locator(sw("Notifications on this device"));
-  assert.equal(await toggle.getAttribute("aria-checked"), "false");
-  await toggle.click();
-  await page.waitForFunction(() => /Notifications are blocked for Aurora/.test(document.getElementById("toasts").innerText));
-  assert.equal(await toggle.getAttribute("aria-checked"), "false", "the switch says On in a browser that refused");
+ui.test("a browser that refuses notifications: said in words, and Aurora still tells it in the app", async (h) => {
+  const { page } = h;
+  const p = await h.freshProfile();
+  await h.signIn(p);
+  await page.addInitScript(() => { if ("Notification" in window) Notification.requestPermission = () => Promise.resolve("denied"); });
+  await open(h, "downloads");
+  await line(page, "Also when Aurora is closed").click();
+  await said(page, /doesn't let it send/);
+  assert.equal(await line(page, "Tell me when something is ready").getAttribute("aria-checked"), "true");
   assert.notEqual(await page.evaluate(() => localStorage.getItem("aurora-notify-ready")), "1");
-  // (the wrapper fails this test on any uncaught error or console.error)
 });
 
-ui.test("Sign out everywhere else keeps this device in", async ({ page, goto, signIn, freshProfile, t }) => {
-  await signIn(await freshProfile());
-  await goto("#/preferences");
-  await openMore(page);
-  const btn = page.locator('#app button:has-text("Sign out everywhere else")');
-  if ((await btn.count()) === 0) {
-    // The button belongs to the signed-in view of the Sign-in section, which
-    // only exists once sign-in mode is "transition"/"closed" and the profile
-    // has been claimed. The private instance runs in mode "open".
-    t.skip("not rendered in sign-in mode \"open\" (needs a claimed profile in transition/closed mode)");
-    return;
-  }
-  await btn.click();
-  await page.waitForFunction(() => /signed out|Signed out/.test(document.getElementById("toasts").innerText));
-  await goto("#/movies");
-  await page.waitForSelector(".grid .card");
-  assert.equal(await page.locator(".profiles-gate").count(), 0, "this device was signed out too");
-});
-
-// The "New in Aurora" cards send people to places in Settings by name. A
-// card once said "More settings → Data use"; the section is "Internet" and
-// the row "Internet use".
-ui.test("every Settings place a What's new card names exists under that name", async ({ page, goto, signIn, freshProfile }) => {
-  await signIn(await freshProfile());
-  await goto("#/new");
-  const named = await page.evaluate(() => {
-    const out = [];
-    const text = document.getElementById("app").innerText;
-    for (const m of text.matchAll(/Settings → (?:More settings → )?([A-Z][A-Za-z' ]+?)(?: → ([A-Z][A-Za-z' ]+?))?(?=[.,;:)\n]|$)/g)) out.push({ section: m[1].trim(), row: m[2] ? m[2].trim() : null, said: m[0] });
-    return out;
-  });
-  assert.ok(named.length >= 3, `only ${named.length} Settings paths found on the page — did the cards change shape?`);
-  await goto("#/preferences");
-  await openMore(page);
-  const sections = await headings(page);
-  const pageText = await page.textContent("#app");
-  for (const n of named) {
-    assert.ok(sections.includes(n.section), `a What's new card says "${n.said}", but Settings has no "${n.section}" section (it has ${JSON.stringify(sections)})`);
-    if (n.row) assert.ok(pageText.includes(n.row), `a What's new card says "${n.said}", but Settings shows no "${n.row}"`);
-  }
-  // the card's own button is named after the row it leads to
-  await goto("#/new");
-  assert.equal(await page.locator('.wn-go:has-text("Data use")').count(), 0);
-});
-
-ui.run({ concurrency: 3 });
+ui.run({ concurrency: 2 });

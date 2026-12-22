@@ -62,53 +62,35 @@ ui.test("the server says so, and refuses every torrent entry point in one senten
   assert.equal((await api.call("GET", "/api/downloads")).body[0].status, "approved");
 });
 
-ui.test("the health watch and the healer report 'off', not a dead engine with a job waiting", async ({ api }) => {
-  const healer = await api.adminPost("/api/admin/healer/run");
-  const text = JSON.stringify(healer);
-  assert.match(text, /switched off in config\.json/);
-  assert.doesNotMatch(text, /engine was down|stopped answering|pumped/);
-  const health = JSON.stringify(await api.adminGet("/api/admin/health"));
-  assert.doesNotMatch(health, /download engine has stopped|is not responding/i);
-});
-
-ui.test("a film on disk: Play, and none of the source buttons or lists", async ({ page, goto, signIn, freshProfile, lib }) => {
+ui.test("a film on disk: Play, and nothing that looks for others", async ({ page, goto, signIn, freshProfile, lib }) => {
   await signIn(await freshProfile());
   const asked = [];
   page.on("request", (r) => { if (/\/api\/torrents\/sources|\/stream\/torrent\//.test(r.url())) asked.push(r.url()); });
   await goto(`#/movie/${lib.film1.id}`);
-  await page.locator(".detail-actions .btn-xray").waitFor({ state: "attached" }); // the late buttons are in (X-Ray is behind More on a wide screen)
-  assert.equal((await page.textContent(".detail-actions > .btn-primary")).trim(), "Play");
-  assert.match(await page.textContent(".detail-server"), /On disk/);
-  assert.equal(await page.locator(".detail-actions .btn-sources").count(), 0, '"Other versions" is offered');
-  assert.equal(await page.locator(".sources-section").count(), 0, "a sources list is on the page");
-  assert.equal(await page.locator(".sources-title, .sources-fold").count(), 0);
-  assert.doesNotMatch(await page.innerText("#app .screen"), /Sources|Other versions|Stream instead|Save & watch/);
+  await page.waitForFunction(() => document.querySelector('[data-ui="detail.play"]')?.textContent.trim() === "Play");
+  await page.locator('[data-ui="detail.more"]').click();
+  await page.locator(".menu").waitFor();
+  assert.equal(await page.locator('.menu [data-ui="detail.sources"], .menu [data-ui="detail.source.play"]').count(), 0, "Versions is offered");
+  await page.keyboard.press("Escape");
   assert.deepEqual(asked, [], "the page asked for sources");
 
   await player.open(page, { url: new URL(page.url()).origin }, lib.film1.id);
   await player.advancing(page);
 });
 
-ui.test("a show: no Follow, and an episode on disk plays straight from its card", async ({ page, goto, signIn, freshProfile, lib }) => {
+ui.test("a show: no Follow, and an episode on disk plays straight from its row", async ({ page, goto, signIn, freshProfile, lib }) => {
   await signIn(await freshProfile());
   const asked = [];
   page.on("request", (r) => { if (/\/api\/torrents\/sources/.test(r.url())) asked.push(r.url()); });
-  await goto(`#/show/${lib.show.id}`, { selector: "#app .screen .episode-list .episode" });
-  await page.locator(".detail-actions .btn-xray").waitFor({ state: "attached" });
-  assert.equal(await page.locator(".btn-follow").count(), 0, "Follow promises downloads this server will not make");
-  // (below 1080p this card opens a sources list on a server with torrents on)
-  await page.click('.episode-list .episode[data-ep="1x2"]');
+  await goto(`#/show/${lib.show.id}`, { selector: '[data-ep="1x2"]' });
+  await page.locator('[data-ui="detail.more"]').click();
+  await page.locator(".menu").waitFor();
+  assert.equal(await page.locator('.menu [data-ui="detail.follow"]').count(), 0, "Follow promises downloads this server will not make");
+  await page.keyboard.press("Escape");
+  await page.locator('[data-ep="1x2"] .ep-go').click();
   await page.waitForFunction((id) => location.hash === `#/play/${id}`, lib.e2.id);
   await page.waitForFunction(() => { const v = document.querySelector(".player video"); return v && !v.paused && v.currentTime > 0.3; }, null, { timeout: 20000 });
   assert.deepEqual(asked, []);
-});
-
-ui.test("a stream item left in Continue Watching is refused politely, not opened", async ({ page, goto, signIn, freshProfile }) => {
-  await signIn(await freshProfile());
-  await goto("#/");
-  await page.evaluate((h) => { location.hash = `#/play/torrent|${h}|0`; }, HASH);
-  await page.waitForFunction(() => /switched off on this server/.test(document.getElementById("toasts").innerText));
-  assert.equal(await page.locator(".player").count(), 0);
 });
 
 ui.run({ concurrency: 1 });

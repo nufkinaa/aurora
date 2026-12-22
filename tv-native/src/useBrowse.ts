@@ -135,7 +135,7 @@ export function useBrowse(kind: Kind, profileId: string) {
     };
   }, [next]);
 
-  // Something arrived: its poster gets its tick where it is, and nothing moves. Never under another screen.
+  // Something arrived: it changes where it is, and nothing moves. Never under another screen.
   const stale = useRef(!!back);
   const reread = useCallback(() => {
     stale.current = false;

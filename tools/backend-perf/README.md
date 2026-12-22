@@ -1,6 +1,7 @@
-# The server's performance rig
+# The performance rig: the server, and the website on it
 
-What the server process spends on CPU, memory and waiting, measured on a
+What the server process spends on CPU, memory and waiting, and how the website
+feels on a slow phone, measured on a
 private instance with a large made-up household: 1,200 films, 60 shows of 10
 episodes, 8 profiles with up to 1,500 history rows, and caches the size a real
 server's are. It changes nothing in the product and never contacts the live
@@ -20,16 +21,19 @@ node tools/backend-perf/scan.js   [--aftermath] [--cold 300]   # one library res
 node tools/backend-perf/memory.js [--snapshot]       # who owns the heap
 node tools/backend-perf/soak.js   --minutes 150      # memory over hours of ordinary use
 node tools/backend-perf/boot.js   [--runs 5]         # start -> listening -> warm
+node tools/backend-perf/pages.js  [--mbit 12] [--cpu 4] [--desktop]
+                                     # the website in Chrome: start, pages opening, scrolling, search
 ```
 
 Every tool takes `--ref <commit>` (that commit's `server.js` and `src/` instead
-of the working tree: before against after with the same rig), `--label <name>`
+of the working tree: before against after with the same rig; `pages.js` is run from that
+version's own folder), `--label <name>`
 (suffix of the result file) and `--weak` (the server held to two CPU cores and
 a 512 MB heap).
 
 | File | What it is |
 | --- | --- |
-| `dataset.js` | Builds the household once. Bigger ones: `--films`, `--shows`, `--episodes`, `--profiles`, `--rows`. |
+| `dataset.js` | Builds the household once. `EFF_SIZE=3tb` in front of any of the tools: 2,500 films and 250 shows of 30 episodes (10,000 files, about 3 TB of real ones). |
 | `instance.js` | Starts a private server on that data, network out refused, ending with its parent. |
 | `probe.js` | Preloaded into it: blocking file calls, writes, timers, child processes, CPU profiles; runs a script inside the process. |
 | `inproc/` | The scripts run inside the server. |

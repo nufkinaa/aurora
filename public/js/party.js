@@ -82,8 +82,9 @@ const ask = (msg) =>
 
 const roleOf = (p) => (p && p.host && p.you && p.host.id === p.you ? "host" : "guest");
 
-export const createParty = async (item) => {
-  const p = await ask({ type: "party_create", item, device: deviceId });
+// `to`: the people asked in (ids); they, whoever is in and whoever has the link see it.
+export const createParty = async (item, to = []) => {
+  const p = await ask({ type: "party_create", item, device: deviceId, to });
   party.current = p;
   party.role = "host";
   party.me = p.you || null;
@@ -99,6 +100,9 @@ export const joinParty = async (code) => {
   syncClock();
   return p;
 };
+
+// More people, while it runs.
+export const askMore = (to) => { if (party.current) send({ type: "party_ask", to }); };
 
 // `handover`: a host leaves the party running — the next member hosts.
 export const leaveParty = ({ handover = false } = {}) => {
@@ -126,7 +130,7 @@ const endLocally = (reason) => {
   party.current = null;
   party.role = null;
   party.me = null;
-  toast(reason || "The party ended", "👥");
+  toast(reason || "The party ended");
   emit("ended", { code, reason });
 };
 onMessage("welcome", () => { if (party.current) setTimeout(rejoin, 50); });
@@ -191,10 +195,10 @@ onMessage("party_update", (data) => {
   party.current = data.party;
   if (data.party.you) party.me = data.party.you;
   party.role = roleOf(data.party);
-  if (data.joined) toast(`${data.joined} joined the party`, "👥");
-  if (data.left) toast(`${data.left} left the party`, "👋");
-  if (data.host && party.role === "host" && !wasHost) toast("You're the host now", "👥");
-  else if (data.host) toast(`${data.host} is the host now`, "👥");
+  if (data.joined) toast(`${data.joined} is here`);
+  if (data.left) toast(`${data.left} left`);
+  if (data.host && party.role === "host" && !wasHost) toast("The others follow you now");
+  else if (data.host) toast(`Everyone follows ${data.host} now`);
   emit("update", data.party);
 });
 onMessage("party_state", (data) => {
@@ -218,6 +222,6 @@ onMessage("party_ended", (data) => {
   party.current = null;
   party.role = null;
   party.me = null;
-  toast(data.reason || "The party ended", "👥");
+  toast(data.reason || "The party ended");
   emit("ended", data);
 });
