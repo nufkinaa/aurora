@@ -16,7 +16,7 @@
 .trailer-mark:hover .trailer-play { background: rgba(9, 8, 18, .85); }
 .trailer-film { aspect-ratio: 16 / 9; border-radius: var(--r); overflow: hidden; background: #000; } .trailer-film iframe { display: block; width: 100%; height: 100%; }
 /* waiting: the light rises behind the words. They stand where the story and the tools stood, so nothing moves */
-.title-page .hero-big { display: flex; align-items: center; min-height: 50px; margin-top: 8px; }
+.title-page .hero-big { display: flex; align-items: center; min-height: 50px; margin-top: 8px; } .title-page.waiting .hero-say { max-width: 780px; }
 .waiting-sky { position: absolute; inset: 0; overflow: hidden; }
 .title-page .hero-art { transition: filter 900ms; } .title-page.waiting .hero-art { filter: brightness(.62); }
 
