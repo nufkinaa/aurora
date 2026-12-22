@@ -144,12 +144,12 @@ const listFor = (profileId) =>
     .filter(([, r]) => r.profileId === profileId && r.expiresAt > Date.now())
     .map(([key, r]) => ({
       key,
+      visit: !!r.visit, // not kept: gone when the browser closes
       createdAt: r.createdAt,
       lastSeenAt: r.lastSeenAt,
       device: r.device,
-      ip: r.ip,
       kind: r.kind || null,
-      visit: !!r.visit, // false: "keep me signed in" (or an app)
+      ip: r.ip,
     }))
     .sort((a, b) => b.lastSeenAt - a.lastSeenAt);
 
