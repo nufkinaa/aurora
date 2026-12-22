@@ -353,15 +353,6 @@ const promptFor = (batch, from, context = "") => ({
   }),
 });
 
-// The messages for one batch, without the film.
-const messagesFor = (batch, from) => {
-  const p = promptFor(batch, from);
-  return [
-    { role: "system", content: p.stable[0] },
-    { role: "user", content: p.variable },
-  ];
-};
-
 // The model's reply -> { id: text }. Models wrap JSON in a fence or prose however
 // often they are told not to, and a cut-off reply still has whole pairs in it: those
 // are kept.
@@ -440,6 +431,6 @@ const estimate = (items, { batchCount = 1, priceIn = 0.1, priceOut = 0.5, priceR
 const tokensOf = (text) => Math.round(String(text || "").length / 3.6);
 
 module.exports = {
-  AI_LABEL, AI_FILE_LABEL, isAiFile, RLM, prepare, finish, rtlLine, cleanTags, batches, messagesFor, parseReply, acceptable, estimate, plain, SYSTEM,
+  AI_LABEL, AI_FILE_LABEL, isAiFile, RLM, prepare, finish, rtlLine, cleanTags, batches, parseReply, acceptable, estimate, plain, SYSTEM,
   LINES_SCHEMA, promptFor, filmContext, namesOf, tokensOf, SCRIPT_MAX, SYSTEM_TOKENS, GLOSSARY_SCHEMA, glossaryPrompt, glossaryOf,
 };

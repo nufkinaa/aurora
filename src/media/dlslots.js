@@ -5,8 +5,7 @@
 //     lib/settings.js, used without a restart.
 //   * HOLD WHILE PEOPLE WATCH: while anyone is watching, no more than
 //     WATCH_HOLD downloads are STARTED. Running ones are never stopped.
-//   * WHO GOES FIRST is media/dlprio.js plan(). The plan() below is a simpler form of
-//     it that the running queue does not call.
+//   * WHO GOES FIRST: media/dlprio.js plan().
 //
 // aria2's own concurrency limit must leave room for the setting plus a second-source
 // race (media/dlrace.js) plus the short "[METADATA]" downloads a magnet starts with.
@@ -29,6 +28,8 @@ const METADATA_HEADROOM = 2;
 // (media/dlprio.js). See docs/downloads.md.
 const PARKED_LIVE = 4;
 const NOW_EXTRA = 2;
+// Running downloads one account may have (settings key maxDownloadsPerAccount).
+const PER_OWNER = 3;
 
 // What an admin typed → a whole number in range, or null (refused).
 const parseMaxActive = (v) => {
@@ -59,45 +60,7 @@ const enginePlan = (maxActive, maxRaces = 1) => {
   };
 };
 
-// ---------- who goes first ----------
-//
-// THE ORDER a waiting job is started in:
-//   0  asked for by a person (Download / SAVE, "Try again")
-//   1  the automatic kinds: the next episode (smartdl.js), a followed show's
-//      new episode (follows.js)
-// Inside a tier the queue's own order is kept (the newest request first).
-const TIER_PERSON = 0;
-const TIER_AUTO = 1;
-
-// One look at the queue → what to start now. Pure.
-//   cap        from startCap()
-//   running    [{ id, owner }] the jobs holding a slot
-//   waiting    [{ id, tier, owner }] in the queue's order
-//   perOwner   running downloads one account may have (0 = no limit); a job over
-//              it waits, and the slot goes to the next one that fits
-// → { start: [id…], overLimit: [id…] }   overLimit: waiting only for that reason
-const PER_OWNER = 3;
-const plan = ({ cap, running = [], waiting = [], perOwner = PER_OWNER }) => {
-  const start = [];
-  let n = running.length;
-  const owned = new Map();
-  const own = (o) => { if (o) owned.set(o, (owned.get(o) || 0) + 1); };
-  for (const r of running) own(r.owner);
-  const fits = (w) => !w.owner || !(perOwner > 0) || (owned.get(w.owner) || 0) < perOwner;
-  const queue = waiting.map((w, i) => ({ w, i })).sort((a, b) => (a.w.tier || 0) - (b.w.tier || 0) || a.i - b.i).map((x) => x.w);
-  for (const w of queue) {
-    if (n >= cap) break;
-    if (!fits(w)) continue;
-    start.push(w.id);
-    n++;
-    own(w.owner);
-  }
-  const overLimit = waiting.filter((w) => !start.includes(w.id) && !fits(w)).map((w) => w.id);
-  return { start, overLimit };
-};
-
 module.exports = {
-  MIN_ACTIVE, MAX_ACTIVE, DEFAULT_ACTIVE, WATCH_HOLD, PARKED_LIVE, NOW_EXTRA,
+  MIN_ACTIVE, MAX_ACTIVE, DEFAULT_ACTIVE, WATCH_HOLD, PARKED_LIVE, NOW_EXTRA, PER_OWNER,
   parseMaxActive, effectiveMaxActive, startCap, enginePlan,
-  TIER_PERSON, TIER_AUTO, plan, PER_OWNER,
 };
