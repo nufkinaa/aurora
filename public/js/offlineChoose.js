@@ -88,7 +88,7 @@ const firstSize = () => {
 // show: { title, id (library show id, or null), imdbId, poster,
 //         seasons: [{ number, episodes: [{ season, episode, title, released, local }] }] }
 // opts.from: { season, episode } — the next episode to watch (its season opens, it is ticked first)
-const openChooser = async (show, { from = null } = {}) => {
+export const openChooser = async (show, { from = null } = {}) => {
   if (!offline.available()) return;
   await whenIndexed();
   const seasons = (show.seasons || []).filter((s) => Number(s.number) > 0 && (s.episodes || []).length);

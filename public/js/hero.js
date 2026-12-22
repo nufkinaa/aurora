@@ -39,8 +39,10 @@ const nameOf = (item, tag) => {
   if (!id || plain.has(id)) return typed();
   const h = el(tag, { class: "hero-name", "aria-label": title });
   const img = el("img", { class: "logo-art", alt: "", src: artUrl(`${HUB}/logo/medium/${id}/img`, 440), decoding: "async" });
-  img.addEventListener("load", () => img.classList.add("in"));
-  img.addEventListener("error", () => { if (navigator.onLine !== false) forgetLogo(id); h.replaceWith(typed()); }, { once: true });
+  // (a slow line: the name is typed in the drawing's place until it comes)
+  const slow = setTimeout(() => h.append(el("span", { class: `logo-words${title.length > 26 ? " long" : ""}`, dir: "auto" }, title)), 900);
+  img.addEventListener("load", () => { clearTimeout(slow); h.querySelector(".logo-words")?.remove(); img.classList.add("in"); });
+  img.addEventListener("error", () => { clearTimeout(slow); if (navigator.onLine !== false) forgetLogo(id); h.replaceWith(typed()); }, { once: true });
   h.append(img);
   return h;
 };
@@ -81,7 +83,7 @@ export const hero = (first, { tag = "h1", cls = "" } = {}) => {
     if (!same) paintArt(spec.item, !!shown);
     const name = same ? say.querySelector(".hero-name") : nameOf(spec.item, tag);
     // (a button in the keyboard's focus keeps it when the words round it change)
-    const at = say.contains(document.activeElement) ? [...say.querySelectorAll(".hero-do > *")].indexOf(document.activeElement) : -1;
+    const at = say.contains(document.activeElement) && document.activeElement.matches(":focus-visible") ? [...say.querySelectorAll(".hero-do > *")].indexOf(document.activeElement) : -1;
     say.replaceChildren(...[
       name,
       spec.facts && spec.facts.length ? el("div", { class: "facts" }, spec.facts) : null,

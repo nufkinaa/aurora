@@ -315,8 +315,12 @@ export const api = {
     const profile = ls.get("aurora-profile") || "";
     // ?caps=: how the file plays in THIS browser comes back with it (`play`)
     const caps = capsIdNow ? `${profile ? "&" : "?"}caps=${capsIdNow}` : "";
-    return warmed(`/api/item/${encodeURIComponent(id)}${profile ? `?profile=${encodeURIComponent(profile)}` : ""}${caps}`, 60 * 1000, { low });
+    // (a party watches one and the same file: the version you chose for yourself waits)
+    const same = /[?&]party=/.test(location.hash) ? `${profile || caps ? "&" : "?"}exact=1` : "";
+    return warmed(`/api/item/${encodeURIComponent(id)}${profile ? `?profile=${encodeURIComponent(profile)}` : ""}${caps}${same}`, 60 * 1000, { low });
   },
+  // This copy is the one Play uses for its title, from now on and everywhere.
+  chooseVersion: (profileId, itemId) => post(`/api/profiles/${encodeURIComponent(profileId)}/version`, { itemId }),
   // what this browser can play (avcaps.js) → { id }
   reportCaps: (report) => post("/api/caps", report),
   search: (q) => json(`/api/search?q=${encodeURIComponent(q)}`),

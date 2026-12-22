@@ -90,7 +90,8 @@ const pushOn = () => ls.get("aurora-push") === "1";
 // A film is on: a finished download may say one quiet line, nothing more.
 const watching = () => !!document.querySelector(".player");
 
-// `caughtUp`: from a list read after a gap, not live
+// `caughtUp`: from a list read after a gap, not live. state.waitingFor: the
+// title page that shows it getting ready starts it by itself (screens/title.js)
 const onUpdate = ({ job, caughtUp }) => {
   if (!job) return;
   const was = downloads.get(job.id);
@@ -98,7 +99,7 @@ const onUpdate = ({ job, caughtUp }) => {
     const ended = replaceEndedLine(job); // another version that ended without you
     if (ended) toast(ended);
   }
-  const landed = was && job.status === "done" && job.libraryId && job.mine && !job.smart && !job.seenAt && !(was.status === "done" && was.libraryId);
+  const landed = was && job.status === "done" && job.libraryId && job.mine && !job.smart && !job.seenAt && job.id !== state.waitingFor && !(was.status === "done" && was.libraryId);
   downloads.set(job.id, job);
   paint();
   // (the server's words, the same on the TV and the phone; the person can

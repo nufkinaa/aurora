@@ -101,7 +101,7 @@ const routeEntries = (publicDir) => {
   }
   const toUrl = (spec) => path.posix.normalize(path.posix.join("/js", spec));
   // helpers that stand for one screen: `const renderDetailLazy = (root, opts) =>
-  //   import("./screens/discover-detail.js")…`
+  //   import("./screens/title.js")…`
   const helpers = new Map();
   for (const m of source.matchAll(/^const (\w+) = \([^)]*\) =>\s*import\("(\.\/[^"]+\.js)"\)/gm)) helpers.set(m[1], toUrl(m[2]));
   const byModule = new Map(); // module URL -> [address patterns]

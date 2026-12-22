@@ -1,0 +1,280 @@
+// A title's page, one for everything: a film or a show, here or not yet. The
+// picture with its name, the light lit as far as you are, one button, five
+// tools; under it the episodes, who is in it and what is like it. What it
+// knows and does is in js/title/*.
+import { el, icons, toast, emptyState, fmtDuration, restoreScrollY } from "../ui.js";
+import { state, downloads } from "../state.js";
+import { hero, playButton } from "../hero.js";
+import { rise } from "../horizon.js";
+import { navigate, cameFrom, untilLeave } from "../router.js";
+import { onMessage } from "../ws.js";
+import { forgetWarm } from "../api.js";
+import { warmPlay } from "../prefetch.js";
+import { titleShown } from "../telemetry.js";
+import { openChooser } from "../offlineChoose.js";
+import { askCancelDownload } from "../dlcancel.js";
+import { openTitle, readLib, fill, placeIn, starsOf } from "../title/data.js";
+import { getIt, look, jobOf, isLive, sameThing, readyWords, shareOf } from "../title/get.js";
+import { toolRow, wordFor } from "../title/tools.js";
+import { episodeList } from "../title/episodes.js";
+import { openVersions } from "../title/versions.js";
+import { openMore, openTrailer, tvLine } from "../title/more.js";
+import { seriesNote, fromThem, castRow, similarRow } from "../title/below.js";
+
+const leftAt = new Map(); // address -> { y, to }: a title opened from this page and closed again
+const within = (p, ms) => Promise.race([p.catch(() => null), new Promise((r) => setTimeout(r, ms, undefined))]);
+const bone = (w, h, more = "") => el("span", { class: "skeleton", "aria-hidden": "true", style: `display:block;width:${w};height:${h};${more}` });
+
+// want: { season, episode } from the address. save: a list's own Play brought
+// the person here for a film that is not here yet (?save=1).
+export const renderTitle = async (root, { source, type, id, want = null, save = false }) => {
+  const address = location.hash;
+  const screen = el("div", { class: "screen title-page" });
+  root.append(screen);
+  let t = null;
+  let list = null; // the episodes
+  let waiting = null; // { ep, job }: something is on its way and this page waits for it
+  let asking = false; // Play was pressed and the search is running
+  let line = null; // one line about when it comes out
+  const place = () => placeIn(t, want);
+
+  // ----- playing, or getting it first -----
+  const play = (ep, { restart = false } = {}) => {
+    const file = t.isShow ? ep && ep.local : t.lib;
+    if (file) return navigate(`#/play/${encodeURIComponent(file.id)}${restart ? "?restart=1" : ""}`);
+    return get(ep);
+  };
+  const versionsOf = (ep, all) => openVersions(t, ep, { all, onChange: changed, onGet: got });
+  const get = async (ep, { quiet = false } = {}) => {
+    if (!t.canGet) return toast(`${t.isShow ? "That episode" : t.title} isn't on this server`);
+    if (asking) return;
+    asking = !quiet;
+    if (!quiet) paintTop();
+    const job = await getIt(t, ep, { choose: () => versionsOf(ep, true) });
+    asking = false;
+    if (!screen.isConnected) return;
+    if (job && !quiet) return waitFor(ep, job);
+    changed();
+  };
+  // chosen by hand in Versions: the page waits only when there is nothing to play meanwhile
+  const got = (job) => {
+    const ep = t.isShow ? t.seasons.flatMap((s) => s.episodes).find((e) => e.season === job.season && e.episode === job.episode) : null;
+    if (ep ? !ep.local : !t.lib) return waitFor(ep, job);
+    toast(`Another one is on its way. ${readyWords(job)}.`);
+  };
+  const waitFor = (ep, job) => {
+    waiting = { ep, job };
+    if (!screen.isConnected) return;
+    paintTop();
+    if (list) list.refresh();
+    if (scrollY > innerHeight * 0.3) scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const stopWaiting = () => { waiting = null; state.waitingFor = null; top.node.querySelector(".waiting-sky")?.remove(); screen.classList.remove("waiting"); };
+  const landed = async (job) => {
+    const here = waiting && waiting.job.id === job.id ? waiting : null;
+    forgetWarm("/api/item/");
+    await readLib(t);
+    if (!screen.isConnected) return;
+    if (here) {
+      stopWaiting();
+      const ep = here.ep && t.seasons.flatMap((s) => s.episodes).find((e) => e.season === here.ep.season && e.episode === here.ep.episode);
+      const file = here.ep ? ep && ep.local : t.lib;
+      // It starts by itself, for who is still looking at it
+      if (file && document.visibilityState === "visible" && !document.querySelector(".ui-overlay:not(.leaving)")) return navigate(`#/play/${encodeURIComponent(file.id)}`);
+    }
+    changed();
+  };
+
+  // ----- the first screen -----
+  const ctx = {
+    get t() { return t; },
+    place, play, get, got,
+    changed: () => changed(),
+    onTv: tvLine,
+    chooseEpisodes: (s) => openChooser({ title: t.title, id: t.lib && t.lib.id, imdbId: t.imdbId, poster: t.poster, seasons: t.seasons }, { from: { season: s.number, episode: s.episodes[0].episode } }),
+  };
+  const tools = toolRow({ t: () => t, place, get, changed: () => changed(), openMore: (anchor, keys) => openMore(anchor, ctx, keys) });
+  untilLeave(tools.stop);
+
+  const facts = () => {
+    const seasons = t.seasons.filter((s) => s.number > 0).length;
+    const list = [
+      t.score ? el("span", { class: "score", html: `${icons.star}<span>${Number(t.score).toFixed(1)}</span>`, "aria-label": `Rated ${t.score} of 10` }) : null,
+      t.year ? el("span", {}, String(t.year)) : null,
+      t.isShow ? (seasons ? el("span", {}, `${seasons} season${seasons === 1 ? "" : "s"}`) : null) : t.length ? el("span", {}, fmtDuration(t.length)) : null,
+      ...t.genres.slice(0, 2).map((g) => el("span", {}, g)),
+    ].filter(Boolean);
+    return list.length > 1 || !t.late ? list : [bone("240px", "18px")];
+  };
+  const mainButton = (now) => {
+    const { ep } = now;
+    const file = t.isShow ? ep && ep.local : t.lib;
+    const which = ep && (now.begun || want) ? ` S${ep.season} E${ep.episode}` : "";
+    const word = now.resume ? "Resume" : now.done ? "Watch again" : "Play";
+    if (!file && !t.canGet) return el("button", { type: "button", class: "btn", disabled: true }, "Not on this server");
+    if (t.isShow && !ep) return el("button", { type: "button", class: "btn", disabled: true }, t.late ? "Play" : "No episodes yet");
+    const b = playButton(word + (now.done ? "" : which), () => play(ep), { "data-ui": "detail.play" });
+    if (asking) { b.classList.add("busy"); b.setAttribute("aria-busy", "true"); b.firstElementChild.outerHTML = '<span class="mini-spinner"></span>'; }
+    if (file) for (const kind of ["pointerenter", "focus", "touchstart"]) b.addEventListener(kind, () => warmPlay(file), { passive: true });
+    return b;
+  };
+  const spec = () => {
+    const item = { imdbId: t.imdbId, title: t.title, id: t.imdbId || (t.lib && t.lib.id), backdrop: t.backdrop, cover: t.poster };
+    if (waiting) {
+      const { ep, job } = waiting;
+      return {
+        item, ...(ep ? { small: `S${ep.season} E${ep.episode}${ep.title ? ` \u00b7 ${ep.title}` : ""}` } : { facts: facts() }), big: readyWords(job), p: shareOf(job), sun: true,
+        actions: [
+          el("button", { type: "button", class: "btn focusable", "data-ui": "detail.save", onclick: () => { state.waitingFor = null; toast("You'll hear when it's ready"); if (cameFrom()) history.back(); else navigate("#/"); } }, "Keep browsing"),
+          job.mine !== false && el("button", { type: "button", class: "btn quiet focusable", "data-ui": "detail.download.cancel", onclick: () => askCancelDownload(waiting.job) }, "Stop"),
+        ].filter(Boolean),
+      };
+    }
+    const now = place();
+    const word = now.done && wordFor(starsOf(t));
+    const small = now.done ? (word ? { 5: "You loved it", 4: "It was good", 1: "Not for you" }[word.stars] : "You've watched it")
+      : (t.lib && t.lib.unavailable && t.lib.unavailable.message) || line;
+    const said = facts();
+    if (now.resume && !t.isShow) said.splice(2, 1, el("span", {}, `${fmtDuration(now.minutes * 60)} left`));
+    return {
+      item, facts: said, small, p: now.p, dim: now.done, sun: now.resume,
+      story: t.story || (t.late ? bone("100%", "46px", "margin-top:12px") : null),
+      actions: [mainButton(now), tools.node],
+    };
+  };
+  // what the page knows before its first answer: the library's own list
+  const known = source === "library" && state.library ? [...(state.library.movies || []), ...(state.library.shows || [])].find((x) => x.id === id) : null;
+  const top = hero({
+    item: known ? { imdbId: known.imdbId, title: known.title, id: known.imdbId || known.id, cover: known.cover } : { imdbId: source === "library" ? null : id, title: "" , id },
+    facts: [bone("250px", "20px")], story: bone("100%", "46px", "margin-top:12px"),
+    actions: [bone("150px", "54px", "border-radius:var(--r-btn)"), tools.node],
+  });
+  screen.append(top.node);
+  const paintTop = () => {
+    const held = document.activeElement.matches(":focus-visible") ? document.activeElement : null; // (the keyboard's place is kept)
+    const s = spec();
+    top.set(s);
+    screen.classList.toggle("waiting", !!waiting);
+    state.waitingFor = waiting ? waiting.job.id : null; // (arrivals.js: this page starts it, no line about it)
+    if (waiting && !top.node.querySelector(".waiting-sky")) top.node.querySelector(".hero-art").after(el("div", { class: "waiting-sky over-horizon", "aria-hidden": "true" }, rise()));
+    if (held !== document.activeElement && held && held.isConnected && top.node.contains(held)) held.focus({ preventScroll: true });
+    tools.paint();
+    storyMore(top.node.querySelector(".hero-story"));
+    under.querySelector(".title-story").textContent = t.story || "";
+    storyMore(under.querySelector(".title-story"));
+    const mark = !waiting && !place().begun && t.meta && (t.meta.trailers || []).length > 0;
+    if (mark && !trailer.isConnected) top.node.append(trailer); else if (!mark) trailer.remove();
+  };
+  const trailer = el("button", { type: "button", class: "trailer-mark focusable", "data-ui": "detail.trailer", onclick: () => openTrailer(t) }, el("span", { class: "trailer-play", "aria-hidden": "true", html: icons.play }), "Trailer");
+  // two lines of story, and a press for the rest
+  const storyMore = (p) => {
+    if (!p || p.classList.contains("whole") || p.scrollHeight <= p.clientHeight + 2) return;
+    p.tabIndex = 0;
+    p.classList.add("more", "focusable");
+    p.setAttribute("role", "button");
+    p.setAttribute("aria-expanded", "false");
+    const open = () => { const on = p.classList.toggle("whole"); p.setAttribute("aria-expanded", String(on)); };
+    p.onclick = open;
+    p.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
+  };
+
+  const under = el("div", { class: "under-hero" }, el("p", { class: "title-story", dir: "auto" }));
+  screen.append(under);
+  const changed = () => {
+    if (!t || !screen.isConnected) return;
+    paintTop();
+    if (list) list.refresh();
+  };
+
+  t = await openTitle({ source, type, id });
+  if (!screen.isConnected) return;
+  if ("gone" in t) {
+    const err = t.gone;
+    t = null;
+    const kids = err && (err.kids || /kids profile|Children mode/i.test(err.message || ""));
+    const rest = err && !kids && !err.status ? await import("../offlineRest.js").catch(() => null) : null;
+    screen.replaceChildren();
+    if (rest && rest.unreachable(err)) return rest.restTitle(screen, { id, source });
+    screen.append(emptyState({
+      title: kids ? "This one is for grown-ups" : "It isn't here any more",
+      text: kids ? err.message : "Somebody took it off the server, or the address is wrong.",
+      action: { label: "Go to Home", ui: "home.retry", onclick: () => navigate("#/") },
+    }));
+    return;
+  }
+  document.title = `${t.title} \u00b7 Aurora`;
+  untilLeave(() => { document.title = "Aurora"; });
+  titleShown(null);
+
+  const lines = [fromThem(t), seriesNote(t)].map((p) => p.catch(() => null));
+  const mine = jobOf(t, place().ep);
+  if (mine && !(t.isShow ? place().ep.local : t.lib)) waiting = { ep: place().ep, job: mine };
+  paintTop();
+  // Two lines that may be there wait a moment for their answer, so that they
+  // push nothing down; later than that they go under the rest.
+  const notes = el("div", { class: "notes" });
+  const inTime = await within(Promise.all(lines), 450);
+  if (!screen.isConnected) return;
+  if (inTime) notes.append(...inTime.filter(Boolean));
+  under.append(notes);
+  if (t.isShow) { list = episodeList(ctx); under.append(list.node); }
+  const cast = castRow(t);
+  if (cast) under.append(cast);
+  if (!inTime) {
+    const late = el("div", { class: "notes" });
+    under.append(late);
+    Promise.all(lines).then((n) => late.append(...n.filter(Boolean)));
+  }
+  under.append(similarRow(t));
+
+  const wanted = () => want && t.seasons.flatMap((s) => s.episodes).find((e) => e.season === want.season && e.episode === want.episode);
+  const back = leftAt.get(address);
+  if (back && back.to === cameFrom()) untilLeave(restoreScrollY(back.y));
+  else if (wanted()) list.reveal(wanted());
+
+  if (t.late) t.late.then((meta) => {
+    t.late = null;
+    if (!screen.isConnected) return;
+    const missed = want && !wanted();
+    fill(t, meta);
+    changed();
+    if (missed && wanted() && list) list.reveal(wanted());
+  });
+  // A film that is not here: whether it is out at all is known before Play is pressed.
+  if (!t.isShow && !t.lib && t.canGet && !waiting) look(t).then(({ release }) => {
+    if (!release || release.state === "good" || !release.line || !screen.isConnected || waiting) return;
+    line = release.line;
+    paintTop();
+  });
+  const soon = window.requestIdleCallback || ((fn) => setTimeout(fn, 900));
+  soon(() => { const file = t.isShow ? place().ep && place().ep.local : t.lib; if (file && screen.isConnected) warmPlay(file, { soft: true }); }, { timeout: 3000 });
+  if (save && !t.lib && !waiting && !(history.state && history.state.asked)) {
+    history.replaceState({ ...(history.state || {}), asked: true }, "");
+    get(null);
+  }
+
+  untilLeave(onMessage("download_update", ({ job }) => {
+    if (!job || job.replaces || !t.imdbId || job.imdbId !== t.imdbId) return;
+    if (isLive(job)) {
+      const own = waiting && (waiting.job.id === job.id || sameThing(t, job, waiting.ep));
+      if (own) {
+        const words = readyWords(waiting.job);
+        const share = shareOf(waiting.job);
+        waiting.job = { ...waiting.job, ...job };
+        if (words !== readyWords(job) || Math.abs(share - shareOf(job)) > 0.004) paintTop();
+      }
+      if (list) list.tick(job);
+      return;
+    }
+    if (job.status === "done") return void landed(job);
+    if (waiting && waiting.job.id === job.id) {
+      const { ep } = waiting;
+      stopWaiting();
+      if (job.status === "error") toast("That one didn't come through", null, { label: "Pick another", onClick: () => versionsOf(ep, false) });
+      if (job.status === "declined") toast(`${state.adminName} said no to this one`);
+    }
+    changed();
+  }));
+  untilLeave(onMessage("download_removed", ({ id: gone }) => { downloads.delete(gone); if (waiting && waiting.job.id === gone) { stopWaiting(); changed(); } }));
+  untilLeave(() => { leftAt.set(address, { y: scrollY || 0, to: location.hash }); state.waitingFor = null; });
+};

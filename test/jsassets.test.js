@@ -112,7 +112,7 @@ test("the boot list is everything main.js needs before it can run", () => {
   // the four the hand-kept list had missed
   for (const url of ["/js/net.js", "/js/blur.js", "/js/artUpgrade.js", "/js/glassTone.js", "/js/offline.js"]) assert.ok(boot.includes(url), url);
   // nothing that is for later
-  for (const url of ["/js/screens/player.js", "/js/vendor/hls.min.js", "/js/screens/discover-detail.js"]) assert.ok(!boot.includes(url), url);
+  for (const url of ["/js/screens/player.js", "/js/vendor/hls.min.js", "/js/screens/title.js"]) assert.ok(!boot.includes(url), url);
   // complete: every static import of a listed module is listed
   for (const url of boot) for (const dep of jsassets.asset(PUBLIC, url).imports) assert.ok(boot.includes(dep), `${url} -> ${dep}`);
 });
@@ -221,7 +221,7 @@ test("an address that names another screen preloads that screen's code too", () 
     if (r === "/" || r === "/party/:code") assert.equal(hit.length, 0, r);
     else assert.equal(hit.length, 1, `${r}: its screen's module is not known to the preload table`);
   }
-  assert.equal(entries.find(([, e]) => e === "/js/screens/discover-detail.js")[0], "^#(?:/movie/[^/]+|/show/[^/]+|/discover/[^/]+/[^/]+)(?:[/?]|$)");
+  assert.equal(entries.find(([, e]) => e === "/js/screens/title.js")[0], "^#(?:/movie/[^/]+|/show/[^/]+|/discover/[^/]+/[^/]+)(?:[/?]|$)");
   const html = assetver.withModules(fs.readFileSync(path.join(PUBLIC, "index.html"), "utf-8"), PUBLIC);
   const code = html.slice(html.indexOf("<script>(function(){var S=") + 8).split("</script>")[0];
   const run = (hash) => {
@@ -234,7 +234,7 @@ test("an address that names another screen preloads that screen's code too", () 
   const boot = run("#/");
   assert.deepEqual(run(""), boot);
   assert.ok(run("#/movies").includes("/js/screens/browse.js") && !boot.includes("/js/screens/browse.js"));
-  assert.ok(run("#/discover/movie/tt123").includes("/js/screens/discover-detail.js"));
+  assert.ok(run("#/discover/movie/tt123").includes("/js/screens/title.js"));
   assert.ok(run("#/search").includes("/js/screens/search.js"));
   assert.equal(new Set(run("#/show/abc")).size, run("#/show/abc").length, "nothing is listed twice");
 });
