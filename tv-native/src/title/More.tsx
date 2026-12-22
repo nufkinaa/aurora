@@ -66,7 +66,7 @@ function More({page}: {page: TitlePage}) {
         !!rate && <Line key="recommend" icon="send" label="Recommend to someone" uiId="detail.recommend" onPress={then(() => openRecommend(asCard(t), t.imdbId))} />,
         page.notForMe && <Line key="not" icon="close" label={HH.notForMe} uiId="detail.hh.dismiss" onPress={now(page.notForMe)} />,
         !!file && canReplace(page, file.id) && (
-          <Line key="wrong" icon="warning" label="Something wrong with this one?" value={at} uiId="detail.replace" onPress={then(() => openReplace({libraryId: file.id, title: at ? `${t.name}, ${at}` : t.name}))} />
+          <Line key="wrong" icon="warning" label={`Something wrong with ${at || 'this one'}?`} uiId="detail.replace" onPress={then(() => openReplace({libraryId: file.id, title: at ? `${t.name}, ${at}` : t.name}))} />
         ),
         !file && canGet && !kids && (!t.isShow || !!ep) && <Line key="stream" icon="play" label="Play without waiting" sub="It may stop now and then" uiId="detail.source.play" onPress={now(() => page.straight(ep))} />,
       ])}
