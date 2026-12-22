@@ -26,9 +26,6 @@ const recaprules = require("./recaprules");
 const store = new JsonStore(path.join(config.DATA_DIR, "intro-auto.json"), {});
 const prints = new JsonStore(path.join(config.DATA_DIR, "intro-prints.json"), {});
 
-const SR = 8000; // Hz — speech/music structure survives, decode is ~free
-const FRAME = 4096; // 512ms window — long enough that a sub-hop misalignment between two files barely moves the band energies
-const HOP = 1024; // 128ms step
 const HEAD_MAX_S = 900; // the intro is looked for in the first quarter, at most 15 minutes (Silo's comes 10 min in)
 const HEAD_FIRST_S = 300; // urgent: the first five minutes are read first
 const TAIL_S = 240; // the last four minutes
@@ -43,129 +40,6 @@ const URGENT_SIBLINGS = 2;
 const COPIES_SKIPPED = 3; // at most this many copies of an episode passed over for the next sibling
 const WHOLE_MAX_S = 3 * 3600; // the recap check reads a whole episode, never more than this
 const CREDITS_MIN_S = 20;
-const BANDS = Array.from({ length: 16 }, (_, i) => 100 * Math.pow(3500 / 100, i / 15)); // 100 Hz … 3.5 kHz, log-spaced
-
-// ---------- the plain fingerprint (tools/intro-eval compares the passes with it) ----------
-// 16 Goertzel band energies per frame → 15 comparison bits. A frame with (nearly)
-// nothing in it (silence, room tone, hiss) hashes the same in EVERY file, so it is
-// marked invalid (INVALID never matches anything), or two quiet passages in
-// unrelated episodes read as a shared intro.
-const INVALID = 0xffff;
-const HANN = Float64Array.from({ length: FRAME }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (FRAME - 1)));
-const MIN_CONTRAST = 1.2; // log-energy spread across bands: flat spectra are not evidence
-const MIN_LEVEL = 9; // log energy floor: near-silence carries no signature
-// The synchronous core; fingerprintAsync below is the cooperative wrapper.
-const fingerprint = (pcm) => {
-  const n = Math.max(0, Math.floor((pcm.length - FRAME) / HOP) + 1);
-  const out = new Uint16Array(n);
-  const coeff = BANDS.map((f) => 2 * Math.cos((2 * Math.PI * f) / SR));
-  const energies = new Float64Array(BANDS.length);
-  const windowed = new Float64Array(FRAME);
-  for (let fi = 0; fi < n; fi++) {
-    const base = fi * HOP;
-    // Hann-windowed frame: without it, spectral leakage swings the band energies with
-    // phase, and the rankings flip between two copies of the same audio.
-    for (let i = 0; i < FRAME; i++) windowed[i] = pcm[base + i] * HANN[i];
-    for (let b = 0; b < BANDS.length; b++) {
-      const c = coeff[b];
-      let s1 = 0;
-      let s2 = 0;
-      for (let i = 0; i < FRAME; i++) {
-        const s0 = windowed[i] + c * s1 - s2;
-        s2 = s1;
-        s1 = s0;
-      }
-      energies[b] = Math.log(1 + s1 * s1 + s2 * s2 - c * s1 * s2);
-    }
-    let lo = Infinity;
-    let hi = -Infinity;
-    for (let b = 0; b < BANDS.length; b++) {
-      if (energies[b] < lo) lo = energies[b];
-      if (energies[b] > hi) hi = energies[b];
-    }
-    if (hi < MIN_LEVEL || hi - lo < MIN_CONTRAST) {
-      out[fi] = INVALID;
-      continue;
-    }
-    let code = 0;
-    for (let b = 0; b < BANDS.length - 1; b++) if (energies[b] > energies[b + 1]) code |= 1 << b;
-    out[fi] = code;
-  }
-  return out;
-};
-
-const popcount = (x) => {
-  x = x - ((x >> 1) & 0x5555);
-  x = (x & 0x3333) + ((x >> 2) & 0x3333);
-  return (((x + (x >> 4)) & 0x0f0f) * 0x0101) >> 8;
-};
-const similar = (a, b) => a !== INVALID && b !== INVALID && popcount(a ^ b) <= 4; // ≤4 of 15 bits differ
-
-// The longest run of frames where A[i] matches B[i+offset], tolerating short
-// dropouts. Returns {start, end} in A's frame indices, or null.
-const longestRunAt = (A, B, offset, maxGap = 6) => {
-  let best = null;
-  let runStart = -1;
-  let gap = 0;
-  let lastGood = -1;
-  const lo = Math.max(0, -offset);
-  const hi = Math.min(A.length, B.length - offset);
-  for (let i = lo; i < hi; i++) {
-    if (similar(A[i], B[i + offset])) {
-      if (runStart < 0) runStart = i;
-      lastGood = i;
-      gap = 0;
-    } else if (runStart >= 0) {
-      gap++;
-      if (gap > maxGap) {
-        if (!best || lastGood - runStart > best.end - best.start) best = { start: runStart, end: lastGood };
-        runStart = -1;
-        gap = 0;
-      }
-    }
-  }
-  if (runStart >= 0 && (!best || lastGood - runStart > best.end - best.start)) best = { start: runStart, end: lastGood };
-  return best;
-};
-
-// Search offsets in [-maxShift, maxShift] frames for the longest matching run
-// between two fingerprints. Returns {start, end, offset} in A's frames.
-const longestRun = (A, B, maxShift) => {
-  let best = null;
-  for (let o = -maxShift; o <= maxShift; o++) {
-    const r = longestRunAt(A, B, o);
-    if (r && (!best || r.end - r.start > best.end - best.start)) best = { ...r, offset: o };
-  }
-  return best;
-};
-
-// Where the run REALLY begins. longestRunAt tolerates dropouts, and two episodes of
-// one show resemble each other well before their credits (the same score, the same
-// room tone), so a run's leading edge creeps 10-20 seconds early. The credits proper
-// are the SAME recording in both files, which shows as near-total agreement: the
-// start moves forward to the first place where a 4-second window agrees densely.
-// Never past the point that would leave less than `minFrames`.
-const DENSE_WINDOW_S = 4;
-const DENSE_RATIO = 0.72;
-const tightenStart = (A, B, run, minFrames = 0) => {
-  if (!run) return run;
-  const W = Math.max(8, Math.round((DENSE_WINDOW_S * SR) / HOP));
-  const last = run.end - Math.max(W, minFrames);
-  if (last <= run.start) return run;
-  const hit = (i) => {
-    const j = i + run.offset;
-    return j >= 0 && j < B.length && similar(A[i], B[j]) ? 1 : 0;
-  };
-  // sliding count over [i, i+W)
-  let count = 0;
-  for (let i = run.start; i < run.start + W; i++) count += hit(i);
-  for (let start = run.start; start <= last; start++) {
-    if (count / W >= DENSE_RATIO && hit(start)) return { ...run, start };
-    count -= hit(start);
-    count += hit(start + W);
-  }
-  return run; // never dense: keep what we had rather than invent an edge
-};
 
 // ---------- the picture's opinion ----------
 // Audio says where the end music starts; the credits start where the picture goes to
@@ -288,22 +162,6 @@ const chaptersOf = (file) =>
     });
   });
 
-// fingerprint() in slices of ~2 s of audio per turn of the event loop.
-const fingerprintAsync = async (pcm) => {
-  const n = Math.max(0, Math.floor((pcm.length - FRAME) / HOP) + 1);
-  const out = new Uint16Array(n);
-  const SLICE = 32; // frames per turn (≈ 4 s of audio)
-  for (let start = 0; start < n; start += SLICE) {
-    const end = Math.min(n, start + SLICE);
-    // a window of samples covering frames [start, end)
-    const from = start * HOP;
-    const to = Math.min(pcm.length, (end - 1) * HOP + FRAME);
-    const part = fingerprint(pcm.subarray(from, to));
-    for (let i = 0; i < end - start && i < part.length; i++) out[start + i] = part[i];
-    await new Promise((r) => setImmediate(r));
-  }
-  return out;
-};
 // "Intro", "Opening", "OP"/"OP1", "Opening Credits", "Main Title(s)",
 // "Title Sequence", "Theme Song"
 const INTRO_CHAPTER = /\b(intro|opening|op\d?|main titles?|title sequence|theme song)\b/i;
@@ -349,21 +207,6 @@ const noneRecord = (have, mtime, now = Date.now()) => {
   const same = have && have.mtime === mtime ? have : null;
   if (same && (same.intro || same.credits)) return null;
   return { mtime, at: now, v: ANALYSIS_V, intro: null, credits: null, source: null, none: true, ...(same && same.db ? { db: same.db } : {}), ...(same && same.cv ? { cv: same.cv } : {}) };
-};
-
-// Median of agreeing detections: at least two comparisons must land within 3s of
-// each other; a season of two episodes has only one comparison, which is accepted
-// as-is.
-const consensus = (runs, tolS = 3) => {
-  const ok = runs.filter(Boolean);
-  if (!ok.length) return null;
-  if (ok.length === 1) return ok[0];
-  ok.sort((a, b) => a.start - b.start);
-  const mid = ok[Math.floor(ok.length / 2)];
-  const agree = ok.filter((r) => Math.abs(r.start - mid.start) <= tolS && Math.abs(r.end - mid.end) <= tolS);
-  if (agree.length < 2) return null;
-  const med = (xs) => xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)];
-  return { start: med(agree.map((r) => r.start)), end: med(agree.map((r) => r.end)) };
 };
 
 // ---------- reading an episode ----------
@@ -1621,4 +1464,4 @@ const forget = (episodeId) => {
   return true;
 };
 
-module.exports = { run, get, creditsStart, forget, coverage, busy, fillEpisode, refreshFromDatabases, request, landed, _internals: { comparisonOf, matchesOf, copyOf, cardFrames, refineCreditsByCard, findCard, refineCreditsByPicture, scoreSources, trustedSource, trustOf, creditsFrom, recapVerdict, CREDITS_MIN_S, chooseIntro, chooseRecap, dbShift, checkDbIntro, checkRecap, analyzeCredits, dbChanged, previousOf, mergePrints, sliceFor, orderSiblings, RANK, HEAD_FIRST_S, analyzeIntro, analyzeEpisode, siblingsOf, knownIntros, learn, introFrom, write, runEpisode, contextOf, pumpUrgent, urgentQ, soon, store, prints, headLimit, INTRO_MIN_S, INTRO_LONE_MIN_S, INTRO_MAX_S, PRINT_MARGIN_S, fingerprint, fingerprintAsync, longestRun, consensus, fromChapters, similar, tightenStart, parseBlackdetect, snapToBlack, INVALID, FRAME, HOP, SR, ANALYSIS_V, analysisDue, noneRecord, NONE_RETRY_MS, mtimeOf, chooseCredits, cvDue, cvRecord, CV_V, CV_SURE, CV_ALONE, AGREE_S, cvAborts: () => cvAborts, mtimeMemoFor: (fn) => { mtimeMemo = new Map(); try { return fn(); } finally { mtimeMemo = null; } } } };
+module.exports = { run, get, creditsStart, forget, coverage, busy, fillEpisode, refreshFromDatabases, request, landed, _internals: { comparisonOf, matchesOf, copyOf, cardFrames, refineCreditsByCard, findCard, refineCreditsByPicture, scoreSources, trustedSource, trustOf, creditsFrom, recapVerdict, CREDITS_MIN_S, chooseIntro, chooseRecap, dbShift, checkDbIntro, checkRecap, analyzeCredits, dbChanged, previousOf, mergePrints, sliceFor, orderSiblings, RANK, HEAD_FIRST_S, analyzeIntro, analyzeEpisode, siblingsOf, knownIntros, learn, introFrom, write, runEpisode, contextOf, pumpUrgent, urgentQ, soon, store, prints, headLimit, INTRO_MIN_S, INTRO_LONE_MIN_S, INTRO_MAX_S, PRINT_MARGIN_S, fromChapters, parseBlackdetect, snapToBlack, ANALYSIS_V, analysisDue, noneRecord, NONE_RETRY_MS, mtimeOf, chooseCredits, cvDue, cvRecord, CV_V, CV_SURE, CV_ALONE, AGREE_S, cvAborts: () => cvAborts, mtimeMemoFor: (fn) => { mtimeMemo = new Map(); try { return fn(); } finally { mtimeMemo = null; } } } };
