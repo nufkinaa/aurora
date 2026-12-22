@@ -316,4 +316,7 @@ try {
   });
 } catch {}
 
-module.exports = { RowStore, FILE, closeAll };
+// How much each store is read: many reads for few rows means keepBytes is too small for them.
+const stats = () => [...stores].map((s) => ({ name: s.name, rows: s.size, inMemory: s.hot.size, bytes: s.hotBytes, reads: s.reads, readMs: Math.round(s.readMs) }));
+
+module.exports = { RowStore, FILE, closeAll, stats };
