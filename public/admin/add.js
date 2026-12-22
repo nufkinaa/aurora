@@ -54,7 +54,9 @@ const merge = (job) => {
   if (!screen || !screen.data || !job) return;
   const { jobs } = screen.data;
   const i = jobs.findIndex((j) => j.id === job.id);
-  if (i < 0) jobs.unshift(job); else jobs[i] = job;
+  if (i < 0) jobs.unshift(job);
+  else if (jobs[i].updatedAt > job.updatedAt) return; // the live message can overtake the answer to a press
+  else jobs[i] = job;
   repaint();
 };
 const send = async (id, it) => {
@@ -124,7 +126,7 @@ const jobView = (j) => {
   const left = moving && rate > 0 && j.size ? (j.size - j.received) / rate : null;
   const lost = j.kind === "file" && ["waiting", "uploading"].includes(j.status) && sending !== j.id && !line.includes(j.id);
   const says = j.error || (it && (it.error || it.note)) || (lost ? "Waits for its file. Press Go on and choose the same file again"
-    : { waiting: "Starting", queued: "In line", placing: "Putting it in the library", done: `In the library, ${ago(j.finishedAt)}`, canceled: "Stopped" }[j.status] || `${bytes(j.received)} of ${bytes(j.size)}`);
+    : { waiting: "Starting", queued: "In line", placing: "Putting it in the library", done: `In the library, ${ago(j.finishedAt)}`, canceled: "Stopped" }[j.status] || (j.size ? `${bytes(j.received)} of ${bytes(j.size)}` : "Looking at the link"));
   return h`<div class="row now" data-k="${j.id}"><span class="grow"><b>${nm(j.title)}${j.type === "show" ? h` <span class="dim">S${j.season} E${j.episode}</span>` : ""}</b><small>${says}</small></span>
     <span class="val">${left != null && !lost ? `${dur(Math.max(60, left))} left` : ""}</span>
     ${lost ? btn("goon", "Go on", { id: j.id, cls: "small glass" }) : ""}${j.status === "error" || j.status === "canceled" ? btn("retry", "Try again", { id: j.id, cls: "small glass" }) : ""}

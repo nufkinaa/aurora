@@ -10,7 +10,7 @@ server's own set-up is in [nufurora.md](nufurora.md).
 | --- | --- | --- |
 | Windows PC | `powershell -ExecutionPolicy Bypass -File deploy\windows\install-keeper-task.ps1` from an elevated PowerShell, stop the server that is running now, `Start-ScheduledTask Aurora` | It starts with Windows and restarts itself |
 | Linux server | copy `deploy/linux/aurora.service` to `/etc/systemd/system/`, edit its three marked lines, `sudo systemctl daemon-reload && sudo systemctl enable --now aurora` | It starts at boot and restarts itself |
-| pm2 | `pm2 start ecosystem.config.js && pm2 save` | pm2 restarts it when it dies, but not when it hangs |
+| pm2 | `pm2 start ecosystem.config.js && pm2 save` | pm2 restarts it when it dies, but not when it hangs. After a change to `ecosystem.config.js`: `pm2 delete aurora` first, a restart keeps the old settings |
 | Just trying it | `start-aurora.cmd`, or `node scripts/keeper.js` | It restarts itself, but not after a reboot |
 
 `node server.js` on its own works and is **not supervised**: a crash lasts
@@ -28,8 +28,8 @@ until somebody starts it again. Admin → Server says when it could not restart.
   50 MB, two older copies kept;
 - writes `data/keeper-state.json`, which the admin page reads.
 
-Exit codes: `0` stopped on request, `3` the watchdog asked for a restart (memory
-over 1300 MB for a minute, or the loop stuck), `75` "restart me now" (the admin
+Exit codes: `0` stopped on request, `3` the watchdog asked for a restart (memory,
+see below, or the loop stuck), `75` "restart me now" (the admin
 page), anything else is a crash.
 
 **Restart and stop**
@@ -55,6 +55,28 @@ not fight over the port.
 
 **An outside monitor** can ask `GET /healthz` (no sign-in):
 `{ ok, uptime, version, loop }`, or `503` while the server is stopping.
+
+## Memory
+
+What Aurora may use follows the machine, or the container's limit
+(`src/lib/memlimits.js`). On 16 GB:
+
+| Above | What happens |
+| --- | --- |
+| 1.3 GB | caches are let go, garbage is collected |
+| 2.7 GB for half an hour | a restart once nobody has watched for ten minutes, at most twice a day |
+| 6.7 GB, or the machine itself is running out | a restart at once |
+| 7.7 GB | the supervisor's own limit (pm2's `max_memory_restart`) |
+
+A week of figures and every restart with its reason: `data/watchdog.json`.
+
+On Linux the C library's allocator needs three settings, or each of Node's ~45
+threads keeps freed memory to itself. `ecosystem.config.js` and the keeper set
+them; under anything else they must be in the environment before `node` starts:
+`MALLOC_ARENA_MAX=2 MALLOC_MMAP_THRESHOLD_=131072 MALLOC_TRIM_THRESHOLD_=131072`.
+
+The large caches are rows in `data/cache/cache.db`, with the last used ones in
+memory (`src/lib/rowstore.js`). It may be deleted while the server is stopped.
 
 ## The household's data
 

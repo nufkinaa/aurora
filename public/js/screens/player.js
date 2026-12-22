@@ -2534,7 +2534,9 @@ export const renderPlayer = async (root, { id }) => {
     let lastCT = -1,
       stalls = 0;
     stallTimer = setInterval(() => {
-      if (exited || switchedToTranscode || onAir()) return; // (the TV's clock is not this device's decoder)
+      // (the TV's clock is not this device's decoder; after an error the clock stands still
+      // until the retry, with what was loaded still there)
+      if (exited || switchedToTranscode || onAir() || errorPausedAt) return;
       const ct = video.currentTime;
       const ranges = [];
       for (let i = 0; i < video.buffered.length; i++) ranges.push([video.buffered.start(i), video.buffered.end(i)]);
@@ -5285,8 +5287,9 @@ export const renderPlayer = async (root, { id }) => {
     // point there. The last good save stands until the picture is back.
     if (stall.hold && stall.hold.gen === hlsGen && (video.currentTime || 0) < stall.hold.pos - 2) return;
     // Save the EFFECTIVE content time (transcode offset + clock) so resume lands
-    // where the viewer actually stopped, not where the transcode session began.
-    const pos = effTime();
+    // where the viewer actually stopped, not where the transcode session began. A stream being
+    // opened again after an error has no clock yet: where the film was last seen moving.
+    const pos = video.readyState < 1 && (errorPausedAt || !usingTranscode) ? backTo() : effTime();
     api
       .saveProgress(state.profile.id, item.id, pos, d, streamMeta())
       .then(() => {
@@ -5991,7 +5994,7 @@ export const renderPlayer = async (root, { id }) => {
   // picture is left: the file is opened again here (backToFile, a new connection), at most
   // every 15 s, and no step-down meanwhile.
   let fileProgressAt = Date.now();
-  video.addEventListener("progress", () => { fileProgressAt = Date.now(); });
+  for (const heard of ["progress", "loadstart"]) video.addEventListener(heard, () => { fileProgressAt = Date.now(); });
   const fileAhead = () => {
     try {
       const b = video.buffered;
@@ -6010,7 +6013,7 @@ export const renderPlayer = async (root, { id }) => {
     if (!fileSilent() || now - fileKickAt < FILE_KICK_EVERY_MS || !fileDirectOk()) return;
     fileKickAt = now;
     fileProgressAt = now; // (a fresh start for the next look)
-    const at = video.currentTime || 0;
+    const at = backTo(); // (the clock reads 0 while a file is being opened again)
     // the same address first; a second kick under a new one (the browser keeps
     // one loader per address, and that one may be the dead one)
     mark("file-kick", { at: Math.round(at), n: fileKickN + 1 });
@@ -6689,6 +6692,7 @@ export const renderPlayer = async (root, { id }) => {
   // offset copy): the proof that it decodes the file's video as it is (see
   // the "error" listener below).
   let copyPlayed = 0;
+  let filePlayed = 0; // …and of the file itself, played as it is
   let copyLastT = null;
   // Where the film was last seen MOVING, in content time. After a native
   // stream errors, the element's own clock is not to be trusted: a reload
@@ -6696,9 +6700,12 @@ export const renderPlayer = async (root, { id }) => {
   let lastGood = null;
   video.addEventListener("timeupdate", () => {
     const t = video.currentTime || 0;
-    if (copyLastT != null && usingTranscode && currentV === "copy" && !video.paused && !onAir()) {
+    if (copyLastT != null && !video.paused && !onAir()) {
       const d = t - copyLastT;
-      if (d > 0 && d < 2) copyPlayed += d;
+      if (d > 0 && d < 2) {
+        if (!usingTranscode && !hls) filePlayed += d;
+        else if (usingTranscode && currentV === "copy") copyPlayed += d;
+      }
     }
     if (copyLastT != null && !video.paused && !video.seeking && t > 0.5) {
       const d = t - copyLastT;
@@ -6710,27 +6717,43 @@ export const renderPlayer = async (root, { id }) => {
   // else where the film was last seen moving.
   const backTo = () => ((video.currentTime || 0) > 0.5 || lastGood == null ? effTime() : lastGood);
   // The same native stream again where it stopped, each try later than the last: a minute in
-  // all, at most six in five minutes, which outlasts a server restart or a Wi-Fi hand-over.
-  // false when that is spent (then the escalation or the card below).
+  // all, at most six in five minutes, which outlasts a server restart or a Wi-Fi hand-over —
+  // and at once when a server that was away answers again. A minute of film played since the
+  // last try starts the count over. false when it is spent (then the card below).
   const NATIVE_RETRY_S = [1, 2, 4, 8, 15, 30];
   let nativeBeat = null; // the card's background retry (below): off the moment the film plays
   video.addEventListener("playing", () => { clearTimeout(nativeBeat); nativeBeat = null; });
   const nativeRetries = [];
+  let nativePlayed = 0; // (what had been played at the last try)
   const nativeAgain = () => {
     const now = Date.now();
+    if (copyPlayed + filePlayed - nativePlayed >= 60) nativeRetries.length = 0;
+    nativePlayed = copyPlayed + filePlayed;
     while (nativeRetries.length && now - nativeRetries[0] > 5 * 60000) nativeRetries.shift();
     const src = video.getAttribute("src");
     if (nativeRetries.length >= NATIVE_RETRY_S.length || !src || hls) return false;
     nativeRetries.push(now);
     const mediaPos = Math.max(0, backTo() - (usingTranscode ? clockBase : 0));
     const n = nativeRetries.length;
-    mark("media-error", { did: "again", n, at: Math.round(effTime()), played: Math.round(copyPlayed) });
+    mark("media-error", { did: "again", n, at: Math.round(effTime()), played: Math.round(usingTranscode ? copyPlayed : filePlayed) });
     spinner.classList.remove("hidden");
     const gen = hlsGen;
-    setTimeout(() => {
+    const due = now + 1000 * NATIVE_RETRY_S[n - 1];
+    let away = false;
+    const step = async () => {
+      const left = due - Date.now();
+      if (left > 0) {
+        const up = await Promise.race([
+          fetch("/healthz", { cache: "no-store" }).then((res) => res.ok, () => false),
+          new Promise((done) => setTimeout(done, Math.min(left, 3000), false)),
+        ]);
+        if (!up) away = true;
+        if (!up || !away) return void setTimeout(step, Math.max(0, Math.min(1000, due - Date.now())));
+      }
       if (exited || onAir() || gen !== hlsGen) return;
       repoint(airSrc(src), { mediaPos, play: true });
-    }, 1000 * NATIVE_RETRY_S[n - 1]);
+    };
+    step();
     return true;
   };
   // The same hls.js stream again, here, when the media pipeline under it failed: a fresh
@@ -6811,27 +6834,21 @@ export const renderPlayer = async (root, { id }) => {
     if (air && air.recover()) return;
     // a file from this device: no server to convert it — say why, once
     if (item._local) return void localRefused("file");
-    // A decode/format error on a direct torrent stream → try the transcode
-    // before giving up.
-    if (canFallback && !switchedToTranscode) {
-      fallbackToTranscode();
-      return;
-    }
-    // A copy can be refused by the device: then the h264 encode, from here, is the one thing
-    // every device decodes.
-    // 
-    // ...but not a copy it has played for half a minute: on an iPhone the element's error is
-    // also how a dropped connection or a server restart ends. That stream again first, here, a
-    // few times.
-    if (nativeHlsOnly && usingTranscode && currentV === "copy" && copyPlayed >= 30) {
+    // The element's error is also how a dropped connection or a server restart ends. What this
+    // device has been playing — the file itself, or on an iPhone a copy — it does not refuse:
+    // the same again first, here, a few times. (3: the picture could not be decoded.)
+    const code = video.error ? video.error.code : 0;
+    const playedHere = usingTranscode
+      ? nativeHlsOnly && currentV === "copy" && copyPlayed >= 30
+      : !hls && !isTorrent && code !== 3 && (filePlayed >= 10 || code === 2);
+    if (playedHere) {
       if (nativeAgain()) return;
-      // Still failing after a minute, but this device has played this copy: the server or the
-      // line is away, and an encode would not help. Say so, keep trying, let the viewer try
-      // now.
+      // Still failing after a minute: the server or the line is away, and an encode would not
+      // help. Say so, keep trying, let the viewer try now.
       const src = video.getAttribute("src");
       const pos = backTo();
       spinner.classList.add("hidden");
-      mark("media-error", { did: "card", at: Math.round(pos), played: Math.round(copyPlayed) });
+      mark("media-error", { did: "card", at: Math.round(pos), played: Math.round(usingTranscode ? copyPlayed : filePlayed) });
       const again = () => {
         if (exited || onAir() || !src) return;
         nativeRetries.length = 0;
@@ -6842,6 +6859,13 @@ export const renderPlayer = async (root, { id }) => {
       nativeBeat = setTimeout(again, 30000);
       return;
     }
+    // A decode or format error on a direct stream → the transcode, before giving up.
+    if (canFallback && !switchedToTranscode) {
+      fallbackToTranscode();
+      return;
+    }
+    // A copy refused by the device: the h264 encode, from here, is the one thing every device
+    // decodes.
     if (usingTranscode && currentV === "copy" && !switchedToTranscode) {
       switchedToTranscode = true;
       copyRefused = true; // remember: no later "upgrade" may ping-pong back to copy

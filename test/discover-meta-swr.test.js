@@ -1,11 +1,10 @@
 // Title-page metadata (media/discover.js meta): stale while revalidate, one
-// request in flight per title, failures remembered, the cache file written
-// at most once a minute (server round, 2026-10-18).
+// request in flight per title, failures remembered (server round, 2026-10-18).
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert");
 const discover = require("../src/media/discover");
-const { metaCache, metaInflight, metaFails, metaStats, metaStore, META_TTL, META_STALE_MAX, setFetchJson } = discover._internals;
+const { metaCache, metaInflight, metaFails, metaStats, META_TTL, META_STALE_MAX, setFetchJson } = discover._internals;
 
 const ID = "tt0099001";
 const KEY = `movie|${ID}`;
@@ -13,7 +12,6 @@ let calls = 0;
 let answer = () => ({ meta: { name: "First", releaseInfo: "2001", moviedb_id: null } });
 const reset = () => {
   metaCache.delete(KEY);
-  delete metaStore.data[KEY];
   metaInflight.clear();
   metaFails.clear();
   calls = 0;
@@ -91,9 +89,8 @@ test("a failure is remembered: no new request for a while, and a stale answer st
   assert.ok(metaStats.failed >= 3);
 });
 
-test("the cache file is written at most once a minute, but stamp() moves with every change", async () => {
+test("stamp() moves when a refresh brought something new, not when it brought the same", async () => {
   reset();
-  const rev0 = metaStore.rev;
   const stamp0 = discover.stamp();
   answer = () => ({ meta: { name: "A", releaseInfo: "2001" } });
   await discover.meta("movie", ID);
@@ -102,6 +99,10 @@ test("the cache file is written at most once a minute, but stamp() moves with ev
   metaCache.get(KEY).at -= META_TTL + 1000;
   await discover.meta("movie", ID);
   await metaInflight.get(KEY);
+  assert.equal(discover.stamp(), stamp1);
+  answer = () => ({ meta: { name: "B", releaseInfo: "2001" } });
+  metaCache.get(KEY).at -= META_TTL + 1000;
+  await discover.meta("movie", ID);
+  await metaInflight.get(KEY);
   assert.notEqual(discover.stamp(), stamp1);
-  assert.equal(metaStore.rev, rev0, "nothing written yet: one write a minute at most");
 });

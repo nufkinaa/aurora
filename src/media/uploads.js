@@ -1,4 +1,4 @@
-// Admin → Downloads → "Add your own file": a video of your own (or a film
+// Admin → Library → "Add a film or an episode": a video of your own (or a film
 // you keep in Google Drive / Dropbox) put into the library by hand.
 //
 //   * from this device: the page sends the file in chunks (PUT …/chunk with

@@ -22,7 +22,9 @@
 // A block is stored as { k: Int32Array (sorted feature ids), w: Float32Array }
 // — feature names are interned to integers once — so a dot product is a merge
 // of two short sorted arrays: ~1 µs, which is what lets a profile be compared
-// against every title in the index on a request.
+// against every title in the index on a request. A title's blocks lie one
+// after another in ONE buffer: sixteen of their own took three times the room
+// (69,000 of them on the production server).
 //
 // Two titles are alike by the weighted sum of their per-block cosines
 // (similarity()); a person's taste is a signed sum of the same blocks
@@ -100,7 +102,7 @@ const nameOf = (id) => names[id];
 // "theme|heist" -> "heist"
 const bare = (name) => name.slice(name.indexOf("|") + 1);
 
-// {name: weight} -> a unit-length packed block, or null when empty
+// {name: weight} -> [[feature, weight]] of unit length, sorted; null when empty
 const pack = (prefix, v) => {
   const entries = [];
   let sq = 0;
@@ -113,13 +115,22 @@ const pack = (prefix, v) => {
   if (!sq) return null;
   entries.sort((a, b) => a[0] - b[0]);
   const norm = Math.sqrt(sq);
-  const k = new Int32Array(entries.length);
-  const w = new Float32Array(entries.length);
-  for (let i = 0; i < entries.length; i++) {
-    k[i] = entries[i][0];
-    w[i] = entries[i][1] / norm;
-  }
-  return { k, w };
+  for (const e of entries) e[1] /= norm;
+  return entries;
+};
+const layOut = (blocks) => {
+  let at = 0;
+  for (const e of blocks) if (e) at += e.length;
+  const buf = new ArrayBuffer(at * 8);
+  at = 0;
+  return blocks.map((e) => {
+    if (!e) return null;
+    const k = new Int32Array(buf, at, e.length);
+    const w = new Float32Array(buf, at + e.length * 4, e.length);
+    for (let i = 0; i < e.length; i++) { k[i] = e[i][0]; w[i] = e[i][1]; }
+    at += e.length * 8;
+    return { k, w };
+  });
 };
 // a packed block back to {name: weight} (names without their block prefix)
 const unpack = (blk) => {
@@ -215,10 +226,13 @@ const vectorOf = (rec, stats) => {
     (rec.sim || []).forEach((id) => { if (!link[key(id)]) link[key(id)] = 0.25; });
   }
 
+  const b = layOut([
+    pack("genre|", genre), pack("theme|", theme), pack("kw|", kw), pack("people|", people),
+    pack("plot|", plot), pack("meta|", meta), pack("col|", col), pack("link|", link),
+  ]);
   return {
     id: rec.id,
-    genre: pack("genre|", genre), theme: pack("theme|", theme), kw: pack("kw|", kw), people: pack("people|", people),
-    plot: pack("plot|", plot), meta: pack("meta|", meta), col: pack("col|", col), link: pack("link|", link),
+    genre: b[0], theme: b[1], kw: b[2], people: b[3], plot: b[4], meta: b[5], col: b[6], link: b[7],
     themes, // raw theme weights, for rows and reasons
     genres: rec.g || [],
     lite: !!rec.lite,
