@@ -417,16 +417,27 @@ export const renderHome = async (root) => {
   };
   let idleTimer = 0;
   let viewTimer = 0;
+  // "Also watching" begins with the second title somebody is in the middle of. The merge keeps
+  // an empty shelf empty, so the row comes in here, while nobody has touched the page yet.
+  const withAlso = () => {
+    const also = fresh.rows.find((r) => r.id === CW);
+    if (touched || !also || !also.items.length || cwOf(shown).length) return shown;
+    const rows = shown.rows.filter((r) => r.id !== CW);
+    rows.splice(fresh.rows.indexOf(also), 0, also);
+    return { ...shown, rows };
+  };
   const applyFresh = (mode) => {
     if (!fresh || !shown || !screen.isConnected) return;
+    const before = shown;
+    shown = withAlso();
     const v = look();
     lastLook = v;
     const locks = locksFor(mode, v, shown.rows);
     const r = mergeHome(shown, fresh, locks);
     pending = r.pending;
-    if (r.home !== shown) {
-      const moved = visibleMoves(shown, r.home, v);
-      patchRows(shown, r.home);
+    if (r.home !== before) {
+      const moved = visibleMoves(before, r.home, v);
+      patchRows(before, r.home);
       shown = r.home;
       screen.dataset.homeMoved = String((Number(screen.dataset.homeMoved) || 0) + (mode === "quiet" ? moved : 0));
     }

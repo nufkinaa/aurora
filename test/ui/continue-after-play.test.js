@@ -194,4 +194,18 @@ ui.test("Resume starts a film like an episode, the big one and its card; an epis
   await rowIs(page, (ls) => ls.length === 3, "and back again");
 });
 
+ui.test("the second title they begin puts the first one in Also watching at once", async ({ page, api, lib, signIn, freshProfile, goto }) => {
+  const p = await freshProfile();
+  await save(api, p, lib.film1.id, 20, 60);
+  await signIn(p);
+  await goto("#/");
+  await rowIs(page, (ls) => ls.length === 1 && /Test Film One/.test(ls[0]), "one title, the big one");
+  await page.evaluate((id) => { location.hash = `#/play/${id}`; }, lib.film2.id);
+  await player.playing(page, { id: lib.film2.id, min: 0.3 });
+  await page.evaluate(() => { document.querySelector(".player video").currentTime = 25; });
+  await player.playing(page, { id: lib.film2.id, min: 25.5 });
+  await page.goBack();
+  await rowIs(page, (ls) => ls.length === 2 && /Test Film Two/.test(ls[0]) && /Test Film One/.test(ls[1]), "red before: the first one was gone until the next visit");
+});
+
 ui.run({ concurrency: 1 });
