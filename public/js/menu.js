@@ -103,7 +103,9 @@ export const openMenu = (anchor, lines, { label = "Menu", title = null, head = n
     const right = a.left + w > innerWidth - 12;
     const up = a.bottom + 10 + h > innerHeight - 12 && a.top - 10 - h > 12;
     panel.style.left = `${Math.max(12, right ? a.right - w : a.left)}px`;
-    panel.style.top = up ? `${a.top - 10 - h}px` : `${Math.min(a.bottom + 10, Math.max(12, innerHeight - 12 - h))}px`;
+    const top = up ? a.top - 10 - h : Math.min(a.bottom + 10, Math.max(12, innerHeight - 12 - h));
+    panel.style.top = `${top}px`;
+    panel.style.maxHeight = `${innerHeight - 12 - top}px`; // (a line that comes later stays inside)
     panel.style.setProperty("--from", `${right ? "100%" : "0"} ${up ? "100%" : "0"}`);
   }
   pushScope(wrap);

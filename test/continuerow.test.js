@@ -243,7 +243,7 @@ test("no more than 12 cards", () => {
   for (let i = 0; i < 20; i++) {
     const id = `film${i}`;
     LIB.set(id, { id, type: "movie", title: `Film ${i}`, imdbId: `tt10000${i}` });
-    view[id] = row(600, 6000, i);
+    view[id] = row(600, 6000, Date.now() - i * 1000);
   }
   assert.equal(run(view).length, 12);
 });
@@ -380,6 +380,18 @@ test("watching a show again: the next one is the next one, not the one after a y
   // …and one ticked by hand is still "seen elsewhere"
   view["silo-s1e3"] = { ...row(3000, 3000, ago(400)), marked: true };
   assert.deepEqual(ids(at(view)), ["silo-s1e4"]);
+});
+
+test("two months untouched: it leaves the row, but the newest four stay", () => {
+  const now = Date.UTC(2026, 11, 22);
+  const day = 86400e3;
+  const streams = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`torrent|${i}`, { id: `torrent|${i}`, type: "movie", title: `Film ${i}`, imdbId: `tt900000${i}` }]));
+  const pick = (ages) => {
+    const view = Object.fromEntries(ages.map((d, i) => [`torrent|${i}`, row(1000, 6000, now - d * day)]));
+    return cr.pick(Object.entries(view), deps(view, { streamItems: streams }), { now }).map((x) => x.title);
+  };
+  assert.deepEqual(pick([1, 5, 20, 50, 59, 61, 90]), ["Film 0", "Film 1", "Film 2", "Film 3", "Film 4"]);
+  assert.deepEqual(pick([70, 80, 90, 100, 110, 300]), ["Film 0", "Film 1", "Film 2", "Film 3"], "away for a long time: still there");
 });
 
 test("a peek does not take the card from the episode being watched", () => {

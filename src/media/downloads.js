@@ -2171,7 +2171,7 @@ const isoAt = (wallMs) => new Date(wallMs).toISOString();
 const gbText = (n) => (n > 0 ? (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`) : "");
 const minutesText = (ms) => {
   const m = Math.max(1, Math.round(ms / 60000));
-  return m < 90 ? `${m} min` : `${(ms / 3600e3).toFixed(1).replace(/\.0$/, "")} h`;
+  return m < 90 ? `${m} min` : m > 2880 ? `${Math.round(m / 1440)} days` : `${(ms / 3600e3).toFixed(1).replace(/\.0$/, "")} h`;
 };
 const sourceDesc = (src) => [src.quality, gbText(src.sizeBytes)].filter(Boolean).join(" · ");
 
@@ -2354,6 +2354,7 @@ const diskRecheck = () => {
 const KEEP_MIN_BYTES = 200e6;
 const KEEP_MIN_FRACTION = 0.05;
 const BACKOFF_MIN = [15, 30, 60, 120, 240];   // waiting rounds when no copy is left: ~7.75 h for a person's download
+const DAILY_LOOKS = 14;                        // …then once a day, from a fresh list: what nobody shares today is often there next week
 const AUTO_RETRIES = 3;                        // …1 h 45 min for an automatic one
 const triedSet = (job) => new Set([...(job.tried || []).map((x) => lc(x.h)), ...(job.shelved || []).map((x) => lc(x.infoHash))]);
 // Never the copy a "Get another version" is replacing.
@@ -2586,8 +2587,9 @@ const purgeAfterSwitch = (job, infoHash) => {
 // the next of the copies it tried. In the end it says so plainly.
 const waitAndRetry = (job, rec, reason) => {
   const base = priorityOf(job).base;
-  const max = base <= dlprio.PERSON ? BACKOFF_MIN.length : AUTO_RETRIES;
+  const max = base <= dlprio.PERSON ? BACKOFF_MIN.length + DAILY_LOOKS : AUTO_RETRIES;
   job.retries = (job.retries || 0) + 1;
+  const daily = job.retries > BACKOFF_MIN.length;
   const n = (job.tried || []).length;
   const copies = `${n} cop${n === 1 ? "y" : "ies"}`;
   // Every copy tried was in the wrong language (media/langcheck.js): trying
@@ -2616,8 +2618,11 @@ const waitAndRetry = (job, rec, reason) => {
   ];
   const next = pool.length ? pool[(job.retries - 1) % pool.length] : null;
   if (next) adopt(job, asSource(next));
+  // (four copies are the most one round tries: a new day begins from none, and
+  // the one it starts with failing brings the whole list again)
+  if (daily) job.tried = (job.tried || []).filter((x) => x.kind === "language");
   stopActive(job.id, `no copy left to try right now (${reason}) — waiting`);
-  const delay = BACKOFF_MIN[Math.min(job.retries - 1, BACKOFF_MIN.length - 1)] * 60 * 1000;
+  const delay = daily ? 24 * 3600 * 1000 : BACKOFF_MIN[job.retries - 1] * 60 * 1000;
   job.status = "approved";
   job.phase = null;
   job.downloadSpeed = 0;
@@ -2626,7 +2631,7 @@ const waitAndRetry = (job, rec, reason) => {
   delete job.health;
   job.retryAt = isoAt(seams.wall() + delay);
   job.fallbackNote = null;
-  job.note = `No one is sharing any copy of this right now (${copies} tried) — trying again in about ${minutesText(delay)}`;
+  job.note = `No one is sharing any copy of this right now (${copies} tried) — trying again ${daily ? "tomorrow" : `in about ${minutesText(delay)}`}`;
   store.save();
   broadcast(job);
   console.log(`[download] ${job.id.slice(0, 6)} "${job.label || job.title}": ${reason}; round ${job.retries} of ${max} — again in ${minutesText(delay)}${next ? ` with ${String(next.infoHash).slice(0, 8)}…` : ""}`);

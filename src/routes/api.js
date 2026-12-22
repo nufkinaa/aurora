@@ -613,7 +613,8 @@ router.post("/api/offline/cancel/:id", (req, res) => {
 // Watch parties: what's on right now (the Home strip), and one party by
 // code (the join route needs the item before it can open the player).
 router.get("/api/party", (req, res) => {
-  res.json({ parties: require("../lib/party").list() });
+  const sess = require("../lib/authz").sessionFor(req);
+  res.json({ parties: require("../lib/party").list(sess ? sess.profile.id : String(req.query.profile || "") || null) });
 });
 router.get("/api/party/:code", (req, res) => {
   const p = require("../lib/party").get(req.params.code);

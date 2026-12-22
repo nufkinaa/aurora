@@ -214,6 +214,21 @@ const send = (profileId, msg) => {
   return subs.length;
 };
 
+// A word from somebody (a film they recommend, a party they ask them into): only when the
+// person has Aurora nowhere in front of them, and at most `aDay` of one kind in a day.
+const nudged = new Map(); // profile|kind -> { day, n }
+const nudge = (profileId, msg, { kind = "word", aDay = 6 } = {}) => {
+  if (require("../realtime").inFront(profileId)) return 0;
+  const day = new Date().toDateString();
+  const key = `${profileId}|${kind}`;
+  const was = nudged.get(key);
+  const n = was && was.day === day ? was.n : 0;
+  if (n >= aDay) return 0;
+  const sent = send(profileId, msg);
+  if (sent) nudged.set(key, { day, n: n + 1 });
+  return sent;
+};
+
 // The same, to ONE browser of this profile: the subscription whose key
 // (sha256 of its endpoint — what the service worker already computes) is
 // `key`. A device's own news ("ready to save on this device",
@@ -245,5 +260,6 @@ module.exports = {
   countFor,
   takePending,
   send,
+  nudge,
   _internals: { keyOf, jwtFor, store, okEndpoint, hostMatches, pruneBadSubs, PUSH_HOSTS },
 };

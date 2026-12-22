@@ -214,6 +214,26 @@ const make = (deps) => {
     return out;
   };
 
+  // ---------- asking somebody in to watch together ----------
+  // The same two wishes hold: who takes nothing from the others is not asked, and nobody
+  // is asked into a film above their age. "muted": they never hear of it, and nobody says so.
+  const askState = (from, to, rawTitle) => {
+    const p = personOf(to);
+    if (!p || p.locked || to === from) return "unknown";
+    if (settingsOf(to).off) return "off";
+    const title = cleanTitle(rawTitle);
+    if (p.kids && (!title || ageOf(to, title) !== "ok")) return "kids";
+    return settingsOf(to).muted.includes(from) ? "muted" : "ok";
+  };
+  const askable = (from, rawTitle) => people().map((p) => {
+    const st = askState(from, p.id, rawTitle);
+    if (st === "unknown") return null;
+    return {
+      id: p.id, name: p.name, avatar: p.avatar || null, avatarImage: p.avatarImage || null, color: p.color || null, kids: !!p.kids,
+      state: st === "muted" ? "ok" : st, line: st === "off" ? "Not taking invitations" : st === "kids" ? `Not for ${p.name}'s age` : "",
+    };
+  }).filter(Boolean);
+
   // ---------- sending ----------
   // -> { sent: [{ to, name, updated }], refused: [{ to, name, reason, line, waitMin }], error? }
   const send = (from, toIds, rawTitle, rawNote) => {
@@ -279,7 +299,7 @@ const make = (deps) => {
       prune();
       store.save();
       bump(...touched);
-      for (const to of touched) { try { deps.notify(to, { from: sender.name }); } catch {} }
+      for (const to of touched) { try { deps.notify(to, { from: sender.name, title, note }); } catch {} }
     }
     return { sent, refused };
   };
@@ -494,7 +514,7 @@ const make = (deps) => {
   };
 
   return {
-    peopleFor, send, forRecipient, forTitle, dismiss, markSeen, sentBy,
+    peopleFor, askState, askable, send, forRecipient, forTitle, dismiss, markSeen, sentBy,
     loved, takeLoved, hasLoved: (from) => lovedNews(from).length > 0,
     settingsFor, setSettings, prune, daily, stamp,
     _internals: { data, wait, visible, rev: () => allRev },
@@ -564,12 +584,7 @@ const realDeps = () => {
     if (memo.size > 200) memo.delete(memo.keys().next().value);
     return rec;
   };
-  const ping = (id, type) => {
-    const p = profiles.list().find((x) => x.id === id);
-    for (const c of realtime.clientsOfProfile(p)) {
-      try { realtime.sendTo(c.id, { type, profile: id }); } catch {}
-    }
-  };
+  const ping = (id, type) => realtime.tellPerson(id, { type, profile: id });
   const keysOf = (title) => [title.key, title.imdbId, title.id ? `lib:${title.id}` : null].filter(Boolean);
 
   return {
@@ -605,7 +620,15 @@ const realDeps = () => {
     },
     // A ping to a person's open apps: "something new arrived". It says
     // nothing about what — the app asks for that on its own (gated) route.
-    notify: (to) => ping(to, "household_recs"),
+    // Nobody there: the words on their phone, twice a day at the most.
+    notify: (to, { from, title, note }) => {
+      ping(to, "household_recs");
+      require("../lib/push").nudge(to, {
+        title: `${from} recommended ${title.title}`, body: note || "",
+        url: title.imdbId ? `/#/discover/${title.type === "show" ? "series" : "movie"}/${title.imdbId}` : `/#/${title.type}/${title.id}`,
+        tag: `rec-${title.key}`,
+      }, { kind: "rec", aDay: 2 });
+    },
     tellLoved: (from) => ping(from, "household_loved"),
     later: (fn, ms) => setTimeout(fn, ms).unref(),
   };
