@@ -13,7 +13,7 @@ import NavRail from '../components/NavRail';
 import Row, {shelfGeom} from '../components/Row';
 import {Empty, ErrorState} from '../components/States';
 import {Star} from '../play/Star';
-import {api, HeroItem, HomeRow, PartySummary} from '../api';
+import {HeroItem, HomeRow, PartySummary} from '../api';
 import {useApp} from '../AppContext';
 import {artForget, artIdle, limits as artLimits} from '../artPrefetch';
 import {emptyHomeLine} from '../browseCopy';
