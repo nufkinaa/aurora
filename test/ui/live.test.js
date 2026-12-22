@@ -82,7 +82,8 @@ ui.test("a grid whose own titles did not change is left alone", async ({ page, s
   }
 });
 
-ui.test("Home takes the new film in as well, without a reload", async ({ page, srv, goto, signIn, freshProfile, api }) => {
+ui.test("Home takes the new film in as well, without a reload", async ({ page, srv, goto, signIn, freshProfile, api, allow }) => {
+  allow(/404.*\/img\/still\//); // (its picture, asked for as the file is taken away)
   // a film they were in the middle of, gone from the library and back again
   const me = await freshProfile();
   try {

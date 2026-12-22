@@ -559,11 +559,9 @@ router.get("/api/profiles/:id/state", gate, (req, res) => {
   const blur = req.get("X-Blur") === "1" ? "blur" : "";
   if (stateKept.begin(req, res, { key: `state|${id}|${kid}|${blur}`, stamp: () => profiles.stateStamp(id) })) return;
   res.json({
-    progress: profiles.getProgressView(req.params.id),
+    ...profiles.clientHistory(req.params.id),
     ratings: profiles.getRatings(req.params.id),
     likedGenres: profiles.getLikedGenres(req.params.id),
-    episodeProgress: profiles.streamEpisodeProgress(req.params.id),
-    streamProgress: profiles.streamTitleProgress(req.params.id),
   });
 });
 

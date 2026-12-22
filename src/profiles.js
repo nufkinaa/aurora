@@ -1433,6 +1433,35 @@ const titleRows = (profileId, wantEpisodes) => {
   return out;
 };
 
+// The history as the apps get it (GET …/state). A stop in the end credits is
+// "finished" here by the rule Home's row has (continuerow.isDone), so a title's
+// page and Home always name the same episode. The stored rows stay as they are.
+const clientHistory = (profileId) => {
+  const { isDone } = continueRowLib();
+  const state = stateFor(profileId);
+  const said = (rows, what) => {
+    for (const [id, p] of Object.entries(rows)) {
+      if (!p || p.finished || !(p.duration > 0) || p.position < p.duration * 0.6) continue;
+      const { episode, creditsAt } = what(id, p);
+      if (isDone(p, { episode, creditsAt })) rows[id] = { ...p, finished: true };
+    }
+    return rows;
+  };
+  const stream = (meta, p) => ({ episode: !!meta && meta.season != null && meta.season !== "", creditsAt: streamCreditsAt(meta, p) });
+  return {
+    progress: said(getProgressView(profileId), (id, p) => {
+      if (/^(torrent|stream)\|/.test(id)) return stream(state.streamItems[id], p);
+      const it = scanner.findById(id);
+      return it && it.showId ? { episode: true, creditsAt: libraryCreditsAt(id, it.showId, p) } : { episode: false, creditsAt: null };
+    }),
+    episodeProgress: said(titleRows(profileId, true), (key, p) => {
+      const [imdbId, season, episode] = key.split(":");
+      return stream({ imdbId, season: Number(season), episode: Number(episode) }, p);
+    }),
+    streamProgress: said(titleRows(profileId, false), (imdbId, p) => stream({ imdbId }, p)),
+  };
+};
+
 // One title's shared history row as stored ("tt123" / "tt123:1:4"), marks
 // and all. Null when this profile has no history of it.
 const getTitleRow = (profileId, key) => {
@@ -2031,6 +2060,7 @@ module.exports = {
   getProgress,
   stateOf,
   getProgressView,
+  clientHistory,
   getStreamItem,
   getTitleRow,
   getStreamItems,
