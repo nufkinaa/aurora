@@ -50,7 +50,6 @@ const PROFILE: Record<string, string[]> = {
   // [phone-remote] this TV as the profile's target (device_leave when the profile is left)
   'remote/target.ts': ['session'],
   'screens/CalendarMonth.tsx': ['lastPick'],
-  'screens/Detail.tsx': ['seasonPicks'],
   'screens/Pick.tsx': ['last'],
   // (telemetry's unsent books — errors, timings, control counts — are objects
   // this table's pattern does not see; its registration empties them: clear())
@@ -175,6 +174,8 @@ const DEVICE: Record<string, Record<string, string>> = {
   'components/NavRail.tsx': {railLinks: 'an id counter (the native rail’s link)'},
   'components/Row.tsx': {pinShelf: 'which mounted shelf last held focus (shelfPin.ts) — a view’s identity, let go when that shelf unmounts'},
   'components/HomeHero.tsx': {logos: 'the titles’ drawn names and their sizes, the same for everyone'},
+  'screens/Detail.tsx': {columnLinks: 'an id counter (the native column’s link)'},
+  'title/useTitle.ts': {before: 'the place a mark put away, keyed by that profile and only ever read for it (marked back, it is there again)'},
   'screens/Home.tsx': {columnLinks: 'an id counter (the native column’s link)', NO_ROWS: 'an empty list'},
   'errors.ts': {ring: 'the last errors of this run, for a report', playing: 'set and cleared by the player while it is mounted'},
   'focus.ts': {

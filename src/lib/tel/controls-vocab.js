@@ -47,11 +47,11 @@ module.exports = {
   "detail.episode.play": "wtp",
   "detail.episode.replace": "wt",
   "detail.episode.playontv": "w", // [phone-remote]
-  "detail.episode.watched": "w",
+  "detail.episode.watched": "wt",
   "detail.follow": "wtp",
   "detail.franchise": "wtp", // "Part of … · 12 of 34 — Watch in order" (franchise order, 2026-11-09)
   "detail.hh.dismiss": "wtp", // "Not for me" on a recommended title
-  "detail.more": "w", // a title's More (•••) on a wide screen: the menu with the rest of its actions
+  "detail.more": "wt", // a title's More: the menu with the rest of its actions
   "detail.mylist": "wtp",
   "detail.offline": "w",
   "detail.offline.choose": "wp", // a show's "Choose episodes" (offlineChoose.js / phone offline/ChooseSheet.tsx)
@@ -59,19 +59,19 @@ module.exports = {
   "detail.play": "wtp",
   "detail.replace": "wtp",
   "detail.playontv": "w", // [phone-remote]
+  "detail.rate": "t", // How was it?: Loved it, It was good, Not for me
   "detail.recommend": "wtp",
   "detail.restart": "wtp",
   "detail.rollagain": "w",
   "detail.save": "w",
-  "detail.season.open": "w",
+  "detail.season.open": "wt",
   "detail.season.pick": "tp",
   "detail.season.watched": "tp",
-  "detail.similar": "t",
   "detail.source.download": "wtp",
   "detail.source.pick": "t",
   "detail.source.play": "wtp",
   "detail.sources": "wtp",
-  "detail.sources.fold": "w",
+  "detail.sources.fold": "wt",
   "detail.sources.more": "w",
   "detail.sources.retry": "w",
   "detail.synopsis.more": "w",

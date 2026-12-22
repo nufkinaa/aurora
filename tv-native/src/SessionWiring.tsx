@@ -16,6 +16,7 @@ import {connect, disconnect, onMessage, setIdentity} from './realtime';
 import {replaceEndedToast} from './replaceLogic';
 import {setRootIdentity} from './rootNav';
 import {loadPrefs} from './storage';
+import {waited} from './title/get';
 import {showToast} from './toast';
 import {setUsageEnabled, setUsageProfile, track} from './usage';
 import {startTarget, stopTarget} from './remote/target'; // [phone-remote]
@@ -121,7 +122,7 @@ export default function SessionWiring() {
       // the words are the server's (readyLine / langLine), the same as the
       // website's; the person can switch the notice off (readyNotice.ts)
       const said = readyText(job, personNow()?.readyNotice !== false);
-      if (said) showToast(said, '✅');
+      if (said && waited.id !== job.id) showToast(said, '✅');
       // The TV's home-screen row follows ("New: …" in, or out once opened),
       // and a TV notification is posted when it is news (DownloadNotices.kt).
       onDownloadLanded(job);

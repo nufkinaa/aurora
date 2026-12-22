@@ -44,7 +44,6 @@ const SCREENS = {
   Downloads: () => require('./screens/Downloads').default,
   Pick: () => require('./screens/Pick').default,
   WhatsNew: () => require('./screens/WhatsNew').default,
-  Sources: () => require('./screens/Sources').default,
   Taste: () => require('./screens/Taste').default,
   Wrapped: () => require('./screens/Wrapped').default,
   Household: () => require('./screens/Household').default, // [household] Show all recommended
@@ -100,14 +99,12 @@ export type RootStackParamList = {
   Calendar: undefined;
   // Children mode (childMode.ts): turn it on, change who is watching, leave it
   ChildMode: undefined;
-  // `play`: the page presses its own Play once it knows what that means (Home's
-  // hero — one press from the sofa to the film; playBest.ts autoPlayStep).
-  // [franchise] `save`: the page presses its own Save & watch once, for a film
-  // not on the server, when it knows the best source (the franchise page's or
-  // the end card's Save & watch, carried over — franchiseRules.ts autoSaveStep).
+  // A show with `season` and `episode` opens at that episode. `save`: a film that is not here is asked
+  // for at once. `play` (the phone): the page presses its own Play once.
   Detail: {item: HeroItem; play?: boolean; save?: boolean};
   // [franchise] a franchise's titles in order (Watch in order)
   Franchise: {id: string; name?: string};
+  // (the phone's alone)
   Sources: {
     type: 'movie' | 'series';
     imdbId: string;
@@ -122,7 +119,7 @@ export type RootStackParamList = {
     // Watching card that isn't blank (see TorrentPlayItem's card metadata).
     poster?: string | null;
   };
-  // `stream` is set for torrent playback (built by the Sources screen); library
+  // `stream` is set for torrent playback (playBest.ts streamPlayItem); library
   // items pass only id + title and the player fetches /api/item.
   // `restart` is the site's `?restart=1`: play from 0 and ignore the saved
   // position (Detail's "Start over").
@@ -198,7 +195,6 @@ export default function AppNavigator() {
         <Stack.Screen name="Pick" getComponent={SCREENS.Pick} />
         <Stack.Screen name="Downloads" getComponent={SCREENS.Downloads} />
         <Stack.Screen name="Detail" getComponent={SCREENS.Detail} />
-        <Stack.Screen name="Sources" getComponent={SCREENS.Sources} />
         <Stack.Screen name="Taste" getComponent={SCREENS.Taste} />
         <Stack.Screen name="Wrapped" getComponent={SCREENS.Wrapped} />
         <Stack.Screen name="Household" getComponent={SCREENS.Household} />

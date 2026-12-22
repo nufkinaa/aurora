@@ -119,7 +119,6 @@ export const useTvMetrics = () => {
     heroH: Math.round(height * 0.64),
     bend: Math.round(width * 0.026),
     safeBottom: Math.max(20, Math.round(short * 0.05)),
-    detailBackdrop: Math.round(height * 0.6),
   };
 };
 

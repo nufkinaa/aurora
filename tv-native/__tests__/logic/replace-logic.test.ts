@@ -127,12 +127,9 @@ test("hidden for a kids profile and while torrents are off (the website's canOff
   expect(replaceOffered({libraryId: 'a1b2c3', kids: null})).toBe(true);
   expect(replaceOffered({libraryId: 'a1b2c3', kids: undefined, torrentsOff: false})).toBe(true);
   expect(replaceOffered({libraryId: 'a1b2c3', torrentsOff: true})).toBe(false);
-  // all three places pass the gate (the profile's kids, the server's torrents switch)
+  // both places pass the gate (the profile's kids, the server's torrents switch)
   const read = (p: string): string => fs.readFileSync(path.join(__dirname, '../../src', p), 'utf8');
-  const detail = read('screens/Detail.tsx');
-  expect(detail).toContain('replaceOffered({libraryId: ownedMovieId, ...replaceGate})');
-  expect(detail).toContain('replaceOffered({libraryId: ep.epId, ...replaceGateRef.current})');
-  expect(detail).toContain('const replaceGate = {kids: me?.kids, torrentsOff};');
+  expect(read('title/More.tsx')).toContain('replaceOffered({libraryId: id, kids: page.kids, torrentsOff: page.torrentsOff})');
   expect(read('playback/Player.tsx')).toContain('isTorrent, kids: me?.kids, torrentsOff})');
 });
 

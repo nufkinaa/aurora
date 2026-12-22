@@ -14,14 +14,12 @@ const path = require('path');
 
 const SRC = path.join(__dirname, '../../src');
 
-const GUARDED = ['components/NavRail.tsx', 'screens/Browse.tsx', 'screens/Calendar.tsx', 'screens/Franchise.tsx', 'screens/GroupPick.tsx', 'screens/Home.tsx', 'screens/Household.tsx', 'screens/MyList.tsx', 'screens/Pick.tsx', 'screens/Search.tsx', 'screens/Taste.tsx', 'screens/Wrapped.tsx'];
+const GUARDED = ['components/NavRail.tsx', 'screens/Browse.tsx', 'screens/Calendar.tsx', 'screens/Detail.tsx', 'screens/GroupPick.tsx', 'screens/Home.tsx', 'screens/Household.tsx', 'screens/MyList.tsx', 'screens/Pick.tsx', 'screens/Search.tsx', 'screens/Taste.tsx', 'screens/Wrapped.tsx'];
 const EXEMPT: Record<string, string> = {
   'focus.ts': 'the hook itself',
   'play/group/parts.tsx': "Pick together's reveal: any direction skips the show — acts on what was pressed, never on where focus is",
   'playback/Player.tsx': 'acts on what was pressed, never on where focus is',
   'screens/CalendarMonth.tsx': 'rewind / fast-forward turn the month: acts on what was pressed, never on where focus is (and neither key moves focus)',
-  'components/RecommendSheet.tsx': "the note field's own DOWN / UP (to Send / the faces): acts on what was pressed while the field held focus — Android searches from the cursor of a long note and picks the wrong button",
-  'components/ReplaceSheet.tsx': "Other's words field: its own DOWN (to Next), the RecommendSheet rule — acts on what was pressed while the field held focus",
 };
 
 const walk = (dir: string): string[] =>
@@ -46,9 +44,4 @@ test('every file that listens to the remote is listed', () => {
 
 test('the guarded ones ask pressMovedFocus() in their handler', () => {
   for (const f of GUARDED) expect({f, guarded: /pressMovedFocus\(\)/.test(listeners[f])}).toEqual({f, guarded: true});
-});
-
-test('the sheets master added listen to nothing but OK and BACK', () => {
-  const sheet: string = fs.readFileSync(path.join(SRC, 'components/PersonSheet.tsx'), 'utf8');
-  expect(/useTV(?:Keys|EventHandler)\(/.test(sheet)).toBe(false);
 });

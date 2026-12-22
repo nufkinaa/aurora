@@ -4185,10 +4185,13 @@ export default function Player({
         return;
       }
       const it = itemRef.current;
-      // Not on disk: its sources, to pick one (the site sends the viewer to
-      // the show's page on that episode for the same reason — a source is
-      // never chosen for them). A party does not come along: there is no one
-      // file yet for the room to follow.
+      // Not on disk: the show's page at that episode, where Play gets it (the phone: its sources).
+      // A party does not come along: there is no one file yet for the room to follow.
+      if (target.kind === 'stream' && !PHONE) {
+        const at = {season: target.season, episode: target.episode, title: it?.showTitle || it?.title || title};
+        navigation.replace('Detail', {item: {id: target.imdbId, imdbId: target.imdbId, source: 'stream', type: 'show', ...at, cover: stream?.cover ?? it?.cover ?? null}});
+        return;
+      }
       if (target.kind === 'stream') {
         navigation.replace('Sources', {
           type: 'series',
