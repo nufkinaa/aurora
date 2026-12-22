@@ -1,41 +1,34 @@
-// The watch journal: where playback progress goes between full writes of profiles.json.
+// The watch journal: where playback progress goes between full writes of
+// profiles.json. Every player reports its position every 5 s; rewriting the whole
+// file each time would be about 720 rewrites per viewer-hour.
 //
-// WHY. Every player reports its position every 5 s. Rewriting the WHOLE
-// profiles.json for each report would be about 720 rewrites per viewer-hour: with a
-// year or two of history, gigabytes an hour and saves of a second or more.
-//
-// WHAT. profiles.json keeps its format and every profile's whole state; it is
-// written on every change that is not a playback tick, at a CHECKPOINT once a row
-// has waited CHECKPOINT_MS (15 min) for it, and at a graceful shutdown. A tick
-// changes the profile's rows of three kinds, progress (what was played), titles (the
-// shared history row) and streamItems (a torrent's play-item), in MEMORY at once and
-// is noted here. data/watch-journal.json holds every row changed since the last full
-// write:
+// profiles.json is written on every change that is not a playback tick, at a
+// CHECKPOINT once a row has waited CHECKPOINT_MS (15 min) for it, and at a graceful
+// shutdown. A tick changes the profile's rows of three kinds, progress (what was
+// played), titles (the shared history row) and streamItems (a torrent's play-item),
+// in MEMORY and is noted here. data/watch-journal.json holds every row changed since
+// the last full write:
 //   { v: 1, base: <md5 of that profiles.json>, at, rows: { <profileId>: {
 //       progress: { <itemId>: row | null }, titles: {…}, streamItems: {…} } } }
-// (null: the row was removed meanwhile.) It is a JsonStore like any other.
+// (null: the row was removed meanwhile.)
 //
-// WHEN IT IS WRITTEN. Within the store debounce (1.5 s) when something happened that
-// matters if the power went now: a title started or resumed after a pause, a seek, a
-// title finished, the player paused or stopped (realtime.js tells noteStop).
-// Otherwise at most every ROUTINE_MS (30 s). A hard kill loses at most that much of
-// a resume position; a graceful stop nothing.
+// WHEN IT IS WRITTEN. Within the store debounce (1.5 s) when it matters if the power
+// went now: a title started, resumed or finished, a seek, the player paused or
+// stopped (realtime.js tells noteStop). Otherwise at most every ROUTINE_MS (30 s):
+// all a hard kill can lose.
 //
 // AT BOOT the journal is laid over profiles.json:
-//   - its `base` is the md5 of the profiles.json just read: applied as it stands (rows
-//     set, nulls removed);
-//   - anything else (profiles.json was put back from a copy, edited by hand, or written by
-//     an OLDER build that ran in between): MERGED. A row is taken only when it is newer
-//     (updatedAt) than the one in profiles.json, or there is none; nothing is removed. Then
-//     a checkpoint is written at once. So a downgrade and an upgrade lose nothing.
-// A profiles.json in safe mode takes nothing from the journal, which is left as it is on disk.
+//   - `base` is the md5 of the profiles.json just read: applied as it stands;
+//   - anything else (put back from a copy, edited by hand, an OLDER build ran in between):
+//     MERGED. A row is taken only when it is newer (updatedAt) or there is none; nothing is
+//     removed. Then a checkpoint is written at once.
+// A profiles.json in safe mode takes nothing from the journal, which stays as it is on disk.
 //
-// AT A FULL WRITE of profiles.json (afterWrite) the journal is emptied, re-based on
-// the new file's md5, and, when the file on disk still holds rows, written at once.
+// AT A FULL WRITE of profiles.json (afterWrite) the journal is emptied and re-based
+// on the new file's md5.
 //
-// BACKUPS read this file BEFORE profiles.json (lib/backup.js): a snapshot taken
-// across a checkpoint holds an older journal over a newer profiles.json, which the
-// merge rule reads correctly.
+// BACKUPS read this file BEFORE profiles.json (lib/backup.js): an older journal over
+// a newer profiles.json is what the merge rule reads correctly.
 "use strict";
 const path = require("path");
 const { JsonStore, md5, SHAPES } = require("./jsonstore");

@@ -1,50 +1,37 @@
 // A forced password reset, enforced on the server.
 //
-// THE RULE. When the admin asks a profile for a new password, every session and
-// unlock token of it ends on the spot. The current password still signs in (that is
-// how the person proves who they are), but until a new one is saved every credential
-// of that profile is RESTRICTED. As that profile it may only call
-//
+// THE RULE. When the admin asks a profile for a new password, its sessions and
+// unlock tokens end on the spot. The current password still signs in, but until a
+// new one is saved every credential of that profile is RESTRICTED: it may only call
 //     GET  /api/ping, /api/me, /api/server-info
 //     POST /api/auth/logout
 //     POST /api/auth/password                       (save the new password, by session)
 //     POST /api/profiles/<that profile>/password    (the same, by session or unlock token)
-//
-// Every other /api, /stream, /img, /avatars, /offline and /proxy request with it gets
-//
+// Every other /api, /stream, /img, /avatars, /offline and /proxy request gets
 //     401 { error, signinRequired: true, passwordResetRequired: true, profileId }
-//
-// A client reads `passwordResetRequired` FIRST and shows its "pick a new password"
-// screen; one that does not know it understands `signinRequired` and goes to the
-// sign-in screen.
+// A client reads `passwordResetRequired` FIRST; one that does not know it goes to
+// its sign-in screen by `signinRequired`.
 //
 // SIGNING IN AGAIN stays possible: the routes a device with NO sign-in may call
-// (SIGN_IN_AGAIN below) run with the restricted credential TAKEN OFF the request, as
-// for a stranger. A must-reset session that arrives there as a cookie is ended too:
-// the device has walked away from it, and the cookie would ride along on every
-// picture the next profile asks for.
+// (SIGN_IN_AGAIN below) run with the restricted credential TAKEN OFF. A must-reset
+// session that arrives there as a cookie is ended too, or it would ride along on
+// every picture the next profile asks for.
 //
-// WHICH CREDENTIAL SPEAKS. A request can carry a session cookie, an X-Session header
-// and an X-Profile-Token header. The TV app sends headers, but its HTTP stack ALSO
-// keeps whatever cookie an earlier sign-in set:
+// WHICH CREDENTIAL SPEAKS. A request can carry a cookie, an X-Session and an
+// X-Profile-Token header, and the TV's HTTP stack keeps sending an old cookie beside
+// its headers:
 //   - a live header credential of a must-reset profile → restricted;
-//   - live header credentials, none of them restricted → that is who is asking; a
-//     must-reset profile's COOKIE beside them is taken off and its session ended;
-//   - no live header credential → the cookie decides (a browser's <img> and <video>
-//     requests carry only that).
+//   - live header credentials, none restricted → they speak; a must-reset COOKIE beside
+//     them is taken off and its session ended;
+//   - no live header credential → the cookie decides (a browser's <img> and <video>).
 //
-// WHAT IT CANNOT DO. In sign-in modes "open" and "transition" anyone who can reach
-// the server gets the library with no credential at all; a must-reset person who
-// presents none is a visitor like any other.
+// In sign-in modes "open" and "transition" somebody who presents no credential is a
+// visitor like any other: this gate cannot stop that.
 //
-// SIGNED OUT BY THE ADMIN. A request whose header presents a credential the admin
-// ended, and that holds no live one, is told
-//
-//     401 { error, signinRequired: true, signedOut: true }
-//
-// so the device goes to its sign-in screen instead of carrying on as a visitor. Not
-// for cookies: a dead one stays in a browser until something replaces it, and the
-// profile wall must keep working around it.
+// SIGNED OUT BY THE ADMIN. A header credential the admin ended, with no live one
+// beside it, is told 401 { error, signinRequired: true, signedOut: true }, so the
+// device does not carry on as a visitor. Not for cookies: a dead one stays in a
+// browser, and the profile wall must keep working around it.
 const sessions = require("./sessions");
 const profiles = require("../profiles");
 const authz = require("./authz");

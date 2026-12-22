@@ -2,42 +2,37 @@
 // four-letter code, swipe yes / maybe / no through the same deck, and Aurora shows
 // the overlap on the big screen.
 //
-// Like the watch party (lib/party.js): a dropped connection is "away" and not gone,
-// the host's leaving hands the session on, and nothing is kept on disk. Unlike a
-// party it is reached over HTTP (routes/group.js); the socket only says "something
-// changed" (`group_update`), so what a member may see is decided in one place.
+// Like the watch party (lib/party.js), a dropped connection is "away" and not gone,
+// the host's leaving hands the session on, and nothing is kept on disk. It is
+// reached over HTTP (routes/group.js); the socket only says "something changed"
+// (`group_update`), so what a member may see is decided in one place.
 //
 // THE PHASES
 //   lobby     the code is up; people join; the starter sets mood, length and films /
-//             series; anyone can add titles.
-//   swiping   the deck (media/groupdeck.js) is dealt; everyone answers on their own
-//             device; a SOFT time limit counts down. The result comes when every
-//             voter who is here has answered every card, or when the time is up.
-//   result    the best pick, with the next ones behind "Something else".
-//   vibe      ("Let Aurora pick") instead of swiping, every voting seat says its
-//             vibe; a soft time limit (vibeSec) waits for the slow ones.
-//   thinking  ONE model call is out (routes/group.js, media/groupai.js); its answer
-//             comes back through aiResult.
-//   ai        about three picks, each with its why; play one, "Something else",
-//             "Change the vibe", or "Swipe instead".
-//   chosen    someone pressed Play; the session is gone a little later.
-//   ended     the host ended it, or it expired.
+//             series; anyone can add titles
+//   swiping   everyone answers the deck (media/groupdeck.js) on their own device; ends
+//             when every voter who is here is done, or at a SOFT time limit
+//   result    the best pick, with the next ones behind "Something else"
+//   vibe      ("Let Aurora pick") instead of swiping, every voting seat says its vibe
+//   thinking  ONE model call is out (media/groupai.js); it answers through aiResult
+//   ai        about three picks, each with its why
+//   chosen    someone pressed Play; the session is gone a little later
+//   ended     the host ended it, or it expired
 //
-// WHO VOTES
-//   A member is a person on a device, a "voter" or a "screen" (the TV that started
-//   it, unless told "Vote here with the remote"). The ballot is the SEAT's: a TV and
-//   a phone signed in to the same profile are two voters (`label`), which a
-//   household sharing one profile needs. The deck is still built for the PEOPLE
-//   (votersOf: one taste per profile).
+// WHO VOTES. A member is a person on a device, a "voter" or a "screen" (the TV that
+// started it, unless told "Vote here with the remote"). The ballot is the SEAT's:
+// two devices signed in to one profile are two voters, which a household sharing one
+// profile needs. The deck is still built for the PEOPLE (votersOf: one taste per
+// profile).
 //
 // TIMEOUTS (opts)
-//   lobbyMs     a code nobody started swiping with expires (20 min)
-//   idleMs      a session nobody has looked at for this long ends (30 min)
-//   maxMs       no session outlives an evening (4 h)
-//   awayMs      no live socket and no request for this long is "away": such a member
-//               does not hold up "everyone is done" (75 s)
-//   keepMs      an ended / chosen session still answers "ended" this long (3 min)
-//   limitSec    the default swipe time limit (3 min)
+//   lobbyMs   a code nobody started swiping with expires (20 min)
+//   idleMs    a session nobody has looked at for this long ends (30 min)
+//   maxMs     no session outlives an evening (4 h)
+//   awayMs    no live socket and no request for this long is "away", and does not hold
+//             up "everyone is done" (75 s)
+//   keepMs    an ended / chosen session still answers "ended" this long (3 min)
+//   limitSec  the default swipe time limit (3 min)
 //
 // Pure over a clock, a notify function and timers, so tests need no server.
 "use strict";

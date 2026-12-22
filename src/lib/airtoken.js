@@ -5,11 +5,9 @@
 //     /air/<token>/stream/transcode/<id>/jit/index.m3u8?seg=fmp4
 //
 // The token rides in the PATH: every address in a playlist is relative and keeps it;
-// a query would be dropped by the first one.
-//
-// The token is base64url(JSON payload) "." base64url(HMAC-SHA256) with a key random
-// per process, so a restart ends every link (the player asks for a new one when the
-// receiver reports an error, public/js/airplay.js). The payload:
+// a query would be dropped by the first one. It is base64url(JSON payload) "."
+// base64url(HMAC-SHA256) with a key random per process, so a restart ends every link
+// (the player then asks for a new one, public/js/airplay.js). The payload:
 //   v  1
 //   t  the title: "l:<library id>" or "t:<infoHash>:<fileIdx>"
 //   p  the profile that asked ("" when nobody did: sign-in modes open/transition)
@@ -19,17 +17,15 @@
 //   n  a nonce (two links are never the same string)
 //
 // It opens GET/HEAD of the stream routes of THAT title and nothing else (pathScope /
-// allowed): no /api, no /img, no POST, no /stream/download.
-//
-// It stops at its expiry; when the session that asked ends; when the profile is
-// locked, deleted or owes a new password; and when the wall is closed and it was
-// asked for without a session. The kids gate judges every request as the asker
-// (routes/api.js kidsFor: the stricter of `k` and the profile's limit now).
+// allowed). It stops at its expiry; when the session that asked ends; when the
+// profile is locked, deleted or owes a new password; and when the wall is closed and
+// it was asked for without a session.
 //
 // The middleware runs BEFORE the sign-in wall: it takes every credential off the
 // request (a stray cookie must not widen or narrow the link), rewrites req.url to
-// the stream path and marks the request (req.air). The reset gate and the kids gate
-// still see it.
+// the stream path and sets req.air. The reset gate and the kids gate still judge it
+// as the asker (routes/api.js kidsFor: the stricter of `k` and the profile's limit
+// now).
 const crypto = require("crypto");
 
 const KEY = crypto.randomBytes(32);

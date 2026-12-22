@@ -1,36 +1,32 @@
 // Persistent JSON stores: each one a whole object in memory, written whole to one
 // file, so that a damaged file can never turn into an empty household.
 //
-// WRITING. save() schedules a write 1.5 s out; a burst is one write. It happens OFF
-// the event loop (FileWriter), one at a time per store; only flush() (shutdown, an
-// admin action) writes synchronously. save({ within: ms }) says "this may wait up to
-// ms"; a plain save() still brings the write forward.
-// Temp file, fsync, rename: the live file is always the old version or the new one,
-// after a power cut too. On Windows a rename is refused while a scanner has the file
-// open (EPERM / EBUSY / EACCES): it is tried again until it goes through, and the
-// store stays marked unsaved meanwhile. Unchanged content is not written.
+// WRITING. save() schedules a write 1.5 s out, OFF the event loop (FileWriter); only
+// flush() writes synchronously. save({ within: ms }) says "this may wait up to ms".
+// Temp file, fsync, rename: the live file is always the old version or the new one.
+// On Windows a rename is refused while a scanner has the file open: it is tried
+// again until it goes through, and the store stays marked unsaved meanwhile.
+// Unchanged content is not written.
 //
 // LAST GOOD COPIES. Beside every store that is not a cache: <name>.good1 (newer) and
 // <name>.good2, taken at most every ten minutes, only from content that passed its
-// shape check, read back before they are named.
+// shape check.
 //
 // LOADING. A store whose file is missing, empty, not JSON or of the wrong shape is NOT started empty:
-//   1. the newest last-good copy that parses and has the right shape is put back; else
+//   1. the newest last-good copy with the right shape is put back; else
 //   2. the same file out of the newest verified backup snapshot (lib/backup.js); else
 //   3. a CRITICAL store (profiles, sessions, settings) goes into SAFE MODE: it runs on
-//      its defaults in memory and is never written, so the damaged file (also kept as
-//      <name>.corrupt-<time>) cannot be replaced by an empty one. The admin decides.
-//      Any other store starts from its defaults.
+//      its defaults in memory and is never written, until the admin decides. Any other
+//      store starts from its defaults.
 // Every recovery is logged, written to <data>/store-recovery.json with the window of
-// time whose changes were lost, and announced once (announceRecoveries). A file that
-// is not there, with no copy anywhere, is a first start.
+// time whose changes were lost, and announced once. No file and no copy anywhere is
+// a first start.
 //
-// To start a store empty ON PURPOSE deleting its file is not enough: create an empty
-// <name>.start-empty beside it, or delete <name>.good1 / .good2 as well.
+// To start a store empty ON PURPOSE, deleting its file is not enough: create an
+// empty <name>.start-empty beside it, or delete <name>.good1 / .good2 as well.
 //
-// SQLITE. The stores named in SQLITE_STORES keep their data in SQLite
-// (lib/sqlitestore.js) instead; to their callers nothing changes. Without
-// node:sqlite, or with "sqlite": false in config.json, they are JSON files.
+// SQLITE. The stores named in SQLITE_STORES keep their data in SQLite instead
+// (lib/sqlitestore.js); to their callers nothing changes.
 "use strict";
 const fs = require("fs");
 const path = require("path");

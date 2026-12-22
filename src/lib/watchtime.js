@@ -1,28 +1,20 @@
 // Real watch time. A player reports "Watching <title>" every 5 s, PAUSED OR NOT, so
-// the wall clock between reports is not watching: a TV left paused for three days
-// would count as three days.
+// the wall clock between reports is not watching.
 //
-// ONE rule, for every client: a report credits the time that media actually PLAYED
-// since the report before it, and never more than the wall clock let pass.
-//
-//   newer clients say it: `played`, the seconds their own player advanced at normal play
-//     since their last report (not paused, buffering or seeking, and divided by the speed:
-//     2x for 10 min is 10 min of someone's time)
-//   older clients do not: their position is read instead. Forward by about what the clock
-//     allows is play; standing still is a pause or the end screen; going back or jumping
-//     ahead is a seek, and counts nothing.
+// ONE rule: a report credits the time that media actually PLAYED since the report
+// before it, and never more than the wall clock let pass. Newer clients say what
+// played (`played`: not paused, buffering or seeking, divided by the speed). For
+// older ones the position is read: forward by about what the clock allows is play,
+// standing still is a pause, going back or jumping ahead is a seek and counts
+// nothing.
 //
 // What is claimed is then bounded by THE BANK: wall time accrues in it by the
-// server's own clock (a device's skew does not matter), at most BANK_MAX_SEC of it,
-// and every credit is taken out of it.
-//   - a gap (a laptop asleep, Wi-Fi gone for an hour) puts at most BANK_MAX_SEC in, and
-//     only media that really moved can take it
-//   - reports that arrive bunched up (a socket that froze for 20 s) still credit what was
-//     played
+// server's own clock, at most BANK_MAX_SEC, and every credit is taken out of it.
+//   - a gap (a laptop asleep, Wi-Fi gone for an hour) puts at most BANK_MAX_SEC in
+//   - reports that arrive bunched up still credit what was played
 //   - it belongs to the PERSON AND TITLE, not to the socket: two devices playing the same
 //     episode for the same profile share one, so the hour counts once
-// Further bounds: BEAT_MAX_SEC per report, and per session twice the media's
-// duration plus five minutes (rewatching a scene is real, three days is not).
+// Also at most BEAT_MAX_SEC per report, and per session twice the media's duration plus five minutes.
 //
 // Pure: the caller passes the clock.
 "use strict";

@@ -1,31 +1,27 @@
 // The finished answer of an expensive request, kept for a short while. GET /api/home
-// costs 20 to 50 ms of the one event-loop thread, for bytes that are the same for
-// everyone asking as the same profile until something changes; 100 devices asking
-// after a library change froze the server for 4 to 8 s.
+// costs 20 to 50 ms of the event loop for bytes that are the same for everyone on
+// the same profile until something changes; 100 devices asking at once froze the
+// server for 4 to 8 s.
 //
-// What is kept is the FINAL bytes (after the kids filter and the blur-up
-// placeholders), their compressed forms and a validator:
+// Kept are the FINAL bytes (after the kids filter and the blur-up placeholders),
+// their compressed forms and a validator:
 //
 //   begin(req, res, { key, stamp })
 //     key    who is asking, as far as the answer depends on it (profile, the TV's
 //            slim shape, kids limit, placeholders or not)
 //     stamp  everything the answer was built FROM, as version numbers: a string,
-//            or a function that works it out (asked again by recheck())
-//   Same key AND same stamp, no older than MAX_AGE_MS: sent from memory (304, or
-//   the stored bytes) and begin() returns true. Otherwise false, and what the
-//   route sends is captured on the way out.
+//            or a function that works it out
+//   Same key AND same stamp, no older than MAX_AGE_MS: sent from memory, returns true.
+//   Otherwise false, and what the route sends is captured on the way out.
 //
 //   recheck(req, res)
-//     For a request that waited its turn (lib/admission.js): somebody asking for
-//     the same thing may have had it composed meanwhile. The stamp is as it is NOW.
+//     For a request that waited its turn (lib/admission.js): somebody else may have
+//     had the same answer composed meanwhile. The stamp is worked out again.
 //
-// MAX_AGE_MS bounds what a stamp cannot see (a background fetch landing, the clock
-// crossing a release date). pool({ name, maxEntries, maxAgeMs }) makes a separate
-// set, so a route with a key per profile never pushes Home's answers out; the module
-// itself is the first pool.
-//
-// Answers over SYNC_MAX are compressed on libuv's thread pool (about 50 ms for a 1.5
-// MB library), and requests that arrive meanwhile wait for that one compression.
+// MAX_AGE_MS bounds what a stamp cannot see (a background fetch landing). pool({
+// name, maxEntries, maxAgeMs }) makes a separate set, so a route with a key per
+// profile never pushes Home's answers out. Answers over SYNC_MAX are compressed on
+// libuv's thread pool, once for everyone waiting.
 "use strict";
 const zlib = require("zlib");
 const crypto = require("crypto");

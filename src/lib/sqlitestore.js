@@ -3,47 +3,38 @@
 // no difference: `store.data` in memory, `save()`, `flush()`. Only what changed goes
 // to the disk.
 //
-// THE ENGINE. Node's built-in `node:sqlite` (Node 22.13+). Without it, or with
-// "sqlite": false in config.json or AURORA_SQLITE=0, every store is a JSON file.
-// WAL, synchronous=NORMAL: a commit does no fsync, and a power cut can lose the last
-// seconds, never the file's integrity.
+// ENGINE. Node's `node:sqlite` (Node 22.13+). Without it, or with "sqlite": false in
+// config.json or AURORA_SQLITE=0, every store is a JSON file. WAL,
+// synchronous=NORMAL: a power cut can lose the last seconds, never the file's
+// integrity.
 //
 // ROWS. A store's data is split by its layout (LAYOUTS below):
 //   ""          the top level is the collection (an array, or a map by key)
 //   ["a", "b"]  data.a and data.b are collections; the rest is one "head" row
 // A map row is keyed by its key, an array row by the identity of its element (a
-// WeakMap: the same object keeps its key while the array is spliced or trimmed), so
-// a new viewing session at the front of 8,000 is ONE insert. An array that holds
-// anything but objects is keyed by index. Order is kept exactly (`pos`; see
-// positions()). After every write, rebuilding the rows gives exactly
+// WeakMap), so a new session at the front of 8,000 is ONE insert. Order is kept
+// exactly (`pos`). Rebuilding the rows always gives
 // JSON.parse(JSON.stringify(store.data)).
 //
-// WRITES. On the event loop, one transaction per store write, typically under a
-// millisecond. A worker thread checkpoints the WAL (the part that fsyncs), so a slow
-// disk never holds the loop. SQLite is read once, at boot.
+// WRITES. One transaction per store write, on the event loop, usually under a
+// millisecond; a worker thread checkpoints the WAL (the part that fsyncs).
 //
-// THE SWITCH from a JSON file, once per store:
-//   1. the store is loaded from its JSON file, with every recovery that implies;
-//   2. inside ONE transaction its rows are written, read back, rebuilt and compared (row
-//      count, md5 of the content); only a match is committed;
-//   3. the JSON file is renamed <name>.migrated-<date>-<time> (kept, never deleted).
-// If a step fails the store stays a JSON file. A kill at any moment is safe: after
-// the commit, the next start finds the JSON file it was made from (same md5) and
-// only finishes the rename.
+// FROM A JSON FILE, once per store: load it, write its rows in ONE transaction, read
+// them back and compare, commit only on a match, rename the file to
+// <name>.migrated-<date>-<time>. A failed step leaves the store a JSON file; a kill
+// after the commit only leaves the rename to finish.
 //
-// A JSON FILE THAT COMES BACK (an export for a downgrade, an older build ran, a restore):
-//   - written AFTER the last SQLite write: it is the newer truth and is imported; what it
-//     replaces is kept as <name>.sqlite-before-<time>.json when it differs;
-//   - older: SQLite stays the truth and the file is set aside as <name>.conflict-<time>.
+// A JSON FILE THAT COMES BACK (an older build ran, a restore): written AFTER the
+// last SQLite write, it is the newer truth and is imported (what it replaces is kept
+// as <name>.sqlite-before-<time>.json); older, it is set aside as
+// <name>.conflict-<time>.
 //
 // GOING BACK. scripts/sqlite-export.js (server stopped) writes every store back as
-// its JSON file; "sqlite": false does it at the next start. Turning it on again
-// imports them again.
+// its JSON file; "sqlite": false does it at the next start.
 //
-// BACKUPS (lib/backup.js) hold each store as data/<name>.json, taken from ONE
-// consistent `VACUUM INTO` copy, plus that copy. LAST-GOOD COPIES stay JSON
-// (<name>.good1 / .good2): they serve the boot's recovery when the database is
-// damaged.
+// BACKUPS (lib/backup.js) hold each store as data/<name>.json from ONE consistent
+// `VACUUM INTO` copy, plus that copy. Last-good copies stay JSON (<name>.good1 /
+// .good2): they serve the recovery when the database is damaged.
 "use strict";
 const fs = require("fs");
 const os = require("os");
