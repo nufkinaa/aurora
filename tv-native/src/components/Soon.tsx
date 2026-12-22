@@ -10,7 +10,7 @@ import theme from '../theme';
 
 const {colors, fontSize, spacing} = theme;
 // the heading, a day's name, its titles, the air over the grid
-export const SOON_H = 42 + 26 + lineH(60) + 14;
+export const SOON_H = 42 + 6 + 26 + lineH(60) + 22;
 
 export default function Soon({days, onOpen, onCalendar}: {days: SoonDay[]; onOpen: (e: CalendarEntry) => void; onCalendar: () => void}) {
   return (
@@ -61,7 +61,7 @@ export default function Soon({days, onOpen, onCalendar}: {days: SoonDay[]; onOpe
 
 const styles = StyleSheet.create({
   band: {height: SOON_H},
-  heading: {alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, height: 42, marginLeft: spacing.contentLeft - 13, paddingHorizontal: 13 - theme.focus.borderWidth, borderRadius: 13},
+  heading: {alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, height: 42, marginBottom: 6, marginLeft: spacing.contentLeft - 13, paddingHorizontal: 13 - theme.focus.borderWidth, borderRadius: 13},
   headingText: {fontSize: fontSize.row, lineHeight: 26, fontWeight: '700', letterSpacing: -0.3},
   days: {gap: 18, paddingLeft: spacing.contentLeft - 6, paddingRight: spacing.pageX},
   day: {height: 26, paddingLeft: 6, color: colors.textDim, fontSize: 15, lineHeight: 22, fontWeight: '600'},

@@ -2,7 +2,7 @@
 // server's stream does not hold means a new stream there; everything after the film's own clock has to
 // know which of several seeks is the last one.
 import {SKIP_STEPS} from '../../episodeRules';
-import {party, sendPartyState} from '../../party';
+import {sendPartyState} from '../../party';
 import {seekStarted} from '../../telemetry';
 import {trail} from '../../trail';
 import {toMedia} from '../clock';
@@ -56,9 +56,9 @@ export const addSeek = (p: Session) => {
       p.over = false;
       p.takeBackNext();
       p.stopCount();
-      p.set({ended: false, series: null, how: null, ...(party.current ? null : {paused: false})});
+      p.set({ended: false, series: null, how: null, ...(p.ours() ? null : {paused: false})});
     }
-    const loose = p.looseSeek && !party.current;
+    const loose = p.looseSeek && !p.ours();
     p.looseSeek = false;
     console.log(`[player] seek ${p.cur.toFixed(1)} -> ${target.toFixed(1)}`);
     // (stopped, being made again, or not loaded yet: the place it was to come to is this one now)
@@ -71,7 +71,7 @@ export const addSeek = (p: Session) => {
     seekStarted(target);
     trail('play', {e: 'seek', from: Math.round(p.cur), to: Math.round(target)});
     // shared with the others, unless it came from them
-    if (party.current && Date.now() >= p.partyEcho) sendPartyState(!p.s.paused, target, 'seek');
+    if (p.ours() && Date.now() >= p.partyEcho) sendPartyState(!p.s.paused, target, 'seek');
 
     // Every seek ends the ones before it, a near one included: else a late answer for the old place
     // would pull the film there.

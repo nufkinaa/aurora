@@ -402,3 +402,30 @@ test("a film out of sight stands aside: the others go on; with nobody looking it
   assert.equal(state().playing, false);
   assert.equal(party.get(code).host.name, "Dana");
 });
+
+test("a place past the film's end is nobody's: the host left long after it stopped saying where it is", () => {
+  reset();
+  const { send } = sentTo();
+  const host = mk("h", "Elia"), guest = mk("g", "Dana");
+  const code = party.create(host, { id: "e1" }, send).party.code;
+  party.join(guest, code, send, { device: "phone-1" });
+  party.setState(host, { playing: true, position: 5990, kind: "play" }, send);
+  party.setAside(guest, { position: 5991 }, send);
+  party._internals.parties.get(code).state.at -= 300 * 1000; // (five minutes on its last picture)
+  party.leave(host, send, { handover: true });
+  const { state } = party.get(code);
+  assert.equal(state.playing, false);
+  assert.ok(state.position <= 5996, String(state.position));
+});
+
+test("taken in again from a pocket after the grace: not somebody looking", () => {
+  reset();
+  const { send } = sentTo();
+  const host = mk("h", "Elia"), guest = mk("g", "Dana");
+  const code = party.create(host, { id: "e1" }, send).party.code;
+  party.setState(host, { playing: true, position: 10, kind: "play" }, send);
+  party.join(guest, code, send, { device: "phone-1", aside: true });
+  assert.equal(party.get(code).members.find((m) => m.name === "Dana").away, true);
+  party.setAside(host, { position: 20 }, send);
+  assert.deepEqual([party.get(code).state.playing, party.get(code).state.position], [false, 20]);
+});

@@ -9,6 +9,8 @@ module.exports = {
   setupFiles: ['<rootDir>/__tests__/logic/setup.js'],
   testMatch: ['<rootDir>/__tests__/logic/**/*.test.(ts|tsx)'],
   transform: {'^.+\.(js|jsx|ts|tsx)$': 'babel-jest'},
+  // (the real router is asked in root-nav.test.ts)
+  transformIgnorePatterns: ['/node_modules/(?!(@react-navigation/routers|nanoid)/)'],
   moduleNameMapper: {
     '^react-native$': '<rootDir>/__tests__/logic/rn-stub.js',
     '^@react-native-async-storage/async-storage$': '<rootDir>/__tests__/logic/async-storage-stub.js',

@@ -49,7 +49,7 @@ jest.mock('../../src/phone/offline/store', () => ({
   flushOfflineProgress: () => {},
 }));
 import {back, drawn, episode, film, last, mockSent, mockServer, mockVideo, nav, next, open, render, report, said, start, told, wait} from './player-rig';
-import {party} from '../../src/party';
+import {party, setPartyItem} from '../../src/party';
 import * as line from '../../src/realtime';
 import {OfflinePlayerView} from '../../src/phone/screens/OfflinePlayer';
 
@@ -250,10 +250,11 @@ describe('watching together', () => {
   const answer = (state: object) =>
     told('party_joined', {rejoin: true, party: {code: 'ABCD', you: 'a', host: {id: 'a', name: 'A'}, members: [{id: 'a'}, {id: 'b'}], state, now: Date.now()}});
   const together = async () => {
-    await open(film);
-    await start();
     party.role = 'host';
-    party.current = {code: 'ABCD', members: [{id: 'a'}, {id: 'b'}], state: {playing: true, position: 1200, at: Date.now()}} as never;
+    party.current = {code: 'ABCD', item: {id: 'f1'}, members: [{id: 'a'}, {id: 'b'}], state: {playing: true, position: 1200, at: Date.now()}} as never;
+    await open(film, {party: 'ABCD'});
+    await start();
+    await wait(9000);
     mockSent.length = 0;
   };
   afterEach(() => {
@@ -300,6 +301,60 @@ describe('watching together', () => {
     expect(nav.replace).not.toHaveBeenCalled();
     await front();
     expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({id: 'e2', party: 'ABCD'}));
+  });
+
+  test('Play pressed before the answer takes nobody back; a party that stands goes on from where it stands', async () => {
+    await together();
+    await hear('away');
+    await front();
+    await press('Play');
+    expect(words_('party_state')).toEqual([]);
+    await answer({playing: false, position: 1800, at: Date.now()});
+    expect(words_('party_state').pop()).toMatchObject({playing: true, kind: 'play', position: 1800});
+    await wait(9000);
+    expect(film_().paused).toBe(false);
+  });
+
+  test('back alone: the film stays where it is, and the party is there', async () => {
+    await together();
+    await hear('away');
+    await front();
+    const seeks = mockVideo.seeks.length;
+    await told('party_joined', {rejoin: true, party: {code: 'ABCD', you: 'a', host: {id: 'a', name: 'A'}, item: {id: 'f1'}, members: [{id: 'a'}], state: {playing: false, position: 5999, at: Date.now()}, now: Date.now()}});
+    await wait(500);
+    expect(mockVideo.seeks).toHaveLength(seeks);
+    expect(words_('party_state').pop()).toMatchObject({playing: false, kind: 'sync'});
+  });
+
+  test('the word that they went on was lost: the answer says it', async () => {
+    await together();
+    party.role = 'guest';
+    nav.replace.mockClear();
+    await hear('away');
+    await front();
+    await told('party_joined', {rejoin: true, party: {code: 'ABCD', you: 'b', host: {id: 'a', name: 'A'}, item: {id: 'e2', title: 'Two', showTitle: 'Silo', season: 1, episode: 2}, members: [{id: 'a'}, {id: 'b'}], state: {playing: true, position: 30, at: Date.now()}, now: Date.now()}});
+    expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({id: 'e2', party: 'ABCD'}));
+  });
+
+  test('another film over the party\'s is nobody else\'s', async () => {
+    party.role = 'host';
+    party.aside = true;
+    party.current = {code: 'ABCD', item: {id: 'x'}, members: [{id: 'a'}, {id: 'b'}], state: {playing: true, position: 1200, at: Date.now()}} as never;
+    mockSent.length = 0;
+    await open(film);
+    await start();
+    await wait(9000);
+    await hear('away');
+    await front();
+    expect(mockSent.filter(m => String(m.type).startsWith('party_'))).toEqual([]);
+    expect(party.current).not.toBeNull();
+  });
+
+  test('the next episode begins at its own start, not at the last one\'s place', () => {
+    party.role = 'host';
+    party.current = {code: 'ABCD', item: {id: 'e1'}, members: [{id: 'a'}], state: {playing: true, position: 2530, at: Date.now()}} as never;
+    setPartyItem({id: 'e2', title: 'Two'} as never);
+    expect((party.current as unknown as {state: object}).state).toMatchObject({playing: false, position: 0});
   });
 
   test('the film of the one who leads begins the party', async () => {

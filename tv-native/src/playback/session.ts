@@ -9,7 +9,6 @@ import type {FranchiseEndPlan} from '../franchiseRules';
 import type {TitleLike} from '../householdRecs';
 import type {Play} from '../avCaps';
 import type {PartyStateMsg} from '../party';
-import {party} from '../party';
 import type {NextEp, Range} from '../playerRules';
 import type {startupOf} from '../startline';
 import type {RootStackParamList} from '../navigation';
@@ -313,6 +312,8 @@ type Does = {
   // together
   applyParty: (st: PartyStateMsg, announce: boolean) => void;
   /** Out of sight: the app put away, or a page over the film. */
+  /** The party this player's film belongs to. (Another film, started from a page over it, is nobody else's.) */
+  ours: () => Party | null;
   unseen: () => boolean;
   goAside: () => void;
   catchUp: () => void;
@@ -377,7 +378,7 @@ const first = (gateOpen: boolean): Shown => ({
   alike: [],
   sleep: null,
   ended: false,
-  party: party.current,
+  party: null,
   waiting: [],
   reactions: [],
   note: null,

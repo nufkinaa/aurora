@@ -188,6 +188,8 @@ const removeMember = (p, key, send, { ending = false } = {}) => {
   if (who.away) clearTimeout(who.away.timer);
   if (who.clientId) unbindClient(who.clientId);
   p.members.delete(key);
+  // (whoever leads says every few seconds where the film is: silent for longer, it had ended or stood)
+  const last = who.away ? who.away.since : key === p.hostKey && isHere(who) ? Math.min(Date.now(), p.state.at + 5000) : Date.now();
   const name = who.name || "Someone";
   if (p.members.size) stopWaitingFor(p, key, send);
   if (p.members.size === 0) return end(p, send, `${name} ended the party`);
@@ -199,7 +201,7 @@ const removeMember = (p, key, send, { ending = false } = {}) => {
     handOver(p, send);
   }
   sendMembers(p, (m) => ({ type: "party_update", party: publicParty(p, m.key), left: name }), send);
-  standStill(p, send, { at: who.away ? who.away.since : Date.now() });
+  standStill(p, send, { at: last });
 };
 
 const idList = (to) => [...new Set((Array.isArray(to) ? to : []).filter((x) => typeof x === "string" && x && x.length < 80))];
@@ -252,6 +254,7 @@ const join = (client, code, send, { device, aside = false } = {}) => {
     if (known.clientId && known.clientId !== client.id) unbindClient(known.clientId);
     if (byClient.get(client.id) && byClient.get(client.id) !== p.code) leave(client, send);
     const wasAway = !isHere(known);
+    const since = known.away ? known.away.since : Date.now();
     clearAway(known);
     known.aside = !!aside;
     known.clientId = client.id;
@@ -261,15 +264,18 @@ const join = (client, code, send, { device, aside = false } = {}) => {
     byClient.set(client.id, p.code);
     keyOfClient.set(client.id, key);
     if (wasAway && isHere(known)) sendMembers(p, (m) => ({ type: "party_update", party: publicParty(p, m.key), back: known.name }), send, key);
+    if (aside) (stopWaitingFor(p, key, send), standStill(p, send, { at: since }));
     return { party: publicParty(p, key), rejoined: true };
   }
   if (p.members.size >= MAX_MEMBERS) return { error: "that party is full" };
   leave(client, send);
   const m = memberOf(client, key);
+  m.aside = !!aside;
   p.members.set(key, m);
   byClient.set(client.id, p.code);
   keyOfClient.set(client.id, key);
   sendMembers(p, (o) => ({ type: "party_update", party: publicParty(p, o.key), joined: m.name }), send, key);
+  if (aside) standStill(p, send);
   return { party: publicParty(p, key) };
 };
 

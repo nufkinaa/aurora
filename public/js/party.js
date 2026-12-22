@@ -106,11 +106,13 @@ export const joinParty = async (code) => {
 export const askMore = (to) => { if (party.current) send({ type: "party_ask", to }); };
 
 let back = false; // it is seen again, and waits for the server's word where the others are
+let pressed = null; // Play, pressed while aside: where
 const out = () => {
   party.current = null;
   party.role = null;
   party.me = null;
   party.aside = back = false;
+  pressed = null;
 };
 // `handover`: a host leaves the party running — the next member hosts.
 export const leaveParty = ({ handover = false } = {}) => {
@@ -136,6 +138,7 @@ export const sayAside = (position) => {
   if (!party.current || (party.aside && !back)) return;
   party.aside = true;
   back = false;
+  pressed = null;
   send({ type: "party_aside", position: Math.max(0, position || 0) });
 };
 export const backInParty = () => {
@@ -158,6 +161,8 @@ onMessage("welcome", () => { if (party.current) setTimeout(rejoin, 50); });
 export const setPartyItem = (item) => {
   if (!party.current || party.role !== "host") return;
   party.current.item = item;
+  // (it has not begun: the next player must not land on the last one's place)
+  party.current.state = { playing: false, position: 0, at: serverNow() };
   send({ type: "party_item", item });
 };
 
@@ -176,6 +181,11 @@ export const partyInviteUrl = (code) => `${location.origin}${location.pathname}#
 
 export const sendPartyState = (playing, position, kind = "sync") => {
   if (!party.current) return;
+  // (nobody is taken to where this film stood while the others went on)
+  if (party.aside) {
+    if (kind !== "sync") pressed = playing ? position : null;
+    return;
+  }
   const msg = { type: "party_state", playing: !!playing, position: Math.max(0, position || 0), kind };
   if (clockKnown()) msg.at = Math.round(serverNow());
   party.current.state = { playing: !!playing, position: msg.position, at: msg.at || serverNow() };
@@ -188,14 +198,26 @@ onMessage("party_joined", (data) => {
   rejoining = false;
   const p = data.party;
   if (!party.current || !p || p.code !== party.current.code) return;
+  const { item } = party.current;
+  const led = party.role === "host";
   party.current = p;
   party.role = roleOf(p);
   party.me = p.you || party.me;
   if (back) party.aside = back = false;
   emit("update", p);
+  // The party is on another title: along, or (from the one who leads) the word that it moved was lost.
+  if (item && p.item && String(p.item.id) !== String(item.id)) {
+    if (led && party.role === "host") return setPartyItem(item);
+    return emit("item", { item: p.item, party: p, moved: true });
+  }
   // where the party is now (the player lands there)
-  party.current.waiting = p.waiting || [];
-  emit("state", { ...p.state, now: p.now, kind: p.waiting && p.waiting.length ? "wait" : "sync", waiting: p.waiting || [], rejoined: true });
+  const waiting = party.current.waiting = p.waiting || [];
+  const alone = p.members.length < 2;
+  const from = pressed;
+  if (!party.aside) pressed = null;
+  // (Play was pressed before the answer, and the party stands: it goes on from there)
+  if (from != null && !party.aside && !p.state.playing && !waiting.length) sendPartyState(true, alone ? from : p.state.position, "play");
+  emit("state", { ...party.current.state, now: serverNow(), kind: waiting.length ? "wait" : "sync", waiting, rejoined: true, alone });
 });
 onMessage("party_error", (data) => {
   if (data.rejoin) {

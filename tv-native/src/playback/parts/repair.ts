@@ -7,7 +7,6 @@ import type {VideoRef} from 'react-native-video';
 import {api} from '../../api';
 import {noteHung, noteLie} from '../../av';
 import {dolbyRefused, lieFrom} from '../../avCaps';
-import {party} from '../../party';
 import {fallbackFrom} from '../../startline';
 import {playerError} from '../../telemetry';
 import {track} from '../../usage';
@@ -344,7 +343,7 @@ export const useRepair = (p: Session) => {
           !(p.dur > 0 && p.dur - ct <= 2) &&
           p.navigation.isFocused(),
         loaded: !!p.s.uri && p.loadedUri === p.s.uri,
-        party: !!party.current,
+        party: !!p.ours(),
       });
       if (step === 'moved') {
         if (p.heldAt > 0) console.log(`[player] moving again at ${ct.toFixed(1)}`);

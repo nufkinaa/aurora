@@ -2,7 +2,6 @@
 // tools at the foot. Always there, only faded, so the first touch is answered at once.
 import React, {useEffect, useRef} from 'react';
 import {Animated, Easing, StyleSheet, Text, View} from 'react-native';
-import {party} from '../../party';
 import {whoIsThis} from '../../playback/parts/asks';
 import {hasEpisodes, lineOf, nameOf} from '../../playback/parts/label';
 import type {Session} from '../../playback/session';
@@ -109,7 +108,7 @@ export default function Controls({p, shell, on, aside}: {p: Session; shell: Phon
           {panel ? null : (
             <>
               {p.s.party ? <PartyKey p={p} /> : null}
-              {party.current || saved ? null : <PlayOnTvSlot>{(send, says) => <Key icon="tv" uiId="phone.player.playontv" says={says} onPress={send} />}</PlayOnTvSlot>}
+              {p.s.party || saved ? null : <PlayOnTvSlot>{(send, says) => <Key icon="tv" uiId="phone.player.playontv" says={says} onPress={send} />}</PlayOnTvSlot>}
               <Key icon="lock" uiId="phone.player.lock" says="Lock the screen" onPress={() => shell.setLocked(true)} />
             </>
           )}

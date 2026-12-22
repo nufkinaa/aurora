@@ -2,7 +2,6 @@
 // in, headphones pulled out, the lock. And where the subtitles stand on a screen of this shape.
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {AppState, BackHandler, Platform} from 'react-native';
-import {party} from '../../party';
 import type {Session} from '../../playback/session';
 import {CUE_PX, cueBottomFor, SubStyle} from '../../subStyle';
 import {onAway, onSeen, onPipChange, onTurn, phoneNative} from '../native';
@@ -156,7 +155,7 @@ export const usePhoneShell = (p: Session) => {
           // (a pause of a moment ago has not reached it yet; nor has the one of a screen that was off:
           // the player goes on by itself for a moment when the app is in front again)
           const t = Date.now();
-          if (p.s.paused && !party.current && p.s.pictured && t - (p.s.flash?.n || 0) > JUST_MS && t - backAt.current > BACK_MS) p.set({paused: false});
+          if (p.s.paused && !p.ours() && p.s.pictured && t - (p.s.flash?.n || 0) > JUST_MS && t - backAt.current > BACK_MS) p.set({paused: false});
           return;
         }
         look = setTimeout(() => {

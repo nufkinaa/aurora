@@ -53,7 +53,7 @@ export const addEnd = (p: Session) => {
   const unrated = () => (mayAsk ??= api.mayAskHow(p.profileId, p.id).then(r => r.ask, () => false));
 
   const plan = () =>
-    next && planFranchiseEnd({next, autoplayPref: p.s.prefs.autoplayNext && !sleepsAfter(p), guest: isGuest(), asleep: asleepNow(p)});
+    next && planFranchiseEnd({next, autoplayPref: p.s.prefs.autoplayNext && !sleepsAfter(p), guest: isGuest(p), asleep: asleepNow(p)});
   const offerSeries = () => {
     const how = plan();
     if (!next || !how) return;

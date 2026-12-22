@@ -1,7 +1,7 @@
 // The bar over the film and the panel beside it: when they come and when they go; pause; the one line
 // of news; the settings a press here changes.
 import {useEffect} from 'react';
-import {party, sendPartyState} from '../../party';
+import {sendPartyState} from '../../party';
 import {PERSON_KEYS, PersonKey} from '../../personPrefs';
 import {onPersonPrefs, setPersonPref} from '../../personSync';
 import {loadMe} from '../../navSection';
@@ -78,7 +78,7 @@ export const addBar = (p: Session) => {
 
   p.toggle = () => {
     // (held for a moment, to start with the others: it goes by itself)
-    if (party.current && p.aboutToGo()) return p.show();
+    if (p.ours() && (p.aboutToGo() || p.unseen())) return p.show();
     const paused = !p.s.paused;
     const at = p.time();
     // (the subtitles' clock stands, and goes on, exactly here)
@@ -87,7 +87,7 @@ export const addBar = (p: Session) => {
     trail('play', {e: paused ? 'pause' : 'play', at: Math.round(p.cur || 0)});
     p.set({paused, flash: {paused, n: Date.now()}});
     // (only what a person pressed goes to the others)
-    if (party.current) sendPartyState(!paused, at, paused ? 'pause' : 'play');
+    if (p.ours()) sendPartyState(!paused, at, paused ? 'pause' : 'play');
     p.show();
   };
 };

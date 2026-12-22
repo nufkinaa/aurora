@@ -64,8 +64,8 @@ const makeSync = (p: Session) => {
     if (lookTimer) clearTimeout(lookTimer);
     lookTimer = setTimeout(() => {
       lookTimer = null;
-      if (p.gone || !party.current || !p.s.uri) return;
-      const st = line && party.role === 'host' ? line : party.current.state;
+      if (p.gone || !p.ours() || !p.s.uri) return;
+      const st = line && party.role === 'host' ? line : p.ours()!.state;
       if (!st || !st.playing || startsIn(st, serverNow()) > 0) return;
       if (settling() || startTimer) {
         if (waits < 8) look(fixes, line, 1500, waits + 1);
@@ -104,7 +104,7 @@ const makeSync = (p: Session) => {
       () => {
         startTimer = null;
         holding = false;
-        if (p.gone || !party.current?.state?.playing) return;
+        if (p.gone || !p.ours()?.state?.playing) return;
         const ready = !settling();
         if (!ready && tries < 3) return holdAndGo(st, tries + 1);
         timed = ready;
@@ -115,6 +115,8 @@ const makeSync = (p: Session) => {
   };
 
   const apply = (st: PartyStateMsg, announce: boolean) => {
+    // Nobody else is in it any more: the party is where this film is.
+    if (st.alone) return p.loaded ? sendPartyState(!p.s.paused, p.time(), 'sync') : undefined;
     const slow = heavy();
     const now = p.time();
     const target = targetOf(st, serverNow());
@@ -138,8 +140,8 @@ const makeSync = (p: Session) => {
           startTimer = null;
           if (p.gone) return;
           // the frame is not there yet: starting now would be late by however long it takes
-          if (!slow && settling() && party.current) {
-            holdAndGo(party.role === 'host' ? line : party.current.state || line);
+          if (!slow && settling() && p.ours()) {
+            holdAndGo(party.role === 'host' ? line : p.ours()!.state || line);
             look(1, line, HOLD_MS + LAND_LOOK_MS);
             return;
           }
@@ -195,15 +197,16 @@ export const addTogether = (p: Session) => {
   syncs.set(p, sync);
   p.applyParty = sync.apply;
   p.aboutToGo = sync.aboutToGo;
+  p.ours = () => (party.current && p.s.party?.code === party.current.code ? party.current : null);
   p.unseen = () => p.away || !p.navigation.isFocused();
   // Put away, or under another page: the others go on without this one; nothing sets it going there.
   p.goAside = () => {
     sync.stop();
-    if (!p.keepParty) sayAside(p.time());
+    if (p.ours() && !p.keepParty) sayAside(p.time());
   };
   // Back again: along to the title they went on to, or to where they are by now (the server knows).
   p.catchUp = () => {
-    if (p.gone || p.unseen()) return;
+    if (p.gone || p.unseen() || !p.ours()) return;
     const {follow} = p;
     p.follow = null;
     if (follow) follow();
@@ -226,7 +229,7 @@ export const addTogether = (p: Session) => {
     }
   };
   p.endParty = () => {
-    const led = party.role === 'host' && (party.current?.members.length || 0) > 1;
+    const led = party.role === 'host' && (p.ours()?.members.length || 0) > 1;
     leaveParty();
     p.set({party: null});
     p.tell(led ? 'You stopped watching together' : 'You are watching on your own again');
@@ -248,10 +251,11 @@ export const useTogether = (p: Session) => {
       // (nothing to move before the film has loaded: it lands on what they are doing by then; nor while
       // it is out of sight: it catches up when it is back)
       onPartyState(st => {
-        if (!p.pendingLand && !p.unseen()) sync.apply(st, true);
+        if (p.ours() && !p.pendingLand && !p.unseen()) sync.apply(st, true);
       }),
-      onPartyUpdate(one => p.set({party: {...one}, waiting: one.waiting || []})),
+      onPartyUpdate(one => p.ours() && p.set({party: {...one}, waiting: one.waiting || []})),
       onPartyReact(({emoji, by}) => {
+        if (!p.ours()) return;
         const key = Date.now() + Math.random();
         p.set({reactions: [...p.s.reactions.slice(-5), {key, emoji, by, left: 10 + Math.random() * 50}]});
         setTimeout(() => p.set({reactions: p.s.reactions.filter(x => x.key !== key)}), 2600);
@@ -263,8 +267,8 @@ export const useTogether = (p: Session) => {
         p.set({party: null, waiting: [], ...(p.s.panel === 'together' ? {panel: null} : null)});
       }),
       // the one who leads went on to another title: along
-      onPartyItem(({item: next, party: one}) => {
-        if (!next || party.role === 'host' || String(next.id) === fileOf(p)) return;
+      onPartyItem(({item: next, party: one, moved}) => {
+        if (!next || !p.ours() || (party.role === 'host' && !moved) || String(next.id) === fileOf(p)) return;
         if (sleepsAfter(p)) return p.leave();
         const go = () => {
           p.keepParty = true;
@@ -336,12 +340,15 @@ export const useTogether = (p: Session) => {
   // late ones land on, so never while this film waits or a seek is landing. A party that has not begun
   // begins with it (made from the title's page, or on to the next episode).
   useEffect(() => {
+    let ticks = 0;
     const iv = setInterval(() => {
-      const st = party.current?.state;
-      if (party.role !== 'host' || !st || p.s.paused || !p.s.uri || !p.loaded || p.partyStalled || party.aside || party.current?.waiting?.length) return;
+      const one = p.ours();
+      const st = one?.state;
+      if (st?.playing && ++ticks % 3) return; // (every second until it has begun)
+      if (party.role !== 'host' || !st || p.s.paused || !p.s.uri || !p.loaded || p.partyStalled || party.aside || one?.waiting?.length) return;
       if (p.s.buffering || p.pendingSeek != null || startsIn(st, serverNow()) > 0) return;
       sendPartyState(true, p.time(), 'sync');
-    }, 3000);
+    }, 1000);
     return () => clearInterval(iv);
   }, [p]);
 
@@ -351,7 +358,7 @@ export const useTogether = (p: Session) => {
     let fixedAt = 0;
     let lookAt = Date.now() + SYNC.alignEveryMs;
     const iv = setInterval(() => {
-      const st = party.current?.state;
+      const st = p.ours()?.state;
       if (!st || !p.s.uri || p.gone) {
         p.partyStalled = false;
         return;
@@ -394,7 +401,8 @@ export const useTogether = (p: Session) => {
   useEffect(
     () => () => {
       sync.stop();
-      if (party.current && !p.keepParty) leaveParty({handover: party.role === 'host' && party.current.members.length > 1});
+      const one = p.ours();
+      if (one && !p.keepParty) leaveParty({handover: party.role === 'host' && one.members.length > 1});
     },
     [p, sync],
   );

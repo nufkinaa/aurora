@@ -15,8 +15,8 @@ import {sleepsAfter} from './sleeping';
 
 /** An episode's own picture. */
 export const stillOf = (id: string) => `/img/still/${encodeURIComponent(id)}`;
-export const isGuest = () => !!party.current && party.role !== 'host';
-export const asleepNow = (p: Session) => asleep({lastTouch: p.lastTouch, now: Date.now(), together: !!party.current});
+export const isGuest = (p: Session) => !!p.ours() && party.role !== 'host';
+export const asleepNow = (p: Session) => asleep({lastTouch: p.lastTouch, now: Date.now(), together: !!p.ours()});
 
 export const addNext = (p: Session) => {
   // One clock for whatever counts down (the next episode, the next film of a series), once a second. It
@@ -73,7 +73,7 @@ export const addNext = (p: Session) => {
     const plan = planUpNext({
       next,
       autoplayPref: p.s.prefs.autoplayNext && !sleepsAfter(p),
-      guest: isGuest(),
+      guest: isGuest(p),
       asleep: asleepNow(p),
       found: creditsFound(p.dur, p.credits),
     });
@@ -95,8 +95,8 @@ export const addNext = (p: Session) => {
     p.stopCount();
     p.set({upNext: null, panel: null});
     p.save();
-    const together = !!party.current;
-    if (isGuest()) {
+    const together = !!p.ours();
+    if (isGuest(p)) {
       p.going = false;
       p.tell('The next episode starts when the host starts it');
       return p.show();
@@ -112,7 +112,7 @@ export const addNext = (p: Session) => {
       id: next.id,
       title: it?.showTitle ? `${it.showTitle} · S${next.season} E${next.episode}` : next.label,
       epTitle: next.name || undefined,
-      party: party.current?.code,
+      party: p.ours()?.code,
       lastTouch: byItself && !together ? p.lastTouch : undefined,
       sleepAt: p.s.sleep?.at || undefined,
     });

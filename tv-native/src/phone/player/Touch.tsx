@@ -2,7 +2,6 @@
 // it was pressed twice, the seconds it went, how bright or how loud it is.
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Animated, GestureResponderEvent, PanResponder, StyleSheet, Text, View} from 'react-native';
-import {party} from '../../party';
 import type {Session} from '../../playback/session';
 import {track} from '../../usage';
 import {phoneNative} from '../native';
@@ -82,7 +81,7 @@ export default function Touch({p, shell}: {p: Session; shell: PhoneShell}) {
         // (read ahead, so the first move has something to move from)
         phoneNative.getBrightness().then(v => (was.light = v));
         phoneNative.getVolume().then(v => (was.sound = v));
-        if (p.s.paused || party.current || !p.s.pictured) return;
+        if (p.s.paused || p.ours() || !p.s.pictured) return;
         hold = setTimeout(() => {
           speed = p.s.rate;
           p.set({rate: 2});

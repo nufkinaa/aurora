@@ -71,6 +71,8 @@ export const addTogether = (player) => {
     waitLine.textContent = waitingWords(names || []) || "";
   };
   const applyPartyState = (st, announce) => {
+    // nobody else is in it any more: the party is where this film is
+    if (st.alone) return video.readyState ? sendPartyState(!video.paused, effTime(), "sync") : undefined;
     const heavy = heavyStream();
     // the host's periodic tick: nobody is moved by it unless far off (the
     // 20-minute look eases a smaller gap)
@@ -207,7 +209,7 @@ export const addTogether = (player) => {
     build: () => (party.current ? running(party.current) : invitation()),
   };
   player.unsubParty = [
-    onPartyState((st) => applyPartyState(st, true)),
+    onPartyState((st) => { if (!party.aside) applyPartyState(st, true); }), // (out of sight nothing sets it going)
     onPartyUpdate(() => paintParty()),
     onPartyReact(showReaction),
     onPartyEnded(() => {
@@ -218,29 +220,36 @@ export const addTogether = (player) => {
       partyBuffering = false;
     }),
     // The host moved to another title (Up next, mostly): follow it, party intact.
-    onPartyItem(({ item: next, party: p }) => {
-      if (!next || party.role === "host" || String(next.id) === String(item.id)) return;
-      if (String(next.id).startsWith("torrent|")) state.pendingItems[next.id] = next;
-      player.keepParty = true;
-      player.note(`${p && p.host ? p.host.name : "The host"} went on to ${next.showTitle ? `S${next.season} E${next.episode}` : next.title || "the next title"}`);
-      goPlay(`#/play/${encodeURIComponent(next.id)}?party=${p ? p.code : partyCode}`);
+    onPartyItem(({ item: next, party: p, moved }) => {
+      if (!next || (party.role === "host" && !moved) || String(next.id) === String(item.id)) return;
+      if (party.aside) return void (follow = () => goAlong(next, p)); // (once it is looked at)
+      goAlong(next, p);
     }),
   ];
+  let follow = null;
+  function goAlong(next, p) {
+    if (String(next.id).startsWith("torrent|")) state.pendingItems[next.id] = next;
+    player.keepParty = true;
+    player.note(`${p && p.host ? p.host.name : "The host"} went on to ${next.showTitle ? `S${next.season} E${next.episode}` : next.title || "the next title"}`);
+    goPlay(`#/play/${encodeURIComponent(next.id)}?party=${p ? p.code : partyCode}`);
+  }
+  // land where they are, once the video can seek
+  const landWhenReady = (land) => (video.readyState >= 1 ? land() : video.addEventListener("loadedmetadata", land, { once: true }));
+  const landing = (p) => ({ ...p.state, now: serverNow(), kind: p.waiting && p.waiting.length ? "wait" : "sync", waiting: p.waiting, rejoined: true });
   // Joining via #/play/<id>?party=CODE (the #/party/:code route lands here).
   if (partyCode && party.current && party.current.code === partyCode) {
     // already in it — the host rolled into the next episode, or a guest
     // followed; the role and the code carry over untouched
     paintParty();
+    landWhenReady(() => { const p = party.current; if (p && p.state && p.state.playing && !party.aside) applyPartyState(landing(p), false); });
+    backInParty(); // (followed after it was put away)
   } else if (partyCode) {
     const tryJoin = async () => {
       try {
         const p = await joinParty(partyCode);
         paintParty();
         player.note(p.host ? `You are watching with ${p.host.name}` : "You are watching together");
-        // land where they are — once the video can seek
-        const land = () => applyPartyState({ ...p.state, now: p.now, kind: p.waiting && p.waiting.length ? "wait" : "sync", waiting: p.waiting, rejoined: true }, false);
-        if (video.readyState >= 1) land();
-        else video.addEventListener("loadedmetadata", land, { once: true });
+        landWhenReady(() => applyPartyState(landing(party.current || p), false));
       } catch (e) {
         player.note(`Joining didn't work. ${e.message}`);
       }
@@ -251,24 +260,32 @@ export const addTogether = (player) => {
   }
   // The host's tick, every 3 s: where its film really is, the line late joiners land on. Only
   // from a picture that is really playing (a source being swapped reads 0:00 for a while), and
-  // not while the party waits or a start together is pending.
+  // not while the party waits or a start together is pending. (Every second until it has begun.)
+  let ticks = 0;
   player.partySync = setInterval(() => {
-    if (!inParty() || video.paused || party.role !== "host" || partyBuffering) return;
+    if (!inParty() || (party.current.state && party.current.state.playing && ++ticks % 3) || video.paused || party.role !== "host" || partyBuffering) return;
     if (video.seeking || video.readyState < 3 || player.pendingSeek != null) return;
     const st = party.current.state;
     // (a party that has not begun begins with it: made from the title's page, or on to the next episode)
     if (!st || party.aside || (party.current.waiting || []).length || startsIn(st, serverNow()) > 0) return;
     sendPartyState(true, effTime(), "sync");
-  }, 3000);
+  }, 1000);
   // Put away, a phone's browser stops the film by itself: this one stands aside until it is back.
   const stopped = () => {
     if (document.hidden && inParty() && party.current.state && party.current.state.playing && startsIn(party.current.state, serverNow()) === 0) sayAside(effTime());
   };
-  const seen = () => { if (!document.hidden) backInParty(); };
+  const again = () => {
+    if (!party.aside) return;
+    const go = follow;
+    follow = null;
+    if (go) go();
+    else backInParty();
+  };
+  const seen = () => { if (!document.hidden) again(); };
   video.addEventListener("pause", stopped);
-  video.addEventListener("playing", backInParty); // (set going again from the lock screen)
+  video.addEventListener("playing", again); // (set going again from the lock screen)
   document.addEventListener("visibilitychange", seen);
-  player.unsubParty.push(() => { video.removeEventListener("pause", stopped); video.removeEventListener("playing", backInParty); document.removeEventListener("visibilitychange", seen); });
+  player.unsubParty.push(() => { video.removeEventListener("pause", stopped); video.removeEventListener("playing", again); document.removeEventListener("visibilitychange", seen); });
   let partyLastFix = 0;
   let partyNextAlign = Date.now() + SYNC.alignEveryMs;
   player.partyLandTimer = null;

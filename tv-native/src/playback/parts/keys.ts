@@ -82,7 +82,7 @@ export const useKeys = (p: Session) => {
       else if (act === 'hideChrome') p.hide();
       else {
         // Someone who leads others needs a second press: the first may only have been meant for the bar.
-        const next = party.role === 'host' ? nextHost() : null;
+        const next = p.ours() && party.role === 'host' ? nextHost() : null;
         if (!next || Date.now() - askedAt.current < LEAVE_AGAIN_MS) return false;
         askedAt.current = Date.now();
         p.tell(`If you leave, ${next.name} leads. Press Back again to leave`);

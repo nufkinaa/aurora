@@ -25,7 +25,7 @@ export const openOver = (name: string, params?: object) => {
   // (the party this device is watching in already, by its own link: back to its film)
   const code = (params as {party?: string} | undefined)?.party;
   if (name === 'Player' && code && code === party.current?.code && navRef.getRootState()?.routes.some(r => r.name === 'Player')) {
-    if (!over) navRef.dispatch(StackActions.popTo('Player'));
+    if (!over) navRef.dispatch(StackActions.popTo('Player', undefined, {merge: true}));
     return;
   }
   navRef.dispatch(over ? StackActions.replace(name, params) : StackActions.push(name, params));

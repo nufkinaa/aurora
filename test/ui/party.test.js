@@ -275,4 +275,46 @@ ui.test("made on the title's page the party begins with the film; put away, it s
   await comes("Play sets the party going", (st) => st.playing);
 });
 
+ui.test("on to the next episode: from its own start, for everybody; one whose screen was away follows when it is back", { timeout: 120000 }, async ({ page, srv, context, signIn, freshProfile, lib }) => {
+  const [host, guest] = [await freshProfile(), await freshProfile()];
+  await signIn(host);
+  await player.open(page, srv, lib.e1.id);
+  await player.advancing(page);
+  const code = await page.evaluate(async (e) => {
+    const { createParty, sendPartyState } = await import("/js/party.js");
+    const p = await createParty({ id: e.id, title: e.title, showTitle: "Test Show", season: 1, episode: 1 });
+    const v = document.querySelector(".player video");
+    v.currentTime = 20;
+    sendPartyState(true, 20, "sync");
+    return p.code;
+  }, lib.e1);
+  await player.advancing(page);
+  const ctx = await context.browser().newContext({ viewport: PHONE, hasTouch: true, isMobile: true, serviceWorkers: "block" });
+  try {
+    const other = await ctx.newPage();
+    other.setDefaultTimeout(20000);
+    await signInAs(other, srv, guest);
+    await gotoOn(other, srv, `#/party/${code}`, { selector: "#app .player video" });
+    await player.advancing(other);
+    const away = (hidden) => other.evaluate((h) => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => h });
+      if (h) document.querySelector(".player video").pause();
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+    await away(true);
+    await player.press(page, "Next episode");
+    const early = (p) => p.waitForFunction((id) => { const v = document.querySelector(".player video"); return location.hash.includes(id) && v && !v.paused && v.currentTime > 1 && v.currentTime < 15; }, lib.e2.id);
+    await early(page);
+    let now;
+    for (let i = 0; i < 20 && !(now && now.state.playing); i++) { now = await srv.api.get(`/api/party/${code}`); await new Promise((r) => setTimeout(r, 200)); }
+    assert.equal(now.item.id, lib.e2.id);
+    assert.ok(now.state.playing && now.state.position < 15, JSON.stringify(now.state));
+    assert.ok((await other.evaluate(() => location.hash)).includes(lib.e1.id), "nothing starts in a pocket");
+    await away(false);
+    await early(other);
+  } finally {
+    await ctx.close().catch(() => {});
+  }
+});
+
 ui.run();

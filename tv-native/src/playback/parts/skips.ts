@@ -2,7 +2,6 @@
 // by itself for a show once someone said so.
 import {useEffect} from 'react';
 import {api, Episode, Segments} from '../../api';
-import {party} from '../../party';
 import {AUTO_ASK_MS, nextSkipStartIn, rangeOf, skippableAt} from '../../playerRules';
 import {loadIgnoredIntros, loadSkipRun, saveSkipRun} from '../../storage';
 import {track} from '../../usage';
@@ -73,7 +72,7 @@ export const addSkips = (p: Session) => {
         kind: seg.kind,
         wanted: wanted(),
         episode: p.s.item?.episode ?? null,
-        together: !!party.current,
+        together: !!p.ours(),
         done: done.has(seg.kind),
         beforeSeenAt: p.beforeSeenAt,
         now: Date.now(),

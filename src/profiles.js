@@ -1643,6 +1643,8 @@ const nextEpisode = (showId, episodeId) => {
 // `listKey` (the ORIGINAL stored key). It gets NO source:"stream": that is what
 // makes openItem route it to the library page. Stored entries are never rewritten
 // here.
+// (kept without a picture: the catalogue's own, which every title has at its IMDb number)
+const posterOf = (e) => e.poster || (/^tt\d{5,10}$/.test(e.imdbId) ? `https://images.metahub.space/poster/small/${e.imdbId}/img` : null);
 const materializeWatchlist = (entries, deps) => {
   const out = [];
   const seen = new Set();
@@ -1661,7 +1663,7 @@ const materializeWatchlist = (entries, deps) => {
           ...lib,
           // rare gap: a library item scanned without artwork still shows the
           // poster the stream ref stored at add-time
-          cover: lib.cover || entry.poster || null,
+          cover: lib.cover || posterOf(entry),
           imdbId: entry.imdbId,
           listKey: "disc:" + entry.imdbId,
         };
@@ -1671,7 +1673,7 @@ const materializeWatchlist = (entries, deps) => {
           imdbId: entry.imdbId,
           type: entry.type || "movie",
           title: entry.title || "",
-          cover: entry.poster || null,
+          cover: posterOf(entry),
           year: entry.year || null,
           genres: entry.genres || [],
           rating: entry.rating || null,

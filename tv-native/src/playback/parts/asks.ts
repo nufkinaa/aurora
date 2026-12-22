@@ -6,7 +6,6 @@ import {afterFocusLeaves} from '../../focus';
 import {canNavigate} from '../../navLock';
 import {useMe} from '../../navSection';
 import {openReplace, openReport, openXray} from '../../overlay';
-import {party} from '../../party';
 import {replaceOffered} from '../../replaceLogic';
 import {reportContext} from '../../clientContext';
 import {track} from '../../usage';
@@ -18,7 +17,7 @@ import {trackOn} from './subtitles';
 
 // (after the panel is gone and focus is back where it was: that is where the next one returns it to)
 const then = (p: Session, open: () => void) => {
-  p.set({panel: null, ...(party.current ? null : {paused: true})});
+  p.set({panel: null, ...(p.ours() ? null : {paused: true})});
   if (PHONE) open();
   else afterFocusLeaves(open);
 };
@@ -26,13 +25,13 @@ const then = (p: Session, open: () => void) => {
 export const whoIsThis = (p: Session) => {
   const {item: it, paused} = p.s;
   const s = p.stream;
-  if (!party.current) p.set({paused: true});
+  if (!p.ours()) p.set({paused: true});
   const library = it?.id && !String(it.id).startsWith('torrent|');
   openXray({
     query: library ? {itemId: it.id} : {type: s?.season ? 'series' : 'movie', imdbId: s?.imdbId || it?.imdbId || null, season: seasonOf(p), episode: episodeOf(p)},
     title: nameOf(p),
     onClose: () => {
-      if (!paused && !party.current) p.set({paused: false});
+      if (!paused && !p.ours()) p.set({paused: false});
     },
   });
 };
@@ -126,10 +125,10 @@ export const playBest = (p: Session) => {
   p.keepParty = true;
   p.navigation.replace('Player', {
     // (a party's player opens the very file it is given)
-    id: party.current ? fileOf(p) : p.id,
+    id: p.ours() ? fileOf(p) : p.id,
     title: p.title,
     epTitle: p.epTitle,
-    party: party.current?.code,
+    party: p.ours()?.code,
     ...keptBy(p),
     remote: {position: p.cur, audioIdx: p.s.audioIdx, subKey: p.subHand ? trackOn(p)?.key || 'off' : undefined},
   });
@@ -142,6 +141,6 @@ export const tryLoading = (p: Session) => {
   if (!canNavigate(p.navigation)) return;
   track('feat', {f: 'player_retry'});
   p.keepParty = true;
-  const code = party.current?.code;
+  const code = p.ours()?.code;
   p.navigation.replace('Player', {id: code ? fileOf(p) : p.id, title: p.title, epTitle: p.epTitle, stream: p.stream, party: code || p.partyCode, ...keptBy(p)});
 };

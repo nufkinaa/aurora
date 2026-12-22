@@ -52,7 +52,7 @@ type Listeners = {
   state: Set<(d: PartyStateMsg) => void>;
   update: Set<(p: Party) => void>;
   ended: Set<(d: {reason?: string}) => void>;
-  item: Set<(d: {item: PartyItem; party: Party}) => void>;
+  item: Set<(d: {item: PartyItem; party: Party; moved?: boolean}) => void>;
   react: Set<(d: {emoji: string; by?: string}) => void>;
 };
 export type PartyStateMsg = {
@@ -66,12 +66,13 @@ export type PartyStateMsg = {
   waiting?: string[]; // a "wait": who the party is waiting for
   gaveUp?: string[]; // a "resume" that stopped waiting for these
   rejoined?: boolean; // landing after a join / a reconnect
+  alone?: boolean; // back in a party with nobody else in it: this film's own place is the party's
 };
 const listeners: Listeners = {state: new Set(), update: new Set(), ended: new Set(), item: new Set(), react: new Set()};
 export const onPartyState = (fn: (d: PartyStateMsg) => void) => (listeners.state.add(fn), () => listeners.state.delete(fn));
 export const onPartyUpdate = (fn: (p: Party) => void) => (listeners.update.add(fn), () => listeners.update.delete(fn));
 export const onPartyEnded = (fn: (d: {reason?: string}) => void) => (listeners.ended.add(fn), () => listeners.ended.delete(fn));
-export const onPartyItem = (fn: (d: {item: PartyItem; party: Party}) => void) => (listeners.item.add(fn), () => listeners.item.delete(fn));
+export const onPartyItem = (fn: (d: {item: PartyItem; party: Party; moved?: boolean}) => void) => (listeners.item.add(fn), () => listeners.item.delete(fn));
 export const onPartyReact = (fn: (d: {emoji: string; by?: string}) => void) => (listeners.react.add(fn), () => listeners.react.delete(fn));
 
 let pending: {resolve: (p: Party) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout>} | null = null;
@@ -113,11 +114,13 @@ export const joinParty = async (code: string) => {
 // More people, while it runs.
 export const askMore = (to: string[]) => party.current && send({type: 'party_ask', to});
 let back = false; // it is seen again, and waits for the server's word where the others are
+let pressed: number | null = null; // Play, pressed while aside: where
 const out = () => {
   party.current = null;
   party.role = null;
   party.me = null;
   party.aside = back = false;
+  pressed = null;
 };
 // `handover`: a host leaves the party running — the next member hosts.
 export const leaveParty = ({handover = false}: {handover?: boolean} = {}) => {
@@ -146,6 +149,7 @@ export const sayAside = (position: number) => {
   if (!party.current || (party.aside && !back)) return;
   party.aside = true;
   back = false;
+  pressed = null;
   send({type: 'party_aside', position: Math.max(0, position || 0)});
 };
 export const backInParty = () => {
@@ -175,16 +179,24 @@ export const sendPartyReaction = (emoji: string) => {
 registerProfileCache('party', () => {
   settle(false, 'left the profile');
   back = false;
+  pressed = null;
   leaveParty();
 });
 // Host only: the party moves to another title (Up next); guests follow.
 export const setPartyItem = (item: PartyItem) => {
   if (!party.current || party.role !== 'host') return;
   party.current.item = item;
+  // (it has not begun: the next player must not land on the last one's place)
+  party.current.state = {playing: false, position: 0, at: serverNow()};
   send({type: 'party_item', item});
 };
 export const sendPartyState = (playing: boolean, position: number, kind: PartyStateMsg['kind'] = 'sync') => {
   if (!party.current) return;
+  // (nobody is taken to where this film stood while the others went on)
+  if (party.aside) {
+    if (kind !== 'sync') pressed = playing ? position : null;
+    return;
+  }
   const pos = Math.max(0, position || 0);
   const at = clockKnown() ? Math.round(serverNow()) : undefined;
   party.current.state = {playing: !!playing, position: pos, at: at || serverNow()};
@@ -197,13 +209,26 @@ onMessage('party_joined', d => {
   rejoining = false;
   const p = d.party as Party | undefined;
   if (!party.current || !p || p.code !== party.current.code) return;
+  const {item} = party.current;
+  const led = party.role === 'host';
   party.current = p;
   party.role = roleOf(p);
   party.me = p.you || party.me;
   if (back) party.aside = back = false;
   for (const fn of listeners.update) fn(p);
+  // The party is on another title: along, or (from the one who leads) the word that it moved was lost.
+  if (item && p.item && String(p.item.id) !== String(item.id)) {
+    if (led && party.role === 'host') return setPartyItem(item);
+    for (const fn of listeners.item) fn({item: p.item, party: p, moved: true});
+    return;
+  }
   const waiting = p.waiting || [];
-  const land = {...p.state, now: p.now, kind: waiting.length ? 'wait' : 'sync', waiting, rejoined: true} as PartyStateMsg;
+  const alone = p.members.length < 2;
+  const from = pressed;
+  if (!party.aside) pressed = null;
+  // (Play was pressed before the answer, and the party stands: it goes on from there)
+  if (from != null && !party.aside && !p.state.playing && !waiting.length) sendPartyState(true, alone ? from : p.state.position, 'play');
+  const land = {...party.current.state, now: serverNow(), kind: waiting.length ? 'wait' : 'sync', waiting, rejoined: true, alone} as PartyStateMsg;
   for (const fn of listeners.state) fn(land);
 });
 onMessage('party_error', d => {
