@@ -60,6 +60,7 @@ import {
   setSession,
   setToken,
 } from './api';
+import {noAnswer} from './authFlow';
 import {
   loadSession,
   saveAuthSession,
@@ -215,6 +216,12 @@ export default function AppRoot({ui}: {ui: RootUi}) {
         }
       };
       const resetRefused = (e: unknown) => e instanceof ApiError && !!e.passwordResetRequired;
+      // No answer (a line that fell silent between two questions, a server just starting) says nothing about
+      // the sign-in: it is kept, and the page that goes in by itself once the server answers waits for it.
+      const keep = () => {
+        setLocal({...s, serverUrl: live});
+        setStage('offline');
+      };
 
       // CLOSED mode (prompt 10): the picker is gone — a session is the only
       // way in. Validate the stored one, then mint a fresh unlock token from
@@ -254,8 +261,9 @@ export default function AppRoot({ui}: {ui: RootUi}) {
               land(t.profileId, !t.token || !!who.user.mustReset || !!who.mustReset);
               return;
             }
-          } catch {
+          } catch (e) {
             if (!alive) return;
+            if (noAnswer(e)) return keep();
           }
           // Dead/revoked session: forget it so nothing keeps sending it.
           setSession(null);
@@ -278,6 +286,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
           if (!alive) return;
         } catch (err) {
           if (!alive) return;
+          if (noAnswer(err)) return keep();
           // Refused because a new password is owed — not because the token is
           // dead: straight to that screen, still as this profile.
           if (resetRefused(err)) {
@@ -301,6 +310,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
               return;
             } catch (e) {
               if (!alive) return;
+              if (noAnswer(e)) return keep();
               // The server REFUSED the session (revoked by a kick or by "sign
               // out everywhere else", or run out): it is dead — stop sending
               // it. A request that merely did not get through proves nothing.

@@ -4,6 +4,7 @@ import {
   adminWord,
   googleNext,
   newPasswordProblem,
+  noAnswer,
   normalizeCode,
   refusalWords,
   resetBack,
@@ -137,4 +138,10 @@ test('the strength hint is a hint: shown labels are the contract words', () => {
   expect(passwordStrength('ab').label).toBe('Too short');
   expect(passwordStrength('password').label).toBe('Weak');
   expect(['Okay', 'Good', 'Strong']).toContain(passwordStrength('Blue-Kettle-91').label);
+});
+
+test('a start keeps the sign-in while the server says nothing; only its own no ends it', () => {
+  for (const status of [0, 408, 429, 502, 503, 504]) expect(noAnswer({status})).toBe(true);
+  expect(noAnswer(new Error('Network request failed'))).toBe(true);
+  for (const status of [401, 403, 404, 500]) expect(noAnswer({status})).toBe(false);
 });

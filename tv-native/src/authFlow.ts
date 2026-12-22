@@ -141,3 +141,9 @@ export function googleNext(
   if (p.profile?.id && p.profileToken && p.session) return {next: 'signedIn'};
   return {next: 'error', words: p.error ? sentence(p.error) : "Google didn't finish. Try again."};
 }
+
+/** Nobody answered, or only that it is not the moment: it says nothing about who is signed in. */
+export const noAnswer = (e: unknown): boolean => {
+  const status = Number((e as {status?: number} | null)?.status) || 0;
+  return status === 0 || [408, 429, 502, 503, 504].includes(status);
+};

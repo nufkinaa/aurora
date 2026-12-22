@@ -558,6 +558,18 @@ describe('when it stops', () => {
     expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({rate: 1.5, sleepAt: 'end', remote: expect.objectContaining({audioIdx: 0})}));
   });
 
+  test('the last word of the file that is left is not counted from the new stream\'s beginning', async () => {
+    mockServer.features = {};
+    await open(film);
+    await start(600);
+    await key('menu');
+    await press('Less data');
+    await wait(500);
+    expect(mockVideo.props.source.uri).toContain('v=h264-720');
+    await report(601); // (still the file's own clock)
+    expect(activePlayer()!.position()).toBeLessThan(700);
+  });
+
   test('a history that could not be read is read again with the title: from then on the place is kept', async () => {
     mockServer.stateIfFresh = null;
     mockServer.state = () => Promise.reject(new Error('down'));

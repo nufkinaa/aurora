@@ -10,7 +10,7 @@ import {trail} from '../../trail';
 import {track} from '../../usage';
 import {Clock, clockBaseFor, clockFromHeaders} from '../clock';
 import {roomForSurround, streamKbpsOf} from '../lineRoom';
-import {PHONE, Session, sleep} from '../session';
+import {Session, sleep} from '../session';
 import {wayOf} from '../way';
 
 const ASK_MS = 45000;
@@ -91,7 +91,7 @@ export const addStream = (p: Session) => {
     p.offset = sec;
     p.clockBase = clockBaseFor(sec, v, clock);
     p.localDur = 0;
-    if (PHONE) p.loadedUri = null;
+    p.loadedUri = null;
     p.codec = v;
     p.resumeAt = 0; // it begins there: no seek on top
     p.cur = p.buf = p.clockCur = sec;
