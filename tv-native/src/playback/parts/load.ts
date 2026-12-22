@@ -8,6 +8,7 @@ import {KEYS_WAIT_MS, readKeys, resumeOnKey} from '../keyframes';
 import {NO_FILE, Session, sleep} from '../session';
 import {refreshTuning, tuning} from '../tuning';
 import {dubFor, wayOf} from '../way';
+import {askRate, placed} from './arm';
 
 // A film that is not in the library, as an item: everything after this asks nothing special of it.
 const itemOfStream = (p: Session): Item => {
@@ -46,15 +47,12 @@ export const useLoad = (p: Session) => {
     const take = (item: Item) => {
       p.dur = item.duration || 0;
       p.set({item, duration: p.dur});
+      askRate(p);
     };
     type Saved = ProfileState['progress'][string] | undefined;
     // (opened by "Play on TV": where the phone was)
     const placeOf = (saved: Saved, it?: Item) =>
       (p.restart ? 0 : p.remote?.position || resumePoint(saved, it?.duration ?? saved?.duration)) || 0;
-    const placed = (at: number) => {
-      p.resumeAt = at;
-      p.set({placed: true});
-    };
 
     // The history is read before it is written: a failed read must never end in the first seconds of the
     // film written over a place an hour in. The answer the title page has just drawn counts, if it is
@@ -85,7 +83,7 @@ export const useLoad = (p: Session) => {
           if (!live) return;
           const it = itemOfStream(p);
           take(it);
-          placed(placeOf(saved, it));
+          placed(p, placeOf(saved, it));
           const {imdbId, season, episode, release} = p.stream;
           // (an episode is one by its numbers, whatever its record calls it)
           if (imdbId) {
@@ -140,7 +138,7 @@ export const useLoad = (p: Session) => {
         ahead(to, reads);
         p.steps.history = Date.now();
         p.startMs.meta = Date.now() - p.openedAt;
-        placed(to);
+        placed(p, to);
       } catch (e) {
         if (!live) return;
         const known = e instanceof ApiError ? e : null;

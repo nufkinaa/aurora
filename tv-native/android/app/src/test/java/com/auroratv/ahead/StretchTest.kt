@@ -119,12 +119,4 @@ class StretchTest {
     assertEquals(listOf(0L to 100L), ask(0, 100, 100L to 200L))
     assertEquals(emptyList<Pair<Long, Long>>(), ask(5, 5))
   }
-
-  @Test fun fastEnoughToStartOnLittle() {
-    // a film of 1 MB a second
-    assertTrue(Stretch.fast(750_000, 500, 1_000_000, 150))
-    assertFalse(Stretch.fast(740_000, 500, 1_000_000, 150))
-    assertFalse("too short a look", Stretch.fast(9_000_000, 249, 1_000_000, 150))
-    assertFalse("nothing known of the film", Stretch.fast(9_000_000, 500, 0, 150))
-  }
 }

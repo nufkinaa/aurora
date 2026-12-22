@@ -1,5 +1,6 @@
 // Which bytes the head start asks for (src/playback/ahead.ts).
 import {planAhead, readReads, Reads} from '../../src/playback/ahead';
+import {applyTuning, TUNING_DEFAULTS} from '../../src/playback/tuning';
 
 const MB = 1048576;
 // a film of 1 MB a second, a whole picture every 5 s, its index at the end
@@ -59,5 +60,18 @@ describe("the server's answer", () => {
     for (const x of [null, {v: 1, reads: null}, {v: 2, reads: film}, {v: 1, reads: {...film, size: 'x'}}, {v: 1, reads: {...film, index: [5, 2]}}, {v: 1, reads: {...film, near: [[1, film.size]]}}]) {
       expect(readReads(x)).toBeNull();
     }
+  });
+});
+
+describe('the switch', () => {
+  it('off, until the server says otherwise', () => {
+    expect(TUNING_DEFAULTS).toMatchObject({headStart: false, headStartPageKb: 0, rateSettleMs: 1200});
+  });
+  it("every number of the server's file is one the app takes", () => {
+    const server = jest.requireActual('../../../src/lib/tvtuning.js');
+    expect(applyTuning(server)).toEqual({...TUNING_DEFAULTS, ...server});
+  });
+  it('out of reach: as built', () => {
+    expect(applyTuning({headStart: 1, headStartMb: 64, headStartLowRamMb: 0, headStartPageKb: -1, rateSettleMs: 9000})).toEqual(TUNING_DEFAULTS);
   });
 });

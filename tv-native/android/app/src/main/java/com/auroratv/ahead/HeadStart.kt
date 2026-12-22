@@ -45,6 +45,7 @@ object HeadStart : RNVExoplayerPlugin {
   private const val KEEP_MS = 90_000L
   /** The player gives a request up right after it has read the head: no new one is opened within this. */
   private const val PAUSE_MS = 400L
+  private const val LOOK_MS = 250L
   private val main = Handler(Looper.getMainLooper())
 
   private class Held(val url: String, val size: Long, val rate: Long) {
@@ -53,14 +54,10 @@ object HeadStart : RNVExoplayerPlugin {
     @Volatile var skipped: LongRange = LongRange.EMPTY
     val calls = mutableListOf<Call>()
     val since = SystemClock.elapsedRealtime()
-    // the line, as seen since it last began to bring something
-    @Volatile var firstAt = 0L
-    @Volatile var lastAt = 0L
-    @Volatile var before = 0L
+    val line = Line()
     // what the player did with it
     @Volatile var openedAt = 0L
     @Volatile var served = 0L
-    @Volatile var beyond = 0L
     @Volatile var plays = false
     @Volatile var type: String? = null
     @Volatile var reading: Stretch? = null
@@ -87,14 +84,14 @@ object HeadStart : RNVExoplayerPlugin {
 
     /**
      * May the film start on the small buffer (react-native-video's patch: a line plainly faster than
-     * the film)? Bytes out of memory say nothing about the line, so it is told from how they came.
-     * A time before the start means no.
+     * the film)? Bytes out of memory say nothing about the line, so it is told from how they came: the
+     * shortest look the patch takes means yes, a time before the start means no.
      */
     fun tellLine() {
       if (plays) return
-      val until = if (running() || beyond > 0) SystemClock.elapsedRealtime() else lastAt
+      val now = SystemClock.elapsedRealtime()
       val ratio = System.getProperty("aurora.start.fastRatioPct")?.toLongOrNull() ?: 150L
-      DataSourceUtil.auroraFirstTransferMs = if (Stretch.fast(came() - before + beyond, until - firstAt, rate, ratio)) openedAt else 1L
+      DataSourceUtil.auroraFirstTransferMs = if (line.fast(rate, ratio, now)) maxOf(openedAt, now - LOOK_MS) else 1L
     }
   }
 
@@ -167,12 +164,7 @@ object HeadStart : RNVExoplayerPlugin {
     }
     h.skipped = skipped
     askDecoders()
-    val idle = !h.running()
     for (p in parts) for (m in Stretch.missing(p[0], minOf(p[1], size), synchronized(h) { h.stretches.toList() })) {
-      if (idle && h.firstAt > 0) {
-        h.firstAt = 0
-        h.before = h.came()
-      }
       val s = Stretch(m[0], m[1])
       synchronized(h) { h.stretches.add(s) }
       thread(name = "aurora-ahead") { fetch(h, s, headers) }
@@ -211,9 +203,7 @@ object HeadStart : RNVExoplayerPlugin {
         while (true) {
           val n = from.read(buf)
           if (n < 0) break
-          val now = SystemClock.elapsedRealtime()
-          if (h.firstAt == 0L) h.firstAt = now
-          h.lastAt = now
+          h.line.got(n, SystemClock.elapsedRealtime())
           if (!s.put(buf, n)) break
         }
       }
@@ -221,6 +211,7 @@ object HeadStart : RNVExoplayerPlugin {
       // the player asks for itself
     } finally {
       s.end()
+      if (!h.running()) h.line.rest()
       if (!h.running()) main.postDelayed({ if (held === h && h.openedAt == 0L) release(h, "nobody came") }, KEEP_MS)
     }
   }
@@ -311,7 +302,7 @@ object HeadStart : RNVExoplayerPlugin {
       }
       val n = own.read(buffer, offset, length)
       if (n > 0 && !h.plays) {
-        h.beyond += n
+        h.line.got(n, SystemClock.elapsedRealtime())
         h.tellLine()
       }
       return n

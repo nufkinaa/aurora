@@ -85,8 +85,45 @@ export const sayFrom = (p: Session) => {
   if (at > 0) p.tell(`From ${fmt(at)}`, {label: 'Start over', uiId: 'player.startover', run: () => p.seekTo(0)}, START_OVER_MS);
 };
 
+const armWhenReady = (p: Session) => {
+  const {item, placed, gateOpen, rateReady} = p.s;
+  if (p.armed || p.gone || !item || !placed || !gateOpen || !rateReady) return;
+  p.armed = true;
+  arm(p);
+};
+
+/** Where it starts is known. */
+export const placed = (p: Session, at: number) => {
+  p.resumeAt = at;
+  p.set({placed: true});
+  armWhenReady(p);
+};
+
+/** The screen is asked for the film's rate the moment the film is known. */
+export const askRate = (p: Session) => {
+  const item = p.s.item!;
+  if (p.rateAsked) return;
+  p.rateAsked = true;
+  const fps = readPlay(item.play)?.fps || item.video?.fps || 0;
+  const ready = () => {
+    p.rateIsDone();
+    if (p.gone) return;
+    p.set({rateReady: true});
+    armWhenReady(p);
+  };
+  if (p.stream || !wantsFrameRate(personNow()?.matchFrameRate, fps)) return ready();
+  const t0 = Date.now();
+  matchFrameRate(fps, tuning().rateSettleMs).then(r => {
+    console.log(
+      `[av] frame rate ${fps}: ${r.switched ? `${r.fromHz} → ${r.toHz} Hz, settled in ${r.ms} ms${r.timedOut ? ' (timed out)' : ''}` : `not switched (${r.reason || '-'})`}`,
+    );
+    p.mark('fps', {fps, switched: !!r.switched, from: r.fromHz ?? null, to: r.toHz ?? null, ms: r.ms ?? Date.now() - t0, sound: r.soundMs ?? null});
+    ready();
+  });
+};
+
 export const useArm = (p: Session) => {
-  const {item, placed, gateOpen, rateReady, uri} = p.s;
+  const {gateOpen, uri} = p.s;
   useEffect(() => {
     // the pictures of the screens behind go from memory; they come back from the disk
     if (p.lowRam) clearImageMemory();
@@ -97,29 +134,7 @@ export const useArm = (p: Session) => {
     // (a moment later: the next episode asks for the same rate, and the screen must not blink twice)
     return () => restoreFrameRate(1500);
   }, [p]);
-  useEffect(() => {
-    if (!item || p.rateAsked) return;
-    p.rateAsked = true;
-    const fps = readPlay(item.play)?.fps || item.video?.fps || 0;
-    const ready = () => {
-      p.rateIsDone();
-      if (!p.gone) p.set({rateReady: true});
-    };
-    if (p.stream || !wantsFrameRate(personNow()?.matchFrameRate, fps)) return ready();
-    const t0 = Date.now();
-    matchFrameRate(fps, tuning().rateSettleMs).then(r => {
-      console.log(
-        `[av] frame rate ${fps}: ${r.switched ? `${r.fromHz} → ${r.toHz} Hz, settled in ${r.ms} ms${r.timedOut ? ' (timed out)' : ''}` : `not switched (${r.reason || '-'})`}`,
-      );
-      p.mark('fps', {fps, switched: !!r.switched, from: r.fromHz ?? null, to: r.toHz ?? null, ms: r.ms ?? Date.now() - t0, sound: r.soundMs ?? null});
-      ready();
-    });
-  }, [p, item]);
-  useEffect(() => {
-    if (p.armed || !item || !placed || !gateOpen || !rateReady) return;
-    p.armed = true;
-    arm(p);
-  }, [p, item, placed, gateOpen, rateReady]);
+  useEffect(() => armWhenReady(p), [p, gateOpen]);
   useEffect(() => {
     p.armedAt = Date.now(); // a new source: its line is measured afresh
     p.fill = null;

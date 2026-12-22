@@ -115,9 +115,5 @@ class Stretch(val from: Long, val to: Long) {
       }
       return left
     }
-
-    /** The line brings the film this much faster than it plays (150 = 1.5 times). Too short a look says no. */
-    fun fast(bytes: Long, ms: Long, filmBytesPerSec: Long, percent: Long): Boolean =
-        filmBytesPerSec > 0 && ms >= 250 && bytes * 100_000 >= filmBytesPerSec * percent * ms
   }
 }

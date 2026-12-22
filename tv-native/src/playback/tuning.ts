@@ -2,6 +2,7 @@
 // a real line, so they are no constants of the build. What it does not say keeps this build's value.
 import {api} from '../api';
 import {setPlayerTuning} from '../av';
+import {isPhone} from '../formFactor';
 
 type Tuning = {
   /** film that must be there before the first picture, and after a stall */
@@ -120,6 +121,7 @@ export const refreshTuning = (): void => {
     .tvTuning()
     .then(raw => {
       current = applyTuning(raw);
+      if (isPhone()) current.headStart = false; // (measured on TVs only)
       setPlayerTuning(current);
     })
     .catch(() => {
