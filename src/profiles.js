@@ -1449,8 +1449,7 @@ const titleRows = (profileId, wantEpisodes) => {
 };
 
 // One title's shared history row as stored ("tt123" / "tt123:1:4"), marks
-// and all — My List downloads asks "has anyone watched this since …?"
-// (media/mylistdl.js). Null when this profile has no history of it.
+// and all. Null when this profile has no history of it.
 const getTitleRow = (profileId, key) => {
   ensureTitles();
   return stateFor(profileId).titles[key] || null;
