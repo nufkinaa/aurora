@@ -158,7 +158,7 @@ export const useReport = (p: Session) => {
       reportActivity('Browsing');
     };
   }, [p, label]);
-  useEffect(() => p.sayWatching?.(), [p, paused]);
+  useEffect(() => void p.sayWatching?.(), [p, paused]);
 
   useEffect(() => {
     let last = 0;

@@ -34,14 +34,14 @@ export const NO_FILE = 'This title has no file to play.';
 // The `?v=` of a server stream: the copy, the full encode, or a capped one for a slow line.
 export type VCodec = 'copy' | 'h264' | 'h264-720' | 'h264-480';
 export type Track = SubTrack<SubtitleTrack>;
-export type Panel = 'sound' | 'gear' | 'episodes' | 'together' | 'wrong' | 'speed';
+type Panel = 'sound' | 'gear' | 'episodes' | 'together' | 'speed'; // (the last two: the phone's)
 export type UpNext = {next: NextEp; countdown: number | null; still: boolean; scene: boolean};
-export type LoadErr = {title: string; detail?: string; retry?: boolean};
+type LoadErr = {title: string; detail?: string; retry?: boolean};
 // One line said over the film for a few seconds, with at most one thing to do about it.
 export type Note = {text: string; n: number; act?: {label: string; uiId: string; run: () => void}} | null;
 // When this player stops by itself: at a time (ms), or when this film or episode is over.
-export type Sleep = {at: number | null} | null;
-export type Reaction = {key: number; emoji: string; by?: string; left: number};
+type Sleep = {at: number | null} | null;
+type Reaction = {key: number; emoji: string; by?: string; left: number};
 
 export type Shown = {
   // the item, once the server has told it

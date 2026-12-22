@@ -103,7 +103,7 @@ const speed = (bytesPerSec: number) => {
 /** What the wait for such a film says: a line, and one under it. */
 export const swarmNow = (p: Session) =>
   swarmWords({swarm: p.s.swarm, seekWait: p.s.seekWait, ahead: Math.max(0, Math.round(p.buf - p.cur)), everPlayed: p.everPlayed, waitedMs: Date.now() - p.openedAt});
-export const swarmWords = (o: {swarm: Shown['swarm']; seekWait: Shown['seekWait']; ahead: number; everPlayed: boolean; waitedMs: number}): {title: string; sub: string} => {
+const swarmWords = (o: {swarm: Shown['swarm']; seekWait: Shown['seekWait']; ahead: number; everPlayed: boolean; waitedMs: number}): {title: string; sub: string} => {
   if (!o.everPlayed && o.waitedMs > 60000) return {title: 'Still trying', sub: 'Another version may start faster'};
   const facts = [
     o.swarm && o.swarm.downloadSpeed > 30000 ? speed(o.swarm.downloadSpeed) : '',

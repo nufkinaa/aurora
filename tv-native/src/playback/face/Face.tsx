@@ -58,12 +58,12 @@ export default function Face({p, fxWhy}: {p: Session; fxWhy: string | null}) {
   const said = s.note || (s.timing?.done && s.panel !== 'sound' ? s.timing : null);
   return (
     <>
-      {bar ? null : (
+      {bar || canSkip ? null : (
         <Focusable
           ref={rest as never}
           ring="none"
           noScale
-          hasTVPreferredFocus={!canSkip && !Card && !s.panel}
+          hasTVPreferredFocus={!Card && !s.panel}
           onFocusChange={on => {
             if (on) p.zone = null;
           }}

@@ -96,7 +96,7 @@ describe('which Resync a track gets', () => {
 describe('a job’s answers', () => {
   test('progress line', () => {
     expect(progressLine({state: 'listening', progress: 0.4})).toBe('Listening to the film… 40%');
-    expect(progressLine({state: 'listening', progress: 1})).toBe('Listening to the film… 99 %');
+    expect(progressLine({state: 'listening', progress: 1})).toBe('Listening to the film… 99%');
     expect(progressLine({state: 'listening'})).toBe('Listening to the film… 0%');
     expect(progressLine({state: 'matching', progress: 0.92})).toMatch(/^Matching/);
   });

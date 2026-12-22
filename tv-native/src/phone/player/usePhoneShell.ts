@@ -49,7 +49,7 @@ export const usePhoneShell = (p: Session) => {
   }, [width, height]);
 
   const {uri, paused} = p.s;
-  useEffect(() => phoneNative.setPip(!!uri && !paused, p.shape.w, p.shape.h), [p, uri, paused]);
+  useEffect(() => void phoneNative.setPip(!!uri && !paused, p.shape.w, p.shape.h), [p, uri, paused]);
 
   const resizeMode: 'stretch' | 'cover' | 'contain' = relayout ? 'stretch' : fit === 'fill' ? 'cover' : 'contain';
   return {fit, setFit, locked, setLocked, inPip, landscape, turn, width, height, resizeMode};

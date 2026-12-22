@@ -1,0 +1,439 @@
+// The TV's player, driven the way the remote drives it: what is on the picture, where the focus is, what
+// each key does, the panels, the skip button and the end.
+import {act} from 'react-test-renderer';
+import {back, close, episode, film, key, last, mockBack, mockFocus, mockSent, mockServer, mockVideo, nav, next, open, press, report, said, start, told, wait} from './player-rig';
+
+describe('while it plays', () => {
+  test('before the picture its name; after it nothing, and one thing holds the focus', async () => {
+    await open(film);
+    expect(said()).toContain('Dune');
+    await start();
+    expect(said().replace('Hello there', '').trim()).toBe('');
+    expect(mockFocus.on?.id).toBe('rest');
+  });
+
+  test('OK pauses and shows the bar; the line has the focus; OK plays on and the bar goes by itself', async () => {
+    await open(film);
+    await start();
+    await key('select');
+    expect(mockVideo.props.paused).toBe(true);
+    expect(mockFocus.on?.id).toBe('Dune, paused');
+    expect(said()).toContain('Who is this?');
+    await wait(9000);
+    expect(said()).toContain('Settings'); // (never away from a standing picture)
+    await key('select');
+    expect(mockVideo.props.paused).toBe(false);
+    await wait(5000);
+    expect(said()).not.toContain('Settings');
+    expect(mockFocus.on?.id).toBe('rest');
+  });
+
+  test('an arrow steps ten seconds and one seek is made; Back takes the marker back', async () => {
+    await open(film);
+    await start();
+    await key('right');
+    await key('right');
+    await wait(1000);
+    expect(mockVideo.seeks.length).toBeGreaterThan(0);
+    expect(mockVideo.seeks.pop()).toBeCloseTo(24, 0);
+    await report(24);
+    await wait(5000);
+    mockVideo.seeks.length = 0;
+    await key('left');
+    await back();
+    await wait(1000);
+    expect(mockVideo.seeks.pop() ?? 24).toBeCloseTo(24, 0);
+  });
+
+  test('holding an arrow glides, one seek is made, and the way back is offered', async () => {
+    await open(film);
+    await start(1000);
+    await key('longRight', 0);
+    await wait(3000);
+    expect(mockVideo.seeks).toEqual([]);
+    await key('longRight', 1);
+    await wait(1500);
+    expect(mockVideo.seeks.length).toBe(1);
+    expect(mockVideo.seeks[0]).toBeGreaterThan(1064);
+    expect(said()).toContain('Back to 16:44');
+    await press('Back to 16:44');
+    await wait(600);
+    expect(mockVideo.seeks.pop()).toBeCloseTo(1004, 0);
+  });
+
+  test('a remote with keys for play and pause; the menu key is the gear', async () => {
+    await open(film);
+    await start();
+    await key('play');
+    expect(mockVideo.props.paused).toBe(false);
+    await key('pause');
+    expect(mockVideo.props.paused).toBe(true);
+    await key('playPause');
+    expect(mockVideo.props.paused).toBe(false);
+  });
+
+  test('the bar: UP from the line opens the sound, and closing it gives the line the focus back', async () => {
+    await open(film);
+    await start();
+    await key('right');
+    await wait(800);
+    expect(mockFocus.on?.id).toBe('Dune, playing');
+    await key('up');
+    expect(said()).toContain('Not in time?');
+    await back();
+    expect(said()).not.toContain('Not in time?');
+    expect(mockFocus.on?.id).toBe('Dune, playing');
+  });
+
+  test('nothing is saved before the film has moved, then its place every few seconds', async () => {
+    mockServer.state = {progress: {f1: {position: 900, duration: 6000}}};
+    await open(film);
+    await wait(12000);
+    expect(last('saveProgress')).toBeUndefined();
+    await start(896);
+    await report(907);
+    await wait(6000);
+    expect(last('saveProgress')?.slice(0, 4)).toEqual(['me', 'f1', expect.closeTo(907, 0), 6000]);
+  });
+
+  test('Back hides the bar, then leaves', async () => {
+    await open(film);
+    await start();
+    await key('right');
+    await wait(1000);
+    await back();
+    expect(said()).not.toContain('Settings');
+    expect(mockBack[mockBack.length - 1]()).toBe(false);
+  });
+
+  test('a saved place: it goes there, says so, and offers the beginning', async () => {
+    mockServer.state = {progress: {f1: {position: 900, duration: 6000}}};
+    await open(film);
+    await start(896);
+    expect(mockVideo.seeks[0]).toBeCloseTo(896, 0);
+    expect(said()).toContain('From 14:56');
+    mockVideo.seeks.length = 0;
+    await press('Start over');
+    await wait(600);
+    expect(mockVideo.seeks).toEqual([0]);
+  });
+});
+
+describe('the panels', () => {
+  test('UP: any subtitles in three presses, a tick on the one that is on, and Back', async () => {
+    await open(film);
+    await start();
+    await key('up');
+    expect(said()).toContain('Subtitles and sound');
+    expect(mockFocus.on?.id).toContain('English');
+    await press('Hebrew');
+    await wait(500);
+    expect(said()).toContain('שלום');
+    await press('Not in time?');
+    expect(said()).toContain('As it came');
+    await press('Later');
+    expect(said()).toContain('0.5 s later');
+    await back(); // to the first page
+    expect(said()).toContain('Subtitles and sound');
+    await back();
+    expect(said()).not.toContain('Subtitles and sound');
+    expect(mockFocus.on?.id).toBe('rest');
+  });
+
+  test('the gear: speed, picture, stopping by itself, and what is wrong', async () => {
+    mockServer.features = {};
+    await open(film);
+    await start();
+    await key('menu');
+    for (const w of ['Speed', 'Picture', 'Less data', 'Stop by itself', 'Watch together']) expect(said()).toContain(w);
+    await press('1.5');
+    expect(mockVideo.props.rate).toBe(1.5);
+    await press('30 min');
+    expect(said()).toContain('Stops in 30 min');
+    await press('Something wrong with this one?');
+    expect(said()).toContain('What is wrong?');
+    expect(said()).not.toContain('Skip intro is at the wrong place');
+    await back();
+    expect(mockFocus.on?.id).toContain('Something wrong');
+    await press('Watch together');
+    expect(said()).toContain('Everyone sees the same moment');
+    await back();
+    await back();
+    await wait(31 * 60000);
+    expect(nav.goBack).toHaveBeenCalled();
+  });
+
+  test('DOWN: the episodes of a show, open at this one; another one is played', async () => {
+    mockServer.nextEpisode = next;
+    await open(episode);
+    await start();
+    await key('down');
+    await wait(100);
+    expect(said()).toContain('You are watching this one');
+    expect(mockFocus.on?.id).toContain('Name 4');
+    await press('Name 3');
+    expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({id: 'e3'}));
+  });
+});
+
+describe('the intro', () => {
+  test('one button that holds the focus while it is there; the second episode asks about always', async () => {
+    mockServer.introAuto = {intro: {start: 20, end: 80}};
+    await open(episode);
+    await start(10);
+    expect(said()).not.toContain('Skip intro');
+    await report(21);
+    expect(said()).toContain('Skip intro');
+    expect(mockFocus.on?.id).toContain('Skip intro');
+    await key('select');
+    await wait(600);
+    expect(mockVideo.seeks.pop()).toBe(80);
+    await report(81);
+    expect(said()).not.toContain('Skip intro');
+    expect(mockVideo.props.paused).toBe(false);
+    await wait(200);
+    expect(mockFocus.on?.id).toBe('rest');
+    await close();
+    await open({...episode, id: 'e5', episode: 5});
+    await start(20);
+    await key('select');
+    await wait(200);
+    expect(said()).toContain('Always skip for this show?');
+    await press('Always');
+    expect(said()).toContain('From now on it skips by itself');
+    await close();
+    mockVideo.seeks.length = 0;
+    await open({...episode, id: 'e6', episode: 6});
+    await start(20);
+    await wait(200);
+    expect(mockVideo.seeks.pop()).toBe(80);
+    expect(said()).toContain('Skipped the intro');
+    await press('Watch it');
+    await wait(600);
+    expect(mockVideo.seeks.pop()).toBe(20);
+    await report(21);
+    expect(mockVideo.seeks).toEqual([]); // (once is enough: it is not taken away again)
+  });
+});
+
+describe('the end', () => {
+  test('an episode: the next one is offered at the credits, counts, and starts by itself', async () => {
+    mockServer.nextEpisode = next;
+    mockServer.introAuto = {credits: {start: 2900}};
+    await open(episode);
+    await start(2890);
+    expect(said()).not.toContain('Next episode');
+    await report(2901);
+    expect(said()).toContain('Next episode');
+    expect(said()).toContain('S1 E5 · Five');
+    await key('select'); // (a press meant for the film a moment earlier answers nothing)
+    expect(nav.replace).not.toHaveBeenCalled();
+    await wait(8500);
+    expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({id: 'e5', lastTouch: expect.any(Number)}));
+  });
+
+  test('nobody has touched the remote for hours: it asks first', async () => {
+    mockServer.nextEpisode = next;
+    mockServer.introAuto = {credits: {start: 2900}};
+    await open(episode, {lastTouch: Date.now() - 3 * 3600000});
+    await start(2896);
+    await wait(100);
+    expect(said()).toContain('Still watching?');
+    await wait(20000);
+    expect(nav.replace).not.toHaveBeenCalled();
+    await press('Stop here');
+    expect(nav.goBack).toHaveBeenCalled();
+  });
+
+  test('a film: how it was, in one press; then like it, or the end', async () => {
+    mockServer.similar = {items: ['A', 'B', 'C', 'D'].map(t => ({id: t, imdbId: `tt${t}`, title: `Film ${t}`, type: 'movie'}))};
+    await open(film);
+    await start(5890);
+    await report(5940);
+    await wait(100);
+    expect(said()).toContain('How was it?');
+    await press('It was good');
+    expect(last('rate')).toEqual(['me', 'tt1160419', 4]);
+    expect(said()).not.toContain('How was it?');
+    await act(async () => mockVideo.props.onEnd());
+    await wait(300);
+    expect(said()).toContain('More like it');
+    expect(said()).toContain('Film C');
+    expect(said()).not.toContain('Film D');
+    expect(mockFocus.on?.id).toBe('Film A');
+  });
+
+  test('a film of a series: the next one, counting on the last screen', async () => {
+    mockServer.franchiseNext = {next: {kicker: 'Next', position: 2, total: 3, entry: {title: 'Dune: Part Two', type: 'movie', onServer: {id: 'f2', type: 'movie'}}}};
+    mockServer.state = {progress: {}, ratings: {tt1160419: 5}}; // (rated already: not asked)
+    await open(film);
+    await start(5890);
+    await report(5940);
+    await wait(100);
+    expect(said()).toContain('Next in the series, 2 of 3');
+    await press('Watch the credits');
+    await act(async () => mockVideo.props.onEnd());
+    await wait(300);
+    expect(said()).toContain('2 of 3 in the series');
+    await wait(16000);
+    expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({id: 'f2'}));
+  });
+});
+
+describe('watching together', () => {
+  const others = (state: object) => ({
+    code: 'ABCD',
+    item: {id: 'e4'},
+    host: {id: 'h', name: 'Dana'},
+    you: 'me',
+    members: [
+      {id: 'h', name: 'Dana'},
+      {id: 'me', name: 'Me'},
+    ],
+    now: Date.now(),
+    state: {at: Date.now(), ...state},
+  });
+
+  test('lands where the others are, stops with them, and says what was done here', async () => {
+    mockServer.nextEpisode = next;
+    await open(episode, {party: 'ABCD'});
+    expect(mockSent.some(d => d.type === 'party_join' && d.code === 'ABCD')).toBe(true);
+    await told('party_joined', {party: others({playing: true, position: 500})});
+    await start();
+    // held on a frame a little ahead of them, going when they get there, and then left alone
+    const held = mockVideo.seeks[mockVideo.seeks.length - 1];
+    expect(held).toBeGreaterThan(500);
+    expect(held).toBeLessThan(505);
+    expect(mockVideo.props.paused).toBe(true);
+    mockVideo.seeks.length = 0;
+    let went = 0;
+    for (let i = 0; i < 30; i++) {
+      await wait(190);
+      if (mockVideo.props.paused) continue;
+      went = went || Date.now();
+      await report(held + (Date.now() - went) / 1000);
+    }
+    expect(went).toBeGreaterThan(0);
+    expect(mockVideo.seeks).toEqual([]);
+    await told('party_state', {code: 'ABCD', playing: false, position: 520, at: Date.now(), kind: 'pause', by: 'Dana'});
+    expect(mockVideo.props.paused).toBe(true);
+    await wait(600);
+    expect(mockVideo.seeks.pop()).toBe(520);
+    expect(said()).toContain('Dana paused');
+    await report(520);
+    mockSent.length = 0;
+    await wait(3000);
+    await key('select');
+    expect(mockSent.find(d => d.type === 'party_state')).toMatchObject({playing: true, kind: 'play'});
+    // the next episode is the leader's to start
+    await report(2996);
+    await wait(30000);
+    expect(nav.replace).not.toHaveBeenCalled();
+    await close();
+    expect(mockSent.pop()).toEqual({type: 'party_leave'});
+  });
+
+  test('a leader sends the others along, and leaves only at the second Back', async () => {
+    await open(film);
+    await start(300);
+    await key('menu');
+    await press('Watch together');
+    await press('Start');
+    await told('party_created', {party: {...others({playing: true, position: 304}), you: 'h'}});
+    expect(said()).toContain('ABCD');
+    await back();
+    await back();
+    mockSent.length = 0;
+    await key('right');
+    await wait(1000);
+    expect(mockSent.find(d => d.type === 'party_state' && d.kind === 'seek')).toBeTruthy();
+    await back();
+    await wait(300);
+    await back();
+    expect(said()).toContain('Press Back again to leave');
+    expect(mockBack[mockBack.length - 1]()).toBe(false);
+    await close();
+    expect(mockSent.pop()).toEqual({type: 'party_leave', handover: true});
+  });
+});
+
+describe('when it stops', () => {
+  test('the picture stands still: a nudge, the same source again, then the card; gone once it moves', async () => {
+    await open(film);
+    await start(600);
+    await report(605, 0.5);
+    const uri = mockVideo.props.source.uri;
+    await act(async () => mockVideo.props.onBuffer({isBuffering: true}));
+    await wait(9000);
+    expect(mockVideo.seeks.pop()).toBeCloseTo(605, 0);
+    await wait(15000);
+    expect(mockVideo.props.source.uri).not.toBe(uri);
+    expect(said()).not.toContain('Try again');
+    await wait(30000);
+    expect(said()).toContain('Try again');
+    await act(async () => mockVideo.props.onBuffer({isBuffering: false}));
+    for (let i = 0; i < 4; i++) {
+      await report(606 + i);
+      await wait(1000);
+    }
+    expect(said()).not.toContain('Try again');
+    expect(mockFocus.on?.id).toBe('rest');
+  });
+
+  test('the same place again by itself; in the end a card, and Try again', async () => {
+    await open(film);
+    await start(600);
+    const fail = () => act(async () => mockVideo.props.onError({error: {errorString: 'x', errorCode: '1'}}));
+    const ways: string[] = [];
+    for (let i = 0; i < 12 && !said().includes('Try again'); i++) {
+      ways.push(mockVideo.props.source.uri.replace(/^http:..srv|&?[gi]=\d+/g, ''));
+      await fail();
+      await wait(4000);
+      await act(async () => mockVideo.props.onLoad({duration: 6000, naturalSize: {}, audioTracks: [{selected: true}]}));
+      await wait(100);
+    }
+    // (the file again, then the server's own picture of it)
+    expect(ways).toEqual([expect.stringMatching(/^.stream.file/), expect.stringMatching(/^.stream.file/), expect.stringMatching(/^.stream.hls.*v=h264/)]);
+    expect(said()).toContain('Try again');
+    expect(mockFocus.on?.id).toContain('Try again');
+  });
+
+  test('a file this TV refuses goes on as the server\'s copy; a place far off is a new stream there', async () => {
+    mockServer.state = {progress: {f1: {position: 900, duration: 6000}}};
+    await open(film);
+    await act(async () => mockVideo.props.onError({error: {errorString: 'decoder', errorCode: '1'}}));
+    await wait(500);
+    expect(mockVideo.props.source.uri).toMatch(/hls.f1.896.index.m3u8.v=copy/);
+    await start(0); // (its own clock begins there)
+    await key('up');
+    await back();
+    await key('left');
+    await wait(1500);
+    expect(mockVideo.props.source.uri).toMatch(/hls.f1.888.index.m3u8.v=copy/); // (ten seconds back, and the two it begins early)
+    await start(0);
+    await wait(6000);
+    expect(last('saveProgress')?.[2]).toBeGreaterThan(888);
+  });
+
+  test('a film that is still being fetched: asked for at once, played when it has bytes', async () => {
+    const stream = {id: 'torrent|abc|0', isTorrent: true, infoHash: 'abc', fileIdx: 0, title: 'Dune', type: 'movie', videoUrl: '/torrent/abc/0', transcodeBase: '/torrent/hls/abc/0', duration: 6000, imdbId: 'tt1160419'};
+    mockServer.torrentStatus = {peers: 3, progress: 0.1, downloadSpeed: 2e6, ready: true};
+    mockServer.torrentSubtitles = {subtitles: [{label: 'English', lang: 'en', url: '/web/en'}]};
+    mockServer.torrentBye = {};
+    await open({id: stream.id, title: 'Dune'}, {stream});
+    expect(mockVideo.props.source.uri).toContain('/torrent/abc/0');
+    await start();
+    expect(said().replace('Hello there', '').trim()).toBe('');
+    await key('up');
+    expect(said()).toContain('English');
+    await back();
+    await key('menu');
+    expect(said()).not.toContain('Less data');
+  });
+
+  test('a title that cannot be opened says so, and Back is there', async () => {
+    await open({id: 'x', title: 'Lost'}, {}, () => Promise.reject(new Error('gone')));
+    expect(said()).toContain('Aurora gets no answer');
+    expect(mockFocus.on?.id).toContain('Try again');
+  });
+});
