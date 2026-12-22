@@ -136,6 +136,7 @@ const again = async (j) => {
     forget(j);
   } catch { if (page) navigate(page); else toast("That didn't work. Try again in a moment."); }
 };
+const wanted = (j) => ({ type: j.type, imdbId: j.imdbId, season: j.season, episode: j.episode, jobId: j.id, title: nameOfJob(j), showTitle: j.type === "show" ? j.title : undefined, poster: j.poster });
 const forget = (j) => { downloads.delete(j.id); dispatchEvent(new Event("aurora-downloads-local")); api.downloadDismiss(j.id, state.profile.id).catch(() => {}); };
 
 export const renderDownloads = async (root) => {
@@ -165,6 +166,7 @@ export const renderDownloads = async (root) => {
   const serverRows = () => myDownloads().filter((j) => !j.smart && (["pending", "approved", "downloading"].includes(j.status) || (j.status === "done" && !j.libraryId))).sort(byAt).map((j) => ({
     key: `s:${j.id}`, name: nameOfJob(j), cover: j.poster, note: when(j), share: shareOf(j),
     lines: () => [
+      can && j.imdbId && !wishes.wishFor(wanted(j)) && { icon: icons.downloadDevice, label: "Download when it's ready", sub: "Onto this device", do: () => wishes.askWish(wanted(j)).catch(() => toast("That didn't work. Try again.")), ui: "downloads.offline.wish" },
       titlePage(j) && { icon: icons.info, label: "About this title", to: titlePage(j), ui: "downloads.open" },
       j.status !== "done" && { icon: icons.close, label: "Stop getting it", do: () => askCancelDownload(j), ui: "downloads.cancel" }],
   }));

@@ -3,7 +3,7 @@
 // stray press.
 import { toast, confirmSheet } from "./ui.js";
 import { api } from "./api.js";
-import { state } from "./state.js";
+import { state, downloads } from "./state.js";
 
 const nameOf = (job) => job.label || job.title;
 
@@ -19,6 +19,8 @@ export const askCancelDownload = async (job) => {
   if (!sure) return false;
   try {
     await api.downloadCancel(job.id, state.profile.id);
+    downloads.delete(job.id); // (gone from every page at once; the server's own word follows)
+    dispatchEvent(new Event("aurora-downloads-local"));
     toast(`Stopped. ${nameOf(job)} isn't coming.`);
     return true;
   } catch (err) {

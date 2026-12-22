@@ -25,7 +25,7 @@ const open = async (srv, profile, context = null) => {
       localStorage.setItem("aurora-kbd-hint", "1");
     } catch {}
   }, { id: profile.id });
-  await page.goto(`${srv.url}/#/saved`, { waitUntil: "domcontentloaded" });
+  await page.goto(`${srv.url}/#/downloads`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#app .screen", { timeout: 30000 });
   await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 30000 });
   return { context: ctx, page, errors };

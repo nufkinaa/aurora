@@ -85,7 +85,7 @@ module.exports = {
   // downloads
   "downloads.cancel": "w",
   "downloads.offline.save": "p", // a ready download saved to this device
-  "downloads.offline.wish": "p", // a download on its way: "This device too"
+  "downloads.offline.wish": "wp", // a download on its way: "This device too"
   "downloads.open": "w",
   "downloads.play": "w",
   "downloads.remove": "w",

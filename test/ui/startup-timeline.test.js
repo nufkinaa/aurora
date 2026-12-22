@@ -30,9 +30,10 @@ ui.test("pressing Play: the start-up mark names every step in order, from the pr
   // a problem report from the player carries it
   await player.press(page, "Settings");
   await page.locator(".player .menu .menu-item", { hasText: "Report a problem" }).click();
-  await page.fill(".report-text", "it took long to start");
+  await page.click('.report [data-ui="report.answer"]:has-text("Something else")');
+  await page.fill(".report textarea", "it took long to start");
   await page.click('[data-ui="report.send"]');
-  await page.waitForSelector(".report-wrap", { state: "detached" });
+  await page.waitForSelector(".report", { state: "detached" });
   const { reports } = await srv.api.adminGet("/api/admin/reports");
   const r = reports.find((x) => x.text.startsWith("it took long to start"));
   assert.ok(r && r.context.startup, `the report's context: ${JSON.stringify(r && r.context)}`);

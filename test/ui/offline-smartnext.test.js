@@ -1,52 +1,20 @@
-// "Keep the next episode ready" (js/offline.js smartNext, 2026-11-10 round 2):
+// "Keep the next episode with me" (js/offline.js smartNext, 2026-11-10 round 2):
 // opt-in per device, off by default. An episode saved here and watched to the
 // end → the next one is saved here by itself, at the same quality; when the
 // server does not have it yet, a wish is made (saved by itself when it lands).
 // It only ADDS — nothing saved here is ever removed by itself.
-const assert = require("node:assert/strict");
 const { suite, PHONE } = require("./helpers");
+const { open: openPage, until, save, assert } = require("./support/saving");
 
 const ui = suite();
 
 const open = async (srv, profile) => {
-  const ctx = await ui.browser.newContext({ viewport: PHONE, serviceWorkers: "allow", hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
-  await ctx.route((url) => url.origin !== srv.url && /^https?:$/.test(url.protocol), (route) => route.fulfill({ status: 404, body: "" }).catch(() => {}));
-  const page = await ctx.newPage();
-  page.setDefaultTimeout(20000);
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String((e && e.stack) || e)));
-  await page.addInitScript(({ id }) => {
-    try {
-      localStorage.setItem("aurora-offline-bg", "0");
-      if (sessionStorage.getItem("ui-test-seeded")) return;
-      sessionStorage.setItem("ui-test-seeded", "1");
-      localStorage.setItem("aurora-profile", id);
-      localStorage.setItem("aurora-kbd-hint", "1");
-      // what the device hears, for the test to read
-      window.__smart = [];
-    } catch {}
-  }, { id: profile.id });
-  await page.goto(`${srv.url}/#/saved`, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#app .screen", { timeout: 30000 });
-  await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 30000 });
-  await page.evaluate(async () => { const o = await import("/js/offline.js"); o.smartNext.on((e) => window.__smart.push(e)); });
-  return { context: ctx, page, errors };
+  const h = await openPage(ui, srv, profile, PHONE);
+  // what the device hears, for the test to read
+  await h.page.evaluate(async () => { window.__smart = []; (await import("/js/offline.js")).smartNext.on((e) => window.__smart.push(e)); });
+  return h;
 };
-const until = async (fn, what, ms = 60000) => {
-  const end = Date.now() + ms;
-  for (;;) {
-    if (await fn().catch(() => false)) return;
-    if (Date.now() > end) throw new Error(`timed out: ${what}`);
-    await new Promise((r) => setTimeout(r, 300));
-  }
-};
-const saveEp = (page, id, quality) => page.evaluate(async ({ id, quality }) => {
-  const o = await import("/js/offline.js");
-  const { api } = await import("/js/api.js");
-  const it = await api.item(id);
-  const s = await o.saveItem(it, () => {}, async (opts) => (opts.some((x) => x.quality === quality) ? quality : opts[0].quality));
-  return s && s.quality;
-}, { id, quality });
+const saveEp = save;
 const savedIds = (page) => page.evaluate(async () => (await (await import("/js/offline.js")).listSaved()).map((s) => [s.id, s.quality]));
 // watched to the end, the way the player does it: the episode played from
 // this device, its last seconds, then away from the player
@@ -56,7 +24,7 @@ const finishInPlayer = async (page, id) => {
   await page.evaluate(() => { const v = document.querySelector(".player video"); v.currentTime = v.duration - 1.5; });
   await page.waitForFunction(() => { const v = document.querySelector(".player video"); return !v || v.ended || v.currentTime >= v.duration - 0.6; }, null, { timeout: 20000 });
   await page.waitForTimeout(1200);
-  await page.evaluate(() => { location.hash = "#/saved"; });
+  await page.evaluate(() => { location.hash = "#/downloads"; });
 };
 
 ui.test("off by default: an episode watched to the end saves nothing more", async ({ srv, freshProfile }) => {

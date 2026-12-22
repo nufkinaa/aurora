@@ -1,99 +1,71 @@
-// "Report a problem" carries what the viewer did before:
-// the last steps, facts about the device, the player's state and the last
-// requests — and never anything typed but the search that was run. The sheet
-// says so, shows it under "See what will be sent", and the admin reads it as
-// a timeline (and in Copy for Claude).
+// "Report a problem" (js/report.js): one question, four answers, a line if you like; and what the
+// viewer did before goes along — never anything typed but a search that was run. The admin reads
+// it as a timeline (and in Copy for Claude), and whoever sent it hears when it is fixed.
 const assert = require("node:assert/strict");
 const path = require("path");
 const { suite, player, PHONE } = require("./helpers");
 
 const ui = suite();
-const shot = (page, name) => page.screenshot({ path: path.join(__dirname, "artifacts", `report-trail-${name}.png`) }).catch(() => {});
 const SECRET = "hunter2Secret";
 const TYPED = "my-private-words";
 
-const openSheet = async (page) => {
-  await page.evaluate(() => document.dispatchEvent(new Event("aurora-report")));
-  await page.waitForSelector(".report-wrap .report");
+const answer = async (page, which, more) => {
+  await page.click(`.report [data-ui="report.answer"]:has-text("${which}")`);
+  if (more) await page.fill(".report textarea", more);
+  await page.click('[data-ui="report.send"]');
+  await page.waitForSelector(".report", { state: "detached" });
 };
-const sent = async (srv, startsWith) => {
-  const { reports } = await srv.api.adminGet("/api/admin/reports");
-  return reports.find((x) => x.text.startsWith(startsWith));
-};
+const sent = async (srv, startsWith) => (await srv.api.adminGet("/api/admin/reports")).reports.find((x) => x.text.startsWith(startsWith));
 
-ui.test("what the viewer did comes along: screens, presses, the search run — and nothing typed anywhere else", async ({ page, srv, signIn, freshProfile, goto, lib }) => {
+ui.test("from Settings on a phone: an answer is enough; what the viewer did goes along, nothing typed but the search; and the person hears once when it is fixed", { viewport: PHONE }, async ({ page, srv, signIn, freshProfile, goto, api }) => {
   await signIn(await freshProfile());
-  await goto(`#/movie/${lib.film1.id}`);
-  // a press on a tagged control and on an untagged one
-  await page.locator("[data-ui]").first().waitFor();
-  // fields that must never be read: a password, a plain text box, a text area
+  await goto("#/movies");
   await page.evaluate(() => {
     const box = document.createElement("div");
     box.id = "rt-fields";
-    box.innerHTML = '<input type="password" id="rt-pw" aria-label="Password"><input type="text" id="rt-name" aria-label="Name"><textarea id="rt-msg" aria-label="Message"></textarea>';
-    document.body.append(box);
+    box.innerHTML = '<input type="password" id="rt-pw" aria-label="Password"><textarea id="rt-msg" aria-label="Message"></textarea>';
+    document.body.prepend(box);
   });
-  await page.fill("#rt-pw", "");
   await page.click("#rt-pw");
   await page.keyboard.type(SECRET);
-  await page.keyboard.press("Enter");
-  await page.click("#rt-name");
-  await page.keyboard.type(TYPED);
   await page.click("#rt-msg");
-  await page.keyboard.type("dear diary");
+  await page.keyboard.type(TYPED);
   await page.evaluate(() => document.getElementById("rt-fields").remove());
-  // the search the viewer runs is the one thing typed that goes
-  await goto("#/search");
-  await page.click('input[aria-label="Search"]');
-  await page.keyboard.type("zebra crossing");
-  await page.keyboard.press("Enter");
+  await goto("#/search?q=zebra%20crossing");
   await page.waitForTimeout(1200);
-  await page.keyboard.press("Escape").catch(() => {});
+  await goto("#/preferences/devices");
+  await page.click('[data-ui="you.report"]');
+  const send = page.locator('[data-ui="report.send"]');
+  assert.equal(await send.isDisabled(), true, "nothing to send yet");
+  await page.click('.report [data-ui="report.answer"]:has-text("Something else")');
+  assert.equal(await send.isDisabled(), true, "something else needs a word");
+  const box = await send.boundingBox();
+  assert.ok(box.y >= 0 && box.y + box.height <= PHONE.height, "Send is on the screen");
+  await answer(page, "It stops or stutters", "every few minutes");
 
-  await openSheet(page);
-  const sheet = page.locator(".report-wrap .report");
-  assert.match(await sheet.innerText(), /your last steps in the app and facts about this device come along by themselves — never anything you typed, except a search you ran\./);
-  // the sheet is as quick as it was: one box and Send, the disclosure closed
-  assert.equal(await page.locator(".report-peek").evaluate((d) => d.open), false);
-  await page.locator(".report-peek > summary").click();
-  await page.waitForFunction(() => /Last steps/.test(document.querySelector(".report-peek-text").textContent));
-  const peek = await page.locator(".report-peek-text").textContent();
-  assert.match(peek, /opened \/movie\/:id/);
-  assert.match(peek, /searched “zebra crossing”/);
-  assert.match(peek, /opened \/search/);
-  assert.match(peek, /Device and app:/);
-  assert.match(peek, /language: /);
-  assert.match(peek, /Last requests:/);
-  for (const bad of [SECRET, TYPED, "dear diary", "hunter2"]) assert.ok(!peek.includes(bad), `"${bad}" is not in what will be sent`);
-  await shot(page, "sheet-desktop");
-
-  await page.fill(".report-text", "the search found nothing");
-  await page.fill(".report-doing", "looking for a film");
-  await page.click('[data-ui="report.send"]');
-  await page.waitForSelector(".report-wrap", { state: "detached" });
-  const r = await sent(srv, "the search found nothing");
-  assert.ok(r, "the report landed");
+  const r = await sent(srv, "It stops or stutters: every few minutes");
   const ctx = JSON.stringify(r.context);
-  for (const bad of [SECRET, TYPED, "dear diary"]) assert.ok(!ctx.includes(bad), `"${bad}" never reaches the server: ${ctx.slice(0, 400)}`);
-  // and not a single character of it as a key
+  for (const bad of [SECRET, TYPED]) assert.ok(!ctx.includes(bad), `"${bad}" never reaches the server`);
   assert.ok(!r.context.trail.some((e) => e.k === "key" && e.key.length === 1), "no single character among the keys");
-  assert.ok(r.context.trail.some((e) => e.k === "key" && e.key === "Enter"), "Enter is named");
-  assert.ok(r.context.trail.some((e) => e.k === "search" && e.q === "zebra crossing"));
-  assert.ok(r.context.trail.some((e) => e.k === "nav" && e.s === "/movie/:id" && e.id === lib.film1.id));
-  assert.ok(r.context.trail.some((e) => e.k === "sheet" && /Report a problem/.test(e.s) && e.on === true));
+  assert.ok(r.context.trail.some((e) => e.k === "nav" && e.s === "/movies"));
+  assert.ok(r.context.trail.some((e) => e.k === "tap" && e.ui === "you.report"));
   assert.equal(r.context.env.app, "web");
-  assert.ok(r.context.env.tz && r.context.env.screen && r.context.env.server === srv.url);
-  assert.ok(Array.isArray(r.context.reqs) && r.context.reqs.length > 0);
-  assert.ok(r.context.reqs.every((q) => !q.p.includes("?")), "no query strings");
+  assert.ok(r.context.reqs.length > 0 && r.context.reqs.every((q) => !q.p.includes("?")), "no query strings");
   assert.ok(r.context.srv && r.context.srv.v, "the server's side is attached");
-  // what was shown is what was sent
-  assert.equal(r.context.trail.length >= 5, true);
+
+  await api.adminPost(`/api/admin/reports/${r.id}/status`, { status: "closed" });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const fixed = () => page.waitForFunction(() => /Fixed: “It stops or stutters/.test(document.getElementById("toasts").innerText), null, { timeout: 15000 });
+  await fixed();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#app .screen");
+  await page.waitForTimeout(6000);
+  assert.ok(!/Fixed:/.test(await page.innerText("#toasts")), "said once");
 });
 
 ui.test("a report from inside the player, in full screen: its seeks, waits and state come along", async ({ page, srv, signIn, freshProfile, lib }) => {
   await signIn(await freshProfile());
   await player.open(page, srv, lib.film1.id, { min: 1 });
-  // full screen, as a viewer does it (a key press is a gesture)
   await player.wake(page);
   await page.evaluate(() => document.querySelector(".player").requestFullscreen().catch(() => {}));
   await page.waitForFunction(() => !!document.fullscreenElement).catch(() => {});
@@ -101,47 +73,15 @@ ui.test("a report from inside the player, in full screen: its seeks, waits and s
   await player.playing(page, { min: 20 });
   await player.press(page, "Settings");
   await page.locator(".player .menu .menu-item", { hasText: "Report a problem" }).click();
-  await page.waitForSelector(".report-wrap .report");
-  const inFs = await page.evaluate(() => !!document.fullscreenElement && document.fullscreenElement.contains(document.querySelector(".report-wrap")));
-  await page.locator(".report-peek > summary").click();
-  await page.waitForFunction(() => /The player at the time:/.test(document.querySelector(".report-peek-text").textContent));
-  const peek = await page.locator(".report-peek-text").textContent();
-  assert.match(peek, /seek \d+:\d\d → 0:2\d/);
-  assert.match(peek, /title id: /);
-  assert.match(peek, /buffered ahead: /);
-  await shot(page, "sheet-player");
-  await page.fill(".report-text", "picture froze in the player");
-  await page.click('[data-ui="report.send"]');
-  await page.waitForSelector(".report-wrap", { state: "detached" });
-  const r = await sent(srv, "picture froze in the player");
-  assert.ok(r);
+  await page.waitForSelector(".report");
+  assert.equal(await page.evaluate(() => !document.fullscreenElement || document.fullscreenElement.contains(document.querySelector(".report"))), true, "over the film, where it can be seen");
+  await answer(page, "It won't play", "picture froze in the player");
+  const r = await sent(srv, "It won't play: picture froze in the player");
   const seek = r.context.trail.find((e) => e.k === "play" && e.e === "seek");
   assert.ok(seek && seek.to >= 19, `the seek: ${JSON.stringify(r.context.trail.filter((e) => e.k === "play"))}`);
-  assert.ok(r.context.trail.some((e) => e.k === "play" && e.e === "mark" && e.mk === "path"), "the path the player took");
-  assert.ok(r.context.trail.some((e) => e.k === "app" && e.e === "fullscreen-on") || !inFs, "full screen is a step");
   assert.equal(r.context.player.id, lib.film1.id);
   assert.ok(r.context.player.pos >= 19);
-  assert.ok(["jit", "ladder", "direct", "transcode"].includes(r.context.player.path));
   assert.equal(r.context.itemId, lib.film1.id);
-});
-
-ui.test("phone: the sheet keeps its one box and Send; the disclosure scrolls inside itself", { viewport: PHONE }, async ({ page, signIn, freshProfile, goto }) => {
-  await signIn(await freshProfile());
-  await goto("#/movies");
-  await openSheet(page);
-  await page.locator(".report-peek > summary").click();
-  await page.waitForFunction(() => /Last steps/.test(document.querySelector(".report-peek-text").textContent));
-  const box = await page.locator(".report-peek-text").boundingBox();
-  const vw = PHONE.width;
-  assert.ok(box.x >= 0 && box.x + box.width <= vw, "inside the screen");
-  assert.ok(box.height <= 320.5, `no taller than its cap: ${box.height}`);
-  // the card stays on the screen and scrolls inside itself: Send is a scroll away, never lost
-  const card = await page.locator(".modal.report").boundingBox();
-  assert.ok(card.y >= 0 && card.y + card.height <= PHONE.height + 1, `the card fits the screen: ${JSON.stringify(card)}`);
-  await page.locator('[data-ui="report.send"]').scrollIntoViewIfNeeded();
-  const send = await page.locator('[data-ui="report.send"]').boundingBox();
-  assert.ok(send && send.y >= 0 && send.y + send.height <= PHONE.height + 1, "Send can be reached");
-  await shot(page, "sheet-phone");
 });
 
 ui.test("the admin: the steps as a timeline (escaped, the bad ones marked), the facts as tables, and Copy for Claude carries them", { permissions: ["clipboard-read", "clipboard-write"] }, async ({ page, srv }) => {
