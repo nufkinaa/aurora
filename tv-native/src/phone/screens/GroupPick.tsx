@@ -128,7 +128,7 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ph
           </Said>
         );
       case 'ai':
-        return <Found g={g} s={s} onMore={() => more([films])} />;
+        return <Found g={g} s={s} onMore={all => more(all ? [films] : [])} />;
       case 'chosen': {
         const c = s.chosen!;
         if (playsHere(s, g.pressedHere() === c.key)) return <Said busy title={c.card.title} under="Starting" />;

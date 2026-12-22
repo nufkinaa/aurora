@@ -16,7 +16,7 @@ import Btn from '../ui/Btn';
 import {useDockSpace} from '../ui/Dock';
 import Field from '../ui/Field';
 import Head from '../ui/Head';
-import Hero from '../ui/Hero';
+import Hero, {useSideways} from '../ui/Hero';
 import Icon from '../ui/Icon';
 import Menu, {MenuLines} from '../ui/Menu';
 import Pic from '../ui/Pic';
@@ -46,13 +46,14 @@ const WISH: {key: 'kind' | 'mood' | 'length'; list: 'kinds' | 'moods' | 'lengths
 const wishWord = (key: string, o?: {id: string; label: string}) => (!o ? '' : key === 'mood' && o.id === 'any' ? 'Any mood' : o.label);
 
 /** What to look for, as words in a line; pressing one changes it for the room. */
-function Wish({g, s, leads}: {g: Group; s: GroupSession; leads: boolean}) {
+function Wish({g, s, leads, beside}: {g: Group; s: GroupSession; leads: boolean; beside: boolean}) {
   const [open, setOpen] = useState<(typeof WISH)[number] | null>(null);
   const {options} = g;
-  if (!options) return <View style={st.wish} />;
+  const line = [st.wish, beside && st.wishBeside];
+  if (!options) return <View style={line} />;
   const all = (w: (typeof WISH)[number]) => options[w.list] as {id: string; label: string}[];
   return (
-    <View style={st.wish}>
+    <View style={line}>
       {WISH.map(w => {
         const now = wishWord(w.key, all(w).find(o => o.id === s.settings[w.key]) || all(w)[0]);
         return leads ? (
@@ -121,13 +122,13 @@ export function Lobby({g, s, guest, colours, onCode, onMore}: {g: Group; s: Grou
           </View>
         )}
         <View style={beside ? st.half : null}>
-          {s ? <Wish g={g} s={s} leads={!guest} /> : <View style={st.wish} />}
+          {s ? <Wish g={g} s={s} leads={!guest} beside={beside} /> : <View style={[st.wish, beside && st.wishBeside]} />}
           <View style={[st.people, beside && st.peopleBeside]}>{s ? <Seats s={s} colours={colours} /> : <Bone w={58} h={58} r={29} />}</View>
           <Text style={[type.body, st.centre, st.who]} textBreakStrategy="balanced" accessibilityLiveRegion="polite">
             {guest ? '' : s && s.members.length > 1 ? joinedLine(s) : 'Waiting for the others'}
           </Text>
           {s?.added.length ? <Text style={[type.body, st.centre]}>{`Added: ${s.added.map(a => a.title).join(', ')}`}</Text> : null}
-          <View style={st.acts}>
+          <View style={[st.acts, beside && st.actsBeside]}>
             {guest ? null : <Btn primary wide label="Start" uiId="group.deal" disabled={!s?.voters} busy={busy === 'start'} onPress={() => run('start', groupApi.start)} style={options?.ai && fontScale > 1.1 && FIRST} />}
             {!guest && options?.ai && s?.voters ? <Btn wide label="Let Aurora choose" uiId="group.ai" busy={busy === 'ai'} onPress={() => run('ai', groupApi.ai)} /> : null}
             <Btn icon="more" says="More" uiId="group.more" disabled={!s} onPress={onMore} />
@@ -146,6 +147,7 @@ export function Result({g, s, onMore}: {g: Group; s: GroupSession; onMore: (line
   const armed = useArmed();
   const calm = useCalm();
   const dock = useDockSpace();
+  const beside = useSideways(); // (then there is no height for all that can be said)
   const list = useRef<ScrollView>(null);
   // the light goes along the edge while the picture comes
   const [lit, setLit] = useState(0);
@@ -168,10 +170,10 @@ export function Result({g, s, onMore}: {g: Group; s: GroupSession; onMore: (line
       <Hero
         item={asItem(c)}
         share={calm ? 1 : lit}
-        small="Tonight"
+        small={beside ? null : 'Tonight'}
         big={pickSays(pick)}
         facts={[cardMeta(c), c.lib && 'Ready to play']}
-        story={c.line}
+        story={beside ? null : c.line}
         after={note ? <Text style={[type.body, st.note]}>{note}</Text> : null}>
         <View style={st.pickActs}>
           <Btn primary wide icon="play" label={label} uiId="group.play" busy={g.busy === 'play'} onPress={armed(() => g.play(pick.key))} style={label.length > 6 && FIRST} />
@@ -233,6 +235,11 @@ export function Mood({g, s, colours, said, onMore}: {g: Group; s: GroupSession; 
           <Btn wide label="Anything is fine" uiId="group.vibe.any" onPress={() => say([], '')} />
           <Btn icon="more" says="More" uiId="group.more" onPress={onMore} />
         </>
+      }
+      below={
+        <View style={st.moodPeople}>
+          <Seats s={s} colours={colours} />
+        </View>
       }>
       <View style={st.moods}>
         {(g.options?.vibes || []).map(m => {
@@ -255,14 +262,11 @@ export function Mood({g, s, colours, said, onMore}: {g: Group; s: GroupSession; 
         })}
       </View>
       <Field value={text} onChangeText={setText} maxLength={80} placeholder={'Something else? \u201cNot too long\u201d, say'} accessibilityLabel="Something else" returnKeyType="done" onSubmitEditing={() => say(picked, text)} style={st.moodField} />
-      <View style={st.moodPeople}>
-        <Seats s={s} colours={colours} />
-      </View>
     </Said>
   );
 }
 
-export function Found({g, s, onMore}: {g: Group; s: GroupSession; onMore: () => void}) {
+export function Found({g, s, onMore}: {g: Group; s: GroupSession; onMore: (films: boolean) => void}) {
   const armed = useArmed();
   const dock = useDockSpace();
   const top = useBarBottom();
@@ -278,6 +282,7 @@ export function Found({g, s, onMore}: {g: Group; s: GroupSession; onMore: () => 
           <>
             <Btn primary wide label="Another mood" uiId="group.ai" busy={g.busy === 'ai'} onPress={mood} style={FIRST} />
             <Btn wide label="Answer films instead" uiId="group.swipe" busy={g.busy === 'again'} onPress={() => g.run('again', groupApi.again)} />
+            <Btn icon="more" says="More" uiId="group.more" onPress={() => onMore(false)} />
           </>
         }
       />
@@ -305,7 +310,7 @@ export function Found({g, s, onMore}: {g: Group; s: GroupSession; onMore: () => 
       <View style={[st.acts, st.foundActs]}>
         <Btn wide label="Something else" uiId="group.ask" busy={g.busy === 'ask'} onPress={() => g.run('ask', groupApi.ask)} style={FIRST} />
         <Btn wide label="Another mood" uiId="group.ai" busy={g.busy === 'ai'} onPress={mood} />
-        <Btn icon="more" says="More" uiId="group.more" onPress={onMore} />
+        <Btn icon="more" says="More" uiId="group.more" onPress={() => onMore(true)} />
       </View>
     </ScrollView>
   );
@@ -317,8 +322,8 @@ const st = StyleSheet.create({
 
   lobby: {paddingHorizontal: space.page},
   intro: {marginTop: 10, alignSelf: 'center', maxWidth: 440},
-  halves: {flexDirection: 'row', alignItems: 'center', gap: 30},
-  half: {flex: 1},
+  halves: {flexDirection: 'row', justifyContent: 'space-between'},
+  half: {width: '48%'},
   code: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 18, marginTop: 22},
   codeSay: {flexShrink: 1, maxWidth: 190},
   codeGuest: {flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2},
@@ -326,12 +331,14 @@ const st = StyleSheet.create({
   qrWait: {backgroundColor: colors.fillStrong},
   letters: {color: colors.text, fontSize: 50, lineHeight: 58, fontWeight: '700', letterSpacing: 3},
   wish: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 22, minHeight: size.tap, marginTop: 20},
+  wishBeside: {marginTop: 0},
   wishTap: {flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: size.tap},
   wishSaid: {color: colors.textDim, lineHeight: size.tap},
   people: {alignItems: 'center', justifyContent: 'center', minHeight: 118, marginTop: 10},
   peopleBeside: {minHeight: 96, marginTop: 0},
   who: {minHeight: 24, marginTop: 8},
-  acts: {flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 16},
+  acts: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginTop: 16},
+  actsBeside: {marginTop: 8},
   theirs: {alignSelf: 'center', marginTop: 22},
 
   pickActs: {flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 10},

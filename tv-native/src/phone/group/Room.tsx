@@ -105,7 +105,7 @@ export function Horizon({busy, share = 0}: {busy?: boolean; share?: number}) {
 /** The first of three buttons: a line of its own, so that the words of the others fit. */
 export const FIRST = {flexBasis: '100%'} as const;
 
-export function Said({title, under, busy, children, foot}: {title: string; under?: React.ReactNode; busy?: boolean; children?: React.ReactNode; foot?: React.ReactNode}) {
+export function Said({title, under, busy, children, foot, below}: {title: string; under?: React.ReactNode; busy?: boolean; children?: React.ReactNode; foot?: React.ReactNode; /** under the buttons */ below?: React.ReactNode}) {
   const dock = useDockHeight();
   const top = useBarBottom();
   const {height} = useWindowDimensions();
@@ -123,6 +123,7 @@ export function Said({title, under, busy, children, foot}: {title: string; under
         {typeof under === 'string' ? <Text style={[type.body, st.centre, st.under]}>{under}</Text> : under ? <View style={st.under}>{under}</View> : null}
         {children}
         {foot ? <View style={st.acts}>{foot}</View> : null}
+        {below}
       </ScrollView>
     </View>
   );
