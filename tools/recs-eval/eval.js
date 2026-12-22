@@ -27,6 +27,7 @@ const titleindex = require("../../src/media/recs/titleindex");
 const features = require("../../src/media/recs/features");
 const person = require("../../src/media/recs/person");
 const rank = require("../../src/media/recs/rank");
+const { rand01 } = require("../../src/lib/util");
 const personas = require("./personas");
 
 const all = titleindex.all();
@@ -254,7 +255,7 @@ const stateOf = (ids, now) => {
   });
   return { titles };
 };
-const shuffle = (list, seed) => list.map((x) => [rank.rand01(seed, x), x]).sort((a, b) => a[0] - b[0]).map((e) => e[1]);
+const shuffle = (list, seed) => list.map((x) => [rand01(seed, x), x]).sort((a, b) => a[0] - b[0]).map((e) => e[1]);
 
 const SPLITS = parseInt(arg("splits", "6"), 10);
 const accs = CONFIGS.map(() => blank());

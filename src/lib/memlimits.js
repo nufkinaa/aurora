@@ -61,6 +61,10 @@ const limits = () => {
   return kept;
 };
 
+// pm2's max_memory_restart (ecosystem.config.js, the only one who asks): above the watchdog's own last
+// line, so pm2, which kills without asking who is watching, acts only when the watchdog cannot.
+const supervisorLimit = () => `${Math.round((limits().hardRss * 1.2) / MB)}M`;
+
 // ------------------------------------------------------------- the allocator
 // On Linux, glibc gives every thread its own pool of memory ("arena", up to eight
 // per core) that keeps what was freed in it, and Aurora has some 45 threads. Two
@@ -86,4 +90,4 @@ const mallocMissing = (env = process.env, read = (p) => fs.readFileSync(p, "utf8
   return glibc;
 };
 
-module.exports = { limits, limitsFor, cgroupLimit, MALLOC_ENV, mallocEnv, mallocMissing, _reset: () => { kept = null; glibc = null; } };
+module.exports = { limits, limitsFor, cgroupLimit, supervisorLimit, MALLOC_ENV, mallocEnv, mallocMissing, _reset: () => { kept = null; glibc = null; } };

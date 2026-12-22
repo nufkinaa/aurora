@@ -799,7 +799,8 @@ router.get("/api/item/:id", (req, res) => {
   // and the next episode open it whatever id they were given. ?exact=1: this
   // very file (a watch party plays what the host plays).
   const versions = require("../media/versions");
-  const several = versions.forItem(id, authzLib().askerId(req, req.query.profile));
+  const who = authzLib().askerId(req, req.query.profile);
+  const several = versions.forItem(id, who);
   if (several && several.chosen && req.query.exact !== "1") id = several.chosen;
   const item = scanner.findById(id);
   if (!item) return res.status(404).json({ error: "Not found" });

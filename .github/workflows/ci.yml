@@ -48,3 +48,5 @@ jobs:
       - run: npm ci --legacy-peer-deps --no-audit --no-fund
       - run: npx jest -c jest.logic.config.js --ci --reporters=default --reporters=github-actions
       - run: npx tsc --noEmit -p .
+      # (the server's and the website's names, read with the same type checker)
+      - run: node ../tools/names.js

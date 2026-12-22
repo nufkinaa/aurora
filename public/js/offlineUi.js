@@ -146,7 +146,7 @@ export const delivered = (n) => {
 
 let started = false;
 // ---------- no connection: what can't play now rests (html.net-off, lists.css) ----------
-const isHere = (item) => !item || !!copyHere(item.id) || (index ? [...index.values()] : []).some((c) => mine(c) && ((c.showId && (c.showId === item.id || c.showId === item.showId && !item.episode)) || (c.imdbId && c.imdbId === item.imdbId && (c.season == null || item.type === "show"))));
+const isHere = (item) => !item || !!copyHere(item.id) || (index ? [...index.values()] : []).some((c) => offline.maySee(c, viewer()) && ((c.showId && (c.showId === item.id || c.showId === item.showId && !item.episode)) || (c.imdbId && c.imdbId === item.imdbId && (c.season == null || item.type === "show"))));
 let resting = null;
 const rest = () => {
   const app = document.getElementById("app");

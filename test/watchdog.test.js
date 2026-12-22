@@ -110,6 +110,13 @@ test("what memory was outlives the restart", () => {
   assert.equal(week[week.length - 1][1], 500);
 });
 
+test("pm2's start file can be read, and its limit lies above the watchdog's last line", () => {
+  const [app] = require("../ecosystem.config.js").apps;
+  assert.match(app.max_memory_restart, /^\d+M$/, "with its unit: a bare number is bytes");
+  assert.ok(parseInt(app.max_memory_restart, 10) * MB > memlimits.limits().hardRss);
+  assert.ok(app.kill_timeout > 9000, "longer than the server gives itself (src/lib/shutdown.js HARD_MS)");
+});
+
 test("the lines follow the machine and keep their order", () => {
   let before = null;
   for (const gb of [1, 2, 4, 8, 16, 64]) {
