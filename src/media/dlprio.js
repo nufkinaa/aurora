@@ -1,44 +1,31 @@
-// WHO GOES FIRST, and when one download may push the others aside for a few
-// minutes. Pure functions over plain data; media/downloads.js does the I/O.
-//
-// elia, 2026-11-03: "I think that the next episode for someone is more
-// important then someone's just downloading something else, if an episode
-// has more then some number of peers and less then a gig for example and we
-// know it's download will take almost no time we can pause other downloads
-// which is lower priority and start the next episode for someone so it will
-// be smooth for all."
+// WHO GOES FIRST, and when one download may push the others aside for a few minutes.
+// Pure functions over plain data; media/downloads.js does the I/O.
 //
 // THE CLASSES (lower goes first):
-//   0  NOW        what somebody is watching right now — the next episode of
-//                 the show on their screen (smart downloads, the player's Up
-//                 next), or a download that is being streamed while it lands
+//   0  NOW        what somebody is watching right now: the next episode of the
+//                 show on their screen, or a download being streamed as it lands
 //   1  PERSON     a person asked for it (Download, Save & watch, Get another
 //                 version, Try again)
 //   2  AUTO       the next episode smart downloads fetched for later
 //   3  BACKGROUND a followed show's new episode, the episode after next
 //                 downloaded ahead (media/overnight.js)
 //
-// FAIRNESS: a waiting job moves up one class for every AGE_STEP_MS it has
-// waited — never past PERSON (only a real viewer makes NOW) — so automatic
-// work is never starved for good. Inside a class: the job that has waited
-// longest goes first.
+// FAIRNESS: a waiting job moves up one class for every AGE_STEP_MS it has waited,
+// never past PERSON. Inside a class the longest waiting goes first.
 //
-// NOW jumps the queue: it starts at once, past "Downloads at once", the hold
-// while people watch and the per-account limit — at most NOW_EXTRA of them
-// over the setting at a time.
+// NOW starts at once, past "Downloads at once", the hold while people watch and the
+// per-account limit, at most NOW_EXTRA of them over the setting.
 //
-// PRE-EMPTING: when a NOW job looks QUICK (small, well seeded, a few minutes
-// at the speed this line has shown lately), every lower-class download that
-// is running is throttled to a trickle (aria2's per-download speed limit — it
-// keeps its peers and its place) until the NOW job is in, then let go again.
-// Never for long, never for ever:
-//   * it ends when the NOW job finishes, fails, is cancelled or stalls, when
-//     it turns out not to be quick after all (judged on its live speed after
-//     QUICK_CHECK_MS), or after PREEMPT_MAX_MS at the latest;
+// PRE-EMPTING: when a NOW job looks QUICK, every running lower-class download is
+// throttled to a trickle (it keeps its peers and its place) until the NOW job is in.
+// Never for long:
+//   * it ends when the NOW job finishes, fails, is cancelled or stalls, turns
+//     out not to be quick (its live speed after QUICK_CHECK_MS), or after
+//     PREEMPT_MAX_MS at the latest;
 //   * a person's own download is held back for at most VICTIM_BUDGET_MS in
-//     any VICTIM_WINDOW_MS, then it is left alone however urgent the rest;
-//   * a NOW job that was not quick does not pre-empt again (hysteresis), and
-//     after a pre-emption ends nothing starts a new one for COOLDOWN_MS.
+//     any VICTIM_WINDOW_MS;
+//   * a NOW job that was not quick does not pre-empt again, and after a
+//     pre-emption ends nothing starts a new one for COOLDOWN_MS.
 "use strict";
 const { numbersOver } = require("../lib/util");
 
@@ -74,8 +61,7 @@ const DEFAULTS = {
 
 const resolveConfig = (raw) => numbersOver(DEFAULTS, raw);
 
-// The class a job was asked in, before any ageing. `t` and `urgentUntil` are
-// wall-clock ms (urgency is set from progress reports, which are wall clock).
+// The class a job was asked in, before any ageing. `t` and `urgentUntil` are wall-clock ms.
 //   streaming  a set of lower-case infoHashes being streamed right now
 const baseClass = (job, t = Date.now(), streaming = null) => {
   if (!job) return BACKGROUND;
@@ -102,9 +88,9 @@ const order = (waiting) =>
 
 // ---------- the start plan ----------
 // What to start now.
-//   cap        "Downloads at once" (2 while someone watches — dlslots.startCap)
+//   cap        "Downloads at once" (2 while someone watches, dlslots.startCap)
 //   setting    the setting itself (NOW may go NOW_EXTRA past it, never the hold)
-//   holders    [{ id, owner, key, cls }] — running jobs that hold a slot right
+//   holders    [{ id, owner, key, cls }] running jobs that hold a slot right
 //              now (a stalled one does not; `key` groups jobs on ONE torrent:
 //              a season pack fetching three episodes is one slot)
 //   waiting    [{ id, owner, key, cls, since }]
@@ -149,8 +135,8 @@ const plan = ({ cap, setting = cap, holders = [], waiting = [], perOwner = 3 }, 
 };
 
 // ---------- quick? ----------
-// Before it starts: from the source list (size, seeders) and the speed this
-// line has shown lately. → { quick, etaMs, why }
+// Before it starts: from the source list (size, seeders) and the speed this line has
+// shown lately. → { quick, etaMs, why }
 const quickEstimate = ({ sizeBytes, seeders, lineBps }, cfg = DEFAULTS) => {
   const size = Number(sizeBytes) || 0;
   const seeds = Number(seeders) || 0;
@@ -174,9 +160,9 @@ const liveVerdict = ({ runMs, etaMs, stalled }, cfg = DEFAULTS) => {
   return etaMs > cfg.quickAbortEtaMs ? "end" : "keep";
 };
 
-// Who is held back. `running`: [{ id, cls, key, heldMs }] — heldMs: how long
-// this job has been held back inside the last victimWindowMs. A job on the
-// same torrent as the NOW job is never held back (it IS the same download).
+// Who is held back. `running`: [{ id, cls, key, heldMs }], heldMs: how long this job
+// has been held back inside the last victimWindowMs. A job on the same torrent as
+// the NOW job is never held back: it IS the same download.
 const victims = ({ urgentKeys, running }, cfg = DEFAULTS) =>
   (running || []).filter((r) => r.cls > NOW && !(urgentKeys && urgentKeys.has(r.key)) &&
     (r.cls > PERSON || (r.heldMs || 0) < cfg.victimBudgetMs)).map((r) => r.id);

@@ -1,46 +1,30 @@
-// Recommendations between the people of the household (elia, 2026-10-27):
-// "people in the household can recommend stuff to one another, and it should
-// be easy to add to the list of the one who got the recommendation".
-//
-// One person (the sender) picks a film or a show and one or more people of
-// the same server, with an optional short note. The recipient finds it on
-// Home in "From people you know",
-// ranked by how many different people recommended the title, then by the
-// newest; one press adds it to their My List; "Not for me" takes it away.
-// The full list (and what you sent yourself) is the "Show all recommended"
-// page.
+// Recommendations between the people of the household. The sender picks a film or a
+// show and one or more people of the same server, with an optional short note. The
+// recipient finds it on Home in "From people you know", ranked by how many different
+// people recommended it, then by the newest.
 //
 // THE RULES
-//   Who        any profile on this server but yourself. Not a profile the
-//              admin locked; not one that asked to be left out (Settings:
-//              "Recommendations from the household" off) — the sender sees
-//              it greyed, with why. A request still waiting for approval is
-//              not a profile yet.
-//   Kids       a kids profile only gets what it may see: the same age gate as
-//              everywhere (lib/kids.js; a title with no known rating is out).
-//              Refused at the send, and filtered again on the way out (the
-//              kids limit can be lowered later).
-//   Limits     at most PAIR_PER_HOUR new recommendations from one person to
-//              the same person in any rolling hour, and SENDER_PER_HOUR in all
-//              (a send to three people is three). Recommending a title again
-//              to someone who already has it from you is not a new one: it
-//              changes the note and counts nothing. The answer says how long
-//              to wait ("You can recommend more to Dana in 23 min").
-//   Mute       a recipient can mute one sender (or turn the whole thing off).
-//              A muted sender is not told: the send "goes", nothing arrives.
-//   Not for me hides the title from that person's row — from every sender,
-//              now and later (it said "not for me", not "not from you"). The
-//              sender is never told; they see "Seen" at most.
+//   Who        any profile on this server but yourself. Not one the admin
+//              locked, nor one that turned recommendations off: the sender
+//              sees it greyed, with why.
+//   Kids       a kids profile only gets what it may see (lib/kids.js; a title
+//              with no known rating is out). Refused at the send, and filtered
+//              again on the way out, as the kids limit can be lowered later.
+//   Limits     at most PAIR_PER_HOUR new ones from one person to the same
+//              person in any rolling hour, and SENDER_PER_HOUR in all.
+//              Recommending a title again changes the note and counts nothing.
+//   Mute       a recipient can mute one sender. The sender is not told: the
+//              send "goes", nothing arrives.
+//   Not for me hides the title from that person's row, from every sender, now
+//              and later. The sender is never told; they see "Seen" at most.
 //   Gone       a title the person has watched, is watching, has rated or has
-//              on My List leaves the row (it lives in Continue Watching / My
-//              List now). Kept for the sender's "Sent" list, which says what
-//              became of it: Sent → Seen → In their list → Watching → Watched.
-//   Prune      older than KEEP_DAYS (90) goes; so does anything from or to a
-//              profile that no longer exists. Daily, and on every write.
+//              on My List leaves the row. Kept for the sender's "Sent" list:
+//              Sent → Seen → In their list → Watching → Watched.
+//   Prune      older than KEEP_DAYS goes; so does anything from or to a
+//              profile that does not exist. Daily, and on every write.
 //
-// The core below is pure: the store, the clock and every fact about the
-// household come in through `deps` (realDeps() at the foot wires the
-// server's own; the tests hand in fakes).
+// The core below is pure: the store, the clock and every fact about the household
+// come in through `deps` (realDeps() at the foot wires the server's own).
 "use strict";
 
 const PAIR_PER_HOUR = 4;
@@ -80,10 +64,9 @@ const cleanNote = (v) => {
   return Array.from(one).slice(0, NOTE_MAX).join("");
 };
 
-// A title, as the store keeps it (the route has already looked a library id
-// up; here only the shape is enforced). The key is the IMDb id when there is
-// one — the same film from the library and from the catalogue is one title —
-// else the library id.
+// A title, as the store keeps it (only the shape is enforced here). The key is the
+// IMDb id when there is one, so the same film from the library and from the
+// catalogue is one title, else the library id.
 const keyOf = (t) => (t && IMDB_RE.test(String(t.imdbId || "")) ? t.imdbId : t && t.id ? `lib:${t.id}` : null);
 const cleanTitle = (t) => {
   if (!t || typeof t !== "object") return null;
@@ -215,8 +198,9 @@ const make = (deps) => {
   };
 
   // ---------- asking somebody in to watch together ----------
-  // The same two wishes hold: who takes nothing from the others is not asked, and nobody
-  // is asked into a film above their age. "muted": they never hear of it, and nobody says so.
+  // The same two wishes hold: who takes nothing from the others is not asked, and
+  // nobody is asked into a film above their age. "muted": they never hear of it, and
+  // nobody says so.
   const askState = (from, to, rawTitle) => {
     const p = personOf(to);
     if (!p || p.locked || to === from) return "unknown";
@@ -307,9 +291,9 @@ const make = (deps) => {
   // ---------- receiving ----------
   // The recipient's recommendations, one entry per TITLE:
   //   { key, title, from: [{ id, name, note, at }], count, at, unseen }
-  // ranked by how many people recommended it, then the newest. Hidden: what
-  // was dismissed, muted senders, senders that are gone, what the person has
-  // watched / is watching / has on their list, what a kids profile may not see.
+  // ranked by how many people recommended it, then the newest. Hidden: what was
+  // dismissed, muted senders, senders that are gone, what the person has watched / is
+  // watching / has on their list, what a kids profile may not see.
   const visible = (to) => {
     const me = personOf(to);
     if (!me || settingsOf(to).off) return [];
@@ -416,8 +400,8 @@ const make = (deps) => {
   };
 
   // ---------- they loved it ----------
-  // `keys`: every key the title goes by. Only a "loved it" is ever told, never another answer,
-  // and only once it has stood for LOVED_WAIT_MS (a slip of the finger is taken back by then).
+  // `keys`: every key the title goes by. Only a "loved it" is ever told, and only once
+  // it has stood for LOVED_WAIT_MS (a slip of the finger is taken back by then).
   const loved = (to, keys, yes) => {
     const from = new Set();
     for (const r of data().recs) {
@@ -533,9 +517,9 @@ const realDeps = () => {
   const realtime = require("../realtime");
   const certOf = (item) => require("../routes/api")._internals.kidsCertOf(item);
 
-  // Everything a person has a relationship with, by title key, worked out
-  // once per profile per change (their own writes move signalsStamp; the
-  // library moving moves scanner.index.version).
+  // Everything a person has a relationship with, by title key, worked out once per
+  // profile per change (their own writes move signalsStamp; the library moving moves
+  // scanner.index.version).
   const memo = new Map(); // profileId -> { stamp, inList:Set, watching:Set, watched:Set }
   const factsOf = (pid) => {
     const st = `${profiles.signalsStamp(pid)}|${scanner.index.version}`;
@@ -618,9 +602,9 @@ const realDeps = () => {
       if (age == null) return "unrated";
       return age <= k.maxAge ? "ok" : "too-old";
     },
-    // A ping to a person's open apps: "something new arrived". It says
-    // nothing about what — the app asks for that on its own (gated) route.
-    // Nobody there: the words on their phone, twice a day at the most.
+    // A ping to a person's open apps: "something new arrived", never what: the app asks
+    // for that on its own (gated) route. Nobody there: the words on their phone, twice a
+    // day at the most.
     notify: (to, { from, title, note }) => {
       ping(to, "household_recs");
       require("../lib/push").nudge(to, {

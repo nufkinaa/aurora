@@ -1,42 +1,24 @@
-// Intro / recap / credits / preview timestamps from three public,
-// crowd-sourced databases — SkipDB (api.skipdb.tv), TheIntroDB
-// (api.theintrodb.org) and IntroDB (api.introdb.app, the one Infuse backs).
-// All three are keyed by IMDb id + season + episode and need no key to read;
-// the first two also take the stream's duration so a cut with an extra logo
-// up front can be told apart (IntroDB does not — for a library episode
-// introdetect.js checks every database's answer against the file's own
-// sound, and moves or drops it).
+// Intro / recap / credits / preview timestamps from three public, crowd-sourced
+// databases: SkipDB, TheIntroDB and IntroDB. All are keyed by IMDb id + season +
+// episode and need no key; the first two also take the stream's duration, so a cut
+// with an extra logo up front can be told apart.
 //
-// Where this sits: Aurora's own detector (introdetect.js — chapter markers,
-// then the audio every episode of a season shares) is measured on the very
-// file being played, so it stays the first answer for a library episode.
-// This module fills what that cannot reach:
-//   * STREAMED episodes — there is no local file to fingerprint, so until now
-//     a stream never had Skip intro or a credits-timed Up next at all;
-//   * a season of ONE episode (nothing to compare it with);
-//   * episodes where the audio pass found nothing (a cold open that differs,
-//     an intro shorter than its floor);
-//   * RECAPS and "next time" previews, which repeat in no other episode and
-//     so can never be found by comparison.
+// introdetect.js measures the very file being played, so it stays the first answer
+// for a library episode. This fills what it cannot reach: STREAMED episodes, a
+// season of ONE episode, episodes where the audio pass found nothing, and RECAPS and
+// previews, which repeat in no other episode.
 //
-// Trust: a segment is used when the database says its duration match is
-// exact or shifted, or when the two databases agree with each other; a lone
-// uncertain answer ("out-of-range", or a low-confidence guess with no
-// duration to compare) is dropped rather than shown as a button that skips
-// to the wrong place. Everything is sanity-bounded against the runtime.
+// Trust: a segment is used when a database says its duration match is exact or
+// shifted, or when two agree; a lone uncertain answer is dropped rather than shown
+// as a button that skips to the wrong place.
 //
-// Kept current: an answer is fresh for a day. After that it is still served
-// at once (a stale Skip intro beats a two-second wait) while it is re-asked
-// in the background, and the daily round (lib/daily.js → refreshRecent)
-// re-asks every streamed episode someone played in the last month, so an
-// intro submitted for last night's episode shows up by tomorrow. A re-ask
-// that fails, or that one database didn't answer, never erases what was
-// already known.
+// Kept current: fresh for a day, after that served at once and re-asked in the
+// background; the daily round (refreshRecent) re-asks every streamed episode played
+// in the last month. A re-ask that fails never erases what was known.
 //
-// Polite by construction: one request at a time per host with a gap between
-// them, answers cached on disk, failures remembered for an hour. Only a
-// show's IMDb id, season, episode and runtime ever leave the server.
-// `"skipDatabases": false` in config.json turns the whole thing off.
+// One request at a time per host with a gap between them. Only a show's IMDb id,
+// season, episode and runtime leave the server. `"skipDatabases": false` in
+// config.json turns it off.
 const path = require("path");
 const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
@@ -52,8 +34,7 @@ const TIMEOUT_MS = 7000;
 const MAX_ENTRIES = 6000;
 
 const store = new JsonStore(path.join(config.CACHE_DIR, "skip-segments.json"), {});
-// key -> at. The key comes from the asking client's numbers (GET /api/segments),
-// and an entry only matters for FAIL_TTL: bounded both ways (perf-server 2026-11-10).
+// key -> at. The key comes from the asking client's numbers (GET /api/segments): bounded.
 const failures = new (require("../lib/caches").BoundedMap)({ max: 5000, ttlMs: FAIL_TTL, name: "skip databases: failures remembered" });
 const inflight = new Map(); // key -> promise
 
@@ -115,9 +96,9 @@ const fromTidb = (j) => {
   return out;
 };
 
-// IntroDB: one object per type in seconds (start_sec / end_sec), with how
-// many people submitted it; "outro" is the credits, "post_credits" a scene
-// after them. no_intro / no_recap / no_outro: people said there is none.
+// IntroDB: one object per type in seconds (start_sec / end_sec); "outro" is the
+// credits, "post_credits" a scene after them. no_intro / no_recap / no_outro: people
+// said there is none.
 const fromIntroDb = (j) => {
   if (!j || typeof j !== "object") return {};
   const out = {};
@@ -189,10 +170,9 @@ const merge = (skipdb, tidb, duration, introdb = null) => {
       used.add("skipdb");
     }
     if (pick) out[type] = { start: pick.start, end: Number.isFinite(pick.end) ? pick.end : null };
-    // IntroDB: a third, independent opinion. Agreeing with what the other
-    // two gave makes that answer agreed; alone, it is used where they had
-    // nothing (it has no runtime to match a cut by — introdetect checks it
-    // against the file's sound).
+    // IntroDB: a third, independent opinion. Agreeing with the other two makes that
+    // answer agreed; alone, it is used where they had nothing (it has no runtime to
+    // match a cut by; introdetect checks it against the file's sound).
     const c = introdb && introdb[type];
     if (c && plausible(type, c, duration)) {
       if (out[type] && near(out[type].start, c.start, 5)) { agreed[type] = true; used.add("introdb"); }
@@ -201,8 +181,8 @@ const merge = (skipdb, tidb, duration, introdb = null) => {
   }
   out.source = used.size ? [...used].join("+") : null;
   if (Object.keys(agreed).length) out.agreed = agreed;
-  // what each database said, kept for the evaluation and the admin (which
-  // one to trust is measured, not assumed — tools/intro-eval)
+  // what each database said, kept for the admin and tools/intro-eval, which measures
+  // which one to trust
   const each = {};
   const keep = (name, src) => {
     if (!src) return;
@@ -225,10 +205,9 @@ const isEmpty = (r) => !r || !(r.intro || r.recap || r.credits || r.preview);
 
 const TYPES = ["intro", "recap", "credits", "preview"];
 
-// A re-ask where a database didn't answer must not forget what it said last
-// time: each segment the new answer lacks is kept from the old one. (When
-// both answered, the new answer stands as-is — a segment they withdrew is
-// gone for a reason.)
+// A re-ask where a database didn't answer must not forget what it said last time:
+// each segment the new answer lacks is kept. When both answered, the new answer
+// stands: a segment they withdrew is gone for a reason.
 const keepKnown = (fresh, old) => {
   if (!old) return fresh;
   const out = { ...fresh };
@@ -298,12 +277,12 @@ const ask = (key, { imdbId, season, episode, duration }) => {
 
 // The answer for one episode (or film, with no season/episode). Never throws;
 // nothing found is an answer too.
-//   * fresh cache (under a day) → served as-is;
+//   * fresh cache (under a day) → served as it is;
 //   * stale cache → served at once, re-asked in the background;
 //   * nothing cached → asked now.
-// `force` (the refresh rounds) always asks, and waits for the answer.
-// `failed: true` on the result means nobody could be reached and nothing was
-// known — callers holding an older answer should keep it.
+// `force` (the refresh rounds) always asks, and waits. `failed: true`: nobody could
+// be reached and nothing was known, so callers holding an older answer should keep
+// it.
 const lookup = async ({ imdbId, season = null, episode = null, duration = 0 }, { force = false, played = false } = {}) => {
   const empty = { intro: null, recap: null, credits: null, preview: null, source: null };
   if (!enabled() || !/^tt\d{4,12}$/.test(String(imdbId || ""))) return empty;
@@ -324,10 +303,9 @@ const lookup = async ({ imdbId, season = null, episode = null, duration = 0 }, {
   return { ...(hit ? hit.res : empty), failed: true };
 };
 
-// The daily round for STREAMED episodes: every cached answer someone played
-// in the last month and that is over a day old is asked again. (Library
-// episodes are refreshed by introdetect, which owns their records.) Empty
-// answers go first — they are the ones most likely to have changed.
+// The daily round for STREAMED episodes: every cached answer played in the last
+// month and over a day old is asked again (library episodes are introdetect's).
+// Empty answers go first: they are the most likely to have changed.
 const refreshRecent = async ({ limit = 600 } = {}) => {
   if (!enabled()) return { asked: 0, changed: 0 };
   const now = Date.now();
