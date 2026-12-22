@@ -846,10 +846,8 @@ router.get("/stream/transcode/:id/:ss/index.m3u8", async (req, res) => {
     // stream, EXT-X-MAP included) so the segment route can resolve this
     // exact job dir.
     const q = `?v=${v}${fmt ? "&seg=fmp4" : ""}${audio ? `&a=${audio}` : ""}${snd ? "&snd=mc" : ""}`;
-    let made = fs.readFileSync(path.join(dir, "index.m3u8"), "utf-8");
-    // an iPhone's list never stands still while the encoder is paused (remux.js, EDGE_HOLD)
-    if (remux.isApplePlayer(req.get("user-agent"))) made = remux.steadyPlaylist(dir, made);
-    let text = made
+    let text = fs
+      .readFileSync(path.join(dir, "index.m3u8"), "utf-8")
       .split("\n")
       .map((line) => {
         const t = line.trim();
