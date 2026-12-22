@@ -27,7 +27,7 @@ function Lines({title, note, lines}: Pick<Props, 'title' | 'note' | 'lines'>) {
         </Text>
       ) : null}
       {note ? <Text style={[type.small, s.note]}>{note}</Text> : null}
-      {lines.map(l => (l ? <MenuLine key={l.label} {...l} onPress={() => close(l.onPress)} /> : null))}
+      {lines.map((l, i) => (l ? <MenuLine key={i} {...l} onPress={() => close(l.onPress)} /> : null))}
     </>
   );
 }

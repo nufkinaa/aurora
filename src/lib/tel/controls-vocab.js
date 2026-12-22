@@ -189,26 +189,25 @@ module.exports = {
   "player.airplay": "w",
   "player.audio.dialogue": "wtp",
   "player.audio.night": "wtp",
-  "player.audio.normal": "wt",
+  "player.audio.normal": "wtp",
   "player.audio.pick": "wtp",
-  "player.autoplay": "p",
   "player.back": "wtp",
-  "player.end.like": "wt", // the end of a film or a season: one like it,
-  "player.end.rate": "wt", // "How was it?",
-  "player.end.tell": "wt", // and who would like it
-  "player.episodes.open": "wt",
-  "player.episodes.pick": "wt",
-  "player.episodes.season": "wt",
+  "player.end.like": "wtp", // the end of a film or a season: one like it,
+  "player.end.rate": "wtp", // "How was it?",
+  "player.end.tell": "wtp", // and who would like it
+  "player.episodes.open": "wtp",
+  "player.episodes.pick": "wtp",
+  "player.episodes.season": "wtp",
   "player.fullscreen": "w",
   "player.mute": "w",
   "player.next": "wtp",
   "party.ask.close": "w", // the people one asks in to watch together (public/js/recommend.js askTogether)
   "party.ask.link": "w", // start with nobody asked: a link
-  "party.ask.person": "wt", // the people one asks in to watch together
-  "party.ask.send": "w",
   "player.offline": "w", // the settings menu's "Save to this device" row
+  "party.ask.person": "wtp", // the people one asks in to watch together
+  "party.ask.send": "w",
   "player.party": "wtp",
-  "player.party.ask": "wt", // Ask somebody in
+  "player.party.ask": "wtp", // Ask somebody in
   "player.party.end": "wtp",
   "player.party.handover": "wtp",
   "player.party.react": "wtp",
@@ -218,7 +217,7 @@ module.exports = {
   "player.pip": "w",
   "player.playpause": "wp",
   "player.playontv": "w", // [phone-remote]
-  "player.quality.pick": "wt",
+  "player.quality.pick": "wtp",
   "player.replace": "wtp",
   "player.report": "wtp",
   "player.retry": "wtp",
@@ -227,37 +226,35 @@ module.exports = {
   "player.seek.fwd": "wp",
   "player.settings.open": "wtp",
   "player.skipintro": "wtp",
-  "player.skipintro.always": "wt",
+  "player.skipintro.always": "wtp",
   "player.skipintro.undo": "wtp",
   "player.sleep.off": "tp",
-  "player.sleep.pick": "t",
+  "player.sleep.pick": "tp",
   "player.slowstart.lower": "tp",
   "player.slowstart.wait": "tp",
-  "player.speed.open": "p",
   "player.speed.pick": "wtp",
   "player.stall.lower": "tp",
   "player.stall.retry": "tp",
   "player.startover": "wtp",
   "player.stillwatching.done": "wtp",
   "player.stillwatching.keep": "wtp",
-  "player.subtitles.another": "wt", // "Not in time?": the next one in that language
-  "player.subtitles.nudge": "wt",
+  "player.subtitles.another": "wtp", // "Not in time?": the next one in that language
+  "player.subtitles.nudge": "wtp",
   "player.subtitles.open": "wtp",
-  "player.subtitles.others": "wt",
+  "player.subtitles.others": "wtp",
   "player.subtitles.pick": "wtp",
   "player.subtitles.resync": "wtp",
   "player.subtitles.style": "wtp",
-  "player.subtitles.timing": "wt",
+  "player.subtitles.timing": "wtp",
   "player.subtitles.undo": "wtp",
   "player.undoseek": "wtp",
   "player.franchise.dismiss": "wtp", // the end card's next film in a franchise
   "player.franchise.open": "wtp", // …when it is a show: Open / Choose episode
   "player.franchise.play": "wtp",
-  "player.franchise.save": "p",
   "player.upnext.dismiss": "wtp",
   "player.upnext.play": "wtp",
-  "player.versions": "wt", // Other versions: the title's page, at its versions
-  "player.wrong": "wt",
+  "player.versions": "wtp", // Other versions: the title's page, at its versions
+  "player.wrong": "wtp",
   "player.xray": "wtp",
   // profile
   "profile.add": "wp",
@@ -282,7 +279,6 @@ module.exports = {
   "remote.more": "wp",
   "remote.mute": "wp",
   "remote.next": "wp",
-  "remote.padmode": "p",
   "remote.play": "wp",
   "remote.playpause": "wp",
   "remote.rename": "wp",
@@ -517,9 +513,7 @@ module.exports = {
   "phone.pair.retry": "p", // Sign in a TV: Try again (the server did not answer)
   "phone.pair.signin": "p", // Sign in a TV: Sign in to approve
   "phone.pair.type": "p", // Sign in a TV: Type a code (an expired one)
-  "phone.player.fit": "p", // the player: Fit the picture / Fill the screen
   "phone.player.lock": "p", // the player: Lock the controls
-  "phone.player.pip": "p", // the player: Picture in picture
   "phone.player.playontv": "p", // [play-on-tv] the player: Play on TV
   "phone.player.rotate": "p", // the player: Portrait / Landscape
   "phone.player.unlock": "p", // the player: Unlock the controls

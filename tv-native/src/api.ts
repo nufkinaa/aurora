@@ -1570,7 +1570,8 @@ export const resolveServer = async (_savedUrl?: string | null, onWait?: (round: 
 // (e.g. "/img/meta/x"). Remote http(s) URLs (metahub posters) pass through.
 export function assetUrl(pathOrUrl: string | null | undefined): string | null {
   if (!pathOrUrl) return null;
-  if (/^https?:\/\//.test(pathOrUrl)) return pathOrUrl;
+  // (file: a copy saved on the phone)
+  if (/^(https?|file):\/\//.test(pathOrUrl)) return pathOrUrl;
   return baseUrl + pathOrUrl;
 }
 

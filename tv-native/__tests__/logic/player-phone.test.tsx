@@ -1,66 +1,414 @@
-// The phone draws its own controls over the same player: a touch brings them, every menu opens and Back
-// closes it, and the cards say what the film has to say.
+// The phone's player over the same engine: what a finger does, what the phone itself does (turned, locked,
+// called, put away), what the film asks at its end, and a copy that plays with no server.
+import React from 'react';
+import {AppState} from 'react-native';
 import {act} from 'react-test-renderer';
 
+const mockHeard: Record<string, ((v?: unknown) => void)[]> = {};
+const mockNative: [string, ...unknown[]][] = [];
+jest.mock('../../src/phone/native', () => {
+  const hears = (name: string) => (fn: () => void) => {
+    (mockHeard[name] ||= []).push(fn);
+    return () => void mockHeard[name].splice(mockHeard[name].indexOf(fn), 1);
+  };
+  const says = (name: string) => (...a: unknown[]) => {
+    mockNative.push([name, ...a]);
+    return Promise.resolve(0.5);
+  };
+  return {
+    onPipChange: hears('pip'),
+    onTurn: hears('turn'),
+    onAway: hears('away'),
+    phoneNative: Object.fromEntries(['setPip', 'setKeepAwake', 'setImmersive', 'setBrightness', 'getBrightness', 'setOrientation', 'getVolume', 'setVolume', 'haptic'].map(n => [n, says(n)])),
+  };
+});
 jest.mock('../../src/formFactor', () => ({isPhone: () => true, appId: () => 'phone', markPhone: () => {}}));
-jest.mock('react-native-safe-area-context', () => ({useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
+  useSafeAreaFrame: () => ({x: 0, y: 0, width: 960, height: 540}),
+}));
 jest.mock('../../src/phone/ui/Icon', () => ({__esModule: true, default: () => null}));
+jest.mock('../../src/phone/ui/Pic', () => ({__esModule: true, default: () => null, posterArt: () => [], wideArt: () => []}));
+jest.mock('../../src/phone/ui/Hero', () => ({Art: () => null, Name: ({name}: {name: string}) => name}));
+jest.mock('../../src/phone/ui/Face', () => ({__esModule: true, default: () => null}));
 jest.mock('../../src/phone/remote/PlayOnTvSlot', () => ({__esModule: true, default: () => null}));
-jest.mock('../../src/phone/player/PhoneGestures', () => ({__esModule: true, default: () => null}));
 jest.mock('../../src/phone/ui/Tap', () => {
   const R = jest.requireActual('react');
   return {__esModule: true, default: (p: Record<string, unknown>) => R.createElement('Tap', p, p.children as never)};
 });
-import {back, episode, film, having, mockServer, mockVideo, nav, next, open, press, report, said, start, wait} from './player-rig';
+jest.mock('../../src/phone/nav', () => ({pushPhone: jest.fn(), replacePhone: jest.fn(), usePNav: () => ({})}));
+const mockCopies: Record<string, unknown>[] = [];
+const mockKept: unknown[][] = [];
+jest.mock('../../src/phone/offline/store', () => ({
+  offlineFor: () => null,
+  offlineForProfile: () => mockCopies,
+  noteOfflineProgress: (...a: unknown[]) => mockKept.push(a),
+  noteOfflinePlayed: () => {},
+  flushOfflineProgress: () => {},
+}));
+import {back, drawn, episode, film, last, mockServer, mockVideo, nav, next, open, render, report, said, start, told, wait} from './player-rig';
+import * as line from '../../src/realtime';
+import {OfflinePlayerView} from '../../src/phone/screens/OfflinePlayer';
 
-const act_ = (fn: () => void) => act(async () => fn());
+const hear = (name: string, v?: unknown) => act(async () => [...(mockHeard[name] || [])].forEach(fn => fn(v)));
+const appState = jest.spyOn(AppState, 'addEventListener');
+const front = () => act(async () => appState.mock.calls.forEach(([, fn]) => (fn as (to: string) => void)('active')));
+const film_ = () => mockVideo.props;
+const sought = () => mockVideo.seeks[mockVideo.seeks.length - 1];
 
-test('a touch brings the controls; each menu opens, and Back closes it', async () => {
-  await open(film);
-  await start();
-  expect(said()).toContain('Dune');
-  await act_(() => having('onTap').onTap());
-  expect(said()).not.toContain('Dune');
-  await act_(() => having('onTap').onTap());
-  for (const [m, words] of [
-    ['cc', 'SUBTITLE TIMING'],
-    ['speed', '1.25×'],
-    ['settings', 'Report a problem'],
-    ['party', 'WATCH TOGETHER'],
-  ]) {
-    await act_(() => having('onMenu').onMenu(m));
-    expect(said()).toContain(words);
-    await back();
-    expect(said()).not.toContain(words);
-  }
-  await act_(() => having('onToggle').onToggle());
-  expect(mockVideo.props.paused).toBe(true);
+// (what is faded away cannot be pressed: `pointerEvents` of everything round it)
+const reachable = (n: ReturnType<typeof drawn> | null): boolean => !n || (n.props.pointerEvents !== 'none' && reachable(n.parent));
+const buttons = () =>
+  drawn()
+    .findAll(n => (n.type as unknown) === 'Tap')
+    .filter(reachable)
+    .map(n => n.props);
+const words = () => buttons().map(b => b.accessibilityLabel);
+const button = (says: string) => {
+  const b = buttons().find(x => x.accessibilityLabel === says);
+  if (!b) throw new Error(`no "${says}" in: ${words().join(', ')}`);
+  return b;
+};
+const press = async (says: string) => {
+  await act(async () => button(says).onPress());
+  await wait(60);
+};
+
+// ---- a finger on the picture
+const picture = () => drawn().find(n => n.props.testID === 'picture').props;
+let clock = 1000;
+const at = (x: number, y: number) => ({nativeEvent: {pageX: x, pageY: y, timestamp: clock, touches: [{pageX: x, pageY: y}]}});
+const down = (x: number, y = 260) => act(async () => picture().onPanResponderGrant(at(x, y)));
+const move = (x: number, y: number, dx: number, dy: number) => act(async () => picture().onPanResponderMove(at(x + dx, y + dy), {dx, dy}));
+const up = (x: number, y = 260, dx = 0, dy = 0) => act(async () => picture().onPanResponderRelease(at(x + dx, y + dy), {dx, dy}));
+const tap = async (x: number, after = 1000) => {
+  clock += after;
+  await down(x);
+  await up(x);
+};
+
+beforeEach(() => {
+  mockNative.length = 0;
+  mockCopies.length = 0;
+  mockKept.length = 0;
+  nav.setOptions.mockClear();
 });
 
-test('skip intro is a button, and the next episode a card that counts', async () => {
+test('a tap brings the controls and another takes them; it never pauses', async () => {
+  await open(film);
+  await start();
+  await wait(8000);
+  expect(words()).toEqual([]);
+  await tap(480);
+  expect(words()).toEqual(['Back 10 seconds', 'Pause', 'Forward 10 seconds', 'Back', 'Lock the screen', 'Subtitles and sound', 'Settings', 'Leave full screen']);
+  await tap(480);
+  expect(words()).toContain('Pause');
+  await wait(300);
+  expect(words()).toEqual([]);
+  expect(film_().paused).toBe(false);
+});
+
+test('two taps at a side are ten seconds, and each quick one after them ten more', async () => {
+  await open(film);
+  await start(600);
+  await tap(900);
+  await tap(900, 120);
+  expect(said()).toContain('+10 s');
+  await tap(900, 150);
+  await tap(900, 150);
+  expect(said()).toContain('+30 s');
+  await wait(900);
+  expect(Math.round(sought())).toBe(634);
+  await report(634);
+  await tap(60, 3000);
+  await tap(60, 120);
+  await wait(900);
+  expect(Math.round(sought())).toBe(624);
+});
+
+test('two taps in the middle fill the screen, and two more fit it again', async () => {
+  await open(film);
+  await start();
+  await tap(480);
+  await tap(480, 120);
+  expect(film_().resizeMode).toBe('cover');
+  await tap(480);
+  await tap(480, 120);
+  expect(film_().resizeMode).toBe('contain');
+});
+
+test('a finger drawn sideways moves the marker; the film goes there once, and the way back is offered', async () => {
+  await open(film);
+  await start(600);
+  await down(400);
+  await move(400, 260, 60, 0);
+  await move(400, 260, 240, 0);
+  await wait(400);
+  expect(mockVideo.seeks).toEqual([]);
+  await up(400, 260, 240, 0);
+  await wait(600);
+  expect(mockVideo.seeks).toHaveLength(1);
+  expect(Math.round(sought())).toBe(664);
+  await press('Back to 10:04');
+  await wait(600);
+  expect(Math.round(sought())).toBe(604);
+});
+
+test('a tap on the line goes there, and one drawn along it too', async () => {
+  await open(film);
+  await start(600);
+  const track = () => drawn().find(n => n.props.accessibilityLabel === 'Where the film is' && n.props.onPanResponderGrant).props;
+  await act(async () => track().onLayout({nativeEvent: {layout: {width: 600}}}));
+  const touch = async (x: number, dx: number) => {
+    await act(async () => track().onPanResponderGrant({nativeEvent: {locationX: x}}));
+    if (dx) await act(async () => track().onPanResponderMove({}, {dx}));
+    await act(async () => track().onPanResponderRelease({}, {dx}));
+    await wait(600);
+  };
+  await touch(300, 0);
+  expect(sought()).toBeCloseTo(film.duration / 2, 0);
+  await touch(300, 150);
+  expect(sought()).toBeCloseTo((film.duration * 3) / 4, 0);
+  expect(mockVideo.seeks).toHaveLength(2);
+});
+
+test('up and down is the light on the left and the sound on the right; from the edge it is the phone’s own', async () => {
+  await open(film);
+  await start();
+  await down(100, 300);
+  await move(100, 300, 0, -20);
+  await move(100, 300, 0, -189);
+  expect(mockNative.filter(c => c[0] === 'setBrightness').pop()![1]).toBeCloseTo(1);
+  await up(100, 300, 0, -189);
+  await down(900, 300);
+  await move(900, 300, 0, 20);
+  await move(900, 300, 0, 95);
+  expect(mockNative.filter(c => c[0] === 'setVolume').pop()![1]).toBeCloseTo(0.25, 1);
+  await up(900, 300, 0, 95);
+  mockNative.length = 0;
+  await down(900, 4);
+  await move(900, 4, 0, 120);
+  await up(900, 4, 0, 120);
+  expect(mockNative.filter(c => c[0] === 'setVolume')).toEqual([]);
+});
+
+test('held down it runs at double speed, and at its own again when let go', async () => {
+  await open(film);
+  await start();
+  await down(480);
+  await wait(500);
+  expect(film_().rate).toBe(2);
+  expect(said()).toContain('Double speed');
+  await up(480);
+  expect(film_().rate).toBe(1);
+});
+
+test('locked: a touch only offers the way out, Back too, and turning the phone changes nothing', async () => {
+  await open(film);
+  await start();
+  await press('Lock the screen');
+  await wait(4000);
+  expect(words()).toEqual([]);
+  await tap(900);
+  await tap(900, 120);
+  await wait(500);
+  expect(mockVideo.seeks).toEqual([]);
+  expect(words()).toEqual(['Unlock the screen']);
+  await wait(4000);
+  expect(await back()).toBe(true);
+  nav.setOptions.mockClear();
+  await hear('turn', false);
+  expect(nav.setOptions).not.toHaveBeenCalled();
+  await press('Unlock the screen');
+  expect(words()).toContain('Pause');
+});
+
+test('the lock goes with its film: at the end Back leads out', async () => {
+  await open(film);
+  await start(5000);
+  await press('Lock the screen');
+  await report(5995);
+  await act(async () => film_().onEnd());
+  await wait(3000);
+  expect(said()).toContain('The end');
+  expect(await back()).toBe(false);
+});
+
+test('the phone turned, and turned by hand', async () => {
+  await open(film);
+  await start();
+  await hear('turn', false);
+  expect(nav.setOptions).toHaveBeenLastCalledWith({orientation: 'portrait'});
+  await hear('turn', true);
+  expect(nav.setOptions).toHaveBeenLastCalledWith({orientation: 'landscape'});
+});
+
+test('headphones pulled out pause it; a call pauses it and gives it back; put away it waits', async () => {
+  await open(film);
+  await start();
+  await act(async () => film_().onAudioBecomingNoisy());
+  expect(film_().paused).toBe(true);
+  expect(film_().enterPictureInPictureOnLeave).toBe(false);
+  // (nothing gives it back but a person)
+  await act(async () => film_().onAudioFocusChanged({hasAudioFocus: true}));
+  expect(film_().paused).toBe(true);
+  await press('Play');
+  await wait(1000);
+  expect(film_().enterPictureInPictureOnLeave).toBe(true);
+  await act(async () => film_().onAudioFocusChanged({hasAudioFocus: false}));
+  expect(film_().paused).toBe(true);
+  await act(async () => film_().onAudioFocusChanged({hasAudioFocus: true}));
+  expect(film_().paused).toBe(false);
+  await hear('away');
+  expect(film_().paused).toBe(true);
+  expect(words()).toContain('Play');
+  // back in front, the player starts by itself for a moment: that is nobody's press
+  await front();
+  await act(async () => film_().onPlaybackStateChanged({isPlaying: true}));
+  expect(film_().paused).toBe(true);
+  await wait(4000);
+  await act(async () => film_().onPlaybackStateChanged({isPlaying: true})); // the headphones' button
+  expect(film_().paused).toBe(false);
+});
+
+test('in the small window only the film is drawn', async () => {
+  await open(film);
+  await start();
+  await press('Settings');
+  await hear('pip', true);
+  expect(words()).toEqual([]);
+  expect(film_().paused).toBe(false);
+  await hear('pip', false);
+  expect(words()).toContain('Pause');
+});
+
+test('each panel opens, and Back closes it before the player', async () => {
+  mockServer.nextEpisode = next;
+  await open(episode);
+  await start();
+  for (const [says, words_] of [
+    ['Subtitles and sound', 'Hebrew'],
+    ['Settings', 'Stop by itself'],
+    ['Episodes', 'Name 3'],
+  ]) {
+    await press(says);
+    await wait(500);
+    expect(said()).toContain(words_);
+    await back();
+    await wait(500);
+    expect(said()).not.toContain(words_);
+  }
+  expect(nav.goBack).not.toHaveBeenCalled();
+  await press('Back');
+  expect(nav.goBack).toHaveBeenCalled();
+});
+
+test('skip intro is one press, and the next episode a card that counts', async () => {
   mockServer.nextEpisode = next;
   mockServer.introAuto = {intro: {start: 20, end: 80}, credits: {start: 2900}};
   await open(episode);
   await start(20);
   await press('Skip intro');
   await wait(600);
-  expect(mockVideo.seeks.pop()).toBe(80);
+  expect(sought()).toBe(80);
   await report(2901);
-  expect(said()).toContain('NEXT EPISODE');
-  await wait(9000);
+  expect(said()).toContain('Next episode');
+  expect(said()).toContain('Five');
+  await wait(12000);
   expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({id: 'e5'}));
 });
 
-test('the end of a film leaves nothing standing', async () => {
+test('after a film: how it was, and what is like it', async () => {
+  mockServer.similar = {items: [{id: 'x1', title: 'Arrival', imdbId: 'tt2543164', type: 'movie'}]};
+  mockServer.mayAskHow = {ask: true};
   await open(film);
-  await start(5890);
-  await act_(() => mockVideo.props.onEnd());
-  await wait(500);
-  expect(said()).not.toContain('How was it?');
-  expect(nav.goBack).toHaveBeenCalled();
+  await start(5000);
+  await report(5995);
+  await act(async () => film_().onEnd());
+  await wait(3000);
+  expect(said()).toContain('How was it?');
+  await press('It was good');
+  expect(last('sayHow')).toEqual(['me', 'f1', 'good']);
+  expect(said()).toContain('Arrival');
 });
 
-test('a film that cannot be opened says so, with Try again', async () => {
+test('a last word of the source before counts for nothing once another is on its way', async () => {
+  await open(film);
+  await start(600);
+  await press('Settings');
+  await press('Less data');
+  await wait(1500);
+  expect(film_().source.uri).toContain('/stream/hls/');
+  await report(604);
+  await back();
+  expect(said()).toContain('10:0');
+  expect(said()).not.toContain('20:0');
+});
+
+test('one that cannot be opened says so, with something to do about it', async () => {
   await open({id: 'x', title: 'Lost'}, {}, () => Promise.reject(new Error('gone')));
-  expect(said()).toMatch(/Try again/);
+  expect(words()).toEqual(expect.arrayContaining(['Try again', 'Back']));
+});
+
+test('no line at the start: it says so, and starts by itself when the line is back', async () => {
+  let line_ = false;
+  await open(film, {}, () => (line_ ? Promise.resolve(film) : Promise.reject(new Error('Cannot reach server'))));
+  expect(said()).toContain('It starts by itself when the connection is back');
+  line_ = true;
+  await told('welcome', {});
+  await start();
+  expect(said()).not.toContain('Aurora gets no answer');
+  expect(words()).toContain('Pause');
+});
+
+// ---- a copy on the phone
+const copy = (n: number) => ({
+  id: `c${n}`,
+  profileId: 'me',
+  state: 'done',
+  title: `Name ${n}`,
+  showId: 's1',
+  showTitle: 'Dark',
+  season: 1,
+  episode: n,
+  duration: 3000,
+  file: `/data/c${n}.mp4`,
+  subs: [{label: 'Hebrew', lang: 'he', file: `/data/c${n}.he.vtt`}],
+  position: n === 1 ? 500 : 0,
+});
+const openCopy = async (id: string) => {
+  const onBack = jest.fn();
+  const onNext = jest.fn();
+  await render(<OfflinePlayerView id={id} profileId="me" onBack={onBack} onNext={onNext} orient={() => {}} />);
+  return {onBack, onNext};
+};
+
+test('a copy plays from the phone with no server: its place, its subtitles, its next one', async () => {
+  const open_ = jest.spyOn(line, 'isOpen').mockReturnValue(false);
+  mockCopies.push(copy(1), copy(2));
+  const {onNext} = await openCopy('c1');
+  expect(film_().source.uri).toBe('file:///data/c1.mp4');
+  await start(496);
+  expect(mockVideo.seeks[0]).toBe(496);
+  await tap(480);
+  expect(words()).toEqual(expect.arrayContaining(['Subtitles and sound', 'Next episode', 'Settings']));
+  expect(words()).not.toContain('Episodes');
+  await press('Settings');
+  await wait(400);
+  expect(said()).toContain('This is the copy on this phone');
+  await back();
+  await wait(20000);
+  await report(520);
+  expect(mockKept[mockKept.length - 1]).toEqual(['c1', expect.any(Number), 6000, 'me']);
+  await tap(480);
+  await press('Next episode');
+  expect(onNext).toHaveBeenCalledWith('c2');
+  open_.mockRestore();
+});
+
+test('a copy that is gone says so', async () => {
+  const {onBack} = await openCopy('c9');
+  expect(said()).toContain("This copy isn't on this phone any more");
+  await press('Back');
+  expect(onBack).toHaveBeenCalled();
 });

@@ -15,6 +15,7 @@ import {useFirstStop} from '../useFirstStop';
 import {frameScreen} from '../perfTier';
 import Tabs from './screens/Tabs';
 import Dock from './ui/Dock';
+import {heldNow} from './player/held';
 import TvBar from './remote/TvBar';
 import {usePlayingTv} from './remote/controller';
 import PhoneOverlays from './Overlays';
@@ -92,7 +93,7 @@ function warm() {
 
 const Stack = createNativeStackNavigator<PhoneStackParamList>();
 const navTheme = {...DefaultTheme, dark: true, colors: {...DefaultTheme.colors, background: 'transparent', card: 'transparent', text: colors.text}};
-const FULL = {statusBarHidden: true, navigationBarHidden: true, orientation: 'landscape'} as const;
+const full = () => ({statusBarHidden: true, navigationBarHidden: true, orientation: heldNow().wide ? 'landscape' : 'portrait'}) as const;
 // no dock over these, nor anything that stands on it
 const FILM = ['Player', 'OfflinePlayer'];
 const NO_DOCK = [...FILM, 'Remote', 'Wrapped'];
@@ -165,12 +166,12 @@ export default function PhoneNavigator() {
           <Stack.Screen
             name="OfflinePlayer"
             getComponent={SCREENS.OfflinePlayer}
-            options={FULL}
+            options={full}
           />
           <Stack.Screen
             name="Player"
             getComponent={SCREENS.Player}
-            options={FULL}
+            options={full}
           />
         </Stack.Navigator>
       </NavigationContainer>
