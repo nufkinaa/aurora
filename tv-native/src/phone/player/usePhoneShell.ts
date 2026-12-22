@@ -76,12 +76,16 @@ export const usePhoneShell = (p: Session) => {
     };
   }, [p]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Back while it is locked only shows how to open it.
+  // Back while it is locked only shows how to open it. The lock is the film's: it goes with it.
   const {locked} = now;
+  const over = p.s.ended || !!p.s.error || !!p.s.loadErr;
+  useEffect(() => {
+    if (over && locked) change({locked: false});
+  }, [over, locked]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!locked) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!p.navigation.isFocused()) return false;
+      if (!p.navigation.isFocused() || !p.s.pictured) return false;
       showUnlock();
       return true;
     });

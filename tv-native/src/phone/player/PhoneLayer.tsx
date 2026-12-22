@@ -55,7 +55,11 @@ export default function PhoneLayer({p, shell, fxWhy, gear}: Props) {
       <WaitingFor p={p} place={place} />
       <Reactions p={p} />
       {s.skip && !Card && !s.panel && !locked ? <Skip key={s.skip === 'ask' ? 'ask' : 'skip'} p={p} place={place} /> : null}
-      {Card && !low ? <Card p={p} place={place} /> : null}
+      {Card && !low ? (
+        <View style={s_.fill} pointerEvents={locked ? 'none' : 'box-none'}>
+          <Card p={p} place={place} />
+        </View>
+      ) : null}
       <Panels
         p={p}
         place={place}

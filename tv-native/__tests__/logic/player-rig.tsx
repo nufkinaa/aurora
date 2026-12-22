@@ -203,9 +203,12 @@ export const key = async (eventType: string, eventKeyAction = -1) => {
   });
   await settle();
 };
+/** Whether the player took it itself (the screen closes when it did not). */
 export const back = async () => {
-  await act(async () => void [...mockBack].reverse().some(fn => fn()));
+  let took = false;
+  await act(async () => void (took = [...mockBack].reverse().some(fn => fn())));
   await settle();
+  return took;
 };
 const words = (): string[] => {
   const out: string[] = [];

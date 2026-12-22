@@ -215,13 +215,23 @@ test('locked: a touch only offers the way out, Back too, and turning the phone c
   expect(mockVideo.seeks).toEqual([]);
   expect(words()).toEqual(['Unlock the screen']);
   await wait(4000);
-  await back();
-  expect(nav.goBack).not.toHaveBeenCalled();
+  expect(await back()).toBe(true);
   nav.setOptions.mockClear();
   await hear('turn', false);
   expect(nav.setOptions).not.toHaveBeenCalled();
   await press('Unlock the screen');
   expect(words()).toContain('Pause');
+});
+
+test('the lock goes with its film: at the end Back leads out', async () => {
+  await open(film);
+  await start(5000);
+  await press('Lock the screen');
+  await report(5995);
+  await act(async () => film_().onEnd());
+  await wait(3000);
+  expect(said()).toContain('The end');
+  expect(await back()).toBe(false);
 });
 
 test('the phone turned, and turned by hand', async () => {
