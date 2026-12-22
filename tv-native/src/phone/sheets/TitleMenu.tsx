@@ -54,7 +54,9 @@ export default function TitleMenu({item, onRemove, removeLabel = 'Remove from th
 
   const list = () =>
     setMyList(me, item, !listed).then(() => {
-      showToast(listed ? 'Removed from My List' : LIST_ADDED);
+      const back = () => setMyList(me, item, true).then(() => {}, failed);
+      if (listed) showToast('Removed from My List', undefined, 5200, {label: 'Undo', onPress: back});
+      else showToast(LIST_ADDED);
       if (hh) householdChanged();
     }, failed);
   const watched = () =>

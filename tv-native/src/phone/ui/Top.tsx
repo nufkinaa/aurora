@@ -14,7 +14,7 @@ const MARK = require('../assets/icon.png');
 const MOVED = 40;
 const AWAY = 360;
 const TURN = 8;
-const FADE_BELOW = 34;
+const FADE_BELOW = 10; // (a page name stands right under the bar)
 
 type State = {
   moved: Animated.Value;

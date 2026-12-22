@@ -31,7 +31,7 @@ import Hero, {useHeroHeight, useSideways} from '../ui/Hero';
 import Note from '../ui/Note';
 import Shelf from '../ui/Shelf';
 import Top, {useBarBottom, useTop} from '../ui/Top';
-import {size, space} from '../theme';
+import {radius, size, space} from '../theme';
 
 const isFile = (i: HeroItem) => i.type === 'movie' && i.source !== 'stream' && !!i.id && !String(i.id).startsWith('torrent|');
 
@@ -39,7 +39,8 @@ export default function Home() {
   const {profileId} = useApp();
   const nav = usePNav();
   const me = useMe(profileId);
-  const live = useIsFocused() && useTab() === 'home';
+  const focused = useIsFocused();
+  const live = useTab() === 'home' && focused;
   const {height} = useWindowDimensions();
   const heroH = useHeroHeight();
   const barBottom = useBarBottom();
@@ -84,11 +85,12 @@ export default function Home() {
   // ---- presses ----
   const play = useCallback(
     (i: HeroItem) => {
-      if (!canNavigate(nav as never)) return;
       const copy = isFile(i) ? i.id : i.type === 'movie' ? i.inLibrary : null;
+      const opens = leadWords(i).opens;
+      if (!copy && !opens) return openItem(nav, i); // (it asks canNavigate itself, and that answers yes once)
+      if (!canNavigate(nav as never)) return;
       if (copy) nav.push('Player', {id: copy, title: i.title});
-      else if (leadWords(i).opens) nav.push('Detail', {item: i, play: !!i.seriesKey});
-      else openItem(nav, i);
+      else nav.push('Detail', {item: i, play: !!i.seriesKey});
     },
     [nav],
   );
@@ -254,7 +256,7 @@ function Outline() {
       <View style={[s.outline, {height: h}]}>
         <Bone w={270} h={84} />
         <Bone w={150} h={26} r={9} />
-        <Bone w="100%" h={size.button} r={17} />
+        <Bone w="100%" h={size.button} r={radius.button} />
       </View>
       <View style={{height: 22}} />
       <BoneShelf wide />

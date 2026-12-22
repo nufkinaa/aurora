@@ -24,7 +24,7 @@ const useBreath = () =>
 
 export default function Bone({w, h, r = radius.picture, style}: {w?: number | `${number}%`; h?: number; r?: number; style?: StyleProp<ViewStyle>}) {
   useBreath();
-  return <Animated.View style={[{width: w, height: h, borderRadius: r, backgroundColor: colors.picture, opacity: breath}, style]} />;
+  return <Animated.View style={[{width: w, height: h, borderRadius: r, backgroundColor: colors.fillStrong, opacity: breath}, style]} />;
 }
 
 /** A row of titles that is not here yet. */

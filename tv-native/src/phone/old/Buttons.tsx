@@ -1,7 +1,7 @@
 // The old buttons' names on the new ones (../ui/Btn.tsx).
 import React, {createContext, useContext} from 'react';
-import {StyleProp, StyleSheet, Text, View, ViewStyle} from 'react-native';
-import Btn, {IconBtn, Tool} from '../ui/Btn';
+import {StyleProp, StyleSheet, Text, ViewStyle} from 'react-native';
+import Btn, {Tool} from '../ui/Btn';
 import Icon, {IconName} from '../ui/Icon';
 import Tap from '../ui/Tap';
 import {colors, FIXED, radius, type} from '../theme';
@@ -64,15 +64,6 @@ export function ActionCircle({icon, a11yLabel, tint: _t, lines: _l, on, ...b}: B
   const width = useContext(ActionWidth);
   return <Tool {...b} icon={icon!} on={on} solid={on} says={a11yLabel} style={width ? {width} : undefined} />;
 }
-
-export const IconCircle = ({icon, label, size: _s, badge, children, ...b}: {icon?: IconName; label: string; size?: number; badge?: React.ReactNode; children?: React.ReactNode; onPress?: () => void; onLongPress?: () => void; uiId?: string; style?: StyleProp<ViewStyle>; disabled?: boolean; testID?: string}) => (
-  <View>
-    <IconBtn {...b} icon={icon} says={label} color={colors.text}>
-      {children}
-    </IconBtn>
-    {badge}
-  </View>
-);
 
 const s = StyleSheet.create({
   chip: {minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 14, borderRadius: radius.small, backgroundColor: colors.fill},
