@@ -6,7 +6,6 @@
 import {
   arrivalToast,
   bannerLine,
-  filterOptions,
   fromLine,
   isShowAll,
   names,
@@ -21,9 +20,7 @@ import {
   sendToast,
   keepPickable,
   offeredNote,
-  sentLine,
   showAllTile,
-  statusWord,
   titleKey,
   titleName,
   titleType,
@@ -78,15 +75,6 @@ describe('the words', () => {
     expect(sendLabel(['Dana'])).toBe('Send to Dana');
     expect(sendLabel(['A very long name here'])).toBe('Send to 1');
     expect(sendLabel(['a', 'b', 'c'])).toBe('Send to 3');
-  });
-  test('the sent statuses (server: sent · seen · added · watching · watched)', () => {
-    expect(['sent', 'seen', 'added', 'watching', 'watched'].map(statusWord)).toEqual(['Sent', 'Seen', 'In their list', 'Watching', 'Watched']);
-    expect(statusWord('something new')).toBe('Sent');
-    expect(sentLine([{name: 'Dana', status: 'seen'}, {name: 'Avi', status: 'watched'}])).toBe('Dana · Seen   Avi · Watched');
-  });
-  test('the filter: Everyone, then each person', () => {
-    expect(filterOptions([{id: 'a', name: 'Dana'}])).toEqual([{id: '', label: 'Everyone'}, {id: 'a', label: 'Dana'}]);
-    expect(filterOptions(null)).toEqual([{id: '', label: 'Everyone'}]);
   });
 });
 

@@ -41,27 +41,30 @@ export function finishedOf(s: ProfileState | null) {
   };
 }
 
-/** The shows with an episode of the last two weeks that was not watched, and the day it came. */
-export function freshShows(cal: Calendar | null, s: ProfileState | null): Map<string, string> {
-  const out = new Map<string, string>();
+export type Fresh = Map<string, {day: string; count: number}>;
+/** The shows with episodes of the last two weeks that were not watched: how many, and the day the last came. */
+export function freshShows(cal: Calendar | null, s: ProfileState | null): Fresh {
+  const out: Fresh = new Map();
   if (!cal) return out;
   const seen = s?.episodeProgress || {};
   for (const d of [...cal.recent, ...cal.upcoming.filter(x => x.day <= cal.today)])
     for (const e of d.items) {
       if (e.type !== 'show' || !e.out) continue;
       const episodes = e.episodes || [{season: e.season, episode: e.episode}];
-      if (episodes.every(x => seen[`${e.imdbId}:${x.season}:${x.episode}`]?.finished)) continue;
-      if (d.day > (out.get(e.imdbId) || '')) out.set(e.imdbId, d.day);
+      const count = episodes.filter(x => !seen[`${e.imdbId}:${x.season}:${x.episode}`]?.finished).length;
+      if (!count) continue;
+      const was = out.get(e.imdbId) || {day: '', count: 0};
+      out.set(e.imdbId, {day: d.day > was.day ? d.day : was.day, count: was.count + count});
     }
   return out;
 }
 
 export type MyTitles = {next: HeroItem[]; seen: HeroItem[]};
-export function ordered(items: HeroItem[], view: ListView, fresh: Map<string, string>, finished: (i: HeroItem) => boolean): MyTitles {
+export function ordered(items: HeroItem[], view: ListView, fresh: Fresh, finished: (i: HeroItem) => boolean): MyTitles {
   const by = LIST_SORTS.find(s => s.id === view.sort)?.by;
   let list = view.kind ? items.filter(i => (i.type === 'show' ? 'show' : 'movie') === view.kind) : items;
   if (by) list = [...list].sort(by);
-  const day = (i: HeroItem) => (i.type === 'show' && i.imdbId && fresh.get(i.imdbId)) || '';
+  const day = (i: HeroItem) => (i.type === 'show' && i.imdbId && fresh.get(i.imdbId)?.day) || '';
   const news = list.filter(day).sort((a, b) => (day(a) < day(b) ? 1 : day(a) > day(b) ? -1 : 0));
   const rest = list.filter(i => !day(i));
   return {next: [...news, ...rest.filter(i => !finished(i))], seen: rest.filter(finished)};

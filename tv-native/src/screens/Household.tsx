@@ -1,7 +1,7 @@
 // "From people you know": what others told you to watch, with their face and what they wrote; and what
 // you sent, with what came of it. A title a line, so there is room for the words. Watching it, or "Not
 // for me" (hold OK), takes it off.
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useMemo, useRef} from 'react';
 import {FlatList, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
 import {useIsFocused} from '@react-navigation/native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
@@ -12,10 +12,9 @@ import PageHead from '../components/Page';
 import Skeleton from '../components/Skeleton';
 import {Empty, ErrorState} from '../components/States';
 import Words from '../components/Words';
-import {api, HeroItem, HouseholdPerson, HouseholdSentCard} from '../api';
+import type {HeroItem, HouseholdPerson, HouseholdSentCard} from '../api';
 import {useApp} from '../AppContext';
 import {useListClaim} from '../focus';
-import {householdChanged, noteShown, onHouseholdChanged} from '../householdLive';
 import {fromLine, iso, ltr, WORDS} from '../householdRecs';
 import {useListFocus} from '../listFocus';
 import {canNavigate} from '../navLock';
@@ -23,7 +22,7 @@ import {goSection} from '../navSection';
 import {RootStackParamList} from '../navigation';
 import {warmItem} from '../prefetch';
 import theme from '../theme';
-import {track} from '../usage';
+import {became, Told, TOLD_NOTHING, TOLD_WORDS, useHousehold} from '../useHousehold';
 import {useRouteShown} from '../useRouteShown';
 
 const {colors, fontSize, spacing} = theme;
@@ -32,23 +31,6 @@ const GAP = 24;
 const LINE_H = FRAME_H + GAP;
 const REST = 76; // (components/Grid.tsx)
 const FACE = 28;
-const WORDS_OF = [
-  {id: 'got', label: WORDS.tabForYou},
-  {id: 'sent', label: WORDS.tabSent},
-];
-const NOTHING = {
-  got: {message: 'Nothing here yet', detail: 'When someone tells you to watch something, it waits for you here.'},
-  sent: {message: 'You have not sent anything yet', detail: 'When you love something, send it to someone from its page.'},
-};
-const BECAME: Record<string, string> = {
-  sent: 'has not looked yet',
-  seen: 'has looked at it',
-  added: 'has it in their list',
-  watching: 'is watching it',
-  watched: 'has watched it',
-};
-
-type Page = 'got' | 'sent';
 type Entry = {key: string; item: HeroItem; who: {id: string; name: string}[]; line: string; notes: string[]};
 
 const gotOf = (item: HeroItem): Entry => {
@@ -71,11 +53,11 @@ const sentOf = ({hh, ...item}: HouseholdSentCard): Entry => {
     item,
     who: to,
     line: '',
-    notes: [ltr([...to.slice(0, 4).map(t => `${iso(t.name)} ${BECAME[t.status] || BECAME.sent}`), ...(rest > 0 ? [`and ${rest} ${rest === 1 ? 'other' : 'others'}`] : [])].join(', '))],
+    notes: [ltr([...to.slice(0, 4).map(t => `${iso(t.name)} ${became(t)}`), ...(rest > 0 ? [`and ${rest} ${rest === 1 ? 'other' : 'others'}`] : [])].join(', '))],
   };
 };
 
-const Told = React.memo(function OneTitle({entry, faces, index, claim, nodeAt, onOpen, onFocus}: {
+const Line = React.memo(function OneTitle({entry, faces, index, claim, nodeAt, onOpen, onFocus}: {
   entry: Entry;
   faces: Map<string, HouseholdPerson>;
   index: number;
@@ -116,44 +98,9 @@ const Told = React.memo(function OneTitle({entry, faces, index, claim, nodeAt, o
 export default function Household({route, navigation}: NativeStackScreenProps<RootStackParamList, 'Household'>) {
   const {profileId} = useApp();
   const onTop = useIsFocused();
-  const [page, setPage] = useState<Page>(route.params?.tab === 'sent' ? 'sent' : 'got');
-  const [lists, setLists] = useState<{[P in Page]?: Entry[]}>({});
-  const [failed, setFailed] = useState(false);
-  const [asked, setAsked] = useState(0);
-  const again = useCallback(() => setAsked(n => n + 1), []);
-  const list = lists[page];
+  const {page, setPage, got, sent, failed, again, faces} = useHousehold(profileId, onTop, route.params?.tab);
+  const list = useMemo(() => (page === 'got' ? got?.map(gotOf) : sent?.map(sentOf)), [page, got, sent]);
   useRouteShown(!!list);
-
-  // Opening the page counts as having seen them all.
-  useEffect(() => {
-    track('feat', {f: 'hhrec-all'});
-    api.householdSeen(profileId).then(r => r?.n && householdChanged(), () => {});
-  }, [profileId]);
-  useEffect(() => onHouseholdChanged(again), [again]);
-
-  // Read again on every return: watching it, or adding it, takes a title off.
-  useEffect(() => {
-    if (!onTop) return;
-    let live = true;
-    setFailed(false);
-    const got = page === 'got' ? api.household(profileId).then(r => (noteShown(r.items as never), (r.items || []).map(gotOf))) : api.householdSent(profileId).then(r => (r.items || []).map(sentOf));
-    got.then(
-      entries => live && setLists(l => ({...l, [page]: entries})),
-      () => live && setFailed(true),
-    );
-    return () => {
-      live = false;
-    };
-  }, [profileId, onTop, page, asked]);
-
-  const [faces, setFaces] = useState<Map<string, HouseholdPerson>>(new Map());
-  useEffect(() => {
-    let live = true;
-    api.recommendPeople(profileId, '', 'movie').then(r => live && setFaces(new Map(r.people.map(p => [p.id, p]))), () => {});
-    return () => {
-      live = false;
-    };
-  }, [profileId]);
 
   const flat = useRef<FlatList<Entry>>(null);
   const {nodeAt, at} = useListFocus(1, () => flat.current?.scrollToOffset({offset: 0, animated: false}));
@@ -168,7 +115,7 @@ export default function Household({route, navigation}: NativeStackScreenProps<Ro
     [at],
   );
   const renderItem = useCallback(
-    ({item, index}: {item: Entry; index: number}) => <Told entry={item} faces={faces} index={index} claim={claimFirst && index === 0} nodeAt={nodeAt} onOpen={open} onFocus={onFocus} />,
+    ({item, index}: {item: Entry; index: number}) => <Line entry={item} faces={faces} index={index} claim={claimFirst && index === 0} nodeAt={nodeAt} onOpen={open} onFocus={onFocus} />,
     [faces, claimFirst, nodeAt, open, onFocus],
   );
 
@@ -177,14 +124,14 @@ export default function Household({route, navigation}: NativeStackScreenProps<Ro
       <View style={styles.head}>
         <PageHead title={WORDS.pageTitle} />
         <TVFocusGuideView autoFocus>
-          <Words words={WORDS_OF} on={page} onPick={id => setPage(id as Page)} inset={spacing.contentLeft} uiId="household.tab" />
+          <Words words={TOLD_WORDS} on={page} onPick={id => setPage(id as Told)} inset={spacing.contentLeft} uiId="household.tab" />
         </TVFocusGuideView>
       </View>
     ),
-    [page],
+    [page, setPage],
   );
   const empty = list ? (
-    <Empty {...NOTHING[page]} actionLabel="Find something" claimFocus={!lists[page === 'got' ? 'sent' : 'got']} onAction={() => goSection(navigation, 'home', 'movies')} />
+    <Empty {...TOLD_NOTHING[page]} actionLabel="Find something" claimFocus={!(page === 'got' ? sent : got)} onAction={() => goSection(navigation, 'home', 'movies')} />
   ) : failed ? (
     <ErrorState message="That did not come" detail="The server didn't answer." onAction={again} />
   ) : (

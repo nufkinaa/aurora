@@ -87,7 +87,7 @@ function Card({item, width, wide, words, picked, onPress, onMenu}: Props) {
       <View style={[s.pic, {height: Math.round(land ? (width * 9) / 16 : width * 1.5)}, picked && s.small]}>
         <Pic from={land ? wideArt(item) : posterArt(item)} width={width} name={w.name} radius={radius.picture} />
         <View style={[s.rim, lit && s.foot]} pointerEvents="none" />
-        {w.mark ? <Mark text={w.mark} /> : null}
+        {w.mark ? <Mark text={land ? w.mark : w.mark.replace(MANY, '')} /> : null}
         {lit ? <Track share={w.share!} style={s.track} /> : null}
         {picked ? <View style={s.shade} pointerEvents="none" /> : null}
         {choosing ? (
@@ -116,6 +116,7 @@ function Card({item, width, wide, words, picked, onPress, onMenu}: Props) {
 }
 export default memo(Card);
 
+const MANY = / episodes$/; // ("2 new": a poster has no room for the rest)
 const MENU = [{name: 'longpress', label: 'More about it'}];
 
 /** How wide cards are in a window: three posters and a piece of the fourth on a phone. */
@@ -129,7 +130,7 @@ const s = StyleSheet.create({
   rim: {...StyleSheet.absoluteFill, borderRadius: radius.picture, borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)'},
   foot: {experimental_backgroundImage: ramp.cardFoot},
   track: {position: 'absolute', left: 12, right: 12, bottom: 11},
-  mark: {position: 'absolute', left: 9, bottom: 9, maxWidth: '86%', height: 26, paddingHorizontal: 9, borderRadius: radius.mark, justifyContent: 'center', backgroundColor: 'rgba(9,8,18,0.82)'},
+  mark: {position: 'absolute', left: 8, bottom: 8, maxWidth: '88%', height: 26, paddingHorizontal: 8, borderRadius: radius.mark, justifyContent: 'center', backgroundColor: 'rgba(9,8,18,0.82)'},
   small: {transform: [{scale: 0.94}]},
   shade: {...StyleSheet.absoluteFill, borderRadius: radius.picture, backgroundColor: 'rgba(7,7,13,0.5)'},
   pick: {position: 'absolute', top: 8, right: 8, width: 27, height: 27, borderRadius: 14, borderWidth: 2, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(9,8,18,0.5)'},

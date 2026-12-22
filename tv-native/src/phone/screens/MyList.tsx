@@ -1,144 +1,210 @@
-// My List on the phone — the website's list page: the sort and either/or
-// chips (Unwatched · In progress · Watched, Films · Series, Downloaded ·
-// Streamable) over the grid. The sorts and filters are the TV's, which are
-// the site's (screens/MyList.tsx).
+// My List: what comes out next, then what was saved. A show with a new episode leads; what was watched to
+// the end lies folded at the foot (../../useMyList.ts). "Edit" picks several.
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {RefreshControl, ScrollView, StyleSheet, View} from 'react-native';
+import {BackHandler, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {useIsFocused} from '@react-navigation/native';
-import {api, HeroItem, ProfileState} from '../../api';
+import type {HeroItem} from '../../api';
 import {useApp} from '../../AppContext';
+import {LIST_KINDS, LIST_SORTS, ListView, saysOfList, SoonDay, soonDays, soonWhat, SORT_FROM} from '../../listOrder';
+import {canNavigate} from '../../navLock';
 import {openItem} from '../../openItem';
-import {Filter, FILTERS, SORTS} from '../../listRules';
-import {watchStateFor} from '../../watchState';
+import {openPeek} from '../../overlay';
+import {showToast} from '../../toast';
+import {lotsOf, useMyList} from '../../useMyList';
+import {phoneNative} from '../native';
 import {usePNav} from '../nav';
-import Grid from '../ui/Grid';
-import {ChipButton, PickerChip} from '../old/Buttons';
-import PageHead, {useSolidBar} from '../old/PageHead';
-import TopBar from '../old/TopBar';
-import Sheet from '../old/Sheet';
-import ListRow from '../old/Row';
-import Icon from '../ui/Icon';
+import {onReselect, useTab} from '../tabs';
+import Btn, {IconBtn} from '../ui/Btn';
+import {useDockHeight} from '../ui/Dock';
 import Empty from '../ui/Empty';
-import {onReselect, setTab} from '../tabs';
-import {colors, GUTTER} from '../old/theme';
+import Grid, {BoneGrid, Group, GridList} from '../ui/Grid';
+import Head from '../ui/Head';
+import Icon from '../ui/Icon';
+import Menu from '../ui/Menu';
+import Tap from '../ui/Tap';
+import TitleLine from '../ui/TitleLine';
+import Top, {useTop} from '../ui/Top';
+import {colors, size, space, type} from '../theme';
 
-const PHONE_SORTS = SORTS.filter(s => s.id !== 'duration');
+const UNDO_MS = 6000;
 
 export default function MyList() {
-  const bar = useSolidBar();
-  const navigation = usePNav();
-  const focused = useIsFocused();
+  const nav = usePNav();
   const {profileId} = useApp();
-  const [items, setItems] = useState<HeroItem[] | null>(null);
-  const [state, setState] = useState<ProfileState | null>(null);
-  const [err, setErr] = useState('');
-  const [sortId, setSortId] = useState('listed');
-  const [picked, setPicked] = useState<Record<string, string>>({});
-  const [sortSheet, setSortSheet] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const listRef = useRef<any>(null);
-  const load = useCallback(
-    () =>
-      Promise.all([api.watchlist(profileId), api.state(profileId).catch(() => null)])
-        .then(([w, st]) => {
-          setItems(w.items || []);
-          if (st) setState(st);
-          setErr('');
-        })
-        .catch(e => setErr(String(e?.message || "Couldn't load My List"))),
-    [profileId],
-  );
+  const focused = useIsFocused();
+  const tab = useTab();
+  const {data, failed, read, view, setView, takeOff, putBack} = useMyList(profileId, focused && (tab === 'list' || nav.canGoBack()));
+  const top = useTop();
+  const dock = useDockHeight();
+  const list = useRef<GridList>(null);
+  useEffect(() => onReselect(t => t === 'list' && list.current?.scrollToOffset({offset: 0, animated: true})), []);
+
+  const days = useMemo(() => soonDays(data?.cal ?? null), [data?.cal]);
+  const {next, seen} = useMemo(() => (data ? lotsOf(data, view) : {next: [], seen: []}), [data, view]);
+  const total = data?.items.length ?? 0;
+
+  // ---- choosing several ----
+  const [chosen, setChosen] = useState<Set<HeroItem> | null>(null);
+  const editing = !!chosen;
   useEffect(() => {
-    if (focused) load();
-  }, [focused, load]);
-  useEffect(() => onReselect(t => t === 'list' && listRef.current?.scrollToOffset?.({offset: 0, animated: true})), []);
-  const mark = useMemo(() => watchStateFor(state), [state]);
-  // sorted once per list and sort: a filter keeps the order
-  const sorted = useMemo(() => {
-    const cmp = PHONE_SORTS.find(x => x.id === sortId)?.cmp;
-    return cmp ? [...(items || [])].sort(cmp(mark)) : items || [];
-  }, [items, sortId, mark]);
-  const shown = useMemo(() => {
-    let list = sorted;
-    for (const [group, id] of Object.entries(picked)) {
-      const f = FILTERS.find(x => x.group === group && x.id === id);
-      if (f) list = list.filter(i => f.keep(i, mark(i)));
-    }
-    return list;
-  }, [sorted, picked, mark]);
-  const toggle = (f: Filter) => setPicked(p => (p[f.group] === f.id ? Object.fromEntries(Object.entries(p).filter(([g]) => g !== f.group)) : {...p, [f.group]: f.id}));
-  const open = useCallback((it: HeroItem) => openItem(navigation, it), [navigation]);
-  const sortLabel = PHONE_SORTS.find(x => x.id === sortId)?.label || 'Sort';
-  const header = (
-    <View>
-      <PageHead title="My List" sub={items ? `${items.length} ${items.length === 1 ? 'title' : 'titles'}` : null} />
-      {items && items.length ? (
-        <>
-        <View style={s.tools}>
-          <PickerChip uiId="mylist.filter" label="Sort" value={sortLabel} onPress={() => setSortSheet(true)} />
-        </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tools}>
-          {FILTERS.map(f => (
-            <ChipButton uiId="mylist.filter" key={`${f.group}-${f.id}`} label={f.label} active={picked[f.group] === f.id} onPress={() => toggle(f)} />
-          ))}
-        </ScrollView>
-        </>
-      ) : null}
-    </View>
+    if (!editing) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setChosen(null);
+      return true;
+    });
+    return () => sub.remove();
+  }, [editing]);
+  const picked = useCallback((i: HeroItem) => !!chosen?.has(i), [chosen]);
+
+  const remove = useCallback(
+    async (items: HeroItem[]) => {
+      setChosen(null);
+      const undo = {label: 'Undo', onPress: () => putBack(items).catch(() => showToast('That did not work. Try again.'))};
+      showToast(items.length > 1 ? `${items.length} titles off My List` : 'Off My List', undefined, UNDO_MS, undo);
+      if (!(await takeOff(items))) showToast('That did not work. Try again.');
+    },
+    [takeOff, putBack],
+  );
+  const press = useCallback(
+    (i: HeroItem) => {
+      if (!editing) return openItem(nav, i);
+      phoneNative.haptic('tick');
+      setChosen(c => {
+        const n = new Set(c);
+        if (!n.delete(i)) n.add(i);
+        return n;
+      });
+    },
+    [editing, nav],
+  );
+  const menu = useCallback((i: HeroItem) => openPeek(i, x => remove([x]), {removeLabel: 'Remove from My List'}), [remove]);
+
+  // ---- the page ----
+  const [open, setOpen] = useState(false);
+  const groups = useMemo(
+    (): Group[] => [
+      {key: 'next', items: next},
+      ...(seen.length ? [{key: 'seen', items: open ? seen : [], quiet: true, head: <Fold open={open} onPress={() => setOpen(v => !v)} />}] : []),
+    ],
+    [next, seen, open],
+  );
+  const find = () => canNavigate(nav as never) && nav.push('Browse', {kind: 'movie'});
+  const nothing = failed ? (
+    <Empty title="Your list did not come" text="The server didn't answer. Nothing is lost." action={{label: 'Try again', uiId: 'mylist.retry', onPress: read}} />
+  ) : !data ? (
+    <BoneGrid />
+  ) : !total ? (
+    <Empty title="Nothing saved yet" text="Add what you want to watch, and it waits for you here." action={{label: 'Find something', uiId: 'mylist.browse', onPress: find}} />
+  ) : next.length ? null : view.kind && !seen.length ? (
+    <Empty small text={view.kind === 'show' ? 'No shows on your list.' : 'No movies on your list.'} />
+  ) : (
+    <Empty small text="You have watched everything here." other={{label: 'Find something new', uiId: 'mylist.browse', onPress: find}} />
   );
   return (
     <View style={s.root}>
       <Grid
-        onScroll={bar.onScroll}
-        listRef={listRef}
-        items={shown}
-        onPress={open}
-        header={header}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={async () => {
-              setRefreshing(true);
-              await load();
-              setRefreshing(false);
-            }}
-            tintColor={colors.text}
-            colors={[colors.accentStrong]}
-            progressBackgroundColor="#1b1d36"
-          />
-        }
-        empty={
-          items === null ? null : (
-            err ? (
-              <Empty small text={err} />
-            ) : items.length ? (
-              <Empty small text="Nothing matches. Try fewer filters?" />
-            ) : (
-              <Empty title="My List is empty" text="Tap + on anything that catches your eye." action={{label: 'Find something', uiId: 'phone.mylist.browse', onPress: () => setTab('browse')}} />
-            )
-          )
+        listRef={list}
+        groups={groups}
+        onPress={press}
+        onMenu={menu}
+        picked={editing ? picked : undefined}
+        onScroll={top.onScroll}
+        header={
+          <>
+            <Head
+              title="My List"
+              right={
+                total ? (
+                  <View style={s.tools}>
+                    {total >= SORT_FROM && !editing ? <SortAndFilter view={view} onChange={setView} /> : null}
+                    <Btn quiet small label={editing ? 'Done' : 'Edit'} uiId="mylist.edit" onPress={() => setChosen(editing ? null : new Set())} style={s.edit} />
+                  </View>
+                ) : null
+              }
+            />
+            {days.length && !editing ? (
+              <Soon days={days} onOpen={i => openItem(nav, i)} onCalendar={() => canNavigate(nav as never) && nav.push('Calendar', undefined)} />
+            ) : null}
+            {nothing}
+          </>
         }
       />
-      <TopBar solid={bar.solid} />
-      <Sheet visible={sortSheet} onClose={() => setSortSheet(false)} title="Sort">
-        {PHONE_SORTS.map(x => (
-          <ListRow
-            key={x.id}
-            title={x.label}
-            right={sortId === x.id ? <Icon name="check" size={22} color={colors.accent} /> : null}
-            onPress={() => {
-              setSortId(x.id);
-              setSortSheet(false);
-            }}
-          />
-        ))}
-      </Sheet>
+      <Top bar={top} title="My List" />
+      {chosen?.size ? (
+        <View style={[s.bar, {bottom: dock + 16}]} pointerEvents="box-none">
+          <Btn danger icon="trash" label={chosen.size > 1 ? `Remove ${chosen.size}` : 'Remove'} uiId="mylist.remove" onPress={() => remove([...chosen])} style={s.remove} />
+        </View>
+      ) : null}
     </View>
   );
 }
 
+function SortAndFilter({view, onChange}: {view: ListView; onChange: (v: Partial<ListView>) => void}) {
+  const [up, setUp] = useState(false);
+  const set = saysOfList(view);
+  return (
+    <>
+      <IconBtn icon="sort" says={set ? `Sort and filter: ${set}` : 'Sort and filter'} uiId="browse.sort.open" color={set ? colors.accent : colors.text} onPress={() => setUp(true)} />
+      <Menu
+        visible={up}
+        title="Sort and filter"
+        onClose={() => setUp(false)}
+        lines={[
+          ...LIST_SORTS.map(o => ({label: o.label, chosen: o.id === view.sort, uiId: 'browse.option.pick', onPress: () => onChange({sort: o.id})})),
+          '-',
+          ...LIST_KINDS.map(k => ({label: k.label, chosen: k.id === view.kind, uiId: 'browse.option.pick', onPress: () => onChange({kind: view.kind === k.id ? null : k.id})})),
+        ]}
+      />
+    </>
+  );
+}
+
+/** The next days, each with what it brings; its name leads to the calendar. */
+function Soon({days, onOpen, onCalendar}: {days: SoonDay[]; onOpen: (i: HeroItem) => void; onCalendar: () => void}) {
+  return (
+    <View style={s.soon}>
+      <Tap uiId="mylist.calendar" accessibilityRole="link" accessibilityLabel="Coming up, open the calendar" onPress={onCalendar} style={s.soonHead}>
+        <Text style={type.row}>Coming up</Text>
+        <Icon name="chevronRight" size={19} color={colors.textFaint} />
+      </Tap>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.days}>
+        {days.map(d => (
+          <View key={d.day}>
+            <Text style={[type.small, s.day, d.label === 'Today' && s.today]}>{d.label}</Text>
+            <View style={s.dayItems}>
+              {d.items.map(e => (
+                <TitleLine key={e.key} width={192} title={e.title} sub={soonWhat(e)} poster={e.poster || e.item?.cover} says={`${d.label}: ${e.title}, ${soonWhat(e)}`} uiId="calendar.open" onPress={() => onOpen(e.item)} onLongPress={() => openPeek(e.item)} />
+              ))}
+            </View>
+          </View>
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
+const Fold = ({open, onPress}: {open: boolean; onPress: () => void}) => (
+  <Tap uiId="mylist.watched" accessibilityRole="button" accessibilityLabel="Watched" accessibilityState={{expanded: open}} onPress={onPress} style={s.fold}>
+    <Text style={[type.row, s.foldWord]}>Watched</Text>
+    <View style={open && s.turned}>
+      <Icon name="chevronDown" size={20} color={colors.textFaint} />
+    </View>
+  </Tap>
+);
+
 const s = StyleSheet.create({
   root: {flex: 1},
-  // .filter-bar.tools: 6 16 8, the chips 4 apart
-  tools: {flexDirection: 'row', paddingHorizontal: GUTTER, paddingTop: 6, paddingBottom: 8, gap: 8},
+  tools: {flexDirection: 'row', alignItems: 'center', marginRight: -12},
+  edit: {minHeight: size.tap},
+  soon: {marginBottom: 18},
+  soonHead: {flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 5, minHeight: size.tap, marginLeft: space.page},
+  days: {gap: 22, paddingHorizontal: space.page, paddingBottom: 6},
+  day: {marginBottom: 9, fontWeight: '600'},
+  today: {color: colors.text},
+  dayItems: {flexDirection: 'row', gap: 16},
+  fold: {flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, minHeight: 48, marginTop: 6, marginBottom: 8, marginLeft: space.page},
+  foldWord: {color: colors.textDim},
+  turned: {transform: [{rotate: '180deg'}]},
+  bar: {position: 'absolute', left: 0, right: 0, alignItems: 'center'},
+  remove: {minWidth: 190, backgroundColor: colors.toast, elevation: 12},
 });

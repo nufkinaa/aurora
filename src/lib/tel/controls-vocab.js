@@ -6,17 +6,17 @@ module.exports = {
   // actions
   "actions.pick": "tp",
   // browse
-  "browse.category.pick": "wp",
+  "browse.category.pick": "w",
   "browse.chip.pick": "w",
   "browse.filter.clear": "wp",
   "browse.genre.open": "w",
-  "browse.genre.pick": "t", // a word over Movies and Shows
-  "browse.here": "t", // only what is on this server
+  "browse.genre.pick": "tp", // a word over Movies and Shows
+  "browse.here": "tp", // only what is on this server
   "browse.loadmore": "w",
-  "browse.option.pick": "wt",
+  "browse.option.pick": "wtp",
   "browse.retry": "tp",
-  "browse.sort.open": "wt",
-  "browse.surprise": "wtp",
+  "browse.sort.open": "wtp",
+  "browse.surprise": "wt",
   "browse.unwatched": "wtp",
   // children mode (the account's own switch: public/js/childmode.js, tv-native src/childMode.ts + its sheets — docs/children-mode.md)
   "child.age": "wtp", // an age chip (Who is watching?)
@@ -36,14 +36,14 @@ module.exports = {
   // calendar (the Calendar screen: public/js/screens/calendar.js, tv-native screens/Calendar.tsx, phone/screens/Calendar.tsx)
   "calendar.day": "wtp", // a day of the month grid
   "calendar.month": "wtp", // the previous / next month arrows
-  "calendar.next": "wp", // the Next up line
+  "calendar.next": "w", // the Next up line
   "calendar.open": "wtp",
   "calendar.play": "wtp",
   "calendar.retry": "wp",
-  "calendar.save": "wp",
-  "calendar.tab": "wp",
+  "calendar.save": "w",
+  "calendar.tab": "w",
   "calendar.today": "wtp", // back to today
-  "calendar.view": "wp", // the Month / List switch
+  "calendar.view": "w", // the Month / List switch
   // card
   "card.open": "wtp",
   "card.more": "p", // the dots under a wide card
@@ -133,8 +133,7 @@ module.exports = {
   "home.wrapped.hide": "wp",
   "home.switchprofile": "t",
   // mylist
-  "mylist.filter": "p",
-  "mylist.calendar": "t", // Coming up: the calendar
+  "mylist.calendar": "tp", // Coming up: the calendar
   // nav
   "nav.ai": "wt",
   "nav.calendar": "wtp", // the Calendar: the website's nav, the TV's rail (phones: More)
@@ -287,7 +286,7 @@ module.exports = {
   "profile.unlock": "wtp",
   // household (the "Show all recommended" page)
   "household.filter": "w",
-  "household.tab": "wt",
+  "household.tab": "wtp",
   // rating
   "rating.star": "wp",
   // remote (the phone as a remote, #/remote) [phone-remote]; "p": the phone app's remote is the same screen (2026-11-11)
@@ -365,13 +364,13 @@ module.exports = {
   "search.best.more": "t", // the title that was meant, large
   "search.best.mylist": "t",
   "search.best.play": "t",
-  "search.choose": "t",
-  "search.example": "t", // a sentence to try
-  "search.person.open": "t",
-  "search.recent.forget": "t",
+  "search.choose": "tp",
+  "search.example": "tp", // a sentence to try
+  "search.person.open": "tp",
+  "search.recent.forget": "tp",
   "search.recent.pick": "wtp",
   "search.retry": "wtp",
-  "search.suggestion.pick": "wp",
+  "search.suggestion.pick": "w",
   "search.voice": "wtp",
   "search.voice.lang": "wtp",
   // settings
@@ -506,7 +505,6 @@ module.exports = {
   "you.signout": "p",
   "you.switch": "p",
   // phone — the Android phone app's own controls (tv-native/src/phone)
-  "phone.browse.genre": "p", // Browse: the genre chip
   "phone.detail.episodes": "p", // a show's page: All episodes
   "phone.detail.playon": "p", // a title's page: Play on TV
   "phone.detail.share": "p", // a title's page: Share
@@ -514,7 +512,6 @@ module.exports = {
   "phone.edit.color": "p", // Edit profile: a colour of the colour picker
   "phone.edit.removepw": "p", // Edit profile: Remove password
   "phone.episode.more": "p", // a show's episode card: its round corner button (the choices)
-  "phone.mylist.browse": "p", // an empty My List: Browse movies
   "phone.pair.approve": "p", // Sign in a TV: Yes — sign it in
   "phone.pair.cancel": "p", // Sign in a TV: Cancel (the code field)
   "phone.pair.continue": "p", // Sign in a TV: Continue (the code field)

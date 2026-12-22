@@ -23,12 +23,18 @@ test('a show with a new episode leads, the newest first; the finished ones stand
   const c = cal([{day: '2026-12-10', items: [entry('old'), entry('seen')]}], [{day: '2026-12-22', items: [entry('today')]}, {day: '2026-12-24', items: [entry('later', {out: false})]}]);
   const s = state({progress: {x: done}, episodeProgress: {'tt-seen:1:2': done}});
   const fresh = freshShows(c, s);
-  expect([...fresh.keys()].sort()).toEqual(['tt-old', 'tt-today']);
+  expect([...fresh]).toEqual([['tt-old', {day: '2026-12-10', count: 1}], ['tt-today', {day: '2026-12-22', count: 1}]]);
   const items = [film('x'), film('y'), show('seen', 9), show('old', 9), show('today', 9), film('a')];
   const r = ordered(items, added, fresh, finishedOf(s));
   expect(names(r.next)).toEqual(['today', 'old', 'y', 'seen', 'a']);
   expect(names(r.seen)).toEqual(['x']);
   expect(names(ordered(items, {sort: 'title', kind: 'movie'}, fresh, finishedOf(s)).next)).toEqual(['a', 'y']);
+});
+
+test('every new episode counts, but for the watched ones', () => {
+  const episodes = [1, 2, 3].map(episode => ({season: 1, episode}));
+  const c = cal([{day: '2026-12-10', items: [entry('s', {episodes})]}, {day: '2026-12-17', items: [entry('s', {episode: 4})]}]);
+  expect(freshShows(c, state({episodeProgress: {'tt-s:1:1': done}})).get('tt-s')).toEqual({day: '2026-12-17', count: 3});
 });
 
 test('coming up: sixteen titles at most, in few words', () => {

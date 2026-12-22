@@ -2,6 +2,7 @@
 // opens its page with Play pressed.
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {api, HeroItem} from './api';
+import type {CalendarEntry} from './calendar';
 import {nextEpisode} from './finds';
 import {canNavigate} from './navLock';
 import type {RootStackParamList} from './navigation';
@@ -31,6 +32,12 @@ export async function playFrom<R extends keyof RootStackParamList>(nav: Nav<R>, 
     page();
   }
 }
+
+/** Play on a line of the calendar: the first of that day's episodes. */
+export const playEntry = <R extends keyof RootStackParamList>(nav: Nav<R>, profileId: string, e: CalendarEntry) => {
+  const first = e.type === 'show' ? e.episodes?.[0] || {season: e.season, episode: e.episode} : null;
+  return playFrom(nav, profileId, {...e.item, imdbId: e.imdbId}, e.play ? {...first, ...e.play} : first);
+};
 
 /** What that Play will do, in words: "Play", "Resume", "Play S3 E4". Only what is here can say more. */
 export async function playWordFor(profileId: string, item: HeroItem): Promise<string> {
