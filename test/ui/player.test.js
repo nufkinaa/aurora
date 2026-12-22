@@ -206,6 +206,19 @@ ui.test("resume: leave part-way, reopen, and it picks up there (not at 0, not la
   assert.match(await page.textContent(".player .player-note"), new RegExp(`From 0:${String(at).padStart(2, "0")}(?!\\d)`));
 });
 
+ui.test("left more than a day ago: it picks up twenty seconds earlier, not four", async ({ page, srv, signIn, freshProfile, api, lib }) => {
+  const me = await freshProfile();
+  await api.setProgress(me, lib.film1.id, 35, 60);
+  await page.route(/\/api\/profiles\/[^/]+\/state/, async (r) => {
+    const got = await (await r.fetch()).json();
+    for (const row of Object.values(got.progress || {})) row.updatedAt = Date.now() - 26 * 3600 * 1000;
+    await r.fulfill({ json: got });
+  });
+  await signIn(me);
+  await player.open(page, srv, lib.film1.id, { min: 5 });
+  assert.match(await page.textContent(".player .player-note"), /From 0:15(?!\d)/);
+});
+
 ui.test("Start over from the note goes back to the top", async ({ page, srv, signIn, freshProfile, api, lib }) => {
   const me = await freshProfile();
   await api.setProgress(me, lib.film1.id, 30, 60);

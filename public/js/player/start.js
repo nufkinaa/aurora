@@ -117,15 +117,17 @@ export const rememberLine = (kbps) => {
   // (a segment read back from the browser's own cache "arrives" at gigabits)
   ls.setJson(LINE_KEY, { kbps: Math.round(Math.min(kbps, 500000)), at: Date.now() });
 };
+// Four seconds early: you come back mid-sentence otherwise, and the last thing you saw is the
+// first thing you see (2026-10-07). Left more than a day ago, twenty: a scene to find the way in.
+export const stepBack = (row, now = Date.now()) =>
+  Math.max(0, Math.floor(row.position) - (row.updatedAt && now - row.updatedAt > 24 * 3600 * 1000 ? 20 : 4));
 // Where a title picks up: this exact file first, else the title's shared
 // history (the same episode watched from another source resumes where it
 // stopped). 0 = from the top.
 export const resumePoint = (item, restart = false) => {
   const p = progressFor(item.id) || titleProgressFor(item);
   return !restart && p && !p.finished && p.position > 10 && (!item.duration || p.position < item.duration - 20)
-    // four seconds early: you come back mid-sentence otherwise, and the
-    // last thing you saw is the first thing you see (2026-10-07)
-    ? Math.max(0, Math.floor(p.position) - 4)
+    ? stepBack(p)
     : 0;
 };
 

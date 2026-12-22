@@ -6,6 +6,7 @@ import { reportActivity } from "../ws.js";
 import { createWatchClock } from "../watchclock.js";
 import * as offline from "../offline.js";
 import { saveLocalPosition } from "../localplay.js";
+import { stepBack } from "./start.js";
 
 export const addPlace = (player) => {
   const { restart, item, isTorrent, video, onAir, stall, remoteStart, resumeAt, activityLabel,
@@ -133,10 +134,12 @@ export const addPlace = (player) => {
       prog.position > 10 &&
       prog.position < totalDuration() - 20
     ) {
-      // four seconds early, the same as resumeAt on the repackaged path
-      const at = Math.max(0, Math.floor(prog.position) - 4);
-      video.currentTime = at;
-      player.resumed(at);
+      // the same step back as resumeAt on the repackaged path
+      const at = stepBack(prog);
+      if (at > 0) {
+        video.currentTime = at;
+        player.resumed(at);
+      }
     } else if (player.usingTranscode && resumeAt > 0) {
       player.resumed(resumeAt);
     }
