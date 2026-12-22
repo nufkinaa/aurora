@@ -324,6 +324,6 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   companion object {
     private const val HEADROOM = .22f
     private const val NARROW = .72 // (of the picture's width)
-    private const val BEHIND = -.55 // the art moves up at not quite half the column's speed
+    private const val BEHIND = .45 // the art goes up with the column, at not quite half its speed
   }
 }
