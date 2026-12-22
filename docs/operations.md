@@ -53,7 +53,7 @@ The server and its supervisor agree on four exit codes:
 | --- | --- | --- |
 | 0 | stopped on request | stays stopped if it asked; otherwise starts it again after a second |
 | 1 (or any other) | crash | starts it again after the back-off; counted |
-| 3 | the watchdog restarting the server (memory over 1300 MB for a minute, or the loop stuck) | starts it again at once; not a crash |
+| 3 | the watchdog restarting the server (memory — see **Memory** below — or the loop stuck) | starts it again at once; not a crash |
 | 75 | "restart me now": the admin page's **Restart Aurora** and **Update and restart** | starts it again at once; not a crash |
 
 ## Restarting and stopping
@@ -61,7 +61,8 @@ The server and its supervisor agree on four exit codes:
 - **Restart from the admin page** (Server → Restart, or Actions → Restart
   Aurora / Update and restart): the server saves every store, tells every
   connected device "restarting — back in a few seconds", lets answers in
-  flight finish (4 seconds at most), ends its ffmpeg and download-engine
+  flight finish (4 seconds at most; a film being streamed is not waited for,
+  its player asks again), ends its ffmpeg and download-engine
   processes, and exits with code 75. The keeper starts it again at once;
   devices reconnect by themselves a few seconds later, each after a random
   delay. Measured on a private instance with a small library: down for about
@@ -172,9 +173,43 @@ the keeper is killed outright, the server notices its channel closing and
 stops by itself, and systemd starts both again.
 
 **Staying on pm2** is still possible: `pm2 start ecosystem.config.js`. pm2
+keeps the settings a process was started with: after `ecosystem.config.js`
+changed, a restart is not enough —
+`pm2 delete aurora && pm2 start ecosystem.config.js && pm2 save`. pm2
 restarts a process that dies; it does not notice one that hangs, and its log
 files need `pm2 install pm2-logrotate`. The admin page then shows *supervised
 by pm2*, and the Restart buttons work.
+
+## Memory
+
+What Aurora may use follows the machine (or the container's limit):
+`src/lib/memlimits.js`. On a 16 GB machine:
+
+| Line | 16 GB | What happens above it |
+| --- | --- | --- |
+| tidy up | 1.25 GB | the caches are let go and the garbage collected |
+| quiet restart | 2.5 GB for half an hour | a restart once nobody has watched for ten minutes, at most twice a day |
+| emergency | 6.2 GB, or the machine itself is running out | a restart at once |
+| the supervisor's own | 7.5 GB | pm2's `max_memory_restart` |
+
+Every ten minutes the figures are written to `data/watchdog.json` (a week of
+them, with every restart and its reason).
+
+On Linux three settings of the C library's allocator matter as much as the
+code: without them each of Node's ~45 threads keeps freed memory to itself
+(390 MB on nufurora.com, for good). `ecosystem.config.js` and the keeper set
+them; under anything else put them in the environment **before** `node`
+starts:
+
+```
+MALLOC_ARENA_MAX=2
+MALLOC_MMAP_THRESHOLD_=131072
+MALLOC_TRIM_THRESHOLD_=131072
+```
+
+The large caches are rows in `data/cache/cache.db` with the last used ones in
+memory (`src/lib/rowstore.js`). The file can be deleted while the server is
+stopped: it fills itself again.
 
 ## Changing the keeper's timings
 

@@ -31,7 +31,7 @@ module.exports = {
       // is watching). MUST carry a unit: pm2 parses it with the `bytes`
       // library, so a bare "15" means fifteen BYTES.
       max_memory_restart: supervisorLimit(),
-      kill_timeout: 8000, // let jsonstore flush on SIGINT before force-kill
+      kill_timeout: 12000, // longer than the server's own deadline (src/lib/shutdown.js HARD_MS)
       // libuv's threadpool serves ALL file I/O (every streaming read), DNS and
       // async crypto. It defaults to 4 threads regardless of machine size, so
       // on this box a few concurrent streams plus a password hash queued behind
