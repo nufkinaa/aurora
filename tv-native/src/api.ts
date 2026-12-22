@@ -364,6 +364,7 @@ export type MarkEntry = {
   item?: Record<string, unknown>;
   restore?: Progress | null;
 };
+export type How = 'loved' | 'good' | 'notforme';
 export type ProfileState = {
   progress: Record<string, Progress>;
   // The two maps a downloaded-only `progress` lookup misses entirely
@@ -1881,6 +1882,10 @@ export const api = {
     }),
   rate: (profileId: string, itemId: string, stars: number) =>
     post<{ratings: Record<string, number>}>(`/api/profiles/${profileId}/rating`, {itemId, stars}),
+  /** "How was it?" at the end: may this title be asked about? A yes counts; once each, on any screen. */
+  mayAskHow: (profileId: string, itemId: string) => post<{ask: boolean}>(`/api/profiles/${profileId}/verdict`, {itemId, ask: true}),
+  /** The answer, kept as stars. `itemId` is what was playing; the server knows its title. */
+  sayHow: (profileId: string, itemId: string, verdict: How) => post<{stars: number}>(`/api/profiles/${profileId}/verdict`, {itemId, verdict}),
   state: (profileId: string) =>
     request<ProfileState>(`/api/profiles/${profileId}/state`).then(st => {
       lastState = {profileId, at: Date.now(), st};

@@ -228,15 +228,6 @@ const writeJson = (key: string, value: unknown) => AsyncStorage.setItem(key, JSO
 // The presses on Skip intro, for "Always skip for this show?" (playback/skipRules.ts).
 export const loadSkipRun = (profileId: string) => readJson<Partial<SkipRun> | null>(`aurora.skips.${profileId}`, null);
 export const saveSkipRun = (profileId: string, run: SkipRun) => writeJson(`aurora.skips.${profileId}`, run);
-// The titles "How was it?" was asked about: once each, ever. True the first time.
-export async function firstAsk(profileId: string, title: string): Promise<boolean> {
-  const key = `aurora.asked.${profileId}`;
-  const got = await readJson<unknown>(key, []);
-  const list = Array.isArray(got) ? (got as string[]) : [];
-  if (list.includes(title)) return false;
-  writeJson(key, [title, ...list].slice(0, 400));
-  return true;
-}
 
 // ---------- [phone-remote] this TV as a device the phone can control (remote/identity.ts) ----------
 // The id is made once and kept for as long as the app is installed (the
