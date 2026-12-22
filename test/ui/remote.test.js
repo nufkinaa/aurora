@@ -63,6 +63,7 @@ const tapAt = async (page, sel) => {
 
 ui.test(`phone: Play on TV from a title page, then the whole remote — pause, ±10/±30, scrub, subtitles and their timing, audio, touchpad swipes and taps, D-pad buttons, Back, volume, mute, Stop, Continue watching`, { viewport: PHONE }, async ({ page, srv, api, lib, signIn, freshProfile }) => {
   const profile = await freshProfile();
+  await api.setProgress(profile, lib.film1.id, 20, 60);
   const tv = new SimTV({ url: srv.url, profile, name: "Living room TV" });
   await tv.start();
   try {
