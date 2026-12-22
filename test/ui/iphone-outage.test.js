@@ -71,12 +71,16 @@ ui.test("the server away for ten seconds under a film played as its file: the fi
   converted.length = 0;
   const outage = /\/stream\//;
   await page.route(outage, (route) => route.abort("connectionrefused"));
+  const saved = [];
+  page.on("request", (req) => { if (/\/progress$/.test(req.url()) && req.method() !== "GET") saved.push(JSON.parse(req.postData() || "{}").position); });
   await page.evaluate(() => document.querySelector(".player video").dispatchEvent(new Event("error")));
   await page.waitForTimeout(10000);
   await page.unroute(outage);
   await player.advancing(page, { by: 1, timeout: 60000 });
   const now = await player.clock(page);
   assert.ok(now >= at - 3, `the same spot: ${at}s before the outage, ${now}s after`);
+  await page.waitForTimeout(6000);
+  assert.ok(saved.length && saved.every((s) => s >= at - 3), `the saved place never fell back: ${JSON.stringify(saved)}`);
   assert.equal(await srcOf(page), plain, "the same file");
   assert.deepEqual(converted, [], "nothing converted");
 });

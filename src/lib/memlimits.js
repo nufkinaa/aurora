@@ -76,7 +76,7 @@ const supervisorLimit = () => `${Math.round((limits().hardRss * 1.2) / MB)}M`;
 // some 45 threads — 16 for files and compression, SQLite's, V8's own — and
 // on the production server they sat on 390 MB of nothing. Two arenas, and
 // large blocks given back at once, hold the same traffic in half the memory
-// (measured: docs/operations.md "Memory"). glibc reads these ONCE, when the
+// (1025 MB became 600 after the same quarter hour). glibc reads these ONCE, when the
 // process starts, so whatever starts the server must set them: the keeper
 // and ecosystem.config.js do, deploy/linux/aurora.service carries them.
 // Harmless elsewhere (musl, Windows and macOS do not read them).
