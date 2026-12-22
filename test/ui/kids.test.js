@@ -207,12 +207,17 @@ kidsTest("a normal profile is unaffected: the whole library, and the 18+ film pl
 
 kidsTest("a kids profile's Settings leave out what is not a child's to change", async ({ page, goto, signIn, profiles }) => {
   await signIn(profiles.kid);
-  await goto("#/preferences");
-  await waitForScreen(page);
-  await page.waitForSelector("#app .pref-section");
-  const heads = await page.evaluate(() => [...document.querySelectorAll("#app .pref-section .pref-head")].map((h) => h.textContent.trim()));
-  assert.ok(heads.includes("Appearance"));
-  assert.ok(!heads.includes("Downloads"), `a kids profile is offered the Downloads settings: ${JSON.stringify(heads)}`);
+  const lines = async (group) => {
+    await goto(`#/preferences/${group}`);
+    await page.waitForSelector("#app .set-main .line");
+    await page.waitForTimeout(400); // (a part that asks the server first)
+    return (await page.locator("#app .set-main").innerText()).split("\n").map((t) => t.trim());
+  };
+  const about = await lines("account");
+  assert.ok(about.includes("Leave Children mode"), JSON.stringify(about));
+  for (const grown of ["Password", "Email", "Google", "Sign out", "Delete this profile"]) assert.ok(!about.includes(grown), `a child is offered "${grown}"`);
+  assert.ok(!(await lines("downloads")).includes("Tidy up after me"));
+  assert.ok(!(await lines("devices")).some((t) => /signed in as you/i.test(t)));
 });
 
 // An empty Home on a kids profile says why — nothing rated for its age — and
