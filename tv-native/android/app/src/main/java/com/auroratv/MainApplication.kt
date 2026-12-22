@@ -56,7 +56,7 @@ class MainApplication : Application(), ReactApplication {
   }
 
   override val reactHost: ReactHost by lazy {
-    getDefaultReactHost(
+    TvCanvas.host(getDefaultReactHost(
       context = applicationContext,
       packageList =
         PackageList(this, frescoConfig()).packages.apply {
@@ -69,14 +69,13 @@ class MainApplication : Application(), ReactApplication {
           if (BuildConfig.PHONE) add(PhonePackage())
         },
       jsMainModulePath = if (BuildConfig.PHONE) "index.phone" else "index", // what Metro serves to a development build
-    )
+    ))
   }
 
   override fun attachBaseContext(base: Context) = super.attachBaseContext(TvCanvas.of(base))
 
   override fun onCreate() {
     super.onCreate()
-    TvCanvas.tellReact(this)
     // react-native-video asks these about every film (night mode and dialogue boost; the head start;
     // Dolby Vision in two layers)
     AudioFx.install()

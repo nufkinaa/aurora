@@ -3,7 +3,6 @@ package com.auroratv
 import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Bundle
@@ -27,6 +26,7 @@ import com.facebook.react.ReactActivityDelegate
 import com.facebook.react.ReactApplication
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
 import com.facebook.react.defaults.DefaultReactActivityDelegate
+import com.facebook.react.uimanager.DisplayMetricsHolder
 
 class MainActivity : ReactActivity() {
 
@@ -45,11 +45,16 @@ class MainActivity : ReactActivity() {
     val now = resources.configuration.fontScale
     shownWith = now
     super.onCreate(null)
+    window.decorView.viewTreeObserver.addOnPreDrawListener {
+      TvCanvas.tellReact(applicationContext)
+      true
+    }
     // The TV's font size changed while Aurora ran: the activity is new but React lives on with text
     // measured for the old one (cut-off labels), so React starts again.
     if (was != null && was != now) {
       Log.i(TAG, "[display] font scale $was → $now: starting the app again")
       try {
+        DisplayMetricsHolder.initDisplayMetrics(applicationContext)
         TvCanvas.tellReact(applicationContext)
         (application as? ReactApplication)?.reactHost?.reload("display changed")
       } catch (t: Throwable) {
@@ -59,11 +64,6 @@ class MainActivity : ReactActivity() {
   }
 
   override fun attachBaseContext(base: Context) = super.attachBaseContext(TvCanvas.of(base))
-
-  override fun onConfigurationChanged(newConfig: Configuration) {
-    super.onConfigurationChanged(newConfig)
-    TvCanvas.tellReact(applicationContext) // (React Native has just asked the display again)
-  }
 
   override fun onNewIntent(intent: Intent) {
     searchToLink(intent)

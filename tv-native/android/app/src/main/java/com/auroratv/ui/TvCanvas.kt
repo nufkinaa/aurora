@@ -2,7 +2,10 @@ package com.auroratv.ui
 
 import android.content.Context
 import android.content.res.Configuration
+import android.os.Bundle
 import com.auroratv.BuildConfig
+import com.facebook.react.ReactHost
+import com.facebook.react.interfaces.fabric.ReactSurface
 import com.facebook.react.uimanager.DisplayMetricsHolder
 import kotlin.math.abs
 import kotlin.math.max
@@ -27,15 +30,27 @@ internal object TvCanvas {
     return base.createConfigurationContext(Configuration().apply { densityDpi = dpi })
   }
 
-  /** React Native asks the display itself, which knows nothing of ours. */
+  /**
+   * React Native asks the display itself, which knows nothing of ours, and does so again whenever a page is
+   * made, the settings change or the display turns: letters would then be measured narrower than they are
+   * drawn. So it is put right at once ([host]) and before every drawing (MainActivity).
+   */
   fun tellReact(app: Context) {
-    DisplayMetricsHolder.initDisplayMetrics(app)
     if (BuildConfig.PHONE) return
+    DisplayMetricsHolder.initDisplayMetricsIfNotInitialized(app)
     val ours = app.resources.displayMetrics
     val screen = DisplayMetricsHolder.getScreenDisplayMetrics()
+    if (screen.density == ours.density) return
     screen.density = ours.density
     screen.densityDpi = ours.densityDpi
   }
+
+  fun host(host: ReactHost): ReactHost =
+    if (BuildConfig.PHONE) host
+    else object : ReactHost by host {
+      override fun createSurface(context: Context, moduleName: String, initialProps: Bundle?): ReactSurface =
+        host.createSurface(context, moduleName, initialProps).also { tellReact(context.applicationContext) }
+    }
 
   /** Whether nothing is scaled: a hardware layer is a picture made before that, and would come out soft. */
   fun drawnOneToOne(context: Context): Boolean {
