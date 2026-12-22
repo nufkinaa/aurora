@@ -166,7 +166,10 @@ export default function Episodes({
             uiId="detail.season.pick"
             words={t.seasons.map(s => ({id: String(s.number), label: s.number ? `Season ${s.number}` : 'Specials'}))}
             on={String(number)}
-            onPick={id => onSeason(+id)}
+            onPick={id => {
+              setOpen(null); // (an opened fold takes focus as it appears: not from the words)
+              onSeason(+id);
+            }}
             inset={spacing.contentLeft}
             chosenRef={setChosen}
             onFocusChange={f => f && onFocus()}
