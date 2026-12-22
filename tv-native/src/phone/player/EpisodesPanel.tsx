@@ -16,7 +16,7 @@ const SEEN = 0.95;
 
 const bare = (title?: string | null) => !title || /^Episode \d+$/.test(title);
 
-type RowProps = {e: Episode; name: string; share: number; here: boolean; onPick: (e: Episode) => void};
+type RowProps = {e: Episode; name: string; share: number; here: boolean; onPick: (e: Episode, name: string) => void};
 const Row = React.memo(function EpisodeRow({e, name, share, here, onPick}: RowProps) {
   const seen = !here && share >= SEEN;
   return (
@@ -27,7 +27,7 @@ const Row = React.memo(function EpisodeRow({e, name, share, here, onPick}: RowPr
       accessibilityRole="button"
       accessibilityState={{selected: here}}
       accessibilityLabel={`${name}, episode ${e.episode}${here ? ', you are watching this one' : seen ? ', watched' : ''}`}
-      onPress={() => onPick(e)}
+      onPress={() => onPick(e, name)}
       style={s.row}>
       <View style={s.still}>
         <Image source={imgSrc(`/img/still/${encodeURIComponent(e.id)}`) || undefined} style={StyleSheet.absoluteFill} resizeMode="cover" fadeDuration={0} />
@@ -81,9 +81,9 @@ export default function EpisodesPanel({p, foot}: {p: Session; foot: number}) {
   const seasons = useMemo(() => (show?.seasons || []).filter(x => x.episodes.length), [show]);
   const now = seasons.find(x => x.number === season) || seasons[0];
   const pick = useCallback(
-    (e: Episode) => {
+    (e: Episode, name: string) => {
       if (e.id === id) return p.close();
-      p.goNext({kind: 'library', id: e.id, season: e.season, episode: e.episode, name: bare(e.title) ? '' : e.title!, label: `S${e.season} E${e.episode}`}, false);
+      p.goNext({kind: 'library', id: e.id, season: e.season, episode: e.episode, name: bare(name) ? '' : name, label: `S${e.season} E${e.episode}`}, false);
     },
     [p, id],
   );
