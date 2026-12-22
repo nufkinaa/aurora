@@ -8,7 +8,7 @@ import { untilLeave } from "../router.js";
 import { dataMode, setDataMode } from "../net.js";
 import * as remote from "../remote.js";
 import { showReportSheet } from "../report.js";
-import { goLine, switchLine, choiceLine, part, prefNow, savePref, sinceWords } from "./lines.js";
+import { goLine, switchLine, choiceLine, part, later, prefNow, savePref, sinceWords } from "./lines.js";
 
 const installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 
@@ -72,11 +72,10 @@ const groupSessions = (rows) => {
   }
   return [...by.values()].sort((a, b) => b.current - a.current || b.at - a.at);
 };
-const signedPart = async () => {
-  if (!state.user) return null;
+const signedIn = async () => {
   let rows = null;
   try { rows = (await api.accountSessions()).sessions || []; } catch {}
-  if (!rows) return part("Signed in as you", el("p", { class: "set-hint" }, "Couldn't read the list. Try again in a moment."));
+  if (!rows) return el("p", { class: "set-hint" }, "Couldn't read the list. Try again in a moment.");
   const box = el("div", {});
   let all = false;
   const paint = () => {
@@ -109,18 +108,17 @@ const signedPart = async () => {
     ].filter(Boolean));
   };
   paint();
-  return part("Signed in as you", box);
+  return box;
 };
 
-export const devices = async () => {
+export const devices = () => {
   const kid = !!state.profile.kids;
-  const signed = kid ? null : await signedPart();
   return [
     !kid && tvPart(),
     thisPart(),
-    signed,
     part("Help",
       !installed() && goLine({ label: "Get the apps", note: "For your TV, phone and computer.", to: "/install", ui: "settings.apps" }),
       goLine({ label: "Report a problem", ui: "you.report", do: () => showReportSheet() })),
+    !kid && state.user && later(part("Signed in as you"), signedIn()),
   ];
 };

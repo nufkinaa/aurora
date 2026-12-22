@@ -163,10 +163,10 @@ export const renderDownloads = async (root) => {
   here.body.before(room, safari);
   const nothing = el("div", { hidden: true });
   const files = yourFilesSection();
+  // (its parts stand one above the other: they come together, once both lists were read)
+  const body = el("div", { class: "dl-page", hidden: true }, down, moving.node, failed, ready.node, here.node, nothing, files);
   root.append(screen);
-  screen.append(
-    el("div", { class: "page-head" }, el("h1", { class: "page-title" }, "Downloads"), trip),
-    el("div", { class: "dl-page" }, down, moving.node, failed, ready.node, here.node, nothing, files));
+  screen.append(el("div", { class: "page-head" }, el("h1", { class: "page-title" }, "Downloads"), trip), body);
 
   // ---------- what the server fetches ----------
   const serverRows = () => myDownloads().filter((j) => !j.smart && (["pending", "approved", "downloading"].includes(j.status) || (j.status === "done" && !j.libraryId))).sort((a, b) => (b.status === "downloading") - (a.status === "downloading") || byAt(a, b)).map((j) => ({
@@ -313,8 +313,12 @@ export const renderDownloads = async (root) => {
 
   // ---------- drawing ----------
   let known = !can; // the copies have been read (nothing is called empty before)
+  let waited = false; // (a slow server does not keep back what is here)
+  setTimeout(() => { waited = true; if (screen.isConnected) paint(); }, 1200);
   const paint = () => {
     const net = online();
+    const read = !net || !state.profile || state.downloadsFailed !== null;
+    body.hidden = !(known && (read || waited));
     if (trip) trip.hidden = !(net && state.profile);
     down.hidden = net;
     const going = [...(can ? copyRows() : []), ...(state.noServer ? [] : serverRows()), ...(can && !state.noServer ? wishRows() : [])];
@@ -334,7 +338,7 @@ export const renderDownloads = async (root) => {
     here.node.hidden = !mine.length;
     keep(here.body, mine, makeCard, setCard);
     if (repaintShow) repaintShow();
-    const empty = known && !going.length && !dead.length && !done.length && !mine.length;
+    const empty = known && read && !going.length && !dead.length && !done.length && !mine.length;
     nothing.hidden = !empty;
     if (empty) nothing.replaceChildren(state.downloadsFailed && net
       ? emptyState({ title: "Couldn't load your downloads", text: "Aurora didn't answer. It tries again by itself." })

@@ -78,7 +78,7 @@ const catchUp = async () => {
     readFor = pid;
     failed = false;
     tries = 0;
-    if (state.downloadsFailed) heard(true);
+    if (state.downloadsFailed !== false) heard(true);
     const ids = new Set(list.map((j) => j.id));
     for (const id of [...downloads.keys()]) if (!ids.has(id)) emit({ type: "download_removed", id });
     for (const job of list) emit({ type: "download_update", job, caughtUp: true });

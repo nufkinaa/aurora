@@ -55,13 +55,16 @@ export const renderPreferences = async (root, { group } = {}) => {
     const mine = ++turn;
     const what = page || now;
     mark();
+    const back = page || phone() ? el("button", { type: "button", class: "set-back focusable", "data-ui": "settings.back", onclick: () => (cameFrom() === up ? history.back() : navigate(up)) }, el("i", { "aria-hidden": "true", html: icons.chevronLeft }), page ? now.label : "Settings") : null;
+    const show = (kids) => main.replaceChildren(...[back, el("h2", {}, what.label), ...kids].flat().filter(Boolean));
+    // (its name stands there while its lines wait for the server)
+    if (!main.firstChild) show([]);
     let kids;
     try { kids = await (await what.load())({ redraw: draw }); }
     catch (e) { console.error(e); kids = [emptyState({ title: "Couldn't open this", text: "Try again in a moment.", action: { label: "Try again", onclick: draw } })]; }
     if (mine !== turn || gone) return;
     const at = document.activeElement && main.contains(document.activeElement) ? [...main.querySelectorAll(".focusable")].indexOf(document.activeElement) : -1;
-    const back = page || phone() ? el("button", { type: "button", class: "set-back focusable", "data-ui": "settings.back", onclick: () => (cameFrom() === up ? history.back() : navigate(up)) }, el("i", { "aria-hidden": "true", html: icons.chevronLeft }), page ? now.label : "Settings") : null;
-    main.replaceChildren(...[back, el("h2", {}, what.label), ...kids].flat().filter(Boolean));
+    show(kids);
     if (at >= 0) main.querySelectorAll(".focusable")[at]?.focus({ preventScroll: true });
   };
   const open = (g) => {

@@ -68,6 +68,11 @@ export const savePref = async (fields) => {
   catch (e) { p.prefs = was; throw e; }
 };
 
+// Lines that wait for the server join the end of their part (a part that waits stands last: nothing moves).
+export const later = (section, coming) => {
+  Promise.resolve(coming).then((kids) => section.append(...[kids].flat().filter(Boolean)), () => {});
+  return section;
+};
 export const part = (title, ...kids) => el("section", { class: "set-part" }, title ? el("h3", {}, title) : null, ...kids);
 
 // "today", "yesterday", "on Tuesday", "3 weeks ago", "in March 2024"

@@ -3,7 +3,7 @@ import { el, toast, openDialog, confirmSheet } from "../ui.js";
 import { state, setProfile, loadProfiles } from "../state.js";
 import { api } from "../api.js";
 import { paintFace } from "../shell.js";
-import { forgetProfile } from "../store.js";
+import { forgetProfile, ls } from "../store.js";
 import { goLine, switchLine, part, prefNow, savePref } from "./lines.js";
 
 const FACES = [
@@ -224,12 +224,18 @@ const deleteMe = async () => {
   location.reload();
 };
 
+// Can this server connect Google? Remembered, so the page waits for it once a device at most.
+const canGoogle = () => {
+  const had = ls.get("aurora-google");
+  const ask = api.serverInfo().then((i) => { ls.set("aurora-google", i.google ? "1" : "0"); return !!i.google; }, () => false);
+  return had ? had === "1" : Promise.race([ask, new Promise((done) => setTimeout(done, 4000, false))]);
+};
+
 export const account = async ({ redraw }) => {
   const p = state.profile;
   const u = state.user;
   const kid = p.kids || null;
-  let google = false;
-  if (u && !kid) { try { google = !!(await api.serverInfo()).google; } catch {} }
+  const connect = !!(u && !kid && !u.hasGoogle && (await canGoogle()));
   const who = el("button", { type: "button", class: "line who focusable", "data-ui": "settings.face", onclick: () => openFace(redraw) },
     face(p), el("span", { class: "line-words" }, el("b", { dir: "auto" }, p.name), u && u.username ? el("small", {}, `@${u.username}`) : null),
     el("span", { class: "val" }, "Change"));
@@ -238,7 +244,7 @@ export const account = async ({ redraw }) => {
     part(null,
       u && !kid && goLine({ label: "Email", value: u.email || "Add", ui: "settings.email", do: () => openEmail(redraw) }),
       !kid && goLine({ label: "Password", value: p.hasPassword ? "Change" : "None", ui: "settings.password", do: () => openPassword(redraw) }),
-      u && !kid && (u.hasGoogle || google) && (u.hasGoogle
+      u && !kid && (u.hasGoogle || connect) && (u.hasGoogle
         ? el("div", { class: "line" }, el("b", {}, "Google"), el("span", { class: "val done" }, "Connected"))
         : goLine({ label: "Google", value: "Connect", note: "Sign in with one tap.", ui: "settings.google", do: () => connectGoogle(redraw) })),
       !u && !kid && state.authMode && state.authMode !== "open" && (await signInLine(redraw)),

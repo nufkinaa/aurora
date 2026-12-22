@@ -6,7 +6,7 @@ import { api } from "../api.js";
 import { playerPrefs } from "../store.js";
 import { untilLeave } from "../router.js";
 import { openItem } from "../components.js";
-import { goLine, switchLine, part, prefNow, savePref, sinceWords } from "./lines.js";
+import { goLine, switchLine, part, later, prefNow, savePref, sinceWords } from "./lines.js";
 
 // ---------- people whose recommendations you muted ----------
 const openMuted = (settings, line) => {
@@ -39,17 +39,17 @@ const recommendations = async () => {
   ];
 };
 
-export const watching = async () => {
+export const watching = () => {
   const kid = !!state.profile.kids;
+  const like = part("What you like",
+    goLine({ label: "Tap a few you loved", note: "Home learns from them.", to: "#/taste", ui: "settings.taste" }),
+    goLine({ label: "What you've watched", to: "#/preferences/watched", ui: "settings.history" }));
   return [
     part(null,
       switchLine({ label: "Play the next episode by itself", note: "It starts a few seconds after the credits begin.", on: playerPrefs.get("autoplayNext", true), ui: "settings.next", set: (on) => { playerPrefs.set("autoplayNext", on); setPersonPref("autoplayNext", on); } }),
       switchLine({ label: "Always skip intros", note: "Recaps too. You can always go back.", on: prefNow("skipIntros", false) === true, ui: "settings.skipintros", set: (on) => savePref({ skipIntros: on }) }),
       !kid && switchLine({ label: "Have the next episode ready", note: "Aurora fetches it while you watch, so it starts at once.", on: prefNow("smartDownloads", true) !== false, ui: "settings.smartnext", set: (on) => savePref({ smartDownloads: on }) })),
-    part("What you like",
-      goLine({ label: "Tap a few you loved", note: "Home learns from them.", to: "#/taste", ui: "settings.taste" }),
-      goLine({ label: "What you've watched", to: "#/preferences/watched", ui: "settings.history" }),
-      ...(kid ? [] : await recommendations())),
+    kid ? like : later(like, recommendations()),
   ];
 };
 
