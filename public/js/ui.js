@@ -781,7 +781,7 @@ let toastRoot;
 export const emptyState = ({ title = "", text = null, action = null, hint = null, compact = false, cls = "", role = null } = {}) => {
   const acts = (Array.isArray(action) ? action : action ? [action] : []).slice(0, 2).map((a, i) => {
     if (a && a.nodeType) return a;
-    const attrs = { class: `btn focusable${a.primary ?? i === 0 ? " btn-primary" : ""}`, "data-ui": a.ui || null, onclick: a.onclick || null };
+    const attrs = { class: `btn focusable${a.primary ?? i === 0 ? " btn-primary" : ""}`, "data-ui": a.ui || null, "data-again": a.label === "Try again" ? "" : null, onclick: a.onclick || null };
     return a.href ? el("a", { ...attrs, href: a.href }, a.label) : el("button", { ...attrs, type: "button" }, a.label);
   });
   return el("div", { class: `empty${compact ? " compact" : ""}${cls ? ` ${cls}` : ""}`, role },

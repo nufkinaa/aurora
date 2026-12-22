@@ -220,8 +220,11 @@ const bannerPlace = () => {
 window.addEventListener("aurora-route-start", bannerPlace);
 window.addEventListener("hashchange", bannerPlace);
 const hideOfflineBanner = () => {
-  document.getElementById(BANNER_ID)?.remove();
+  const b = document.getElementById(BANNER_ID);
+  if (!b) return;
+  b.remove();
   document.documentElement.classList.remove("net-off");
+  document.querySelector("#app .empty [data-again]")?.click(); // (a page that could not be had meanwhile asks again by itself)
 };
 // The device says it lost its connection: that is known now, not after two
 // failed tries. One request that asks nothing settles whether Aurora is out

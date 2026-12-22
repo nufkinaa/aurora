@@ -274,8 +274,6 @@ ui.test("a profile made a kids one since the copy was kept is not painted from i
   st.hold = null;
 });
 
-ui.run({ concurrency: 2 });
-
 ui.test("the large picture belongs to the title on the page: another title a moment later, both pictures on their way; and one that has none", { allow: [/Failed to load resource/] }, async ({ page, goto, signIn, freshProfile }) => {
   await page.route(/\/img\/ext\?/, async (route) => {
     const u = decodeURIComponent(route.request().url());
@@ -300,3 +298,5 @@ ui.test("the large picture belongs to the title on the page: another title a mom
   await page.waitForTimeout(1500);
   assert.equal(await pictures(), "");
 });
+
+ui.run({ concurrency: 2 });

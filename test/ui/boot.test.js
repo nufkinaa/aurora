@@ -104,6 +104,7 @@ ui.test("sign-in required, a signed-in visitor comes back: straight to Home, eve
     for (const day of ["the same tab", "the next day"]) {
       // (opened again: the tab, and the unlock it held, are gone — the sign-in is not)
       if (day === "the next day") await page.evaluate(() => sessionStorage.clear());
+      await page.waitForLoadState("networkidle"); // (what the page before still asks is not this load's)
       r.mark();
       await page.reload({ waitUntil: "domcontentloaded" });
       await waitForScreen(page);
@@ -372,7 +373,18 @@ ui.test("a normal boot never meets the server's turn-taking: no 429 on any route
   }
 });
 
-ui.run({ concurrency: 1 });
+ui.test("no line: the page says it did not open, and opens by itself when the line is back", { allow: [/ERR_INTERNET_DISCONNECTED/, /Failed to (load resource|fetch)/] }, async ({ page, context, srv, goto, signIn, freshProfile }) => {
+  await setMode(srv.api, "open");
+  await signIn(await freshProfile());
+  await goto("#/movies");
+  await context.setOffline(true);
+  await page.waitForSelector("#offline-banner");
+  await page.evaluate(() => { location.hash = "#/household"; });
+  await page.waitForSelector("#app .empty [data-again]");
+  await context.setOffline(false);
+  await page.waitForSelector('#app .empty-title:text-is("Nothing here yet")', { timeout: 30000 });
+  assert.equal(await page.locator("#offline-banner").count(), 0);
+});
 
 ui.test("a part of the site is lost on the way: it is loaded again by itself; lost again, the page says so and has a way on", { allow: [/Failed to (load resource|fetch dynamically imported module)/, /This page didn't open/] }, async ({ page, goto, signIn, srv, freshProfile }) => {
   await setMode(srv.api, "open");
@@ -392,3 +404,5 @@ ui.test("a part of the site is lost on the way: it is loaded again by itself; lo
   await page.evaluate(() => { location.hash = "#/calendar"; });
   await page.waitForSelector('#app .empty-title:text-is("This page didn\'t open")');
 });
+
+ui.run({ concurrency: 1 });

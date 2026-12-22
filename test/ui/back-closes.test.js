@@ -15,6 +15,7 @@ const menu = (page) => page.evaluate(async () => {
   const { openMenu } = await import("/js/menu.js");
   const { openDialog } = await import("/js/ui.js");
   const b = document.createElement("button");
+  b.style.cssText = "position: fixed; left: 40px; top: 120px"; // (on the screen, however long the page is)
   document.querySelector("#app .screen").append(b);
   openMenu(b, [{ label: "Ask", do: () => { window._d = openDialog({ title: "Asked", body: [] }); } }, { label: "Go", to: "#/movies" }]);
 });
@@ -105,8 +106,6 @@ ui.test("a page opened the moment a sheet closes stays open, and Back from it le
   }
 });
 
-ui.run({ concurrency: 2 });
-
 ui.test("phone: a sheet is pulled down to put it away; a small pull lets it go back", { viewport: PHONE }, async ({ page, goto, signIn, freshProfile }) => {
   await signIn(await freshProfile());
   await goto("#/");
@@ -129,3 +128,5 @@ ui.test("phone: a sheet is pulled down to put it away; a small pull lets it go b
   await page.waitForFunction(() => !document.querySelector(".ui-overlay"));
   assert.equal(await page.evaluate(() => location.hash || "#/"), "#/");
 });
+
+ui.run({ concurrency: 2 });
