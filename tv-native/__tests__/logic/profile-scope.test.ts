@@ -231,7 +231,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     onProfileRead: 'a callback set once by SessionWiring',
   },
   'profileScope.ts': {clearers: 'the registry itself'},
-  'routeTiming.ts': {cur: 'the visit being timed (a usage event; the queue it goes to is the profile’s)', early: 'the same'},
+  'routeTiming.ts': {cur: 'the visit being timed (a usage event; the queue it goes to is the profile’s)', early: 'the same', opened: 'route keys: which screens were opened this run'},
   'realtime.ts': {
     beatTimer: 'the socket’s heartbeat timer (docs/watch-time.md)',
     answerTimer: 'the socket’s heartbeat timer',

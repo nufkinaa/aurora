@@ -285,7 +285,12 @@ function DetailHero({
           ))}
         </View>
         {children ? (
-          <View style={[styles.actions, dense && styles.actionsDense]}>{children}</View>
+          // RIGHT from Play stays on Play. Nothing stands beside it, and Android's search
+          // took the first disc of the row BELOW that reaches further right than the
+          // button does — the fourth one, whatever it was.
+          <TVFocusGuideView trapFocusRight style={[styles.actions, dense && styles.actionsDense]}>
+            {children}
+          </TVFocusGuideView>
         ) : null}
         {secondary ? <View style={styles.actionsSecondary}>{secondary}</View> : null}
         {banner}
@@ -1783,6 +1788,12 @@ export default function Detail({
     season,
   );
   const curSeason = uiSeasons.find(s => s.number === openSeason) || uiSeasons[0];
+  // The open season's pill, for the focus guide round the row: DOWN from the buttons (and UP
+  // from the episodes) lands on the season you are looking at. Without it Android took the pill
+  // nearest above or below — Season 1, whichever was open. (The View round the pill, not the
+  // Focusable: its ref is not a native view, and the guide needs one.)
+  const [seasonPill, setSeasonPill] = useState<View | null>(null);
+  const seasonAim = useMemo(() => (seasonPill ? [seasonPill] : []), [seasonPill]);
 
   // ---- marking watched (elia, 2026-10-07: "tv should also have the control
   // like the web for things like mark season watched"). The same two writes
@@ -2757,6 +2768,7 @@ export default function Detail({
         <Text style={styles.dockTitle}>Episodes</Text>
         <View>
           {uiSeasons.length > 1 ? (
+            <TVFocusGuideView autoFocus destinations={seasonAim}>
             <FlatList
               data={uiSeasons}
               horizontal
@@ -2765,6 +2777,7 @@ export default function Detail({
               style={styles.seasonRow}
               contentContainerStyle={styles.seasonRowContent}
               renderItem={({item: se, index}) => (
+                <View collapsable={false} ref={se.number === curSeason?.number ? setSeasonPill : undefined}>
                 <Focusable uiId="detail.season.pick"
                   round
                   light={se.number === curSeason?.number}
@@ -2776,8 +2789,10 @@ export default function Detail({
                     {`Season ${se.number}`}
                   </Text>
                 </Focusable>
+                </View>
               )}
             />
+            </TVFocusGuideView>
           ) : null}
           {/* the site's season pill: one press ticks the aired episodes off (or back) */}
           {seasonAired.length > 0 ? (
