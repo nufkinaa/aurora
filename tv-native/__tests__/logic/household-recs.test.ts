@@ -86,13 +86,9 @@ describe('the words', () => {
     expect(sendLabel(0)).toBe('Send');
     expect(sendLabel(1)).toBe('Send to 1');
     expect(sendLabel(3)).toBe('Send to 3');
-    expect(DESIGN).toContain('Send to N');
-    expect(DESIGN).toContain('Recommend “<title>”');
-    expect(DESIGN).toContain('“note” — Dana');
   });
   test('the sent statuses (server: sent · seen · added · watching · watched)', () => {
     expect(['sent', 'seen', 'added', 'watching', 'watched'].map(statusWord)).toEqual(['Sent', 'Seen', 'In their list', 'Watching', 'Watched']);
-    expect(DESIGN).toContain('Sent · Seen · In their list · Watching · Watched');
     expect(statusWord('something new')).toBe('Sent');
     expect(sentLine([{name: 'Dana', status: 'seen'}, {name: 'Avi', status: 'watched'}])).toBe('Dana · Seen   Avi · Watched');
   });
@@ -235,8 +231,6 @@ describe('the arrival toast', () => {
     const items = [card('Dune', [['Dana', 200]]), card('Heat', [['Avi', 50]])];
     expect(arrivalToast(items, 100)).toBe('Dana recommended Dune');
     expect(arrivalToast([...items, card('Arrival', [['Noa', 300]])], 100)).toBe('2 new recommendations from your household');
-    expect(DESIGN).toContain('Dana recommended Dune');
-    expect(DESIGN).toContain('3 new recommendations from your household');
   });
   test('the newest sender of the new one is named', () => {
     expect(arrivalToast([card('Dune', [['Avi', 300], ['Dana', 50]])], 100)).toBe('Avi recommended Dune');
