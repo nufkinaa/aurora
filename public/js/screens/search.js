@@ -6,7 +6,7 @@ import { el, $, icons, debounce, restoreScrollY, emptyState, posterImg, backupPo
 import { api } from "../api.js";
 import { track } from "../usage.js";
 import { tmStart, tmLap } from "../telemetry.js"; // [analytics]
-import { state, loadLibrary, audienceKey, refreshProgress } from "../state.js";
+import { state, loadLibrary, audienceKey } from "../state.js";
 import { navigate, untilLeave } from "../router.js";
 import { onMessage } from "../ws.js";
 import { card, landscapeOf } from "../components.js";
@@ -19,12 +19,13 @@ import { attachRowArrows } from "../rowArrows.js";
 import { attachVoice } from "../voice.js";
 import { playButton, moreButton } from "../hero.js";
 import { runSearch, SEARCH_TEXT, noResultsText } from "../searchflow.js";
-import { viewOf, added, isSure, isSentence, lineOf, playHref, pageHref, nextEpisode } from "../finds.js";
+import { viewOf, added, isSure, isSentence, lineOf, pageHref } from "../finds.js";
+import { playNow } from "../playnow.js";
 import { recents } from "../recents.js";
 
 // Coming back to Search: the words, the results and the place.
 let searchMemory = null;
-addEventListener("aurora-profile", (e) => { if (e.detail && e.detail.relist) searchMemory = null; });
+addEventListener("aurora-profile", (e) => { if (e.detail && e.detail.relist) searchMemory = null; answers.clear(); });
 // #/search/<words> (a cast card in the player links there)
 export const presetSearch = (q) => {
   if (q && q.trim()) searchMemory = { q: q.trim().slice(0, 80), scrollY: 0, owner: audienceKey() };
@@ -38,7 +39,7 @@ const THINK = 1100; // a sentence left standing this long is a question
 const CATALOG_MIN = 3; // letters, while typing: the server asks the catalogue from here
 const EXAMPLES = ["Something funny for the whole family", "A crime show like Breaking Bad", "A sad film set in space"];
 const touch = () => matchMedia("(hover: none)").matches;
-let ai = null; // whether this server can answer a sentence
+let ai = null; // (a promise) whether this server can answer a sentence
 const askable = () => (ai ||= api.aiStatus().then((s) => !!s.enabled).catch(() => false));
 const answers = new Map(); // question -> { items } (this visit)
 
@@ -50,17 +51,7 @@ const leadOf = (item, episode, { onLeave }) => {
   const page = pageHref(item, episode);
   const open = () => { onLeave(item); navigate(page); };
   const art = phone ? item.cover || item.poster || backupPosterUrl(item) : landscapeOf(item) || item.cover || item.poster;
-  const play = playButton("Play", async () => {
-    onLeave(item);
-    const href = playHref(item, episode);
-    if (href) return navigate(href);
-    play.classList.add("busy");
-    try {
-      const [whole] = await Promise.all([api.item(item.inLibrary), refreshProgress().catch(() => {})]);
-      const next = nextEpisode(whole.item || whole, state.progress);
-      navigate(next ? `#/play/${encodeURIComponent(next.id)}` : page);
-    } catch { navigate(page); }
-  }, { "data-ui": "search.best.play" });
+  const play = playButton("Play", () => { onLeave(item); playNow(item, { episode, button: play }); }, { "data-ui": "search.best.play" });
   const list = canList(item) && el("button", { type: "button", class: "btn btn-icon focusable", "data-ui": "search.best.mylist", onclick: () => setInMyList(item, !inMyList(item)) });
   const paintList = () => {
     if (!list) return;

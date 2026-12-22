@@ -13,7 +13,7 @@ const dock = $("#dock");
 const PLACES = {
   "": "home", movies: "movies", movie: "movies", shows: "shows", show: "shows", list: "list", calendar: "list",
   search: "search", discover: "search", person: "search", downloads: "downloads", saved: "downloads",
-  you: "you", preferences: "you", new: "you", wrapped: "you", taste: "you", household: "you", group: "you", pick: "search",
+  you: "you", preferences: "you", new: "you", wrapped: "you", taste: "you", household: "you", group: "you", choose: "search", franchise: "search",
 };
 const IN_DOCK = { movies: "browse", shows: "browse", search: "browse" };
 let place = null;

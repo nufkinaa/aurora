@@ -257,7 +257,7 @@ export const renderHome = async (root) => {
   if (promo) under.append(promo);
 
   const rowsHost = el("div");
-  under.append(rowsHost);
+  under.append(rowsHost, el("a", { class: "btn focusable home-choose", href: "#/choose", "data-ui": "home.choose" }, "Help me choose")); // (screens/choose.js)
 
   // Progressive render: the first few shelves fill the space under the hero
   // and paint immediately; the rest (offscreen) are appended one-per-frame so
