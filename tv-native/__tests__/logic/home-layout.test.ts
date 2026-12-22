@@ -24,6 +24,13 @@ test('the others rest at the top inset, clamped to the end of the column', () =>
   expect(rest(10)).toBeLessThan(L.tops[10] - PAGE_Y);
 });
 
+test('a short page (faces, one shelf) never keeps a strip of the first screen at the top', () => {
+  const short = layoutOf(HERO, [180, POSTER], VIEW);
+  const colH = HERO + 180 + POSTER + 27;
+  expect(colH - VIEW).toBeLessThan(HERO - PAGE_Y); // (where the clamp alone would stop)
+  expect(restOffset(1, short, colH, PAGE_Y)).toBe(HERO - PAGE_Y);
+});
+
 test("what shows at rest: the shelf above (its cards' feet), the focused one and the next, no cut heading", () => {
   expect(visibleBetween(rest(5), rest(5), L)).toEqual({from: 4, to: 6});
   expect(visibleBetween(0, 0, L)).toEqual({from: 0, to: 0});
