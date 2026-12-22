@@ -3,7 +3,7 @@
 import { el, icons, reducedMotion } from "../ui.js";
 import { api, setAuthToken } from "../api.js";
 import { state, setProfile, loadProfiles, recentProfileIds } from "../state.js";
-import { doorPage, ask, question, quiet, keepSwitch, whyNot, cap } from "../door.js";
+import { doorPage, faceOf, ask, question, quiet, keepSwitch, whyNot, cap } from "../door.js";
 import { rememberProfile, savedToken, keepHere, setKeep } from "../store.js";
 import { showClaim } from "../claim.js";
 import { showLoginScreen } from "./login.js";
@@ -12,9 +12,6 @@ import { profilePicked } from "../telemetry.js"; // [analytics]
 
 // From this many faces on, a field to find one
 const SEARCH_FROM = 13;
-
-const faceOf = (p) => el("span", { class: "avatar", "aria-hidden": "true", style: p.avatarImage ? null : { background: p.color || "" } },
-  p.avatarImage ? el("img", { src: p.avatarImage, alt: "" }) : p.avatar || "");
 
 // Children mode holds this browser and somebody else was pressed: its passcode first, unless the
 // way leads to a profile at least as strict (the rule of POST /api/kids/enter). true: go on.

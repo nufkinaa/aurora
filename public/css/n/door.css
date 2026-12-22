@@ -45,7 +45,7 @@ html.door { overflow: hidden; } html.door #app { opacity: 0; }
 .ask-note { min-height: 24px; margin-top: 8px; color: var(--ink-2); font-size: .95rem; } .ask.no .ask-note { color: var(--ink); }
 .ask.no .ask-box { animation: ask-no 300ms var(--ease); } @keyframes ask-no { 25% { transform: translateX(-7px); } 55% { transform: translateX(5px); } 80% { transform: translateX(-2px); } }
 .in.code { text-align: center; font-weight: 680; letter-spacing: .14em; } .in.code::placeholder { font-weight: 500; }
-.door-keep { width: 100%; max-width: 360px; min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 4px; text-align: start; color: var(--ink-2); font-size: .98rem; cursor: pointer; }
+.faces .door-keep { max-width: 360px; } .door-keep { width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 4px; text-align: start; color: var(--ink-2); font-size: .98rem; cursor: pointer; }
 .door-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 26px; margin-top: 10px; } .door-links .link-btn { min-height: 44px; }
 .door-more { display: grid; justify-items: center; width: 100%; } .door-more .btn { margin-top: 14px; } .door-ask > .btn { width: 100%; margin-top: 18px; }
 .door-a { color: #fff; font-weight: 640; text-decoration: underline; text-underline-offset: 3px; }
