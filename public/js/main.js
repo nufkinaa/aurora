@@ -107,7 +107,7 @@ const lazy = (file, name) => withSkeleton((root, p) => import(file).then((m) => 
 route("/", renderHome);
 route("/movies", lazy("./screens/browse.js", "renderMovies"));
 route("/shows", lazy("./screens/browse.js", "renderShows"));
-route("/list", lazy("./screens/browse.js", "renderMyList"));
+route("/list", lazy("./screens/mylist.js", "renderMyList"));
 route("/search", lazy("./screens/search.js", "renderSearch"));
 // a search someone else started for you (a cast member's card in X-Ray)
 route("/search/:q", (root, p) => import("./screens/search.js").then((m) => {
