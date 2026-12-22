@@ -225,9 +225,9 @@ module.exports = {
   "player.mute": "w",
   "player.next": "wtp",
   "player.offline": "w", // the settings menu's "Save to this device" row
-  "party.ask.person": "t", // the people one asks in to watch together
+  "party.ask.person": "tp", // the people one asks in to watch together
   "player.party": "wtp",
-  "player.party.ask": "t", // Ask somebody in
+  "player.party.ask": "tp", // Ask somebody in
   "player.party.end": "tp",
   "player.party.handover": "wtp",
   "player.party.react": "wtp",
