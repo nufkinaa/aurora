@@ -41,6 +41,15 @@ export const personPrefsFor = ({ prefs, local, box, moved }) => {
   return { local: next, owed, changed };
 };
 
+// The subtitle languages a person wants, in order: the first choice, then the one for a title
+// that has nothing in it. Empty: whatever comes first.
+export const subWants = (prefs) => {
+  const p = prefs && typeof prefs === "object" ? prefs : {};
+  const one = SUB_LANGS.includes(p.subLang) && p.subLang !== "any" ? p.subLang : null;
+  const two = SUB_LANGS.includes(p.subLang2) && p.subLang2 !== "any" ? p.subLang2 : null;
+  return [...new Set([one, two].filter(Boolean))];
+};
+
 // The browser's old choices, read once off its player settings.
 export const boxFrom = (local) => {
   const box = {};

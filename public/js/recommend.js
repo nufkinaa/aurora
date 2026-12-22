@@ -60,7 +60,7 @@ const noteLen = (s) => Array.from(String(s || "")).length;
 const isEpisode = (item) => !!item && !!item.showId && item.type !== "show";
 // The key the server keeps a title under: its IMDb id, else its library id
 // (an episode stands for its show).
-const recKeyOf = (item) => {
+export const recKeyOf = (item) => {
   if (!item) return null;
   if (/^tt\d{4,12}$/.test(String(item.imdbId || "")) && !isEpisode(item)) return item.imdbId;
   if (isEpisode(item)) return item.showId ? `lib:${item.showId}` : null;
@@ -70,7 +70,7 @@ const recKeyOf = (item) => {
 };
 // What is sent: a library title by id (the server looks it up), a catalogue
 // title described (the same shape My List keeps for it).
-const recRefOf = (item) => {
+export const recRefOf = (item) => {
   if (!item) return null;
   if (isEpisode(item)) return item.showId ? { id: item.showId } : null;
   const id = String(item.id || "");
