@@ -222,3 +222,27 @@ ui.test("Back while a title page is still loading leaves one screen: the one Bac
 });
 
 ui.run({ concurrency: 2 });
+
+ui.test("letters that come too late for the first page are there on the next one", async ({ page, goto, signIn, profiles }) => {
+  let given = 0;
+  await page.route(/aurora-text-latin\.woff2/, async (r) => { given++; await new Promise((z) => setTimeout(z, 1500)); await r.continue(); });
+  await signIn(profiles.open);
+  const width = () => page.evaluate(() => {
+    const s = Object.assign(document.createElement("span"), { textContent: "Wonderful evening RQg" });
+    s.style.cssText = "font:600 100px var(--font);position:absolute;white-space:nowrap";
+    document.body.append(s);
+    const w = s.offsetWidth;
+    s.remove();
+    return w;
+  });
+  await page.reload();
+  await waitForScreen(page);
+  const first = await width();
+  await page.waitForTimeout(2000);
+  assert.equal(await width(), first, "the page somebody is reading does not change its letters");
+  const before = given;
+  await goto("#/movies");
+  await page.waitForFunction(() => [...document.fonts].filter((f) => f.family.includes("Aurora Text") && f.status === "loaded").length > 1);
+  assert.notEqual(await width(), first);
+  assert.ok(given <= before + 1);
+});

@@ -171,6 +171,19 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+// The letters came too late for the first page (font-display: optional: it stays in the device's
+// own, and nothing jumps): they go in with the next page, instead of at the next visit.
+{
+  const ours = [...document.fonts].filter((f) => f.family.includes("Aurora Text"));
+  const file = document.querySelector('link[rel="preload"][as="font"]');
+  if (file && ours.length && !ours.some((f) => f.status === "loaded")) {
+    const { unicodeRange } = ours[0];
+    addEventListener("hashchange", () => {
+      new FontFace("Aurora Text", `url("${file.href}")`, { weight: "200 900", unicodeRange }).load().then((f) => document.fonts.add(f)).catch(() => {});
+    }, { once: true });
+  }
+}
+
 initPrefetch(); // the next screen's data, fetched while this one is read
 // The connection (net.js): one usage event per tab once it is known, another
 // when it changes — so the admin can see how many sessions are on a thin
