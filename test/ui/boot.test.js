@@ -29,7 +29,7 @@ const ui = suite({
     srv.kidsAvailable = kids.status === 200 && Array.isArray(kids.body.ages);
     if (srv.kidsAvailable) {
       await srv.api.adminPost("/api/admin/kids-pin", { pin: PIN });
-      await srv.api.adminPost(`/api/admin/profiles/${srv.profiles.small.id}/kids`, { kids: { maxAge: 7 } });
+      await srv.api.childMode(srv.profiles.small, 7, PIN);
     }
   },
 });

@@ -159,9 +159,9 @@ test("the invalidation matrix: each kind of change ends exactly the kept answers
   assert.deepEqual(await state(), { ann: false, bob: false, nobody: false, library: true }, "who the profiles are");
 
   await prime();
-  profiles.setKids("kid", { maxAge: 12 });
+  profiles.setChildMode("kid", 12);
   assert.equal((await state()).ann, false, "a kids limit changed");
-  profiles.setKids("kid", { maxAge: 7 });
+  profiles.setChildMode("kid", 7);
 
   await prime();
   S("media/recs")._internals.state.gen++;
@@ -206,9 +206,9 @@ test("a kids profile never gets another profile's kept answer — and its own is
   assert.equal(annAgain.kept, true);
   assert.equal(annAgain.text, grown.text);
   // the kids limit is part of the key: a stricter limit is a different answer at once
-  profiles.setKids("kid", { maxAge: 12 });
+  profiles.setChildMode("kid", 12);
   assert.equal((await fromMemory(HOME("kid"))).kept, false);
-  profiles.setKids("kid", { maxAge: 7 });
+  profiles.setChildMode("kid", 7);
   // the library list too
   const libKid = await get("/api/library?profile=kid");
   const libAll = await get("/api/library");

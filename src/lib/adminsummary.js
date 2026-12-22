@@ -1,6 +1,6 @@
 // The admin's one-glance answer (2026-11-03, elia: "I only care to see if
 // everything works — minor errors I don't really care, as long as the site is
-// operational and people can watch normally"): GET /api/admin/summary.
+// operational and people can watch normally"): in GET /api/admin/home.
 //
 // One state for the top of every admin screen:
 //   "works"     nothing that stops people watching is wrong

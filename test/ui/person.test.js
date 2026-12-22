@@ -520,9 +520,7 @@ ui.test("a kids profile sees only the titles within its age — unrated ones hid
   const { page, signIn, api, t } = h;
   const status = await api.call("GET", "/api/kids/status");
   if (!(status.status === 200 && Array.isArray(status.body.ages))) return t.skip("this server has no kids profiles");
-  const kid = await api.createProfile("Kiddo", { open: true });
-  await api.adminPost(`/api/admin/profiles/${kid.id}/kids`, { kids: { maxAge: 7 } });
-  kid.kids = { maxAge: 7 };
+  const kid = await api.createProfile("Kiddo", { open: true, kids: { maxAge: 7 } });
   await signIn(kid);
   await openXrayOnFilm(h);
   await pressPerson(page, "Nora Chris", "Director");

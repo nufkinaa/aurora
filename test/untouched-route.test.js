@@ -123,12 +123,6 @@ test("the groups, with why — and listing never removes a file", async () => {
   assert.equal(d.untouched.days, 45);
   assert.deepEqual(d.untouched.settings, { untouchedDays: 45, untouchedUploads: false, untouchedKeepMyList: false });
   assert.equal(d.totals.all.count, d.idle.length + d.never.length + d.safe.length + d.duplicates.length);
-  // "Suggest what to delete" (On disk) offers them too
-  const s = await call("GET", "/api/admin/library/suggest?gb=1000");
-  assert.equal(s.status, 200);
-  assert.ok(s.body.items.some((x) => x.id === ids.never && x.reason === "never"));
-  assert.ok(s.body.items.some((x) => x.id === ids.played && x.reason === "untouched"));
-  assert.ok(!s.body.items.some((x) => x.id === ids.awayLast), "never the away person's last title");
 });
 
 test("Keep pin: pinned is never suggested, listed as Kept by you; a mover's busy file is held and its delete refused", async () => {

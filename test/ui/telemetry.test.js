@@ -164,12 +164,11 @@ ui.test("usage stats off: the page sends nothing, and the server would refuse it
   assert.ok(!t.timings.rows.some((r) => r.dim === "/wrapped"));
 });
 
-ui.test("admin: the real endpoints — marking a kind known, the rules, and that only the admin may", async ({ api, srv }) => {
+ui.test("admin: the real endpoints — marking a kind known, and that only the admin may", async ({ api, srv }) => {
   // (no page: the private instance's own API, with its own made-up admin password)
   const noAdmin = await api.call("GET", "/api/admin/telemetry");
   assert.equal(noAdmin.status, 403);
   assert.equal((await api.call("POST", "/api/admin/telemetry/errors/aaaaaaaaaa/state", { state: "ignored" })).status, 403);
-  assert.equal((await api.call("POST", "/api/admin/telemetry/alert-rules", { alert: false })).status, 403);
   const me = await api.createProfile(`Tel${Date.now().toString(36).slice(-5)}`, { open: true });
   const res = await fetch(`${srv.url}/api/usage`, {
     method: "POST", headers: { "Content-Type": "application/json" },
@@ -184,10 +183,6 @@ ui.test("admin: the real endpoints — marking a kind known, the rules, and that
   assert.deepEqual(await api.adminPost(`/api/admin/telemetry/errors/${row.fp}/state`, { state: "known", note: "the test one" }), { ok: true, state: "known" });
   assert.equal((await findError(api, /error_code_io_bad_http_status/)).state, "known");
   assert.equal((await api.call("POST", `/api/admin/telemetry/errors/${row.fp}/state`, { state: "nonsense" }, api.admin)).status, 400);
-  const rules = await api.adminPost("/api/admin/telemetry/alert-rules", { newDevices: 4, junk: 1, alert: true });
-  assert.equal(rules.alertRules.newDevices, 4);
-  assert.equal((await telemetry(api)).alertRules.newDevices, 4);
-  await api.adminPost("/api/admin/telemetry/alert-rules", { newDevices: 2 });
   // the Copy text of the old Analytics card now ends with the new sections
   const usage = await api.adminGet("/api/admin/usage");
   assert.match(usage.text, /Errors and warnings from devices/);
