@@ -27,7 +27,7 @@ export const tool = (icon, word, attrs = {}) => {
 
 // ----- Rate: three words -----
 export const WORDS = [{ stars: 5, label: "Loved it", icon: icons.heart }, { stars: 4, label: "It was good", icon: icons.thumb }, { stars: 1, label: "Not for me", icon: icons.thumbDown }];
-export const wordFor = (stars) => (!stars ? null : stars >= 5 ? WORDS[0] : stars >= 3 ? WORDS[1] : WORDS[2]);
+const wordFor = (stars) => (!stars ? null : stars >= 5 ? WORDS[0] : stars >= 3 ? WORDS[1] : WORDS[2]);
 const rate = async (t, stars) => {
   const key = t.imdbId || (t.lib && t.lib.id);
   const before = state.ratings[key];

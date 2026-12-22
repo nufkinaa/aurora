@@ -13,17 +13,20 @@ import { warmPlay } from "../prefetch.js";
 import { titleShown } from "../telemetry.js";
 import { openChooser } from "../offlineChoose.js";
 import { askCancelDownload } from "../dlcancel.js";
-import { openTitle, readLib, fill, placeIn, starsOf } from "../title/data.js";
+import { openTitle, readLib, fill, placeIn } from "../title/data.js";
 import { getIt, look, jobOf, isLive, sameThing, readyWords, shareOf } from "../title/get.js";
-import { toolRow, wordFor } from "../title/tools.js";
+import { toolRow } from "../title/tools.js";
 import { episodeList } from "../title/episodes.js";
 import { openVersions } from "../title/versions.js";
+import { land } from "../land.js";
 import { openMore, openTrailer, tvLine } from "../title/more.js";
 import { seriesNote, fromThem, castRow, similarRow } from "../title/below.js";
 
 const leftAt = new Map(); // address -> { y, to }: a title opened from this page and closed again
 const within = (p, ms) => Promise.race([p.catch(() => null), new Promise((r) => setTimeout(r, ms, undefined))]);
-const bone = (w, h, more = "") => el("span", { class: "skeleton", "aria-hidden": "true", style: `display:block;width:${w};height:${h};${more}` });
+// What is still on its way, drawn as quiet lines exactly as tall as the words.
+const bone = (w) => el("span", { class: "bone", "aria-hidden": "true", style: `width:${w}` });
+const twoLines = () => el("span", { class: "bones" }, bone("96%"), bone("62%"));
 
 // The address: a title's id, and maybe the episode to open at (?s=2&e=5) or a
 // list's own Play carried over, for a film that is not here yet (?save=1).
@@ -33,7 +36,7 @@ export const renderTitle = async (root, { source, type, address }) => {
   const want = +asked.get("e") > 0 ? { season: +asked.get("s"), episode: +asked.get("e") } : null;
   const save = asked.get("save") === "1";
   const here = location.hash;
-  const screen = el("div", { class: "screen title-page" });
+  const screen = el("div", { class: `screen title-page${type === "movie" ? "" : " of-show"}` });
   root.append(screen);
   let t = null;
   let list = null; // the episodes
@@ -110,7 +113,7 @@ export const renderTitle = async (root, { source, type, address }) => {
       t.isShow ? (seasons ? el("span", {}, `${seasons} season${seasons === 1 ? "" : "s"}`) : null) : t.length ? el("span", {}, fmtDuration(t.length)) : null,
       ...t.genres.slice(0, 2).map((g) => el("span", {}, g)),
     ].filter(Boolean);
-    return list.length > 1 || !t.late ? list : [bone("240px", "18px")];
+    return list.length > 1 || !t.late ? list : [bone("240px")];
   };
   const mainButton = (now) => {
     const { ep } = now;
@@ -137,14 +140,12 @@ export const renderTitle = async (root, { source, type, address }) => {
       };
     }
     const now = place();
-    const word = now.done && wordFor(starsOf(t));
-    const small = now.done ? (word ? { 5: "You loved it", 4: "It was good", 1: "Not for you" }[word.stars] : "You've watched it")
-      : (t.lib && t.lib.unavailable && t.lib.unavailable.message) || line;
+    const small = (t.lib && t.lib.unavailable && t.lib.unavailable.message) || line;
     const said = facts();
     if (now.resume && !t.isShow) said.splice(2, 1, el("span", {}, `${fmtDuration(now.minutes * 60)} left`));
     return {
       item, facts: said, small, p: now.p, dim: now.done, sun: now.resume,
-      story: t.story || (t.late ? bone("100%", "46px", "margin-top:12px") : null),
+      story: t.story || (t.late ? twoLines() : null),
       actions: [mainButton(now), tools.node],
     };
   };
@@ -152,8 +153,8 @@ export const renderTitle = async (root, { source, type, address }) => {
   const known = source === "library" && state.library ? [...(state.library.movies || []), ...(state.library.shows || [])].find((x) => x.id === id) : null;
   const top = hero({
     item: known ? { imdbId: known.imdbId, title: known.title, id: known.imdbId || known.id, cover: known.cover } : { imdbId: source === "library" ? null : id, title: "" , id },
-    facts: [bone("250px", "20px")], story: bone("100%", "46px", "margin-top:12px"),
-    actions: [bone("150px", "54px", "border-radius:var(--r-btn)"), tools.node],
+    facts: [bone("240px")], story: twoLines(),
+    actions: [el("span", { class: "btn-bone", "aria-hidden": "true" }), tools.node],
   });
   screen.append(top.node);
   const paintTop = () => {
@@ -163,7 +164,7 @@ export const renderTitle = async (root, { source, type, address }) => {
     screen.classList.toggle("waiting", !!waiting);
     state.waitingFor = waiting ? waiting.job.id : null; // (arrivals.js: this page starts it, no line about it)
     if (waiting && !top.node.querySelector(".waiting-sky")) top.node.querySelector(".hero-art").after(el("div", { class: "waiting-sky over-horizon", "aria-hidden": "true" }, rise()));
-    if (held !== document.activeElement && held && held.isConnected && top.node.contains(held)) held.focus({ preventScroll: true });
+    if (held !== document.activeElement && held && held.isConnected && top.node.contains(held)) land(held);
     tools.paint();
     storyMore(top.node.querySelector(".hero-story"));
     under.querySelector(".title-story").textContent = t.story || "";

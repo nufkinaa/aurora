@@ -5,6 +5,7 @@ import { el, icons, artUrl, resolveAirStates, fmtAirDate, fmtDuration } from "..
 import { state } from "../state.js";
 import { openMenu } from "../menu.js";
 import { attachHold } from "../hold.js";
+import { land } from "../land.js";
 import * as offline from "../offline.js";
 import { showDownloadPicker } from "../downloadPicker.js";
 import { canOfferReplace, openReplaceSheet, COPY_PROBLEM } from "../replaceCopy.js";
@@ -114,8 +115,8 @@ export const episodeList = (ctx) => {
       el("span", { class: "ep-fold-mark", html: icons.chevronDown }), `Episodes ${s.episodes[0].episode} to ${s.episodes[fold - 1].episode}, watched`) : null;
     list.replaceChildren(...[said, ...rows].filter(Boolean));
     list.setAttribute("aria-label", seasonName(s.number));
-    if (foldHeld) said?.focus({ preventScroll: true });
-    else if (held) (list.querySelector(`[data-ep="${held.dataset.ep}"] ${heldDots ? ".icon-btn" : ".ep-go"}`) || said)?.focus({ preventScroll: true });
+    if (foldHeld) land(said);
+    else if (held) land(list.querySelector(`[data-ep="${held.dataset.ep}"] ${heldDots ? ".icon-btn" : ".ep-go"}`) || said);
   };
   const paintWords = () => {
     words.replaceChildren(...t.seasons.map((s) => el("button", { type: "button", class: "focusable", role: "tab", "aria-selected": String(s.number === at), "data-season": s.number, "data-ui": "detail.season.pick", onclick: () => openSeason(s.number) }, seasonName(s.number))));

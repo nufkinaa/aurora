@@ -8,6 +8,7 @@ import { el } from "./ui.js";
 import { navigate } from "./router.js";
 import { pushScope, popScope } from "./focus.js";
 import { holdBack } from "./back.js";
+import { land } from "./land.js";
 
 let open = null; // { anchor, close }
 export const closeMenu = (back = false) => open && open.close(back);
@@ -79,7 +80,7 @@ export const openMenu = (anchor, lines, { label = "Menu", title = null, head = n
     anchor.setAttribute("aria-expanded", "false");
     wrap.classList.add("leaving");
     setTimeout(() => wrap.remove(), 180);
-    if (back) anchor.focus({ preventScroll: true });
+    if (back) land(anchor);
   };
   open = { anchor, wrap, close };
   const letGo = holdBack(() => { close(true); });
@@ -103,6 +104,6 @@ export const openMenu = (anchor, lines, { label = "Menu", title = null, head = n
     panel.style.setProperty("--from", `${right ? "100%" : "0"} ${up ? "100%" : "0"}`);
   }
   pushScope(wrap);
-  (keys ? items()[0] : panel)?.focus({ preventScroll: true });
+  land(keys ? items()[0] : panel);
   return { close, panel };
 };

@@ -5,6 +5,7 @@ import { blurOf } from "./blur.js";
 import { warmOffer, warmReset, warmGo } from "./warm.js";
 import { icons } from "./icons.js";
 import { holdBack } from "./back.js";
+import { land } from "./land.js";
 export { icons };
 
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -897,7 +898,7 @@ export const openDialog = ({
     if (removeDelay) setTimeout(() => wrap.remove(), removeDelay);
     else wrap.remove();
     if (returnTo && returnTo.isConnected && (!document.activeElement || document.activeElement === document.body || wrap.contains(document.activeElement))) {
-      returnTo.focus({ preventScroll: true });
+      land(returnTo);
     }
     if (onClose) onClose(reason);
   };
@@ -965,14 +966,12 @@ export const openDialog = ({
   focusMod().then((m) => {
     if (closed) return;
     m.pushScope(wrap);
-    const t = pick();
-    if (t) t.focus({ preventScroll: true });
+    land(pick());
     // (what opened it may still be settling its own focus — the wall lands on
     // a tile a moment later: the dialog keeps the focus it chose)
     setTimeout(() => {
       if (closed || wrap.contains(document.activeElement)) return;
-      const again = pick();
-      if (again) again.focus({ preventScroll: true });
+      land(pick());
     }, 80);
   }).catch(() => {});
   const set = (spec = {}) => {
@@ -983,7 +982,7 @@ export const openDialog = ({
     foot.hidden = !a.length;
     bodyEl.scrollTop = 0;
     focus = spec.focus ?? null;
-    setTimeout(() => { if (!closed) { const t = pick(); if (t) t.focus({ preventScroll: true }); } }, 40);
+    setTimeout(() => { if (!closed) land(pick()); }, 40);
   };
   return { wrap, card, head, body: bodyEl, foot, close, set };
 };

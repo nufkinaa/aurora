@@ -3,6 +3,7 @@
 // the one, on every device, until something else is chosen. Below it a few
 // plain choices to get, and every file for who wants to look.
 import { api, forgetWarm } from "../api.js";
+import { land } from "../land.js";
 import { state } from "../state.js";
 import { el, icons, openDialog, toast, fmtBytes, formatBadges, resBadge } from "../ui.js";
 import { isEarly, sourceBadge, earlyOk } from "../releaseWords.js";
@@ -85,7 +86,7 @@ export const openVersions = (t, ep, { onChange, onGet, all = false }) => {
       if (c.id === usedId()) return;
       const row = e.currentTarget;
       row.classList.add("busy");
-      try { await choose(t, ep, c.id); onChange(); if (open()) main(); d.body.querySelector("[aria-checked=true]")?.focus({ preventScroll: true }); } catch { row.classList.remove("busy"); toast("That didn't work. Try again."); }
+      try { await choose(t, ep, c.id); onChange(); if (open()) main(); land(d.body.querySelector("[aria-checked=true]")); } catch { row.classList.remove("busy"); toast("That didn't work. Try again."); }
     } }, el("span", {}, el("b", {}, tierOf(c)), el("small", { dir: "auto" }, wordsOf(c) || c.fileName || "")), el("span", { class: "version-tick", "aria-hidden": "true", html: on ? icons.check : "" }));
   };
   const getRow = ({ s, label }) => el("button", { type: "button", class: "line version focusable", "data-ui": "detail.source.download", onclick: (e) => get(s, e.currentTarget) },
