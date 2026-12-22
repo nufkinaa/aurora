@@ -2083,12 +2083,13 @@ export const api = {
   googleAppFinish: (code: string, verifier: string) => post<GoogleOutcome>('/api/auth/google/app-finish', {code, verifier}),
   resetOptions: () => request<ResetOptions>('/api/auth/reset/options'),
   // Ask the admin: the same answer whether the account exists or not. Keep the ticket, ask its status.
-  resetRequest: (identifier: string, note?: string) =>
-    post<{ok: boolean; ticket: string; expiresIn: number}>('/api/auth/reset/request', {identifier, note}),
+  // (`who`: what they sign in with, or the profile whose face they pressed)
+  resetRequest: (who: string | {profileId: string}, note?: string) =>
+    post<{ok: boolean; ticket: string; expiresIn: number}>('/api/auth/reset/request', {...(typeof who === 'string' ? {identifier: who} : who), note}),
   resetStatus: (ticket: string) => post<ResetStatus>('/api/auth/reset/status', {ticket}),
   // A code the admin read out (People → "Reset code").
-  resetWithCode: (identifier: string, code: string) =>
-    post<{ok: boolean; token: string; name: string}>('/api/auth/reset/code', {identifier, code}),
+  resetWithCode: (who: string | {profileId: string}, code: string) =>
+    post<{ok: boolean; token: string; name: string}>('/api/auth/reset/code', {...(typeof who === 'string' ? {identifier: who} : who), code}),
   resetEmail: (identifier: string) => post<{ok: boolean}>('/api/auth/reset/email', {identifier}),
   resetCheck: (token: string) =>
     post<{ok: boolean; name: string; avatar?: string; color?: string}>('/api/auth/reset/check', {token}),
