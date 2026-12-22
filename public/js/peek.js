@@ -5,7 +5,7 @@
 //
 // Cards wire it with `attachPeek(node, item, opts)`; the sheet itself is
 // `openPeek(item, opts)` so a keyboard/remote path can open it too.
-import { el, icons, toast, LIST_ADDED, LIST_REMOVED, listFailedLine, formatRow, posterImg, fmtDuration, hapticOnRelease } from "./ui.js";
+import { el, icons, toast, LIST_ADDED, LIST_REMOVED, listFailedLine, formatRow, posterImg, fmtDuration, hapticOnRelease, escapeHtml } from "./ui.js";
 import { state, progressFor } from "./state.js";
 import { api } from "./api.js";
 import { navigate } from "./router.js";
@@ -13,7 +13,6 @@ import { pushScope, popScope } from "./focus.js";
 import { track } from "./usage.js";
 import { recommendButton, dismissRec, fromLine, noteLine } from "./recommend.js";
 
-const escapeHtml = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 const HOLD_MS = 480;
 const MOVE_PX = 10;
@@ -59,7 +58,7 @@ const synopsisFor = async (item) => {
   }
 };
 
-export const openPeek = (item, { open = null, onRemove = null } = {}) => {
+const openPeek = (item, { open = null, onRemove = null } = {}) => {
   if (!item || openNode) return;
   const isEpisode = !!item.showId && item.type !== "show";
   // Only what the player can take by id: an episode or film on disk, or a

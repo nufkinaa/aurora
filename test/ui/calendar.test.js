@@ -27,11 +27,9 @@ const ui = suite({
 });
 
 const SMALL = { width: 320, height: 640 };
-const setLook = async (api, p, look) => { if (look === "legacy") await api.ok("PUT", `/api/profiles/${p.id}`, { look: "legacy" }); };
-const filled = async (api, lib, look) => {
+const filled = async (api, lib) => {
   const p = await api.createProfile(`Cal${Math.random().toString(36).slice(2, 7)}`, { open: true });
   await cal.fill(api, p, lib.show.id);
-  await setLook(api, p, look);
   return p;
 };
 // (these tests are the List view's — the agenda; the month grid has its own file, calendar-grid.test.js)
@@ -48,12 +46,12 @@ const entries = (page) => page.$$eval("#app .cal-entry", (n) => n.map((x) => ({
 })));
 const tab = (page, words) => page.locator('#app [data-ui="calendar.tab"]', { hasText: words });
 
-for (const [look, viewport] of [["glass", DESKTOP], ["legacy", DESKTOP], ["glass", SMALL], ["legacy", SMALL]]) {
+for (const viewport of [DESKTOP, SMALL]) {
   const phone = viewport.width < 600;
-  const tag = `${phone ? "320" : "desktop"}-${look}`;
+  const tag = `${phone ? "320" : "desktop"}`;
 
   ui.test(`${tag}: reached from the nav, Coming up by day, Recently out with badges, Play and Save & watch`, { viewport }, async ({ page, goto, signIn, api, lib }) => {
-    const p = await filled(api, lib, look);
+    const p = await filled(api, lib);
     await listView(page);
     await signIn(p);
     await goto("#/");
@@ -121,7 +119,7 @@ for (const [look, viewport] of [["glass", DESKTOP], ["legacy", DESKTOP], ["glass
   });
 
   ui.test(`${tag}: a card opens its title; Back lands on the same tab`, { viewport }, async ({ page, goto, signIn, api, lib }) => {
-    const p = await filled(api, lib, look);
+    const p = await filled(api, lib);
     await listView(page);
     await signIn(p);
     await goto("#/calendar");
@@ -164,7 +162,7 @@ ui.test("320: an empty calendar says how to fill it; a failed load offers Try ag
 });
 
 ui.test("desktop: a Save & watch that finds nothing says why and keeps the button", { viewport: DESKTOP }, async ({ page, goto, signIn, api, lib }) => {
-  const p = await filled(api, lib, "glass");
+  const p = await filled(api, lib);
   await listView(page);
   await signIn(p);
   await goto("#/calendar");

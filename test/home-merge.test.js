@@ -318,4 +318,3 @@ test("530 before/after answers: every rule holds on every one", async () => {
   assert.ok(checked >= 525, `${checked} cases checked`);
 });
 
-// ---------- 3. the recorded answers (what the TV's port must give) ----------

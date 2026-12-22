@@ -414,15 +414,6 @@ ui.test("Safari on an iPhone (as far as Chrome can stand in): its own tile leads
   assert.equal(res.headers.get("content-disposition"), `attachment; filename="Aurora-TV-${TV_V}.apk"`);
 });
 
-ui.test("the classic look and the other themes: the page follows the visitor's own look", async ({ page, srv }) => {
-  await page.addInitScript(() => { try { localStorage.setItem("aurora-look", "legacy"); localStorage.setItem("aurora-theme", "warm"); } catch {} });
-  await page.goto(`${srv.url}/install`, { waitUntil: "load" });
-  assert.equal(await page.evaluate(() => document.documentElement.dataset.look), "legacy");
-  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "warm");
-  assert.equal(await page.locator("#sky").isVisible(), false, "no sky in the classic look");
-  assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgb(19, 16, 9)");
-});
-
 ui.test("Settings links to the page (What's new), and so does the TV sign-in code screen", async ({ page, srv, signIn }) => {
   await srv.api.adminPost("/api/admin/auth-mode", { mode: "open" });
   try {

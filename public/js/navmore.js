@@ -13,7 +13,7 @@
 // the phone app's icon for it (js/navicons.js; elia 2026-11-10: "on the side
 // panel on web mobile put icons also"). The map: docs/web-nav.md.
 // The tab itself is in index.html; desktop and tablet never show it.
-import { el, $ } from "./ui.js";
+import { el } from "./ui.js";
 import { navigate, hasRoute } from "./router.js";
 import { pushScope, popScope } from "./focus.js";
 import { navIcon, MIRRORED } from "./navicons.js";
@@ -247,7 +247,7 @@ const spills = (bar) => {
   }
   return false;
 };
-export const fitBar = () => {
+const fitBar = () => {
   const bar = document.querySelector(".nav-items");
   const more = tab();
   // only where the bar is a phone's tab bar (More is shown)
@@ -277,13 +277,10 @@ export const initMore = () => {
   window.addEventListener("hashchange", () => setTimeout(paintTab, 0));
   const news = document.getElementById("nav-new");
   if (news && typeof MutationObserver !== "undefined") new MutationObserver(paintTab).observe(news, { attributes: true, attributeFilter: ["class"] });
-  // a turn, a zoom, the look switched: fit again (once per frame at most)
+  // a turn, a zoom: fit again (once per frame at most)
   let queued = false;
   const refit = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; fitBar(); }); };
   window.addEventListener("resize", refit, { passive: true });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(refit).catch(() => {});
-  if (typeof MutationObserver !== "undefined") new MutationObserver(refit).observe(document.documentElement, { attributes: true, attributeFilter: ["data-look"] });
 };
 
-// (for tests: the open menu, if any)
-export const sheetNow = () => (open ? $(".nav-more-sheet") : null);

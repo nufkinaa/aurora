@@ -1,51 +1,28 @@
-// Connection quality: how good is the line between this device and the
-// server, and what Aurora should do about it.
-//
-// Two sources, because neither is enough alone:
-//   hints     navigator.connection (Chrome / Android only): Data Saver, the
-//             effective type (2g / 3g / 4g), its downlink and round-trip
-//             guesses. Available before a single byte has moved.
-//   measured  the browser's own Resource Timing for every same-origin
-//             response this page receives (posters, API answers, video
-//             segments): bytes over the time the body took gives a real
-//             throughput, request-to-first-byte gives a real round trip.
-//             Works everywhere, Safari included, and it measures the path
-//             to THIS server — a phone on fast wifi talking to a home
-//             server with a thin uplink is slow, whatever the hints say.
-//
-//   probed    one small download timed by the page itself (/api/netprobe,
-//             48 kB of noise) shortly after start and every few minutes. The
-//             offline service worker hides the sizes Resource Timing needs,
-//             and on those devices the probe is the only real measurement.
-//
-// WHAT A MEASUREMENT IS (2026-10-26: "the site almost always says I have a
-// slow connection when I get in"). Timed one response at a time, a page that
-// is loading measured itself: thirty posters and modules arriving at once
-// each get a thirtieth of the line, and each one read as a slow line — a
-// 10 Mbit/s line 150 ms away measured ~1.6 Mbit/s, "slow", in the first
-// seconds of every visit (real Chrome on emulated lines,
-// test/ui/net-entry.test.js). So now:
-//   - responses that arrive together are ONE reading: their bytes over the
-//     time the line was busy with them (bursts), and a burst of less than
-//     ~96 kB says more about the round trip than about the line — none;
-//   - the round trip leaves out the server's own time (its Server-Timing);
-//   - the probe waits until the page has stopped loading, and a slow first
-//     reading is looked at again with a bigger download;
-//   - a MEASURED slow line has to stay slow: at least 20 s and three fresh
-//     readings before Aurora goes lighter by itself (Data Saver, 2G and the
-//     person's own choice still count at once);
-//   - and the viewer is told only when it changes what they watch — a film
-//     started on a lighter stream — once a session, and not again for a day
-//     after "OK" (slowNoteDue / slowNoteShown / slowNoteDismissed, below).
-//
-// Out of those comes one of three tiers — "slow", "ok", "fast" — stamped on
-// <html data-net> and read by the parts of the app that can be lighter:
-// poster and backdrop sizes (ui.js), prefetching (prefetch.js), hero
-// trailers and the animated sky, Home painting from its last answer, and
-// the player's capped stream (see playCap). Preferences → Data use overrides
-// the detection either way.
-//
-// No imports: everything else imports this.
+// Connection quality: how good is the line between this device and the server, and what Aurora
+// should do about it. Three sources:
+//   hints     navigator.connection (Chrome / Android): Data Saver, 2g / 3g / 4g
+//   measured  Resource Timing of every same-origin response: throughput and
+//             round trip on the path to THIS server, in every browser
+//   probed    /api/netprobe, 48 kB timed by the page shortly after start and
+//             every few minutes: the offline worker hides the sizes Resource
+//             Timing needs
+// 
+// What a measurement is, so that a loading page does not measure itself as slow:
+//  - responses that arrive together are ONE reading (bursts), and a burst
+//    under ~96 kB is none
+//  - the round trip leaves out the server's own time (Server-Timing)
+//  - the probe waits until the page has stopped loading
+//  - a MEASURED slow line must stay slow: 20 s and three fresh readings (Data
+//    Saver, 2G and the person's own choice count at once)
+//  - the viewer is told only when it changes what they watch, once a session
+// 
+// The result is a tier, "slow" | "ok" | "fast", on <html data-net>, read by picture sizes
+// (ui.js), prefetching, hero trailers, the sky, Home, and the player's capped stream (playCap).
+// Settings → Data use overrides it.
+// 
+// Imports only store.js: everything else imports this.
+
+import { ls, sess } from "./store.js";
 
 const MODE_KEY = "aurora-data-mode"; // "auto" | "saver" | "full"
 const LAST_KEY = "aurora-net-last"; // the last tier, so a reload starts on it
@@ -56,7 +33,7 @@ const LAST_TTL_MS = 30 * 60 * 1000;
 export const SLOW_KBPS = 1500;
 export const FAST_KBPS = 6000;
 export const RECOVER_KBPS = 2800; // leaving "slow" takes more than entering it
-export const SLOW_RTT_MS = 900;
+const SLOW_RTT_MS = 900;
 const MIN_BYTES = 10 * 1024; // smaller transfers measure latency, not the line
 export const BURST_MIN_BYTES = 96 * 1024; // a burst smaller than this: the round trip, not the line
 const BURST_IDLE_MS = 1200; // a burst is over once nothing has arrived for this long
@@ -76,15 +53,8 @@ const listeners = new Set();
 let tier = "ok";
 let source = "default";
 
-const read = (k) => {
-  try { return localStorage.getItem(k); } catch { return null; }
-};
-const write = (k, v) => {
-  try { localStorage.setItem(k, v); } catch {}
-};
-
 export const dataMode = () => {
-  const m = read(MODE_KEY);
+  const m = ls.get(MODE_KEY);
   return m === "saver" || m === "full" ? m : "auto";
 };
 
@@ -119,10 +89,9 @@ export const measured = () => ({
   samples: kbpsSamples.length,
 });
 
-// The decision, as a pure function so it can be tested: (hints, measured,
-// mode, the tier we are on now) → { tier, source, strong }.
-// `strong`: the evidence is good enough to change the STREAM, not only the
-// pictures — Data Saver, a 2G line, or a real measurement.
+// The decision, PURE: (hints, measured, mode, the tier now) -> { tier, source, strong }.
+// `strong`: good enough to change the STREAM, not only the pictures (Data Saver, 2G, or a real
+// measurement).
 export const classify = (h, m, mode = "auto", current = "ok") => {
   if (mode === "saver") return { tier: "slow", source: "preference", strong: true };
   if (mode === "full") return { tier: "fast", source: "preference", strong: false };
@@ -137,19 +106,15 @@ export const classify = (h, m, mode = "auto", current = "ok") => {
     return { tier: m.kbps >= FAST_KBPS ? "fast" : "ok", source: "measured", strong: false };
   }
   if (m.rtt != null && m.rtt > SLOW_RTT_MS) return { tier: "slow", source: "latency", strong: false };
-  // Nothing measured yet. The browser's milder guesses ("3g", a low downlink
-  // figure) are NOT acted on: Chrome reports "3g" for a laptop talking to
-  // localhost, and a wrong "slow" costs picture quality for nothing. The
-  // probe answers within a couple of seconds, and the last tier is carried
-  // across reloads, so a line that really is slow starts out slow anyway.
+  // Nothing measured yet. The browser's milder guesses are NOT acted on: Chrome says "3g" to a
+  // laptop talking to localhost. The probe answers in seconds, and the last tier is carried
+  // across reloads.
   return { tier: current, source: "default", strong: false };
 };
 
-// A measured slow line has to last: (state, the classification, the tier we
-// are on, now, what is new: "kbps" a throughput reading, "rtt" round trips,
-// or nothing) → { apply, st }. PURE. A reading counts toward the verdict it
-// is evidence for: a throughput one for "measured", round trips for "latency".
-// Anything else — leaving slow, a preference, Data Saver, 2G — applies at once.
+// A measured slow line has to last. PURE: (state, the classification, the tier now, now, what
+// is new: "kbps" | "rtt" | nothing) -> { apply, st }. A reading counts only toward the verdict
+// it is evidence for; everything else applies at once.
 export const sustain = (st, next, current, now, fresh = "kbps") => {
   const measuredSlow = next.tier === "slow" && current !== "slow" && (next.source === "measured" || next.source === "latency");
   if (!measuredSlow) return { apply: true, st: { since: 0, seen: 0 } };
@@ -187,7 +152,7 @@ const decide = (fresh = null) => {
   const prev = tier;
   tier = next.tier;
   if (typeof document !== "undefined") document.documentElement.dataset.net = tier;
-  write(LAST_KEY, JSON.stringify({ tier, at: Date.now() }));
+  ls.setJson(LAST_KEY, { tier, at: Date.now() });
   for (const fn of listeners) {
     try { fn(tier, prev); } catch {}
   }
@@ -340,14 +305,9 @@ export const probe = async ({ kb = PROBE_KB } = {}) => {
     }
     const m = timeProbe({ t0, tHeaders, chunks });
     if (!m) return null;
-    // One slow reading is not a slow line. A probe that lands while the page
-    // is pulling a screenful of posters shares the connection with them and
-    // can read low on a perfectly good line — and "slow" costs that person
-    // picture quality and a capped stream. So a first slow reading on a line
-    // not already known to be slow is only a reason to look again in a few
-    // seconds; it counts when the second look agrees. (The caller still gets
-    // the reading: the player asks during a real stall and judges for itself.)
-    // (the second look waits for a quiet page, and downloads more)
+    // One slow reading is not a slow line (the probe may have shared it with a screenful of
+    // posters): look again when the page is quiet, with a bigger download; it counts when the
+    // second look agrees. The caller still gets the reading.
     if (m.kbps < SLOW_KBPS && tier !== "slow" && !confirming) {
       confirming = true;
       setTimeout(() => whenQuiet(() => {
@@ -371,7 +331,6 @@ export const probe = async ({ kb = PROBE_KB } = {}) => {
 
 // ---------- the public face ----------
 export const netTier = () => tier;
-export const netSource = () => source;
 // "be lighter": smaller pictures, no prefetch, no trailers
 export const lite = () => tier === "slow";
 export const fastNet = () => tier === "fast";
@@ -392,7 +351,7 @@ export const playCap = () => {
 };
 
 export const setDataMode = (mode) => {
-  write(MODE_KEY, mode === "saver" || mode === "full" ? mode : "auto");
+  ls.set(MODE_KEY, mode === "saver" || mode === "full" ? mode : "auto");
   decide();
 };
 
@@ -409,31 +368,23 @@ export const netInfo = () => {
   return { tier, source, mode: dataMode(), kbps: m.kbps, rtt: m.rtt, type: h.type, saveData: h.saveData };
 };
 
-// ---------- telling the viewer ----------
-// Only when it changes what they watch (the player starting a film on a
-// lighter stream because of the line), at most once a session, and not again
-// for a day after they pressed OK on it.
+// Telling the viewer: only when it changes what they watch, once a session, and not for a day
+// after OK.
 const TOLD_KEY = "aurora-net-told"; // sessionStorage: said in this session
 const QUIET_KEY = "aurora-net-quiet-until"; // localStorage: OK pressed, quiet until then
 export const SLOW_NOTE_QUIET_MS = 24 * 3600 * 1000;
 // PURE: (said this session?, quiet until, now) → may it be said?
 export const slowNoteAllowed = (toldThisSession, quietUntil, now) => !toldThisSession && !(quietUntil > now);
-const session = {
-  get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } },
-  set: (k, v) => { try { sessionStorage.setItem(k, v); } catch {} },
-};
-export const slowNoteDue = () => slowNoteAllowed(session.get(TOLD_KEY) === "1", Number(read(QUIET_KEY)) || 0, Date.now());
-export const slowNoteShown = () => session.set(TOLD_KEY, "1");
-export const slowNoteDismissed = () => write(QUIET_KEY, String(Date.now() + SLOW_NOTE_QUIET_MS));
+export const slowNoteDue = () => slowNoteAllowed(sess.get(TOLD_KEY) === "1", Number(ls.get(QUIET_KEY)) || 0, Date.now());
+export const slowNoteShown = () => sess.set(TOLD_KEY, "1");
+export const slowNoteDismissed = () => ls.set(QUIET_KEY, String(Date.now() + SLOW_NOTE_QUIET_MS));
 
 // ---------- boot ----------
 if (typeof window !== "undefined" && typeof document !== "undefined") {
   // start on the last known tier, so the first screenful of posters is
   // already the right size on a line that was slow a minute ago
-  try {
-    const last = JSON.parse(read(LAST_KEY) || "null");
-    if (last && Date.now() - last.at < LAST_TTL_MS && ["slow", "ok", "fast"].includes(last.tier)) tier = last.tier;
-  } catch {}
+  const last = ls.json(LAST_KEY);
+  if (last && Date.now() - last.at < LAST_TTL_MS && ["slow", "ok", "fast"].includes(last.tier)) tier = last.tier;
   document.documentElement.dataset.net = tier;
   decide();
   try {
@@ -442,11 +393,8 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
   const c = navigator.connection;
   if (c && c.addEventListener) c.addEventListener("change", () => { decide(); probe(); });
   addEventListener("online", () => { decide(); probe(); });
-  // the first probe once the first screen has had the line to itself, then
-  // every few minutes while the tab is looked at (240 kB an hour)
-  // (a line already known to be slow keeps its first seconds for the page)
-  // (once the page has stopped loading: a probe that shares the line with
-  // the first screenful of posters measures them, not the line)
+  // the first probe once the page has stopped loading (sharing the line with the first posters
+  // measures them), then every few minutes while the tab is looked at
   whenQuiet(() => probe());
   // Never behind a film: the video owns the line then, so a probe would
   // measure the leftovers and call a good connection slow. The player asks

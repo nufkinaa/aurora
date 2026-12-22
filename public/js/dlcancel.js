@@ -7,10 +7,8 @@ import { toast, confirmSheet } from "./ui.js";
 import { api } from "./api.js";
 import { state } from "./state.js";
 
-export const CANCEL_LIVE = ["pending", "approved", "downloading"];
-
 // The question, as words (a replacement's copy is safe, and says so).
-export const cancelWords = (job) => {
+const cancelWords = (job) => {
   const pct = job.status === "downloading" ? Math.round((job.progress || 0) * 100) : 0;
   return {
     title: `Cancel “${job.label || job.title}”?`,

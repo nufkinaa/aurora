@@ -22,17 +22,12 @@ export const send = (data) => {
 export const reportActivity = (action, details = null, extra = null) =>
   send({ type: "activity", action, details, ...(extra || {}) });
 
-// ---------- presence: this screen is really here (docs/watch-time.md) ----------
-// Every BEAT_MS a tiny "presence" message, answered by the server
-// ("presence_ok"). It proves both ends are alive:
-//   - the server ends a client that promised a heartbeat (hello `hb`) and
-//     then said nothing for 2.5 of them — a frozen page, a killed browser
-//   - this page closes a socket whose beat went unanswered for ANSWER_MS and
-//     connects again — a laptop that woke up holding a dead connection
-// Visibility is said at once when it changes (hidden → the admin's "away");
-// a page the browser freezes says so first; a page that goes away says
-// goodbye with a beacon (the socket's close may never leave a phone).
-export const BEAT_MS = 60 * 1000;
+// Presence (docs/watch-time.md): a tiny message every BEAT_MS, answered by the server. The
+// server ends a client that promised a heartbeat (hello `hb`) and went silent for 2.5 of them;
+// this page closes a socket whose beat went unanswered for ANSWER_MS and connects again (a
+// laptop that woke up). Visibility is said when it changes, and a page that goes away says so
+// with a beacon.
+const BEAT_MS = 60 * 1000;
 const ANSWER_MS = 15 * 1000;
 let beatTimer = null;
 let answerTimer = null;
@@ -41,7 +36,7 @@ let beatsAsked = 0;
 let beatsAnswered = 0;
 let serverBeats = false; // (its welcome says it answers them)
 const visibleNow = () => document.visibilityState !== "hidden";
-export const helloMsg = () => ({
+const helloMsg = () => ({
   type: "hello",
   profile: state.profile ? state.profile.name : null,
   profileId: state.profile ? state.profile.id : null,
@@ -62,8 +57,6 @@ const beat = () => {
     if (serverBeats && state.ws === ws && beatsAnswered < asked) { try { ws.close(); } catch {} }
   }, ANSWER_MS);
 };
-// (the tests read these)
-export const _presence = { beat, get asked() { return beatsAsked; }, get answered() { return beatsAnswered; } };
 document.addEventListener("visibilitychange", () => {
   if (state.ws && state.ws.readyState === WebSocket.OPEN) beat();
   else if (visibleNow() && !state.ws) connect(); // back in front with no socket: now, not after the backoff
@@ -81,17 +74,10 @@ window.addEventListener("pagehide", (e) => {
   } catch {}
 });
 
-// ---------- "the library changed": ask again, but not all at once ----------
-// The message carries no data; every device answers it by fetching the
-// library, its own state and (on Home) Home. When a hundred devices did that
-// in the same instant the server stood still for seconds. So each tab waits a
-// random 0.5–5 s first — except the one looking at Home (it should change
-// under the person's eyes) and the one whose own download just landed: those
-// wait a random 0–0.3 s, which nobody sees and which is the difference
-// between a hundred devices opening their connections in the same
-// millisecond (some are refused at the socket) and over a third of a second. A tab nobody
-// is looking at waits until it is looked at. However many messages arrive
-// while one refresh is waiting, there is one refresh.
+// "The library changed": every device answers by fetching, and a hundred at once stop the
+// server. So each tab waits a random 0.5-5 s; Home, or the tab whose own download landed, 0-0.3
+// s; a hidden tab until it is looked at. However many messages arrive meanwhile, there is one
+// refresh.
 const JITTER_MIN_MS = 500;
 const JITTER_MAX_MS = 5000;
 const AT_ONCE_MAX_MS = 300;
@@ -187,14 +173,9 @@ const handle = (data) => {
 // screens that listen to the live messages hear about it the same way.
 export const emit = (data) => { try { handle(data); } catch {} };
 
-// Reconnect with exponential backoff AND jitter: the wait doubles (1s → 30s
-// cap, reset on success), and each tab waits a random part of it — between
-// half and all — so the devices of a household that lost the server together
-// (a restart) do not all come back in the same instant, then again in the
-// same instant a second later. Tell the viewer when the server has been
-// unreachable for a while instead of leaving screens silently stale. NOTE the kicked-handler's reload above:
-// a flapping server must never become a reload loop — reloads happen only on
-// an explicit kick, never from here.
+// Reconnect with exponential backoff (1 s to 30 s) and jitter, so a household does not come
+// back in the same instant. The viewer is told when the server stays away. Reloads happen only
+// on an explicit kick, never from here: a flapping server must not become a reload loop.
 let reconnectDelay = 1000;
 let failedAttempts = 0;
 let restartingUntil = 0; // the server said it is restarting: expected, for a minute
@@ -203,11 +184,8 @@ let restartRetryMs = 2000;
 export const reconnectWait = (base, random = Math.random) => Math.round(base / 2 + random() * (base / 2));
 
 const BANNER_ID = "offline-banner";
-// [offline-look] One calm line, in the words of what is wrong: this device has
-// no connection at all ("line"), or only Aurora is out of reach ("server").
-// Not an alarm — what is on this device still plays, and the line leads
-// there. While it is up, <html class="net-off"> lets what cannot play right
-// now rest (screens.css).
+// One calm line: this device has no connection ("line"), or only Aurora is out of reach
+// ("server"). While it is up, <html class="net-off"> lets what cannot play now rest.
 const showOfflineBanner = () => {
   const why = navigator.onLine === false ? "line" : "server";
   let b = document.getElementById(BANNER_ID);
@@ -240,10 +218,8 @@ const showOfflineBanner = () => {
   document.documentElement.classList.add("net-off");
   bannerPlace();
 };
-// On "On this device" itself the line has nowhere to lead: its link gives
-// way. Said by the address, on each change of screen — a
-// `body:has(.saved-screen)` rule did this before, and cost every scroll of
-// Home on a computer a fifth more style work, connection or not.
+// On "On this device" itself the line has nowhere to lead: its link gives way. Set on each
+// change of screen; a body:has() rule cost every scroll of Home style work.
 const bannerPlace = () => {
   const b = document.getElementById(BANNER_ID);
   if (b) b.toggleAttribute("data-there", /^#\/saved(?![\w-])/.test(location.hash));
@@ -269,12 +245,8 @@ window.addEventListener("online", () => {
   else showOfflineBanner(); // (the connection is back, Aurora not yet: the words follow)
 });
 
-// Drop the socket and let the reconnect below open a new one. The server
-// reads who a socket belongs to once, when it connects — so a tab that signs
-// in AFTER connecting (the sign-in screen of a server that requires sign-in
-// comes up after the socket) has to connect again to be known: until it did,
-// such a tab got no live updates at all and was missing from the admin's
-// list of who is connected.
+// Drops the socket so the reconnect opens a new one: the server reads who a socket belongs to
+// once, when it connects, so a tab that signs in AFTER connecting must connect again.
 let planned = false; // a close we asked for: connect again at once, it is not an outage
 export const reconnect = () => {
   if (!state.ws) return; // already between sockets — the next one connects signed in
@@ -307,10 +279,8 @@ export const connect = () => {
           failedAttempts = 0;
         }
       }, 5000);
-      // Coming back after a real outage (or a restart): the library may have
-      // moved on while we were blind — refresh state AND repaint, through the
-      // same spread-out refresh a library change gets (every device comes
-      // back at about the same time).
+      // Back after a real outage or a restart: the library may have moved on, so refresh and
+      // repaint, spread out like any library change.
       if (wasDown || wasRestart) scheduleRefresh();
     };
     ws.onmessage = (e) => {

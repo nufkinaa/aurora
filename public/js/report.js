@@ -1,7 +1,7 @@
 // Report a problem: a sheet with one box, and everything the server would
 // otherwise have to ask for (where you were, what was playing, which look,
 // which browser, the last client-side errors) attached by itself.
-import { el, toast, openDialog } from "./ui.js";
+import { el, toast, openDialog, reducedMotion } from "./ui.js";
 import { api } from "./api.js";
 import { state } from "./state.js";
 import { track, deviceClass } from "./usage.js";
@@ -79,8 +79,7 @@ const env = async () => {
     cores: fact(() => navigator.hardwareConcurrency),
     saveData: fact(() => (c ? !!c.saveData : undefined)),
     dataMode: fact(dataMode),
-    motion: fact(() => matchMedia("(prefers-reduced-motion: reduce)").matches),
-    look: fact(() => document.documentElement.dataset.look || "legacy"),
+    motion: fact(reducedMotion),
     subLang: fact(() => prefs.subLang),
     subsDefault: fact(() => (typeof prefs.subsDefault === "boolean" ? prefs.subsDefault : undefined)),
     audioLang: fact(() => prefs.audioLang),
@@ -107,7 +106,6 @@ export const reportContext = async () => {
     route: safeRoute(location.hash),
     title: playing ? playing.title : null,
     itemId: playing ? playing.id : null,
-    look: document.documentElement.dataset.look || "legacy",
     ua: navigator.userAgent,
     viewport: `${innerWidth}×${innerHeight}`,
     online: navigator.onLine,
@@ -186,7 +184,7 @@ export const showReportSheet = ({ hint = "" } = {}) => {
       box,
       doing,
       el("div", { class: "report-ctx" },
-        `${safeRoute(location.hash)}${playing ? ` · ${playing.title}` : ""} · ${document.documentElement.dataset.look === "glass" ? "Apple Horror" : "Legacy"}${errors.length ? ` · ${errors.length} recent error${errors.length > 1 ? "s" : ""} attached` : ""}`),
+        `${safeRoute(location.hash)}${playing ? ` · ${playing.title}` : ""}${errors.length ? ` · ${errors.length} recent error${errors.length > 1 ? "s" : ""} attached` : ""}`),
       peek,
     ],
     actions: [

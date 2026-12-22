@@ -1,24 +1,16 @@
-// One search, step by step, the same on the website (screens/search.js) and
-// the TV app (tv-native/src/searchFlow.ts — its mirror, word for word; both
-// run through test/search-flow.test.js). No imports.
-//
-//   1. what the server has in memory, at once (the library, the cached
-//      catalogue) — painted
-//   2. when the server says more is coming (`pending`): the waiting ask, for
-//      the live catalogue. The local cards stay on screen with "Searching
-//      the catalogue…", which becomes "Still searching…" when it takes long.
-//   3. when the catalogue could not answer (`catalogFailed` — it was slow or
-//      down; media/search.js) or the ask itself failed: "Still searching…",
-//      a short pause, and ONE more ask. The catalogue's late answer is kept
-//      on the server (lib/upstream.js), so this is usually the one that finds
-//      it.
-//   4. settled: the cards, or what to say — and a failure is said as a
-//      failure ("Couldn't reach the catalogue — try again", with a button),
-//      never as "No results" (2026-10-26: "La Cocina" said "not found" until
-//      Search was left and opened again).
+// One search, step by step, the same on the TV (tv-native/src/searchFlow.ts mirrors this word
+// for word; test/search-flow.test.js runs both). No imports.
+// 
+//  1. what the server has in memory, painted at once
+//  2. `pending`: the waiting ask, for the live catalogue; the local cards stay
+//     under "Searching the catalogue…", then "Still searching…"
+//  3. `catalogFailed`, or the ask failed: a short pause and ONE more ask (the
+//     late answer is kept on the server, so this one usually finds it)
+//  4. settled: the cards, or what to say. A failure is said as a failure, with
+//     a button, never as "No results"
 
-export const RETRY_AFTER_MS = 1500; // the pause before the one retry
-export const STILL_AFTER_MS = 3000; // "Searching the catalogue…" → "Still searching…"
+const RETRY_AFTER_MS = 1500; // the pause before the one retry
+const STILL_AFTER_MS = 3000; // "Searching the catalogue…" → "Still searching…"
 
 export const SEARCH_TEXT = {
   searching: "Searching…",
@@ -38,9 +30,8 @@ const hits = (r) => !!r && ((r.results || []).length > 0 || (r.related || []).le
 //   null           the cards say it all
 //   "offline"      the server itself did not answer
 //   "unreachable"  nothing found, and the catalogue could not be asked
-//   "partial"      cards, but the catalogue could not be asked: there may be more
-//   "short"        nothing in the library, and the catalogue is not asked yet
-//                  for so few letters while typing
+//   "partial"      cards, but the catalogue could not be asked
+//   "short"        too few letters yet to ask the catalogue
 //   "none"         a real "No results"
 export const settleNote = ({ answer, failed = false, offline = false, committed = false, q = "", minLen = 3 }) => {
   if (offline || !answer) return "offline";
@@ -51,13 +42,11 @@ export const settleNote = ({ answer, failed = false, offline = false, committed 
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// runSearch(steps) → { answer, note, failed } once settled, or null when the
-// search is no longer the one on screen (`live()` false) — then nothing more
-// is painted or said.
-//   ask({ wait, pin })   the server's search; throws when the request fails
+// runSearch(steps) -> { answer, note, failed }, or null when `live()` says the search is no
+// longer the one on screen.
+//   ask({ wait, pin })   the server's search; throws when it fails
 //   paint(answer, step)  step: "local" | "catalogue"
 //   busy(text | null)    the line under the cards
-//   live()               still this search?
 export const runSearch = async ({
   ask, paint, busy, live, committed = false, q = "", minLen = 3,
   retryAfterMs = RETRY_AFTER_MS, stillAfterMs = STILL_AFTER_MS, sleep = pause,

@@ -23,11 +23,6 @@ const ui = suite({
     const p = await srv.api.createProfile("Mira");
     await srv.api.post("/api/auth/claim", { profileId: p.id, username: "mira" }, await srv.api.as(p));
     srv.profiles.mira = { ...p, username: "mira" };
-    // and one that keeps the classic look (its own, so no other test here sees it change)
-    const c = await srv.api.createProfile("Otto");
-    await srv.api.post("/api/auth/claim", { profileId: c.id, username: "otto" }, await srv.api.as(c));
-    await srv.api.ok("PUT", `/api/profiles/${c.id}`, { look: "legacy" }, await srv.api.as(c));
-    srv.profiles.otto = { ...c, username: "otto" };
   },
 });
 const WIDE = { width: 1440, height: 900 };
@@ -143,24 +138,6 @@ for (const [name, viewport] of [["1440 px", WIDE], ["1024 px", NARROW], ["a phon
     assert.equal(m.menu.w, 264);
   });
 }
-
-ui.test("the classic look: the same lines, icons, groups and rows", { viewport: WIDE }, async (h) => {
-  const { page, goto } = h;
-  await as(h, h.profiles.otto);
-  await goto("#/");
-  assert.equal(await page.evaluate(() => document.documentElement.dataset.look || "legacy"), "legacy");
-  await openWithPointer(page);
-  assert.equal(await shape(page), "head switch children settings | downloads saved calendar new group party | apps report | signout");
-  const m = await measure(page);
-  for (const r of m.rows) {
-    assert.ok(r.icon && r.icon.w === 20, `${r.id}: no icon`);
-    assert.equal(r.h, r.two ? 56 : 40, `${r.id}: ${r.h}px tall`);
-  }
-  assert.equal(new Set(m.rows.map((r) => Math.round(r.icon.left))).size, 1);
-  assert.ok(Math.abs(m.menu.top - m.chip.bottom - 8) <= 1 && Math.abs(m.menu.right - m.chip.right) <= 1, "it hangs from its chip");
-  assert.ok(m.menu.bottom <= m.vh - 8);
-  if (process.env.MENU_SHOTS) await page.screenshot({ path: `${process.env.MENU_SHOTS}/classic.png` });
-});
 
 ui.test("the page you are on is lit and said, as in the phone's More; on a page the menu has no line for, nothing is", { viewport: WIDE }, async (h) => {
   const { page, goto } = h;

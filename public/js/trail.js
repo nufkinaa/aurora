@@ -24,7 +24,6 @@ export const trail = (k, fields) => {
   try { ring.add(k, fields); } catch {}
 };
 export const trailTake = (o) => ring.take(o);
-export const trailClear = () => ring.clear();
 const bootAt = Date.now();
 export const sessionMs = () => Date.now() - bootAt;
 

@@ -17,7 +17,7 @@ import { onMessage } from "./ws.js";
 import { track } from "./usage.js";
 
 // ---------- words (the TV prints the same: tv-native/src/householdRecs.ts) ----------
-export const NOTE_MAX = 140;
+const NOTE_MAX = 140;
 // A name or a title written right to left (Hebrew, Arabic) inside an English
 // line is isolated with invisible direction marks (FSI … PDI), as the TV does:
 // "נועם recommended Dune", "אבי 2 · Mute" keep their order and their own
@@ -44,12 +44,12 @@ export const fromParts = (list) => {
   if (!n.length) return null;
   return [`From ${n[0]}`, n.length === 1 ? "" : n.length === 2 ? `and ${n[1]}` : `and ${n.length - 1} others`];
 };
-export const byLine = (list) => `Recommended by ${names(list)}`;
-export const sendLabel = (n) => (n > 0 ? `Send to ${n}` : "Send");
+const byLine = (list) => `Recommended by ${names(list)}`;
+const sendLabel = (n) => (n > 0 ? `Send to ${n}` : "Send");
 export const STATUS_WORDS = { sent: "Sent", seen: "Seen", added: "In their list", watching: "Watching", watched: "Watched" };
 export const ROW_TITLE = "Recommended by your household";
 export const SHOW_ALL = "Show all recommended";
-export const HIDDEN_LINE = "Hidden from your recommendations";
+const HIDDEN_LINE = "Hidden from your recommendations";
 export const arrivalLine = (unseen) =>
   unseen.length === 1
     ? `${iso(unseen[0].hh.from[0].name)} recommended ${iso(unseen[0].title)}`
@@ -60,7 +60,7 @@ const noteLen = (s) => Array.from(String(s || "")).length;
 const isEpisode = (item) => !!item && !!item.showId && item.type !== "show";
 // The key the server keeps a title under: its IMDb id, else its library id
 // (an episode stands for its show).
-export const recKeyOf = (item) => {
+const recKeyOf = (item) => {
   if (!item) return null;
   if (/^tt\d{4,12}$/.test(String(item.imdbId || "")) && !isEpisode(item)) return item.imdbId;
   if (isEpisode(item)) return item.showId ? `lib:${item.showId}` : null;
@@ -70,7 +70,7 @@ export const recKeyOf = (item) => {
 };
 // What is sent: a library title by id (the server looks it up), a catalogue
 // title described (the same shape My List keeps for it).
-export const recRefOf = (item) => {
+const recRefOf = (item) => {
   if (!item) return null;
   if (isEpisode(item)) return item.showId ? { id: item.showId } : null;
   const id = String(item.id || "");
@@ -114,7 +114,7 @@ const avatarOf = (p) =>
   el("span", { class: "rec-face", style: p.color ? { background: p.color } : null, "aria-hidden": "true" },
     p.avatarImage ? el("img", { src: p.avatarImage, alt: "" }) : (p.avatar || "🙂"));
 
-export const openRecommend = async (item) => {
+const openRecommend = async (item) => {
   if (!canRecommend(item) || openWrap) return;
   const pid = state.profile.id;
   const key = recKeyOf(item);

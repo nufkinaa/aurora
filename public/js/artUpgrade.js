@@ -1,57 +1,22 @@
-// Hero artwork upgrade (elia, 2026-10-07: "if initially we served a low-res
-// image on the hero … have it replaced automatically with a higher-res image
-// when we've got time and bandwidth, when the user does not do any demanding
-// action").
-//
-// The billboard and the title pages ask for their picture at the size the
-// moment allows: on a slow line (net.js `lite()`) that is 780px wide at 1×
-// density, and a narrow window asks for less than a wide one. This module
-// remembers every such picture and, later — when the viewer has been still
-// for a few seconds, the tab is visible, nothing is playing, the line is not
-// slow and not on data saver — fetches the full-size version at low priority,
-// decodes it off-screen, and brings it in. The swap is the same picture,
-// sharper: nothing moves.
-//
-// A job is dropped when its element is gone or already shows another picture
-// (the billboard turned a slide), and it does nothing at all when the painted
-// address already IS the full one — so every hero may register, cheaply.
-//
-// HOW IT COMES IN (elia, 2026-11-10: "can we make the transition to the higher
-// res image smoother?"). Giving the element its new address at once looked
-// like a blink: the browser stops drawing the old picture that moment and
-// draws the new one only when it has decoded it for this size, so for a few
-// frames the hero was EMPTY (measured: its brightness fell from 91 to 34 for
-// two frames at full speed, longer on a slow phone — tools/webperf/artswap.js).
-// So the sharp picture arrives on top of the one that is there:
-//   1. a layer (`.art-up`, a child of whatever draws the picture) gets the
-//      very same background with only the address changed, and stays unseen
-//      for a moment (1 % of the same picture is nothing to the eye): a
-//      picture the browser has not drawn before is drawn a few frames late,
-//      and it has those frames here — started at once, the fade showed its
-//      first half in a single frame;
-//   2. it comes in over ~0.4 s (opacity only, the site's easing): old and new
-//      are the same picture, so the eye sees it coming into focus;
-//   3. under the full layer the element takes the new address, and a moment
-//      later the layer is removed, in one step: nothing extra stays alive.
-//      (Not faded out. Tried: while the layer is there Chrome draws the
-//      element under it a little softer — the layer's being there changes how
-//      the element is drawn — so a fade out let that softer picture show
-//      through and the hero lost focus for a moment, 17.8 → 15.7 → 17.8.
-//      Removed at once, the frame before and the frame after are the same to
-//      the pixel.)
-// The layer must be drawn exactly as the element it becomes, or its going
-// shows as a second small step. Two things see to that, both measured: its
-// unseen one-pixel shadow (glass.css ".art-up" — and the same on the cover a
-// phone's title page paints), and, inside an element that is drawn enlarged,
-// that it stops being kept ready the moment the fade is over (settle()).
-// Never through an empty frame: whatever is slow, the old picture is under it.
-// With reduced motion, or on the light graphics tier (<html data-fx="lite">),
-// the same in one step, without the fade. Nothing of it happens where nobody
-// would see it (a hidden tab, behind the player, out of view, a picture that
-// is not drawn at this size): then the address is simply replaced, as before.
-// A slide that turns while it runs takes the layer along (it is inside the
-// slide), and an element given another picture drops it at once.
-import { artUrl, pictureWait, picturesIn } from "./ui.js";
+// Hero artwork upgrade. The billboard and the title pages first ask for a picture that suits
+// the moment (780px on a slow line). When the viewer has been still for a few seconds, the tab
+// is visible, nothing plays and the line allows it, the full-size version is fetched and
+// brought in: the same picture, sharper, nothing moves. A job is dropped when its element is
+// gone or shows another picture, and does nothing when the painted address already is the full
+// one.
+// 
+// Giving the element its new address at once blinks: it is EMPTY for a few frames until the new
+// picture is decoded. So:
+//   1. a layer (`.art-up`) gets the same background with the new address, unseen
+//      for a moment, so the browser has drawn it before the fade starts;
+//   2. it fades in over ~0.4 s;
+//   3. under the full layer the element takes the new address, and the layer is
+//      removed in one step. Not faded out: under a layer Chrome draws the
+//      element a little softer, and that would show.
+// The layer must be drawn exactly like the element: its unseen one-pixel shadow in the CSS and
+// settle() see to that. No fade under reduced motion or on the light graphics tier; where
+// nobody would see it, the address is simply replaced.
+import { artUrl, pictureWait, picturesIn, reducedMotion } from "./ui.js";
 import { lite, onNet } from "./net.js";
 
 const IDLE_MS = 2500; // no input for this long = the viewer is reading/watching
@@ -78,12 +43,10 @@ const jobs = new Set();
 let timer = 0;
 let running = false;
 
-// `node`: the element whose custom property carries the picture;
-// `prop`: "--hero-art" / "--hero-poster"; `src`: the picture's own address
-// (before sizing); `width()`: how wide it deserves to be on THIS screen now.
-// `now`: do not wait for the viewer to be still — the picture on screen is
-// plainly too small for it (a phone's hero drawn from a card-sized poster),
-// so the sharp one is fetched at once whenever the line allows it at all.
+// `node`: the element whose custom property carries the picture; `prop`: "--hero-art" /
+// "--hero-poster"; `src`: the picture's address before sizing; `width()`: how wide it deserves
+// to be on THIS screen. `now`: do not wait for the viewer to be still (the picture is plainly
+// too small).
 export const upgradeArt = (node, prop, src, width, { now = false } = {}) => {
   if (!node || !src || typeof src !== "string") return;
   const painted = node.style.getPropertyValue(prop);
@@ -120,7 +83,7 @@ const tick = () => {
 const PRE_MS = 120;  // the layer is there this long, unseen, before it comes in
 const FADE_MS = 420; // (the same figure is in the CSS: glass.css ".art-up")
 const HOLD_MS = 260; // the layer stays this long over the element's own new picture
-const plain = () => document.documentElement.dataset.fx === "lite" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+const plain = () => document.documentElement.dataset.fx === "lite" || reducedMotion();
 const absolute = (css) => {
   const m = /^url\("?(.*?)"?\)$/.exec(String(css).trim());
   if (!m) return null;
@@ -131,12 +94,9 @@ const inView = (el, cs) => {
   const b = el.getBoundingClientRect();
   return b.width > 0 && b.height > 0 && b.bottom > 0 && b.top < innerHeight && b.right > 0 && b.left < innerWidth;
 };
-// What draws the picture, on screen, right now: the element itself (the
-// billboard's slide), a backdrop inside it (a title page), or the cover a
-// phone's title page paints behind its heading (`.detail-head::before` — the
-// layer then sits beside it, with the same box: responsive.css, glass.css).
-// Found by what is drawn, not by the screen's width: the computed background
-// of each, with the old picture's address in it.
+// What draws the picture right now: the element itself (the billboard's slide), a backdrop
+// inside it (a title page), or the cover a phone's title page paints (`.detail-head::before`).
+// Found by the computed background that has the old address in it.
 const drawnBy = (node, from) => {
   const out = [];
   const tryOne = (el, pseudo) => {
@@ -172,11 +132,9 @@ const stack = (bg) => {
   if (cur.trim()) out.push(cur.trim());
   return out;
 };
-// What the layer draws: the background down to the picture that changes, that
-// one with its new address — and nothing of what lies under it (the blurred
-// stand-in, a second picture): the element is right there under the layer
-// and draws those itself. Size and place are per picture, top first, so the
-// ones kept keep theirs.
+// What the layer draws: the background down to the picture that changes, with its new address,
+// and nothing under it. Size and place are per picture, top first, so the ones kept keep
+// theirs.
 const upTo = (bg, from, next) => {
   const all = stack(bg);
   const i = all.findIndex((one) => one.includes(from));
@@ -215,13 +173,9 @@ const cover = (job, to, where, from, next) => new Promise((resolve) => {
     if (!node.isConnected) return end();
     stage = 1;
     node.style.setProperty(prop, to);
-    // Inside an element that is drawn enlarged (the old look's backdrops,
-    // scale(1.02-1.15)) a layer kept ready for a fade is drawn a little softer
-    // than the element's own picture: measured on a phone's Home, old look,
-    // 7.9 against 8.7 - which showed as a second small step when the layer
-    // went. So there the layer stops being kept ready the moment the fade is
-    // over: it is then drawn with the element, the same to the pixel, and the
-    // last bit of focus arrives as the end of the fade.
+    // Inside an element drawn enlarged (scale), a layer kept ready for a fade is drawn a little
+    // softer than the element: it stops being kept ready the moment the fade is over, so its
+    // going does not show.
     for (const l of layers) {
       if (l.parentElement && getComputedStyle(l.parentElement).transform !== "none") l.style.willChange = "auto";
     }
@@ -242,10 +196,8 @@ const cover = (job, to, where, from, next) => new Promise((resolve) => {
       if (soft) l.classList.add("in");
       l.style.opacity = "1";
     }
-    // The element takes the sharp picture only under a layer at full strength.
-    // The fade's own end says when; a timer alone could come early on a busy
-    // machine (the fade starts at the next frame, which may be late) and the
-    // swap would show as a small step under a half-faded layer.
+    // The element takes the picture only under a layer at full strength: the fade's own end
+    // says when (a timer alone could be early on a busy machine).
     if (soft) layers[0].addEventListener("transitionend", (e) => { if (e.propertyName === "opacity") ready(); });
     timers.push(setTimeout(ready, soft ? FADE_MS + 30 : 90));
   };

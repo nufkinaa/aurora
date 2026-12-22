@@ -5,25 +5,14 @@
 // direct download with a real progress bar, and each .srt lands in the same
 // folder under a matching name, which is how desktop players find sidecars.
 import { el, icons, fmtBytes, toast, openDialog } from "./ui.js";
+import { ls } from "./store.js";
 
 // Remembering the chosen languages matters most for a series — nobody wants to
 // tick "Hebrew" again for every episode of a season.
 const PREF_KEY = "aurora-download-subs";
 
-const readPref = () => {
-  try {
-    const stored = JSON.parse(localStorage.getItem(PREF_KEY));
-    return Array.isArray(stored) ? stored : [];
-  } catch {
-    return [];
-  }
-};
-
-const writePref = (labels) => {
-  try {
-    localStorage.setItem(PREF_KEY, JSON.stringify([...labels]));
-  } catch {}
-};
+const readPref = () => { const kept = ls.json(PREF_KEY); return Array.isArray(kept) ? kept : []; };
+const writePref = (labels) => ls.setJson(PREF_KEY, [...labels]);
 
 // When this device last pulled a copy of a title down, so My List can order by
 // it. Device-local on purpose: "I have this on my laptop" is a fact about the
@@ -33,16 +22,7 @@ const writePref = (labels) => {
 const DEVICE_KEY = "aurora-device-downloads";
 let deviceCache = null;
 
-export const deviceDownloads = () => {
-  if (!deviceCache) {
-    try {
-      deviceCache = JSON.parse(localStorage.getItem(DEVICE_KEY)) || {};
-    } catch {
-      deviceCache = {};
-    }
-  }
-  return deviceCache;
-};
+const deviceDownloads = () => (deviceCache = deviceCache || ls.json(DEVICE_KEY, {}));
 
 // 0 when this device has never taken a copy.
 export const deviceDownloadedAt = (item) => {
@@ -54,9 +34,7 @@ const rememberDevice = (keys) => {
   if (!keys || keys.length === 0) return;
   const map = deviceDownloads();
   for (const key of keys) map[key] = Date.now();
-  try {
-    localStorage.setItem(DEVICE_KEY, JSON.stringify(map));
-  } catch {}
+  ls.setJson(DEVICE_KEY, map);
 };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
