@@ -15,6 +15,9 @@ import { rememberPick, audioTrackName } from "./picks.js";
 import { nativeHlsFor, audioRemuxFor, videoTranscodeFor, copyableFor, lineKbps, rememberLine, startAudioIdx } from "./start.js";
 import { loadHlsScript, progressiveOn, preLoaderFor, lineFirstLoader, patientAbrFor } from "./hls.js";
 
+// How much further back than its own few seconds a resume may land to begin where a segment does.
+const EASY_BACK_S = 10;
+
 export const addStream = (player) => {
   const { startSteps, item, isTorrent, mark } = player;
   // ---------- element tree ----------
@@ -204,6 +207,13 @@ export const addStream = (player) => {
               video.load();
             } catch {}
           }
+          // Coming back to a film lands where the segment with that moment begins, a few seconds
+          // earlier: nothing before the moment is thrown away, so the picture is there with the
+          // first bytes instead of when the line has carried everything up to it (a thin far
+          // line: 7 s). Everywhere else the second is the second: others watch along, a remote
+          // named it, or the picture was already here.
+          const easy = startAt > 0 && startAt === player.resumeAt && !remoteStart && !player.firstFrameMarked && !player.inParty();
+          let land = startAt;
           // Patient manifest and fragment loading: a torrent-backed playlist can take 15-30 s
           // to answer, and hls.js's defaults give up at ~10 s.
           player.hls = new window.Hls({
@@ -212,6 +222,7 @@ export const addStream = (player) => {
             // ENDLIST, so hls.js takes the playlist for live and would start at its edge,
             // minutes into the film.
             startPosition: startAt,
+            startOnSegmentBoundary: easy, // (settled when the playlist is here, below)
             // The manifest and the first rendition playlist were asked for
             // while hls.js itself was loading (prestart): take those answers.
             pLoader: preLoaderFor(window.Hls),
@@ -246,6 +257,12 @@ export const addStream = (player) => {
           // taken off before hls.js samples it, and again at the first byte, where hls.js's
           // emergency rule would drop a finished segment for a lighter rung.
           try { if (player.hls.config && player.hls.config.loader) player.hls.config.fLoader = lineFirstLoader(player.hls.config.loader); } catch {}
+          if (easy) player.hls.once(window.Hls.Events.LEVEL_LOADED, (_e, d) => {
+            const f = ((d && d.details && d.details.fragments) || []).find((x) => x.start <= startAt && x.start + x.duration > startAt);
+            const near = f && startAt - f.start <= Math.min(EASY_BACK_S, startAt / 2);
+            if (near) player.landing = player.landedAt = land = f.start;
+            else player.hls.config.startOnSegmentBoundary = false;
+          });
           if (window.Hls.Events.FRAG_LOADED) player.hls.on(window.Hls.Events.FRAG_LOADED, (_e, d) => {
             try { lineTimeOnly(d && (d.part && d.part.stats && d.part.stats.loaded ? d.part.stats : d.frag && d.frag.stats)); } catch {}
           });
@@ -398,13 +415,13 @@ export const addStream = (player) => {
             const t0s = Date.now();
             const iv = setInterval(() => {
               if (player.exited || gen !== player.hlsGen || h !== player.hls || Date.now() - t0s > 90000) return void clearInterval(iv);
-              if (video.currentTime >= startAt - 0.25) return void clearInterval(iv); // hls.js (or a seek) got there
+              if (video.currentTime >= land - 0.25) return void clearInterval(iv); // hls.js (or a seek) got there
               if (video.seeking) return;
               const b = video.buffered;
               for (let i = 0; i < b.length; i++) {
-                if (b.start(i) <= startAt + 0.05 && b.end(i) >= startAt + 0.4) {
+                if (b.start(i) <= land + (land < startAt ? 0.3 : 0.05) && b.end(i) >= land + 0.4) {
                   clearInterval(iv);
-                  try { video.currentTime = startAt; } catch {}
+                  try { video.currentTime = Math.max(land, b.start(i)); } catch {}
                   tryPlay();
                   return;
                 }

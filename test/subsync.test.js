@@ -108,6 +108,11 @@ test("Hebrew punctuation authored for players without bidi is put back — and a
   // a dialogue dash parked at the end goes back to the front
   const dashes = Array.from({ length: 25 }, () => "שלום -").join("\n");
   assert.match(s.fixRtlPunctuation(dashes).text, /^- שלום$/m);
+  // both in one line, as most dialogue has it; and a line that begins or ends with a number
+  const both = Array.from({ length: 25 }, (_, i) => (i % 2 ? ".אתה צריך לנסות שוב-" : "?מה קורה")).join("\n");
+  assert.match(s.fixRtlPunctuation(both).text, /^- אתה צריך לנסות שוב\.$/m);
+  assert.match(s.fixRtlPunctuation(`${both}\n.10 דקות`).text, /^10 דקות\.$/m);
+  assert.match(s.fixRtlPunctuation(`${both}\n.פריט מס' 2-`).text, /^- פריט מס' 2\.$/m);
 });
 
 test("repair: the reference wins; without one the provider's frame rate; nothing when nothing is known", () => {

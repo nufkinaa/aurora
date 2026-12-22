@@ -202,6 +202,6 @@ export const addTrack = (player) => {
     if (resumeSaid) return;
     resumeSaid = true;
     // (0, not currentTime = 0: seekTo knows the stream's own clock)
-    player.whenHere(() => player.note(`From ${fmtClock(at)}`, { label: "Start over", ui: "player.startover", run: () => player.seekTo(0) }));
+    player.whenHere(() => player.note(`From ${fmtClock(player.landedAt != null ? player.landedAt : at)}`, { label: "Start over", ui: "player.startover", run: () => player.seekTo(0) }));
   };
 };

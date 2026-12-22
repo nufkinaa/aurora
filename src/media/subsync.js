@@ -163,7 +163,7 @@ const overrunFactor = (cues, duration) => {
 // ---------- Hebrew / Arabic punctuation ----------
 
 const RTL = /[֐-׿؀-ۿ]/;
-const LEAD = /^([.,!?:;…]+)(\s*)(?=[֐-׿؀-ۿ"'])/;
+const LEAD = /^([.,!?:;…]+)(\s*)(?=[֐-׿؀-ۿ"'\d])/;
 
 // Lines like ".שלום" / "?מה" (full stop first, so a renderer without bidi would show
 // it last): the punctuation goes back to the end, and a dialogue dash parked at the
@@ -181,10 +181,13 @@ const fixRtlPunctuation = (text) => {
     const m = /^(\s*(?:<[^>]+>)*)(.*?)((?:<\/[^>]+>)*\s*)$/.exec(line);
     let [, pre, body, post] = m;
     const before = body;
+    // (the dash first: a line can have both, ".לנסות שוב-")
+    const dash = /\s*-\s*$/.exec(body);
+    const spoken = !!dash && /[֐-׿؀-ۿ"'\d]/.test(body.slice(0, dash.index).slice(-1));
+    if (spoken) body = body.slice(0, dash.index);
     const lead = LEAD.exec(body);
     if (lead) body = body.slice(lead[0].length) + lead[1];
-    const dash = /\s*-\s*$/.exec(body);
-    if (dash && RTL.test(body.slice(0, dash.index).slice(-1))) body = "- " + body.slice(0, dash.index);
+    if (spoken) body = `- ${body}`;
     if (body !== before) changed++;
     return pre + body + post;
   });

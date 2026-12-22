@@ -123,6 +123,13 @@ ui.test("a repackaged film resumes a few seconds before where it was left", asyn
   const t = await player.clock(page);
   assert.ok(t >= 22 && t <= 31, `resumed at ${t}s, expected a little before 30s`);
   await page.waitForFunction(() => /From 0:2\d/.test((document.querySelector(".player .player-note") || {}).textContent || ""));
+  // where a segment begins: the first bytes are already picture (26 s lies inside one)
+  const m3u = await page.evaluate(async (id) => (await fetch(`/stream/transcode/${id}/jit/index.m3u8`)).text(), lib.film2.id);
+  const starts = [0];
+  for (const m of m3u.matchAll(/#EXTINF:([\d.]+)/g)) starts.push(starts.at(-1) + Number(m[1]));
+  const at = starts.filter((s) => s <= 26).at(-1);
+  const from = await page.evaluate(() => { const v = document.querySelector(".player video"); return v.played.length ? v.played.start(0) : null; });
+  assert.ok(Math.abs(from - at) < 0.35, `the first second played is ${from}; the segment with 0:26 begins at ${at}`);
   await player.advancing(page);
 });
 
