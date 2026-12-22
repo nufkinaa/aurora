@@ -79,7 +79,7 @@ export default function Controls({p, shell, on, aside}: {p: Session; shell: Phon
   const saved = isSaved(p);
   const others = hasEpisodes(p) && !saved;
   const tools = 3 + (others ? 1 : 0) + (next ? 1 : 0);
-  const box = Math.max(44, Math.min(KEY, Math.floor((place.width - 2 * place.side + 24 - 104 * Math.min(FIXED, place.fontScale)) / tools)));
+  const box = Math.max(44, Math.min(KEY, Math.floor((place.width - 2 * place.side - 98 * Math.min(FIXED, place.fontScale)) / tools)));
   const jump = (dir: -1 | 1) => p.skip(dir);
   return (
     <>
@@ -121,7 +121,7 @@ export default function Controls({p, shell, on, aside}: {p: Session; shell: Phon
         <View style={s.tools} pointerEvents="box-none">
           {paused && item && (!saved || isOpen()) ? (
             <Tap uiId="player.xray" accessibilityRole="button" accessibilityLabel="Who is this?" onPress={() => whoIsThis(p)} style={s.who}>
-              <Text style={[type.button, ON_FILM]} numberOfLines={1} maxFontSizeMultiplier={FIXED}>
+              <Text style={[type.button, ON_FILM]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={FIXED}>
                 Who is this?
               </Text>
             </Tap>
