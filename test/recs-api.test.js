@@ -242,6 +242,33 @@ test("a new signal reshapes the rows on the next load: a finished title leaves t
   assert.equal(still, false, "watched a minute ago: not recommended any more");
 });
 
+test("what is kept for a person is small, and one person's heartbeat does not read the whole house again", async () => {
+  const { caches, householdFor } = recs._internals;
+  const now = Date.now();
+  caches.clear();
+  recs.homeRows({ profileId: "p-heist", now });
+  const rows = [...caches].filter(([k]) => k.startsWith("rows|")).map(([, v]) => v.value);
+  assert.equal(rows.length, 1);
+  assert.deepEqual(Object.keys(rows[0].out).sort(), ["cold", "rows"], "not the lists the rows were worked out from");
+  assert.ok(rows[0].scores instanceof Float32Array);
+  const r = recs.homeRows({ profileId: "p-heist", now });
+  const first = r.rows[0].items[0];
+  assert.ok(r.scoreOf(first) > 0, "a card on the page still has its score");
+  assert.equal(r.scoreOf({ imdbId: "tt9999999" }), 0);
+  const counts = householdFor("p-new", now);
+  let read = 0;
+  const stateOf = profiles.stateOf;
+  profiles.stateOf = (id) => { read++; return stateOf(id); };
+  const stampOf = profiles.signalsStamp;
+  profiles.signalsStamp = (id) => (id === "p-ghost" ? "moved" : stampOf(id));
+  try {
+    assert.deepEqual(householdFor("p-new", now + 60e3), counts);
+    assert.equal(read, 0);
+    householdFor("p-new", now + 16 * 60e3);
+    assert.equal(read, 1, "after a while, the one who moved is read again, and nobody else");
+  } finally { profiles.stateOf = stateOf; profiles.signalsStamp = stampOf; }
+});
+
 test("who might love a title: the people whose taste it is, never the others, never somebody unknown", async () => {
   const people = ["p-heist", "p-ghost", "p-new"];
   const best = (kind) => recs._internals.candidatesFor(Date.now(), null).filter((e) => TITLES[kind].includes(e.id) && !profiles.stateOf("p-heist").titles[e.id] && !profiles.stateOf("p-ghost").titles[e.id]).sort((a, b) => b.rec.va - a.rec.va)[0].id;

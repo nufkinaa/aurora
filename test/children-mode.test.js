@@ -279,7 +279,15 @@ test("a parent's account in children mode keeps the parent's own to itself: what
     assert.equal(taken, 1, "the news waits for the parent");
     const h = await srv.call("GET", "/api/profiles/mum/watch-history", null, S);
     assert.equal(h.body.items.some((i) => i.title === "Horror"), false);
-    assert.deepEqual(profiles.searchesOf("mum"), ["horror"], "a child's search is not kept with the parent's");
+    assert.equal((await srv.call("DELETE", "/api/profiles/mum/searches", null, S)).status, 403);
+    assert.deepEqual(profiles.searchesOf("mum"), ["horror"], "a child's search is not kept with the parent's, and does not clean it");
+    const party = require("../src/lib/party");
+    const at = (id) => party.create({ id: `c-${id}`, profile: "Dad", profileId: "dad" }, LIB.find((m) => m.id === id), () => {}, { device: id }).party.code;
+    const codes = [at("m-18"), at("m-all")];
+    const list = await srv.call("GET", "/api/party", null, S);
+    assert.deepEqual(list.body.parties.map((p) => p.code), [codes[1]], "a party for a film above the age is not named");
+    assert.deepEqual([(await srv.call("GET", `/api/party/${codes[0]}`, null, S)).status, (await srv.call("GET", `/api/party/${codes[1]}`, null, S)).status], [404, 200]);
+    party._internals.parties.clear();
   } finally { loved.takeLoved = was; }
 }));
 

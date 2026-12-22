@@ -23,7 +23,8 @@ const asked = new Map(); // library id -> minutes (a title alone would let two f
 const settle = async (item, imdbId) => {
   const minutes = Math.round((item.duration || 0) / 60);
   if (minutes < 40 || asked.get(item.id) === minutes || online.isCustom("movie", item.title)) return imdbId;
-  const meta = imdbId && await discover.meta("movie", imdbId).catch(() => null);
+  // (what is on file does: its length and year do not change with age)
+  const meta = imdbId && (discover.metaOnFile(`movie|${imdbId}`) || await discover.meta("movie", imdbId).catch(() => null));
   if (imdbId && !meta) return imdbId;
   const long = meta && which.minutesOf(meta.runtime);
   const other = !imdbId || (long && which.far(minutes, long));
@@ -48,7 +49,9 @@ let again = false; // a scan landed while a pass was running
 const pass = async () => {
   let ids = 0;
   let metas = 0;
+  let n = 0;
   for (const item of scanner.allItems()) {
+    if (++n % 25 === 0) await new Promise((r) => setImmediate(r)); // (a library that is all on file never waits by itself)
     const type = item.type === "show" ? "show" : "movie";
     // (a year the scanner only guessed is not the cache's key — identity.js)
     let imdbId =

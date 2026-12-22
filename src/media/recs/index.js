@@ -230,11 +230,12 @@ const eventsFor = (profileId, now = Date.now()) => {
 // that fast: a value built less than HOLD_MS ago is reused all the same, so a home
 // screen opened during a film costs a map lookup, not a re-rank.
 const HOLD_MS = 45 * 1000;
-const held = (key, stamp, build, now = Date.now()) => {
+const held = (key, stamp, build, now = Date.now(), holdMs = HOLD_MS) => {
   const hit = caches.get(key);
-  if (hit && (hit.stamp === stamp || now - hit.at < HOLD_MS)) return hit.value;
-  if (caches.size > 300) caches.clear();
+  if (hit && (hit.stamp === stamp || now - hit.at < holdMs)) return hit.value;
   const value = build();
+  caches.delete(key);
+  if (caches.size > 300) for (const k of [...caches.keys()].slice(0, 60)) caches.delete(k); // the oldest
   caches.set(key, { stamp, at: now, value });
   return value;
 };
@@ -251,27 +252,34 @@ const modelFor = (profileId, now = Date.now()) => {
 };
 
 // How many OTHER profiles clearly liked each title: the household's own popularity,
-// for cold starts and as a small prior. The caller's `allow` filters for kids.
+// for cold starts and as a small prior. The caller's `allow` filters for kids. Each
+// person's likes are kept for a while of their own: somebody is always watching, and
+// one heartbeat must not have sixty people read again.
+const LIKED_MS = 15 * 60 * 1000;
+const likedBy = (profileId, now) => held(`liked|${profileId}|${dayOf(now)}`, dep.profiles().signalsStamp(profileId), () => {
+  const liked = new Set();
+  try {
+    for (const t of eventsFor(profileId, now).titles.values()) if (t.w >= 1 && t.at && now - t.at < 90 * DAY) liked.add(t.id);
+  } catch {}
+  return liked;
+}, now, LIKED_MS);
 const householdFor = (profileId, now = Date.now()) => {
-  const profiles = dep.profiles();
-  const stamps = profiles.list().map((p) => profiles.signalsStamp(p.id)).join(",");
-  const all = cached(`house|${stamps}|${dayOf(now)}`, () => {
-    const per = new Map(); // profileId -> Set(imdbId)
-    for (const p of profiles.list()) {
-      const liked = new Set();
-      try {
-        for (const t of eventsFor(p.id, now).titles.values()) if (t.w >= 1 && t.at && now - t.at < 90 * DAY) liked.add(t.id);
-      } catch {}
-      per.set(p.id, liked);
-    }
-    return per;
-  });
   const counts = new Map();
-  for (const [pid, liked] of all) {
-    if (pid === profileId) continue;
-    for (const id of liked) counts.set(id, (counts.get(id) || 0) + 1);
+  for (const p of dep.profiles().list()) {
+    if (p.id === profileId) continue;
+    for (const id of likedBy(p.id, now)) counts.set(id, (counts.get(id) || 0) + 1);
   }
   return counts;
+};
+
+// What a title scored for one person, without the lists it was worked out from: one
+// number a title, in the order of the index.
+const placeOf = (id) => cached(`places|${state.gen}`, () => new Map(state.list.map((e, i) => [e.id, i]))).get(id);
+const slimScores = (byId) => {
+  if (!byId) return null;
+  const out = new Float32Array(state.list.length);
+  for (const [id, s] of byId) { const i = placeOf(id); if (i != null) out[i] = s.score; }
+  return out;
 };
 
 const candidatesFor = (now, allow) => {
@@ -320,9 +328,10 @@ const homeRows = ({ profileId, used = [], allow = null, allowKey = "", now = Dat
       also: allow ? null : alsoloved, // not for children: grown-ups' ratings
       personName: (key2) => personNames.get(key2) || null,
     });
-    return { out, model };
+    // (kept for every person: the rows and one number a title, not the working lists)
+    return { out: { rows: out.rows, cold: out.cold }, scores: slimScores(out.byId), mass: model.mass };
   }, now);
-  const { out, model } = built;
+  const { out, scores, mass } = built;
   if (!out.rows.length) return null;
   const usedKeys = new Set();
   const rows = out.rows.map((r) => ({
@@ -339,10 +348,10 @@ const homeRows = ({ profileId, used = [], allow = null, allowKey = "", now = Dat
   }));
   const scoreOf = (card) => {
     const id = card && (card.imdbId || null);
-    const s = id && out.byId ? out.byId.get(id) : null;
-    return s ? s.score : 0;
+    const at = id && scores ? placeOf(id) : null;
+    return at != null ? scores[at] || 0 : 0;
   };
-  return { rows, cold: out.cold, usedKeys, scoreOf, mass: model.mass };
+  return { rows, cold: out.cold, usedKeys, scoreOf, mass };
 };
 
 // director / creator names for "From the director of X — Denis Villeneuve"

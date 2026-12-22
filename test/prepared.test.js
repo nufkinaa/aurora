@@ -165,6 +165,39 @@ test("an h264 one, paused and resumed: MPEG-2 → a 720p H.264 + AAC MP4 Chrome 
   assert.deepEqual(fs.readdirSync(prepared.DIR).filter((n) => n.endsWith(".mp4") || n.endsWith(".part")), []);
 });
 
+test("a copy that is stuck is a fault, not a wish to stop: it is not tried again at once — and the last step may take its time", { skip: media.skip }, async () => {
+  const seams = prepared._internals.seams;
+  const was = { ...seams };
+  const MIN = 60e3;
+  assert.equal(prepared.stallAfter(0.4), 10 * MIN);
+  assert.ok(prepared.stallAfter(0.99) >= 60 * MIN, "40 GB are written once more at the end, without a word");
+  const looks = [];
+  const setI = global.setInterval;
+  global.setInterval = (fn, ms, ...a) => { if (ms === 30 * 1000) { looks.push(fn); return { unref() {} }; } return setI(fn, ms, ...a); };
+  let now = Date.now(), out, killed = 0;
+  seams.now = () => now;
+  seams.spawn = () => {
+    const child = new (require("events"))();
+    out = child.stdout = new (require("events"))();
+    child.pid = 0;
+    child.kill = () => { killed++; setImmediate(() => child.emit("close", null)); return true; };
+    return child;
+  };
+  try {
+    const ctl = await prepared.start({ id: "ac3film0001", kind: "copy", facts: factsOf("h264"), duration: 100 });
+    out.emit("data", "out_time_us=99500000\n");
+    now += 20 * MIN; looks[0]();
+    assert.equal(killed, 0, "at its last step");
+    out.emit("data", "out_time_us=40000000\n");
+    now += 11 * MIN; looks[0]();
+    const r = await ctl.done;
+    assert.equal(killed, 1);
+    assert.equal(r.ok, false);
+    assert.equal(r.stopped, undefined);
+    assert.match(r.error, /no progress/);
+  } finally { Object.assign(seams, was); global.setInterval = setI; }
+});
+
 test("a title gone from the library cannot be made; a stray file in the folder is tidied", { skip: media.skip }, async () => {
   const r = await prepared.start({ id: "nosuchtitle1", kind: "copy", facts: factsOf("h264") });
   assert.match(r.error, /no longer in the library/);

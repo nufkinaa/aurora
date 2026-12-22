@@ -265,7 +265,7 @@ try { fs.mkdirSync(EXT_IMG_DIR, { recursive: true }); } catch {}
 let extImgWrites = 0;
 // (asynchronous since the server round of 2026-10-18: lib/dirsweep.js)
 const extImgSweep = () =>
-  require("../lib/dirsweep").trim(EXT_IMG_DIR, { max: MAX_EXT_IMAGES, down: MAX_EXT_IMAGES - 400, onRemoved: (f) => require("../lib/imgcheck").forget(f) }).catch(() => 0);
+  require("../lib/dirsweep").trim(EXT_IMG_DIR, { max: MAX_EXT_IMAGES, down: MAX_EXT_IMAGES - 400, onRemoved: (f) => { require("../lib/imgcheck").forget(f); require("../lib/logoink").forget(f); } }).catch(() => 0);
 const extImgInflight = new Map(); // url -> promise (a row of 20 cards must fetch once)
 // Negative cache: without it a CDN hiccup turns one home load (~300 distinct
 // posters, each with a client-side retry) into waves of 15s upstream fetches.

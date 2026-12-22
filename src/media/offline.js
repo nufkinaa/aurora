@@ -787,7 +787,7 @@ const checkStalls = (now = Date.now()) => {
     const job = key ? jobs.get(key) : null;
     if (!job || job.state !== "working" || !job.child || job.stalled) continue;
     if (job.place && typeof job.place.paused === "function" && job.place.paused()) { job.lastOutputAt = now; continue; }
-    if (now - (job.lastOutputAt || job.startedAt || now) < STALL_MS) continue;
+    if (now - (job.lastOutputAt || job.startedAt || now) < require("./prepared").stallAfter(job.progress || 0)) continue;
     job.stalled = true;
     console.warn(`[offline] ${key.replace("|", " at ")} made no progress for ${Math.round(STALL_MS / 60000)} minutes — stopping it`);
     try { job.child.kill("SIGKILL"); } catch {}

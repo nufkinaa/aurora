@@ -7,7 +7,7 @@ const os = require("os");
 const path = require("path");
 const { execFileSync } = require("child_process");
 const config = require("../src/config");
-const { readable, isLogo, inkOf, WHITE, LIGHTER } = require("../src/lib/logoink");
+const { readable, forget, isLogo, inkOf, WHITE, LIGHTER } = require("../src/lib/logoink");
 
 const ink = (...rgba) => inkOf(Buffer.concat(Array(50).fill(Buffer.from(rgba))));
 test("black turns white, dark blue lighter; white, gold and a deep red stay", () => {
@@ -38,6 +38,11 @@ test("the readable one is made beside the picture, once, and what is see-through
     assert.equal(await readable(black), out);
     const white = draw("b.img", "white");
     assert.equal(await readable(white), white);
+    // swept from the disk and fetched again later: looked at again
+    fs.unlinkSync(out);
+    forget(out);
+    assert.equal(await readable(black), out);
+    assert.ok(fs.existsSync(out));
     assert.equal(fs.statSync(`${white}.ink`).size, 0, "looked at once");
     assert.equal(await readable(path.join(dir, "gone.img")), path.join(dir, "gone.img"));
   } finally {

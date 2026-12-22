@@ -68,7 +68,9 @@ const headline = (item) => {
 // username) or a title in the library is dropped whole, and so is a "<Name>'s
 // report". So is what only a developer could use.
 const wordRe = (w, flags) => new RegExp(`(^|[^\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}\\p{N}])`, flags);
-const householdWords = () => {
+// Of them all only those that stand in `text` at all: sixty people and a thousand titles
+// against every point of the history is a second of matching.
+const householdWords = (text = null) => {
   const names = new Set();
   const titles = new Set();
   let ready = false;
@@ -87,7 +89,12 @@ const householdWords = () => {
     }
     ready = !!index.scannedAt;
   } catch {}
-  return { ready, names: [...names].map((n) => wordRe(n, "iu")), titles: [...titles].map((t) => wordRe(t, "u")) };
+  const small = text == null ? null : text.toLowerCase();
+  return {
+    ready,
+    names: [...names].filter((n) => small == null || small.includes(n.toLowerCase())).map((n) => wordRe(n, "iu")),
+    titles: [...titles].filter((t) => text == null || text.includes(t)).map((t) => wordRe(t, "u")),
+  };
 };
 const NOT_NEWS = /\b\p{Lu}\p{Ll}+['’]s (report|phone|TV|server|request)\b|\b(admin|nufurora|tests?|CI|API|LAN|encod\w+|codec|keyframe|buffer|bitrate|ladder|rung|package-lock|GitHub|npm|pm2|\d+ [GT]B)\b|\.js\b|\btools\/|S\d+E\d+/iu;
 const scrub = (lines, words) => lines.filter((t) => /\s\S/.test(t || "") && !NOT_NEWS.test(t) && ![...words.names, ...words.titles].some((re) => re.test(t)));
@@ -104,17 +111,30 @@ const cards = (text = read("public", "js", "screens", "whatsnew.js")) => {
 };
 
 // ---------- the facts ----------
-const facts = () => {
+// The news and the history as this page may show them: the same for everybody who asks.
+const SAID_MS = 10 * 60 * 1000;
+let saidLast = null; // { at, releases, notes, news, ready }
+const said = () => {
+  if (saidLast && saidLast.ready && Date.now() - saidLast.at < SAID_MS) return saidLast;
   const releases = parseChangelog(read("CHANGELOG.md"));
-  const words = householdWords();
-  const downloads = apps.list({ dateFor: (entry, version) => (releases.find((r) => (entry.kind === "file" ? r.tv : r.version) === version) || {}).date });
-  const have = (id) => downloads.find((r) => r.id === id && r.state === "available") || null;
+  const lines = releases.map((r) => r.items.map(headline));
+  const news = cards();
+  const words = householdWords([...lines.flat(), ...news.map((c) => `${c.title}. ${c.what}`)].join("\n"));
   // Before the library has been read once its titles are not known and cannot
   // be kept out: nothing is said until then, and the page is not kept.
-  const notes = words.ready ? releases.map((r) => ({ ...r, items: scrub(r.items.map(headline), words) })) : [];
-  const news = words.ready ? cards().filter((c) => scrub([`${c.title}. ${c.what}`], words).length).slice(0, 3) : [];
+  saidLast = {
+    at: Date.now(), ready: words.ready, releases,
+    notes: words.ready ? releases.map((r, i) => ({ ...r, items: scrub(lines[i], words) })) : [],
+    news: words.ready ? news.filter((c) => scrub([`${c.title}. ${c.what}`], words).length).slice(0, 3) : [],
+  };
+  return saidLast;
+};
+const facts = () => {
+  const { releases, notes, news, ready } = said();
+  const downloads = apps.list({ dateFor: (entry, version) => (releases.find((r) => (entry.kind === "file" ? r.tv : r.version) === version) || {}).date });
+  const have = (id) => downloads.find((r) => r.id === id && r.state === "available") || null;
   const hashed = downloads.every((r) => r.kind !== "file" || r.state !== "available" || r.sha256);
-  return { web: have("web"), tv: have("tv"), phone: have("phone"), downloads, notes, news, complete: words.ready && hashed };
+  return { web: have("web"), tv: have("tv"), phone: have("phone"), downloads, notes, news, complete: ready && hashed };
 };
 
 // ---------- the pieces ----------
@@ -248,4 +268,4 @@ const send = (file) => (req, res) => {
   res.type("html").send(hit.html);
 };
 
-module.exports = { send, _internals: { deviceOf, parseChangelog, headline, scrub, wordRe, cards, fmtDate, moreHtml, laterHtml, sumsHtml, newsHtml } };
+module.exports = { send, _internals: { deviceOf, parseChangelog, headline, scrub, wordRe, householdWords, cards, fmtDate, moreHtml, laterHtml, sumsHtml, newsHtml } };

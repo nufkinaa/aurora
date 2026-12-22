@@ -31,6 +31,20 @@ test("the scrub: a headline naming a profile or a library title is dropped whole
   assert.deepEqual(kept, ["Subtitles no longer hold the picture.", "Door handles are fine."]);
 });
 
+test("only the names and titles that stand in the text at all are matched against it, line by line", () => {
+  const profiles = require("../src/profiles");
+  const { index } = require("../src/media/scanner");
+  const was = [profiles.list, index.movies];
+  profiles.list = () => [{ name: "Dor" }, { name: "Yael Example" }];
+  index.movies = [{ title: "Silo" }, { title: "Contact" }];
+  try {
+    const all = ip.householdWords(), few = ip.householdWords("Asked for by dor.\nOn Silo every intro is found.");
+    assert.deepEqual([all.names.length, all.titles.length], [4, 2]);
+    assert.deepEqual([few.names.length, few.titles.length], [1, 1]);
+    assert.deepEqual(ip.scrub(["Asked for by dor.", "On Silo every intro is found.", "The rest stays."], few), ["The rest stays."]);
+  } finally { [profiles.list, index.movies] = was; }
+});
+
 test("the changelog: each release with its day, its points and the apps that came with it", () => {
   assert.deepEqual(ip.parseChangelog([
     "# Changelog",

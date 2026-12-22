@@ -1417,14 +1417,19 @@ const getWatchlist = (profileId) => stateFor(profileId).watchlist;
 
 // One show in one person's history, episode by episode (media/smartclean.js). A mark
 // by hand counts from the moment it was made.
-const showHistory = (profileId, imdbId) => {
+const showHistory = (profileId, imdbId) => showHistories(profileId).get(imdbId) || [];
+/** Every show of theirs at once: imdbId -> the same rows. */
+const showHistories = (profileId) => {
   ensureTitles();
-  const out = [];
+  const out = new Map();
   for (const [key, t] of Object.entries(stateFor(profileId).titles)) {
-    if (!t || !key.startsWith(`${imdbId}:`)) continue;
-    const [, season, episode] = key.split(":").map(Number);
+    if (!t || !key.includes(":")) continue;
+    const [id, s, e] = key.split(":");
+    const season = Number(s);
+    const episode = Number(e);
     if (!Number.isFinite(season) || !Number.isFinite(episode)) continue;
-    out.push({ season, episode, position: t.position || 0, finished: !!t.finished, updatedAt: (t.marked && t.markedAt) || t.updatedAt || 0 });
+    if (!out.has(id)) out.set(id, []);
+    out.get(id).push({ season, episode, position: t.position || 0, finished: !!t.finished, updatedAt: (t.marked && t.markedAt) || t.updatedAt || 0 });
   }
   return out;
 };
@@ -2024,7 +2029,7 @@ module.exports = {
   getStreamItems,
   getWatchlist,
   streamEpisodeProgress,
-  showHistory,
+  showHistory, showHistories,
   streamTitleProgress,
   clearProgress,
   markProgress,

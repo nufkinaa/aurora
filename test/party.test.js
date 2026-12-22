@@ -182,6 +182,30 @@ test("a host away past the grace hands the party to the next member; a guest awa
   party.configure({ graceMs: 120000 });
 });
 
+test("the end of somebody's grace is told on, so that nobody is offered a party that is over", async () => {
+  reset();
+  party.configure({ graceMs: 20 });
+  const { send } = sentTo();
+  let told = 0;
+  const { party: p } = party.create(mkd("h", "Elia", "pe"), { id: "lib1" }, send, { device: "a" });
+  party.drop(mkd("h", "Elia", "pe"), send, () => told++);
+  assert.equal(told, 0);
+  await until(() => !party.get(p.code), "nobody is left: over");
+  assert.equal(told, 1);
+  party.configure({ graceMs: 120000 });
+});
+
+test("a party for a film above a child's age is not named to them", () => {
+  reset();
+  const { send } = sentTo();
+  const { party: p } = party.create(mkd("h", "Elia", "pe"), { id: "m-18" }, send, { device: "a" });
+  const may = (item) => item.id !== "m-18";
+  assert.equal(party.list("pe").length, 1);
+  assert.deepEqual(party.list("pe", may), []);
+  assert.equal(party.get(p.code, may), null);
+  assert.ok(party.get(p.code, () => true));
+});
+
 test("state: a sender's server-time stamp is kept when it is believable", () => {
   reset();
   const { log, send } = sentTo();

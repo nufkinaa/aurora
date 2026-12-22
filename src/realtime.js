@@ -229,7 +229,14 @@ const sendTo = (clientId, data) => {
 };
 const party = require("./lib/party");
 // Everybody's list of parties, each their own (only the people asked in see one).
-const tellParties = () => broadcastEach((c, ws) => ({ type: "party_list", parties: party.list(c.profileId || ws.profileId || null) }));
+const mayOf = (profileId) => {
+  const kid = profileId ? profilesLib().kidsOf(profileId) : null;
+  return kid ? require("./routes/api")._internals.mayFor(kid) : null;
+};
+const tellParties = () => broadcastEach((c, ws) => {
+  const id = c.profileId || ws.profileId || null;
+  return { type: "party_list", parties: party.list(id, mayOf(id)) };
+});
 // Asked in: a word in their open apps, else on their phone.
 const askIn = (client, to) => {
   const from = (client.ws && client.ws.profileId) || client.profileId;
@@ -565,7 +572,8 @@ const handleMessage = (client, data, ws) => {
     }
     case "party_join": {
       if (!client.profileId && ws.profileId) client.profileId = ws.profileId;
-      const r = party.join(client, data.code, sendTo, { device: data.device });
+      const may = mayOf(client.profileId);
+      const r = may && !party.get(data.code, may) ? { error: "no party with that code" } : party.join(client, data.code, sendTo, { device: data.device });
       // `rejoin`: the client's own reconnect, answered as such (its player
       // is not waiting on a create/join of its own)
       send(ws, JSON.stringify(r.error
@@ -800,7 +808,7 @@ const attach = (server) => {
       telemetry.onStopWatching(client.id, client.goneWhy || "closed");
       // a dropped socket does not leave its party: the member is away for a
       // grace period and takes its place again on reconnect (lib/party.js)
-      if (party.drop(client, sendTo)) tellParties();
+      if (party.drop(client, sendTo, tellParties)) tellParties();
       devices.dropClient(client.id); // a TV / a remote that went away
       groupUnwatch(client); // "What do we watch tonight?": the member is away after the grace
       clients.delete(client.id);

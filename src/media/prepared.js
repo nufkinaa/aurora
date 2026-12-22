@@ -26,6 +26,10 @@ const procpauseLib = lazy(require, "../lib/procpause");
 let DIR = path.join(config.CACHE_DIR, "prepared");
 const USED_SAVE_MS = 10 * 60 * 1000; // a played file's "last played" is written at most this often
 const STALL_MS = 10 * 60 * 1000; // no word from ffmpeg for this long (not paused): stuck
+// At the very end the whole file is written once more so that it opens at once (+faststart), and
+// ffmpeg says nothing about it: 40 GB on a spinning disk take a quarter of an hour.
+const LAST_STEP_MS = 90 * 60 * 1000;
+const stallAfter = (progress) => (progress >= 0.95 ? LAST_STEP_MS : STALL_MS);
 
 let store = null;
 const theStore = () => {
@@ -223,7 +227,7 @@ const start = async (job, { threads = 0 } = {}) => {
   if (child.stderr) child.stderr.on("data", (d) => { st.lastOutputAt = seams.now(); st.err = (st.err + d.toString()).slice(-600); });
   const stall = setInterval(() => {
     if (st.paused || st.stopped) return;
-    if (seams.now() - st.lastOutputAt > STALL_MS) { st.stopped = "it made no progress for 10 minutes"; try { child.kill("SIGKILL"); } catch {} }
+    if (seams.now() - st.lastOutputAt > stallAfter(st.progress)) { st.stuck = true; st.stopped = "it made no progress"; try { child.kill("SIGKILL"); } catch {} }
   }, 30 * 1000);
   stall.unref?.();
   const done = new Promise((resolve) => {
@@ -254,7 +258,9 @@ const start = async (job, { threads = 0 } = {}) => {
         }
       }
       try { fs.unlinkSync(tmp); } catch {}
-      if (st.stopped) return resolve({ ok: false, stopped: st.stopped, ms });
+      // (stuck is a fault of this file, not somebody's wish: it is not tried again at once)
+      if (st.stopped && !st.stuck) return resolve({ ok: false, stopped: st.stopped, ms });
+      if (st.stuck) return resolve({ ok: false, error: st.stopped, ms });
       resolve({ ok: false, error: failure || st.err.trim().split("\n").pop() || `ffmpeg exited ${code}`, ms });
     };
     child.on("close", (code) => finish(code, null));
@@ -290,6 +296,6 @@ const start = async (job, { threads = 0 } = {}) => {
 };
 
 module.exports = {
-  get DIR() { return DIR; }, list, usedBytes, ready, forItem, fileFor, remove, reconcile, freeBytes, start, sourceOf, keyOf,
+  get DIR() { return DIR; }, list, usedBytes, ready, forItem, fileFor, remove, reconcile, freeBytes, start, stallAfter, sourceOf, keyOf,
   _internals: { argsFor, fileName, seams, theStore, setStore: (s) => { store = s; }, files, setDir: (d) => { DIR = d; store = null; } },
 };

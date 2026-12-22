@@ -97,6 +97,8 @@ const itemsByArt = (p) => {
   try { key = decodeURIComponent(p); } catch {}
   return artMap.get(key) || artMap.get(p) || null;
 };
+// What a person in Children mode may see, as a test over a title (null: everything).
+const mayFor = (kid) => (kid ? (item) => kids.allowed(item, kid.maxAge, kidsCertOf) : null);
 const kidsGate = kids.createGate({
   kidsFor,
   certOf: kidsCertOf,
@@ -629,10 +631,10 @@ router.post("/api/offline/cancel/:id", (req, res) => {
 // code (the join route needs the item before it can open the player).
 router.get("/api/party", (req, res) => {
   const sess = require("../lib/authz").sessionFor(req);
-  res.json({ parties: require("../lib/party").list(sess ? sess.profile.id : String(req.query.profile || "") || null) });
+  res.json({ parties: require("../lib/party").list(sess ? sess.profile.id : String(req.query.profile || "") || null, mayFor(kidsFor(req))) });
 });
 router.get("/api/party/:code", (req, res) => {
-  const p = require("../lib/party").get(req.params.code);
+  const p = require("../lib/party").get(req.params.code, mayFor(kidsFor(req)));
   if (!p) return res.status(404).json({ error: "no party with that code" });
   res.json(p);
 });
@@ -1006,7 +1008,7 @@ router.get("/api/home", homeWho, heavy.middleware(), keptMeanwhile, (req, res) =
   // A kids profile's rows are built from what it may see, so they are full
   // rows; the gate in front of this router still has the last word.
   const kid = kidsFor(req);
-  const may = kid ? (item) => kids.allowed(item, kid.maxAge, kidsCertOf) : null;
+  const may = mayFor(kid);
   const fit = (list) => (may ? list.filter(may) : list);
   const movies = fit(scanner.index.movies);
   const shows = fit(scanner.index.shows);
@@ -1204,6 +1206,6 @@ const tvStrip = (i) => {
   return card;
 };
 
-router._internals = { slimEntry, homeStamp, libraryStamp, kidsFor, kidsGate, kidsCertOf, kidsSession: kidsDeps.session, tvStrip, cardStrip, personCredit, personOverBudget };
+router._internals = { slimEntry, homeStamp, libraryStamp, kidsFor, mayFor, kidsGate, kidsCertOf, kidsSession: kidsDeps.session, tvStrip, cardStrip, personCredit, personOverBudget };
 
 module.exports = router;

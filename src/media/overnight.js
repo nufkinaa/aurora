@@ -304,15 +304,14 @@ const forecastNow = () => {
   } catch { return null; }
 };
 
-// The shows a person had caught up with that have a new episode (from memory: the
-// calendar's daily round keeps their episode lists fresh).
+// The shows a person had caught up with that have a new episode (what is on file, nothing is
+// asked for: the calendar's daily round keeps their episode lists fresh).
 const backAgain = (pid, busy, now) => {
-  const P = profilesLib();
   const out = [];
-  for (const imdbId of new Set(Object.keys(P.streamEpisodeProgress(pid)).map((k) => k.split(":")[0]))) {
+  for (const [imdbId, rows] of profilesLib().showHistories(pid)) {
     if (busy.has(imdbId)) continue;
-    const m = discoverLib().metaCached("series", imdbId);
-    const anchor = m && plan.backSince(m.seasons, P.showHistory(pid, imdbId), now);
+    const m = discoverLib().metaOnFile(`series|${imdbId}`);
+    const anchor = m && plan.backSince(m.seasons, rows, now);
     if (anchor) out.push({ imdbId, anchor, back: true });
   }
   return out;
@@ -331,8 +330,12 @@ const sweepAhead = (now = deps.now()) => {
     const st = theState();
     for (const p of profilesLib().list()) {
       if (p.prefs && p.prefs.smartDownloads === false) continue;
-      const shows = plan.activeShows(progressRows(p.id, now - t.activeDays * DAY), { now, activeDays: t.activeDays, watchedSec: t.watchedSec });
-      const back = backAgain(p.id, new Set(shows.map((s2) => s2.imdbId)), now);
+      await new Promise((r) => setImmediate(r)); // (nobody's request waits for all the people at once)
+      let shows = [], back = [];
+      try {
+        shows = plan.activeShows(progressRows(p.id, now - t.activeDays * DAY), { now, activeDays: t.activeDays, watchedSec: t.watchedSec });
+        back = backAgain(p.id, new Set(shows.map((s2) => s2.imdbId)), now);
+      } catch (e) { console.warn(`[overnight] what ${p.name} watches could not be read: ${e.message}`); }
       if (shows.length || back.length) out.people++;
       for (const sh of [...shows, ...back]) {
         let r = null;
@@ -674,5 +677,5 @@ const stop = () => {
 
 module.exports = {
   start, stop, tick, runNow, status, settings, setSettings, sawDevice, preparedFor, gatherWants,
-  _internals: { deps, run, theState, setState: (s) => { state = s; }, aheadJobs, progressRows, closeRun, reset: () => { run.job = null; run.queue = []; run.forced = false; run.planAt = 0; run.planning = null; run.lastPlan = null; run.lastBusyAt = 0; run.current = null; run.failed.clear(); lastAhead = null; } },
+  _internals: { deps, run, sweepAhead, theState, setState: (s) => { state = s; }, aheadJobs, progressRows, closeRun, reset: () => { run.job = null; run.queue = []; run.forced = false; run.planAt = 0; run.planning = null; run.lastPlan = null; run.lastBusyAt = 0; run.current = null; run.failed.clear(); lastAhead = null; } },
 };

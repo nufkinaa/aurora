@@ -109,6 +109,28 @@ const ITEMS = {
   show1: { id: "show1", type: "show", title: "Night Show", imdbId: SHOW },
 };
 
+test("the hourly look: a show they had caught up with that is back — each person's history read once, nothing asked for", async () => {
+  const kept = {};
+  for (const n of ["list", "showHistories", "getProgressView", "getStreamItems"]) kept[n] = profiles[n];
+  profiles.getProgressView = profiles.getStreamItems = () => ({});
+  const onFile = discover.metaOnFile, metaCached = discover.metaCached, ahead = smartdl.ahead;
+  const asked = [], reads = [];
+  const day = 24 * HOUR;
+  const rows = [{ season: 1, episode: 1, position: 100, finished: true, updatedAt: NOW - 60 * day }];
+  profiles.list = () => [{ id: "p1", name: "Pat", prefs: {} }, { id: "p2", name: "Kim", prefs: { smartDownloads: false } }];
+  profiles.showHistories = (id) => { reads.push(id); return new Map([["tt1", rows], ["tt2", rows], ["tt3", rows]]); };
+  discover.metaCached = () => { throw new Error("asks the network again for an old answer"); };
+  const season = (days) => ({ seasons: [{ number: 1, episodes: [{ season: 1, episode: 1, released: new Date(NOW - 90 * day).toISOString() }, { season: 1, episode: 2, released: new Date(NOW - days * day).toISOString() }] }] });
+  discover.metaOnFile = (key) => ({ "series|tt1": season(2), "series|tt2": season(40) })[key] || null;
+  smartdl.ahead = async (p, o) => { asked.push([p.id, o.imdbId, o.depth, o.kind]); return { episodes: [] }; };
+  const run = overnight._internals;
+  try {
+    await run.sweepAhead(NOW);
+    assert.deepEqual(asked, [["p1", "tt1", 1, "new"]]);
+    assert.deepEqual(reads, ["p1"]);
+  } finally { Object.assign(profiles, kept); discover.metaOnFile = onFile; discover.metaCached = metaCached; smartdl.ahead = ahead; }
+});
+
 test("the plan: the next episodes, the top of Continue watching, what was asked for — and only where these people's devices need it", async () => {
   onDisk = new Set(["1:3", "1:4"]);
   const stub = [

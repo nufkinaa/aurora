@@ -58,6 +58,8 @@ const readable = (file) => {
   }
   return p;
 };
+/** A picture (or its readable twin) was swept from the disk. */
+const forget = (file) => { done.delete(file.replace(/\.ink$/, "")); };
 const isLogo = (url) => /\/logo\/\w+\/tt\d+\//.test(url);
 
-module.exports = { readable, isLogo, inkOf, WHITE, LIGHTER };
+module.exports = { readable, forget, isLogo, inkOf, WHITE, LIGHTER };

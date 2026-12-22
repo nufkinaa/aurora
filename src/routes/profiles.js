@@ -1125,7 +1125,7 @@ router.post("/api/profiles/:id/calendar/save", gate, async (req, res) => {
 //   GET    → { items: ["dune", …] }      newest first
 //   POST   { q }  → remembers one        (a search that found something)
 //   DELETE { q }  → forgets one;  DELETE with no q → forgets them all
-// In Children mode the list is neither shown nor added to: it is the parent's.
+// In Children mode the list is neither shown, nor added to, nor cleaned: it is the parent's.
 router.get("/api/profiles/:id/searches", gate, (req, res) => {
   res.json({ items: profiles.kidsOf(req.params.id) ? [] : profiles.searchesOf(req.params.id) });
 });
@@ -1134,7 +1134,7 @@ router.post("/api/profiles/:id/searches", gate, (req, res) => {
   if (typeof q !== "string" || q.trim().length < 2) return res.status(400).json({ error: "q required" });
   res.json({ items: profiles.kidsOf(req.params.id) ? [] : profiles.addSearch(req.params.id, q) });
 });
-router.delete("/api/profiles/:id/searches", gate, (req, res) => {
+router.delete("/api/profiles/:id/searches", gate, notAChild, (req, res) => {
   const q = (req.body || {}).q != null ? (req.body || {}).q : req.query.q;
   res.json({ items: profiles.removeSearch(req.params.id, typeof q === "string" ? q : null) });
 });

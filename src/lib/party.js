@@ -262,7 +262,8 @@ const leave = (client, send, { handover = false } = {}) => {
 };
 
 // The socket went away without saying goodbye: the member is away, not gone.
-const drop = (client, send) => {
+// `ended`: told when nobody came back in time and it is over for them.
+const drop = (client, send, ended = null) => {
   const at = partyOf(client);
   unbindClient(client.id);
   if (!at) return false;
@@ -274,6 +275,7 @@ const drop = (client, send) => {
   const timer = setTimeout(() => {
     if (!parties.has(p.code) || p.members.get(key) !== m || !m.away) return;
     removeMember(p, key, send);
+    if (ended) ended();
   }, opts.graceMs);
   if (timer.unref) timer.unref();
   m.away = { since: Date.now(), timer };
@@ -417,13 +419,15 @@ const react = (client, data, send) => {
   return { ok: true };
 };
 
-const get = (code) => {
+const get = (code, may = null) => {
   const p = parties.get(String(code || "").toUpperCase().trim());
-  return p ? publicParty(p) : null;
+  return p && (!may || may(p.item)) ? publicParty(p) : null;
 };
 // The parties this person is offered (no `profileId`: a stranger, who sees the open ones).
-// `mine`: they are in it already, on some device of theirs.
-const list = (profileId = null) => [...parties.values()].flatMap((p) => {
+// `mine`: they are in it already, on some device of theirs. `may(item)`: what a person
+// in Children mode may see (nothing is offered to them, or named, above their age).
+const list = (profileId = null, may = null) => [...parties.values()].flatMap((p) => {
+  if (may && !may(p.item)) return [];
   const mine = !!profileId && [...p.members.values()].some((m) => m.profileId === profileId);
   return !p.asked || mine || (profileId && p.asked.has(profileId)) ? [{ ...publicSummary(p), ...(mine ? { mine } : {}) }] : [];
 });
