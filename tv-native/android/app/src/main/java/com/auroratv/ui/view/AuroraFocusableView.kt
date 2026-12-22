@@ -26,6 +26,7 @@ import com.facebook.react.uimanager.style.BorderRadiusProp
 import com.facebook.react.uimanager.style.LogicalEdge
 import com.facebook.react.views.view.ReactViewGroup
 import java.lang.ref.WeakReference
+import kotlin.math.min
 
 /**
  * "AuroraFocusable": everything on the TV that takes focus. Around its React children, which Yoga
@@ -121,6 +122,23 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     }
   }
 
+  /** How far the element is down under OK, 0..1. Drawn here, so it never waits for JavaScript. */
+  private var downValue = 0.0
+  private var down: AuroraTiming? = null
+  /** Let go before it was all the way down: a tap shorter than the way still shows. */
+  private var upAfter = false
+  private val downDriver = object : AuroraDriver {
+    override fun step(frameTimeNanos: Long): Boolean {
+      val d = down ?: return true
+      downValue = d.step(frameTimeNanos, downValue)
+      applySpring()
+      if (!d.finished) return false
+      down = null
+      if (upAfter) goUp()
+      return down == null
+    }
+  }
+
   // ---- press / preferred focus ----------------------------------------------------------------
   private val main = Handler(Looper.getMainLooper())
   private var pressed = false
@@ -128,6 +146,7 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
   private val longPressRunnable = Runnable {
     if (!pressed) return@Runnable
     longSent = true
+    goUp()
     emit("topLongPress")
   }
   private var preferredArmed = false
@@ -330,10 +349,29 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
   }
 
   private fun applySpring() {
-    if (noScale) return
-    val s = 1 + (scaleTo - 1) * springValue
+    if (noScale && downValue == 0.0 && scaleX == 1f) return
+    val s = (if (noScale) 1.0 else 1 + (scaleTo - 1) * springValue) * (1 - downDepth() * downValue)
     scaleX = s.toFloat()
     scaleY = s.toFloat()
+  }
+
+  /** The same few dp for a small button and for a line across the screen. */
+  private fun downDepth(): Double {
+    val w = PixelUtil.toDIPFromPixel(width.toFloat())
+    return if (w <= 0f) 0.0 else min(DOWN_MOST, DOWN_DP / w)
+  }
+
+  private fun goDown() {
+    upAfter = false
+    down = AuroraTiming(UiTheme.pressFrames, 1.0)
+    AuroraClock.add(downDriver)
+  }
+
+  private fun goUp() {
+    upAfter = false
+    if (downValue == 0.0 && down == null) return
+    down = AuroraTiming(UiTheme.releaseFrames, 0.0)
+    AuroraClock.add(downDriver)
   }
 
   // ---- a card at rest is one hardware layer ---------------------------------------------------
@@ -471,6 +509,7 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     if (event.repeatCount == 0) {
       pressed = true
       longSent = false
+      if (hasPress || hasLongPress) goDown()
       main.removeCallbacks(longPressRunnable)
       if (hasLongPress) main.postDelayed(longPressRunnable, LONG_PRESS_MS)
     }
@@ -493,6 +532,9 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
   private fun isConfirm(keyCode: Int) = keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER
 
   private fun cancelPress() {
+    if (pressed && !longSent) {
+      if (down != null) upAfter = true else goUp()
+    }
     pressed = false
     main.removeCallbacks(longPressRunnable)
   }
@@ -509,6 +551,9 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     detachRing()
     timing = null
     spring = null
+    down = null
+    upAfter = false
+    AuroraClock.remove(downDriver)
     AuroraClock.remove(ringDriver)
     AuroraClock.remove(springDriver)
     cancelPress()
@@ -522,6 +567,7 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     lit = false
     ringValue = 0.0
     springValue = 0.0
+    downValue = 0.0
     scaleX = 1f
     scaleY = 1f
     translationY = 0f
@@ -549,6 +595,9 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     // Focusable.tsx LIGHT_GAP, LIGHT_RING
     const val LIGHT_GAP = 3.0
     const val LIGHT_RING = 4.0
+    // how far OK pushes an element in: this many dp of its width, a small one at most this share
+    const val DOWN_DP = 7.0
+    const val DOWN_MOST = 0.06
     // as Pressable's
     const val LONG_PRESS_MS = 500L
     const val PREFERRED_DISARM_MS = 600L

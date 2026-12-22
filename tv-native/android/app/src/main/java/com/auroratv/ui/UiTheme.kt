@@ -32,6 +32,10 @@ object UiTheme {
   val ringFrames by lazy { AuroraTiming.sample(num("ringMs"), ease::ease) }
   val focusSpring by lazy { SpringSpec.ofTensionAndFriction(num("focusTension"), num("focusFriction")) }
 
+  // OK is felt at once: the element goes down under the press and comes back when it is let go
+  val pressFrames by lazy { AuroraTiming.sample(80.0, ease::ease) }
+  val releaseFrames by lazy { AuroraTiming.sample(200.0, ease::ease) }
+
   // the slides: a shelf and Home's column on one spring; the rail and the horizon's light timed
   val slideSpring by lazy { SpringSpec.ofBouncinessAndSpeed(num("slideBounciness"), num("slideSpeed")) }
   val slideFrames by lazy { AuroraTiming.sample(num("slideMs"), ease::ease) }
