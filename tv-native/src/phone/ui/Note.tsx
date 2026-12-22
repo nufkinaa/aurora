@@ -13,10 +13,10 @@ export default function Note({icon, text, action, onPress, uiId, onHide, uiIdHid
     <View style={s.note}>
       <Tap uiId={uiId} onPress={onPress} accessibilityRole="button" accessibilityLabel={`${text}. ${action}`} style={s.go}>
         <Icon name={icon} size={21} color={colors.accent} />
-        <Text style={[type.body, s.words]} numberOfLines={2}>
+        <Text style={[type.body, s.words]} numberOfLines={3}>
           {text}
+          <Text style={s.act}>{`\u2002\u00a0${action.replace(/ /g, '\u00a0')}`}</Text>
         </Text>
-        <Text style={[type.name, s.act]}>{action}</Text>
       </Tap>
       {onHide ? <IconBtn icon="close" small says="Hide this" uiId={uiIdHide} color={colors.textFaint} onPress={onHide} style={s.x} /> : null}
     </View>
@@ -26,7 +26,7 @@ export default function Note({icon, text, action, onPress, uiId, onHide, uiIdHid
 const s = StyleSheet.create({
   note: {flexDirection: 'row', alignItems: 'center', marginHorizontal: space.page, marginBottom: 30, borderBottomWidth: 1, borderBottomColor: colors.line},
   go: {flex: 1, minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12},
-  words: {flexShrink: 1},
-  act: {fontWeight: '700'},
+  words: {flex: 1},
+  act: {color: colors.text, fontWeight: '700'},
   x: {marginRight: -13},
 });

@@ -7,6 +7,7 @@ import Pic, {posterArt, wideArt} from './Pic';
 import Tap from './Tap';
 import Track from './Track';
 import {HeroItem} from '../../api';
+import {lengthWords} from '../../leadWords';
 import {phoneNative} from '../native';
 import {colors, radius, ramp, size, type} from '../theme';
 
@@ -14,8 +15,6 @@ const NEW_FOR = 7 * 24 * 3600 * 1000;
 type Extra = {newEpisode?: boolean; newEpisodeCount?: number; badge?: {text: string} | null};
 
 const isEpisode = (i: HeroItem) => !!i.showId && i.type !== 'show';
-export const isHere = (i: HeroItem) => !!i.inLibrary || (!!i.id && i.source !== 'stream' && !/^(torrent\||disc:|tt\d)/.test(String(i.id)));
-
 /** What a card says about its title. */
 export function cardWords(i: HeroItem, now = Date.now()) {
   const x = i as HeroItem & Extra;
@@ -27,7 +26,7 @@ export function cardWords(i: HeroItem, now = Date.now()) {
     name: i.showTitle || i.title || '',
     fact: [
       i.season != null && i.episode != null ? `S${i.season} E${i.episode}` : null,
-      i.meta || (share !== null ? `${Math.max(1, Math.round((p!.duration - p!.position) / 60))} min left` : i.upNext ? 'Up next' : null),
+      i.meta || (share !== null ? `${lengthWords(p!.duration - p!.position)} left` : i.upNext ? 'Up next' : null),
     ]
       .filter(Boolean)
       .join(' · '),
@@ -36,16 +35,12 @@ export function cardWords(i: HeroItem, now = Date.now()) {
   };
 }
 
-/** The one small word on a picture. No word: a green tick, it is on the server. */
-export const Mark = ({text}: {text?: string | null}) => (
+/** The one small word on a picture. */
+export const Mark = ({text}: {text: string}) => (
   <View style={s.mark} pointerEvents="none">
-    {text ? (
-      <Text style={type.tiny} numberOfLines={1} allowFontScaling={false}>
-        {text}
-      </Text>
-    ) : (
-      <Icon name="check" size={15} color={colors.good} />
-    )}
+    <Text style={type.tiny} numberOfLines={1} allowFontScaling={false}>
+      {text}
+    </Text>
   </View>
 );
 
@@ -54,18 +49,16 @@ type Props = {
   width: number;
   /** a landscape picture (an episode always has one) */
   wide?: boolean;
-  /** a tick on what is on the server, where both kinds stand together */
-  tick?: boolean;
   /** a line under the name of a poster; without it a poster has no words */
   words?: string | null;
   onPress: (i: HeroItem) => void;
   onMenu?: (i: HeroItem) => void;
 };
 
-function Card({item, width, wide, tick, words, onPress, onMenu}: Props) {
+function Card({item, width, wide, words, onPress, onMenu}: Props) {
   const land = wide || isEpisode(item);
   const w = cardWords(item);
-  const here = !!tick && !w.mark && w.share === null && isHere(item);
+  const lit = w.share !== null && w.share >= 0.05; // (less than that is a speck, not a place)
   const fact = words !== undefined ? words : w.fact;
   const menu = onMenu && (() => onMenu(item));
   return (
@@ -74,7 +67,7 @@ function Card({item, width, wide, tick, words, onPress, onMenu}: Props) {
       give={0.975}
       hitSlop={0}
       accessibilityRole="button"
-      accessibilityLabel={[w.name, fact, w.mark || (here ? 'on the server' : null)].filter(Boolean).join(', ')}
+      accessibilityLabel={[w.name, fact, w.mark].filter(Boolean).join(', ')}
       accessibilityActions={menu ? MENU : undefined}
       onAccessibilityAction={menu}
       onPress={() => onPress(item)}
@@ -89,9 +82,9 @@ function Card({item, width, wide, tick, words, onPress, onMenu}: Props) {
       style={{width}}>
       <View style={[s.pic, {height: Math.round(land ? (width * 9) / 16 : width * 1.5)}]}>
         <Pic from={land ? wideArt(item) : posterArt(item)} width={width} name={w.name} radius={radius.picture} />
-        <View style={[s.rim, w.share !== null && s.foot]} pointerEvents="none" />
-        {w.mark || here ? <Mark text={w.mark} /> : null}
-        {w.share !== null ? <Track share={w.share} style={s.track} /> : null}
+        <View style={[s.rim, lit && s.foot]} pointerEvents="none" />
+        {w.mark ? <Mark text={w.mark} /> : null}
+        {lit ? <Track share={w.share!} style={s.track} /> : null}
       </View>
       {land || words !== undefined ? (
         <View style={[s.words, land && !!menu && s.room]}>

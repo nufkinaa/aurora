@@ -8,7 +8,7 @@ type Who = Partial<Pick<Profile, 'avatar' | 'color' | 'avatarImage' | 'name'>> |
 export default function Face({who, size = 42}: {who?: Who; size?: number}) {
   const src = who?.avatarImage ? imgSrc(who.avatarImage) : null;
   return (
-    <View style={[s.box, {width: size, height: size, borderRadius: size / 3, backgroundColor: who?.color || '#3a3560'}]} importantForAccessibility="no-hide-descendants">
+    <View style={[s.box, {width: size, height: size, borderRadius: size / 3.6, backgroundColor: who?.color || '#3a3560'}]} importantForAccessibility="no-hide-descendants">
       {src ? (
         <Image source={src} style={StyleSheet.absoluteFill} resizeMode="cover" fadeDuration={0} />
       ) : (

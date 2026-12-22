@@ -7,6 +7,7 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 import AppRoot, {RootUi} from '../AppRoot';
 import SessionWiring from '../SessionWiring';
 import {useApp} from '../AppContext';
+import {setClock24} from '../leadWords';
 import Gate from './screens/Gate';
 import SignIn from './screens/SignIn';
 import NewPassword from './screens/NewPassword';
@@ -23,6 +24,8 @@ import {colors, space, type} from './theme';
 
 // one line for the device pass: which settings this phone runs with
 console.log(`[phone] low-end: ${LOW_END ? 'yes' : 'no'} (${((deviceInfo()?.totalMem || 0) / 1024 ** 3).toFixed(1)} GB, Android ${Platform.Version})`);
+
+setClock24(phoneNative.clock24());
 
 const LOGO = require('../assets/logo-mark.png');
 

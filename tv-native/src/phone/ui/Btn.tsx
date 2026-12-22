@@ -1,13 +1,13 @@
-// Buttons. One white one per screen (`primary`); the rest are dark glass, or only words (`quiet`).
+// Buttons. One white one per screen (`primary`); the rest are clear glass, or only words (`quiet`).
 //   Btn      a word, with an icon or without. No `label`: a square one with its icon alone.
 //   IconBtn  a bare icon, in a bar or at the end of a line
 //   Tool     an icon over its word: My List, Download, Rate
 //   Stack    buttons one above the other, the white one first: a sheet's foot
 import React from 'react';
-import {ActivityIndicator, StyleProp, StyleSheet, Text, View, ViewStyle} from 'react-native';
+import {ActivityIndicator, StyleProp, StyleSheet, Text, View, ViewStyle, useWindowDimensions} from 'react-native';
 import Icon, {IconName} from './Icon';
 import Tap from './Tap';
-import {colors, DISABLED, edge, FIXED, radius, ramp, size, type} from '../theme';
+import {colors, DISABLED, edge, FIXED, radius, size, type} from '../theme';
 
 type Common = {
   onPress?: () => void;
@@ -39,6 +39,7 @@ type BtnProps = Common & {
 export default function Btn({label, icon, primary, quiet, small, wide, danger, after, onPress, onLongPress, uiId, says, disabled, busy, style, testID}: BtnProps) {
   const ink = primary ? (danger ? ON_RED : colors.onPrimary) : danger ? colors.bad : quiet ? colors.textDim : colors.text;
   const at = small ? 18 : 20;
+  const large = useWindowDimensions().fontScale > 1.1; // (large letters take their room from the sides, not from the word)
   const mark = busy ? <ActivityIndicator size={at} color={ink} style={{width: at, height: at}} /> : icon ? <Icon name={icon} size={at} color={ink} /> : null;
   return (
     <Tap
@@ -53,7 +54,7 @@ export default function Btn({label, icon, primary, quiet, small, wide, danger, a
       style={[
         s.btn,
         small && s.small,
-        !label && (small ? s.squareSmall : s.square),
+        !label ? (small ? s.squareSmall : s.square) : (large || wide) && s.tight,
         primary ? s.primary : quiet ? s.quiet : s.glass,
         primary && danger && s.red,
         wide && s.wide,
@@ -130,8 +131,9 @@ const s = StyleSheet.create({
   squareSmall: {width: size.buttonSmall, paddingHorizontal: 0},
   primary: {backgroundColor: colors.primary},
   red: {backgroundColor: colors.bad},
-  glass: {experimental_backgroundImage: ramp.glass, ...edge},
+  glass: {backgroundColor: colors.glass, ...edge},
   quiet: {paddingHorizontal: 12},
+  tight: {paddingHorizontal: 14},
   wide: {flexGrow: 1, flexShrink: 1},
   word: {flexShrink: 1},
   off: {opacity: DISABLED},

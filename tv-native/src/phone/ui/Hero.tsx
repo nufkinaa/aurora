@@ -2,14 +2,15 @@
 // button, and the light along the edge as far as you are through it. Home's first screen, a title's page.
 // Put another title in and the picture, the words and the light move over to it.
 import React, {useEffect, useRef, useState} from 'react';
-import {Animated, Image, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
+import {Animated, Image, StyleProp, StyleSheet, Text, TextStyle, View, useWindowDimensions} from 'react-native';
 import {useDockHeight} from './Dock';
 import Icon from './Icon';
 import {logoArt} from './Pic';
 import {artPath, HeroItem, imgSrc, ImgSource} from '../../api';
-import {imdbOf} from '../../leadWords';
+import {endsWords, imdbOf} from '../../leadWords';
 import AuroraHeroArt from '../../specs/AuroraHeroArtNativeComponent';
-import {colors, EASE, size, space, type} from '../theme';
+import {Ink, phoneNative} from '../native';
+import {colors, EASE, ramp, size, space, type} from '../theme';
 
 const HUB = 'https://images.metahub.space';
 const ART_PX = 1280;
@@ -23,7 +24,13 @@ export const useHeroHeight = () => {
   return width > height ? Math.max(330, height - dock) : Math.max(520, Math.min(height * 0.74, 620));
 };
 
-export type Fact = string | {score: number | string};
+/** Sideways the words stand beside the picture, as on the website's wide page. */
+export const useSideways = () => {
+  const {width, height} = useWindowDimensions();
+  return width > height;
+};
+
+export type Fact = string | {score: number | string} | {ends: number};
 type Props = {
   item: HeroItem;
   /** how far through, 0 to 1: the light, and the sun that stands where it ends */
@@ -34,6 +41,8 @@ type Props = {
   /** the line over the big fact: an episode's number and name */
   small?: string | null;
   big?: string | null;
+  /** seconds until it is over, started now: said beside the big fact */
+  ends?: number;
   story?: string | null;
   /** the buttons: Btn primary with `wide`, the others beside it */
   children?: React.ReactNode;
@@ -41,8 +50,9 @@ type Props = {
   after?: React.ReactNode;
 };
 
-export default function Hero({item, share = 0, power, facts, small, big, story, children, after}: Props) {
+export default function Hero({item, share = 0, power, facts, small, big, ends, story, children, after}: Props) {
   const h = useHeroHeight();
+  const beside = useSideways();
   const first = sized(imdbOf(item) ? `${HUB}/background/medium/${imdbOf(item)}/img` : item.backdrop, ART_PX);
   const poster = item.cover || item.poster;
   const second = sized(item.backdrop || poster, item.backdrop ? ART_PX : 480);
@@ -74,36 +84,55 @@ export default function Hero({item, share = 0, power, facts, small, big, story, 
         power={power}
         bend={size.bend}
       />
-      <Animated.View style={[s.say, {opacity: up, transform: [{translateY: up.interpolate({inputRange: [0, 1], outputRange: [10, 0]})}]}]}>
-        <Name key={key} name={item.showTitle || item.title || ''} imdb={imdbOf(item)} />
-        {shown.length ? <Facts of={shown} /> : null}
+      {beside ? <View pointerEvents="none" style={s.shade} /> : null}
+      <Animated.View style={[s.say, beside && s.sayBeside, {opacity: up, transform: [{translateY: up.interpolate({inputRange: [0, 1], outputRange: [10, 0]})}]}]}>
+        <Name key={`${key} ${imdbOf(item)}`} name={item.showTitle || item.title || ''} imdb={imdbOf(item)} left={beside} />
+        {shown.length ? <Facts of={shown} left={beside} /> : null}
         {small ? (
-          <Text style={[type.name, s.small]} numberOfLines={2}>
+          <Text style={[type.name, s.small, beside && s.left]} numberOfLines={2}>
             {small}
           </Text>
         ) : null}
-        {big ? <Text style={[type.fact, s.big]}>{big}</Text> : null}
+        {big ? (
+          <Text style={[type.fact, s.big, beside && s.left]}>
+            {big}
+            {ends ? <Ends seconds={ends} style={s.ends} /> : null}
+          </Text>
+        ) : null}
         {story ? (
-          <Text style={[type.body, s.story]} numberOfLines={2}>
+          <Text style={[type.body, s.story, beside && s.left]} numberOfLines={2}>
             {story}
           </Text>
         ) : null}
-        <View style={s.acts}>{children}</View>
+        <View style={[s.acts, beside && s.actsBeside]}>{children}</View>
         {after}
       </Animated.View>
     </View>
   );
 }
 
+/** When it would be over; it follows the clock. */
+function Ends({seconds, style}: {seconds: number; style?: StyleProp<TextStyle>}) {
+  const [, setNow] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setNow(n => n + 1), 20000);
+    return () => clearInterval(t);
+  }, []);
+  return <Text style={style}>{`${style === s.ends ? '\u2002\u2005' : ''}${endsWords(seconds)}`}</Text>;
+}
+
+const said = (f: Fact) => (typeof f === 'string' ? f : 'ends' in f ? endsWords(f.ends) : `Score ${f.score}`);
 /** What there is to know at a glance, a dot between each: the score with its star, the year, the length. */
 export function Facts({of, left}: {of: Fact[]; /** beside something, not in the middle */ left?: boolean}) {
   return (
-    <View style={[s.facts, left && s.factsLeft]} accessible accessibilityLabel={of.map(f => (typeof f === 'string' ? f : `Score ${f.score}`)).join(', ')}>
+    <View style={[s.facts, left && s.factsLeft]} accessible accessibilityLabel={of.map(said).join(', ')}>
       {of.map((f, i) => (
         <View key={i} style={s.fact}>
           {i ? <View style={s.dot} /> : null}
           {typeof f === 'string' ? (
             <Text style={[type.buttonSmall, s.onPicture]}>{f}</Text>
+          ) : 'ends' in f ? (
+            <Ends seconds={f.ends} style={[type.buttonSmall, s.onPicture]} />
           ) : (
             <>
               <Icon name="star" size={15} color={colors.star} />
@@ -118,12 +147,14 @@ export function Facts({of, left}: {of: Fact[]; /** beside something, not in the 
 
 // ---- the name ---------------------------------------------------------------------------------------
 const LOGO = {w: 280, h: 104};
+const LOW = 0.72; // sideways there is less height for it
 const SLOW = 900;
 // Every drawn name this run has asked for: its size on screen, or null when the title has none.
-const drawn = new Map<string, {width: number; height: number} | null>();
+type Drawn = {width: number; height: number; ink?: Ink};
+const drawn = new Map<string, Drawn | null>();
 
 /** The title's own drawn name; typed when it has none, or while it takes its time. */
-export function Name({name, imdb}: {name: string; imdb: string | null}) {
+export function Name({name, imdb, left}: {name: string; imdb: string | null; /** beside something, not in the middle */ left?: boolean}) {
   const src = imdb ? sized(logoArt(imdb), 640) : null;
   const [box, setBox] = useState(src ? drawn.get(src.uri) : null);
   const [slow, setSlow] = useState(false);
@@ -133,29 +164,39 @@ export function Name({name, imdb}: {name: string; imdb: string | null}) {
     const t = setTimeout(() => setSlow(true), SLOW);
     return () => clearTimeout(t);
   }, [waits]);
-  const learn = (v: {width: number; height: number} | null) => {
+  const learn = (v: Drawn | null) => {
     drawn.set(src!.uri, v);
     setBox(v);
   };
   const long = name.length > 26;
   const typed = (
-    <Text style={[s.typed, long && s.long]} numberOfLines={4} textBreakStrategy="balanced" maxFontSizeMultiplier={1.1} accessibilityRole="header">
+    <Text style={[s.typed, (long || left) && s.long, left && [s.left, s.typedBeside]]} numberOfLines={4} textBreakStrategy="balanced" maxFontSizeMultiplier={1.1} accessibilityRole="header">
       {name}
     </Text>
   );
   if (!src || box === null) return typed;
+  const k = left ? LOW : 1;
+  const at = box && {width: box.width * k, height: box.height * k};
+  // (drawings come with an empty margin of their own: what is drawn stands in its place, on its line)
+  const ink = box?.ink;
+  const move = at && ink && {transform: [{translateX: Math.round((left ? -ink.left : 0.5 - (ink.left + ink.right) / 2) * at.width)}, {translateY: Math.round((1 - ink.bottom) * at.height)}]};
   return (
-    <View style={s.room} accessible accessibilityRole="header" accessibilityLabel={name}>
+    <View style={[s.room, left && s.roomBeside]} accessible accessibilityRole="header" accessibilityLabel={name}>
       {slow && !box ? typed : null}
       <Image
         source={src}
         resizeMode="contain"
         fadeDuration={box ? 0 : 260}
-        style={box || s.unknown}
+        style={at ? [at, move] : s.unknown}
         onLoad={e => {
           const {width, height} = e.nativeEvent.source;
           const k = width && height ? Math.min(LOGO.w / width, LOGO.h / height) : 0;
-          learn(k ? {width: Math.round(width * k), height: Math.round(height * k)} : null);
+          if (!k) return learn(null);
+          const fits = {width: Math.round(width * k), height: Math.round(height * k)};
+          phoneNative.inkOf(src).then(
+            ink => learn({...fits, ink}),
+            () => learn(fits),
+          );
         }}
         onError={() => learn(null)}
       />
@@ -164,8 +205,13 @@ export function Name({name, imdb}: {name: string; imdb: string | null}) {
 }
 
 const s = StyleSheet.create({
-  say: {position: 'absolute', left: space.page, right: space.page, bottom: size.bend + 40, maxWidth: 560, alignItems: 'center', alignSelf: 'center'},
+  say: {position: 'absolute', left: space.page, right: space.page, bottom: size.bend + 40, alignItems: 'center'},
+  sayBeside: {bottom: size.bend + 24, maxWidth: 440, alignItems: 'flex-start'},
+  shade: {...StyleSheet.absoluteFill, experimental_backgroundImage: ramp.beside},
+  left: {textAlign: 'left'},
+  typedBeside: {maxWidth: 440},
   room: {minHeight: LOGO.h, justifyContent: 'flex-end', alignItems: 'center'},
+  roomBeside: {minHeight: LOGO.h * LOW, alignItems: 'flex-start'},
   unknown: {position: 'absolute', bottom: 0, width: LOGO.w, height: LOGO.h},
   typed: {
     color: colors.text,
@@ -181,13 +227,16 @@ const s = StyleSheet.create({
   },
   long: {fontSize: 32, lineHeight: 34, letterSpacing: -1.2, maxWidth: 340},
   facts: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 12, rowGap: 4, marginTop: 14},
-  factsLeft: {justifyContent: 'flex-start', marginTop: 0},
+  factsLeft: {justifyContent: 'flex-start'},
   fact: {flexDirection: 'row', alignItems: 'center', gap: 5},
   dot: {width: 3, height: 3, borderRadius: 2, marginRight: 7, backgroundColor: colors.onPicture, opacity: 0.5},
   onPicture: {color: colors.onPicture},
   score: {color: colors.star},
   small: {color: colors.onPicture, textAlign: 'center', marginTop: 14, fontSize: 16},
-  big: {marginTop: 1},
+  big: {marginTop: 1, textAlign: 'center'},
+  ends: {color: colors.onPicture, fontSize: 16.3, fontWeight: '600', letterSpacing: 0},
   story: {color: '#d5d3e4', textAlign: 'center', marginTop: 8, fontSize: 16.6},
   acts: {alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 18},
+  // (the white one keeps a width of its own, the row does not cross the screen)
+  actsBeside: {alignSelf: 'flex-start', minWidth: 370},
 });

@@ -1,7 +1,7 @@
-// The dock: five places at the foot of the screen, their words always there. A light lies under the
-// finger and springs from one to the next. Your face carries a ring while something you asked for is on
+// The dock: five places at the foot of the screen, their words always there. The light rests on the edge
+// over the place you are in, slides to the one under the finger and comes back. Your face carries a ring while something you asked for is on
 // its way, and a dot when something is new.
-import React, {useRef} from 'react';
+import React, {useCallback, useEffect, useRef} from 'react';
 import {Animated, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import {StackActions} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -15,7 +15,7 @@ import {navRef} from '../../rootNav';
 import {phoneNative} from '../native';
 import {Arrivals, useArrivals} from '../arrivals';
 import {placeOf, setTab, Tab, useTab} from '../tabs';
-import {colors, EASE, size} from '../theme';
+import {colors, EASE, motion, ramp, size} from '../theme';
 
 const PLACES: {tab: Tab; label: string; icon?: IconName; uiId: string}[] = [
   {tab: 'home', label: 'Home', icon: 'home', uiId: 'nav.home'},
@@ -46,24 +46,27 @@ export default function Dock({routes}: {/** the stack's screens, the tabs first 
   const place = placeOf(useTab(), routes);
   const slot = (width - SIDE * 2 - insets.left - insets.right) / PLACES.length;
 
-  // the light: only its place and its strength change
-  const x = useRef(new Animated.Value(0)).current;
-  const lit = useRef(new Animated.Value(0)).current;
-  const shining = useRef(false);
-  const off = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const press = (i: number) => {
-    clearTimeout(off.current);
-    if (shining.current) Animated.spring(x, {toValue: i * slot, stiffness: 300, damping: 24, mass: 1, useNativeDriver: true}).start();
-    else x.setValue(i * slot);
-    shining.current = true;
-    Animated.timing(lit, {toValue: 1, duration: 160, easing: EASE, useNativeDriver: true}).start();
-  };
+  // the light: only its place and its glow change
+  const here = PLACES.findIndex(p => p.tab === place);
+  const home = useRef(here); // (a press is over after the place has changed)
+  home.current = here;
+  const x = useRef(new Animated.Value(here)).current;
+  const near = useRef(new Animated.Value(0)).current;
+  const back = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const shine = useCallback(
+    (i: number, glow: number) => {
+      clearTimeout(back.current);
+      Animated.parallel([
+        Animated.timing(x, {toValue: i, duration: motion.in, easing: EASE, useNativeDriver: true}),
+        Animated.timing(near, {toValue: glow, duration: motion.out, useNativeDriver: true}),
+      ]).start();
+    },
+    [x, near],
+  );
+  useEffect(() => shine(here, 0), [here, shine]);
   const release = () => {
-    clearTimeout(off.current);
-    off.current = setTimeout(() => {
-      shining.current = false;
-      Animated.timing(lit, {toValue: 0, duration: 260, useNativeDriver: true}).start();
-    }, LINGERS);
+    clearTimeout(back.current);
+    back.current = setTimeout(() => shine(home.current, 0), LINGERS);
   };
 
   const go = (t: Tab) => {
@@ -73,7 +76,11 @@ export default function Dock({routes}: {/** the stack's screens, the tabs first 
   };
   return (
     <View style={[s.dock, {height: h, paddingBottom: Math.max(insets.bottom, 8), paddingLeft: SIDE + insets.left, paddingRight: SIDE + insets.right}]} accessibilityRole="tablist">
-      <Animated.View pointerEvents="none" style={[s.light, {left: SIDE + insets.left - 24, width: slot + 48, opacity: lit, transform: [{translateX: x}]}]} />
+      <View pointerEvents="none" style={s.edge} />
+      <Animated.View pointerEvents="none" style={[s.light, {left: SIDE + insets.left, width: slot, transform: [{translateX: x.interpolate({inputRange: [0, 1], outputRange: [0, slot]})}]}]}>
+        <View style={s.mark} />
+        <Animated.View style={[s.pool, {opacity: near}]} />
+      </Animated.View>
       {PLACES.map((p, i) => {
         const on = p.tab === place;
         const ink = on ? colors.primary : QUIET;
@@ -86,7 +93,7 @@ export default function Dock({routes}: {/** the stack's screens, the tabs first 
             accessibilityRole="tab"
             accessibilityState={{selected: on}}
             accessibilityLabel={p.tab === 'you' ? `You${me?.name ? `, ${me.name}` : ''}${busy.news ? ', something is new' : ''}` : p.label}
-            onPressIn={() => press(i)}
+            onPressIn={() => shine(i, 1)}
             onPressOut={release}
             onPress={() => go(p.tab)}
             style={[s.place, flat && s.flat]}>
@@ -122,15 +129,20 @@ function You({who, on, busy}: {who: ReturnType<typeof useMe>; on: boolean; busy:
 
 const QUIET = 'rgba(244,243,250,0.64)';
 const s = StyleSheet.create({
-  dock: {position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', overflow: 'hidden', backgroundColor: colors.bar, borderTopWidth: 1, borderTopColor: colors.line},
+  dock: {position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', overflow: 'hidden', backgroundColor: colors.bar, },
+  edge: {position: 'absolute', left: 0, right: 0, top: 0, height: 1, backgroundColor: colors.line},
   place: {flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4},
   flat: {flexDirection: 'row', gap: 8},
   word: {fontSize: 11.5, lineHeight: 15, fontWeight: '600'},
-  light: {
+  light: {position: 'absolute', top: 0, bottom: 0, alignItems: 'center'},
+  mark: {width: 26, height: 2, borderRadius: 2, experimental_backgroundImage: ramp.track},
+  pool: {
     position: 'absolute',
-    bottom: -34,
-    height: 96,
-    experimental_backgroundImage: 'radial-gradient(ellipse 50% 100% at 50% 100%, rgba(92,240,178,0.55) 0%, rgba(120,140,255,0.32) 46%, rgba(120,140,255,0) 74%)',
+    left: -6,
+    right: -6,
+    bottom: 0,
+    height: 44,
+    experimental_backgroundImage: 'radial-gradient(ellipse 50% 100% at 50% 100%, rgba(104,226,214,0.34) 0%, rgba(120,140,255,0.16) 52%, rgba(120,140,255,0) 78%)',
   },
   you: {width: 26, height: 26, marginVertical: -1},
   // the ring of white that says you are here

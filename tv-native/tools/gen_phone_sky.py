@@ -18,7 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SITE = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..', '..', 'public')
 PHONE = os.path.join(HERE, '..', 'android', 'app', 'src', 'phone')
 SKY, OWN = os.path.join(PHONE, 'res', 'drawable-nodpi'), os.path.join(PHONE, 'own', 'drawable-nodpi')
-W, H, K = 411, 914, 1.75  # dp, and pixels to a dp
+W, H, K = 411, 914 + 140, 1.75  # dp (the site's sky reaches 140 below the window too), and pixels to a dp
 BG = np.array([7, 7, 13.0])
 TRACK = [(0, 0x46f0a6), (.35, 0x43d3c4), (.62, 0x6f8dff), (1, 0xa56bff)]
 rng = np.random.default_rng(7)
@@ -67,9 +67,11 @@ for i in range(min(900, round(W * H / 1900))):
         t = rnd()
         sx = W * (-.05 + 1.1 * t) + (rnd() + rnd() - 1) * W * .14
         sy = H * (.96 - .86 * t) + (rnd() + rnd() - 1) * H * .24
-    big = rnd() ** 7
+    big = min(rnd() ** 7, .06)
+    light = min(.3, .1 + .42 * rnd() ** 2 + .3 * big)
     tint = np.array(TINT[int(rnd() * 5)], float)
-    light = .1 + .42 * rnd() ** 2 + .3 * big
+    if sy < 130 + 28:  # none behind a page's heading
+        continue
     cx, cy, r = sx * K, sy * K, (.35 + .75 * big) * K
     for py in range(max(0, int(cy - r) - 1), min(h, int(cy + r) + 2)):
         for px in range(max(0, int(cx - r) - 1), min(w, int(cx + r) + 2)):
@@ -96,7 +98,7 @@ lit *= np.clip(up + .5, 0, 1) * np.clip((AIR - up) / 24, 0, 1)
 colour = np.stack([np.interp(u, [p for p, _ in TRACK], [rgb(c)[i] for _, c in TRACK]) for i in range(3)], -1)
 save('aurora_horizon_air.webp', np.concatenate([colour, lit[..., None] * 255], -1), 'RGBA', OWN)
 
-# ---- the shade under a hero's words: linear-gradient(0deg, .90 8%, .40 48%, 0 72%)
+# ---- the shade under a hero's words: linear-gradient(0deg, .92 8%, .52 46%, 0 74%)
 v = 1 - (np.arange(512) + .5) / 512
-shade = np.broadcast_to(np.interp(v, [.08, .48, .72], [.90, .40, 0])[:, None], (512, 16))
+shade = np.broadcast_to(np.interp(v, [.08, .46, .74], [.92, .52, 0])[:, None], (512, 16))
 save('aurora_hero_scrim.webp', np.concatenate([np.broadcast_to(BG, (512, 16, 3)), shade[..., None] * 255], -1), 'RGBA', OWN)

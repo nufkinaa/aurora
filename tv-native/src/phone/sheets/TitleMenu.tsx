@@ -85,7 +85,7 @@ export default function TitleMenu({item, onRemove, removeLabel = 'Remove from th
             uiId: 'menu.play',
             onPress: () => (episode || isStream(item) ? openItem(nav, item) : pushScreen('Player', {id: item.id, title: item.title})),
           },
-        {
+        !lead && {
           icon: episode ? 'episodes' : 'info',
           label: episode ? 'All episodes' : 'About this title',
           uiId: 'menu.details',

@@ -26,7 +26,7 @@ import Bone, {BoneShelf} from '../ui/Bone';
 import Btn from '../ui/Btn';
 import {useDockSpace} from '../ui/Dock';
 import Empty from '../ui/Empty';
-import Hero, {useHeroHeight} from '../ui/Hero';
+import Hero, {useHeroHeight, useSideways} from '../ui/Hero';
 import Note from '../ui/Note';
 import Shelf from '../ui/Shelf';
 import Top, {useBarBottom, useTop} from '../ui/Top';
@@ -44,6 +44,7 @@ export default function Home() {
   const barBottom = useBarBottom();
   const dock = useDockSpace();
   const top = useTop();
+  const sideways = useSideways();
   const list = useRef<FlatList<HomeRow>>(null);
 
   // ---- what the viewer sees now, for the merge ----
@@ -115,21 +116,23 @@ export default function Home() {
 
   // ---- the page ----
   const row = useCallback(
-    ({item: r}: ListRenderItemInfo<HomeRow>) => (
-      <Shelf
-        title={r.title}
-        sub={r.sub}
-        items={r.items}
-        wide={r.id === CONTINUE}
-        onPress={r.id === CONTINUE ? play : open}
-        onMenu={r.id === CONTINUE ? menuOfMine : menu}
-        id={r.id}
-        seen={cardsSeen}
-        onAll={r.id === 'household' && r.more ? all : undefined}
-        uiIdAll="home.hh.all"
-      />
+    ({item: r, index}: ListRenderItemInfo<HomeRow>) => (
+      <>
+        <Shelf
+          title={r.title}
+          items={r.items}
+          wide={r.id === CONTINUE}
+          onPress={r.id === CONTINUE ? play : open}
+          onMenu={r.id === CONTINUE ? menuOfMine : menu}
+          id={r.id}
+          seen={cardsSeen}
+          onAll={r.id === 'household' && r.more ? all : undefined}
+          uiIdAll="home.hh.all"
+        />
+        {index === 0 ? <YourYear profileId={profileId} /> : null}
+      </>
     ),
-    [play, open, menu, menuOfMine, all, cardsSeen],
+    [play, open, menu, menuOfMine, all, cardsSeen, profileId],
   );
   const onRows = useRef(({viewableItems}: {viewableItems: ViewToken<HomeRow>[]}) => {
     rowsSeen.current = viewableItems.map(v => v.item.id);
@@ -143,7 +146,7 @@ export default function Home() {
         ) : (
           <Outline />
         )}
-        <Top bar={top} />
+        <Top bar={top} bare={sideways} />
       </View>
     );
   }
@@ -173,7 +176,6 @@ export default function Home() {
               .map(p => (
                 <Note key={p.code} icon="people" text={`${p.host} is watching ${p.title}`} action="Join" uiId="home.party" onPress={() => join(p)} />
               ))}
-            <YourYear profileId={profileId} onPress={() => pushPhone('Wrapped')} />
           </>
         }
         ListFooterComponent={
@@ -199,7 +201,7 @@ export default function Home() {
         windowSize={LISTS.homeWindow}
         showsVerticalScrollIndicator={false}
       />
-      <Top bar={top} />
+      <Top bar={top} bare={sideways} />
     </View>
   );
 }
@@ -210,7 +212,7 @@ const SEEN = {itemVisiblePercentThreshold: 5};
 function First({item, mine, onPlay, onPage, onMore}: {item: HeroItem; mine: boolean; onPlay: (i: HeroItem) => void; onPage: (i: HeroItem) => void; onMore: (i: HeroItem) => void}) {
   const w = leadWords(item);
   const episode = item.season != null && item.episode != null;
-  const about = !mine && [item.rating ? {score: item.rating} : null, item.year ? String(item.year) : null, item.duration ? lengthWords(item.duration) : null, ...(item.genres || []).slice(0, 2)];
+  const about = !mine && [item.rating ? {score: item.rating} : null, item.year ? String(item.year) : null, ...(item.duration ? [lengthWords(item.duration), item.type !== 'show' && {ends: item.duration}] : (item.genres || []).slice(0, 2))];
   return (
     <Hero
       item={item}
@@ -218,6 +220,7 @@ function First({item, mine, onPlay, onPage, onMore}: {item: HeroItem; mine: bool
       facts={about || undefined}
       small={mine ? (episode ? w.small : [item.year, item.genres?.[0]].filter(Boolean).join(' · ')) : null}
       big={mine ? w.big : null}
+      ends={w.runs}
       story={mine ? null : item.synopsis}>
       <Btn primary wide icon={w.act === 'Have a look' ? undefined : 'play'} label={w.act} uiId="home.hero.play" onPress={() => onPlay(item)} />
       {mine && w.page ? <Btn label={w.page} uiId="home.hero.details" onPress={() => onPage(item)} /> : null}
@@ -226,8 +229,8 @@ function First({item, mine, onPlay, onPage, onMore}: {item: HeroItem; mine: bool
   );
 }
 
-/** The year, until it is over; it can be put away. */
-function YourYear({profileId, onPress}: {profileId: string; onPress: () => void}) {
+/** The year, until it is over, under the first row; it can be put away. */
+function YourYear({profileId}: {profileId: string}) {
   const season = useWrappedShortcut();
   const key = `aurora.wrappedPromo.hidden.${profileId}`;
   const [away, setAway] = useState(true);
@@ -239,7 +242,7 @@ function YourYear({profileId, onPress}: {profileId: string; onPress: () => void}
     setAway(true);
     AsyncStorage.setItem(key, '1').catch(() => {});
   };
-  return <Note icon="star" text="Your 2026 is ready" action="See it" uiId="home.wrapped" onPress={onPress} onHide={hide} uiIdHide="home.wrapped.hide" />;
+  return <Note icon="star" text="Your 2026 is ready" action="See it" uiId="home.wrapped" onPress={() => pushPhone('Wrapped')} onHide={hide} uiIdHide="home.wrapped.hide" />;
 }
 
 /** The page's own shape while the first answer is on its way. */
@@ -261,6 +264,6 @@ function Outline() {
 
 const s = StyleSheet.create({
   root: {flex: 1},
-  choose: {alignItems: 'center', paddingHorizontal: space.page, paddingTop: 6, paddingBottom: 10},
+  choose: {alignItems: 'center', paddingHorizontal: space.page, paddingTop: 8, paddingBottom: 40},
   outline: {justifyContent: 'flex-end', alignItems: 'center', gap: 18, paddingHorizontal: space.page, paddingBottom: size.bend + 40},
 });

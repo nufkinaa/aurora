@@ -25,7 +25,6 @@ type Props = {
   items: HeroItem[];
   onPress: (i: HeroItem) => void;
   onMenu?: (i: HeroItem) => void;
-  tick?: boolean;
   /** the line under each name; without it posters have no words */
   words?: (i: HeroItem) => string | null;
   header?: React.ReactElement | null;
@@ -39,13 +38,13 @@ type Props = {
   bottom?: number;
 };
 
-export default function Grid({items, onPress, onMenu, tick, words, header, footer, empty, onEndReached, refreshControl, listRef, onScroll, bottom}: Props) {
+export default function Grid({items, onPress, onMenu, words, header, footer, empty, onEndReached, refreshControl, listRef, onScroll, bottom}: Props) {
   const {width} = useWindowDimensions();
   const {cols, gap, card} = gridOf(width);
   const dock = useDockSpace();
   const render = useCallback(
-    ({item}: {item: HeroItem}) => <Card item={item} width={card} tick={tick} words={words && words(item)} onPress={onPress} onMenu={onMenu} />,
-    [card, tick, words, onPress, onMenu],
+    ({item}: {item: HeroItem}) => <Card item={item} width={card} words={words && words(item)} onPress={onPress} onMenu={onMenu} />,
+    [card, words, onPress, onMenu],
   );
   return (
     <FlatList

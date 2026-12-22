@@ -35,10 +35,9 @@ export default function You() {
           </Text>
         </View>
         {news ? <Line icon="new" label="What's new" uiId="you.new" right={<View style={s.dot} />} onPress={() => pushPhone('WhatsNew')} /> : null}
-        <Line icon="gear" label="Settings" uiId="you.settings" last onPress={() => pushScreen('Settings', undefined)} />
-        <View style={s.apart} />
-        <Line icon="child" label={kids ? 'Leave Children mode' : 'Children mode'} uiId="child.open" last={kids} onPress={openChildMode} />
-        {kids ? null : <Line icon={closed ? 'out' : 'switch'} label={closed ? 'Sign out' : 'Switch profile'} uiId={closed ? 'you.signout' : 'you.switch'} last onPress={leave} />}
+        <Line icon="gear" label="Settings" uiId="you.settings" onPress={() => pushScreen('Settings', undefined)} />
+        <Line icon="child" label={kids ? 'Leave Children mode' : 'Children mode'} uiId="child.open" onPress={openChildMode} style={s.apart} />
+        {kids ? null : <Line icon={closed ? 'out' : 'switch'} label={closed ? 'Sign out' : 'Switch profile'} uiId={closed ? 'you.signout' : 'you.switch'} onPress={leave} style={s.apart} />}
       </ScrollView>
       <Top bar={top} />
     </View>
@@ -49,6 +48,6 @@ const s = StyleSheet.create({
   root: {flex: 1},
   head: {flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 8, marginBottom: 18},
   name: {flex: 1},
-  apart: {height: 1, marginVertical: 14, backgroundColor: colors.line},
+  apart: {marginTop: 26},
   dot: {width: 9, height: 9, borderRadius: 5, backgroundColor: colors.good},
 });

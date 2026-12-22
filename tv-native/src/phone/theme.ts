@@ -27,9 +27,9 @@ export const colors = {
   star: shared.star,
   // a switch that is on
   on: '#2fb98a',
-  // glass, without a blur: a phone cannot pay for one over moving pictures, so it is fuller
-  glass: 'rgba(22,20,38,0.72)',
-  bar: 'rgba(12,11,22,0.94)',
+  // clear glass, without a blur: a phone cannot pay for one over moving pictures
+  glass: 'rgba(178,180,255,0.12)',
+  bar: '#0c0b16',
   // panels: a sheet, a toast
   panel: '#151425',
   toast: '#1b1930',
@@ -39,10 +39,13 @@ export const colors = {
 
 /** A ramp in a `experimental_backgroundImage`. */
 export const ramp = {
-  glass: 'linear-gradient(180deg, rgba(38,34,62,0.60), rgba(18,16,32,0.72))',
   panel: 'linear-gradient(180deg, #1c1a2d, #131220)',
   // the top of a page, so the words up there read over any picture
-  top: 'linear-gradient(180deg, rgba(7,7,13,0.74), rgba(7,7,13,0.34) 55%, rgba(7,7,13,0))',
+  top: 'linear-gradient(180deg, rgba(7,7,13,0.78), rgba(7,7,13,0.46) 58%, rgba(7,7,13,0))',
+  // behind the clock, while the bar is away
+  clock: 'linear-gradient(180deg, rgba(7,7,13,0.94), rgba(7,7,13,0.80) 62%, rgba(7,7,13,0))',
+  // under words that stand beside a picture
+  beside: 'linear-gradient(90deg, rgba(7,7,13,0.82), rgba(7,7,13,0.46) 34%, rgba(7,7,13,0) 64%)',
   // the lower part of a card, under its track
   cardFoot: 'linear-gradient(0deg, rgba(7,7,13,0.72), rgba(7,7,13,0) 40%)',
   track: `linear-gradient(90deg, ${track.colors.map((c, i) => `${c} ${track.stops[i] * 100}%`).join(', ')})`,
@@ -51,10 +54,11 @@ export const ramp = {
 /** The edge of a piece of glass: a hairline all round, brighter along its top. */
 export const edge =
   Platform.OS === 'android' && Number(Platform.Version) < 29
-    ? {borderWidth: 1, borderColor: 'rgba(226,222,255,0.14)'}
-    : {boxShadow: 'inset 0 1px 0 0 rgba(255,255,255,0.18), inset 0 0 0 1px rgba(226,222,255,0.10)'};
+    ? {borderWidth: 1, borderColor: 'rgba(226,222,255,0.16)'}
+    : {boxShadow: 'inset 0 1px 0 0 rgba(255,255,255,0.30), inset 0 0 0 1px rgba(226,222,255,0.12)'};
 
-export const radius = {picture: 14, button: 17, small: 13, mark: 9, panel: 24};
+// (the website's corners are squircles of 14, 17 and 24; round ones look like them a little smaller)
+export const radius = {picture: 12, button: 14, small: 11, mark: 8, panel: 22};
 
 export const space = {
   // from the sides of the screen
@@ -92,7 +96,7 @@ export const type = StyleSheet.create({
   page: {color: colors.text, fontSize: 31, lineHeight: 36, fontWeight: '700', letterSpacing: -1.05},
   sheet: {color: colors.text, fontSize: 21.5, lineHeight: 26, fontWeight: '700', letterSpacing: -0.4},
   menu: {color: colors.text, fontSize: 17.5, lineHeight: 24, fontWeight: '700', letterSpacing: -0.35},
-  row: {color: colors.text, fontSize: 19, lineHeight: 24, fontWeight: '700', letterSpacing: -0.35},
+  row: {color: colors.text, fontSize: 18.9, lineHeight: 24, fontWeight: '700', letterSpacing: -0.42},
   // the one big fact under a title's name
   fact: {color: colors.text, fontSize: 26, lineHeight: 31, fontWeight: '700', letterSpacing: -0.75},
   button: {color: colors.text, fontSize: 16.3, lineHeight: 22, fontWeight: '600', letterSpacing: -0.1},
