@@ -68,10 +68,10 @@ describe("a TV's sign-in QR opens the app on “Sign in this TV?”", () => {
     expect(pairCode('AAAA1A')).toBeNull();
   });
   test('who is asking, in the website’s words', () => {
-    expect(askerName({device: {device: 'Mi TV Stick', os: 'Android'}})).toBe('Mi TV Stick · Android');
+    expect(askerName({device: {device: 'Mi TV Stick', os: 'Android'}})).toBe('Mi TV Stick, Android');
     expect(askerName({device: {device: 'Other', os: 'Android'}})).toBe('Android');
-    expect(askerName({device: {device: 'Other', os: 'Other'}})).toBe('A device');
-    expect(askerName(null)).toBe('A device');
+    expect(askerName({device: {device: 'Other', os: 'Other'}})).toBe('A TV');
+    expect(askerName(null)).toBe('A TV');
   });
 });
 

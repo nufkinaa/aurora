@@ -1,106 +1,83 @@
-// The blocking password step on the phone (AppRoot's "reset" stage), in the sign-in
-// panel's look (phone/auth/ui.tsx). Two cases, as the server says:
-//
-//   Set a password       the profile signs in with Google only and has no password yet
-//                        (the login shape's / /api/me's passwordSetup): saved with
-//                        POST /api/auth/password {newPassword} — there is no current one.
-//   Choose a new password the admin asked for one (mustReset). Saved as before with the
-//                        password just typed at sign-in; when the phone never saw one
-//                        (Google, a code) and the server lets this device change it
-//                        without the old one (password/options), without it.
-//
-// THIS ONE BLOCKS, as on the TV: Back does nothing; the ways off are a saved password or
-// signing out. Whatever comes back (a fresh token / session) is handed up, as before.
-import React, {useEffect, useRef, useState} from 'react';
-import {BackHandler, TextInput} from 'react-native';
+// A new password is due before going on: the admin asked for one, or a profile that signs in with Google has
+// none yet. The server is what forces it; Back does nothing here, and "Sign out" is the only other way off
+// this page. The TV's page (../../screens/NewPassword.tsx) on the phone's door, by the same rules.
+import React, {useEffect, useState} from 'react';
 import {api, ApiError} from '../../api';
-import {PASSWORD_HELP} from '../../passRules';
+import {adminWord, cap, newPasswordProblem, WORDS} from '../../authFlow';
+import {newPasswordMode, saveRefusal} from '../../newPassword';
+import {Ask, Door, newSecret, oldSecret, Tell} from '../auth/Door';
 import {isPasswordSetup} from '../auth/state';
-import {adminName, hasProblems, newPasswordProblems, Problems, refusalProblem, W} from '../auth/rules';
-import {AuthField, AuthShell, Foot, FormError, MainButton, Strength, TextLink, Title} from '../auth/ui';
 
-export default function NewPassword({
-  profileId,
-  current,
-  onDone,
-  onSignOut,
-}: {
+type Me = {passwordSetup?: boolean; resetProfile?: {id: string; name: string} | null};
+type Props = {
   profileId: string;
+  /** the password just typed to get in; null when this phone never saw one (Google, a code) */
   current: string | null;
+  /** this phone's fresh unlock (null: the session carries on) and session */
   onDone: (token: string | null, session: string | null) => void;
   onSignOut: () => void;
-}) {
-  const [setup, setSetup] = useState(isPasswordSetup(profileId));
-  // the old password is asked for only when the phone has none and the server wants one
-  const [needsCurrent, setNeedsCurrent] = useState(typeof current !== 'string' && !isPasswordSetup(profileId));
-  const [cur, setCur] = useState('');
-  const [fresh, setFresh] = useState('');
-  const [again, setAgain] = useState('');
-  const [errs, setErrs] = useState<Problems>({});
-  const [busy, setBusy] = useState(false);
-  const [who, setWho] = useState<{name: string; admin: string}>({name: '', admin: adminName(null)});
-  const curRef = useRef<TextInput>(null);
-  const freshRef = useRef<TextInput>(null);
-  const againRef = useRef<TextInput>(null);
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
-    return () => sub.remove();
-  }, []);
+};
+const PATIENCE = 3000;
+
+export default function NewPassword({profileId, current, onDone, onSignOut}: Props) {
+  const [me, setMe] = useState<Me | null | undefined>(isPasswordSetup(profileId) ? {passwordSetup: true} : undefined);
+  const [admin, setAdmin] = useState('the admin');
+  // whether the server wants the old one (undefined until it has said); what was typed for it
+  const [trusted, setTrusted] = useState<boolean | undefined>(typeof current === 'string' ? false : undefined);
+  const [old, setOld] = useState<string | null>(null);
+  const [wrong, setWrong] = useState('');
   useEffect(() => {
     let live = true;
     api
       .serverInfo()
-      .then(i => live && i.adminName && setWho(w => ({...w, admin: adminName(i.adminName)})))
+      .then(i => live && setAdmin(adminWord(i.adminName)))
       .catch(() => {});
     api
       .me()
-      .then(me => {
-        if (!live) return;
-        const rp = me.resetProfile;
-        if (rp && rp.id === profileId && rp.name) setWho(w => ({...w, name: rp.name}));
-        if ((me as {passwordSetup?: boolean}).passwordSetup) {
-          setSetup(true);
-          setNeedsCurrent(false);
-        }
-      })
-      .catch(() => {});
-    if (typeof current !== 'string') {
+      .then(r => live && setMe(was => ({...was, ...(r as Me)})))
+      .catch(() => live && setMe(was => was || null));
+    // (asked before a question is drawn, so that it never changes under somebody's fingers)
+    const slow = setTimeout(() => {
+      setMe(was => was || null);
+      setTrusted(was => was || false);
+    }, PATIENCE);
+    if (typeof current !== 'string')
       api
         .passwordOptions()
-        .then(o => live && o && o.needsCurrent === false && setNeedsCurrent(false))
-        .catch(() => {});
-    }
+        .then(o => live && setTrusted(o.needsCurrent === false))
+        .catch(() => live && setTrusted(false));
     return () => {
       live = false;
+      clearTimeout(slow);
     };
   }, [profileId, current]);
 
-  const askCurrent = needsCurrent && !setup;
-  const save = async () => {
-    if (busy) return;
-    const p = newPasswordProblems({fresh, confirm: again, current: cur, askCurrent});
-    setErrs(p);
-    if (hasProblems(p)) return (p.current ? curRef : p.newPassword ? freshRef : againRef).current?.focus();
-    setBusy(true);
+  const {mode, askCurrent} = newPasswordMode(current, me);
+  const setup = mode === 'setup';
+  const wantsOld = askCurrent && !trusted;
+  const knows = wantsOld ? old : current;
+  const name = me?.resetProfile?.id === profileId ? me.resetProfile.name : '';
+
+  const save = async (fresh: string) => {
+    const bad = newPasswordProblem(fresh, undefined, setup ? null : knows);
+    if (bad) return bad;
     let token: string | null = null;
     let session: string | null = null;
     try {
-      if (setup || (!askCurrent && typeof current !== 'string')) {
-        const r = await api.changePassword(fresh);
-        token = r?.token || null;
-        session = r?.session || null;
-      } else {
-        const r = await api.setPassword(profileId, fresh, askCurrent ? cur : (current as string));
-        token = r?.token || null;
-        session = r?.session || null;
-      }
+      const saved = setup || typeof knows !== 'string' ? await api.changePassword(fresh) : await api.setPassword(profileId, fresh, knows);
+      token = saved?.token || null;
+      session = saved?.session || null;
     } catch (e) {
-      setBusy(false);
-      const pr = refusalProblem(e, {wrongField: 'current', fieldMap: {password: 'newPassword'}});
-      if (e instanceof ApiError && e.status === 401 && !askCurrent) setNeedsCurrent(true);
-      setErrs(pr.field === 'current' || pr.field === 'newPassword' || pr.field === 'confirm' ? {[pr.field]: pr.text} : {form: pr.text});
+      const no = saveRefusal(e instanceof ApiError ? e : null, admin);
+      if (no.field !== 'current') return no.words;
+      if (typeof current === 'string') return 'This sign-in has ended. Sign out, then sign in again.';
+      setTrusted(false);
+      setWrong(wantsOld ? no.words : '');
+      setOld(null);
       return;
     }
+    // Saved, but without this phone's fresh credentials: every unlock of the profile has just ended, this
+    // one's with it.
     if (!token) {
       try {
         const r = await api.unlock(profileId, fresh);
@@ -116,75 +93,35 @@ export default function NewPassword({
     onDone(token, session);
   };
 
-  const clear = (k: keyof Problems) => () => (errs[k] || errs.form) && setErrs(e => ({...e, [k]: undefined, form: undefined}));
+  const why = `${cap(admin)} asked for a new one${name ? ` for ${name}` : ''}.`;
   return (
-    <AuthShell>
-      {setup ? (
-        <Title line={W.setLine}>{W.setTitle}</Title>
-      ) : (
-        <Title line={W.forcedLine(who.admin)}>{W.forcedTitle}</Title>
-      )}
-      {askCurrent ? (
-        <AuthField
-          ref={curRef}
-          label={W.currentPassword}
-          secret
-          value={cur}
-          onChangeText={t => {
-            setCur(t);
-            clear('current')();
+    <Door back={null} foot={{label: 'Sign out', uiId: 'newpassword.signout', onPress: onSignOut}}>
+      {mode === 'loading' || (askCurrent && trusted === undefined) ? (
+        <Tell title="One moment" />
+      ) : wantsOld && old === null ? (
+        <Ask
+          key="old"
+          title="Your password now"
+          sub={`${why} First the one you have.`}
+          {...oldSecret}
+          wrong={wrong}
+          onChange={() => wrong && setWrong('')}
+          onGo={v => {
+            if (!v) return WORDS.noPassword;
+            setOld(v);
           }}
-          error={errs.current}
-          autoFocus
-          autoComplete="current-password"
-          textContentType="password"
-          importantForAutofill="yes"
-          returnKeyType="next"
-          submitBehavior="submit"
-          onSubmitEditing={() => freshRef.current?.focus()}
         />
-      ) : null}
-      <AuthField
-        ref={freshRef}
-        label={W.newPassword}
-        help={PASSWORD_HELP}
-        secret
-        value={fresh}
-        onChangeText={t => {
-          setFresh(t);
-          clear('newPassword')();
-        }}
-        error={errs.newPassword}
-        below={<Strength pw={fresh} personal={[who.name]} />}
-        autoFocus={!askCurrent}
-        autoComplete="new-password"
-        textContentType="newPassword"
-        importantForAutofill="yes"
-        returnKeyType="next"
-        submitBehavior="submit"
-        onSubmitEditing={() => againRef.current?.focus()}
-      />
-      <AuthField
-        ref={againRef}
-        label={W.confirm}
-        secret
-        value={again}
-        onChangeText={t => {
-          setAgain(t);
-          clear('confirm')();
-        }}
-        error={errs.confirm}
-        autoComplete="new-password"
-        textContentType="newPassword"
-        importantForAutofill="yes"
-        returnKeyType="go"
-        onSubmitEditing={save}
-      />
-      <FormError text={errs.form} />
-      <MainButton uiId="newpassword.submit" label={setup ? W.setSave : W.saveContinue} busyLabel={W.saving} busy={busy} onPress={save} />
-      <Foot>
-        <TextLink uiId="newpassword.signout" label={W.signOut} onPress={onSignOut} />
-      </Foot>
-    </AuthShell>
+      ) : (
+        <Ask
+          key="new"
+          title={setup ? 'Choose a password' : 'Choose a new password'}
+          sub={setup ? "You sign in with Google. A password lets you in where Google can't." : why}
+          {...newSecret(() => [name])}
+          go="Save"
+          uiId="newpassword.submit"
+          onGo={save}
+        />
+      )}
+    </Door>
   );
 }

@@ -92,7 +92,7 @@ const navTheme = {...DefaultTheme, dark: true, colors: {...DefaultTheme.colors, 
 const FULL = {statusBarHidden: true, navigationBarHidden: true, orientation: 'landscape'} as const;
 // no dock over these, nor anything that stands on it
 const FILM = ['Player', 'OfflinePlayer'];
-const NO_DOCK = [...FILM, 'Remote', 'Wrapped'];
+const NO_DOCK = [...FILM, 'Remote', 'Wrapped', 'PairTv'];
 
 export default function PhoneNavigator() {
   useEffect(() => warm(), []);

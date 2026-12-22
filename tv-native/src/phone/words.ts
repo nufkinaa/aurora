@@ -1,10 +1,9 @@
 // Small pure pieces of the phone's screens (tested in __tests__/logic/phone-links-update.test.ts):
 // kept here so a test needs no screen, no navigation and no network.
 
-/** "Mi TV Stick · Android" — what the server knows of a device asking to sign in (the
- *  website's pair.js words). PairTv.tsx */
+/** "Mi TV Stick, Android": what the server knows of a device asking to sign in. PairTv.tsx */
 export const askerName = (a: {device?: {device?: string | null; os?: string | null} | null} | null | undefined) =>
-  a?.device ? [a.device.device, a.device.os].filter(x => x && x !== 'Other').join(' · ') || 'A device' : 'A device';
+  a?.device ? [a.device.device, a.device.os].filter(x => x && x !== 'Other').join(', ') || 'A TV' : 'A TV';
 
 /** Your rating's words, the website's (components.js RATING_QUIPS). ui/StarRating.tsx */
 export const RATING_QUIPS: Record<number, string> = {1: 'brutal', 2: 'not for you, then', 3: 'perfectly fine', 4: 'a good one', 5: 'a favourite!'};

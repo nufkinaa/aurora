@@ -1,5 +1,6 @@
 // Where one types: a quiet box that brightens while it is typed in. An icon before the words, a small
-// cross to empty it (`onClear`), anything else after them (`right`).
+// cross to empty it (`onClear`), anything else after them (`right`). `big`: the one field of a question on
+// the door; `code`: a few letters and numbers, spaced out in the middle.
 import React, {forwardRef, useState} from 'react';
 import {StyleProp, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle} from 'react-native';
 import {IconBtn} from './Btn';
@@ -9,20 +10,23 @@ import {colors, radius, size, type} from '../theme';
 type Props = Omit<TextInputProps, 'style'> & {
   icon?: IconName;
   label?: string;
-  /** what is wrong with it, said under it */
+  /** what is wrong with it, said under it; `wrong`: only its edge says so */
   error?: string | null;
+  wrong?: boolean;
   onClear?: () => void;
   uiIdClear?: string;
   right?: React.ReactNode;
+  big?: boolean;
+  code?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
-const Field = forwardRef<TextInput, Props>(function Field({icon, label, error, onClear, uiIdClear, right, style, onFocus, onBlur, multiline, ...rest}, ref) {
+const Field = forwardRef<TextInput, Props>(function Field({icon, label, error, wrong, onClear, uiIdClear, right, big, code, style, onFocus, onBlur, multiline, ...rest}, ref) {
   const [on, setOn] = useState(false);
   return (
     <View style={style}>
       {label ? <Text style={[type.small, s.label]}>{label}</Text> : null}
-      <View style={[s.box, on && s.on, !!error && s.bad, multiline && s.tall]}>
+      <View style={[s.box, big && s.big, on && s.on, (!!error || wrong) && s.bad, multiline && s.tall]}>
         {icon ? <Icon name={icon} size={20} color={on ? colors.text : colors.textFaint} /> : null}
         <TextInput
           ref={ref}
@@ -40,7 +44,7 @@ const Field = forwardRef<TextInput, Props>(function Field({icon, label, error, o
             setOn(false);
             onBlur?.(e);
           }}
-          style={[s.input, multiline && s.inputTall]}
+          style={[s.input, big && s.inputBig, code && s.code, multiline && s.inputTall]}
         />
         {onClear && rest.value ? <IconBtn icon="close" small says="Clear" uiId={uiIdClear} onPress={onClear} style={s.end} /> : null}
         {right}
@@ -69,10 +73,13 @@ const s = StyleSheet.create({
     borderColor: colors.line,
     backgroundColor: 'rgba(226,222,255,0.07)',
   },
+  big: {minHeight: size.ask, paddingLeft: 19, paddingRight: 6, gap: 4, borderRadius: radius.ask},
   on: {backgroundColor: 'rgba(226,222,255,0.11)', borderColor: 'rgba(200,194,255,0.55)'},
   bad: {borderColor: colors.bad},
   tall: {minHeight: 104, alignItems: 'flex-start', paddingVertical: 4},
   input: {flex: 1, minWidth: 0, minHeight: size.field - 2, padding: 0, color: colors.text, fontSize: 16.3},
+  inputBig: {minHeight: size.ask - 2, fontSize: 17.3},
+  code: {textAlign: 'center', fontWeight: '700', letterSpacing: 2.6},
   inputTall: {textAlignVertical: 'top', paddingTop: 11, paddingBottom: 11, lineHeight: 23},
   end: {marginRight: -13},
   error: {color: colors.bad, marginTop: 6},

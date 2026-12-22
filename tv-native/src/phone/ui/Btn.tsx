@@ -25,6 +25,8 @@ type Common = {
 type BtnProps = Common & {
   label?: string;
   icon?: IconName;
+  /** a drawing of its own in the icon's place */
+  mark?: React.ReactNode;
   primary?: boolean;
   quiet?: boolean;
   small?: boolean;
@@ -36,11 +38,11 @@ type BtnProps = Common & {
   after?: boolean;
 };
 
-export default function Btn({label, icon, primary, quiet, small, wide, danger, after, onPress, onLongPress, uiId, says, disabled, busy, style, testID}: BtnProps) {
+export default function Btn({label, icon, mark: own, primary, quiet, small, wide, danger, after, onPress, onLongPress, uiId, says, disabled, busy, style, testID}: BtnProps) {
   const ink = primary ? (danger ? ON_RED : colors.onPrimary) : danger ? colors.bad : quiet ? colors.textDim : colors.text;
   const at = small ? 18 : 20;
   const large = useWindowDimensions().fontScale > 1.1; // (large letters take their room from the sides, not from the word)
-  const mark = busy ? <ActivityIndicator size={at} color={ink} style={{width: at, height: at}} /> : icon ? <Icon name={icon} size={at} color={ink} /> : null;
+  const mark = busy ? <ActivityIndicator size={at} color={ink} style={{width: at, height: at}} /> : own ? own : icon ? <Icon name={icon} size={at} color={ink} /> : null;
   return (
     <Tap
       testID={testID}
