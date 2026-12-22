@@ -233,7 +233,7 @@ body:has(dialog[open]) #toast { inset: calc(14px + env(safe-area-inset-top)) aut
 /* the password */
 .locked { display: grid; place-items: center; min-height: 100dvh; padding-bottom: 12vh !important; }
 .gate { width: min(100%, 360px); text-align: center; }
-.gate .arc { margin: -80px -40px -74px; }
+.gate .arc { margin: -80px -20px -74px; }
 .gate .field { margin: 26px 0 12px; }
 .gate .field input { height: 54px; text-align: center; border-radius: 17px; }
 .gate .btn { width: 100%; height: 54px; font-size: 16px; }
