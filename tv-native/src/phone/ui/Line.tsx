@@ -37,6 +37,7 @@ export default function Line({label, sub, icon, lead, value, on, go, right, onPr
   return (
     <Tap
       flat
+      wide
       testID={testID}
       uiId={uiId}
       hitSlop={0}

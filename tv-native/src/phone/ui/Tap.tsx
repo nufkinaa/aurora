@@ -1,16 +1,18 @@
 // Everything a finger presses. It gives a little under the finger; a line in a list (`flat`) lights up
 // instead. Its press is counted (`uiId`), never what it was pressed on.
 import React, {useRef} from 'react';
-import {Animated, GestureResponderEvent, Pressable, PressableProps, StyleProp, ViewStyle} from 'react-native';
+import {Animated, GestureResponderEvent, Pressable, PressableProps, StyleProp, StyleSheet, View, ViewStyle} from 'react-native';
 import {uiHit} from '../../telemetry';
 import {trail} from '../../trail';
-import {colors, EASE, motion} from '../theme';
+import {colors, EASE, motion, radius} from '../theme';
 
 type Props = Omit<PressableProps, 'style' | 'children'> & {
   style?: StyleProp<ViewStyle>;
   /** how small it gets under the finger */
   give?: number;
   flat?: boolean;
+  /** its light reaches a little past both ends: a line whose words start at the page's edge */
+  wide?: boolean;
   /** the control's name in src/lib/tel/vocab.js */
   uiId?: string;
   children?: React.ReactNode;
@@ -18,7 +20,7 @@ type Props = Omit<PressableProps, 'style' | 'children'> & {
 
 const Giving = Animated.createAnimatedComponent(Pressable);
 
-export default function Tap({style, give = 0.965, flat, uiId, children, onPress, onPressIn, onPressOut, ...rest}: Props) {
+export default function Tap({style, give = 0.965, flat, wide, uiId, children, onPress, onPressIn, onPressOut, ...rest}: Props) {
   const held = useRef<Animated.Value | null>(null);
   if (!held.current) held.current = new Animated.Value(0);
   const to = (v: number) => Animated.timing(held.current!, {toValue: v, duration: v ? motion.press : motion.out, easing: EASE, useNativeDriver: true}).start();
@@ -32,8 +34,15 @@ export default function Tap({style, give = 0.965, flat, uiId, children, onPress,
     : undefined;
   if (flat)
     return (
-      <Pressable hitSlop={4} {...rest} onPress={press} onPressIn={onPressIn} onPressOut={onPressOut} style={({pressed}) => [style, pressed && LIT]}>
-        {children}
+      <Pressable hitSlop={4} {...rest} onPress={press} onPressIn={onPressIn} onPressOut={onPressOut} style={({pressed}) => [style, pressed && !wide && LIT]}>
+        {wide
+          ? ({pressed}) => (
+              <>
+                {pressed ? <View style={[LIT, WIDE]} /> : null}
+                {children}
+              </>
+            )
+          : children}
       </Pressable>
     );
   return (
@@ -56,3 +65,4 @@ export default function Tap({style, give = 0.965, flat, uiId, children, onPress,
 }
 
 const LIT = {backgroundColor: colors.fillStrong};
+const WIDE = {...StyleSheet.absoluteFill, left: -12, right: -12, borderRadius: radius.picture} as const;
