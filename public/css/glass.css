@@ -1041,8 +1041,7 @@ html[data-look="glass"] .taste-tile {
 }
 /* Settings rows are rows, not cards — a box inside the section's box read
    as clutter (elia). A hairline between rows is all the structure needed. */
-html[data-look="glass"] .pref-list .pref-item,
-html[data-look="glass"] .rows-editor .pref-item {
+html[data-look="glass"] .pref-list .pref-item {
   background: none;
   border: 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
@@ -1052,8 +1051,7 @@ html[data-look="glass"] .rows-editor .pref-item {
   -webkit-backdrop-filter: none;
   padding: 14px 0;
 }
-html[data-look="glass"] .pref-list .pref-item:last-child,
-html[data-look="glass"] .rows-editor .pref-item:last-of-type {
+html[data-look="glass"] .pref-list .pref-item:last-child {
   border-bottom: 0;
 }
 html[data-look="glass"] .pref-section .pref-note {

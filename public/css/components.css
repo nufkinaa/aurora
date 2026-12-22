@@ -1285,7 +1285,7 @@
   gap: 2px;
 }
 /* the words stay readable at any card width; the row's button sits at the
-   far right, in line with the home-row editor's controls */
+   far right */
 .pref-item-text {
   max-width: 640px;
 }
