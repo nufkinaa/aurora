@@ -65,7 +65,7 @@ header > a, header > button { color: var(--ink2); font-size: 15px; font-weight: 
 .chev { color: var(--ink3); margin: 0 -4px 0 -6px; }
 .chev svg { width: 18px; height: 18px; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ink3); flex: none; align-self: flex-start; margin-top: 7px; }
-@media (max-width: 560px) { .wrong { flex-wrap: wrap; } .wrong .btn { margin-left: 23px; } }
+@media (max-width: 560px) { .wrong { flex-wrap: wrap; } .wrong .grow { flex-basis: calc(100% - 30px); } .wrong .btn { margin-left: 23px; } }
 .wrong .dot { background: var(--red); }
 .good .dot, .dot.good { background: var(--green); }
 .now { flex-wrap: wrap; row-gap: 11px; }
@@ -79,7 +79,7 @@ header > a, header > button { color: var(--ink2); font-size: 15px; font-weight: 
 .btn:active { transform: scale(.965); }
 .btn.small { height: 38px; padding: 0 15px; border-radius: 14px; font-size: 14px; }
 .btn.white { background: #fff; color: #0b0a16; }
-.btn.red { color: var(--red); }
+.btn.red { color: var(--red); } .sheet .btn.red:not(.quiet) { background: rgba(255, 111, 125, .17); }
 .btn.quiet { padding: 0 10px; color: var(--ink2); }
 .btn.quiet.red { color: var(--red); }
 .btn.big { height: 54px; width: 100%; font-size: 16px; }
@@ -142,7 +142,7 @@ label.row { cursor: pointer; }
 .verdict h1 { max-width: calc(100% - 64px); font-size: 36px; }
 .verdict p { color: var(--ink2); margin-top: 10px; max-width: 34ch; }
 .verdict .arc { margin-top: -62px; }
-.verdict + .two section:first-child { margin-top: 20px; }
+.verdict + .two section:first-child { margin-top: 20px !important; }
 .early { padding-top: 60px; } .top:not(.bare) + .early { padding-top: 0; }
 
 .empty { text-align: center; padding: 28px 0; }
@@ -175,7 +175,7 @@ details > summary::-webkit-details-marker { display: none; }
 details > summary::after { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 0 3px 9px; border: solid var(--ink3); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .2s; }
 details[open] > summary::after { transform: translateY(3px) rotate(-135deg); }
 
-#toast { position: fixed; z-index: 60; left: 50%; bottom: calc(94px + var(--bottom)); display: flex; align-items: center; gap: 16px; max-width: min(92vw, 480px); width: max-content; padding: 13px 20px; border-radius: 17px; corner-shape: squircle; background: rgba(38, 35, 60, .97); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .20), 0 24px 60px -24px rgba(0, 0, 0, .85); font-size: 15px; font-weight: 560; opacity: 0; transform: translate(-50%, 14px); pointer-events: none; transition: opacity .2s, transform .32s var(--ease); overflow-wrap: anywhere; }
+#toast { position: fixed; z-index: 60; left: 50%; bottom: calc(94px + var(--bottom)); display: flex; align-items: center; gap: 16px; max-width: min(92vw, 480px); width: max-content; padding: 13px 20px; border-radius: 17px; corner-shape: squircle; background: #26233c; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .20), 0 24px 60px -24px rgba(0, 0, 0, .85); font-size: 15px; font-weight: 560; opacity: 0; transform: translate(-50%, 14px); pointer-events: none; transition: opacity .2s, transform .32s var(--ease); overflow-wrap: anywhere; }
 #toast.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 #toast button { font-weight: 700; padding: 6px 4px; margin: -6px 0; flex: none; }
 #quiet { position: fixed; z-index: 6; top: 0; left: 0; right: 0; padding: calc(9px + env(safe-area-inset-top, 0px)) 16px 9px; text-align: center; font-size: 14px; font-weight: 600; background: #35141d; color: #ffd9dd; transform: translateY(-110%); transition: transform .32s var(--ease); }
@@ -217,7 +217,7 @@ details[open] > summary::after { transform: translateY(3px) rotate(-135deg); }
   .top { margin: 34px 0 30px; } .screen { padding-bottom: 40px; position: relative; }
   .verdict { padding-top: 40px; } .verdict h1 { max-width: none; } .verdict .arc { --tall: 130px; margin-left: 0; margin-right: 0; }
   .two { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr); gap: 0 56px; }
-  .two section:first-child { margin-top: 20px; }
+  .two section:first-child { margin-top: 0; }
   a.into:hover b, .row a:hover b { color: #fff; } a.into:hover .chev { color: var(--ink); }
   #toast { bottom: 36px; }
 }

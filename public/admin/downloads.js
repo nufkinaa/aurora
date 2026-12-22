@@ -7,7 +7,7 @@ export const underway = (j) => j.status !== "pending" && !OVER.has(j.status);
 const failedOne = (j) => j.status === "error" || j.status === "failed";
 const label = (j) => j.label || j.title || "A download";
 const speed = (b) => `${(b / 1e6).toFixed(b < 1e7 ? 1 : 0)} MB/s`;
-const who = (j) => (j.autoFor === "next" ? h`the next episode for ${nm(j.by || "somebody")}` : j.autoFor ? h`a new episode for ${nm(j.by || "somebody")}` : j.by ? h`for ${nm(j.by)}` : "");
+const who = (j) => (j.autoFor === "next" ? h`The next episode for ${nm(j.by || "somebody")}` : j.autoFor ? h`A new episode for ${nm(j.by || "somebody")}` : j.by ? h`For ${nm(j.by)}` : "");
 
 const state = (j) => {
   const st = j.health && j.health.state;

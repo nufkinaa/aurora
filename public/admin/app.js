@@ -109,16 +109,19 @@ const go = async () => {
   const path = address();
   const spot = find(path);
   if (!spot) { location.replace("#/"); return; }
+  for (const d of document.querySelectorAll("dialog[open]")) d.close(); // (a phone's Back with a panel open)
   if (here) { here.kept.scroll = scrollY; if (here.def.leave) here.def.leave(here); }
+  markPlace(spot.place);
+  // (its file is usually here already; when not, the press still shows at once)
+  const slow = setTimeout(() => { here = null; const m = document.getElementById("main"); if (m) { m.innerHTML = String(h`<div class="screen"><div class="top"></div>${waiting()}</div>`); scrollTo(0, 0); } }, 180);
   let def;
-  if (spot.file !== "home") await styles();
-  try { def = (await import(`/admin/${spot.file}.js`)).default[spot.name]; } catch (e) { console.error(e); toast("That screen could not be opened. Is Aurora running?"); return; }
+  try { [{ default: def }] = await Promise.all([import(`/admin/${spot.file}.js`), spot.file === "home" || styles()]); } catch (e) { console.error(e); toast("That screen could not be opened. Try again."); return; } finally { clearTimeout(slow); }
   if (path !== address()) return;
+  def = def[spot.name];
   const back = trail.at(-2) === path;
   if (back) trail.pop(); else if (trail.at(-1) !== path) trail.push(path);
   const s = new Screen(path, spot, def);
   here = s;
-  markPlace(s.place);
   s.draw();
   document.getElementById("main").replaceChildren(s.el);
   scrollTo(0, back ? s.kept.scroll : 0);
@@ -242,7 +245,8 @@ const unlock = () => {
   app.className = "";
   app.innerHTML = String(frame());
   listen();
-  go().then(styles);
+  // once the first screen is up, the other places are fetched so a tap opens them at once
+  go().then(styles).then(() => { for (const f of ["people", "library", "activity", "server"]) import(`/admin/${f}.js`).catch(() => {}); });
 };
 
 lock();

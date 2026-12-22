@@ -92,11 +92,11 @@ export const shared = (path, ms = 20000) => {
 export const forget = (part = "") => { for (const k of kept.keys()) if (k.includes(part)) kept.delete(k); };
 
 // ---------- words ----------
-export const n = (count, one, many = one + "s") => `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
+export const n = (count, one, many = one + "s") => `${count.toLocaleString("en")}\u00a0${count === 1 ? one : many}`;
 export const bytes = (b) => {
   if (!(b > 0)) return "0 GB";
-  if (b >= 995e9) return `${(b / 1e12).toFixed(b < 9.95e12 ? 1 : 0)} TB`;
-  if (b >= 995e6) return `${(b / 1e9).toFixed(b < 9.95e9 ? 1 : 0)} GB`;
+  if (b >= 995e9) return `${(b / 1e12).toFixed(b < 9.95e12 ? 1 : 0)}\u00a0TB`;
+  if (b >= 995e6) return `${(b / 1e9).toFixed(b < 9.95e9 ? 1 : 0)}\u00a0GB`;
   return b >= 995e3 ? `${Math.round(b / 1e6)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`;
 };
 export const dur = (sec) => {

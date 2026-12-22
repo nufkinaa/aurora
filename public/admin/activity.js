@@ -6,7 +6,7 @@ import { h, nm, call, post, shared, copy, row, btn, section, words, toast, n, du
 const chart = (label, items, step, say) => {
   const top = Math.max(...items.map((i) => i.value), 1);
   const best = items.findIndex((i) => i.value === top);
-  return h`<ol class="bars" aria-label="${label}">${items.map((i, x) => h`<li class="${x < items.length / 3 ? "l" : x >= (items.length * 2) / 3 ? "r" : ""}" data-tip="${`${i.said}: ${say(i.value)}`}"><i style="${`--v:${(i.value / top).toFixed(3)}`}">${x === best && i.value ? h`<b>${say(i.value)}</b>` : ""}</i><span aria-hidden="true">${x % step ? "" : i.name}</span><span class="sr">${i.said}: ${say(i.value)}</span></li>`)}</ol>`;
+  return h`<ol class="bars ${step > 1 ? "many" : ""}" aria-label="${label}">${items.map((i, x) => h`<li class="${x < items.length / 3 ? "l" : x >= (items.length * 2) / 3 ? "r" : ""}" data-tip="${`${i.said}: ${say(i.value)}`}"><i style="${`--v:${(i.value / top).toFixed(3)}`}">${x === best && i.value ? h`<b>${say(i.value)}</b>` : ""}</i><span aria-hidden="true">${x % step ? "" : i.name}</span><span class="sr">${i.said}: ${say(i.value)}</span></li>`)}</ol>`;
 };
 const inHouse = (o) => new Intl.DateTimeFormat("en", { timeZone: clockZone() || undefined, ...o });
 const hm = (sec) => (sec ? dur(sec) : "nothing");
@@ -33,7 +33,7 @@ const activityView = ({ a, people, lately }, s) => {
   const t = a.totals;
   const span = { 1: "in the last 24 hours", 7: "in 7 days", 30: "in 30 days" }[a.days];
   const { all = {} } = s.ui;
-  const cut = (key, list, most) => ({ rows: all[key] ? list.slice(0, 60) : list.slice(0, most), more: !all[key] && list.length > most ? btn("all", `Show all ${Math.min(60, list.length)}`, { id: key, cls: "more" }) : "" });
+  const cut = (key, list, most) => ({ rows: all[key] ? list.slice(0, 60) : list.slice(0, most), more: !all[key] && list.length > most ? btn("all", list.length > 60 ? "Show more" : `Show all ${list.length}`, { id: key, cls: "more" }) : "" });
   const who = cut("who", a.byProfile, 6);
   const what = cut("what", a.topTitles, 8);
   const last = cut("last", lately, 8);
