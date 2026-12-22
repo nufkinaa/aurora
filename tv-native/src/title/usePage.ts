@@ -1,0 +1,382 @@
+// What a title's page does, whatever draws it: what Play means and what a press on it starts, getting
+// what is not here and waiting for it, My List, who recommended it, and the few things its menus change.
+import {useEffect, useMemo, useRef, useState} from 'react';
+import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
+import {api, Copy, LIST_ADDED, MyDownload, Stream} from '../api';
+import {useApp} from '../AppContext';
+import {fmtAirDate} from '../detailLogic';
+import {failedWords, shareOf, whenWords} from '../downloadsPage';
+import {householdChanged} from '../householdLive';
+import {titleKey, WORDS as HH} from '../householdRecs';
+import {onMyList, setMyList} from '../myList';
+import {patchMe, useMe} from '../navSection';
+import type {RootStackParamList} from '../navigation';
+import {canNavigate, navWait} from '../navLock';
+import {openActions, overlayOpen} from '../overlay';
+import {fallbackSources, streamPlayItem} from '../playBest';
+import {isEarly} from '../releaseWords';
+import {whenSettled} from '../settle';
+import {titleShown} from '../telemetry';
+import {showToast} from '../toast';
+import {prepareTrailer} from '../trailers';
+import {track} from '../usage';
+import {airedOf, asCard, At, copiesOf, Ep, epCode, episodesOf, fileOf, findEp, isWatched, likedOf, Place, placeIn, playWord, SeasonOf} from './data';
+import {jobOf, waited, wishOf} from './get';
+import {FAILED, look, useTitle} from './useTitle';
+
+export const EARLY_WORDS = 'What there is now was filmed in a cinema: the picture and sound are poor. A good copy usually follows within weeks.';
+// Play turned into "Keep browsing" under the finger: a second press right after the first means nothing.
+const SAME_PRESS_MS = 1200;
+const LANDED_MS = 60000;
+type Wait = {at: At | null; id: string; since: number; landed?: boolean};
+
+/** A title's page, as its panels and shelves use it. */
+export type TitlePage = ReturnType<typeof useTitle> & {
+  profileId: string;
+  place: Place;
+  /** The season its episodes show. */
+  season: SeasonOf | null;
+  /** Plays it, or gets it first. */
+  play: (ep: Ep | null, restart?: boolean) => void;
+  playFile: (id: string, ep: Ep | null, restart?: boolean) => void;
+  /** This copy is the one from now on, on every device: Play goes to it. */
+  choose: (ep: Ep | null, copy: Copy) => Promise<void>;
+  /** Straight from those who share it, keeping nothing. */
+  stream: (ep: Ep | null, s: Stream, all: Stream[]) => void;
+  /** The same with the one that fits best; with none, every file there is. */
+  straight: (ep: Ep | null) => void;
+  /** Asks the server for this copy. */
+  fetch: (ep: Ep | null, s: Stream) => void;
+  /** Somebody recommended it to this person: takes it off their list. */
+  notForMe: (() => void) | null;
+  /** What they said of it, and saying it (0 takes it back). */
+  liked: ReturnType<typeof likedOf>;
+  rate: ((stars: number) => Promise<boolean>) | null;
+  follows: boolean;
+  follow: () => void;
+};
+/** What the screen brings: its list of copies, and how a panel follows on another one. */
+type Doors = {versions: (page: TitlePage, ep: Ep | null, all?: boolean) => void; then?: (go: () => void) => void; onWait?: () => void};
+
+export function usePage(
+  {item: card, save, versions}: RootStackParamList['Detail'],
+  navigation: NativeStackNavigationProp<RootStackParamList, 'Detail'>,
+  live: boolean,
+  doors: Doors,
+) {
+  const {profileId: who} = useApp();
+  const profileId = who || '';
+  const [wait, setWait] = useState<Wait | null>(null);
+  const waitNow = useRef(wait);
+  waitNow.current = wait;
+
+  const onEnded = (j: MyDownload) => {
+    const w = waitNow.current;
+    if (w?.id !== j.id) return;
+    if (j.status === 'done') return setWait({...w, landed: true});
+    setWait(null);
+    if (j.status === 'declined') showToast(failedWords(j, know.admin));
+    if (j.status !== 'error') return;
+    if (!live || overlayOpen()) return showToast("That one didn't come through");
+    const pick = () => doors.versions(now.current, findEp(now.current.t, w.at));
+    openActions({title: "That one didn't come through", items: [{uiId: 'detail.sources', label: 'Pick another', onPress: () => (doors.then ? doors.then(pick) : pick())}]});
+  };
+  const know = useTitle(card, profileId, live, onEnded);
+  const {t, state, jobs, ready, canGet} = know;
+
+  // ---- where this person is ----------------------------------------------------------------------------------
+  // (the episode its card named, until it has been seen)
+  const at = card.type === 'show' && card.season != null && card.episode != null ? {season: card.season, episode: card.episode} : null;
+  const named = findEp(t, at);
+  const asked = named && !isWatched(t, state, named) ? named : null;
+  const place = useMemo(() => placeIn(t, state, asked), [t, state, asked]);
+  const [picked, setPicked] = useState<number | null>(null);
+  const season = t.seasons.find(s => s.number === (picked ?? place.ep?.season)) || t.seasons[0] || null;
+  const file = fileOf(t, place.ep);
+  const sure = ready && (!!file || know.jobsKnown); // what Play means is settled, and whether one is on its way
+
+  // ---- playing, or getting it first ----------------------------------------------------------------------------
+  const [asking, setAsking] = useState(false);
+  const [eager, setEager] = useState(!!save); // Play was pressed before the page knew what it means
+  const busy = useRef(false);
+  const ask = (on: boolean) => {
+    busy.current = on;
+    setAsking(on);
+  };
+  const nameOf = (ep: Ep | null) => (ep ? `${t.name} \u00b7 ${epCode(ep)}` : t.name);
+  const playFile = (id: string, ep: Ep | null, restart?: boolean) => {
+    if (canNavigate(navigation as never)) navigation.push('Player', {id, title: nameOf(ep), epTitle: ep?.name || undefined, restart});
+  };
+  const waitFor = (ep: Ep | null, job: {id: string}) => {
+    setWait({at: ep, id: job.id, since: Date.now()});
+    doors.onWait?.();
+  };
+  const fetch = async (ep: Ep | null, s: Stream) => {
+    if (busy.current) return;
+    ask(true);
+    const another = copiesOf(t, ep).length > 0;
+    const r = await api.requestDownload(wishOf(t, ep, s, profileId, another)).catch((e: Error) => ({error: e.message, job: undefined, alreadyAvailable: false}));
+    ask(false);
+    const job = r.job as MyDownload | undefined;
+    if (!job) return showToast(r.error || (r.alreadyAvailable ? 'That one is here already' : FAILED));
+    know.addJob(job);
+    if (another) showToast(`Another one is on its way. ${whenWords(job, know.admin)}.`);
+    else waitFor(ep, job);
+  };
+  const get = async (ep: Ep | null) => {
+    if (!canGet) return showToast(`${t.isShow ? 'That episode' : t.name} isn't on this server`);
+    if (busy.current) return;
+    const going = jobOf(t, jobs, ep);
+    if (going) return waitFor(ep, going);
+    ask(true);
+    const {best, streams, release, failed} = await look(t, ep);
+    ask(false);
+    if (best) return fetch(ep, best);
+    if (failed) return showToast("The search didn't answer. Try again in a moment.");
+    if (overlayOpen() || !navigation.isFocused()) return;
+    // Only copies from before it came out: said plainly, and never by itself.
+    const early = streams.find(isEarly);
+    if (early)
+      return openActions({
+        title: release?.line || 'Only an early copy so far',
+        body: EARLY_WORDS,
+        items: [
+          {label: "I'll wait", onPress: () => {}},
+          {label: 'Get it anyway', onPress: () => now.current.fetch(ep, early)},
+        ],
+      });
+    if (streams.length) return doors.versions(now.current, ep, true);
+    openActions({
+      title: release?.line || 'Not to be found yet',
+      body: release?.note || `Nobody has ${ep ? `${t.name}, ${epCode(ep)},` : t.name} right now. Try again another day.`,
+      items: [listed ? {label: 'All right', onPress: () => {}} : {uiId: 'detail.mylist', label: 'Put it on My List', onPress: () => list(true)}],
+    });
+  };
+  const play = (ep: Ep | null, restart?: boolean) => {
+    const here = fileOf(t, ep);
+    if (here) return playFile(here.id, ep, restart);
+    if (t.isShow && !ep) return;
+    const of = ep && t.seasons.find(s => s.number === ep.season);
+    if (of && !airedOf(of).includes(ep)) return showToast(ep.released ? `It comes out on ${fmtAirDate(ep.released)}` : 'Nobody knows yet when it comes out');
+    get(ep);
+  };
+  const stream = (ep: Ep | null, s: Stream, all: Stream[]) => {
+    const about = {type: t.isShow ? ('series' as const) : ('movie' as const), imdbId: t.imdbId!, title: nameOf(ep), year: t.year, season: ep?.season, episode: ep?.episode, runtime: t.runtime, poster: t.poster};
+    const it = streamPlayItem(s, about);
+    // (the next ones, for when nobody shares this one any more)
+    it.alts = fallbackSources(all, s).map(a => streamPlayItem(a, about));
+    if (canNavigate(navigation as never)) navigation.push('Player', {id: it.id, title: it.title, epTitle: ep?.name || undefined, stream: it});
+  };
+  const straight = async (ep: Ep | null) => {
+    const found = await look(t, ep);
+    if (found.best) stream(ep, found.best, found.streams);
+    else doors.versions(now.current, ep, true);
+  };
+  const choose = async (ep: Ep | null, c: Copy) => {
+    if (c.id === fileOf(t, ep)?.id) return;
+    // (a server from before versions says no: this copy still plays, once)
+    await api.chooseVersion(profileId, c.id).catch(() => {});
+    know.reread(ep ? t.lib!.id : c.id);
+  };
+
+  // ---- from somebody here ----------------------------------------------------------------------------------------
+  const [from, setFrom] = useState<{name: string; note?: string | null}[]>([]);
+  const hhKey = titleKey(card, t.imdbId);
+  useEffect(() => {
+    if (!hhKey || !profileId) return;
+    let on = true;
+    api.householdFor(profileId, hhKey).then(
+      r => {
+        if (!on || r.dismissed || !r.from?.length) return;
+        setFrom(r.from);
+        householdChanged(); // (asking counts as having seen it)
+      },
+      () => {},
+    );
+    return () => {
+      on = false;
+    };
+  }, [profileId, hhKey]);
+  const notForMe = () =>
+    api.householdDismiss(profileId, hhKey!).then(
+      () => {
+        setFrom([]);
+        householdChanged();
+        track('feat', {f: 'hhrec-dismiss'});
+        showToast(HH.hidden);
+      },
+      () => showToast(FAILED),
+    );
+
+  // ---- my list -----------------------------------------------------------------------------------------------------
+  const [listed, setListed] = useState(false);
+  useEffect(() => {
+    if (!live || !profileId) return;
+    let on = true;
+    onMyList(profileId, asCard(now.current.t)).then(v => on && setListed(v), () => {});
+    return () => {
+      on = false;
+    };
+  }, [live, profileId, t.imdbId, t.lib?.id]);
+  const list = async (on: boolean, quiet?: boolean) => {
+    setListed(on);
+    try {
+      await setMyList(profileId, asCard(t), on);
+      if (!quiet) showToast(on ? LIST_ADDED : 'Removed from My List');
+      if (!on || !from.length) return;
+      track('feat', {f: 'hhrec-add'});
+      householdChanged();
+    } catch {
+      setListed(!on);
+      showToast(FAILED);
+    }
+  };
+
+  // ---- what they think of it, and its new episodes -----------------------------------------------------------------
+  const key = t.imdbId || t.lib?.id || '';
+  const liked = likedOf(state?.ratings?.[key] || state?.ratings?.[t.lib?.id || '']);
+  const rate = (stars: number) =>
+    api.rate(profileId, key, stars).then(
+      () => {
+        know.readState();
+        return true;
+      },
+      () => {
+        showToast(FAILED);
+        return false;
+      },
+    );
+  const follows = !!useMe(profileId)?.follows?.includes(t.imdbId || '');
+  const follow = () =>
+    api.follow(profileId, t.imdbId!, !follows, t.name).then(
+      r => {
+        patchMe(profileId, {follows: r.follows || []});
+        showToast(follows ? 'No more new episodes by themselves' : 'New episodes come by themselves');
+        track('feat', {f: follows ? 'unfollow' : 'follow'});
+      },
+      e => showToast((e as Error)?.message || FAILED),
+    );
+
+  const page: TitlePage = {...know, profileId, place, season, play, playFile, choose, stream, straight, fetch, notForMe: from.length ? notForMe : null, liked, rate: key ? rate : null, follows, follow};
+  const now = useRef(page);
+  now.current = page;
+
+  // ---- waiting for one ------------------------------------------------------------------------------------------------
+  const job = (wait && jobs.find(j => j.id === wait.id)) || null;
+  const waiting = !!job || !!wait?.landed;
+  // What was pressed: on a list, the episode it named (and never another in its place).
+  const aim = save && at ? named : place.ep;
+  const can = ready && (!!fileOf(t, aim) || know.jobsKnown) && (!save || !at || !!named || know.whole);
+  useEffect(() => {
+    if (!eager || !can) return;
+    const soon = setTimeout(() => {
+      setEager(false);
+      now.current.play(aim);
+    }, navWait());
+    return () => clearTimeout(soon);
+  }, [eager, can, aim]);
+  const [toList, setToList] = useState(!!versions);
+  useEffect(() => {
+    if (!toList || !ready || (at && !named && !know.whole)) return;
+    const soon = setTimeout(() => {
+      setToList(false);
+      if (!overlayOpen()) doors.versions(now.current, named);
+    }, navWait());
+    return () => clearTimeout(soon);
+  });
+  // One on its way already as the page opens: it waits for it at once.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current || !sure) return;
+    opened.current = true;
+    const going = !file && !save && jobOf(t, jobs, place.ep);
+    if (going) setWait({at: place.ep, id: going.id, since: 0});
+  });
+  // It starts by itself, for who is still looking at the page.
+  useEffect(() => {
+    if (!wait?.landed) return;
+    const ep = findEp(t, wait.at);
+    const here = fileOf(t, ep);
+    if (!here) {
+      const give = setTimeout(() => setWait(null), LANDED_MS);
+      return () => clearTimeout(give);
+    }
+    setWait(null);
+    if (live && !overlayOpen()) now.current.playFile(here.id, ep);
+  }, [wait, t, live]);
+  const waitsFor = live && waiting && wait ? wait.id : null;
+  useEffect(() => {
+    waited.id = waitsFor;
+    return () => {
+      waited.id = null;
+    };
+  }, [waitsFor]);
+  const leave = () => {
+    if (Date.now() - wait!.since < SAME_PRESS_MS) return;
+    showToast("You'll hear when it's ready");
+    if (navigation.canGoBack()) navigation.goBack();
+  };
+  const stop = () => {
+    const id = wait!.id;
+    openActions({
+      title: 'Stop getting it?',
+      body: 'What came in so far is thrown away. You can always ask for it again.',
+      items: [
+        {label: 'Keep going', onPress: () => {}},
+        {uiId: 'detail.download.cancel', label: 'Stop', danger: true, onPress: () => api.downloadCancel(id, profileId).then(() => setWait(null), () => showToast(FAILED))},
+      ],
+    });
+  };
+
+  // ---- what is asked for once the page is there ---------------------------------------------------------------------
+  const [line, setLine] = useState<string | null>(null); // when it comes out, for a film that is not here
+  const missing = ready && !t.isShow && !t.lib && canGet;
+  useEffect(() => {
+    if (!missing) return;
+    let on = true;
+    look(now.current.t, null).then(({release}) => on && setLine(release && release.state !== 'good' ? release.line : null));
+    return () => {
+      on = false;
+    };
+  }, [missing]);
+  useEffect(() => {
+    if (!ready || !file) return;
+    return whenSettled(() => {
+      api.item(file.id, profileId).catch(() => {});
+      if (place.resume) api.keyframes(file.id).catch(() => {});
+    }, 600);
+  }, [ready, file, place.resume, profileId]);
+  useEffect(() => {
+    if (!t.imdbId || !t.trailers.length) return;
+    return whenSettled(() => {
+      prepareTrailer({imdbId: t.imdbId, type: t.isShow ? 'show' : 'movie', title: t.name, year: t.year, youtubeIds: t.trailers, maxYoutube: 2}).catch(() => {});
+    }, 900);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [t.imdbId, t.trailers]);
+  const here = !!t.lib;
+  useEffect(() => {
+    if (ready) titleShown(!here);
+  }, [ready, here]);
+
+  const nothing = ready && (t.isShow && !episodesOf(t).length ? 'No episodes yet' : !file && !canGet ? 'Not on this server' : null);
+  return {
+    page,
+    setSeason: setPicked,
+    from,
+    listed,
+    list,
+    line,
+    /** Something is on its way, and the page waits for it. */
+    waiting: waiting
+      ? {ep: findEp(t, wait!.at), words: job ? whenWords(job, know.admin) : 'Almost ready', share: Math.max(0.02, job ? shareOf(job) || 0 : 0.98), stop: job && job.mine !== false ? stop : null}
+      : null,
+    /** The one button: its word (`nothing`: there is nothing it could do), and a press on it. */
+    act: {
+      word: waiting ? 'Keep browsing' : nothing || (ready ? playWord(t, place, !!asked) : 'Play'),
+      nothing: !!nothing,
+      busy: asking || eager,
+      looking: asking,
+      press: () => (waiting ? leave() : sure ? play(place.ep) : setEager(true)),
+    },
+  };
+}

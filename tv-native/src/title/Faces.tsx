@@ -1,0 +1,64 @@
+// The faces under a title: who is in it.
+import React, {useCallback} from 'react';
+import {StyleSheet, Text, View} from 'react-native';
+import Face from '../components/Face';
+import Focusable from '../components/Focusable';
+import {PersonSheet} from '../components/People';
+import {styles as shelf} from '../components/Row';
+import Strip, {CardProps} from '../components/Strip';
+import type {XrayPerson} from '../api';
+import {closeOverlay, openPanel} from '../overlay';
+import theme from '../theme';
+import type {Title} from './data';
+
+const {colors, spacing} = theme;
+const FACE = 88;
+const CELL = 112;
+const nameOf = (p: XrayPerson) => p.name;
+
+const Actor = React.memo(function Actor({p, of, type, index, ref, focus, onFocus}: CardProps & {p: XrayPerson; of: string | null; type: 'movie' | 'series'}) {
+  return (
+    <View style={styles.cell}>
+      <Focusable
+        uiId="detail.xray"
+        round
+        light
+        scaleTo={1.06}
+        ref={ref}
+        hasTVPreferredFocus={focus}
+        edgeLeft={!index}
+        accessibilityLabel={[p.name, p.role].filter(Boolean).join(', ')}
+        onPress={() => openPanel(<PersonSheet who={p} of={of} type={type} onClose={closeOverlay} />)}
+        onFocusChange={f => f && onFocus(index)}
+        style={styles.face}>
+        <Face name={p.name} uri={p.photo} size={FACE} />
+      </Focusable>
+      <Text style={styles.name} numberOfLines={2}>
+        {p.name}
+      </Text>
+      {p.role ? (
+        <Text style={styles.role} numberOfLines={1}>
+          {p.role}
+        </Text>
+      ) : null}
+    </View>
+  );
+});
+
+export function People({people, t, onFocus}: {people: XrayPerson[]; t: Title; onFocus: () => void}) {
+  const {imdbId, isShow} = t;
+  const render = useCallback((p: XrayPerson, c: CardProps) => <Actor p={p} of={imdbId} type={isShow ? 'series' : 'movie'} {...c} />, [imdbId, isShow]);
+  return (
+    <View style={shelf.row}>
+      <Text style={shelf.title}>Who is in it</Text>
+      <Strip items={people} keyOf={nameOf} render={render} cardW={CELL} cardH={154} gap={spacing.sm} onFocus={onFocus} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  cell: {width: CELL},
+  face: {width: FACE, height: FACE, borderRadius: FACE / 2},
+  name: {color: colors.text, fontSize: 15, lineHeight: 19, fontWeight: '600', marginTop: 10},
+  role: {color: colors.textDim, fontSize: 14, lineHeight: 18, marginTop: 1},
+});

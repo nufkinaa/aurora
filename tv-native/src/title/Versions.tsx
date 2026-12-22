@@ -6,16 +6,15 @@ import {ActivityIndicator, FlatList, StyleSheet} from 'react-native';
 import Line from '../components/Line';
 import Sheet, {Group, Say, sheetStyles, Wrong} from '../components/Sheet';
 import Words from '../components/Words';
-import {api, Copy, Stream} from '../api';
+import type {Copy, Stream} from '../api';
 import {closeOverlay, openPanel} from '../overlay';
 import {isEarly} from '../releaseWords';
 import theme from '../theme';
 import {copiesOf, copyWords, Ep, epCode, fileOf, tierOf} from './data';
 import {choiceWords, fileWords, jobOf, plainChoices, sizeWords, warnWords} from './get';
-import type {TitlePage} from './More';
+import {EARLY_WORDS, TitlePage} from './usePage';
 import {Found, look} from './useTitle';
 
-export const EARLY_WORDS = 'What there is now was filmed in a cinema: the picture and sound are poor. A good copy usually follows within weeks.';
 const SHARPNESS = ['2160p', '1080p', '720p', 'SD'];
 
 /** `all`: at every file at once, for when nothing fits by itself. */
@@ -43,11 +42,7 @@ function Versions({page, ep, all}: {page: TitlePage; ep: Ep | null; all: boolean
   const pick = async (c: Copy) => {
     if (busy) return;
     setBusy(true);
-    if (c.id !== used) {
-      // (a server from before versions says no: this copy still plays, once)
-      await api.chooseVersion(page.profileId, c.id).catch(() => {});
-      page.reread(ep ? t.lib!.id : c.id);
-    }
+    await page.choose(ep, c);
     closeOverlay();
     page.playFile(c.id, ep);
   };

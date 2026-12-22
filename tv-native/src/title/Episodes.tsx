@@ -15,7 +15,8 @@ import AuroraCard from '../specs/AuroraCardNativeComponent';
 import theme from '../theme';
 import {Ep, epCards, EpCard, foldAt, Title} from './data';
 import {jobOf} from './get';
-import {openEpisode, TitlePage} from './More';
+import {openEpisode} from './More';
+import type {TitlePage} from './usePage';
 
 const {cardAura, colors, radius, spacing} = theme;
 type Fold = {fold: true; from: number; to: number; seen: boolean};

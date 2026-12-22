@@ -114,6 +114,9 @@ export const airedOf = (s: SeasonOf): Ep[] => {
   const air = airOf(s);
   return s.episodes.filter((_, i) => air[i] === 'aired');
 };
+/** Every episode up to this one (the specials are no part of the way there). */
+export const upTo = (t: Title, ep: Ep): Ep[] =>
+  t.seasons.filter(s => s.number > 0 && s.number <= ep.season).flatMap(s => airedOf(s).filter(e => s.number < ep.season || e.episode <= ep.episode));
 /** The file Play uses for a film, or for an episode. */
 export const fileOf = (t: Title, ep: Ep | null): {id: string; duration?: number} | null => (t.isShow ? ep && ep.local : t.lib);
 
