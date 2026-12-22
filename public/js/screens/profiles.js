@@ -134,7 +134,7 @@ export const showProfileGate = (onChosen, { dismissable = false, pick = null } =
     };
     const others = state.profiles.length > 1;
     page.set({
-      back: others ? faces : leave, label: p.name,
+      back: !others || (leave && p === pick) ? leave : faces, label: p.name, // (picked in the menu: Back is the page it was opened over)
       body: [question({
         title: el("span", { dir: "auto" }, p.name), face: el("div", { class: "door-face big" }, faceOf(p)), field: f, onGo: go, hiddenName: p.name,
         under: [
