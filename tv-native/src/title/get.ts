@@ -55,7 +55,7 @@ const languages = (s: Stream) => {
   return l.length > 3 ? `${l.length} languages` : l.join(' and ');
 };
 const list = (words: (string | null | undefined | false)[]) => words.filter(Boolean).join(', ');
-export const sizeWords = (bytes?: number) => (bytes ? fmtBytes(bytes) : null);
+export const sizeWords = (bytes?: number) => (bytes ? fmtBytes(bytes).replace(' ', '\u00a0') : null);
 /** Under one of the plain choices. */
 export const choiceWords = (s: Stream) => list([...(s.formats || []).slice(0, 2), languages(s)]);
 /** Under a file of the whole list (what tells two apart first: a line ends where the panel does). */

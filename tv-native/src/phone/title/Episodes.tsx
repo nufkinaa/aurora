@@ -109,7 +109,7 @@ export const Episode = memo(
 const MENU = [{name: 'longpress', label: 'More about it'}];
 const s = StyleSheet.create({
   seasons: {flexDirection: 'row', alignItems: 'center', marginBottom: 6},
-  words: {flex: 1},
+  words: {flexGrow: 1, flexShrink: 1, flexBasis: 0},
   dots: {marginRight: 6},
   fold: {minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: space.page},
   foldWords: {flex: 1, color: colors.textDim},

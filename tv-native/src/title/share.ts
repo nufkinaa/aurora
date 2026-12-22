@@ -23,14 +23,13 @@ export function shareRows(people: HouseholdPerson[], recent: ReadonlyMap<string,
   ];
   return [...of('near', 'You and them', near), ...of('might', MIGHT, might), ...of('all', WORDS.everyone, rest)];
 }
-const NO_ONE_LATELY = new Map<string, number>();
 
 /** `close`: takes the panel down, once it is sent. */
 export function useShare(title: TitleLike, imdbId: string | null | undefined, close: () => void) {
   const profileId = rootNav().profileId;
   const key = titleKey(title, imdbId);
   const [people, setPeople] = useState<HouseholdPerson[] | null>(null);
-  const [recent, setRecent] = useState<ReadonlyMap<string, number>>(NO_ONE_LATELY);
+  const [recent, setRecent] = useState<ReadonlyMap<string, number>>(() => new Map());
   const [error, setError] = useState('');
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [note, setNote] = useState('');
@@ -46,7 +45,7 @@ export function useShare(title: TitleLike, imdbId: string | null | undefined, cl
     let live = true;
     Promise.all([
       load(),
-      Promise.all([api.household(profileId), api.householdSent(profileId)]).then(([got, sent]) => lately(got.items || [], sent.items || []), () => NO_ONE_LATELY),
+      Promise.all([api.household(profileId), api.householdSent(profileId)]).then(([got, sent]) => lately(got.items || [], sent.items || []), () => new Map<string, number>()),
     ]).then(
       ([list, at]) => {
         if (!live) return;

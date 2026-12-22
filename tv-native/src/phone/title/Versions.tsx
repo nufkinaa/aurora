@@ -6,7 +6,7 @@ import {FlatList, StyleSheet, Text, View} from 'react-native';
 import type {Copy, Stream} from '../../api';
 import {closeOverlay, openActions, openPanel} from '../../overlay';
 import {isEarly} from '../../releaseWords';
-import {copiesOf, copyWords, Ep, epCode, fileOf, tierOf} from '../../title/data';
+import {copiesOf, copyWords, Ep, epCode, fileOf, progressOf, tierOf} from '../../title/data';
 import {choiceWords, fileWords, jobOf, plainChoices, sizeWords, warnWords} from '../../title/get';
 import {EARLY_WORDS, TitlePage} from '../../title/usePage';
 import {Found, look} from '../../title/useTitle';
@@ -32,6 +32,8 @@ function Versions({page, ep, all}: {page: TitlePage; ep: Ep | null; all: boolean
   const [found, setFound] = useState<Found | null>(null);
   const [files, setFiles] = useState(all);
   const sources = page.canGet && !page.kids;
+  const p = progressOf(t, page.state, ep);
+  const resumes = !!p && !p.finished && p.position > 10;
   useEffect(() => {
     if (!sources) return;
     let on = true;
@@ -55,7 +57,7 @@ function Versions({page, ep, all}: {page: TitlePage; ep: Ep | null; all: boolean
       </Sheet>
     );
   return (
-    <Sheet title="Versions" sub={name} onClose={closeOverlay} footer={here.length > 1 && used ? <PlayThis onPlay={() => page.playFile(used, ep)} /> : null}>
+    <Sheet title="Versions" sub={name} onClose={closeOverlay} footer={here.length > 1 && used ? <PlayThis word={resumes ? 'Resume' : 'Play'} onPlay={() => page.playFile(used, ep)} /> : null}>
       {here.length ? (
         <View accessibilityRole="radiogroup">
           {here.map((c, i) => (
@@ -68,9 +70,9 @@ function Versions({page, ep, all}: {page: TitlePage; ep: Ep | null; all: boolean
   );
 }
 
-function PlayThis({onPlay}: {onPlay: () => void}) {
+function PlayThis({word, onPlay}: {word: string; onPlay: () => void}) {
   const close = useCloseSheet();
-  return <Btn primary icon="play" label="Play" uiId="detail.source.play" onPress={() => close(onPlay)} />;
+  return <Btn primary icon="play" label={word} uiId="detail.source.play" onPress={() => close(onPlay)} />;
 }
 
 function Version({label, sub, radio, on, last, uiId, onPress}: {label: string; sub: string; radio?: boolean; on?: boolean; last?: boolean; uiId: string; onPress: () => void}) {

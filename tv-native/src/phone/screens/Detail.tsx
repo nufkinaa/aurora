@@ -32,7 +32,7 @@ import Bone from '../ui/Bone';
 import Btn from '../ui/Btn';
 import {useDockSpace} from '../ui/Dock';
 import Empty from '../ui/Empty';
-import Hero, {Fact} from '../ui/Hero';
+import Hero, {Fact, useSideways} from '../ui/Hero';
 import Icon from '../ui/Icon';
 import Shelf from '../ui/Shelf';
 import Tap from '../ui/Tap';
@@ -46,6 +46,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
   const list = useRef<FlatList<EpCard>>(null);
   const top = useTop();
   const barBottom = useBarBottom();
+  const beside = useSideways();
   const dock = useDockSpace();
   const toTop = () => list.current?.scrollToOffset({offset: 0, animated: true});
   const {page, setSeason, from, listed, list: setList, line, waiting, act} = usePage(route.params, navigation, live, {versions: openVersions, onWait: toTop, brief: true});
@@ -130,6 +131,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
   const ends = !t.isShow && !place.done && !line ? left || t.length : 0;
   const long = t.isShow ? (seasons ? `${seasons} season${seasons === 1 ? '' : 's'}` : null) : left ? `${lengthWords(left)} left` : t.length ? lengthWords(t.length) : null;
   const facts: (Fact | null)[] = [t.score ? {score: Number(t.score).toFixed(1)} : null, t.year ? String(t.year) : null, long, ends ? {ends} : null, ...(ends ? [] : t.genres.slice(0, 2))];
+  const shownFacts = facts.filter(Boolean).slice(0, beside ? 5 : 4); // (one line of them)
   const small = waiting
     ? waiting.ep && [epCode(waiting.ep), waiting.ep.name].filter(Boolean).join(' · ')
     : t.lib?.unavailable?.message || line || (left && t.isShow ? `${lengthWords(left)} left, ${endsWords(left)}` : null);
@@ -149,7 +151,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
               share={waiting ? waiting.share : place.share}
               power={place.done && !waiting ? 0.45 : 1}
               waiting={!!waiting}
-              facts={waiting?.ep ? undefined : facts}
+              facts={waiting?.ep ? undefined : shownFacts}
               small={small}
               big={waiting?.words}
               after={waiting ? null : <Tools page={page} listed={listed} onList={() => setList(!listed, true)} />}>
