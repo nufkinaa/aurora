@@ -121,7 +121,8 @@ const s = StyleSheet.create({
   fill: {...StyleSheet.absoluteFill},
   stage: {...StyleSheet.absoluteFill, backgroundColor: colors.bg},
   sky: {position: 'absolute', top: 0, left: 0, right: 0},
-  dim: {backgroundColor: 'rgba(7,7,13,0.42)'},
+  // (past the line too, over the light's own halo: it is the colour of the ground there)
+  dim: {bottom: -80, backgroundColor: 'rgba(7,7,13,0.42)'},
   closed: {backgroundColor: shade.closed},
   head: {position: 'absolute', top: 0, left: 0, right: 0},
   say: {...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center'},

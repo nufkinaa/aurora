@@ -6,9 +6,10 @@ import {party} from '../../party';
 import type {Session} from '../../playback/session';
 import {CUE_PX, cueBottomFor, SubStyle} from '../../subStyle';
 import {onAway, onPipChange, onTurn, phoneNative} from '../native';
+import {cardOf, cardWidth} from './Cards';
 import {makeDrag} from './drag';
 import {Held, heldNow, hold, letGo} from './held';
-import {usePlace} from './look';
+import {BIG, usePlace} from './look';
 
 const RELAYOUT_MS = 80;
 const UNLOCK_MS = 3500;
@@ -16,6 +17,7 @@ const STANDS_MS = 1200;
 const JUST_MS = 600;
 // upright the picture is small, and so are its words
 const UPRIGHT = 0.84;
+const CARD_TALL = 150;
 
 export const usePhoneShell = (p: Session) => {
   const [now, setNow] = useState(heldNow);
@@ -147,14 +149,19 @@ export const usePhoneShell = (p: Session) => {
   const {fit} = now;
   /** Where the subtitles stand and how large they are. Upright they are under the picture. */
   const words = (style: Pick<SubStyle, 'subSize' | 'subPos'>) => {
-    const over = controls ? place.deck + 14 : place.foot + (wide ? 16 : 40);
-    const right = wide && panel ? place.panel + place.side : 0;
+    const card = !!cardOf(p);
+    const over = controls ? place.deck + (wide ? 2 : 14) : place.foot + (wide ? 16 : 40);
+    const right = !wide ? 0 : panel ? place.panel + place.side : card && controls ? cardWidth(place) + place.side : 0;
     // (`duration`: the film's shape is known with it)
     const tall = pictured || duration ? Math.min(height, width * (p.shape.h / p.shape.w)) : 0;
+    const whole = !wide && fit === 'fit' && tall > 0;
+    const size = Math.round(CUE_PX[style.subSize] * (wide ? 1 : UPRIGHT));
     const under = (height + tall) / 2 + 10;
-    if (!wide && fit === 'fit' && style.subPos !== 'raised' && tall && under < height - place.deck - 80) return {top: under, right, sizePx: Math.round(CUE_PX[style.subSize] * UPRIGHT)};
-    const bottom = !wide && fit === 'fit' && tall ? Math.max(over, (height - tall) / 2 + 8) : cueBottomFor(style.subPos, over, height);
-    return {bottom, right, sizePx: wide ? CUE_PX[style.subSize] : Math.round(CUE_PX[style.subSize] * UPRIGHT)};
+    if (whole && style.subPos !== 'raised' && under < height - place.deck - (card ? CARD_TALL : 0) - 80) return {top: under, right: 0, sizePx: size};
+    const bottom = whole ? Math.max(over, (height - tall) / 2 + 8) : cueBottomFor(style.subPos, over, height);
+    // (on its side, two lines have the room between the keys and the line of the film)
+    const between = (height / 2 - BIG.play / 2 - place.deck) / 2.8;
+    return {bottom, right, sizePx: wide && controls && !panel ? Math.min(size, Math.max(16, Math.round(between))) : size};
   };
 
   return {

@@ -91,8 +91,12 @@ export default function Controls({p, shell, on, aside}: {p: Session; shell: Phon
         </View>
       </Shown>
 
+      {buffering ? (
+        <View style={[s.middle, {right: panel && wide ? place.panel + place.side : aside}]} pointerEvents="none">
+          <Ring />
+        </View>
+      ) : null}
       <View style={[s.middle, {right: aside}]} pointerEvents="box-none">
-        {buffering ? <Ring /> : null}
         <Shown on={deck} style={[s.keys, {gap: Math.max(18, Math.min(56, place.width * 0.07))}]}>
           <Key icon="back10" box={BIG.jump} draw={BIG.jumpIcon} uiId="player.skipback" says="Back 10 seconds" onPress={() => jump(-1)} />
           <Key icon={paused ? 'play' : 'pause'} box={BIG.play} draw={BIG.playIcon} uiId="player.playpause" says={paused ? 'Play' : 'Pause'} onPress={p.toggle} />

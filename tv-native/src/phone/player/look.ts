@@ -1,6 +1,6 @@
 // The measures of what lies over a film: the website's player at phone width (public/css/n/player.css).
 import {useWindowDimensions} from 'react-native';
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {EdgeInsets, useSafeAreaFrame, useSafeAreaInsets} from 'react-native-safe-area-context';
 import {edge, radius} from '../theme';
 
 /** Glass over a moving picture: it cannot blur what is under it, so it is nearly closed. */
@@ -29,12 +29,21 @@ export const BIG = {jump: 64, jumpIcon: 36, play: 84, playIcon: 54, ring: 104};
 export const LINE = {touch: 44, tall: 34, line: 5, dot: 16, thumb: 144};
 export const FADE = {in: 200, out: 260};
 
+/** The edges as they will be the other way round: the camera's side goes with the phone. */
+const turned = (safe: EdgeInsets, wide: boolean): EdgeInsets => {
+  const camera = wide ? safe.top : Math.max(safe.left, safe.right);
+  return wide ? {top: 0, bottom: safe.bottom, left: camera, right: 0} : {top: camera, bottom: safe.bottom, left: 0, right: 0};
+};
+
 /** Where things stand. `deck`: how high the controls at the foot are; news, skip and cards rest on it,
  *  whether the controls show or not, so nothing moves under a finger. */
 export const usePlace = () => {
   const {width, height, fontScale} = useWindowDimensions();
-  const safe = useSafeAreaInsets();
   const wide = width > height;
+  // (the edges are told a moment after the turn: until then nothing may stand where it will not stay)
+  const told = useSafeAreaInsets();
+  const frame = useSafeAreaFrame();
+  const safe = frame.width > frame.height === wide ? told : turned(told, wide);
   const side = 16 + Math.max(safe.left, safe.right);
   return {
     width,

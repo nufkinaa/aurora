@@ -140,7 +140,7 @@ export default function Touch({p, shell}: {p: Session; shell: PhoneShell}) {
         at = {x: e.nativeEvent.pageX, y: e.nativeEvent.pageY};
         if (later) clearTimeout(later);
         later = null;
-        const does = taps.tap(p.s.pictured ? sideOf(at.x, now.current.place.width) : 0, Date.now(), hidden);
+        const does = taps.tap(p.s.pictured ? sideOf(at.x, now.current.place.width) : 0, e.nativeEvent.timestamp, hidden);
         run(does.now);
         if (does.later) later = setTimeout(() => run(does.later), TAP_GAP_MS);
       },
