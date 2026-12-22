@@ -195,6 +195,17 @@ router.get("/api/tv/keyframes/:id", async (req, res) => {
   }
 });
 
+// Which bytes of a library file a start at ?at=<second> reads (lib/tvkeys.js), so the TV asks
+// for them early and side by side. {v: 1, reads: null} for a file it cannot say it of.
+router.get("/api/tv/start/:id", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    res.json(await require("../lib/tvkeys").forStart(req.params.id, req.query.at));
+  } catch {
+    res.json({ v: 1, reads: null });
+  }
+});
+
 // ---------- trailers for the TV (media/trailers.js) ----------
 // Which trailer a TV should play: Apple's HLS when the title has one, else the
 // YouTube keys for the TV to resolve itself, else none. The site keeps its
@@ -543,7 +554,7 @@ router.get("/sw-manifest.json", (req, res) => {
     // `url`, fetched from `from` — the content-addressed address the page
     // itself loaded (lib/jsassets.js), so the browser's cache answers and the
     // worker's copy costs no second download.
-    const files = ["/", "/index.html", "/fonts/mona-sans-latin.woff2"];
+    const files = ["/", "/index.html", "/fonts/aurora-text-latin.woff2"];
     let stamp = 0;
     let made = "";
     try {

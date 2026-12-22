@@ -28,13 +28,14 @@ import {onMyList, setMyList} from '../myList';
 import {openItem} from '../openItem';
 import {openActions, overlayOpen} from '../overlay';
 import {fallbackSources, streamPlayItem} from '../playBest';
+import {dropAhead, warmStart} from '../playback/ahead';
 import {warmItem} from '../prefetch';
 import {isEarly} from '../releaseWords';
 import {whenSettled} from '../settle';
 import {titleShown} from '../telemetry';
 import theme, {EASE, useTvMetrics} from '../theme';
 import {People, useBelow} from '../title/Below';
-import {airedOf, asCard, At, copiesOf, Ep, epCode, episodesOf, factsOf, fileOf, findEp, isWatched, likedOf, placeIn, playWord} from '../title/data';
+import {airedOf, asCard, At, copiesOf, Ep, epCode, episodesOf, factsOf, fileOf, findEp, isWatched, likedOf, placeIn, playWord, progressOf} from '../title/data';
 import Episodes from '../title/Episodes';
 import {jobOf, waited, wishOf} from '../title/get';
 import {openMore, TitlePage} from '../title/More';
@@ -297,13 +298,26 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
       on = false;
     };
   }, [missing]);
+  const onPlay = useRef(false);
+  const begun = useRef<string | null>(null);
+  const saved = progressOf(t, state, place.ep);
+  const savedNow = useRef(saved);
+  savedNow.current = saved;
+  const left = place.resume ? saved?.position : 0;
   useEffect(() => {
-    if (!ready || !file) return;
+    if (!ready || !file || !live || !profileId) return;
     return whenSettled(() => {
-      api.item(file.id, profileId).catch(() => {});
-      if (place.resume) api.keyframes(file.id).catch(() => {});
+      warmStart(file.id, profileId, savedNow.current, onPlay.current).then(url => {
+        if (url) begun.current = url;
+      });
     }, 600);
-  }, [ready, file, place.resume, profileId]);
+  }, [ready, file, live, left, profileId]);
+  useEffect(
+    () => () => {
+      if (begun.current) dropAhead(begun.current);
+    },
+    [],
+  );
   useEffect(() => {
     if (!t.imdbId || !t.trailers.length) return;
     return whenSettled(() => {
@@ -473,7 +487,10 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
               dim={!!nothing}
               hasTVPreferredFocus
               edgeLeft
-              onFocusChange={onHero}
+              onFocusChange={on => {
+                onPlay.current = on;
+                onHero(on);
+              }}
               onPress={() => (waiting ? leave() : sure ? play(place.ep) : setEager(true))}
             />
             {waiting ? (

@@ -87,10 +87,10 @@ export const paintCard = async ({ w, type, name, kids, year }) => {
   const canvas = el("canvas", { width: String(W), height: String(H) });
   const g = canvas.getContext("2d");
   if (!g) return null;
-  await Promise.all([400, 600, 760].map((n) => document.fonts?.load?.(`${n} 40px "Mona Sans"`))).catch(() => {});
+  await Promise.all([400, 600, 760].map((n) => document.fonts?.load?.(`${n} 40px "Aurora Text"`))).catch(() => {});
   const top = w.topTitles && w.topTitles[0];
   const poster = top ? await picture(artUrl(top.poster, 400)) : null;
-  const font = (px, weight = 600) => { g.font = `${weight} ${px}px "Mona Sans", "Segoe UI Variable Display", system-ui, sans-serif`; };
+  const font = (px, weight = 600) => { g.font = `${weight} ${px}px "Aurora Text", "Segoe UI Variable Display", system-ui, sans-serif`; };
   const wide = (s) => g.measureText(s).width;
   const say = (text, x, y, px, weight, colour, most = W - 2 * X) => {
     font(px, weight);

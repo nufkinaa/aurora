@@ -8,6 +8,7 @@ import {trail} from '../../trail';
 import {track} from '../../usage';
 import type {NextEp} from '../../playerRules';
 import {PHONE, Session} from '../session';
+import {warmStart} from '../ahead';
 import {toTitle} from './asks';
 import {sleepsAfter} from './sleeping';
 
@@ -42,7 +43,7 @@ export const addNext = (p: Session) => {
   const warm = (n: NextEp) => {
     if (n.kind !== 'library' || warmed === n.id) return;
     warmed = n.id;
-    api.state(p.profileId).catch(() => {});
+    api.state(p.profileId).then(st => warmStart(n.id, p.profileId, st.progress?.[n.id]), () => {});
     api
       .item(n.id, p.profileId)
       .then(it => {

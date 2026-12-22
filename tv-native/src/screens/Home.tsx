@@ -13,7 +13,7 @@ import NavRail from '../components/NavRail';
 import Row, {shelfGeom} from '../components/Row';
 import {Empty, ErrorState} from '../components/States';
 import {Star} from '../play/Star';
-import {api, HeroItem, HomeRow, PartySummary} from '../api';
+import {HeroItem, HomeRow, PartySummary} from '../api';
 import {useApp} from '../AppContext';
 import {artForget, artIdle, limits as artLimits} from '../artPrefetch';
 import {emptyHomeLine} from '../browseCopy';
@@ -33,6 +33,7 @@ import {openItem} from '../openItem';
 import {openPeek} from '../overlay';
 import {resolvePartyRoute} from '../party';
 import {measureOnce} from '../perfTier';
+import {warmStart} from '../playback/ahead';
 import {warmItem, warmSections} from '../prefetch';
 import {restWindow} from '../rowWindow';
 import {homeUsable} from '../telemetry';
@@ -137,8 +138,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
     useCallback(
       (action: 'play' | 'detail', item: HeroItem) => {
         if (action !== 'play' || item.source === 'stream' || item.type === 'show' || String(item.id).startsWith('torrent|')) return;
-        api.item(item.id, profileId || undefined).catch(() => {});
-        api.keyframes(item.id).catch(() => {});
+        if (profileId) warmStart(item.id, profileId, item.progress);
       },
       [profileId],
     ),
