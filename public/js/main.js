@@ -355,7 +355,7 @@ const raiseResetWall = async () => {
     // screen here would reload the page under them the moment it is saved.
     if (resetWallUp()) return;
     await showResetWall({ profile: me.resetProfile, token: state.token, passwordSetup: !!me.passwordSetup });
-    location.reload();
+    reload();
   } catch {
     // no answer: nothing is known — the next refusal asks again
   } finally {

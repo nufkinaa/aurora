@@ -12,6 +12,7 @@ import { passwordProblem } from "./passrules.js";
 import { doorPage, ask, question, quiet, whyNot, cap } from "./door.js";
 import { rememberProfile, forgetProfile, keepHere } from "./store.js";
 import { el } from "./ui.js";
+import { reload } from "./back.js";
 
 let up = null; // the one on screen: a second ask gets the same promise
 export const resetWallUp = () => !!up;
@@ -32,7 +33,7 @@ export const showResetWall = ({ profile = {}, currentPassword = null, token = nu
       try { await api.logout(); } catch {}
       setAuthToken(null);
       forgetProfile(profile.id);
-      location.reload();
+      reload();
     })];
     // (for password managers: the name this person signs in with)
     const as = profile.username || (state.user && state.user.profileId === profile.id && (state.user.username || state.user.email)) || profile.name || "";
@@ -75,7 +76,7 @@ export const showResetWall = ({ profile = {}, currentPassword = null, token = nu
           if (e && e.field === "currentPassword") { trusted = false; return askOld(); }
           if (e && [401, 403, 404].includes(e.status)) { // finished on another device, or signed out again
             f.say("This sign-in has ended. One moment.");
-            return setTimeout(() => location.reload(), 1800);
+            return setTimeout(() => reload(), 1800);
           }
           f.say(whyNot(e));
         } finally { sending = false; f.busy(false); }

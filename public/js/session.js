@@ -7,6 +7,7 @@ import { toast } from "./ui.js";
 import { api, setAuthToken } from "./api.js";
 import { state } from "./state.js";
 import { ls, rememberProfile } from "./store.js";
+import { reload } from "./back.js";
 
 let leaving = false;
 export const backToSignIn = (message) => {
@@ -16,7 +17,7 @@ export const backToSignIn = (message) => {
   // out: index.html reads this before any code runs)
   ls.drop("aurora-early");
   toast(message);
-  setTimeout(() => location.reload(), 1500);
+  setTimeout(() => reload(), 1500);
 };
 
 // Signed in as the profile that has just been opened: the cookie let them in at once, and the

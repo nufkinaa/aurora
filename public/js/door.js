@@ -7,6 +7,7 @@ import { api } from "./api.js";
 import { state, setPersonPref } from "./state.js";
 import { pushScope, popScope, currentScope } from "./focus.js";
 import { PASSWORD_HELP, passwordStrength, tooManyWords } from "./passrules.js";
+import { holdBack } from "./back.js";
 
 let night = null; // { node, stage, foot, x, release }
 const pages = [];
@@ -28,6 +29,21 @@ const onBack = (e) => {
   e.stopImmediatePropagation();
   back();
 };
+// The browser's own Back (a phone's swipe) does what the page's Back does.
+let letGo = null;
+let through = false; // somebody is in: nothing is held any more
+const holdIt = () => {
+  const top = () => pages[pages.length - 1]?.back;
+  if (letGo && (!top() || through)) { letGo(); letGo = null; }
+  if (!letGo && top() && !through) letGo = holdBack(() => {
+    const mine = letGo;
+    back();
+    if (letGo !== mine) return false; // (another door was put up meanwhile, with its own)
+    if (!top()) letGo = null;
+    return !!top();
+  });
+};
+const stepLanded = async () => { for (let i = 0; i < 20 && history.state?.over; i++) await new Promise((r) => setTimeout(r, 20)); };
 // Escape from inside a field too (focus.js only leaves the field)
 const onKey = (e) => {
   if (e.key !== "Escape" || !night || !pages.length || currentScope() !== pages[pages.length - 1].node) return;
@@ -56,6 +72,8 @@ const lower = () => {
   const was = night;
   night = null;
   for (const p of pages.splice(0)) { popScope(p.node); p.gone(); }
+  holdIt();
+  through = false;
   window.removeEventListener("ui-back", onBack, true);
   window.removeEventListener("keydown", onKey, true);
   was.release();
@@ -79,6 +97,7 @@ export const doorPage = ({ cls = "", label = "", body = [], foot = [], back: goB
     for (const q of pages) q.node.hidden = q !== p;
     night.x.hidden = !p.back;
     night.foot.replaceChildren(...p.foot());
+    holdIt();
   };
   const page = {
     node, back: goBack, foot: () => lines, gone: () => { if (onGone) onGone(); },
@@ -148,6 +167,8 @@ export const openDoor = () => {
 // Somebody new sees one page before their first Home: "Tap a few you loved" (screens/taste.js).
 // -> its address, or null. Asked of the server once per person, and never makes anybody wait long.
 export const firstStop = async ({ anywhere = false } = {}) => {
+  // (the door's own step in the history goes before any address is written)
+  if (night) { through = true; holdIt(); await stepLanded(); }
   const p = state.profile;
   if (!p || p.kids || (p.prefs && p.prefs.tasteAsked) || (!anywhere && location.hash.length > 2)) return null;
   const r = await Promise.race([api.tasteNew(p.id), new Promise((ok) => setTimeout(ok, 1200))]).catch(() => null);

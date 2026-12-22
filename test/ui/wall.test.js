@@ -144,4 +144,33 @@ ui.test("somebody else, over the running app: Escape goes back to the page, a pa
   assert.equal(await page.evaluate(() => localStorage.getItem("aurora-profile")), profiles.locked.id);
 });
 
+ui.test("a phone's own Back does what the page's Back does: from a password to the faces, from the faces to the page they were opened over; and once you are in, Back is the app's", { viewport: { width: 390, height: 844 } }, async ({ page, goto, api, profiles }) => {
+  await goto("#/", { wait: false });
+  await face(page, "Keeps").click();
+  await page.locator(`${at} input[name="password"]`).waitFor();
+  await page.goBack();
+  await face(page, "Keeps").waitFor();
+  await nobodyIn(page);
+  await face(page, "Keeps").click();
+  await answer(page, "password", profiles.keeps.password);
+  await inside(page, "Keeps");
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => (history.state || {}).over || null), null, "nothing of the door is left in the history");
+
+  await page.evaluate(() => { location.hash = "#/movies"; });
+  await page.waitForFunction(() => /Movies/.test(document.querySelector("#app .screen")?.innerText || ""));
+  await page.evaluate(() => import("/js/face.js").then((m) => m.switchProfile()));
+  await face(page, "Locked").click();
+  await page.locator(`${at} input[name="password"]`).waitFor();
+  await page.goBack();
+  await face(page, "Locked").waitFor();
+  await page.goBack();
+  await inside(page, "Keeps");
+  assert.equal(await page.evaluate(() => location.hash), "#/movies");
+  await page.waitForTimeout(400);
+  await page.goBack();
+  await page.waitForFunction(() => !location.hash || location.hash === "#/");
+  await inside(page, "Keeps");
+});
+
 ui.run({ concurrency: 2 });
