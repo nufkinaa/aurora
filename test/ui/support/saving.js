@@ -51,7 +51,7 @@ const press = async (page, id, size = "Best") => {
   }, id);
   if (!size) return;
   await page.locator('[data-ui="download.size"]', { hasText: new RegExp(`^${size}`) }).click();
-  await page.waitForSelector(".pick-one", { state: "detached" });
+  await page.waitForSelector('[data-ui="download.size"]', { state: "detached" });
 };
 // a copy as the engine makes it, nothing asked. -> its size word
 const save = (page, id, quality = "original") => page.evaluate(async ({ id, quality }) => {

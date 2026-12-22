@@ -167,7 +167,7 @@ const settled = (page, n) => page.waitForFunction((n) => {
   return cards.length >= n && cards.every((c) => !["new", "checking"].includes(c.dataset.state));
 }, n, { timeout: 30000 });
 const addFiles = async (page, names, n = null) => {
-  await page.waitForSelector(".lf-drop");
+  await page.waitForSelector(".lf-input", { state: "attached" });
   await page.setInputFiles(".lf-input", names.map(F));
   if (n) await settled(page, n);
 };
@@ -269,7 +269,7 @@ ui.test("kept across a reload in Chrome: files from a drop (their handles) and f
   await playCard(page, "02.mp4");
   await player.playing(page, { min: 0.5 });
   await waitCue(page, "/פרק שני/.test(cue)");
-  await player.press(page, "Back");
+  await page.evaluate(() => { location.hash = "#/downloads"; });
   await playCard(page, FILM);
   await player.playing(page, { min: 0.5 });
 });

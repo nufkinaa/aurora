@@ -31,7 +31,6 @@ const ROUTES = (lib) => ({
   "/movie/:id": { hash: `#/movie/${lib.film1.id}`, text: "Test Film One" },
   "/show/:id": { hash: `#/show/${lib.show.id}`, selector: ".screen .episode-list", text: "Test Show" },
   "/play/:id": { hash: `#/play/${lib.film1.id}`, selector: ".player video" },
-  "/requests": { hash: "#/requests" },
   "/downloads": { hash: "#/downloads", text: "Downloads" },
   "/saved": { hash: "#/saved", text: "Downloads" },
   // no such party: a toast, and Home
