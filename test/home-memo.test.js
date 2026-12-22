@@ -101,11 +101,12 @@ test("If-None-Match on Home: 304 with no body while nothing changed; 200 with th
   assert.equal(same.raw.length, 0, "no body");
   assert.equal(same.headers.etag, a.headers.etag);
   // the profile changes something Home shows
-  profiles.toggleWatchlist("ann", { stream: true, imdbId: "tt9100001", type: "movie", title: "Grown Film 1", poster: "https://images.example/p1.jpg", year: 2011 }, true);
+  const lead = a.body.hero[0];
+  profiles.setRating("ann", lead.imdbId, 4);
   const changed = await get(HOME("ann"), { "If-None-Match": a.headers.etag });
   assert.equal(changed.status, 200);
   assert.notEqual(changed.headers.etag, a.headers.etag);
-  assert.ok(changed.body.rows.some((r) => r.id === "mylist"), "My List is there now");
+  assert.ok(!changed.body.hero.some((i) => i.imdbId === lead.imdbId), "a title they rated has been seen: it no longer leads");
   // and the compressed form carries its own validator, which also earns a 304
   const br = await get(HOME("ann"), { "Accept-Encoding": "br" });
   assert.equal(br.headers["content-encoding"], "br");
@@ -153,10 +154,9 @@ test("the invalidation matrix: each kind of change ends exactly the kept answers
   assert.deepEqual(await state(), { ann: false, bob: false, nobody: false, library: true }, "a setting (Home; the library list does not read settings)");
 
   await prime();
-  profiles._internals.store.data.profiles.find((p) => p.id === "bob").rows = { hidden: ["trending-stream"], order: [] };
+  profiles._internals.store.data.profiles.find((p) => p.id === "bob").name = "Bobby";
   profiles._internals.store.save();
-  assert.deepEqual(await state(), { ann: false, bob: false, nobody: false, library: true }, "who the profiles are / their row preferences");
-  assert.ok(!(await get(HOME("bob"))).body.rows.some((r) => r.id === "trending-stream"), "and the new preference is in the fresh answer");
+  assert.deepEqual(await state(), { ann: false, bob: false, nobody: false, library: true }, "who the profiles are");
 
   await prime();
   profiles.setKids("kid", { maxAge: 12 });

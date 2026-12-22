@@ -4,7 +4,7 @@
 //
 // One person (the sender) picks a film or a show and one or more people of
 // the same server, with an optional short note. The recipient finds it on
-// Home in "Recommended by your household" (right under Recommended for You),
+// Home in "From people you know",
 // ranked by how many different people recommended the title, then by the
 // newest; one press adds it to their My List; "Not for me" takes it away.
 // The full list (and what you sent yourself) is the "Show all recommended"
