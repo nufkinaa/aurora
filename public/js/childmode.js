@@ -32,6 +32,7 @@ const applyProfile = async (pub, { note = "" } = {}) => {
   if (now === null) { try { await api.kidsExit(""); } catch {} }
   await setProfile({ ...state.profile, kids: pub.kids || null, childMode: pub.childMode || null }, state.token);
   if (!location.hash.startsWith("#/play/")) { // (the player finds out on its next request)
+    document.getElementById("app").replaceChildren(); // the page of before goes at once, not when Home is there
     navigate("#/");
     window.dispatchEvent(new HashChangeEvent("hashchange"));
   }
