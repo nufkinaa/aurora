@@ -44,14 +44,13 @@ export const mark = (st = "none", _pct = 0, cls = "") => {
   return setMark(node, st);
 };
 
-// ---------- who is looking (Children mode sees its own copies only) ----------
+// ---------- who is looking (Children mode sees what fits) ----------
 let index = null; // offline.js's live Map id -> copy
-const mine = (copy) => { const w = viewer(); return !w || !w.kids || (copy && copy.profileId === w.id); };
 let indexed = null;
 export const whenIndexed = () =>
   indexed || (indexed = offline.refreshIndex().then((map) => (index = map)).catch(() => { indexed = null; return index; }));
 // The copy of one title this person may see here (the slim row), or null.
-export const copyHere = (id) => { const c = index && index.get(id); return c && mine(c) ? c : null; };
+export const copyHere = (id) => { const c = index && index.get(id); return c && offline.maySee(c, viewer()) ? c : null; };
 // What a title is called in a line: "Show S1 E2" or the film's name.
 export const nameOf = (item) => (item && item.showTitle && item.season != null ? `${item.showTitle} S${item.season} E${item.episode}` : (item && item.title) || "It");
 

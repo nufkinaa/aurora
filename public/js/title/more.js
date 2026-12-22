@@ -74,7 +74,7 @@ export const openMore = (anchor, ctx, keys) => {
     // (on the picture itself until they have begun it)
     place.begun && t.meta && (t.meta.trailers || []).length > 0 && { icon: icons.clapper, label: "Trailer", do: () => openTrailer(t), ui: "detail.trailer" }, // data-ui
     t.lib && (t.lib.extras || []).length > 0 && { icon: icons.film, label: "Extras", do: () => openExtras(t) },
-    !t.isShow && t.lib && t.lib.downloadUrl && !offline.savesHere() && { icon: icons.computer, label: `Save the file to this ${hereWord()}`, do: () => showDownloadPicker({ title: t.title, files: [{ videoUrl: t.lib.downloadUrl, sizeBytes: t.lib.sizeBytes, subtitles: t.lib.subtitles || [] }] }), ui: "detail.download.device" }, // data-ui
+    !t.isShow && !kids && t.lib && t.lib.downloadUrl && !offline.savesHere() && { icon: icons.computer, label: `Save the file to this ${hereWord()}`, do: () => showDownloadPicker({ title: t.title, files: [{ videoUrl: t.lib.downloadUrl, sizeBytes: t.lib.sizeBytes, subtitles: t.lib.subtitles || [] }] }), ui: "detail.download.device" }, // data-ui
     !file && t.canGet && !kids && (!t.isShow || ep) && { icon: icons.play, label: "Play without waiting", sub: "It may stop now and then", do: async () => { const r = await look(t, ep); if (r.best) playFile(t, ep, r.best, r.streams); else versions(true); }, ui: "detail.source.play" }, // data-ui
     surprise.landedHere() && { icon: icons.replay, label: "Another surprise", do: () => surprise.rollAgain(), ui: "detail.rollagain" }, // data-ui
   ], { label: "More", title: nameOf(t), keys });

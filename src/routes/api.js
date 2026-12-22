@@ -602,7 +602,9 @@ router.get("/sw-manifest.json", (req, res) => {
 // itself, "original" is the file. `mc=1`: a browser with more than two speakers.
 const offlineCaps = (req) => ({ hevc: req.query.hevc === "1", id: req.query.caps ? String(req.query.caps) : null, mc: req.query.mc === "1" });
 router.get("/api/offline/options/:id", (req, res) => {
-  res.json(require("../media/offline").options(req.params.id, offlineCaps(req)));
+  // `age`: the copy carries it, so that a device with no server still knows what a child may play
+  const age = kids.ageOf(kidsCertOf(scanner.findById(req.params.id)));
+  res.json({ ...require("../media/offline").options(req.params.id, offlineCaps(req)), age });
 });
 // `a`: which of the file's sounds (0 = the first, as before; "q=720~a1" says the same)
 const offlineQ = (req) => require("../media/offline").normQuality(req.query.q, req.query.a);

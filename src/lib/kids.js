@@ -535,9 +535,7 @@ const createGate = (deps) => {
 
     // ----- asking the server to download a title -----
     if (p === "/api/downloads" && method === "POST") {
-      const b = req.body || {};
-      // judged by its IMDb id alone — a rating typed into the request proves nothing
-      return ok({ imdbId: b.imdbId, _isTorrent: true }) ? next() : tooOld();
+      return deny("Downloads are switched off in Children mode.");
     }
 
     return next();

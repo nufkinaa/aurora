@@ -69,9 +69,10 @@ export const loadProfiles = async () => {
 };
 
 // Who is watching on this device: the open profile or, with no server, the
-// last one that was in (offline.js rememberWho). -> { id, kids } or null
+// last one that was in (offline.js rememberWho). -> { id, kids, maxAge } or null
 export const viewer = () =>
-  state.profile ? { id: state.profile.id, kids: !!state.profile.kids } : ls.json("aurora-offline-who");
+  state.profile ? { id: state.profile.id, kids: !!state.profile.kids, maxAge: state.profile.kids ? state.profile.kids.maxAge : null } : ls.json("aurora-offline-who");
+export const isChild = () => !!(state.profile && state.profile.kids);
 // A profile AND the audience it has now: what a screen remembers for one is
 // never shown to the other (children mode on, or its age limit changed).
 export const audienceKey = () =>

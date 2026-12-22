@@ -2,7 +2,7 @@
 // Download, Rate, Share, More. Drawn whole in the first frame; what is not
 // known yet only changes a word or a colour.
 import { api } from "../api.js";
-import { state } from "../state.js";
+import { state, isChild } from "../state.js";
 import { el, icons, toast, haptic } from "../ui.js";
 import { openMenu } from "../menu.js";
 import { canList, inMyList, loadMyList, setInMyList } from "../mylist.js";
@@ -57,7 +57,7 @@ export const toolRow = (ctx) => {
   const keys = (e) => e.detail === 0;
   // pressed before the title is in (a slow line): done the moment it is
   const when = (fn) => async (e) => { if (!ctx.t()) await ctx.ready; if (ctx.t() && node.isConnected) fn(e, ctx.t()); };
-  const canSave = offline.available();
+  const canSave = offline.available() && !isChild(); // (Children mode has no downloads)
   const list = tool(icons.plus, "My List", { "data-ui": "detail.mylist", onclick: when((e, t) => { setInMyList(asItem(t), !inMyList(asItem(t)), { quiet: true }).then(paint); paint(); }) });
   const down = canSave && tool(icons.download, "Download", { "data-ui": "detail.offline", onclick: when(async (e, t) => {
     if (t.isShow) return openChooser({ title: t.title, id: t.lib && t.lib.id, imdbId: t.imdbId, poster: t.poster, seasons: t.seasons }, { from: ctx.place().ep ? { season: ctx.place().ep.season, episode: ctx.place().ep.episode } : null });

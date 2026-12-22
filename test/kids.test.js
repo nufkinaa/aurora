@@ -544,7 +544,8 @@ test("gate: download requests are judged by IMDb id", () => {
   const { run } = makeGate(KID);
   assert.equal(run({ path: "/api/downloads", method: "POST", body: { imdbId: "tt0000002", title: "Slasher", certificate: "ALL" } }).status, 403);
   assert.equal(run({ path: "/api/downloads", method: "POST", body: { title: "No id" } }).status, 403);
-  assert.equal(run({ path: "/api/downloads", method: "POST", body: { imdbId: "tt0000001", title: "Cartoon" } }).passed, true);
+  // (Children mode has no downloads: also not of what fits)
+  assert.equal(run({ path: "/api/downloads", method: "POST", body: { imdbId: "tt0000001", title: "Cartoon" } }).status, 403);
   assert.equal(run({ path: "/api/downloads" }).passed, true, "reading the queue is not a request");
 });
 

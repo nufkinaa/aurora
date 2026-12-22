@@ -2,7 +2,7 @@
 // episode this person is at; a press plays; hold a row, or its three dots, for
 // the rest. Watched ones at the start are folded into one line.
 import { el, icons, keysAt, artUrl, resolveAirStates, fmtAirDate, fmtDuration } from "../ui.js";
-import { state } from "../state.js";
+import { state, isChild } from "../state.js";
 import { openMenu } from "../menu.js";
 import { attachHold } from "../hold.js";
 import { land } from "../land.js";
@@ -64,8 +64,8 @@ export const episodeList = (ctx) => {
     const files = s.episodes.filter((ep) => ep.local && ep.local.downloadUrl).map((ep) => ep.local);
     openMenu(dots, [
       state.profile && aired.length && { icon: icons.eye, label: all ? "Mark the season as not watched" : "Mark the season as watched", do: () => markWatched(t, aired, !all, ctx.changed, `${seasonName(s.number)}: ${all ? "not watched" : "watched"}`), ui: "detail.watched" }, // data-ui
-      offline.available() && { icon: icons.downloadDevice, label: "Download episodes", sub: "To watch without internet", do: () => ctx.chooseEpisodes(s), ui: "detail.offline.choose" }, // data-ui
-      files.length > 0 && !offline.savesHere() && { icon: icons.computer, label: `Save the files to this ${hereWord()}`, do: () => showDownloadPicker({ title: `${t.title}, ${seasonName(s.number)}`, files: files.map((f) => ({ videoUrl: f.downloadUrl, sizeBytes: f.sizeBytes, subtitles: f.subtitles || [] })) }), ui: "detail.download.device" }, // data-ui
+      offline.available() && !isChild() && { icon: icons.downloadDevice, label: "Download episodes", sub: "To watch without internet", do: () => ctx.chooseEpisodes(s), ui: "detail.offline.choose" }, // data-ui
+      files.length > 0 && !offline.savesHere() && !isChild() && { icon: icons.computer, label: `Save the files to this ${hereWord()}`, do: () => showDownloadPicker({ title: `${t.title}, ${seasonName(s.number)}`, files: files.map((f) => ({ videoUrl: f.downloadUrl, sizeBytes: f.sizeBytes, subtitles: f.subtitles || [] })) }), ui: "detail.download.device" }, // data-ui
     ], { label: seasonName(s.number), title: seasonName(s.number), keys: e.detail === 0 });
   };
 

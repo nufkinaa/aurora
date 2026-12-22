@@ -17,8 +17,8 @@ const goInstead = (hash) => { location.replace(hash); return null; };
 const fromDevice = async (id) => {
   let saved = await offline.getSaved(id).catch(() => null);
   const who = viewer();
-  // a child plays only what was saved for them; one still landing is not there yet
-  if (saved && ((who && who.kids && saved.profileId !== who.id) || saved.pending)) saved = null;
+  // a child plays only what fits; one still landing is not there yet
+  if (saved && (saved.pending || !offline.maySee(saved, who))) saved = null;
   return saved && {
     ...saved,
     videoUrl: `/offline/media/${saved.id}`,

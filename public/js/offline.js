@@ -57,20 +57,22 @@ const tx = async (store, mode, fn) => {
 };
 const getAll = (store) => tx(store, "readonly", (s) => s.getAll());
 
-// Every copy says which profile saved it. A kids profile sees only its own; a grown-up sees all
-// of the device's. With no server, the last profile seen here online stands in (WHO_KEY).
+// Every copy says which profile saved it, and from what age it is. In Children mode one sees of
+// one's own what fits; anyone else sees all of the device's. With no server, the last profile
+// seen here online stands in (WHO_KEY).
 const WHO_KEY = "aurora-offline-who";
 export const rememberWho = (profile) => {
   if (!profile || !profile.id) return;
-  ls.setJson(WHO_KEY, { id: profile.id, name: profile.name || "", kids: !!profile.kids });
+  ls.setJson(WHO_KEY, { id: profile.id, name: profile.name || "", kids: !!profile.kids, maxAge: profile.kids ? profile.kids.maxAge : null });
 };
 const lastWho = () => ls.json(WHO_KEY);
-const visibleTo = (who) => (it) => !who || !who.kids || it.profileId === who.id;
+// (no age known: what was saved in Children mode had passed the check then)
+export const maySee = (it, who) => !who || !who.kids || (!!it && it.profileId === who.id && (typeof it.age === "number" ? it.age <= who.maxAge : !!it.kids));
 
 // (a copy whose parts are still landing is `pending`: not a saved title yet)
 export const listSaved = async () => (available() ? (await getAll("items")).filter((it) => !it.pending).sort((a, b) => b.savedAt - a.savedAt) : []);
-// What THIS person may see and play (`who`: { id, kids } — state.js viewer()).
-export const listSavedFor = async (who) => (await listSaved()).filter(visibleTo(who));
+// What THIS person may see and play (`who`: state.js viewer()).
+export const listSavedFor = async (who) => (await listSaved()).filter((it) => maySee(it, who));
 export const getSaved = async (id) => (available() ? tx("items", "readonly", (s) => s.get(id)) : null);
 export const isSaved = async (id) => { const it = await getSaved(id); return !!(it && !it.pending); };
 
@@ -219,7 +221,6 @@ const jobItem = (item) => ({
   id: item.id, title: item.title, showId: item.showId || null, showTitle: item.showTitle || null,
   season: item.season ?? null, episode: item.episode ?? null, year: item.year || null, cover: item.cover || null,
   duration: item.duration || 0, imdbId: item.imdbId || null,
-  by: ls.get("aurora-profile") || null, // whose it is (in Children mode one sees one's own only)
   subtitles: (item.subtitles || []).filter((t) => t && t.url).slice(0, 64).map((t) => ({ label: t.label, lang: t.lang, url: t.url })),
 });
 const emitJobs = (store = true) => {
@@ -244,7 +245,7 @@ if (typeof window !== "undefined") {
   });
 }
 export const listJobs = () => [...jobs.values()].sort((a, b) => a.at - b.at);
-export const listJobsFor = (who) => listJobs().filter((j) => !who || !who.kids || (j.item && j.item.by === who.id));
+export const listJobsFor = (who) => (who && who.kids ? [] : listJobs()); // (Children mode has no downloads)
 export const jobFor = (id) => jobs.get(id) || null;
 export const onJobs = (fn) => { jobSubs.add(fn); return () => jobSubs.delete(fn); };
 export const dismissJob = (id) => { if (jobs.delete(id)) emitJobs(); };
@@ -466,8 +467,9 @@ const saveOne = async (item, onProgress, choose, signal) => {
   // 0. what can be made, and which one
   let options;
   let sounds = [];
+  let age = null;
   try {
-    ({ options = [], audio: sounds = [] } = await api.offlineOptions(item.id, plays));
+    ({ options = [], audio: sounds = [], age = null } = await api.offlineOptions(item.id, plays));
   } catch (e) {
     // no server right now: a save that was under way waits for the next chance
     if (isNetError(e) || (typeof navigator !== "undefined" && navigator.onLine === false)) throw Object.assign(new Error("no connection"), { pause: "offline" });
@@ -594,6 +596,7 @@ const saveOne = async (item, onProgress, choose, signal) => {
       format: 2,
       profileId: who ? who.id : null,
       kids: !!(who && who.kids),
+      age, // from what age it is (null: nobody says)
       subtitles,
       pending: true,
       savedAt: Date.now(),
@@ -621,8 +624,8 @@ const saveOne = async (item, onProgress, choose, signal) => {
 // Who is saving: the app's profile (state.js), remembered for the offline boot.
 const whoNow = async () => {
   try {
-    const { state } = await import("./state.js");
-    if (state.profile) { rememberWho(state.profile); return { id: state.profile.id, kids: !!state.profile.kids }; }
+    const { state, viewer } = await import("./state.js");
+    if (state.profile) { rememberWho(state.profile); return viewer(); }
   } catch {}
   return lastWho();
 };
@@ -1187,7 +1190,7 @@ const indexSubs = new Set();
 const wishStates = new Map(); // library id, or "imdb|season|episode" -> wish state (offlineWish.js tells)
 const slim = (it) => ({
   id: it.id, title: it.title, showId: it.showId || null, showTitle: it.showTitle || null, season: it.season ?? null, episode: it.episode ?? null,
-  sizeBytes: it.sizeBytes || 0, quality: it.quality || null, audioLang: it.audioLang || null, profileId: it.profileId || null, kids: !!it.kids,
+  sizeBytes: it.sizeBytes || 0, quality: it.quality || null, audioLang: it.audioLang || null, profileId: it.profileId || null, kids: !!it.kids, age: it.age ?? null,
   savedAt: it.savedAt || 0, cover: it.cover || null, duration: it.duration || 0,
 });
 const tellIndex = () => { for (const fn of [...indexSubs]) { try { fn(); } catch {} } };
@@ -1293,9 +1296,9 @@ const historyNow = async () => {
   let progress = {};
   let me = null;
   try {
-    const { state } = await import("./state.js");
+    const { state, viewer } = await import("./state.js");
     progress = state.progress || {};
-    if (state.profile) me = { id: state.profile.id, kids: !!state.profile.kids };
+    if (state.profile) me = viewer();
   } catch {}
   const queued = new Map((await queuedProgress().catch(() => [])).map((r) => [r.itemId, r]));
   return { progress, queued, me: me || lastWho() };
@@ -1303,7 +1306,7 @@ const historyNow = async () => {
 
 // Copies watched to the end — for a "Remove watched" button. Nothing is
 // removed here: the person decides.  → { copies: [copy], totalBytes }
-//   who: { id, kids } (a kids profile sees only its own) — default: the app's profile
+//   who: state.js viewer() — default: the app's profile
 export const watchedCopies = async (who = null) => {
   const h = await historyNow();
   const done = finishedIn(h.progress, h.queued);

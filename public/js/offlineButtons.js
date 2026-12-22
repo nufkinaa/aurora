@@ -10,6 +10,7 @@
 import { el, icons, toast } from "./ui.js";
 import { openMenu } from "./menu.js";
 import { navigate } from "./router.js";
+import { isChild } from "./state.js";
 import * as offline from "./offline.js";
 import { mark, setMark, words, failWords, ACTIVE, pickSize, whenIndexed, copyHere, nameOf, hush, removeCopies, leaving, onLeaving } from "./offlineUi.js";
 
@@ -65,7 +66,7 @@ export const pressDownload = (item, anchor) => {
   else download(item);
 };
 export const downloadLine = (item, anchor = null) => {
-  if (!offline.available() || !item || !item.id) return null;
+  if (!offline.available() || isChild() || !item || !item.id) return null;
   const L = lookOf(item.id);
   return { icon: L.st === "saved" ? icons.check : icons.downloadDevice, label: L.st ? words(L.st, L.pct, L.why) : "Download", sub: L.st ? null : "To watch without internet", do: () => pressDownload(item, anchor || document.body), ui: "download.line" };
 };

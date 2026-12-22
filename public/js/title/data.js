@@ -9,7 +9,7 @@
 //   t.late: the catalogue's half, still on its way (fill(t, meta) takes it in)
 import { api } from "../api.js";
 import { fmtDuration, resolveAirStates } from "../ui.js";
-import { state, loadLibrary, progressFor, episodeProgressFor, titleProgressFor, pageProgress, serverFacts, ratingFor } from "../state.js";
+import { state, isChild, loadLibrary, progressFor, episodeProgressFor, titleProgressFor, pageProgress, serverFacts, ratingFor } from "../state.js";
 
 const plain = (s) => (s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 const metaType = (isShow) => (isShow ? "show" : "movie");
@@ -121,7 +121,7 @@ export const openTitle = async ({ source, type, id }) => {
     if (!lib && !(meta && meta.title)) return { gone: null };
   }
   await Promise.all([history, serverFacts()]);
-  return fill({ lib, imdbId, late, isShow: (lib || meta).type === "show", canGet: state.torrents !== false && !!imdbId }, meta);
+  return fill({ lib, imdbId, late, isShow: (lib || meta).type === "show", canGet: state.torrents !== false && !!imdbId && !isChild() }, meta);
 };
 
 // Asks again for the copy that is here (something landed, was chosen, or went).

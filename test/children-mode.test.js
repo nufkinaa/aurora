@@ -169,6 +169,20 @@ const family = async () => {
   await addProfile("dad", { username: "dad", password: "dad-pass" });
 };
 
+// What lands on the server is said on every screen: for a child, only what fits.
+test("a download is announced to a child only when the title fits", () => {
+  const { updateFor } = require("../src/media/downloads")._internals;
+  const was = realtime.mayOf;
+  realtime.mayOf = (id) => (id === "mum" ? (it) => it.imdbId === "tt0000001" : null);
+  try {
+    const job = (imdbId) => ({ id: "j", imdbId, type: "movie", title: "One", status: "done", profile: "mum" });
+    assert.equal(updateFor(job("tt0000002"), { profileId: "mum" }), null, "over the age: not a word");
+    assert.equal(updateFor(job("tt0000001"), { profileId: "mum" }).job.mine, true);
+    assert.equal(updateFor(job("tt0000002"), { profileId: null }, { profileId: "mum" }), null, "known by its session alone");
+    assert.equal(updateFor(job("tt0000002"), { profileId: "dad" }).job.title, "One");
+  } finally { realtime.mayOf = was; }
+});
+
 // ---------- turning on: one click, the passcode the first time only ----------
 
 test("turning on: the first time asks for a passcode; after that it is ONE click (age + Turn on)", withServer("closed", async (srv) => {
@@ -524,3 +538,18 @@ test("a lock from an EARLIER stretch of children mode never pulls a device back 
   profiles.setChildMode("noa", 0);
   assert.deepEqual(ids((await srv.call("GET", "/api/library", null, {}, oldLock)).body), ["m-all"], "…and after an age change");
 }));
+
+// ---------- the copies on a device (the website's half, public/js/offline.js) ----------
+test("in Children mode a device shows of its copies what fits, and nothing it knows no age of", async () => {
+  const { maySee } = await import("../public/js/offline.js");
+  const child = { id: "mum", kids: true, maxAge: 7 };
+  const copy = (o) => ({ id: "x", profileId: "mum", ...o });
+  assert.equal(maySee(copy({ age: 6 }), child), true);
+  assert.equal(maySee(copy({ age: 0 }), { ...child, maxAge: 0 }), true, "from no age on");
+  assert.equal(maySee(copy({ age: 16 }), child), false);
+  assert.equal(maySee(copy({ age: null }), child), false, "saved before anybody said");
+  assert.equal(maySee(copy({ age: 6, profileId: "dad" }), child), false, "somebody else's");
+  assert.equal(maySee(copy({ kids: true }), child), true, "saved in Children mode: it had passed then");
+  assert.equal(maySee(copy({ age: 18 }), { id: "dad", kids: false }), true);
+  assert.equal(maySee(copy({ age: 18 }), null), true);
+});

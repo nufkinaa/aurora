@@ -148,12 +148,14 @@ const seams = {
 const later = (fn, ms) => { if (seams.auto) { const t = setTimeout(fn, ms); t.unref?.(); } };
 
 // Every socket gets the update, each told only whether the job is ITS
-// profile's ("mine") — who asked never leaves the server (see publicJob).
-const broadcast = (job) =>
-  realtime.broadcastEach((c) => ({
-    type: "download_update",
-    job: publicJobFor(job, { id: c.profileId, name: c.profile }),
-  }));
+// profile's ("mine") — who asked never leaves the server (see publicJob). In Children mode
+// one hears only of what fits, by the title's id, as the list itself is read (lib/kids.js).
+const updateFor = (job, c, ws) => {
+  const may = realtime.mayOf(c.profileId || (ws && ws.profileId));
+  if (may && !may({ imdbId: job.imdbId, _isTorrent: true })) return null;
+  return { type: "download_update", job: publicJobFor(job, { id: c.profileId, name: c.profile }) };
+};
+const broadcast = (job) => realtime.broadcastEach((c, ws) => updateFor(job, c, ws));
 
 // Is this viewer the profile that requested the job? Newer jobs store the
 // profile ID; jobs from before that carry the NAME, so both are accepted.
@@ -3008,6 +3010,7 @@ module.exports = {
   // For the tests only, never in a running server: the pure rules, and the seams that
   // play the queue out against a fake engine.
   _internals: {
+    updateFor,
     safeName, folderKey, chooseFolder, diskGate, destinationFor, store, typeOf,
     landingName, placeNoClobber, tempNameFor, nameTakenAny: nameTaken,
     active, seams, line, resume: () => resume(), poll: () => poll(), raceTick: () => raceTick(seams.clock(), raceCfg()),

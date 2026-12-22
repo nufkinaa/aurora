@@ -877,6 +877,7 @@ module.exports = {
   homeMoved,
   inFront,
   devices,
+  mayOf,
   bye,
   presenceOf,
   _internals: { proveProfile, proveWall, stampSocket, handleMessage, soon, clock, coalesced, QUIET_MS, MAX_MS, send, hygiene, heartbeat, missedBeats, beatDeadlineMs, ADMIN_EVERY_MS },
