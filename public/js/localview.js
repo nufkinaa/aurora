@@ -9,6 +9,7 @@ import * as lp from "./localplay.js";
 import { LANG_NAMES } from "./localnames.js";
 import { openMenu } from "./menu.js";
 import { attachHold } from "./hold.js";
+import { timeLeft } from "./components.js";
 
 const VIDEO_ACCEPT = "video/*,.mkv,.mk3d,.webm,.mp4,.m4v,.mov,.avi,.ts,.m2ts,.ogv,.wmv";
 const SUB_ACCEPT = ".srt,.vtt,.ass,.ssa";
@@ -30,7 +31,7 @@ const nameOf = (e) => (isEp(e) ? e.parsed.show : e.parsed.title);
 const fullName = (e) => (isEp(e) ? `${e.parsed.show} · ${epWords(e)}` : e.parsed.title);
 const subsWords = (e) => [...new Set(e.subs.map((s) => LANG_NAMES[s.lang] || s.label))].slice(0, 3).join(", ");
 const going = (e) => e.position && e.position.duration > 0 && !e.position.finished;
-const metaWords = (e) => [isEp(e) ? epWords(e) : null, going(e) ? `${Math.max(1, Math.round((e.position.duration - e.position.position) / 60))} min left` : e.duration ? fmtClock(e.duration) : null, e.subs.length ? subsWords(e) : null].filter(Boolean).join(" · ");
+const metaWords = (e) => [isEp(e) ? epWords(e) : null, going(e) ? timeLeft(e.position) : e.duration ? fmtClock(e.duration) : null, e.subs.length ? subsWords(e) : null].filter(Boolean).join(" · ");
 const shareOf = (e) => (going(e) ? Math.min(1, e.position.position / e.position.duration) : 0);
 // (a card is drawn again only when something it shows has changed)
 const signature = (e) => JSON.stringify([e.status, e.reason, e.avail, e.thumbUrl, e.duration, e.subs.map((s) => s.key), Math.round(shareOf(e) * 100), e.parsed]);

@@ -202,7 +202,7 @@ export const renderTitle = async (root, { source, type, address }) => {
     const err = t.gone;
     t = null;
     const kids = err && (err.kids || /kids profile|Children mode/i.test(err.message || ""));
-    const rest = err && !kids && !err.status ? await import("../offlineRest.js").catch(() => null) : null;
+    const rest = err && !kids && err.status !== 404 ? await import("../offlineRest.js").catch(() => null) : null;
     screen.replaceChildren();
     if (rest && rest.unreachable(err)) return rest.restTitle(screen, { id, source });
     // (only a "not found" means gone; anything else may work in a minute)
