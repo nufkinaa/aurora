@@ -1,6 +1,7 @@
 // The picture a card draws and the address it asks for, in one place: Card.tsx draws it,
 // artPrefetch.ts fetches it before the card exists, and the image caches are keyed by the address.
 import {artPath, artPx, imgSrc, HeroItem, ImgSource} from './api';
+import {imdbOf} from './leadWords';
 
 export const CARD_W = 124;
 export const CARD_H = 186;
@@ -69,4 +70,10 @@ export function cardArt(item: HeroItem, {wide, frame, compact}: CardShape = {}):
 export function prefetchable(item: HeroItem, shape: CardShape = {}): ImgSource | null {
   const a = cardArt(item, shape);
   return a.src && (a.canFrame || a.sizedPath) ? a.src : null;
+}
+
+/** A title's lying pictures, best first: the catalogue's, its own, and last its poster. */
+export function lyingPictures(item: HeroItem): string[] {
+  const id = imdbOf(item);
+  return [id ? `https://images.metahub.space/background/medium/${id}/img` : null, item.backdrop, item.cover || item.poster].filter(Boolean) as string[];
 }

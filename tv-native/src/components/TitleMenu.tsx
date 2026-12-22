@@ -5,6 +5,7 @@ import {Image, StyleSheet, Text, View} from 'react-native';
 import Line from './Line';
 import Sheet, {Say} from './Sheet';
 import {api, artSrc, HeroItem, ImgSource, LIST_ADDED} from '../api';
+import {lyingPictures} from '../cardArt';
 import {afterFocusLeaves} from '../focus';
 import {holdKnown} from '../holdHint';
 import {householdChanged} from '../householdLive';
@@ -46,7 +47,9 @@ export default function TitleMenu({item, onRemove}: {item: HeroItem; onRemove?: 
   const words = leadWords(item);
   const p = item.progress;
   const left = p && !p.finished && p.duration > 0 && p.position > 10 ? p.duration - p.position : 0;
-  const art = artSrc(item.backdrop || item.cover || item.poster, 128).src;
+  const pictures = lyingPictures(item);
+  const [bad, setBad] = useState(0);
+  const art = artSrc(pictures[bad], 128).src;
   const about = episode ? `Season ${item.season}, episode ${item.episode}` : [item.year, item.type === 'show' ? 'Show' : item.type ? 'Film' : null].filter(Boolean).join(', ');
   const from = item.hh?.from?.length ? item.hh : null;
 
@@ -115,7 +118,7 @@ export default function TitleMenu({item, onRemove}: {item: HeroItem; onRemove?: 
       onClose={closeOverlay}
       head={
         <View style={styles.head}>
-          <View style={styles.art}>{art ? <Image source={art as ImgSource} style={styles.pic} resizeMode="cover" fadeDuration={0} /> : null}</View>
+          <View style={styles.art}>{art ? <Image key={bad} source={art as ImgSource} style={styles.pic} resizeMode="cover" fadeDuration={0} onError={() => setBad(n => n + 1)} /> : null}</View>
           <View style={styles.words}>
             <Text style={styles.name} numberOfLines={2}>
               {words.name}

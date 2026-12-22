@@ -4,6 +4,7 @@ import {Image, StyleSheet, Text, View} from 'react-native';
 import Btn from './Btn';
 import Icon from './Icon';
 import {api, artSrc, HeroItem, ImgSource, SearchEpisode} from '../api';
+import {lyingPictures} from '../cardArt';
 import {imdbOf} from '../leadWords';
 import {listable} from '../myList';
 import {openPeek} from '../overlay';
@@ -32,8 +33,7 @@ export default function Lead({
   onPlay: () => void;
 }) {
   const id = imdbOf(item);
-  // a landscape picture of it, else its own, else its poster
-  const pictures = [id ? `https://images.metahub.space/background/medium/${id}/img` : null, item.backdrop, item.cover || item.poster].filter(Boolean) as string[];
+  const pictures = lyingPictures(item);
   const [bad, setBad] = useState(0);
   const art = artSrc(pictures[bad], PIC_W).src;
 

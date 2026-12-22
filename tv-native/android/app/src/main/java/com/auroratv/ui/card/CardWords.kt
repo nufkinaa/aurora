@@ -32,7 +32,7 @@ object CardWords {
   // on a poster: narrower, so a name's longest word stands whole
   private val name by lazy { paint(15f, 700, UiTheme.ink) }
   private val sub by lazy { paint(14f, 600, UiTheme.inkDim) }
-  private val tile by lazy { paint(15f, 700, UiTheme.inkDim) }
+  private val tile by lazy { paint(14f, 700, UiTheme.inkDim) }
   private val track = Paint(Paint.ANTI_ALIAS_FLAG)
   private val light = Paint(Paint.ANTI_ALIAS_FLAG)
   private val box = RectF()
@@ -71,19 +71,21 @@ object CardWords {
     val pad = dp(if (poster) 9f else 11f)
     val room = (w - 2 * pad).toInt()
     if (room <= 0) return
-    if (c.tile.isNotEmpty()) {
-      val l = lay(c.tile, tile, room, 4, centre = true)
-      canvas.save()
-      canvas.translate(pad, (h - l.height) / 2f)
-      l.draw(canvas)
-      canvas.restore()
-      return
-    }
     var foot = h - dp(10f)
     if (c.pct >= 0) {
       box.set(pad, foot - dp(4f), w - pad, foot)
       bar(canvas, c.pct / 100f)
       foot = box.top - dp(8f)
+    }
+    if (c.tile.isNotEmpty()) {
+      // no picture: the words have all of the card above the bar
+      val top = h - foot
+      val l = lay(c.tile, tile, room, maxOf(1, ((foot - top) / tile.fontSpacing).toInt()), centre = true)
+      canvas.save()
+      canvas.translate(pad, (h - l.height) / 2f)
+      l.draw(canvas)
+      canvas.restore()
+      return
     }
     for ((text, paint) in arrayOf(c.sub to sub, c.title to if (poster) name else title)) {
       if (text.isEmpty()) continue
