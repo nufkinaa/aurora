@@ -1,43 +1,29 @@
-// OVERNIGHT: tomorrow's episodes, downloaded ahead and made playable at night
-// (elia 2026-11-09: "Prepare tomorrow's episodes overnight … We can even pre
-// download."). The rules are media/overnightplan.js; this file gathers the
-// facts and does the work.
+// OVERNIGHT: tomorrow's episodes, downloaded ahead and made playable at night. The
+// rules are media/overnightplan.js; this file gathers the facts and does the work.
 //
-//   DOWNLOADS AHEAD   every hour, day and night: for each person who played a
-//                     show in the last two weeks, the episodes they play next
-//                     are made sure of (smartdl.ahead — smart downloads' own
-//                     path, its per-person switch, the queue's "Next episode"
-//                     and "Background" classes, the drives' placement and
-//                     reserve, the disk gate). How many ahead follows the
-//                     admin's setting and the disk forecast. Shows only.
+//   DOWNLOADS AHEAD   every hour: for each person who played a show in the last
+//                     two weeks, the episodes they play next are made sure of
+//                     (smartdl.ahead). How many follows the admin's setting and
+//                     the disk forecast. Shows only.
 //
-//   THE NIGHT RUN     inside the quiet hours (default 02:00–07:00), once
-//                     nobody has watched for ten minutes (presence, stream
-//                     requests, viewer encodes — the 1.15.11 data): the plan
-//                     is made — the next episodes of the shows people are in,
-//                     the top of each person's Continue watching, what somebody
-//                     asked for in the last three days and has not watched —
-//                     and for each, the devices those people use (their own
-//                     reports, media/avcaps.js, seen with their profile on the
-//                     title reads; the whole house's when a person has none)
+//   THE NIGHT RUN     inside the quiet hours (default 02:00-07:00), once nobody
+//                     has watched for ten minutes: the next episodes of the
+//                     shows people are in, the top of each Continue watching,
+//                     and recent requests not watched yet. The devices those
+//                     people use (the whole house's when a person has none)
 //                     decide whether anything is needed at all
 //                     (overnightplan.needsOf). One conversion at a time
-//                     (media/prepared.js), at the lowest priority, inside a
-//                     disk budget (10% of the free space by default).
-//                     Somebody starts watching: it is PAUSED within seconds,
-//                     and goes on after three quiet minutes; paused half an
-//                     hour, or the quiet hours over: stopped, tried again
-//                     when it is quiet (the next night at the latest).
+//                     (media/prepared.js), inside a disk budget. Somebody
+//                     starts watching: PAUSED within seconds, on again after
+//                     three quiet minutes; paused half an hour, or the quiet
+//                     hours over: stopped, tried again when it is quiet.
 //
 //   CLEAN-UP          hourly and with every plan: a prepared file whose title
 //                     left the library or was replaced, that everyone it was
 //                     made for has finished, or that nothing wanted or played
-//                     for a week, goes; so does whatever the budget can no
-//                     longer hold (what is not wanted any more first).
+//                     for a week, goes; so does what the budget cannot hold.
 //
-// The admin's line: "Overnight: 6 episodes prepared, 3 downloaded ahead ·
-// next run 02:00" (Admin → Library → Download rules), with the switch, the hours
-// and the budget behind its Details.
+// The admin's line and settings: Admin → Library → Download rules.
 "use strict";
 const path = require("path");
 const config = require("../config");
@@ -134,8 +120,8 @@ const setSettings = (body = {}) => {
 
 // ------------------------------------------------------------- who uses which device
 // A title read that names a profile and a device report (routes/avcaps.js
-// decisionFor) says "this person plays on this device". Kept per person, a
-// few devices each, written at most once an hour per pair.
+// decisionFor) says "this person plays on this device". Kept per person, a few
+// devices each, written at most once an hour per pair.
 const sawDevice = (profileId, capsId, now = deps.now()) => {
   try {
     if (!profileId || typeof capsId !== "string" || !/^[0-9a-f]{16}$/.test(capsId)) return;
@@ -171,8 +157,7 @@ const devicesFor = (persons, now = deps.now()) => {
 };
 
 // ------------------------------------------------------------- what people watch
-// One person's progress rows of the last `days`, each with the episode it is
-// (smartdl.episodeOf — the same answer smart downloads use).
+// One person's progress rows of the last `days`, each with the episode it is (smartdl.episodeOf).
 const progressRows = (pid, since) => {
   const P = profilesLib();
   const view = P.getProgressView(pid) || {};

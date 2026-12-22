@@ -1,36 +1,25 @@
-// A PERSON: who they are, a few portraits of them, and what they made — the
-// sheet that opens when someone presses an actor or a director in X-Ray or on
-// a title page (it used to throw them into Search).
+// A PERSON: who they are, a few portraits, and what they made; the sheet that opens
+// on an actor or a director in X-Ray or on a title page.
 //
-// SOURCE: TMDB, and only TMDB (needs the server's tmdbApiKey).
-//   /person/{id}?append_to_response=combined_credits,images,external_ids
-// is ONE request that carries the biography, the IMDb id (nm…), every profile
-// photo (TMDB's "profiles" are portraits OF the person — film stills live in
-// a different list, tagged_images, which is never asked for) and the whole
-// filmography, cast and crew, films and series, with vote counts to rank by.
-// IMDb itself has no free API and its pages may not be scraped; the nm id is
-// carried in the answer so a client can point at the person's IMDb page.
+// SOURCE: TMDB only (needs tmdbApiKey). One request,
+// /person/{id}?append_to_response=combined_credits,images,external_ids, carries
+// everything about the person. IMDb has no free API and its pages may not be
+// scraped; its nm id is in the answer so a client can point there.
 //
-// A filmography entry is a TMDB title. My List (and the kids gate) speak IMDb
-// ids and age ratings, so each title shown costs one more request the first
-// time anyone sees it:
-//   /movie/{id}?append_to_response=external_ids,release_dates
-//   /tv/{id}?append_to_response=external_ids,content_ratings
-// — the IMDb id and every country's certification at once. Those are kept on
-// disk for months (an id never changes), six at a time, inside a time budget:
-// what has not answered when the budget runs out is left out of THIS answer
-// (`partial: true`) and is there on the next one.
+// My List and the kids gate speak IMDb ids and age ratings, so each title shown
+// costs one more request the first time anyone sees it (kept on disk for months),
+// six at a time inside a time budget: what has not answered is left out of THIS
+// answer (`partial: true`) and is there on the next one.
 //
 // An id is what X-Ray hands out for a person:
 //   "tmdb:525" / "525"      TMDB's own (films' cast and crew carry it)
 //   "nm0634240"             an IMDb name id
-//   "name:Bryan Cranston"   a bare name (TVMaze and Cinemeta give nothing
-//                           else) — resolved through the credits of the title
-//                           it was pressed on (`of` = that title's IMDb id),
-//                           and only then by a name search
+//   "name:Bryan Cranston"   a bare name (all TVMaze and Cinemeta give),
+//                           resolved through the credits of the title it was
+//                           pressed on (`of` = that title's IMDb id), and only
+//                           then by a name search
 //
-// Everything network-facing is injectable (`create`) so test/person.test.js
-// runs without a key, a disk or a connection.
+// Everything network-facing is injectable (`create`), for the tests.
 const path = require("path");
 
 const UA = { "User-Agent": "Aurora/1.6 (personal media server; person sheet)" };
@@ -205,15 +194,14 @@ const shortBio = (text) => {
   return (stop > 160 ? cut.slice(0, stop + 1) : cut.replace(/\s+\S*$/, "") + "…");
 };
 
-// Which entries an answer shows, in which order. Pure.
-//   `owned(credit)`: is this one in the household's library (it leads its
-//   group — what can be played tonight comes first).
-// One department LEADS with up to LEAD_QUOTA titles; each other department
-// follows with its SIDE_QUOTA best, and what room is left goes to the best of
-// the rest; MAX_CREDITS in all. The lead is what TMDB says the person is
-// known for — unless their directing / creating / writing clearly outweighs
-// it (Greta Gerwig is filed under Acting; her sheet should open on Barbie).
-// Someone who has only ever appeared as themselves still gets those.
+// Which entries an answer shows, in which order. Pure. `owned(credit)`: in the
+// household's library, so it leads its group.
+// One department LEADS with up to LEAD_QUOTA titles; each other one follows with its
+// SIDE_QUOTA best, and what room is left goes to the best of the rest; MAX_CREDITS
+// in all. The lead is what TMDB says the person is known for, unless their directing
+// / creating / writing clearly outweighs it (Greta Gerwig is filed under Acting; her
+// sheet should open on Barbie). Someone who has only ever appeared as themselves
+// still gets those.
 const LEAD_TAKEOVER = ["directing", "creating", "writing"];
 const choose = (person, { owned = () => false, max = MAX_CREDITS } = {}) => {
   let order = orderFor(person.knownFor);
@@ -486,9 +474,9 @@ const create = (deps = {}) => {
         ownedHint: own,
       });
     }
-    // `url` is TMDB's own address (on the image proxy's allow-list — clients
-    // size it through /img/ext like every other picture); `thumb` and `full`
-    // are that proxy's addresses ready-made, for a client with no helper.
+    // `url` is TMDB's own address (clients size it through /img/ext like every other
+    // picture); `thumb` and `full` are that proxy's addresses ready-made, for a client
+    // with no helper.
     const photo = (p) => {
       const via = (u, w) => `/img/ext?u=${encodeURIComponent(u)}&w=${w}`;
       return { url: `${IMG}/h632${p}`, thumb: via(`${IMG}/h632${p}`, 360), full: via(`${IMG}/original${p}`, 960) };

@@ -1,31 +1,22 @@
-// "Faststart", without touching the file: an MP4 whose index (the moov box)
-// sits at the END is SERVED as if it sat at the front.
+// "Faststart", without touching the file: an MP4 whose index (the moov box) sits at
+// the END is SERVED as if it sat at the front.
 //
-// WHY. A player cannot show a frame of an MP4 without its index. When the
-// index is at the end — as on half the owner's MP4s (2026-10-10) — a browser
-// asks for the start of the file, finds the film's data where it hoped for
-// the index, gives that request up, asks for the END of the file, reads the
-// index there, and then asks a third time for the data: two extra round
-// trips and two fresh connections before anything can play (measured on a
-// 180 ms line: 1.84 s to the first frame against 1.32 s for the same film
-// with its index in front). ExoPlayer on the TV does the same dance.
-//
-// What qt-faststart and `ffmpeg -movflags +faststart` do to the file on
-// disk — move the moov before the data and add its size to every chunk
-// offset inside it — is done here to the BYTES ON THE WIRE instead:
+// WHY. A player cannot show a frame without the index. With it at the end the player
+// asks for the start, gives that up, asks for the end, then a third time for the
+// data: 1.84 s to the first frame on a 180 ms line against 1.32 s.
 //
 //   on disk     ftyp | (free) | mdat ............ | moov
 //   as served   ftyp | moov' | (free) | mdat ............
 //
-// moov' is the file's own moov with each chunk offset (stco / co64) moved
-// by the moov's size; everything else is the file's bytes, read from where
-// they are. The length is the same, ranges work, nothing is written
-// anywhere. The patched index is kept in memory for a few titles at a time.
+// moov' is the file's own moov with each chunk offset (stco / co64) moved by the
+// moov's size; everything else is read from where it is. The length is the same,
+// ranges work, nothing is written. The patched index is kept in memory for a few
+// titles at a time.
 //
-// Refused — the file is then served exactly as it is on disk — when
-// anything is not this simple: no moov, moov not the last box, a fragmented
-// file, an index over MAX_MOOV_BYTES, a 32-bit offset that the move would
-// overflow, or a box that holds file offsets this code does not rewrite.
+// Refused (the file is then served as it is) when anything is not this simple: no
+// moov, moov not the last box, a fragmented file, an index over MAX_MOOV_BYTES, a
+// 32-bit offset the move would overflow, or a box that holds file offsets this code
+// does not rewrite.
 "use strict";
 const fs = require("fs");
 
@@ -35,9 +26,9 @@ const IDLE_MS = 15 * 60 * 1000;
 
 const type4 = (buf, at) => buf.toString("latin1", at, at + 4);
 
-// The path down to the sample tables: only these boxes are opened. (Others —
-// user data, metadata — are carried as they are; some writers' are not even
-// well-formed boxes inside, and none of the usual ones hold file offsets.)
+// The path down to the sample tables: only these boxes are opened. Others (user
+// data, metadata) are carried as they are: some are not even well-formed inside, and
+// none of the usual ones hold file offsets.
 const CONTAINERS = new Set(["trak", "mdia", "minf", "stbl"]);
 // Seen on that path, the file is left alone: boxes that hold absolute file
 // offsets this code does not rewrite, and the mark of a fragmented file.
@@ -84,15 +75,13 @@ const patch = (buf, from, to, shift, depth = 0) => {
   return true;
 };
 
-// The plan for one file, or null (serve it as it is): a few small reads and
-// one read of the index, once per file while it is kept.
+// The plan for one file, or null (serve it as it is): a few small reads and one read
+// of the index, once per file while it is kept.
 //   { size, head, moov (Buffer, patched), moovAt (where it sits on disk) }
 // The served layout is [0, head) from disk · moov · disk [head, moovAt).
-// Written once as the steps (a generator that yields the reads it needs), and
-// run either way: `build` with synchronous reads (the tests), `buildAsync`
-// off the event loop — the route's way. The index is up to 48 MB: read
-// synchronously it held every other viewer's request for as long as the disk
-// took (seconds, on a VPS's network disk), at a film's first play.
+// A generator that yields the reads it needs, run either way: `build` synchronously
+// (the tests), `buildAsync` off the event loop (the route: the index is up to 48 MB,
+// seconds on a network disk).
 function* steps(fileSize) {
   const h = Buffer.alloc(16);
   let pos = 0;
@@ -221,9 +210,8 @@ const pieces = (plan, start, end) => {
 };
 
 // Write served bytes [start, end] of a plan to `res`, in order; honours
-// back-pressure and a client that goes away. `onError`: a read failed.
-// `open`: how a stretch of the file is read (the stream route passes
-// lib/diskread.js; fs.createReadStream by default).
+// back-pressure and a client that goes away. `onError`: a read failed. `open`: how a
+// stretch of the file is read (the stream route passes lib/diskread.js).
 const pipe = (filePath, plan, start, end, res, onError, open = fs.createReadStream) => {
   const list = pieces(plan, start, end);
   let current = null;

@@ -1,21 +1,18 @@
-// Smart downloads: while someone watches an episode, the next one is fetched
-// for them, so it plays from disk the moment this one ends.
+// Smart downloads: while someone watches an episode, the next one is fetched for
+// them, so it plays from disk the moment this one ends.
 //
-// It starts early (elia, 2026-12-22: "start downloading earlier, and if there
-// are not much seeders then download the episode after the next right after"):
+// When it starts:
 //   - three minutes in, or a tenth of a short episode;
 //   - a third of the way in when it is the first thing this person watches of
 //     the show: a pilot is a try, and most tries end there;
 //   - when few people share the next episode (FEW), the one after it is queued
 //     right behind it, and so is one that is itself hard to get: slow copies
-//     need the head start, quick ones do not.
+//     need the head start.
 //
-// Fired from the progress route. One attempt per (profile, episode) per six
-// hours (one hour when nothing was found), never when the episode is already
-// on disk or in the queue, never past the last aired one; the disk gate in
-// downloads.js still applies (a tight drive turns it into an approval request
-// rather than a download). Per-profile switch: prefs.smartDownloads (on unless
-// turned off in Settings).
+// Fired from the progress route. One attempt per (profile, episode) per six hours
+// (one hour when nothing was found), never past the last aired one; a tight drive
+// turns it into an approval request (downloads.js). Per-profile switch:
+// prefs.smartDownloads, on by default.
 const scanner = require("./scanner");
 // Imports that have to stay inside functions (circular), asked for once
 // instead of on every call — lib/lazy.js has the why.
@@ -69,13 +66,10 @@ const nextEpisode = (meta, season, episode) => {
   return next;
 };
 
-// The source to fetch: same quality as what's playing when there is one,
-// the ranked list's order otherwise (it is sorted by value already, ★ BEST
-// first among them). Never a pre-release copy (CAM, TS, TC, screener, HC)
-// and never a dub (media/releasekind.js pickable), never a release somebody
-// here reported bad ("Get another version": media/badreleases.js); one with
-// burned-in subtitles only when there is no clean copy at all. Null when
-// nothing may be picked — then nothing starts by itself.
+// The source to fetch: the quality that's playing when there is one, else the ranked
+// list's order. Never a pre-release copy or a dub (releasekind.js pickable), never a
+// release reported bad here; one with burned-in subtitles only when there is no
+// clean copy at all. Null when nothing may be picked: then nothing starts by itself.
 const pickSource = (streams, quality) => {
   const ok = (streams || []).filter((s) => s && s.infoHash && !s.badHere && require("./releasekind").pickable(s));
   if (!ok.length) return null;
@@ -84,11 +78,10 @@ const pickSource = (streams, quality) => {
   return (quality && pool.find((s) => s.quality === quality)) || pool.find((s) => s.recommended) || pool[0];
 };
 
-// While an episode plays, its next episode — if it is already in the
-// download queue (smart downloads, or the person asked for the season) —
-// goes first: "watching now" (media/dlprio.js) until a while after this
-// episode would end. Every progress report renews it, from the first minute;
-// no catalogue lookup, the queue itself is asked.
+// While an episode plays, its next episode, if it is already in the download queue,
+// goes first: "watching now" (media/dlprio.js) until a while after this episode
+// would end. Every progress report renews it; the queue itself is asked, no
+// catalogue lookup.
 const URGENT_TAIL_MS = 20 * 60 * 1000;
 const urgentUntil = (position, duration) => Date.now() + Math.max(0, duration - position) * 1000 + URGENT_TAIL_MS;
 
@@ -123,9 +116,8 @@ const onProgress = async (profileId, itemId, position, duration, meta) => {
   const said = (r, e, why = "") => { if (r.state === "queued") console.log(`[smart] queued ${m.title} S${e.season}E${e.episode} for ${profileId} (${r.pick.quality}, ${r.pick.seeders} seeders${why})`); };
   const r = await queueEpisode({ profile, imdbId: ep.imdbId, meta: m, season: next.season, episode: next.episode, quality: ep.quality, auto: "next" });
   if (r.state === "no-source" || r.state === "error") return void tried.set(key, Date.now() - RETRY_MS + RETRY_NONE_MS);
-  // …and it is wanted NOW: this person is watching the episode before it (one
-  // already in the queue has the urgency from the top of this function; a
-  // create that joined another copy is marked here)
+  // …and it is wanted NOW. One already in the queue has the urgency from the top of
+  // this function; a create that joined another copy is marked here.
   if (r.job && (r.state === "queued" || r.viaCreate) && position / duration < 0.98) {
     try { downloads.markUrgent({ imdbId: ep.imdbId, season: next.season, episode: next.episode }, urgentUntil(position, duration), "the episode before it is playing"); } catch {}
   }
@@ -137,15 +129,13 @@ const onProgress = async (profileId, itemId, position, duration, meta) => {
   said(await queueEpisode({ profile, imdbId: ep.imdbId, meta: m, season: after.season, episode: after.episode, quality: ep.quality, auto: "ahead", onlyIfFew: !slow }), after, ", the one after next: few people share it");
 };
 
-// ONE EPISODE, queued for a person when it is neither on disk nor on its way
-// — the one path smart downloads (above) and the downloads ahead (below,
-// media/overnight.js) both take. Never past what pickSource allows (no
-// pre-release copy, no dub, nothing reported bad here); the disk gate in
-// downloads.js still applies (a tight drive turns it into an approval
-// request). `auto`: the queue's class — "next" (Next episode) or "ahead"
-// (Background: the episode after next). `onlyIfFew`: queued only when few
+// ONE EPISODE, queued for a person when it is neither on disk nor on its way: the
+// one path smart downloads and the downloads ahead (below) both take. Never past
+// what pickSource allows. `auto`: the queue's class, "next" (Next episode) or
+// "ahead" (Background: the episode after next). `onlyIfFew`: queued only when few
 // people share its best copy.
-// → { state: "on-disk" | "in-queue" | "queued" | "no-source" | "plenty" | "error", job?, pick?, error? }
+// → { state: "on-disk" | "in-queue" | "queued" | "no-source" | "plenty" | "error",
+// job?, pick?, error? }
 const queueEpisode = async ({ profile, imdbId, meta: m, season, episode, quality = null, auto = "next", onlyIfFew = false }) => {
   const want = { imdbId, type: "show", title: m.title, year: m.year, season, episode };
   if (identity.findLibraryPlayable(want)) return { state: "on-disk" };
@@ -189,14 +179,12 @@ const queueEpisode = async ({ profile, imdbId, meta: m, season, episode, quality
   return { state: r && r.duplicate ? "in-queue" : "queued", job: r && r.job, pick, viaCreate: true };
 };
 
-// DOWNLOADS AHEAD (media/overnight.js, elia 2026-11-09: "We can even pre
-// download"): for a person in the middle of a show, the episodes they play
-// next — the anchor itself first when they have not finished it, then what
-// follows, `depth` of them (media/overnightplan.js upcoming) — are made sure
-// of: on disk, on their way, or queued now. The first is the "Next episode"
-// class, the one after it "Background". The same per-person switch as smart
-// downloads (prefs.smartDownloads), the same one try per episode per six
-// hours, the same rules for the copy; no per-person cap ("No cap on downloads").
+// DOWNLOADS AHEAD (media/overnight.js): for a person in the middle of a show, the
+// episodes they play next are made sure of: the anchor itself first when they have
+// not finished it, then what follows, `depth` of them (overnightplan.js upcoming).
+// The first is the "Next episode" class, the one after it "Background". The same
+// switch, the same one try per six hours and the same rules for the copy as smart
+// downloads; no per-person cap.
 // → { title, episodes: [{ season, episode, nth, state }] } | { skipped: why }
 const ahead = async (profile, { imdbId, anchor, depth = 2, now = Date.now() } = {}) => {
   if (!torrentgateLib().enabled()) return { skipped: "torrents are off" };

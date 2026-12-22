@@ -1,35 +1,22 @@
-// "Free up space" (admin → Downloads): the titles that are SAFE to remove,
-// as a list the admin chooses from. Nothing here deletes by itself — the
-// route (routes/admin.js, POST /api/admin/library/freeup/delete) removes only
-// what the admin confirmed, through the same deletes as the On disk buttons,
-// after checking each one is still on this list.
+// "Free up space" (admin → Downloads): the titles that are SAFE to remove, as a list
+// the admin chooses from. Nothing here deletes: the route (routes/admin.js) removes
+// only what the admin confirmed, after checking each one is still on this list.
 //
 // Safe to remove means all of:
-//   * somebody FINISHED it, and every profile that started it finished it
-//     ("started" = finished, or more than 60 s in — the rule the rest of the
-//     admin uses for part-way);
+//   * somebody FINISHED it, and so did every profile that started it (more
+//     than 60 s in);
 //   * it is on nobody's My List (a show counts for its episodes);
 //   * it has been in the library at least `days` days (the file's date);
-//   * plus the EXTRA copies of a title held more than once (media/copies.js):
-//     every copy but the one that stays (the one the app plays, else the
-//     biggest) — the title itself never leaves the library this way.
-// One being played right now is listed (so the admin sees why) but marked
-// inUse: never counted, never deleted.
+//   * plus the EXTRA copies of a title held more than once (media/copies.js),
+//     all but the one the app plays, else the biggest.
+// One being played right now is listed but marked inUse: never counted, never deleted.
 //
-// gather() also carries the 45-day rule's groups (media/untouched.js): titles
-// nobody touched for 45 days ("idle"), never played ("never"), and what is
-// never offered — kept for someone who is away, pinned Keep by the admin,
-// held (on its way, being moved, drive not answering) — plus Removed
-// recently. Those it keeps out are kept out of the list above too.
+// gather() also carries the 45-day rule's groups (media/untouched.js); what those
+// keep out is kept out of the list above too.
 //
-// The watch state is each profile's progress as the app shows it
-// (profiles.getProgressView: the raw rows plus library ids filled in from the
-// title history, so a film watched as a stream before it was downloaded
-// counts as watched). My List is profiles.watchlistItems (a stream ref of a
-// title the library holds resolves to that library id).
-//
-// safeTitles() and spareCopies() are pure (test/freespace.test.js);
-// gather() reads the live library, profiles, copies and lib/inuse.js.
+// The watch state is profiles.getProgressView, so a film watched as a stream before
+// it was downloaded counts. safeTitles() and spareCopies() are pure; gather() reads
+// the live data.
 "use strict";
 const { fmtGb, pad2: pad } = require("../lib/util");
 
@@ -69,11 +56,9 @@ const onListOf = (people, id) => people.filter((p) => p.list && p.list.has(id)).
 //     cover, ids: [library ids it removes], episodes?: [{ id, season, episode, sizeBytes, inUse }],
 //     sizeBytes (what would be freed: not counting one being played),
 //     watchedBy: [names], ageDays, lastWatched, inUse, why }
-// A show's row holds its safe episodes only (each one checked on its own);
-// the show folder goes only if every episode in it does.
-// `exclude`: library ids never offered here (the admin's Keep pins, the last
-// title of someone who is away, uploads — media/untouched.js — and what that
-// module already offers in its own groups).
+// A show's row holds its safe episodes only; the show folder goes only if every episode in it does.
+// `exclude`: library ids never offered here (Keep pins, the last title of someone
+// who is away, uploads, and what media/untouched.js offers in its own groups).
 const safeTitles = ({ movies = [], shows = [], people = [], now = Date.now(), days = DEFAULT_DAYS, exclude = new Set() } = {}) => {
   const minAge = Math.max(0, days) * DAY;
   const oldEnough = (addedAt) => addedAt > 0 && now - addedAt >= minAge;
@@ -127,10 +112,10 @@ const safeTitles = ({ movies = [], shows = [], people = [], now = Date.now(), da
   return rows;
 };
 
-// The extra copies from media/copies.js view() groups: every copy of a title
-// held more than once except the first (copies.js sorts the one the app plays
-// first, then the biggest). A title already offered whole above (skipIds: its
-// library ids) is left out — removing it takes every copy anyway.
+// The extra copies from media/copies.js view() groups: every copy but the first
+// (copies.js sorts the one the app plays first, then the biggest). A title already
+// offered whole above (skipIds: its library ids) is left out: removing it takes
+// every copy anyway.
 //   → [{ key: "c:<ref>", kind: "copy", ref, name, quality, sizeBytes, keeps, inUse, why }]
 const height = (q) => parseInt(String(q || "").replace(/\D/g, ""), 10) || 0;
 const spareCopies = (groups = [], skipIds = new Set()) => {
@@ -172,8 +157,8 @@ const cleanDays = (v) => {
 };
 
 // The live answer: { days, safe, duplicates, idle, never, away, pinned, held,
-// removed, untouched, totals: { safe, duplicates, idle, never, all } } — the
-// last groups from media/untouched.js ("nobody touched it for 45 days").
+// removed, untouched, totals: { safe, duplicates, idle, never, all } }, the last
+// groups from media/untouched.js.
 const gather = ({ days = DEFAULT_DAYS, now = Date.now() } = {}) => {
   const scanner = require("./scanner");
   const profiles = require("../profiles");

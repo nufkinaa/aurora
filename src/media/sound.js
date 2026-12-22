@@ -1,35 +1,20 @@
-// THE SOUND A STREAM CARRIES (streaming round 3, 2026-11-29).
+// THE SOUND A STREAM CARRIES: one rule for every stream the server makes (the jit
+// copy, the ladder's encodes, the offset copy, the offline and overnight files).
+// Sound quality is never sacrificed.
 //
-// elia: "we should never sacrifice sound quality." Until this round every
-// stream the server made — the jit copy, the ladder's encodes, the offset
-// copy, the offline and overnight files — folded the film's sound into
-// stereo (`-ac 2`), some of them below 192k. This module is the one rule
-// for all of them:
+//   • a device that says it takes more than two channels (`snd=mc` on a stream
+//     URL, or its report) gets the FILM'S OWN CHANNELS: 5.1 stays 5.1; 7.1
+//     becomes 5.1, the most every decoder is required to play in AAC;
+//   • at 192 kbit/s for every pair of full-range channels (5.1: 480k). Never
+//     below 192k;
+//   • else stereo, 192k.
 //
-//   • a device that says it takes more than two channels (`snd=mc` on a
-//     stream URL, or a device report that does not cap the channels) gets
-//     the FILM'S OWN CHANNELS: 5.1 stays 5.1; 7.1 becomes 5.1 (AAC's
-//     channel configuration 6 is what every decoder in the house is required
-//     to play — Android's CDD for the TV and the phone app, every browser's
-//     MSE AAC decoder; 7.1 AAC is not promised by any of them);
-//   • at 192 kbit/s for every pair of full-range channels — the quality
-//     stereo has today, per pair (5.1: five full-range channels and the LFE
-//     → 480k; 7.1 → 5.1, 480k). Never below 192k;
-//   • stereo (2 channels, 192k — what every stream always had) when the film
-//     has two channels or fewer, or when nothing says the device takes more.
+// The sound is RE-ENCODED to AAC, never copied: every stream carries a +4 dB gain
+// with a limiter (remux.js AUDIO_GAIN), and a copied track would play 3.8 dB quieter
+// than the rest. The browsers' own downmix of 5.1 to two speakers measures the same
+// as ffmpeg's `-ac 2`, so a viewer on a laptop loses nothing.
 //
-// The sound is still RE-ENCODED to AAC (never copied as it is), for two
-// reasons that are measured, not guessed: (1) the house's level, a +4 dB
-// gain with a limiter (remux.js AUDIO_GAIN) that every stream carries —
-// a copied track would play 3.8 dB quieter than today's (Rig Hevc, 120 s:
-// -25.9 LUFS as the file vs -22.1 today); (2) the browsers' own downmix of
-// 5.1 to a laptop's two speakers is the same matrix ffmpeg's `-ac 2` uses:
-// the same film as 5.1 + the gain, downmixed the way Chrome does, measured
-// -22.1 LUFS, peak -2.7 dBFS — identical to today's stereo. So a viewer on
-// two speakers hears exactly what they heard before; one on a 5.1 system
-// hears the film's own channels.
-//
-// PURE: no requires at the top, no clock. The tests read every rule.
+// PURE: no requires at the top, no clock.
 "use strict";
 
 const STEREO_KBPS = 192; // today's stereo — the floor of every stream
@@ -53,9 +38,8 @@ const fullRange = (channels, layout) => {
  *   channels / layout   the chosen track (the library probe, media/metadata.js)
  *   want                "mc" when the device takes more than two channels
  *   maxChannels         what a device report says it outputs (0 = not said)
- * `tag` names the stream's cache folder: "" for stereo (the folders every
- * stream always had — a stereo film shares them with everyone), "-s<ch>"
- * for the film's own channels.
+ * `tag` names the stream's cache folder: "" for stereo, "-s<ch>" for the
+ * film's own channels.
  */
 const plan = ({ channels = 2, layout = null, want = null, maxChannels = 0 } = {}) => {
   const src = Math.max(0, Math.round(Number(channels) || 0));
@@ -70,14 +54,10 @@ const plan = ({ channels = 2, layout = null, want = null, maxChannels = 0 } = {}
 };
 
 /** ffmpeg's sound encoder arguments for a plan (AAC).
- *  More than two channels: ffmpeg's "fast" AAC coder. Measured (Rig Hevc,
- *  E-AC-3 5.1): 60 s of 5.1 at 480k took 4.4 s with the default coder
- *  (twoloop) and 2.0 s with "fast" — what stereo 192k takes with twoloop —
- *  and the default's cost showed on the rig as the first frame of a 5.1 film
- *  0.9 s later (its first segment waits on that encode). Fidelity to the film
- *  (decoded against the source, per channel, 30 s): fast 36–44 dB, twoloop
- *  32–36 dB, today's stereo 192k 33 dB against its own downmix. Stereo keeps
- *  the coder it always had (its streams stay byte for byte what they were). */
+ *  More than two channels: the "fast" coder. For 60 s of 5.1 at 480k it takes
+ *  2.0 s against twoloop's 4.4 s, which showed as a first frame 0.9 s later,
+ *  and it is closer to the film (36-44 dB against 32-36). Stereo stays on the
+ *  default coder: its streams are byte for byte what is in the caches. */
 const args = (p) => {
   const ch = p && p.ch > 0 ? p.ch : 2;
   return ["-c:a", "aac", ...(ch > 2 ? ["-aac_coder", "fast"] : []), "-ac", String(ch), "-b:a", `${p && p.kbps > 0 ? p.kbps : STEREO_KBPS}k`];

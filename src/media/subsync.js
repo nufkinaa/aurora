@@ -1,34 +1,23 @@
-// Subtitle TIMING repairs for files that come from the outside world.
-//
-// "Subs are almost always out of sync, especially in Hebrew" (the admin
-// inbox, 2026-10). The player's clock is right on every path (measured with
-// tools/subs-rig); what is wrong is the FILE: the
-// providers' subtitles are timed for whichever release their uploader had —
-// another frame rate (a 25 fps PAL release runs 4.3 % faster than the 23.976
-// film, so its subtitles drift a minute and a half over two hours), another
-// cut, another lead-in. Hebrew suffers most because most Hebrew tracks come
-// from one catalogue (Wizdom) that lists every release it ever had, in no
-// useful order.
+// Subtitle TIMING repairs for files that come from the outside world. The player's
+// clock is right on every path; the providers' files are timed for whichever release
+// their uploader had: another frame rate (25 fps PAL runs 4.3 % faster than the
+// 23.976 film, a minute and a half over two hours), another cut, another lead-in.
 //
 // What can be told SAFELY, from the file's own evidence, is repaired here:
-//
-//   align()       against a track that is right by definition — one the video
-//                 file itself carries (any language: dialogue starts where it
-//                 starts, translations mostly keep the original's timing).
-//                 Finds the frame-rate ratio and the constant offset that line
-//                 the cue starts up, and only answers when the match is strong
-//                 and clearly better than leaving the file as it is.
+//   align()       against a track the video file itself carries (any language:
+//                 translations mostly keep the original's timing). Finds the
+//                 frame-rate ratio and the constant offset, and only answers
+//                 when the match is strong and clearly better than the file
+//                 as it is.
 //   fpsFactor()   from the provider's own word (OpenSubtitles says which frame
 //                 rate a file was timed for) when it is the PAL / film pair and
 //                 the video's rate is known.
 //   overrunFactor() a track that runs PAST the end of the video by about the
 //                 PAL speed-up was timed for the PAL release.
-//   fixRtlPunctuation() Hebrew/Arabic files authored for players without
-//                 bidirectional text put the full stop at the START of the line
-//                 so it would show at the end; on a real renderer it then shows
-//                 at the wrong end. Moved back, only when most lines do it.
+//   fixRtlPunctuation() Hebrew/Arabic files with the full stop at the START of
+//                 the line, for players without bidirectional text.
 //
-// PURE: text in, text out (test/subsync.test.js).
+// PURE: text in, text out.
 
 // ---------- SRT in and out ----------
 
@@ -90,8 +79,8 @@ const matches = (subStarts, ref, scale, offset) => {
   return n;
 };
 
-// The (scale, offset) that best lines `sub` up with `ref` (cue lists), or a
-// verdict that the file is fine / that nothing can be said.
+// The (scale, offset) that best lines `sub` up with `ref` (cue lists), or a verdict
+// that the file is fine / that nothing can be said.
 //   -> { apply: bool, scale, offset, matched, identity, total, why }
 const align = (sub, ref, { maxShift = 600 } = {}) => {
   const subStarts = sub.map((c) => c.start).filter((t) => t >= 0).sort((a, b) => a - b);
@@ -182,11 +171,10 @@ const overrunFactor = (cues, duration) => {
 const RTL = /[֐-׿؀-ۿ]/;
 const LEAD = /^([.,!?:;…]+)(\s*)(?=[֐-׿؀-ۿ"'])/;
 
-// Lines like ".שלום" / "?מה" (full stop first, so a renderer without bidi
-// would show it last): put the punctuation back at the end — and a dialogue
-// dash parked at the end ("שלום -") back at the front. Only when such lines
-// are common in the file (one in five of its RTL lines): a correctly written
-// file is never touched.
+// Lines like ".שלום" / "?מה" (full stop first, so a renderer without bidi would show
+// it last): the punctuation goes back to the end, and a dialogue dash parked at the
+// end ("שלום -") back to the front. Only when such lines are common in the file (one
+// in five of its RTL lines): a correctly written file is never touched.
 const fixRtlPunctuation = (text) => {
   const lines = String(text || "").split("\n");
   const rtl = lines.filter((l) => RTL.test(l));

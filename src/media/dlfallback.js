@@ -1,28 +1,20 @@
-// When a copy will not download: which copy to try next, whether the file a
-// torrent hands us is the right one (or a sample, or a fake), and what an
-// engine error means. Pure functions; media/downloads.js does the I/O.
-//
-// elia, 2026-11-03: "we need to detect when a version just won't download
-// and try and download the second best stream we can".
+// When a copy will not download: which copy to try next, whether the file a torrent
+// hands us is the right one (or a sample, or a fake), and what an engine error
+// means. Pure; media/downloads.js does the I/O.
 //
 // THE NEXT COPY (chooseFallback), in this order:
-//   1. never one this job already tried, one somebody reported bad here
-//      (media/badreleases.js — dead copies are filed there too, for a few
-//      days), a cinema recording or other pre-release copy, a dub unless the
-//      copy it replaces was one, burned-in subtitles unless that was too, the
-//      copy a "Get another version" is replacing, or a file another download
-//      is already fetching;
+//   1. never one this job already tried, one reported bad here
+//      (media/badreleases.js), a pre-release copy, a dub or burned-in subtitles
+//      unless the copy it replaces had them, the copy a "Get another version"
+//      is replacing, or a file another download is already fetching;
 //   2. the SAME resolution first, then one step down (1080p → 720p), then one
-//      step up only when it is not much bigger — a person who asked for
-//      1080p gets 1080p if any 1080p copy is alive;
+//      step up only when it is not much bigger;
 //   3. inside a step: the best seeded first, by the order of magnitude of its
-//      seeders (Sonarr's rule: 5 and 15 tie, 90 beats 9), then the list's own
-//      ranking (quality, size, what this server learned) — and a season pack
-//      that is ALREADY downloading for a sibling episode before everything,
-//      because it costs nothing to add one more file to it;
-//   4. at most MAX_SOURCES copies per job in all, then the job waits and
-//      tries again later (media/downloads.js), and in the end says plainly
-//      that no one is sharing it.
+//      seeders (5 and 15 tie, 90 beats 9), then the list's own ranking. A
+//      season pack ALREADY downloading for a sibling episode goes before
+//      everything: one more file of it costs nothing;
+//   4. at most MAX_SOURCES copies per job in all; then the job waits and tries
+//      again later, and in the end says that no one is sharing it.
 "use strict";
 const path = require("path");
 
@@ -149,9 +141,8 @@ const checkFiles = (files, job) => {
   if (!list.length) return { verdict: "ok", fileIndex: job.fileIndex, why: null };
   const show = job.type === "show";
   const floor = show ? MIN_EPISODE_BYTES : MIN_FILM_BYTES;
-  // The size the source was LISTED with is the best yardstick: it is the
-  // provider's size for that file. (A pack listed with the size of the WHOLE
-  // pack says nothing about one file in it: then it is not used.)
+  // The size the source was LISTED with is the best yardstick: the provider's size for
+  // that file. Not used when it is the size of the WHOLE pack.
   const total = list.reduce((n, f) => n + (Number(f.length) || 0), 0);
   const allVideos = list.filter(isVideo);
   const listed = Number(job.sizeBytes) > 0 && !(allVideos.length > 1 && Number(job.sizeBytes) >= total * 0.9) ? Number(job.sizeBytes) : 0;
@@ -196,10 +187,9 @@ const checkFiles = (files, job) => {
   return { verdict: "switch", fileIndex: videos.sort(bySize)[0].index, why: "the listed file is not the video" };
 };
 
-// After the bytes are in: what the file itself says (ffprobe, as
-// media/downloads.js seams.probe asks it: { video: bool, duration: s,
-// invalid: bool }). → null when it is fine (or could not be asked — a probe
-// that timed out is never held against a copy), else why it is not a film.
+// After the bytes are in: what the file itself says (media/downloads.js seams.probe:
+// { video: bool, duration: s, invalid: bool }). → null when it is fine, else why it
+// is not a film. A probe that timed out is never held against a copy.
 const checkProbe = (facts, job, sizeBytes = 0) => {
   if (!facts) return null;
   if (facts.invalid) return "the file is damaged or not a video at all";
@@ -212,11 +202,10 @@ const checkProbe = (facts, job, sizeBytes = 0) => {
 };
 
 // ---------- what an engine error means ----------
-// aria2's error codes (aria2c manual, "EXIT STATUS"): the download stops
-// with one of these. → "disk" (wait for room, another copy will not help),
-// "broken" (this copy's data or details are bad: blocklist it), "dup"
-// (the torrent is already in the engine: join it), "source" (it simply did
-// not work: try another copy).
+// aria2's error codes (aria2c manual, "EXIT STATUS"). → "disk" (wait for room,
+// another copy will not help), "broken" (this copy's data or details are bad:
+// blocklist it), "dup" (the torrent is already in the engine: join it), "source" (it
+// simply did not work: try another copy).
 const classifyError = (code, message = "") => {
   const c = Number(code);
   const m = String(message || "");
