@@ -6,7 +6,7 @@ import type {HeroItem} from '../../api';
 import {heroArt} from '../../components/HomeHero';
 import theme, {useTvMetrics} from '../../theme';
 import {canLower, tryLoading} from '../parts/asks';
-import {lineOf, nameOf} from '../parts/label';
+import {isEpisode, lineOf, nameOf} from '../parts/label';
 import {swarmNow} from '../parts/swarm';
 import {NO_FILE, Session} from '../session';
 import {Answer, Hearing} from './Foot';
@@ -19,7 +19,9 @@ const SAY_AFTER_MS = 2000;
 const LONG_MS = 14000;
 
 export const Art = ({p}: {p: Session}) => {
-  const it = (p.s.item?.imdbId || p.s.item?.backdrop ? p.s.item : {...p.s.item, imdbId: p.stream?.imdbId, backdrop: p.stream?.backdrop}) as HeroItem;
+  // (the server's record of an episode has no picture: its own still, which needs no record)
+  const still = !p.stream && isEpisode(p) ? `/img/still/${encodeURIComponent(p.id)}` : undefined;
+  const it = (p.s.item?.imdbId || p.s.item?.backdrop ? p.s.item : {...p.s.item, imdbId: p.stream?.imdbId, backdrop: p.stream?.backdrop || still}) as HeroItem;
   const src = heroArt(it);
   return (
     <>
