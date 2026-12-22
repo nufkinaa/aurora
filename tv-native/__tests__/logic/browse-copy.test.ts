@@ -24,12 +24,11 @@ test('a grown-up with nothing filtered', () => {
   expect(isFiltered(base)).toBe(false);
 });
 
-test('an empty Home on a kids profile says why, not that the server is warming up', () => {
-  // Mi TV 2026-10-18: a kids profile with nothing rated for its age read "it may still be warming up after a restart"
+test('an empty Home in children mode says why, not that Aurora has just started', () => {
   const k = emptyHomeLine(7);
-  expect(k.message).toBe('Nothing for this age here yet.');
-  expect(k.detail).toBe('This profile shows titles rated for ages up to 7 — none are in the library yet.');
-  expect(k.detail).not.toMatch(/warming|restart/);
-  expect(emptyHomeLine(0).detail).toBe('This profile shows titles rated for all ages — none are in the library yet.');
-  expect(emptyHomeLine(null).detail).toMatch(/warming up after a restart/);
+  expect(k.message).toBe('Nothing for this age here yet');
+  expect(k.detail).toBe('Only titles rated for ages up to 7 are shown, and there are none yet.');
+  expect(k.detail).not.toMatch(/started/);
+  expect(emptyHomeLine(0).detail).toBe('Only titles rated for all ages are shown, and there are none yet.');
+  expect(emptyHomeLine(null).detail).toMatch(/just started/);
 });

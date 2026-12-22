@@ -8,7 +8,7 @@ export const state = {
   profile: null,        // active profile object
   token: null,          // unlock token for a protected active profile (memory only)
   profiles: [],
-  downloadsFailed: false, // the downloads list's last read failed (main.js asks again by itself)
+  downloadsFailed: null, // the downloads list's last read failed (arrivals.js asks again by itself); null: not read yet
   library: null,        // {movies, shows}
   progress: {},         // itemId -> {position, duration, finished}
   historyOf: null,      // the profile id whose watch history the maps below were last READ for (null: never read)
@@ -89,27 +89,6 @@ export const recentProfileIds = () => {
 
 const rememberRecentProfile = (id) =>
   ls.setJson(RECENTS_KEY, [id, ...recentProfileIds().filter((x) => x !== id)].slice(0, MAX_RECENTS));
-
-// A profile's theme and accent, on the document and in localStorage, so index.html's boot
-// script paints the same look before the stylesheets on the next load.
-export const applyAppearance = (profile) => {
-  const theme = profile && (profile.theme === "oled" || profile.theme === "warm") ? profile.theme : null;
-  const accent = profile && /^#[0-9a-f]{6}$/i.test(profile.accent || "") ? profile.accent : null;
-  const root = document.documentElement;
-  if (theme) root.dataset.theme = theme;
-  else delete root.dataset.theme;
-  if (accent) {
-    root.style.setProperty("--accent", accent);
-    root.style.setProperty("--accent-strong", accent);
-    root.style.setProperty("--progress", accent);
-    root.style.setProperty("--accent-rgb",
-      [1, 3, 5].map((i) => parseInt(accent.slice(i, i + 2), 16)).join(", "));
-  } else {
-    for (const v of ["--accent", "--accent-strong", "--progress", "--accent-rgb"])
-      root.style.removeProperty(v);
-  }
-  for (const [key, v] of [["aurora-theme", theme], ["aurora-accent", accent]]) v ? ls.set(key, v) : ls.drop(key);
-};
 
 // Settings that follow the person (rule: personprefs.js): the profile's choices over this
 // browser's player settings. The first time a person is seen here, what this browser had chosen
@@ -194,7 +173,6 @@ const enterProfile = async (profile, token = null) => {
   state.profile = profile;
   state.token = token;
   setAuthToken(token);
-  applyAppearance(profile);
   // Kids profiles. Answers warmed for the last person are dropped: every list is filtered per
   // profile. Entering locks THIS BROWSER to the profile (a cookie, so it covers video and
   // images); leaving takes the household PIN at the profile wall. Awaited, so the requests
@@ -202,10 +180,10 @@ const enterProfile = async (profile, token = null) => {
   if (relist) forgetWarm();
   document.documentElement.toggleAttribute("data-kids", !!profile.kids);
   // index.html asks for watch state and Home before any code loads, when this says it may:
-  // "open" (no password) or "token". Not for a kids profile (its door has to run first) or a
+  // "open" (no password), "session" (this browser is signed in as it) or "token". Not for a kids profile (its door has to run first) or a
   // locked one.
   if (profile.kids || profile.locked) ls.drop("aurora-early");
-  else ls.set("aurora-early", profile.hasPassword ? "token" : "open");
+  else ls.set("aurora-early", !profile.hasPassword ? "open" : state.user && state.user.profileId === profile.id ? "session" : "token");
   if (profile.kids) {
     try { await api.kidsEnter(profile.id); } catch {}
   }
@@ -300,6 +278,15 @@ export const refreshProgress = async () => {
   return read;
 };
 
+// What a page asks for as it opens. The first page after a load has the history
+// already: entering the profile has just read it.
+let firstPage = true;
+export const pageProgress = () => {
+  const have = firstPage && progressAge() < 4000;
+  firstPage = false;
+  return have ? Promise.resolve(true) : refreshProgress();
+};
+
 // The star rating for an item, by library id or IMDb id (0 = unrated).
 export const ratingFor = (key) => (key && state.ratings[key]) || 0;
 
@@ -332,6 +319,16 @@ export const myDownloads = () => (state.profile ? [...downloads.values()].filter
 // Finished, indexed, and not yet opened by the person who asked for it.
 export const readyDownloads = () =>
   myDownloads().filter((j) => j.status === "done" && j.libraryId && !j.seenAt);
+// What the Downloads page holds under "Ready to watch": what you asked for, until you watched it
+// or a month went by. `fresh`: the ones that came since you last looked there.
+const READY_FOR = 30 * 86400000;
+export const readyToWatch = ({ fresh = false } = {}) => {
+  const looked = fresh ? Number(ls.get("aurora-ready-looked")) || 0 : 0;
+  return myDownloads().filter((j) => {
+    const at = Date.parse(j.doneAt) || 0;
+    return !j.smart && j.status === "done" && j.libraryId && Date.now() - at < READY_FOR && !(progressFor(j.libraryId) || {}).finished && (!fresh || (!j.seenAt && at > looked));
+  });
+};
 
 // What this profile's history says about a title: started, finished, last touched.
 // `progress[item.id]` only answers for a downloaded FILM: a show's history is under each

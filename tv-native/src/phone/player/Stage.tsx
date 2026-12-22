@@ -9,10 +9,9 @@ import {nameOf} from '../../playback/parts/label';
 import {swarmNow} from '../../playback/parts/swarm';
 import {NO_FILE, Session} from '../../playback/session';
 import {onMessage} from '../../realtime';
-import AuroraHeroArt from '../../specs/AuroraHeroArtNativeComponent';
 import {colors, size, type} from '../theme';
 import Btn from '../ui/Btn';
-import {heroPictures, Name} from '../ui/Hero';
+import {Art, Name} from '../ui/Hero';
 import {Heading} from './Controls';
 import {ON_FILM, Place, shade} from './look';
 import {OnFilm} from './pieces';
@@ -78,12 +77,11 @@ export default function Stage({p, place}: {p: Session; place: Place}) {
   const sub = swarm?.sub || note?.text;
   const share = useDawn(!wrong);
   const it = titleOf(p);
-  const pics = heroPictures(it);
   const foot = Math.round(place.height * EDGE);
   return (
     <View style={s.stage}>
       <View style={[s.sky, {bottom: foot - size.bend}]}>
-        <AuroraHeroArt style={s.fill} pointerEvents="none" {...pics} progress={share} bend={size.bend} />
+        <Art item={it} share={share} bend={size.bend} />
         <View style={[s.fill, wrong ? s.closed : s.dim]} pointerEvents="none" />
       </View>
       {wrong ? null : (

@@ -1,18 +1,17 @@
-// The published Android builds — the TV app and the phone app — each as one
-// honest picture: what the APK on disk really is (lib/apkinfo.js reads it out
-// of the file), what its notes file (tv-version.json / phone-version.json)
-// announces to the devices, and what the source in tv-native/ says the next
-// build will be — plus every way those three can disagree.
+// The published Android builds, the TV app and the phone app: what the APK on disk
+// really is (lib/apkinfo.js reads it out of the file), what its notes file
+// (tv-version.json / phone-version.json) announces, what the source in tv-native/
+// says the next build will be, and every way those three can disagree.
 //
-// The server announces updates from the APK itself (see /tv-version.json and
-// /phone-version.json in server.js), so a stale or mistyped JSON can no longer
-// send a device into an update that installs the version it already has. This
-// module is what the admin's Server page and the healer read to SAY so when
-// the pieces are out of step: built but not published, published but not
-// committed, the app's own version constant forgotten.
+// Updates are announced from the APK itself (/tv-version.json and
+// /phone-version.json in server.js), so a stale or mistyped JSON cannot send a
+// device into an update that installs the version it already has. The admin's Server
+// page and the healer read this module to say when the pieces are out of step: built
+// but not published, published but not committed, the app's own version constant
+// forgotten.
 //
-// One factory (appFor), two apps. The TV's exports stay where they always
-// were (status, announcement, APK_PATH); the phone's are under `phone`.
+// One factory (appFor), two apps: the TV's exports are at the top level (status,
+// announcement, APK_PATH), the phone's under `phone`.
 const fs = require("fs");
 const path = require("path");
 const apkinfo = require("./apkinfo");
@@ -38,10 +37,9 @@ const readText = (file) => {
   try { return fs.readFileSync(file, "utf8"); } catch { return null; }
 };
 
-// PURE: build.gradle's text → the versions of each app.
-// The TV's are defaultConfig's own lines — the FIRST versionCode/versionName
-// in the file (the phone's come later, inside `if (auroraPhone) { … }`). The
-// phone's are the ones inside that block.
+// PURE: build.gradle's text → the versions of each app. The TV's are the FIRST
+// versionCode/versionName in the file (defaultConfig); the phone's are the ones
+// inside `if (auroraPhone) { … }`, which comes later.
 const gradleVersions = (g) => {
   const out = { tv: { versionName: null, versionCode: null }, phone: { versionName: null, versionCode: null } };
   if (!g) return out;
@@ -139,19 +137,18 @@ const appFor = (app) => {
       level: problems.some((p) => p.level === "fail") ? "fail" : problems.some((p) => p.level === "warn") ? "warn" : "ok",
     };
   };
-  // What a device asking for its version file is told: the APK's real
-  // version, with the notes when they were written for it. null → serve the
-  // static file (the APK reader could not make sense of the file; don't break
-  // updates over it) or nothing at all (no APK: nothing to announce).
+  // What a device asking for its version file is told: the APK's real version, with
+  // the notes when they were written for it. null → serve the static file (the APK
+  // could not be read) or nothing (no APK: nothing to announce).
   const announcement = () => {
     const apk = apkinfo.read(app.apkPath, { hash: false });
     if (apk.error) return /no APK/.test(apk.error) ? { none: true } : null;
     const json = readJson();
     const out = { versionName: apk.versionName, versionCode: apk.versionCode, sizeBytes: apk.sizeBytes };
     if (json && json.versionName === apk.versionName && json.notes) out.notes = json.notes;
-    // The phone checks what it downloaded against this (phone/update/store.ts): the file's
-    // SHA-256, once worked out (lib/releases.js, off the request's way — absent until then;
-    // the size alone is checked meanwhile). The TVs are told what they always were.
+    // The phone checks what it downloaded against this (phone/update/store.ts): the
+    // file's SHA-256, absent until it is worked out (lib/releases.js, off the request's
+    // way); the size alone is checked meanwhile. Not sent to the TVs.
     if (app.withChecksum) {
       let sum = null;
       try { sum = require("./releases").checksumOf(app.apkPath); } catch {}

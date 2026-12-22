@@ -1,8 +1,6 @@
-// "Say it once a minute per key", with a bound on the keys (perf-server
-// 2026-11-10). The sign-in wall's 401 log line (server.js) was throttled with
-// a Map keyed by the start of every refused path — which a client with no
-// session chooses — and never pruned. This keeps at most `max` keys; when
-// they are all fresh, a new key is simply not said in that window.
+// "Say it once a minute per key", with a bound on the keys: whoever is refused can
+// choose them (the start of a path). At most `max` are kept; when they are all
+// fresh, a new key is not said in that window.
 //
 //   const due = sayOnce({ max: 500, windowMs: 60000 });
 //   if (due(key)) console.warn(...)

@@ -1,22 +1,15 @@
-// Optional, advisory, off by default: a model's two-sentence reading of an
-// error the server has never seen before.
+// Optional and off by default: a model's two-sentence reading of an error the server
+// has never seen before. Used only with an OpenRouter key AND "healer": { "ai": true
+// } in config.json. A NEW unknown error fingerprint (healer-checks/logs.js) is asked
+// about ONCE: what it probably means, and which of the listed Actions, if any, is
+// relevant. The hard rules, all enforced here:
 //
-// Used only when BOTH are true: an OpenRouter key is already configured (the
-// one "recommend by mood" uses) AND config.json says "healer": { "ai": true }.
-// Then, for a NEW unknown error fingerprint (healer-checks/logs.js), the
-// model is asked ONCE what the message probably means and which of the listed
-// Actions — if any — is relevant. The hard rules, all enforced here:
-//
-//   • what is sent is the error's NORMALIZED message only, passed through
-//     redact(): no paths, addresses, hostnames, e-mails, tokens or anything
-//     key-like. Not the log, not the config, not a title, not a name.
+//   • only the error's NORMALIZED message is sent, passed through redact(). Not the
+//     log, not the config, not a title, not a name.
 //   • at most DAILY_BUDGET calls a day, counted in data/healer.json.
-//   • the answer is TEXT. It is stored beside the fingerprint and shown on
-//     the admin page (escaped). It is never executed, never parsed for a
-//     command, and cannot start an action: the most it can do is name one of
-//     the listed action ids, which becomes a link a person may press.
-//   • a failure or a timeout is silent — nothing is logged as an error,
-//     nothing is retried, the finding simply has no explanation.
+//   • the answer is TEXT, shown escaped. It is never executed or parsed for a
+//     command; at most it names a listed action id, a link a person may press.
+//   • a failure or a timeout is silent: the finding simply has no explanation.
 "use strict";
 
 const { PATH_WIN, PATH_POSIX } = require("./util");
@@ -28,9 +21,9 @@ const MAX_SENT = 300;
 const MAX_ANSWER = 420;
 const MAX_TOKENS = 1000;
 
-// Strip everything that could identify the house or be a secret. Applied
-// even though normalizeMessage has already collapsed most of it: this is the
-// last thing between the server and somebody else's API.
+// Strip everything that could identify the house or be a secret: the last thing
+// between the server and somebody else's API, whatever normalizeMessage has already
+// collapsed.
 const redact = (text) =>
   String(text || "")
     .replace(/[\r\n]+/g, " ")
@@ -109,10 +102,7 @@ const explain = async (message, o = {}) => {
     const sent = redact(message);
     if (!sent) return null;
     const doFetch = o.fetch || ((url, init) => require("../upstream").fetch(url, { ...init, timeoutMs: TIMEOUT_MS }));
-    // lib/llm.js: no temperature (a 400 on Claude Haiku 5.5), no thinking (a
-    // two-sentence answer needs none), the fallback models. No
-    // cache breakpoint: this prompt is far below the 512 tokens Haiku 5.5
-    // caches at all, and five calls a day are hours apart anyway.
+    // no cache breakpoint: this prompt is far below the 512 tokens the model caches at all
     const r = await require("../llm").ask({
       ...promptFor(sent, actions),
       cache: false,

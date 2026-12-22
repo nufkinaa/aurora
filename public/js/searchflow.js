@@ -33,7 +33,7 @@ const hits = (r) => !!r && ((r.results || []).length > 0 || (r.related || []).le
 //   "partial"      cards, but the catalogue could not be asked
 //   "short"        too few letters yet to ask the catalogue
 //   "none"         a real "No results"
-export const settleNote = ({ answer, failed = false, offline = false, committed = false, q = "", minLen = 3 }) => {
+const settleNote = ({ answer, failed = false, offline = false, committed = false, q = "", minLen = 3 }) => {
   if (offline || !answer) return "offline";
   if (failed) return hits(answer) ? "partial" : "unreachable";
   if (hits(answer)) return null;

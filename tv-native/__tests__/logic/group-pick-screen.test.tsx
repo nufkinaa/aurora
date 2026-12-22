@@ -112,7 +112,6 @@ const GroupPick = require('../../src/screens/GroupPick').default as typeof impor
 import type {GroupMember, GroupSession} from '../../src/groupPick';
 
 const OPTIONS = {
-  tutorialSeen: true,
   moods: [{id: 'any', label: 'Anything'}, {id: 'funny', label: 'Funny'}],
   lengths: [{id: 'any', label: 'Any length'}],
   kinds: [{id: 'movie', label: 'Films'}, {id: 'show', label: 'Series'}],

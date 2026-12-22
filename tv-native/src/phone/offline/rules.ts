@@ -237,7 +237,9 @@ export const CLOCKS_APART_MS = 2 * 60 * 1000;
  *  a copy that knows when its spot was saved: copies saved by older builds
  *  kept no time, and theirs is never assumed older. The two times are two
  *  clocks, so a couple of minutes either way decides nothing. */
-export function resumeFrom(copy: {position?: number; positionAt?: number}, srv: ServerRow | null | undefined): number {
-  if (srv && !srv.finished && copy.positionAt && (srv.updatedAt || 0) > copy.positionAt + CLOCKS_APART_MS && (srv.position || 0) > 10) return srv.position || 0;
-  return copy.position || 0;
+export function resumeFrom(copy: {position?: number; positionAt?: number}, srv: ServerRow | null | undefined): {position: number; updatedAt?: number} {
+  if (srv && !srv.finished && copy.positionAt && (srv.updatedAt || 0) > copy.positionAt + CLOCKS_APART_MS && (srv.position || 0) > 10) {
+    return {position: srv.position || 0, updatedAt: srv.updatedAt};
+  }
+  return {position: copy.position || 0, updatedAt: copy.positionAt};
 }

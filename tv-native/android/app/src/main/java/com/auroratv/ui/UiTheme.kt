@@ -28,7 +28,7 @@ object UiTheme {
     Bezier(c.getDouble(0), c.getDouble(1), c.getDouble(2), c.getDouble(3))
   }
 
-  // the focus ring's fade, and the spring of a focused element's scale and lift
+  // the focus ring's fade, and the spring of a focused element's scale
   val ringFrames by lazy { AuroraTiming.sample(num("ringMs"), ease::ease) }
   val focusSpring by lazy { SpringSpec.ofTensionAndFriction(num("focusTension"), num("focusFriction")) }
 

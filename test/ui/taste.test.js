@@ -1,11 +1,10 @@
-// The swipe taste picker (#/taste): one card at a time, three answers.
-// Mouse drag, a finger swipe on a touch phone (velocity threshold included),
-// the keyboard, Undo, Done, the end of a round and Keep going, the old grid
-// as "Edit list", and the answers surviving a reload. The private instance is
-// given a well-known list of its own (data/cache/search-known.json) whose
-// posters are inline SVGs, so nothing is fetched from outside.
+// "Tap a few you loved" (#/taste): a tap says so and is saved at once, another takes it back,
+// others come on asking and any title can be looked up, and somebody new meets the page once,
+// before Home. The private server is given a well-known list of its own
+// (data/cache/search-known.json), its posters drawn here.
 const assert = require("node:assert/strict");
 const { suite, waitForScreen, assertNoHorizontalOverflow, PHONE } = require("./helpers");
+const { answer, face } = require("./support/door");
 
 const GENRES = ["Horror", "Comedy", "Drama", "Sci-Fi", "Animation", "Crime", "Romance", "Documentary", "Thriller", "Fantasy"];
 const COLORS = ["#5b3b8c", "#2c6e8f", "#8f4b2c", "#2c8f5a", "#8f2c6a", "#6a8f2c", "#2c3e8f", "#8f7a2c"];
@@ -29,256 +28,81 @@ const ui = suite({
   server: { seed: { "cache/search-known.json": { v: 1, at: Date.now(), tried: Date.now(), titles: KNOWN } } },
 });
 
-const TOP = "#app .ts-card.top";
-const topId = (page) => page.evaluate((sel) => { const n = document.querySelector(sel); return n ? n.dataset.id : null; }, TOP);
-const ready = async (page) => {
-  await page.waitForSelector(TOP);
-  return topId(page);
+const tiles = (page) => page.locator(".loved-grid .love");
+const names = (page) => tiles(page).evaluateAll((l) => l.map((n) => n.getAttribute("aria-label")));
+const loved = async (api, p) => (await api.get(`/api/profiles/${p.id}/taste`, await api.as(p))).liked.map((t) => t.title).sort();
+const until = async (fn, want, what) => {
+  let got;
+  for (let i = 0; i < 60; i++) { got = await fn(); if (JSON.stringify(got) === JSON.stringify(want)) return; await new Promise((r) => setTimeout(r, 100)); }
+  assert.deepEqual(got, want, what);
 };
-// the card on show is a different one (the last one has flown)
-const nextCard = (page, was) => page.waitForFunction(({ sel, was }) => {
-  const n = document.querySelector(sel);
-  return n && n.dataset.id !== was;
-}, { sel: TOP, was });
-const taste = async (api, profile) => (await api.get(`/api/profiles/${profile.id}/taste`, await api.as(profile)));
-const countText = (page) => page.textContent("#app .ts-count");
-const answeredOnServer = async (api, profile) => {
-  const t = await taste(api, profile);
-  return t.counts.love + t.counts.nope + t.counts.skip;
-};
-const waitServer = async (api, profile, n) => {
-  for (let i = 0; i < 60; i++) {
-    if ((await answeredOnServer(api, profile)) === n) return;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  assert.fail(`the server never had ${n} answers (it has ${await answeredOnServer(api, profile)}: ${JSON.stringify(await taste(api, profile))})`);
-};
-// a mouse drag from the card's middle by (dx, dy), in `steps` moves over `ms`
-const drag = async (page, dx, dy, { steps = 12, ms = 240 } = {}) => {
-  const box = await page.locator(TOP).boundingBox();
-  const x = box.x + box.width / 2;
-  const y = box.y + box.height / 2;
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  for (let i = 1; i <= steps; i++) {
-    await page.mouse.move(x + (dx * i) / steps, y + (dy * i) / steps);
-    await page.waitForTimeout(ms / steps);
-  }
-  await page.mouse.up();
-};
-// a finger on a touch screen (CDP touch events: Chrome turns them into the
-// pointer events the card listens to, exactly as on a phone)
-const swipe = async (page, dx, dy, { steps = 10, ms = 200 } = {}) => {
-  const box = await page.locator(TOP).boundingBox();
-  const x = box.x + box.width / 2;
-  const y = box.y + box.height / 2;
-  const cdp = await page.context().newCDPSession(page);
-  const at = (px, py) => [{ x: Math.round(px), y: Math.round(py), id: 1, radiusX: 4, radiusY: 4, force: 1 }];
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(x, y) });
-  for (let i = 1; i <= steps; i++) {
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(x + (dx * i) / steps, y + (dy * i) / steps) });
-    await page.waitForTimeout(ms / steps);
-  }
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await cdp.detach();
+const open = async ({ page, goto, signIn, freshProfile }) => {
+  const p = await freshProfile();
+  await signIn(p);
+  await goto("#/taste");
+  await page.waitForFunction(() => document.querySelectorAll(".loved-grid .love").length === 12);
+  return p;
 };
 
-// a gesture as the card sees it: pointer events at a set pace
-const flick = (page, dx, ms) => page.evaluate(({ sel, dx, ms }) => new Promise((done) => {
-  const n = document.querySelector(sel);
-  const r = n.getBoundingClientRect();
-  const x = r.left + r.width / 2;
-  const y = r.top + r.height / 2;
-  const ev = (type, cx) => n.dispatchEvent(new PointerEvent(type, { pointerId: 9, pointerType: "touch", isPrimary: true, bubbles: true, clientX: cx, clientY: y, button: 0 }));
-  ev("pointerdown", x);
-  const steps = 4;
-  let i = 0;
-  const tick = () => {
-    i++;
-    ev("pointermove", x + (dx * i) / steps);
-    if (i < steps) setTimeout(tick, ms / steps);
-    else { ev("pointerup", x + dx); done(); }
-  };
-  setTimeout(tick, ms / steps);
-}), { sel: TOP, dx, ms });
-
-ui.test("mouse: drag right = Love, left = Not for me, up = Haven't seen; a short slow drag springs back", async ({ page, goto, signIn, freshProfile, api }) => {
-  const me = await freshProfile();
-  await signIn(me);
-  await goto("#/taste");
-  const a = await ready(page);
-  await drag(page, 260, 10);
-  await nextCard(page, a);
-  const b = await topId(page);
-  await drag(page, -260, -10);
-  await nextCard(page, b);
-  const c = await topId(page);
-  await drag(page, 0, -240);
-  await nextCard(page, c);
-  const d = await topId(page);
-  // 50px, slowly: not an answer — the same card is back in the middle
-  await drag(page, 50, 0, { steps: 10, ms: 600 });
-  await page.waitForFunction((sel) => { const n = document.querySelector(sel); return n && new DOMMatrix(getComputedStyle(n).transform).isIdentity; }, TOP); // back in the middle
-  assert.equal(await topId(page), d, "a short, slow drag is not an answer");
-  await waitServer(api, me, 3);
-  const t = await taste(api, me);
-  assert.deepEqual(t.liked.map((x) => x.imdbId), [a]);
-  assert.deepEqual(t.disliked.map((x) => x.imdbId), [b]);
-  assert.equal(t.counts.skip, 1);
-  assert.equal(await countText(page), "3 / 24");
-});
-
-ui.test("phone: a finger swipe answers (with a little rotation on the way), a quick flick counts, a slow nudge does not", { viewport: PHONE }, async ({ page, goto, signIn, freshProfile, api }) => {
-  const me = await freshProfile();
-  await signIn(me);
-  await goto("#/taste");
-  const a = await ready(page);
-  await assertNoHorizontalOverflow(page, "taste on a phone");
-  // mid-drag: the card leans the way it is going
-  const box = await page.locator(TOP).boundingBox();
-  const cdp = await page.context().newCDPSession(page);
-  const pt = (x, y) => [{ x: Math.round(x), y: Math.round(y), id: 1, radiusX: 4, radiusY: 4, force: 1 }];
-  const x0 = box.x + box.width / 2;
-  const y0 = box.y + box.height / 2;
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: pt(x0, y0) });
-  for (let i = 1; i <= 6; i++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: pt(x0 + i * 15, y0) }); await page.waitForTimeout(16); }
-  await page.waitForFunction((sel) => /rotate\(4\.5deg\)/.test(document.querySelector(sel).style.transform), TOP);
-  const stamp = await page.evaluate((sel) => Number(document.querySelector(`${sel} .ts-stamp.love`).style.opacity), TOP);
-  assert.ok(stamp > 0.5, `the LOVE stamp shows while dragging right (${stamp})`);
-  for (let i = 7; i <= 14; i++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: pt(x0 + i * 15, y0) }); await page.waitForTimeout(16); }
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await cdp.detach();
-  await nextCard(page, a);
-  // a quick flick: 60px in ~40ms is past the speed threshold though short of
-  // the distance one. (Pointer events made in the page, so the timing is the
-  // test's and not the speed of the automation link.)
-  const b = await topId(page);
-  await flick(page, -60, 40);
-  await nextCard(page, b);
-  // the same 60px, slowly, is not
-  const c = await topId(page);
-  await flick(page, 60, 700);
-  await page.waitForTimeout(400);
-  assert.equal(await topId(page), c);
-  // up = haven't seen
-  await swipe(page, 0, -220);
-  await nextCard(page, c);
-  await waitServer(api, me, 3);
-  const t = await taste(api, me);
-  assert.deepEqual(t.liked.map((x) => x.imdbId), [a]);
-  assert.deepEqual(t.disliked.map((x) => x.imdbId), [b]);
-  // the buttons are there for thumbs too
-  const d = await topId(page);
-  await page.tap('#app [data-ui="taste.nope"]');
-  await nextCard(page, d);
-});
-
-ui.test("keyboard: → Love, ← Not for me, ↓ Haven't seen, Enter = Love, Z = Undo; arrows in the toolbar move focus instead", async ({ page, goto, signIn, freshProfile, api }) => {
-  const me = await freshProfile();
-  await signIn(me);
-  await goto("#/taste");
-  const a = await ready(page);
-  await page.waitForFunction((sel) => document.activeElement === document.querySelector(sel), TOP);
-  await page.keyboard.press("ArrowRight");
-  await nextCard(page, a);
-  const b = await topId(page);
-  await page.keyboard.press("ArrowLeft");
-  await nextCard(page, b);
-  const c = await topId(page);
-  await page.keyboard.press("ArrowDown");
-  await nextCard(page, c);
-  const d = await topId(page);
-  await page.keyboard.press("Enter");
-  await nextCard(page, d);
-  await waitServer(api, me, 4);
-  let t = await taste(api, me);
-  assert.deepEqual(t.liked.map((x) => x.imdbId).sort(), [a, d].sort());
-  assert.deepEqual(t.disliked.map((x) => x.imdbId), [b]);
-  assert.equal(t.counts.skip, 1);
-  // Z: the last one (d, loved with Enter) is back on show, and not loved any more
-  await page.keyboard.press("z");
-  await page.waitForFunction(({ sel, d }) => (document.querySelector(sel) || {}).dataset?.id === d, { sel: TOP, d });
-  await waitServer(api, me, 3);
-  t = await taste(api, me);
-  assert.deepEqual(t.liked.map((x) => x.imdbId), [a]);
-  assert.equal(await countText(page), "3 / 24");
-  // focus up in the toolbar: arrows move between its buttons and answer nothing
-  await page.focus('#app [data-ui="taste.edit"]');
-  await page.keyboard.press("ArrowRight");
-  await page.waitForTimeout(300);
-  assert.equal(await topId(page), d, "an arrow in the toolbar is not an answer");
-  assert.equal(await page.evaluate(() => document.activeElement.dataset.ui), "taste.done");
-});
-
-ui.test("Undo walks back several answers and puts back the answer each title had before", async ({ page, goto, signIn, freshProfile, api }) => {
-  const me = await freshProfile();
-  await signIn(me);
-  // an earlier sitting said "not for me" to a title this deck will show first
-  await goto("#/taste");
-  const first = await ready(page);
-  await api.post(`/api/profiles/${me.id}/taste/answer`, { imdbId: first, title: "x", verdict: "nope" }, await api.as(me));
-  // (it is on screen already: loving it now, then undoing, must restore the "no")
-  const undo = page.locator('#app [data-ui="taste.undo"]');
-  assert.equal(await undo.isDisabled(), true, "nothing to undo yet");
-  await page.click('#app [data-ui="taste.love"]');
-  await nextCard(page, first);
-  const second = await topId(page);
-  await page.click('#app [data-ui="taste.skip"]');
-  await nextCard(page, second);
-  await waitServer(api, me, 2);
-  await undo.click();
-  await page.waitForFunction(({ sel, id }) => (document.querySelector(sel) || {}).dataset?.id === id, { sel: TOP, id: second });
-  await undo.click();
-  await page.waitForFunction(({ sel, id }) => (document.querySelector(sel) || {}).dataset?.id === id, { sel: TOP, id: first });
-  assert.equal(await countText(page), "0 / 24");
-  await waitServer(api, me, 1);
-  const t = await taste(api, me);
-  assert.deepEqual(t.disliked.map((x) => x.imdbId), [first], "the earlier answer is back");
-  assert.equal(t.liked.length, 0);
-  assert.equal(await undo.isDisabled(), true);
-});
-
-ui.test("the answers survive a reload: answered titles are not asked again, and Edit list shows the picks", async ({ page, goto, signIn, freshProfile, api, srv }) => {
-  const me = await freshProfile();
-  await signIn(me);
-  await goto("#/taste");
-  await ready(page);
-  const seen = [];
-  for (const key of ["ArrowRight", "ArrowLeft", "ArrowRight", "ArrowDown"]) {
-    const id = await topId(page);
-    seen.push(id);
-    await page.keyboard.press(key);
-    await nextCard(page, id);
-  }
-  await waitServer(api, me, 4);
+ui.test("a tap loves, another takes it back; the server has it, and a reload shows it", async (h) => {
+  const { page, api } = h;
+  const p = await open(h);
+  const [a, b, c] = await names(page);
+  for (const n of [a, b, c]) await tiles(page).and(page.getByLabel(n, { exact: true })).click();
+  await until(() => loved(api, p), [a, b, c].sort());
+  await tiles(page).and(page.getByLabel(b, { exact: true })).click();
+  await until(() => loved(api, p), [a, c].sort(), "taken back");
   await page.reload();
   await waitForScreen(page);
-  await page.waitForSelector(TOP);
-  // walk well past the four: none of them comes back
-  for (let i = 0; i < 10; i++) {
-    const id = await topId(page);
-    assert.ok(!seen.includes(id), `${id} was answered before the reload and is asked again`);
-    await page.keyboard.press("ArrowDown");
-    await nextCard(page, id);
-  }
-  // Edit list: the old grid, the two loves on, the "no" listed and one tap from undone
-  await page.click('#app [data-ui="taste.edit"]');
-  await page.waitForFunction(() => location.hash === "#/taste/list");
-  await page.waitForSelector("#app .taste-tile");
-  assert.match(await page.textContent("#app .browse-head .count"), /^2 loved$/);
-  assert.equal(await page.locator("#app .taste-tile.on").count(), 2);
-  const chip = page.locator('#app [data-ui="taste.unnope"]');
-  assert.equal(await chip.count(), 1);
-  await chip.click();
-  await page.waitForFunction(() => !document.querySelector('#app [data-ui="taste.unnope"]'));
-  const t = await taste(api, me);
-  assert.equal(t.counts.nope, 0);
-  // and back to swiping
-  await page.click('#app [data-ui="taste.back"]');
-  await page.waitForSelector(TOP);
-  void srv;
+  const before = page.locator(".row", { hasText: "You loved" }).locator(".love");
+  await before.first().waitFor(); // (the page asks the server first)
+  assert.deepEqual((await before.evaluateAll((l) => l.map((n) => n.getAttribute("aria-label")))).sort(), [a, c].sort());
+  assert.ok(!(await names(page)).some((n) => [a, c].includes(n)), "what was said is not asked again");
+  await before.first().click();
+  await until(async () => (await loved(api, p)).length, 1, "an old answer can be taken back there");
 });
 
-// ---- the round as a game ----
+ui.test("others come in the place of what was not loved, and a title can be looked up", async (h) => {
+  const { page, api } = h;
+  const p = await open(h);
+  const first = await names(page);
+  await tiles(page).nth(4).click();
+  await page.click('[data-ui="taste.more"]');
+  await page.waitForFunction((was) => { const now = [...document.querySelectorAll(".loved-grid .love")].map((n) => n.getAttribute("aria-label")); return now[4] === was[4] && now.filter((n) => was.includes(n)).length === 1; }, first);
+  await page.fill('[data-ui="taste.search"]', "Known Film 41");
+  const hit = tiles(page).and(page.getByLabel("Known Film 41", { exact: true }));
+  await hit.click();
+  await until(() => loved(api, p), [first[4], "Known Film 41"].sort());
+  await page.fill('[data-ui="taste.search"]', "");
+  await page.waitForFunction(() => document.querySelectorAll(".loved-grid .love").length === 12);
+});
 
-ui.run({ concurrency: 1 }); // (touch timing under a second test's load made taps read as long-presses)
+ui.test("a tap that was not saved is taken back on the page, and says so", { allow: [/Failed to load resource.*taste/] }, async (h) => {
+  const { page } = h;
+  await open(h);
+  await page.route("**/taste/answer", (r) => r.fulfill({ status: 503, contentType: "application/json", body: '{"error":""}' }));
+  await tiles(page).first().click();
+  await page.waitForFunction(() => /wasn't saved/.test(document.getElementById("toasts").innerText));
+  assert.equal(await tiles(page).first().getAttribute("aria-pressed"), "false");
+});
+
+ui.test("somebody new on a phone: the page once, before Home; Skip goes home, and it does not come again", { viewport: PHONE }, async ({ page, goto, api }) => {
+  const p = await api.createProfile("Newcomer");
+  await goto("#/", { wait: false });
+  await face(page, p.name).click();
+  await answer(page, "password", p.password);
+  await page.waitForFunction(() => location.hash === "#/taste" && document.querySelectorAll(".loved-grid .love").length === 12);
+  await assertNoHorizontalOverflow(page, "the posters on a phone");
+  const done = page.locator('[data-ui="taste.done"]');
+  assert.equal(await done.textContent(), "Skip");
+  await tiles(page).first().click();
+  assert.equal(await done.textContent(), "Done");
+  await done.click();
+  await page.waitForFunction(() => location.hash === "#/");
+  await page.reload();
+  await waitForScreen(page);
+  await page.waitForTimeout(1500);
+  assert.equal(await page.evaluate(() => location.hash), "#/");
+});
+
+ui.run({ concurrency: 2 });

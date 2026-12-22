@@ -1,16 +1,12 @@
-// Head-probe for torrent streams: the release NAME is a guess (missing tags,
-// lying tags — both observed in the wild), but the file's container header
-// cannot lie. ffprobe reads the stream's first bytes through our own blocking
-// range route — the same head pieces playback needs first anyway, so the
-// probe rides demand that already exists — and answers with the REAL codecs
-// in the same shape the library scanner gives its items, so the client's one
-// set of capability functions (videoNeedsTranscode / audioNeedsRemux) can
-// decide for streams exactly as it does for library files.
+// Head-probe for torrent streams: the release NAME is a guess, the file's container
+// header cannot lie. ffprobe reads the first bytes through our own blocking range
+// route (the pieces playback needs first anyway) and answers with the REAL codecs in
+// the library scanner's shape, so the client decides for streams exactly as for
+// library files.
 //
-// Results are cached per infoHash+fileIdx for the process lifetime (codecs
-// don't change), and a probe in flight is shared by all askers. Failure is
-// cached only briefly: an mp4 with its moov at the tail, or a swarm with no
-// head pieces yet, legitimately fails now and succeeds later.
+// Cached per infoHash+fileIdx for the process lifetime; a probe in flight is shared.
+// Failure is cached only briefly: a swarm with no head pieces yet fails now and
+// succeeds later.
 const { spawn } = require("child_process");
 const config = require("../config");
 const childrenLib = require("../lib/lazy")(require, "../lib/children");
@@ -47,9 +43,8 @@ const parse = (json) => {
           bitDepth: BIT10.test(String(v.pix_fmt || "")) ? 10 : 8,
         }
       : null,
-    // index = the stream's position among the AUDIO streams (what ffmpeg's
-    // -map 0:a:N counts), with its language and title tags — the player's
-    // audio menu for a multi-dub release
+    // index = the stream's position among the AUDIO streams (what ffmpeg's -map 0:a:N
+    // counts), with its language and title tags, for the player's audio menu
     audioStreams: streams
       .filter((s) => s.codec_type === "audio")
       .map((s, i) => ({
@@ -64,9 +59,8 @@ const parse = (json) => {
   };
 };
 
-// Probe a torrent file's head. `readyFile` is an async () => ready check the
-// caller provides (routes/torrent.js passes readyTorrent+pickVideoFile) so
-// this module stays free of torrent lifecycle knowledge.
+// Probe a torrent file's head. `readyFile` is the caller's async () => ready check,
+// so this module knows nothing of torrent lifecycles.
 const probe = (infoHash, fileIdx) => {
   const key = `${infoHash}:${fileIdx}`;
   if (results.has(key)) return Promise.resolve(results.get(key));
@@ -132,20 +126,15 @@ const probe = (infoHash, fileIdx) => {
   return p;
 };
 
-// Start position of a finished HLS segment: the MAX of its streams' start
-// times. For a `-copyts` offset-copy job (S3) the media timeline IS content
-// time — video begins at the keyframe at/below the requested second while
-// audio begins exactly AT it (measured: -ss 100 → video 93.75, audio 99.97) —
-// so playback must start at the later of the two or the viewer gets seconds
-// of silent video lead. Cached per file path: segments are immutable.
-// Two numbers describe the timeline (measured 2026-08-26, and hls.js's
-// rebasing is why both are needed): hls.js maps media time 0 to the
-// segment's MINIMUM stream PTS (the video keyframe at/below the requested
-// second), so `base` anchors the clock (content = base + currentTime), and
-// `offset` = maxStart - minStart is where playback should BEGIN within the
-// rebased timeline (the audio's exact start — skipping the video-only
-// keyframe pre-roll). Native HLS players don't rebase (raw PTS clock), so
-// they use base 0 and read EXT-X-START, which is playlist-relative = offset.
+// Where a finished HLS segment starts. In a `-copyts` offset-copy job video begins
+// at the keyframe at or below the requested second and audio exactly AT it (-ss 100
+// → video 93.75, audio 99.97), and hls.js maps media time 0 to the segment's MINIMUM
+// stream PTS. So:
+//   base    anchors the clock (content = base + currentTime)
+//   offset  maxStart - minStart: where playback should BEGIN, or the viewer
+//           gets seconds of silent video lead
+// Native HLS players keep the raw PTS clock: base 0, and EXT-X-START = offset.
+// Cached per file path: segments are immutable.
 const segStarts = new Map();
 const segmentStart = (file) => {
   if (segStarts.has(file)) return Promise.resolve(segStarts.get(file));
@@ -178,14 +167,12 @@ const segmentStart = (file) => {
 
 // ---------- the fMP4 (iPhone) copy job's clock ----------
 // An fMP4 copy job at an offset does NOT keep the source's timestamps (Apple's
-// player chokes on them — remux.js): ffmpeg starts it at the keyframe at or
-// before the asked second and its clock at ~0 there. The player assumed media
-// 0 = the asked second, so on an iPhone every cue and the scrubber ran up to a
-// keyframe interval AHEAD after a resume or a far seek (measured with
-// tools/subs-rig: 5.1 s at ss=20 on a 5 s GOP; real HEVC releases use 10 s).
-// The truth is told from two reads: where that keyframe is in the source (the
-// demuxer's packet flags — no decoding), and where the job's first video
-// frame sits on its own clock (init + first fragment, read as one file).
+// player chokes on them, remux.js): its clock is ~0 at the keyframe at or before the
+// asked second. A player that takes media 0 for the asked second runs up to a
+// keyframe interval AHEAD (5-10 s in real releases). The truth comes from two reads:
+// where that keyframe is in the source (the demuxer's packet flags, no decoding),
+// and where the job's first video frame sits on its own clock (init + first
+// fragment, read as one file).
 
 const run = (args, ms = 8000) =>
   new Promise((resolve) => {
@@ -230,15 +217,14 @@ const fmp4FirstVideo = async (dir) => {
   return isFinite(v) ? v : null;
 };
 
-// Content time at media position 0 of an fMP4 copy job at `ss` (the file's
-// start time taken out, as for the TS jobs), or null when it cannot be told.
+// Content time at media position 0 of an fMP4 copy job at `ss` (the file's start
+// time taken out), or null when it cannot be told.
 //
-// WHICH keyframe ffmpeg lands on is its own rule (fftools ffmpeg_demux.c,
-// ffmpeg 6): the asked second plus the file's start time, and — for a
-// container that does not seek by PTS (Matroska; MP4/MOV do) with a video
-// stream that reorders frames (B-frames) — 3/23 s earlier still; then the
-// keyframe at or before that. Measured on the rig's MKV: asked 20, keyframes
-// every 5 s, it begins at 15, not 20.
+// WHICH keyframe ffmpeg lands on is its own rule (fftools ffmpeg_demux.c, ffmpeg 6):
+// the asked second plus the file's start time, and 3/23 s earlier still for a
+// container that does not seek by PTS (Matroska; MP4/MOV do) with B-frames; then the
+// keyframe at or before that. So asked for 20 with keyframes every 5 s, an MKV
+// begins at 15.
 const hasBFrames = async (file) => {
   const out = await run(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=has_b_frames", "-of", "csv=p=0", file]);
   return !!out && parseInt(out, 10) > 0;
@@ -253,9 +239,9 @@ const fmp4ClockBase = async (file, dir, ss, fileStart = 0) => {
   return base <= ss + 1 && base >= ss - 60 ? base : null;
 };
 
-// The X-Aurora-Base a copy job's player is told: the segment's first
-// timestamp, less the file's own start time (only a positive one — the few
-// milliseconds below zero some files report are below what anyone sees).
+// The X-Aurora-Base a copy job's player is told: the segment's first timestamp, less
+// the file's own start time (only a positive one: some files report a few
+// milliseconds below zero, less than anyone sees).
 const clockBase = (segBase, fileStart) => {
   const st = Number(fileStart) > 0 ? Number(fileStart) : 0;
   return Math.round((segBase - st) * 1000) / 1000;

@@ -26,6 +26,9 @@ class AuroraRowManager : ReactViewManager() {
   @ReactProp(name = "count", defaultInt = 0)
   fun setCount(view: ReactViewGroup, v: Int) { r(view).count = v }
 
+  @ReactProp(name = "most", defaultInt = Int.MAX_VALUE)
+  fun setMost(view: ReactViewGroup, v: Int) { r(view).most = v }
+
   override fun prepareToRecycleView(reactContext: ThemedReactContext, view: ReactViewGroup): ReactViewGroup? {
     r(view).resetForRecycle()
     return super.prepareToRecycleView(reactContext, view)

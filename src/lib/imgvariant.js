@@ -1,49 +1,25 @@
-// Downscaled artwork for the screen that asked for it.
+// Downscaled artwork for the screen that asked for it. Catalogue backdrops arrive as
+// 1920×1080 JPEGs of about 1 MB, far too much for a phone on a poor line. /img/ext
+// and /img/:id take ?w=<px>: the first request for a size re-encodes the cached
+// original through ffmpeg, every later one is a plain file send. No ffmpeg, or a
+// failed encode: the original. Sizes snap to a short ladder, so many screens share a
+// few variants.
 //
-// The catalogue's "medium" backdrops arrive as 1920×1080 JPEGs of 0.8–1.3 MB
-// and library posters as ~200 KB scans — fine on a LAN, brutal on a phone
-// with two bars of signal, where a home screen pulled several megabytes of
-// pictures that were then drawn 150px wide. /img/ext and /img/:id take an
-// optional ?w=<px>; the first request for a size re-encodes the cached
-// original through ffmpeg (the stills pipeline's tool, already a dependency)
-// and every request after is a plain file send. No ffmpeg, or a failed
-// encode: the original is served, so nothing is ever worse than before.
+// ?blur=<px> (1..8): blurred here, because the TV's own blur works on the full-size
+// bitmap at every hero rotation. The SAME filter as Android's
+// IterativeBoxBlurPostProcessor(2, r): two passes of a (2r+1) box on the original
+// pixels before any downscale, at most one level apart on any channel.
 //
-// Sizes are snapped to a short ladder so a fleet of slightly different
-// screens shares a handful of variants instead of minting one each.
+// ?fmt=webp: the blurred variant as WebP instead of the full-chroma JPEG. Means
+// something only together with ?blur=; any other value is ignored.
 //
-// ?blur=<px> (optional, 1..8): the picture pre-blurred here instead of on the
-// device. The TV's billboard used to ask Android for `blurRadius`, which runs
-// Fresco's iterative box blur on the full-size decoded bitmap — a copy of the
-// whole picture and a native blur on every hero rotation, on boxes that have
-// neither the memory nor the CPU for it. The blur here is the SAME filter:
-// two passes of a (2r+1) box, horizontal then vertical, on the original
-// pixels before any downscale (r in source pixels, exactly what Android's
-// IterativeBoxBlurPostProcessor(2, r) does), so a client asks for the radius
-// it would have handed the postprocessor. Measured against a port of Fresco's
-// blur_filter.cpp: at most one level apart on any channel.
-// Without the param nothing changes — same file names, same encode.
-//
-// ?fmt=webp (optional, LAB): the
-// blurred variant as WebP instead of the full-chroma JPEG. Opt-in: without it
-// a blurred variant is the JPEG it always was, under the name it always had.
-// It only means something together with ?blur= (unblurred variants are WebP
-// already); any other value is ignored. Settings picked by measurement.
-//
-// AVIF (2026-11-09): an unblurred variant for a
-// browser that says it decodes AVIF (`image/avif` in its Accept header — the
-// route passes `opts.avif`, see wantsAvif) or that asks with ?fmt=avif. The
-// same picture at a smaller size, settings chosen by measurement against
-// today's WebP (as good or better on SSIM, MS-SSIM and banding, crops looked
-// at). An AVIF encode costs several times a WebP's CPU, so it is NEVER waited
-// for: the first ask for a picture gets the WebP it always got (marked
-// `opts.avifPending`, so the route keeps that answer short-lived) and the
-// AVIF is made in the background — one at a time, only when no WebP/JPEG
-// variant is waiting, never while somebody's video is being encoded — for
-// the next ask. The TV and the phone apps never send image/avif (Fresco on
-// Android 9 has no AVIF decoder): they get exactly what they got before.
-// Blurred variants, and an ffmpeg without libaom-av1 or the avif muxer, are
-// never AVIF. The files sit beside the WebPs, under their own file cap.
+// AVIF: an unblurred variant for a browser that accepts image/avif (`opts.avif`, see
+// wantsAvif) or asks with ?fmt=avif. Its encode costs several times a WebP's CPU, so
+// it is NEVER waited for: the first ask gets the WebP (`opts.avifPending`, so the
+// route caches that answer briefly) and the AVIF is made in the background for the
+// next one. The TV and phone apps never ask for it (Android 9 has no decoder).
+// Blurred variants are never AVIF. The files sit beside the WebPs, under their own
+// cap.
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
@@ -56,24 +32,18 @@ try {
   fs.mkdirSync(DIR, { recursive: true });
 } catch {}
 
-// Few steps, so the TV, the phones and the website share what is made: 256 a TV's poster, 360 its wide
-// card, 480 a poster on a phone or a sharp screen, 1600 and 1920 the picture across a desktop monitor
-// (the TV app asks for the plain address above 1280).
+// Few steps, so that the devices share what is made: 256 a TV's poster, 360 its wide
+// card, 480 a poster on a phone or a sharp screen, 1600 and 1920 the picture across
+// a desktop monitor (the TV app asks for the plain address above 1280).
 const LADDER = [256, 360, 480, 640, 800, 960, 1280, 1600, 1920];
 // From here up the picture fills a monitor and is looked at, not glanced at:
 // a finer WebP (1920: ~0.98 SSIM against the source at 84, ~0.967 at 78).
 const HERO_STEP = 1600;
 const MAX_BLUR = 8;
-const MAX_CONCURRENT = 2; // ffmpeg encodes behind the video pipeline's back
-// The wait behind those two is bounded. It used to have no limit: forty
-// blurred variants asked for at once took 22.6 s to drain, each request
-// holding its connection (measured), and nothing stopped four thousand. Past
-// these lines a variant is not queued at all — the caller sends the original
-// straight away (cached briefly, so the variant is asked for again later).
-//   MAX_QUEUE          waiting, everyone together
-//   MAX_QUEUE_CLIENT   waiting, for one client (routes pass `opts.client`) —
-//                      a page of forty posters is inside it; one device
-//                      cannot fill the queue for the rest
+const MAX_CONCURRENT = 2; // ffmpeg encodes at once
+// The wait behind those is bounded, for everyone together and for one client
+// (`opts.client`; a page of forty posters fits): past it the caller sends the
+// original straight away, cached briefly.
 const MAX_QUEUE = 200;
 const MAX_QUEUE_CLIENT = 48;
 const waitingOf = new Map(); // client -> jobs waiting
@@ -106,9 +76,8 @@ const blurOf = (b) => {
 // ?fmt= → "webp" or "" (anything else: not asked for).
 const fmtOf = (f) => (typeof f === "string" && f.trim().toLowerCase() === "webp" ? "webp" : "");
 
-// Does this Accept header say AVIF? Only an explicit `image/avif` with a q
-// above zero counts — `image/*` and `*/*` do not (an Android image loader
-// that sends `*/*` cannot decode it).
+// Does this Accept header say AVIF? Only an explicit `image/avif` with a q above
+// zero: an Android image loader that sends `*/*` cannot decode it.
 const acceptsAvif = (accept) => {
   if (typeof accept !== "string" || !accept) return false;
   for (const part of accept.toLowerCase().split(",")) {
@@ -119,9 +88,9 @@ const acceptsAvif = (accept) => {
   }
   return false;
 };
-// Should this request get the AVIF? ?fmt=avif asks outright; ?fmt=webp (or
-// any other fmt, or a blur) says no; otherwise the Accept header decides.
-// `q`: the query ({ fmt, blur }); `accept`: the request's Accept header.
+// Should this request get the AVIF? ?fmt=avif asks outright; any other fmt, or a
+// blur, says no; otherwise the Accept header decides. `q`: the query ({ fmt, blur
+// }).
 const wantsAvif = (q, accept) => {
   if (q && blurOf(q.blur)) return false;
   const fmt = q && typeof q.fmt === "string" ? q.fmt.trim().toLowerCase() : q && q.fmt != null ? "?" : "";
@@ -130,13 +99,10 @@ const wantsAvif = (q, accept) => {
   return acceptsAvif(accept);
 };
 
-// THE FAST PATH (server round, 2026-10-18). A variant that was found or
-// made is remembered for TRUST_MS by what was asked (source, width, blur,
-// format): the next request for it goes straight to sending the file — no
-// stat of the source, no hash, no stat of the variant (two blocking calls
-// and an md5 per picture, 300 pictures a Home page). The source changing in
-// that window is seen at the next look after it, as an edited stylesheet is
-// seen at the next reload; a sweep forgets everything it may have removed.
+// THE FAST PATH. A variant found or made is remembered for TRUST_MS by what was
+// asked (source, width, blur, format), and the next request goes straight to sending
+// the file: no stat, no hash. A source that changes is seen at the next look; a
+// sweep forgets everything it may have removed.
 const TRUST_MS = 30 * 1000;
 const FAST_MAX = 8000;
 const fast = new Map(); // `${src}|${w}|${blur}|${fmt}` -> { out, at }
@@ -170,17 +136,16 @@ const nearest = (src, w, blur, fmt) => {
   return (up || down || {}).out || null;
 };
 
-// A picture is not waited for longer than limits.waitMs: then the nearest size already made goes out, or
-// the original (null), marked `opts.shed` so the route caches that answer for a minute only. The variant
-// goes on being made (one encode, however many asked) and is the answer next time. Thirty new posters
-// on a busy machine: all there after 2 s with 0.3 s, after 8 to 17 s with 2.5 s.
+// A picture is not waited for longer than limits.waitMs: then the nearest size
+// already made goes out, or the original (null), marked `opts.shed` so the route
+// caches that answer for a minute only. The variant goes on being made for next
+// time. Thirty new posters on a busy machine are all there after 2 s with 0.3 s,
+// after 8 to 17 s with 2.5 s.
 const limits = { waitMs: 400 };
 const waitStats = { waited: 0, gaveNearest: 0, gaveOriginal: 0 };
 
-// (asynchronous, a few files at a time: lib/dirsweep.js — the blocking
-// version held the event loop for the length of 6,000 stats)
-// (the AVIFs are counted apart, under their own cap: a browser's AVIFs never
-// push out the WebPs the TVs are sent)
+// Asynchronous (lib/dirsweep.js). The AVIFs are counted apart, under their own cap,
+// so that they never push out the WebPs the TVs are sent.
 const isAvifName = (n) => n.endsWith(".avif");
 const sweep = () =>
   require("./dirsweep").trim(DIR, { max: MAX_FILES, down: MAX_FILES - 500, filter: (n) => !isAvifName(n), onRemoved: () => { fast.clear(); bySrc.clear(); } }).catch(() => 0);
@@ -206,14 +171,13 @@ const pump = () => {
 // Is there room to wait? (the two limits above)
 const roomFor = (client) => queue.length < MAX_QUEUE && (client == null || (waitingOf.get(client) || 0) < MAX_QUEUE_CLIENT);
 
-// THE AVIF QUEUE (see the header). Nobody waits on it: a request that wants
-// an AVIF not made yet is answered with the WebP and puts the AVIF here.
-//   AVIF_CONCURRENT   encodes at once (libaom: several times a WebP's CPU)
-//   AVIF_QUEUE_MAX    waiting; past it the ask is not queued (and not looked
-//                     for again for AVIF_RETRY_MS — the WebP is the answer)
-// An AVIF encode starts only when no WebP/JPEG variant is being made or
-// waiting (somebody is waiting for those), and not while a viewer's video encode runs
-// (media/cpuwork.js) — then it is looked at again in AVIF_VIEWER_WAIT_MS.
+// THE AVIF QUEUE. Nobody waits on it.
+//   AVIF_CONCURRENT   encodes at once
+//   AVIF_QUEUE_MAX    waiting; past it the ask is not queued, and not looked at again
+//                     for AVIF_RETRY_MS
+// An AVIF encode starts only when no WebP/JPEG variant is being made or waiting, and
+// not while a viewer's video encode runs (then it is looked at again in
+// AVIF_VIEWER_WAIT_MS).
 const AVIF_CONCURRENT = 1;
 const AVIF_QUEUE_MAX = 400;
 const AVIF_RETRY_MS = 30 * 1000;
@@ -276,10 +240,9 @@ const queueAvif = (src, out, w, k) => {
   return true;
 };
 
-// WebP when this ffmpeg has libwebp (every build we've seen does; a JPEG at
-// q4 otherwise). Same picture, roughly a third fewer bytes than the JPEG.
-// Probed once, asynchronously, at load — never a blocking call inside a
-// request; until the answer lands the odd early variant is a JPEG.
+// WebP when this ffmpeg has libwebp, about a third smaller; a JPEG at q4 otherwise.
+// Probed once, asynchronously, at load: until the answer lands an early variant is a
+// JPEG.
 let webp = false;
 // AVIF needs both libaom's AV1 encoder and the avif muxer (ffmpeg 6.0 on;
 // Ubuntu 24.04's 6.1 has both) — asked once, at load, like the WebP probe.
@@ -288,8 +251,8 @@ let avifMux = false;
 if (config.FFMPEG) {
   execFile(config.FFMPEG, ["-hide_banner", "-encoders"], { windowsHide: true, timeout: 8000 }, (err, out) => {
     webp = !err && /\blibwebp\b/.test(String(out || ""));
-    // (and an ffmpeg new enough for libaom's still-picture and all-intra
-    // modes — an older one would fail every encode)
+    // also new enough for libaom's still-picture and all-intra modes: an older one would
+    // fail every encode
     if (!err && /\blibaom-av1\b/.test(String(out || "")))
       execFile(config.FFMPEG, ["-hide_banner", "-h", "encoder=libaom-av1"], { windowsHide: true, timeout: 8000 }, (e2, help) => {
         aom = !e2 && /still-picture/.test(String(help || "")) && /allintra/.test(String(help || ""));
@@ -303,17 +266,13 @@ const hasWebp = () => webp;
 // (WebP is the fallback, so no WebP encoder means no AVIF either)
 const hasAvif = () => !!(aom && avifMux && webp);
 
-// The filter chain. Blurred: to planar RGB first (boxblur on YUV would blur
-// the subsampled chroma planes at twice the reach), the two-pass box at the
-// source's own resolution, then the downscale.
-// It is written as a full-chroma (4:4:4) JPEG at q 2, never WebP: WebP's
-// 4:2:0 chroma put individual pixels up to ~50 levels off the on-device blur
-// at a 1280 width, where this stays within ~25 at the worst pixel and under
-// one level on average — at ~100 KB, against the 1–1.5 MB original.
+// The filter chain. Blurred: to planar RGB first (boxblur on YUV would blur the
+// subsampled chroma at twice the reach), the two-pass box at the source's own
+// resolution, then the downscale. Written as a full-chroma (4:4:4) JPEG at q 2:
+// WebP's 4:2:0 chroma put pixels up to ~50 levels off the on-device blur at 1280 px,
+// this stays within ~25 at worst.
 //
-// fmt "webp" (opt-in): the same blur and downscale, handed to libwebp as
-// BLUR_WEBP_PIX with BLUR_WEBP_CODEC, picked by
-// measurement.
+// fmt "webp": the same blur and downscale with BLUR_WEBP_PIX and BLUR_WEBP_CODEC.
 const blurChain = (width, blur) => {
   const bb = `format=gbrp,boxblur=lr=${blur}:lp=2:cr=${blur}:cp=2`;
   return width ? `${bb},scale='min(${width},iw)':-2` : bb;
@@ -335,23 +294,16 @@ const codecFor = (out, width, blur) =>
     ? ["-c:v", "libwebp", "-quality", width >= HERO_STEP ? "84" : "78", "-compression_level", "4"]
     : ["-q:v", "4"];
 
-// The AVIF encode — every choice measured (29
-// real posters and backdrops from the library cache, 70 picture-and-width
-// pairs, decoded in Chrome, against today's WebP on SSIM, MS-SSIM, PSNR-HVS
-// and Netflix's banding score CAMBI, and crops looked at):
-//   - 4:2:0 8-bit, FULL range (as the JPEG sources are): the AVIF baseline
-//     profile, which every AVIF decoder reads; full range is what took the
-//     banding below the WebP's (limited range banded more than the WebP in
-//     dark skies and gradients; 10-bit shifted colours by a level in Chrome);
-//   - libaom's all-intra mode tuned for SSIM, speed 6 (speed 4: 6× the CPU
-//     for ~3% fewer bytes);
-//   - crf 24 up to 1280 px and crf 18 from HERO_STEP up (the WebP there is
-//     a finer q84 too): the highest crf at which the AVIF is as good as the
-//     WebP on every measure, on average and on nearly every picture —
-//     4–5% fewer bytes on posters, 17–18% on backdrops, ~19% on the hero;
-//   - explicit colour tags (sRGB primaries and curve, BT.601 matrix — the
-//     JPEG's) so no decoder has to guess;
-//   - two threads, below normal priority like every picture variant.
+// The AVIF encode, every choice measured against the WebP on real posters and
+// backdrops (SSIM, MS-SSIM, PSNR-HVS, banding):
+//   - 4:2:0 8-bit, the profile every AVIF decoder reads, FULL range: limited range
+//     bands more than the WebP in dark skies; 10-bit shifts colours by a level in Chrome;
+//   - libaom's all-intra mode tuned for SSIM, speed 6 (speed 4: 6× the CPU for ~3%
+//     fewer bytes);
+//   - crf 24 up to 1280 px, 18 from HERO_STEP up: the highest at which the AVIF is as
+//     good as the WebP. 4–5% fewer bytes on posters, 17–19% on backdrops;
+//   - explicit colour tags (sRGB, BT.601 matrix as the JPEG's), so no decoder guesses;
+//   - two threads, below normal priority.
 const AVIF_CRF = 24;
 const AVIF_CRF_HERO = 18;
 const AVIF_CPU = 6;
@@ -392,10 +344,10 @@ const encode = (src, out, width, blur = 0) =>
       });
   });
 
-// Does this picture have see-through parts (a title's logo art)? The AVIF is
-// 4:2:0 without an alpha plane, so such a picture keeps its WebP: as AVIF it
-// arrived on a black or white box. PNG says so in its colour type (or a tRNS
-// chunk before the pixels), WebP in its header flags.
+// Does this picture have see-through parts (a title's logo art)? The AVIF has no
+// alpha plane and would put it on a black or white box, so such a picture keeps its
+// WebP. PNG says so in its colour type (or a tRNS chunk before the pixels), WebP in
+// its header flags.
 const seeThrough = new Map(); // src -> boolean
 const hasAlpha = (src) => {
   if (seeThrough.has(src)) return seeThrough.get(src);
@@ -416,17 +368,14 @@ const hasAlpha = (src) => {
   return yes;
 };
 
-// The path of a variant of `src` at `width` (ladder-snapped), made if it
-// doesn't exist yet. Resolves null when no variant can be had — callers
-// then send the original. When the reason is "too many waiting" the opts
-// object is marked `shed: true`, so the caller can keep that answer out of
-// long-lived caches. `opts.client`: who is asking (for the per-client limit). `opts.blur` (see the header): pre-blurred, at
-// `width` or, with no usable width, at the original size. `opts.fmt`
-// "webp": that blurred variant as WebP (ignored without blur, and where this
-// ffmpeg has no libwebp — the JPEG is the answer then). `opts.avif` (the
-// route's wantsAvif): the AVIF when it is made; when it is not, the variant
-// it would have been without, and `opts.avifPending` set while the AVIF is
-// on its way (the route caches that answer briefly).
+// The path of a variant of `src` at `width` (ladder-snapped), made if it doesn't
+// exist yet. Null when no variant can be had: the caller sends the original.
+//   opts.client  who is asking (the per-client limit)
+//   opts.blur    pre-blurred, at `width` or, without a usable one, at the original size
+//   opts.fmt     "webp": the blurred variant as WebP (the JPEG where ffmpeg has no libwebp)
+//   opts.avif    the route's wantsAvif: the AVIF when it is made, else the other variant
+//   opts.shed          set here: too many waiting, keep this answer out of long caches
+//   opts.avifPending   set here: the AVIF is on its way, cache this answer briefly
 const variant = async (src, width, opts = {}) => {
   const w = snap(width);
   const blur = blurOf(opts && opts.blur);
@@ -453,9 +402,8 @@ const variant = async (src, width, opts = {}) => {
   } catch {
     return null;
   }
-  // (the unblurred key and name, and the blurred JPEG's, are exactly what
-  // they always were, so every variant already on disk stays valid; the
-  // blurred WebP has a key and a name of its own)
+  // these names are what the variants already on disk are found by; the blurred WebP
+  // has a key and a name of its own
   const key = crypto
     .createHash("md5")
     .update(

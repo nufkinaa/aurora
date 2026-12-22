@@ -107,7 +107,9 @@ jest.mock('../../src/api', () => ({
     {
       get: (_, name: string) => (...a: unknown[]) => {
         mockCalls.push([name, a]);
-        if (name === 'stateIfFresh') return mockServer.state;
+        if (name === 'stateIfFresh') return name in mockServer ? mockServer[name] : mockServer.state;
+        if (name === 'stateKept') return mockServer.stateKept ?? mockServer.state;
+        if (name === 'itemToPlay') name = 'item';
         if (name === 'forgetState' || name === 'noteProgress') return undefined;
         const r = mockServer[name];
         return r === undefined ? Promise.reject(new Error(`no ${name}`)) : Promise.resolve(typeof r === 'function' ? r(...a) : r);
@@ -245,7 +247,7 @@ beforeEach(() => {
   now += 3600000;
   jest.useFakeTimers({now});
   for (const k of Object.keys(mockServer)) delete mockServer[k];
-  Object.assign(mockServer, {state: {progress: {}}, tvTuning: {}, profiles: [], introAuto: {}, intro: {}, nextEpisode: {next: null}, similar: {items: []}, franchiseNext: {next: null}, rate: {}, torrentsOff: false, saveProgress: {}, scrubIndex: {ready: false}});
+  Object.assign(mockServer, {state: {progress: {}}, tvTuning: {}, profiles: [], introAuto: {}, intro: {}, nextEpisode: {next: null}, start: {v: 1, reads: null}, similar: {items: []}, franchiseNext: {next: null}, rate: {}, torrentsOff: false, saveProgress: {}, scrubIndex: {ready: false}});
   _personInternals.reset();
   enterPerson('me');
   mockCalls.length = 0;

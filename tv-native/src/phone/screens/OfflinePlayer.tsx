@@ -5,7 +5,7 @@ import React, {useEffect, useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {RouteProp, useRoute} from '@react-navigation/native';
 import {getActiveProfile} from '../../api';
-import {Film, PARTS} from '../../playback/Player';
+import {Film, PARTS, Subtitles} from '../../playback/Player';
 import {useArm} from '../../playback/parts/arm';
 import {useBar} from '../../playback/parts/bar';
 import {useKeys} from '../../playback/parts/keys';
@@ -110,6 +110,7 @@ function Copy({copy: given, next, profileId, navigation}: {copy: Saved; next: Sa
   return (
     <View style={s.root}>
       <Film p={p} source={source} shell={shell} />
+      <Subtitles p={p} shell={shell} />
       <PhoneLayer p={p} shell={shell} fxWhy={fxWhy} gear={gear} />
     </View>
   );

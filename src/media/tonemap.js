@@ -1,47 +1,23 @@
-// Tone mapping for HDR sources that have to be RE-ENCODED to 8-bit H.264.
+// Tone mapping for HDR sources that have to be RE-ENCODED to 8-bit H.264: folding 10
+// bits to 8 with `-pix_fmt yuv420p` alone gives a grey, washed-out picture. This
+// module decides WHEN an encode gets a tone-map filter and builds the one -vf chain
+// for it. All three must hold:
+//  1. The source REALLY is HDR, known from ffprobe on the file itself, never
+//     from a release name. Dolby Vision without an HDR10/HLG base layer (profile
+//     5) cannot be mapped by these filters.
+//  2. This ffmpeg can do it: zscale (libzimg) + tonemap, checked by running the
+//     chain once (probeSupport).
+//  3. It stays comfortably above real time on THIS host (predictSpeed(),
+//     MIN_SPEED, doubled when another encode is already running): a live stream
+//     that falls behind is worse than a grey one.
 //
-// A device that cannot decode a file's own codec (HEVC / 10-bit / AV1) gets a
-// libx264 encode (remux.js, torrent-transcode.js). When that file is HDR — PQ
-// (HDR10, transfer smpte2084) or HLG (arib-std-b67), BT.2020 — folding 10 bits
-// to 8 with `-pix_fmt yuv420p` keeps the HDR signal curve: on an SDR screen
-// the picture is grey and washed out (measured on a 400-nit test clip: luma
-// spread 24 against 55 for the SDR original, saturation 101 against 245), and
-// the stream still carries smpte2084/bt2020 tags on an 8-bit picture. This
-// module decides WHEN a job gets a tone-map filter and builds the one -vf
-// chain for it. It never touches a "copy" job and never an SDR source: for
-// those the callers emit exactly the arguments they always did.
-//
-// The condition from the owner: "let's be careful and see that it doesn't
-// ruin anything or slows things down". So three gates, all of which must hold:
-//
-//  1. The source REALLY is HDR. Known from ffprobe on the file itself
-//     (probeVideo below), never from a release name. Unknown = SDR = today's
-//     behaviour. Dolby Vision without an HDR10/HLG base layer (profile 5,
-//     IPT-PQ-C2) cannot be mapped correctly by these filters and is left alone.
-//
-//  2. This ffmpeg can do it. zscale (libzimg) + tonemap are checked ONCE, by
-//     actually running the chain (probeSupport) — a build without them, or one
-//     where the chain errors, never gets the filter.
-//
-//  3. It stays comfortably above real time. These encodes run live; a stream
-//     that falls behind is worse than a grey one. The same run that proves the
-//     chain works also times it (megapixels per second through the filter on
-//     THIS host), and predictSpeed() turns that into "x real time" for a given
-//     source size, output size and frame rate. Below MIN_SPEED (1.5x; doubled
-//     when another encode is already running) the job is left as it is today.
-//
-// Measured 2026-10-08 on the development machine (i7-10700K, 16 threads,
-// ffmpeg 6.0, noisy synthetic HDR10 clips, single job, whole pipeline incl.
-// audio; fps before -> after tone mapping):
+// Measured on an i7-10700K (fps before -> after tone mapping); the model constants
+// below are fitted to it and scaled by the host's own filter speed:
 //     2160p -> 1080p    84 -> 50      1080p -> 1080p   145 ->  73
 //     2160p ->  720p   103 -> 73      1080p ->  720p   262 -> 131
 //     2160p ->  480p   107 -> 93      1080p ->  480p   321 -> 208
-// The filter costs ~4.2 ms per OUTPUT megapixel there (235 MP/s), which is why
-// the downscale always comes first: linear-light float RGB at 4K would cost
-// four times what it costs at 1080p. The model constants below are fitted to
-// that table and scaled by the host's own measured filter speed.
-//
-// Kill switch: AURORA_TONEMAP=0 (off / false / no) never tone-maps.
+// The filter costs ~4.2 ms per OUTPUT megapixel, so the downscale always comes first.
+// Kill switch: AURORA_TONEMAP=0 (off / false / no).
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -49,10 +25,9 @@ const { execFile } = require("child_process");
 const config = require("../config");
 
 const MIN_SPEED = 1.5;
-// Fitted on the development machine (see the table above), in milliseconds
-// per frame at REF_MPPS: decode + downscale per SOURCE megapixel, x264
-// superfast per OUTPUT megapixel, a constant. The fit runs 0–8% pessimistic
-// against every measured row.
+// Fitted to the table above, in milliseconds per frame at REF_MPPS: decode +
+// downscale per SOURCE megapixel, x264 superfast per OUTPUT megapixel, a constant.
+// The fit runs 0–8% pessimistic against every measured row.
 const REF_MPPS = 235;
 const MS_PER_SRC_MP = 0.95;
 const MS_PER_OUT_MP = 2.2;
@@ -64,10 +39,10 @@ const enabled = () => !/^(0|off|false|no)$/i.test(String(process.env.AURORA_TONE
 const lower = (s) => String(s == null ? "" : s).trim().toLowerCase();
 
 // "pq" | "hlg" | null. `v` is what parseProbe returns (transfer + optional dv).
-// Dolby Vision: the record's bl_signal_compatibility_id says what the base
-// layer is — 1 = HDR10, 4 = HLG, 6 = HDR10 (Blu-ray, profile 7); 0 = none
-// (profile 5 and AV1 10.0: IPT-PQ-C2, which zscale would read as BT.2020 PQ
-// and turn green/purple), 2 = SDR. Only a known mappable base is touched.
+// Dolby Vision's bl_signal_compatibility_id says what the base layer is: 1 = HDR10,
+// 4 = HLG, 6 = HDR10 (Blu-ray, profile 7), 2 = SDR, 0 = none (profile 5 and AV1
+// 10.0: IPT-PQ-C2, which zscale would read as BT.2020 PQ and turn green/purple).
+// Only a known mappable base is touched.
 const hdrKind = (v) => {
   if (!v) return null;
   const t = lower(v.transfer);
@@ -88,11 +63,10 @@ const hdrKind = (v) => {
 };
 const isHdr = (v) => hdrKind(v) !== null;
 
-// What zscale is TOLD the input is. Explicit on purpose: zscale otherwise
-// reads the colour tags off each decoded frame, and a file whose container
-// says PQ while its bitstream says nothing makes it fail with "no path
-// between colorspaces" — a dead stream instead of a grey one. Anything we do
-// not recognise is not guessed at: no filter.
+// What zscale is TOLD the input is. Left to itself it reads the colour tags off each
+// decoded frame, and a file whose container says PQ while its bitstream says nothing
+// fails with "no path between colorspaces": a dead stream instead of a grey one.
+// Anything not recognised is not guessed at: no filter.
 const PRIMARIES = { "": "bt2020", unknown: "bt2020", unspecified: "bt2020", bt2020: "bt2020", bt709: "bt709", smpte432: "smpte432", smpte431: "smpte431" };
 const MATRICES = { "": "bt2020nc", unknown: "bt2020nc", unspecified: "bt2020nc", bt2020nc: "bt2020nc", bt2020c: "bt2020c", bt709: "bt709" };
 
@@ -110,9 +84,8 @@ const outDims = (width, height, outHeight) => {
 };
 
 // Predicted speed of the whole tone-mapped encode, as a multiple of real time.
-// `mpps` = megapixels/second through the tone-map chain on this host
-// (probeSupport). The rest of the pipeline is assumed to scale with the same
-// number — both are multi-threaded SIMD work on the same cores.
+// `mpps` = megapixels/second through the tone-map chain on this host (probeSupport);
+// the rest of the pipeline is assumed to scale with the same number.
 const predictSpeed = ({ width, height, outHeight, fps, mpps }) => {
   if (!(mpps > 0)) return 0;
   const d = outDims(width, height, outHeight);
@@ -125,9 +98,9 @@ const predictSpeed = ({ width, height, outHeight, fps, mpps }) => {
 };
 
 // The chain itself. zscale to linear light AND BT.709 primaries in one step
-// (byte-identical output to the textbook two-step form, ~12% faster), float
-// RGB for the tonemap filter, hable with no desaturation, back to BT.709
-// limited-range 8-bit 4:2:0 — tagged bt709 all the way out.
+// (byte-identical to the textbook two-step form, ~12% faster), float RGB for the
+// tonemap filter, hable with no desaturation, back to BT.709 limited-range 8-bit
+// 4:2:0, tagged bt709 all the way out.
 const tonemapChain = (kind, pin, min, full) =>
   [
     `zscale=tin=${kind === "hlg" ? "arib-std-b67" : "smpte2084"}:pin=${pin}:min=${min}${full ? ":rin=pc" : ""}:t=linear:npl=100:p=bt709`,
@@ -140,13 +113,13 @@ const tonemapChain = (kind, pin, min, full) =>
 const defaultScale = (outHeight) => (outHeight > 0 ? `scale=-2:min(${outHeight}\\,ih)` : "scale=min(1920\\,iw):-2");
 
 // The decision, with its reason (for the log and the tests). Pure.
-//   transfer/primaries/matrix/range/pixFmt/width/height/fps/dv — the source
-//   outHeight — the capped rendition's height, or 0/undefined for the full one
-//   scale     — the job's own scale filter; it goes FIRST (default: the same
+//   transfer/primaries/matrix/range/pixFmt/width/height/fps/dv: the source
+//   outHeight   the capped rendition's height, or 0/undefined for the full one
+//   scale       the job's own scale filter; it goes FIRST (default: the same
 //               expressions remux.js uses)
-//   available — { ok, mpps } from probeSupport()
-//   busy      — another encode is already running: demand twice the headroom
-//   force     — not a live encode: no speed gate
+//   available   { ok, mpps } from probeSupport()
+//   busy        another encode is already running: demand twice the headroom
+//   force       not a live encode: no speed gate
 const decide = (o = {}) => {
   if (!enabled()) return { vf: null, why: "off" };
   const kind = hdrKind(o);
@@ -190,23 +163,13 @@ const runChain = (kind, frames) =>
   });
 
 // ---- …remembered between starts ----
-// The answer belongs to the pair (this ffmpeg, this CPU), not to a start of
-// the server — yet every start asked again: one `ffmpeg -filters` and seven
-// timed chains in the first five minutes, 12 CPU-seconds on a two-core box
-// with both cores flat out for 8 s, right when a
-// restarted server is scanning and its viewers are reconnecting. So the
-// answer is kept in cache/tonemap-speed.json, keyed by the ffmpeg binary
-// (path, size, date) and the CPU (model, logical count):
-//   - a start that finds its answer there runs no chain at +15 s;
-//   - the fastest timing ever taken is the one kept — the rule recalibrate()
-//     already applied within one start ("what the host can do"), now across
-//     starts;
-//   - re-timing goes on until SETTLED_AFTER timings have been folded in (the
-//     first start contributes three), then stops: later starts run nothing;
-//   - a new ffmpeg or a different CPU is a different key: measured afresh.
-// "chain failed" is never remembered (a busy minute can cause it), nor is an
-// ffmpeg that did not answer the filter list; "filters missing" read off a
-// list that DID come back is (it is a property of the binary).
+// The answer belongs to the pair (this ffmpeg, this CPU), and timing it costs 12
+// CPU-seconds on a two-core box right when its viewers are reconnecting. So it is
+// kept in cache/tonemap-speed.json: the fastest timing ever taken, and after
+// SETTLED_AFTER timings nothing is run any more.
+// "chain failed" is never remembered (a busy minute can cause it), nor is an ffmpeg
+// that did not answer the filter list; "filters missing" read off a list that DID
+// come back is.
 const SETTLED_AFTER = 6;
 const io = {
   runChain,
@@ -256,7 +219,7 @@ const measureSupport = async () => {
   const text = await io.filters();
   const zscale = text !== null && /^\s*\S+\s+zscale\s/m.test(text);
   const tonemap = text !== null && /^\s*\S+\s+tonemap\s/m.test(text);
-  // (`unsure`: ffmpeg did not answer at all — reported as before, but never remembered)
+  // (`unsure`: ffmpeg did not answer at all: reported, never remembered)
   if (!zscale || !tonemap) return { ok: false, zscale, tonemap, mpps: 0, why: "filters missing", ...(text === null ? { unsure: true } : {}) };
   // Prove both chains run, and time the filter: the long run minus the
   // short one cancels process start-up. The HLG run is the short one.
@@ -297,20 +260,18 @@ const probeSupport = () => {
 };
 const supportNow = () => support;
 
-// One timing is one moment: a host that was busy for those two seconds would
-// call itself slow until the next restart (seen here — 173 MP/s with other
-// work running, 235 idle). Timed again later, the FASTEST answer is kept: the
-// question is what the host can do, the same footing the plain encode is on.
-// (Across starts too: see "remembered between starts" above. Once enough
-// timings are in, there is nothing left to learn and nothing is run.)
+// One timing is one moment: a host that was busy for those two seconds would call
+// itself slow (173 MP/s with other work running, 235 idle). Timed again later, the
+// FASTEST answer is kept: the question is what the host can do. Once enough timings
+// are in, nothing is run.
 const recalibrate = async () => {
   const s = await probeSupport();
   if (!s.ok) return s;
   // settled: what this host can do is known, nothing is run (see above)
   if (timings >= SETTLED_AFTER) return s;
-  // not while somebody's stream is being encoded: the timing would take
-  // their cores, and would read low anyway (cpuwork.js) — it is not counted
-  // as a timing either, so it is taken on a later, quieter start
+  // not while somebody's stream is being encoded: the timing would take their cores
+  // and read low anyway. Not counted as a timing either, so it is taken on a later,
+  // quieter start.
   try { if (require("./cpuwork").viewer.busy()) return s; } catch {}
   const short = await io.runChain("hlg", CAL_SHORT);
   const long = short === null ? null : await io.runChain("pq", CAL_LONG);
@@ -325,9 +286,9 @@ const recalibrate = async () => {
   return s;
 };
 
-// Called once the server is up (remux.bootSweep): not at module load — the
-// tests load these modules — and not in the first seconds of boot, where a
-// machine busy scanning would measure itself slow.
+// Called once the server is up (remux.bootSweep): not at module load (the tests load
+// these modules), and not in the first seconds of boot, where a machine busy
+// scanning would measure itself slow.
 let warmed = false;
 const warmUp = () => {
   if (warmed || !enabled() || !config.FFMPEG || !config.MEASURE) return;
@@ -373,12 +334,10 @@ const parseProbe = (json) => {
   };
 };
 
-// ONE colour probe for the whole server (server round, 2026-10-18): the
-// quality ladder (ladder.js — size, frame rate, profile, level) and the tone
-// mapping here (the colours) asked ffprobe the same question about the same
-// source, each with its own process. probeJson() asks once — the union of
-// both questions — and a second caller for the same source while the first
-// is out, or within SHARED_MS after, gets that answer.
+// ONE probe for the whole server: the quality ladder (ladder.js: size, frame rate,
+// profile, level) and the tone mapping here (the colours) ask ffprobe about the same
+// source. probeJson() asks for the union of both questions once, and a second caller
+// while the first is out, or within SHARED_MS after, gets that answer.
 const PROBE_ARGS = [
   "-v", "error",
   "-select_streams", "v:0",
@@ -399,9 +358,9 @@ const probeJson = (input, { http = false, timeoutMs = null } = {}) => {
     if (!config.FFPROBE) return resolve(null);
     execFile(
       config.FFPROBE,
-      // Over our own blocking torrent route: the same bounds streamprobe.js
-      // uses, so a slow swarm cannot hold a stream's start for long.
-      // (over our own route: the pass through the sign-in wall, lib/internalpass.js)
+      // Over our own blocking torrent route: the same bounds streamprobe.js uses, so a
+      // slow swarm cannot hold a stream's start for long; the header passes the sign-in
+      // wall (lib/internalpass.js).
       [...PROBE_ARGS, ...(http ? ["-probesize", "16M", "-analyzeduration", "10M", ...require("../lib/internalpass").ffArgs()] : []), input],
       { windowsHide: true, timeout: timeoutMs || (http ? 8000 : 5000), maxBuffer: 1024 * 1024 },
       (err, out) => {
@@ -426,9 +385,9 @@ const failed = new Map(); // key -> failedAt
 const inflight = new Map(); // key -> promise
 const FAIL_TTL = 60 * 1000;
 
-// The colour facts for a source that is about to be re-encoded, or null when
-// tone mapping is off / impossible here / the probe failed — null always
-// means "encode it the way it always was". Never rejects.
+// The colour facts for a source that is about to be re-encoded, or null when tone
+// mapping is off / impossible here / the probe failed: encode it without the filter.
+// Never rejects.
 const sourceFacts = (key, input, opts) => {
   if (!enabled()) return Promise.resolve(null);
   if (facts.has(key)) return Promise.resolve(facts.get(key));
@@ -456,9 +415,9 @@ const sourceFacts = (key, input, opts) => {
   return p;
 };
 
-// For a call site: the -vf for this job (starting with the job's own scale
-// filter), or null to leave the job exactly as it was. Logs what it did for
-// an HDR source, once per decision.
+// For a call site: the -vf for this job (starting with the job's own scale filter),
+// or null to leave the job exactly as it was. Logs what it did for an HDR source,
+// once per decision.
 const vfFor = (f, { scale, outHeight = 0, busy = false, label = "" } = {}) => {
   if (!f || f.veto) return null;
   const d = decide({ ...f, scale, outHeight, busy, available: support });
@@ -473,12 +432,11 @@ const vfFor = (f, { scale, outHeight = 0, busy = false, label = "" } = {}) => {
   return d.vf;
 };
 
-// Safety net. A tone-mapped job that exits with a FILTER error (a pixel format
-// or colour combination zscale refuses) would otherwise fail the same way on
-// every retry — a title that played grey before and now does not play. The
-// first such failure switches tone mapping off for that source until restart,
-// so the retry gets the encode it always got. Failures that are not about the
-// filters (a torrent's bad piece, a kill) change nothing.
+// Safety net. A tone-mapped job that exits with a FILTER error would fail the same
+// way on every retry: a title that plays grey without the filter and not at all with
+// it. The first such failure switches tone mapping off for that source until
+// restart. Failures that are not about the filters (a torrent's bad piece, a kill)
+// change nothing.
 const veto = (f, stderr) => {
   if (!f || f.veto || !/zscale|tonemap|filter/i.test(String(stderr || ""))) return false;
   f.veto = true;

@@ -118,6 +118,16 @@ test("a redirect is followed only to a host on the list — one that points anyw
   });
 });
 
+test("a picture its host does not have is a 404, asked of the host once; a host in trouble is a 502", async () => {
+  const gone = `https://episodes.metahub.space/tt0000005/1/1/gone-${run}.jpg`;
+  const down = `https://episodes.metahub.space/tt0000005/1/1/down-${run}.jpg`;
+  await withProxy(async (url) => new Response("no", { status: url === gone ? 404 : 503 }), async ({ get, asked }) => {
+    for (let i = 0; i < 2; i++) assert.equal((await get(gone, `&r=${i}`)).status, 404);
+    assert.equal(asked.length, 1);
+    assert.equal((await get(down)).status, 502);
+  });
+});
+
 test("too big, or not a picture: refused, and nothing is kept", async () => {
   const big = `https://episodes.metahub.space/tt0000004/9/9/big-${run}.jpg`;
   const bigNoLength = `https://episodes.metahub.space/tt0000004/9/9/big2-${run}.jpg`;

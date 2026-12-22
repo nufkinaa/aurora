@@ -1,18 +1,11 @@
-// Which answers are worth compressing on the way out (server.js hands this to
-// the `compression` middleware as its filter).
+// Which answers are worth compressing (the filter of server.js's `compression`). An
+// allow-list, not the middleware's default: video, HLS segments and the APK must
+// stream untouched, and buffering a range response to deflate it turns instant
+// seeking into a stall.
 //
-// An allow-list, not `compression`'s default, on purpose: video, HLS segments
-// and the APK must stream untouched. Re-compressing an .mp4 wastes CPU for
-// nothing, and buffering a range response to deflate it is how you turn
-// instant seeking into a stall.
-//
-// HLS PLAYLISTS are on the list (2026-10-10): plain text under a media type.
-// A two-hour film's full-timeline playlist is ~30 kB of near-identical lines
-// and ~3 kB compressed — on a new connection that is one round trip instead
-// of two (TCP's first flight is ~14 kB), and every start asks for two of
-// them. Every HLS client is required to accept gzip for playlists (RFC 8216
-// §4), and they only get it when they ask (Accept-Encoding). Segments are
-// video/mp2t and video/mp4: never matched.
+// HLS PLAYLISTS are on the list: a two-hour film's is ~30 kB of near-identical
+// lines, ~3 kB compressed, which saves a round trip on a new connection. Every HLS
+// client must accept gzip for playlists (RFC 8216 §4).
 "use strict";
 
 const COMPRESSIBLE = /^(?:application\/(?:json|javascript|xml|manifest|vnd\.apple\.mpegurl|x-mpegurl)|text\/|image\/svg)/i;

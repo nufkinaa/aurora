@@ -1,43 +1,34 @@
-// "Your TVs": the phone as a remote, and "Play on TV" (owner, 2026-10-19:
-// "phone as a remote and 'play on TV' — yes yes I love that!!!").
+// The phone as a remote, and "Play on TV": a channel over the app's one WebSocket
+// (src/realtime.js routes the messages here). Two roles, and a socket can hold both:
 //
-// A channel over the app's one WebSocket (src/realtime.js routes the messages
-// here). Two roles, any socket can hold either or both:
+//   TARGET      something that plays: the TV app, or the website on a computer or
+//               tablet. It ANNOUNCES itself, reports what it is doing and carries
+//               out commands.
+//   CONTROLLER  the remote: the website's remote screen, and every tab that wants to
+//               know whether a TV is on (the "Play on TV" buttons).
 //
-//   TARGET     — something that plays: the TV app, and the website on a
-//                computer or tablet ("Play on this computer"). It ANNOUNCES
-//                itself, reports what it is doing, and carries out commands.
-//   CONTROLLER — the remote: the website's remote screen (a phone, usually),
-//                and every website tab that wants to know whether a TV is on
-//                (the "Play on TV" buttons, the Remote entry in the menu).
-//
-// Pure over a send(clientId, data) function, an identity check and a clock, so
-// test/devices.test.js pins every rule without sockets (the party module's
-// shape, lib/party.js). In memory only: a device that is not connected is not
-// a device — it comes back by announcing itself again.
+// Pure over a send(clientId, data) function, an identity check and a clock, so tests
+// need no sockets. In memory only: a device that is not connected is not a device.
 //
 // ---------------------------------------------------------------- the protocol (v1)
 //
 // TARGET → server
 //   {type:"device_announce", deviceId, name, kind:"tv"|"web", form?, model?,
 //    profileId, token?, caps:{navigate,volume,playItem,tracks}, state?}
-//       deviceId: [A-Za-z0-9_-]{8,48}, the box's own (TV: kept in storage;
-//       website: kept in localStorage — several tabs of one browser are ONE
-//       device, the tab that announced last is the one that answers).
+//       deviceId: [A-Za-z0-9_-]{8,48}, kept by the device (several tabs of one
+//       browser are ONE device; the tab that announced last answers).
 //       Answered with {type:"device_ok", deviceId, name} or
 //       {type:"device_error", error}. Sent again on every (re)connect and
 //       whenever name / profile / caps change.
-//   {type:"device_state", state}       what it is doing (see cleanState below).
-//       A target sends it on every change, and every second while
-//       `remote_watch` is on (a remote screen is looking at it), else at most
-//       every few seconds.
+//   {type:"device_state", state}       what it is doing (cleanState below): on every
+//       change, every second while `remote_watch` is on, else every few seconds.
 //   {type:"device_leave"}              stop being a target (the socket stays).
 //   {type:"remote_ack", ref, ok, error?, message?}   the answer to a command.
 //
 // server → TARGET
 //   {type:"remote_command", ref, cmd, args, from:{label, profileName}, first}
-//       `first`: the first command from this remote since the target
-//       announced — the TV shows "Controlled from Elia's iPhone" then.
+//       `first`: the first command from this remote since the target announced
+//       (the TV then shows "Controlled from Dana's iPhone").
 //   {type:"remote_watch", on}           a remote screen opened / closed on it.
 //
 // CONTROLLER → server
@@ -51,50 +42,42 @@
 //       "gone", "slow-down", "bad-command"), or "timeout" after ACK_MS.
 //
 // server → CONTROLLER
-//   {type:"device_state", deviceId, state}  pushed live: every tick to a
-//       controller WATCHING that device, only the changes that matter (another
-//       title, paused, tracks, volume…) to the others.
+//   {type:"device_state", deviceId, state}  every tick to a controller WATCHING that
+//       device, only the changes that matter (another title, paused, tracks,
+//       volume…) to the others.
 //
 // ---------------------------------------------------------------- who may control what
 //
-// A socket's profile is PROVEN, never just claimed (realtime.js proveProfile):
-// its sign-in session; else, on a server that is not "closed", the profile it
-// names when that profile has no password, or with the profile's unlock token
-// when it has one. Then:
+// A socket's profile is PROVEN, never just claimed (realtime.js proveProfile): its
+// sign-in session; else, on a server that is not "closed", the profile it names,
+// with that profile's unlock token when it has a password. Then:
 //   - a remote controls the targets signed in to the SAME profile;
-//   - with the admin's "household" switch on (settings.json remoteHousehold,
-//     off by default), any grown-up profile may also control the household's
-//     other targets — a kids profile never: kids control only their own;
+//   - with the admin's "household" switch on (settings.json remoteHousehold, off by
+//     default) a grown-up profile may also control the household's other targets;
+//     kids control only their own;
 //   - a target never appears to itself.
-// Every command is checked again when it arrives (a profile switched, the
-// admin's switch flipped), not only when the list was sent.
+// Every command is checked again when it arrives, not only when the list was sent.
 //
-// ---------------------------------------------------------------- Play on TV to a TV on its profile wall
-// A TV that is on "Who's watching?" belongs to nobody yet. It announces
-// itself as a WALL target: {type:"device_announce", wall:true, kind:"tv",
-// deviceId, name} with no profile. Proof: the socket is not a must-reset one,
-// and it holds a sign-in session — or the server is not "closed" (where the
-// wall itself is open to the house). It is offered to every proven profile of
-// the household (the people its wall would let in), takes `play_item` ONLY
-// (no arrows, no transport — nothing is playing, and the wall's tiles are not
-// the phone's to press), and the command names who asks:
-// from.profileId / from.profileName (proven by the server, never by the
-// phone). The TV then opens that profile the way its own wall would — and
-// NEVER past a password, the household PIN or a kids lock: it asks for it
-// ("Enter your PIN to play Arrival") and answers status "needs-pin" /
-// "needs-password". When the profile is in, the same deviceId announces
-// again as that profile's TV, and the remote screen carries on with it.
+// ---------------------------------------------------------------- a TV on its profile wall
+// A TV on "Who's watching?" belongs to nobody yet. It announces itself as a WALL
+// target: {type:"device_announce", wall:true, kind:"tv", deviceId, name}, no
+// profile. Proof: a sign-in session that owes no password reset, or a server that is
+// not "closed". It is offered to every proven profile of the household, takes
+// `play_item` ONLY, and the command names who asks (from.profileId /
+// from.profileName, proven by the server, never by the phone). The TV then opens
+// that profile as its own wall would, and NEVER past a password, the household PIN
+// or a kids lock: it asks for it and answers "needs-pin" / "needs-password". Once
+// the profile is in, the same deviceId announces again as that profile's TV.
 //
 // ---------------------------------------------------------------- expiry, answers, two senders
-//   - every command carries `at` (the server's clock) and `ttl` (ACK_MS): a
-//     TV that hears one later than that (a socket that sat in a sleeping
-//     box) does not carry it out. The TV learns the server's clock from
-//     device_ok's `now`.
-//   - the sender always hears back within ACK_MS: the TV's answer, with
-//     `status` ("playing" | "needs-pin" | "needs-password") on a play_item,
-//     or "<TV> didn't answer".
-//   - two play_items for one TV at once: the later one wins; the earlier
-//     sender is answered "superseded" at once.
+//   - every command carries `at` (the server's clock) and `ttl` (ACK_MS): a TV that
+//     hears one later than that (a sleeping box) does not carry it out. It learns the
+//     server's clock from device_ok's `now`.
+//   - the sender always hears back within ACK_MS: the TV's answer, with `status`
+//     ("playing" | "needs-pin" | "needs-password") on a play_item, or "<TV> didn't
+//     answer".
+//   - two play_items for one TV at once: the later one wins; the earlier sender is
+//     answered "superseded" at once.
 "use strict";
 
 const ACK_MS = 6000;
@@ -419,7 +402,7 @@ const stateFrom = (client, s) => {
   const deviceId = targetOf.get(client.id);
   const t = deviceId && targets.get(deviceId);
   if (!t) return false;
-  if (firstOf(t) !== client.id) return false; // an older tab of the same browser: not the one answering
+  if (firstOf(t) !== client.id) return false; // an older tab of the same browser: another one answers
   t.state = cleanState(s);
   t.stateAt = deps.now();
   const k = coarse(t.state);
@@ -586,7 +569,7 @@ const ack = (client, msg) => {
   return finish(String(m.ref), { ok: m.ok !== false, error: m.ok === false ? m.error || "failed" : null, message: m.message || null, status: m.ok !== false ? m.status || null : null });
 };
 
-// A socket closed: whatever it was, it is not any more.
+// A socket closed: drop every role it held.
 const dropClient = (clientId) => {
   const wasController = unsubscribe(clientId);
   const wasTarget = leaveTarget(clientId);
@@ -599,8 +582,8 @@ const dropClient = (clientId) => {
   return wasController || wasTarget;
 };
 
-// The household switch or a profile changed (a kids flag, a sign-out): every
-// list is sent again, and watches that are no longer allowed are dropped.
+// The household switch or a profile changed (a kids flag, a sign-out): every list is
+// sent again, and watches that are not allowed now are dropped.
 const recheck = () => {
   for (const c of controllers.values()) {
     if (c.watch) {

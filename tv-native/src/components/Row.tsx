@@ -1,7 +1,7 @@
 // A titled horizontal shelf of poster cards.
 //
-// The focused card holds a fixed slot and the shelf slides under it (Apple TV's
-// way), so the eye never moves. The track is a native view (AuroraRowView.kt)
+// The focused card holds a fixed slot and the shelf slides under it, so the eye
+// does not move; the shelf's last screen stands still, full. The track is a native view (AuroraRowView.kt)
 // that starts the slide itself, on the UI thread, in the call that moved focus:
 // one retargetable spring, so a held key bends a single journey instead of
 // restarting it. Nothing on that path waits for JS.
@@ -14,8 +14,9 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {View, Text, Image, StyleSheet, TVFocusGuideView, useWindowDimensions} from 'react-native';
 import Card, {CARD_W, CARD_H, FRAME_W, FRAME_H} from './Card';
 import {HeroItem} from '../api';
+import {cardFocused} from '../holdHint';
 import {defer} from '../motion';
-import {aheadOf, heldWindow, nextRun, restWindow, rowWindow, runMargins, visibleRange, Dir, Margins, MARGINS, MARGINS_LOW, Run, RowGeom, SETTLE_MS} from '../rowWindow';
+import {aheadOf, heldWindow, mostSlid, nextRun, restWindow, rowWindow, runMargins, visibleRange, Dir, Margins, MARGINS, MARGINS_LOW, Run, RowGeom, SETTLE_MS} from '../rowWindow';
 import {prefetchable} from '../cardArt';
 import {ROW_GAP} from '../homeLayout';
 import {artIdle, limits} from '../artPrefetch';
@@ -55,6 +56,7 @@ export const shelfGeom = (wide: boolean, viewportW: number): RowGeom => ({
   step: (wide ? FRAME_W : CARD_W) + spacing.md,
   cardW: wide ? FRAME_W : CARD_W,
   contentLeft: spacing.contentLeft,
+  right: spacing.pageX,
   viewportW,
   lead: LEAD,
 });
@@ -210,6 +212,7 @@ function Row({
   const focusCard = useCallback(
     (item: HeroItem, index: number) => {
       onItemFocus?.(item, rowIndex ?? 0);
+      cardFocused();
       pinShelf = me;
       focusKey.current = pinKey(item);
       focusItem.current = item;
@@ -322,7 +325,7 @@ function Row({
         trapFocusUp={false}
         trapFocusDown={false}
         style={styles.viewport}>
-        <AuroraRow style={[styles.track, {height: cardH}]} step={geom.step} lead={geom.lead} contentLeft={geom.contentLeft} count={n}>
+        <AuroraRow style={[styles.track, {height: cardH}]} step={geom.step} lead={geom.lead} contentLeft={geom.contentLeft} count={n} most={mostSlid(n, geom)}>
           {slots.items.map((item, i) => {
             if (!item) return null;
             const index = slots.index[i];
@@ -364,8 +367,8 @@ function Row({
 export default React.memo(Row);
 
 export const styles = StyleSheet.create({
-  // Two poster shelves fill the screen exactly when one rests at the page's inset: heading 24, 7 + 5 to
-  // the cards, 186, 8, and this gap make 257 (homeLayout.ts EST_*).
+  // Two poster shelves fill the screen exactly when one rests at the page's inset: heading 24, 13 + 5 to
+  // the cards (the ring of a focused one takes 13), 186, 8, and this gap make 257 (homeLayout.ts EST_*).
   row: {marginBottom: ROW_GAP},
   title: {
     color: colors.text,
@@ -373,7 +376,7 @@ export const styles = StyleSheet.create({
     lineHeight: 24,
     fontWeight: '700',
     letterSpacing: -0.3,
-    marginBottom: 7,
+    marginBottom: 13,
     paddingLeft: spacing.contentLeft,
     paddingRight: spacing.pageX,
   },
@@ -397,10 +400,9 @@ export const styles = StyleSheet.create({
   // it is set from the tallest thing a slot can hold. `alignSelf: flex-start`
   // stops the track stretching to the row's full width.
   track: {alignSelf: 'flex-start'},
-  // Over the cards, under the rail: the strip spans the row's full height
-  // (padding included, so the focus halo fades too) and a little past the
-  // content edge, where the ramp is already near clear.
-  fade: {position: 'absolute', left: 0, top: 0, bottom: 0, width: spacing.contentLeft + 10},
-  fadeImg: {position: 'absolute', left: 0, top: 0, width: spacing.contentLeft + 10, height: '100%'},
+  // Over the cards, under the rail, whose icons stand on plain ground. It is clear where the ring of a
+  // focused first card begins.
+  fade: {position: 'absolute', left: 0, top: 0, bottom: 0, width: spacing.contentLeft - 10},
+  fadeImg: {position: 'absolute', left: 0, top: 0, width: spacing.contentLeft - 10, height: '100%'},
   slot: {position: 'absolute', top: 0},
 });

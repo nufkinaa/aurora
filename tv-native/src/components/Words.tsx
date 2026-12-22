@@ -68,11 +68,11 @@ export default function Words({
   );
 }
 
-const PAD = 13;
+const PAD = 13; // (what a word's white reaches past it, its border included)
 const styles = StyleSheet.create({
   scroll: {flexGrow: 0},
   row: {alignItems: 'center', gap: 2, paddingVertical: 3},
-  word: {minHeight: 42, justifyContent: 'center', paddingHorizontal: PAD, borderRadius: 13},
+  word: {minHeight: 42, justifyContent: 'center', paddingHorizontal: PAD - theme.focus.borderWidth, borderRadius: 13},
   in: {flexDirection: 'row', alignItems: 'baseline', gap: 6},
   text: {fontSize: 17, lineHeight: 23, fontWeight: '600'},
   chosen: {fontWeight: '700'},

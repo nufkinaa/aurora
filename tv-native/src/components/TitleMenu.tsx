@@ -6,6 +6,7 @@ import Line from './Line';
 import Sheet, {Say} from './Sheet';
 import {api, artSrc, HeroItem, ImgSource, LIST_ADDED} from '../api';
 import {afterFocusLeaves} from '../focus';
+import {holdKnown} from '../holdHint';
 import {householdChanged} from '../householdLive';
 import {fromLine, ltr, noteLineShown, titleKey} from '../householdRecs';
 import {leadWords} from '../leadWords';
@@ -31,6 +32,7 @@ export default function TitleMenu({item, onRemove}: {item: HeroItem; onRemove?: 
   const [listed, setListed] = useState<boolean | null>(inList || null);
   const [seen, setSeen] = useState<boolean | null>(item.progress ? !!item.progress.finished : null);
   useEffect(() => {
+    holdKnown();
     track('feat', {f: 'peek'});
     if (!profileId) return;
     let live = true;
@@ -102,7 +104,7 @@ export default function TitleMenu({item, onRemove}: {item: HeroItem; onRemove?: 
     onRemove && <Line key="x" icon="close" label="Remove from Continue Watching" uiId="menu.remove" onPress={then(() => onRemove(item))} />,
     from && <Line key="n" icon="close" label="Not for me" uiId="menu.dismiss" onPress={notForMe} />,
     plays && <Line key="p" icon="play" label={left ? 'Resume' : 'Play'} value={left ? `${lengthWords(left)} left` : null} uiId="menu.play" onPress={play} />,
-    <Line key="d" icon={episode ? 'list' : 'info'} label={episode ? 'All episodes' : 'About this title'} uiId="menu.details" onPress={page} />,
+    <Line key="d" icon={episode ? 'tv' : 'info'} label={episode ? 'All episodes' : 'About this title'} uiId="menu.details" onPress={page} />,
     !inList && mine,
     plays && seen !== null && <Line key="w" icon="xray" label={seen ? 'Mark as not watched' : 'Mark as watched'} uiId="menu.watched" onPress={watched} />,
     !!titleKey(item) && <Line key="r" icon="send" label="Recommend to someone" uiId="menu.recommend" onPress={then(() => openRecommend(item))} />,

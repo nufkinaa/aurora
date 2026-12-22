@@ -29,7 +29,7 @@ export default React.memo(function Cues({cues, time, late, sizePx, look, bottom,
   }, [cues, time, late]);
   if (!text) return null;
   return (
-    <View pointerEvents="none" style={[styles.at, {bottom, top, right}]}>
+    <View pointerEvents="none" style={[styles.at, {bottom, top, right}, right > 0 && styles.beside]}>
       <CueText text={text} sizePx={sizePx} look={look} />
     </View>
   );
@@ -37,4 +37,5 @@ export default React.memo(function Cues({cues, time, late, sizePx, look, bottom,
 
 const styles = StyleSheet.create({
   at: {position: 'absolute', left: 0, alignItems: 'center', paddingHorizontal: '8%'},
+  beside: {paddingHorizontal: 16},
 });

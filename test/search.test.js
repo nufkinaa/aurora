@@ -148,6 +148,8 @@ test("the scoring table: one tier per kind of match, in this order", () => {
   assert.equal(t("club thursday", "The Thursday Murder Club"), 800); // whole words, any order
   assert.equal(t("thurs clu", "The Thursday Murder Club"), 760); // word starts
   assert.equal(t("ception", "Inception"), 700); // inside a word
+  assert.equal(t("spiderman", "The Amazing Spider-Man"), 700); // words run together
+  assert.equal(t("silo", "P.S. I Love You"), 0); // …not letters out of three of them
   assert.equal(t("incepton", "Inception"), 650); // one slip in the whole title
   assert.equal(t("intersteller", "Interstellar"), 650);
   assert.equal(t("murdr club thursday", "The Thursday Murder Club"), 600); // a slip in one word
@@ -303,6 +305,51 @@ test("people and characters: their titles, the library's first, each saying why"
   assert.equal(role.results[0].meta, "Leonardo DiCaprio as Dom Cobb");
 });
 
+test("a person is meant: their own films first, a title that only carries the name after them", async () => {
+  const doc = cat("movie", "World War II with Tom Hardy", 2025, "tt9900010", ["Documentary"]);
+  fixture({ seenTitles: () => [doc], liveCached: () => ({ movies: [doc], shows: [] }) });
+  const r = await local("tom hardy");
+  assert.deepEqual(names(r).slice(0, 3).sort(), ["Dunkirk 2017", "Inception 2010", "The Dark Knight Rises 2012"]);
+  assert.equal(r.results[3].title, "World War II with Tom Hardy");
+  assert.deepEqual([r.person.name, r.person.first, r.person.count], ["Tom Hardy", true, 3]);
+  assert.deepEqual([r.related.length, r.anchor], [0, null], "nothing is 'more like' a person");
+  // …but a title people know that is called like somebody stays the answer
+  fixture({ facts: () => [...FACTS, { imdbId: "tt5013056", cast: ["Troy"] }] });
+  const t = await local("troy");
+  assert.equal(top(t), "Troy 2004");
+  assert.equal(t.person.first, false);
+  assert.deepEqual(t.person.items.map((x) => x.title), ["Dunkirk"]);
+  // a kid is not shown a person none of whose titles it may see
+  fixture();
+  assert.equal((await local("tom hardy", { allow: () => false })).person, undefined);
+});
+
+test("an episode is named: the show first, at that episode, ready to play when it is here", async () => {
+  const bb = cat("show", "Breaking Bad", 2008, "tt0903747", ["Crime"]);
+  const docu = cat("movie", "The Road to El Camino: A Breaking Bad Movie", 2019, "tt9900020", ["Documentary"]);
+  const byName = (q) => ({ movies: [docu], shows: /^breaking bad$/i.test(q) ? [bb] : [] });
+  fixture({ live: async (q) => byName(q) });
+  for (const q of ["breaking bad s2e5", "breaking bad 2x05", "Breaking Bad S02 E05", "breaking bad season 2 episode 5", "s2e5 breaking bad"]) {
+    const r = await full(q);
+    assert.equal(top(r), "Breaking Bad 2008", q);
+    assert.deepEqual(r.episode, { key: "tt0903747", season: 2, episode: 5, title: null, play: null }, q);
+    assert.equal(r.q, q);
+  }
+  // not asked yet: nothing to show, and more is coming
+  const first = await engine.search("breaking bad s2e5", { wait: false });
+  assert.deepEqual([first.results.length, first.pending], [0, true]);
+
+  fixture();
+  assert.deepEqual((await local("sopranos s3e11")).episode, { key: "lib:L3", season: 3, episode: 11, title: "Pine Barrens", play: { id: "e3" } });
+  assert.deepEqual((await local("the sopranos season 2")).episode, { key: "lib:L3", season: 2, episode: null, title: null, play: null });
+  assert.equal((await local("the sopranos episode 5")).episode.season, 1);
+  // words that only look like an episode
+  assert.equal((await local("up season")).episode, undefined);
+  fixture({ seenTitles: () => [cat("movie", "Star Wars: Episode IV - A New Hope", 1977, "tt0076759")] });
+  const sw = await local("star wars episode 4");
+  assert.deepEqual([top(sw), sw.episode], ["Star Wars: Episode IV - A New Hope 1977", undefined], "the title is called that");
+});
+
 test("the synopsis is the last resort, and never under a real title match", async () => {
   fixture();
   const r = await local("heist dreams");
@@ -420,8 +467,9 @@ test("related: a genre query lists the genre (library first); a person query the
   assert.deepEqual(calls.personFetch, []);
   const p = await local("christopher nolan", { wait: true });
   assert.deepEqual(calls.personFetch, ["Christopher Nolan"]);
-  assert.deepEqual([p.relatedKind, p.relatedLabel], ["person", "With Christopher Nolan"]);
-  assert.deepEqual(p.related.map((x) => x.title), ["Oppenheimer"], "Inception is already a result");
+  assert.deepEqual(p.results.slice(0, 2).map((x) => x.title), ["Oppenheimer", "Inception"], "his titles, TMDB's most watched first, each once");
+  assert.equal(new Set(p.results.map((x) => x.key)).size, p.results.length);
+  assert.deepEqual([p.person.name, p.person.first, p.person.count, p.related.length], ["Christopher Nolan", true, 5, 0]);
   await local("inception", { wait: true });
   await local("dune", { wait: true });
   assert.equal(calls.personFetch.length, 1, "a title search never costs a people lookup");

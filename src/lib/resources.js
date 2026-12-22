@@ -1,16 +1,12 @@
-// What this machine gives the server, checked at boot and on every metrics
-// read (cheaply): the Node version, cores and memory, the open-file limit
-// (Linux), free disk where the data lives, and what config.json's check found
-// (lib/configcheck.js). For the admin's Health card and /api/admin/metrics;
-// each problem is also said once in the log at boot.
+// What this machine gives the server, checked at boot and on every metrics read:
+// Node version, cores, memory, the open-file limit (Linux), free disk where the data
+// lives, and lib/configcheck.js's findings. For the admin's Health card and
+// /api/admin/metrics; each problem is said once in the log.
 //
-// The file-handle limit matters because every connection, every video being
-// read, every ffmpeg pipe is one. A Linux box's usual soft limit is 1024: at
-// ~20 viewers with their pictures, sockets and segment files, that runs out,
-// and then EVERYTHING fails — accepting, opening a file, spawning ffmpeg —
-// with EMFILE. So the HTTP server's maxConnections is set from it
-// (applyToServer): past it a new connection is refused at once, and the
-// process keeps handles for its own files. Windows has no such limit.
+// The usual Linux soft limit of 1024 open files runs out at ~20 viewers, and then
+// EVERYTHING fails with EMFILE: accepting, opening a file, spawning ffmpeg. So the
+// HTTP server's maxConnections is set from it (applyToServer), which keeps handles
+// for the process's own files. Windows has no such limit.
 "use strict";
 const fs = require("fs");
 
@@ -68,10 +64,9 @@ const status = () => {
   const checks = [];
   const major = Number(process.versions.node.split(".")[0]);
   checks.push({ id: "node", level: major >= MIN_NODE ? "ok" : "warn", text: `Node ${process.version}${major >= MIN_NODE ? "" : ` — Aurora needs ${MIN_NODE} or newer`}` });
-  // the machine: cores and memory (every OS; on Linux "available" is
-  // /proc/meminfo's MemAvailable — free + reclaimable cache — the number
-  // that says whether a new encoder fits; os.freemem() there leaves the
-  // cache out and reads alarmingly low on any box that has been up a while)
+  // On Linux "available" is /proc/meminfo's MemAvailable (free + reclaimable cache),
+  // the number that says whether a new encoder fits; os.freemem() leaves the cache out
+  // and reads alarmingly low.
   const cores = typeof os.availableParallelism === "function" ? os.availableParallelism() : (os.cpus() || []).length;
   const total = os.totalmem();
   const avail = memAvailable();

@@ -114,8 +114,8 @@ const itemView = (it, i, roots) => {
     ${words(`kind${i}`, it.show ? "show" : "film", [["film", "A film"], ["show", "An episode"]])}
     <div class="fields">${field(i, "title", it.show ? "Show" : "Title", it.title, 'maxlength="120"')}${field(i, "year", "Year", it.year, 'inputmode="numeric" maxlength="4"')}
     ${it.show ? h`${field(i, "season", "Season", it.season, 'inputmode="numeric" maxlength="2"')}${field(i, "episode", "Episode", it.episode, 'inputmode="numeric" maxlength="3"')}` : ""}</div>
-    ${folders.length > 1 ? row({ name: "Where", act: pick(`root${i}`, it.root, folders.map((f, x) => [x, f]), "Where") }) : ""}
-    ${row({ name: "Find its poster and details", note: "Turn it off for a home video.", act: toggle("lookup", it.lookup, "Find its poster and details", i), cls: "last" })}</div>`;
+    ${folders.length > 1 ? row({ ic: "drive", name: "Where", act: pick(`root${i}`, it.root, folders.map((f, x) => [x, f]), "Where") }) : ""}
+    ${row({ ic: "find", name: "Find its poster and details", note: "Turn it off for a home video.", act: toggle("lookup", it.lookup, "Find its poster and details", i), cls: "last" })}</div>`;
 };
 const OVER = ["done", "error", "canceled"];
 const jobView = (j) => {
@@ -214,7 +214,7 @@ for (let i = 0; i < 40; i++) {
 
 export default {
   add: {
-    title: "Add a film or an episode", up: "library", view, on,
+    title: "Add a title", up: "library", view, on,
     load: (s) => { screen = s; return call("/api/admin/uploads"); },
     heard: (m, s) => {
       if (m.type !== "upload_update") return;

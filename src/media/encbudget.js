@@ -1,54 +1,23 @@
-// How many viewers this machine can encode for at once — worked out, not
-// written down.
+// How many viewers this machine can encode for at once. THE UNIT is a thread-second
+// per second of film: one logical CPU, busy for one second, to produce one second.
 //
-// The limit used to be the number 2, in three files. On a desktop i5 that
-// left three quarters of the CPU idle while a third transcoding viewer was
-// told "the server is busy"; on a small laptop CPU two 4K encodes were more
-// than it could do in real time. The right number depends on the machine and
-// on what is being asked, so both are measured.
-//
-// THE UNIT is a thread-second per second of film: one logical CPU, busy for
-// one second, to produce one second of the film (the costs below
-// were measured on the reference machine, an
-// i7-10700K, with its sibling threads busy).
-//
-// WHAT A JOB COSTS (costOf): decoding the source (per megapixel; HEVC more
-// than H.264), encoding the output (per megapixel, a little more than
-// linear), tone mapping when the source is HDR, all scaled by the frame rate.
-// The measured table it is fitted to:
+// WHAT A JOB COSTS (costOf): decoding + encoding, per megapixel, + tone mapping,
+// scaled by the frame rate. Fitted to this table (i7-10700K, its sibling threads
+// busy):
 //     1080p H.264 → 480p 0.44      1080p HEVC → 1080p 1.23    4K HDR → 720p tone-mapped 2.8
 //     1080p H.264 → 720p 0.60      4K HEVC   → 720p  1.9      4K HDR → 1080p tone-mapped 3.7–4.2
 //     1080p HEVC  → 720p 0.73      4K HEVC   → 1080p 2.3–2.5
 //
-// WHAT THE MACHINE HAS (capacity): logical CPUs — less the share other
-// programs on it are using (watched while Aurora itself is encoding nothing:
-// a server that shares its box with a game or a build must not count their
-// cores as its own) — × this machine's speed relative to the reference ×
-// HEADROOM (0.70: the event loop, direct play, downloads and the OS keep the
-// rest, and every encode keeps running faster than the film — measured: at
-// the limit each one makes about 1.2× real time). The speed is MEASURED: the ladder's own x264 settings on a
-// generated 1080p picture, counted in CPU seconds (which do not move with
-// how busy the machine is at that moment), kept in
-// data/cache/encode-calibration.json and measured again when the CPU or
-// ffmpeg changes, or after a month.
+// WHAT THE MACHINE HAS (capacity): logical CPUs, less what other programs use, × its
+// speed against the reference × HEADROOM. The speed is MEASURED in CPU seconds,
+// which do not move with how busy the machine is, and kept in
+// data/cache/encode-calibration.json. Memory is a second limit (memOf).
 //
-// Memory is a second limit: an encoder holds 0.3–1.1 GB (memOf); none is
-// started that would not fit in what is free, less a reserve.
-//
-// THE NUMBER shown to a person ("Automatic: 5 now") is how many standard
-// 1080p transcodes fit: capacity ÷ 1.23. Admission itself is by cost, so a
-// 4K HDR source takes the room of three, and a 480p rung a third of one.
-//
-// WHILE RUNNING: if an encoder that somebody is waiting on makes less than
-// one second of film per second for a while, on a machine whose CPUs are
-// busy, the server is over its real capacity whatever the sums said. New
-// encodes are then refused (the same quick "busy" as at the limit) and the
-// newest background job is shed, until it has caught up.
-//
-// THE OVERRIDE: settings "maxEncodes" — "auto" (the default), or a number
-// 1–16, which is then a plain count as it always was (every encode one slot).
-// Until start() is called (the tests, the first moments of a boot) the limit
-// is the old fixed 2.
+// The number shown to a person ("Automatic: 5 now") is capacity ÷ 1.23, a standard
+// 1080p transcode; admission itself is by cost. When an encoder somebody waits on
+// falls behind real time, new encodes are refused and the newest background job is
+// shed. Settings "maxEncodes" 1–16 is a plain count instead. Until start() is called
+// (the tests, a boot) the limit is 2.
 "use strict";
 const os = require("os");
 const fs = require("fs");
@@ -60,11 +29,9 @@ const COST_REF = 1.23; // 1080p HEVC → 1080p H.264 at 24 fps: "one transcode"
 const MEM_RESERVE_MB = 1024; // left free for the server, the page cache, everything else
 const MEM_SHARE = 0.6; // of all RAM, at the very most, to encoders
 const MAX_FIXED = 16;
-// CPU seconds per second of film for the calibration job (below) on the
-// reference machine (i7-10700K, ffmpeg 6.0 / libx264): the least of 24
-// runs, 2026-10-11 (0.71–0.76 when its cores were free, up to 1.16 with
-// every sibling thread busy). The least is the machine's own figure; the
-// costs above already carry the busy-sibling penalty.
+// CPU seconds per second of film for the calibration job (below) on the reference
+// machine (i7-10700K, ffmpeg 6.0 / libx264): the least of 24 runs. The least is the
+// machine's own figure; the costs above already carry the busy-sibling penalty.
 const REF_CAL = 0.74;
 const CAL_FRAMES = 240; // ten seconds of 1080p at 24 fps
 const CAL_MAX_AGE_MS = 30 * 24 * 3600 * 1000;
@@ -139,10 +106,8 @@ const memOf = (j = {}) => {
 
 // ------------------------------------------------------------- the machine
 
-// The CPUs this process may use: all of them, unless it was started with
-// fewer (an affinity mask, `taskset`, `start /affinity`, a container's
-// cpuset, a cgroup CPU quota — lib/cpucount.js). A 2-core slice of a
-// 16-thread box is sized as 2 cores.
+// The CPUs this process may use: all of them, unless it was started with fewer (an
+// affinity mask, a container's cpuset, a cgroup CPU quota: lib/cpucount.js).
 const restricted = () => { try { return require("../lib/cpucount").restricted(); } catch { return 0; } };
 const logicalCpus = () => restricted() || Math.max(1, deps.cpus().length);
 
@@ -167,11 +132,10 @@ const mode = () => {
 // This machine's per-thread speed relative to the reference machine.
 const speed = () => (state.cal && state.cal.speed > 0 ? state.cal.speed : UNKNOWN_SPEED);
 
-// The share of the CPUs that other programs (and the rest of Aurora) are
-// using: the median of the samples taken while no encode of ours was running
-// (OTHER_KEEP of them, one every OTHER_EVERY_MS — the last ten minutes of
-// such moments). 0 until there is one. Capped: however busy the box, a
-// quarter of it is still counted as ours to try.
+// The share of the CPUs that other programs (and the rest of Aurora) are using: the
+// median of the samples taken while no encode of ours was running (OTHER_KEEP of
+// them, one every OTHER_EVERY_MS). 0 until there is one. Capped: however busy the
+// box, a quarter of it is still counted as ours to try.
 const OTHER_EVERY_MS = 15 * 1000;
 const OTHER_KEEP = 40;
 const OTHER_MAX = 0.75;
@@ -228,7 +192,7 @@ const memBudgetMb = () => Math.max(0, Math.min(deps.freemem() / 1048576 - MEM_RE
 // May a job of this cost start, given what is running (in units)?
 //   running   everything already encoding that this job does not replace
 //   essential the only way its viewer can play the file (else: a courtesy)
-//   alone     nothing else is encoding at all — one encode is always allowed,
+//   alone     nothing else is encoding at all: one encode is always allowed,
 //             whatever it costs (a 4K HDR title on a small machine still plays)
 // Returns { ok, why }.
 const admit = ({ cost, memMb = 0, running = 0, essential = true, replacing = false } = {}) => {
@@ -305,10 +269,9 @@ const measure = async (key) => {
   };
 };
 
-// One timing is one moment: a machine that was busy for those seconds would
-// call itself slow for a month. Timed again a little later, the FASTER
-// answer is kept — the question is what the machine can do (tonemap.js
-// re-times its filter the same way, for the same reason).
+// One timing is one moment: a machine that was busy for those seconds would call
+// itself slow for a month. Timed again a little later, the FASTER answer is kept:
+// the question is what the machine can do.
 const refine = async () => {
   if (!state.cal || deps.viewerBusy() || state.calibrating) return state.cal;
   const again = await measure(state.cal.key);
@@ -320,8 +283,8 @@ const refine = async () => {
   return state.cal;
 };
 
-// Use the kept measurement if it is this CPU and this ffmpeg and not old;
-// otherwise measure — not while somebody's stream is being encoded.
+// Use the kept measurement if it is this CPU and this ffmpeg and not old; otherwise
+// measure, but not while somebody's stream is being encoded.
 const calibrate = () => {
   if (state.calibrating) return state.calibrating;
   state.calibrating = (async () => {
@@ -367,9 +330,9 @@ const sampleCpu = () => {
   return state.cpuBusy;
 };
 
-// An encoder reports how much film it has made since it started. `waited`:
-// somebody is waiting on what it makes right now (an encoder running ahead of
-// its reader, or parked, is not behind anything).
+// An encoder reports how much film it has made since it started. `waited`: somebody
+// is waiting on what it makes right now (one running ahead of its reader, or parked,
+// is not behind anything).
 const progress = (key, filmSec, waited) => {
   const now = deps.now();
   let p = state.progress.get(key);
@@ -400,14 +363,9 @@ const judge = (key, p, now) => {
   // encoder slow, and refusing other viewers would not help it
   const busy = sampleCpu();
   if (busy != null && busy < BUSY_CPU) return;
-  // …and it is AURORA's encoders that keep them busy. Other programs on the
-  // machine (a build, a game, another server) used to be enough: their load
-  // slowed an encode, and every new viewer was refused for it — at 24
-  // streams beside foreign load, encoded starts took 62–83 s (load test,
-  // 2026-10-18). Refusing our own viewers does not give their CPU back. So
-  // the gate closes only when our encoders' own use is at least OWN_SHARE of
-  // what is busy: on a box that only serves, that is always so when it is
-  // behind; beside other work it is said, and nobody is refused for it.
+  // …and it is AURORA's encoders that keep them busy. When other programs slow an
+  // encode, refusing our own viewers does not give their CPU back: the gate closes
+  // only when our encoders' own use is at least OWN_SHARE of what is busy.
   const own = ownShare(now);
   if (busy != null && own < OWN_SHARE * busy) {
     if (now - (state.foreignSaidAt || 0) > 60 * 1000) {
@@ -424,22 +382,17 @@ const judge = (key, p, now) => {
   state.overloadedUntil = now + OVERLOAD_HOLD_MS;
 };
 const overloaded = () => deps.now() < state.overloadedUntil;
-// The x264 preset for an encode started now. A viewer's encode that could
-// not keep up with the film while somebody waited on it (judge: behind real
-// time, a reader short of film) means this machine cannot make the film at
-// "superfast" right now: for the next half hour encodes start at
-// "ultrafast" — 1.6x the speed (measured on two of this PC's cores, 1080p
-// HEVC → H.264: 2.82x real time → 4.49x), a softer picture at the same
-// ceiling, and a film that does not stop to load every minute. A running
-// encoder keeps its preset; the next one (a seek, a resume, another rung,
-// the TV's next offset job) gets the faster one.
+// The x264 preset for an encode started now. A viewer's encode that could not keep
+// up with the film while somebody waited on it (judge) means this machine cannot
+// make it at "superfast" right now: for the next half hour encodes start at
+// "ultrafast", 1.6x the speed for a softer picture at the same ceiling. A running
+// encoder keeps its preset.
 const SLOW_PRESET_MS = 30 * 60 * 1000;
 const presetNow = () => (state.slowAt && deps.now() - state.slowAt < SLOW_PRESET_MS ? "ultrafast" : "superfast");
-// What share of the whole machine Aurora's own encoders are using now: each
-// running encoder's cost (thread-seconds per film-second, on the reference
-// machine) × the film it is making per second ÷ this machine's speed per
-// thread, over all logical CPUs. An encoder too new to have a speed counts
-// as running at real time.
+// What share of the whole machine Aurora's own encoders are using now: each one's
+// cost × the film it is making per second ÷ this machine's speed per thread, over
+// all logical CPUs. An encoder too new to have a speed counts as running at real
+// time.
 const OWN_SHARE = 0.5;
 const ownShare = (now = deps.now()) => {
   let threads = 0;

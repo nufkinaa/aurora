@@ -20,9 +20,12 @@ section > details > summary { font-size: 16px; padding: 18px 0; color: var(--ink
 .finder .seek { margin: 0; padding-right: 0; }
 .finder .x { position: absolute; right: 14px; top: 5px; }
 .hits h3 { font-size: 14px; font-weight: 600; color: var(--ink3); margin: 22px 0 4px; }
+.look { outline: 0; }
 .hits p { padding: 22px 0; }
-.hit { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 13px 12px; margin: 0 -12px; border-radius: 14px; corner-shape: squircle; }
-.hit b { min-width: 0; overflow-wrap: anywhere; } .hit small { flex: none; max-width: 45%; }
+.map > div { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; padding: 12px 0; border-bottom: 1px solid var(--line); } .map > div:last-child { border: 0; }
+.map .hit { min-height: 44px; gap: 11px; padding: 5px 12px; font-size: 15px; } .map .hit b { font-weight: 560; } .map .hit:first-child { grid-column: 1 / -1; } .map .hit:first-child b { font-size: 17px; font-weight: 680; }
+.hit { display: flex; align-items: center; gap: 14px; min-height: 50px; padding: 7px 12px; margin: 0 -12px; border-radius: 14px; corner-shape: squircle; }
+.hit b { flex: 1; min-width: 0; overflow-wrap: anywhere; } .hit .face { width: 32px; height: 32px; border-radius: 10px; font-size: 17px; } .hit small { flex: none; max-width: 45%; }
 .hit:active { background: rgba(226, 222, 255, .08); }
 @media (min-width: 700px) {
   .finder { inset: 0; margin: 12vh auto auto; height: fit-content; max-height: 72vh; border-radius: 24px; background: rgba(20, 18, 36, .96); }

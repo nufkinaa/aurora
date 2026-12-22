@@ -1,20 +1,15 @@
-// Google, as the sign-in routes use it (auth-round, 2026-10-31): the two OAuth
-// clients, the four calls Aurora makes to Google, and the address the browser
-// is sent to. routes/auth.js used to make these calls inline; they live here
-// so the phone app's flow, the website's popup and the TV's code flow share
-// one set — and so a PRIVATE TEST INSTANCE can answer them itself (the mock,
-// lib/googlemock.js), because no test can sign in to a real Google account.
+// Google, as the sign-in routes use it: the OAuth clients, the four calls Aurora
+// makes, and the address the browser is sent to. In one place, so that a PRIVATE
+// TEST INSTANCE can answer them itself (lib/googlemock.js).
 //
-// Two Google OAuth clients, two explicit .env pairs (elia's model):
+// Two OAuth clients, two .env pairs:
 //   GOOGLE_WEB_CLIENT_ID / GOOGLE_WEB_CLIENT_SECRET
-//     — a "Web application" client: the browser popup AND the phone app's
-//       Custom Tab (both come back to /api/auth/google/web-callback, the one
-//       redirect URI registered for it — the phone needs no console change).
+//       a "Web application" client: the browser popup AND the phone app's Custom Tab.
+//       Both come back to /api/auth/google/web-callback, the one registered address.
 //   GOOGLE_TV_CLIENT_ID / GOOGLE_TV_CLIENT_SECRET
-//     — a "TVs and Limited Input devices" client: the code flow, used by the
-//       TV app and by devices that reach the server by raw IP.
-// The old single GOOGLE_CLIENT_ID/SECRET pair still works as a fallback for
-// either.
+//       a "TVs and Limited Input devices" client: the code flow, for the TV app and
+//       for devices that reach the server by raw IP.
+// A single GOOGLE_CLIENT_ID/SECRET pair works as a fallback for either.
 "use strict";
 const mock = require("./googlemock");
 

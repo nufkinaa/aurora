@@ -3,7 +3,8 @@
 import {useEffect} from 'react';
 import {AppState} from 'react-native';
 import {api, getActiveProfile, Item} from '../../api';
-import {sayFrom} from '../../playback/parts/arm';
+import {resumePoint} from '../../episodeRules';
+import {askRate, placed, sayFrom} from '../../playback/parts/arm';
 import {at as place} from '../../playback/parts/label';
 import type {Session} from '../../playback/session';
 import {isOpen, reportActivity} from '../../realtime';
@@ -64,8 +65,7 @@ export const useSaved = (p: Session, copy: Saved) => {
   useEffect(() => {
     const by = who(copy);
     const history = by ? api.stateIfFresh(by, HISTORY_MS)?.progress : null;
-    const at = resumeFrom(copy, (history as Record<string, ServerRow> | null | undefined)?.[copy.id]);
-    if (!p.restart && at > 10 && (!copy.duration || at < copy.duration - 20)) p.resumeAt = Math.max(0, at - 4);
+    const left = resumeFrom(copy, (history as Record<string, ServerRow> | null | undefined)?.[copy.id]);
     p.dur = copy.duration || 0;
     const item = {
       id: copy.id,
@@ -82,6 +82,8 @@ export const useSaved = (p: Session, copy: Saved) => {
     } as Item;
     p.set({item, duration: p.dur});
     p.addSubs(copy.subs.map((t, i) => ({label: t.label || `Subtitles ${i + 1}`, lang: t.lang, url: file(t.file)})));
+    askRate(p);
+    placed(p, (!p.restart && resumePoint(left, copy.duration)) || 0);
   }, [p, copy]);
 
   // What was really played: said live while a server hears it, else kept and sent later.

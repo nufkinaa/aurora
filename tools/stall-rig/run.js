@@ -363,7 +363,7 @@ const run = async () => {
       const film = cl.title.duration;
       const now = await p.evaluate(() => {
         window.__rig.ourSeekUntil = performance.timeOrigin + performance.now() + 30000;
-        const el = document.querySelector(".player .scrub-row > span");
+        const el = document.querySelector(".player .track-row > :first-child");
         const parts = el ? el.textContent.trim().split(":").map(Number) : [];
         return parts.length && parts.every(Number.isFinite) ? parts.reduce((a, n) => a * 60 + n, 0) : null;
       }).catch(() => null);

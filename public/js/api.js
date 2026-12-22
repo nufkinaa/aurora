@@ -1,6 +1,6 @@
 // Thin API client.
 import { takeBlur } from "./blur.js";
-import { ls } from "./store.js";
+import { ls, keepHere } from "./store.js";
 
 // Unlock token for the active protected profile, attached to every request so
 // the server lets through reads/writes for that profile.
@@ -28,6 +28,10 @@ const withBlur = (options, headers) =>
 // A plain GET that matches one takes that answer, once, only while fresh, and only a 200: a
 // refusal or an old answer must never stand in for a real one.
 const EARLY_MAX_AGE_MS = 15000;
+// Signed in as the remembered profile (main.js, once "who am I" says so): what was asked with the
+// cookie alone is that profile's own answer, whatever unlock token the call carries by now.
+let earlyIsMine = false;
+export const trustEarly = () => { earlyIsMine = true; };
 const takeEarly = (url, options) => {
   try {
     const store = window.__auroraEarly;
@@ -41,7 +45,7 @@ const takeEarly = (url, options) => {
       if (names.length !== 1 || names[0] !== "X-Profile-Token") return null;
       token = options.headers["X-Profile-Token"] || "";
     }
-    const key = `${url}|${token}`;
+    const key = !store[`${url}|${token}`] && earlyIsMine ? `${url}|` : `${url}|${token}`;
     const hit = store[key];
     if (!hit) return null;
     delete store[key];
@@ -290,9 +294,10 @@ export const api = {
   // An AirPlay link for the stream an Apple TV should play (public/js/airplay.js,
   // src/routes/airplay.js) -> { url, expiresAt, needed }
   airplayLink: (path, profileId) => post("/api/airplay/link", { path, ...(profileId ? { profile: profileId } : {}) }),
+  // What a list shows and sorts by, of everything here (a title's page asks for the title itself).
   // `profileId` is in the address because the service worker keeps answers by URL: offline, a
   // child must never get the list a grown-up loaded here.
-  library: (profileId) => json(profileId ? `/api/library?profile=${encodeURIComponent(profileId)}` : "/api/library"),
+  library: (profileId) => json(`/api/library?slim=1${profileId ? `&profile=${encodeURIComponent(profileId)}` : ""}`),
   // One Home request in flight per profile, shared by the screen, its refresh and the prefetch
   // (after the history writes on their way, see above).
   home: (profileId) => {
@@ -315,8 +320,12 @@ export const api = {
     const profile = ls.get("aurora-profile") || "";
     // ?caps=: how the file plays in THIS browser comes back with it (`play`)
     const caps = capsIdNow ? `${profile ? "&" : "?"}caps=${capsIdNow}` : "";
-    return warmed(`/api/item/${encodeURIComponent(id)}${profile ? `?profile=${encodeURIComponent(profile)}` : ""}${caps}`, 60 * 1000, { low });
+    // (a party watches one and the same file: the version you chose for yourself waits)
+    const same = /[?&]party=/.test(globalThis.location?.hash || "") ? `${profile || caps ? "&" : "?"}exact=1` : "";
+    return warmed(`/api/item/${encodeURIComponent(id)}${profile ? `?profile=${encodeURIComponent(profile)}` : ""}${caps}${same}`, 60 * 1000, { low });
   },
+  // This copy is the one Play uses for its title, from now on and everywhere.
+  chooseVersion: (profileId, itemId) => post(`/api/profiles/${encodeURIComponent(profileId)}/version`, { itemId }),
   // what this browser can play (avcaps.js) → { id }
   reportCaps: (report) => post("/api/caps", report),
   search: (q) => json(`/api/search?q=${encodeURIComponent(q)}`),
@@ -467,10 +476,11 @@ export const api = {
 
   serverInfo: () => json("/api/server-info"),
 
-  // Sign-in: the session is an HttpOnly cookie. `token`: an unlock token to ask with before any
+  // Sign-in: the session is an HttpOnly cookie. `keep`: whether this device stays signed in
+  // (store.js keepHere). `token`: an unlock token to ask with before any
   // profile is active.
   me: (token) => json("/api/me", token ? { headers: { "X-Profile-Token": token } } : {}),
-  login: (username, password) => post("/api/auth/login", { username, password }),
+  login: (username, password, keep) => post("/api/auth/login", { username, password, keep }),
   logout: () => post("/api/auth/logout", {}),
   signupRequest: (fields) => post("/api/auth/signup", fields),
   accountSessions: () => json("/api/auth/sessions"),
@@ -482,12 +492,12 @@ export const api = {
   // session → profile unlock token (a signed-in device never retypes the password)
   sessionProfileToken: () => post("/api/auth/profile-token", {}),
   setProfileEmail: (profileId, email) => post(`/api/profiles/${encodeURIComponent(profileId)}/email`, { email }),
-  googleWebFinish: (state) => post("/api/auth/google/web-finish", { state }),
+  googleWebFinish: (state, keep) => post("/api/auth/google/web-finish", { state, keep }),
   // TV pairing by QR: the phone's confirm screen (#/pair/:code)
   devicePairDescribe: (code) => json(`/api/auth/device/describe/${encodeURIComponent(code)}`),
   devicePairApprove: (code) => post("/api/auth/device/approve", { code }),
   googleStart: () => post("/api/auth/google/start", {}),
-  googlePoll: (pollId) => post("/api/auth/google/poll", { pollId }),
+  googlePoll: (pollId, keep) => post("/api/auth/google/poll", { pollId, keep }),
   googleLink: (pollId) => post("/api/auth/google/link", { pollId }),
   // ---- auth-round: Google with a purpose, password reset ----
   googleStartFor: (intent) => post("/api/auth/google/start", { intent }),
@@ -499,10 +509,10 @@ export const api = {
   resetWithCodeFor: (profileId, code) => post("/api/auth/reset/code", { profileId, code }),
   resetEmail: (identifier) => post("/api/auth/reset/email", { identifier }),
   resetCheck: (token) => post("/api/auth/reset/check", { token }),
-  resetComplete: (token, newPassword, signOutOthers = true) => post("/api/auth/reset/complete", { token, newPassword, signOutOthers }),
+  resetComplete: (token, newPassword, signOutOthers = true, keep = undefined) => post("/api/auth/reset/complete", { token, newPassword, signOutOthers, keep }),
   passwordOptions: () => json("/api/auth/password/options"),
-  changePassword: (newPassword, currentPassword, signOutOthers = false, clientId) =>
-    post("/api/auth/password", { newPassword, ...(currentPassword ? { currentPassword } : {}), signOutOthers, ...(clientId ? { clientId } : {}) }),
+  changePassword: (newPassword, currentPassword, signOutOthers = false, clientId, keep) =>
+    post("/api/auth/password", { newPassword, keep, ...(currentPassword ? { currentPassword } : {}), signOutOthers, ...(clientId ? { clientId } : {}) }),
   suggest: (q, type, limit, { profileId = "", signal } = {}) =>
     json(
       `/api/search/suggest?v=2&q=${encodeURIComponent(q)}${type ? `&type=${type}` : ""}${limit ? `&limit=${limit}` : ""}` +
@@ -519,22 +529,20 @@ export const api = {
   subtitleResyncStatus: (body) => post("/api/subtitles/resync/status", body),
   subtitleResyncUndo: (body) => post("/api/subtitles/resync/undo", body),
   report: (text, context, profile) => post("/api/reports", { text, context, profile }),
+  reportsFixed: (id) => post(`/api/profiles/${id}/reports/told`, {}),
   profiles: () => json("/api/profiles"),
   // `pin`: the household PIN, which opens a grown-up's profile that has no
   // password once the house has a kids profile (the server answers
   // `pinRequired` when it wants one)
-  unlockProfile: (id, password, pin) => post(`/api/profiles/${id}/unlock`, pin ? { password, pin } : { password }),
+  unlockProfile: (id, password, pin, keep = keepHere(id)) => post(`/api/profiles/${id}/unlock`, { password, keep, ...(pin ? { pin } : {}) }),
   // `clientId` (optional): this tab's socket, so a forced reset saved here
   // does not tell this very tab that the profile was signed out
   setPassword: (id, newPassword, currentPassword, clientId) =>
-    post(`/api/profiles/${id}/password`, { newPassword, currentPassword, ...(clientId ? { clientId } : {}) }),
+    post(`/api/profiles/${id}/password`, { newPassword, currentPassword, keep: keepHere(id), ...(clientId ? { clientId } : {}) }),
   createProfile: (fields) => post("/api/profiles", fields),
-  // Seconds watched today — only the narrator's "you've been at this a while" uses it.
-  todayWatchTime: (id) => json(`/api/profiles/${encodeURIComponent(id)}/today`),
   wrapped: (id) => json(`/api/profiles/${id}/wrapped`),
-  // Home's remark (src/lib/remarks; public/js/remark.js builds the query:
-  // the device's clock and the ids it was shown lately) -> { id, text, kind }
-  remark: (id, query = "") => json(`/api/profiles/${id}/remark${query ? `?${query}` : ""}`),
+  // one line in Aurora's voice (src/lib/remarks), by this device's clock -> { id, text, kind }, or null
+  remark: (id) => json(`/api/profiles/${id}/remark?tzo=${new Date().getTimezoneOffset()}&tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || "")}`),
   uploadAvatar: (id, file) =>
     json(`/api/profiles/${id}/avatar-image`, {
       method: "POST",
@@ -543,6 +551,7 @@ export const api = {
     }),
   removeAvatar: (id) => json(`/api/profiles/${id}/avatar-image`, { method: "DELETE" }),
   taste: (id) => json(`/api/profiles/${id}/taste`),
+  tasteNew: (id) => json(`/api/profiles/${id}/taste?new=1`), // -> { fresh }: nothing known of them yet
   follow: (id, imdbId, on, title) => post(`/api/profiles/${id}/follow`, { imdbId, on, title }),
   pushKey: () => json("/api/push/key"),
   pushSet: (id, body) => post(`/api/profiles/${id}/push`, body),
@@ -582,14 +591,18 @@ export const api = {
     historyWrite(post(`/api/profiles/${id}/progress`, { itemId, position, duration, item, ...(extra || {}) })),
   clearProgress: (id, itemId) =>
     historyWrite(json(`/api/profiles/${id}/progress/${encodeURIComponent(itemId)}`, { method: "DELETE" })),
+  // What this person has watched, one line per film or show; one line of it gone, or (no key) all.
+  watchHistory: (id) => json(`/api/profiles/${id}/watch-history`),
+  forgetHistory: (id, key = null) =>
+    historyWrite(json(`/api/profiles/${id}/watch-history${key ? `/${encodeURIComponent(key)}` : ""}`, { method: "DELETE", keepalive: true })),
   // Marked by hand: never read as "watched it just now". Unwatched puts back what the mark
   // replaced; `restore` sends the row to put back. One entry, or { items: [...] }.
   markWatched: (id, entry) => historyWrite(post(`/api/profiles/${id}/progress/mark`, entry)),
   // Hide a show's synthesized "up next" card. clearProgress can't — the card's
   // id is the NEXT episode's, while the progress row lives under the previous
   // one, so deleting by the card's id was a silent no-op.
-  dismissUpNext: (id, showId, episodeId) =>
-    historyWrite(post(`/api/profiles/${id}/upnext-dismiss`, { showId, episodeId })),
+  dismissUpNext: (id, showId, episodeId, undo = false) =>
+    historyWrite(post(`/api/profiles/${id}/upnext-dismiss`, { showId, episodeId, ...(undo ? { undo } : {}) })),
   // itemOrRef: a local id string, or a stream ref {imdbId, type, title, poster, year}
   toggleWatchlist: (id, itemOrRef, add) => {
     forgetWarm(`/api/profiles/${id}/watchlist`); // the list is about to change
@@ -598,12 +611,16 @@ export const api = {
   },
   watchlist: (id, { low = false } = {}) => warmed(`/api/profiles/${id}/watchlist`, 60 * 1000, { low }),
   rate: (id, itemId, stars) => post(`/api/profiles/${id}/rating`, { itemId, stars }),
+  // The end of a film. May it be asked about: yes once for each title, whatever screen it ends on.
+  mayAskVerdict: (id, itemId) => post(`/api/profiles/${id}/verdict`, { itemId, ask: true }).then((r) => !!(r && r.ask)),
+  verdict: (id, itemId, verdict) => post(`/api/profiles/${id}/verdict`, { itemId, verdict }),
 
   // Recommendations between the people of the household (src/routes/household.js;
   // the rules: src/media/household.js). `id` is the acting profile.
   //   recommendPeople -> { people: [{ id, name, avatar, avatarImage, color, state, line, waitMin, note? }], noteMax }
-  recommendPeople: (id, key, type) =>
-    json(`/api/profiles/${encodeURIComponent(id)}/recommend/people?key=${encodeURIComponent(key || "")}${type ? `&type=${encodeURIComponent(type)}` : ""}`),
+  //   (`together`: who can be asked in to watch it)
+  recommendPeople: (id, key, type, together = false) =>
+    json(`/api/profiles/${encodeURIComponent(id)}/recommend/people?key=${encodeURIComponent(key || "")}${type ? `&type=${encodeURIComponent(type)}` : ""}${together ? "&together=1" : ""}`),
   //   recommend -> { sent: [{ to, name, updated }], refused: [{ to, name, reason, line }], line }
   recommend: (id, to, title, note) => post(`/api/profiles/${encodeURIComponent(id)}/recommend`, { to, title, note }),
   // The Calendar (src/media/calendar.js). `locale`: the day names; ?tz=: this device's days;
@@ -612,13 +629,13 @@ export const api = {
     const q = ["grid=1", locale ? `locale=${encodeURIComponent(locale)}` : "", tz ? `tz=${encodeURIComponent(tz)}` : ""].filter(Boolean).join("&");
     return json(`/api/profiles/${encodeURIComponent(id)}/calendar?${q}`);
   },
-  calendarSave: (id, save) => post(`/api/profiles/${encodeURIComponent(id)}/calendar/save`, save),
   household: (id, from = null) =>
     json(`/api/profiles/${encodeURIComponent(id)}/household${from ? `?from=${encodeURIComponent(from)}` : ""}`),
   householdFor: (id, key) => json(`/api/profiles/${encodeURIComponent(id)}/household/for?key=${encodeURIComponent(key)}`),
   householdDismiss: (id, key, undo = false) => post(`/api/profiles/${encodeURIComponent(id)}/household/dismiss`, { key, ...(undo ? { undo: true } : {}) }),
   householdSeen: (id) => post(`/api/profiles/${encodeURIComponent(id)}/household/seen`, {}),
   householdSent: (id) => json(`/api/profiles/${encodeURIComponent(id)}/household/sent`),
+  householdLoved: (id) => json(`/api/profiles/${encodeURIComponent(id)}/household/loved`),
   householdSettings: (id) => json(`/api/profiles/${encodeURIComponent(id)}/household/settings`),
   setHouseholdSettings: (id, body) => post(`/api/profiles/${encodeURIComponent(id)}/household/settings`, body),
   setPreferences: (id, likedGenres) => post(`/api/profiles/${id}/preferences`, { likedGenres }),

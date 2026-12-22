@@ -1,12 +1,7 @@
-// Resolve a library title to its IMDb id.
+// Resolve a library title to its IMDb id. The scanner never records one, but episode
+// lists, sources and subtitle providers are all keyed by it.
 //
-// The scanner never records one — local metadata comes from TMDB and filenames —
-// but everything on the streaming side (episode lists, torrent sources, subtitle
-// providers) is keyed by IMDb id. Two callers need this: the detail page, so an
-// owned title can still offer sources, and the subtitle backfill tool.
-//
-// Answers are cached on disk forever. They cannot change, and the detail page
-// asks on every view.
+// Answers are cached on disk forever: they cannot change, and the detail page asks on every view.
 const path = require("path");
 const config = require("../config");
 const discover = require("./discover");
@@ -45,9 +40,9 @@ const resolve = async (title, type, year) => {
     const pool = (kind === "show" ? results.shows : results.movies).filter((m) => m.imdbId);
     const want = norm(clean);
     const exact = pool.filter((m) => norm(m.title) === want);
-    // Folder names carry extra words ("Avatar Movie" for Avatar), so also accept
-    // a candidate whose title is a prefix of ours — but only with the year
-    // agreeing, which is what keeps "Alien" off "Alien Romulus".
+    // Folder names carry extra words ("Avatar Movie" for Avatar), so a candidate whose
+    // title is a prefix of ours counts too, but only with the year agreeing: that keeps
+    // "Alien" off "Alien Romulus".
     const loose = pool.filter(
       (m) => norm(m.title).startsWith(want) ||
         (year && m.year && Math.abs(m.year - year) <= 1 && want.startsWith(norm(m.title)))
@@ -64,9 +59,8 @@ const resolve = async (title, type, year) => {
     return null;
   }
 
-  // (the version says "an id changed": asking again and getting the same
-  // answer — or the same "no match" — is not a change, and must not make
-  // everything built over this cache rebuild itself, once per library title)
+  // The same answer again (or the same "no match") is not a change: everything built
+  // over this cache rebuilds when the version moves.
   const changed = !hit || (hit.imdbId || null) !== imdbId;
   store.data[key] = { imdbId, at: Date.now() };
   if (changed && (imdbId || (hit && hit.imdbId))) version++;
@@ -74,19 +68,17 @@ const resolve = async (title, type, year) => {
   return imdbId;
 };
 
-// Synchronous cache peek — the resolution a previous resolve() stored, or
-// null. Never touches the network; identity matching leans on this so it can
-// run inside request handlers.
+// What a previous resolve() stored, or null. Never touches the network, so identity
+// matching can run inside request handlers.
 const cachedIdFor = (title, type, year) => {
   const hit = store.data[keyFor(type, title, year)];
   return (hit && hit.imdbId) || null;
 };
 
-// Seed the cache with an id we KNOW — a finished download carries the exact
-// IMDb id the viewer picked, so the file it landed as never has to be guessed
-// at by title. Filed under exactly the (title, year) the scanner will read
-// off the folder: a year-less key would also claim any same-titled older film
-// sitting in a year-less folder (Dune 1984 answering for Dune 2021).
+// Seed the cache with an id we KNOW: a finished download carries the one the viewer
+// picked. Filed under exactly the (title, year) the scanner will read off the
+// folder. A year-less key would also claim a same-titled older film in a year-less
+// folder (Dune 1984 answering for Dune 2021).
 const remember = (title, type, year, imdbId) => {
   const clean = String(title || "").trim();
   if (!clean || !/^tt\d+$/.test(String(imdbId || ""))) return;

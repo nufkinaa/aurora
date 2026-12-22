@@ -60,8 +60,6 @@ type Props = {
   noScale?: boolean;
   // Per-element focus scale (a card 1.055, a full-width row 1.01).
   scaleTo?: number;
-  // Rise toward the viewer, in dp, on the same spring as the scale.
-  lift?: number;
   // Override the ring's drop shadow: `<x> <y> <blur> <color>`.
   shadow?: string;
   accessibilityLabel?: string;
@@ -106,9 +104,11 @@ type Props = {
 const rings = new Map<object, () => void>();
 let litRing: object | null = null;
 
-// The white copy of an inverting element, over its whole box (the border included).
+// The white copy of an inverting element, over its whole box (the border included). It has the look and
+// the inner layout of the element, and none of what places the element among its neighbours.
+const OUTER = /^(margin|min|max|width$|height$|flex(Grow|Shrink|Basis)?$|alignSelf|aspectRatio|boxShadow|borderColor|opacity|transform)/;
 const White = ({style, children}: {style: ViewStyle; children: React.ReactNode}) => {
-  const {margin, marginTop, marginBottom, marginLeft, marginRight, alignSelf, flex, flexGrow, flexShrink, width, height, minHeight, minWidth, maxWidth, boxShadow, borderColor, ...inner} = style as Record<string, unknown> & ViewStyle;
+  const inner = Object.fromEntries(Object.entries(style).filter(([k]) => !OUTER.test(k))) as ViewStyle;
   const out = -((style.borderWidth as number) || 0);
   return <View style={[inner, styles.white, {top: out, left: out, right: out, bottom: out}]}>{children}</View>;
 };
@@ -130,7 +130,6 @@ function TouchFocusable({
   light,
   noScale,
   scaleTo,
-  lift,
   ring: ringProp = 'white',
   shadow,
   accessibilityLabel,
@@ -195,10 +194,6 @@ function TouchFocusable({
   const to = scaleTo ?? focus.scale;
   // (past 1, so the spring's overshoot is not clipped)
   const scale = useMemo(() => springAnim.interpolate({inputRange: [0, 1, 2], outputRange: [1, to, to * 2 - 1]}), [springAnim, to]);
-  const translateY = useMemo(
-    () => (lift ? springAnim.interpolate({inputRange: [0, 1, 2], outputRange: [0, -lift, -lift * 2]}) : null),
-    [springAnim, lift],
-  );
 
   return (
     <AnimatedPressable
@@ -233,7 +228,7 @@ function TouchFocusable({
         styles.base,
         round && {borderRadius: radius.pill},
         style,
-        !noScale && {transform: translateY ? [{scale}, {translateY}] : [{scale}]},
+        !noScale && {transform: [{scale}]},
       ]}>
       {highlightColor ? (
         <Animated.View
@@ -276,7 +271,8 @@ function TouchFocusable({
 
 // ---- the TV --------------------------------------------------------------------
 
-type FocusNode = {requestTVFocus: () => void; readonly _nativeTag?: number};
+type Box = (x: number, y: number, width: number, height: number) => void;
+type FocusNode = {requestTVFocus: () => void; measureInWindow: (then: Box) => void; readonly _nativeTag?: number};
 
 // `<offsetX> <offsetY> <blur> <color>`, lengths in dp with an optional `px`.
 const parseShadow = (s: string) => {
@@ -308,7 +304,6 @@ function NativeFocusable({
   light,
   noScale,
   scaleTo,
-  lift,
   ring: ringProp = 'white',
   shadow,
   accessibilityLabel,
@@ -333,6 +328,8 @@ function NativeFocusable({
       requestTVFocus: () => {
         if (host.current) Commands.requestTVFocus(host.current);
       },
+      // (focus.ts focusedBox: where what has the focus stands)
+      measureInWindow: then => host.current?.measureInWindow(then),
       // (what findNodeHandle reads: a focus guide can be given this as its destination)
       get _nativeTag() {
         return (host.current as {__nativeTag?: number} | null)?.__nativeTag;
@@ -395,7 +392,6 @@ function NativeFocusable({
       highlightColor={highlightColor}
       scaleTo={scaleTo ?? focus.scale}
       noScale={!!noScale}
-      lift={lift ?? 0}
       edgeLeft={!!edgeLeft}
       edgeRight={!!edgeRight}
       holdLeft={!!holdLeft}

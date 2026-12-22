@@ -4,7 +4,7 @@
 // so the focused shelf rests in view; the picture lies behind it, stands still and fades. The first
 // shelf drives the first screen (HomeHero.tsx). What is on it: useHome.ts.
 import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, StyleSheet, View} from 'react-native';
+import {ActivityIndicator, BackHandler, StyleSheet, View} from 'react-native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Btn from '../components/Btn';
 import Column, {ColumnApi} from '../components/Column';
@@ -13,12 +13,12 @@ import NavRail from '../components/NavRail';
 import Row, {shelfGeom} from '../components/Row';
 import {Empty, ErrorState} from '../components/States';
 import {Star} from '../play/Star';
-import {api, HeroItem, HomeRow, PartySummary} from '../api';
+import {HeroItem, HomeRow, PartySummary} from '../api';
 import {useApp} from '../AppContext';
 import {artForget, artIdle, limits as artLimits} from '../artPrefetch';
 import {emptyHomeLine} from '../browseCopy';
 import {prefetchable} from '../cardArt';
-import {pressMovedFocus, requestRailOpen, useFocusFallback, useIsLive, useTVKeys} from '../focus';
+import {noteOwnFocusMove, pressMovedFocus, requestRailOpen, useFocusFallback, useIsLive, useTVKeys} from '../focus';
 import {colRowId, columnTargets, EST_SHELF_H, EST_WIDE_H, Layout, layoutOf, restOffset, visibleBetween} from '../homeLayout';
 import {lookOf} from '../homeLook';
 import {itemKey, Look} from '../homeMerge';
@@ -33,6 +33,7 @@ import {openItem} from '../openItem';
 import {openPeek} from '../overlay';
 import {resolvePartyRoute} from '../party';
 import {measureOnce} from '../perfTier';
+import {warmStart} from '../playback/ahead';
 import {warmItem, warmSections} from '../prefetch';
 import {restWindow} from '../rowWindow';
 import {homeUsable} from '../telemetry';
@@ -64,7 +65,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   const wrapped = useWrappedShortcut();
   useRouteShown(data !== null);
   // Where focus goes when it is lost: the first button of whatever state shows.
-  const escape = useRef(null);
+  const escape = useRef<{requestTVFocus?: () => void} | null>(null);
   useFocusFallback(escape);
   useEffect(() => {
     if (data) warmSections();
@@ -137,8 +138,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
     useCallback(
       (action: 'play' | 'detail', item: HeroItem) => {
         if (action !== 'play' || item.source === 'stream' || item.type === 'show' || String(item.id).startsWith('torrent|')) return;
-        api.item(item.id, profileId || undefined).catch(() => {});
-        api.keyframes(item.id).catch(() => {});
+        if (profileId) warmStart(item.id, profileId, item.progress);
       },
       [profileId],
     ),
@@ -272,6 +272,17 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
       if (evt.eventType === 'up' && onButtons.current && focusRow.current < 0 && !pressMovedFocus()) requestRailOpen();
     }, []),
   );
+  // Back from further down goes to the top, as in every list; from there it leaves.
+  useEffect(() => {
+    if (!live) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (focusRow.current < 1 || !escape.current?.requestTVFocus) return false;
+      noteOwnFocusMove();
+      escape.current.requestTVFocus();
+      return true;
+    });
+    return () => sub.remove();
+  }, [live]);
   const more = useCallback((item: HeroItem) => openPeek(item, rowsRef.current[0]?.id === CONTINUE ? remove : undefined), [remove]);
 
   const renderRow = (r: HomeRow, i: number) => (

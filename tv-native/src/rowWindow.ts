@@ -9,6 +9,8 @@ export type RowGeom = {
   cardW: number;
   /** Where card 0's left edge sits when the shelf has not slid, dp. */
   contentLeft: number;
+  /** The room kept free at the right when the shelf has slid to its end, dp. */
+  right: number;
   /** The viewport's width, dp. */
   viewportW: number;
   /** How many cards stay to the left of the focused one once sliding. */
@@ -49,13 +51,15 @@ export function runMargins(m: Margins, n: number): Margins {
   return list[extra] || (list[extra] = {lead: m.lead + extra, trail: m.trail});
 }
 
+/** How many cards a shelf of `n` slides at most: its last screen stays full, and focus walks on to its end. */
+export const mostSlid = (n: number, g: RowGeom) => Math.max(0, n - Math.floor((g.viewportW - g.right - g.contentLeft + g.step - g.cardW) / g.step));
 /** How far the shelf has slid, at rest, with card `f` focused. */
-const slideFor = (f: number, g: RowGeom) => Math.max(0, f - g.lead) * g.step;
+const slideFor = (f: number, n: number, g: RowGeom) => Math.max(0, Math.min(f - g.lead, mostSlid(n, g))) * g.step;
 
 /** The cards any part of which is inside the viewport at rest, focus on `f`
  *  — inclusive indices, clamped to the shelf. */
 export function visibleRange(f: number, n: number, g: RowGeom): {first: number; last: number} {
-  const tx = slideFor(f, g);
+  const tx = slideFor(f, n, g);
   // card i spans [contentLeft + i*step - tx, … + cardW); on screen when its
   // right edge is > 0 and its left edge is < viewportW
   const first = Math.floor((tx - g.contentLeft - g.cardW) / g.step) + 1;

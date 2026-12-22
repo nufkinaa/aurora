@@ -1,18 +1,9 @@
-// Is a film actually watchable at home yet?
+// Is a film actually watchable at home yet? Cinemeta's `released` / `releaseInfo` is
+// the THEATRICAL date, so a film that opened in cinemas last week reads as released.
 //
-// "New Movies" used to mean "recently downloaded", and the obvious fix — sort the
-// catalogue by release date — is wrong for a different reason: Cinemeta's
-// `released` / `releaseInfo` is the THEATRICAL date. A film that opened in cinemas
-// last week reads as released, so the row fills up with titles nobody can watch
-// yet, mixed in with ones that were announced and have no release at all.
-//
-// TMDB is the only source that separates those. Its release_dates endpoint tags
-// every date with a type, so "can I watch this at home" is a real question with a
-// real answer: is there a digital, physical or TV release whose date has passed.
-//
-// Needs a tmdbApiKey. Without one every lookup returns an "unknown" verdict and
-// callers fall back to the year heuristic, so the feature degrades to roughly
-// what it was rather than emptying the rows.
+// TMDB's release_dates endpoint tags every date with a type: the question is whether
+// a digital, physical or TV release has passed. Without a tmdbApiKey every lookup is
+// "unknown" and callers fall back to the year.
 const path = require("path");
 const config = require("../config");
 const torrent = require("./torrent");
@@ -29,17 +20,15 @@ const store = new JsonStore(path.join(config.CACHE_DIR, "availability.json"), {
 });
 if (!store.data.titles) store.data.titles = {};
 
-// A "yes, it's out" verdict never expires — a release cannot un-happen. A "not
-// yet" one has to, because that is exactly the answer that changes: today's
-// theatrical-only film is next month's digital release.
+// A "yes, it's out" verdict never expires: a release cannot un-happen. A "not yet"
+// has to: today's theatrical-only film is next month's digital release.
 const PENDING_TTL = 12 * 3600 * 1000;
 // How many real releases make a film effectively out. More than one, because a
-// single mislabelled junk torrent should not flip a verdict; low, because a film
-// that has genuinely leaked has dozens.
+// single mislabelled torrent should not flip a verdict; low, because a film that has
+// genuinely leaked has dozens.
 const ENOUGH_STREAMS = 3;
-// Anything this old is out on something by now, and asking TMDB about a 2011 film
-// is two requests spent to be told what the year already said. Only titles from
-// this year and last are actually ambiguous.
+// Anything older is out on something by now. Only titles from this year and last are
+// ambiguous, and worth TMDB's two requests.
 const AMBIGUOUS_YEARS = 2;
 // A cold cache would otherwise fire two requests per recent title in one go. The
 // verdicts persist, so this only bites on the very first warm.
@@ -89,20 +78,12 @@ const lookup = async (imdbId, now) => {
   return { home: homeAt !== null && homeAt <= now, homeAt, theatricalAt };
 };
 
-// Does this film actually have watchable releases out there?
+// Does this film actually have watchable releases out there? TMDB's digital date is
+// when the STUDIO sells it: a film can have a full page of 1080p sources weeks
+// before, and "upcoming" is the wrong word for a film you can press play on.
 //
-// The reason this exists: TMDB's digital date is the date the STUDIO sells it,
-// which is not the date it becomes watchable here. The Death of Robin Hood left
-// cinemas in June with a digital date of 4 August, and sat in Upcoming with a
-// full page of 1080p sources behind it — "upcoming" is the wrong word for a film
-// you can press play on. So rather than guessing a theatrical-to-digital window,
-// ask the source list.
-//
-// CAMs are excluded deliberately: a camcorder rip is what a film still IN cinemas
-// has, and treating that as "out" would undo the whole point of the split. It is
-// what keeps Moana in Upcoming three weeks into its run — all five of its sources
-// are CAMs — while Robin Hood, with 24 clean 1080p ones, moves out of it. Packs
-// too: a boxset listing is not evidence about this one film.
+// CAMs are excluded: a camcorder rip is what a film still IN cinemas has. Packs too:
+// a boxset listing is not evidence about this one film.
 const hasRealStreams = async (imdbId) => {
   const { streams } = await torrent.getSources("movie", imdbId);
   return (streams || []).filter((s) => !s.cam && !s.pack).length >= ENOUGH_STREAMS;
@@ -114,15 +95,13 @@ const isAvailable = (entry) => !!entry && (entry.home === true || entry.streamed
 const isFresh = (entry, now) => {
   if (!entry) return false;
   if (isAvailable(entry)) return true;
-  // Verdicts written before the source probe existed carry no `streamed` field,
-  // and "not out yet" is precisely the answer that probe overturns — so re-ask
-  // rather than serving a known-incomplete verdict until its TTL runs out.
+  // A verdict without a `streamed` field was written before sources were asked, and
+  // "not out yet" is precisely what the sources overturn: ask again.
   if (entry.streamed === undefined) return false;
   return now - (entry.at || 0) < PENDING_TTL;
 };
 
-// Only titles from the last couple of years are worth asking about; everything
-// older is out by definition, and a title with no year at all is unknowable.
+// Everything older is out by definition, and a title with no year at all is unknowable.
 const isAmbiguous = (item, now) => {
   if (!item || item.type === "show" || !item.imdbId) return false;
   if (!item.year) return false;
@@ -135,12 +114,10 @@ const cached = (imdbId, now = Date.now()) => {
   return isFresh(entry, now) ? entry : null;
 };
 
-// Is this title watchable at home? Sync, cache-only, and deliberately generous:
-// a title we know nothing about counts as available, because hiding things on the
-// strength of a failed lookup is worse than showing one film a week early.
 // TMDB knows the film but lists no release of any kind, and nobody has looked for
-// sources. That is an absence of evidence rather than evidence of absence, so it
-// keeps the old generous treatment: counted as available, claimed by neither row.
+// sources: an absence of evidence. Counted as available, claimed by neither row.
+// isReleased is generous throughout: hiding a title on the strength of a failed
+// lookup is worse than showing one film a week early.
 const noEvidence = (entry) => entry.home === null && entry.streamed === null;
 
 const isReleased = (item, now = Date.now()) => {
@@ -151,10 +128,8 @@ const isReleased = (item, now = Date.now()) => {
   return isAvailable(entry) || noEvidence(entry);
 };
 
-// The other side of the same coin, and NOT just !isReleased: "upcoming" is a
-// positive claim that needs evidence. A title nobody has managed to look up is
-// neither released-known nor upcoming, so it belongs in neither row rather than
-// defaulting into this one.
+// NOT just !isReleased: "upcoming" is a positive claim that needs evidence. A title
+// nobody has managed to look up belongs in neither row.
 const isUpcoming = (item, now = Date.now()) => {
   if (!isAmbiguous(item, now)) return false;
   const entry = cached(item.imdbId, now);
@@ -183,10 +158,9 @@ const warm = async (items, now = Date.now()) => {
       batch.map(async (imdbId) => {
         try {
           const verdict = await lookup(imdbId, now);
-          // Worth asking the sources about only when TMDB has not already settled
-          // it. A film with a home release needs no probe, and one whose cinema
-          // run has not started yet has nothing but CAMs to find — so this stays a
-          // handful of probes rather than one per pool item.
+          // Worth asking the sources only when TMDB has not settled it: a film with a home
+          // release needs no probe, and one whose cinema run has not started has nothing but
+          // CAMs. That keeps this a handful of probes.
           const notInCinemasYet = verdict.theatricalAt && verdict.theatricalAt > now;
           // "torrents": false — the source list is never asked; the verdict is
           // TMDB's alone, exactly as for a film that was not worth probing.

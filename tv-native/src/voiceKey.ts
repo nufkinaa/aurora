@@ -21,7 +21,10 @@ export const wireVoiceKey = () => {
     // the navigator may not be up yet on a cold start
     let tries = 0;
     const go = () => {
-      if (navRef.isReady() && currentRouteName()) return pushScreen('Search', {q});
+      if (navRef.isReady() && currentRouteName()) {
+        // a Search that is open takes the words: Back leaves it, not the searches before
+        return currentRouteName() === 'Search' ? navRef.navigate('Search', {q}) : pushScreen('Search', {q});
+      }
       if (++tries < 40) setTimeout(go, 250);
     };
     go();

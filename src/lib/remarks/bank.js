@@ -1,9 +1,8 @@
-// The remarks bank as one table (the lines themselves live in ./bank/*.js).
+// The remarks bank as one table (the lines live in ./bank/*.js).
 //
-// Every kind has a short code; a line's id is `<code>-<n>`, n counting from 1
-// in its list. Once a line has shipped its id is its name (the clients send
-// back the ids they were shown), so a retired line becomes `null` in place
-// and nothing is reordered.
+// Every kind has a short code; a line's id is `<code>-<n>`, n counting from 1 in its
+// list. The clients send back the ids they were shown, so a retired line becomes
+// `null` in place and nothing is reordered.
 "use strict";
 
 const FILES = ["everyday", "calendar", "habits", "places", "kids", "roasts"];
@@ -43,9 +42,9 @@ for (const file of FILES) {
 
 const ID_RE = /^[a-z][a-z0-9]{1,3}-\d{1,4}$/;
 
-// Fill a template's {fields}. null when a field is missing or too long, or
-// the result runs over the kind's cap. The first letter of the line and of
-// each sentence is upper-cased (a genre word can open a line).
+// Fill a template's {fields}. null when a field is missing or too long, or the
+// result runs over the kind's cap. The first letter of the line and of each sentence
+// is upper-cased (a genre word can open a line).
 const fill = (template, fields, kindDef) => {
   let bad = false;
   const limits = kindDef.fieldMax;

@@ -1,14 +1,12 @@
-// Usage stats: the app posts small batches (public/js/usage.js, the TV's
-// usage.ts), the admin reads the aggregates (lib/usage.js for screens,
-// features and plays; lib/tel for error reports, timings and control counts).
-// The POST is deliberately forgiving — it answers 204 to anything malformed
-// rather than making a client log errors about its own telemetry.
+// Usage stats: the app posts small batches (public/js/usage.js, the TV's usage.ts),
+// the admin reads the aggregates (lib/usage.js for screens, features and plays;
+// lib/tel for error reports, timings and control counts). The POST answers 204 to
+// anything malformed, so that a client never logs errors about its own telemetry.
 //
-// THE SWITCH IS ENFORCED HERE. A batch names the profile it was made under;
-// when that profile has usage stats off (prefs.usageStats === false, the
-// switch under Settings → Privacy), or is not a profile this server knows,
-// the batch is dropped whole — whatever the client believed — and the answer
-// carries `X-Usage: off`, on which both clients stop sending.
+// THE SWITCH IS ENFORCED HERE. A batch names the profile it was made under; when
+// that profile has usage stats off (prefs.usageStats === false), or is not a profile
+// this server knows, the batch is dropped whole, whatever the client believed, and
+// the answer carries `X-Usage: off`, on which both clients stop sending.
 const express = require("express");
 const usage = require("../lib/usage");
 const tel = require("../lib/tel");

@@ -1,19 +1,15 @@
-// "Network for streaming" (2026-11-28, elia: "Can you just add those commands
-// to the admin panel? So I could press to execute from there?").
-// docs/nufurora.md; why: measured
-// (one connection at 70 ms and 1 % loss: CUBIC 2.9 Mbit/s of a 20 Mbit/s
-// line, BBR 18.8).
+// "Network for streaming" in the admin (docs/nufurora.md): on one connection at 70
+// ms and 1 % loss CUBIC reaches 2.9 Mbit/s of a 20 Mbit/s line, BBR 18.8.
 //
-// Reading what is in force needs no root: /proc/sys and /proc/net/snmp are
-// readable by anyone. Changing it is root's work; Aurora never gets root. It
-// asks ONE fixed-purpose helper installed once by the admin outside the repo
-// (scripts/nufurora/aurora-net-helper → /usr/local/sbin/aurora-net-helper,
-// allowed by one sudoers line), with `sudo -n` and execFile (no shell). The
-// helper takes one word: status, apply, undo, caddy-h2 or caddy-h3.
+// Reading what is in force needs no root. Changing it does, and Aurora never gets
+// root: it asks ONE fixed-purpose helper the admin installed
+// (scripts/nufurora/aurora-net-helper, allowed by one sudoers line) with `sudo -n`
+// and execFile. The helper takes one word: status, apply, undo, caddy-h2 or
+// caddy-h3.
 //
 //   status()   what is in force, the share of data resent lately, the helper
 //   run(verb)  "apply" | "undo" (BBR) | "http2" | "http3" (Caddy without / with
-//              HTTP/3 — Caddy's QUIC does its own sending, BBR does not steer it)
+//              HTTP/3: Caddy's QUIC does its own sending, BBR does not steer it)
 //   start()    a sample of the TCP counters every minute (Linux only)
 "use strict";
 const fs = require("fs");

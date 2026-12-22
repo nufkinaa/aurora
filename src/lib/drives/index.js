@@ -1,6 +1,4 @@
-// Storage drives (2026-11-08, elia: "find drives like that and distribute
-// content automatically between them … after the admin selects the drive and
-// presses use that drive too"). docs/storage-drives.md is the whole story.
+// Storage drives (docs/storage-drives.md): which there are, and where new content goes.
 //
 //   list()                 every candidate drive with its numbers (cached; the
 //                          admin's Drives card)
@@ -13,12 +11,11 @@
 //   guard(abs, who)        before serving a library file: fails FAST (and tells
 //                          the admin) when its drive is not answering
 //   spaceOf(abs)           free/total of a NETWORK drive from the last check
-//                          (lib/disk.js answers from this instead of a statfs
-//                          that could hang in the server)
+//                          (lib/disk.js uses it instead of a statfs that could hang)
 //
-// Everything that touches a network drive runs in a child process with a
-// deadline (lib/drives/run.js); local drives are asked in-process (a local
-// statfs does not hang). Nothing here starts at require time: start().
+// Everything that touches a network drive runs in a child process with a deadline
+// (lib/drives/run.js); local drives are asked in-process. Nothing starts at require
+// time: start().
 "use strict";
 const fs = require("fs");
 const os = require("os");
@@ -37,15 +34,15 @@ const NET_IDLE_CHECK_MS = 60 * SEC; // one not in use
 const LOCAL_CHECK_MS = 60 * SEC;
 const MOUNTS_MS = 30 * SEC;
 // (an object, so a test can shorten them)
-// The speed check: a local disk writes 256 MB in 18 s at most; a network
-// drive 128 MB in about a minute (each step stops on its share of the time
-// and keeps what it measured), and the server waits 90 s for it.
+// The speed check: 256 MB in 18 s at most on a local disk, 128 MB in about a minute
+// on a network drive (each step stops on its share of the time and keeps what it
+// measured), and the server waits 90 s for it.
 const limits = {
   checkTimeoutMs: 6 * SEC, guardTimeoutMs: 3 * SEC,
   speed: { local: { sizeMB: 256, budgetMs: 18 * SEC, timeoutMs: 45 * SEC }, network: { sizeMB: 128, budgetMs: 65 * SEC, timeoutMs: 90 * SEC } },
-  // moving titles between drives (mover.js): a copy step of chunkMs, any step
-  // given up after stepTimeoutMs more; a paused move looks again every
-  // pauseRetryMs; with nothing to move, the plan is made again every idleEveryMs
+  // moving titles between drives (mover.js): a copy step of chunkMs, any step given up
+  // after stepTimeoutMs more; a paused move looks again every pauseRetryMs; the plan
+  // is made again every idleEveryMs
   mover: { chunkMs: 10 * SEC, stepTimeoutMs: 60 * SEC, pauseRetryMs: 30 * SEC, idleEveryMs: 10 * MIN, keepRecent: 30, idleDays: 60 },
 };
 const USAGE_EVERY_MS = 6 * 3600 * SEC;
@@ -72,10 +69,10 @@ const deps = {
       "Get-CimInstance Win32_LogicalDisk | Select-Object DeviceID,DriveType,Size,FreeSpace,ProviderName,VolumeName,FileSystem | ConvertTo-Json -Compress"],
     { windowsHide: true, timeout: 20000 }, (err, so) => resolve(err ? null : String(so || "")));
   }),
-  // test/e2e seam: folders that count as drives of their own
+  // for tests: folders that count as drives of their own
   //   AURORA_DRIVES_EXTRA='[{"path":"C:\\tmp\\drive2","network":true}]'
-  //   (a local one may give its size: "space":{"total":…,"free":…} — a test
-  //   machine's own disk can be too full for the reserve)
+  //   (a local one may give its size, "space":{"total":…,"free":…}: a test machine's
+  //   own disk can be too full for the reserve)
   extra: () => {
     try {
       const v = JSON.parse(process.env.AURORA_DRIVES_EXTRA || "[]");
@@ -156,8 +153,8 @@ const deps = {
     } catch { return 0; }
   },
   // ---- for the mover (mover.js) ----
-  // the titles of the library, one per folder: a film's folder, a show's
-  // folder in one library folder (a show in two library folders is two)
+  // the titles of the library, one per folder in one library folder (a show in two
+  // library folders is two)
   libraryTitles: () => {
     const scanner = require("../../media/scanner");
     const profiles = require("../../profiles");
@@ -289,9 +286,9 @@ const live = {
   // drive is unmounted and mounted again). id -> { why, since, done, release }
   paused: new Map(),
 };
-// While a drive is paused: nobody plays from it (a fast "being tuned"
-// answer), the scanner leaves its titles as they are (the mount point may be
-// an empty folder for a moment), no round looks at it, a landing waits.
+// While a drive is paused nobody plays from it, the scanner leaves its titles as
+// they are (the mount point may be an empty folder for a moment), no round looks at
+// it and a landing waits.
 const isPaused = (id) => live.paused.has(id);
 const pause = (id, why) => {
   if (live.paused.has(id)) return live.paused.get(id);
@@ -351,8 +348,8 @@ const refreshMounts = async () => {
     const mount = path.resolve(x.path);
     list.push({ id: mount, mount, source: x.source || mount, fstype: x.network ? "nfs" : "folder", network: !!x.network, readOnly: false, hard: !!x.network, options: [], label: x.label || null, extra: true, space: spaceSeam(x) });
   }
-  // a drive Aurora was told to use that is not mounted any more (a cancelled
-  // network share): still listed, as not answering, so it can be removed
+  // a drive in use that is not mounted now (a cancelled network share): still listed,
+  // as not answering, so it can be removed
   for (const [id, a] of Object.entries(data().added || {})) {
     if (list.some((d) => d.id === id)) continue;
     const config = configLib();
@@ -400,8 +397,7 @@ const check = async (drive, { force = false } = {}) => {
   if (drive.gone) { markDown(drive, "it is not mounted any more"); return s; }
   const roots = dirsOn(drive).filter((d) => d.kind === "movies" || d.kind === "shows").map((d) => d.dir);
   if (!drive.network) {
-    // (a local disk does not hang the way a network one does — but a dying
-    // USB disk can be slow: the round never waits on it longer than this)
+    // a dying USB disk can be slow: the round never waits on it longer than this
     const within = (p, ms = 10 * SEC) => Promise.race([p, new Promise((_, no) => { const t = setTimeout(() => no(Object.assign(new Error("slow"), { code: "slow to answer" })), ms); t.unref?.(); })]);
     try {
       const v = drive.space ? { ...drive.space } : await within(deps.statfsLocal(drive.mount));
@@ -514,7 +510,6 @@ const queueSpeed = (id) => {
   live.speedQueue.push(id);
   setImmediate(pumpSpeed);
 };
-// the measured figures kept with a score
 const measuredOf = (m) => ({
   writeMBps: round1(m.writeMBps), readMBps: round1(m.readMBps), directMBps: round1(m.directMBps), bufferedMBps: round1(m.bufferedMBps),
   parallelMBps: round1(m.parallelMBps), parallelReaders: m.parallelReaders || null,
@@ -547,14 +542,13 @@ const pumpSpeed = async () => {
   const id = live.speedQueue.shift();
   const drive = live.drives.find((d) => d.id === id);
   const dir = drive && testDirFor(drive);
-  // (a paused drive is being measured by whoever paused it)
+  // a paused drive is being measured by whoever paused it
   if (!drive || !dir || stateOf(id).answering === false || isPaused(id)) return setImmediate(pumpSpeed);
   await measureSpeed(drive);
 };
-// One speed check of `drive`, now (the queue's, and the tune's before and
-// after): kept as the drive's score. -> { score, measured } | { error }
-// The caller makes sure nobody watches and no other check runs (speedRunning
-// is set before the first await, so the queue can't start one beside it).
+// One speed check of `drive`, now, kept as the drive's score. -> { score, measured } | { error }
+// The caller makes sure nobody watches and no other check runs (speedRunning is set
+// before the first await, so the queue can't start one beside it).
 const measureSpeed = async (drive) => {
   const id = drive.id;
   const dir = testDirFor(drive);
@@ -628,14 +622,14 @@ const start = () => {
   openStore();
   // a tune the last run did not finish: new downloads as they were, and said on the card
   try { require("./tune").recover(); } catch (e) { console.warn(`[drives] tune recovery: ${(e && e.message) || e}`); }
-  // (one round at a time: a check that waits for its deadline must not start a second round behind it)
+  // one round at a time: a check that waits for its deadline must not start a second round behind it
   const tick = () => {
     if (live.rounding) return;
     live.rounding = true;
     round().catch((e) => console.warn(`[drives] a round failed: ${(e && e.message) || e}`)).finally(() => { live.rounding = false; });
   };
   const t1 = setTimeout(tick, 3 * SEC);
-  const t2 = setInterval(tick, 5 * SEC); // each drive is asked only at its own pace (round)
+  const t2 = setInterval(tick, 5 * SEC); // a round asks each drive only at its own pace
   t1.unref?.(); t2.unref?.();
   live.timers.push(t1, t2);
 };
@@ -658,10 +652,9 @@ const onPath = (abs) => {
   const paused = isPaused(drive.id);
   return { drive, network: !!drive.network, answering: s.answering !== false && !paused, paused, state: s };
 };
-// Something landed on, moved to or was removed from a drive: count Aurora's share
-// of it again soon (it is otherwise counted every {USAGE_EVERY_MS} — six hours —
-// and a film that just landed showed as "Other" until then; elia, 2026-11-09).
-// Several changes close together are counted once, ~30 s after the last.
+// Something landed on, moved to or was removed from a drive: count Aurora's share of
+// it again, once, ~30 s after the last change. The regular count is hours apart, and
+// a film that just landed would show as "Other" until then.
 const RECOUNT_AFTER_MS = 30 * SEC;
 const recountSoon = (abs) => {
   try {
@@ -699,8 +692,8 @@ const confirm = async (abs) => {
 };
 const isDown = (abs) => { const o = onPath(abs); return !!(o && o.network && !o.answering); };
 
-// free/total of a network drive, from its last check (null when down or not
-// measured yet); undefined = not a network drive (ask the disk as before)
+// free/total of a network drive, from its last check (null when down or not measured
+// yet); undefined = not a network drive, ask the disk
 const spaceOf = (abs) => {
   const o = onPath(abs);
   if (!o || !o.network) return undefined;
@@ -719,10 +712,10 @@ const rootReadable = (dir) => {
 };
 
 // Before a library file's bytes are served. → { ok } | { ok: false, status, code, message }
-// Local drives pass at once. A network drive known to be down fails at once;
-// otherwise the file is looked at (asynchronously, so a hang holds one pool
-// thread and not the server) with a deadline — past it the drive is marked
-// "not answering" and every later request fails fast without touching it.
+// Local drives pass at once. On a network drive the file is looked at asynchronously
+// with a deadline, so a hang holds one pool thread and not the server; past it the
+// drive is marked "not answering" and later requests fail at once without touching
+// it.
 const pending = new Map(); // drive id -> stats out
 const guard = async (abs, who = null) => {
   const o = onPath(abs);
@@ -772,10 +765,9 @@ const unavailableFor = (abs) => {
 
 // ---------- where new downloads go ----------
 const acceptsNew = (id) => !data().noNew[id];
-// candidates for rules.pick. `hasShowAt(root)` (from the caller: the
-// downloads module knows how show folders are matched) says whether the
-// show already lives in that folder. `committedOn(root)` the bytes already
-// promised to that folder.
+// candidates for rules.pick. `hasShowAt(root)`: does the show already live in that
+// folder (the downloads module knows how show folders are matched)?
+// `committedOn(root)`: bytes already promised to that folder.
 const candidatesFor = (kind, { hasShowAt = () => false, committedOn = () => 0 } = {}) => {
   const config = configLib();
   const roots = (kind === "show" ? config.LIBRARIES.shows : config.LIBRARIES.movies) || [];
@@ -843,8 +835,8 @@ const setKeepFast = (on) => {
 // how: "remove"  an empty drive (no titles): its library folders leave config.json
 //      "move"    titles there: they move to the other drives first (the mover),
 //                then it is removed by itself
-//      "force"   a drive that does not answer (cancelled, unplugged): removed
-//                as it is — its titles leave the library
+//      "force"   a drive that does not answer: removed as it is, its titles leave
+//                the library
 //      "cancel"  stop moving its titles off; it stays in use
 const libraryDirsOf = (id) => {
   const drive = live.drives.find((d) => d.id === id);
@@ -888,7 +880,7 @@ const finishRemove = (id, { moved = 0, forced = false } = {}) => {
   const s = stateOf(id);
   s.answering = null; s.downSince = 0; s.why = null;
   live.titles.by.delete(id);
-  // a drive that is no longer mounted leaves the list with it
+  // a drive that is not mounted leaves the list with it
   live.drives = live.drives.filter((x) => !(x.id === id && x.gone));
   save();
   console.log(`[drives] stopped using ${id}${dirs.length ? `: ${dirs.join(", ")} left the library (config.json updated)` : ""}${moved ? ` after moving ${moved} title${moved === 1 ? "" : "s"} to the other drives` : ""}${forced ? ` — removed as it was; ${titles} title${titles === 1 ? "" : "s"} there left the library` : ""}`);
@@ -949,10 +941,9 @@ const stopUsing = async (id, how = "remove") => {
 
 // ---------- "Use this drive too" ----------
 const shortErr = (e) => String((e && e.message) || e || "").slice(0, 300);
-// config.json, changed in one place (libraries) and written safely: the file
-// as it is NOW on disk is read (a hand edit since the start is kept), a copy
-// of it is kept beside it, the new one goes to a temp file, is fsync'd, and
-// renamed over it.
+// config.json, changed in one place (libraries) and written safely: the file as it
+// is NOW on disk is read (a hand edit since the start is kept), a copy is kept
+// beside it, and the new one is fsync'd and renamed over it.
 const writeConfig = (change) => {
   const file = deps.configFile();
   let raw = "{}";

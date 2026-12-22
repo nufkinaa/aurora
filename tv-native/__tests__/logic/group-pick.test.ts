@@ -40,10 +40,9 @@ test('time left, from the server clock', () => {
   }
 });
 
-test('the lines: who is in, who is done, a card, who has seen it', () => {
+test('the lines: who is in, a card, who has seen it', () => {
   const s = session();
   for (const g of [G, web]) {
-    expect(g.progressLine(s)).toBe('1 of 2 done');
     expect(g.joinedLine(s)).toBe('Dana and Avi are in');
     expect(g.joinedLine({members: [s.members[0]]})).toBe(G.WORDS.waiting);
     expect(g.joinedLine({members: [s.members[1]]})).toBe('Dana is in');
@@ -58,7 +57,6 @@ test('the lines: who is in, who is done, a card, who has seen it', () => {
     expect(g.seenLine(['A', 'B', 'C'])).toBe('3 of you have seen it');
     expect(g.seenLine([])).toBe('');
     expect(g.addedLine('Ben')).toBe('Added by Ben');
-    expect(g.limitLabel(180)).toBe('3 min');
   }
 });
 
@@ -90,7 +88,6 @@ test('the TV voting beside a phone on the same profile: two seats, each named, e
       ['elia|ph', 'phone'],
       ['dana|1', ''],
     ]);
-    expect(g.progressLine(s)).toBe('1 of 2 done');
     expect(g.joinedLine(s)).toBe('Elia (TV) and Elia (phone) are in');
   }
   expect(s.members.map(G.seatName)).toEqual(['Elia (TV)', 'Elia (phone)', 'Dana']);
@@ -125,12 +122,11 @@ test('the pick on screen, and whether there is something else', () => {
 test('codes and the QR address', () => {
   for (const g of [G, web]) {
     expect(g.tidyCode(' ab-c d9 ')).toBe('ABCD');
-    expect(g.codeOk('AB2C')).toBe(true);
-    expect(g.codeOk('AB1C')).toBe(false); // no 1 / I / 0 / O
-    expect(g.codeOk('ABC')).toBe(false);
     expect(g.joinUrl('https://nufurora.com/', 'AB2C')).toBe('https://nufurora.com/#/group/AB2C');
-    expect(g.hostOf('http://192.168.1.5:4000/')).toBe('192.168.1.5:4000');
   }
+  expect(G.codeOk('AB2C')).toBe(true);
+  expect(G.codeOk('AB1C')).toBe(false); // no 1 / I / 0 / O
+  expect(G.codeOk('ABC')).toBe(false);
 });
 
 test('an older answer never replaces a newer one', () => {
@@ -171,8 +167,6 @@ test('let Aurora pick: the steps, the lines, a vibe chip — the same on the web
     expect(g.stepOf(session({phase: 'vibe', you: {id: 'elia|tv', profileId: 'elia', role: 'screen', host: true}, ai: ai()}))).toBe('vibed');
     expect(g.stepOf(session({phase: 'thinking', ai: ai({asking: true})}))).toBe('thinking');
     expect(g.stepOf(session({phase: 'ai', ai: ai({picks: []})}))).toBe('ai');
-    expect(g.vibedLine({ai: ai()})).toBe('1 of 3 ready');
-    expect(g.vibedLine({})).toBe('');
     expect(g.forLine(['Dana'])).toBe('For Dana');
     expect(g.forLine(['Dana', 'Avi', 'Ben'])).toBe('For Dana, Avi and Ben');
     expect(g.forLine([])).toBe('');

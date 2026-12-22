@@ -1,11 +1,10 @@
-// The long-lived helper processes the server owns (ffmpeg producers, the
-// play-ready copy, OCR), in one place — so a shutdown can stop them all.
-// Windows has no process groups: a child there outlives its parent unless the
-// parent ends it, and an encoder left behind keeps its CPU and its files.
+// The long-lived helper processes the server owns (ffmpeg, the play-ready copy,
+// OCR), in one place so a shutdown can stop them all. A child on Windows outlives
+// its parent unless the parent ends it.
 //
 //   track(child, "jit")   remember it until it exits (returns the child)
 //   killAll()             end every one that is still alive; returns how many
-//   list()                [{ pid, name, since }] for whoever wants to look
+//   list()                [{ pid, name, since }]
 "use strict";
 
 const live = new Map(); // child -> { name, since }
@@ -24,13 +23,10 @@ const pids = new Map(); // pid -> { name, since }
 const trackPid = (pid, name = "child") => { if (pid) pids.set(pid, { name, since: Date.now() }); };
 const untrackPid = (pid) => { pids.delete(pid); };
 
-// END ONE NOW. A helper running at a lowered priority (cpuwork's viewer and
-// background classes, jit's yield, remux, torrent transcodes) that is killed
-// while the CPU is busy is not gone: Windows ends it only when it next gets
-// the CPU, so it keeps its files open, its RAM and its encoder slot for
-// seconds to minutes (measured 2026-10-20 on a loaded box: below-normal
-// 5-29 s, idle 15-93 s; raised to normal first: 20 ms). So it is given the
-// normal priority back just before the kill. Returns whether a kill was sent.
+// END ONE NOW. Windows ends a killed low-priority process only when it next gets the
+// CPU, so on a busy box it keeps its files, RAM and encoder slot for a while
+// (below-normal 5 to 29 s, idle 15 to 93 s; raised to normal first: 20 ms). So it
+// gets normal priority back just before the kill. Returns whether a kill was sent.
 const killNow = (child, signal = "SIGKILL") => {
   if (!child) return false;
   // an encoder held for somebody's start (lib/startfirst.js: SIGSTOP) is let go
@@ -62,11 +58,9 @@ const killAll = (signal = "SIGKILL") => {
 
 const list = () => [...live.entries()].map(([c, m]) => ({ pid: c.pid, name: m.name, since: m.since })).concat([...pids.entries()].map(([pid, m]) => ({ pid, name: m.name, since: m.since })));
 
-// However the process ends — a crash past every handler, process.exit() from
-// anywhere, the keeper's kill — the helpers it started go with it. On Windows
-// nothing else ends them: an ffmpeg left behind kept decoding a film for
-// nobody (server round, 2026-10-18). ("exit" handlers must be synchronous:
-// child.kill is.)
+// However the process ends (a crash, process.exit(), the keeper's kill), its helpers
+// go with it: on Windows nothing else ends them. "exit" handlers must be
+// synchronous; child.kill is.
 let hooked = false;
 const hookExit = () => {
   if (hooked) return;

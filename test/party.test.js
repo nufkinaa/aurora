@@ -25,6 +25,27 @@ test("create: a four-letter code, the host is the first member, the item is kept
   assert.equal(r.party.item._probePromise, undefined, "client-only handles are dropped");
 });
 
+test("for whom: the people asked in see it, anybody can ask more, a stranger needs the code; an older app's party is everybody's", () => {
+  reset();
+  const { send } = sentTo();
+  const codes = (who) => party.list(who).map((p) => p.code);
+  const host = mk("h", "Elia");
+  const { party: p } = party.create(host, { id: "lib1", title: "Arrival" }, send, { to: [] });
+  assert.deepEqual([codes("p-h"), codes("p-g"), codes(null)], [[p.code], [], []]);
+  assert.deepEqual(party.invite(host, ["p-g", "p-g", "p-h", 7]).fresh, ["p-g"], "once, never somebody who is in it");
+  assert.deepEqual(party.invite(host, ["p-g"]).fresh, []);
+  assert.deepEqual(codes("p-g"), [p.code]);
+  assert.deepEqual(codes("p-x"), []);
+  const guest = mk("g", "Dana");
+  assert.ok(party.invite(guest, ["p-x"]).error, "not from outside");
+  party.join(guest, p.code, send);
+  assert.deepEqual(party.invite(guest, ["p-x"]).fresh, ["p-x"]);
+  assert.ok(!party.join(mk("s", "Sam"), p.code, send).error, "the code is enough");
+  assert.deepEqual(codes("p-s"), [p.code], "and whoever is in sees it");
+  const old = party.create(mk("o", "Old"), { id: "lib2" }, send).party;
+  assert.ok(codes("p-nobody").includes(old.code) && codes(null).includes(old.code));
+});
+
 test("create refuses junk items", () => {
   reset();
   assert.ok(party.create(mk("h", "E"), null, () => {}).error);

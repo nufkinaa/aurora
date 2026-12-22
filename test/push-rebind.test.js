@@ -74,6 +74,28 @@ test("the same endpoint filed under another profile moves there; the old profile
   }
 });
 
+test("a word from somebody goes to the phone only when Aurora is nowhere in front of them, and not all day long", async () => {
+  reset();
+  stubFetch();
+  const realtime = require("../src/realtime");
+  const was = realtime.inFront;
+  try {
+    push.subscribe("p-w", EP, "ua");
+    realtime.inFront = () => true;
+    assert.equal(push.nudge("p-w", { title: "Dana recommended Arrival" }, { kind: "rec", aDay: 2 }), 0);
+    realtime.inFront = () => false;
+    const n = [1, 2, 3].map((i) => push.nudge("p-w", { title: `Dana recommended Film ${i}` }, { kind: "rec", aDay: 2 }));
+    assert.deepEqual(n, [1, 1, 0]);
+    assert.equal(push.nudge("p-w", { title: "Dana is watching Arrival" }), 1, "another kind has its own count");
+    await flush();
+    assert.equal(sent.length, 3);
+  } finally {
+    realtime.inFront = was;
+    global.fetch = realFetch;
+    reset();
+  }
+});
+
 test("what was waiting for the previous owner is dropped on the move, and kept when the same profile files again", async () => {
   reset();
   stubFetch();

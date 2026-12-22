@@ -1,33 +1,23 @@
-// Why is the server slow? The numbers the admin needs to answer that, in one
-// place: GET /api/admin/metrics (admin only; JSON, or Prometheus text with
-// ?fmt=prom) and the admin page (Server).
+// Why is the server slow? The numbers for that, in one place: GET /api/admin/metrics
+// (admin only; JSON, or Prometheus text with ?fmt=prom) and the admin page.
 //
-//   requests     per route GROUP — the request's shape ("/api/item/:id",
-//                lib/tel/scrub.js: a path word the server does not have is
-//                ":id", so a title or a name never becomes a group) — how
-//                many, how they ended (2xx/3xx/4xx/5xx, or the client went
-//                away first), how many are in flight now, and how long the
-//                server took to START answering (time to first byte) as a
-//                histogram. First byte, not last: a film streams for an hour
-//                on one request, and that is not slowness.
-//   slow log     a request whose first byte took over SLOW_MS is one log
-//                line: route group, status, total, and the steps the route
-//                named in its Server-Timing header (lib/servertiming.js).
-//                One line per group per SLOW_LOG_EVERY_MS at most, with how
-//                many were left unsaid — a slow minute is a line, not a flood.
-//   event loop   delay p50 / p99 / max (lib/looplag.js windows), CPU %,
-//                memory (rss, heap, external, array buffers).
-//   work         streams in flight, encoders, torrents, downloads, the heavy
-//                lane's queue (lib/admission.js), the picture-variant queue,
-//                the CPU budget's waiting jobs (media/cpuwork.js).
-//   outside      every upstream host's breaker, calls, failures, latency and
-//                cache (lib/upstream.js); rate-limit counts (lib/ratelimit.js);
-//                WebSocket hygiene (realtime.js).
-//   checks       config problems found at boot and the resource checks
-//                (lib/resources.js).
+//   requests     per route GROUP ("/api/item/:id"; lib/tel/scrub.js turns a path word
+//                the server does not have into ":id", so a title or a name never
+//                becomes a group): how many, how they ended, how many in flight, and
+//                the time to first byte as a histogram. Not to the last: a film
+//                streams for an hour on one request.
+//   slow log     a request whose first byte took over SLOW_MS is one log line, with
+//                the steps of its Server-Timing header; one line per group per
+//                SLOW_LOG_EVERY_MS at most.
+//   event loop   delay p50 / p99 / max (lib/looplag.js windows), CPU %, memory.
+//   work         streams in flight, encoders, torrents, downloads, the heavy lane's
+//                queue, the picture-variant queue, the CPU budget's waiting jobs.
+//   outside      every upstream host's breaker, calls, failures, latency and cache;
+//                rate-limit counts; WebSocket hygiene.
+//   checks       config problems found at boot and the resource checks.
 //
-// Bounded: at most MAX_GROUPS route groups (the rest are "other"); 13
-// histogram buckets each; counters since boot only, nothing on disk.
+// Bounded: at most MAX_GROUPS route groups (the rest are "other"); counters since
+// boot only, nothing on disk.
 "use strict";
 
 const SLOW_MS = 1000;
@@ -43,7 +33,7 @@ let scrub = null;
 const groupOf = (req) => {
   const p = req.path || req.url || "/";
   // the shells and the static files are one group each: their names are not routes
-  if (p === "/" || p === "/admin" || p === "/web" || p === "/link") return `page ${p}`;
+  if (p === "/" || p === "/admin" || p === "/link") return `page ${p}`;
   if (/^\/(css|js|vendor)\//.test(p) || /\.(js|css|png|ico|webmanifest|svg|woff2|json|html|txt|apk)$/i.test(p)) {
     if (!/^\/(api|stream|img)\//.test(p)) return "static";
   }

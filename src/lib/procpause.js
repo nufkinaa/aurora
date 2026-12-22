@@ -1,27 +1,16 @@
-// Pausing and resuming a child process (an ffmpeg that has run far enough
-// ahead of its viewer), on every OS.
+// Pausing and resuming a child process (an ffmpeg far enough ahead of its viewer).
+// Linux / macOS: SIGSTOP and SIGCONT. Windows: the kernel's NtSuspendProcess /
+// NtResumeProcess, reached through PowerShell's Add-Type, one short-lived PowerShell
+// per call. A failure is just "not paused".
 //
-// Linux / macOS: SIGSTOP and SIGCONT. Windows has no signals for this; the
-// kernel's NtSuspendProcess / NtResumeProcess do the same, and are reached
-// through PowerShell's Add-Type (a few lines of C#, compiled by the .NET that
-// every Windows has) — one short-lived PowerShell per call. Either way a
-// failure is just "not paused": the caller carries on as before.
-//
-// WHAT THAT COSTS, AND ITS BOUNDS (integration of the server round,
-// 2026-10-18). One call measured ~340-450 ms wall on the house PC (a
-// PowerShell start + the Add-Type compile). The caller (media/remux.js)
-// pauses a job 50 segments ahead of its reader and resumes it at 20, so a
-// stream costs one suspend + one resume per ~30 segments (~3 minutes of
-// film) — never per segment. On top of that, here:
-//   - at most WIN_AT_ONCE PowerShells at once (a burst of jobs reaching the
-//     line together waits its turn instead of starting ten);
-//   - suspends at most WIN_SUSPENDS_PER_MIN a minute (past that a job just
-//     runs on, as before this round; a RESUME is never refused — a process we
-//     suspended must get its resume);
-//   - WIN_FAILS_OFF suspends failing in a row (PowerShell missing, blocked
-//     by policy, Add-Type refused) switch suspending OFF for WIN_OFF_MS, so a
-//     box where it cannot work never spawns a PowerShell every few seconds.
-// stats() says how often each happened (the admin's streaming report).
+// On Windows one call takes about 400 ms, so media/remux.js pauses only a job far
+// ahead of its reader (one suspend + one resume per ~3 minutes of film), and here:
+//   - at most WIN_AT_ONCE PowerShells at once;
+//   - suspends at most WIN_SUSPENDS_PER_MIN a minute (past that a job runs on). A RESUME
+//     is never refused: a process we suspended must get it;
+//   - WIN_FAILS_OFF failed suspends in a row (PowerShell missing, blocked by policy)
+//     switch suspending OFF for WIN_OFF_MS.
+// status() says how often each happened (the admin's streaming report).
 "use strict";
 const { execFile } = require("child_process");
 

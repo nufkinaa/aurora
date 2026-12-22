@@ -3,7 +3,8 @@
 // taken away. The mode is one switch for the whole private server, so these
 // run one at a time and each sets the mode it needs.
 const assert = require("node:assert/strict");
-const { suite, waitForScreen } = require("./helpers");
+const { suite } = require("./helpers");
+const { at, face, answer, title, press, says, who, inside } = require("./support/door");
 
 const ui = suite({
   setup: async (srv) => {
@@ -19,12 +20,10 @@ const ui = suite({
     // a password, no username: the profile wall's unlock is its only way in
     srv.profiles.walled = await srv.api.createProfile("Walled");
     srv.profiles.walledOut = await srv.api.createProfile("Walkout");
-    srv.profiles.walledMute = await srv.api.createProfile("Wallquiet");
     srv.profiles.live = await srv.api.createProfile("Livewire");
     srv.profiles.stub = await srv.api.createProfile("Stubbed", { open: true });
     srv.profiles.mover = await claimed("Mover");
     srv.profiles.keeper = await claimed("Keeper");
-    srv.profiles.appsy = await claimed("Appsy");
   },
 });
 
@@ -33,35 +32,26 @@ const setMode = (api, mode) => api.adminPost("/api/admin/auth-mode", { mode });
 // (version, downloads, AI status): the browser prints a line for each.
 const WALL_401 = /Failed to load resource.*401/;
 
-const loginCard = ".login-card";
+const loginCard = `${at} :is(input.in[name="username"], input.in[name="password"])`; // the closed server's first question (or, for whoever was last here, the second)
 const signInWith = async (page, username, password) => {
-  await page.waitForSelector(`${loginCard} input[name="identifier"]`);
-  await page.fill(`${loginCard} input[name="identifier"]`, username);
-  await page.fill(`${loginCard} input[name="password"]`, password);
-  await page.click(`${loginCard} .af-btn.primary`);
+  await answer(page, "username", username);
+  await answer(page, "password", password);
 };
 
-// ---------- the forced password reset: a screen that cannot be got round ----------
-const wall = ".reset-wall";
-// (the Show / Hide buttons on the password fields are not the screen's actions)
-const wallButtons = (page) => page.evaluate(() => [...document.querySelectorAll(".reset-wall button:not(.af-reveal)")].map((b) => b.textContent.trim()));
-// Everything a person can try to make the screen go away. None of it may.
+// ---------- the forced password reset: a page that cannot be got round ----------
+const due = "Choose a new password";
+// Everything a person can try to make it go away. None of it may.
 const tryToDismiss = async (page) => {
-  await page.keyboard.press("Escape");            // in a field: leaves the field
-  await page.keyboard.press("Escape");            // outside one: the app's Back
-  await page.mouse.click(8, 8);                   // "outside" the sheet
-  await page.mouse.click(1270, 710);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.mouse.click(8, 8);
   await page.evaluate(() => document.dispatchEvent(new CustomEvent("ui-back", { cancelable: true })));
   await page.evaluate(() => { location.hash = "#/movies"; });
-  await page.evaluate(() => history.back());      // the browser's Back button
+  await page.evaluate(() => history.back());
   await page.waitForTimeout(400);
-  assert.equal(await page.locator(wall).count(), 1, "the screen is still there");
-  assert.equal(await page.locator(`${wall} .auth-panel`).isVisible(), true);
-  // nothing of the app can be reached behind it
-  assert.equal(await page.evaluate(() => {
-    const top = document.elementFromPoint(640, 30);
-    return !!top && !!top.closest(".reset-wall");
-  }), true, "the screen covers the app's navigation");
+  assert.equal(await page.locator(`${at} input[type="password"]`).isVisible(), true, "the question is still there");
+  assert.equal(await page.locator('.door [data-ui="door.back"]').isVisible(), false, "and there is no Back");
+  assert.equal(await page.evaluate(() => document.elementFromPoint(640, 30).closest(".door") !== null), true, "the app is out of reach behind it");
 };
 const refusedInPage = (page, url, token = null) => page.evaluate(async ({ url, token }) => {
   const r = await fetch(url, { headers: token ? { "X-Profile-Token": token } : {} });
@@ -69,6 +59,8 @@ const refusedInPage = (page, url, token = null) => page.evaluate(async ({ url, t
   return { status: r.status, reset: b.passwordResetRequired === true };
 }, { url, token });
 const RESET_401 = /Failed to load resource.*401/;
+const isDue = async (api, p) => (await api.adminGet("/api/admin/people")).people.find((x) => x.id === p.id).mustReset;
+const unlockWith = async (page, p) => { await face(page, p.name).click(); await answer(page, "password", p.password); };
 
 ui.test("sign-in required: a forced reset blocks everything after signing in — no way round it, a reload and a deep link come back to it, and saving it lets the tab in", {
   allow: [WALL_401, /status of 400.*\/api\/auth\/password/],
@@ -81,14 +73,7 @@ ui.test("sign-in required: a forced reset blocks everything after signing in —
     await goto("#/", { wait: false });
     await signInWith(page, p.username, p.password);
 
-    await page.waitForSelector(wall);
-    assert.match(await page.textContent(`${wall} h1`), /Choose a new password/);
-    assert.match(await page.textContent(`${wall} .reset-wall-why`), /signed out everywhere/);
-    // two things on offer, and no way to close it
-    assert.deepEqual(await wallButtons(page), ["Save new password", "Sign out"]);
-    // the password was typed a moment ago: it is not asked for again
-    assert.equal(await page.locator(`${wall} input[type="password"]`).count(), 2);
-    // the app is not up behind it: nothing was entered
+    await title(page, due); // (the old one was typed a moment ago: it is not asked for again)
     assert.equal(await page.locator("#app .screen").count(), 0);
     // and the server means it: this sign-in opens nothing
     for (const url of ["/api/library", "/api/home", `/api/profiles/${p.id}/state`, `/img/${srv.lib.film1.id}`, `/stream/${srv.lib.film1.id}`]) {
@@ -96,65 +81,38 @@ ui.test("sign-in required: a forced reset blocks everything after signing in —
     }
     await tryToDismiss(page);
 
-    // a reload: the same screen, not the sign-in screen, not the app. This
-    // browser signed in with the password moments ago, so the server lets it
-    // save without the current one (auth-round: /api/auth/password/options) —
-    // a sign-in that is NOT that fresh is asked for it (the wall tests below).
+    // a reload, and a link opened cold: the same question. (This browser typed the password moments
+    // ago, so the server lets it save without the current one.)
     await page.reload();
-    await page.waitForSelector(wall);
-    assert.equal(await page.locator(loginCard).count(), 0);
-    assert.equal(await page.locator("#app .screen").count(), 0);
-    await page.waitForFunction(() => !document.querySelector('.reset-wall input[name="currentPassword"]'));
-    assert.deepEqual(await wallButtons(page), ["Save new password", "Sign out"]);
-    // a deep link, opened cold
-    await page.goto(`${srv.url}/#/movie/${srv.lib.film1.id}`);
-    await page.waitForSelector(wall);
+    await title(page, due);
+    await page.goto(`${srv.url}/#/list`);
+    await page.reload();
+    await title(page, due);
     assert.equal(await page.locator("#app .screen").count(), 0);
     await tryToDismiss(page);
 
-    // what it refuses to save
-    await page.waitForFunction(() => !document.querySelector('.reset-wall input[name="currentPassword"]'));
-    const fresh = page.locator(`${wall} input[name="newPassword"]`);
-    const again = page.locator(`${wall} input[name="confirm"]`);
-    const save = page.locator(`${wall} button:has-text("Save new password")`);
-    const says = (text) => page.locator(`${wall} .af-field.invalid .af-msg, ${wall} .af-formerr`, { hasText: text }).waitFor();
-    await fresh.fill("abc");
-    await save.click();
-    await says("at least 4");
-    await fresh.fill("fresh-pass-1");
-    await again.fill("fresh-pass-2");
-    await save.click();
-    await says("don't match");
-    await fresh.fill(p.password);
-    await again.fill(p.password);
-    await save.click();
-    await says("old password");
-    assert.equal(await fresh.inputValue(), p.password, "a refusal never clears what was typed");
-    assert.equal((await api.adminGet("/api/admin/people")).people.find((x) => x.id === p.id).mustReset, true, "still pending");
+    await answer(page, "newPassword", "abc");
+    await says(page, /at least 4/);
+    await answer(page, "newPassword", p.password);
+    await says(page, /old password|different one/);
+    assert.equal(await page.inputValue(`${at} input[name="newPassword"]`), p.password, "a refusal never clears what was typed");
+    assert.equal(await isDue(api, p), true);
 
-    // and what it saves: straight into the app, no sign-in screen, no wall
-    await fresh.fill("fresh-pass-1");
-    await again.fill("fresh-pass-1");
-    await save.click();
-    await page.waitForSelector(wall, { state: "detached" });
-    await page.waitForFunction(() => document.getElementById("toasts").innerText.includes("New password saved"));
-    await waitForScreen(page);
-    assert.equal(await page.textContent("#nav-profile-name"), "Resetter");
-    assert.equal(await page.locator(loginCard).count(), 0);
+    // saved: straight into the app
+    await answer(page, "newPassword", "fresh-pass-1");
+    await inside(page, "Resetter");
     assert.equal((await refusedInPage(page, "/api/library")).status, 200);
 
     // the server agrees: the old password is gone, the new one signs in with nothing due
     assert.equal((await api.call("POST", "/api/auth/login", { username: p.username, password: p.password })).status, 401);
     const next = await api.post("/api/auth/login", { username: p.username, password: "fresh-pass-1" });
     assert.equal(next.mustReset, false);
-    assert.equal((await api.adminGet("/api/admin/people")).people.find((x) => x.id === p.id).mustReset, false);
+    assert.equal(await isDue(api, p), false);
     p.password = "fresh-pass-1";
 
     // a reload stays signed in and asks for nothing
     await page.reload();
-    await waitForScreen(page);
-    assert.equal(await page.locator(wall).count(), 0);
-    assert.equal(await page.locator(loginCard).count(), 0);
+    await inside(page, "Resetter");
   } finally {
     await setMode(api, "open");
   }
@@ -169,37 +127,33 @@ ui.test("sign-in required: \"Sign out\" on the reset screen goes back to the sig
   try {
     await goto("#/", { wait: false });
     await signInWith(page, p.username, p.password);
-    await page.waitForSelector(wall);
-    await page.click(`${wall} button:has-text("Sign out")`);
+    await title(page, due);
+    await press(page, "Sign out");
     await page.waitForSelector(loginCard, { timeout: 10000 });
-    assert.equal(await page.locator(wall).count(), 0);
     assert.equal(await page.locator("#app .screen").count(), 0);
     assert.equal(await page.evaluate(async () => (await (await fetch("/api/me")).json()).user), null, "the browser holds no sign-in");
     assert.equal(await page.evaluate(() => localStorage.getItem("aurora-profile")), null);
     assert.equal((await api.adminGet("/api/admin/people")).people.find((x) => x.id === p.id).sessions, 0, "the restricted sign-in ended on the server");
     // signing in again meets the same screen
     await signInWith(page, p.username, p.password);
-    await page.waitForSelector(wall);
+    await title(page, due);
   } finally {
     await api.adminPost(`/api/admin/profiles/${p.id}/force-reset`, { on: false });
     await setMode(api, "open");
   }
 });
 
-ui.test("the wall: unlocking a profile that owes a new password meets the same screen — reload keeps it, saving enters the profile and stays in", {
+ui.test("a face whose password is due meets the same question; a reload asks the old one first, and saving lets the tab in and keeps it in", {
   allow: [RESET_401],
 }, async ({ page, goto, api, profiles }) => {
   const p = profiles.walled;
   await api.adminPost(`/api/admin/profiles/${p.id}/force-reset`, { on: true });
   await goto("#/", { wait: false });
-  await page.click(`.profiles-gate .profile-tile[title="${p.name}"]`);
-  await page.fill('.modal input[type="password"]', p.password);
-  await page.click('.modal button:has-text("Unlock")');
-  await page.waitForSelector(wall);
-  assert.deepEqual(await wallButtons(page), ["Save new password", "Sign out"]);
-  assert.equal(await page.locator('a[href="/install"]').count(), 0, "the reset screen has no Get the apps");
-  assert.equal(await page.locator(`${wall} input[type="password"]`).count(), 2, "the password just typed is not asked for again");
-  assert.equal(await page.locator("#app .screen").count(), 0, "the profile was not entered");
+  await face(page, p.name).click();
+  await page.click('[data-ui="signin.keep"]'); // (not kept here: only this tab's unlock, which is not enough by itself to set a new one)
+  await answer(page, "password", p.password);
+  await title(page, due);
+  assert.equal(await page.locator("#app .screen").count(), 0);
   // the unlock this tab was handed opens nothing on the server
   const held = await page.evaluate((id) => sessionStorage.getItem(`aurora-token-${id}`), p.id);
   assert.ok(held);
@@ -208,35 +162,34 @@ ui.test("the wall: unlocking a profile that owes a new password meets the same s
   }
   await tryToDismiss(page);
 
-  // a reload does not drop the tab back at the wall with the question forgotten
   await page.reload();
-  await page.waitForSelector(wall);
-  assert.equal(await page.locator(".profiles-gate").count(), 0);
-  assert.equal(await page.locator("#app .screen").count(), 0);
-  assert.equal(await page.locator(`${wall} input[name="currentPassword"]`).count(), 1);
-
-  await page.fill(`${wall} input[name="currentPassword"]`, p.password);
-  await page.fill(`${wall} input[name="newPassword"]`, "walled-new-1");
-  await page.fill(`${wall} input[name="confirm"]`, "walled-new-1");
-  await page.click(`${wall} button:has-text("Save new password")`);
-  await page.waitForSelector(wall, { state: "detached" });
-  await page.waitForFunction(() => document.getElementById("toasts").innerText.includes("New password saved"));
+  await answer(page, "currentPassword", p.password);
+  await answer(page, "newPassword", "walled-new-1");
+  await inside(page, "Walled");
   p.password = "walled-new-1";
-  await waitForScreen(page);
-  assert.equal(await page.textContent("#nav-profile-name"), "Walled");
-  assert.equal(await page.locator(".profiles-gate").count(), 0, "no bounce through the wall");
   // the tab holds a fresh unlock: what it asks for next goes through
-  const status = await page.evaluate(async (id) => {
-    const t = sessionStorage.getItem(`aurora-token-${id}`);
-    return (await fetch(`/api/profiles/${id}/state`, { headers: t ? { "X-Profile-Token": t } : {} })).status;
-  }, p.id);
-  assert.equal(status, 200, "the tab's unlock token opens the profile");
-  await goto("#/list");
-  await page.waitForFunction(() => document.getElementById("app").innerText.includes("My List"));
+  assert.equal(await page.evaluate(async (id) => (await fetch(`/api/profiles/${id}/state`, { headers: { "X-Profile-Token": sessionStorage.getItem(`aurora-token-${id}`) || "" } })).status, p.id), 200);
   await page.reload();
-  await waitForScreen(page);
-  assert.equal(await page.locator(".profiles-gate").count(), 0, "a reload stays inside");
-  assert.equal(await page.locator(wall).count(), 0);
+  await inside(page, "Walled");
+});
+
+ui.test("\"Sign out\" there goes back to the faces; the profile stays shut until a new password is set, and nobody else is touched", {
+  allow: [RESET_401],
+}, async ({ page, goto, api, profiles }) => {
+  const p = profiles.walledOut;
+  await api.adminPost(`/api/admin/profiles/${p.id}/force-reset`, { on: true });
+  await goto("#/", { wait: false });
+  await unlockWith(page, p);
+  await title(page, due);
+  const held = await page.evaluate((id) => sessionStorage.getItem(`aurora-token-${id}`), p.id);
+  await press(page, "Sign out");
+  await face(page, p.name).waitFor();
+  assert.equal(await page.evaluate(() => localStorage.getItem("aurora-profile")), null);
+  assert.equal(await page.evaluate((id) => sessionStorage.getItem(`aurora-token-${id}`), p.id), null);
+  assert.equal((await api.call("GET", `/api/profiles/${p.id}/state`, undefined, { "X-Profile-Token": held })).status, 401, "the unlock is over on the server too");
+  assert.equal(await isDue(api, p), true);
+  await face(page, profiles.stub.name).click();
+  await inside(page, profiles.stub.name);
 });
 
 ui.test("a tab that is inside the profile when the admin forces the reset is put out at once, and meets the screen when it comes back", {
@@ -245,7 +198,7 @@ ui.test("a tab that is inside the profile when the admin forces the reset is put
   const p = profiles.live;
   await signIn(p);
   await goto("#/");
-  assert.equal(await page.textContent("#nav-profile-name"), p.name);
+  assert.equal(await who(page), p.name);
   // the tab's socket has said who it is
   await assert.doesNotReject(async () => {
     for (let i = 0; i < 40; i++) {
@@ -257,15 +210,13 @@ ui.test("a tab that is inside the profile when the admin forces the reset is put
   });
   const r = await api.adminPost(`/api/admin/profiles/${p.id}/force-reset`, { on: true });
   assert.equal(r.kicked, 1, "the tab's socket was told");
-  await toastSays(page, "asked for a new password");
-  // out: the profile wall, nothing of the app left
-  await page.waitForSelector(`.profiles-gate .profile-tile[title="${p.name}"]`, { timeout: 10000 });
+  await toastSays(page, "time for a new password");
+  // out: the faces, nothing of the app left
+  await face(page, p.name).waitFor();
   assert.equal(await page.locator("#app .screen").count(), 0);
-  // back in with the current password: the screen, not the app
-  await page.click(`.profiles-gate .profile-tile[title="${p.name}"]`);
-  await page.fill('.modal input[type="password"]', p.password);
-  await page.click('.modal button:has-text("Unlock")');
-  await page.waitForSelector(wall);
+  // back in with the current password: the question, not the app
+  await unlockWith(page, p);
+  await title(page, due);
   assert.equal(await page.locator("#app .screen").count(), 0);
   await api.adminPost(`/api/admin/profiles/${p.id}/force-reset`, { on: false });
 });
@@ -288,15 +239,38 @@ ui.test("a refusal that says a new password is due raises the screen over a runn
     body: JSON.stringify({ error: "A new password is needed before this profile can be used again.", signinRequired: true, passwordResetRequired: true, profileId: p.id }),
   }));
   await goto("#/list", { wait: false });
-  await page.waitForSelector(wall);
-  assert.deepEqual(await wallButtons(page), ["Save new password", "Sign out"]);
-  assert.match(await page.textContent(`${wall} .reset-wall-why`), new RegExp(p.name));
-  assert.equal(await page.locator(`${wall} input[name="currentPassword"]`).count(), 1);
+  await page.waitForSelector(`${at} input[name="currentPassword"]`);
+  assert.match(await page.textContent(at), new RegExp(p.name));
   await tryToDismiss(page);
   // one screen, however many requests were refused
   await page.evaluate(() => { for (let i = 0; i < 4; i++) window.dispatchEvent(new CustomEvent("aurora-password-reset", { detail: {} })); });
   await page.waitForTimeout(300);
-  assert.equal(await page.locator(wall).count(), 1);
+  assert.equal(await page.locator(".door .door-page").count(), 1);
+});
+
+ui.test("while sign-ins are set up: a name to sign in with, once; Back lets nobody in and keeps nothing", {
+  allow: [/Failed to load resource.*\/unlock/],
+}, async ({ page, goto, api, profiles }) => {
+  const p = profiles.stub;
+  await setMode(api, "transition");
+  try {
+    await goto("#/", { wait: false });
+    await face(page, p.name).click();
+    await title(page, "Pick a username");
+    await page.keyboard.press("Escape");
+    await face(page, p.name).waitFor();
+    assert.equal(await page.locator("#app .screen").count(), 0);
+    assert.equal(await page.evaluate(() => localStorage.getItem("aurora-profile")), null);
+    await face(page, p.name).click();
+    await answer(page, "username", "stubbed");
+    await answer(page, "newPassword", "stub-pass-1");
+    await title(page, "Add your email");
+    await press(page, "Not now");
+    await inside(page, p.name);
+    assert.equal((await api.call("POST", "/api/auth/login", { username: "stubbed", password: "stub-pass-1" })).status, 200);
+  } finally {
+    await setMode(api, "open");
+  }
 });
 
 // Another device of the same person: a sign-in of its own, by the API.
@@ -315,7 +289,7 @@ ui.test("\"Sign out everywhere else\" on another device sends this tab to the si
   try {
     await goto("#/", { wait: false });
     await signInWith(page, p.username, p.password);
-    await waitForScreen(page);
+    await inside(page, p.name);
     const phone = await otherDevice(api, p);
     // The tab's socket connected before the sign-in; it has to have connected
     // again, signed in, for the server to know it as this profile's (a closed
@@ -332,7 +306,7 @@ ui.test("\"Sign out everywhere else\" on another device sends this tab to the si
     const r = await api.post(`/api/profiles/${p.id}/signout-everywhere`, {}, phone.headers);
     assert.ok(r.ended >= 1, "the tab's session was ended");
     assert.equal(r.told, 1, "one socket — the tab's — was told");
-    await toastSays(page, "signed out from another device");
+    await toastSays(page, "signed out here from another device");
     await page.waitForSelector(loginCard, { timeout: 10000 });
     assert.equal(await page.locator("#app .screen").count(), 0, "nothing of the app is left behind the sign-in screen");
   } finally {
@@ -348,23 +322,20 @@ ui.test("the tab that presses \"Sign out everywhere else\" stays signed in; the 
   try {
     await goto("#/", { wait: false });
     await signInWith(page, p.username, p.password);
-    await waitForScreen(page);
+    await inside(page, p.name);
     const tv = await otherDevice(api, p);
     assert.ok((await api.get("/api/me", tv.headers)).user, "the other device is signed in");
 
-    await goto("#/preferences");
-    const more = page.locator(".pref-more-toggle");
-    if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
-    const button = page.locator('#app button:has-text("Sign out everywhere else")');
-    await button.scrollIntoViewIfNeeded();
-    await button.click();
-    await toastSays(page, "Signed out");
+    await goto("#/preferences/devices");
+    await page.click('[data-ui="settings.signout.all"]');
+    await page.click('.modal .btn:has-text("Sign out")');
+    await toastSays(page, "Only this device is signed in now");
     assert.equal((await api.get("/api/me", tv.headers)).user, null, "the other device's session is gone");
 
     // this tab: no sign-in screen, no reload, and its requests still go through
     await page.waitForTimeout(2500);
     assert.equal(await page.locator(loginCard).count(), 0);
-    assert.equal(await page.locator("#toasts", { hasText: "signed out from another device" }).count(), 0);
+    assert.equal(await page.locator("#toasts", { hasText: "from another device" }).count(), 0);
     const status = await page.evaluate(async (id) => (await fetch(`/api/profiles/${id}/state`)).status, p.id);
     assert.equal(status, 200);
     await goto("#/list");
@@ -383,14 +354,12 @@ ui.test("the server starts to require sign-in under an open tab: the tab goes to
     await setMode(api, "closed");
     // the next thing the viewer does is refused by the wall
     await goto("#/list", { wait: false });
-    await toastSays(page, "sign in again");
+    await toastSays(page, "Sign in again");
     await page.waitForSelector(loginCard, { timeout: 10000 });
     assert.equal(await page.locator("#app .screen").count(), 0);
   } finally {
     await setMode(api, "open");
   }
 });
-
-// ---------- "Get the apps": the product page from the sign-in screen ----------
 
 ui.run({ concurrency: 1 });

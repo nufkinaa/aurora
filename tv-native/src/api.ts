@@ -9,7 +9,7 @@ import {takeBlur} from './blur';
 import {registerProfileCache} from './profileScope';
 import {tooManyWait, TOO_MANY_RETRIES} from './serverManners';
 import {pickServerPatiently} from './serverPick';
-import type {TasteCard, Verdict} from './tasteSession';
+import type {TasteCard, Verdict} from './tasteTwelve';
 import type {ResyncAnswer, ResyncBody, SubTiming} from './playback/resync';
 // what this box can play, and the server's decision from it (TV round 2026-10-19)
 import type {Play, Prepared} from './avCaps';
@@ -298,7 +298,7 @@ export type HeroItem = {
 // [household] what a recommended card carries
 type HouseholdFrom = {id: string; name: string; note?: string; at: number};
 type HouseholdHh = {key: string; from: HouseholdFrom[]; count?: number; at?: number; unseen?: boolean; note?: string; noteBy?: string};
-type HouseholdSentTo = {id: string; name: string; status: string; at: number; note?: string};
+type HouseholdSentTo = {loved?: boolean; id: string; name: string; status: string; at: number; note?: string};
 export type HouseholdSentCard = HeroItem & {hh: {key: string; to: HouseholdSentTo[]; at: number}};
 export type HouseholdPerson = {
   id: string;
@@ -1402,21 +1402,26 @@ function post<T>(path: string, body: unknown): Promise<T> {
 // is also emptied on every profile change (registerProfileCache, below); this
 // check is what holds if a request slips in between.
 const MEMO_MAX = 80;
-const memoStore = new Map<string, {at: number; ttl: number; who: string | null; p: Promise<unknown>}>();
+// (`keep`: how long it stays for a caller that takes an older answer — itemToPlay)
+const memoStore = new Map<string, {at: number; ttl: number; keep: number; who: string | null; p: Promise<unknown>}>();
 // The profile's state as the server last gave it, and when (see api.state /
 // api.stateIfFresh): a screen that has just read it need not make the next
 // one wait for the same answer.
 let lastState: {profileId: string; at: number; st: unknown} | null = null;
 
-const memo = <T>(key: string, ttl: number, fn: () => Promise<T>, fresh = false): Promise<T> => {
+const kept = <T>(key: string): Promise<T> | null => {
+  const hit = memoStore.get(key);
+  return hit && hit.who === activeProfile && Date.now() - hit.at < hit.keep ? (hit.p as Promise<T>) : null;
+};
+const memo = <T>(key: string, ttl: number, fn: () => Promise<T>, fresh = false, keep = ttl): Promise<T> => {
   const hit = memoStore.get(key);
   const now = Date.now();
   if (hit && !fresh && hit.who === activeProfile && now - hit.at < hit.ttl) return hit.p as Promise<T>;
   const p = fn();
   memoStore.delete(key); // asked again: it goes back in at the young end
-  for (const [k, v] of memoStore) if (now - v.at >= v.ttl) memoStore.delete(k);
+  for (const [k, v] of memoStore) if (now - v.at >= v.keep) memoStore.delete(k);
   while (memoStore.size >= MEMO_MAX) memoStore.delete(memoStore.keys().next().value as string);
-  memoStore.set(key, {at: now, ttl, who: activeProfile, p});
+  memoStore.set(key, {at: now, ttl, keep, who: activeProfile, p});
   p.catch(() => memoStore.delete(key)); // a failure is never cached
   return p;
 };
@@ -1445,6 +1450,17 @@ registerProfileCache('api', () => {
   homeFlight = null;
   lastState = null;
 });
+
+// ?caps=: this box's capability report (av.ts) — the answer then says how the file plays HERE
+// (`play`). Unknown yet: asked without, as before.
+const itemPath = (id: string, profileId?: string) => {
+  const caps = currentCapsId();
+  return (
+    `/api/item/${encodeURIComponent(id)}` +
+    (profileId ? `?profile=${encodeURIComponent(profileId)}` : '') +
+    (caps ? `${profileId ? '&' : '?'}caps=${caps}` : '')
+  );
+};
 
 // Health-check one candidate URL without touching the global baseUrl. Short
 // timeout: a dead LAN IP can otherwise hang for many seconds of SYN retries.
@@ -1877,14 +1893,14 @@ export const api = {
     post<unknown>('/api/trailer/report', body),
   // `fresh` bypasses the memo — Detail asks for that after a download lands.
   item: (id: string, profileId?: string, fresh = false) => {
-    // ?caps=: this box's capability report (av.ts) — the answer then says how
-    // the file plays HERE (`play`). Unknown yet: asked without, as before.
-    const caps = currentCapsId();
-    const path =
-      `/api/item/${encodeURIComponent(id)}` +
-      (profileId ? `?profile=${encodeURIComponent(profileId)}` : '') +
-      (caps ? `${profileId ? '&' : '?'}caps=${caps}` : '');
-    return memo(path, 45000, () => request<Item>(path), fresh);
+    const path = itemPath(id, profileId);
+    return memo(path, 45000, () => request<Item>(path), fresh, 600000);
+  },
+  // For the player: what a page read within ten minutes (a change in the library forgets it), unless
+  // it said the file cannot be played.
+  itemToPlay: async (id: string, profileId: string): Promise<Item> => {
+    const was = await kept<Item>(itemPath(id, profileId))?.catch(() => null);
+    return was && was.videoUrl && !was.unavailable ? was : api.item(id, profileId, !!was);
   },
   // "Play this file from now on", wherever the title is opened (media/versions.js).
   chooseVersion: (profileId: string, itemId: string) =>
@@ -1912,6 +1928,8 @@ export const api = {
     lastState && lastState.profileId === profileId && Date.now() - lastState.at <= maxAgeMs
       ? (lastState.st as ProfileState)
       : null,
+  // The same, however old: a guess at the place, while the server is asked.
+  stateKept: (profileId: string): ProfileState | null => (lastState && lastState.profileId === profileId ? (lastState.st as ProfileState) : null),
   forgetState: () => {
     lastState = null;
   },
@@ -1920,12 +1938,12 @@ export const api = {
   // was stale. The player starting the NEXT episode reads the same state
   // without another round trip for it (streaming round 2), and a title opened
   // again a moment later still resumes where it was just left. The row's other
-  // fields stay as the server said (resumePoint's end rule needs only these two).
+  // fields stay as the server said.
   noteProgress: (profileId: string, itemId: string, position: number, duration: number) => {
     if (!lastState || lastState.profileId !== profileId) return;
     const st = lastState.st as ProfileState;
     const was = (st.progress && st.progress[itemId]) || {};
-    lastState = {...lastState, st: {...st, progress: {...(st.progress || {}), [itemId]: {...was, position, duration}}}};
+    lastState = {...lastState, st: {...st, progress: {...(st.progress || {}), [itemId]: {...was, position, duration, updatedAt: Date.now()}}}};
   },
   // The player's start-up tuning, as this server's admin set it (the
   // server's lib/tvtuning.js). {} — or no answer at all, from a server that
@@ -1938,6 +1956,11 @@ export const api = {
     memo(`/api/tv/keyframes/${encodeURIComponent(id)}`, 600000, () =>
       request<{v: number; keys: number[] | null}>(`/api/tv/keyframes/${encodeURIComponent(id)}`),
     ),
+  // Which bytes a start at `at` seconds reads, and the keyframes around it (playback/ahead.ts).
+  start: (id: string, at: number) => {
+    const path = `/api/tv/start/${encodeURIComponent(id)}?at=${Math.floor(at)}`;
+    return memo(path, 600000, () => request<unknown>(path));
+  },
   // Hide a show's synthesized "up next" card. clearProgress can't (the card's
   // id is the NEXT episode's; the progress row lives under the previous one).
   dismissUpNext: (profileId: string, showId: string, episodeId: string) =>
@@ -2402,6 +2425,7 @@ export const api = {
   householdSeen: (profileId: string) => post<{ok: boolean; n?: number}>(`/api/profiles/${profileId}/household/seen`, {}),
   householdSent: (profileId: string) =>
     request<{items: HouseholdSentCard[]}>(`/api/profiles/${profileId}/household/sent?slim=1`),
+  householdLoved: (profileId: string) => request<{items: {key: string; title: string; who: string[]; line: string}[]}>(`/api/profiles/${profileId}/household/loved`),
   householdSettings: (profileId: string) => request<HouseholdSettings>(`/api/profiles/${profileId}/household/settings`),
   setHouseholdSettings: (profileId: string, body: {on?: boolean; muted?: string[]}) =>
     post<HouseholdSettings>(`/api/profiles/${profileId}/household/settings`, body),

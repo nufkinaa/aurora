@@ -1,24 +1,20 @@
-// Aurora Play — a number that arrives: each digit is a wheel that rolls up to
-// its value, the leading one lands first, the units last (count.ts has the
-// plan). A wheel is a clipped column of digits moved by one translate on the
-// native driver. Anything that is not a digit stands still.
-//
-// Calm: the number is simply there.
+// A number that arrives: each digit is a wheel that rolls up to its value, the leading one lands first, the
+// units last (count.ts has the plan). Anything that is not a digit stands still. Calm: the number is there.
 import React, {useEffect, useMemo, useRef} from 'react';
 import {Animated, StyleSheet, Text, TextStyle, View} from 'react-native';
 import {EASE, tween} from './anim';
 import {wheelMs, wheelPlan} from './count';
-import {PLAY} from './tokens';
+import theme from '../theme';
+import {FAMILY} from '../typeface';
 
 export default function Odometer({
   text,
   size = 64,
-  color = PLAY.gold,
-  weight = '900',
+  color = theme.colors.text,
+  weight = '700',
   ms = 900,
   delay = 0,
   calm = false,
-  run = 1,
   accessibilityLabel,
 }: {
   text: string | number;
@@ -28,7 +24,6 @@ export default function Odometer({
   ms?: number;
   delay?: number;
   calm?: boolean;
-  run?: number; // rolls again whenever this changes
   accessibilityLabel?: string;
 }) {
   const str = String(text);
@@ -40,7 +35,7 @@ export default function Odometer({
   while (values.current.length < digits) values.current.push(new Animated.Value(0));
   const h = Math.round(size * 1.12);
   const w = Math.round(size * 0.6);
-  const face: TextStyle = {fontSize: size, lineHeight: h, height: h, color, fontWeight: weight, includeFontPadding: false, textAlign: 'center'};
+  const face: TextStyle = {fontFamily: FAMILY, fontSize: size, lineHeight: h, height: h, color, fontWeight: weight, includeFontPadding: false, textAlign: 'center'};
   useEffect(() => {
     if (calm) return;
     const runs = values.current.slice(0, digits).map((v, k) => {
@@ -50,10 +45,10 @@ export default function Odometer({
     const all = Animated.parallel(runs, {stopTogether: false});
     all.start();
     return () => all.stop();
-  }, [str, run, calm, ms, delay, digits]);
+  }, [str, calm, ms, delay, digits]);
   if (calm) {
     return (
-      <Text style={[face, styles.plain]} accessibilityLabel={accessibilityLabel}>
+      <Text allowFontScaling={false} style={[face, styles.plain]} accessibilityLabel={accessibilityLabel}>
         {str}
       </Text>
     );
@@ -64,7 +59,7 @@ export default function Odometer({
       {plan.map((wheel, i) => {
         if (!('digit' in wheel)) {
           return (
-            <Text key={i} style={[face, styles.plain]}>
+            <Text key={i} allowFontScaling={false} style={[face, styles.plain]}>
               {wheel.char}
             </Text>
           );
@@ -74,7 +69,7 @@ export default function Odometer({
           <View key={i} style={{width: w, height: h, overflow: 'hidden'}}>
             <Animated.View style={{transform: [{translateY: v.interpolate({inputRange: [0, 1], outputRange: [0, -wheel.steps * h]})}]}}>
               {Array.from({length: wheel.steps + 1}, (_, n) => (
-                <Text key={n} style={[face, {width: w}]}>
+                <Text key={n} allowFontScaling={false} style={[face, {width: w}]}>
                   {n % 10}
                 </Text>
               ))}

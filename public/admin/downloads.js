@@ -1,12 +1,12 @@
 // Downloads: what is on its way, what waits, what came; and the rules they follow.
 import { h, nm, raw, call, post, row, btn, words, section, toggle, track, icon, ask, toast, later, n, bytes, dur, when, ms } from "/admin/core.js";
-import { answers, downloadRow, open } from "/admin/home.js";
+import { answers, downloadRow, open } from "/admin/waits.js";
 
 const OVER = new Set(["done", "error", "failed", "declined", "canceled", "cancelled", "removed"]);
 export const underway = (j) => j.status !== "pending" && !OVER.has(j.status);
 const failedOne = (j) => j.status === "error" || j.status === "failed";
 const label = (j) => j.label || j.title || "A download";
-const speed = (b) => `${(b / 1e6).toFixed(b < 1e7 ? 1 : 0)} MB/s`;
+export const speed = (b) => `${(b / 1e6).toFixed(b < 1e7 ? 1 : 0)} MB/s`;
 const who = (j) => (j.autoFor === "next" ? h`The next episode for ${nm(j.by || "somebody")}` : j.autoFor ? h`A new episode for ${nm(j.by || "somebody")}` : j.by ? h`For ${nm(j.by)}` : "");
 
 const state = (j) => {
@@ -100,15 +100,15 @@ const rulesView = ({ limits: L, night }) => {
   const o = night.settings;
   return h`
     ${L.available ? section("Downloads", h`<div class="rows">
-      ${L.slots ? row({ name: "At the same time", note: L.slots.holding ? "Fewer right now, because people are watching." : "", act: pick("maxActive", L.slots.maxActive, Array.from({ length: L.slots.max - L.slots.min + 1 }, (_, i) => [L.slots.min + i, `${L.slots.min + i}`]), "Downloads at the same time") }) : ""}
-      ${row({ name: "Coming in", act: speedPick("download", L.saved.download, "Speed coming in") })}
-      ${row({ name: "Going out", note: "What Aurora shares back while it downloads.", act: speedPick("upload", L.saved.upload, "Speed going out") })}</div>`)
+      ${L.slots ? row({ ic: "down", name: "At the same time", note: L.slots.holding ? "Fewer right now, because people are watching." : "", act: pick("maxActive", L.slots.maxActive, Array.from({ length: L.slots.max - L.slots.min + 1 }, (_, i) => [L.slots.min + i, `${L.slots.min + i}`]), "Downloads at the same time") }) : ""}
+      ${row({ ic: "down", name: "Coming in", act: speedPick("download", L.saved.download, "Speed coming in") })}
+      ${row({ ic: "up", name: "Going out", note: "What Aurora shares back while it downloads.", act: speedPick("upload", L.saved.upload, "Speed going out") })}</div>`)
       : h`<p class="lead">Downloads are switched off on this server.</p>`}
     ${section("At night", h`<div class="rows">
-      ${row({ name: "Get tomorrow's films ready", note: "While everybody sleeps, Aurora prepares what people will likely watch next, so it starts at once.", act: toggle("night", o.on, "Get tomorrow's films ready") })}
-      ${o.on ? h`${row({ name: "Between", act: h`<span class="times"><input type="time" value="${o.from}" data-change="from" aria-label="From"><span>and</span><input type="time" value="${o.to}" data-change="to" aria-label="To"></span>` })}
-      ${row({ name: "Room it may use", note: night.budget ? `${bytes(night.budget.usedBytes)} used now.` : "", act: pick("budgetPct", o.budgetPct, range(5, 10, 20, 30, o.budgetPct).map((x) => [x, `${x}% of what is free`]), "Room it may use") })}` : ""}
-      ${row({ name: "Download the next episodes", note: "For shows people are in the middle of.", act: pick("aheadEpisodes", o.aheadEpisodes, [[0, "Off"], [1, "The next one"], [2, "The next two"]], "Download the next episodes") })}</div>
+      ${row({ ic: "moon", name: "Get tomorrow's films ready", note: "While everybody sleeps, Aurora prepares what people will likely watch next, so it starts at once.", act: toggle("night", o.on, "Get tomorrow's films ready") })}
+      ${o.on ? h`${row({ ic: "clock", name: "Between", act: h`<span class="times"><input type="time" value="${o.from}" data-change="from" aria-label="From"><span>and</span><input type="time" value="${o.to}" data-change="to" aria-label="To"></span>` })}
+      ${row({ ic: "drive", name: "Room it may use", note: night.budget ? `${bytes(night.budget.usedBytes)} used now.` : "", act: pick("budgetPct", o.budgetPct, range(5, 10, 20, 30, o.budgetPct).map((x) => [x, `${x}% of what is free`]), "Room it may use") })}` : ""}
+      ${row({ ic: "film", name: "Download the next episodes", note: "For shows people are in the middle of.", act: pick("aheadEpisodes", o.aheadEpisodes, [[0, "Off"], [1, "The next one"], [2, "The next two"]], "Download the next episodes") })}</div>
       ${o.on ? h`<p class="still">${night.making ? h`Now: ${nm(night.making.label)}, ${Math.round((night.making.progress || 0) * 100)}%${night.making.paused ? ", paused while somebody watches" : ""}.` : night.prepared.length ? `${n(night.prepared.length, "film or episode", "films and episodes")} ready.` : ""} ${night.nextRunAt ? `Next time: ${when(night.nextRunAt)}.` : ""}</p>${btn("run", "Do it now", { cls: "more" })}` : ""}`)}`;
 };
 const saveLimits = async (s, patch) => {

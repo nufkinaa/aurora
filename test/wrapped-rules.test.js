@@ -273,10 +273,8 @@ test("the loyalty card: a stamp a night, ten to a card", async () => {
   assert.equal(stampsFor(base({ activeDays: 30 }), { kids: true }).lines.length, 1);
 });
 
-test("every chapter has a mood the sky knows", async () => {
-  const { MOOD, chaptersFor } = await load();
-  const { MOODS } = await import(pathToFileURL(path.join(__dirname, "..", "public/js/play/skyroom.js")).href);
+test("a full year has every chapter", async () => {
+  const { chaptersFor } = await load();
   const all = chaptersFor(base({ topTitles: [1, 2, 3, 4, 5].map((i) => ({ name: `T${i}`, sec: H })), rank: { rank: 1, of: 3, behindSec: null, aheadSec: H }, binge: { title: "A", day: "2026-03-07", episodes: 5 }, earliest: { h: 5, m: 0, title: "A" } }));
   assert.equal(all.length, 14);
-  for (const id of all) assert.ok(MOODS[MOOD[id]], id);
 });

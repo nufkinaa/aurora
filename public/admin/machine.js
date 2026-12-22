@@ -11,8 +11,8 @@ const videoView = (d) => {
   return h`<div class="room" data-k="fact"><p class="fact">${d.overloaded ? "It is at its limit" : active ? `Converting for ${n(active, "person", "people")}` : "Not converting now"}</p>
       <p class="still">${d.overloaded ? d.overloadWhy || "" : "A film is converted when a device cannot play it as it is, or when the line is too slow for it."}</p></div>
     <div class="rows" data-k="set">
-      ${row({ name: "People at the same time", note: d.setting === "auto" ? `Aurora works it out from this computer. Now ${d.limit}.` : `Always ${d.limit}.`, act: pick("max", d.setting, [["auto", "Automatic"], ...Array.from({ length: d.maxFixed }, (_, i) => [i + 1, `${i + 1}`])], "People at the same time") })}
-      ${row({ name: "The graphics card", note: hw.sentence ? hw.sentence.replace(/^Hardware encoding: /, "").replace(/^\w/, (c) => c.toUpperCase()) : "", act: pick("card", hw.mode, [["auto", "Automatic"], ["on", "Use it"], ["off", "Off"]], "The graphics card") })}</div>
+      ${row({ ic: "people", name: "People at the same time", note: d.setting === "auto" ? `Aurora works it out from this computer. Now ${d.limit}.` : `Always ${d.limit}.`, act: pick("max", d.setting, [["auto", "Automatic"], ...Array.from({ length: d.maxFixed }, (_, i) => [i + 1, `${i + 1}`])], "People at the same time") })}
+      ${row({ ic: "chip", name: "The graphics card", note: hw.sentence ? hw.sentence.replace(/^Hardware encoding: /, "").replace(/^\w/, (c) => c.toUpperCase()) : "", act: pick("card", hw.mode, [["auto", "Automatic"], ["on", "Use it"], ["off", "Off"]], "The graphics card") })}</div>
     ${section("Room for", h`<dl>${Object.entries(d.examples || {}).map(([k, v]) => h`<div class="wide"><dt>${k.replace(/ → /g, " to ")}</dt><dd>${n(v, "person", "people")}</dd></div>`)}</dl>`)}
     ${jobs.length ? section("In the background", h`<div class="rows">${jobs.map((j) => row({ k: `${j.id}`, name: nm(j.label || j.kind), note: `${j.paused ? "Paused" : "Since"} ${j.paused ? "for somebody who is watching" : when(j.since)}` }))}</div>`) : ""}`;
 };
@@ -28,9 +28,9 @@ const networkView = (d) => {
       <p class="still">${d.on ? "Films keep their speed when a little gets lost on the way." : "When a little gets lost on the way, films slow down more than they need to."}</p></div>
     ${setup ? section("Once, on the server", h`<p class="lead">Aurora may not change the network by itself. Run this there once.</p><pre>${d.setup}</pre><div class="ends start">${btn("copy", "Copy it", { cls: "white" })}</div>`) : ""}
     <div class="rows" data-k="set">
-      ${row({ name: "Steady sending", note: d.helper.error || "Its technical name is BBR.", act: d.on ? btn("undo", "Turn off", { cls: "small quiet", off: !ready }) : btn("apply", "Turn on", { cls: "small glass", off: !ready }) })}
-      ${web ? row({ k: "web", name: web[0], note: web[1], act: web[2] ? btn(web[2], web[3], { cls: "small glass" }) : "" }) : ""}
-      ${row({ name: "Sent twice because it got lost", note: lost(d.loss) })}</div>`;
+      ${row({ ic: "gauge", name: "Steady sending", note: d.helper.error || "Its technical name is BBR.", act: d.on ? btn("undo", "Turn off", { cls: "small quiet", off: !ready }) : btn("apply", "Turn on", { cls: "small glass", off: !ready }) })}
+      ${web ? row({ k: "web", ic: "globe", name: web[0], note: web[1], act: web[2] ? btn(web[2], web[3], { cls: "small glass" }) : "" }) : ""}
+      ${row({ ic: "again", name: "Sent twice because it got lost", note: lost(d.loss) })}</div>`;
 };
 const SAID = { apply: "Steady sending is on", undo: "Back to how it was", http2: "Video goes over HTTP/2 now", http3: "HTTP/3 is allowed again" };
 const net = (verb, title, text, yes) => async (_, s) => {
@@ -54,7 +54,7 @@ const appsView = (d) => h`<p class="lead">The apps on people's devices update th
 // ---------- Clipwave ----------
 const cwAddress = (d) => (d.publicUrl || location.origin).replace(/\/+$/, "") + (d.path || "/clipwave");
 const clipwaveView = (d) => h`<p class="lead">A key lets the Clipwave app read the library and cut clips. In Clipwave, open Settings, then My server, and paste the address and a key.</p>
-  <div class="rows">${row({ name: "Address", note: h`${cwAddress(d)}${cwAddress(d).startsWith("https://") ? "" : ". Clipwave needs one that begins with https"}`, act: btn("address", "Copy", { cls: "small glass" }) })}</div>
+  <div class="rows">${row({ ic: "link", name: "Address", note: h`${cwAddress(d)}${cwAddress(d).startsWith("https://") ? "" : ". Clipwave needs one that begins with https"}`, act: btn("address", "Copy", { cls: "small glass" }) })}</div>
   ${section("Keys", h`${d.tokens.length ? h`<div class="rows">${d.tokens.map((t) => row({ k: t.id, name: nm(t.name), note: `Starts with ${t.start}, ${t.lastUsedAt ? `used ${ago(t.lastUsedAt)}` : "never used"}`, act: btn("remove", "Delete", { id: t.id, cls: "small quiet red", name: t.name }) }))}</div>` : h`<p class="still">No keys yet.</p>`}<div class="ends start">${btn("add", "Make a key", { cls: "white" })}</div>`)}`;
 const newKey = (s) => {
   let token = null;
@@ -94,7 +94,7 @@ export default {
       copy: (_, s) => copy(s.data.setup),
     },
   },
-  apps: { title: "Apps", up: "server", view: appsView, load: async () => { const [tv, phone] = await Promise.all([call("/api/admin/tv-app"), call("/api/admin/phone-app")]); return { tv, phone }; }, on: {} },
+  apps: { title: "TV and phone apps", up: "server", view: appsView, load: async () => { const [tv, phone] = await Promise.all([call("/api/admin/tv-app"), call("/api/admin/phone-app")]); return { tv, phone }; }, on: {} },
   clipwave: {
     title: "Clipwave keys", up: "server", view: clipwaveView, load: () => call("/api/admin/clipwave/tokens"),
     on: {
@@ -108,7 +108,7 @@ export default {
     },
   },
   log: {
-    title: "What the server wrote", up: "server", view: logView, every: 10,
+    title: "Server log", up: "server", view: logView, every: 10,
     load: (s) => call(`${LOG}?level=${s.ui.level || "warn"}&limit=${s.ui.limit || 150}&q=${encodeURIComponent(s.ui.q || "")}`),
     on: {
       level: (id, s) => { s.ui.level = id; s.ui.limit = 150; return s.load(); },

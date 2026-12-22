@@ -291,15 +291,15 @@ export default function NavRail({
   );
 }
 
-// The same places, closed and open: the mark at the top, the sections in the middle, Settings and
-// the profile at the foot.
+// The same places, closed and open: the mark and the sections at the top, clear of the horizon that
+// crosses the strip on Home and on a title's page; Settings and the profile at the foot.
 const Layout = ({item, word}: {item: (it: Item) => React.ReactNode; word?: boolean}) => (
   <View style={styles.layout}>
     <View style={styles.logo}>
       <Image source={LOGO} style={styles.mark} fadeDuration={0} />
       {word ? <Text style={styles.wordmark}>Aurora</Text> : null}
     </View>
-    <View>{ITEMS.filter(it => !it.foot).map(item)}</View>
+    <View style={styles.sections}>{ITEMS.filter(it => !it.foot).map(item)}</View>
     <View>{ITEMS.filter(it => it.foot).map(item)}</View>
   </View>
 );
@@ -385,9 +385,10 @@ const styles = StyleSheet.create({
   },
   // (nothing focusable in the feather)
   panelInner: {flex: 1, width: nav.railOpen},
-  // nine rows of 44 and the mark: 24 + 30 + 9 x 44 + 24 leaves 66 to share on a 540 dp panel
-  layout: {flex: 1, paddingVertical: 24, justifyContent: 'space-between'},
+  layout: {flex: 1, paddingVertical: 24},
   logo: {height: 30, paddingLeft: 24, flexDirection: 'row', alignItems: 'center', gap: 12},
+  // (the last of the six ends at 332: the horizon meets the strip at 342)
+  sections: {marginTop: 14, marginBottom: 'auto'},
   mark: {width: 28, height: 28},
   wordmark: {color: colors.text, fontSize: 21, fontWeight: '800', letterSpacing: -0.3},
   // icon box: x 23 to 51, so its middle stands in the 72 dp strip's

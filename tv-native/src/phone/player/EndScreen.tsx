@@ -6,10 +6,9 @@ import {entryItem} from '../../franchiseRules';
 import {canNavigate} from '../../navLock';
 import {CountLight} from '../../playback/face/Light';
 import type {Session} from '../../playback/session';
-import AuroraHeroArt from '../../specs/AuroraHeroArtNativeComponent';
 import {colors, FIXED, radius, type} from '../theme';
 import Btn from '../ui/Btn';
-import {heroPictures} from '../ui/Hero';
+import {Art} from '../ui/Hero';
 import Pic, {posterArt} from '../ui/Pic';
 import Tap from '../ui/Tap';
 import {HowAnswers, People, useCounts} from './Cards';
@@ -49,7 +48,7 @@ export default function EndScreen({p, place}: {p: Session; place: Place}) {
   return (
     <View style={s.screen}>
       <View style={s.art}>
-        <AuroraHeroArt style={StyleSheet.absoluteFill} pointerEvents="none" {...heroPictures(titleOf(p))} />
+        <Art item={titleOf(p)} bend={0} />
       </View>
       <ScrollView contentContainerStyle={[s.in, place.wide && s.beside, {paddingHorizontal: place.side, paddingTop: place.top + 60, paddingBottom: place.safe.bottom + (place.wide ? 16 : 40)}]} showsVerticalScrollIndicator={false}>
         {how ? (

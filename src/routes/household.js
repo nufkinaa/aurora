@@ -1,14 +1,11 @@
-// Recommendations between the people of the household — the routes.
-// The rules are media/household.js.
-//
-// Every route acts AS the profile in the address and is guarded exactly like
-// that profile's own data (routes/profiles.js `gate`: it must exist, the
-// session must own it in "closed", a protected one needs its token, an
-// admin-locked one is refused).
+// Recommendations between the people of the household: the routes. The rules are
+// media/household.js. Every route acts AS the profile in the address and is guarded
+// like that profile's own data (routes/profiles.js `gate`).
 //
 //   GET  /api/profiles/:id/recommend/people?key=tt…|lib:…&type=movie|show
-//        -> { people: [{ id, name, avatar, avatarImage, color, kids, state, line, waitMin, note? }],
+//        -> { people: [{ id, name, avatar, avatarImage, color, kids, state, line, waitMin, note?, might? }],
 //             noteMax, perPerson, perHour }
+//        &together=1: who can be asked in to watch it (state ok | off | kids)
 //   POST /api/profiles/:id/recommend { to: [ids], title: { id } | { imdbId, type, title, … }, note }
 //        -> { sent: [{ to, name, updated }], refused: [{ to, name, reason, line, waitMin? }], line }
 //   GET  /api/profiles/:id/household?from=<id>&slim=1
@@ -17,7 +14,8 @@
 //        (the person is looking at the title: what they got for it counts as seen)
 //   POST /api/profiles/:id/household/dismiss { key, undo? }  -> { ok }
 //   POST /api/profiles/:id/household/seen                     -> { ok }
-//   GET  /api/profiles/:id/household/sent?slim=1 -> { items: [card + { to: [{ id, name, status, at, note }] }] }
+//   GET  /api/profiles/:id/household/sent?slim=1 -> { items: [card + { to: [{ id, name, status, at, note, loved? }] }] }
+//   GET  /api/profiles/:id/household/loved  -> { items: [{ key, title, who: [names], line }] }, each once
 //   GET  /api/profiles/:id/household/settings    -> { on, people: [{ id, name, …, muted }] }
 //   POST /api/profiles/:id/household/settings { on?, muted? } -> the same
 "use strict";
@@ -28,6 +26,7 @@ const household = require("../media/household");
 const lazy = require("../lib/lazy");
 const profilesRoutes = lazy(require, "./profiles");
 const apiRoutes = lazy(require, "./api");
+const recs = lazy(require, "../media/recs");
 
 const router = express.Router();
 const gate = (req, res, next) => profilesRoutes()._internals.gate(req, res, next);
@@ -115,10 +114,17 @@ const recCard = (g, slim) => {
   };
 };
 
-router.get("/api/profiles/:id/recommend/people", gate, (req, res) => {
+router.get("/api/profiles/:id/recommend/people", gate, async (req, res) => {
   const title = titleFromKey(req.query.key, req.query.type);
+  if (req.query.together) return res.json({ people: hh().askable(req.params.id, title) }); // (who can be asked in to watch it)
+  const people = hh().peopleFor(req.params.id, title);
+  // Who might love it (a guess from what they watch; what they said about a title is never told)
+  if (title && title.imdbId) {
+    const might = await recs().mightLove(title.imdbId, people.filter((p) => p.state === "ok").map((p) => p.id)).catch(() => new Map());
+    for (const p of people) if (might.has(p.id)) p.might = Math.round(might.get(p.id) * 1000) / 1000;
+  }
   res.json({
-    people: hh().peopleFor(req.params.id, title),
+    people,
     noteMax: household.NOTE_MAX,
     perPerson: household.PAIR_PER_HOUR,
     perHour: household.SENDER_PER_HOUR,
@@ -174,6 +180,11 @@ router.get("/api/profiles/:id/household/sent", gate, (req, res) => {
   res.json({
     items: hh().sentBy(req.params.id).map((g) => ({ ...cardFor(g.title, slim), hh: { key: g.key, to: g.to, at: g.at } })),
   });
+});
+
+// What the people you recommended something to loved: each said once.
+router.get("/api/profiles/:id/household/loved", gate, (req, res) => {
+  res.json({ items: hh().takeLoved(req.params.id) });
 });
 
 router.get("/api/profiles/:id/household/settings", gate, (req, res) => {

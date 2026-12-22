@@ -71,6 +71,7 @@ export const noteFocus = (node: FocusNode, edgeLeft: boolean, edgeRight = false)
     lastFocusMoveAt = now;
     // the one clock everything that waits for rest reads (settle.ts)
     noteMove();
+    for (const f of fallbacks) if (f.was && f.live()) f.was = null;
     if (now < ownMoveUntil) ownMoveUntil = 0;
     // A move that lands right behind a key event is that key's own: an injected
     // key (adb, a phone remote) goes down and up in the same millisecond, and
@@ -147,6 +148,14 @@ export const noteKey = (evt: unknown) => {
   lastKeyAt = Date.now();
 };
 
+/** Where on the screen the element in focus stands. False: nothing has it, and `then` is not called. */
+export const focusedBox = (then: (x: number, y: number, w: number, h: number) => void): boolean => {
+  const node = held as {measureInWindow?: (fn: typeof then) => void} | null;
+  if (!node?.measureInWindow) return false;
+  node.measureInWindow(then);
+  return true;
+};
+
 /** Snapshot who holds focus now and get back a function that returns it. The
  *  rail takes focus when it opens and has to hand it back on close; letting the
  *  platform decide instead sent focus to the topmost focusable on the page. */
@@ -180,7 +189,9 @@ export const afterFocusLeaves = (fn: () => void, maxMs = 400) => {
 
 // `live`: is the screen that registered it the one on top? Asked when it is needed,
 // never kept: a screen under another one stays mounted, and so does its entry here.
-type Fallback = {ref: NodeRef; live: () => boolean};
+// `was`: what held focus when another screen covered it. Closing the player keeps the system's own
+// restore longer than the wait below, so that is asked for before the last resort.
+type Fallback = {ref: NodeRef; live: () => boolean; was: FocusNode};
 const fallbacks: Fallback[] = [];
 let checking = false;
 
@@ -194,7 +205,7 @@ export const noteFocusLost = (node: FocusNode) => {
   // `hasTVPreferredFocus` claims focus within a commit or two, and claiming
   // earlier would fight it. Nothing is focused during the wait, so the delay is
   // invisible — there is no highlight to lag.
-  setTimeout(() => {
+  const check = () => {
     checking = false;
     if (held) return; // someone took it; the guard was not needed
     for (let i = fallbacks.length - 1; i >= 0; i--) {
@@ -203,6 +214,14 @@ export const noteFocusLost = (node: FocusNode) => {
       // than this check, Home's hidden Play button was asked for focus: it claimed
       // the one lit ring, and the item really focused (Settings' first chip) lost its.
       if (!fallbacks[i].live()) continue;
+      const {was} = fallbacks[i];
+      fallbacks[i].was = null;
+      if (was?.requestTVFocus) {
+        was.requestTVFocus();
+        checking = true;
+        setTimeout(check, 120); // (it may be gone since)
+        return;
+      }
       const node2 = fallbacks[i].ref.current;
       if (node2?.requestTVFocus) {
         // (device evidence: a focused element unmounted and nobody took focus)
@@ -211,7 +230,8 @@ export const noteFocusLost = (node: FocusNode) => {
         return;
       }
     }
-  }, 120);
+  };
+  setTimeout(check, 120);
 };
 
 /** Register an element as this screen's last resort for focus. Innermost wins,
@@ -221,9 +241,13 @@ export function useFocusFallback(ref: NodeRef) {
   // (no navigator above it — the profile gate, a sheet — is always live, as useIsLive)
   const nav = useContext(NavigationContext);
   useEffect(() => {
-    const entry = {ref, live: () => (nav ? nav.isFocused() : true)};
+    const entry: Fallback = {ref, live: () => (nav ? nav.isFocused() : true), was: null};
     fallbacks.push(entry);
+    const off = nav?.addListener('blur', () => {
+      entry.was = held;
+    });
     return () => {
+      off?.();
       const i = fallbacks.indexOf(entry);
       if (i >= 0) fallbacks.splice(i, 1);
     };

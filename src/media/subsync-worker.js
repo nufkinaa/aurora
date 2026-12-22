@@ -1,5 +1,5 @@
-// The CPU half of the audio sync, off the server's event loop: a worker
-// thread per task (media/speech.js starts them).
+// The CPU half of the audio sync, off the event loop: a worker thread per task
+// (started by media/speech.js).
 //
 //   { task: "rows" }    then messages { pcm: ArrayBuffer (s16le) } … { end: true }
 //                       -> { rows: Float32Array }  (media/vad.js raw rows)

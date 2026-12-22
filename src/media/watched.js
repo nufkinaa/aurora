@@ -1,25 +1,18 @@
-// Turning watch history back into "have I seen this title?".
-//
-// Harder than it sounds, because progress is keyed by whatever was PLAYED, and
-// that is four different kinds of thing:
+// Turning watch history back into "have I seen this title?". Progress is keyed by
+// whatever was PLAYED, and none of these is the id a catalogue entry carries:
 //
 //   <libraryId>                      a scanner item (movie, show or episode)
-//   torrent|<infoHash>|<fileIdx>     a torrent — resolved through streamItems,
-//                                    which is the only record of which title it was
+//   torrent|<infoHash>|<fileIdx>     a torrent, resolved through streamItems,
+//                                    the only record of which title it was
 //   stream|<imdbId>                  a film ticked off without a local copy
 //   stream|<imdbId>|<season>|<ep>    one episode of a show, same
-//
-// None of those is the id a catalogue entry carries, which is why the home screen
-// spent a long time filtering watched titles with `progress[item.id]` — always
-// `progress[undefined]` for anything streamable, so the filter did nothing at all.
 const discover = require("./discover");
 const scanner = require("./scanner");
 
 // Returns { movies: Set<idOrImdbId>, episodes: Map<showKey, Set<episodeKey>> }.
 //
-// Episodes go through a Set rather than a counter because the same episode
-// watched from two different torrents is two progress keys and one episode —
-// counting keys would report a 10-episode show as finished after five.
+// A Set, not a counter: the same episode watched from two torrents is two progress
+// keys and one episode.
 const watchedIndex = ({ progress = {}, streamItems = {} } = {}) => {
   const movies = new Set();
   const episodes = new Map();
@@ -84,9 +77,8 @@ const watchedEpisodesFor = (watched, item) =>
     ...(item.imdbId ? watched.episodes.get(item.imdbId) || [] : []),
   ]);
 
-// How many episodes does this show have in total? Library shows carry the count;
-// streamable ones only once someone has opened their detail page and warmed
-// meta(). A miss returns 0, which reads as "don't know" below.
+// How many episodes the show has in total. Streamable ones know it only once someone
+// has opened their detail page and warmed meta(); 0 reads as "don't know" below.
 const totalEpisodes = (item) => {
   if (item.episodeCount) return item.episodeCount;
   if (!item.imdbId) return 0;
@@ -94,12 +86,11 @@ const totalEpisodes = (item) => {
   return (meta && meta.episodeCount) || 0;
 };
 
-// Is the profile done with this title? Movies: watched to the end. Shows: every
-// episode watched.
+// Is the profile done with this title? Movies: watched to the end. Shows: every episode watched.
 //
-// Fails OPEN on purpose. When we cannot tell how many episodes a show has, the
-// answer is "not finished" — hiding a show you are halfway through is a much
-// worse outcome than occasionally offering one you completed.
+// Fails OPEN on purpose: without an episode count the answer is "not finished".
+// Hiding a show you are halfway through is much worse than offering one you
+// completed.
 const makeIsSeen = (watched) => (item) => {
   if (item.type === "show") {
     const seen = watchedEpisodesFor(watched, item);

@@ -2,8 +2,7 @@
 // and the live line to the server. Each screen is its own small file, fetched
 // when it is first opened (home.js comes with the page).
 import { h, paint, subscribe, usePassword, signedIn, line, useClock, forget, shared, toast, icon, arc, waiting, btn, Fail } from "/admin/core.js";
-
-const PLACES = [["", "Home", "home"], ["people", "People", "people"], ["library", "Library", "library"], ["activity", "Activity", "activity"], ["server", "Server", "server"]];
+import { PLACES, sideMenu, dock, fill } from "/admin/places.js";
 
 // address → file, screen in it, and which place it belongs to
 const SCREENS = [
@@ -12,12 +11,12 @@ const SCREENS = [
   [/^people$/, "people", "people", "people"], [/^people\/signin$/, "people", "signin", "people"], [/^people\/blocked$/, "people", "blocked", "people"], [/^people\/(.+)$/, "person", "person", "people"],
   [/^library$/, "library", "library", "library"], [/^library\/title\/(.+)$/, "title", "title", "library"], [/^library\/downloads$/, "downloads", "downloads", "library"], [/^library\/rules$/, "downloads", "rules", "library"],
   [/^library\/room$/, "room", "room", "library"], [/^library\/drives$/, "drives", "drives", "library"], [/^library\/drives\/(.+)$/, "drives", "drive", "library"], [/^library\/add$/, "add", "add", "library"],
-  [/^activity$/, "activity", "activity", "activity"], [/^activity\/play$/, "activity", "playing", "activity"], [/^activity\/used$/, "activity", "used", "activity"],
+  [/^activity$/, "activity", "activity", "activity"], [/^activity\/time$/, "activity", "time", "activity"], [/^activity\/play$/, "activity", "playing", "activity"], [/^activity\/used$/, "activity", "used", "activity"],
   [/^server$/, "server", "server", "server"], [/^server\/checks$/, "server", "checks", "server"], [/^server\/repairs$/, "server", "repairs", "server"], [/^server\/backups$/, "backups", "backups", "server"],
   [/^server\/video$/, "machine", "video", "server"], [/^server\/network$/, "machine", "network", "server"], [/^server\/apps$/, "machine", "apps", "server"], [/^server\/clipwave$/, "machine", "clipwave", "server"], [/^server\/log$/, "machine", "log", "server"],
 ];
 // the old page's addresses (a bookmark, an alert already on somebody's phone)
-const OLD = { overview: "", moderation: "", downloads: "library/downloads", profiles: "people", analytics: "activity", history: "activity", actions: "server/repairs", logs: "server/log" };
+const OLD = { overview: "", moderation: "", downloads: "library/downloads", profiles: "people", analytics: "activity/time", history: "activity", actions: "server/repairs", logs: "server/log" };
 
 const app = document.getElementById("app");
 const seen = new Map(); // address → { data, ui, scroll }
@@ -35,16 +34,19 @@ const find = (path) => {
 const frame = () => h`
   <nav class="side" aria-label="Places"><a class="mark" href="#/"><img src="/icon-180.png" alt="" width="30" height="30">Aurora</a>
     <button type="button" class="find" data-do="search">${icon("find")}<span>Find anything</span><kbd>/</kbd></button>
-    ${PLACES.map(([to, name]) => h`<a href="#/${to}" data-place="${to}">${name}</a>`)}</nav>
+    ${sideMenu()}</nav>
   <main id="main" tabindex="-1"></main>
-  <nav class="dock" aria-label="Places"><i class="pool"></i>${PLACES.map(([to, name, ic]) => h`<a href="#/${to}" data-place="${to}">${icon(ic)}<span>${name}</span></a>`)}</nav>
+  <nav class="dock" aria-label="Places"><i class="pool"></i>${dock()}</nav>
   <div id="quiet" role="status"></div>`;
 
-const markPlace = (place) => {
-  for (const a of app.querySelectorAll("[data-place]")) {
-    if (a.dataset.place === place) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
-  }
-  const at = PLACES.findIndex((p) => p[0] === place);
+const markPlace = (place, path) => {
+  // (a film or a person has no line of its own: the place it belongs to is lit)
+  const page = PLACES.some((p) => p.pages.some(([to]) => to === path));
+  const mark = (a, on) => (on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  for (const a of app.querySelectorAll(".dock [data-place]")) mark(a, a.dataset.place === place);
+  for (const a of app.querySelectorAll(".side [data-place]")) { mark(a, a.dataset.place === place && !page); a.parentNode.classList.toggle("in", a.dataset.place === place); }
+  for (const a of app.querySelectorAll(".side [data-page]")) mark(a, a.dataset.page === path);
+  const at = PLACES.findIndex((p) => p.to === place);
   app.querySelector(".pool").style.transform = `translateX(${at * 100}%)`;
 };
 
@@ -56,7 +58,7 @@ class Screen {
     seen.set(path, k);
     this.kept = k;
     this.el = document.createElement("div");
-    this.el.className = "screen";
+    this.el.className = `screen t${PLACES.findIndex((p) => p.to === spot.place)}`;
     this.el.dataset.at = path;
   }
   get data() { return this.kept.data; }
@@ -112,7 +114,7 @@ const go = async () => {
   if (!spot) { location.replace("#/"); return; }
   for (const d of document.querySelectorAll("dialog[open]")) d.close(); // (a phone's Back with a panel open)
   if (here) { here.kept.scroll = scrollY; if (here.def.leave) here.def.leave(here); }
-  markPlace(spot.place);
+  markPlace(spot.place, path);
   // (its file is usually here already; when not, the press still shows at once)
   const slow = setTimeout(() => { here = null; const m = document.getElementById("main"); if (m) { m.innerHTML = String(h`<div class="screen"><div class="top"></div>${waiting()}</div>`); scrollTo(0, 0); } }, 180);
   let def;
@@ -197,7 +199,10 @@ setInterval(() => {
   const every = line.down ? 4 : s.def.every;
   s.age = (s.age || 0) + 1;
   if (every && s.age % every === 0) s.load({ quiet: true });
+  // what waits, in the menus: Home asks for itself
+  if (++beat % 30 === 0 && s.path && !line.down) shared("/api/admin/home", 20000).then(fill).catch(() => {});
 }, 1000);
+let beat = 0;
 document.addEventListener("visibilitychange", () => { if (!document.hidden && here && here.def.every) here.load({ quiet: true }); });
 line.watch = () => {
   const q = document.getElementById("quiet");
@@ -233,6 +238,7 @@ const lock = (said = "") => {
       const home = await shared("/api/admin/home", 5000);
       useClock(home.summary.clock);
       unlock();
+      fill(home);
     } catch (err) {
       usePassword(null);
       input.value = "";
@@ -249,7 +255,7 @@ const unlock = () => {
   app.innerHTML = String(frame());
   listen();
   // once the first screen is up, the other places are fetched so a tap opens them at once
-  go().then(styles).then(() => { for (const f of ["people", "library", "activity", "server", "person", "title", "reports"]) import(`/admin/${f}.js`).catch(() => {}); });
+  go().then(styles).then(() => { for (const f of ["live", "people", "library", "activity", "server", "person", "title", "reports"]) import(`/admin/${f}.js`).catch(() => {}); });
 };
 
 lock();

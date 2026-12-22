@@ -29,6 +29,8 @@ data class CardContent(val title: String = "", val sub: String = "", val pct: In
  */
 object CardWords {
   private val title by lazy { paint(16f, 700, UiTheme.ink) }
+  // on a poster: narrower, so a name's longest word stands whole
+  private val name by lazy { paint(15f, 700, UiTheme.ink) }
   private val sub by lazy { paint(14f, 600, UiTheme.inkDim) }
   private val tile by lazy { paint(15f, 700, UiTheme.inkDim) }
   private val track = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -65,7 +67,8 @@ object CardWords {
   }
 
   private fun paintTo(canvas: Canvas, c: CardContent, w: Int, h: Int) {
-    val pad = dp(11f)
+    val poster = h > w
+    val pad = dp(if (poster) 9f else 11f)
     val room = (w - 2 * pad).toInt()
     if (room <= 0) return
     if (c.tile.isNotEmpty()) {
@@ -82,9 +85,9 @@ object CardWords {
       bar(canvas, c.pct / 100f)
       foot = box.top - dp(8f)
     }
-    for ((text, paint) in arrayOf(c.sub to sub, c.title to title)) {
+    for ((text, paint) in arrayOf(c.sub to sub, c.title to if (poster) name else title)) {
       if (text.isEmpty()) continue
-      val l = lay(text, paint, room, 1, centre = false)
+      val l = lay(text, paint, room, if (paint === name) 3 else 1, centre = false)
       foot -= l.height
       canvas.save()
       canvas.translate(pad, foot)

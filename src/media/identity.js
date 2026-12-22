@@ -1,12 +1,9 @@
-// THE library ↔ stream identity matcher. A title can exist twice — as a
-// library item (id, local cover) and as a discover/stream entry (imdbId,
-// hotlinked poster) — and before this module there were three separate
-// title-matching implementations (server /api/imdb-for, the web client's
-// findInLibrary, the TV's port) plus two title-ONLY dedupes that merged
-// "Dune" 1984 onto "Dune" 2021. This is the single source of truth; new
-// callers use this, never a fourth matcher.
+// THE library ↔ stream identity matcher. A title can exist twice: as a library item
+// (id, local cover) and as a discover/stream entry (imdbId, hotlinked poster). This
+// is the single source of truth; never write another matcher.
 //
-// The rules are deliberately STRICT — a duplicate card beats a wrong merge:
+// The rules are deliberately STRICT, as a duplicate card beats a wrong merge ("Dune"
+// 1984 onto "Dune" 2021):
 //   1. A cached IMDb resolution for a library title is authoritative.
 //   2. Exact normalized-title match, as long as years don't CONTRADICT
 //      (a missing year on either side is fine).
@@ -18,15 +15,11 @@ const { titleKey: norm } = require("../lib/util");
 
 // The cached IMDb id for a library item (sync, no network), or null.
 //
-// The cache is keyed by (type, title, year) — the year READ OFF THE FOLDER.
-// A folder with no year in its name is filed under the year-less key (that is
-// where downloads' remember() and the first warm pass put it). But the scanner
-// later fills such an item's `year` from the by-name metadata match, and the
-// lookup then asked for a key nobody ever wrote: "Disclosure Day" (a year-less
-// folder, matched by name to a 2020 documentary) lost its id, so its library
-// copy had no rating and was hidden from a kids profile while its catalogue
-// card — which carries the id — showed (found 2026-10-08). When the year is
-// only a guess (`yearGuessed`), the year-less key is the folder's real one.
+// The cache is keyed by (type, title, year), the year READ OFF THE FOLDER; a folder
+// with no year is filed under the year-less key. The scanner may later fill such an
+// item's `year` from the by-name metadata match, a key nobody wrote: with
+// `yearGuessed`, the year-less key is the folder's real one. Without this the copy
+// loses its id, and with it its age rating.
 const cachedIdOf = (item, type = item && item.type) => {
   if (!item) return null;
   return (
@@ -47,18 +40,13 @@ const titlesMatch = (aTitle, aYear, bTitle, bYear) => {
   return a.startsWith(b) || b.startsWith(a);
 };
 
-// Fast lookup maps over the whole library — rebuilt per batch call. Library
-// titles are normalized ONCE here; findLibraryFor then only norms the query.
-// (Before this, markLibrary re-normed every catalog×library pair — measured
-// at 26ms per /api/home request on the household library.)
+// Fast lookup maps over the library, its titles normalized ONCE; findLibraryFor then
+// only norms the query.
 //
-// The maps of the WHOLE library (no list given) are kept until the library or
-// the IMDb-id cache changes: building them normalises every title and looks
-// every id up, and callers ask several times per request — Home four or five
-// times, and findLibraryFor() with no maps of its own (a My List membership
-// check, the player asking "do we own this?") once per CALL. Measured on a
-// 1,260-title library: 25 ms of a Home request. Read-only by contract, like
-// the index itself; a caller that hands in its own list gets fresh maps.
+// The maps of the WHOLE library (no list given) are kept until the library or the
+// IMDb-id cache changes: building them takes 25 ms for 1,260 titles, and Home alone
+// asks four or five times. Read-only by contract, like the index itself; a caller
+// that hands in its own list gets fresh maps.
 let wholeLibrary = null; // { movies, shows, nMovies, nShows, imdbV, maps }
 const libraryMaps = (allItems) => {
   if (allItems !== undefined) return buildMaps(allItems);
@@ -80,10 +68,9 @@ const buildMaps = (allItems) => {
     const nt = norm(item.title);
     if (!byTitle.has(nt)) byTitle.set(nt, []);
     byTitle.get(nt).push(item);
-    // An empty normalized title (Hebrew/CJK/punctuation-only names — this
-    // norm is ASCII-only by design) must NEVER enter the prefix pool:
-    // "".startsWith / startsWith("") are both true, so an empty nt would
-    // match EVERY same-year query. titlesMatch refuses empties; so do we.
+    // An empty normalized title (Hebrew/CJK/punctuation-only names: this norm is
+    // ASCII-only by design) must NEVER enter the prefix pool: startsWith("") is true, so
+    // it would match EVERY same-year query. titlesMatch refuses empties too.
     if (nt) pools[item.type === "show" ? "show" : "movie"].push({ item, nt });
   }
   return { byImdb, byTitle, pools };
@@ -116,12 +103,11 @@ const findLibraryFor = ({ imdbId, type, title, year } = {}, maps = null) => {
   return null;
 };
 
-// The FILE the player would open for a stream identity, or null: the movie
-// itself, or — given season+episode — that one episode of the library show,
-// shaped like scanner.findById's episode (showId/showTitle/cover attached).
-// Never a bare show: a show we own without that episode, or a show identity
-// with no episode named, is not something the player can open. Season 0
-// (specials) is a real season here, so the checks are against null, not 0.
+// The FILE the player would open for a stream identity, or null: the film itself,
+// or, given season+episode, that one episode of the library show, shaped like
+// scanner.findById's episode. Never a bare show, which is not something the player
+// can open. Season 0 (specials) is a real season, so the checks are against null,
+// not 0.
 const findLibraryPlayable = (identity = {}, maps = null) => {
   const lib = findLibraryFor(identity, maps);
   if (!lib) return null;
@@ -142,24 +128,21 @@ const findLibraryPlayable = (identity = {}, maps = null) => {
 // ---------- one identity for everything a person watched ----------
 //
 // Watch history is keyed by whatever was PLAYED: a library id, a torrent file
-// (`torrent|hash|idx`), or a hand-ticked `stream|imdbId[|s|e]`. The TITLE
-// behind all three is the IMDb id (plus season+episode for one episode), and
-// that is the key profiles.js files the shared history under. Library ids
-// resolve through the stamp below; stream keys carry their id themselves.
+// (`torrent|hash|idx`), or a hand-ticked `stream|imdbId[|s|e]`. The TITLE behind all
+// three is the IMDb id (plus season+episode for one episode), the key profiles.js
+// files the shared history under.
 
 // Stamp every library movie and show with the IMDb id we already know for it
-// (cached; never a network call), and build the library-id → title-key map.
-// Memoized over (scan stamp, imdb-cache version): the answer only moves when
-// one of those does. Idempotent and cheap, so callers just call it.
+// (cached; never a network call), and build the library-id → title-key map. Memoized
+// over (scan stamp, imdb-cache version), so callers just call it.
 let stampKey = null;
 let titleKeys = new Map();
 const ensureStamped = () => {
   const key = `${scanner.index.version}|${imdb.version()}`;
   if (key === stampKey) return titleKeys;
   const next = new Map();
-  // A title with no cover of its own (no cover file in its folder, and the
-  // by-name metadata match found no image) borrows the backup poster by its
-  // IMDb id — resolved lazily, the first time a screen asks for the picture.
+  // A title with no cover of its own borrows the backup poster by its IMDb id,
+  // resolved the first time a screen asks for the picture.
   const backupCover = (item, id, type) => {
     if (item.cover || !id) return;
     item.cover = require("./posterfallback").urlFor({ imdbId: id, type, title: item.title, year: item.year });
@@ -170,6 +153,7 @@ const ensureStamped = () => {
     if (id) {
       m.imdbId = id;
       next.set(m.id, id);
+      for (const copy of m.copies || []) next.set(copy, id); // (its other versions: one history)
       backupCover(m, id, "movie");
     } else delete m.imdbId;
   }
@@ -191,9 +175,8 @@ const ensureStamped = () => {
   return titleKeys;
 };
 
-// The title key for a progress row: "tt123" for a film, "tt123:1:4" for one
-// episode, or null when the identity is unknown (a library title the IMDb
-// cache has never resolved, a torrent whose meta carries no id).
+// The title key for a progress row: "tt123" for a film, "tt123:1:4" for one episode,
+// or null when the identity is unknown.
 const titleKeyFor = (itemId, meta = null) => {
   const id = String(itemId || "");
   if (id.startsWith("torrent|")) {
@@ -213,8 +196,7 @@ const titleKeyFor = (itemId, meta = null) => {
 // The cached IMDb id for a library item (sync, no network), or null.
 const imdbIdFor = (item) => cachedIdOf(item);
 
-// Mark catalog items with the library id they correspond to. Replaces the
-// old title-only map in discover.js (which had no year and no imdbId path).
+// Mark catalog items with the library id they correspond to.
 const markLibrary = (items) => {
   const maps = libraryMaps();
   for (const item of items) {

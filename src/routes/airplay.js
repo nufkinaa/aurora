@@ -1,22 +1,18 @@
-// AirPlay links: the player asks for one before it hands a film to an Apple
-// TV (public/js/airplay.js). What a link is, what it opens and when it stops:
+// AirPlay links: the player asks for one before it hands a film to an Apple TV
+// (public/js/airplay.js). What a link is, what it opens and when it stops:
 // lib/airtoken.js.
 //
 //   POST /api/airplay/link   { path: "/stream/…" }
 //     -> { url: "/air/<token>/stream/…", expiresAt, needed }
 //
-// `path` is the stream the RECEIVER should play (the player chooses it: the
-// file, the jit stream, the AirPlay master with subtitles). It must be one
-// of the stream paths a link may open (airtoken.pathScope), of a title that
-// exists, and one the asker may play — the kids gate is asked about exactly
-// that path, as the asker, before anything is signed. `needed` says whether
-// the receiver needs the link at all: false while the server is open (sign-in
-// mode open / transition), where the plain address plays for anyone on the
-// network — the player may then keep the stream it has.
+// `path` is the stream the RECEIVER should play. It must be one of the stream paths
+// a link may open (airtoken.pathScope), of a title that exists, and one the asker
+// may play: the kids gate is asked about exactly that path, as the asker, before
+// anything is signed. `needed`: false in sign-in mode open / transition, where the
+// plain address plays for anyone on the network, so the player may keep the stream
+// it has.
 //
-// Behind the sign-in wall and the reset gate like every /api route: in mode
-// "closed" only a signed-in profile gets here, and a profile that owes a new
-// password does not.
+// Behind the sign-in wall and the reset gate like every /api route.
 const express = require("express");
 const router = express.Router();
 const airtoken = require("../lib/airtoken");
@@ -43,9 +39,9 @@ const askerOf = (req) => {
   return { profileId: null, sessionKey: null };
 };
 
-// The kids gate's verdict on a GET of `innerPath`, made as this request.
-// Runs the one gate (routes/api.js) on a copy of the request that differs only
-// in its method and address — the same rules a request for the stream meets.
+// The kids gate's verdict on a GET of `innerPath`, made as this request: the one
+// gate (routes/api.js) runs on a copy of the request that differs only in its method
+// and address.
 const kidsVerdict = (req, innerPath) =>
   new Promise((resolve) => {
     const fake = Object.create(req);
@@ -99,17 +95,17 @@ router.post("/api/airplay/link", async (req, res) => {
     ttlMs: airtoken.ttlFor(duration),
   });
   res.setHeader("Cache-Control", "no-store");
-  // A page opened on the server machine itself (localhost): the TV can't
-  // reach that name, so it is given this machine's address on the home
-  // network instead (`origin`). Any other page: its own address is the one.
+  // A page opened on the server machine itself (localhost): the TV can't reach that
+  // name, so it is given this machine's address on the home network (`origin`). Any
+  // other page: its own address is the one.
   const lan = localHost(req.headers.host) ? lanOrigin(req) : null;
   res.json({ url: `${airtoken.PREFIX}${token}${raw}`, expiresAt, needed: closed, ...(lan ? { origin: lan } : {}) });
 });
 
 const localHost = (host) => /^(localhost|127(\.\d{1,3}){3}|\[::1\])(:\d+)?$/i.test(String(host || ""));
-// This machine's address on the home network: a private IPv4 of a real
-// adapter (not a virtual switch, a VPN or a container bridge), 192.168.x
-// first. null when there is none.
+// This machine's address on the home network: a private IPv4 of a real adapter (not
+// a virtual switch, a VPN or a container bridge), 192.168.x first. null when there
+// is none.
 const VIRTUAL = /vethernet|docker|vbox|virtualbox|vmnet|vmware|wsl|hyper-v|loopback|tailscale|zerotier|utun|^br-|^veth/i;
 const lanOrigin = (req) => {
   const os = require("os");

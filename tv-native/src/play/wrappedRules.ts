@@ -501,12 +501,6 @@ export const stampsFor = (w: WrappedStats, {kids = false}: {kids?: boolean} = {}
   return {nights, full, shown: on === 0 ? 10 : on, cards: on === 0 ? full - 1 : full, lines};
 };
 
-// each chapter's mood: the colours its sky hangs
-export const MOOD: Record<string, 'green' | 'gold' | 'rose' | 'violet' | 'teal'> = {
-  opening: 'green', hours: 'gold', rank: 'gold', top: 'rose', podium: 'rose', genres: 'teal', night: 'violet',
-  streak: 'violet', longest: 'teal', stamps: 'green', awards: 'gold', type: 'violet', roasts: 'rose', finale: 'green',
-};
-
 // ---------- the chapters ----------
 // In order; a chapter whose data is missing (an older server, a tiny year)
 // is left out. "type", "roasts" and "finale" are always there.

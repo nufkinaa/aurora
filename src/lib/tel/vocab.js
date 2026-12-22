@@ -1,7 +1,6 @@
-// The fixed vocabularies of the telemetry contract (docs/analytics.md). A
-// value that is not on one of these lists is dropped by the server, whatever
-// a client sends — which is what keeps titles, names and typed text out by
-// construction rather than by good behaviour.
+// The fixed vocabularies of the telemetry contract (docs/analytics.md). The server
+// drops a value that is not on one of these lists, whatever a client sends: that
+// keeps titles, names and typed text out by construction.
 "use strict";
 
 // ---- who is reporting
@@ -42,7 +41,7 @@ const BENIGN = [
 ];
 
 // ---- timings: name -> { label, max ms, dims, from }
-// `dims`: the metric's own split — a fixed list, or "screen" (SCREEN_RE).
+// `dims`: the metric's own split, a fixed list or "screen" (SCREEN_RE).
 // `from: "server"`: measured here; a client cannot send it.
 const PATHS = ["direct", "remux", "transcode", "torrent", "offline"];
 const MIN = 60 * 1000;
@@ -76,22 +75,21 @@ const TIMINGS = {
 };
 
 // ---- controls: id -> which apps have it ("w" the site, "t" the TV app)
-// One id per control, the same id on both apps where both have it. A control
-// is tagged where it is built (`data-ui="…"` on the site, `uiId="…"` on the
-// TV); test/tel-contract.test.js fails when a tag is not on this list, or an
-// id here is tagged nowhere.
+// One id per control, the same on both apps where both have it. A control is tagged
+// where it is built (`data-ui="…"` on the site, `uiId="…"` on the TV);
+// test/tel-contract.test.js fails when a tag is not on this list, or an id here is
+// tagged nowhere.
 const CONTROLS = require("./controls-vocab");
 
-// ---- address shapes: the path words the server itself has, so a request
-// address can be reduced to its route ("/api/item/:id") — any other word in a
-// path is an id or a name, and becomes ":id". Extensions (".m3u8") and query
-// keys ("?w") are on the same list. test/tel-contract.test.js checks it
-// against the routes in src/routes.
+// ---- address shapes: the path words the server itself has, so a request address
+// can be reduced to its route ("/api/item/:id"). Any other word in a path is an id
+// or a name, and becomes ":id". Extensions (".m3u8") and query keys ("?w") are on
+// the same list. test/tel-contract.test.js checks it against src/routes.
 const SEGMENTS = new Set((
-  "actions admin ai alerts analytics api approve aria2-limits auth auth-mode auto avatar-image avatars backups ban broadcast cancel catalog changelog " +
+  "actions activity admin ai alerts analytics api approve aria2-limits auth auth-mode auto avatar-image avatars backups ban broadcast cancel catalog changelog " +
   "claim claimable collection css decline describe device discover dismiss download downloads email embedded enter exit ext " +
   "fetch file follow for force-reset frame genres google google-check healer health healthz hls home imdb-for img intro item jit keep key kick " +
-  "kids kids-pin library link lock login logout logs mark me meta netprobe next-episode offline options overview party password pending people " +
+  "kids kids-pin library link lock loved login logout logs mark me meta netprobe next-episode offline options overview party password pending people " +
   "perf-mark person ping play-mark poll popular poster preferences prepare probe profile-requests profile-token profiles progress proxy push " +
   "rating recommend reject remark report reports requests rescan restart run runs search searches seen segments server server-info sessions settings signin " +
   "signout-everywhere signup similar sources start state status still stream sub subtitle subtitles suggest summary taste telemetry titles today torrent " +
@@ -102,8 +100,10 @@ const SEGMENTS = new Set((
   "child-mode forgot off " + // children mode, per account: /api/profiles/:id/child-mode[/off|/forgot], /api/admin/profiles/:id/child-mode (docs/children-mode.md)
   "scrub " + // the progress bar's preview pictures: /api/scrub/:id, /img/scrub/:id/:n.jpg (media/scrubsprites.js)
   "bye tuning tv keyframes " + // (/api/tv/keyframes/:id, lib/tvkeys.js)
-  "presence watched " + // /api/presence/bye, /api/profiles/:id/watched, the player's goodbye beacon (/stream/transcode/:id/jit/bye), /api/tv/tuning
+  "presence watched watch-history " + // /api/presence/bye, /api/profiles/:id/watched, the player's goodbye beacon (/stream/transcode/:id/jit/bye), /api/tv/tuning
   "air airplay " + // AirPlay links (/air/:token/stream/…, /api/airplay/link, /stream/airplay/:id/…)
+  "watch-history " + // what you have watched, and forgetting it (/api/profiles/:id/watch-history)
+  "told " + // a report marked fixed, told to who sent it (/api/profiles/:id/reports/told)
   "stores accept ack encoding " +
   "copies delete " + // /api/admin/library/copies/delete (media/copies.js)
   "freeup " + // admin "Free up space": /api/admin/library/freeup, …/freeup/delete (media/freespace.js)
@@ -111,6 +111,7 @@ const SEGMENTS = new Set((
   "js screens vendor ws " +
   "household sent " + // recommendations between the people of the household (/api/profiles/:id/household, …/sent, /recommend/people)
   "deck answer " + // the taste picker (/api/profiles/:id/taste/deck, /taste/answer)
+  "verdict " + // the question at the end of a film or a season (/api/profiles/:id/verdict)
   "group join role vote add finish extend pick again choose leave end tutorial vibe ask " + // "What do we watch tonight?" (…/:code/ai, …/vibe, …/ask: "Let Aurora pick") (/api/profiles/:id/group, …/join, …/:code/start, …/vote, …/search — routes/group.js)
   "metrics " + // /api/admin/metrics (lib/metrics.js)
   "remote " + // /api/admin/remote (lib/devices.js: phone as a remote, Play on TV)
@@ -122,12 +123,14 @@ const SEGMENTS = new Set((
   "drives use new-downloads test keep-fast stop-using tune preview revert " + // storage drives (/api/admin/drives, …/use, …/new-downloads, …/test, …/keep-fast, …/stop-using, …/tune, …/tune/preview, …/tune/revert — lib/drives)
   "overnight prepared " + // the overnight preparation (/api/admin/overnight, …/settings, …/run, /stream/prepared/:id — media/overnight.js)
   "uploads chunk retry " +
+  "watch-history " + // what a person has watched, one line or all of it off (/api/profiles/:id/watch-history)
+  "version " + // the file a person plays a title with (/api/profiles/:id/version — media/versions.js)
   "restore " + // a copy of the household's data on every drive (/api/admin/backups/drives, …/settings, …/run, …/summary, …/restore — lib/drivecopies.js)
   "franchises next order " + // franchise order (/api/franchises/for/:id, /api/franchises/next/:id, /api/franchises/:id, …/:id/order — routes/franchises.js)
   "calendar save " + // the Calendar (/api/profiles/:id/calendar, …/calendar/save — media/calendar.js)
-  "reset request code check complete reset-requests reset-code app-start app-finish " + // sign-in round: password reset, the phone's Google (routes/auth.js) // admin "Add your own file" (/api/admin/uploads, …/link, …/:id/chunk, …/cancel, …/retry, …/dismiss)
+  "reset request code check complete reset-requests reset-code app-start app-finish " + // password reset, the phone's Google sign-in (routes/auth.js)
   ".m3u8 .ts .m4s .mp4 .mkv .webm .vtt .srt .jpg .jpeg .png .webp .avif .svg .gif .ico .js .css .json .html .txt .apk .woff2 .webmanifest " +
-  "?a ?blur ?caps ?from ?key ?category ?code ?days ?duration ?episode ?error ?fmt ?force ?genre ?head ?hevc ?imdbid ?intent ?itemid ?k ?kb ?keys ?limit ?order ?page ?profile ?pw " +
+  "?a ?blur ?caps ?exact ?from ?key ?category ?code ?days ?duration ?episode ?error ?fmt ?force ?genre ?head ?hevc ?imdbid ?intent ?itemid ?k ?kb ?keys ?limit ?order ?page ?profile ?pw " +
   "?n ?part ?offset ?queued ?q ?season ?seek ?seg ?slim ?state ?t ?title ?tmdbid ?type ?u ?url ?v ?vtag ?w ?h ?y ?year ?r"
 ).split(/\s+/));
 // the query keys whose (small, numeric) value is kept: a size, not content

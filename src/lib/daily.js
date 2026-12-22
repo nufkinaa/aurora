@@ -1,14 +1,10 @@
-// The daily round: data Aurora fetches from the outside world goes stale
-// (a crowd database gains an intro for last night's episode, a running show's
-// rating moves, new art lands), so each such source registers a refresh here
-// and it runs once a day.
+// The daily round: what Aurora fetches from the outside world goes stale, so each
+// source registers a refresh here and it runs once a day.
 //
-// Last-run times are kept on disk (data/daily.json), so a restart neither
-// skips a day nor re-runs everything at boot: a task is due when its last
-// FINISHED run is ~a day old. Checked hourly; tasks run one after another,
-// never two at once, so the refreshes never stack their requests on top of
-// each other. A task that throws is retried at the next hourly check, not in
-// a tight loop.
+// Last-run times are on disk (data/daily.json), so a restart neither skips a day nor
+// runs everything again: a task is due when its last FINISHED run is about a day
+// old. Checked hourly; one task at a time, so requests never stack up. A task that
+// throws is tried again an hour later.
 const path = require("path");
 const config = require("../config");
 const { JsonStore } = require("./jsonstore");

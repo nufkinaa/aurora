@@ -1,11 +1,9 @@
-// Server-side sessions (prompt 10). Maps a session to its PROFILE (account = profile). One table, two transports: an HttpOnly
-// cookie for browsers and a bearer header (X-Session) for the TV app.
-// The design:
-//   - the session id is 32 random bytes; only its sha256 is STORED, so a
-//     leaked sessions.json cannot be replayed;
-//   - sliding expiry with cheap persistence (lastSeenAt written at most
-//     every few minutes, piggybacking the JsonStore debounce);
-//   - survives restarts (the old in-memory token map logged everyone out).
+// Server-side sessions. A session belongs to a PROFILE (account = profile). Two
+// transports: an HttpOnly cookie for browsers and a header (X-Session) for the TV
+// app.
+//   - the session id is 32 random bytes; only its sha256 is STORED, so a leaked
+//     sessions.json cannot be replayed;
+//   - sliding expiry; lastSeenAt is written at most every few minutes.
 const crypto = require("crypto");
 const path = require("path");
 const config = require("../config");
@@ -13,28 +11,35 @@ const { JsonStore } = require("./jsonstore");
 
 const store = new JsonStore(path.join(config.DATA_DIR, "sessions.json"), {});
 
-const TTL_MS = 90 * 24 * 3600 * 1000; // sliding 90 days — household devices
+const TTL_MS = 90 * 24 * 3600 * 1000; // sliding 90 days: household devices
+// "Keep me signed in on this device" switched off: this visit only. The cookie goes
+// with the browser (authz.setSessionCookie); this is for a browser that brings its
+// cookies back, or is never closed.
+const VISIT_MS = 12 * 3600 * 1000;
+const lifeOf = (row) => (row.visit ? VISIT_MS : TTL_MS);
 const TOUCH_EVERY_MS = 5 * 60 * 1000;
 
 const hash = (sid) => crypto.createHash("sha256").update(sid).digest("hex");
 
-// `kind` (auth-round): "web" | "phone" | "tv" — what asked for it (authz.appKind).
-// `via`: how the person proved who they are — "password", "google", "claim",
-// "reset", "pair" (a TV handed a phone's sign-in), "unlock". Both decide whether
-// this session may later change the password WITHOUT the old one
-// (authz.trustedForReset); neither is ever shown as a secret.
-const create = (profileId, { device = null, ip = null, kind = null, via = null } = {}) => {
+// `kind`: "web" | "phone" | "tv", what asked for it (authz.appKind).
+// `via`: how the person proved who they are: "password", "google", "claim", "reset",
+// "pair" (a TV handed a phone's sign-in), "unlock". Both decide whether this session
+// may later change the password WITHOUT the old one (authz.trustedForReset).
+// `visit`: see VISIT_MS. `unnamed`: the profile had no username yet (authz.sessionFor).
+const create = (profileId, { device = null, ip = null, kind = null, via = null, visit = false, unnamed = false } = {}) => {
   const sid = crypto.randomBytes(32).toString("hex");
   const now = Date.now();
   store.data[hash(sid)] = {
     profileId,
     createdAt: now,
     lastSeenAt: now,
-    expiresAt: now + TTL_MS,
+    expiresAt: now + (visit ? VISIT_MS : TTL_MS),
     device,
     ip,
     ...(kind ? { kind } : {}),
     ...(via ? { via } : {}),
+    ...(visit ? { visit: true } : {}),
+    ...(unnamed ? { unnamed: true } : {}),
   };
   prune();
   store.save();
@@ -57,7 +62,7 @@ const get = (sid) => {
     row.lastSeenAt = now;
     // a signed-in device is connected (media/untouched.js)
     try { require("../media/untouched").seen(row.profileId, now); } catch {}
-    row.expiresAt = now + TTL_MS;
+    row.expiresAt = now + lifeOf(row);
     store.save();
   }
   return { ...row, key };
@@ -71,10 +76,9 @@ const revoke = (sidOrKey) => {
   return existed;
 };
 
-// Sessions the ADMIN ended (People → Kick, Reset password), remembered for a
-// while by their stored key (the sha256 — never a usable id). See
-// profiles.tokenEnded for why: outside sign-in mode "closed" a dead session
-// is otherwise indistinguishable from no session at all. RAM only.
+// Sessions the ADMIN ended (Kick, Reset password), remembered for a while by their
+// stored key (the sha256, never a usable id): outside sign-in mode "closed" a dead
+// session looks like no session at all (see profiles.tokenEnded). RAM only.
 const ended = new Map(); // key -> when
 const ENDED_TTL = 30 * 24 * 3600 * 1000;
 const ENDED_MAX = 2000;
@@ -104,13 +108,26 @@ const revokeAllFor = (profileId, { remember = false } = {}) => {
   return n;
 };
 
+// A sign-in made before its keeper was asked how long (Google's popup comes
+// back to the server first): from here on it is for this visit only.
+const makeVisit = (sid) => {
+  const row = store.data[hash(String(sid || ""))];
+  if (!row) return;
+  row.visit = true;
+  row.expiresAt = Date.now() + VISIT_MS;
+  store.save();
+};
+
+// A browser's session (one from before `kind` was kept is known by its browser).
+const isWeb = (row) => (row.kind ? row.kind === "web" : !!(row.device && row.device.browser && row.device.browser !== "Other"));
+
 // Every session of a profile but one (the device that just changed the
-// password keeps its own). -> how many ended.
-const revokeAllExcept = (profileId, keepSid) => {
+// password keeps its own); `web`: only the browsers'. -> how many ended.
+const revokeAllExcept = (profileId, keepSid, { web = false } = {}) => {
   const keep = keepSid ? (keepSid.length === 64 && store.data[keepSid] ? keepSid : hash(keepSid)) : null;
   let n = 0;
   for (const [key, row] of Object.entries(store.data)) {
-    if (row.profileId === profileId && key !== keep) { delete store.data[key]; ended.set(key, Date.now()); n++; }
+    if (row.profileId === profileId && key !== keep && (!web || isWeb(row))) { delete store.data[key]; ended.set(key, Date.now()); n++; }
   }
   if (n) store.save();
   return n;
@@ -123,9 +140,11 @@ const listFor = (profileId) =>
     .filter(([, r]) => r.profileId === profileId && r.expiresAt > Date.now())
     .map(([key, r]) => ({
       key,
+      visit: !!r.visit, // not kept: gone when the browser closes
       createdAt: r.createdAt,
       lastSeenAt: r.lastSeenAt,
       device: r.device,
+      kind: r.kind || null,
       ip: r.ip,
     }))
     .sort((a, b) => b.lastSeenAt - a.lastSeenAt);
@@ -137,4 +156,4 @@ const prune = () => {
   }
 };
 
-module.exports = { create, get, revoke, revokeAllFor, revokeAllExcept, wasEnded, listFor, _internals: { hash, store, TTL_MS, prune, ended } };
+module.exports = { create, get, makeVisit, revoke, revokeAllFor, revokeAllExcept, wasEnded, listFor, _internals: { hash, store, TTL_MS, VISIT_MS, prune, ended } };

@@ -1,12 +1,11 @@
 // Telemetry: watch sessions + server time-series for the admin dashboard.
 //
-// Sessions are the ground truth for "who watched what, when, for how long".
-// One session = one continuous viewing of one title by one client. The player
-// reports position/duration with its activity pings, so each session also
-// knows how far the viewer got.
+// One session = one continuous viewing of one title by one client: the ground truth
+// for "who watched what, when, for how long". The player reports position/duration
+// with its activity pings, so it also knows how far the viewer got.
 //
-// The sampler records a point every SAMPLE_MS (connected clients, watching
-// count, memory) into a 24h in-memory ring: what the healer reads trends from.
+// The sampler records a point every SAMPLE_MS (connected clients, watching count,
+// memory) into a 24h in-memory ring: what the healer reads trends from.
 const path = require("path");
 const crypto = require("crypto");
 const config = require("./config");
@@ -17,21 +16,19 @@ const { dayKey } = require("./lib/util");
 const sessions = new JsonStore(path.join(config.DATA_DIR, "watch-sessions.json"), []);
 
 const MAX_SESSIONS = 8000;
-// A live session is written when it starts, when it ends, on a seek, and
-// otherwise at most this often (the players report every 5 s: writing the
-// whole viewing history at every report was ~730 rewrites per viewer-hour).
-// Memory always holds the latest; a graceful shutdown writes it; a hard kill
-// loses at most this much of a live session's end time and position.
+// A live session is written when it starts, when it ends, on a seek, and otherwise
+// at most this often (writing the whole viewing history at every 5 s report is ~730
+// rewrites per viewer-hour). Memory always holds the latest; a hard kill loses at
+// most this much of a live session's end time and position.
 const LIVE_WRITE_MS = 60 * 1000;
 const SEEK_SEC = 30; // a position this far off where playback would be is a seek
 const SAMPLE_MS = 30 * 1000;
 const RING_HOURS = 24;
 const RING_MAX = Math.ceil((RING_HOURS * 3600 * 1000) / SAMPLE_MS);
 
-// A server restart leaves live sessions dangling - close them at the last
-// moment they actually played (watch-time accounting 2: lastPlayAt; older
-// records: their last update) so durations stay honest. The stored watch
-// time is the credited play, so nothing more is added here.
+// A server restart leaves live sessions dangling: close them at the last moment they
+// actually played (lastPlayAt; older records: their last update). The stored watch
+// time is the credited play, so nothing is added here.
 let closedAtBoot = 0;
 for (const s of sessions.data) {
   if (s.live) {
@@ -41,19 +38,16 @@ for (const s of sessions.data) {
     closedAtBoot++;
   }
 }
-// Written when something was closed (or when the file is not there yet, so a
-// fresh data folder still gets one): saving regardless rewrote the whole
-// viewing history at every boot to say nothing new.
+// Written only when something was closed, or when the file is not there yet (a fresh
+// data folder): not the whole viewing history at every boot.
 // (A store kept in SQLite has no file: lib/sqlitestore.js.)
 if (closedAtBoot || (sessions.backend !== "sqlite" && !require("fs").existsSync(sessions.filePath))) sessions.save();
 
 // ---------- real watch time (lib/watchtime.js has the rules) ----------
-// Every time here is the SERVER's clock — a device whose clock is wrong
-// changes nothing. Replaceable: the tests drive it by hand.
+// Every time here is the SERVER's clock. Replaceable: the tests drive it by hand.
 const clock = { now: () => Date.now() };
 const iso = (ms) => new Date(ms).toISOString();
-// A live session that hears nothing for this long is closed at its last
-// report (the players report every 5 s while the player is open: nine missed).
+// A live session that hears nothing for this long is closed at its last report (nine reports missed).
 const STALE_MS = 45 * 1000;
 // A session that has stood paused this long is over: it is closed at the last
 // moment it played; playing again starts a new one (a new sitting).
@@ -83,8 +77,7 @@ const bankFor = (x, content, nowMs) => {
 
 // ---------- session lifecycle ----------
 
-// `opts.at` (ms): when it ended, if not now — the sweeper closes a session
-// at its last report, not at the moment it noticed.
+// `opts.at` (ms): when it ended, if not now (the sweeper closes a session at its last report).
 const closeSession = (clientId, opts = {}) => {
   const s = liveByClient.get(clientId);
   if (!s) return;
@@ -93,16 +86,15 @@ const closeSession = (clientId, opts = {}) => {
   acct.delete(s.id);
   s.live = false;
   const endMs = Math.min(clock.now(), opts.at || clock.now());
-  // It ended when it last PLAYED; a session that never played ends at its
-  // last report (so the abnormal-end and span readings still work).
+  // It ended when it last PLAYED; a session that never played ends at its last report.
   s.endedAt = s.lastPlayAt || iso(Math.max(Date.parse(s.startedAt), Math.min(endMs, Date.parse(s.updatedAt) || endMs)));
   if (opts.reason) s.endReason = opts.reason;
   if (st) s.watchedSec = Math.round(st.credited);
   if (opts.reason === "paused" && st) pausedOut.set(clientId, { content: s.content, st: { lastAt: st.lastAt, lastPos: st.lastPos } });
   else pausedOut.delete(clientId);
-  // Did it end in trouble? A viewer who vanished mid-film with a stall that
-  // never ended (or an error) just before is an abnormal end — the healer's
-  // sessions check counts these (lib/playmarks.js has the marks).
+  // Did it end in trouble? A viewer who vanished mid-film with a stall that never
+  // ended (or an error) just before is an abnormal end, which the healer's sessions
+  // check counts (lib/playmarks.js has the marks).
   try {
     const unfinished = !(s.duration > 0 && s.position != null && s.position / s.duration > 0.93);
     if (unfinished && require("./lib/playmarks").troubledJustNow(s.ip)) s.abnormal = true;
@@ -126,8 +118,7 @@ const isSeek = (prevPos, prevAtMs, pos, nowMs) => {
   return moved < -SEEK_SEC || moved > elapsed + SEEK_SEC;
 };
 
-// The report a player sends, tidied. `played` / `state` / `rate` come from
-// new clients only (old ones send position and duration).
+// The report a player sends, tidied. `played` / `state` / `rate` come from newer clients only.
 const tidyReport = (r = {}) => {
   const n = (v) => (typeof v === "number" && isFinite(v) ? v : null);
   const out = { position: n(r.position), duration: n(r.duration) };
@@ -137,11 +128,11 @@ const tidyReport = (r = {}) => {
   return out;
 };
 
-// Called on every "Watching" activity report. Starts a session on first
-// sight, rolls to a new one when the content changes, credits real play
-// otherwise (lib/watchtime.js). Returns { session, started, credit, state } so
-// callers can react to new plays only. `report` is { position, duration,
-// played?, state?, rate? } (an older caller passes position, duration).
+// Called on every "Watching" activity report. Starts a session on first sight, rolls
+// to a new one when the content changes, credits real play otherwise
+// (lib/watchtime.js). Returns { session, started, credit, state }. `report` is {
+// position, duration, played?, state?, rate? } (an older caller passes position,
+// duration).
 const onWatch = (client, content, report, durationArg) => {
   const r = tidyReport(typeof report === "object" && report !== null ? report : { position: report, duration: durationArg });
   const nowMs = clock.now();
@@ -185,11 +176,11 @@ const onWatch = (client, content, report, durationArg) => {
     if (r.rate && r.rate !== 1) s.rate = r.rate;
     const st = { lastAt: nowMs, lastPos: null, credited: 0, duration: r.duration };
     acct.set(s.id, st);
-    // The first report of a viewing credits what a new client says it played
-    // since its last report — out of the person+title's bank, which is new
-    // (empty) for a first play and holds the real wall time when the same
-    // title goes on after a moment (a player remade, a socket back). Old
-    // clients' first report has nothing to compare and credits nothing.
+    // The first report of a viewing credits what a newer client says it played since its
+    // last report, out of the person+title's bank: empty for a first play, holding the
+    // real wall time when the same title goes on after a moment (a player remade, a
+    // socket back). An older client's first report has nothing to compare and credits
+    // nothing.
     let credit0 = 0;
     if (r.played > 0) {
       credit0 = watchtime.credit(st, bankFor(s, content, nowMs), r, nowMs).credit;
@@ -227,9 +218,9 @@ const onStopWatching = (clientId, reason) => closeSession(clientId, reason ? { r
 // The live session of a client (the admin's "watching now" reads its state).
 const liveSessionOf = (clientId) => liveByClient.get(clientId) || null;
 
-// Sessions that stopped hearing from their player, or stood paused too long,
-// are closed — the server does not wait for a clean goodbye that a device
-// switched off at the wall never sends. Returns how many were closed.
+// Sessions that stopped hearing from their player, or stood paused too long, are
+// closed: a device switched off at the wall never says goodbye. Returns how many
+// were closed.
 const sweep = (nowMs = clock.now()) => {
   let n = 0;
   for (const [clientId, s] of [...liveByClient]) {
@@ -250,12 +241,11 @@ const startSweep = () => {
 };
 
 // ---------- a saved copy watched with no server (the phone's offline queue) ----------
-// The phone measures what it played (its watchClock) and sends it when the
-// server answers again: one closed session per sitting. Bounded like a live
-// one: by the wall span the phone measured (its own clock, so only the
-// DIFFERENCE is used), by the media's length (x2 + 5 min) and by 6 h; dated
-// by the phone's clock, held between 30 days ago and now. Sent twice (a retry
-// whose answer was lost) is recorded once: `reportId`.
+// The phone measures what it played (its watchClock) and sends it when the server
+// answers again: one closed session per sitting. Bounded like a live one: by the
+// wall span the phone measured (its own clock, so only the DIFFERENCE is used), by
+// the media's length (x2 + 5 min) and by 6 h; dated by the phone's clock, held
+// between 30 days ago and now. Sent twice, it is recorded once: `reportId`.
 const OFFLINE_MAX_SEC = 6 * 3600;
 const REPORT_ID_RE = /^[A-Za-z0-9_-]{6,40}$/;
 const addOfflinePlay = (x = {}) => {
@@ -329,22 +319,6 @@ const start = (getGauges) => {
 };
 
 // ---------- analytics (computed from sessions) ----------
-
-// Seconds this profile has watched TODAY (local calendar day, same as the
-// charts). Read-only over the sessions already recorded — nothing new is
-// stored. Sessions carry the profile NAME, which is what the presence layer
-// reports, so callers pass the name rather than the id.
-const todayWatchSec = (profileName) => {
-  if (!profileName) return 0;
-  const today = dayKey(new Date().toISOString());
-  let sec = 0;
-  for (const s of sessions.data) {
-    if (s.profile !== profileName) continue;
-    if (dayKey(s.startedAt) !== today) continue;
-    sec += s.watchedSec || 0;
-  }
-  return Math.round(sec);
-};
 
 const analytics = (days = 14) => {
   const cutoff = Date.now() - days * 86400 * 1000;
@@ -459,19 +433,18 @@ const analytics = (days = 14) => {
 };
 
 // ---------- Aurora Wrapped: one profile's viewing, aggregated ----------
-// Honesty note baked into the payload: the session store is a ring buffer of
-// MAX_SESSIONS, so `since` is the oldest surviving session — the UI says
-// "since <date>", never "this year".
-// What the story draws (2026-11-10, all additive — older apps read none of it):
+// The session store is a ring buffer of MAX_SESSIONS, so `since` is the oldest
+// surviving session: the UI says "since <date>", never "this year".
+// What the story draws:
 //   byWeekday  seconds per weekday, Sunday first (the week as seven columns)
 //   byHour     seconds per hour the sittings STARTED in, 0–23 (the day as a dial)
 //   nights     every day with any watching, oldest first, as [days after
-//              nightsFrom, minutes] — the sky of stars (at most WRAP_NIGHTS,
+//              nightsFrom, minutes]: the sky of stars (at most WRAP_NIGHTS,
 //              the most recent)
 //   streak     the best streak's span { from, to } (the latest one when two
-//              are as long) — those stars are joined into a constellation
+//              are as long): those stars are joined into a constellation
 //   topTitles[].show  true when it was an episode of a show
-// The fun ones (2026-12-02, additive too; each is null when the year has none):
+// The fun ones (each is null when the year has none):
 //   binge       the most episodes of one show in one day { title, day, episodes }
 //               (3 or more different episodes; the later day of equals)
 //   rewatch     the title watched the most times over { title, episode, times }:
@@ -484,8 +457,11 @@ const analytics = (days = 14) => {
 //   latestStart the latest start after midnight (00:00–03:59) { h, m, title }
 const ABANDON_DAYS = 14;
 const WRAP_NIGHTS = 400;
-const wrappedFor = (profileName) => {
-  const mine = sessions.data.filter((s) => s.profile === profileName && s.watchedSec > 0);
+const showOf = (content) => String(content || "").replace(/\s*·\s*S\d+\s*E\d+.*$/i, "").trim() || "?";
+// `allows(title, isShow)`: Children mode's word on each title; what it refuses was never watched here.
+const wrappedFor = (profileName, allows = null) => {
+  let mine = sessions.data.filter((s) => s.profile === profileName && s.watchedSec > 0);
+  if (allows) mine = mine.filter((s) => allows(showOf(s.content), showOf(s.content) !== String(s.content || "").trim()));
   if (!mine.length) return { empty: true };
 
   const dayKey = (iso) => new Date(iso).toLocaleDateString("sv"); // YYYY-MM-DD, local
@@ -512,7 +488,7 @@ const wrappedFor = (profileName) => {
     totalSec += s.watchedSec;
     byDay.set(dayKey(s.startedAt), (byDay.get(dayKey(s.startedAt)) || 0) + s.watchedSec);
     // shows log as "Title · S1 E2" — fold episodes into their show
-    const title = String(s.content || "").replace(/\s*·\s*S\d+\s*E\d+.*$/i, "").trim() || "?";
+    const title = showOf(s.content);
     if (title !== String(s.content || "").trim()) shows.add(title);
     byTitle.set(title, (byTitle.get(title) || 0) + s.watchedSec);
     const started = new Date(s.startedAt);
@@ -617,12 +593,11 @@ const wrappedFor = (profileName) => {
 };
 
 // ---------- Wrapped's leaderboard: seconds watched per profile name ----------
-// One walk of the sessions for everyone, held for BOARD_MS: a person opening
-// Wrapped does not make the server count the whole house again (the event
-// loop is the first thing to go under load). The same sum as wrappedFor's
-// totalSec, so a place on the board always agrees with the hours beside it.
-// Who is in the field, and what may leave the server: lib/wrappedrank.js and
-// the route (routes/profiles.js).
+// One walk of the sessions for everyone, held for BOARD_MS, so opening Wrapped does
+// not count the whole house again on the event loop. The same sum as wrappedFor's
+// totalSec, so a place on the board always agrees with the hours beside it. Who is
+// in the field, and what may leave the server: lib/wrappedrank.js and the route
+// (routes/profiles.js).
 const BOARD_MS = 5 * 60 * 1000;
 let board = null; // { at, map }
 const hoursBoard = (now = Date.now()) => {
@@ -647,7 +622,6 @@ module.exports = {
   sweep,
   addOfflinePlay,
   analytics,
-  todayWatchSec,
   wrappedFor,
   hoursBoard,
   LIVE_WRITE_MS,

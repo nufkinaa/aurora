@@ -37,7 +37,7 @@ const land = async ({ page, goto }, first, then) => {
   let asks = 0;
   await page.route((url) => url.pathname === "/api/downloads", (route) => { asks++; route.fulfill({ json: jobs }); });
   await goto("#/downloads");
-  await page.waitForSelector(`.dl-row[data-id="${first[0].id}"]`);
+  await page.waitForSelector(`.dl-row[data-key="s:${first[0].id}"]`);
   await page.waitForFunction(() => window.__sockets.some((s) => s.readyState === 1));
   jobs = then;
   const before = asks;
@@ -45,7 +45,7 @@ const land = async ({ page, goto }, first, then) => {
   await page.waitForFunction(() => window.__sockets.some((s) => s.readyState === 1) && window.__sockets.length > 1, null, { timeout: 15000 });
   for (let i = 0; i < 100 && asks <= before; i++) await page.waitForTimeout(100);
   assert.ok(asks > before, "the list was asked for again");
-  await page.waitForFunction((id) => /Ready/i.test((document.querySelector(`.dl-row[data-id="${id}"]`) || {}).innerText || ""), then[0].id);
+  await page.locator('.card[data-ui="downloads.play"]').first().waitFor();
 };
 const toasts = (page) => page.evaluate(() => document.getElementById("toasts").innerText);
 
