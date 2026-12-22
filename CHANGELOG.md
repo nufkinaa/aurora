@@ -23,6 +23,9 @@ file's git history.
 - **The right film.** A folder's name alone was a guess: "Avatar Movie" on disk was shown as James Cameron's Avatar, and is Avatar Aang. A film that is clearly longer or shorter than the one it was taken for is now looked up again, and the one as long as the file wins. The large picture behind a title is full HD and no longer has the film's name printed in it a second time.
 - **The admin page, second try** (elia: "its too simplified and without icons… the live exact progress of what people watch now was good and you removed it"): see 1.15.57.
 - The x on Continue Watching cards is gone: take a title off from its menu.
+- **Two devices at once**: what you begin, finish or take off on the phone moves on the TV's open Home and My List a second later.
+- "Other versions" in the player goes back to the page you came from, so Back passes it once.
+- Fixed: somebody who asked for a profile with only an email could not sign in after the yes. A picture size Windows held for a moment was counted as broken for ten minutes.
 - Gone with the old look: 24 routes, the Aurora Browser page, the old stylesheets, and every setting that asked something Aurora can decide by itself.
 
 ## 1.15.57 — 2026-12-22
