@@ -73,7 +73,7 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
   return (
     <View style={styles.root}>
       {it ? <HeroPicture item={it} share={0} /> : null}
-      <View style={[hero.words, {height: heroH + GAP + 26}]}>
+      <View style={[hero.words, {height: heroH + GAP}]}>
         {now && it && f ? (
           <Animated.View style={{opacity: fade}}>
             <Name name={it.title} imdb={imdbOf(it)} />
@@ -129,7 +129,7 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
           <Btn uiId="choose.more" label="" icon="more" onPress={() => it && openPeek(it)} />
         </TVFocusGuideView>
       </View>
-      <View style={[styles.foot, {height: height - heroH - GAP - 26 - safeBottom}]}>
+      <View style={[styles.foot, {height: height - heroH - GAP - safeBottom}]}>
         <Words
           uiId="choose.kind"
           inset={spacing.contentLeft}
