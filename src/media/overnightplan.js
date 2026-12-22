@@ -1,36 +1,24 @@
-// OVERNIGHT — the rules, pure (elia 2026-11-09: "Prepare tomorrow's episodes
-// overnight … We can even pre download.").
-//
-// nufurora has no graphics card: two or three live encodes at once is all it
-// can do. Most of what the household watches in a day is known the night
-// before — the next episode of the shows people are in the middle of, the
-// top of Continue watching, what somebody asked for and has not watched yet.
-// So two things happen ahead of time:
+// OVERNIGHT, the rules, pure: media/overnight.js gathers the facts and does the
+// work. A server without a graphics card can do two or three live encodes at once,
+// and most of what the household watches in a day is known the night before. So two
+// things happen ahead of time:
 //
 //   AHEAD     the next episode (and, when the disk is comfortable, the one
 //             after) of every show a person played in the last ACTIVE_DAYS is
-//             downloaded before they need it — smart downloads' own path
-//             (media/smartdl.js ahead), in the queue's "Next episode" and
-//             "Background" classes (media/dlprio.js). Shows only, never films
-//             (the removed My List auto-download is NOT back: a film is only
-//             ever fetched because somebody asked for it).
-//   PREPARED  at quiet hours, while nobody watches, what tomorrow likely needs
-//             is made playable without a live conversion — for the devices
-//             these people really use (media/avcaps.js reports, the decision
-//             table media/playpath.js), and only where one of them cannot play
-//             the file as it is:
-//               copy   the picture copied, the sound made AAC, in an MP4 — for
+//             downloaded (media/smartdl.js ahead). Shows only: a film is only
+//             ever fetched because somebody asked for it.
+//   PREPARED  at quiet hours, what tomorrow likely needs is made playable
+//             without a live conversion, for the devices these people really
+//             use, and only where one of them cannot play the file as it is
+//             (media/playpath.js):
+//               copy   the picture copied, the sound made AAC, in an MP4: for
 //                      a device that decodes the picture but not the sound or
-//                      the container (it would get the live repackaging)
+//                      the container
 //               h264   a 1080p (never upscaled) 8-bit H.264 + AAC MP4, tone
-//                      mapped when the source is HDR — for a device that
-//                      cannot decode the picture (it would get a live encode)
+//                      mapped when the source is HDR: for a device that cannot
+//                      decode the picture
 //             A device whose start would be a live REPACKAGING is never handed
 //             the h264 one (a 4K HDR TV that only lacks DTS keeps its 4K).
-//
-// Everything here is a function of what it is handed: media/overnight.js
-// gathers the facts and does the work; test/overnight-plan.test.js holds the
-// rules.
 "use strict";
 const playpath = require("./playpath");
 const { plural, clockOf, numbersOver } = require("../lib/util");
@@ -135,8 +123,8 @@ const isFinished = (r) => !!(r && (r.finished || (r.duration > 0 && r.position /
 
 /**
  * The shows a person is actually watching: one entry per show, played in the
- * last `activeDays` (a real play — a minute in, or finished; a peek is not
- * watching), the latest episode they touched as its anchor. Newest first.
+ * last `activeDays` (a minute in, or finished; a peek is not watching), the
+ * latest episode they touched as its anchor. Newest first.
  *   rows   [{ itemId, ep: { imdbId, season, episode, quality } | null,
  *             position, duration, finished, updatedAt }]
  */
@@ -155,11 +143,10 @@ const activeShows = (rows, { now = Date.now(), activeDays = TIMING.activeDays, w
 };
 
 /**
- * The episodes this person plays next, in order, from the catalogue's real
- * list (specials left out, across seasons): the anchor itself first when it
- * is not finished (they will go back to it), then what follows — `depth` of
- * them, never one that has not aired. [] when the catalogue does not know the
- * anchor (an odd numbering) or the series ends there.
+ * The episodes this person plays next, in order, from the catalogue's list
+ * (specials left out, across seasons): the anchor itself first when it is not
+ * finished, then what follows, `depth` of them, never one that has not aired.
+ * [] when the catalogue does not know the anchor or the series ends there.
  *   seasons  [{ number, episodes: [{ season, episode, title, released }] }]
  */
 const upcoming = (seasons, anchor, depth, now = Date.now()) => {
@@ -220,8 +207,8 @@ const h264Facts = (f, { tonemap = true } = {}) => {
 const renditionFacts = (kind, f, opts) => (kind === "copy" ? copyFacts(f) : kind === "h264" ? h264Facts(f, opts) : null);
 
 /**
- * What one device needs for one file: { mode, kind, why } — `mode` how the
- * file starts there as it is (direct / remux / transcode), `kind` the
+ * What one device needs for one file: { mode, kind, why }. `mode`: how the
+ * file starts there as it is (direct / remux / transcode); `kind`: the
  * rendition that would make it start directly ("copy" | "h264" | null).
  *   track   the audio track the person starts on (its index)
  */
@@ -253,10 +240,9 @@ const needsOf = (facts, devices, opts = {}) => {
 };
 
 /**
- * Which ready rendition a device plays, for the title read it asked
- * (/api/item?caps=): the copy first (the full picture), then the h264 — only
- * one that plays DIRECTLY there, and the h264 only where the file itself
- * would be a live encode. null = play the file the way it always did.
+ * Which ready rendition a device plays (/api/item?caps=): the copy first (the
+ * full picture), then the h264, only one that plays DIRECTLY there, and the
+ * h264 only where the file itself would be a live encode. null = play the file.
  *   ready   [{ kind, facts }]   original  the decision for the file as it is
  */
 const pickReady = (ready, caps, original) => {
@@ -272,8 +258,7 @@ const pickReady = (ready, caps, original) => {
 };
 
 // ------------------------------------------------------------- sizes and the budget
-// kbit/s of the h264 rendition, picture + sound (veryfast, crf 21 — a little
-// above the phone copies' crf-23 table in media/offline.js)
+// kbit/s of the h264 rendition, picture + sound (veryfast, crf 21)
 const H264_KBPS = (h) => (h >= 1000 ? 5400 : h >= 700 ? 2800 : 1300);
 /** What a rendition will weigh, before it is made (an estimate, said as one). */
 const estimateBytes = (kind, { sizeBytes = 0, duration = 0, height = 0 } = {}) => {
@@ -284,8 +269,8 @@ const estimateBytes = (kind, { sizeBytes = 0, duration = 0, height = 0 } = {}) =
 
 /**
  * The disk the prepared files may use: budgetPct of the free space they could
- * have (what is free + what they already use), never so much that less than
- * `headroomBytes` would stay free. 0 when the free space is not known.
+ * have (free + already used), never leaving less than `headroomBytes` free.
+ * 0 when the free space is not known.
  */
 const budgetBytes = ({ freeBytes, preparedBytes = 0, pct = DEFAULTS.budgetPct, headroomBytes = TIMING.headroomBytes } = {}) => {
   if (!(typeof freeBytes === "number" && freeBytes >= 0)) return 0;
@@ -300,15 +285,14 @@ const REASON_WORDS = { next: "the next episode of a show someone is watching", c
 
 /**
  * Tonight's list, inside the budget.
- *   wants   [{ key, id, kind, bytes, reason, at, label, persons }] — at: how recent (ms)
- *   have    Map(key → { bytes }) — what is already on disk
+ *   wants   [{ key, id, kind, bytes, reason, at, label, persons }], at: how recent (ms)
+ *   have    Map(key → { bytes }), what is already on disk
  *   budget  bytes
  * → { make: [want…], keep: [key…], skip: [{ …want, why }], evict: [{ key, why }], usedBytes }
  * Order: the reason (next episode first), then the h264 before the copy (a
- * live encode is the scarce thing, a live copy is cheap), then the most
- * recent. What is on disk and still wanted keeps its place before anything
- * new of the same standing; what is on disk and NOT wanted any more goes
- * first when the budget is short.
+ * live encode is the scarce thing), then the most recent. What is on disk and
+ * still wanted keeps its place before anything new of the same standing; what
+ * is on disk and NOT wanted goes first when the budget is short.
  */
 const fit = ({ wants = [], have = new Map(), budget = 0 } = {}) => {
   const ordered = wants
@@ -391,8 +375,8 @@ const cleanup = (items, f, { now = Date.now(), staleDays = TIMING.staleDays } = 
  *   job       { running, paused, pausedMs } of the conversion under way, or null
  *   pending   something is left to make
  * → "start" | "go-on" | "pause" | "hold" | "resume" | "stop" | "wait" | "idle"
- *   stop: the hours are over (or it was turned off) — or it has been paused
- *   too long; the file is left for later and the job tried again
+ *   stop: the hours are over, it was turned off, or it has been paused too
+ *   long; the job is tried again later
  */
 const step = ({ on = true, inWindow: inside = false, forced = false, busy = false, quietMs = Infinity, job = null, pending = false, timing = TIMING } = {}) => {
   const allowed = on && (inside || forced);

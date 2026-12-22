@@ -1,72 +1,40 @@
 // Who is using the CPU for whom: viewers first, everything else behind them.
 //
-// Two kinds of heavy work run here. A VIEWER encode is somebody watching
-// right now: a ladder rendition (jit.js), a single-rendition transcode
-// (remux.js), a torrent transcode. BACKGROUND work is everything nobody is
-// waiting on this second: the play-ready copy made after a download and the
-// phone copies (offline.js), intro and credits detection (the audio pass and
-// the credits picture, creditscv.js), subtitle OCR, the
-// encode-speed calibrations. (The blur-up placeholders a page load asks for
-// are not: a few milliseconds each, and somebody is looking at the page.)
+// A VIEWER encode is somebody watching right now (jit.js, remux.js, a torrent
+// transcode); it only registers itself (viewer.track). BACKGROUND work is everything
+// nobody is waiting on this second: copies, intro and credits detection, OCR,
+// calibrations.
 //
-// Before this, background encodes ran at NORMAL priority on every thread —
-// above the viewers' own encoders, which run below normal so the server stays
-// responsive — and nothing knew they were running. Measured: a viewer's
-// 10-second segment took 85 s on a busy machine.
+// THE RULES for background work
+//   - it runs at the LOWEST priority the OS has (Windows: the idle class;
+//     Linux/macOS: nice 19, and the idle I/O class where `ionice` exists), one
+//     step under the viewers' encoders;
+//   - it is capped in threads (background.threads(): half the machine) and
+//     counted against a small budget (BUDGET units, WEIGHTS);
+//   - it does not START while a viewer encode is running, nor for QUIET_MS
+//     after the last one ended (background.gate hands out the places);
+//   - a running background ENCODE is PAUSED when a viewer encode starts, where
+//     the OS can (SIGSTOP / SIGCONT); on Windows the idle class yields;
+//   - when the viewers' encoders fall behind real time all the same
+//     (encbudget.js watches), the newest background job is SHED: stopped and
+//     put back in its queue (background.shedNewest).
 //
-// THE RULES
-//   Viewer work is never touched by any of this. It only registers itself
-//   (viewer.track) so the rest can see it.
+// A viewer encoder whose viewer has GONE (viewer.track's `idle`) is still running,
+// but it is nobody's: viewer.load() leaves it out of what an admission counts, and
+// viewer.reclaim() stops it when another viewer's encode is let in.
 //
-//   Background work
-//     - runs at the LOWEST priority the OS has (Windows: the idle class;
-//       Linux/macOS: nice 19, and the idle I/O class where `ionice` exists),
-//       one step under the viewers' encoders — so whenever both want a core,
-//       the viewer's gets it;
-//     - is capped in threads (background.threads(): half the machine);
-//     - is counted against a small budget (BUDGET units: an encode takes all
-//       of it, OCR and intro detection one each), so the background jobs do
-//       not pile up on each other either;
-//     - does not START while a viewer encode is running, nor for QUIET_MS
-//       after the last one ended (background.gate hands out the places, in
-//       the order asked);
-//     - and a background ENCODE that is already running when a viewer encode
-//       starts is PAUSED where the OS can do that (SIGSTOP, resumed with
-//       SIGCONT after the quiet period — Linux and macOS). Windows has no
-//       such call for another process short of native code; there the idle
-//       priority class does the yielding (the encoder only gets cores nobody
-//       else wants) and nothing new is started.
-//     - When the viewers' encoders fall behind real time all the same
-//       (encbudget.js watches), the newest background job is SHED: stopped
-//       and put back in its queue (background.shedNewest).
+// SPECULATIVE work is a start made ready before anybody pressed Play (jit.js
+// warmSegment). No admission counts it, it is stopped the moment ANY viewer encode
+// registers and shed before any background job, and background work is not held back
+// for it. When its viewer comes, its owner takes it out of here and registers it as
+// viewer work.
 //
-//   A viewer encoder whose viewer has GONE (viewer.track's `idle` — the
-//   ladder says so of an encoder nobody has asked anything of for a while)
-//   is still running, but it is nobody's: viewer.load() leaves it out of
-//   what an admission counts, and viewer.reclaim() stops it when another
-//   viewer's encode is let in.
-//
-//   SPECULATIVE work is a start made ready before anybody pressed Play (the
-//   ladder's warm-up of an ENCODED rendition's first seconds, jit.js
-//   warmSegment). It is nobody's yet:
-//     - it is never in the viewers' registry — no admission counts it, so it
-//       cannot take a viewer's room or cause one to be refused or degraded;
-//     - it is stopped the moment ANY viewer encode registers (viewer.track),
-//       and it is the first thing shed when the viewers' encoders fall
-//       behind (background.shedNewest) — before any background job;
-//     - background work is not held back for it;
-//     - when its viewer does come, its owner takes it out of here and
-//       registers it as viewer work (speculative.track → release, then
-//       viewer.track).
-//
-// Everything that touches the OS is a replaceable dependency (deps), so the
-// rules are tested without a process.
+// Everything that touches the OS is a replaceable dependency (deps).
 "use strict";
 const os = require("os");
 const { execFile } = require("child_process");
-// (asked for once, not per call: lib/lazy.js — budget() runs on every
-// drain, and a require() inside a function cost 1.6 s of a loaded box's
-// three minutes, measured)
+// asked for once, not per call (lib/lazy.js): budget() runs on every drain, and a
+// require() inside a function cost 1.6 s of a loaded box's three minutes
 const lazy = require("../lib/lazy");
 const powerLib = lazy(require, "../lib/power");
 const childrenLib = lazy(require, "../lib/children");
@@ -74,22 +42,17 @@ const cpucountLib = lazy(require, "../lib/cpucount");
 
 const QUIET_MS = 20 * 1000; // no viewer encode for this long = the coast is clear
 const BUDGET = 2; // background units that may run together (on a big machine — budget() below)
-// On a machine of SMALL_THREADS CPU threads or fewer, or one the low-power
-// profile is on for (lib/power.js), the budget is ONE unit: one heavy decode
-// at a time — the speech timeline, the intro fingerprints, the credits
-// picture and the subtitle reads never run side by side there (server round,
-// 2026-10-18: on a four-core box two of them at once took both free cores
-// from whatever a viewer's request needed).
+// On a machine of SMALL_THREADS CPU threads or fewer, or with the low-power profile on
+// (lib/power.js), ONE unit: on a four-core box two heavy decodes at once take both free
+// cores from whatever a viewer's request needs.
 const SMALL_THREADS = 8;
 const budget = () => (deps.low() || deps.cpus() <= SMALL_THREADS ? 1 : BUDGET);
 // why the budget is what it is (the admin's health page)
 const budgetWhy = () => (deps.low() ? "the low-power profile" : deps.cpus() <= SMALL_THREADS ? `${deps.cpus()} CPU threads (${SMALL_THREADS} or fewer: one heavy decode at a time)` : `${deps.cpus()} CPU threads`);
-// (sublang: the subtitle language / alignment passes, media/sublang.js — one
-// ffmpeg read each; credits: the credits picture, creditscv.js / introdetect.js)
-// (speech: the speech timeline of a film for the audio subtitle sync,
-// media/speech.js — one ffmpeg decode of one audio track)
-// (sprites: the progress bar's preview pictures, media/scrubsprites.js — one
-// key-frame-only decode of one file)
+// sublang: subtitle language / alignment (media/sublang.js); credits: the credits
+// picture (creditscv.js); speech: a film's speech timeline (media/speech.js);
+// sprites: the progress bar's pictures (media/scrubsprites.js). One ffmpeg read
+// each.
 const WEIGHTS = { encode: 2, ocr: 1, intro: 1, credits: 1, sublang: 1, speech: 1, sprites: 1, light: 0 };
 
 const deps = {
@@ -152,11 +115,10 @@ const viewer = {
     background._viewersChanged();
     return entry;
   },
-  // A short job a person is waiting on that is nobody's stream — their own
-  // offline repackaging (offline.js): at the viewers' CPU priority, without
-  // counting as a viewer (it holds nothing back). At the idle class it got
-  // no CPU at all while somebody's stream was being encoded on every core —
-  // "Preparing on the server" for as long as that stream ran.
+  // A short job a person is waiting on that is nobody's stream, their own offline
+  // repackaging (offline.js): at the viewers' CPU priority, without counting as a
+  // viewer. At the idle class it gets no CPU at all while somebody's stream is being
+  // encoded on every core.
   level(child) {
     if (child && child.pid) { try { deps.setPriority(child.pid, PRIORITY.viewer); } catch {} }
     return child;
@@ -191,9 +153,9 @@ const isIdle = (v) => { try { return !!(v.idle && v.idle()); } catch { return fa
 const specs = new Map(); // id -> { kind, label, cost, memMb, since, pid, onShed }
 let specSeq = 0;
 const speculative = {
-  // Register a speculative process until it is gone, shed, or released by
-  // its owner (who then registers it as viewer work). Returns { id, release }.
-  // meta: { kind, label, cost, memMb, onShed(why) } — onShed stops it.
+  // Register a speculative process until it is gone, shed, or released by its owner
+  // (who then registers it as viewer work). Returns { id, release }. meta: { kind,
+  // label, cost, memMb, onShed(why) }; onShed stops it.
   track(child, meta = {}) {
     const id = ++specSeq;
     specs.set(id, { id, kind: meta.kind || "warm-up", label: meta.label || "", cost: meta.cost || 1, memMb: meta.memMb || 0, since: deps.now(), pid: child && child.pid, onShed: typeof meta.onShed === "function" ? meta.onShed : null });
@@ -249,9 +211,9 @@ const resume = (j) => {
 };
 
 // A place in the budget, from the moment it is granted: { id, attach(child),
-// release() }. attach() hands it the process (lowest priority, paused while
-// viewers encode when `pausable`, released by itself when the process is
-// gone); release() is for a caller that started nothing after all.
+// release() }. attach() hands it the process (lowest priority, paused while viewers
+// encode when `pausable`, released by itself when the process is gone); release() is
+// for a caller that started nothing after all.
 const grant = (kind, meta = {}) => {
   const id = ++bgSeq;
   const j = { id, kind, label: meta.label || "", weight: weightOf(kind), child: null, pausable: !!meta.pausable, paused: false, since: deps.now(), onShed: meta.onShed || null };
@@ -274,13 +236,10 @@ const grant = (kind, meta = {}) => {
   };
 };
 
-// Intro detection (introdetect.js) reads a few minutes of sound on one
-// thread and fingerprints it in a helper of its own, both at the lowest
-// priority, for a few seconds an episode: on a machine with cores to spare
-// several run side by side — up to INTRO_SLOTS, the cores less two — as long
-// as nothing but intro detection is running (and, like everything here, no
-// viewer encode, none for the quiet period). Anything else in the queue
-// waits its turn as before.
+// Intro detection (introdetect.js) uses one thread for a few seconds an episode, at
+// the lowest priority. On a machine with cores to spare several run side by side, up
+// to INTRO_SLOTS (the cores less two), as long as nothing but intro detection is
+// running.
 const INTRO_SLOTS_MAX = 6;
 const introSlots = () => (deps.low() ? 1 : Math.max(1, Math.min(INTRO_SLOTS_MAX, deps.cpus() - 2)));
 const fits = (kind, weight) => {
@@ -315,9 +274,9 @@ const background = {
   },
   // how many intro detections may run side by side (see fits)
   introSlots,
-  // Resolves with a place in the budget (see grant) when one may start: no
-  // viewer encode running, none for the quiet period, room in the budget —
-  // in the order asked.   meta: { label, pausable, onShed }
+  // Resolves with a place in the budget (see grant) when one may start: no viewer
+  // encode running, none for the quiet period, room in the budget, in the order asked.
+  // meta: { label, pausable, onShed }
   gate(kind = "encode", meta = {}) {
     if (!waiters.length && background.mayStart(kind)) return Promise.resolve(grant(kind, meta));
     stats.heldBack++;

@@ -1,52 +1,32 @@
-// Where the end credits begin, read from the PICTURE.
+// Where the end credits begin, read from the PICTURE, for what the audio comparison
+// and the public databases cannot find. A credit sequence looks like nothing else:
+// sharp, thin, bright strokes in horizontal lines on a flat background, standing
+// still card by card or rolling upward at a steady speed.
 //
-// Why: the audio comparison (introdetect.js) needs a season of siblings and
-// a shared end theme, and finds credits for only a few episodes of this
-// library; the public databases (skipsegments.js) know popular shows only.
-// A credit sequence, though, looks like nothing else in a programme: text —
-// sharp, thin, bright strokes in horizontal lines — on a flat background
-// (nearly always black), which either stands still card by card or rolls
-// upward at a steady speed, with no camera cuts in between. A computer can
-// see that in a thumbnail.
-//
-// How (CPU-cheap by construction — the whole budget is the video decode):
-//   * ffmpeg decodes only the tail (the last ~15% of the runtime, clamped)
-//     at 2 frames a second into 384×216 grey pictures, skipping the frames
-//     no other frame depends on (-skip_frame noref) and the deblocking
-//     filter: a third to a half of a plain decode's CPU, still clean pictures;
-//   * each picture is reduced at once to a few numbers per ROW (how dark,
-//     how many sharp edges) plus a coarse copy for motion — nothing
-//     larger than a few kilobytes is kept per sample;
+// How (the whole cost is the video decode):
+//   * ffmpeg decodes only the tail at 2 frames a second into 384×216 grey
+//     pictures, without the frames no other frame depends on (-skip_frame
+//     noref) and the deblocking filter: a third to a half of a plain decode;
+//   * each picture is reduced at once to a few numbers per ROW (how dark, how
+//     many sharp edges) plus a coarse copy for motion;
 //   * every sample gets a credits-likeness from four looks at it:
-//       - names on nothing: lines of text (rows with many sharp edges side
-//         by side) and EVERY other row empty — black, or one flat tone. That
-//         is what tells a credit card from a night scene, which is just as
-//         dark but has soft detail in every row;
+//       - names on nothing: lines of text and EVERY other row empty (a night
+//         scene is as dark but has soft detail in every row);
 //       - a roll: the text rows move up by the same few rows sample after
-//         sample (a 1-D correlation of the rows' edge profiles), with gaps
-//         between the lines — names scrolling over clouds read like this;
-//       - a still card with a picture on it (a cast portrait beside the
-//         name): text, mostly dark, and not a pixel of change;
-//       - side by side: the programme shrunk into a box, the names beside
-//         it — a black margin whose inner edge is the same column in many
-//         rows, held for seconds;
-//     pure black is neutral; letterbox and pillarbox bars (dark in every
-//     sample) are left out;
-//   * the credits are the contiguous stretch with the most credit-likeness
-//     (maximum-sum segment): logos, a "next time" preview or a post-credits
-//     scene after the names fall outside it, a montage or a logo between
-//     two blocks of names is bridged — and the start moves back onto the
-//     cut or fade to black that opens the names (or the empty background
-//     they appear on), if one does;
-//   * the answer carries a confidence: how credit-like the stretch is, how
-//     story-like the minute before it, how long it runs, how much of it
-//     carries text, and whether plain story follows it for long.
-//   Measured on a hand-labelled set.
+//         sample, with gaps between the lines;
+//       - a still card with a picture on it (a cast portrait beside the name):
+//         text, mostly dark, and not a pixel of change;
+//       - side by side: the programme shrunk into a box, a black margin whose
+//         inner edge is the same column in many rows, held for seconds;
+//     pure black is neutral; letterbox and pillarbox bars are left out;
+//   * the credits are the contiguous stretch with the most credit-likeness,
+//     its start moved back onto the cut or fade to black that opens them;
+//   * a confidence: how credit-like the stretch is, how story-like the minute
+//     before it, how long it runs, how much of it carries text, and whether
+//     plain story follows it for long.
 //
-// Fusion with the other sources lives in introdetect.js (chooseCredits).
-// Runs as background work (cpuwork.js) at the lowest priority, never while
-// a viewer is being encoded for; cached per file with the rest of the
-// automatic answer in data/intro-auto.json.
+// Fusion with the other sources is in introdetect.js (chooseCredits). Background
+// work (cpuwork.js); cached in data/intro-auto.json.
 "use strict";
 const { spawn } = require("child_process");
 
@@ -124,9 +104,9 @@ const activeRows = (samples) => {
   return keep;
 };
 
-// Black side bars present in (nearly) every sample — a 4:3 programme in a
-// 16:9 frame — are the frame, not a credits layout: their width is taken
-// off every row's dark run before the boxed-picture test below.
+// Black side bars present in (nearly) every sample (a 4:3 programme in a 16:9 frame)
+// are the frame, not a credits layout: their width is taken off every row's dark run
+// before the boxed-picture test below.
 const pillarBars = (samples, keep) => {
   if (!samples.length || !samples[0].left) return { left: 0, right: 0 };
   const lows = (key) => {
@@ -142,12 +122,10 @@ const pillarBars = (samples, keep) => {
   return { left: lows("left"), right: lows("right") };
 };
 
-// Side-by-side credits: the programme's picture shrunk into a box, the names
-// beside or below it on black. In the rows the picture occupies, the black
-// margin on one side has the SAME width row after row (a box edge is a
-// straight vertical line), and it is wide; every row outside the picture is
-// a line of text or empty. A dark scene is dark at its sides too, but
-// raggedly, row by row.
+// Side-by-side credits: in the rows the shrunken picture occupies, the black margin
+// on one side has the SAME width row after row (a box edge is a straight line), and
+// it is wide; every row outside the picture is a line of text or empty. A dark scene
+// is dark at its sides too, but raggedly.
 const BOX_MARGIN = 0.12; // of the width
 const boxedPicture = (s, keep, rows, bars) => {
   if (!s.left) return false;
@@ -163,10 +141,9 @@ const boxedPicture = (s, keep, rows, bars) => {
   if (pic.length < rows * 0.25 || pic.length > rows * 0.9) return false;
   const straight = (key, bar) => {
     const runs = pic.map((y) => s[key][y] - bar).sort((a, b) => a - b);
-    // A row's dark run reaches at least to the box edge — further where the
-    // picture itself is dark beside its edge, shorter where a name sits in
-    // the margin — so the edge is the shortest wide run at which MANY rows
-    // stop at the same column.
+    // A row's dark run reaches at least to the box edge, further where the picture is
+    // dark beside it, shorter where a name sits in the margin: the edge is the shortest
+    // wide run at which MANY rows stop at the same column.
     let lo = 0;
     for (let i = 0; i < runs.length; i++) {
       const v = runs[i];
@@ -216,11 +193,11 @@ const bestShift = (p, q, keep, maxShift = SHIFT_MAX) => {
 };
 
 // ---------- samples → features ----------
-// Per sample: dark (share of dark pixels), flat (share of flat steps),
-// textRows (rows that read as a line of text), edgeRows, card (share of rows
-// that are text or empty), diff (coarse change since the last sample),
-// shift / shiftCorr (the text rows' vertical move since the last sample),
-// and the run-based flags still, roll and boxed.
+// Per sample: dark (share of dark pixels), flat (share of flat steps), textRows
+// (rows that read as a line of text), edgeRows, card (share of rows that are text or
+// empty), diff (coarse change since the last sample), shift / shiftCorr (the text
+// rows' vertical move since the last sample), and the run-based flags still, roll
+// and boxed.
 const features = (samples) => {
   const keep = activeRows(samples);
   let rows = 0;
@@ -271,16 +248,14 @@ const features = (samples) => {
   // (No camera-cut rate: card-by-card credits "cut" at every card, so the
   // rate says little the four looks below do not say better.)
   for (let i = 0; i < out.length; i++) {
-    // still: the picture is the same as the one before or the one after it
-    // (a card, from its first sample; film grain and the smallest camera
-    // move both read well above this)
+    // still: the picture is the same as the one before or the one after it (film grain
+    // and the smallest camera move both read well above this)
     out[i].still = (i > 0 && out[i].diff <= STILL) || (i < out.length - 1 && out[i + 1].diff <= STILL);
     out[i].rows = rows;
   }
-  // a roll: the text rows move by the same few rows, sample after sample,
-  // and the rows stay text with gaps between the lines — names scrolling
-  // over clouds read like this, a camera tilt over a scene does not hold
-  // the correlation, nor the gaps
+  // a roll: the text rows move by the same few rows, sample after sample, with gaps
+  // between the lines; a camera tilt over a scene does not hold the correlation, nor
+  // the gaps
   const moving = (f) => f.textRows >= 3 && Math.abs(f.shift) >= 2 && f.shiftCorr >= 0.9 && f.edgeRows <= f.rows * 0.8;
   // a boxed picture holds its edge for a while (a shot of the montage), at
   // the same column — a dark scene's shadow at the side does not
@@ -301,8 +276,8 @@ const features = (samples) => {
 };
 
 // ---------- features → how much each sample looks like credits ----------
-// 1 = credits, 0 = story, 0.5 = cannot tell (black: it belongs with whatever
-// it sits in — a fade between scenes, or the gap between two credit cards).
+// 1 = credits, 0 = story, 0.5 = cannot tell (black belongs with whatever it sits in:
+// a fade between scenes, or the gap between two credit cards).
 const isBlack = (f) => f.dark > 0.985 && f.textRows === 0 && f.edges < 0.0004;
 const score = (f) => {
   if (isBlack(f)) return 0.5;
@@ -320,19 +295,17 @@ const score = (f) => {
   // a picture: a scene (however dark), or a montage beside the names
   return 0;
 };
-// A light picture with nothing in it at all — the cloud bank or coloured
-// field the names will appear over, faded up from black.
-// (the first line of names may already be sliding in at its lower edge;
-// the fade from black passes through every shade)
+// A light picture with nothing in it: the cloud bank or coloured field the names
+// will appear over. The first line of names may already be sliding in at its lower
+// edge, and the fade from black passes through every shade.
 const isEmptyLight = (f) => f.textRows <= 1 && f.edges < 0.003 && f.flat >= 0.93 && f.dark < 0.85;
 
 // ---------- the segment ----------
-// The credits are the stretch of samples that looks MOST like credits: the
-// contiguous run [start, end) with the largest sum of (2·score − 1) — story
-// counts −1 a sample, names +1, black 0 (Kadane's maximum subarray). Logos,
-// a "next time" preview or a post-credits scene after the names are simply
-// left outside the run; a montage or a logo between two blocks of names is
-// bridged when the names on its far side outweigh it.
+// The credits are the contiguous run [start, end) with the largest sum of (2·score −
+// 1): story counts −1 a sample, names +1, black 0 (Kadane's maximum subarray). A
+// logo, a preview or a post-credits scene after the names falls outside it; a
+// montage between two blocks of names is bridged when the names on its far side
+// outweigh it.
 const bestSegment = (scores) => {
   let best = null;
   let sum = 0;
@@ -361,9 +334,9 @@ const estimate = (feats) => {
   const seg = bestSegment(scores);
   if (!seg) return null;
   let k = seg.start;
-  // move back over the black that opens the credits (a cut or fade to
-  // black), and over the empty background the first names appear on
-  // — the latter only when the names themselves sit on a light background
+  // move back over the black that opens the credits, and over the empty background the
+  // first names appear on, the latter only when the names themselves sit on a light
+  // background
   const back = Math.round(WALK_BACK_S * FPS);
   const head = feats.slice(seg.start, Math.min(seg.end, seg.start + 10));
   const lightNames = head.reduce((a, f) => a + f.dark, 0) / Math.max(1, head.length) < 0.5;
@@ -399,17 +372,17 @@ const estimate = (feats) => {
 };
 
 // ---------- the decode ----------
-// The tail window to look at: the last 15% of the runtime, at least four
-// minutes and at most twenty-five (a feature's rolls run long).
+// The tail window to look at: the last 15% of the runtime, at least four minutes and
+// at most twenty-five.
 const tailWindow = (duration) => {
   if (!(duration > 0)) return null;
   const len = Math.min(duration, Math.max(240, Math.min(1500, duration * 0.15)));
   return { from: Math.max(0, duration - len), length: len };
 };
 
-// Decode [from, from+length) of `file` into samples. `opts.ffmpeg`: the
-// binary; `opts.lower(child)`: lowers its priority (cpuwork); `opts.threads`.
-// Resolves with { samples, wallMs } — samples [] when nothing could be read.
+// Decode [from, from+length) of `file` into samples. `opts.lower(child)`: lowers its
+// priority (cpuwork). Resolves with { samples, wallMs }, samples [] when nothing
+// could be read.
 const sample = (file, from, length, opts = {}) =>
   new Promise((resolve) => {
     const args = [
@@ -462,10 +435,10 @@ const sample = (file, from, length, opts = {}) =>
     child.once("error", () => done(-1));
   });
 
-// The whole picture opinion for one file: { start, confidence, … }, null
-// for "looked, no credits", or { incomplete: true } when the decode did not
-// run to the end (stopped for a viewer, timed out, unreadable) — not an
-// answer, to be asked again later.
+// The whole picture opinion for one file: { start, confidence, … }, null for
+// "looked, no credits", or { incomplete: true } when the decode did not run to the
+// end (stopped for a viewer, timed out, unreadable): not an answer, to be asked
+// again later.
 const detect = async (file, duration, opts = {}) => {
   const win = tailWindow(duration);
   if (!win) return null;
@@ -484,9 +457,9 @@ const detect = async (file, duration, opts = {}) => {
   return est ? { ...est, window: Math.round(win.length) } : null;
 };
 
-// Samples as a few big typed arrays, handed to the worker without a copy
-// (3,000 samples are 23 MB of small arrays: cloned one by one they held the
-// loop for 100 ms on their own). unpack() gives back the same samples.
+// Samples as a few big typed arrays, handed to the worker without a copy: 23 MB of
+// small arrays cloned one by one hold the loop for 100 ms. unpack() gives back the
+// same samples.
 const FIELDS16 = ["dark", "edges", "flat", "bright", "left", "right"];
 const pack = (samples) => {
   const n = samples.length;
