@@ -91,17 +91,9 @@ export const renderCalendar = async (root) => {
         el("span", { class: "cal-num" }, el("span", {}, String(c.n)), more > 0 ? el("small", {}, `+${more}`) : null),
         el("span", { class: "cal-pics" }, ...c.items.slice(0, pictures).map((e) => el("span", { class: "cal-pic" }, posterImg(e.poster || (e.item && e.item.cover), e.title, "card-poster", "card-fallback", { w: 60 }))))));
   };
-  // A new month under a mouse that has not moved: hovering is focusing
-  // (focus.js), so what it hovers is not heard until it moves.
-  let still = false;
-  const moved = (e) => { if (e.movementX || e.movementY) still = false; };
-  const over = (e) => { if (still && sheet.contains(e.target)) e.stopPropagation(); };
-  window.addEventListener("mousemove", moved, true);
-  window.addEventListener("mouseover", over, true);
   const paintMonth = (from = 0) => {
     const info = monthInfo(grid, shown);
     title.replaceChildren(info.month, ...(info.year === today.slice(0, 4) ? [] : [" ", el("span", { class: "cal-year" }, info.year)]));
-    still = true;
     sheet.replaceChildren(...monthWeeks(shown, grid.weekStart).map((w) => el("div", { class: "cal-row", role: "row" }, ...w.map(dayCell))));
     prev.disabled = shown === months[0];
     next.disabled = shown === months[months.length - 1];
@@ -202,7 +194,5 @@ export const renderCalendar = async (root) => {
   return () => {
     kept = { pick, y: scrollY || 0 };
     document.removeEventListener("nav-move", onNavMove);
-    window.removeEventListener("mousemove", moved, true);
-    window.removeEventListener("mouseover", over, true);
   };
 };

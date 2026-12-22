@@ -6,6 +6,7 @@ const LIST = 30; // titles under the best one
 const OBSCURE = 7; // …of which so many that nobody has rated
 const PLACED = 560; // a match this good (media/search.js tiers) may stand large
 const SURE = 900; // …and this good is what was typed
+const PART = 760; // …and this good is a long title's beginning
 
 const tierOf = (it) => (it && it.match && it.match.tier) || 0;
 const byName = (it) => !!it && !!it.match && (it.match.kind === "title" || it.match.kind === "aka");
@@ -14,7 +15,7 @@ const byName = (it) => !!it && !!it.match && (it.match.kind === "title" || it.ma
 export const isSure = (r) => !!r && (!!r.episode || !!(r.person && r.person.first) || tierOf((r.results || [])[0]) >= SURE);
 
 // A sentence is a question for the recommender; a title, a name, an episode is not.
-export const isSentence = (q, r) => q.trim().split(/\s+/).length >= 4 && !isSure(r);
+export const isSentence = (q, r) => q.trim().split(/\s+/).length >= 4 && !isSure(r) && !(byName(((r && r.results) || [])[0]) && tierOf(r.results[0]) >= PART);
 
 // Titles people know first, in the order they came; a few of the others after them.
 const knownFirst = (list) => {
@@ -31,7 +32,7 @@ export const viewOf = (r, { sentence = false } = {}) => {
   const theirs = person && person.first ? all.slice(0, person.count) : [];
   let rest = all.slice(theirs.length);
   // (in a sentence, a title that shares a word or two is noise)
-  if (sentence) rest = rest.filter((it) => tierOf(it) >= 760);
+  if (sentence) rest = rest.filter((it) => tierOf(it) >= PART);
   const lead = !theirs.length && (r.episode || (byName(rest[0]) && tierOf(rest[0]) >= PLACED)) ? rest.shift() || null : null;
   return { lead, episode: (lead && r.episode) || null, person: theirs.length ? person : null, theirs, list: r.episode ? [] : knownFirst(rest) }; // (an episode was asked for: that one)
 };
@@ -43,7 +44,7 @@ export const viewOf = (r, { sentence = false } = {}) => {
 export const added = (shown, next) => {
   const have = new Set([shown.lead, ...shown.theirs, ...shown.list].filter(Boolean).map((it) => it.key));
   const fresh = (it) => !!it && !have.has(it.key) && !!have.add(it.key);
-  const guess = !shown.lead || (tierOf(shown.lead) < 760 && tierOf(next.lead) >= 1000);
+  const guess = !shown.lead || (tierOf(shown.lead) < PART && tierOf(next.lead) >= 1000);
   const lead = next.lead && !shown.person && guess && fresh(next.lead) ? next.lead : null;
   const theirs = next.theirs.filter(fresh);
   const list = [next.lead, ...next.list].filter(fresh);

@@ -24,6 +24,7 @@
 .row-all { margin-inline-start: 14px; font-size: .95rem; font-weight: 600; letter-spacing: 0; color: var(--ink-3); } .row-all:hover { color: var(--ink); }
 /* a landscape card's own menu, at the end of its words */
 .card-words { position: relative; padding-inline-end: 34px; } .card-more { position: absolute; right: -8px; top: -4px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; color: var(--ink-3); } .card-more svg { width: 20px; height: 20px; } .card-more:hover { color: #fff; background: var(--fill); }
+@media (max-width: 1000px) { .grid { grid-template-columns: repeat(auto-fill, minmax(146px, 1fr)); } }
 @media (max-width: 760px) {
   .row { margin-bottom: 28px; } .row-title { font-size: 1.18rem; margin-bottom: 6px; } .row-scroller { gap: 11px; padding-top: 6px; }
   .card { width: 30.5vw; } .card.wide { width: 66vw; } .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; }

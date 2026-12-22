@@ -71,6 +71,7 @@
 .find-places svg { display: block; width: 20px; height: 20px; color: var(--ink-3); }
 .find-films .card-meta { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .finding .card { align-self: start; } .finding .card-words.plain { padding-inline-end: 0; } .finding .card-words.plain .card-name { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.28; }
+.find-films .grid-note { justify-content: flex-start; padding-top: 0; }
 .find-heading { margin: 6px calc(var(--x) + var(--safe-l)) 16px; font-size: 1.38rem; font-weight: 680; letter-spacing: -.024em; }
 .find-note { padding: 0 var(--x) 50px; color: var(--ink-2); } .find-note:empty { display: none; } .find-note > .btn { margin-inline-start: 12px; }
 /* before you type */

@@ -152,6 +152,7 @@ export const renderSearch = async (root) => {
       return items.length > 0;
     } catch (err) {
       if (!live()) return true;
+      if (parts.lead) { host.replaceChildren(); return true; } // (something stands there already)
       grid.wait(0);
       grid.say(el("div", { class: "grid-note" }, /minute/.test(err.message || "") ? "That was a lot of questions. Try again in a minute." : "No answer to that this time.",
         el("button", { type: "button", class: "btn small focusable", "data-ui": "search.retry", onclick: () => askFilms(text, live) }, "Try again")));
@@ -272,6 +273,13 @@ export const renderSearch = async (root) => {
   });
   const onFind = (e) => type(e.detail.q);
   const onGo = (e) => type(e.detail.q, { go: true });
+  // Down from the field: what was meant, wherever on the screen the field is
+  const onDown = (e) => {
+    if (e.detail !== "down" || (document.activeElement !== own && document.activeElement !== bar)) return;
+    const first = body.querySelector(".find-best .btn-primary") || body.querySelector(".focusable");
+    if (first) { e.preventDefault(); first.focus(); }
+  };
+  document.addEventListener("nav-move", onDown);
   addEventListener("aurora-find", onFind);
   addEventListener("aurora-find-go", onGo);
 
@@ -351,6 +359,7 @@ export const renderSearch = async (root) => {
     if (voice) { voice.stop(); voice.mic.remove(); }
     tidy();
     stopRestore();
+    document.removeEventListener("nav-move", onDown);
     removeEventListener("aurora-find", onFind);
     removeEventListener("aurora-find-go", onGo);
     removeEventListener("aurora-mylist", onList);
