@@ -33,7 +33,7 @@ export const addGear = (player) => {
       if (player.ladderOn || player.capH) player.switchQuality(0);
       player.autoQuality = false;
     } else {
-      const own = (item.video && item.video.height) || 1080;
+      const own = item.height || 1080;
       const lighter = heights().filter((h) => h && h < own).sort((a, b) => b - a);
       player.switchQuality(lighter[0] || 480);
     }

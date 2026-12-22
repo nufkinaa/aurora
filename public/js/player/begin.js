@@ -30,7 +30,7 @@ export const addBegin = (player) => {
   // restart and a locked phone. The offset job stays for a file with no usable index, and for a
   // server that refuses.
   const wholeRefused = player.wholeRefused = new Set(); // the heights this file has no such playlist for (0: the full encode)
-  const noSuchHeight = () => player.capH > 0 && !!item.video && item.video.height > 0 && item.video.height <= player.capH; // (no 480p of a film 360 lines high)
+  const noSuchHeight = () => player.capH > 0 && item.height > 0 && item.height <= player.capH; // (no 480p of a film 360 lines high)
   const nativeWhole = (v) => nativeHlsOnly && !isTorrent && !!item.id && !item._local && !item._offline && !noSuchHeight() && !wholeRefused.has(player.capH || 0) && (v === "h264" || player.capH > 0);
   const wholeUrl = () => `/stream/transcode/${item.id}/jit/index.m3u8?v=h264${player.capH ? `-${player.capH}` : ""}&seg=fmp4${player.audioIdx > 0 ? `&a=${player.audioIdx}` : ""}${sndParam(item, player.audioIdx, lineKbps()) ? "&snd=mc" : ""}`;
   // The piece of that playlist that holds `sec`, once the server has made it
