@@ -29,7 +29,10 @@ Object.assign(drives.deps, {
   titlesUnder: () => 7,
   watchingNow: () => 1, // no speed check in this test
 });
-drives.limits.checkTimeoutMs = 800;
+// (the check is a process of its own: a busy machine takes its time starting it.
+// Only the drive that hangs is given up on quickly)
+const hang = (on) => { drives.limits.checkTimeoutMs = on ? 800 : 8000; if (on) process.env.AURORA_DRIVES_FAKE_HANG = dir; else delete process.env.AURORA_DRIVES_FAKE_HANG; };
+hang(false);
 drives.limits.guardTimeoutMs = 300;
 
 after(() => { drives.stop(); fs.rmSync(dir, { recursive: true, force: true }); });
@@ -41,7 +44,7 @@ test("a hung network drive: fails fast, one alert, one 'back', resumes", { timeo
   config.LIBRARIES.movies.splice(0, config.LIBRARIES.movies.length, movies);
   t.after(() => {
     config.LIBRARIES.movies.splice(0, config.LIBRARIES.movies.length, ...savedMovies);
-    delete process.env.AURORA_DRIVES_FAKE_HANG;
+    hang(false);
   });
   const file = path.join(movies, "x.mkv");
 
@@ -55,7 +58,7 @@ test("a hung network drive: fails fast, one alert, one 'back', resumes", { timeo
   assert.equal(drives.unavailableFor(file), null);
 
   // 2. it stops answering: the check times out, the drive is marked
-  process.env.AURORA_DRIVES_FAKE_HANG = dir;
+  hang(true);
   clock += 20e3;
   const t0 = Date.now();
   await drives._internals.round();
@@ -89,7 +92,7 @@ test("a hung network drive: fails fast, one alert, one 'back', resumes", { timeo
   assert.equal(sent.length, 1, "no repeat while it stays down");
 
   // 4. it answers again: resumes by itself, and says so once
-  delete process.env.AURORA_DRIVES_FAKE_HANG;
+  hang(false);
   await waitFree(`${dir}:check`);
   clock += 60e3;
   await drives._internals.round();
@@ -111,13 +114,13 @@ test("a file call that hangs on a drive thought to be fine: the guard gives up i
   t.after(() => {
     drives.deps.stat = realStat;
     config.LIBRARIES.movies.splice(0, config.LIBRARIES.movies.length, ...savedMovies);
-    delete process.env.AURORA_DRIVES_FAKE_HANG;
+    hang(false);
   });
   fs.mkdirSync(movies, { recursive: true });
   await waitFree(`${dir}:check`);
   await drives._internals.round({ all: true });
   assert.equal(drives.isDown(path.join(movies, "x.mkv")), false);
-  process.env.AURORA_DRIVES_FAKE_HANG = dir; // (the follow-up check finds it hung too)
+  hang(true); // (the follow-up check finds it hung too)
   const t0 = Date.now();
   const keep = setInterval(() => {}, 100); // (the guard's own timer does not hold a process open)
   const g = await drives.guard(path.join(movies, "x.mkv"), "viewer-c");

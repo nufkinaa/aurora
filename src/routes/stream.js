@@ -839,7 +839,7 @@ router.get("/stream/transcode/:id/:ss/index.m3u8", async (req, res) => {
     const audio = Math.max(0, Math.min(31, parseInt(req.query.a, 10) || 0)); // which audio stream (multi-dub)
     // &snd=mc: the film's own channels (remux.soundOf); rides every segment URI below
     const snd = soundLib.wantFromQuery(req.query.snd) && remux.soundOf(entry.path, audio, "mc").tag ? "mc" : null;
-    const dir = await timed(res, "job", () => remux.ensure(entry.path, req.params.id, { vcodec: v, ss, seek: req.query.seek === "1", fmt, vtag, audio, snd }));
+    const dir = await timed(res, "job", () => remux.ensure(entry.path, req.params.id, { vcodec: v, ss, seek: req.query.seek === "1", fmt, vtag, audio, snd, viewer: viewerOf(req) }));
     remux.noteViewer(dir, viewerOf(req)); // whose goodbye may stop it (the bye route below)
     // which run of the job this is: a job made again starts at its first
     // segment, and a player far into the old one must move on (js/screens/player.js pingJob)

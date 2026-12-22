@@ -33,6 +33,12 @@ const note = (job, viewer, now = Date.now()) => {
   if (seen.size > 32) for (const [v, at] of seen) if (now - at > VIEWER_TTL_MS) seen.delete(v);
 };
 
+// Is somebody other than `viewer` in this job?
+const othersIn = (job, viewer, now = Date.now()) => {
+  for (const [v, at] of (job && job.viewers) || []) if (v !== viewer && now - at <= ABANDONED_MS) return true;
+  return false;
+};
+
 // entries: [[key, job]] — the jobs of ONE title. → the keys to stop now.
 // (The leaving viewer is struck off every one of them either way.)
 const toStop = (entries, viewer, now = Date.now()) => {
@@ -46,9 +52,7 @@ const toStop = (entries, viewer, now = Date.now()) => {
   for (const [key, j] of entries) {
     if (owned && j.viewers) {
       j.viewers.delete(viewer);
-      let others = false;
-      for (const at of j.viewers.values()) if (now - at <= ABANDONED_MS) others = true;
-      if (others) continue; // somebody else is in this film
+      if (othersIn(j, viewer, now)) continue; // somebody else is in this film
     }
     if (!j.proc) continue; // finished (or never started): nothing runs
     out.push(key);
@@ -56,4 +60,4 @@ const toStop = (entries, viewer, now = Date.now()) => {
   return out;
 };
 
-module.exports = { note, toStop, VIEWER_TTL_MS, ABANDONED_MS };
+module.exports = { note, othersIn, toStop, VIEWER_TTL_MS, ABANDONED_MS };

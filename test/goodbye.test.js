@@ -10,6 +10,7 @@ const goodbye = require("../src/media/goodbye");
 const remux = require("../src/media/remux");
 const tt = require("../src/media/torrent-transcode");
 const { viewerOf } = require("../src/lib/viewer");
+const media = require("./support/media");
 
 const proc = () => {
   const p = { killed: false, once() {}, kill() { p.killed = true; } };
@@ -81,6 +82,24 @@ test("remux.release: the TV's goodbye stops its offset jobs of THAT file only, k
     assert.equal(other.proc.killed, false, "another file is not touched");
   } finally {
     for (const k of [d("filmA", 0), d("filmA", 600), d("filmB", 0), d("filmC", 0)]) jobs.delete(k);
+  }
+});
+
+test("two people in one film: a seek stops the seeker's own old stream, not the other one's", { skip: media.skip, timeout: 60000 }, async () => {
+  const film = media.minute();
+  const id = `twoin${process.pid}`;
+  const { jobs } = remux._internals;
+  const at = async (viewer, ss) => jobs.get(await remux.ensure(film, id, { vcodec: "h264", ss, seek: true, viewer }));
+  const anns = await at("s:ann", 1);
+  const bobs = await at("s:bob", 2);
+  try {
+    assert.equal(jobs.get(anns.dir), anns, "Bob's start left Ann's stream alone");
+    await at("s:bob", 3);
+    assert.equal(jobs.get(bobs.dir), undefined, "Bob's own old one is stopped");
+    assert.equal(jobs.get(anns.dir), anns);
+  } finally {
+    const { killNow } = require("../src/lib/children");
+    for (const j of [...jobs.values()]) if (j.dir.includes(id) && j.proc) { const p = j.proc; killNow(p); await new Promise((r) => (p.exitCode != null ? r() : p.once("close", r))); }
   }
 });
 
