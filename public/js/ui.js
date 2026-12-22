@@ -730,7 +730,7 @@ export const setBusy = (btn, on) => {
   }
 };
 
-export const toast = (message, icon = "ℹ️", action = null, { quiet = false } = {}) => {
+export const toast = (message, icon = null, action = null, { quiet = false } = {}) => {
   if (!toastRoot) toastRoot = document.getElementById("toasts");
   trailToast(message);
   const node = el(

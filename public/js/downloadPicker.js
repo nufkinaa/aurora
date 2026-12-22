@@ -63,7 +63,6 @@ const startDownloads = async (files, wantedLabels, withVideo, keys) => {
     urls.length > 1
       ? `Downloading ${parts.join(" + ")} — allow multiple files if your browser asks`
       : `Downloading ${parts.join(" + ")}`,
-    "⬇️",
   );
 
   for (const url of urls) {
@@ -126,7 +125,7 @@ export const showDownloadPicker = ({ title, files, keys }) => {
     }));
 
   if (ready.length === 0) {
-    toast("Nothing downloaded here yet", "🤷");
+    toast("Nothing downloaded here yet");
     return;
   }
 
@@ -182,7 +181,7 @@ export const showDownloadPicker = ({ title, files, keys }) => {
   window.addEventListener("hashchange", close);
 
   confirm.addEventListener("click", () => {
-    if (selectedCount() === 0) return toast("Pick at least one file", "🤷");
+    if (selectedCount() === 0) return toast("Pick at least one file");
     writePref(selected);
     close();
     startDownloads(ready, selected, withVideo, keys);
