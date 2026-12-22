@@ -19,6 +19,7 @@ const ui = suite({
     // a password, no username: the profile wall's unlock is its only way in
     srv.profiles.walled = await srv.api.createProfile("Walled");
     srv.profiles.walledOut = await srv.api.createProfile("Walkout");
+    srv.profiles.walledMute = await srv.api.createProfile("Wallquiet");
     srv.profiles.live = await srv.api.createProfile("Livewire");
     srv.profiles.stub = await srv.api.createProfile("Stubbed", { open: true });
     srv.profiles.mover = await claimed("Mover");
@@ -232,6 +233,49 @@ ui.test("the wall: unlocking a profile that owes a new password meets the same s
   assert.equal(status, 200, "the tab's unlock token opens the profile");
   await goto("#/list");
   await page.waitForFunction(() => document.getElementById("app").innerText.includes("My List"));
+  await page.reload();
+  await waitForScreen(page);
+  assert.equal(await page.locator(".profiles-gate").count(), 0, "a reload stays inside");
+  assert.equal(await page.locator(wall).count(), 0);
+});
+
+// Boot asks "who am I" with the remembered unlock, and that answer is what
+// raises the screen after a reload. On a loaded machine it can go unanswered
+// (its time counts from the page's first line): boot then tries the unlock
+// itself, is refused because a new password is due — and the screen must
+// still be the one that can be saved, with the unlock this tab holds.
+ui.test("the wall: a reload whose \"who am I\" gets no answer still meets the screen, and saving it enters the profile", {
+  allow: [RESET_401, /Failed to load resource: net::ERR_FAILED.*\/api\/me/],
+}, async ({ page, goto, api, profiles }) => {
+  const p = profiles.walledMute;
+  await api.adminPost(`/api/admin/profiles/${p.id}/force-reset`, { on: true });
+  await goto("#/", { wait: false });
+  await page.click(`.profiles-gate .profile-tile[title="${p.name}"]`);
+  await page.fill('.modal input[type="password"]', p.password);
+  await page.click('.modal button:has-text("Unlock")');
+  await page.waitForSelector(wall);
+
+  // the page's early ask and boot's own three tries all fail; later ones are answered
+  let asked = 0;
+  await page.route((u) => u.pathname === "/api/me", (route) => (++asked <= 4 ? route.abort() : route.continue()));
+  await page.reload();
+  await page.waitForSelector(wall);
+  assert.ok(asked >= 4, `boot asked "who am I" ${asked} time(s)`);
+  assert.equal(await page.locator(".profiles-gate").count(), 0);
+  assert.equal(await page.locator("#app .screen").count(), 0);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+
+  await page.fill(`${wall} input[name="currentPassword"]`, p.password);
+  await page.fill(`${wall} input[name="newPassword"]`, "wallquiet-new-1");
+  await page.fill(`${wall} input[name="confirm"]`, "wallquiet-new-1");
+  await page.click(`${wall} button:has-text("Save new password")`);
+  await page.waitForSelector(wall, { state: "detached" });
+  await page.waitForFunction(() => document.getElementById("toasts").innerText.includes("New password saved"));
+  p.password = "wallquiet-new-1";
+  await waitForScreen(page);
+  assert.equal(await page.textContent("#nav-profile-name"), p.name);
+  assert.equal(await page.locator(".profiles-gate").count(), 0, "no bounce through the wall");
+  assert.equal((await api.adminGet("/api/admin/people")).people.find((x) => x.id === p.id).mustReset, false);
   await page.reload();
   await waitForScreen(page);
   assert.equal(await page.locator(".profiles-gate").count(), 0, "a reload stays inside");
