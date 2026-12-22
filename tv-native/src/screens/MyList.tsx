@@ -153,7 +153,6 @@ export default function MyList({navigation}: NativeStackScreenProps<RootStackPar
         headH={HEAD_H + (days.length ? SOON_H : 0)}
         groups={groups}
         empty={empty}
-        tick
         markOf={markOf}
         onOpen={open}
         onRight={sortable ? openPanel : undefined}

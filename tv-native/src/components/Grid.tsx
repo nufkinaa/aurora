@@ -48,7 +48,6 @@ type RowProps = {
   gap: number;
   cols: number;
   dim?: boolean;
-  tick?: boolean;
   claim: boolean;
   nodeAt: (index: number) => (n: View | null) => void;
   markOf?: (item: HeroItem) => string | null;
@@ -56,7 +55,7 @@ type RowProps = {
   onFocus: (item: HeroItem, index: number) => void;
 };
 const Cards = React.memo(
-  function CardsOfARow({row, gap, cols, dim, tick, claim, nodeAt, markOf, onOpen, onFocus}: RowProps) {
+  function CardsOfARow({row, gap, cols, dim, claim, nodeAt, markOf, onOpen, onFocus}: RowProps) {
     if (row.title != null) return <Text style={styles.title}>{row.title}</Text>;
     return (
       // (LEFT and RIGHT end at the row's ends: there they belong to the rail and to the page's panel)
@@ -69,7 +68,6 @@ const Cards = React.memo(
             ref={nodeAt(row.from + i)}
             onPress={onOpen}
             onFocus={onFocus}
-            tick={tick && item.source !== 'stream'}
             mark={markOf?.(item)}
             edgeLeft={i === 0}
             edgeRight={i === cols - 1 || i === row.items.length - 1}
@@ -93,7 +91,6 @@ export default function Grid({
   empty,
   foot,
   dim,
-  tick,
   claim = true,
   markOf,
   onOpen,
@@ -111,7 +108,6 @@ export default function Grid({
   foot?: React.ReactElement | null;
   // These are the last answer's; the next one is on its way.
   dim?: boolean;
-  tick?: boolean;
   // The first card takes the focus as the first posters appear.
   claim?: boolean;
   markOf?: (item: HeroItem) => string | null;
@@ -160,9 +156,9 @@ export default function Grid({
   const claimFirst = claims(0);
   const renderItem = useCallback(
     ({item: row}: {item: GridRow}) => (
-      <Cards row={row} gap={gap} cols={cols} dim={dim} tick={tick} claim={claimFirst} nodeAt={nodeAt} markOf={markOf} onOpen={onOpen} onFocus={onFocus} />
+      <Cards row={row} gap={gap} cols={cols} dim={dim} claim={claimFirst} nodeAt={nodeAt} markOf={markOf} onOpen={onOpen} onFocus={onFocus} />
     ),
-    [gap, cols, dim, tick, claimFirst, nodeAt, markOf, onOpen, onFocus],
+    [gap, cols, dim, claimFirst, nodeAt, markOf, onOpen, onFocus],
   );
   const layoutOf = useCallback(
     (data: ArrayLike<GridRow> | null | undefined, index: number) => ({index, length: data![index].h, offset: headH + data![index].y}),
