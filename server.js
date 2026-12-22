@@ -463,7 +463,8 @@ app.use(
       // TV's update banner lags a release by up to 24h (measured on the
       // Streamer: the device kept serving the previous versionName from HTTP
       // cache). It must always revalidate, like code.
-      if (/\.css$/i.test(filePath) && /[?&]v=/.test((res.req && res.req.originalUrl) || "")) {
+      // (a typeface that changes gets another file name)
+      if (/\.woff2$/i.test(filePath) || (/\.css$/i.test(filePath) && /[?&]v=/.test((res.req && res.req.originalUrl) || ""))) {
         res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
       } else if (/\.(js|css|html)$/i.test(filePath) || /(tv|phone)-version\.json$/i.test(filePath)) {
         res.setHeader("Cache-Control", "no-cache");

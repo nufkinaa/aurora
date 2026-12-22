@@ -63,7 +63,7 @@ ui.test("a show opens at your episode; one press plays it; Watched up to here ti
   assert.ok(!(seen[lib.e3.id] || {}).finished, "the one after it is not touched");
   await page.locator(".toast").getByText("Undo").click();
   await page.locator(".ep-fold").waitFor({ state: "detached" });
-  await api.setProgress(me, lib.e2.id, 6, lib.e2.duration);
+  await api.setProgress(me, lib.e2.id, 11, lib.e2.duration);
   await goto("#/");
   await goto(`#/show/${lib.show.id}`);
   await page.waitForFunction(() => /S1 E2/.test(document.querySelector('[data-ui="detail.play"]')?.textContent || ""));

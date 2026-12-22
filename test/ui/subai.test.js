@@ -115,7 +115,6 @@ ui.test("desktop: no Hebrew anywhere — told it is being translated, then עב�
   await page.keyboard.press("Escape");
   // a two-speaker cue on screen, right to left (for the eye: the artifact)
   await player.jump(page, LINES[2].start + 0.5);
-  await page.waitForTimeout(700);
   await shot(page, "subai-desktop-cue");
   // what any other device is told: the same name, Hebrew, after the English
   const it = await srv.api.item(srv.films.he);
