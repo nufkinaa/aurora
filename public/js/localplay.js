@@ -1,26 +1,17 @@
-// "Your files": videos (and their subtitles) from this computer or phone, as a
-// small library on the "On this device" screen, played in Aurora's own player
-// — the controls, the subtitle menu and its timing buttons, fullscreen, the
-// keys, the phone gestures, Up next between the episodes of a show — from
-// object URLs. NOTHING is uploaded: the bytes never leave the browser, and no
-// server is needed (it works in offline mode too).
-//
-//   addFiles(batch)          files from a pick, a drop or a folder → titles;
-//                            each subtitle finds its video (js/localnames.js)
+// "Your files": videos and subtitles from this computer or phone, played in Aurora's own player
+// from object URLs. NOTHING is uploaded and no server is needed.
+// 
+//   addFiles(batch)     a pick, a drop or a folder -> titles; each subtitle
+//                       finds its video (js/localnames.js)
 //   libraryView() / onLibrary(fn)   what the screen draws (js/localview.js)
-//   localItem(id)            what the player plays for that id (null when the
-//                            file is not open here)
-//   localNext(item)          the next episode of the same show, when open here
+//   localItem(id)       what the player plays (null: the file is not open here)
+//   localNext(item)     the next episode of the same show, when open here
 //   localPosition / saveLocalPosition   where a file was left, by name + size
-//
-// What is KEPT across reloads (IndexedDB, this browser only): each title's
-// name, size, cleaned title, a thumbnail drawn from the video, its length,
-// whether it plays here, and its subtitles (as WebVTT text). The video itself
-// is not copied anywhere: in Chrome and Edge the file's handle is kept too
-// (from a drop or the file picker) and the file reopens — by itself when the
-// browser still allows it, else on a press of "Reconnect" (the browser asks);
-// elsewhere the card asks for the file to be picked again, and it is matched
-// by its name and size.
+// 
+// Kept across reloads (IndexedDB, this browser): name, size, title, thumbnail, length, whether
+// it plays, and the subtitles as WebVTT. Never the video. Chrome and Edge keep the file's
+// handle and reopen it ("Reconnect" when the browser must ask); elsewhere the file is picked
+// again and matched by name and size.
 import { decodeSubtitle, toVtt, cueCount, textLang, SUB_EXT, sniffCodecs, failureSentence } from "./localsubs.js";
 import { parseName, subInfo, subLabel, matchSubs, normKey, episodeCode } from "./localnames.js";
 import { ls } from "./store.js";
@@ -350,12 +341,9 @@ export const removeLoose = (subKey) => {
   emit();
 };
 
-// ---------- what each file is, before Play ----------
-// One at a time, in the background: its length, a picture from about a tenth
-// of the way in (drawn into a poster-shaped thumbnail), and whether this
-// browser plays it — the codecs sniffed from its bytes (as the player's
-// refusal sentence does), the browser's own answer when it opens the file,
-// and its sound codec against canPlayType.
+// What each file is, before Play, one at a time in the background: its length, a thumbnail from
+// a tenth of the way in, and whether this browser plays it (codecs sniffed, the browser's own
+// answer, the sound against canPlayType).
 const sniffFile = async (f) => {
   try {
     const MB = 1024 * 1024;
@@ -597,10 +585,8 @@ export const saveLocalPosition = (key, position, duration) => {
   if (e && !e.duration && duration > 0) { e.duration = duration; keep(e); }
 };
 
-// ---------- files out of a drop, a folder, a pick ----------
-// A dropped or picked folder is walked for videos and subtitles, its
-// subfolders too — with a sane cap (a whole drive dropped by mistake must not
-// hang the page). "Sample" clips and hidden files are left out.
+// Files out of a drop, a folder or a pick. Folders are walked with a cap (a whole drive dropped
+// by mistake must not hang the page); "Sample" clips and hidden files are left out.
 const WALK_CAP = { files: 400, visits: 4000, depth: 6 };
 const skipName = (name) => /^\./.test(name) || /^(?:__macosx|\$recycle\.bin|system volume information|sample|samples|extras?|featurettes?)$/i.test(name);
 const sampleClip = (f) => /(?:^|[.\-_ ])sample(?:[.\-_ ]|$)/i.test(f.name) && f.size < 200 * 1024 * 1024;
@@ -644,10 +630,9 @@ const walkEntry = async (en, dir, out, st, depth = 0) => {
     for (const c of batch) await walkEntry(c, inner, out, st, depth + 1);
   }
 };
-// What a drop carries, taken WHILE the drop event runs (the browser empties
-// the DataTransfer after it): a handle per item where the browser gives one
-// (Chrome, Edge — they can be kept), else its entry (a folder can be walked),
-// else the plain file.
+// What a drop carries, taken WHILE the event runs (the browser empties the DataTransfer after
+// it): a handle where there is one, else an entry (a folder can be walked), else the plain
+// file.
 export const grabDrop = (dt) => {
   if (!dt) return [];
   const items = [...(dt.items || [])].filter((i) => i.kind === "file");

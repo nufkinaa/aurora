@@ -1,24 +1,13 @@
-// The person sheet: press an actor or a director — in X-Ray, or in a title
-// page's cast line — and who they are opens right there, over whatever is
-// open: a few portraits, then what they made. It used to throw you into
-// Search.
-//
-// A PRESS ON A TITLE PUTS IT ON MY LIST (elia's words). Since 1.6.85 a list
-// add may start a download, so that press is made plain and reversible:
-//   · the card says what it is now (✓ on the list / in the library / watched)
-//     and a line above the titles says what a press does;
-//   · the toast says what happened — including "downloading the film" — and
-//     carries Undo; pressing the card again is the same undo (the server lets
-//     go of a download it started for a list nobody has the title on);
-//   · a card is deaf while its own request is in flight (no double toggles),
-//     and a hold never toggles;
-//   · adding is never the only thing to do: every card has a Details button
-//     (and: hold / right-click the card, or press I on it) for the title's page.
-//
-// It sits on top of X-Ray and changes nothing under it: the film stays as
-// X-Ray left it, and closing the sheet returns focus to the person pressed.
-// Back / Escape / the phone's back gesture close the top layer only — the
-// enlarged photo, then this sheet, then X-Ray.
+// The person sheet: press an actor or a director and who they are opens over whatever is open:
+// portraits, then what they made.
+// 
+// A press on a title puts it ON MY LIST, plainly and reversibly: the card says what it is now,
+// a toast says what happened and carries Undo, a card is deaf while its own request is in
+// flight, and a hold never toggles. The title's page: the card's Details button, a hold, a
+// right-click, or I.
+// 
+// Back or Escape closes the top layer only: the enlarged photo, this sheet, then X-Ray under
+// it, which keeps its place.
 import { el, artUrl, icons, toast, LIST_ADDED, posterImg, backupPosterUrl, haptic, reducedMotion } from "./ui.js";
 import { api } from "./api.js";
 import { state } from "./state.js";
@@ -183,18 +172,10 @@ export const openPerson = (who, { inPlayer = false } = {}) => {
   const PHOTO_SLOTS = 5;
   const photoStrip = el("div", { class: "person-photos", "aria-label": `Photos of ${who.name}` },
     Array.from({ length: PHOTO_SLOTS }, () => el("div", { class: "person-photo skeleton" })));
-  // The small photo gives way to the large one the way a hero's picture does
-  // (artUpgrade.js "HOW IT COMES IN"): on top of it, never through an empty
-  // box. Giving the <img> its new address left the box EMPTY for a frame
-  // before the large photo was drawn (measured: brightness 122 -> 19 -> 122,
-  // on every photo opened). So the large one, decoded, is laid over the small
-  // one - same slot of the slide's grid, same box (glass.css) - unseen for a
-  // moment (drawn for the first time, it would come a few frames late), comes
-  // in over ~0.4 s (opacity only), and a moment later the small one is taken
-  // away: one picture again, nothing extra kept. With reduced motion or the
-  // light graphics tier: in one step - but still OVER the small one, which
-  // goes only once the large one has been drawn (taken away in the same
-  // frame, the box was empty for that frame all the same).
+  // The small photo gives way to the large one as a hero's picture does (artUpgrade.js): laid
+  // over it, faded in, then the small one goes. A new address on the <img> itself would leave
+  // the box empty for a frame. Reduced motion or light tier: one step, but still over the small
+  // one.
   const sharpen = async (img, big) => {
     try { await big.decode(); } catch {} // (cannot be decoded ahead: it still comes in over the small one)
     if (!img.isConnected) return;

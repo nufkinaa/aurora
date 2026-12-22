@@ -1,19 +1,14 @@
-// The sign-in screens (prompt 10; redesigned in the sign-in round, 2026-10-31,
-// docs/auth-round.md). The night sky with the real aurora painter is the
-// ground; one glass panel carries every step:
-//
+// The sign-in screens, one glass panel for every step (docs/auth-round.md):
+// 
 //   Sign in · Request access     (a switch at the top of the panel)
-//   Request access with Google   (Google verifies, the request still needs a password)
-//   Reset your password          (Google · ask the admin · a reset code · email when on)
-//   Choose a new password        (a reset token from any of those, or an emailed link)
-//   Google's code flow           (where the popup can't run: a server reached by IP)
-//
-// ACCOUNT = PROFILE: a successful sign-in resolves with the profile and an
-// unlock token, so boot walks straight in with no second password prompt.
-// Shown at boot only when the wall is CLOSED; in transition mode it can be
-// summoned voluntarily (opts.skippable adds a way out). opts.view:
-// "signup" (the wall's Add profile), "forgot" (with opts.profile: the wall's
-// "Forgot password?"), "reset" (opts.token: an emailed link).
+//   Request access with Google   (still needs a password)
+//   Reset your password          (Google, the admin, a reset code, email)
+//   Choose a new password        (a reset token from any of those, or a link)
+//   Google's code flow           (where the popup can't run)
+// 
+// ACCOUNT = PROFILE: a sign-in resolves with the profile and an unlock token, so there is no
+// second password prompt. Shown at boot when the wall is CLOSED; opts.skippable adds a way out.
+// opts.view: "signup", "forgot" (with opts.profile), "reset" (opts.token).
 import { el, toast, reducedMotion } from "../ui.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
@@ -64,10 +59,8 @@ export const showLoginScreen = (opts = {}) =>
     // `typed`: the password this sign-in just verified (none for Google).
     const done = async (res, typed = null) => {
       cleanup();
-      // A new password is due on this profile (the admin's Reset password,
-      // or a first one for a Google-only profile): what this sign-in yielded
-      // opens nothing else on the server, so nothing else is shown — the
-      // blocking screen (resetwall.js), for every way of signing in.
+      // A new password is due on this profile: what this sign-in gave opens nothing else, so
+      // resetwall.js is all that is shown, for every way of signing in.
       if (res && res.mustReset && res.profile) {
         rememberProfile(res.profile.id, res.profileToken);
         const { showResetWall } = await import("../resetwall.js");
@@ -99,12 +92,9 @@ export const showLoginScreen = (opts = {}) =>
     ]);
 
     const calm = reducedMotion();
-    // One step on screen at a time. `focusEl`: where the keyboard starts.
-    // (The app's focus scope lands on the panel's first control, the Sign in
-    // tab, and a re-drawn panel gets a focus put back by position; neither is
-    // a choice anybody made, so the step's own field wins over them. A field
-    // someone is already in, or anything a person pressed or clicked since
-    // the step appeared, is left alone.)
+    // One step at a time. `focusEl`: where the keyboard starts; it wins over the focus scope's
+    // own choice, but never over a field someone is already in or anything pressed since the
+    // step appeared.
     let actedAt = 0;
     const acted = () => { actedAt = performance.now(); };
     wrap.addEventListener("pointerdown", acted, true);
@@ -144,10 +134,8 @@ export const showLoginScreen = (opts = {}) =>
     };
     const back = (label, fn) => el("button", { type: "button", class: "auth-link focusable", onclick: fn }, label);
 
-    // The switch between the two front doors: a tablist, the form below is
-    // its tabpanel. Arrow keys, Home and End move along it and switch at
-    // once, and the keyboard stays on the tab it chose (the tabs pattern); a
-    // click puts the keyboard in the first field.
+    // The switch between the two front doors: a tablist, the form is its tabpanel. Arrows, Home
+    // and End switch and keep the keyboard on the tab; a click puts it in the first field.
     const PANEL_ID = "auth-tabpanel";
     const tabs = (current) => {
       const go = (key, byKeys) => (key === "signin" ? signinView({ byKeys }) : signupView(null, { byKeys }));
@@ -262,10 +250,8 @@ export const showLoginScreen = (opts = {}) =>
       if (byKeys) focusTab("signin");
     };
 
-    // ---------------- request access ----------------
-    // A password is required either way — with Google too (elia, auth-round:
-    // signing up with Google and no password "is not good at all"). `googleCtx`
-    // arrives verified from a Google step ({pollId, email, name}).
+    // Request access. A password is required with Google too. `googleCtx` comes verified from a
+    // Google step ({pollId, email, name}).
     const signupView = (googleCtx = null, { byKeys = false } = {}) => {
       const formErr = formError();
       const personal = () => [name.value(), uname.value(), email.value(), googleCtx && googleCtx.email];
@@ -345,10 +331,8 @@ export const showLoginScreen = (opts = {}) =>
       ], ok);
     };
 
-    // ---------------- reset your password ----------------
-    // Every way ends in the same place: a one-time reset token, then
-    // newPasswordView. `ctx.profile`: the wall's "Forgot password?" (the
-    // profile is known, no name to type).
+    // Reset your password: every way ends in a one-time reset token, then newPasswordView.
+    // `ctx.profile`: the wall's "Forgot password?" already knows who.
     const forgotView = (ctx = {}) => {
       const formErr = formError();
       const opt = (key, label, sub, fn) => el("button", {
@@ -501,10 +485,8 @@ export const showLoginScreen = (opts = {}) =>
       ], who.input);
     };
 
-    // The last step of every reset: the new password, then signed in.
-    // `identifier`: what this person signs in with, when it is known (typed
-    // on the way here), so a password manager saves the new password under
-    // it rather than under the profile's display name.
+    // The last step of every reset. `identifier`: what this person signs in with, so a password
+    // manager saves the new password under it and not under the display name.
     const newPasswordView = ({ token, name, via, identifier = "" }) => {
       const formErr = formError();
       const pw = passwordField({ key: "newPassword", label: "New password", autocomplete: "new-password", isNew: true, personal: () => [name], required: true, enterkeyhint: "next" });
@@ -558,10 +540,8 @@ export const showLoginScreen = (opts = {}) =>
       }
     };
 
-    // ---------------- Google device flow ----------------
-    // purpose "login": a known Google identity signs its profile straight in;
-    // an unknown one rolls into a prefilled access request. "signup": verify
-    // the identity for the request form. "reset": a reset token.
+    // Google's device flow. "login": a known identity signs in, an unknown one becomes a
+    // prefilled request. "signup": verify the identity for the form. "reset": a reset token.
     const googleView = async ({ purpose }) => {
       const backTo = () => (purpose === "signup" ? signupView() : purpose === "reset" ? forgotView() : signinView());
       setView([title("Continue with Google"), lede("Getting a code from Google…")], null);

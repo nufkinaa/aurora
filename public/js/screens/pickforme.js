@@ -1,26 +1,12 @@
-// The AI tab — describe the mood, get titles back with a line on why each one
-// fits.
-//
-// The server does the thinking (src/media/ai.js). This screen is the ask: a text
-// box, a Movies/Shows switch, two taste dials, and then normal cards. The cards
-// are the same component the rest of the app uses and they sit in the same
-// `.grid`, so anything picked here looks, opens and plays exactly like a title
-// found any other way.
-//
-// The router rebuilds every screen from scratch on each navigation, which meant
-// opening one of the results and pressing Back threw the whole answer away — for
-// a list that costs real money and ten seconds to produce. So the last answer
-// lives at module scope and is painted straight back on return, scroll position
-// included. A full page refresh starts clean, which is fine: the server caches an
-// identical request for a day, so asking again is instant and free.
-//
-// The look is a draw (2026-11-10; the design: docs/play/pickforme.md, the
-// styles: the PICK FOR ME section of css/play.css). What is asked and what
-// comes back are as they were; the answer is now DRAWN: while Aurora thinks a
-// reel of card backs goes round, the answer's posters slow and land on the
-// first pick, and that one is presented as the prize — with "Another one" to
-// walk the rest in the server's order. Every pick is still listed underneath
-// ("The whole hand"), the same cards with the same reasons.
+// The AI tab: describe the mood, get titles back with a line on why each fits. The server does
+// the thinking (src/media/ai.js); the picks are the app's ordinary cards.
+// 
+// The last answer lives at module scope and is painted straight back on return: it costs money
+// and ten seconds to produce. The server caches an identical request for a day.
+// 
+// The answer is DRAWN (docs/play/pickforme.md): a reel of card backs goes round while Aurora
+// thinks, lands on the first pick, and "Another one" walks the rest. Every pick is listed
+// underneath too.
 import { el, toast, artUrl, backupPosterUrl, haptic, reducedMotion } from "../ui.js";
 import { card, openItem } from "../components.js";
 import { api } from "../api.js";
@@ -48,10 +34,7 @@ const KINDS = [
   { id: "show", label: "Shows", mix: 100 },
 ];
 
-// The taste dials. Ids have to match the ones src/media/ai.js knows; the labels
-// are plain English on purpose — "Not too old" is clearer than "2010 onwards"
-// when you're picking something to watch, and the server owns what the boundary
-// actually is.
+// The taste dials. The ids must match src/media/ai.js, which owns the boundaries.
 const ERAS = [
   { id: "any", label: "Any era" },
   { id: "fresh", label: "Recent" },
@@ -99,12 +82,8 @@ const DRAW = {
 // The last answer, kept for the life of the page:
 // { vibe, kindId, era, length, items, status, scrollY, owner, draw }
 let last = null;
-// ...for the profile it was given to, and nobody else. It used to have no
-// owner: the next profile on the same tab — a kids one included — opened the
-// AI page onto the previous person's question and picks. Stamped the way
-// search.js stamps its memory (a kids limit changing on the same profile is a
-// different audience too), dropped on a switch, and checked again on the way
-// in, because an answer can land after the switch.
+// ...for the profile it was given to, and nobody else (audienceKey). Dropped on a switch, and
+// checked again on the way in, because an answer can land after the switch.
 window.addEventListener("aurora-profile", (e) => {
   if (e.detail && e.detail.relist) last = null;
 });
@@ -612,10 +591,8 @@ export const renderPickForMe = async (root) => {
     // so the page is already its full height without waiting on any image.
     if (last.scrollY) requestAnimationFrame(() => window.scrollTo(0, last.scrollY));
   } else {
-    // (the screen is unseen until the play sheet is on the page; a field that
-    // cannot be seen cannot take the focus. If a question was asked before
-    // that — a quick hand, a slow network — the box is left alone: taking the
-    // focus then would pull the page back up from the draw.)
+    // (an unseen field cannot take the focus, so it waits for the play sheet. If a question was
+    // asked before that, the box is left alone: focusing it would pull the page back up.)
     play.ready.then(() => { if (!gone) setTimeout(() => { if (!gone && !busy && stage.hidden) input.focus(); }, 60); });
   }
 

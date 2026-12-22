@@ -1,32 +1,14 @@
-// The Calendar (#/calendar): what is coming up, and what just came out, for
-// everything in this person's My List, the shows they follow and the shows
-// they watch. The server makes the calendar and every word on it
-// (src/media/calendar.js); this screen lays it out. The TV and the phone app
-// show the same (tv-native/src/screens/Calendar.tsx, phone/screens/Calendar.tsx,
-// their words in tv-native/src/calendar.ts — keep the two in step).
-//
-// TWO VIEWS, a Month / List switch at the top (the choice stays on this device):
-//
-//   Month   a real month (2026-11-10, elia: "make it look really like a
-//           calendar"): weekdays across the top from this device's first day
-//           of the week, six weeks of days, today marked, the other months'
-//           days quiet. A day with releases shows them — its posters fanned
-//           out like a hand of cards (one poster filling the day on a phone),
-//           a coloured edge for the kind (premiere / new episode / in cinemas /
-//           out to stream), a mint tick for what the server has, "+2" for
-//           more. Days gone by read as out (the posters a little faded).
-//           Picking a day lists its releases in full beside the grid (under
-//           it on a phone): the List view's rows, Play and Save & watch
-//           included. Above: "Next up" — the next release and how far off it
-//           is. Arrows move day to day, PageUp / PageDown change month, Enter
-//           opens the day; a sideways swipe changes month on a phone.
-//   List    the agenda: "Coming up" / "Recently out", day by day (for people
-//           who prefer it, and for screen readers). An older server, without
-//           the month grid in its answer, gets this view only.
-//
-// A card opens the title. "Play" plays what the server has; "Save & watch"
-// asks for the best copy of what it has not (the title page's own pick and
-// request, POST …/calendar/save) — only ever on a press.
+// The Calendar (#/calendar): what is coming up and what just came out for this person's list
+// and shows. The server makes it and every word on it (src/media/calendar.js); the TV and phone
+// show the same (tv-native/src/calendar.ts: keep in step).
+// 
+//   Month   weekdays from this device's first day of the week, six weeks; a day
+//           fans out its posters, with an edge for the kind and a tick for what
+//           the server has. Picking a day lists its releases beside the grid.
+//           Arrows move, PageUp / PageDown change month, a phone swipes.
+//   List    the agenda, day by day; also what an older server gets.
+// 
+// "Save & watch" (POST …/calendar/save) only ever on a press.
 import { el, posterImg, toast, restoreScrollY, icons, emptyState, setBusy, reducedMotion } from "../ui.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
@@ -381,10 +363,9 @@ export const renderCalendar = async (root) => {
 
     // ---- a month's weeks ----
     let sheet = null;
-    // A new month under a mouse that has not moved: the site's hover-is-focus
-    // (focus.js) would hand the focus to whichever day lands under it, away from
-    // the day the keys just picked. Until the mouse moves, its "mouseover" on
-    // the new days stops here.
+    // A new month under a mouse that has not moved: hover-is-focus (focus.js) would take the
+    // focus from the day the keys just picked, so its "mouseover" stops here until the mouse
+    // moves.
     let still = false;
     const onMouseMove = (e) => { if (e.movementX || e.movementY) still = false; };
     const onMouseOver = (e) => { if (still && sheet && sheet.contains(e.target)) e.stopPropagation(); };

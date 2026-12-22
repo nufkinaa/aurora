@@ -1,20 +1,12 @@
-// "Your TVs": the phone as a remote, Play on TV — and this browser as a
-// device other devices can play on ("Play on this computer").
-//
-// The protocol is the server's (src/lib/devices.js has it in full). This file
-// is both sides of it for the website:
-//
-//   CONTROLLER — every signed-in tab subscribes, so it knows whether a TV is
-//     on: the "Play on TV" buttons and the Remote entries appear only then.
-//     The remote screen (screens/remote.js) WATCHES one device: the server then
-//     sends its position every second.
-//   TARGET — a computer or a tablet (not a phone: a phone is the remote)
-//     announces itself, unless "Let my other devices play here" is off
-//     (Preferences, this device only). Commands drive the player through the
-//     controller the player registers while it is up (registerPlayerTarget —
-//     screens/player.js, the [phone-remote] block); arrows, OK and Back go
-//     through the same keyboard path as a real keyboard or TV remote
-//     (focus.js), so they move exactly what a key would.
+// "Your TVs": the phone as a remote, Play on TV, and this browser as a device others can play
+// on. The protocol: src/lib/devices.js. Both sides are here:
+//   CONTROLLER  every signed-in tab subscribes, so Play on TV and the Remote
+//               appear only while a TV is on; screens/remote.js watches one
+//               device and gets its position every second
+//   TARGET      a computer or tablet (never a phone) announces itself, unless
+//               switched off in Settings. Commands drive the player through
+//               registerPlayerTarget (screens/player.js); arrows, OK and Back
+//               take the real keyboard path (focus.js)
 import { state } from "./state.js";
 import { send, onMessage } from "./ws.js";
 import { el, toast } from "./ui.js";
@@ -418,12 +410,9 @@ export const deviceLine = (d) => {
   return s.screen === "home" ? "On Home" : "Ready";
 };
 
-// ---------------------------------------------------------------- pick a device
-// A sheet listing the devices (or straight through when there is one).
-// Resolves the chosen device, or null.
-// [play-on-tv] `confirm`: Play on TV — with one device on, the sheet still
-// comes up, as "Play “Arrival” on Living room TV?" with that one row: a
-// single press, and a confirmation (`what` is the title it names).
+// Pick a device: a sheet, or straight through when there is one. -> the device or null.
+// `confirm`: Play on TV shows the sheet even with one device, as a confirmation; `what` is the
+// title it names.
 export const chooseDevice = async (title = PLAY_ON.pick, { always = false, confirm = false, what = "" } = {}) => {
   const list = getDevices();
   if (!list.length) return null;
@@ -486,12 +475,8 @@ const wireItem = (it) => ({
   duration: it.duration || null,
 });
 
-// Play it there: the command, a word on how it went, and (by default) the
-// remote screen for that device.
-// [play-on-tv] The answer says how it went: playing, or — a TV on "Who's
-// watching?" whose profile has a door — the TV asks for the PIN / password
-// ("Enter your PIN on Living room TV to play Arrival"). Either way the
-// remote screen is the next place: the TV comes into the profile there.
+// Play it there: the command, a word on how it went (playing, or the TV asks for the PIN or
+// password), and by default the remote screen for that device.
 export const playOn = async (device, item, { position = null, restart = false, subLang, audioLang, open = true } = {}) => {
   if (!device || !item) return { ok: false };
   const r = remembered();
@@ -532,10 +517,8 @@ export const continueHere = async (device) => {
   return { ok: true, position };
 };
 
-// The Play-on buttons on screen, painted on every change of the list. Held
-// WEAKLY: a title page that was left must not stay in memory because its
-// button is on this list (test/ui/leaks.test.js). Where WeakRef is missing,
-// the ones no longer in the page are let go on each route change.
+// The Play-on buttons on screen, repainted when the list changes. Held WEAKLY: a left title
+// page must not stay in memory for its button (test/ui/leaks.test.js).
 const buttons = new Set();
 const keepButton = (btn) => buttons.add(typeof WeakRef === "function" ? new WeakRef(btn) : { deref: () => btn, strong: true });
 const pruneButtons = () => {
@@ -557,10 +540,8 @@ if (typeof window !== "undefined") window.addEventListener("hashchange", () => s
 // while no device is on; says the device's name when there is one.
 // `getItem()` -> the library item to play (or null), `opts()` -> playOn options.
 export const playOnButton = ({ getItem, opts = () => ({}), compact = false, bare = false, className = "", ui = "detail.playontv", labelOf = (t) => t } = {}) => { // data-ui
-  // two words for the label: the device's name ("Play on Chrome on PC") and
-  // the short one ("Play on TV"), which a phone's title-page tile shows so it
-  // stays one line like the tiles beside it (the name is in its aria-label,
-  // its tooltip and the confirm sheet)
+  // two words for the label: the device's name, and the short one a phone's tile shows so it
+  // stays one line
   const long = el("span", { class: "rm-long" }, PLAY_ON.button);
   const label = el("span", { class: "rm-words" }, long, el("span", { class: "rm-short", "aria-hidden": "true" }, PLAY_ON.button));
   const b = el("button", {

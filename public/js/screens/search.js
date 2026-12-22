@@ -1,13 +1,9 @@
-// Search: one ranked answer from the server (/api/search v2 — library,
-// cached catalogue and live catalogue scored together, the title you named
-// first), then a "More like …" tail of related titles under a row heading.
-//
-// Two steps so the screen is never blank while the catalogue is asked: the
-// first call answers from memory at once and says whether more is coming
-// (`pending`); the second waits for the catalogue and the related row. The
-// card that was first stays first unless something matches better, cards
-// already on screen are kept (moved, never rebuilt), and a reply for a query
-// that is no longer in the box is dropped — its request is cancelled.
+// Search: one ranked answer from the server (/api/search: library, cached and live catalogue
+// scored together), then a "More like …" row.
+// 
+// Two steps, so the screen is never blank: the first call answers from memory and says whether
+// more is coming (`pending`), the second waits for the catalogue. Cards already on screen are
+// moved, never rebuilt; a reply for a query no longer in the box is dropped.
 import { el, icons, debounce, restoreScrollY, emptyState } from "../ui.js";
 import { api } from "../api.js";
 import { track } from "../usage.js";
@@ -31,13 +27,9 @@ window.addEventListener("aurora-profile", (e) => {
   if (e.detail && e.detail.relist) searchMemory = null;
 });
 
-// Recent searches are PER PROFILE and kept ON THE SERVER, so a person's phone,
-// laptop and TV show the same list (they used to live in each browser, and
-// before 2026-10-08 in one list per device that a child could read). The
-// browser keeps a copy only to paint at once; a list from before the move is
-// handed to the server the first time, then never read again. The old shared
-// list is still offered to a grown-up's profile that has none — never to a
-// kids profile.
+// Recent searches are PER PROFILE and kept ON THE SERVER; the browser keeps a copy only to
+// paint at once. A list from before the move is handed over once. The old list shared by the
+// device is never offered to a kids profile.
 const RECENT_KEY = "aurora-recent-searches";
 const pid = () => (state.profile && state.profile.id) || "";
 const recentKey = () => (pid() ? `${RECENT_KEY}:${pid()}` : RECENT_KEY);
@@ -139,10 +131,8 @@ export const renderSearch = async (root) => {
   });
   const paintClear = () => clearBtn.classList.toggle("hidden", !input.value);
 
-  // ---------- instant suggestions ----------
-  // Shared dropdown (suggest.js) — same one the Movies/Shows pages use.
-  // Rows are plain focusable buttons in a width-filling grid; the D-pad
-  // walks them geometrically. Picking one remembers the TITLE as a recent.
+  // Instant suggestions (suggest.js, shared with Movies and Shows). Picking one remembers the
+  // TITLE as a recent.
   attachSuggest(input, suggestHost, {
     onPick: (s) => {
       recents.add(s.title);
@@ -265,11 +255,9 @@ export const renderSearch = async (root) => {
     relatedGrid.innerHTML = "";
     relatedHost.classList.add("hidden");
   };
-  // `committed`: the person pressed Search (Enter, the keyboard's action key,
-  // a recent, a person or genre suggestion) — the catalogue is asked whatever
-  // the length. `voice`: `heard` is what the microphone heard (voice.js); the
-  // server tidies it (media/spoken.js) and says what it searched for, which
-  // then stands in the field ("search for the movie inception" → inception).
+  // `committed`: the person pressed Search, so the catalogue is asked whatever the length.
+  // `voice`: `heard` is what the microphone heard; the server tidies it (media/spoken.js), and
+  // what it searched for then stands in the field.
   const search = async (heard, { committed = false, voice = false } = {}) => {
     let q = heard;
     const my = ++seq;
@@ -290,10 +278,8 @@ export const renderSearch = async (root) => {
     tmStart("search"); // [analytics] query sent → results shown (the time only; never the text)
     const profileId = pid();
     let remembered = false;
-    // The steps (searchflow.js, the same on the TV): the local answer at
-    // once, the waiting one for the catalogue, ONE retry when the catalogue
-    // could not answer — the local cards stay up meanwhile, under "Still
-    // searching…".
+    // The steps (searchflow.js, the same on the TV): the local answer at once, the waiting one,
+    // ONE retry when the catalogue could not answer.
     const done = await runSearch({
       ask: ({ wait, pin }) => api.searchAll(heard, { wait, commit: committed, voice, pin, profileId, signal }),
       paint: (r, step) => {
@@ -355,11 +341,8 @@ export const renderSearch = async (root) => {
     paintClear();
     run();
   });
-  // Enter / the keyboard's Search key: don't wait out the typing pause —
-  // the query runs NOW, catalogue included. On a phone the keyboard drops
-  // too, so the results have the screen (a typed-fast-then-tapped Search
-  // used to land on a blank page while the debounce and the lookup caught
-  // up, and the keyboard sat over what little there was).
+  // Enter: the query runs NOW, catalogue included, and a phone's keyboard drops so the results
+  // have the screen.
   input.addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
     e.preventDefault();
