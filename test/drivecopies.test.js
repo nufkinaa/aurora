@@ -191,7 +191,7 @@ const harness = (r, drives, { watching = 0, supervised = "keeper", askHook = nul
   dc._internals.reset();
   Object.assign(dc.deps, {
     now: () => clock,
-    config: () => ({ DATA_DIR: r.dataDir, BACKUP_DIR: r.backupDir, ROOT: r.root, BACKUPS: true }),
+    config: () => ({ DATA_DIR: r.dataDir, BACKUP_DIR: r.backupDir, HOME: r.root, BACKUPS: true }),
     settings: () => settings,
     watchingNow: () => watching,
     tmpdir: () => tmp("t"),

@@ -17,7 +17,8 @@ const PREFIX = "aurora-test-";
 
 const real = os.setPriority;
 os.setPriority = () => {};
-const realPriorities = () => { os.setPriority = real; };
+process.env.AURORA_NO_LOWER = "1"; // (lib/spawner.js lowers from a worker without this file)
+const realPriorities = () => { os.setPriority = real; delete process.env.AURORA_NO_LOWER; };
 
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
 const remove = (dir) => { try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch {} };

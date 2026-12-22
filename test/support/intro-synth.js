@@ -1,5 +1,5 @@
 // Synthetic TV episodes with known intros, for measuring Skip intro
-// (tools/intro-eval/run.js, test/introeval.test.js). Deterministic: the same
+// (tools/intro-eval/run.js) and the tests of the detector. Deterministic: the same
 // seed gives the same audio, sample for sample.
 //
 // What a real season does to a detector, made on purpose:

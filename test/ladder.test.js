@@ -13,6 +13,7 @@ const { execFileSync } = require("child_process");
 
 const config = require("../src/config");
 const jit = require("../src/media/jit");
+const media = require("./support/media");
 const ladder = require("../src/media/ladder");
 const L = ladder._internals;
 const J = jit._internals;
@@ -336,50 +337,19 @@ test("encoder cap: a lower rung never takes the last slot; a sibling nobody wait
 });
 
 // ---------- the real thing ----------
-const haveX264 = () => {
-  if (!config.ffmpegAvailable) return false;
-  try {
-    return /libx264/.test(execFileSync(config.FFMPEG, ["-hide_banner", "-encoders"], { stdio: ["ignore", "pipe", "ignore"] }).toString());
-  } catch { return false; }
-};
-// 44s, 24 fps, B-frames, irregular forced keyframes, tall enough (512) to
-// have a 480p rung under it, AC-3 audio in two tracks of different pitch.
-const KEYS = [0, 1.5, 2.75, 7, 8.25, 9.5, 13, 20.5, 22, 23.25, 27, 28.5, 33, 34.25, 35.5, 40, 41.25];
-const makeFixture = (dir) => {
-  const file = path.join(dir, "fixture.mkv");
-  execFileSync(config.FFMPEG, [
-    "-v", "error", "-f", "lavfi", "-i", "testsrc2=duration=44:size=256x512:rate=24",
-    "-f", "lavfi", "-i", "sine=frequency=440:duration=44:sample_rate=48000",
-    "-f", "lavfi", "-i", "sine=frequency=880:duration=44:sample_rate=48000",
-    "-map", "0:v", "-map", "1:a", "-map", "2:a",
-    "-c:v", "libx264", "-preset", "ultrafast", "-bf", "2", "-g", "9999", "-keyint_min", "9999", "-sc_threshold", "0",
-    "-force_key_frames", KEYS.join(","), "-pix_fmt", "yuv420p",
-    "-c:a", "ac3", "-b:a", "96k", file,
-  ]);
-  return file;
-};
-const TS_OFFSET = J.TS_OFFSET_SEC;
-const probePackets = (dir, seg, fmt) => {
-  const input = fmt ? `concat:init.mp4|${seg}` : seg;
-  return execFileSync(config.FFPROBE, ["-v", "error", "-show_entries", "packet=codec_type,pts_time,size,flags", "-of", "csv=p=0", input], { cwd: dir })
-    .toString().split(/\r?\n/).filter((l) => /^(video|audio),/.test(l)).map((l) => {
-      const [type, pts, size, flags] = l.split(",");
-      return { type, pts: parseFloat(pts) - TS_OFFSET, size: +size, key: /K/.test(flags || "") };
-    });
-};
-const probeStream = (dir, seg, fmt) =>
-  JSON.parse(execFileSync(config.FFPROBE, ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,profile,level,width,height", "-of", "json", fmt ? `concat:init.mp4|${seg}` : seg], { cwd: dir }).toString()).streams[0];
+// (512 lines tall: enough to have a 480p rung under it)
+const fixture = () => { const file = media.irregular("256x512"); return { file, buf: fs.readFileSync(file) }; };
+const probeStream = async (dir, seg, fmt) =>
+  JSON.parse(await media.probe(["-select_streams", "v:0", "-show_entries", "stream=codec_name,profile,level,width,height", "-of", "json", fmt ? `concat:init.mp4|${seg}` : seg], { cwd: dir })).streams[0];
 
 for (const fmt of [null, "fmp4"]) {
-  test(`real ffmpeg, ${fmt || "mpegts"}: an encoded rendition holds the copy's frames, segment for segment`, async (t) => {
-    if (!haveX264()) return t.skip("no ffmpeg with libx264 on this machine");
+  test(`real ffmpeg, ${fmt || "mpegts"}: an encoded rendition holds the copy's frames, segment for segment`, { skip: media.skip }, async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-ladx-"));
     J.setDeclinedFile(path.join(dir, "declined.json"));
     J.setOutsideEncodes(() => 0);
     const dirs = [];
     try {
-      const file = makeFixture(dir);
-      const buf = fs.readFileSync(file);
+      const { file, buf } = fixture();
       const key = `ladfix-${fmt || "ts"}-${Date.now()}`;
       const entry = await jit.tableFor(key, async (s, l) => buf.subarray(s, s + l), buf.length);
       assert.ok(entry && entry.rate && entry.rate.peak >= entry.rate.avg, "the index gave a table and a bitrate");
@@ -409,18 +379,19 @@ for (const fmt of [null, "fmp4"]) {
       const mid = await produce("enc-mid", encInput, true, [3, 4]);
       const late = await produce("enc-late", encInput, true, [T.length - 1]);
 
-      const sig = (d, k) => {
-        const pk = probePackets(d, path.basename(jit.segPath(d, k, fmt)), fmt);
+      const sig = async (d, k) => {
+        const pk = (await media.packets(jit.segPath(d, k, fmt))).map((p) => ({ ...p, pts: p.pts - J.TS_OFFSET_SEC }));
         const v = pk.filter((p) => p.type === "video");
         return { v, a: pk.filter((p) => p.type === "audio"), times: v.map((p) => p.pts).sort((x, y) => x - y) };
       };
       // the same frames: as many, each within 2 ms (fMP4 moves a fragment's
       // first timestamp by up to a millisecond, see ladder.js)
       const sameFrames = (a, b) => a.length === b.length && a.every((x, i) => Math.abs(x - b[i]) <= 0.002);
+      await Promise.all(dirs.flatMap((d) => all.filter((k) => fs.existsSync(jit.segPath(d, k, fmt))).map((k) => sig(d, k)))); // (side by side)
       let frames = 0;
       for (const k of all) {
-        const c = sig(copy.d, k);
-        const e = sig(enc.d, k);
+        const c = await sig(copy.d, k);
+        const e = await sig(enc.d, k);
         frames += e.v.length;
         assert.ok(e.v[0].key, `segment ${k}: the encode opens on a keyframe`);
         assert.ok(Math.abs(e.v[0].pts - T[k].start) <= 0.002, `segment ${k}: the encode starts at ${e.v[0].pts}, the playlist says ${T[k].start}`);
@@ -429,10 +400,10 @@ for (const fmt of [null, "fmp4"]) {
       }
       assert.equal(frames, 44 * 24, "every frame of the film is in exactly one segment of the encode");
       for (const [h, ks] of [[mid, [3, 4]], [late, [T.length - 1]]]) {
-        for (const k of ks) assert.ok(sameFrames(sig(h.d, k).times, sig(enc.d, k).times), `segment ${k} differs when its producer started there`);
+        for (const k of ks) assert.ok(sameFrames((await sig(h.d, k)).times, (await sig(enc.d, k)).times), `segment ${k} differs when its producer started there`);
       }
       // the stream is what the master playlist says it is
-      const st = probeStream(enc.d, path.basename(jit.segPath(enc.d, 2, fmt)), fmt);
+      const st = await probeStream(enc.d, path.basename(jit.segPath(enc.d, 2, fmt)), fmt);
       assert.equal(`${st.width}x${st.height}`, `${low.w}x${low.h}`);
       assert.equal(st.codec_name, "h264");
       assert.equal(st.profile, "High");
@@ -446,22 +417,19 @@ for (const fmt of [null, "fmp4"]) {
       assert.equal(jit.declinedReason(key), null);
     } finally {
       for (const d of dirs) J.dropJob(d);
-      await new Promise((r) => setTimeout(r, 300));
-      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      await media.remove(dir);
       J.setDeclinedFile(path.join(os.tmpdir(), "aurora-jit-declined-test.json"));
     }
   });
 }
 
-test("real ffmpeg: ?a= picks the file's other audio track, in a copy and in an encode", async (t) => {
-  if (!haveX264()) return t.skip("no ffmpeg with libx264 on this machine");
+test("real ffmpeg: ?a= picks the file's other audio track, in a copy and in an encode", { skip: media.skip }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-lada-"));
   J.setDeclinedFile(path.join(dir, "declined.json"));
   J.setOutsideEncodes(() => 0);
   const dirs = [];
   try {
-    const file = makeFixture(dir);
-    const buf = fs.readFileSync(file);
+    const { file, buf } = fixture();
     const key = `ladaud-${Date.now()}`;
     const entry = await jit.tableFor(key, async (s, l) => buf.subarray(s, s + l), buf.length);
     // the dominant frequency of a segment's audio, by counting zero crossings
@@ -486,8 +454,7 @@ test("real ffmpeg: ?a= picks the file's other audio track, in a copy and in an e
     assert.ok(Math.abs((await one("e1", e1, true)) - 880) < 60, "the encoded rendition carries the chosen track too");
   } finally {
     for (const d of dirs) J.dropJob(d);
-    await new Promise((r) => setTimeout(r, 300));
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    await media.remove(dir);
     J.setDeclinedFile(path.join(os.tmpdir(), "aurora-jit-declined-test.json"));
   }
 });

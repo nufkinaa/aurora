@@ -1,10 +1,10 @@
 // The intro fingerprint and matcher (media/introprint.js), on synthetic
-// sound (tools/intro-eval/synth.js): no ffmpeg, no files.
+// sound (test/support/intro-synth.js): no ffmpeg, no files.
 const test = require("node:test");
 const assert = require("node:assert");
 
 const P = require("../src/media/introprint");
-const synth = require("../tools/intro-eval/synth");
+const synth = require("./support/intro-synth");
 const { SR } = synth;
 
 const toInt16 = (f) => Int16Array.from(f, (v) => Math.max(-32768, Math.min(32767, Math.round(v))));
