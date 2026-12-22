@@ -75,6 +75,25 @@ ui.test("the outside catalogue is down: what is on this server is there all the 
   await page.waitForSelector(card("Test Show"));
 });
 
+ui.test("My List changed in another tab: seen on coming back to this one", async ({ page, goto, signIn, freshProfile, lib }) => {
+  const who = await freshProfile();
+  await signIn(who);
+  await goto("#/list");
+  await page.getByText("Nothing saved yet").waitFor();
+  const comeBack = () => page.evaluate(() => {
+    const now = Date.now;
+    Date.now = () => now() + 20000;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  const elsewhere = (on) => page.evaluate(([id, item, yes]) => fetch(`/api/profiles/${id}/watchlist`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ itemId: item, add: yes }) }).then((r) => r.status), [who.id, lib.film1.id, on]);
+  assert.equal(await elsewhere(true), 200);
+  await comeBack();
+  await page.waitForSelector(card("Test Film One"));
+  assert.equal(await elsewhere(false), 200);
+  await comeBack();
+  await page.getByText("Nothing saved yet").waitFor();
+});
+
 ui.test("Back from a title lands on the same genre and the same place", async ({ page, goto, signIn, freshProfile }) => {
   await catalogue(page, (q) => ({ items: Array.from({ length: 60 }, (_, i) => film(i, { genres: [q.genre || "Drama"] })), hasMore: false }));
   await page.route(/\/api\/catalog\/genres/, (route) => route.fulfill({ json: { genres: ["Comedy"] } }));

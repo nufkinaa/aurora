@@ -441,6 +441,13 @@ const boot = async () => {
     try { history.replaceState(history.state, "", "#/downloads"); } catch { location.hash = "#/downloads"; }
     openDoor();
     startRouter(document.getElementById("app"));
+    // It answers again: the page fills itself in, unless something from this device plays.
+    const back = async () => {
+      if (document.hidden || !/^#\/downloads/.test(location.hash) || document.querySelector(".ui-overlay")) return;
+      if ((await fetch("/api/server-info", { method: "HEAD", cache: "no-store" }).catch(() => ({}))).ok) reload();
+    };
+    addEventListener("online", back);
+    setInterval(back, 10000);
     return;
   }
 

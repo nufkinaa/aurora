@@ -9,7 +9,7 @@
 //
 // The sign-in mode is one switch for the whole private server: one at a time.
 const assert = require("node:assert/strict");
-const { suite, waitForScreen } = require("./helpers");
+const { suite, waitForScreen, PHONE } = require("./helpers");
 const { face, answer, title, inside } = require("./support/door");
 
 const PIN = "2468";
@@ -384,6 +384,21 @@ ui.test("no line: the page says it did not open, and opens by itself when the li
   await context.setOffline(false);
   await page.waitForSelector('#app .empty-title:text-is("Nothing here yet")', { timeout: 30000 });
   assert.equal(await page.locator("#offline-banner").count(), 0);
+});
+
+ui.test("the server does not answer at the start: Downloads, lit, saying so; it fills itself in when the server is back", { viewport: PHONE, allow: [/ERR_FAILED|ERR_CONNECTION|Failed to load resource|WebSocket/] }, async ({ page, signIn, freshProfile, srv, lib }) => {
+  await signIn(await freshProfile());
+  let down = true;
+  await page.route(/\/api\//, (route) => (down ? route.abort() : route.continue()));
+  await page.goto(`${srv.url}/#/movie/${lib.film1.id}`);
+  const says = page.locator(".dl-note", { hasText: "No connection" });
+  await says.waitFor();
+  assert.equal(await page.getAttribute("#dock [aria-current]", "data-place"), "downloads");
+  down = false;
+  await page.evaluate(() => dispatchEvent(new Event("online")));
+  await says.waitFor({ state: "hidden" });
+  await waitForScreen(page);
+  assert.equal(await page.evaluate(() => location.hash), "#/downloads");
 });
 
 ui.test("a part of the site is lost on the way: it is loaded again by itself; lost again, the page says so and has a way on", { allow: [/Failed to (load resource|fetch dynamically imported module)/, /This page didn't open/] }, async ({ page, goto, signIn, srv, freshProfile }) => {

@@ -164,7 +164,11 @@ export const renderMyList = async (root) => {
   };
   const give = (item) => {
     const i = lost.findLastIndex((l) => sameTitle(l.item, item));
-    if (i < 0) return;
+    if (i < 0) { // (put on the list in another tab)
+      if (all.some((x) => sameTitle(x, item))) return;
+      all.unshift(item);
+      return (isDone(item) ? seen : grid).put(item, 0);
+    }
     const [l] = lost.splice(i, 1);
     all.splice(Math.max(0, l.rank), 0, l.item);
     l.from.put(l.item, l.at);
