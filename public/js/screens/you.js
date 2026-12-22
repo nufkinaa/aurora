@@ -2,7 +2,7 @@
 import { el, viewWidth } from "../ui.js";
 import { state } from "../state.js";
 import { navigate } from "../router.js";
-import { faceLines } from "../face.js";
+import { faceLines, voiceLine } from "../face.js";
 import { onMessage } from "../ws.js";
 import { untilLeave } from "../router.js";
 
@@ -27,7 +27,8 @@ export const renderYou = (root) => {
     el("header", { class: "you-head" },
       el("span", { class: "avatar big", style: p.avatarImage ? null : { background: p.color || "" } }, p.avatarImage ? el("img", { src: p.avatarImage, alt: "" }) : p.avatar || ""),
       el("h1", {}, p.name || "You")),
-    list));
+    list,
+    state.profile && voiceLine()));
   addEventListener("aurora-news", paint);
   untilLeave(() => removeEventListener("aurora-news", paint));
 };

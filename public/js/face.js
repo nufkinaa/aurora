@@ -1,6 +1,7 @@
 // Your face: the menu behind it on a computer, the same lines as a page
 // (#/you) on a phone. One list for both.
-import { icons, escapeHtml } from "./ui.js";
+import { el, icons, escapeHtml } from "./ui.js";
+import { api } from "./api.js";
 import { state, myDownloads, readyToWatch, recentProfileIds } from "./state.js";
 import { navigate } from "./router.js";
 import { openMenu } from "./menu.js";
@@ -52,9 +53,18 @@ export const faceLines = ({ page = false } = {}) => {
   ];
 };
 
+// Aurora has something to say about you (src/lib/remarks picks it): under everything else, so
+// nothing moves when it comes.
+export const voiceLine = () => {
+  const n = el("p", { class: "voice", dir: "auto" });
+  api.remark(state.profile.id).then((r) => { if (r && r.text) { n.textContent = r.text; n.classList.add("on"); } }).catch(() => {});
+  return n;
+};
+
 export const openFaceMenu = (anchor, keys) => {
   if (!state.profile) return switchProfile();
-  openMenu(anchor, faceLines(), { label: `${state.profile.name}, your menu`, keys });
+  const m = openMenu(anchor, faceLines(), { label: `${state.profile.name}, your menu`, keys });
+  if (m) m.panel.append(voiceLine());
 };
 
 // "Join": the four letters of whoever started a film, or a room to choose in.

@@ -541,9 +541,8 @@ export const api = {
     post(`/api/profiles/${id}/password`, { newPassword, currentPassword, keep: keepHere(id), ...(clientId ? { clientId } : {}) }),
   createProfile: (fields) => post("/api/profiles", fields),
   wrapped: (id) => json(`/api/profiles/${id}/wrapped`),
-  // Home's remark (src/lib/remarks; public/js/remark.js builds the query:
-  // the device's clock and the ids it was shown lately) -> { id, text, kind }
-  remark: (id, query = "") => json(`/api/profiles/${id}/remark${query ? `?${query}` : ""}`),
+  // one line in Aurora's voice (src/lib/remarks), by this device's clock -> { id, text, kind }, or null
+  remark: (id) => json(`/api/profiles/${id}/remark?tzo=${new Date().getTimezoneOffset()}&tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || "")}`),
   uploadAvatar: (id, file) =>
     json(`/api/profiles/${id}/avatar-image`, {
       method: "POST",
