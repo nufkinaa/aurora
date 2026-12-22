@@ -102,3 +102,9 @@
 @media (max-width: 1000px) { .choices { gap: 24px; } }
 @media (max-width: 760px) { .choices { flex-direction: column; gap: 18px; padding-top: 4px; } .choice { flex: none; display: flex; align-items: center; gap: 17px; } .choice-art { flex: none; width: 108px; aspect-ratio: 2 / 3; border-radius: var(--r); } .choice-say { flex: 1; min-width: 0; min-height: 0; padding: 0; } .choice-name { font-size: 1.12rem; } .choice-why { min-height: 0; margin: 5px 0 10px; font-size: .97rem; } .choose-foot { padding-top: 22px; } .choose-foot .btn { flex: 1; padding: 0 14px; } }
 .home-choose { display: flex; width: max-content; margin: 8px auto 64px; }
+
+/* A franchise in order */
+.in-order .words { grid-column: 2 / -1; justify-content: flex-start; padding-top: 8px; } .in-order .browse-head { min-height: 0; } .find-small { margin-bottom: 7px; font-weight: 600; color: var(--ink-2); }
+.seen .card-poster, .seen .card-poster.img-in { opacity: .45; } .seen .card-name { color: var(--ink-2); }
+.in-order .card { align-self: start; } .in-order .card-words.plain { padding-inline-end: 0; } .in-order .card-name { white-space: normal; }
+@media (max-width: 760px) { .in-order .browse-head { grid-template-columns: minmax(0, 1fr); } .in-order .words { grid-column: 1; padding: 0; } .in-order .words:empty { display: none; } }

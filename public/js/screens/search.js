@@ -2,25 +2,23 @@
 // the rest lies under it, and what comes later is added below: nothing that is
 // on screen moves. On a wide screen you type in the bar (shell.js: aurora-find),
 // on a phone in this screen's own field.
-import { el, $, icons, debounce, restoreScrollY, emptyState, posterImg, backupPosterUrl, viewWidth } from "../ui.js";
+import { el, $, icons, debounce, restoreScrollY, emptyState, posterImg, viewWidth } from "../ui.js";
 import { api } from "../api.js";
 import { track } from "../usage.js";
 import { tmStart, tmLap } from "../telemetry.js"; // [analytics]
 import { state, loadLibrary, audienceKey } from "../state.js";
-import { navigate, untilLeave } from "../router.js";
+import { untilLeave } from "../router.js";
 import { onMessage } from "../ws.js";
-import { card, landscapeOf } from "../components.js";
+import { card } from "../components.js";
 import { titleGrid, placeholders } from "../grid.js";
-import { openCardMenu, warmMyList } from "../cardmenu.js";
-import { inMyList, setInMyList, canList } from "../mylist.js";
+import { warmMyList } from "../cardmenu.js";
 import { wideField } from "../shell.js";
 import { openPerson } from "../personSheet.js";
 import { attachRowArrows } from "../rowArrows.js";
 import { attachVoice } from "../voice.js";
-import { playButton, moreButton } from "../hero.js";
 import { runSearch, SEARCH_TEXT, noResultsText } from "../searchflow.js";
-import { viewOf, added, isSure, isSentence, lineOf, pageHref } from "../finds.js";
-import { playNow } from "../playnow.js";
+import { viewOf, added, isSure, isSentence, lineOf } from "../finds.js";
+import { leadOf, leadGhost } from "../lead.js";
 import { recents } from "../recents.js";
 
 // Coming back to Search: the words, the results and the place.
@@ -42,52 +40,6 @@ const touch = () => matchMedia("(hover: none)").matches;
 let ai = null; // (a promise) whether this server can answer a sentence
 const askable = () => (ai ||= api.aiStatus().then((s) => !!s.enabled).catch(() => false));
 const answers = new Map(); // question -> { items } (this visit)
-
-// ---------- the title that was meant ----------
-const LEAD_W = 640;
-const leadOf = (item, episode, { onLeave }) => {
-  const phone = viewWidth() <= 760;
-  const show = item.type === "show";
-  const page = pageHref(item, episode);
-  const open = () => { onLeave(item); navigate(page); };
-  const art = phone ? item.cover || item.poster || backupPosterUrl(item) : landscapeOf(item) || item.cover || item.poster;
-  const play = playButton("Play", () => { onLeave(item); playNow(item, { episode, button: play }); }, { "data-ui": "search.best.play" });
-  const list = canList(item) && el("button", { type: "button", class: "btn btn-icon focusable", "data-ui": "search.best.mylist", onclick: () => setInMyList(item, !inMyList(item)) });
-  const paintList = () => {
-    if (!list) return;
-    const on = inMyList(item);
-    list.innerHTML = on ? icons.check : icons.plus;
-    list.classList.toggle("on", on);
-    list.setAttribute("aria-label", on ? "Remove from My List" : "Add to My List");
-    list.title = list.getAttribute("aria-label");
-  };
-  paintList();
-  const more = moreButton(null, { "data-ui": "search.best.more" });
-  more.onclick = (e) => openCardMenu(more, item, {}, { keys: e.detail === 0 });
-  const facts = [
-    item.rating ? el("span", { class: "score", html: `${icons.star}<span>${item.rating}</span>` }) : null,
-    el("span", {}, show ? "Show" : "Film"),
-    item.year ? el("span", {}, String(item.year)) : null,
-    ...(phone ? [] : (item.genres || []).slice(0, 2).map((g) => el("span", {}, g))),
-  ].filter(Boolean);
-  const story = item.synopsis || item.overview;
-  const node = el("section", { class: `find-best${phone ? " slim" : ""}`, "aria-label": "Best match" },
-    el("a", { class: "find-art focusable", href: page, "data-ui": "search.best.open", "aria-label": item.title, onclick: () => onLeave(item) },
-      art ? posterImg(art, item.title, "card-poster", "card-fallback", { w: phone ? 240 : LEAD_W, eager: true, backup: item.cover || backupPosterUrl(item) }) : el("div", { class: "card-fallback" }, item.title)),
-    el("div", { class: "find-say" },
-      el("h2", { class: "find-title", dir: "auto", onclick: open }, item.title),
-      episode
-        ? el("div", { class: "find-episode" }, [`Season ${episode.season}`, episode.episode ? `Episode ${episode.episode}` : null].filter(Boolean).join(", "), episode.title ? el("span", { dir: "auto" }, episode.title) : null)
-        : el("div", { class: "facts" }, ...facts),
-      story && !episode ? el("p", { class: "find-story", dir: "auto" }, story) : null,
-      el("div", { class: "find-acts" }, play, list, more)));
-  node._item = item;
-  node._paintList = paintList;
-  return node;
-};
-const leadGhost = () => el("section", { class: `find-best${viewWidth() <= 760 ? " slim" : ""}`, "aria-hidden": "true" },
-  el("div", { class: "find-art skeleton" }),
-  el("div", { class: "find-say" }, el("div", { class: "skeleton", style: "width:min(300px,90%);height:34px" }), el("div", { class: "skeleton", style: "width:min(190px,60%);height:18px;margin-top:16px" }), el("div", { class: "skeleton", style: "width:122px;height:54px;margin-top:26px" })));
 
 // ---------- a row, and a person over theirs ----------
 const rowOf = (title, items, opts) => {
@@ -145,7 +97,7 @@ export const renderSearch = async (root) => {
     tidy();
     const grid = titleGrid({ make: (it, i) => card(it, { tick: true, words, eager: i < 12 }) });
     parts = { lead: null, person: null, theirs: null, grid, tail: el("div"), films: el("div", { class: "find-films" }), note: el("div", { class: "find-note" }) };
-    if (v.lead) parts.lead = leadOf(v.lead, v.episode, { onLeave: open });
+    if (v.lead) parts.lead = leadOf(v.lead, { episode: v.episode, onLeave: open });
     if (v.person) {
       parts.person = personHead(v.person, true);
       parts.theirs = rowOf(parts.person.head, v.theirs, { tick: true, words });
@@ -159,7 +111,7 @@ export const renderSearch = async (root) => {
     const v = viewOf(r, { sentence });
     const a = added(shown, v);
     if (a.lead) {
-      const node = leadOf(a.lead, v.episode, { onLeave: open });
+      const node = leadOf(a.lead, { episode: v.episode, onLeave: open });
       if (parts.lead) parts.lead.replaceWith(node); else body.prepend(node);
       parts.lead = node;
       shown.lead = a.lead;

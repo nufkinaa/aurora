@@ -1,0 +1,59 @@
+// One title, large: what it is and Play. The best match of a search, the next
+// film of a franchise.
+import { el, icons, posterImg, backupPosterUrl, viewWidth } from "./ui.js";
+import { navigate } from "./router.js";
+import { landscapeOf } from "./components.js";
+import { openCardMenu } from "./cardmenu.js";
+import { inMyList, setInMyList, canList } from "./mylist.js";
+import { playButton, moreButton } from "./hero.js";
+import { pageHref } from "./finds.js";
+import { playNow } from "./playnow.js";
+
+const LEAD_W = 640;
+// episode: { season, episode, title } it is about. small: a line over the name.
+// ui: the start of its controls' names. onLeave: something of it was pressed.
+export const leadOf = (item, { episode = null, small = null, label = "Best match", ui = "search.best", onLeave = () => {} } = {}) => {
+  const phone = viewWidth() <= 760;
+  const show = item.type === "show";
+  const page = pageHref(item, episode);
+  const open = () => { onLeave(item); navigate(page); };
+  const art = phone ? item.cover || item.poster || backupPosterUrl(item) : landscapeOf(item) || item.cover || item.poster;
+  const play = playButton("Play", () => { onLeave(item); playNow(item, { episode, button: play }); }, { "data-ui": `${ui}.play` });
+  const list = canList(item) && el("button", { type: "button", class: "btn btn-icon focusable", "data-ui": `${ui}.mylist`, onclick: () => setInMyList(item, !inMyList(item)) });
+  const paintList = () => {
+    if (!list) return;
+    const on = inMyList(item);
+    list.innerHTML = on ? icons.check : icons.plus;
+    list.classList.toggle("on", on);
+    list.setAttribute("aria-label", on ? "Remove from My List" : "Add to My List");
+    list.title = list.getAttribute("aria-label");
+  };
+  paintList();
+  const more = moreButton(null, { "data-ui": `${ui}.more` });
+  more.onclick = (e) => openCardMenu(more, item, {}, { keys: e.detail === 0 });
+  const facts = [
+    item.rating ? el("span", { class: "score", html: `${icons.star}<span>${item.rating}</span>` }) : null,
+    el("span", {}, show ? "Show" : "Film"),
+    item.year ? el("span", {}, String(item.year)) : null,
+    ...(phone ? [] : (item.genres || []).slice(0, 2).map((g) => el("span", {}, g))),
+  ].filter(Boolean);
+  const story = item.synopsis || item.overview;
+  const node = el("section", { class: `find-best${phone ? " slim" : ""}`, "aria-label": label },
+    el("a", { class: "find-art focusable", href: page, "data-ui": `${ui}.open`, "aria-label": item.title, onclick: () => onLeave(item) },
+      art ? posterImg(art, item.title, "card-poster", "card-fallback", { w: phone ? 240 : LEAD_W, eager: true, backup: item.cover || backupPosterUrl(item) }) : el("div", { class: "card-fallback" }, item.title)),
+    el("div", { class: "find-say" },
+      small ? el("div", { class: "find-small" }, small) : null,
+      el("h2", { class: "find-title", dir: "auto", onclick: open }, item.title),
+      episode
+        ? el("div", { class: "find-episode" }, [`Season ${episode.season}`, episode.episode ? `Episode ${episode.episode}` : null].filter(Boolean).join(", "), episode.title ? el("span", { dir: "auto" }, episode.title) : null)
+        : el("div", { class: "facts" }, ...facts),
+      story && !episode ? el("p", { class: "find-story", dir: "auto" }, story) : null,
+      el("div", { class: "find-acts" }, play, list, more)));
+  node._item = item;
+  node._paintList = paintList;
+  return node;
+};
+export const leadGhost = () => el("section", { class: `find-best${viewWidth() <= 760 ? " slim" : ""}`, "aria-hidden": "true" },
+  el("div", { class: "find-art skeleton" }),
+  el("div", { class: "find-say" }, el("div", { class: "skeleton", style: "width:min(300px,90%);height:34px" }), el("div", { class: "skeleton", style: "width:min(190px,60%);height:18px;margin-top:16px" }), el("div", { class: "skeleton", style: "width:122px;height:54px;margin-top:26px" })));
+
