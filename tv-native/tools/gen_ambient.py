@@ -12,7 +12,8 @@ import os
 from PIL import Image
 
 ASSETS = os.path.join(os.path.dirname(__file__), '..', 'src', 'assets')
-os.makedirs(ASSETS, exist_ok=True)
+# what the native views draw (AuroraHeroArtView, AuroraRailPanelView, AuroraCardView)
+DRAWABLE = os.path.join(os.path.dirname(__file__), '..', 'android', 'app', 'src', 'main', 'res', 'drawable-nodpi')
 
 W, H = 480, 270
 BG = (11, 12, 20)  # --bg / colors.bg
@@ -78,7 +79,7 @@ print(f'ambient.png: {os.path.getsize(path) / 1024:.1f} KB')
 # ---- the veil ---------------------------------------------------------------
 # The same canvas with a vertical alpha ramp, drawn OVER the hero art so it dissolves into the
 # real background (an opaque page-colour ramp reads as a horizon line). `hero` is the fraction
-# of the screen the picture fills. Home's (0.86) only ships inside hero-scrim.png below.
+# of the screen the picture fills. Home's (0.86) only ships inside aurora_hero_scrim.png below.
 # A longer, softer ramp than the site's three stops: on a TV the hard edge
 # where the art ended read as a line across the page (Mi TV photos).
 DISSOLVE = [(0.50, 0.0), (0.66, 0.25), (0.78, 0.65), (0.87, 1.0)]
@@ -132,9 +133,9 @@ for y in range(G):
         d = min(1.0, math.hypot((x + 0.5) / G - 0.5, (y + 0.5) / G - 0.5) * 2)
         gp.append((255, 255, 255, round(255 * (1 - smooth(d)) ** 1.6)))
 glow.putdata(gp)
-path = os.path.join(ASSETS, 'glow.png')
+path = os.path.join(DRAWABLE, 'aurora_glow.png')
 glow.save(path, optimize=True)
-print('glow.png baked')
+print('aurora_glow.png baked')
 
 # ---- the title page's picture mask, one full-screen image ------------------
 # Page colour at the picture box's left edge and foot, clear elsewhere. Its colour is the
@@ -165,7 +166,7 @@ print(f'detail-mask.png: {os.path.getsize(path) / 1024:.1f} KB')
 # hero-side.png over the left 72% and Home's veil over the window are two full-screen fills per
 # frame; "over" is associative, so they ship as one picture, sampled as the GPU's bilinear
 # filter samples the stretched pair.
-SIDE_BOX = 0.72  # Home.tsx styles.artSide width
+SIDE_BOX = 0.72
 
 
 def sample_linear(row, u):
@@ -209,9 +210,9 @@ for y in range(H):
         else:
             out.append((min(255, round(r / a)), min(255, round(g / a)), min(255, round(b / a)), round(a * 255)))
 scrim.putdata(out)
-path = os.path.join(ASSETS, 'hero-scrim.png')
+path = os.path.join(DRAWABLE, 'aurora_hero_scrim.png')
 scrim.save(path, optimize=True)
-print(f'hero-scrim.png: {os.path.getsize(path) / 1024:.1f} KB  (hero-side + ambient-veil, one layer)')
+print(f'aurora_hero_scrim.png: {os.path.getsize(path) / 1024:.1f} KB  (hero-side + ambient-veil, one layer)')
 
 # ---- the card shades ---------------------------------------------------------
 # Vertical strips stretched over the card. 8 wide, not 1 (see row-fade).
@@ -231,14 +232,14 @@ def linear_stops(t, stops):
 
 CARD_SHADES = {
     # .card-shade: 0.92 at the foot, clear 45% up
-    'card-shade-v.png': [(0.0, 0.92), (0.45, 0.0)],
+    'aurora_card_shade_v.png': [(0.0, 0.92), (0.45, 0.0)],
     # glass.css .card.wide .card-shade (the frame card)
-    'card-frame-shade.png': [(0.0, 0.95), (0.24, 0.72), (0.52, 0.18), (0.68, 0.0)],
+    'aurora_card_frame_shade.png': [(0.0, 0.95), (0.24, 0.72), (0.52, 0.18), (0.68, 0.0)],
 }
 for name, stops in CARD_SHADES.items():
     strip = Image.new('RGBA', (8, SHADE_H))
     strip.putdata([SHADE + (round(255 * linear_stops(1 - (y + 0.5) / SHADE_H, stops)),)
                    for y in range(SHADE_H) for _ in range(8)])
-    path = os.path.join(ASSETS, name)
+    path = os.path.join(DRAWABLE, name)
     strip.save(path, optimize=True)
     print(f'{name}: 8x{SHADE_H}')

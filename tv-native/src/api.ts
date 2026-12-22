@@ -1838,9 +1838,7 @@ export const api = {
   // The player's start-up tuning, as this server's admin set it (the
   // server's lib/tvtuning.js). {} — or no answer at all, from a server that
   // predates it — keeps the app's own values. See playback/tuning.ts.
-  // `model` (Build.MODEL) lets the admin turn the rendering switches on for one
-  // kind of TV (`tvRender.models`, lib/tvtuning.js); a server that predates it
-  // ignores the query.
+  tvTuning: () => request<Record<string, unknown>>('/api/tv/tuning'),
   // A library file's keyframe times (the server's lib/tvkeys.js): the player
   // lands a resume on one (playback/keyframes.ts). Kept 10 minutes — a file's
   // keyframes do not move; a server that predates the route answers 404.
@@ -1848,8 +1846,6 @@ export const api = {
     memo(`/api/tv/keyframes/${encodeURIComponent(id)}`, 600000, () =>
       request<{v: number; keys: number[] | null}>(`/api/tv/keyframes/${encodeURIComponent(id)}`),
     ),
-  tvTuning: (model?: string | null) =>
-    request<Record<string, unknown>>(`/api/tv/tuning${model ? `?model=${encodeURIComponent(String(model).slice(0, 40))}` : ''}`),
   // Hide a show's synthesized "up next" card. clearProgress can't (the card's
   // id is the NEXT episode's; the progress row lives under the previous one).
   dismissUpNext: (profileId: string, showId: string, episodeId: string) =>

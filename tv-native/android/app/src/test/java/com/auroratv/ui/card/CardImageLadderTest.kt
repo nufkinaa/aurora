@@ -7,20 +7,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The retry ladder's timing table against Card.tsx:173-245 / 10c-spec §1.4:
- *
- *   with a backup:   fail → +1500 ms r=1 → fail → +0 ms backup → fail → tile, round 30 s
- *   without one:     fail → +1500 ms r=1 → fail → tile, round 30 s
- *   rounds 30 s / 120 s / 480 s replay the chain from the first address; the 4th tile parks.
- */
 class CardImageLadderTest {
-  private fun fresh(backup: Boolean, uri: String = "http://s/img/a?w=256") = CardImageLadder(backup).also { it.restart(uri) }
-
   @Test
   fun withBackup_retryThenBackupThenTile() {
-    val l = fresh(true)
-    assertEquals(3, l.tileAt)
+    val l = CardImageLadder(true)
     assertEquals(Show.FIRST, l.show())
 
     val s1 = l.fail()
@@ -50,8 +40,7 @@ class CardImageLadderTest {
 
   @Test
   fun withoutBackup_retryThenTile() {
-    val l = fresh(false)
-    assertEquals(2, l.tileAt)
+    val l = CardImageLadder(false)
     val s1 = l.fail()
     assertEquals(Show.RETRY, s1.then)
     assertEquals(1500L, s1.delayMs)
@@ -65,7 +54,7 @@ class CardImageLadderTest {
 
   @Test
   fun slowRoundsThenPark() {
-    val l = fresh(false)
+    val l = CardImageLadder(false)
     val delays = ArrayList<Long>()
     var last: CardImageLadder.Step? = null
     for (round in 0 until 4) {
@@ -95,7 +84,7 @@ class CardImageLadderTest {
 
   @Test
   fun unparkResetsRoundsAndReturnsToFirst() {
-    val l = fresh(false)
+    val l = CardImageLadder(false)
     repeat(4) {
       l.apply(l.fail())
       val t = l.fail()
@@ -111,28 +100,5 @@ class CardImageLadderTest {
     assertEquals(0, t.round)
     assertEquals(30_000L, t.delayMs)
     assertFalse(t.parked)
-  }
-
-  @Test
-  fun newPictureStartsOver_roundsKeyedByAddress() {
-    val l = fresh(true, "http://s/img/a?w=256")
-    l.apply(l.fail())
-    l.apply(l.fail())
-    val tileA = l.fail()
-    assertEquals(0, tileA.round)
-    // a different address: tries restart, and its rounds are its own
-    l.restart("http://s/img/b?w=256")
-    assertEquals(Show.FIRST, l.show())
-    assertEquals(0, l.tries)
-    l.apply(l.fail())
-    l.apply(l.fail())
-    val tileB = l.fail()
-    assertEquals(0, tileB.round)
-  }
-
-  @Test
-  fun constantsMatchCardTsx() {
-    assertEquals(1500L, CardImageLadder.RETRY_MS)
-    assertEquals(listOf(30_000L, 120_000L, 480_000L), CardImageLadder.ROUND_MS.toList())
   }
 }

@@ -16,15 +16,15 @@
 // card: the site puts labels on the cards that have them (wide, episode, up-next)
 // and nothing at all on a poster, and Card now does the same.
 import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {View, Text, Image, StyleSheet, ActivityIndicator, Animated, AppState, Easing, PixelRatio} from 'react-native';
+import {View, Text, Image, StyleSheet, ActivityIndicator, Animated, AppState, PixelRatio} from 'react-native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Btn from '../components/Btn';
 import {Star} from '../play/Star';
 import {useWrappedShortcut, WRAPPED_SHORTCUT} from '../wrappedSeason';
-import Row, {shelfGeom, ShelfMemory} from '../components/Row';
+import Row, {shelfGeom} from '../components/Row';
 import NavRail from '../components/NavRail';
 import {Empty, ErrorState} from '../components/States';
-import TrailerFrame, {HERO_TRAILER_COVER, TrailerHandle, TrailerState} from '../components/Trailer';
+import TrailerFrame, {TrailerHandle, TrailerState} from '../components/Trailer';
 import {api, artPath, ART_LADDER, audienceOf, getBaseUrl, historyGeneration, imgSrc, ImgSource, keptHomeText, sameParties, serverCanBlur, Home as HomeData, HeroItem, HomeRow, PartySummary} from '../api';
 import {itemKey, Look, locksFor, mergeHome, Mode, visibleMoves} from '../homeMerge';
 import {lookOf} from '../homeLook';
@@ -41,21 +41,8 @@ import {resolvePartyRoute} from '../party';
 import {warmItem, warmSections} from '../prefetch';
 import {artIdle, artForget, limits as artLimits} from '../artPrefetch';
 import {prefetchable} from '../cardArt';
-import {restWindow, rowWindow} from '../rowWindow';
-import {
-  HOME_WINDOW,
-  EST_SHELF_H,
-  EST_WIDE_H,
-  Layout,
-  Win,
-  layoutOf,
-  nextWindow,
-  restOffset,
-  sameWin,
-  spacerHeight,
-  stepToward,
-  visibleBetween,
-} from '../homeWindow';
+import {restWindow} from '../rowWindow';
+import {COL_TOP_ID, colRowId, columnTargets, EST_SHELF_H, EST_WIDE_H, Layout, layoutOf, restOffset, visibleBetween} from '../homeLayout';
 import {onMessage, setHomeOnScreen} from '../realtime';
 import {showToast} from '../toast';
 import {loadPrefs} from '../storage';
@@ -71,19 +58,15 @@ import {
   useIsLive,
   useTVKeys,
 } from '../focus';
-import {defer, useSlide} from '../motion';
+import {defer} from '../motion';
 import {isSettled, whenSettled} from '../settle';
-import {fixOn, nativeOn} from '../render';
-import {isFrozen, isMid, trailerAllowed, traceValue} from '../qa';
-import {traceDerived, useTraces} from '../qaExtra';
-import {artFadeAt, artFadeStops, COL_TOP_ID, colRowId, columnTargets} from '../homeMath';
 import AuroraHeroArt from '../specs/AuroraHeroArtNativeComponent';
 import AuroraSlideColumn, {Commands as ColumnCommands} from '../specs/AuroraSlideColumnNativeComponent';
 import AuroraTextLayer from '../specs/AuroraTextLayerNativeComponent';
 import {useApp} from '../AppContext';
 import {useRouteShown} from '../useRouteShown';
 import {RootStackParamList} from '../navigation';
-import theme, {useTvMetrics} from '../theme';
+import theme, {EASE, useTvMetrics} from '../theme';
 import {homeUsable} from '../telemetry'; // [analytics]
 import {emptyHomeLine} from '../browseCopy';
 import {useMe} from '../navSection';
@@ -92,38 +75,13 @@ import {noteShown, onHouseholdChanged} from '../householdLive'; // [household]
 
 const {colors, fontSize, spacing, radius, motion} = theme;
 
-// The left scrim the title sits on, and the ambient veil the artwork dissolves
-// into. The veil is the real background brought forward rather than an opaque
-// --bg ramp: painting the page colour over the foot of the art is the mistake
-// screens.css:13-20 calls out by name — the covered band is the one place with no
-// ambient light in it, so the join reads as a horizon line.
-//
-// ONE picture, not two: hero-side.png (stretched over the left 72%) and then
-// ambient-veil.png (the whole window) are precomposed by tools/gen_ambient.py
-// into hero-scrim.png — "over" is associative, so the pair drawn as one layer
-// is the same picture, one full-screen layer of fill fewer on every frame.
-// tools/check_baked.py: at most 2 levels of 255 from the pair, over any art.
-// (Detail and Sources still draw the pair; they sit on a different veil.)
-const HERO_SCRIM = require('../assets/hero-scrim.png');
-
-const EASE = Easing.bezier(0.2, 0.7, 0.2, 1);
-
-// screens.css:32-43 and :85-89. Two treatments, cross-faded on one boolean:
-// "focus is still on the hero's own buttons" vs "focus is down in the shelves".
-//
-// A library still (`/img/still/…`) is a real video frame and the site keeps it
-// SHARP (`.hero-backdrop.sharp`); poster-derived art gets the depth-of-field
-// blur. `brightness()` is transcribed as the black scrim the value implies —
-// 0.55 → α 0.45 at rest, 0.58 → α 0.42 once scrolled — rather than as the --bg
-// wash this screen used to paint, which is the darkening the CSS rejects.
-//
-// LESS DIM (elia, 2026-10-10: "less dim hero + shadow behind the text"). The
-// whole-picture black went from 0.45 / 0.42 to 0.18: the photo reads as a
-// photo. What keeps the words readable is local now: the baked left ramp and
-// foot veil (hero-scrim.png), unchanged, and a text shadow on every line of
-// the lockup (drawn by the text renderer: no layer, no blur view).
+// The billboard's art at rest and with focus in the shelves, cross-faded. A library still is a real
+// video frame and stays sharp; poster-derived art is blurred. The words are kept readable by the
+// baked ramp and foot veil (gen_ambient.py) and their own text shadow, not by a darker picture.
 const REST = {blur: 1, dim: 0.18};
 const SCROLLED = {blur: 2, dim: 0.18};
+// The art has faded out once the column has travelled this share of the hero's height.
+const ART_GONE_AT = 0.9;
 // How long after the billboard first appears the first trailer lookup waits
 // (see the prepare in Home): the launch's first pictures go first.
 const FIRST_PREP_DELAY_MS = 2000;
@@ -164,98 +122,12 @@ function heroLayers(raw: string, dpWidth: number): HeroLayers | null {
   return {rest: layer(REST.blur), scrolled: layer(SCROLLED.blur)};
 }
 
-const HeroArt = React.memo(function HeroArtLayer({
-  art,
-  scrolledArt,
-  atTop,
-  h,
-  cover,
-  children,
-}: {
-  art: HeroLayers;
-  // The SCROLLED layer's picture (the same pick's), or null while it is not
-  // wanted. It is invisible (opacity 0) while focus is up here, so it is not
-  // mounted until focus goes down to the shelves, and it is not carried along
-  // as the billboard rotates (rotation only happens up here): a rotation
-  // decodes ONE picture, the one on show. When focus leaves the hero it is
-  // mounted for the current pick and decodes while it fades in — under a
-  // layer that is itself fading out with the scroll.
-  scrolledArt: HeroLayers | null;
-  atTop: Animated.Value;
-  h: number;
-  // The trailer layer, drawn over the art and UNDER the scrims, so the lockup
-  // stays readable while the picture moves.
-  children?: React.ReactNode;
-  // HERO_TRAILER_COVER only, and only while a trailer is mounted: the opacity
-  // of a COPY of the art drawn over the trailer (Trailer.tsx says why). The
-  // same picture, the same box and the same blur as the art under the hole.
-  cover?: Animated.AnimatedInterpolation<number> | null;
-}) {
-  // A still stays sharp in both states, so it needs one layer; blurred art needs
-  // two, because the blur is baked into each picture and cannot be animated.
-  const dim = atTop.interpolate({inputRange: [0, 1], outputRange: [SCROLLED.dim, REST.dim]});
-  const scrolled = scrolledArt?.scrolled || null;
-  return (
-    <View style={[styles.artLayer, {height: h}]} pointerEvents="none">
-      <Image
-        source={art.rest.src}
-        style={styles.art}
-        resizeMode="cover"
-        blurRadius={art.rest.deviceBlur}
-        fadeDuration={260}
-      />
-      {art.scrolled && scrolled ? (
-        <Animated.Image
-          source={scrolled.src}
-          style={[styles.art, {opacity: atTop.interpolate({inputRange: [0, 1], outputRange: [1, 0]})}]}
-          resizeMode="cover"
-          blurRadius={scrolled.deviceBlur}
-          fadeDuration={0}
-        />
-      ) : null}
-      {children}
-      {cover ? (
-        <Animated.Image
-          source={art.rest.src}
-          style={[styles.art, {opacity: cover}]}
-          resizeMode="cover"
-          blurRadius={art.rest.deviceBlur}
-          fadeDuration={0}
-        />
-      ) : null}
-      <Animated.View style={[styles.artDim, {opacity: dim}]} />
-      <Image source={HERO_SCRIM} style={styles.artScrim} resizeMode="stretch" fadeDuration={0} />
-    </View>
-  );
-});
-
-// =============================================================================
-// THE NATIVE BILLBOARD AND COLUMN (render.ts `nativeOn.hero`, off by default;
-// docs/qa/native-lab/). With the switch on, two Fabric views stand where the
-// JS ones stand:
-//
-//   NativeHeroArt  one AuroraHeroArt view for HeroArt's five layers (same
-//                  sources, same dims, the art fade's two stops); the trailer
-//                  layer is still its React child.
-//   NativeColumn   an AuroraSlideColumn where the Animated.View column was. It
-//                  slides itself, inside the focus change, to the target Home
-//                  measured for the shelf focus landed in (`targets`), and the
-//                  art follows its offset and its hero/shelves state natively.
-//
-// Everything else is Home's own code in both: every number (the art's addresses
-// and blur, the targets from the measured layout — homeMath.ts / homeWindow.ts),
-// the lockup, buttons and dots, the trailer, the rotation, `isTop`, the mounted
-// shelves. toRow / toHero still run on every focus; their `slideTo` hands the
-// target to the native column, which ignores one it is already heading to — so
-// a layout the native side had not been told of yet (the column growing after
-// the first commit, `settling`) still lands where the JS column would.
-// Not with HERO_TRAILER_COVER (off in this build): the native art has no cover.
-// =============================================================================
-const NATIVE_HERO = nativeOn.hero && !HERO_TRAILER_COVER;
-
 const headersJson = (src: ImgSource) => (src.headers ? JSON.stringify(src.headers) : '');
 
-const NativeHeroArt = React.memo(function NativeHeroArtLayer({
+// The billboard's art: one native view (AuroraHeroArtView.kt) that draws both pictures, the
+// dim and the scrim, and fades with the column by itself. Its child is the trailer layer,
+// over the art and under the scrim. A library still is sharp in both states: one picture.
+const HeroArt = React.memo(function HeroArtLayer({
   art,
   scrolledArt,
   h,
@@ -264,15 +136,16 @@ const NativeHeroArt = React.memo(function NativeHeroArtLayer({
   children,
 }: {
   art: HeroLayers;
+  // The scrolled picture is invisible while focus is on the billboard, so it is not mounted
+  // (nor decoded, on a rotation) until focus goes down to the shelves: null until then.
   scrolledArt: HeroLayers | null;
   h: number;
   heroH: number;
+  // the AuroraSlideColumn it follows
   link: string;
   children?: React.ReactNode;
 }) {
-  // The same condition HeroArt mounts its second <Image> on.
   const scrolled = art.scrolled && scrolledArt?.scrolled ? scrolledArt.scrolled : null;
-  const {fadeOutAt, fadeInAt} = artFadeStops(heroH);
   return (
     <AuroraHeroArt
       style={[styles.artLayer, {height: h}]}
@@ -286,18 +159,19 @@ const NativeHeroArt = React.memo(function NativeHeroArtLayer({
       scrolledBlur={scrolled ? scrolled.deviceBlur : 0}
       restDim={REST.dim}
       scrolledDim={SCROLLED.dim}
-      fadeOutAt={fadeOutAt}
-      fadeInAt={fadeInAt}>
+      fadeOutAt={-Math.round(heroH * ART_GONE_AT)}
+      fadeInAt={-Math.round(heroH * 0.3)}>
       {children}
     </AuroraHeroArt>
   );
 });
 
 type ColumnApi = {setTargets: (next: number[]) => void; slideTo: (to: number) => void};
-// Holds `targets` as its OWN state, so a layout event re-renders this wrapper
-// and commits one prop — not Home (its `children` keep their identity, so React
-// does not walk the shelves again).
-function NativeColumn({
+// The sliding column (AuroraSlideColumnView.kt). It starts its slide natively, inside the
+// focus change, to the resting place Home measured for that shelf (`targets`).
+// `targets` is this wrapper's own state, so a layout event commits one prop and does not
+// re-render Home.
+function Column({
   link,
   api,
   onReady,
@@ -316,14 +190,11 @@ function NativeColumn({
 }) {
   const [targets, setTargets] = useState<number[]>([]);
   const host = useRef<React.ElementRef<typeof AuroraSlideColumn> | null>(null);
-  // Registered in the LAYOUT phase and followed by one `onReady` (Home's
-  // syncTargets). As a passive effect it lost a race on the Mi TV (lab,
-  // 2026-10-10): the first onLayout events reached JS before the effect had run,
-  // found no api, and the column held no targets until a later layout.
+  // In the LAYOUT phase: as a passive effect it came after the first onLayout events, and the
+  // column had no targets until a later layout.
   useLayoutEffect(() => {
     api.current = {
-      setTargets: next =>
-        setTargets(prev => (prev.length === next.length && prev.every((v, i) => v === next[i]) ? prev : next)),
+      setTargets: next => setTargets(prev => (prev.length === next.length && prev.every((v, i) => v === next[i]) ? prev : next)),
       slideTo: to => {
         if (host.current) ColumnCommands.slideTo(host.current, to);
       },
@@ -340,8 +211,6 @@ function NativeColumn({
   );
 }
 let columnLinks = 0;
-// The column and the art: the JS views, or the native ones (NATIVE_HERO).
-const Column = (NATIVE_HERO ? NativeColumn : Animated.View) as React.ComponentType<Record<string, unknown>>;
 
 // ---- the first frame, from the last answer ---------------------------------
 // Home's last answer for this profile, kept on the box (homeSnapshot.ts), when
@@ -650,41 +519,18 @@ export default function Home({
   );
 
   // ---- the sliding column --------------------------------------------------
-  const ty = useSlide();
-  // Where the column was last sent. Every card focus calls toRow, so a step
-  // ALONG a shelf used to start the page spring again with the target it
-  // already had — one native animation start per keypress for no movement
-  // (and, mid-slide, a restart of the slide from zero velocity). The spring is
-  // started only when the target is a different one; nothing but `slideTo`
-  // moves this value, so it is always at, or on its way to, `tyTarget`.
+  // Where the column was last sent. Every card focus calls toRow, so without this a step
+  // ALONG a shelf would send it again to where it already is.
   const tyTarget = useRef(0);
-  // (NATIVE_HERO) the native column, and the string its art finds it by.
   const columnApi = useRef<ColumnApi | null>(null);
   const columnLink = useRef(`home-${++columnLinks}`).current;
-  const slideTo = useCallback(
-    (y: number) => {
-      if (y === tyTarget.current) return;
-      tyTarget.current = y;
-      // (QA `freeze on,mid`: the column stops half way, to be captured still)
-      const to = isMid() ? y / 2 : y;
-      // The native column has usually started for this target already, inside
-      // the focus change; it ignores one it is already heading to.
-      if (NATIVE_HERO) columnApi.current?.slideTo(to);
-      else ty.to(to);
-    },
-    [ty],
-  );
-  // Made once, not per render (a new interpolation is a new animated node
-  // attached to the view each time Home renders).
-  const artFadeOpacity = useMemo(
-    () =>
-      ty.value.interpolate({
-        inputRange: [-Math.round(heroH * 0.9), -Math.round(heroH * 0.3), 0],
-        outputRange: [0, 1, 1],
-        extrapolate: 'clamp',
-      }),
-    [ty, heroH],
-  );
+  const slideTo = useCallback((y: number) => {
+    if (y === tyTarget.current) return;
+    tyTarget.current = y;
+    // (the column has usually started for this target already, inside the focus change; it
+    // ignores one it is already heading to)
+    columnApi.current?.slideTo(y);
+  }, []);
   // Each shelf's y inside the column, measured rather than computed: a Continue
   // Watching row is shorter than a poster row, so there is no single row height.
   const rowY = useRef<number[]>([]);
@@ -719,56 +565,22 @@ export default function Home({
   const curRow = useRef(-1);
   const rowsRef = useRef<HomeRow[]>([]);
   rowsRef.current = data?.rows || [];
-  // ---- the vertical window (homeWindow.ts) ---------------------------------
-  // OFF unless HOME_WINDOW: then `win` never changes and every shelf up to
-  // `reach` is mounted, as above. ON: shelves outside `win` that have been
-  // measured stand as spacers of their measured height (renderRow), so the
-  // column's height, every rowY and so every slide target stay what they were.
-  const [win, setWin] = useState<Win>({from: 0, to: 3});
   // What is committed, for the press that comes before the next commit.
-  const winShown = useRef(win);
   const reachShown = useRef(reach);
+  useEffect(() => {
+    reachShown.current = reach;
+  }, [reach]);
   // Each shelf's measured height, by row id (a re-read of Home may reorder).
   const rowH = useRef(new Map<string, number>()).current;
-  // What each shelf remembers while it is a spacer (Row.tsx ShelfMemory).
-  const shelfStore = useRef(new Map<string, ShelfMemory>()).current;
-  // The column as the window maths sees it: measured heights where a shelf
-  // has been laid out, Row's pitch where it has not (below everything mounted).
   const layoutNow = useCallback(
     (): Layout =>
       layoutOf(
         rowY.current[0] ?? heroH,
         rowsRef.current.map(r => (r.items.length === 0 ? 0 : rowH.get(r.id) ?? (r.id === 'continue' ? EST_WIDE_H : EST_SHELF_H))),
-        safeBottom,
         height,
-        spacing.pageY,
       ),
-    [heroH, safeBottom, height, rowH],
+    [heroH, height, rowH],
   );
-  // One step of the window toward where focus needs it: ONE shelf mounted and
-  // one dropped per commit, as a transition; the commit's effect (below) asks
-  // for the next step a frame later, until there is nothing left to do.
-  const pump = useCallback(() => {
-    if (!HOME_WINDOW) return;
-    const L = layoutNow();
-    if (!L.tops.length) return;
-    const cur = winShown.current;
-    const rows = rowsRef.current;
-    const f = curRow.current;
-    const next = stepToward(cur, nextWindow(cur, f, L), f, i => !!rows[i] && rowH.has(rows[i].id));
-    if (next === cur) return;
-    defer(() => {
-      setWin(w => (sameWin(w, next) ? w : next));
-      setReach(r => (next.to > r ? next.to : r));
-    });
-  }, [layoutNow, rowH]);
-  useEffect(() => {
-    winShown.current = win;
-    reachShown.current = reach;
-    if (!HOME_WINDOW) return;
-    const raf = requestAnimationFrame(pump);
-    return () => cancelAnimationFrame(raf);
-  }, [win, reach, pump]);
   // ---- hero rotation -------------------------------------------------------
   // home.js:168-173 — one title every 9s, and `holdUntil` freezes it for 15s
   // after the viewer moves it themselves.
@@ -787,8 +599,6 @@ export default function Home({
   const swap = useRef(new Animated.Value(1)).current;
   const swapX = useMemo(() => swap.interpolate({inputRange: [0, 1], outputRange: [52, 0]}), [swap]);
 
-  // The site's `.scrolled` boolean, which is the ONLY thing scroll changes there.
-  const atTop = useRef(new Animated.Value(1)).current;
   const isTop = useRef(true);
   // Which pick the SCROLLED art layer shows (HeroArt): -1 until focus first
   // leaves the hero, then the pick on show at the moment it left.
@@ -822,22 +632,8 @@ export default function Home({
           });
         }
       }
-      // (NATIVE_HERO: the native art runs this fade itself, from the column's focus change)
-      if (NATIVE_HERO) return;
-      // (QA `freeze on,mid`: the fade down stops half way, to be captured still)
-      if (isMid() && !next) {
-        Animated.timing(atTop, {toValue: 0.5, duration: motion.med, easing: EASE, useNativeDriver: true, isInteraction: false}).start();
-        return;
-      }
-      Animated.timing(atTop, {
-        toValue: next ? 1 : 0,
-        duration: motion.med,
-        easing: EASE,
-        useNativeDriver: true,
-        isInteraction: false,
-      }).start();
     },
-    [atTop],
+    [],
   );
 
   const heroes = data?.hero?.length ? data.hero : data?.rows?.[0]?.items?.slice(0, 1) || [];
@@ -845,8 +641,6 @@ export default function Home({
   useEffect(() => {
     if (heroes.length < 2 || !live) return;
     const t = setInterval(() => {
-      // (`freeze on` from the QA receiver: the timer ticks but never turns — qa.ts)
-      if (isFrozen()) return;
       if (!isTop.current || Date.now() < holdUntil.current || trailerBusy.current) return;
       setHeroIdx(i => (i + 1) % heroes.length);
     }, 9000);
@@ -865,17 +659,6 @@ export default function Home({
   const [trailerOn, setTrailerOn] = useState(false);
   const [unmuted, setUnmuted] = useState(false);
   const trailerFade = useRef(new Animated.Value(0)).current;
-  // HERO_TRAILER_COVER (Trailer.tsx): the video's layer is absent at 0 and
-  // wholly there from the first step of the fade; the art's copy is absent at
-  // 0, at full strength at that same first step, and fades out to 1.
-  const holeOpacity = useMemo(
-    () => trailerFade.interpolate({inputRange: [0, 0.001, 1], outputRange: [0, 1, 1]}),
-    [trailerFade],
-  );
-  const coverOpacity = useMemo(
-    () => trailerFade.interpolate({inputRange: [0, 0.001, 1], outputRange: [0, 1, 0]}),
-    [trailerFade],
-  );
   const trailerBusy = useRef(false);
   const trailerGen = useRef(0);
   const trailerHandle = useRef<TrailerHandle | null>(null);
@@ -909,12 +692,7 @@ export default function Home({
   }, [live]);
 
   const stopTrailer = useCallback(
-    // `leaving`: focus is going down to the shelves. Only HERO_TRAILER_COVER
-    // reads it: the whole art layer fades out with the scroll in ~0.3 s, and a
-    // hole still half open inside a layer that is itself fading is the one
-    // case the cover cannot make version-proof — so the art is back over the
-    // hole well before that, instead of in 700 ms.
-    (advance = false, leaving = false) => {
+    (advance = false) => {
       trailerGen.current++;
       trailerBusy.current = false;
       if (capTimer.current) clearTimeout(capTimer.current);
@@ -931,8 +709,7 @@ export default function Home({
         // WebView used to sit under the player all film long still decoding
         // behind it. So the trailer is also told to stop for good the moment
         // the fade has finished, and the unmount follows on return.
-        const out = HERO_TRAILER_COVER && leaving ? 120 : 700;
-        Animated.timing(trailerFade, {toValue: 0, duration: out, useNativeDriver: true, isInteraction: false}).start(() => {
+        Animated.timing(trailerFade, {toValue: 0, duration: 700, useNativeDriver: true, isInteraction: false}).start(() => {
           trailerHandle.current?.cmd('stop');
           setTrailer(null);
         });
@@ -986,8 +763,6 @@ export default function Home({
     if (!live || !hero || !heroTrailersPref.current) return;
     if (!hero.imdbId || noTrailer.current.has(hero.imdbId)) return;
     if (isLite() || trailersThisVisit.current >= 2) return;
-    // (`freeze on` from the QA receiver: as if heroTrailers were off; `on,trailer` lets one start — qa.ts)
-    if (!trailerAllowed()) return;
     const gen = ++trailerGen.current;
     trailerBusy.current = false;
     // Resolve NOW, during the hold, not when it ends (elia, 2026-10-09): the
@@ -1101,9 +876,8 @@ export default function Home({
     curRow.current = -1;
     setTop(true);
     slideTo(0);
-    if (HOME_WINDOW) pump();
     viewMovedRef.current();
-  }, [setTop, slideTo, pump]);
+  }, [setTop, slideTo]);
 
   // THE HERO'S OWN KEYS (elia, 2026-10-06): RIGHT on the last button and LEFT
   // on the first move the billboard a slide, the way the site's dots do with a
@@ -1206,65 +980,31 @@ export default function Home({
       // past its own bottom. Without this the last few rows each slid to the top
       // and left a screenful of dead space under them — measured on the Streamer,
       // and it reads as a broken page rather than as the end of one.
-      // (restOffset: the same formula the window is derived from.)
       const rest = restOffset(y, colH.current, height, spacing.pageY);
       // Does the art still show where this shelf comes to rest? (see setTop)
-      setTop(false, y == null || rest < Math.round(heroH * 0.9));
-      if (trailerBusy.current || trailerOnRef.current) stopTrailer(false, true);
-      if (y == null) {
-        if (HOME_WINDOW) pump();
-        return;
-      }
+      setTop(false, y == null || rest < Math.round(heroH * ART_GONE_AT));
+      if (trailerBusy.current || trailerOnRef.current) stopTrailer(false);
+      if (y == null) return;
       // Should never print: a shelf that the slide from where the column was
       // to where it is going brings into the viewport is not mounted — the
       // commits are running more presses late than the margin allows for.
       // (adb logcat -s ReactNativeJS | grep "\[home\] behind")
       const v = visibleBetween(-tyTarget.current, rest, layoutNow());
-      if (v) {
-        const from = HOME_WINDOW ? winShown.current.from : 0;
-        const to = HOME_WINDOW ? Math.min(reachShown.current, winShown.current.to) : reachShown.current;
-        const rows = rowsRef.current;
-        let missing = false;
-        for (let i = v.from; i <= v.to && !missing; i++) {
-          // (with the window on, a shelf outside it that was never measured is still mounted)
-          missing = i > reachShown.current || (HOME_WINDOW && (i < from || i > to) && !!rows[i] && rowH.has(rows[i].id));
-        }
-        if (missing) console.log(`[home] behind row=${index} visible=${v.from}..${v.to} mounted=${from}..${to}`);
-      }
+      if (v && v.to > reachShown.current) console.log(`[home] behind row=${index} visible=${v.from}..${v.to} mounted=0..${reachShown.current}`);
       slideTo(-rest);
       // Mounting another shelf changes what is mounted, so it goes off the input
       // path — a held DOWN must never wait for a row to render.
-      if (HOME_WINDOW) pump();
-      else defer(() => setReach(r => (index + 3 > r ? index + 3 : r)));
+      defer(() => setReach(r => (index + 3 > r ? index + 3 : r)));
     },
-    [setTop, slideTo, height, heroH, stopTrailer, layoutNow, pump, rowH],
+    [setTop, slideTo, height, heroH, stopTrailer, layoutNow],
   );
 
-  // ---- NATIVE_HERO: the native column's targets ------------------------------
-  // Home's own numbers (toRow's restOffset for every measured shelf), committed
-  // as a prop whenever a layout changes them.
+  // The native column's targets: committed whenever a layout changes them, when `height`
+  // does, and once the column has registered.
   const syncTargets = useCallback(() => {
     columnApi.current?.setTargets(columnTargets(rowY.current, colH.current, height, spacing.pageY));
   }, [height]);
-  // (also when `height` itself changes, and once the column has registered)
-  useEffect(() => {
-    if (NATIVE_HERO) syncTargets();
-  }, [syncTargets]);
-  // QA traces (tools/tv-bench/tv-pixel-diff/PROTOCOL.md §4): `[anim] … hero.ty / hero.atTop /
-  // hero.art / hero.swap` while the receiver has tracing on. With NATIVE_HERO the first three
-  // come from the native views (same ids); the lockup's `swap` is JS in both.
-  useTraces(
-    () =>
-      NATIVE_HERO
-        ? [traceValue('hero.swap', swap)]
-        : [
-            traceValue('hero.ty', ty.value),
-            traceValue('hero.atTop', atTop),
-            traceDerived('hero.art', ty.value, v => artFadeAt(v, heroH)),
-            traceValue('hero.swap', swap),
-          ],
-    [ty, atTop, swap, heroH],
-  );
+  useEffect(() => syncTargets(), [syncTargets]);
 
   // Continue Watching's ✕ — drawn on the focused card, removed by LONG-PRESS OK
   // (P12/P20). The card is dropped locally as well as on the server, because the
@@ -1362,12 +1102,8 @@ export default function Home({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasRows]);
 
-  // ONE function for every shelf (Row hands its index back). This used to be
-  // an arrow written inside renderRow — a new function per row on every Home
-  // render, so React.memo(Row) and, through Row's focusCard, React.memo(Card)
-  // never held: the hero rotating, a new shelf being reached, a party list
-  // arriving each re-rendered every mounted card (the storm motion.ts's
-  // useSlide note describes, re-opened).
+  // ONE function for every shelf (Row hands its index back): a new one per row per render would
+  // re-render every mounted card.
   //
   // The shelves BELOW: `reach` keeps three of them mounted under the focused
   // one, with their first cards and those cards' pictures already asked for —
@@ -1375,20 +1111,7 @@ export default function Home({
   // shelf after those; while the remote rests its first cards' pictures (the
   // ones that will show when it mounts) are fetched ahead (artPrefetch.ts).
   // Shelves above stay mounted, so going up needs nothing.
-  //
-  // With the vertical window on (homeWindow.ts) there are also shelves that
-  // WERE mounted and are spacers now, above and below. The ones next to the
-  // window are the next to be mounted again, so at rest their cards' pictures
-  // — the cards each will come back with (its ShelfMemory) — are asked for
-  // again: still decoded, nothing happens; let go by the memory cache, they
-  // are decoded again before the shelf is.
-  useEffect(
-    () => () => {
-      artForget('shelves');
-      artForget('shelves-back');
-    },
-    [],
-  );
+  useEffect(() => () => artForget('shelves'), []);
   // ---- fresh data, merged in (homeMerge.ts) ---------------------------------
   // Where focus was last on each shelf (by row id) and on which title: what
   // the viewer can see is derived from these and from the column's offset.
@@ -1559,9 +1282,8 @@ export default function Home({
       if (!it.cta) warmItem(it); // ([household] the Show all tile is not a title)
       artIdle('shelves', () => {
         const out = [];
-        // (rows up to rowIndex + 3 are mounted — toRow's reach; with the
-        // window on, up to the window's last shelf)
-        const first = HOME_WINDOW ? Math.max(winShown.current.to, reachShown.current) + 1 : rowIndex + 4;
+        // (rows up to rowIndex + 3 are mounted — toRow's reach)
+        const first = rowIndex + 4;
         for (const r of rowsRef.current.slice(first, first + artLimits().shelves)) {
           const wide = r.id === 'continue';
           const w = restWindow(r.items.length, shelfGeom(wide, width));
@@ -1569,81 +1291,42 @@ export default function Home({
         }
         return out;
       });
-      if (!HOME_WINDOW) return;
-      artIdle(
-        'shelves-back',
-        () => {
-          const out: ReturnType<typeof prefetchable>[] = [];
-          const rows = rowsRef.current;
-          const {from, to} = winShown.current;
-          const add = (r: HomeRow | undefined) => {
-            if (!r || !r.items.length || !rowH.has(r.id)) return;
-            const wide = r.id === 'continue';
-            const g = shelfGeom(wide, width);
-            const mem = shelfStore.get(r.id);
-            const w = mem
-              ? rowWindow(Math.max(0, Math.min(mem.f, r.items.length - 1)), mem.dir, r.items.length, g)
-              : restWindow(r.items.length, g);
-            for (const item of r.items.slice(w.from, w.to)) out.push(prefetchable(item, {wide, frame: wide}));
-          };
-          for (let k = 1; k <= artLimits().shelves; k++) {
-            add(rows[to + k]);
-            add(rows[from - k]);
-          }
-          return out;
-        },
-        true,
-      );
     },
-    [toRow, width, rowH, shelfStore],
+    [toRow, width, lastCard],
   );
 
   const renderRow = useCallback(
-    (r: HomeRow, i: number) => {
-      // A SPACER stands in for a shelf outside the window: the same wrapper
-      // (same key, so its place in the column and its rowY are untouched),
-      // with the height the shelf was measured at and nothing inside. Only a
-      // shelf that HAS been measured — one that has not stays mounted — and
-      // never an empty one (Row draws nothing for it; its height is 0).
-      const h = spacerHeight(HOME_WINDOW, i, win, r.items.length, rowH.get(r.id));
-      const spacer = h != null;
-      return (
-        <View
-          key={r.id}
-          style={spacer ? {height: h} : undefined}
-          // (NATIVE_HERO: the marker the native column reads, on a view that must exist)
-          nativeID={NATIVE_HERO ? colRowId(i) : undefined}
-          collapsable={NATIVE_HERO ? false : undefined}
-          onLayout={e => {
-            rowY.current[i] = e.nativeEvent.layout.y;
-            if (i === 0) {
-              homeUsable(); // [analytics] "Home is usable": the first row is laid out
-              markLaunch('usable');
-            }
-            if (!spacer) rowH.set(r.id, e.nativeEvent.layout.height);
-            if (NATIVE_HERO) syncTargets();
-          }}>
-          {spacer ? null : (
-            <Row
-              title={r.title}
-              // [household] + the Show all tile when there are more than the row holds (cached per items array)
-              items={r.id === 'household' ? withShowAll(r.items, r.more) : r.items}
-              caption={r.id === 'household'}
-              onSelect={r.id === 'continue' ? playContinue : r.id === 'household' ? openHousehold : openDetail}
-              onItemFocus={onRowItemFocus}
-              rowIndex={i}
-              showKind
-              wide={r.id === 'continue'}
-              onRemove={r.id === 'continue' ? removeFromContinue : undefined}
-              holdsFocus={r.id === 'continue' ? rowHoldsFocus : undefined}
-              store={HOME_WINDOW ? shelfStore : undefined}
-              storeKey={r.id}
-            />
-          )}
-        </View>
-      );
-    },
-    [openDetail, openHousehold, playContinue, onRowItemFocus, removeFromContinue, rowHoldsFocus, win, rowH, shelfStore, syncTargets],
+    (r: HomeRow, i: number) => (
+      <View
+        key={r.id}
+        // (what the native column looks for, so the view must exist)
+        nativeID={colRowId(i)}
+        collapsable={false}
+        onLayout={e => {
+          rowY.current[i] = e.nativeEvent.layout.y;
+          if (i === 0) {
+            homeUsable(); // [analytics] "Home is usable": the first row is laid out
+            markLaunch('usable');
+          }
+          rowH.set(r.id, e.nativeEvent.layout.height);
+          syncTargets();
+        }}>
+        <Row
+          title={r.title}
+          // [household] + the Show all tile when there are more than the row holds (cached per items array)
+          items={r.id === 'household' ? withShowAll(r.items, r.more) : r.items}
+          caption={r.id === 'household'}
+          onSelect={r.id === 'continue' ? playContinue : r.id === 'household' ? openHousehold : openDetail}
+          onItemFocus={onRowItemFocus}
+          rowIndex={i}
+          showKind
+          wide={r.id === 'continue'}
+          onRemove={r.id === 'continue' ? removeFromContinue : undefined}
+          holdsFocus={r.id === 'continue' ? rowHoldsFocus : undefined}
+        />
+      </View>
+    ),
+    [openDetail, openHousehold, playContinue, onRowItemFocus, removeFromContinue, rowHoldsFocus, rowH, syncTargets],
   );
 
   if (!data && !error) {
@@ -1722,10 +1405,9 @@ export default function Home({
     // the genres, "2026   ·   Comedy · Romance" read as uneven (Mi TV, 2026-11-10)
     .join(' · ');
 
-  // The trailer layer: the same element over the JS art or the native one.
   const trailerLayer = trailer ? (
     <Animated.View
-      style={[styles.trailerLayer, {opacity: HERO_TRAILER_COVER ? holeOpacity : trailerFade}]}
+      style={[styles.trailerLayer, {opacity: trailerFade}]}
       pointerEvents="none">
       <TrailerFrame
         key={trailer.key}
@@ -1758,31 +1440,21 @@ export default function Home({
           scrolled off. Fixed and fading, the art is gone by the time the
           shelves reach the undissolved part of it (the §1.5 objection), and the
           rows always sit on the real background: nothing to meet, no edge. */}
-      <Animated.View
-        style={[
-          styles.artFade,
-          // (NATIVE_HERO: the native art fades with the column by itself)
-          {opacity: NATIVE_HERO ? 1 : artFadeOpacity},
-        ]}
-        pointerEvents="none">
-      {art && NATIVE_HERO ? (
-        <NativeHeroArt art={art} scrolledArt={scrolledArt} h={height} heroH={heroH} link={columnLink}>
-          {trailerLayer}
-        </NativeHeroArt>
-      ) : art ? (
-        <HeroArt art={art} scrolledArt={scrolledArt} atTop={atTop} h={height} cover={HERO_TRAILER_COVER && trailer ? coverOpacity : null}>
+      {art ? (
+        <HeroArt art={art} scrolledArt={scrolledArt} h={height} heroH={heroH} link={columnLink}>
           {trailerLayer}
         </HeroArt>
       ) : null}
-      </Animated.View>
       <Column
-        style={[styles.column, NATIVE_HERO ? null : {transform: [{translateY: ty.value}]}]}
-        {...(NATIVE_HERO ? {link: columnLink, api: columnApi, onReady: syncTargets} : null)}
-        onLayout={(e: {nativeEvent: {layout: {height: number}}}) => {
+        style={styles.column}
+        link={columnLink}
+        api={columnApi}
+        onReady={syncTargets}
+        onLayout={e => {
           const h = e.nativeEvent.layout.height;
           const grew = h > colH.current;
           colH.current = h;
-          if (NATIVE_HERO) syncTargets();
+          syncTargets();
           // The column has just reached its usual first height (see `reach`):
           // a shelf focused while it was short is sent to where it belongs.
           if (settling.current && grew && reach >= 3) {
@@ -1815,9 +1487,8 @@ export default function Home({
         {hero ? (
           <View
             style={[styles.hero, {height: heroH, paddingBottom: heroPadBottom}]}
-            // (NATIVE_HERO: the marker the native column reads, on a view that must exist)
-            nativeID={NATIVE_HERO ? COL_TOP_ID : undefined}
-            collapsable={NATIVE_HERO ? false : undefined}>
+            nativeID={COL_TOP_ID}
+            collapsable={false}>
             {/* `.hero-inner` — the info column and the poster, bottom-aligned
                 with a 48px→24dp gap between them (screens.css:138-142). */}
             <Animated.View
@@ -1834,7 +1505,7 @@ export default function Home({
                 a trailer's Unmute, the Wrapped key wrapped to a second line that RIGHT never reached). */}
             <View style={[styles.info, {maxWidth: Math.round(width * 0.72)}]}>
             <View style={{maxWidth: Math.round(width * 0.46)}}>
-            <HeroWords>
+            <AuroraTextLayer collapsable={false} style={heroWordsRoom}>
             <Text
               style={[
                 styles.kicker,
@@ -1861,7 +1532,7 @@ export default function Home({
                 {hero.synopsis}
               </Text>
             ) : null}
-            </HeroWords>
+            </AuroraTextLayer>
             </View>
             <View style={styles.actions}>
               <Btn uiId="home.hero.play"
@@ -1968,27 +1639,11 @@ const EmptyHome = ({glyph, message, detail, actionLabel, onAction}: {glyph?: str
     <ErrorState message={message} detail={detail} actionLabel={actionLabel} onAction={onAction} />
   );
 
-// render switch `herotext` (docs/qa/native-deep/DEVICE-PLAN.md §herotext): the billboard's
-// words in ONE native container that holds a hardware layer while it is drawn whole
-// (AuroraTextLayerView.kt), so their blurred text shadows are rendered once instead of on
-// every frame. A plain column: the four Texts keep their own margins and stretch as they
-// did inside `info`, so Yoga places every one of them where it placed them before. Off —
-// the default — there is no wrapper at all.
-// HERO_SHADOW_ROOM: room around the words for their shadows (the title's: radius 16,
-// offset 2) — as padding with an equal negative margin, so every Text stays exactly where
-// Yoga put it, while the native container (and its layer) reaches as far as the shadows do.
-// Each word style is overflow 'visible' (RN's Text defaults to 'hidden', a clip at its box),
-// and AuroraTextLayerView.kt widens each TextView's own clip by the same amount (SHADOW_ROOM_DP);
-// without both, the shadow was cut at the edges of the text box — a faint rectangle behind
-// the title, plain on a scaled canvas (Mi TV, 2026-10-18).
+// The billboard's words sit in one native container that holds a hardware layer
+// (AuroraTextLayerView.kt), so their blurred shadows are rendered once, not on every frame.
+// The padding, cancelled by an equal negative margin, gives the layer room for the shadows
+// without moving a word; each word is `overflow: 'visible'` for the same reason.
 const HERO_SHADOW_ROOM = 20;
-const HeroWords: React.FC<{children?: React.ReactNode}> = fixOn.herotext
-  ? ({children}) => (
-      <AuroraTextLayer collapsable={false} style={heroWordsRoom}>
-        {children}
-      </AuroraTextLayer>
-    )
-  : ({children}) => <>{children}</>;
 const heroWordsRoom = {padding: HERO_SHADOW_ROOM, margin: -HERO_SHADOW_ROOM};
 
 const styles = StyleSheet.create({
@@ -2005,13 +1660,6 @@ const styles = StyleSheet.create({
   // compress the dissolve away from the stops it was baked at.
   artLayer: {position: 'absolute', top: 0, left: 0, right: 0},
   artFade: {position: 'absolute', top: 0, left: 0, right: 0, bottom: 0},
-  art: {position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%'},
-  // `brightness()` as the scrim it implies. NOT --bg: painting the page colour
-  // over the art is what screens.css:13-20 rejects.
-  artDim: {position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000000'},
-  // hero-side (72% wide) + ambient-veil (full), baked into one full-window layer
-  artScrim: {position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%'},
-
   // ---- the column ---------------------------------------------------------
   column: {position: 'absolute', top: 0, left: 0, right: 0},
   // The artwork stays full-bleed under the rail; only the type moves right.
@@ -2020,7 +1668,6 @@ const styles = StyleSheet.create({
   heroInner: {flexDirection: 'row', alignItems: 'flex-end', gap: 24},
   // `.hero-info { flex: 1; max-width: 640px }`.
   info: {flex: 1},
-  heroPoster: {borderRadius: radius.l, boxShadow: '0 30px 80px -45px rgba(0,0,0,0.65)'},
   // `.hero-synopsis` — 0.98rem = 15.7 → the 16dp reading tier, line-height 1.55.
   // Brighter than --text-dim: over artwork the dim grey was hard to read
   // (elia). Near-white at 0.88 with the shadow doing the lifting.

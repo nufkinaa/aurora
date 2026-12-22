@@ -64,6 +64,7 @@ const PROFILE: Record<string, string[]> = {
 // file → variable → why it is NOT a profile's
 const DEVICE: Record<string, Record<string, string>> = {
   // children mode (2026-11-11)
+  'listRules.ts': {collator: 'a cache: how this device sorts titles'},
   'childMode.ts': {listeners: 'listeners (AppRoot: the account went into or out of children mode)'},
   'phone/moreItems.ts': {NOT_IN_CHILD_MODE: 'a constant (the More lines Children mode leaves out)'},
   // [android-phone]
@@ -163,7 +164,6 @@ const DEVICE: Record<string, Record<string, string>> = {
   },
   'artPrefetch.ts': {
     native: 'the native module',
-    busy: 'pictures in flight, by address',
     flying: 'a count of requests in flight',
     asked: 'pictures already asked for, by address — a picture is the box’s',
     batch: 'a log counter',
@@ -173,17 +173,11 @@ const DEVICE: Record<string, Record<string, string>> = {
     map: 'placeholders keyed by picture address; the server gates the pictures themselves',
     drawn: 'which pictures this run has drawn, by address',
   },
-  'components/Focusable.tsx': {
-    nextId: 'an id counter',
-    ringRegistry: 'mounted focus rings',
-    litRing: 'which ring is lit',
-    nativeEverLit: 'a native focus ring has lit in this process',
-  },
+  'components/Focusable.tsx': {rings: 'which elements can light a ring (the phone)', litRing: 'the one lit ring'},
   'components/NavRail.tsx': {railLinks: 'an id counter (the native rail’s link)'},
   'components/Row.tsx': {pinShelf: 'which mounted shelf last held focus (shelfPin.ts) — a view’s identity, let go when that shelf unmounts'},
-  'components/Card.tsx': {DECOR: 'Card.tsx’s own styles as JSON (render switch cardtext), the same for everyone'},
+  'components/Card.tsx': {DECOR: 'Card.tsx’s own styles as JSON, the same for everyone'},
   'screens/Home.tsx': {columnLinks: 'an id counter (the native column’s link)'},
-  'qa.ts': {qaBuild: 'what this build is', listeners: 'the QA flags’ subscribers (a QA build only)'},
   'errors.ts': {ring: 'the last errors of this run, for a report', playing: 'set and cleared by the player while it is mounted'},
   'focus.ts': {
     held: 'focus engine',
@@ -317,7 +311,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     seekAt: 'a seek in flight',
     seekTo: 'a seek in flight',
   },
-  'usage.ts': {timer: 'the flush timer', buildFlags: 'what this build said about itself', facts: 'what this box is'},
+  'usage.ts': {timer: 'the flush timer', facts: 'what this box is'},
   // [report trail] the rules' fixed lists
   'trailCore.ts': {MERGEABLE: 'a fixed list', TV_KEYS: 'a fixed list', GUARDS: 'a fixed list'},
 };

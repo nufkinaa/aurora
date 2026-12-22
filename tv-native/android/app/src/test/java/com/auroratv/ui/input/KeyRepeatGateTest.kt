@@ -6,7 +6,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The `keyrate` policy, event by event (KeyRepeatGate.kt). */
 class KeyRepeatGateTest {
   private val RIGHT = 22
   private val LEFT = 21
@@ -14,7 +13,7 @@ class KeyRepeatGateTest {
   @Test fun aPressAndItsReleaseAlwaysPass() {
     val g = KeyRepeatGate()
     assertEquals(Verdict.PASS, g.onKey(RIGHT, true, 0, 1000))
-    assertFalse(g.wantsFrames)
+    assertFalse(g.repeating)
     assertEquals(Verdict.PASS, g.onKey(RIGHT, false, 0, 1080))
     assertEquals(0, g.heldCode)
     // a frame with nothing held moves nothing
@@ -25,17 +24,17 @@ class KeyRepeatGateTest {
     val g = KeyRepeatGate()
     g.onKey(RIGHT, true, 0, 0)
     assertEquals(Verdict.CONSUME, g.onKey(RIGHT, true, 1, 400))
-    assertTrue(g.wantsFrames)
+    assertTrue(g.repeating)
     // the first frame after the first repeat moves (the press was 400 ms ago)
     assertTrue(g.onFrame(408, 408))
-    assertEquals(1, g.syntheticRepeatCount())
+    assertEquals(1, g.repeatCount)
     // the next frames do not: no new repeat yet, then not 60 ms yet
     assertFalse(g.onFrame(425, 425))
     assertEquals(Verdict.CONSUME, g.onKey(RIGHT, true, 2, 450))
     assertFalse(g.onFrame(442, 451))
     assertFalse(g.onFrame(458, 458))
     assertTrue(g.onFrame(475, 475)) // 67 ms after the last move
-    assertEquals(2, g.syntheticRepeatCount())
+    assertEquals(2, g.repeatCount)
   }
 
   @Test fun theReleaseEndsItAtOnce() {
@@ -43,7 +42,7 @@ class KeyRepeatGateTest {
     g.onKey(RIGHT, true, 0, 0)
     g.onKey(RIGHT, true, 1, 400)
     g.onKey(RIGHT, false, 0, 420)
-    assertFalse(g.wantsFrames)
+    assertFalse(g.repeating)
     assertFalse(g.onFrame(475, 475))
   }
 
@@ -59,7 +58,7 @@ class KeyRepeatGateTest {
     g.onKey(RIGHT, true, 0, 0)
     g.onKey(RIGHT, true, 1, 400)
     assertEquals(Verdict.PASS, g.onKey(LEFT, true, 0, 430))
-    assertFalse(g.wantsFrames)
+    assertFalse(g.repeating)
     // a stray repeat of the old key is not ours any more
     assertEquals(Verdict.PASS, g.onKey(RIGHT, true, 2, 450))
     // the old key's release does not end the new hold
@@ -67,14 +66,13 @@ class KeyRepeatGateTest {
     assertEquals(LEFT, g.heldCode)
   }
 
-  @Test fun theIntervalIsATunable() {
-    val g = KeyRepeatGate(intervalMs = 120)
+  @Test fun aRemoteThatRepeatsSlowlyIsNeverOutrun() {
+    val g = KeyRepeatGate()
     g.onKey(RIGHT, true, 0, 0)
     g.onKey(RIGHT, true, 1, 400)
-    assertTrue(g.onFrame(400, 400))
-    g.onKey(RIGHT, true, 2, 450)
-    assertFalse(g.onFrame(467, 467))
-    g.onKey(RIGHT, true, 3, 500)
-    assertTrue(g.onFrame(517, 517)) // 117 ≥ 120 − 6
+    assertTrue(g.onFrame(408, 408))
+    assertFalse(g.onFrame(475, 475)) // due, but the remote has not repeated since
+    g.onKey(RIGHT, true, 2, 500)
+    assertTrue(g.onFrame(508, 508))
   }
 }

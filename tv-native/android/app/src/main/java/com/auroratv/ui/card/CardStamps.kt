@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
@@ -45,23 +44,14 @@ import kotlin.math.floor
 import kotlin.math.min
 
 /**
- * render switch `cardtext`: React Native's OWN views, used as stamps. The single-view card
- * (AuroraCardView in decor mode) draws its words, pills, progress bar and ✕ by asking a
- * DETACHED ReactTextView / ReactViewGroup — styled exactly as Fabric styles Card.tsx's views
- * (the same setters: ReactTextView.setFontSize / setLetterSpacing / setNumberOfLines,
- * BackgroundStyleApplicator for background, border, radius, box-shadow, gradient, overflow)
- * — to draw itself into the card's recording canvas. The ops recorded are therefore the ops
- * React Native's own views issue (TextView's clip and layout, the BorderDrawable, the
- * OutsetBoxShadowDrawable, the gradient's shader), only without a RenderNode, a Fabric view
- * and a mount per piece. The kind icon is react-native-svg's: its own path parser, the same
- * software bitmap SvgView.drawOutput paints, drawn with SvgView's paint.
+ * Draws a card's words, pills, progress bar and ✕ with React Native's OWN views used as stamps: a
+ * detached ReactTextView or ReactViewGroup, styled through the setters Fabric uses, drawn into the
+ * card's canvas. So they look as they would as React Native views, without a view per piece.
  *
- * What is NOT React Native's here and is re-implemented line for line: the Spannable
- * (TextLayoutManager.buildSpannableFromFragments with one fragment — its span classes are
- * `internal`, so equivalents with the same effect are used), the measurement Yoga asks for
- * (TextLayoutManager.createLayout / measureText) and the layout of the boxes (CardGeometry).
+ * Re-implemented here, step for step, because React Native keeps them internal: the spans of a Text,
+ * its measurement (both from TextLayoutManager) and, in CardGeometry, the layout of the boxes.
  *
- * UI thread only (the stamps are shared by every card of a context).
+ * UI thread only: the stamps are shared by every card of a context.
  */
 class CardStamps private constructor(private val ctx: Context, private val decor: CardDecor) {
 
@@ -215,8 +205,6 @@ class CardStamps private constructor(private val ctx: Context, private val decor
 
   val labelText = TextStamp(decor.labelText, 1)
   val labelSub = TextStamp(decor.labelSub, 1)
-  // [household] the card's two lines under its title ("From Dana" / "and Ben"): one line each,
-  // as Card.tsx MetaLabel
   val labelMeta = TextStamp(decor.labelMeta, 1)
   val frameTitle = TextStamp(decor.frameTitle, 1)
   val frameSub = TextStamp(decor.frameSub, 1)
@@ -309,18 +297,11 @@ class CardStamps private constructor(private val ctx: Context, private val decor
     val scale = DisplayMetricsHolder.getScreenDisplayMetrics().density
     val bmp = Bitmap.createBitmap(wPx, hPx, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
-    // ViewBox.getTransform(vbRect = viewBox × mScale, eRect = (0,0,w,h), "xMidYMid", meet)
-    val vbW = (24f * scale).toDouble()
-    val vbH = (24f * scale).toDouble()
-    val s = min(wPx / vbW, hPx / vbH)
-    var tx = 0.0 - 0.0 * s
-    var ty = 0.0 - 0.0 * s
-    tx += (wPx - vbW * s) / 2.0
-    ty += (hPx - vbH * s) / 2.0
-    val m = Matrix()
-    m.postTranslate(tx.toFloat(), ty.toFloat())
-    m.preScale(s.toFloat(), s.toFloat())
-    c.concat(m)
+    // the 24 × 24 viewBox (its paths already × scale) fitted into the box, centred
+    val side = 24f * scale
+    val s = min(wPx / side, hPx / side)
+    c.translate((wPx - side * s) / 2f, (hPx - side * s) / 2f)
+    c.scale(s, s)
     val paint = Paint().apply {
       // RenderableView.setupFillPaint
       reset()
@@ -399,7 +380,7 @@ class CardStamps private constructor(private val ctx: Context, private val decor
   }
 
   companion object {
-    /** Icon.tsx 'film' (the site's ui.js path). __tests__/logic/card-decor.test.ts checks it against Icon.tsx. */
+    /** Icon.tsx's 'film' (card-decor.test.tsx checks it). */
     const val FILM_D = "M18 4l2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V4h-4z"
     private val SPAN_MAX_PRIORITY = Spanned.SPAN_PRIORITY shr Spanned.SPAN_PRIORITY_SHIFT
     private val scratch = TextPaint(TextPaint.ANTI_ALIAS_FLAG)
