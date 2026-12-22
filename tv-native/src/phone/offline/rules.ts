@@ -12,8 +12,8 @@ export const SIZES: {id: OfflineQuality; label: string; sub: string}[] = [
 /** The one that was chosen; none while every download asks. (1080 was a choice of its own once.) */
 export const sizeChosen = (q: OfflineQuality) => SIZES.find(s => s.id === (q === '1080' ? 'original' : q));
 
-/** What the server can make of a file. */
-export type Option = {quality: string; sizeBytes: number};
+/** What the server can make of a file. `whole`: that one is the file itself. */
+export type Option = {quality: string; sizeBytes: number; whole?: boolean};
 export type Sound = {index: number; language?: string | null; title?: string | null; codec?: string | null; channels?: number; commentary?: boolean};
 
 /** What a chosen size comes to for this file: that one, else the nearest smaller, else the smallest there is;

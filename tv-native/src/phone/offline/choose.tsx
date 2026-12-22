@@ -4,7 +4,7 @@ import React from 'react';
 import {closeOverlay, openPanel, overlayOpen} from '../../overlay';
 import Line from '../ui/Line';
 import Sheet, {useCloseSheet} from '../ui/Sheet';
-import {fits, fmtSize, OfflineQuality, sizeRows, soundLabel} from './rules';
+import {fits, fmtSize, OfflineQuality, pickOption, sizeRows, soundLabel} from './rules';
 import {Chooser, setOfflinePrefs} from './store';
 
 type Row<T> = {id: T; label: string; sub?: string | null; size?: string};
@@ -63,7 +63,7 @@ export const choose: Chooser = async o => {
     if (!size) return null;
     if (rows.length) setOfflinePrefs({quality: size});
   }
-  if (!o.sounds.length) return {size, sound: null};
+  if (!o.sounds.length || pickOption(o.options, size)?.whole) return {size, sound: null};
   const sound = await askOne(
     'Which language?',
     'A download holds one.',

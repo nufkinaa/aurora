@@ -297,14 +297,16 @@ export const addRepair = (p: Session) => {
       if (base && !p.switched) return p.toEncode();
       return p.set({error: 'The film stopped. Try again, or go back and choose another version'});
     }
+    // the server had this device's own word that it plays: not true for this kind of file, kept for the next
+    if (!p.s.onServer && p.decision) {
+      noteLie(lieFrom({detail, code}, p.decision, p.facts));
+      p.decision = null;
+    }
     if (!base) return p.set({error: NO_WAY});
     // Never a first picture. Mostly the sound: the server's copy keeps the picture as it is and makes only
     // the sound another; the encode comes after that.
     const from = fallbackFrom({resumeAt: p.resumeAt, cur: p.cur, offset: p.offset});
     if (!p.s.onServer) {
-      // the server had this TV's own word that it plays: not true for this kind of file, kept for the next
-      if (p.decision) noteLie(lieFrom({detail, code}, p.decision, p.facts));
-      p.decision = null;
       p.switched = true;
       const v = p.formFor(p.s.audioIdx);
       p.triedEncode = v === 'h264';

@@ -1,6 +1,6 @@
 // A title the server does not have yet, wanted on this phone: it downloads by itself when it is there
 // (docs/downloads.md). Pure.
-import type {OfflineWish} from '../../api';
+import type {OfflineWish, SaveDevice} from '../../api';
 
 export type WishTarget = {
   type: 'movie' | 'show';
@@ -33,7 +33,7 @@ export function wishFor(wishes: OfflineWish[], t: Pick<WishTarget, 'type' | 'imd
 export const wishOn = (w: OfflineWish | null | undefined) => !!w && w.state !== 'failed';
 
 /** What POST /offline-wishes takes. */
-export const wishBody = (t: WishTarget, quality: string, device: {id: string; name?: string | null}, hevc: boolean) => ({
+export const wishBody = (t: WishTarget, quality: string, device: {id: string; name?: string | null}, says: SaveDevice) => ({
   deviceId: device.id,
   ...(device.name ? {deviceName: device.name} : {}),
   scope: 'title' as const,
@@ -46,7 +46,7 @@ export const wishBody = (t: WishTarget, quality: string, device: {id: string; na
   ...(t.showTitle ? {showTitle: t.showTitle} : {}),
   ...(t.poster ? {poster: t.poster} : {}),
   quality,
-  hevc,
+  ...says,
 });
 
 export const wishName = (w: Pick<OfflineWish, 'type' | 'scope' | 'title' | 'showTitle' | 'season' | 'episode'>) =>

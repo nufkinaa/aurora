@@ -2,7 +2,8 @@
 // quality the person asked for. Made once, cached under data/cache/offline, served
 // by /offline/file/:id. Cheapest way first:
 //   original   the file as it is; else, when the device decodes the VIDEO, a
-//              REMUX (the video copied into an MP4, only the audio re-encoded)
+//              REMUX (the video copied into an MP4, only the sound made another,
+//              and only one the device does not decode)
 //   1080 / 720 / 480   a re-encode to H.264 at that height (never upscaled)
 // TWO LANES, one ffmpeg in each: the repackagings (the disk's speed), and the
 // re-encodes, which wait for their place (cpuwork.js: BACKGROUND work, paused or
@@ -17,6 +18,8 @@ const { spawn } = require("child_process");
 const config = require("../config");
 const scanner = require("./scanner");
 const metadata = require("./metadata");
+const playpath = require("./playpath");
+const soundLib = require("./sound");
 
 const DIR = path.join(config.CACHE_DIR, "offline");
 const DIRECT_CONTAINERS = new Set(["mp4", "m4v", "mov"]);
@@ -48,20 +51,23 @@ const STALL_MS = 10 * 60 * 1000; // no word from ffmpeg for this long (not pause
 // A copy is a quality AND a sound. The sound rides in the quality as a VARIANT
 // ("720~a1" is 720p with the file's second audio stream), so everything keyed by the
 // quality (jobs, the queue, the file name, /offline/file?q=) covers it. A plain
-// "720" is the first audio stream (older apps send nothing else).
-//   normQuality(q, a?) → "720" | "720~a2" …   splitV(v) → { q: "720", a: 2 }
-const VARIANT_RE = /^(original|1080|720|480)~a(\d{1,2})$/;
+// "720" is the first audio stream (older apps send nothing else). An original that is
+// repackaged says what became of its sound (originalOf):
+//   ~own   copied (AC-3, E-AC-3 with its Atmos, FLAC…)
+//   ~full  made AAC with the film's channels, for the phone app
+//   ~mc    the same for a browser that has the speakers
+//   none   AAC already, or made stereo AAC
+//   normQuality(q, a?) → "720" | "720~a2" …   splitV(v) → { q: "720", a: 2, s: "" }
+const VARIANT_RE = /^(original|1080|720|480)(?:~a(\d{1,2}))?(?:~(own|full|mc))?$/;
+const variant = (q, a = 0, s = "") => `${q}${a > 0 ? `~a${a}` : ""}${q === "original" && s ? `~${s}` : ""}`;
 const normQuality = (q, a = 0) => {
-  const s = String(q);
-  const m = VARIANT_RE.exec(s);
-  if (m) return Number(m[2]) > 0 ? `${m[1]}~a${Number(m[2])}` : m[1];
-  const base = QUALITIES.includes(s) ? s : "720";
-  const n = Number(a) > 0 ? Math.min(63, Math.floor(Number(a))) : 0;
-  return n ? `${base}~a${n}` : base;
+  const m = VARIANT_RE.exec(String(q));
+  if (!m) return normQuality("720", a);
+  return variant(m[1], m[2] != null ? Number(m[2]) : Number(a) > 0 ? Math.min(63, Math.floor(Number(a))) : 0, m[3]);
 };
 const splitV = (v) => {
   const m = VARIANT_RE.exec(String(v));
-  return m ? { q: m[1], a: Number(m[2]) } : { q: String(v), a: 0 };
+  return m ? { q: m[1], a: Number(m[2]) || 0, s: m[3] || "" } : { q: String(v), a: 0, s: "" };
 };
 const jobKey = (id, q) => `${id}|${q}`;
 
@@ -76,7 +82,7 @@ const mtimeOf = (p) => {
 
 // 720 has no quality in its file name: older copies are still found.
 const outFileFor = (id, srcPath, q = "720") =>
-  path.join(DIR, `${id}-${mtimeOf(srcPath)}${q === "720" ? "" : `-${String(q).replace("~", "-")}`}.mp4`);
+  path.join(DIR, `${id}-${mtimeOf(srcPath)}${q === "720" ? "" : `-${String(q).replace(/~/g, "-")}`}.mp4`);
 
 // Can a browser play the file as it is? Only when we KNOW the codecs are H.264 +
 // AAC/MP3 in an MP4-family container; an unprobed MP4 is assumed fine (ffprobe
@@ -103,8 +109,53 @@ const originalMode = (srcPath, caps = {}) => {
   if (!v) return null; // unprobed: no way to promise it plays
   const tenBit = m.video.bitDepth && m.video.bitDepth > 8;
   if (v === "h264" && !tenBit) return "remux";
-  if (v === "hevc" && caps.hevc) return "remux";
+  if (v === "hevc" && caps.hevc && !playpath.ownDecoderOnly(m.video)) return "remux";
   return null;
+};
+
+// The same for a device that has said what it plays (`caps.id`: its report, media/avcaps.js;
+// `caps.mc`: a browser with more than two speakers). Wherever the phone app plays the file, the
+// copy IS the file: every layer of the picture, every sound and language. Else the picture is
+// copied, and of the sound only what the device does not decode is made another, with the film's
+// own channels.
+//   → { mode: "direct" | "remux", track, sound, play? } or null
+const SOUND_IN_MP4 = new Set(["aac", "mp3", "ac3", "eac3", "flac", "opus"]);
+const deviceOf = (caps) => (caps && caps.id ? require("./avcaps").lookup(String(caps.id)) : null);
+const factsOf = (srcPath, m) =>
+  playpath.factsOfItem({
+    container: path.extname(srcPath).slice(1), width: m.width, height: m.height, video: m.video,
+    audioTracks: scanner.audioTracksOf(m), audio: (m.audioStreams || [])[0],
+  });
+const originalOf = (srcPath, caps = {}, audio = 0) => {
+  const m = metadata.getCached(srcPath);
+  const device = deviceOf(caps);
+  const facts = device && m && m.video ? factsOf(srcPath, m) : null;
+  const first = facts && playpath.decide(facts, device, { track: audio });
+  // a browser with the speakers gets the film's channels; any other has always had stereo
+  const forWeb = (t) => (caps.mc && t && !DIRECT_AUDIO.has(t.codec) && t.channels > 2 ? "mc" : "");
+  if (!first) {
+    const mode = originalMode(srcPath, caps);
+    if (!mode) return null;
+    // (another of its sounds than the first: a repackaging with that one)
+    if (mode === "direct" && !audio) return { mode, track: 0, sound: "" };
+    return { mode: "remux", track: audio, sound: forWeb(m && (m.audioStreams || [])[audio]) };
+  }
+  const track = playpath.bestTrack(first, audio);
+  const play = track === audio ? first : playpath.decide(facts, device, { track });
+  const web = device.client === "web";
+  // (a browser keeps an MP4, and hears only the first sound of a file)
+  if (play.mode === "direct" && (!web || (track === 0 && DIRECT_CONTAINERS.has(path.extname(srcPath).slice(1).toLowerCase())))) return { mode: "direct", track, sound: "", play };
+  if (playpath.decide({ ...facts, container: "mp4", audio: [] }, device).mode !== "direct") return null;
+  const t = facts.audio.find((x) => x.index === track);
+  if (web) return { mode: "remux", track, sound: forWeb(t) };
+  const heard = play.tracks.find((x) => x.index === track);
+  return { mode: "remux", track, sound: !t || (heard && heard.audio !== "convert" && SOUND_IN_MP4.has(t.codec)) ? "own" : "full" };
+};
+/** The copy a request comes to (a quality and a sound), and for an original how it is made. */
+const variantOf = (srcPath, v, caps) => {
+  const { q, a } = splitV(v);
+  const way = q === "original" ? originalOf(srcPath, caps, a) : null;
+  return { v: way ? variant(q, way.track, way.sound) : v, way };
 };
 
 const sourceHeight = (srcPath) => {
@@ -191,10 +242,10 @@ const roomFor = (bytes) => {
 // can't play (AC-3, DTS, E-AC-3: most films) is converted, at roughly 20× real time
 // on a busy server. A 2-hour film is minutes.
 const AUDIO_SPEED = 20;
-const repackNote = (srcPath, duration) => {
+const repackNote = (srcPath, duration, way = null) => {
   const m = metadata.getCached(srcPath);
-  const a = m && (m.audioStreams || [])[0];
-  if (!a || DIRECT_AUDIO.has(a.codec) || !(duration > 0)) return "The picture untouched, repackaged in seconds.";
+  const a = m && (m.audioStreams || [])[way ? way.track : 0];
+  if (!a || DIRECT_AUDIO.has(a.codec) || (way && way.sound === "own") || !(duration > 0)) return "The picture untouched, repackaged in seconds.";
   const secs = duration / AUDIO_SPEED;
   const t = secs < 60 ? "under a minute" : `about ${Math.round(secs / 60)} min`;
   return `The picture untouched; the sound is converted on the server first — ${t} for this one.`;
@@ -210,8 +261,9 @@ const options = (id, caps = {}) => {
   const h = sourceHeight(e.path);
   const w = (m && m.width) || 0;
   const out = [];
-  const mode = originalMode(e.path, caps);
-  if (mode) {
+  const way = originalOf(e.path, caps);
+  if (way) {
+    const { mode } = way;
     out.push({
       quality: "original",
       label: "Original quality",
@@ -219,8 +271,10 @@ const options = (id, caps = {}) => {
       sizeBytes: srcSize,
       estimated: mode !== "direct",
       instant: true,
-      note: mode === "direct" ? "The file as it is — nothing to convert." : repackNote(e.path, duration),
-      ready: mode === "direct" || fs.existsSync(outFileFor(id, e.path, "original")),
+      // (every sound of the film is in it: none has to be chosen)
+      ...(mode === "direct" && way.play ? { whole: true } : {}),
+      note: mode === "direct" ? "The file as it is — nothing to convert." : repackNote(e.path, duration, way),
+      ready: mode === "direct" || fs.existsSync(outFileFor(id, e.path, variant("original", way.track, way.sound))),
     });
   }
   if (config.ffmpegAvailable) {
@@ -322,19 +376,22 @@ const waitOf = (key, job) => {
 
 // Where the device should fetch from, and whether it exists yet.
 const status = (id, quality, caps = {}) => {
-  const v = normQuality(quality);
-  const { q: base, a: audio } = splitV(v);
-  const q = v; // (jobs and files are keyed by the variant; answers say the plain quality)
   const e = entryFor(id);
   if (!e) return { state: "error", error: "not found" };
+  // (jobs and files are keyed by the variant; answers say the plain quality)
+  const { v: q, way } = variantOf(e.path, normQuality(quality), caps);
+  const { q: base, a: audio } = splitV(q);
   if (base === "original") {
-    const mode = originalMode(e.path, caps);
-    // the file as it is — unless another of its sounds was asked for: then a
-    // repackaging with that one (seconds, the picture copied)
-    if (mode === "direct" && !audio) {
-      return { state: "ready", quality: base, direct: true, url: `/stream/video/${id}`, sizeBytes: fs.statSync(e.path).size };
+    if (!way) return { state: "error", error: "this device can't play the original's video — pick 1080p or lower" };
+    if (way.mode === "direct") {
+      const m = metadata.getCached(e.path);
+      const { why, ...play } = way.play || {};
+      return {
+        state: "ready", quality: base, direct: true, url: `/stream/video/${id}`, sizeBytes: fs.statSync(e.path).size,
+        // what is in it, for a device that plays it with no server to ask
+        ...(way.play ? { whole: { ext: path.extname(e.path).slice(1).toLowerCase(), video: m.video, tracks: scanner.audioTracksOf(m) || [], play } } : {}),
+      };
     }
-    if (!mode) return { state: "error", error: "this device can't play the original's video — pick 1080p or lower" };
   }
   const file = outFileFor(id, e.path, q);
   const key = jobKey(id, q);
@@ -360,7 +417,8 @@ const status = (id, quality, caps = {}) => {
 // with a keepMs: a device's wish (offlinewish.js), kept until the phone comes back
 // and still ahead of the copies made ahead of time.
 const prepare = (id, quality, caps = {}, { keepMs = 0, person: asPerson = null } = {}) => {
-  const q = normQuality(quality);
+  const e = entryFor(id);
+  const q = e ? variantOf(e.path, normQuality(quality), caps).v : normQuality(quality);
   const key = jobKey(id, q);
   const person = asPerson != null ? !!asPerson : !(keepMs > 0);
   // a copy that failed before is tried again when somebody asks again
@@ -392,14 +450,13 @@ const prepare = (id, quality, caps = {}, { keepMs = 0, person: asPerson = null }
   // Room first: clear what is not needed, then refuse rather than fill the disk the
   // library and the downloads live on.
   sweep();
-  const e = entryFor(id);
   const opt = (options(id, caps).options || []).find((o) => o.quality === splitV(q).q);
-  const need = (opt && opt.sizeBytes) || (e ? fs.statSync(e.path).size : 0);
+  const need = (opt && opt.sizeBytes) || fs.statSync(e.path).size;
   if (roomFor(need) === false) {
     console.warn(`[offline] ${id} at ${q}: not made — the server is short on disk space`);
     return { state: "error", quality: splitV(q).q, error: "the server is short on disk space — try a smaller size, or again later" };
   }
-  const lane = isEncode(e.path, q, caps) ? "encode" : "copy";
+  const lane = isEncode(q) ? "encode" : "copy";
   jobs.set(key, { state: "queued", progress: 0, caps, keepMs, ahead: !person, wanted: person ? 1 : 0, lane, queuedAt: Date.now() });
   queue.push({ id, q, ahead: !person, lane });
   if (person) makeRoomFor(key);
@@ -425,8 +482,9 @@ const makeRoomFor = (key) => {
 
 // A person's Cancel. The copy stops when nobody else is waiting for it; one that is
 // also being made ahead of time goes back to being that.
-const cancel = (id, quality) => {
-  const q = normQuality(quality);
+const cancel = (id, quality, caps = {}) => {
+  const e = entryFor(id);
+  const q = e ? variantOf(e.path, normQuality(quality), caps).v : normQuality(quality);
   const key = jobKey(id, q);
   const job = jobs.get(key);
   if (!job || (job.state !== "queued" && job.state !== "working")) return { state: "idle", quality: splitV(q).q, cancelled: false };
@@ -453,31 +511,31 @@ const cancel = (id, quality) => {
 // The ffmpeg arguments for one job: this is where "original" becomes a copy instead
 // of an encode. `threads` (the background cap, cpuwork.js) is set on decoder,
 // filters and encoder alike, or ffmpeg takes every core for each.
-const argsFor = (srcPath, tmp, v, caps = {}, { threads = 0 } = {}) => {
-  const { q, a: audio } = splitV(v);
+const argsFor = (srcPath, tmp, v, { threads = 0, vf = null } = {}) => {
+  const { q, a: audio, s: as } = splitV(v);
   const m = metadata.getCached(srcPath);
   const cap = threads > 0 ? ["-threads", String(threads)] : [];
   // (the sound asked for — the first when none was)
   const head = ["-v", "error", "-nostdin", "-y", ...cap, ...(threads > 0 ? ["-filter_threads", String(threads)] : []), "-i", srcPath, "-map", "0:v:0", "-map", `0:a:${audio}?`];
   const tail = ["-movflags", "+faststart", "-progress", "pipe:1", "-f", "mp4", tmp];
-  const mode = q === "original" ? originalMode(srcPath, caps) : null;
-  if (mode === "remux" || (mode === "direct" && audio > 0)) {
+  if (q === "original") {
     const hevc = m && m.video && m.video.codec === "hevc";
-    const a = m && (m.audioStreams || [])[audio];
-    const audioOk = a && DIRECT_AUDIO.has(a.codec);
+    const t = m && (m.audioStreams || [])[audio];
+    const copied = as === "own" || (!as && t && DIRECT_AUDIO.has(t.codec));
     return [
       ...head,
       "-c:v", "copy",
       ...(hevc ? ["-tag:v", "hvc1"] : []), // the tag Apple (and Chrome) want on HEVC in MP4
-      ...(audioOk ? ["-c:a", "copy"] : ["-c:a", "aac", "-b:a", "192k", "-ac", "2"]),
+      ...(copied ? ["-c:a", "copy"] : soundLib.args(soundLib.plan({ ...soundLib.trackOf(m, audio), want: as ? "mc" : null }))),
+      // (what says "Dolby Vision" in an MP4 is written only when asked for like this)
+      ...(as === "own" || as === "full" ? ["-strict", "-2"] : []),
       ...tail,
     ];
   }
-  const target = q === "original" ? 1080 : Number(q);
   return [
     ...head,
     "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", ...cap,
-    "-vf", `scale=-2:'min(${target},ih)'`,
+    "-vf", vf || `scale=-2:'min(${Number(q)},ih)'`,
     "-pix_fmt", "yuv420p",
     // the sound: stereo AAC at 192k, never lower. Two channels because this copy is one
     // file for every phone of the house, and 5.1 is unchecked on an iPhone's AVPlayer.
@@ -488,11 +546,13 @@ const argsFor = (srcPath, tmp, v, caps = {}, { threads = 0 } = {}) => {
 
 // Does this job re-encode the picture (heavy), or only repackage it (the
 // disk's speed)?
-const isEncode = (srcPath, v, caps) => {
-  const { q, a } = splitV(v);
-  if (q !== "original") return true;
-  const mode = originalMode(srcPath, caps);
-  return !(mode === "remux" || (mode === "direct" && a > 0));
+const isEncode = (v) => splitV(v).q !== "original";
+
+// An HDR film made smaller is made SDR, its colours mapped, or it comes out grey. Null: this
+// server cannot.
+const colours = async (e, q, meta) => {
+  const height = 2 * Math.round(Math.min(Number(splitV(q).q), meta.height || Infinity) / 2);
+  return require("./prepared").vfFor({ src: e.path, srcMtime: mtimeOf(e.path), height, hdr: true }).catch(() => null);
 };
 
 const cpuwork = require("./cpuwork");
@@ -578,14 +638,17 @@ const pumpEncode = () => {
   let ask;
   try { ask = cpuwork.background.gate("encode", meta); } catch (err) { console.warn(`[offline] could not ask for a place to encode: ${err.message}`); return; }
   encodeAsk = ask;
-  ask.then((place) => {
+  ask.then(async (place) => {
     encodeAsk = null;
     for (;;) {
       const n = takeNext("encode");
       if (!n) { place.release(); return; }
       lanes.encode = n.key;
       try {
-        start({ ...n, place });
+        const m = metadata.getCached(n.e.path);
+        const vf = m && m.video && m.video.hdr ? await colours(n.e, n.q, m) : null;
+        if (jobs.get(n.key) !== n.job) { lanes.encode = null; continue; } // (cancelled meanwhile)
+        start({ ...n, place, vf });
         return;
       } catch (err) {
         lanes.encode = null;
@@ -599,7 +662,7 @@ const pumpEncode = () => {
   });
 };
 
-const start = ({ id, q, ahead, e, job, place }) => {
+const start = ({ id, q, ahead, e, job, place, vf = null }) => {
   fs.mkdirSync(DIR, { recursive: true });
   const out = outFileFor(id, e.path, q);
   const tmp = out + ".part";
@@ -616,7 +679,7 @@ const start = ({ id, q, ahead, e, job, place }) => {
   job.place = place || null;
   console.log(`[offline] preparing ${id} at ${q} (${path.basename(e.path)})${ahead ? " — made ahead of time" : ""}`);
   const child = require("../lib/children").track(
-    spawner.spawn(config.FFMPEG, argsFor(e.path, tmp, q, job.caps || {}, { threads: place ? cpuwork.background.threads() : 0 }), { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] }),
+    spawner.spawn(config.FFMPEG, argsFor(e.path, tmp, q, { threads: place ? cpuwork.background.threads() : 0, vf }), { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] }),
     "offline",
   );
   job.child = child;
@@ -741,4 +804,4 @@ const load = () => {
   return { running: running || null, since: j ? j.startedAt : null, progress: j ? j.progress || 0 : 0, queued: queue.length, waitingSince: oldest };
 };
 
-module.exports = { normQuality, status, prepare, cancel, fileFor, options, wishOptions, sweep, load, onReady, DIR, MAX_BYTES, QUALITIES, STALL_MS, _internals: { repackNote, toRemove, KEEP_MS, isDirect, originalMode, argsFor, normQuality, outFileFor, DIRECT_CONTAINERS, isEncode, spawner, jobs, queue, lanes, pump, checkStalls, waitOf, _reset: () => { jobs.clear(); queue.length = 0; lanes.copy = null; lanes.encode = null; encodeAsk = null; } } };
+module.exports = { normQuality, status, prepare, cancel, fileFor, options, wishOptions, sweep, load, onReady, DIR, MAX_BYTES, QUALITIES, STALL_MS, _internals: { repackNote, toRemove, KEEP_MS, isDirect, originalMode, originalOf, argsFor, normQuality, outFileFor, DIRECT_CONTAINERS, isEncode, spawner, jobs, queue, lanes, pump, checkStalls, waitOf, _reset: () => { jobs.clear(); queue.length = 0; lanes.copy = null; lanes.encode = null; encodeAsk = null; } } };

@@ -318,4 +318,4 @@ const bestTrack = (play, idx = 0) => {
   return t && t.best != null ? t.best : idx;
 };
 
-module.exports = { decide, bestTrack, factsOfItem, factsOfRelease, audioName, COPYABLE };
+module.exports = { decide, bestTrack, ownDecoderOnly, factsOfItem, factsOfRelease, audioName, COPYABLE };

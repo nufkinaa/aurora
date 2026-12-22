@@ -413,11 +413,11 @@ export const api = {
   popular: (profileId) => warmed(`/api/popular?profile=${encodeURIComponent(profileId || "")}`, 5 * 60 * 1000),
   party: (code) => json(`/api/party/${encodeURIComponent(code)}`),
   // q: original | 1080 | 720 | 480; hevc: this browser plays HEVC in MP4
-  offlineOptions: (id, hevc) => json(`/api/offline/options/${encodeURIComponent(id)}${hevc ? "?hevc=1" : ""}`),
-  offlinePrepare: (id, q, hevc) => post(`/api/offline/prepare/${encodeURIComponent(id)}?q=${encodeURIComponent(q || "720")}${hevc ? "&hevc=1" : ""}`, {}),
-  offlineStatus: (id, q, hevc) => json(`/api/offline/status/${encodeURIComponent(id)}?q=${encodeURIComponent(q || "720")}${hevc ? "&hevc=1" : ""}`),
+  offlineOptions: (id, plays) => json(`/api/offline/options/${encodeURIComponent(id)}?${plays}`),
+  offlinePrepare: (id, q, plays) => post(`/api/offline/prepare/${encodeURIComponent(id)}?q=${encodeURIComponent(q || "720")}&${plays}`, {}),
+  offlineStatus: (id, q, plays = "") => json(`/api/offline/status/${encodeURIComponent(id)}?q=${encodeURIComponent(q || "720")}&${plays}`),
   // the phone's Cancel: the server stops making a copy nobody else waits for
-  offlineCancel: (id, q) => post(`/api/offline/cancel/${encodeURIComponent(id)}?q=${encodeURIComponent(q || "720")}`, {}),
+  offlineCancel: (id, q, plays) => post(`/api/offline/cancel/${encodeURIComponent(id)}?q=${encodeURIComponent(q || "720")}&${plays}`, {}),
   // asked through the service worker so it keeps the answer for an offline boot (offline.js)
   warmOffline: (url) => json(url, { cache: "no-store" }),
   // "save it to this device too" before the server has it (docs/downloads.md)

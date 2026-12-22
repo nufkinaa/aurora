@@ -22,7 +22,7 @@ test('which wish covers a title', () => {
 });
 
 test('the body the server takes', () => {
-  expect(wishBody({type: 'show', imdbId: 'tt2', season: 2, episode: 5, title: 'Ep', showTitle: 'Show', jobId: 'j1'}, '720', {id: 'me', name: 'Pixel 9'}, true)).toEqual({
+  expect(wishBody({type: 'show', imdbId: 'tt2', season: 2, episode: 5, title: 'Ep', showTitle: 'Show', jobId: 'j1'}, '720', {id: 'me', name: 'Pixel 9'}, {hevc: true, caps: 'c1'})).toEqual({
     deviceId: 'me',
     deviceName: 'Pixel 9',
     scope: 'title',
@@ -35,6 +35,7 @@ test('the body the server takes', () => {
     showTitle: 'Show',
     quality: '720',
     hevc: true,
+    caps: 'c1',
   });
 });
 

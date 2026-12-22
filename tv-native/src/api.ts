@@ -411,7 +411,7 @@ type AudioInfo = { codec?: string; channels?: number; compatible?: boolean; prof
 // One audio stream of a multi-dub file (scanner audioTracksOf; only when there
 // are two or more). `original` = in the title's own language (TMDB), set by
 // /api/item — the track every player starts on.
-type AudioTrack = {
+export type AudioTrack = {
   index: number;
   language?: string | null;
   title?: string | null;
@@ -709,7 +709,7 @@ export type DiscoverMeta = HeroItem & {
 
 // A download job as /api/downloads lists it for the asker (publicJob + mine).
 // [android-phone] the server's offline copies (src/media/offline.js)
-type OfflineOption = {quality: string; label: string; detail?: string; sizeBytes: number; estimated?: boolean; instant?: boolean; note?: string; ready?: boolean};
+type OfflineOption = {quality: string; label: string; detail?: string; sizeBytes: number; estimated?: boolean; instant?: boolean; note?: string; ready?: boolean; whole?: boolean};
 // One sound of a file, as /api/offline/options lists them (only when there are several).
 type OfflineSound = {index: number; language?: string | null; title?: string | null; codec?: string | null; channels?: number; commentary?: boolean};
 // A wish (docs/downloads.md): this device waits for a title the library does not hold yet.
@@ -754,7 +754,14 @@ type OfflineWishBody = {
   poster?: string;
   quality: string;
   hevc?: boolean;
+  caps?: string | null;
 };
+/** What a copy is asked for with: does this phone play HEVC, and its whole report (av.ts). */
+export type SaveDevice = {hevc: boolean; caps: string | null};
+const deviceQ = (d: SaveDevice) => `${d.hevc ? '&hevc=1' : ''}${d.caps ? `&caps=${d.caps}` : ''}`;
+const soundQ = (a: number) => (a > 0 ? `&a=${a}` : '');
+/** The film's own file is the copy: what is in it. */
+export type WholeFile = {ext: string; video?: VideoInfo | null; tracks: AudioTrack[]; play: unknown};
 type OfflineStatus = {
   state: 'idle' | 'queued' | 'working' | 'ready' | 'error' | 'unavailable' | string;
   quality?: string;
@@ -764,6 +771,7 @@ type OfflineStatus = {
   sizeBytes?: number;
   audio?: number;
   direct?: boolean;
+  whole?: WholeFile;
   wait?: {reason: string; text: string; before?: number} | null;
 };
 export type MyDownload = DownloadJob & {
@@ -2291,17 +2299,17 @@ export const api = {
   // [android-phone] A copy to keep ON THE PHONE — the website's offline flow
   // (src/media/offline.js): what can be made for this file, ask for one, poll
   // until it is ready, then fetch `url` (the phone does that with Android's
-  // DownloadManager — phone/offline/). `hevc`: this device plays HEVC, so the
-  // original may be a plain repackage. Cancel: the copy stops when nobody else waits.
+  // DownloadManager — phone/offline/). `d`: what this phone plays; where that is the film's own
+  // file, that is the original. Cancel: the copy stops when nobody else waits.
   // `a`: the file's n-th sound (0 = the first, as before) — one copy, one sound
   // (docs/downloads.md); `audio` lists them when there are several.
-  offlineOptions: (id: string, hevc: boolean) =>
-    request<{options: OfflineOption[]; audio?: OfflineSound[]; duration?: number; error?: string}>(`/api/offline/options/${encodeURIComponent(id)}${hevc ? '?hevc=1' : ''}`),
-  offlinePrepare: (id: string, q: string, hevc: boolean, a = 0) =>
-    post<OfflineStatus>(`/api/offline/prepare/${encodeURIComponent(id)}?q=${encodeURIComponent(q)}${a > 0 ? `&a=${a}` : ''}${hevc ? '&hevc=1' : ''}`, {}),
-  offlineStatus: (id: string, q: string, hevc: boolean, a = 0) =>
-    request<OfflineStatus>(`/api/offline/status/${encodeURIComponent(id)}?q=${encodeURIComponent(q)}${a > 0 ? `&a=${a}` : ''}${hevc ? '&hevc=1' : ''}`),
-  offlineCancel: (id: string, q: string, a = 0) => post<OfflineStatus>(`/api/offline/cancel/${encodeURIComponent(id)}?q=${encodeURIComponent(q)}${a > 0 ? `&a=${a}` : ''}`, {}),
+  offlineOptions: (id: string, d: SaveDevice) =>
+    request<{options: OfflineOption[]; audio?: OfflineSound[]; duration?: number; error?: string}>(`/api/offline/options/${encodeURIComponent(id)}?q=original${deviceQ(d)}`),
+  offlinePrepare: (id: string, q: string, d: SaveDevice, a = 0) =>
+    post<OfflineStatus>(`/api/offline/prepare/${encodeURIComponent(id)}?q=${encodeURIComponent(q)}${soundQ(a)}${deviceQ(d)}`, {}),
+  offlineStatus: (id: string, q: string, d: SaveDevice, a = 0) =>
+    request<OfflineStatus>(`/api/offline/status/${encodeURIComponent(id)}?q=${encodeURIComponent(q)}${soundQ(a)}${deviceQ(d)}`),
+  offlineCancel: (id: string, q: string, d: SaveDevice, a = 0) => post<OfflineStatus>(`/api/offline/cancel/${encodeURIComponent(id)}?q=${encodeURIComponent(q)}${soundQ(a)}${deviceQ(d)}`, {}),
   // [offline-phone] "Save it to this device as soon as it is on the server" — a wish
   // (docs/downloads.md): this device's, the size sheet before the file exists, make
   // one, cancel / dismiss one, and "saved here" (the wish ends).

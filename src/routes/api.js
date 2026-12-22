@@ -596,7 +596,9 @@ router.get("/sw-manifest.json", (req, res) => {
 // Offline copies (media/offline.js): ask for one, then poll until ready.
 // `q`: original | 1080 | 720 | 480 (default 720). `hevc=1`: this device's
 // browser plays HEVC in MP4, so "original" may be a plain repackage.
-const offlineCaps = (req) => ({ hevc: req.query.hevc === "1" });
+// `caps=<id>`: what this device has said it plays (routes/avcaps.js); where that is the file
+// itself, "original" is the file. `mc=1`: a browser with more than two speakers.
+const offlineCaps = (req) => ({ hevc: req.query.hevc === "1", id: req.query.caps ? String(req.query.caps) : null, mc: req.query.mc === "1" });
 router.get("/api/offline/options/:id", (req, res) => {
   res.json(require("../media/offline").options(req.params.id, offlineCaps(req)));
 });
@@ -620,7 +622,7 @@ router.get("/api/offline/wish-options", (req, res) => {
 });
 // The phone's Cancel: the copy stops when nobody else is waiting for it.
 router.post("/api/offline/cancel/:id", (req, res) => {
-  res.json(require("../media/offline").cancel(req.params.id, offlineQ(req)));
+  res.json(require("../media/offline").cancel(req.params.id, offlineQ(req), offlineCaps(req)));
 });
 
 // Watch parties: what's on right now (the Home strip), and one party by

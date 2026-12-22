@@ -9,8 +9,9 @@
 // The service worker answers /offline/media/<id> (with Range) from the parts, or from the
 // single entry of an older copy. A stopped save carries on from the first missing part; a file
 // that changed on the server (its validator moved) starts again.
-import { api } from "./api.js";
+import { api, capsId } from "./api.js";
 import { sameAudio } from "./lang.js";
+import { surroundOk } from "./sound.js";
 import { ls, playerPrefs } from "./store.js";
 
 const DB = "aurora-offline";
@@ -118,6 +119,10 @@ export const canHevc = () => {
     return false;
   }
 };
+/** What this browser plays, for the server that makes the copy: its whole report (avcaps.js), and
+ *  whether it has the speakers for the film's own channels. */
+export const devicePlays = () => ({ ...(canHevc() ? { hevc: "1" } : {}), ...(capsId() ? { caps: capsId() } : {}), ...(surroundOk() ? { mc: "1" } : {}) });
+const playsQ = () => new URLSearchParams(devicePlays()).toString();
 
 // The quality to save at: "ask" (the default — a sheet with sizes), or one
 // of original / 1080 / 720 / 480 remembered from Preferences or the sheet.
@@ -455,12 +460,12 @@ const saveOne = async (item, onProgress, choose, signal) => {
     const t = setTimeout(done, ms);
     if (signal) signal.addEventListener("abort", done, { once: true });
   });
-  const hevc = canHevc();
+  const plays = playsQ();
   // 0. what can be made, and which one
   let options;
   let sounds = [];
   try {
-    ({ options = [], audio: sounds = [] } = await api.offlineOptions(item.id, hevc));
+    ({ options = [], audio: sounds = [] } = await api.offlineOptions(item.id, plays));
   } catch (e) {
     // no server right now: a save that was under way waits for the next chance
     if (isNetError(e) || (typeof navigator !== "undefined" && navigator.onLine === false)) throw Object.assign(new Error("no connection"), { pause: "offline" });
@@ -506,10 +511,10 @@ const saveOne = async (item, onProgress, choose, signal) => {
     // 1. a playable file at that quality. A copy that has to wait says why;
     // a Cancel tells the server too.
     // (a pause leaves the server's copy being made: Resume finds it further on)
-    const stopServer = () => { if (!pausing.has(item.id) && !holding.has(item.id)) api.offlineCancel(item.id, variant).catch(() => {}); };
+    const stopServer = () => { if (!pausing.has(item.id) && !holding.has(item.id)) api.offlineCancel(item.id, variant, plays).catch(() => {}); };
     let st;
     for (let misses = 0; ; ) {
-      try { st = await api.offlinePrepare(item.id, variant, hevc); break; } catch (e) {
+      try { st = await api.offlinePrepare(item.id, variant, plays); break; } catch (e) {
         if (aborted()) bail();
         // the server answered with a reason (a full disk…): that is the answer
         if (!isNetError(e) && navigator.onLine !== false) throw e;
@@ -532,7 +537,7 @@ const saveOne = async (item, onProgress, choose, signal) => {
       await nap(repackage && st.state === "working" ? 800 : 2000);
       if (aborted()) { stopServer(); bail(); }
       try {
-        st = await api.offlineStatus(item.id, variant, hevc);
+        st = await api.offlineStatus(item.id, variant, plays);
         misses = 0;
       } catch (e) {
         // a phone on the move loses the line for a moment: the copy goes on
@@ -932,7 +937,7 @@ const transfer = async (id, st, onProgress, signal, opts = {}) => {
         if (e && (e.changed || e.name === "QuotaExceededError")) throw e;
         if (e && e.gone) {
           // the server's copy was cleared (it keeps them half a day): made again
-          const again = await api.offlinePrepare(id, opts.variant || st.quality || "720", canHevc()).catch(() => null);
+          const again = await api.offlinePrepare(id, opts.variant || st.quality || "720", playsQ()).catch(() => null);
           if (!again || again.state === "error") throw new Error((again && again.error) || "the copy is no longer on the server");
           onProgress({ phase: "preparing", pct: again.progress || 0, note: "the server is making the copy again", waiting: again.state === "queued" });
           await new Promise((r) => setTimeout(r, 3000));

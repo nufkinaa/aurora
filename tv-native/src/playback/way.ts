@@ -42,5 +42,6 @@ export const wayOf = (it: Item, dub: number): Way => {
   if (!plan && base && ((it.audio && it.audio.compatible === false) || !it.videoUrl || dub > 0)) {
     return {kind: 'server', v: it.videoUrl ? 'copy' : 'h264', play, told: false};
   }
-  return {kind: 'direct', url: assetUrl(it.videoUrl) as string, play: playOf(play, dub), told: plan === 'direct', heard: heardOf(dub, it.audioTracks?.length || 0)};
+  // (with no server behind it, a copy on the phone: it was made on this phone's word)
+  return {kind: 'direct', url: assetUrl(it.videoUrl) as string, play: playOf(play, dub), told: plan === 'direct' || (!base && !!play), heard: heardOf(dub, play?.tracks?.length || it.audioTracks?.length || 0)};
 };

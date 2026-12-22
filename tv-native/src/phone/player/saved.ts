@@ -3,6 +3,7 @@
 import {useEffect} from 'react';
 import {AppState} from 'react-native';
 import {api, getActiveProfile, Item} from '../../api';
+import {bestTrack, playOf, readPlay} from '../../avCaps';
 import {resumePoint} from '../../episodeRules';
 import {askRate, placed, sayFrom} from '../../playback/parts/arm';
 import {at as place} from '../../playback/parts/label';
@@ -80,6 +81,13 @@ export const useSaved = (p: Session, copy: Saved) => {
       duration: copy.duration,
       videoUrl: file(copy.file!),
     } as Item;
+    // the film's own file: every sound of it this phone plays can be chosen
+    if (copy.whole) {
+      const play = readPlay(copy.whole.play);
+      Object.assign(item, {play, video: copy.whole.video, audioTracks: copy.whole.tracks.filter(t => playOf(play, t.index)?.mode === 'direct')});
+      p.audioChosen = true;
+      p.s.audioIdx = bestTrack(play, copy.audio || 0);
+    }
     p.set({item, duration: p.dur});
     p.addSubs(copy.subs.flatMap((t, i) => (t.file ? [{label: t.label || `Subtitles ${i + 1}`, lang: t.lang, url: file(t.file)}] : [])));
     askRate(p);

@@ -205,7 +205,9 @@ export const addStream = (p: Session) => {
   let asks = 0;
   p.switchAudio = (idx, label) => {
     const base = p.streamBase();
-    if (idx === p.s.audioIdx || !base) return;
+    const way = p.s.item && !p.switched && (p.s.onServer ? p.codec === 'copy' : p.loaded) ? wayOf(p.s.item, idx) : null;
+    const inFile = way?.kind === 'direct' && way.told && !!way.heard;
+    if (idx === p.s.audioIdx || !(base || inFile)) return;
     track('feat', {f: 'audio_track'});
     trail('play', {e: 'audio', v: label});
     p.audioChosen = true;
@@ -216,7 +218,6 @@ export const addStream = (p: Session) => {
     const lang = audioPick((p.s.item?.audioTracks || []).find(t => t.index === idx)?.language);
     if (lang) rememberPick(p.profileId, 'audioLang', lang);
     const at = p.s.seekPreview ?? p.cur;
-    const way = p.s.item && !p.switched && (p.s.onServer ? p.codec === 'copy' : p.loaded) ? wayOf(p.s.item, idx) : null;
     if (way?.kind === 'direct' && way.told && way.heard) {
       before = null;
       const own = !p.s.onServer && !!p.decision; // (the file is what plays)
@@ -226,7 +227,7 @@ export const addStream = (p: Session) => {
       else p.playFile(way.url, at, way.heard);
       return;
     }
-    p.startStreamAt(base, at, p.formFor(idx), {fallbackToZero: at < 5}).then(ok => {
+    p.startStreamAt(base!, at, p.formFor(idx), {fallbackToZero: at < 5}).then(ok => {
       if (p.gone || mine !== asks) return; // (one chosen after it goes on asking)
       const was = before!;
       before = null;

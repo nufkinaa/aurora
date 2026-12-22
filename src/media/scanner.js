@@ -1478,6 +1478,7 @@ const subtitleFilesOf = (videoAbs) => {
 };
 
 module.exports = {
+  audioTracksOf,
   index,
   events,
   scan,

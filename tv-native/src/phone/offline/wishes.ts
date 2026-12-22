@@ -6,7 +6,7 @@ import {useEffect, useState} from 'react';
 import {api, getActiveProfile, OfflineWish} from '../../api';
 import {registerProfileCache} from '../../profileScope';
 import {loadDevice} from '../../remote/identity';
-import {offlineFor, onOfflineNews, phoneHevc, saveItemOf, saveOffline} from './store';
+import {offlineFor, onOfflineNews, phoneSays, saveItemOf, saveOffline} from './store';
 import {ACTIVE_STATES} from './rules';
 import {wishBody, wishFor, wishMessage, wishesToSave, WishTarget} from './wishRules';
 
@@ -61,8 +61,8 @@ const upsert = (w: OfflineWish) => {
 export async function addWish(t: WishTarget, quality: string): Promise<OfflineWish | null> {
   const profileId = getActiveProfile();
   if (!profileId) throw new Error('pick a profile first');
-  const [d, h] = await Promise.all([device(), phoneHevc()]);
-  const r = await api.offlineWishAdd(profileId, wishBody(t, quality, d, h));
+  const [d, says] = await Promise.all([device(), phoneSays()]);
+  const r = await api.offlineWishAdd(profileId, wishBody(t, quality, d, says));
   if (r && r.error) throw new Error(r.error);
   if (r && r.wish && profileId === getActiveProfile()) {
     upsert(r.wish);

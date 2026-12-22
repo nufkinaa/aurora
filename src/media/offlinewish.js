@@ -29,6 +29,7 @@ const data = () => {
   return s.wishes;
 };
 const save = () => deps.store.save();
+const capsOf = (w) => ({ hevc: !!w.hevc, id: w.caps || null, mc: !!w.mc });
 
 // What a client sees: the wish, plus how far the server's copy is when it is
 // ready (the copy's own status — a client may poll /api/offline/status too).
@@ -45,7 +46,7 @@ const publicWish = (w) => {
   };
   if (w.state === "ready" && w.libraryId) {
     try {
-      const st = deps.offline.status(w.libraryId, w.readyQuality || w.quality, { hevc: !!w.hevc });
+      const st = deps.offline.status(w.libraryId, w.readyQuality || w.quality, capsOf(w));
       out.copy = { state: st.state, progress: st.progress || (st.state === "ready" ? 1 : 0), sizeBytes: st.sizeBytes || null, error: st.error || null };
     } catch {}
   }
@@ -117,7 +118,7 @@ const add = (profileId, body = {}) => {
     episode: b.type === "show" && b.scope === "title" ? num(b.episode) : null,
     title: clip(b.title, 160) || w.title || null, showTitle: clip(b.showTitle, 160) || w.showTitle || null,
     poster: clip(b.poster, 500) || w.poster || null,
-    quality: String(b.quality), hevc: !!b.hevc,
+    quality: String(b.quality), hevc: !!b.hevc, caps: /^[0-9a-f]{16}$/.test(String(b.caps || "")) ? String(b.caps) : null, mc: !!b.mc,
     pushKey: /^[a-f0-9]{64}$/.test(String(b.pushKey || "")) ? String(b.pushKey) : null,
     updatedAt: now,
   });
@@ -148,7 +149,7 @@ const remove = (profileId, id, { saved = false } = {}) => {
   const gone = [w, ...(saved ? [] : data().filter((x) => x.parentId === w.id))];
   for (const x of gone) {
     if (!saved && x.asked && x.libraryId) {
-      try { deps.offline.cancel(x.libraryId, x.readyQuality || x.quality); } catch {}
+      try { deps.offline.cancel(x.libraryId, x.readyQuality || x.quality, capsOf(x)); } catch {}
     }
   }
   const ids = new Set(gone.map((x) => x.id));
@@ -185,7 +186,7 @@ const awaits = (w, job) => {
 // cannot play the original's picture — the best re-encode the file offers.
 const qualityFor = (w, libId) => {
   let opts = [];
-  try { opts = (deps.offline.options(libId, { hevc: !!w.hevc }).options || []).map((o) => o.quality); } catch {}
+  try { opts = (deps.offline.options(libId, capsOf(w)).options || []).map((o) => o.quality); } catch {}
   if (!opts.length || opts.includes(w.quality)) return { q: w.quality, note: null };
   const order = ["1080", "720", "480"];
   const want = w.quality === "original" ? 0 : order.indexOf(w.quality);
@@ -211,7 +212,7 @@ const makeReady = (w, libId, { quiet = false } = {}) => {
   // copies, and the copy folder keeps it a few days, in case the phone only comes back
   // tomorrow.
   try {
-    const st = deps.offline.prepare(libId, q, { hevc: !!w.hevc }, { keepMs: KEEP_COPY_MS, person: true });
+    const st = deps.offline.prepare(libId, q, capsOf(w), { keepMs: KEEP_COPY_MS, person: true });
     w.asked = st && (st.state === "queued" || st.state === "working");
     if (st && st.state === "error") w.note = [w.note, `The server could not prepare it yet: ${st.error}.`].filter(Boolean).join(" ");
     else if (st && st.state === "ready") pushReady(w);
@@ -232,7 +233,7 @@ const childFor = (parent, libItem, job) => {
     deviceId: parent.deviceId, deviceName: parent.deviceName, scope: "title", type: "show",
     imdbId: parent.imdbId, jobId: job.id, season: Number(job.season), episode: Number(job.episode),
     title: libItem.title || `Episode ${job.episode}`, showTitle: parent.showTitle || parent.title,
-    poster: parent.poster, quality: parent.quality, hevc: parent.hevc, pushKey: parent.pushKey, updatedAt: deps.now(),
+    poster: parent.poster, quality: parent.quality, hevc: parent.hevc, caps: parent.caps, mc: parent.mc, pushKey: parent.pushKey, updatedAt: deps.now(),
   });
   return c;
 };

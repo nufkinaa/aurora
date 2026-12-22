@@ -80,11 +80,11 @@ test("the same device asking again is ONE wish (quality updated); another device
 
 test("a title already in the library is ready at once, and its copy is started as a person's request kept for days", () => {
   fresh({ library: { "tt1000001||": { id: "lib1", title: "A Film" } } });
-  const w = wishes.add("p1", film({ hevc: true })).wish;
+  const w = wishes.add("p1", film({ hevc: true, caps: "0123456789abcdef" })).wish;
   assert.equal(w.state, "ready");
   assert.equal(w.libraryId, "lib1");
   assert.equal(world.prepared.length, 1);
-  assert.deepEqual(world.prepared[0].caps, { hevc: true });
+  assert.deepEqual(world.prepared[0].caps, { hevc: true, id: "0123456789abcdef", mc: false });
   assert.equal(world.prepared[0].opts.person, true);
   assert.ok(world.prepared[0].opts.keepMs >= 24 * 3600 * 1000);
   assert.equal(w.copy.state, "queued");

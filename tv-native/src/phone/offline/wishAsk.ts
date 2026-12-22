@@ -4,7 +4,7 @@ import {api} from '../../api';
 import {showToast} from '../../toast';
 import {choose} from './choose';
 import type {OfflineQuality, Option} from './rules';
-import {offlinePrefs, phoneHevc} from './store';
+import {offlinePrefs, phoneSays} from './store';
 import {addWish, removeWish, wishOf} from './wishes';
 import {wishOn, WishTarget} from './wishRules';
 
@@ -13,7 +13,7 @@ export async function sizeFor(t: WishTarget, times = 1): Promise<OfflineQuality 
   const known = offlinePrefs().quality;
   if (known !== 'ask') return known;
   const {options} = await api
-    .offlineWishOptions({type: t.type, imdbId: t.imdbId, season: t.season, episode: t.episode, duration: t.duration, hevc: await phoneHevc()})
+    .offlineWishOptions({type: t.type, imdbId: t.imdbId, season: t.season, episode: t.episode, duration: t.duration, hevc: (await phoneSays()).hevc})
     .catch(() => ({options: [] as Option[]}));
   const said = await choose({options: options?.length ? options : [{quality: '720', sizeBytes: 0}], size: null, sounds: [], times});
   return said && said.size;

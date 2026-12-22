@@ -74,7 +74,7 @@ export const addWish = async (target, quality) => {
     showTitle: target.showTitle || undefined,
     poster: target.poster || undefined,
     quality,
-    hevc: offline.canHevc(),
+    ...offline.devicePlays(),
     pushKey: (await pushKey()) || undefined,
   };
   const r = await api.offlineWishAdd(state.profile.id, body);
@@ -99,7 +99,7 @@ export const askWish = async (target) => {
     ...(target.season != null ? { season: target.season } : {}),
     ...(target.episode != null ? { episode: target.episode } : {}),
     ...(target.duration ? { duration: Math.round(target.duration) } : {}),
-    ...(offline.canHevc() ? { hevc: "1" } : {}),
+    ...offline.devicePlays(),
   };
   let options = [];
   try { options = (await api.offlineWishOptions(q)).options || []; } catch {}

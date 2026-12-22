@@ -79,3 +79,18 @@ test('the size they always take does not fit: asked again with the room there is
   store.removeOffline('f2', null);
   free = 1e12;
 });
+
+test("the film's own file: kept under its own name, with every sound; no language is asked for", async () => {
+  const whole = {ext: 'mkv', tracks: [{index: 0, language: 'heb'}, {index: 1, language: 'eng'}], play: {mode: 'direct'}};
+  const asked: string[] = [];
+  Object.assign(api, {
+    offlineOptions: async () => ({options: [{quality: 'original', sizeBytes: 100, whole: true}], audio: whole.tracks}),
+    offlinePrepare: async (_id: string, q: string) => (asked.push(q), {state: 'ready', url: '/stream/video/f4', sizeBytes: 100, direct: true, whole}),
+  });
+  store.setLanguages(() => ({read: 'he'}));
+  store.setOfflinePrefs({quality: 'original'});
+  expect(await store.saveOffline({...film, id: 'f4', originalLanguage: 'en'}, async () => null)).toBe('started');
+  expect(asked).toEqual(['original']);
+  expect(store.offlineFor('f4')).toMatchObject({audio: 1, whole, file: expect.stringMatching(/\.mkv$/)});
+  store.removeOffline('f4', null);
+});

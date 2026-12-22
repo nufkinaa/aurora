@@ -4,12 +4,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {useEffect, useState} from 'react';
 import {AppState, NativeModules, Platform} from 'react-native';
-import {api, ApiError, artSrc, getActiveProfile, getBaseUrl, HeroItem, mediaHeaders} from '../../api';
+import {api, ApiError, artSrc, getActiveProfile, getBaseUrl, HeroItem, mediaHeaders, SaveDevice, WholeFile} from '../../api';
+import {currentCapsId} from '../../av';
 import {askWithDownload} from '../../homeScreen';
 import {showToast} from '../../toast';
 import {PHONE_APP_VERSION} from '../../update';
 import {knowHere} from './reach';
-import {ACTIVE_STATES, copyName, defaultSound, fits, fromSaver, JobState, MOVING_STATES, OfflineQuality, Option, pickOption, roomFor, sameLang, SaverStatus, SIZES, Sound, soundLabel} from './rules';
+import {ACTIVE_STATES, copyName, defaultSound, fits, fromSaver, JobState, MOVING_STATES, OfflineQuality, Option, pickOption, roomFor, sameLang, SaverStatus, SIZES, Sound} from './rules';
 import {FINISHED_AT, STORAGE_DEFAULTS, StoragePrefs, Volume} from './storage';
 
 type Native = {
@@ -43,7 +44,8 @@ export type Saved = {
   quality: string;
   /** the file's n-th sound this copy carries (0 = the first) */
   audio?: number;
-  audioLabel?: string | null;
+  /** it is the film's own file, every sound of it inside */
+  whole?: WholeFile | null;
   sizeBytes: number;
   file: string | null;
   subs: SavedSub[];
@@ -267,13 +269,14 @@ async function finish(it: Saved) {
   tell({kind: 'landed', it: {...it, ...done}});
 }
 
-export const phoneHevc = async () => {
+/** What this phone plays, for the server that makes the copy. */
+export const phoneSays = async (): Promise<SaveDevice> => {
   if (hevc === null) {
     const av = (NativeModules as {AuroraAv?: {getCapabilities: () => Promise<{video?: Record<string, unknown>}>}}).AuroraAv;
     const video = (await av?.getCapabilities().catch(() => null))?.video;
     hevc = !!(video && (video.hevc || video.h265));
   }
-  return hevc;
+  return {hevc, caps: currentCapsId()};
 };
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 
@@ -302,7 +305,7 @@ export const setLanguages = (fn: typeof languages) => {
 };
 
 const lookAt = async (id: string) => {
-  const r = await api.offlineOptions(id, await phoneHevc());
+  const r = await api.offlineOptions(id, await phoneSays());
   if (!r.options?.length) throw new Error('nothing to make of it');
   return {options: r.options as Option[], sounds: r.audio && r.audio.length > 1 ? r.audio : []};
 };
@@ -315,7 +318,7 @@ type Got = Awaited<ReturnType<typeof lookAt>>;
 async function decide({options, sounds}: Got, item: Pick<SaveItem, 'originalLanguage'>, choose: Chooser, o: SaveOpts, times = 1) {
   const usual = defaultSound(sounds, languages().heard, item.originalLanguage);
   const wanted = (o.quality || prefs.quality) as OfflineQuality;
-  const ask = {options, size: wanted === 'ask' ? null : wanted, sounds: o.quality ? [] : openSounds(sounds, usual), times};
+  const ask = {options, size: wanted === 'ask' ? null : wanted, sounds: o.quality || pickOption(options, wanted)?.whole ? [] : openSounds(sounds, usual), times};
   let said = ask.size && !ask.sounds.length ? {size: ask.size, sound: null} : await choose(ask);
   if (said && !o.quality) {
     // the size they always take does not fit here: once more, with the ones that do
@@ -331,9 +334,9 @@ async function decide({options, sounds}: Got, item: Pick<SaveItem, 'originalLang
   return said && {size: said.size, speaks: said.sound === null ? null : sounds[said.sound].language || null, ...copyAt({options, sounds}, said.size, said.sound ?? usual)};
 }
 /** The copy a size and a sound come to. */
-const copyAt = ({options, sounds}: Got, size: OfflineQuality, audio: number) => {
+const copyAt = ({options}: Got, size: OfflineQuality, audio: number) => {
   const opt = pickOption(options, size) || options[0];
-  return {quality: opt.quality, sizeBytes: opt.sizeBytes || 0, audio, audioLabel: sounds.length ? soundLabel(sounds[audio]) : null};
+  return {quality: opt.quality, sizeBytes: opt.sizeBytes || 0, audio};
 };
 const entryOf = (item: SaveItem, profileId: string, more: Partial<Saved>): Saved => ({
   id: item.id,
@@ -375,8 +378,8 @@ export async function saveOffline(item: SaveItem, choose: Chooser, o: SaveOpts =
   try {
     const pick = await decide(await lookAt(item.id), item, choose, o);
     if (!pick) return 'stopped';
-    const {quality, sizeBytes, audio, audioLabel} = pick;
-    const entry = entryOf(item, profileId, {quality, sizeBytes, audio, audioLabel, kept: o.kept || null});
+    const {quality, sizeBytes, audio} = pick;
+    const entry = entryOf(item, profileId, {quality, sizeBytes, audio, kept: o.kept || null});
     add([entry]);
     return drive(entry);
   } catch (e) {
@@ -438,14 +441,14 @@ async function drive(first: Saved, quiet = false): Promise<SaveResult> {
   try {
     put(it, {state: 'preparing', error: null, why: null});
     if (it.bare) it = await fill(it);
-    const h = await phoneHevc();
-    let st = await api.offlinePrepare(it.id, it.quality, h, it.audio || 0);
+    const says = await phoneSays();
+    let st = await api.offlinePrepare(it.id, it.quality, says, it.audio || 0);
     let misses = 0;
     while (st.state === 'queued' || st.state === 'working') {
       if (!alive()) return halt();
       await sleep(st.state === 'working' && (st.progress || 0) > 0.8 ? 800 : 2000);
       try {
-        st = await api.offlineStatus(it.id, it.quality, h, it.audio || 0);
+        st = await api.offlineStatus(it.id, it.quality, says, it.audio || 0);
         misses = 0;
       } catch (e) {
         if ((e instanceof ApiError && e.status > 0) || ++misses >= 6) throw e;
@@ -457,8 +460,8 @@ async function drive(first: Saved, quiet = false): Promise<SaveResult> {
     if (!roomFor(size * (1 - (getFor(it.id, it.profileId)?.pct || 0)), await freeSpace())) throw new Error('no room');
     // (each profile its own file: a child's copy and a grown-up's are never one)
     const key = `${it.profileId}-${it.id}-${it.quality}${it.audio ? `-a${it.audio}` : ''}`;
-    const r = await N!.save(key, getBaseUrl() + st.url, mediaHeaders(), `${fileName(it)}.mp4`, copyName(it), prefs.wifiOnly && !it.mobile);
-    put(it, {state: 'saving', key: r.key, file: r.file, sizeBytes: size, waitingWifi: false});
+    const r = await N!.save(key, getBaseUrl() + st.url, mediaHeaders(), `${fileName(it)}.${st.whole?.ext || 'mp4'}`, copyName(it), prefs.wifiOnly && !it.mobile);
+    put(it, {state: 'saving', key: r.key, file: r.file, whole: st.whole || null, sizeBytes: size, waitingWifi: false});
     tick();
     return 'started';
   } catch (e) {
@@ -526,7 +529,7 @@ export async function cancelOffline(id: string) {
   items = items.filter(x => rk(x) !== rk(it));
   emit();
   tell({kind: 'stopped', it});
-  if (it.state === 'preparing') api.offlineCancel(id, it.quality, it.audio || 0).catch(() => {});
+  if (it.state === 'preparing') phoneSays().then(d => api.offlineCancel(id, it.quality, d, it.audio || 0)).catch(() => {});
   if (it.key) await N?.stopSave(it.key).catch(() => false);
   if (it.file) await N?.remove(it.file).catch(() => false);
 }

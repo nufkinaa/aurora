@@ -306,6 +306,7 @@ const start = async (job, { threads = 0 } = {}) => {
 };
 
 module.exports = {
+  vfFor,
   get DIR() { return DIR; }, list, usedBytes, ready, forItem, fileFor, remove, reconcile, freeBytes, start, sourceOf, keyOf,
   _internals: { argsFor, vfFor, fileName, seams, theStore, setStore: (s) => { store = s; }, files, setDir: (d) => { DIR = d; store = null; } },
 };

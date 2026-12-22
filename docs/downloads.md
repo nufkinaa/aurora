@@ -142,7 +142,7 @@ added, never renamed.
 | Route | |
 | --- | --- |
 | `GET /api/profiles/:id/offline-wishes?device=` | this device's wishes |
-| `POST /api/profiles/:id/offline-wishes` | `{ deviceId, deviceName?, scope: "title" \| "season" \| "show", type, imdbId \| jobId, season?, episode?, title?, showTitle?, poster?, quality, hevc?, pushKey? }`; asking again updates the same wish |
+| `POST /api/profiles/:id/offline-wishes` | `{ deviceId, deviceName?, scope: "title" \| "season" \| "show", type, imdbId \| jobId, season?, episode?, title?, showTitle?, poster?, quality, hevc?, caps?, mc?, pushKey? }`; asking again updates the same wish |
 | `DELETE …/offline-wishes/:wishId` | cancel, or dismiss a failed one |
 | `POST …/offline-wishes/:wishId/saved` | the device has its copy; the wish ends |
 | `GET /api/offline/wish-options` | the sizes to choose from before the file exists |

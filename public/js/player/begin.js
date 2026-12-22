@@ -400,7 +400,7 @@ export const addBegin = (player) => {
       let prepared = false;
       if (!jitOk && !copyOk) {
         try {
-          const st = await api.offlineStatus(item.id, "1080", false);
+          const st = await api.offlineStatus(item.id, "1080");
           if (st && st.state === "ready" && st.url && !st.direct && !player.exited) {
             mark("decision", { why: "play-ready copy on the server" });
             item.videoUrl = st.url;
