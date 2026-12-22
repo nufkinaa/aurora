@@ -1,7 +1,5 @@
-// /api/home and /api/library through the real routes, in a PRIVATE copy of
-// the server (the trick of test/recs-api.test.js: src/ copied to a temp root
-// with its own config.json and data/ — the repo's data/ and the live server
-// are out of reach, every outside request is refused).
+// /api/home and /api/library through the real routes, on a private
+// server (test/support/home.js).
 //
 // What is pinned: an unchanged Home is served from memory with the same bytes
 // and a strong validator, and is a 304 for a client that has it; and the
@@ -9,17 +7,15 @@
 // must (that profile's own writes: only that profile's; the library, the
 // settings, who the profiles are: everybody's), a kids profile's answer is
 // its own, and the TV's slim shape and the placeholder variant are their own.
-const { test, before, after } = require("node:test");
+const { test, before } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const http = require("http");
 const zlib = require("zlib");
+const home = require("./support/home");
 
-const REPO = path.join(__dirname, "..");
-let root, server, base, S, profiles, memo, scanner;
-const realFetch = global.fetch;
+let root, base, S, profiles, memo, scanner;
 
 // a raw request: the validator and the encoding are what is being tested
 const get = (url, headers = {}) =>
@@ -41,23 +37,10 @@ const get = (url, headers = {}) =>
   });
 
 before(async () => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-home-memo-"));
-  fs.cpSync(path.join(REPO, "src"), path.join(root, "src"), { recursive: true });
-  fs.copyFileSync(path.join(REPO, "package.json"), path.join(root, "package.json"));
-  fs.symlinkSync(path.join(REPO, "node_modules"), path.join(root, "node_modules"), "junction");
-  fs.mkdirSync(path.join(root, "data", "cache"), { recursive: true });
-  fs.writeFileSync(path.join(root, "config.json"), JSON.stringify({
-    port: 0, libraries: { movies: [], shows: [] }, onlineMetadata: false, skipDatabases: false,
-    autoOcrSubtitles: false, notifications: {}, authMode: "open",
-  }));
-  delete process.env.TMDB_API_KEY;
-  global.fetch = async (url, ...rest) => {
-    if (String(url).startsWith("http://127.0.0.1:")) return realFetch(url, ...rest);
-    throw new Error("network is not allowed in this test");
-  };
-  S = (p) => require(path.join(root, "src", p));
+  const H = home({ libraries: { movies: [], shows: [] } });
+  root = H.root;
+  S = H.S;
   const config = S("config");
-  assert.ok(config.DATA_DIR.startsWith(root), "the private root is in use, not the repo's data/");
 
   // a catalogue of 40 films, half of them rated for small children
   const movies = [];
@@ -77,20 +60,7 @@ before(async () => {
   memo = S("lib/answermemo");
   scanner = S("media/scanner");
 
-  const express = require(path.join(root, "node_modules", "express"));
-  const app = express();
-  app.use(express.json());
-  app.use(S("lib/blurup").middleware);
-  app.use(S("routes/api"));
-  server = http.createServer(app);
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  base = `http://127.0.0.1:${server.address().port}`;
-});
-
-after(() => {
-  global.fetch = realFetch;
-  if (server) server.close();
-  try { fs.rmSync(root, { recursive: true, force: true }); } catch {}
+  base = await H.listen(S("lib/blurup").middleware, "routes/api");
 });
 
 // Was this request answered from memory? (the module's own count)
@@ -131,11 +101,12 @@ test("If-None-Match on Home: 304 with no body while nothing changed; 200 with th
   assert.equal(same.raw.length, 0, "no body");
   assert.equal(same.headers.etag, a.headers.etag);
   // the profile changes something Home shows
-  profiles.toggleWatchlist("ann", { stream: true, imdbId: "tt9100001", type: "movie", title: "Grown Film 1", poster: "https://images.example/p1.jpg", year: 2011 }, true);
+  const lead = a.body.hero[0];
+  profiles.setRating("ann", lead.imdbId, 4);
   const changed = await get(HOME("ann"), { "If-None-Match": a.headers.etag });
   assert.equal(changed.status, 200);
   assert.notEqual(changed.headers.etag, a.headers.etag);
-  assert.ok(changed.body.rows.some((r) => r.id === "mylist"), "My List is there now");
+  assert.ok(!changed.body.hero.some((i) => i.imdbId === lead.imdbId), "a title they rated has been seen: it no longer leads");
   // and the compressed form carries its own validator, which also earns a 304
   const br = await get(HOME("ann"), { "Accept-Encoding": "br" });
   assert.equal(br.headers["content-encoding"], "br");
@@ -183,23 +154,27 @@ test("the invalidation matrix: each kind of change ends exactly the kept answers
   assert.deepEqual(await state(), { ann: false, bob: false, nobody: false, library: true }, "a setting (Home; the library list does not read settings)");
 
   await prime();
-  profiles._internals.store.data.profiles.find((p) => p.id === "bob").rows = { hidden: ["trending-stream"], order: [] };
+  profiles._internals.store.data.profiles.find((p) => p.id === "bob").name = "Bobby";
   profiles._internals.store.save();
-  assert.deepEqual(await state(), { ann: false, bob: false, nobody: false, library: true }, "who the profiles are / their row preferences");
-  assert.ok(!(await get(HOME("bob"))).body.rows.some((r) => r.id === "trending-stream"), "and the new preference is in the fresh answer");
+  assert.deepEqual(await state(), { ann: false, bob: false, nobody: false, library: true }, "who the profiles are");
 
   await prime();
-  profiles.setKids("kid", { maxAge: 12 });
+  profiles.setChildMode("kid", 12);
   assert.equal((await state()).ann, false, "a kids limit changed");
-  profiles.setKids("kid", { maxAge: 7 });
+  profiles.setChildMode("kid", 7);
 
   await prime();
   S("media/recs")._internals.state.gen++;
   assert.deepEqual(await state(), { ann: false, bob: false, nobody: false, library: true }, "the recommender rebuilt its index");
 
+  const rated = { imdbId: "tt9100003", type: "movie", title: "Grown Film 3", year: 2012, certificate: "PG" };
   await prime();
-  S("media/discover").noteCertificate && S("media/discover")._internals.certStore.save();
-  assert.deepEqual(await state(), { ann: false, bob: false, nobody: false, library: false }, "the catalogue / age-rating caches were written");
+  S("media/discover").noteCertificate(rated);
+  assert.deepEqual(await state(), { ann: false, bob: false, nobody: false, library: false }, "an age rating was learnt");
+
+  await prime();
+  S("media/discover").noteCertificate(rated);
+  assert.deepEqual(await state(), ALL_KEPT, "the same rating learnt again");
 
   // ---- somebody else watching moves nothing of mine (the common case, every 5 s)
   await prime();
@@ -231,9 +206,9 @@ test("a kids profile never gets another profile's kept answer — and its own is
   assert.equal(annAgain.kept, true);
   assert.equal(annAgain.text, grown.text);
   // the kids limit is part of the key: a stricter limit is a different answer at once
-  profiles.setKids("kid", { maxAge: 12 });
+  profiles.setChildMode("kid", 12);
   assert.equal((await fromMemory(HOME("kid"))).kept, false);
-  profiles.setKids("kid", { maxAge: 7 });
+  profiles.setChildMode("kid", 7);
   // the library list too
   const libKid = await get("/api/library?profile=kid");
   const libAll = await get("/api/library");

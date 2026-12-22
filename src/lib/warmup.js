@@ -5,7 +5,7 @@
 // search index), the FIRST request of several kinds still loaded a module on
 // the spot — each one a synchronous read and compile of its files, holding the
 // event loop for every other client meanwhile. Measured on this Windows PC
-// (tools/backend-perf/firstuse.js, the household of tools/backend-perf/
+// (the household of tools/backend-perf/
 // dataset.js; the disk is slow under a virus scanner): /api/me 64 ms
 // (untouched), the first Home 22-277 ms (stills), the first Calendar 181 ms,
 // the first More like this ~100 ms (similar + its cache), the first title
@@ -24,7 +24,6 @@ const MODULES = [
   "./internalpass", // the server reading its own pictures (blur-up)
   "../media/stills", // the first Home
   "./playprep", // the first title page
-  "./tvtuning", // the TV's /api/tv/tuning
   "../media/similar", // More like this
   "../media/calendar", // the Calendar
 ];

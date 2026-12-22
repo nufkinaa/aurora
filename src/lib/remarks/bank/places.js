@@ -1,5 +1,4 @@
-// Words for other screens (not wired yet — see docs/remarks/REMARKS.md for
-// where each would go). Same voice, same 64-character cap; {title} is a
+// Words for other screens (not wired yet). Same voice, same 64-character cap; {title} is a
 // show or film name of 22 characters at most.
 "use strict";
 module.exports = {

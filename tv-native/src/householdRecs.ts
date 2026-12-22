@@ -1,19 +1,17 @@
 // Household recommendations on the TV — the PURE half: every word the TV
 // prints, the rules of the person picker, the key of a title and what a send
-// carries. The website says the same words (docs/qa/household-recs/DESIGN.md,
-// "Words"); the server's own word functions are src/media/household.js
+// carries. The website says the same words (public/js/recommend.js);
+// the server's own word functions are src/media/household.js
 // `names` / `fromLine`, and __tests__/logic/household-recs.test.ts holds the
 // two to the letter. No React Native, no network: the screens, the sheet and
 // householdLive.ts (the live-socket half) call into this.
 
 export const NOTE_MAX = 140;
-export const ROW_MAX = 15;
 
 // ---------- the words (the table, to the letter) ----------
 export const WORDS = {
-  rowTitle: 'Recommended by your household',
   showAll: 'Show all recommended',
-  pageTitle: 'Recommended by your household',
+  pageTitle: 'From people you know',
   tabForYou: 'For you',
   tabSent: 'You sent',
   everyone: 'Everyone',
@@ -46,16 +44,11 @@ export const names = (list: (string | null | undefined)[]): string => {
 };
 /** A card's line: "From Dana and Avi" (server: household.js `fromLine`). */
 export const fromLine = (list: (string | null | undefined)[]): string => (list.length ? `From ${names(list)}` : '');
-/** The row's quiet line while some are unseen: "1 new" / "3 new". */
-export const newLine = (unseen: number): string => (unseen > 0 ? `${unseen} new` : '');
 /** The title page / peek banner: "Recommended by Dana and Avi". */
 export const bannerLine = (from: {name: string}[]): string =>
   from.length ? `Recommended by ${names([...new Set(from.map(f => f.name))])}` : '';
 /** One note under the banner: “note” — Dana. */
 export const noteLine = (note: string, by: string): string => `“${note}” — ${by}`;
-/** The notes worth a line, newest first (the server sends them newest first). */
-export const notesOf = (from: {name: string; note?: string | null}[]): string[] =>
-  from.filter(f => f.note && String(f.note).trim()).map(f => noteLine(String(f.note).trim(), f.name));
 /** noteLine as drawn: a Hebrew note or name keeps its own direction, the line reads left to right. */
 export const noteLineShown = (note: string, by: string): string => ltr(`“${iso(note)}” — ${iso(by)}`);
 /** notesOf as drawn. */
@@ -78,8 +71,6 @@ export const ltr = (s: string): string => (s ? LRM + s : s);
  *  written. (The Unicode isolates FSI…PDI are the textbook way; the Mi TV's text stack ignored
  *  them, and a Hebrew note came out as "name — ”note“".) A Latin name is left as it is. */
 export const iso = (s: string): string => (s && /[֐-ࣿיִ-﷿ﹰ-ﻼ]/.test(s) ? LRM + s + LRM : s);
-/** Drops the marks again (the tests; anything that compares words). */
-export const plain = (s: string): string => String(s || '').replace(/[‎‏⁦-⁩]/g, '');
 
 /**
  * The card's "From …" line in two pieces, each drawn on ONE line of its own (Card.tsx): the first
@@ -122,14 +113,6 @@ export const pickerTitle = (title: string): string => (title.trim() ? `Recommend
 /** The send button: "Send" (nobody picked — and then it does nothing) · "Send to N". */
 export const sendLabel = (picked: number): string => (picked > 0 ? `Send to ${picked}` : WORDS.send);
 
-// ---------- the note ----------
-/** As the server keeps it: one line, no control characters, at most NOTE_MAX code points. */
-export const cleanNote = (v: unknown): string => {
-  if (typeof v !== 'string') return '';
-  // eslint-disable-next-line no-control-regex
-  const one = v.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
-  return Array.from(one).slice(0, NOTE_MAX).join('');
-};
 // ---- the note field and the D-pad (RecommendSheet.tsx) ----
 // JS hears a D-pad press only when its key comes UP, after the focus engine moved on the
 // key-DOWN — later by however long the key was held — and a focus event can also reach JS
@@ -155,7 +138,7 @@ export const typedNote = (v: string): string =>
 export const noteCounter = (v: string): string => `${Array.from(String(v || '')).length}/${NOTE_MAX}`;
 
 // ---------- the person picker ----------
-export type PickState = 'ok' | 'sent' | 'seen' | 'kids' | 'off' | 'limit';
+type PickState = 'ok' | 'sent' | 'seen' | 'kids' | 'off' | 'limit';
 export type PickPerson = {
   id: string;
   name: string;
@@ -183,7 +166,7 @@ export const toSend = (picked: ReadonlySet<string>, people: PickPerson[]): strin
   people.filter(p => picked.has(p.id) && pickable(p)).map(p => p.id);
 
 // ---------- after a send ----------
-export type SendAnswer = {
+type SendAnswer = {
   sent?: {to: string; name: string; updated?: boolean}[];
   refused?: {to: string; name: string; reason: string; line: string; waitMin?: number}[];
   line?: string;
@@ -214,7 +197,7 @@ export const offeredNote = (people: PickPerson[] | null | undefined): string => 
 };
 
 // ---------- the sender's list ----------
-export const STATUS_WORDS: Record<string, string> = {
+const STATUS_WORDS: Record<string, string> = {
   sent: 'Sent',
   seen: 'Seen',
   added: 'In their list',
@@ -251,7 +234,7 @@ export type TitleLike = {
 const IMDB_RE = /^tt\d{4,12}$/;
 const LIB_RE = /^[\w.-]{1,80}$/;
 /** An episode (stands for its show): a show id and no show type. */
-export const isEpisodeLike = (t: TitleLike): boolean =>
+const isEpisodeLike = (t: TitleLike): boolean =>
   t.type !== 'show' && (!!t.showId || (t.type !== 'movie' && t.season != null && t.episode != null));
 const libIdOf = (t: TitleLike): string | null => {
   const id = isEpisodeLike(t) ? t.showId : t.id;
@@ -281,7 +264,7 @@ export const titleType = (t: TitleLike): 'movie' | 'show' => (t.type === 'show' 
 /** What the picker shows as the title: an episode's show. */
 export const titleName = (t: TitleLike): string => String((isEpisodeLike(t) ? t.showTitle || t.title : t.title) || '');
 
-export type SendTitle =
+type SendTitle =
   | {id: string}
   | {imdbId: string; type: 'movie' | 'show'; title: string; poster?: string | null; year?: number | null; genres?: string[]; rating?: number | null};
 /**
@@ -309,7 +292,7 @@ export const sendTitle = (t: TitleLike | null | undefined, imdbFallback?: string
 };
 
 // ---------- Home's row: the trailing "Show all recommended" tile ----------
-export const SHOW_ALL_ID = '__household_all';
+const SHOW_ALL_ID = '__household_all';
 /** The tile at the end of the row, only when the server says there are more than ROW_MAX. */
 export const showAllTile = () => ({id: SHOW_ALL_ID, title: WORDS.showAll, cta: true as const});
 export const isShowAll = (it: {id?: string | null} | null | undefined): boolean => !!it && it.id === SHOW_ALL_ID;

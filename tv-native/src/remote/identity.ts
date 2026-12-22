@@ -6,12 +6,12 @@ import {Platform} from 'react-native';
 import {loadRemoteDevice, saveRemoteDeviceId, saveRemoteName} from '../storage';
 import {nativeRemote} from './native';
 
-export const DEFAULT_TV_NAME = 'Living room TV';
+const DEFAULT_TV_NAME = 'Living room TV';
 /** The names the Settings picker offers (after the system's own name, when it has one). */
 export const TV_NAMES = ['Living room TV', 'Bedroom TV', "Kids' room TV", 'Office TV', 'Guest room TV'];
 
 const ID_RE = /^[A-Za-z0-9_-]{8,48}$/;
-export const newDeviceId = (rnd: () => number = Math.random) => {
+const newDeviceId = (rnd: () => number = Math.random) => {
   let s = '';
   while (s.length < 16) s += Math.floor(rnd() * 36).toString(36);
   return `tv-${s.slice(0, 16)}`;

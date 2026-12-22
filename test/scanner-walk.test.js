@@ -17,7 +17,7 @@ const scanner = require("../src/media/scanner");
 const scanwalk = require("../src/media/scanwalk");
 const statsnap = require("../src/lib/statsnap");
 
-let root, movies, shows, savedLibraries, realCache;
+let root, movies, shows, savedLibraries;
 const touch = (...p) => {
   const f = path.join(...p);
   fs.mkdirSync(path.dirname(f), { recursive: true });
@@ -38,14 +38,6 @@ before(() => {
   for (const e of [1, 2, 3]) touch(shows, "Gamma", "Season 1", `Gamma S01E0${e}.mkv`);
   touch(shows, "Gamma", "Season 1", "Extras", "Gamma S01E99.mkv");
   savedLibraries = { movies: config.LIBRARIES.movies, shows: config.LIBRARIES.shows };
-  // library-walk.json in a cache folder of this file's own: the checkout's
-  // data/cache is shared by every test file, and the others (each in its own
-  // process, at the same time) save their own walks there — an empty library
-  // walk (sha1 of nothing, da39a3ee...) written between this file's save and
-  // its read is what made "the walk is saved" fail under load and on CI
-  realCache = config.CACHE_DIR;
-  config.CACHE_DIR = path.join(root, "cache");
-  fs.mkdirSync(config.CACHE_DIR, { recursive: true });
   config.LIBRARIES.movies = [movies];
   config.LIBRARIES.shows = [shows];
 });
@@ -55,7 +47,6 @@ after(async () => {
   config.LIBRARIES.shows = savedLibraries.shows;
   scanner.scan();
   await require("../src/media/scanworker").stop();
-  config.CACHE_DIR = realCache;
   fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -97,6 +88,30 @@ test("folder dates: an unchanged folder keeps its files' dates without a stat; a
     assert.notEqual(third.hash, first.hash);
     assert.equal(third.reused, Object.keys(first.dirs).length - 1);
   } finally { fs.rmSync(ep); }
+});
+
+test("one title read anew gives what a whole walk gives: a new film, a new episode, a deleted film", () => {
+  const opts = { movies: [movies], shows: [shows], statExts: EXTS };
+  const first = scanwalk.walk(opts);
+  const same = (snap, name) => {
+    const all = scanwalk.walk(opts);
+    assert.equal(snap.hash, all.hash, name);
+    assert.deepEqual(Object.keys(snap.dirs).sort(), Object.keys(all.dirs).sort(), name);
+    assert.deepEqual({ ...snap.files }, { ...all.files }, name);
+    return snap;
+  };
+  const film = touch(movies, "Zeta (2009)", "Zeta (2009).mkv");
+  const episode = touch(shows, "Gamma", "Season 2", "Gamma S02E01.mkv");
+  try {
+    const next = same(scanwalk.patch(first, { ...opts, folders: [film, episode] }), "both named");
+    assert.equal(next.reused, 2, "the other films are not read");
+    fs.rmSync(path.dirname(film), { recursive: true });
+    same(scanwalk.patch(next, { ...opts, folders: [film] }), "the film is gone");
+    const odd = touch(root, "elsewhere", "x.mkv");
+    assert.equal(scanwalk.patch(next, { ...opts, folders: [odd] }), null, "a path that is in no library folder: walk it all");
+  } finally {
+    for (const f of [path.dirname(film), path.dirname(episode), path.join(root, "elsewhere")]) fs.rmSync(f, { recursive: true, force: true });
+  }
 });
 
 test("the scanner builds from the walk with no filesystem call of its own (statsnap answers the subtitle passes)", () => {
@@ -169,7 +184,6 @@ test("scanAsync walks in a worker and gives the same index as scan(); calls that
 test("the walk is saved and a restart builds from it (boot) without reading a folder", async () => {
   scanner.scan();
   const file = path.join(config.CACHE_DIR, "library-walk.json");
-  assert.ok(file.startsWith(root), "this file's own cache folder");
   // the save is asynchronous: wait for it (a loaded machine may take a while)
   const want = scanner.scanStats().last.hash;
   let saved = null;
@@ -234,14 +248,21 @@ test("relTo answers what path.relative answers (ids depend on it)", () => {
   for (const [from, to] of cases) assert.equal(relTo(from, to), path.relative(from, to), `${from} -> ${to}`);
 });
 
-test("a scan on the main thread reads no more than before: no folder dates, no subtitle dates", () => {
-  const real = { statSync: fs.statSync, readdirSync: fs.readdirSync };
-  let stats = 0, reads = 0;
-  fs.statSync = (...a) => { stats++; return real.statSync(...a); };
-  fs.readdirSync = (...a) => { reads++; return real.readdirSync(...a); };
-  try { scanner.scan(); } finally { Object.assign(fs, real); }
-  const videos = scanner.index.movies.length + scanner.index.shows.reduce((n, s) => n + s.episodeCount, 0);
-  assert.ok(reads <= 8, `${reads} listings`);
-  // every video once, plus the extra episode the show index does not count
-  assert.ok(stats <= videos + 2, `${stats} stats for ${videos} videos`);
+test("scan(path) reads the roots and that title's folders, nothing else, and the index shows the change", () => {
+  scanner.scan();
+  const film = touch(movies, "Eta (2011)", "Eta (2011).mkv");
+  const real = fs.readdirSync;
+  const read = [];
+  fs.readdirSync = (d, ...a) => { read.push(path.relative(root, d)); return real(d, ...a); };
+  try {
+    scanner.scan(film);
+    assert.deepEqual(read.sort(), ["movies", path.join("movies", "Eta (2011)"), "shows"]);
+    assert.ok(scanner.idForPath(film));
+    fs.rmSync(path.dirname(film), { recursive: true });
+    scanner.scan(film);
+    assert.equal(scanner.idForPath(film), null);
+  } finally {
+    fs.readdirSync = real;
+    fs.rmSync(path.dirname(film), { recursive: true, force: true });
+  }
 });

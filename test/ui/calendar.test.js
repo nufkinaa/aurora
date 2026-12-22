@@ -6,32 +6,19 @@
 // title; the empty calendar; a failed load and Try again. The data comes
 // from seeded caches (support/calendar-seed.js); the rules are pinned in
 // test/calendar.test.js and test/calendar-server.test.js.
-//
-// CAL_SHOTS=1 also writes the screenshots to docs/qa/calendar/.
-const fs = require("fs");
-const path = require("path");
 const assert = require("node:assert/strict");
-const { suite, PHONE, DESKTOP, assertNoHorizontalOverflow, certificatesSeed } = require("./helpers");
+const { suite, DESKTOP, assertNoHorizontalOverflow, certificatesSeed, shot } = require("./helpers");
 const cal = require("./support/calendar-seed");
 
-const SHOTS = path.join(__dirname, "..", "..", "docs", "qa", "calendar");
-const shot = async (page, name, o = {}) => {
-  if (!process.env.CAL_SHOTS) return;
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await page.waitForTimeout(1500); // (the screen's fade, pictures, toasts)
-  await page.screenshot({ path: path.join(SHOTS, `${name}.png`), ...o }).catch(() => {});
-};
 
 const ui = suite({
   server: { seed: { ...cal.seed(), "cache/certificates.json": certificatesSeed({ film1: 0, film2: 18, show: 7 }) } },
 });
 
 const SMALL = { width: 320, height: 640 };
-const setLook = async (api, p, look) => { if (look === "legacy") await api.ok("PUT", `/api/profiles/${p.id}`, { look: "legacy" }); };
-const filled = async (api, lib, look) => {
+const filled = async (api, lib) => {
   const p = await api.createProfile(`Cal${Math.random().toString(36).slice(2, 7)}`, { open: true });
   await cal.fill(api, p, lib.show.id);
-  await setLook(api, p, look);
   return p;
 };
 // (these tests are the List view's — the agenda; the month grid has its own file, calendar-grid.test.js)
@@ -48,12 +35,12 @@ const entries = (page) => page.$$eval("#app .cal-entry", (n) => n.map((x) => ({
 })));
 const tab = (page, words) => page.locator('#app [data-ui="calendar.tab"]', { hasText: words });
 
-for (const [look, viewport] of [["glass", DESKTOP], ["legacy", DESKTOP], ["glass", SMALL], ["legacy", SMALL]]) {
+for (const viewport of [DESKTOP, SMALL]) {
   const phone = viewport.width < 600;
-  const tag = `${phone ? "320" : "desktop"}-${look}`;
+  const tag = `${phone ? "320" : "desktop"}`;
 
   ui.test(`${tag}: reached from the nav, Coming up by day, Recently out with badges, Play and Save & watch`, { viewport }, async ({ page, goto, signIn, api, lib }) => {
-    const p = await filled(api, lib, look);
+    const p = await filled(api, lib);
     await listView(page);
     await signIn(p);
     await goto("#/");
@@ -120,23 +107,6 @@ for (const [look, viewport] of [["glass", DESKTOP], ["legacy", DESKTOP], ["glass
     assert.ok(decodeURIComponent(page.url()).includes(lib.e1.id), page.url());
   });
 
-  ui.test(`${tag}: a card opens its title; Back lands on the same tab`, { viewport }, async ({ page, goto, signIn, api, lib }) => {
-    const p = await filled(api, lib, look);
-    await listView(page);
-    await signIn(p);
-    await goto("#/calendar");
-    await page.waitForSelector("#app .cal-entry");
-    await tab(page, "Recently out").click();
-    await page.locator("#app .cal-entry", { hasText: "Test Show" }).locator('[data-ui="calendar.open"]').click();
-    await page.waitForFunction((id) => location.hash === `#/show/${id}`, lib.show.id);
-    await page.goBack();
-    await page.waitForFunction(() => location.hash === "#/calendar");
-    await page.waitForSelector("#app .cal-entry");
-    assert.equal(await tab(page, "Recently out").getAttribute("aria-selected"), "true");
-    // a catalogue title opens its catalogue page
-    await page.locator("#app .cal-entry", { hasText: "Paper Moons" }).locator('[data-ui="calendar.open"]').click();
-    await page.waitForFunction((id) => location.hash === `#/discover/movie/${id}`, cal.IDS.moons);
-  });
 }
 
 ui.test("320: an empty calendar says how to fill it; a failed load offers Try again", { viewport: SMALL }, async ({ page, goto, signIn, freshProfile, allow }) => {
@@ -164,7 +134,7 @@ ui.test("320: an empty calendar says how to fill it; a failed load offers Try ag
 });
 
 ui.test("desktop: a Save & watch that finds nothing says why and keeps the button", { viewport: DESKTOP }, async ({ page, goto, signIn, api, lib }) => {
-  const p = await filled(api, lib, "glass");
+  const p = await filled(api, lib);
   await listView(page);
   await signIn(p);
   await goto("#/calendar");

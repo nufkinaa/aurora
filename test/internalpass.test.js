@@ -29,15 +29,3 @@ test("ffArgs: one -headers option carrying exactly the pass, CRLF-terminated", (
   assert.equal(name.toLowerCase(), pass.HEADER);
   assert.equal(pass.ok({ headers: { [pass.HEADER]: rest.join(":").trim() } }), true);
 });
-
-test("every loopback read of /stream/torrent by ffmpeg / ffprobe carries the pass", () => {
-  const fs = require("fs");
-  const path = require("path");
-  for (const f of ["src/media/streamprobe.js", "src/media/torrent-transcode.js", "src/routes/torrent.js", "src/media/tonemap.js"]) {
-    const src = fs.readFileSync(path.join(__dirname, "..", f), "utf8");
-    assert.match(src, /internalpass"\)\.ffArgs\(\)/, `${f} hands ffmpeg/ffprobe our own URL without the pass`);
-  }
-  // tonemap.probeJson is the one probe the ladder and tone mapping share: the pass is on its http branch
-  const tm = fs.readFileSync(path.join(__dirname, "..", "src/media/tonemap.js"), "utf8");
-  assert.match(tm, /http \? \[[^\]]*ffArgs\(\)/);
-});

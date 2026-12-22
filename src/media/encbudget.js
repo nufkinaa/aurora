@@ -8,8 +8,8 @@
 // on what is being asked, so both are measured.
 //
 // THE UNIT is a thread-second per second of film: one logical CPU, busy for
-// one second, to produce one second of the film (docs/qa/capacity/REPORT.md
-// §2, where the costs below were measured — on the reference machine, an
+// one second, to produce one second of the film (the costs below
+// were measured on the reference machine, an
 // i7-10700K, with its sibling threads busy).
 //
 // WHAT A JOB COSTS (costOf): decoding the source (per megapixel; HEVC more
@@ -322,14 +322,14 @@ const refine = async () => {
 
 // Use the kept measurement if it is this CPU and this ffmpeg and not old;
 // otherwise measure — not while somebody's stream is being encoded.
-const calibrate = ({ force = false } = {}) => {
+const calibrate = () => {
   if (state.calibrating) return state.calibrating;
   state.calibrating = (async () => {
     try {
       const version = deps.version ? await deps.version() : await ffmpegVersion();
       const key = { ...cpuKey(), ffmpeg: version };
       const kept = readCache();
-      if (!force && kept && sameKey(kept.key, key) && deps.now() - (kept.at || 0) < CAL_MAX_AGE_MS && kept.speed > 0) {
+      if (kept && sameKey(kept.key, key) && deps.now() - (kept.at || 0) < CAL_MAX_AGE_MS && kept.speed > 0) {
         state.cal = kept;
         return kept;
       }
@@ -505,11 +505,6 @@ const start = () => {
   const bootAt = deps.now();
   let fresh = false; // measured during this boot (as opposed to read from the kept file)
   const later = (ms, fn) => { const t = setTimeout(() => { Promise.resolve().then(fn).catch(() => {}); }, ms); t.unref?.(); };
-  // after the boot's own work; also notices a changed ffmpeg or CPU
-  later(25 * 1000, async () => { const cal = await calibrate(); fresh = !!cal && cal.at >= bootAt; });
-  // a boot that had viewers at once gets its measurement here; a measurement
-  // made today is timed once more, and the faster one kept
-  later(10 * 60 * 1000, async () => { if (!state.cal || !state.cal.at) return calibrate(); if (fresh) return refine(); });
   // what the rest of the machine is doing, looked at while we encode nothing
   if (!state.otherTimer) {
     state.otherTimer = setInterval(() => {
@@ -520,6 +515,12 @@ const start = () => {
     state.otherTimer.unref?.();
   }
   console.log(`[encode] ${explain().sentence}`);
+  if (!require("../config").MEASURE) return;
+  // after the boot's own work; also notices a changed ffmpeg or CPU
+  later(25 * 1000, async () => { const cal = await calibrate(); fresh = !!cal && cal.at >= bootAt; });
+  // a boot that had viewers at once gets its measurement here; a measurement
+  // made today is timed once more, and the faster one kept
+  later(10 * 60 * 1000, async () => { if (!state.cal || !state.cal.at) return calibrate(); if (fresh) return refine(); });
 };
 
 const _reset = () => {
@@ -540,7 +541,7 @@ const _reset = () => {
 
 module.exports = {
   start, calibrate, refine, capacity, costFor, costOf, memOf, unit, reserve, slots, admit, progress, forget, overloaded, explain, override, ownShare,
-  HEADROOM, COST_REF, REF_CAL, MAX_FIXED,
+  REF_CAL, MAX_FIXED,
   presetNow,
   _internals: { SLOW_PRESET_MS, deps, state, measure, calArgs, outDims, memBudgetMb, speed, sampleCpu, sampleOther, otherShare, _reset, BEHIND_FOR_MS, OVERLOAD_HOLD_MS, UNKNOWN_SPEED, MEM_RESERVE_MB },
 };

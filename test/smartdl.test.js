@@ -3,7 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 
-const { nextEpisode, pickSource, THRESHOLD } = require("../src/media/smartdl")._internals;
+const { nextEpisode, pickSource, farEnough } = require("../src/media/smartdl")._internals;
 
 const META = {
   seasons: [
@@ -19,8 +19,12 @@ const META = {
   ],
 };
 
-test("threshold is two-thirds-ish", () => {
-  assert.ok(THRESHOLD >= 0.6 && THRESHOLD <= 0.7);
+test("it starts three minutes in, a tenth into a short one, a third into the first thing watched of a show", () => {
+  assert.equal(farEnough(170, 3000, false), false);
+  assert.equal(farEnough(180, 3000, false), true);
+  assert.equal(farEnough(70, 660, false), true, "an eleven-minute cartoon");
+  assert.equal(farEnough(180, 3000, true), false, "a pilot is a try");
+  assert.equal(farEnough(1000, 3000, true), true);
 });
 
 test("next episode: same season first, then the next season's first, specials skipped", () => {

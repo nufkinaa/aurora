@@ -1,11 +1,13 @@
-// WebSocket hub: client presence + activity for the admin panel, watch
-// history recording, notifications, and IP bans.
+// WebSocket hub: client presence + activity for the admin panel,
+// notifications, and IP bans.
 const path = require("path");
 const crypto = require("crypto");
 const WebSocket = require("ws");
 const config = require("./config");
 const telemetry = require("./telemetry");
 const { JsonStore } = require("./lib/jsonstore");
+const netaddr = require("./lib/netaddr");
+const { deviceWord } = require("./lib/util");
 // Imports that have to stay inside functions (circular), asked for once
 // instead of on every call — lib/lazy.js has the why.
 // (One ran per socket per broadcast, another per WebSocket message.)
@@ -14,15 +16,11 @@ const authmodeLib = lazy(require, "./lib/authmode");
 const resetgateLib = lazy(require, "./lib/resetgate");
 const authzLib = lazy(require, "./lib/authz");
 const profilesLib = lazy(require, "./profiles");
-const torrentLib = lazy(require, "./media/torrent");
 const untouchedLib = lazy(require, "./media/untouched");
 
 const bans = new JsonStore(path.join(config.DATA_DIR, "bans.json"), {});
-const watchHistory = new JsonStore(path.join(config.DATA_DIR, "watch-history.json"), []);
 
 const clients = new Map(); // clientId -> {id, ip, device, profile, activity, ws...}
-const connectionLog = [];
-const MAX_LOG = 300;
 const stats = {
   startedAt: Date.now(),
   totalConnections: 0,
@@ -69,7 +67,6 @@ const wsMode = () => {
   return ["log", "enforce", "off"].includes(rm) ? rm : "enforce"; // (the rate limits' own default)
 };
 const hygiene = { deadPeers: 0, missedBeats: 0, skippedSends: 0, closedSlow: 0, oversize: 0, droppedMessages: 0, closedChatty: 0, overAddressLimit: 0, refusedAddressLimit: 0 };
-const isPrivateIp = (a) => a === "127.0.0.1" || a === "::1" || a.startsWith("10.") || a.startsWith("192.168.") || /^172\.(1[6-9]|2\d|3[01])\./.test(a);
 let saidAddressAt = 0;
 
 // One beat: a socket that has not answered the last ping is ended, the
@@ -119,10 +116,6 @@ const parseDevice = (ua = "") => {
   return { browser, os, device };
 };
 
-const clientIp = (req) =>
-  (req.headers["x-forwarded-for"]?.split(",")[0] || req.socket.remoteAddress || "?")
-    .replace("::ffff:", "");
-
 const publicClient = (c) => ({
   id: c.id,
   ip: c.ip,
@@ -136,7 +129,7 @@ const publicClient = (c) => ({
   streamReady: c.streamReady,
   connectedAt: c.connectedAt,
   lastSeen: c.lastSeen,
-  // presence (docs/watch-time.md): what the screen is doing, as the server
+  // presence: what the screen is doing, as the server
   // last heard it, and whether this client keeps a heartbeat at all (old ones don't)
   presence: presenceOf(c),
   playState: c.playState || null,
@@ -146,7 +139,7 @@ const publicClient = (c) => ({
   lastBeatAt: c.lastMsgAt ? new Date(c.lastMsgAt).toISOString() : c.lastSeen,
 });
 
-// ---------- presence: who is really there (docs/watch-time.md) ----------
+// ---------- presence: who is really there ----------
 // A client is CONNECTED while its socket is open AND it keeps answering:
 //   - every socket is pinged every HEARTBEAT_MS (below); one that misses a
 //     ping is ended (a device switched off, a laptop asleep, Wi-Fi gone)
@@ -341,38 +334,6 @@ const broadcastAdmins = (data) => {
   });
 };
 
-const logEvent = (entry) => {
-  connectionLog.unshift({ ...entry, timestamp: new Date().toISOString() });
-  if (connectionLog.length > MAX_LOG) connectionLog.pop();
-};
-
-const recordWatch = (client, content) => {
-  // Collapse repeat entries for the same content from the same IP
-  const recent = watchHistory.data.find(
-    (h) => h.ip === client.ip && h.content === content
-  );
-  if (recent) {
-    recent.lastSeen = new Date().toISOString();
-    recent.count = (recent.count || 1) + 1;
-  } else {
-    watchHistory.data.unshift({
-      id: crypto.randomBytes(6).toString("hex"),
-      ip: client.ip,
-      device: client.device,
-      profile: client.profile,
-      content,
-      timestamp: new Date().toISOString(),
-      lastSeen: new Date().toISOString(),
-      count: 1,
-    });
-    if (watchHistory.data.length > 2000) watchHistory.data.pop();
-  }
-  watchHistory.save();
-  broadcastAdmins({ type: "watch_history_update" });
-};
-
-const isLocal = (ip) => ip === "127.0.0.1" || ip === "::1" || ip === "localhost";
-
 // Admin access requires the password from AURORA_ADMIN_PASSWORD in `.env` (or
 // "adminPassword" in config.json). With none configured, every admin surface
 // stays locked — there is no default and no localhost bypass.
@@ -390,6 +351,9 @@ const isAdmin = (req) => {
   const pw = (req.query && req.query.pw) || req.headers["x-admin-password"];
   return validAdminPassword(pw);
 };
+// Middleware for the admin's own routes.
+const adminOnly = (req, res, next) =>
+  (module.exports.isAdmin(req) ? next() : res.status(403).json({ error: "Admin access required" }));
 
 // Who is this socket? Read once, when it connects, from the session the
 // upgrade request carries (browsers send their cookie on a same-origin
@@ -494,10 +458,9 @@ const handleMessage = (client, data, ws) => {
       // The phone app the same way: a phone ("Mobile", the admin's word for
       // one), which build ("Aurora phone 1.0.0"), which handset.
       if (data.app === "tv" || data.app === "phone") {
-        const tidy = (v, n) => String(v == null ? "" : v).replace(/[^\w .·()+-]/g, "").slice(0, n);
         client.device = data.app === "tv"
-          ? { device: "TV", browser: tidy(data.build, 24) || "Aurora TV", os: tidy(data.model, 40) || "Android TV" }
-          : { device: "Mobile", browser: tidy(data.build, 24) || "Aurora phone", os: tidy(data.model, 40) || "Android phone" };
+          ? { device: "TV", browser: deviceWord(data.build, 24) || "Aurora TV", os: deviceWord(data.model, 40) || "Android TV" }
+          : { device: "Mobile", browser: deviceWord(data.build, 24) || "Aurora phone", os: deviceWord(data.model, 40) || "Android phone" };
         client.app = data.app;
       } else if (data.app === "web") client.app = "web";
       seenOn(client, ws);
@@ -539,9 +502,6 @@ const handleMessage = (client, data, ws) => {
           Math.abs(client.position - client.prevPosition) < 0.5) stoppedOn(client);
       client.prevPosition = client.activity === "Watching" ? client.position : null;
       if (client.activity === "Watching" && client.details) {
-        // Sessions carry the full record (start/end/progress); the collapsed
-        // watch-history entry is only bumped when a new session begins, so
-        // periodic progress pings don't inflate play counts.
         // New clients add what they PLAYED since their last report, their
         // player's state and speed (lib/watchtime.js reads old ones by position).
         const res = telemetry.onWatch(client, client.details, {
@@ -550,7 +510,7 @@ const handleMessage = (client, data, ws) => {
         });
         client.playState = res.state || (res.credit > 0 ? "playing" : client.playState || null);
         if (typeof data.visible === "boolean") client.visible = data.visible;
-        if (res.started) recordWatch(client, client.details);
+        if (res.started) broadcastAdmins({ type: "watch_history_update" });
       } else {
         client.playState = null;
         if (wasWatching) {
@@ -715,28 +675,14 @@ const attach = (server) => {
   beat.unref?.();
   wss.on("close", () => clearInterval(beat));
 
-  // Feed the telemetry sampler live gauges. Torrent stats come lazily so we
-  // never force WebTorrent to load just to record zeros.
   telemetry.start(() => {
-    let downloadSpeed = 0, uploadSpeed = 0, peers = 0;
-    try {
-      const torrent = torrentLib();
-      const cl = torrent.clientIfLoaded && torrent.clientIfLoaded();
-      if (cl) {
-        for (const t of cl.torrents) {
-          downloadSpeed += t.downloadSpeed || 0;
-          uploadSpeed += t.uploadSpeed || 0;
-          peers += t.numPeers || 0;
-        }
-      }
-    } catch {}
     let watching = 0;
     for (const c of clients.values()) if (c.activity === "Watching") watching++;
-    return { clients: clients.size, watching, downloadSpeed, uploadSpeed, peers };
+    return { clients: clients.size, watching };
   });
 
   wss.on("connection", (ws, req) => {
-    const ip = clientIp(req);
+    const ip = netaddr.clientIp(req);
     try { require("./lib/signals").hit("ws", ip); } catch {}
     ws.isAlive = true;
     ws.on("pong", () => { ws.isAlive = true; });
@@ -744,20 +690,16 @@ const attach = (server) => {
     // sockets from one address
     {
       const mode = wsMode();
-      // the address as lib/ratelimit.js reads it: X-Forwarded-For only from
-      // the proxy on this machine, so a LAN device cannot pick a fresh one
-      let addr = ip;
-      try { addr = require("./lib/ratelimit")._internals.addressOf(req); } catch {}
-      ws._addr = addr;
+      ws._addr = ip;
       if (mode !== "off") {
         let mine = 0;
-        wss.clients.forEach((o) => { if (o !== ws && o._addr === addr) mine++; });
-        const cap = maxPerAddress() * (isPrivateIp(addr) ? 4 : 1);
+        wss.clients.forEach((o) => { if (o !== ws && o._addr === ip) mine++; });
+        const cap = maxPerAddress() * (netaddr.isPrivate(ip) ? 4 : 1);
         if (mine >= cap) {
           hygiene.overAddressLimit++;
           if (Date.now() - saidAddressAt > 60 * 1000) {
             saidAddressAt = Date.now();
-            console.warn(`[ws] ${mode === "enforce" ? "refused" : "would refuse (log mode)"} a socket: ${mine} already open from one ${isPrivateIp(addr) ? "LAN " : ""}address (limit ${cap})`);
+            console.warn(`[ws] ${mode === "enforce" ? "refused" : "would refuse (log mode)"} a socket: ${mine} already open from one ${netaddr.isPrivate(ip) ? "LAN " : ""}address (limit ${cap})`);
           }
           if (mode === "enforce") {
             hygiene.refusedAddressLimit++;
@@ -793,7 +735,6 @@ const attach = (server) => {
     clients.set(client.id, client);
     stats.totalConnections++;
     stats.peakConcurrent = Math.max(stats.peakConcurrent, clients.size);
-    logEvent({ event: "connected", ...publicClient(client) });
 
     // (`presence`: this server answers heartbeats — a client holds an
     // unanswered one against the socket only when it says so)
@@ -837,7 +778,6 @@ const attach = (server) => {
       devices.dropClient(client.id); // [phone-remote] a TV / a remote that went away
       groupUnwatch(client); // "What do we watch tonight?": the member is away after the grace
       clients.delete(client.id);
-      logEvent({ event: "disconnected", ...publicClient(client), ...(client.goneWhy ? { why: client.goneWhy } : {}) });
       broadcastAdmins({ type: "client_disconnected", clientId: client.id });
     });
 
@@ -901,14 +841,12 @@ module.exports = {
   bye,
   presenceOf,
   _internals: { proveProfile, proveWall, stampSocket, handleMessage, soon, clock, coalesced, QUIET_MS, MAX_MS, send, hygiene, heartbeat, missedBeats, beatDeadlineMs, ADMIN_EVERY_MS },
-  connectionLog,
   stats,
   bans,
-  watchHistory,
-  isLocal,
+  isLocal: netaddr.isLoopback,
   isAdmin,
-  validAdminPassword,
-  clientIp,
+  adminOnly,
+  clientIp: netaddr.clientIp,
   parseDevice,
   publicClient,
 };

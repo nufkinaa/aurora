@@ -73,7 +73,4 @@ const remember = (profileIds = [], cards = [], at = Date.now()) => {
   return names.length;
 };
 
-// How many titles a person has been dealt (for the admin / tests).
-const countFor = (profileId) => Object.keys(db().data.people[profileId] || {}).length;
-
-module.exports = { dealtFor, remember, countFor, namesOf, MAX_PER_PERSON, _internals: { db } };
+module.exports = { dealtFor, remember, namesOf, _internals: { db } };

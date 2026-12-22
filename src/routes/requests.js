@@ -7,6 +7,7 @@ const config = require("../config");
 const scanner = require("../media/scanner");
 const realtime = require("../realtime");
 const { JsonStore } = require("../lib/jsonstore");
+const { wordsOf: normalize } = require("../lib/util");
 
 const store = new JsonStore(path.join(config.DATA_DIR, "requests.json"), []);
 const router = express.Router();
@@ -156,9 +157,6 @@ router.get("/api/discover/collection/:type/:id", async (req, res) => {
   }
 });
 
-const normalize = (s) =>
-  s.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
-
 router.get("/api/requests", (req, res) => {
   res.json(store.data);
 });
@@ -219,14 +217,6 @@ router.post("/api/admin/requests/:id/status", (req, res) => {
   res.json({ request });
 });
 
-router.delete("/api/admin/requests/:id", (req, res) => {
-  const i = store.data.findIndex((r) => r.id === req.params.id);
-  if (i === -1) return res.status(404).json({ error: "Not found" });
-  store.data.splice(i, 1);
-  store.save();
-  res.json({ ok: true });
-});
-
 // After every scan, auto-resolve pending requests that now exist
 scanner.events.on("scanned", (info) => {
   if (info && info.changed === false) return; // the library holds what it held
@@ -249,5 +239,7 @@ scanner.events.on("scanned", (info) => {
 // How many title requests still need an answer (the admin tab badge).
 router.pendingCount = () =>
   store.data.filter((r) => r.status === "pending").length;
+
+router.pending = () => store.data.filter((r) => r.status === "pending");
 
 module.exports = router;

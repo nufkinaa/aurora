@@ -1,8 +1,8 @@
 // Full-screen player with Apple TV-style controls: auto-hiding UI, scrubber,
 // ±10s, subtitle + speed menus, Up Next auto-advance, server-side resume.
-import { el, icons, fmtClock, toast, formatRow } from "../ui.js";
+import { el, icons, fmtClock, toast, formatRow, escapeHtml } from "../ui.js";
 import { api, forgetWarm } from "../api.js";
-import { state, progressFor, titleProgressFor, refreshProgress, progressAge, readyDownloads, setPersonPref } from "../state.js";
+import { state, progressFor, titleProgressFor, refreshProgress, progressAge, readyDownloads, setPersonPref, viewer } from "../state.js";
 import { navigate, cameFrom, navStartedAt } from "../router.js";
 import { startupOf, stepsText, serverSide, firstMedia, SLOW_START_MS } from "../startline.js";
 import { pushScope, popScope } from "../focus.js";
@@ -35,6 +35,7 @@ import { audioFxFor, AUDIO_FX_KEYS, AUDIO_FX_NAMES, AUDIO_FX_NOTES } from "../au
 import { recommendButton, canRecommend } from "../recommend.js";
 import { entryAction } from "../franchise.js";
 import { readScrubIndex, thumbCss, thumbLeft } from "../scrubPreview.js";
+import { ls, sess, playerPrefs } from "../store.js";
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
@@ -49,17 +50,14 @@ const AUDIO_LANG_NAMES = {
   ara: "Arabic", ar: "Arabic", tur: "Turkish", tr: "Turkish", pol: "Polish", pl: "Polish", hin: "Hindi", hi: "Hindi",
   nld: "Dutch", dut: "Dutch", nl: "Dutch", swe: "Swedish", sv: "Swedish", tam: "Tamil", tel: "Telugu",
 };
-// A menu section's title with its glyph — the TV's menus, on the site (elia,
-// 2026-10-07: "the same changes we made on tv with the little icons").
-// What this profile picked last in the player (an audio language, a subtitle
-// track): kept on the device and on the profile, so the next title — on any
-// device — starts the way the last one was left (2026-10-07).
+// What this profile picked last in the player (sound language, subtitle track): kept on the
+// profile, so the next title starts that way on every device.
 const profilePick = (key) => {
   const p = (state.profile && state.profile.prefs) || {};
-  return p[key] != null ? p[key] : prefs.get(key, null);
+  return p[key] != null ? p[key] : playerPrefs.get(key, null);
 };
 const rememberPick = (key, value) => {
-  prefs.set(key, value);
+  playerPrefs.set(key, value);
   if (!state.profile) return;
   state.profile.prefs = { ...(state.profile.prefs || {}), [key]: value };
   api.updateProfile(state.profile.id, { prefs: { [key]: value } }).catch(() => {});
@@ -84,35 +82,12 @@ const audioTrackName = (t, i) => {
 const SKIP_STEPS = [10, 10, 10, 30, 60, 60, 120, 180];
 const SKIP_CHAIN_MS = 900;
 
-const prefs = {
-  get: (key, fallback) => {
-    try {
-      const all = JSON.parse(localStorage.getItem("aurora-player") || "{}");
-      return key in all ? all[key] : fallback;
-    } catch {
-      return fallback;
-    }
-  },
-  set: (key, value) => {
-    try {
-      const all = JSON.parse(localStorage.getItem("aurora-player") || "{}");
-      all[key] = value;
-      localStorage.setItem("aurora-player", JSON.stringify(all));
-    } catch {}
-  },
-};
-
-// Device-local player settings, shared with the Preferences screen (which is a
-// far better place to find "subtitles on by default" than a menu you can only
-// open while something is already playing).
-export const playerPrefs = prefs;
-
 // ---- [player-options] the look of subtitles: the PERSON's (subStyle.js) ----
 // state.js lays the profile's choices into this browser's player settings
 // (subSize … subPos); these read them back as one style.
 const styleNow = () => {
   const o = {};
-  for (const k of SUB_STYLE_KEYS) o[k] = prefs.get(k, undefined);
+  for (const k of SUB_STYLE_KEYS) o[k] = playerPrefs.get(k, undefined);
   return readStyle(o);
 };
 // A share of the window's width per size (CUE_VW), and never smaller than
@@ -146,42 +121,29 @@ export const cuePreview = (cls = "sub-preview") => {
   return { box: el("div", { class: cls, "aria-hidden": "true" }, cue), cue };
 };
 
-// ---- "Still watching?" (2026-10-08) ----
-// How many episodes in a row started BY THEMSELVES (Up next counting down to
-// zero — never a press of Play now / Next), and which episode the run ended
-// on. The player is rendered afresh for every episode, so the count rides
-// sessionStorage across that navigation; it only counts for the episode it
-// names, so a title opened by hand never inherits a stale run.
+// "Still watching?": how many episodes in a row started by themselves, and which episode the
+// run ended on (a title opened by hand must not inherit a stale run). In sessionStorage,
+// because the player is rendered afresh for every episode.
 const AUTO_RUN_KEY = "aurora-auto-run";
 const STILL_WATCHING_AFTER = 3;
 // The Next episode card's countdown (tv-native/src/playerRules.ts the same).
 const UPNEXT_COUNTDOWN_SEC = 15;
 const autoRun = {
   read: (id) => {
-    try {
-      const r = JSON.parse(sessionStorage.getItem(AUTO_RUN_KEY) || "null");
-      return r && String(r.to) === String(id) && r.n > 0 ? Math.floor(r.n) : 0;
-    } catch {
-      return 0;
-    }
+    const r = sess.json(AUTO_RUN_KEY);
+    return r && String(r.to) === String(id) && r.n > 0 ? Math.floor(r.n) : 0;
   },
   write: (n, to) => {
-    try {
-      if (n > 0) sessionStorage.setItem(AUTO_RUN_KEY, JSON.stringify({ n, to: String(to), at: Date.now() }));
-      else sessionStorage.removeItem(AUTO_RUN_KEY);
-    } catch {}
+    if (n > 0) sess.setJson(AUTO_RUN_KEY, { n, to: String(to), at: Date.now() });
+    else sess.drop(AUTO_RUN_KEY);
   },
 };
 
-// ---------- what this device can play ----------
-// Module-level so the Play-button warm-up (warmPlayback, used by
-// prefetch.js) and the player itself decide from ONE set of rules. The
-// player's closures below delegate here — never fork the logic.
+// What this device can play. Prefetch's warm-up and the player decide from this ONE set of
+// rules.
 const MIME = {
-  // BOTH directions must be mapped: the bad codecs so they remux, and the
-  // GOOD ones with their real RFC6381 strings — a bare "aac" gets "" from
-  // canPlayType (it wants mp4a.40.2), which silently classed every probed
-  // AAC stream as needs-remux and re-encoded perfectly playable audio.
+  // Good codecs need their full strings too: a bare "aac" gets "" from canPlayType and playable
+  // sound would be converted for nothing.
   audio: {
     ac3: "ac-3", eac3: "ec-3", dts: "dtsc", truehd: "mlpa",
     aac: "mp4a.40.2", mp3: "mp4a.6B", opus: "opus", flac: "flac", vorbis: "vorbis",
@@ -205,33 +167,24 @@ const MIME = {
     avi: "video/x-msvideo",
   },
 };
-// THE SERVER'S DECISION for this browser (TV round 2026-10-19, parity with
-// the TV app): the page said what it plays (avcaps.js — the same canPlayType
-// questions as below, plus the HEVC profile and HDR it decodes), and a
-// library item read after that carries `play` (src/media/playpath.js). Where
-// it is there, the two rules below take their answer from it — the rest of
-// the page's start (the ladder, HEVC in MKV through the copy, native HLS) is
-// unchanged. Without it (a torrent, an older server, the first read before
-// the report was answered) the rules ask the browser, as they always did.
+// The server's own decision for this browser (src/media/playpath.js), when the item was read
+// after avcaps.js reported what the browser plays. Without it the two rules below ask the
+// browser.
 const serverPlay = (item) => (item && item.play && /^(direct|remux|transcode)$/.test(item.play.mode) ? item.play : null);
-// MADE OVERNIGHT for a device like this one (src/media/overnight.js): a
-// library item read with ?caps= carries `prepared` when the server holds a
-// file this browser plays AS IT IS where the title's own would be converted
-// live — a copy with the sound made AAC, or a 1080p H.264. The start opens it
-// in place of the file (no live encode, every seek native); only when it
-// carries the audio track this start plays (one track is in it). The TV
-// app's rule, to the letter (tv-native/src/avCaps.ts preparedFor).
-export const preparedFor = (item, audioIdx = 0) => {
+// A copy the server made overnight that this browser plays as it is (src/media/overnight.js),
+// where the title's own file would be converted live. It holds one audio track, so only when
+// that is the one this start plays. Same rule: tv-native/src/avCaps.ts preparedFor.
+const preparedFor = (item, audioIdx = 0) => {
   const p = item && !item._offline && !item._local && !item._isTorrent ? item.prepared : null;
   if (!p || typeof p.url !== "string" || !/^\/stream\/prepared\/[^/?]+\?k=(copy|h264)$/.test(p.url)) return null;
   if (p.kind !== "copy" && p.kind !== "h264") return null;
   return (Number(p.audioIndex) || 0) === (Number(audioIdx) || 0) ? p : null;
 };
 // iPhone: HLS through Safari's NATIVE pipeline, never MSE (see startHls).
-export const nativeHlsFor = (video) =>
+const nativeHlsFor = (video) =>
   /iPhone|iPod/.test(navigator.userAgent) && !!video.canPlayType("application/vnd.apple.mpegurl");
 // AC-3 / E-AC-3 / DTS audio is silent in most desktop browsers (fine on TVs).
-export const audioRemuxFor = (item, video) => {
+const audioRemuxFor = (item, video) => {
   const codec = item.audio && item.audio.codec;
   if (!codec || item.audio.compatible) return false;
   const sp = serverPlay(item);
@@ -245,7 +198,7 @@ export const audioRemuxFor = (item, video) => {
   );
 };
 // HEVC/AV1/10-bit video decodes fine on TVs but not on most phones/desktops.
-export const videoTranscodeFor = (item, video) => {
+const videoTranscodeFor = (item, video) => {
   const v = item.video;
   if (!v || !v.codec || !item.transcodeBase) return false;
   // (the server's decision — see serverPlay: the picture plays as it is when
@@ -264,26 +217,16 @@ export const videoTranscodeFor = (item, video) => {
     : ["video/mp4", "video/webm"];
   return !containers.some((c) => video.canPlayType(`${c}; codecs="${mime}"`));
 };
-// Can this device DECODE the codec if we repackage into a container it
-// accepts? h264 8-bit is universal; HEVC rides on hardware. iOS canPlayType
-// LIES about hvc1 (blank while every iPhone since iOS 11 decodes HEVC), so
-// on native-HLS devices HEVC is a platform guarantee.
+// Can this device decode the codec once it is repackaged? 8-bit h264: always. HEVC: iOS says ""
+// to hvc1 although every iPhone decodes it, so native-HLS devices count as yes.
 export const copyableFor = (v, video, nativeHls) =>
   !!v &&
   ((v.codec === "h264" && (v.bitDepth || 8) <= 8) ||
     (v.codec === "hevc" && (nativeHls || !!video.canPlayType('video/mp4; codecs="hvc1.2.4.L123.B0"'))));
 
-// ---------- the start, ahead of time ----------
-// Everything between the press on Play and the first segment used to be a
-// queue of round trips, one waiting for the other: the profile's progress,
-// the stream's master playlist (asked once by the player to see that it is
-// there), hls.js itself, the master again (asked by hls.js), the rendition's
-// playlist, the segment. On a far server each is a fifth of a second and
-// more (measured 2026-10-10, tools/ttff: six in a row, 1.9 s before the first
-// media byte at 200 ms). None of the first five depends on another's answer
-// beyond "the master names the rendition playlists" — so they are asked
-// together, as early as the title is known, and what comes back is kept for
-// the moments the player and hls.js ask for the same thing.
+// The start, ahead of time: the master playlist, hls.js and the rendition's playlist are asked
+// together, as soon as the title is known, and kept for when the player and hls.js want them.
+// One after the other they cost six round trips before the first frame.
 
 // hls.js, once (two calls while it is on its way used to add two <script>s).
 let hlsScript = null;
@@ -309,10 +252,8 @@ const pre = new Map();
 const absUrl = (u) => {
   try { return new URL(u, location.href).href; } catch { return u; }
 };
-// `fresh`: ask the server whatever is kept (a change of quality mid-film must
-// see the renditions the server can make NOW, not the ones of half a minute
-// ago) — the new answer replaces the kept one.
-// `hint`: the start hint for the server (X-Aurora-Start — see prestart).
+// `fresh`: do not use a kept answer (the renditions may have changed). `hint`: the start hint
+// for the server (X-Aurora-Start, see prestart).
 const preflight = (url, { low = false, fresh = false, hint = null } = {}) => {
   const key = absUrl(url);
   const hit = pre.get(key);
@@ -341,48 +282,27 @@ const takePreflight = (url) => {
 // addresses made absolute against this page.
 const masterVariants = (text, masterUrl) => variantsOf(text, absUrl(masterUrl));
 
-// ---------- segments, played as they arrive ----------
-// hls.js can hand a segment to the decoder while it is still downloading
-// ("progressive", its fetch loader). Our segments are long — at least six
-// seconds, ten where the film's keyframes are ten apart — so without it the
-// first frame waits for megabytes it does not need: 3 MB at 3 Mbit/s is
-// eight seconds, where the first picture is in the first few hundred kB.
-// Measured 2026-10-10 (tools/ttff, docs/qa/ttff/REPORT.md): on a 3 Mbit/s
-// line the first frame of a repackaged film at 1.5 s instead of 8; on a far
-// fast line a second sooner; the repackaged-stream browser tests (seeking,
-// subtitles, audio switch, resume, stall recovery) pass with it.
-// hls.js still calls the mode experimental, so it has a switch:
-//   localStorage["aurora-hls-progressive"] = "0"  off      "1"  on
-// and is off by itself where the browser has no streaming fetch.
-const PROGRESSIVE_DEFAULT = true;
+// Segments played as they arrive (hls.js "progressive"): our segments are 6-10 s long, and
+// without it a slow line downloads a whole one before the first frame (8 s instead of 1.5 s at
+// 3 Mbit/s). Off with localStorage["aurora-hls-progressive"] = "0".
 const progressiveOn = () => {
-  let v = null;
-  try { v = localStorage.getItem("aurora-hls-progressive"); } catch {}
-  if (v === "0") return false;
-  if (v !== "1" && !PROGRESSIVE_DEFAULT) return false;
+  if (ls.get("aurora-hls-progressive") === "0") return false;
   try { return !!(self.fetch && self.AbortController && self.ReadableStream && self.Request); } catch { return false; }
 };
 
-// ---------- which rung a ladder starts on ----------
-// What this device's line carried the last time a film played here, in
-// kbit/s: hls.js's own running estimate, kept (on the device) so the NEXT
-// start does not have to begin blind. The page's general line measurement
-// (net.js) cannot stand in for it: it times small answers that arrive in one
-// burst, and read a 3 Mbit/s line as 65 (measured 2026-10-10).
+// What this line carried the last time a film played here (kbit/s, hls.js's estimate), so the
+// next start does not begin blind. net.js's measurement cannot be used: it times small bursts
+// and reads far too high.
 const LINE_KEY = "aurora-line-kbps";
 const LINE_TTL_MS = 14 * 24 * 3600 * 1000;
 export const lineKbps = () => {
-  try {
-    const j = JSON.parse(localStorage.getItem(LINE_KEY) || "null");
-    return j && j.kbps > 0 && Date.now() - j.at < LINE_TTL_MS ? j.kbps : 0;
-  } catch {
-    return 0;
-  }
+  const j = ls.json(LINE_KEY);
+  return j && j.kbps > 0 && Date.now() - j.at < LINE_TTL_MS ? j.kbps : 0;
 };
 const rememberLine = (kbps) => {
   if (!(kbps > 0) || !Number.isFinite(kbps)) return;
   // (a segment read back from the browser's own cache "arrives" at gigabits)
-  try { localStorage.setItem(LINE_KEY, JSON.stringify({ kbps: Math.round(Math.min(kbps, 500000)), at: Date.now() })); } catch {}
+  ls.setJson(LINE_KEY, { kbps: Math.round(Math.min(kbps, 500000)), at: Date.now() });
 };
 // Where a title picks up: this exact file first, else the title's shared
 // history (the same episode watched from another source resumes where it
@@ -395,29 +315,14 @@ const resumePoint = (item, restart = false) => {
     ? Math.max(0, Math.floor(p.position) - 4)
     : 0;
 };
-// Subtitle tracks are put on the element WITHOUT their address (data-src),
-// and get it only when one is switched on (armTrackSrc). A <track> with a
-// src is fetched by the browser the moment its mode leaves "disabled" — and
-// hls.js does exactly that to EVERY track of the element each time it
-// (re)loads a stream (it clears their cues by flipping them to "hidden" and
-// back). Each fetch of an embedded track is a read of the whole film on the
-// server: a Silo episode with 22 text tracks asked for all 22 at once at a
-// rebuild of its stream (a stall's recovery, a sound or quality change), 22
-// ffmpeg processes reading the same file while the next segment waited for
-// the same disk (measured with tools/stall-rig, 2026-10-27).
-//
-// …and the browser is not the one that fetches it. A <track> that is on
-// ("showing") and still LOADING holds the whole element back: the media may
-// not go past "current data" while a text track it shows is pending (the
-// HTML rule Chrome keeps), so the picture froze for as long as the
-// subtitle took to come — and an embedded track's first fetch is the server
-// reading the whole film (measured on a 2-CPU instance, a hard disk: 14.8,
-// 16.5, 17.3 s of a frozen picture right after the first frame; 28.7 s for
-// a Silo episode). So the player fetches the text itself and hands the
-// element a blob: URL that loads at once; the picture never waits for a
-// subtitle. data-src keeps the real address (the track's identity).
-export const trackSrcOf = (trackEl) => (trackEl ? trackEl.getAttribute("data-src") || trackEl.getAttribute("src") || null : null);
-export const armTrackSrc = (trackEl, signal = null) => {
+// Subtitle tracks are on the element WITHOUT their address (data-src) until one is switched on.
+// hls.js flips every track to "hidden" on each (re)load, and a browser fetches a track with a
+// src at once: for embedded tracks that is one read of the whole film each on the server.
+// 
+// The player fetches the text itself and gives the element a blob: URL: a showing track that is
+// still loading freezes the picture for as long as it takes (HTML's rule).
+const trackSrcOf = (trackEl) => (trackEl ? trackEl.getAttribute("data-src") || trackEl.getAttribute("src") || null : null);
+const armTrackSrc = (trackEl, signal = null) => {
   if (!trackEl || trackEl.hasAttribute("src") || trackEl._arming) return false;
   const url = trackEl.getAttribute("data-src");
   if (!url) return false;
@@ -479,11 +384,8 @@ const ladderMixedOk = () => {
   }
 };
 
-// hls.js's playlist loader, taught to take a playlist that was asked ahead
-// (preflight) instead of asking the server for it a second time. Anything
-// not asked ahead — or refused, or gone stale — is loaded as it always was.
-// Fragments are not its business: only the manifest and the rendition
-// playlists come through a playlist loader.
+// hls.js's playlist loader, which first takes a playlist asked ahead (preflight). Only
+// manifests and rendition playlists pass through here.
 let PreLoader = null;
 const preLoaderFor = (Hls) => {
   if (PreLoader) return PreLoader;
@@ -515,34 +417,18 @@ const preLoaderFor = (Hls) => {
   return PreLoader;
 };
 
-// A fragment loader that tells hls.js about the line, not the server (see
-// lineTimeOnly): its load's start moves up when its first byte comes, before
-// hls.js's own rules look at it. One class per loader class.
-//
-// A LOAD THAT HAS GONE SILENT (2026-11-28, stream round 2). A segment whose
-// connection died under it — Wi-Fi gone and back, a router that restarted and
-// forgot the connection, a phone that changed networks — gets no reset and
-// no more bytes: hls.js waited out its whole 60 s timeout (set that long for
-// encodes that take a while to make) and then, having sampled a 60-second
-// "first byte", believed the line had become that slow and stepped down onto
-// a lighter rung: an encode, for a line that was fine again. Measured on the
-// rig: a 10-s network change on an 8 Mbit/s line, 60 s without a request,
-// then the 480p encode. So the loader watches its own progress: bytes that
-// stop for 6 s, or none at all after 8 s
-// on the film's own (copied) picture — which the server makes in well under
-// a second — and it gives the request up as a timeout, at once, on a stream
-// that has the time to ask again (hls.js asks again on a new request: the
-// same segment, the same rung). The dead wait is not the line's: the load's
-// numbers are cleared first, so hls.js learns nothing from it (its estimate
-// and its first-byte time stay what the line really did).
+// A fragment loader that measures the line, not the server's work: the load's start moves up to
+// its first byte (lineTimeOnly).
+// 
+// It also gives up a load that went silent (Wi-Fi changed, router restarted): such a connection
+// never errors, and hls.js would wait 60 s and then take the line for slow. No bytes for
+// LOAD_SILENT_BODY_MS, or none at all after LOAD_SILENT_NONE_MS, is a timeout: hls.js asks
+// again, and the dead wait is kept out of its estimate.
 const LOAD_SILENT_BODY_MS = 6000;
 const LOAD_GONE_QUIET_MS = 2000; // (no bytes this long: hls.js's emergency switch stands aside — see PatientAbr)
 const LOAD_SILENT_NONE_MS = 8000;
-// An encoded rung's first byte waits on its encoder (a few seconds; far more
-// on a saturated server), so its no-byte limit is longer — but not hls.js's 60
-// s: asked again, the server keeps making the segment and the new ask finds it
-// (rig: a 10-s network change on 3 Mbit/s on the 480p rung — the retry landed
-// on another dead connection and waited 60 s: 62 s frozen)
+// an encoded rung's first byte waits on the encoder; asked again, the server carries on with
+// the same segment
 const LOAD_SILENT_NONE_ENC_MS = 15000;
 const lineLoaders = new WeakMap();
 const lineFirstLoader = (Base) => {
@@ -590,26 +476,20 @@ const lineFirstLoader = (Base) => {
   return L;
 };
 
-// …and hls.js's emergency rule does not give a fragment up before its first
-// byte. With nothing arrived it can only be guessing from its own estimate,
-// and what it is waiting on is the server MAKING the segment (an encode
-// after a seek: 3–7 s on two cores) — measured, a seek's 1080p segment given
-// up after 3.5 s for 480p, which the one encoder could not make (503), then
-// asked for again: the seek took 7.9 s where the segment took 3.5. The
-// fragment's own first-byte timeout (60 s) still applies.
+// hls.js's emergency switch must not give up a fragment before its first byte: then it is
+// waiting on the server making the segment, not on the line, and the lighter rung would only
+// start a second encode.
 const SEEK_SNAP_MAX_S = 8; // (the seek-snap prototype, off)
 const SEEK_EDGE_S = 0.3; // (a seek this close to its segment's end: the next one — see seekSnapped)
 // a file played as itself whose fetch went silent (see fileKick)
 const FILE_SILENT_MS = 4000;
 const FILE_KICK_EVERY_MS = 15000;
 const FILE_KICK_HOLD_MS = 30000;
-// OFF unless this device has localStorage["aurora-seek-hold"] = "1" (1.15.49): the
-// trade it makes — no encoder and the film's own picture, against a far seek that
-// waits on the copy's bigger segments (8 Mbit/s: 3.6–5.5 s → 6–8.4 s) — is a change a
-// viewer would feel, so it waits for elia's yes; docs/qa/streaming-round-2/web.md
-const seekHoldOn = () => { try { return localStorage.getItem("aurora-seek-hold") === "1"; } catch { return false; } };
+// Off unless localStorage["aurora-seek-hold"] = "1": no encoder and the film's own picture
+// after a far seek, but the seek itself takes longer. Not decided yet.
+const seekHoldOn = () => ls.get("aurora-seek-hold") === "1";
 // the two-codec ladder held too: an experiment, OFF (aurora-seek-hold-mixed=1; playstart.js seekHold)
-const seekHoldMixed = () => { try { return localStorage.getItem("aurora-seek-hold-mixed") === "1"; } catch { return false; } };
+const seekHoldMixed = () => ls.get("aurora-seek-hold-mixed") === "1";
 // the segment of level `li` that holds media time `t`: { dur, at } — its length and
 // how far into it `t` is (0 / -1: not known)
 const fragAt = (h, li, t) => {
@@ -634,33 +514,22 @@ const patientAbrFor = (Hls) => {
         const f = this.fragCurrent;
         const l = f && f.stats && f.stats.loading;
         if (l && !(l.first > 0)) return undefined; // nothing has come yet: the server is still making it
-        // Bytes that have STOPPED (2026-11-28, stream round 2): an outage, not a
-        // slow line — the loader's own watch gives that load up and asks again
-        // (lineFirstLoader). Judged here, the stall read as a line of a few
-        // hundred kbit/s, and the emergency switch reset hls.js's estimate to a
-        // lighter rung's rate: an encode, for a line that came back as it was
-        // (rig: Wi-Fi off 15 s on 8 Mbit/s — the estimate 7.4 → 3.0 Mbit/s, the
-        // 480p and 720p encodes, 4 encoder starts a play).
+        // Bytes that STOPPED are an outage, not a slow line: the loader's own watch asks again.
+        // Judged here it would switch to a lighter rung for nothing.
         try {
           const st = f.stats;
           const t = performance.now();
           if (st.__seen !== st.loaded) { st.__seen = st.loaded; st.__at = t; }
           else if (t - (st.__at || t) >= LOAD_GONE_QUIET_MS) return undefined;
         } catch {}
-        // (the first byte has just come: the wait before it was the server's, not
-        // the line's — the loader moves the load's start on its first chunk, and
-        // this look can come between the answer and that chunk: measured, a
-        // seek's segment the server took 5.5 s to make given up 58 ms after its
-        // first byte, for 480p — a new encoder, and back up again)
+        // (the first byte has just come: the wait before it was the server's, so move the
+        // load's start before judging)
         try { lineTimeOnly(f.stats); } catch {}
         return rule.apply(this, a);
       };
     }
-    // a seek — or a buffer an outage or a seek emptied — does not step down
-    // onto an encode the line does not need (playstart.js seekHold: the line,
-    // as measured, carries the rung by its average and brings its segment in
-    // 4 s, on a one-codec ladder; a line that has really dropped has an
-    // estimate that says so)
+    // a buffer emptied by a seek or an outage does not step down onto an encode when the line,
+    // as measured, carries this rung (playstart.js seekHold)
     get nextAutoLevel() {
       const pick = super.nextAutoLevel;
       try {
@@ -691,19 +560,9 @@ const patientAbrFor = (Hls) => {
   return PatientAbr;
 };
 
-// A LONG INDEX ON A THIN LINE. An MP4 that this device plays as the file
-// itself shows nothing until the browser holds its whole index (the moov
-// box): 2.5 MB for an hour of film, 4–9 MB for a long one (the owner's
-// library, 2026-10-10) — seven to twenty-five seconds of a 3 Mbit/s line
-// before the first frame, where the same film as a stream starts on a few
-// kB of playlist and the head of a segment. So when this device KNOWS its
-// line (lineKbps — what it carried the last time a film played here, the
-// index's own download included) and the stream would save more than a
-// second and a half (playstart.js streamSaves), the film is opened as the
-// jit stream: its video untouched (the single playlist — a copy, no lighter
-// renditions: the picture is the file's, as it would have been), its index
-// never downloaded. On a line that carries the index in a moment — a home
-// network — nothing changes: the file plays as the file.
+// An MP4 played as the file shows nothing until its whole index (moov, 2-9 MB) is here. When
+// the line is known to be slow and a stream would save more than 1.5 s (playstart.js
+// streamSaves), the film opens as the jit stream instead: same picture, copied.
 const streamBeatsFile = (item, nativeHls) => {
   if (!item || !item.index || !item.transcodeBase || !item.id) return false;
   // (H.264 only: the one codec every browser's stream pipeline takes as surely as its file pipeline)
@@ -712,20 +571,11 @@ const streamBeatsFile = (item, nativeHls) => {
   return streamSaves({ indexBytes: item.index.bytes, kbps: lineKbps(), fileKbps, progressive: !nativeHls && progressiveOn() }) > STREAM_WORTH_SEC;
 };
 
-// THE FILM'S BUSY STRETCHES ON A LINE THAT IS NOT KNOWN TO BE FAST
-// (research-stream-efficiency, 2026-11-28 — docs/qa/streaming-efficiency).
-// A file played as itself has one bitrate, and Chrome keeps only a few
-// seconds of it ahead (measured: 2.4–6 s, on every line from 3 to 25 Mbit/s),
-// so the first stretch busier than the line stops the picture — and the
-// household's films are busy: over 29 of them the busiest 30 s carry a median
-// 2.2x the film's average (playstart.js fileNeedsBuffer). Unless the line is
-// known to carry that, the film is opened as its jit stream instead: the
-// SAME picture, copied (only the sound is made — as for every jit stream),
-// hls.js keeps ~100 s of it in hand, and nothing is encoded: the lighter
-// renditions come only from the step-down, when the stall rule would have
-// taken the viewer there anyway. A known fast line keeps the file. Off on
-// this device with localStorage["aurora-ladder-first"] = "0".
-const copyFirstOn = () => { try { return localStorage.getItem("aurora-ladder-first") !== "0"; } catch { return true; } };
+// A file played as itself has only a few seconds ahead in Chrome, so a busy stretch stops the
+// picture on a line not known to be fast. Then the film opens as its jit stream (same picture,
+// ~100 s ahead, nothing encoded unless it has to step down). Off with
+// localStorage["aurora-ladder-first"] = "0".
+const copyFirstOn = () => ls.get("aurora-ladder-first") !== "0";
 const copyBeatsFile = (item, nativeHls) => {
   if (nativeHls || !copyFirstOn()) return false;
   if (!item || !item.transcodeBase || !item.id || item._offline) return false;
@@ -734,13 +584,10 @@ const copyBeatsFile = (item, nativeHls) => {
   return fileNeedsBuffer({ fileKbps, kbps: lineKbps() });
 };
 
-// What a rung of a two-codec ladder asks of the line (playstart.js rungNeeds:
-// its AVERAGE once the buffer is deep, its busiest segment x1.4 otherwise —
-// research-stream-efficiency, 2026-11-28). Today's peak-only rule kept an
-// 8 Mbit/s line on a 720p ENCODE of a 3.2 Mbit/s HEVC film for good: more
-// bytes than the film's own 1080p, a worse picture, an encoder running. Off
-// on this device with localStorage["aurora-ladder-avg"] = "0".
-const ladderAvgOn = () => { try { return localStorage.getItem("aurora-ladder-avg") !== "0"; } catch { return true; } };
+// What a rung of a two-codec ladder asks of the line: its average once the buffer is deep, its
+// busiest segment x1.4 otherwise (playstart.js rungNeeds). Peak only kept fast enough lines on
+// a 720p encode for good. Off with localStorage["aurora-ladder-avg"] = "0".
+const ladderAvgOn = () => ls.get("aurora-ladder-avg") !== "0";
 const rungNeedsOf = (level, ahead, est = 0) =>
   rungNeeds({
     peak: (level && level.bitrate) || 0,
@@ -750,12 +597,10 @@ const rungNeedsOf = (level, ahead, est = 0) =>
     segSec: (level && level.details && level.details.targetduration) || 10,
   });
 
-// How a library title will most likely start on this device, worked out from
-// the same module-level rules renderPlayer decides by (never a fork of them:
-// a wrong guess here costs one wasted request, nothing else).
-//   { kind: "direct" }                         the file itself
-//   { kind: "jit", url, ladder }               the full-timeline stream
-//   { kind: "offset", url }                    the h264 offset job (no ladder to be had)
+// How a library title will most likely start on this device, by the player's own rules:
+//   { kind: "direct" }               the file itself
+//   { kind: "jit", url, ladder }     the full-timeline stream
+//   { kind: "offset", url }          the h264 offset job (no ladder)
 let probeEl = null;
 export const startPlan = (item) => {
   if (!item || item._isTorrent || item.magnet || String(item.id || "").startsWith("torrent|") || item._offline) return null;
@@ -770,8 +615,7 @@ export const startPlan = (item) => {
   const isHevc = !!(item.video && item.video.codec === "hevc") || item.videoCodecHint === "hevc";
   const hevcMkv = !nativeHls && isHevc && /mkv|matroska/i.test(item.container || "") && copyable;
   const audioIdx = startAudioIdx(item);
-  let ladderNative = false;
-  try { ladderNative = localStorage.getItem("aurora-ladder-native") === "1"; } catch {}
+  const ladderNative = ls.get("aurora-ladder-native") === "1";
   const undecodable = needV && !copyable;
   const top = undecodable ? "h264" : "copy";
   let useLadder = !nativeHls || ladderNative;
@@ -804,11 +648,9 @@ const startVariant = (variants, capH = 0) => {
   return capped || variants[Math.max(0, startRung(variants, lineKbps()))];
 };
 
-// Ask now for what the start will need. `low`: on a hint (the pointer over
-// Play), behind anything the screen itself is waiting for; without it, the
-// player has been opened and these ARE what it is waiting for.
-// Direct-play files have nothing to ask. Torrents are never touched here
-// (that would join a swarm). Returns the URL asked, or null.
+// Asks now for what the start will need. `low`: only a hint (pointer over Play), behind
+// everything the screen itself waits for. Never for torrents: that would join a swarm. -> the
+// URL asked, or null.
 const warmed = new Map(); // segment warm-ups asked: url -> when
 // `restart`: the viewer asked to begin from the top (no resume point).
 // `soft`: the title's page was opened, no more — nothing that takes one of
@@ -824,11 +666,9 @@ export const prestart = (item, { low = false, restart = false, soft = false } = 
       return plan.url;
     }
     if (!plan.nativeHls) loadHlsScript().catch(() => {});
-    // The first playlist request carries the START HINT: where in the film
-    // this will begin, and what is known of the rung it will begin on (the
-    // one a slow line was capped to, else what the line carried last time).
-    // The server starts making that first segment as it answers — while the
-    // playlists are still on their way here (routes/stream.js warmStart).
+    // The first playlist request carries the start hint (where the film begins, which rung):
+    // the server starts making that segment while the playlists travel (routes/stream.js
+    // warmStart).
     const at = resumePoint(item, restart);
     const cap = playCap();
     const kbps = lineKbps();
@@ -841,10 +681,8 @@ export const prestart = (item, { low = false, restart = false, soft = false } = 
         if (!r.ok) return;
         const v = startVariant(masterVariants(r.text, plan.url), cap);
         if (!v) return;
-        // …and, the moment that playlist says which segment the film starts
-        // on, the server is told to begin making it (&warm=1: nothing comes
-        // back) — it is ready, or well on its way, by the time hls.js has
-        // loaded, parsed and asked. Bounded on the server (jit.warmSegment).
+        // ...and once that playlist names the first segment, the server is told to make it
+        // (&warm=1, nothing comes back; bounded by jit.warmSegment).
         preflight(v.uri, { low }).then((pl) => {
           if (!pl.ok) return;
           const seg = segmentAt(pl.text, at);
@@ -894,10 +732,8 @@ const PROGRESS_FRESH_MS = 30000; // see renderPlayer: progress read this recentl
 const AUTO_ASK_MS = [2000, 2000, 3000, 3000, 5000, 5000, 5000, 10000, 10000, 10000, 15000, 15000, 30000, 30000, 30000];
 
 export const renderPlayer = async (root, { id }) => {
-  // Where the viewer was before the player (exit() goes back there). An
-  // episode that started from the one before it (Up next, Next episode)
-  // REPLACES that player in the history, and keeps the place the first one
-  // was opened from.
+  // Where Back goes after the player. An episode that started from the one before it replaces
+  // that player in the history and keeps its place.
   {
     const from = cameFrom();
     if (!(from && from.startsWith("#/play/"))) playerOrigin = from;
@@ -919,13 +755,9 @@ export const renderPlayer = async (root, { id }) => {
   // The start-up, step by step from the press (startline.js): when Play was
   // pressed (the navigation to this player), and each step as it happens.
   const startSteps = { open: performance.now() };
-  // Subtitles wait for the picture: a text track's first fetch — for an
-  // embedded track, a read of the whole film on the server — starts once the
-  // first frame is on screen and the stream has some film in hand (15 s
-  // buffered, or 3 s after that frame), not beside the first segments the
-  // viewer is waiting for on the same disk (measured on master: a 16.5 s
-  // freeze right after the start while the track was read). (armSubs below;
-  // released from firstFrame.)
+  // Subtitles wait for the picture: an embedded track's first fetch reads the whole film on the
+  // server's disk, so it starts once the first frame is up and 15 s are buffered (or 3 s
+  // later). See armSubs, firstFrame.
   const subsHeld = [];
   // (a subtitle still being fetched when the player goes is let go of: the
   // fetch held its track, and the track the player)
@@ -959,11 +791,9 @@ export const renderPlayer = async (root, { id }) => {
   // comes from this device's store and the bytes from the service worker's
   // media cache — no server involved, no probe, no transcode decisions.
   const offlineMode = location.hash.includes("offline=1");
-  // A file from this device (#/play/local-…?local=1, js/localplay.js): the
-  // video and its subtitles are object URLs in this tab — no server at all,
-  // and nothing about the file is sent to one. It counts as `_offline` too,
-  // so every rule for a saved copy (no probe, no transcode, no server marks)
-  // holds; `_local` hides what needs the server even when it is there.
+  // A file from this device (?local=1, js/localplay.js): object URLs in this tab, nothing is
+  // sent anywhere. It counts as `_offline` too, so the rules for a saved copy hold; `_local`
+  // also hides what needs the server.
   const localMode = location.hash.includes("local=1");
   // [offline-look] No connection: the copy on this device plays in its place
   // (or one calm line says it is not here) — never a player opened on an
@@ -987,7 +817,7 @@ export const renderPlayer = async (root, { id }) => {
   } else if (offlineMode) {
     let saved = await offline.getSaved(itemId).catch(() => null);
     // a kids profile plays only what it saved itself (offline.js listSavedFor)
-    const who = state.profile ? { id: state.profile.id, kids: !!state.profile.kids } : offline.lastWho();
+    const who = viewer();
     if (saved && who && who.kids && saved.profileId !== who.id) saved = null;
     if (saved && saved.pending) saved = null; // its parts are still landing
     if (!saved) {
@@ -1035,15 +865,10 @@ export const renderPlayer = async (root, { id }) => {
   const isTorrent =
     item._isTorrent || item.magnet || item.id?.startsWith("torrent|");
 
-  // A stream item for something we now OWN plays the file instead. This is
-  // the last line of defence for every way a torrent id can still reach the
-  // player — a Continue Watching card, a deep link, a stale tab — and it runs
-  // before anything below can touch the swarm (the probe adds the torrent).
-  // NOT for a source the viewer just picked by hand on the detail page
-  // (`_chosen`): "Other versions" is a deliberate choice of a different file.
-  // location.replace keeps Back honest: no torrent url left in history to
-  // bounce straight back here. Runs alongside the progress refresh — the two
-  // are independent, and the probe window below shouldn't wait on either.
+  // A stream item for something we now own plays the file instead: the last check for every way
+  // a torrent id can still get here (Continue Watching, a deep link), before anything touches
+  // the swarm. Not for a source picked by hand (`_chosen`). location.replace, so Back does not
+  // bounce here.
   const ownedP =
     isTorrent && !item._chosen && (item.imdbId || item.title)
       ? api
@@ -1060,14 +885,8 @@ export const renderPlayer = async (root, { id }) => {
   // The stream's first asks go out NOW, beside the progress read — they do
   // not depend on it (see prestart).
   if (!isTorrent && !offlineMode && !localMode) prestart(item, { restart });
-  // The title page this player was opened from read the profile's progress
-  // moments ago, to draw its Play / Resume button: that answer is the one the
-  // viewer just acted on, and asking again only put a round trip between the
-  // press and the picture. Anything older is read again, as always.
-  // "Read moments ago" means a read that SUCCEEDED, for this profile, and
-  // that this tab still holds (state.js progressAge): it counts as this
-  // start's read. A read that failed never looks fresh, so the rule below —
-  // no saving over a history that could not be read — is not got round.
+  // The title page read the profile's progress moments ago: that successful read counts as this
+  // start's (state.js progressAge). Anything older is read again.
   const historyFresh = progressAge() < PROGRESS_FRESH_MS;
   const [owned, historyRead0] = await Promise.all([ownedP, historyFresh || localMode ? true : refreshProgress()]);
   startSteps.history = performance.now();
@@ -1079,18 +898,10 @@ export const renderPlayer = async (root, { id }) => {
     if (p) state.progress[item.id] = { position: p.position, duration: p.duration, finished: !!p.finished, updatedAt: p.at };
     else delete state.progress[item.id];
   }
-  // The saved position is read here, and the save loop below WRITES over it.
-  // A read that fails leaves "no progress": the film would start at 0:00 and
-  // a few seconds later the real resume point (an hour in) would be replaced
-  // by those few seconds. So, the TV app's rule (tv-native Player.tsx): try
-  // once more after a second, and if the history still cannot be read,
-  // refuse to save for this playback — and say so.
-  // A copy saved on this device is the exception: it plays with no server by
-  // design, its progress is kept on the device and delivered later
-  // (offline.js), and state.js folds that queue into the resume point.
-  // (A read that fails while this tab already holds the profile's history
-  // from earlier is not that case: the resume point is the real one, as of
-  // that read, and state.js keeps it.)
+  // The save loop WRITES over the saved position, so it must have been read first: a failed
+  // read would start at 0:00 and then replace the real resume point. Try once more after a
+  // second; if the history still cannot be read, save nothing in this playback and say so. A
+  // saved copy is the exception: its progress is kept on the device (offline.js).
   const historyKnown = () => !!state.profile && state.historyOf === state.profile.id;
   let progressReadFailed = false;
   if (state.profile && !item._offline && !historyRead0 && !historyKnown()) {
@@ -1114,12 +925,8 @@ export const renderPlayer = async (root, { id }) => {
     return navigate("#/");
   }
 
-  // S2 probe-then-decide: for torrents, ask the server what the file's first
-  // bytes actually SAY (streamprobe.js) — release tags are a guess and the
-  // wild lies (unlisted AC-3 was S0's whole third act). Wait a beat for the
-  // answer; a warm/prewarmed source answers in well under a second, a cold
-  // swarm misses the window and the tag guess proceeds unchanged — the late
-  // subscription further down corrects the path the moment truth arrives.
+  // Torrents: ask what the file's first bytes say (streamprobe.js), release tags are a guess. A
+  // cold swarm misses this window; the late subscription below corrects the path then.
   let probeP = null;
   let probeResult = null;
   if (item.infoHash) {
@@ -1140,10 +947,8 @@ export const renderPlayer = async (root, { id }) => {
     startSteps.probe = performance.now();
   }
 
-  // The user may have pressed Back (or navigated anywhere else) while the
-  // awaits above were in flight — the router has already rendered the next
-  // screen. Building the overlay now would orphan it on top of that screen
-  // and leak every player listener/timer.
+  // The viewer may have left during the awaits above: an overlay built now would sit on top of
+  // the next screen and leak every listener.
   if (location.hash !== entryHash) return;
 
   // Playing a file you asked the server to download is "opening" it: the
@@ -1166,10 +971,8 @@ export const renderPlayer = async (root, { id }) => {
       ? `${item.epCode} · ${item.title}`
       : item.year || "";
 
-  // Client-side forensics: path switches and far-seek outcomes land in the
-  // same per-torrent perf record as the server's marks (routes/torrent.js
-  // perf-mark), so a slow stream's whole story reads from one log. Torrent
-  // streams only; fire-and-forget.
+  // Path switches and far-seek outcomes go to the server's per-torrent record (perf-mark).
+  // Torrents only.
   const reportMark = (name, extra) => {
     if (!isTorrent || !item.infoHash) return;
     try {
@@ -1218,63 +1021,34 @@ export const renderPlayer = async (root, { id }) => {
     "x-webkit-airplay": "allow",
   });
 
-  // AC-3 / E-AC-3 / DTS audio is silent in most desktop browsers (fine on
-  // TVs). When the browser can't decode it, play through the server's
-  // compat remux (HLS: video copied, audio -> AAC).
-  // BOTH directions must be mapped: the bad codecs so they remux, and the
-  // GOOD ones with their real RFC6381 strings — a bare "aac" gets "" from
-  // canPlayType (it wants mp4a.40.2), which silently classed every probed
-  // AAC stream as needs-remux and re-encoded perfectly playable audio
-  // (found 2026-08-27 hunting elia's needless-transcode report).
-  // (the tables and the rules live at module scope — see MIME / audioRemuxFor)
+  // Sound the browser cannot decode (AC-3, E-AC-3, DTS) plays through the server's remux: video
+  // copied, audio to AAC.
   const audioNeedsRemux = () => audioRemuxFor(item, video);
 
-  // HEVC/AV1/10-bit video (typical of downloaded torrents) decodes fine on
-  // TVs but not on most phones/desktops. The server records the library
-  // file's video codec; each device decides for itself via canPlayType and
-  // plays the server transcode when it can't decode the file directly.
+  // HEVC, AV1 and 10-bit video: each device decides by canPlayType and takes the transcode when
+  // it cannot decode the file.
 
-  // The CONTAINER matters as much as the codec: an iPhone hardware-decodes
-  // HEVC but can't demux MKV at all, so asking about the real container is
-  // what lets the player start on the transcode immediately instead of
-  // direct-playing into a stall and switching 6+ seconds later. Blink
-  // (Chrome/TV WebView) answers x-matroska queries accurately; WebKit
-  // returns "" for it, which is also the truth.
+  // The container counts as much as the codec: an iPhone decodes HEVC but cannot open an MKV.
+  // Asking about the real container starts on the right path at once.
   const videoNeedsTranscode = () => videoTranscodeFor(item, video);
 
-  // iPhone: play HLS through Safari's NATIVE pipeline, never MSE. iOS 17.1
-  // added ManagedMediaSource, which flips Hls.isSupported() to true on
-  // iPhone — but video.webkitEnterFullscreen() (the ONLY fullscreen an
-  // iPhone has) is exactly what iOS 17.x breaks on MSE-backed elements
-  // (InvalidStateError, or the native player opening audio-only). Native HLS
-  // is the configuration iPhones always used before 17.1 and the one the
-  // native player accepts. iPhone ONLY: desktop Safari keeps hls.js and the
-  // patient torrent retry tuning below; canPlayType guards against a spoofed
-  // UA on a browser with no native HLS.
+  // iPhone: Safari's native HLS, never hls.js. Hls.isSupported() is true there since iOS 17.1,
+  // but webkitEnterFullscreen (the only fullscreen an iPhone has) breaks on MSE elements.
+  // iPhone only: desktop Safari keeps hls.js.
   const nativeHlsOnly = nativeHlsFor(video);
 
-  // Can this device DECODE the codec if we repackage into a container it
-  // accepts? This is what separates the cheap COPY from the full h264 encode
-  // (elia's iPhone report, 2026-08-26: every MKV stream re-encoded at swarm
-  // speed because the container check alone said "can't play" — when the
-  // phone hardware-decodes both h264 AND hevc, and only the MKV wrapper was
-  // the problem). h264 8-bit is universal; HEVC rides on hardware and gets
-  // fMP4 segments on native-HLS devices (Apple's requirement).
+  // Can this device decode the codec once repackaged? Then a cheap copy does it and no h264
+  // encode is needed.
   const codecCopyable = (v) => copyableFor(v, video, nativeHlsOnly);
 
   let hls = null;
-  // AirPlay (js/airplay.js) — made with the controls further down. While the
-  // film plays on a TV the element plays the TV's own address and NOTHING
-  // here may put another stream on it: every way a stream is (re)started
-  // asks `onAir()` first. The controller puts the local stream back itself
-  // when AirPlay ends (airBack).
+  // AirPlay (js/airplay.js), made with the controls below. While the film plays on a TV,
+  // nothing here may put another stream on the element: every (re)start asks onAir() first; the
+  // controller puts the local stream back (airBack).
   let air = null;
   const onAir = () => !!air && air.active();
-  // The address a local stream is put on the element at: on an element that
-  // plays a plain address (an iPhone's native HLS, a file), its AirPlay twin
-  // once a TV is in reach and the server requires sign-in — so whatever iOS
-  // hands the TV when AirPlay is picked is an address the TV can fetch
-  // (js/airplay.js, "THE IPHONE"). Else the address itself.
+  // The address a local stream goes on the element at: its AirPlay twin where iOS may hand the
+  // address to a TV (js/airplay.js, "THE IPHONE"), else itself.
   const airSrc = (u) => {
     try { return (air && air.twin(u)) || u; } catch { return u; }
   };
@@ -1282,11 +1056,8 @@ export const renderPlayer = async (root, { id }) => {
   // retry): the timeline that comes back is the one it had, so the
   // loadedmetadata handler below must not apply the saved resume point.
   let quietLoad = false;
-  // Rebuilds after a FATAL hls.js error (see the ERROR handler). Bounded per
-  // BURST rather than for the whole session: four quick attempts, then an honest
-  // message — but if the next failure comes more than a window later the budget
-  // refreshes, so an outage that ends (server restarted, swarm woke up) is
-  // picked up again instead of leaving the viewer on a dead screen forever.
+  // Rebuilds after a FATAL hls.js error, counted per burst: four quick tries, then a message; a
+  // failure more than a window later starts a new count, so an outage that ends is picked up.
   const HLS_MAX_RECOVERIES = 4;
   const HLS_RECOVERY_WINDOW_MS = 30000;
   let hlsRecoveries = 0;
@@ -1308,35 +1079,21 @@ export const renderPlayer = async (root, { id }) => {
   let appendFails = 0;
   let appendFailsGen = -1;
   let hlsRecoverTimer = null;
-  // Shared with the stall recovery block far below ("a stream that silently
-  // stops") — declared HERE because startHls, seekTo and saveProgress touch
-  // it, and startHls can run before the rest of this function has (the
-  // start-up branches await). Nothing else may live in it.
-  //  url      — what the current hls stream was built from (a rebuild re-asks it)
-  //  inFlight — hls.js has a segment request out right now
-  //  netAt    — when hls.js last did anything on the network
-  //  hold     — {gen, pos, at, carded}: a rebuild is coming back to media time `pos`
-  //  userAt   — when the viewer (or the party) last asked for a seek
+  // Shared with the stall recovery far below; declared here because startHls can run before the
+  // rest of this function has. Nothing else may live in it.
+  //  url      what the current hls stream was built from (a rebuild asks it again)
+  //  inFlight hls.js has a segment request out
+  //  netAt    when hls.js last did anything on the network
+  //  hold     {gen, pos, at, carded}: a rebuild is coming back to media time `pos`
+  //  userAt   when the viewer (or the party) last asked for a seek
   const stall = { url: null, lad: null, inFlight: false, netAt: 0, hold: null, userAt: 0 };
-  // Where a stream just put on the element is heading, on its own clock
-  // (startHls's startAt; a direct file's seek after its metadata) — until the
-  // element's clock gets there. Meanwhile the element reads 0, and everything
-  // that restarts the stream "from here" (a step down, a quality or sound
-  // change, a fall-back to the encode) read that 0 through effTime() and
-  // opened the film at 0:00, an hour in (the web ladder "sitting at 0:00
-  // while segments are rebuilt" after a step-down far into a film).
+  // Where a stream just put on the element is heading, on its own clock, until the element gets
+  // there. Meanwhile the element reads 0, and a restart "from here" would open the film at
+  // 0:00.
   let landing = null;
-  // Start playback and cope with the browser refusing to.
-  //
-  // iOS (and Chrome without media engagement for this origin) blocks
-  // programmatic playback of audible video unless it happens inside the tap
-  // that asked for it — and by the time we get here the tap is long gone
-  // (navigation + metadata fetch). The rejection used to be swallowed, leaving
-  // a video that was fully buffered but paused, a play button drawn as "pause",
-  // and — for torrents — the buffering overlay parked on top with nothing but a
-  // Back button. That is the "buffer says it's buffered a lot but the video
-  // does not play" report. Only NotAllowedError means "blocked": an AbortError
-  // just means a newer source replaced this one mid-load.
+  // Start playback and cope with the browser refusing: audible video may only start inside the
+  // tap that asked, and that tap is long gone by now. NotAllowedError means blocked (show the
+  // button); AbortError only means a newer source replaced this one.
   let playBlocked = false;
   const tryPlay = () => {
     const p = video.play();
@@ -1368,10 +1125,8 @@ export const renderPlayer = async (root, { id }) => {
   const startDirect = () => {
     if (onAir()) return;
     mark("path", { path: "direct" });
-    // An MP4's index is a download of known size that nothing else shares
-    // the line with: when it took long enough to be the line's doing (two
-    // seconds and more), its rate is what this line carries — remembered
-    // for the next start (lineKbps), which may then be a stream instead.
+    // An MP4's index has the line to itself: when it took two seconds or more, its rate is what
+    // this line carries (lineKbps), and the next start may be a stream instead.
     if (!isTorrent && !item._offline && item.index && item.index.bytes >= 500000) {
       const t0d = performance.now();
       video.addEventListener("loadedmetadata", () => {
@@ -1383,10 +1138,8 @@ export const renderPlayer = async (root, { id }) => {
     video.src = airSrc(item.videoUrl);
     tryPlay();
   };
-  // ---- the quality ladder: hls.js levels (see ladderOn) ----
-  // The levels hls.js holds, each named by what its playlist URL asks the
-  // server for: h = 0 for the top rung (the copy, or the full encode), else
-  // the capped height. hls.js sorts them by bitrate, lowest first.
+  // The quality ladder: hls.js's levels, each named by the height its playlist asks for (0 =
+  // the top rung: the copy or the full encode). hls.js sorts them by bitrate, lowest first.
   const ladderLevels = () => {
     if (!hls || !hls.levels) return [];
     return hls.levels.map((l, i) => {
@@ -1414,11 +1167,9 @@ export const renderPlayer = async (root, { id }) => {
     const fits = ladderLevels().filter((l) => l.h && l.h <= top).sort((a, b) => b.h - a.h)[0];
     return fits ? fits.i : -1;
   };
-  // A ladder whose top rung is the file's own HEVC and whose lower rungs are
-  // H.264 is two codec families, and hls.js's automatic choice never crosses
-  // from one to the other (QA, 2026-10-08: Auto sat on 720p with a 100 Mbit
-  // line and never returned to Original). On such a ladder Auto is done here:
-  // the highest level the measured line carries with room to spare.
+  // HEVC on top and H.264 below are two codec families, and hls.js's automatic choice never
+  // crosses them (it stuck on 720p on a 100 Mbit line). There Auto is done here: the highest
+  // level the line carries with room to spare.
   const ladderMixed = () => !!hls && new Set((hls.levels || []).map((l) => l.codecSet || "")).size > 1;
   const ladderBest = () => {
     const est = (hls && hls.bandwidthEstimate) || 0;
@@ -1436,11 +1187,9 @@ export const renderPlayer = async (root, { id }) => {
     });
     return best;
   };
-  // Apply a pick to the stream that is playing: "auto" hands the choice back
-  // to hls.js; a height pins that level from the next segment on (what is
-  // already buffered past it is dropped, so the change shows within seconds).
-  // `first`: before anything has loaded — the level the stream STARTS on.
-  // false when that level is not in this ladder.
+  // Applies a pick to the playing stream: "auto" gives hls.js the choice back, a height pins
+  // that level (the buffer past it is dropped, so it shows within seconds). `first`: before
+  // anything has loaded. false when this ladder has no such level.
   const ladderApply = (pick, { first = false, startH = 0 } = {}) => {
     if (!hls || !ladderOn) return false;
     const cap = ladderCapIdx();
@@ -1498,10 +1247,8 @@ export const renderPlayer = async (root, { id }) => {
       // as soon as the line no longer carries the level it is on.
       if (!ladderMixed()) return;
       let movedAt = 0;
-      // Not before a segment has arrived: until then hls.js's "estimate" is
-      // its stock half megabit (or what this device remembered), not this
-      // line — and stepping down on it took the first segment away while it
-      // was still loading (the start watch below owns that moment).
+      // Not before a segment has arrived: until then hls.js's estimate is its default, not this
+      // line, and stepping down on it takes the first segment away.
       let measuredOnce = false;
       if (E.FRAG_BUFFERED) h.on(E.FRAG_BUFFERED, (_e, d) => { if (d && d.frag && d.frag.sn !== "initSegment") measuredOnce = true; });
       const iv = setInterval(() => {
@@ -1527,19 +1274,10 @@ export const renderPlayer = async (root, { id }) => {
         }
       }, 3000);
     });
-    // THE START WATCH. A start is the one moment hls.js cannot protect: with
-    // nothing buffered and nothing playing, its own "this fragment will never
-    // make it" rule stands down, and the first segment of the top rung is
-    // waited for however long it takes — 10 MB at 3 Mbit/s is half a minute
-    // (measured 2026-10-10: an 8 Mbit/s film on a 3 Mbit/s line, 55–90 s to
-    // the first frame). So the first segment is watched as it arrives. A
-    // second and a half after its first byte (by then a far server's
-    // connection has opened up — sooner would read TCP's slow start as a
-    // slow line) the rate of the last stretch says how long the rest will
-    // take; when that is long and a lighter rung would be here in well under
-    // the time (startStepDown), the load is given up for that rung, once.
-    // The same thing hls.js does mid-film (its emergency switch), done by its
-    // own means: the next level named, the request aborted, the abort told.
+    // The start watch. hls.js never gives up the FIRST segment, however long it takes (10 MB at
+    // 3 Mbit/s is half a minute). So 1.5 s after its first byte (earlier would mistake TCP's
+    // slow start for a slow line) the rate of the last stretch decides: when a lighter rung
+    // would be here well before it (startStepDown), the load is dropped for that rung, once.
     let firstSeen = false;
     if (E.FRAG_LOADING) h.on(E.FRAG_LOADING, (_e, d) => {
       const frag = d && d.frag;
@@ -1555,12 +1293,9 @@ export const renderPlayer = async (root, { id }) => {
         const first = st.loading && st.loading.first;
         const now = performance.now();
         if (!first) {
-          // The server is still making it: that is not the line. But a
-          // lighter rung is an ENCODE, and an encoder on a busy server may be
-          // a long time coming (measured: 9–52 s on a saturated machine).
-          // Three seconds of nothing, and the film's own video is taken
-          // instead — a copy, made at the speed of the disk; the lighter rung
-          // is there for hls.js to come down to when the server has made it.
+          // The server is still making it, which says nothing about the line. A lighter rung is
+          // an ENCODE, and a busy server may take long over it: after three seconds of nothing
+          // the film's own copied video is taken instead.
           const cur = ladderLevels().find((l) => l.i === frag.level);
           const top = ladderLevels().find((l) => l.h === 0);
           const waited = st.loading && st.loading.start ? now - st.loading.start : 0;
@@ -1637,20 +1372,15 @@ export const renderPlayer = async (root, { id }) => {
         mark("abr", { to: lv.v, at: Math.round(effTime()) });
       }
     });
-    // A lower rung the server cannot make right now (no encoder free: 503)
-    // or at all (404): take it off the ladder rather than wait on it — the
-    // rungs that remain play on. The top rung is the film itself and keeps
-    // the ordinary recovery.
+    // A lower rung the server cannot make now (503) or at all (404) leaves the ladder; the
+    // others play on. The top rung is the film itself and keeps the ordinary recovery.
     h.on(E.ERROR, (_e, d) => {
       if (gen !== hlsGen || !ladderOn || !d) return;
       const code = d.response && d.response.code;
       if (code !== 503 && code !== 404) return;
       let at = d.frag ? d.frag.level : d.context && d.context.level != null ? d.context.level : d.level;
-      // …by the failed request's own rendition (?v=…) when it names one: a rung
-      // dropped a moment ago shifts every index after it, and a 404 on the next
-      // declined rung read as the copy's — never dropped, retried for a minute
-      // with the picture frozen (measured: a 4K film whose 480p and 720p rungs
-      // the server declined, 57 s still on a 25 Mbit/s line)
+      // ...found by the failed request's own rendition (?v=): dropping a rung shifts every
+      // index after it, and the wrong one would be blamed
       {
         const failed = String(d.url || (d.context && d.context.url) || (d.frag && d.frag.url) || "");
         const v = (/[?&]v=([^&]+)/.exec(failed) || [])[1];
@@ -1661,10 +1391,8 @@ export const renderPlayer = async (root, { id }) => {
       }
       const lv = ladderLevels().find((l) => l.i === at);
       if (!lv || !lv.h || h.levels.length < 2) return;
-      // A rung the server offered IN PLACE of the full encode (&need=1: it
-      // is this device's way to play, not a courtesy) that is busy for a
-      // moment is waited for — hls.js asks again by itself, with its own
-      // back-off. Only a rung that does not exist (404) leaves the ladder.
+      // A rung offered IN PLACE of the full encode (&need=1) is this device's only way to play:
+      // busy for a moment is waited for (hls.js asks again by itself). Only a 404 drops it.
       if (code === 503 && /[?&]need=1(&|$)/.test(String((h.levels[at] && (h.levels[at].uri || (h.levels[at].url && h.levels[at].url[0]))) || ""))) return;
       mark("ladder-drop", { v: lv.v, code });
       if (ladderPick === lv.h) {
@@ -1677,32 +1405,21 @@ export const renderPlayer = async (root, { id }) => {
         if (ladderPick === "auto") h.loadLevel = -1;
         else ladderApply(ladderPick);
       } catch {}
-      // down to one rendition: an ordinary jit stream again, and the old
-      // quality logic (the stall rule's step-down) applies to it — as for a
-      // master that came with one rung (MANIFEST_PARSED above). It used to
-      // stay "a ladder" with nothing to step to: a 4K film whose encoded rungs
-      // the server declined stalled on its copy for good (measured, 8 Mbit/s).
+      // one rendition left: an ordinary jit stream again, and the stall rule's step-down
+      // applies to it
       if (h.levels.length < 2) { ladderOn = false; ladderAsked = false; }
     });
   };
 
-  // Every startHls call is a generation. The ERROR handler below schedules a
-  // rebuild of ITS OWN url on a shared timer, so without this a playlist error
-  // on the stream we are leaving would fire ~2s after a successful skip and
-  // reload the OLD offset — playback jumped back and then stalled ("skip worked
-  // and then everything went downhill"). A superseded generation must not touch
-  // the player.
+  // Every startHls call is a generation: the error handler schedules a rebuild of ITS url, and
+  // one from a stream already left would reload the old offset over the new. A superseded
+  // generation must not touch the player.
   let hlsGen = 0;
-  // `startAt` is a position WITHIN this playlist (0 = its first segment, which is
-  // content time streamOffset). Only the abandoned-stream restore passes it, to
-  // put the viewer back where they were instead of at the start of the window.
-  // ---- a quality change without the black gap ----
-  // Changing the stream means tearing the old one down and building the new
-  // one on the same <video>, and for the second or so in between the element
-  // has nothing to show: black, then a spinner, then the film again. So the
-  // last frame of the old stream is copied onto a canvas laid exactly over
-  // the picture, and lifted (a quick fade) the moment the new stream presents
-  // its first frame. The film appears to hold for a beat, then carries on.
+  // `startAt` is a position within THIS playlist (0 = its first segment, content time
+  // streamOffset).
+  // 
+  // A quality change without the black gap: the old stream's last frame is copied onto a canvas
+  // over the picture and lifted when the new stream shows its first one.
   let holdNext = false; // the next startHls is a quality change: hold the frame
   let holdEl = null;
   const releaseHold = () => {
@@ -1766,23 +1483,18 @@ export const renderPlayer = async (root, { id }) => {
     watchFrom = Date.now() + 6000; // ...and the line watcher lets it settle
     clearTimeout(hlsRecoverTimer);
     if (nativeHlsOnly) {
-      // Same shape as the no-MSE fallback below. Skips loading the 530 KB
-      // hls.js bundle on iPhones entirely. Legacy jobs bake the offset into
-      // the playlist, so their startAt is 0 — but a jit stream is the WHOLE
-      // movie, so a resume/switch position must become a native seek the
-      // moment the timeline exists.
+      // Skips the 530 KB hls.js bundle on iPhones. Legacy jobs bake the offset into the
+      // playlist (startAt 0); a jit stream is the whole film, so its position becomes a native
+      // seek once the timeline exists.
       if (hls) {
         try {
           hls.destroy();
         } catch {}
         hls = null;
       }
-      // …and the jit playlist is told where that is (?start=: EXT-X-START,
-      // media/jit.js playlistStart): the phone's own player then begins
-      // THERE — it used to fetch the top of the film first (the element
-      // begins at 0 until loadedmetadata), a cold segment or two the viewer
-      // never sees, before the seek. The seek below stays for a player that
-      // ignores the tag; one that honoured it is already there.
+      // ...and the jit playlist says where that is (?start=: EXT-X-START), so the phone does
+      // not fetch the top of the film first. The seek below is for a player that ignores the
+      // tag.
       video.src = airSrc(nativeStartUrl(url, startAt));
       if (startAt > 0) {
         const once = () => {
@@ -1805,34 +1517,21 @@ export const renderPlayer = async (root, { id }) => {
               hls.destroy();
             } catch {}
             hls = null;
-            // Reset the element's resource state machine between instances:
-            // detaching a MediaSource with a WELL-FED buffer and attaching a
-            // fresh one wedges Chrome for ~20s (empty buffer, readyState 1,
-            // then everything at once — reproduced 2026-08-26 on copy-seek
-            // restarts fired after ~15s of playback; restarts fired early
-            // never stalled). load() aborts the teardown synchronously —
-            // same reset the exit cleanup already trusts.
+            // Reset the element between instances: attaching a fresh MediaSource right after
+            // detaching a well-fed one wedges Chrome for ~20 s. load() ends the teardown at
+            // once.
             try {
               video.removeAttribute("src");
               video.load();
             } catch {}
           }
-          // A torrent-backed transcode playlist can take 15-30s to first
-          // respond (peer discovery + first segment). hls.js defaults time out
-          // at ~10s and would give up before playback ever starts, so we make
-          // manifest/fragment loading patient and retry generously.
+          // Patient manifest and fragment loading: a torrent-backed playlist can take 15-30 s
+          // to answer, and hls.js's defaults give up at ~10 s.
           hls = new window.Hls({
             maxBufferLength: 45,
-            // START AT THE BEGINNING OF THE PLAYLIST, not at its live edge.
-            // Our transcode playlists have no #EXT-X-ENDLIST while ffmpeg is
-            // still running, so hls.js classifies them as LIVE and defaults
-            // (startPosition -1) to the live edge. Measured live 2026-07-25:
-            // reopening a title whose transcode had been running a while
-            // started playback 1193s in — the viewer landed ~20 min into the
-            // film, played until it caught the growing edge, then stalled
-            // ("re-buffering" forever). The playlist always begins exactly at
-            // streamOffset, so position 0 IS where playback belongs; for a
-            // finished (VOD) playlist this is the default anyway. Never -1.
+            // Start at the beginning of the playlist, never -1: while ffmpeg runs there is no
+            // ENDLIST, so hls.js takes the playlist for live and would start at its edge,
+            // minutes into the film.
             startPosition: startAt,
             // The manifest and the first rendition playlist were asked for
             // while hls.js itself was loading (prestart): take those answers.
@@ -1841,10 +1540,7 @@ export const renderPlayer = async (root, { id }) => {
             // …and hls.js's idea of the line starts from what it carried
             // last time (lineKbps), not from its stock half megabit.
             ...(lad && lineKbps() ? { abrEwmaDefaultEstimate: lineKbps() * 1000 } : {}),
-            // A segment is fed to the decoder AS IT ARRIVES instead of once it
-            // is all here (hls.js "progressive": fetch + streaming demux). A
-            // jit segment is 6–10 s of film — 3 MB and more — and the first
-            // frame is in its first few hundred kB. See progressiveOn.
+            // segments played as they arrive: see progressiveOn
             ...(progressiveOn() ? { progressive: true } : {}),
             // We manage subtitle <track>s ourselves; stop hls.js from also
             // auto-enabling one (which showed two subtitle tracks at once).
@@ -1856,11 +1552,8 @@ export const renderPlayer = async (root, { id }) => {
             levelLoadingTimeOut: 60000,
             levelLoadingMaxRetry: 8,
             levelLoadingRetryDelay: 2000,
-            // (fragLoadingTimeOut 60 s / MaxRetry 8 / RetryDelay 2 s, as a policy:
-            // the legacy keys set the same 2-s wait before asking again after a
-            // TIMEOUT too, where hls.js's own default asks again at once — and
-            // a load the line let go silent (lineFirstLoader) is one to ask
-            // again at once, on a new request)
+            // (the old keys as a policy: they wait 2 s after a TIMEOUT too, and a load that
+            // went silent should be asked again at once)
             fragLoadPolicy: {
               default: {
                 maxTimeToFirstByteMs: 60000,
@@ -1870,18 +1563,9 @@ export const renderPlayer = async (root, { id }) => {
               },
             },
           });
-          // The line, not the server: a segment's first-byte wait beyond a
-          // round trip was the server making it (an encode, a swarm), and
-          // hls.js counted it as a slow line — stepping down onto another
-          // rung, i.e. a new encode from scratch, slower still (playstart.js
-          // lineTimeOnly). Taken off before hls.js takes its sample (at
-          // FRAG_BUFFERED, which comes after this).
-          // …and at the first byte already, for hls.js's emergency rule: a
-          // fragment it has waited on longer than half its duration, with
-          // its stock half-megabit guess of the line, is given up the moment
-          // its first byte arrives — measured, a 1080p segment the server
-          // took 6.4 s to make abandoned 80 ms after it started to arrive at
-          // LAN speed, for 480p: another encoder from scratch.
+          // The wait for a segment's first byte is the server making it, not a slow line. It is
+          // taken off before hls.js samples it, and again at the first byte, where hls.js's
+          // emergency rule would drop a finished segment for a lighter rung.
           try { if (hls.config && hls.config.loader) hls.config.fLoader = lineFirstLoader(hls.config.loader); } catch {}
           if (window.Hls.Events.FRAG_LOADED) hls.on(window.Hls.Events.FRAG_LOADED, (_e, d) => {
             try { lineTimeOnly(d && (d.part && d.part.stats && d.part.stats.loaded ? d.part.stats : d.frag && d.frag.stats)); } catch {}
@@ -1892,16 +1576,11 @@ export const renderPlayer = async (root, { id }) => {
               if (++appendFails === APPEND_FAILS_MAX && !probing) mseAgain("append");
               return;
             }
-            // A jit stream the server REFUSES (404 on its own picture — no usable
-            // index, see jitFallback) is never retried or rebuilt: hls.js asked
-            // for the same 404 every two seconds for as long as the viewer
-            // waited. It is left the way it came, once. (An encoded rung's 404
-            // is the ladder's business: that rung leaves the ladder, below.)
+            // A jit stream the server refuses (404 on its own picture, see jitFallback) is left
+            // once, never retried. An encoded rung's 404 is the ladder's business, below.
             if (!exited && gen === hlsGen && data.response && data.response.code === 404 && jitFallback && jitFallback.url === url) {
-              // (by the failed request's own address: a rung the ladder has just
-              // dropped shifts every level index after it — measured, a 404 on a
-              // declined 720p rung read as the copy's own, and the film left its
-              // stream for the file)
+              // (judged by the failed request's own address: dropped rungs shift the level
+              // indexes)
               const failed = String(data.url || (data.context && data.context.url) || (data.frag && (data.frag.url || data.frag.relurl)) || "");
               // (an offset encode's own address names its height too: only a jit
               // address is a ladder rung)
@@ -1920,14 +1599,9 @@ export const renderPlayer = async (root, { id }) => {
             if (!data.fatal) return;
             if (exited || gen !== hlsGen) return; // we already moved on (see hlsGen)
             reportError("media", `hls ${data.type} ${data.details}`, { ctx: { code: (data.response && data.response.code) || 0, fatal: 1 } }); // [analytics]
-            // A seek is in flight, so THIS is the stream being left behind. Its
-            // buffer just ran dry, which on a cold source is expected: the swarm
-            // is now feeding the seek's region, not this one. Rebuilding it here
-            // re-requests the OLD offset, restarts it from the beginning of its
-            // playlist (startPosition 0 — the picture jumps backwards) and takes
-            // swarm bandwidth away from the seek the viewer is waiting for. That
-            // thrash is what turned a slow skip into "it stopped and I had to go
-            // out and back". Let it lie; if the seek fails we restore it.
+            // A seek is in flight, so this is the stream being left: rebuilding it would
+            // restart the OLD offset and take bandwidth from the seek. If the seek fails, it is
+            // restored there.
             if (probing) {
               // Note that it died, so a failed seek knows to rebuild it (at the
               // frame the seek paused on) rather than leaving a dead player.
@@ -1937,12 +1611,9 @@ export const renderPlayer = async (root, { id }) => {
               return;
             }
             if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) {
-              // hls.js's own mend first (a fresh MediaSource on the element)…
-              // but not for ever: on the stall rig (2026-10-28) every level's
-              // segment was refused one after the other, mended, refused
-              // again, and the picture stood still for minutes. A second one
-              // straight after the first: the stream built again at this spot,
-              // a bounded number of times, then the card (mseAgain).
+              // hls.js's own mend first (a fresh MediaSource). When a second one comes straight
+              // after, the stream is built again here, a bounded number of times, then the card
+              // (mseAgain): otherwise it mends for ever with the picture still.
               const nowM = Date.now();
               if (nowM - lastMediaMendAt > MEDIA_MEND_EVERY_MS) {
                 lastMediaMendAt = nowM;
@@ -1953,22 +1624,14 @@ export const renderPlayer = async (root, { id }) => {
               if (!mseAgain(data.details || "media")) hls.recoverMediaError();
               return;
             }
-            // Anything else fatal — most often the PLAYLIST itself failing
-            // because the transcode hadn't started yet or had died. startLoad()
-            // does not re-request the manifest, so the player used to sit on the
-            // buffering overlay forever waiting for a stream that was never
-            // coming (worst on uncached torrents, where the first playlist can
-            // legitimately take a while). Rebuild the whole stream instead, a
-            // bounded number of times, then say so honestly.
-            // WHERE the rebuild comes back to. A jit stream is the whole film
-            // on one playlist (media time = content time), so rebuilding it
-            // with no position restarted the FILM at 0:00 after any fatal
-            // network error. The position: the playhead (read again when the
-            // rebuild really happens — what is buffered plays on until then);
-            // or, when a rebuild is itself still coming back, where that one
-            // was heading; or, before anything has played, where this stream
-            // was asked to start. Other streams keep the old behaviour (0 =
-            // the start of their own playlist, where their offset job begins).
+            // Anything else fatal is mostly the playlist itself failing, and startLoad() does
+            // not ask for that again: rebuild the stream, a bounded number of times, then say
+            // so.
+            // 
+            // Where to: the playhead (read when the rebuild happens), or where an unfinished
+            // rebuild was heading, or where this stream was asked to start. A jit stream
+            // rebuilt without a position would open the film at 0:00. Offset jobs keep 0, the
+            // start of their own playlist.
             const held = stall.hold && stall.hold.gen === gen ? stall.hold.pos : 0;
             const ct = video.currentTime || 0;
             const wasAt = ct > 0.5 ? ct : held || startAt || 0;
@@ -1977,10 +1640,8 @@ export const renderPlayer = async (root, { id }) => {
               const now = gen === hlsGen ? video.currentTime || 0 : 0;
               const backAt = !jitMode ? 0 : now > 0.5 ? now : wasAt;
               startHls(url, backAt, lad && ladderNow());
-              // the same guard the stall rebuild uses: until the picture is
-              // back there, saveProgress must not write the 0 the reset
-              // element reports over the resume point (carded: this handler
-              // has its own retries and card — the stall card stays out of it)
+              // until the picture is back there, saveProgress must not write the 0 the reset
+              // element reports over the resume point (carded: this handler has its own card)
               if (backAt > 2) stall.hold = { gen: hlsGen, pos: backAt, at: Date.now(), carded: true };
             };
             // A failure well after the last one starts a fresh burst.
@@ -2047,14 +1708,9 @@ export const renderPlayer = async (root, { id }) => {
           hls.on(window.Hls.Events.MEDIA_ATTACHED, () => { if (gen === hlsGen && air) air.attached(); });
           hls.loadSource(url);
           hls.attachMedia(video);
-          // A RESUME, with segments played as they arrive: hls.js moves the
-          // playhead to the start position only when the first segment is
-          // buffered WHOLE (its onFragBuffered) — so a resume waited for all
-          // of a segment where a start from the top needs its first chunk
-          // (measured 2026-10-10: the first frame at the very moment the
-          // segment's last byte arrived, whatever the resume point's place
-          // in it). The playhead is put there here, as soon as the film is
-          // buffered at that point; hls.js finds it already done.
+          // hls.js moves the playhead to the start position only once the first segment is
+          // WHOLE. With segments played as they arrive that throws the gain away on a resume,
+          // so the playhead is put there as soon as that point is buffered.
           if (startAt > 0 && hls.config && hls.config.progressive) {
             const h = hls;
             const t0s = Date.now();
@@ -2073,18 +1729,9 @@ export const renderPlayer = async (root, { id }) => {
               }
             }, 100);
           }
-          // Rare attach race (observed on copy-seek restarts, 2026-08-26):
-          // the loader sits idle with an EMPTY buffer for ~20s, then appends
-          // everything at once and plays fine — it always self-heals, so
-          // this only shortens the hiccup. One bounded nudge: if nothing
-          // buffered shortly after start, kick the loader once.
-          // ONLY AN IDLE LOADER. On a thin line the first segment is still
-          // arriving five seconds in (3 MB at 3 Mbit/s is eight seconds), the
-          // buffer is rightly empty — and the kick threw the download away
-          // and began it again: measured 2026-10-10, 1.6 MB discarded and the
-          // first frame at 14 s instead of 9. A loader that has a request
-          // out, or did anything in the last three seconds, is not stuck; it
-          // is looked at again later instead.
+          // A rare attach race leaves the loader idle with an empty buffer for ~20 s: nudge it
+          // once. Only an IDLE loader: on a slow line the first segment is still arriving, and
+          // a kick would throw it away.
           const kick = (left) => {
             if (exited || gen !== hlsGen || !hls) return;
             if (video.buffered.length !== 0) return;
@@ -2106,17 +1753,12 @@ export const renderPlayer = async (root, { id }) => {
       .catch(() => startDirect());
   };
 
-  // ---- offset-aware transcode (enables resume + seek on streams) ----
-  // Three related-but-distinct numbers (S3 split them; conflating them is
-  // what made copy-seeks impossible):
-  //  • streamOffset — the JOB's requested offset: names the transcode URL.
-  //  • clockBase    — content time at media position 0: h264 jobs re-encode
-  //    a fresh 0-based timeline so clockBase = streamOffset; PTS-honest copy
-  //    jobs (-copyts) keep the source clock so clockBase = 0 — the media
-  //    clock IS the movie clock, scrubber and subtitles exact for free.
-  //  • windowStart  — content time where the playlist's data begins (for
-  //    copy jobs the keyframe/audio start the server publishes); the far-
-  //    seek boundary below uses it.
+  // Three numbers that must not be confused:
+  //   streamOffset  the job's requested offset; names the transcode URL
+  //   clockBase     content time at media position 0: streamOffset for h264
+  //                 jobs (new 0-based timeline), 0 for copy jobs (-copyts)
+  //   windowStart   content time where the playlist's data begins; the
+  //                 far-seek boundary uses it
   let streamOffset = 0;
   let clockBase = 0;
   let windowStart = 0;
@@ -2127,52 +1769,32 @@ export const renderPlayer = async (root, { id }) => {
   // "Still watching?": the run of self-started episodes that led to this one
   // (0 when a person started it). Any real input puts it back to 0.
   let autoRunN = autoRun.read(item.id);
-  // True once THIS DEVICE actually failed to play a copy stream (media
-  // error) — from then on no watchdog or probe "upgrade" may steer back to
-  // copy, or a device that genuinely can't decode the codec ping-pongs
-  // between copy and the h264 encode forever.
+  // This device failed to play a copy stream: nothing may steer back to copy, or it goes back
+  // and forth with the h264 encode forever.
   let copyRefused = false;
   // S7: a JIT stream has ONE full-length playlist — no offset jobs exist, so
   // anything that speaks offset-URLs (keepAlive pings) must stand down.
   let jitMode = false;
-  // Where a jit stream goes if the server refuses it AFTER it started — its
-  // segments answered 404 ("no usable index": jit declined the file the moment
-  // a producer met a keyframe the index had promised elsewhere). Rebuilding
-  // such a stream only asked for the same 404s until the error card, the
-  // picture still for good (measured: 140 s on a 1.5 Mbit/s line, a step-down
-  // from a file whose MP4 edit list the index misread). { url, run(at) }: set
-  // by tryJitSwitch (the file itself, or the offset copy/encode, as before the
-  // jit existed) and by the step-down (the capped encode it would have taken
-  // had the ladder been refused up front).
+  // Where a jit stream goes when the server refuses its segments AFTER it started (404, no
+  // usable index): { url, run(at) }, set by tryJitSwitch and by the step-down. Rebuilding it
+  // would only ask for the same 404s.
   let jitFallback = null;
-  // THE QUALITY LADDER (2026-10-08). A library title played through hls.js
-  // opens the jit stream by its MASTER playlist (…/jit/master.m3u8): the
-  // file's video as it is — or the full encode, where this device cannot
-  // decode it — with 720p and 480p encodes under it, every one cut on the
-  // same segment boundaries. hls.js then moves between them by itself, up as
-  // well as down, and a Quality pick is a level change inside the one stream
-  // instead of a rebuild.
-  //  ladderAsked — the stream on the element was opened by its master
-  //  ladderOn    — …and it really has more than one level (known once the
-  //                manifest is parsed): the menu and the picks talk to hls.js
-  //  ladderPick  — "auto", or what the viewer pinned: 0 (original), 720, 480
-  // An iPhone plays HLS natively and cannot pin a level, so it keeps the
-  // single playlists and the rebuild for a manual pick — unless
-  // localStorage["aurora-ladder-native"] = "1" asks to try the master there
-  // (untested on a real phone; a file whose own codec is H.264 only, so
-  // every rendition is the same codec family).
+  // The quality ladder. A library title played through hls.js opens the jit stream by its
+  // master playlist: the film's own video (or the full encode where this device cannot decode
+  // it) with 720p and 480p encodes under it, cut on the same boundaries. hls.js moves between
+  // them, and a Quality pick is a level change, not a rebuild.
+  //   ladderAsked  the stream was opened by its master
+  //   ladderOn     it really has more than one level (after the manifest)
+  //   ladderPick   "auto", or what was pinned: 0 (original), 720, 480
+  // An iPhone's native player cannot pin a level, so it keeps the single playlists, unless
+  // localStorage["aurora-ladder-native"] = "1" (never tried on a real phone).
   let ladderAsked = false;
-  // The jit stream a copy-first start opened (copyBeatsFile), while it is the
-  // one playing: the line watcher treats it as the FILE it stands for — no
-  // step-down on a short buffer alone, only the stall rule (or a line known to
-  // be thin), as for the file. Its deep buffer then means fewer step-downs,
-  // never more: measured, the "short buffer" reading stepped a 5 Mbit/s
-  // busy-scene start onto the encoded rungs where the file had played on.
+  // The jit stream a copy-first start opened (copyBeatsFile) stands for the FILE: only the
+  // stall rule or a line known to be slow steps it down, not a short buffer alone.
   let copyFirstUrl = null;
   let ladderOn = false;
   let ladderPick = "auto";
-  let ladderNative = false;
-  try { ladderNative = localStorage.getItem("aurora-ladder-native") === "1"; } catch {}
+  const ladderNative = ls.get("aurora-ladder-native") === "1";
   // True while a seek is probing a new offset. Nothing may request the OLD
   // playlist during that window — the server would recreate that job and
   // supersede the one the seek is waiting for (see startTranscodeAt).
@@ -2185,20 +1807,12 @@ export const renderPlayer = async (root, { id }) => {
   // failing, that flag is what brings it back.
   let abandonedFatal = false; // true once the held stream has died mid-seek
   let currentV = item.transcodeV || "h264";
-  // Which of the file's audio streams plays (multi-dub releases): 0 is the
-  // first. Rides every transcode URL as &a=; a change restarts the stream at
-  // the current position with the other track mapped in (server-side — a
-  // browser can't switch tracks inside one stream).
+  // Which of the file's audio streams plays (0 = the first). Rides every transcode URL as &a=;
+  // a change restarts the stream here, since a browser cannot switch tracks inside one.
   let audioIdx = 0;
-  // The original language first (elia, 2026-10-07): a multi-dub file starts
-  // on the track the server marked `original` (TMDB's original language for
-  // the title), not on whichever track the release happened to list first.
-  // A track other than the first rides the transcode path with &a= — the
-  // same restart an audio switch does, only from the start.
-  // …unless this viewer chose a dub last time: the language they picked in
-  // the Audio menu follows the profile to every title that has it.
-  // Compared as a LANGUAGE (lang.js), not as a string: "he" remembered on
-  // one file is the "heb" track of the next. (startAudioIdx, module scope.)
+  // The track the server marked `original` first, not whichever the release lists first; unless
+  // this viewer picked a dub before, which then follows the profile. Compared as a language
+  // (lang.js): "he" is the next file's "heb".
   audioIdx = startAudioIdx(item);
   // [phone-remote] opened by a remote ("Play on this computer"): its position
   // and its subtitle / audio choice (js/remote.js takeRemoteStart)
@@ -2207,13 +1821,8 @@ export const renderPlayer = async (root, { id }) => {
     const t = (item.audioTracks || []).find((x) => sameAudio(x.language, remoteStart.audioLang));
     if (t) audioIdx = t.index != null ? t.index : (item.audioTracks || []).indexOf(t);
   }
-  // [/phone-remote]
-  // A height the stream is capped at — 720 or 480, 0 for the file as it is.
-  // A slow line (net.js) starts a library title on a capped h264 encode: a
-  // 1–2 Mbit/s stream that plays, where the untouched file (6–15 Mbit/s)
-  // would only ever buffer. Rides ?v= as h264-720 / h264-480; the Quality
-  // section of the settings menu changes it mid-film. Library files only —
-  // a torrent stream is already limited by its swarm, not by this line.
+  // The height the stream is capped at: 720 or 480, 0 for the file as it is. A slow line starts
+  // on a capped encode (?v=h264-720). Library files only: a torrent is limited by its swarm.
   const canCap = !isTorrent && !item._offline && !!item.transcodeBase;
   // The file's own bitrate. A line that carries the file comfortably is never
   // capped, however it was classed: the picture is not given up, and the
@@ -2237,11 +1846,8 @@ export const renderPlayer = async (root, { id }) => {
   let bootCapped = false; // the "lighter stream" pill is shown once the overlay exists
   const transcodeUrl = (ss, v) => {
     const vv = capH ? "h264" : v || currentV;
-    // Native-HLS devices (iPhone) get fMP4 segments for copy jobs — Apple
-    // requires them for HEVC-in-HLS, and they're fine for h264 too. HEVC in
-    // fMP4 additionally MUST be tagged hvc1: ffmpeg's default (hev1) is the
-    // other legal tag, and iOS refuses it (the black-screen "codec
-    // unsupported" of 2026-08-26).
+    // iPhones get fMP4 segments for copy jobs (Apple requires them for HEVC), and HEVC there
+    // must be tagged hvc1: iOS refuses ffmpeg's default hev1.
     const seg = nativeHlsOnly && vv === "copy" ? "&seg=fmp4" : "";
     const isHevc =
       (item.video && item.video.codec === "hevc") || item.videoCodecHint === "hevc";
@@ -2263,10 +1869,8 @@ export const renderPlayer = async (root, { id }) => {
     if (v) currentV = v;
     const url = transcodeUrl(streamOffset, currentV);
     const isCopySeek = currentV === "copy" && streamOffset > 0;
-    // PTS-honest copy jobs need the playlist's published clock (base +
-    // start offset — see streamprobe.segmentStart for why two numbers)
-    // before the scrubber can be trusted; if it can't be learned, fall back
-    // to the exact 0-based h264 encode rather than play with a wrong clock.
+    // A copy job needs the playlist's published clock (streamprobe.segmentStart) before the
+    // scrubber can be trusted; without it, the exact 0-based h264 encode.
     const beginH264Fallback = () => {
       currentV = "h264";
       const u2 = transcodeUrl(streamOffset, currentV);
@@ -2276,29 +1880,19 @@ export const renderPlayer = async (root, { id }) => {
       startHls(u2);
     };
     const begin = (c) => {
-      // Two copy clocks (both measured 2026-08-26):
-      // - hls.js/TS: -copyts keeps real timestamps; hls.js rebases media
-      //   time to the segment's min PTS, so the published headers anchor an
-      //   EXACT clock. No headers → the exact h264 encode instead.
-      // - native/fMP4 (iPhone): Apple normalizes fMP4 to a zero-based
-      //   timeline (and its fullscreen UI chokes on raw copyts stamps —
-      //   elia's "crazy high numbers"), so those jobs ship WITHOUT copyts
-      //   and the clock anchors at the requested offset like an h264 job:
-      //   worst case one GOP of early-landing bias, sane native UI.
+      // Two copy clocks. hls.js/TS: -copyts keeps the real timestamps, the published headers
+      // anchor an exact clock; no headers, no copy. Native/fMP4 (iPhone): Apple wants a
+      // zero-based timeline, so those jobs run without copyts and the clock is anchored at the
+      // requested offset.
       if (isCopySeek && !nativeHlsOnly && !(c && isFinite(c.base))) return beginH264Fallback();
       if (isCopySeek && !nativeHlsOnly) {
         clockBase = c.base;
         windowStart = c.base;
         startHls(url, c.offset || 0);
       } else if (isCopySeek && nativeHlsOnly && c && isFinite(c.base) && c.base <= streamOffset + 1 && c.base >= streamOffset - 60) {
-        // The iPhone's fMP4 copy job starts at its keyframe, up to a GOP
-        // before the asked second, on a zero-based clock: the server says
-        // what content time that zero is (routes/stream.js, measured with
-        // tools/subs-rig). Assuming the asked second put every cue and the
-        // scrubber that far ahead (2-5 s on the rig, up to ~10 s on real
-        // HEVC releases). (Unverified on a real iPhone: Safari's native HLS
-        // clock for fMP4 is taken to start at the first sample, as the
-        // comments above have measured for the copy path.)
+        // The iPhone's fMP4 copy starts at its keyframe, up to a GOP before the asked second:
+        // the server says what content time its zero is (routes/stream.js). Otherwise cues and
+        // scrubber run ahead by that much. (Not verified on a real iPhone.)
         clockBase = c.base;
         windowStart = c.base;
         startHls(url, 0);
@@ -2310,33 +1904,25 @@ export const renderPlayer = async (root, { id }) => {
         startHls(url, startAt > 0 ? startAt : 0);
       }
     };
-    // Claim this offset the way a seek does (see startTranscodeAt). Only a
-    // &seek=1 request tells the server the VIEWER chose this position, and only
-    // those retire an older job for the same file — without this, re-opening a
-    // title at a resume point left the previous offset's ffmpeg holding a slot
-    // until it idled out, which is what used to answer the next seek with
-    // "busy transcoding". Fire-and-forget: hls.js gets the URL WITHOUT the flag,
-    // so its own playlist refreshes can never retire anything. A far seek's
-    // probe already WAS this exact request (claimed) — repeating it cost a
-    // full extra pass through readyTorrent+ensure on the seek's critical path.
+    // Claims this offset as a seek does (startTranscodeAt): only &seek=1 says the VIEWER chose
+    // it, and only that retires an older job for this file. hls.js gets the url without the
+    // flag, so its playlist refreshes retire nothing. A far seek's probe already was this
+    // request (`claimed`).
     if (claimed) return begin(clock);
     if (!isCopySeek) {
       fetch(`${url}&seek=1`, { cache: "no-store" }).catch(() => {});
       return begin(null);
     }
-    // Unclaimed copy-at-offset (boot resume): the claim response carries the
-    // clock headers — await it; the playlist production gates playback anyway.
-    // (bounded: a claim that never answers used to hold `probing` up and with
-    // it the "Playback stopped" card, indefinitely)
+    // A resume at boot has not claimed it yet: the claim's answer carries the clock headers.
+    // Bounded, or a claim that never answers would hold the "Playback stopped" card back
+    // forever.
     fetch(`${url}&seek=1`, { cache: "no-store", signal: AbortSignal.timeout(20000) })
       .then((res) => begin(res.ok ? clockFromHeaders(res) : null))
       .catch(() => beginH264Fallback());
   };
 
-  // Play another of the file's audio tracks: restart at the current
-  // position through the transcode path with &a=N. A direct-played file
-  // moves onto the copy path (repackaged at stream speed, no re-encode) —
-  // unless this device can't decode its video, in which case h264.
+  // Another of the file's audio tracks: restart here through the transcode path with &a=N, as a
+  // copy unless this device cannot decode the video.
   const switchAudio = (idx) => {
     if (idx === audioIdx) return closeMenu();
     if (seekLocked()) return;
@@ -2374,10 +1960,8 @@ export const renderPlayer = async (root, { id }) => {
     const t = (item.audioTracks || []).find((x, i) => (x.index != null ? x.index : i) === idx);
     toast(`Audio: ${audioTrackName(t || {}, idx)}`, "🔈");
     track("feat", { f: "audio_track" });
-    // On the ladder the other track is the same full-timeline stream with
-    // &a= (every rendition carries it): the pick and the quality stay as
-    // they are. Otherwise — and when the ladder cannot be had — the offset
-    // job, as before.
+    // On the ladder it is the same stream with &a=, pick and quality unchanged. Without a
+    // ladder, the offset job.
     if (ladderEligible() && !capH) {
       const keep = ladderOn ? ladderNow() : null;
       tryJitSwitch(at, keep).then((ok) => {
@@ -2404,15 +1988,12 @@ export const renderPlayer = async (root, { id }) => {
     track("feat", { f: h === "auto" ? "quality_auto" : h ? `quality_${h}` : "quality_original" });
     applyQuality(h);
   };
-  // The change itself — the viewer's (above) or the line watcher's step back
-  // up (`auto`). No message box either way: a small chip in the corner names
-  // the quality for a moment, and that is all.
-  // A file this device plays as it is: no ffmpeg, no hls.js.
+  // The change itself, the viewer's or the line watcher's step back up (`auto`). A small chip
+  // names the quality for a moment. First: a file this device plays as it is.
   const fileDirectOk = () => !!item.videoUrl && audioIdx === 0 && !videoNeedsTranscode() && !audioNeedsRemux();
-  // …back to it, at `at` (the viewer's Original; a jit stream the server
-  // refused after it started — jitFallback). The picture holds meanwhile.
-  // `fresh`: under a new address (a kick: the browser keeps one loader per
-  // address, and the old one may still be waiting on a dead connection)
+  // ...back to the file, at `at`; the picture holds meanwhile. `fresh`: under a new address
+  // (the browser keeps one loader per address, and the old one may be waiting on a dead
+  // connection)
   let fileKicks = 0;
   const backToFile = (at, { fresh = false } = {}) => {
     ++hlsGen;
@@ -2450,16 +2031,9 @@ export const renderPlayer = async (root, { id }) => {
       if (!auto) toast("On AirPlay the TV gets the full picture — quality is back here when AirPlay ends", "📺");
       return;
     }
-    // A file this device plays as it is: "Original" is plain direct play,
-    // ladder or no ladder (further down).
-    const directOk = !!item.videoUrl && audioIdx === 0 && !videoNeedsTranscode() && !audioNeedsRemux();
-    // ON THE LADDER a quality is a level of the stream that is playing: no
-    // rebuild, no gap. (What cannot be a level — Original on a file that
-    // direct-plays, a rung the server took away — goes on below.)
-    // (Original stays a level too, even where the file would direct-play:
-    // leaving the ladder for it took Auto out of the menu until another
-    // quality had been picked — QA, 2026-10-08. The top rung IS the file's
-    // video, copied.)
+    // On the ladder a quality is a level of the playing stream: no rebuild, no gap. Original
+    // too, even where the file would direct-play: leaving the ladder would take Auto out of the
+    // menu. What cannot be a level goes on below.
     if (ladderOn && hls) {
       if (ladderApply(h)) {
         lastChangeAt = Date.now();
@@ -2532,10 +2106,75 @@ export const renderPlayer = async (root, { id }) => {
     return isFinite(base) ? { base, offset: isFinite(offset) ? offset : 0 } : null;
   };
 
-  // Restart the transcode at an absolute content time — but PROBE the
-  // playlist first, so a point the server can't serve yet (bytes not
-  // downloaded) leaves current playback untouched instead of killing it.
-  // Resolves true if playback was switched, false if the point isn't ready.
+  // An encode on an iPhone comes as the whole film's playlist (jit: each piece made when it is
+  // asked for, at any height). The offset job's list has no end while ffmpeg runs, and Apple's
+  // player takes that for a live stream: once it stops growing (the encoder sleeps when it is
+  // well ahead) the player stops asking, plays out what it holds and stands still for good. A
+  // complete list cannot run dry, gives the phone the whole film to seek in, and survives a
+  // restart and a locked phone. The offset job stays for a file with no usable index, and for a
+  // server that refuses.
+  const wholeRefused = new Set(); // the heights this file has no such playlist for (0: the full encode)
+  const noSuchHeight = () => capH > 0 && !!item.video && item.video.height > 0 && item.video.height <= capH; // (no 480p of a film 360 lines high)
+  const nativeWhole = (v) => nativeHlsOnly && !isTorrent && !!item.id && !item._local && !item._offline && !noSuchHeight() && !wholeRefused.has(capH || 0) && (v === "h264" || capH > 0);
+  const wholeUrl = () => `/stream/transcode/${item.id}/jit/index.m3u8?v=h264${capH ? `-${capH}` : ""}&seg=fmp4${audioIdx > 0 ? `&a=${audioIdx}` : ""}${sndParam(item, audioIdx, lineKbps()) ? "&snd=mc" : ""}`;
+  // The piece of that playlist that holds `sec`, once the server has made it
+  // (HEAD: nothing is downloaded twice on what may be a thin line).
+  const wholePiece = async (text, url, sec, ms) => {
+    let t = 0;
+    let dur = 0;
+    for (const line of text.split("\n")) {
+      const m = /^#EXTINF:([\d.]+)/.exec(line);
+      if (m) { dur = parseFloat(m[1]) || 0; continue; }
+      if (!line || line[0] === "#") continue;
+      if (t + dur > sec) {
+        try { await fetch(new URL(line, new URL(url, location.href)), { method: "HEAD", signal: AbortSignal.timeout(ms) }); } catch {}
+        return;
+      }
+      t += dur;
+    }
+  };
+  // true: the encode is on its way from `target` (or the player moved on
+  // meanwhile); false: not to be had this way, nothing was changed.
+  // `live`: the film plays on while the first piece of the new stream is made.
+  const wholeAt = async (target, { live = false } = {}) => {
+    const token = ++probeToken;
+    probing = true;
+    seekWait = { at: Date.now(), target };
+    try {
+      const url = wholeUrl();
+      const r = await preflight(url, { fresh: true, hint: `at=${Math.max(0, Math.round(target))}` });
+      if (exited || token !== probeToken) return true;
+      if (!r.ok) {
+        if (r.status === 404) wholeRefused.add(capH || 0); // (not asked again)
+        return false;
+      }
+      const moving = live && !video.paused && !video.seeking && video.readyState >= 3;
+      if (moving) {
+        await wholePiece(r.text, url, target + 1, 8000);
+        if (exited || token !== probeToken) return true;
+      }
+      const at = moving ? effTime() : target;
+      if (live) holdNext = true;
+      mark("path", { path: "jit", v: `h264${capH ? `-${capH}` : ""}`, from: Math.round(at) });
+      usingTranscode = true;
+      jitMode = true;
+      jitFallback = null;
+      currentV = "h264";
+      streamOffset = 0;
+      clockBase = 0;
+      windowStart = 0;
+      startHls(url, Math.max(0, at));
+      return true;
+    } finally {
+      if (token === probeToken) {
+        probing = false;
+        seekWait = null;
+      }
+    }
+  };
+
+  // Restarts the transcode at a content time, but probes the playlist first: a point the server
+  // cannot serve yet leaves the current playback alone. -> true when it switched.
   let probeToken = 0;
   const startTranscodeAt = async (
     target,
@@ -2543,12 +2182,13 @@ export const renderPlayer = async (root, { id }) => {
     { fallbackToZero = false, quiet = false, live = false } = {},
   ) => {
     if (onAir()) return false; // the TV plays its own stream (see `air`)
-    // LIVE (a quality change onto an encode — an exact, 0-based timeline): the
-    // film keeps playing what it has while the new stream is made. The new one
-    // is asked to begin three seconds AHEAD of the playhead, and takes over
-    // when the playhead gets there — nothing replayed, nothing skipped, and no
-    // spinner over a picture that is still moving. A film that is paused or
-    // already stalled has nothing to keep playing, so it changes on the spot.
+    if (nativeWhole(v || currentV)) {
+      if (!quiet) spinner.classList.remove("hidden");
+      if (await wholeAt(target, { live })) return true;
+    }
+    // `live`: a quality change onto an encode. The film plays on; the new stream begins three
+    // seconds AHEAD and takes over when the playhead gets there. A paused or stalled film
+    // changes on the spot.
     const liveMode = live && v === "h264";
     const moving = liveMode && !video.paused && !video.seeking && video.readyState >= 3;
     const ss = liveMode
@@ -2556,27 +2196,17 @@ export const renderPlayer = async (root, { id }) => {
       : Math.max(0, Math.floor(target) - 2);
     const token = ++probeToken;
     if (!quiet) spinner.classList.remove("hidden");
-    // Keep the CURRENT stream loading while we probe. Pausing its loading (tried
-    // 2026-07-25 via hls.stopLoad, to stop its playlist polls from superseding
-    // the job this seek wants) meant a slow seek drained the buffer and playback
-    // died mid-wait — "it kept playing until it stopped and just sat there
-    // loading". The supersede race is handled server-side instead, by refusing
-    // to kill a job that was only just created.
+    // The CURRENT stream keeps loading while we probe: pausing it drained the buffer on a slow
+    // seek. The server refuses to kill a job that was only just made, which covers the race.
     probing = true;
     seekWait = { at: Date.now(), target };
     try {
-      // &seek=1 tells the server this is the viewer deliberately moving, not a
-      // background playlist refresh — the only kind of request allowed to
-      // re-create an offset the server just retired (so skipping forward and
-      // straight back still works). hls.js loads the URL WITHOUT it.
-      // A library file has every offset on disk: a refusal here is the
-      // SERVER for a moment — restarting (a deploy, the watchdog), or every
-      // encoder busy (503 + Retry-After) — not the spot. Asked again a few
-      // times, a little later each time, before anything else: the fall-back
-      // below used to start such a film again from 0:00 on the first refusal
-      // (seen: an iPhone after a server restart, tools/stall-rig). A torrent's
-      // refusal is the swarm's (the spot is not downloaded) — asked once, as before.
-      // (only where a refusal would otherwise end at 0:00 — a seek has its own retries)
+      // &seek=1: the viewer moved, so the server may re-create an offset it just retired.
+      // hls.js loads the URL without it.
+      // 
+      // A library file has every offset on disk, so a refusal is the server for a moment
+      // (restart, encoders busy): asked again a few times before the fall-back below would open
+      // the film at 0:00. A torrent's refusal means the spot is not downloaded: asked once.
       const tries = isTorrent || !fallbackToZero ? [0] : [0, 2000, 4000, 8000];
       let res = null;
       for (const wait of tries) {
@@ -2634,21 +2264,16 @@ export const renderPlayer = async (root, { id }) => {
     }
   };
 
-  // S7: move playback (library or torrent) onto the jit full-timeline stream
-  // at an absolute content time — one COMPLETE playlist, segments on demand,
-  // every future seek native. Native-HLS devices (Apple) get fMP4 segments
-  // (+hvc1 tag for HEVC); hls.js gets TS. The producer copies the video, so
-  // only codecs this device decodes qualify; resolves false when jit can't
-  // serve (wrong container, no index) and the caller keeps the legacy flow.
-  //
-  // THE LADDER: a library title on hls.js asks for the MASTER playlist of
-  // that same stream instead (see ladderOn). `lad` says how it should start:
+  // Puts playback on the jit full-timeline stream at a content time: one complete playlist,
+  // segments on demand, every later seek native. The video is copied, so only codecs this
+  // device decodes qualify. false when jit cannot serve it and the caller keeps the offset
+  // flow.
+  // 
+  // A library title on hls.js asks for the MASTER playlist (see ladderOn), which can also carry
+  // the full encode as top rung and the other audio tracks. `lad` says how it starts:
   //   { startH }  automatic, beginning on that height (a slow line)
   //   { pick }    pinned by the viewer: 0 = original, 720, 480
-  //   { plain }   the single playlist, no ladder (a manual pick on an iPhone)
-  // The master can also carry what the single playlist cannot: the full
-  // encode as its top rung (a codec this device cannot decode — every seek
-  // native there too) and the file's other audio tracks.
+  //   { plain }   the single playlist, no ladder
   const ladderEligible = () => canCap && !!item.id && (!nativeHlsOnly || ladderNative);
   let jitAsked = false; // the start has been through tryJitSwitch once
   const tryJitSwitch = async (fromSec, lad = null) => {
@@ -2693,14 +2318,10 @@ export const renderPlayer = async (root, { id }) => {
       let r = isTorrent
         ? await fetch(jitUrl, { cache: "no-store" }).then(async (x) => ({ ok: x.ok, text: x.ok ? await x.text() : "" })).catch(() => ({ ok: false, text: "" }))
         : await preflight(jitUrl, { fresh: !atStart });
-      // THE SERVER IS BUSY (503 with Retry-After: no room to encode for this
-      // device right now, even after its own short wait and after offering a
-      // lighter rung in the full one's place). At a start that is a wait,
-      // not a failure and not a reason to try the other ways in — they need
-      // the same encoder and would be refused the same: ask again when the
-      // server said to, a few times, the spinner up. Only at a start (a
-      // switch mid-film keeps the stream it has), and only on that answer (a
-      // 503 without Retry-After is a file with no index: nothing to wait for).
+      // The server is busy (503 with Retry-After: no encoder free). At a start that is a wait,
+      // not a reason to try the other ways in, which need the same encoder: ask again when told
+      // to, a few times. A 503 without Retry-After is a file with no index: nothing to wait
+      // for.
       for (let i = 0; atStart && !(lad && lad.noWait) && !isTorrent && !r.ok && r.status === 503 && r.retryAfter > 0 && i < BUSY_RETRIES; i++) {
         const wait = Math.min(BUSY_WAIT_MAX_S, Math.max(1, r.retryAfter));
         mark("busy-wait", { n: i + 1, s: wait });
@@ -2716,15 +2337,9 @@ export const renderPlayer = async (root, { id }) => {
       }
       // the pinned quality has to be one of the rungs offered
       if (useLadder && pinned && !r.text.includes(`v=h264-${pinned}`)) return false;
-      // …and so has a lighter rung a slow line asked to begin on. A master
-      // with no rung under its top (every encoder busy with someone else's
-      // film) used to be "switched to" all the same: the same single stream
-      // again, from the start of its first segment — and the step-down that
-      // had asked, finding the line still too thin, asked again ten seconds
-      // later, for as long as the server stayed busy (measured 2026-10-10:
-      // a next episode on a 3 Mbit/s line, 73 s to its first frame, eight
-      // restarts). No: the caller keeps what it has, or takes the capped
-      // stream if the server can make one.
+      // ...and the lighter rung a slow line asked for must be in it. A master without one
+      // (encoders busy) is the same single stream again: the caller keeps what it has, instead
+      // of restarting it every ten seconds.
       if (useLadder && startH && !r.text.includes(`v=h264-${startH}`)) return false;
     }
     if (exited) return true; // switched-to-nothing: just don't start legacy
@@ -2745,17 +2360,13 @@ export const renderPlayer = async (root, { id }) => {
     startHls(jitUrl, Math.max(0, fromSec || 0), useLadder ? { pick: pinned != null ? pinned : "auto", startH } : null);
     return true;
   };
-  // Resume point (baked into the transcode's start offset for streams, applied
-  // as a native seek for direct/library playback).
-  // This exact file/torrent first, else the title's shared history (the same
-  // episode watched from another source resumes where it stopped).
+  // Resume point: this exact file first, else the title's shared history. Baked into the
+  // transcode's start for streams, a native seek for direct playback.
   const resumeAt = remoteStart && remoteStart.position > 0 ? Math.floor(remoteStart.position) : resumePoint(item, restart); // [phone-remote] a remote's position wins
 
-  // Probe data replaces the tag guess THROUGH the same fields library items
-  // carry, so the one set of capability functions decides for both. For
-  // torrents the verdict is folded back into needsTranscode/transcodeV so
-  // the torrent-specific start logic below (prefetch warm, fallbackToZero)
-  // keeps owning the flow — only the truth feeding it changes.
+  // What the probe found replaces the tag guess through the same fields library items carry, so
+  // one set of rules decides for both. For torrents it is folded into
+  // needsTranscode/transcodeV, which the torrent start below goes by.
   const applyProbe = (p) => {
     if (!p) return false;
     if (p.container) item.container = p.container;
@@ -2816,16 +2427,21 @@ export const renderPlayer = async (root, { id }) => {
     root.append(waiting);
     const ctl = new AbortController();
     const giveUp = setTimeout(() => ctl.abort(), 25000);
-    try {
+    const capped = () => {
+      mark("decision", { why: `slow line (${netTier()}) → ${capH}p` });
+      cappedStart = true;
+      bootCapped = true;
+      track("feat", { f: `quality_auto_${capH}` });
+      tellSlowLine(capH);
+    };
+    // an iPhone: the whole film's playlist at that height (wholeAt)
+    try { if (nativeWhole("h264") && await wholeAt(resumeAt) && !exited && location.hash === entryHash) capped(); } catch {}
+    if (!cappedStart && !exited && location.hash === entryHash) try {
       const res = await fetch(`${transcodeUrl(ss, "h264")}&seek=1`, { cache: "no-store", signal: ctl.signal });
       if (location.hash !== entryHash) { clearTimeout(giveUp); waiting.remove(); return; }
       if (res.ok && !exited) {
-        mark("decision", { why: `slow line (${netTier()}) → ${capH}p` });
         startTranscode(ss, "h264", { claimed: true });
-        cappedStart = true;
-        bootCapped = true;
-        track("feat", { f: `quality_auto_${capH}` });
-        tellSlowLine(capH);
+        capped();
       }
     } catch {}
     clearTimeout(giveUp);
@@ -2834,10 +2450,8 @@ export const renderPlayer = async (root, { id }) => {
     if (!cappedStart) capH = 0;
   }
 
-  // The player's own screen is built after the start's decisions below. When
-  // one of them waits on the server (no encoder free: up to three asks five
-  // seconds apart; a slow answer), the viewer looked at a black page with
-  // nothing on it: a spinner after a moment, as the capped start above has.
+  // The player's own screen comes after the start's decisions, and one of them may wait on the
+  // server: a spinner after a moment, not a black page.
   let startWait = null;
   const startWaitTimer = setTimeout(() => {
     if (exited || location.hash !== entryHash || cappedStart) return;
@@ -2849,11 +2463,8 @@ export const renderPlayer = async (root, { id }) => {
     if (startWait) { startWait.remove(); startWait = null; }
   };
   const usingRemux = audioNeedsRemux(); // library file with undecodable audio
-  // The !isTorrent guards below preserve flow ownership: torrents ALWAYS go
-  // through their own branch (prefetch warm + fallbackToZero on resume) —
-  // before the probe existed they had no item.video/audio so these library
-  // branches never matched a torrent; the guard keeps that invariant now
-  // that probe data fills those fields.
+  // The !isTorrent guards: torrents ALWAYS take their own branch below, also now that probe
+  // data fills item.video/audio.
   if (cappedStart || exited) {
     // already playing the capped stream (or the player closed while asking)
   } else if (item._offline) {
@@ -2877,19 +2488,14 @@ export const renderPlayer = async (root, { id }) => {
     const jitOk = await tryJitSwitch(resumeAt);
     if (!jitOk) startTranscode(resumeAt, "copy");
   } else if (!isTorrent && videoNeedsTranscode()) {
-    // Library file this device can't play directly. The file is complete on
-    // disk, so resuming at the saved position works (unlike torrent streams,
-    // where the bytes at an arbitrary offset may not be downloaded yet).
-    // When only the CONTAINER is the problem (h264/HEVC-in-MKV on an
-    // iPhone), jit copies it onto the full timeline (S7c: fMP4 there, so
-    // Apple's fullscreen can scrub the whole film); the legacy copy job is
-    // the fallback, and everything undecodable gets the real h264 encode.
+    // A library file this device cannot play directly. When only the CONTAINER is the problem,
+    // jit copies it onto the full timeline (fMP4 on an iPhone); the offset copy is the
+    // fallback; what cannot be decoded gets the h264 encode.
     const copyOk = codecCopyable(item.video || {});
     const jitOk = copyOk ? await tryJitSwitch(resumeAt) : false;
-    // About to encode live — is there a play-ready copy the server made
-    // when this was downloaded (media/preconvert.js)? Then play that: it
-    // starts at once, seeks natively and costs the server nothing. One small
-    // request, only on this path; anything but "ready" changes nothing.
+    // About to encode live: is there a play-ready copy made at download time
+    // (media/preconvert.js)? It starts at once and costs nothing. Anything but "ready" changes
+    // nothing.
     let prepared = false;
     if (!jitOk && !copyOk) {
       try {
@@ -2906,30 +2512,21 @@ export const renderPlayer = async (root, { id }) => {
     // one (the whole film on one timeline, lighter rungs under it), else the
     // offset job as always.
     const ladOk = !jitOk && !prepared && !copyOk && ladderEligible() ? await tryJitSwitch(resumeAt) : false;
-    if (!jitOk && !prepared && !ladOk) startTranscode(resumeAt, copyOk ? "copy" : "h264");
+    const wholeOk = !jitOk && !prepared && !ladOk && !copyOk && nativeWhole("h264") ? await wholeAt(resumeAt) : false;
+    if (!jitOk && !prepared && !ladOk && !wholeOk && !exited) startTranscode(resumeAt, copyOk ? "copy" : "h264");
   } else if (!isTorrent && usingRemux) {
-    // Undecodable AUDIO only. S7 JIT first: one COMPLETE playlist (exact
-    // duration + boundaries from the file's own index), segments made on
-    // demand — every seek becomes a native in-window seek over the whole
-    // film, no offset jobs at all. If the file has no usable index (503),
-    // fall through to the classic flow: the offset-aware copy transcode,
-    // which fixes the audio and makes resume + far-seek work.
+    // Only the AUDIO cannot be decoded. Jit first (every seek native); a file without a usable
+    // index (503) takes the offset copy, which also fixes the sound.
     const jitOk = await tryJitSwitch(resumeAt);
     if (!jitOk) {
       if (item.transcodeBase) startTranscode(resumeAt, "copy");
       else startHls(item.hlsUrl);
     }
   } else if (isTorrent && item.needsTranscode && item.transcodeBase) {
-    // Known-undecodable torrent codec (HEVC/AV1/DTS…). Resume at the saved
-    // position: the server-side seek reads the torrent through the blocking
-    // Range route, so any position works at swarm speed; prefetchRegion just
-    // warms the estimated byte region. Falls back to 0 if the swarm can't
-    // deliver in time. Deferred a tick: these touch bindings initialized
-    // further down this function.
-    // S7b JIT first — tryJitSwitch only accepts probe-confirmed copy-safe
-    // MKVs, so every stream it declines (unknown container, cold probe,
-    // non-copyable codec) keeps the proven legacy flow untouched. Streams
-    // that start legacy get their jit chance when the late probe answers.
+    // A torrent codec known not to decode here: resume at the saved position (prefetchRegion
+    // warms the bytes), at 0 when the swarm cannot deliver in time. Jit first, for
+    // probe-confirmed copy-safe MKVs only. A tick later, because it touches bindings made
+    // further down.
     const jitOk = await tryJitSwitch(resumeAt);
     if (jitOk && resumeAt > 0)
       // Deferred a tick: prefetchRegion is declared further down this
@@ -2967,13 +2564,9 @@ export const renderPlayer = async (root, { id }) => {
   }
   startWaitDone();
 
-  // Auto-fallback to the server transcode when direct playback turns out to be
-  // undecodable — either a hard decode error or a decode stall (data buffered
-  // ahead but the clock frozen). Resumes from the current point. Applies to
-  // torrent streams AND library files (canPlayType can lie about hw decoding);
-  // not when playback already started on the transcode.
-  // (needsTranscode torrents start on the transcode a tick later — usingTranscode
-  // is still false here, so exclude them explicitly or the watchdogs would arm.)
+  // Falls back to the server's transcode when direct playback cannot be decoded: a hard error,
+  // or data ahead with the clock frozen. Resumes from here. (needsTranscode torrents start on
+  // the transcode a tick later, so they are excluded by name.)
   const canFallback =
     !usingTranscode &&
     !!item.transcodeBase &&
@@ -2987,14 +2580,9 @@ export const renderPlayer = async (root, { id }) => {
       clearInterval(stallTimer);
       stallTimer = null;
     }
-    // A direct-play stall is very often the CONTAINER or the audio track
-    // (this Chrome can't decode AC-3/E-AC-3 at all), not the video codec —
-    // measured 2026-08-27 hunting elia's "h264 was encoded for me": the
-    // watchdog hard-coded h264 and burned CPU on video this device
-    // hardware-decodes. When the probe has told us the video is copyable,
-    // the copy remux (new container + AAC audio) fixes everything a stall
-    // like that can mean — and if the video itself was the problem, the
-    // media-error self-heal escalates copy → h264 anyway.
+    // A direct-play stall is mostly the container or the audio track, not the video: the copy
+    // remux fixes those, and if it was the video after all, the media-error rule goes from copy
+    // to h264.
     const wantV = !copyRefused && item.video && codecCopyable(item.video) ? "copy" : "h264";
     toast(
       wantV === "copy"
@@ -3019,7 +2607,9 @@ export const renderPlayer = async (root, { id }) => {
     let lastCT = -1,
       stalls = 0;
     stallTimer = setInterval(() => {
-      if (exited || switchedToTranscode || onAir()) return; // (the TV's clock is not this device's decoder)
+      // (the TV's clock is not this device's decoder; after an error the clock stands still
+      // until the retry, with what was loaded still there)
+      if (exited || switchedToTranscode || onAir() || errorPausedAt) return;
       const ct = video.currentTime;
       const ranges = [];
       for (let i = 0; i < video.buffered.length; i++) ranges.push([video.buffered.start(i), video.buffered.end(i)]);
@@ -3034,16 +2624,10 @@ export const renderPlayer = async (root, { id }) => {
     }, 1000);
   }
 
-  // Keep the server-side halves of this playback alive for as long as the
-  // player is open — including while PAUSED, when nothing else requests
-  // anything:
-  //  • the torrent: evicted after 30 min untouched, destroying its pieces (a
-  //    pause over dinner used to mean re-downloading from scratch).
-  //  • the transcode: ffmpeg is killed after 2.5 min with no segment request,
-  //    and its directory deleted. hls.js stops fetching once its 45s buffer is
-  //    full, so a stream paused (or simply well-buffered) for that long lost its
-  //    transcode and stalled permanently on resume. Re-requesting the playlist
-  //    marks the job in use — and revives it if it was already reaped.
+  // Keeps the server's half alive while the player is open, also PAUSED, when nothing else asks
+  // for anything: a torrent is evicted after 30 min untouched, and ffmpeg stops 2.5 min after
+  // its last segment request. Asking for the playlist marks the job in use and revives a reaped
+  // one.
   const keepAlive = setInterval(() => {
     if (exited) return;
     if (isTorrent && item.infoHash)
@@ -3056,11 +2640,8 @@ export const renderPlayer = async (root, { id }) => {
       );
   }, 60000);
 
-  // Silent-audio watchdog: some encodes carry AC-3/DTS the release name never
-  // advertised — the browser plays the video fine and the audio is just
-  // silent. Chrome counts decoded audio bytes; still zero after ~6s of real
-  // playback means no audio is being produced at all → switch to the
-  // audio-only compat transcode (video copied, cheap), keeping the position.
+  // Silent-audio watchdog: AC-3/DTS nobody advertised plays without sound. No decoded audio
+  // bytes after ~6 s of playing: switch to the audio-only transcode, same position.
   let audioProbe = null;
   if (canFallback) {
     audioProbe = setInterval(() => {
@@ -3089,10 +2670,8 @@ export const renderPlayer = async (root, { id }) => {
     }, 1000);
   }
 
-  // Late probe arrival (the 1500ms pre-play window missed — cold swarm):
-  // the moment the file's real codecs are known, correct the path NOW with
-  // the honest toast, instead of letting the viewer sit through silent audio
-  // until the byte-counting watchdog concludes the same thing.
+  // A late probe answer (cold swarm): once the real codecs are known, the path is corrected now
+  // instead of waiting for the watchdog.
   if (probeP) {
     probeP.then((p) => {
       if (exited) return;
@@ -3101,20 +2680,10 @@ export const renderPlayer = async (root, { id }) => {
       // the audio watchdog already switched to still deserves its upgrade
       // (h264→copy, copy→jit) now that the real codecs are known.
       if (usingTranscode) {
-        // Started on the TAG guess before the truth arrived. Two corrections
-        // are worth making now that the codecs are known:
-        //  • a full h264 encode of a codec this device decodes (elia's
-        //    second stream, 2026-08-26: probe missed the 1.5s window, tags
-        //    said h264, and nothing ever upgraded it) → the stream-speed
-        //    copy, on the jit full timeline when the file supports it;
-        //  • a LEGACY copy job (started from tags, so the container wasn't
-        //    known yet) whose file turns out jit-capable → same picture,
-        //    but every future seek becomes native. Silent switch: nothing
-        //    is wrong with what the viewer sees.
-        // The h264 upgrade applies whenever the probe proves the video
-        // copyable — however we ENDED UP encoding (tag guess, decode-stall
-        // watchdog) — except after this device actually refused a copy
-        // stream (copyRefused: escalations are one-way).
+        // Started on the tag guess, before the truth arrived. Two corrections: a full h264
+        // encode of a codec this device decodes becomes the copy; an offset copy whose file jit
+        // can serve becomes the jit stream (same picture, native seeks). Never after this
+        // device refused a copy (copyRefused).
         if (currentV === "h264" && !capH && !copyRefused && codecCopyable(item.video)) {
           toast("This device can play this video — switching to the fast path…", "⚡");
           reportMark("client_switch", { reason: "probe-upgrade", to: "copy", position: effTime() });
@@ -3362,21 +2931,14 @@ export const renderPlayer = async (root, { id }) => {
   const offerPip = () => { try { pipBtn.classList.toggle("hidden", !pipOk()); } catch {} };
   video.addEventListener("loadedmetadata", offerPip);
   video.addEventListener("webkitpresentationmodechanged", offerPip);
-  // Leaving the tab or the app while the film plays moves it into the
-  // floating window by itself, where the browser offers that: this property
-  // (an installed Chrome app; WebKit where it has it), and Chromium's
-  // "enterpictureinpicture" media-session action in a plain tab (registered
-  // with the other Media Session handlers below). A browser without either
-  // simply behaves as before.
+  // Leaving the tab or the app moves the film into the floating window, where the browser
+  // offers that: this property, and Chromium's "enterpictureinpicture" action with the Media
+  // Session handlers below.
   try {
     if ("autoPictureInPicture" in video) video.autoPictureInPicture = true;
   } catch {}
-  // AirPlay (Safari): hand the film to an Apple TV. The button shows when
-  // Safari says a TV is in reach; the TV is given an address of its own (a
-  // signed link to this title's stream — the TV has no sign-in) and plays
-  // from there; when AirPlay ends this player picks the film up where the TV
-  // left it. The why and the how: js/airplay.js.
-  // What was playing here, taken off the element while the TV plays.
+  // AirPlay (Safari): the why and the how are in js/airplay.js. This takes what was playing
+  // here off the element while the TV plays.
   const airLeave = () => {
     const snap = {
       hls: !!hls,
@@ -3440,10 +3002,8 @@ export const renderPlayer = async (root, { id }) => {
       video.src = airSrc(src);
     }
   };
-  // The same stream at another address (js/airplay.js: its twin, a fresh
-  // link, the plain address again): the element is re-pointed where it is,
-  // playing or paused as it was. Nothing else about the stream changes — the
-  // clock, the subtitles, the stream state all stay.
+  // The same stream at another address (js/airplay.js): the element is re-pointed where it is,
+  // playing or paused as it was. Clock, subtitles and stream state stay.
   const repoint = (url, { mediaPos = null, play = false } = {}) => {
     if (exited || hls || !url) return false;
     const pos = mediaPos != null ? mediaPos : video.currentTime || 0;
@@ -3501,22 +3061,20 @@ export const renderPlayer = async (root, { id }) => {
     class: "vol-slider focusable",
     min: "0",
     max: "100",
-    value: String(Math.round(prefs.get("volume", 1) * 100)),
+    value: String(Math.round(playerPrefs.get("volume", 1) * 100)),
     "aria-label": "Volume",
   });
-  video.volume = prefs.get("volume", 1);
+  video.volume = playerPrefs.get("volume", 1);
   // muted stays muted into the next episode and the next film (it used to be
   // forgotten on every new playback while the volume was kept)
-  if (prefs.get("muted", false)) video.muted = true;
+  if (playerPrefs.get("muted", false)) video.muted = true;
 
   const menuHost = el("div");
   // what the subtitle Resync is doing, and what it found (resyncSubs below)
   const resyncPill = el("div", { class: "sub-resync hidden", role: "status", "aria-live": "polite" });
 
-  // ---------- watch party: pill + panel ----------
-  // The pill (top-right) says you're in a party and how many are in; the
-  // panel is the code to share, the people in it, and Leave. Both are built
-  // here and driven by the party section further down.
+  // Watch party: the pill (you're in one, how many) and the panel (code, people, Leave). Driven
+  // by the party section further down.
   const partyPill = el("button", { "data-ui": "player.party", class: "party-pill focusable hidden", onclick: () => togglePartyPanel() });
   const partyPanel = el("div", { class: "party-panel hidden" });
   // "Waiting for Dana…", the faces people send, and the big "Tap to join in"
@@ -3556,10 +3114,7 @@ export const renderPlayer = async (root, { id }) => {
     el(
       "div",
       { class: "player-bottom" },
-      // One row: time · timeline · time left. The times used to sit on a row
-      // of their own under the timeline, with "NN% loaded" between them —
-      // a third of the dock's height for two numbers (elia: slimmer, and the
-      // loaded text can go).
+      // One row: time, timeline, time left.
       el("div", { class: "scrub-row" }, timeNow, scrubber, timeLeft),
       el(
         "div",
@@ -3598,20 +3153,10 @@ export const renderPlayer = async (root, { id }) => {
     { active: () => !exited && (!overlay.classList.contains("controls-hidden") || !partyPanel.classList.contains("hidden")) },
   );
   pushScope(overlay);
-  // The dock's real height, published as --dock-h: on a phone it is two rows
-  // tall, and everything that floats above it (the CC/speed/settings menu,
-  // Up next, Skip intro, the resume card) positions against this in CSS
-  // instead of against a fixed offset tuned for the one-row desktop dock.
+  // The dock's real height as --dock-h: it is one row or two, and what floats above it (menus,
+  // Up next, Skip intro, the resume card) positions against this in CSS.
   const dockEl = overlay.querySelector(".player-bottom");
-  // (…and on the page as --player-dock-h, for what is not inside the player:
-  // the toasts, which in the classic look sat ON the dock — an Undo toast
-  // took the taps meant for Next episode or Settings. Read only while a
-  // player is on the page — body:has(.player) — so it is never cleared.)
-  const paintDockH = () => {
-    const h = `${dockEl.offsetHeight || 0}px`;
-    overlay.style.setProperty("--dock-h", h);
-    if (dockEl.offsetHeight) document.documentElement.style.setProperty("--player-dock-h", h);
-  };
+  const paintDockH = () => overlay.style.setProperty("--dock-h", `${dockEl.offsetHeight || 0}px`);
   const dockRO = window.ResizeObserver ? new ResizeObserver(paintDockH) : null;
   if (dockRO) dockRO.observe(dockEl);
   else window.addEventListener("resize", paintDockH);
@@ -3667,16 +3212,9 @@ export const renderPlayer = async (root, { id }) => {
 
     const refresh = async () => {
       if (exited) return;
-      // Enough video is decoded to play — so we are no longer waiting on the
-      // swarm and this overlay must get out of the way. It's either playing, or
-      // it's paused waiting for the VIEWER (autoplay blocked on iOS/Safari), and
-      // in that case the overlay used to sit on top of the controls forever with
-      // only a Back button — no way to press play. Self-heals even if the
-      // 'playing' event is missed.
-      // A far seek deliberately HOLDS the picture (see commitSeek), so both
-      // early-outs below — a healthy readyState and a still-buffered clock —
-      // would hide this overlay at exactly the moment it's the only thing telling
-      // the viewer anything. While a seek is in flight, always report it.
+      // Enough is decoded to play: this overlay must go, also when the film waits for the
+      // VIEWER (autoplay blocked), or it covers the play button. But while a far seek holds the
+      // picture it is the only thing telling the viewer anything, so then it stays.
       if (!seekWait) {
         if (video.readyState >= 3) {
           stopTorrentOverlay();
@@ -3711,11 +3249,8 @@ export const renderPlayer = async (root, { id }) => {
             return;
           }
         }
-        // The truth about the current path, in words a person can act on —
-        // "transcoding…" used to appear for streams whose video was merely
-        // COPIED (audio-only conversion), which read as "the server is doing
-        // something heavy/wrong" (elia, 2026-08-25). usingTranscode is the
-        // live state; item.needsTranscode was only the pre-play guess.
+        // What the current path really is, in words: usingTranscode is the live state,
+        // item.needsTranscode only the guess before the start.
         const onTranscode = usingTranscode || switchedToTranscode;
         const pathWords = onTranscode
           ? currentV === "copy"
@@ -3733,10 +3268,8 @@ export const renderPlayer = async (root, { id }) => {
               ),
             )
           : 0;
-        // A far seek can legitimately take a minute or more on a cold source
-        // (the server waits up to 5). Say so, with how long it has been going,
-        // rather than showing a bare spinner over a frozen frame — that silence
-        // is what makes a working skip feel like a hung player.
+        // A far seek on a cold source can take a minute or more: say so, and for how long
+        // already.
         const waiting = seekWait
           ? ` · skipping to ${fmtClock(seekWait.target)} (${fmtClock(Math.round((Date.now() - seekWait.at) / 1000))})`
           : "";
@@ -3771,12 +3304,9 @@ export const renderPlayer = async (root, { id }) => {
             (seekWait ? "waiting on the swarm" : "This can take a moment") +
             waiting;
         }
-        // Once the picture has shown, the full-screen vignette is just in the
-        // way (elia, 2026-08-26: "the overlay is kind of annoying") — flip to
-        // a compact pill above the controls: destination, live speed, and an
-        // honest countdown. The ETA integrates the actual download rate
-        // against a ~24MB target-region budget — a heuristic, so it wears a
-        // tilde — and once the data is in it says "starting…".
+        // Once the picture has shown, a small pill above the controls instead of the full
+        // overlay: destination, speed, and a rough countdown (the download rate against ~24 MB
+        // for the target region).
         torrentStatus.classList.toggle("mini", everPlayed);
         if (everPlayed) {
           const speed = st.downloadSpeed || 0;
@@ -3796,10 +3326,8 @@ export const renderPlayer = async (root, { id }) => {
                 ? null
                 : Math.min(120, Math.max(2, Math.round(remaining / speed)));
             const elapsed = Math.round((now - seekWait.at) / 1000);
-            // The budget is a bandwidth heuristic and bandwidth can be
-            // filling the WRONG pieces (measured 63s "starting…" at a real
-            // 25MB/s, 2026-08-27) — once it's spent with no landing, stop
-            // pretending and show the honest elapsed wait instead.
+            // The budget is spent and nothing landed (the bytes may be the wrong pieces): show
+            // the elapsed wait instead of "starting…".
             const tail =
               eta ? ` · ~${eta}s`
               : elapsed <= 8 ? " · starting…"
@@ -3864,21 +3392,13 @@ export const renderPlayer = async (root, { id }) => {
   // 2.4s of nothing moving and the chrome steps aside; any motion — mouse,
   // finger, wheel, key, remote — brings it straight back.
   const CONTROLS_IDLE_MS = 2400;
-  // (The glass's lens on a paused film rests after ten seconds of nothing
-  // moving — glass.css "Real glass": the page behind the player still draws
-  // frames, and the lens would be worked out again for each. Any motion
-  // brings it back with the controls.)
-  const GLASS_REST_MS = 10000;
-  let glassRestTimer = 0;
   const showControls = () => {
     // (the player has been closed: its last `pause` arrives after the clean-up —
     // new timers here would hold the closed player and its <video> for ten seconds)
     if (exited) return;
-    overlay.classList.remove("controls-hidden", "hide-cursor", "glass-rest");
+    overlay.classList.remove("controls-hidden", "hide-cursor");
     clearTimeout(controlsTimer);
     controlsTimer = setTimeout(hideControls, CONTROLS_IDLE_MS);
-    clearTimeout(glassRestTimer);
-    glassRestTimer = setTimeout(() => { if (video.paused) overlay.classList.add("glass-rest"); }, GLASS_REST_MS);
     liftCues(true);
   };
   const hideControls = () => {
@@ -3890,26 +3410,13 @@ export const renderPlayer = async (root, { id }) => {
   };
   const controlsHidden = () => overlay.classList.contains("controls-hidden");
 
-  // ---------- subtitles step above the controls ----------
-  // With the dock up, a bottom-placed cue sat UNDER the scrubber and buttons
-  // (elia: "the subs should be raised when the playback panel is open so they
-  // would be visible"). While the chrome shows, every default-placed cue is
-  // re-aimed so its BOTTOM edge sits just above the dock's real top — whatever
-  // height the dock is (two rows on a phone, one on a desktop); when the
-  // chrome hides they drop back to the browser's own placement. Cues a
-  // subtitle file positioned itself (a sign translated at the top of the
-  // frame) are never touched. Native iOS fullscreen draws its own captions
-  // around its own controls, so it's left alone too.
-  //
-  // CHROME HAS NO lineAlign (measured 2026-10-17 through the cue boxes in the
-  // user-agent shadow DOM, tools/subs-rig): `cue.lineAlign = "end"` is simply
-  // ignored there, so a cue aimed to END at the line STARTED at it and hung
-  // down under the scrubber — the report "subs appear behind the timeline".
-  // Where lineAlign is missing (Chrome, Edge, Android Chrome) the cue's TOP is
-  // aimed instead: the line, less the cue's own height, from its line count and
-  // the size Chrome lays one line out at (max(1.53 × font, 6 % of the video's
-  // height) — fitted on 1280/844/390-wide windows at every cue size, a little
-  // generous on purpose). Safari and Firefox keep lineAlign "end", exact.
+  // Subtitles step above the controls: while the dock is up, every default-placed cue sits just
+  // above its real top. Cues the file positioned itself are never touched, nor iOS's own
+  // fullscreen captions.
+  // 
+  // Chrome has no lineAlign (it is silently ignored), so there the cue's TOP is aimed, from its
+  // line count and the height Chrome gives a line (max(1.53 x font, 6 % of the video's
+  // height)). Safari and Firefox take lineAlign "end".
   let cuesLifted = false;
   const liftedCues = new WeakMap(); // cue -> the line it was given
   const LINE_ALIGN = typeof VTTCue !== "undefined" && "lineAlign" in VTTCue.prototype;
@@ -3950,10 +3457,8 @@ export const renderPlayer = async (root, { id }) => {
     liftedCues.delete(cue);
     return true;
   };
-  // Chrome keeps drawing a cue that is ON SCREEN where it first put it, new
-  // position or not — so the very line you woke the controls to read stayed
-  // under the dock until the next one. Taking it out and putting it straight
-  // back makes the browser lay it out again, in its new place.
+  // Chrome leaves a cue that is ON SCREEN where it first drew it: out and straight back in
+  // makes it lay the cue out again.
   const redrawActive = (tt, moved) => {
     if (!moved.length || !tt.activeCues) return;
     const onScreen = new Set(Array.from(tt.activeCues));
@@ -3962,10 +3467,8 @@ export const renderPlayer = async (root, { id }) => {
       try { tt.removeCue(cue); tt.addCue(cue); } catch {}
     }
   };
-  // [player-options] Position "raised": with the chrome hidden, default-placed
-  // cues sit with their bottom at RAISED_PCT of the picture instead of the
-  // browser's own foot-of-the-frame place; with it up, whichever of that and
-  // "just above the dock" is HIGHER (the lift above stays intact).
+  // Position "raised": default-placed cues rest at RAISED_PCT of the picture; with the dock up,
+  // the higher of the two.
   const restLine = () => {
     if (styleNow().subPos !== "raised") return null;
     const v = video.getBoundingClientRect();
@@ -4010,17 +3513,14 @@ export const renderPlayer = async (root, { id }) => {
   const onLiftResize = () => (cuesLifted || styleNow().subPos === "raised") && placeAllCues();
   window.addEventListener("resize", onLiftResize);
 
-  // ==================== [player-options] 2026-10-19 ====================
-  // Night mode, dialogue boost and the look of subtitles. All of it is the
-  // PERSON's (state.js setPersonPref: their profile, synced to the TV and
-  // every browser); this block applies it to this player and draws the menu
-  // rows. audiofx.js has the sound, subStyle.js the look.
+  // Night mode, dialogue boost and the look of subtitles. They belong to the PERSON (state.js
+  // setPersonPref, synced to every device); audiofx.js has the sound, subStyle.js the look.
   const fx = audioFxFor(video);
   video.auroraFx = fx; // (for the browser tests: the graph and its live values)
-  const fxNow = () => ({ nightMode: prefs.get("nightMode", false) === true, dialogueBoost: prefs.get("dialogueBoost", false) === true });
+  const fxNow = () => ({ nightMode: playerPrefs.get("nightMode", false) === true, dialogueBoost: playerPrefs.get("dialogueBoost", false) === true });
   fx.apply(fxNow());
   const setOption = (key, value) => {
-    prefs.set(key, value);
+    playerPrefs.set(key, value);
     setPersonPref(key, value); // the profile carries it to every device
     applyPlayerOptions();
   };
@@ -4038,7 +3538,7 @@ export const renderPlayer = async (root, { id }) => {
   const appendFxRows = (menu, rebuild) => {
     const why = fx.blocked();
     for (const k of AUDIO_FX_KEYS) {
-      const on = prefs.get(k, false) === true;
+      const on = playerPrefs.get(k, false) === true;
       menu.append(
         el(
           "button",
@@ -4100,11 +3600,8 @@ export const renderPlayer = async (root, { id }) => {
   };
   // ================== [/player-options] ==================
 
-  // While a far seek is landing, conflicting inputs are LOCKED: pressing
-  // play resumed the deliberately-held old picture mid-swap, and stacking
-  // another restart on the one in flight churned the server's job slots —
-  // both reported as "it messes it up" (elia, 2026-08-27). Back always
-  // works; a locked press gets one gentle reminder, never silence.
+  // While a far seek lands, play and further seeks are LOCKED: they resumed the held old
+  // picture or churned the server's jobs. Back always works; a locked press gets one reminder.
   let seekLockToastAt = 0;
   const seekLocked = () => {
     if (!seekWait && !probing) return false;
@@ -4156,10 +3653,8 @@ export const renderPlayer = async (root, { id }) => {
     skipStreak++;
     skipAccum += step;
 
-    // Skip relative to the effective content time; seekTo handles native vs
-    // transcode (which restarts at the offset, debounced across a skip burst).
-    // Chained skips continue from where the last one was headed, so pressing
-    // skip again while a far seek loads keeps moving forward.
+    // Relative to the effective content time; chained skips go on from where the last one was
+    // headed, also while a far seek loads.
     const base =
       pendingSeek != null
         ? pendingSeek
@@ -4198,10 +3693,8 @@ export const renderPlayer = async (root, { id }) => {
       screen.orientation?.lock?.("landscape").catch(() => {});
     } catch {}
   };
-  // iPhone (every browser there is WebKit) has NO element fullscreen — only
-  // the native video player. Crucially, requestFullscreen still EXISTS on
-  // iPhone and simply rejects, so "does the function exist" is the wrong
-  // test: gate on fullscreenEnabled and fall back to the native player.
+  // iPhones have no element fullscreen, only the native video player. requestFullscreen EXISTS
+  // there and rejects, so the test is fullscreenEnabled.
   const enterNativeVideoFs = () => {
     try {
       video.webkitEnterFullscreen();
@@ -4243,12 +3736,8 @@ export const renderPlayer = async (root, { id }) => {
       /iPhone|iPod/.test(navigator.userAgent) &&
       video.webkitEnterFullscreen
     ) {
-      // ...but never hand the native player a stream that isn't ready. Going
-      // fullscreen immediately after a skip made it take over a media element
-      // that was still switching source (the transcode had just restarted with
-      // a couple of seconds of playlist), and it wedged. iOS won't let us defer
-      // the call out of this tap — the transient activation would be gone — so
-      // the only safe move is to decline and say why.
+      // ...but never hand the native player a stream that is still switching source: it wedges.
+      // The call cannot wait either (it must stay in this tap), so decline and say why.
       if (probing || video.readyState < 3) {
         toast(
           "Still loading that part — tap fullscreen again in a moment",
@@ -4287,21 +3776,19 @@ export const renderPlayer = async (root, { id }) => {
   };
   const toggleMute = () => {
     video.muted = !video.muted;
-    prefs.set("muted", video.muted);
+    playerPrefs.set("muted", video.muted);
     paintVolume();
   };
   volSlider.addEventListener("input", () => {
     video.muted = false;
-    prefs.set("muted", false);
+    playerPrefs.set("muted", false);
     video.volume = volSlider.value / 100;
-    prefs.set("volume", video.volume);
+    playerPrefs.set("volume", video.volume);
     paintVolume();
   });
 
-  // Which subtitle track to switch on by itself, honouring the viewer's
-  // Preferences: their language if one of the offered tracks is in it, else
-  // `from` (the first / newest track, i.e. the old behaviour). -1 means "leave
-  // subtitles off", for viewers who don't want them appearing unasked.
+  // Which subtitle track to switch on by itself: the viewer's language if there is one, else
+  // `from`; -1 leaves subtitles off.
   const SUB_LANG_TEST = {
     he: { code: /^(he|heb|iw)/i, label: /hebrew|עבר/i },
     en: { code: /^(en|eng)/i, label: /english/i },
@@ -4309,24 +3796,15 @@ export const renderPlayer = async (root, { id }) => {
   };
   const SUB_LANG_NAME = { he: "Hebrew", en: "English", ru: "Russian" };
   const autoTrackIndex = (from = 0) => {
-    // PRECEDENCE (the same on the TV — Player.tsx autoTrack):
-    //   1. `subPick`, what you last picked BY HAND in this menu, on any device:
-    //      "off" stays off; "he" / "en" / "ru" is found again on the next
-    //      title. It is a LANGUAGE, never a track's label (2026-10-08: a
-    //      remembered "Hebrew 2" did not match an episode that only had
-    //      "Hebrew"). The best track in it: a full one before SDH before
-    //      forced, and among equals the first listed — lang.js bestTrackIndex.
-    //      A pick in any other language, or of a track whose language cannot
-    //      be told, is a one-off for that title and is not remembered.
-    //   2. This title has nothing in that language (or nothing was ever
-    //      picked): the Settings rules below, exactly as before — subtitles
-    //      off if "Subtitles on by default" is off, else the Settings language
-    //      (`subLang`), else `from`.
-    // So the last explicit pick wins until the next one; Settings decides only
-    // where a pick has nothing to say. Values older builds stored ("Hebrew 2",
-    // "eng", "English - SDH") are read as their language by normPick; anything
-    // it cannot place counts as nothing remembered.
-    // [phone-remote] the remote that opened this said which language (or off)
+    // Precedence, the same on the TV (Player.tsx autoTrack):
+    //  1. `subPick`, the last pick by hand in this menu on any device: "off",
+    //     or a LANGUAGE (never a track's label), found again as the best track
+    //     in it (lang.js bestTrackIndex: full before SDH before forced). A pick
+    //     whose language cannot be told is not remembered.
+    //  2. Nothing picked, or nothing here in it: Settings (subtitles on or off,
+    //     then `subLang`, then `from`).
+    // Older stored values are read as a language by normPick. A phone remote that opened this
+    // film says which language itself:
     if (remoteStart && remoteStart.subLang) {
       if (remoteStart.subLang === "off") return -1;
       const i = bestTrackIndex(item.subtitles || [], remoteStart.subLang);
@@ -4338,7 +3816,7 @@ export const renderPlayer = async (root, { id }) => {
     // asked for just now, so one goes on — the remembered or the Settings
     // language when it is among them, else the first one picked.
     if (item._local && (item.subtitles || []).some((t) => t.local)) {
-      const want = last && last !== "off" ? last : prefs.get("subLang", "any");
+      const want = last && last !== "off" ? last : playerPrefs.get("subLang", "any");
       const i = bestTrackIndex(item.subtitles || [], want);
       return i >= 0 ? i : Math.max(0, (item.subtitles || []).findIndex((t) => t.local));
     }
@@ -4347,8 +3825,8 @@ export const renderPlayer = async (root, { id }) => {
       const i = bestTrackIndex(item.subtitles || [], last);
       if (i >= 0) return i;
     }
-    if (!prefs.get("subsDefault", true)) return -1;
-    const want = prefs.get("subLang", "any");
+    if (!playerPrefs.get("subsDefault", true)) return -1;
+    const want = playerPrefs.get("subLang", "any");
     if (SUB_LANG_TEST[want]) {
       // the same rule as a remembered pick: the best track in that language
       // (a full one before SDH before forced — the server now names and flags
@@ -4359,11 +3837,8 @@ export const renderPlayer = async (root, { id }) => {
     return from;
   };
 
-  // A track that was fetched and came back with nothing (readyState 2 =
-  // LOADED, 3 = ERROR, and no cues) — the one the repair below fetches
-  // again. Not a track still waiting for its address: one switched on while
-  // subtitles wait for the picture (armSubs) reads ERROR too, with no src,
-  // and it was "repaired" — built again — before it had ever been asked for.
+  // A track that was fetched and came back empty (readyState 2 or 3, no cues): the repair below
+  // fetches it again. Not one still waiting for its address (armSubs), which reads ERROR too.
   const settledEmpty = (trackEl) =>
     !!trackEl && !!trackEl.track && trackEl.hasAttribute("src") &&
     (trackEl.readyState === 2 || trackEl.readyState === 3) &&
@@ -4377,12 +3852,9 @@ export const renderPlayer = async (root, { id }) => {
       tracks[i].mode = i === idx ? "showing" : "disabled";
     }
     activeTrack = idx;
-    // Cues load when a track is activated — apply any offset once they're in.
-    // If the track already settled EMPTY (one flaky fetch poisons it forever
-    // — browsers never retry), force a refetch instead.
-    // The delay this track had when it was CHOSEN is what "as you left it"
-    // announces — read now, not when the timer fires: a nudge made in the
-    // meantime is the viewer's own change, not something left from before.
+    // Cues load when a track is activated. One that settled empty is refetched: browsers never
+    // retry. The delay is read now, not when the timer fires: a nudge made meanwhile is the
+    // viewer's own change.
     const restoredDelay = idx >= 0 ? offsetFor(idx) : 0;
     if (idx >= 0)
       setTimeout(() => {
@@ -4419,10 +3891,9 @@ export const renderPlayer = async (root, { id }) => {
     enforcingTracks = false;
   };
   video.textTracks.addEventListener("change", enforceSingleSub);
-  // A track switched on by anything else (the browser's own menu, AirPlay)
-  // gets its address then — see armTrackSrc. (hls.js flips every track to
-  // "hidden" and straight back while it clears cues: by the time this runs
-  // that track reads "disabled" again and stays unfetched.)
+  // A track switched on by something else (the browser's menu, AirPlay) gets its address then,
+  // see armTrackSrc. hls.js flips every track for a moment while clearing cues; those read
+  // "disabled" again by now.
   video.textTracks.addEventListener("change", () => {
     const els = [...video.querySelectorAll("track")];
     for (const t of els) if (t.track && t.track.mode !== "disabled") armSubs(t);
@@ -4430,24 +3901,12 @@ export const renderPlayer = async (root, { id }) => {
   // AirPlay sends the subtitle that is on here (js/airplay.js): ask for it now
   video.textTracks.addEventListener("change", () => { if (air) air.changed(); });
 
-  // ---------- subtitle sync ----------
-  // Cue times in the subtitle files are CONTENT-absolute, but a transcoded
-  // stream's clock starts at streamOffset — so every cue must be shifted by
-  // -streamOffset (this is what made subs "drift" exactly after a far seek or
-  // a mid-film resume: the clock re-anchored, the cues didn't). On top of
-  // that sits the per-track manual nudge for release-timing mismatch.
-  // Each cue remembers its original times and is always positioned absolutely
-  // from them — repeated re-anchoring can never accumulate error, and the
-  // Math.max(0,…) clamp can never corrupt an earlier cue permanently.
-  // The manual nudge is PER TRACK. External subtitle files are timed for
-  // whichever release their uploader had — measured across eight tracks of one
-  // film, the first cue landed anywhere from 0.0s to 357.0s — so a delay that
-  // fixes one track is wrong for the next. A single shared value silently
-  // followed you from track to track.
-  // …and it is REMEMBERED, per title and track, on this device (subdelay.js):
-  // the report "the subs sync button does not work" was, for a good part, a
-  // delay that was gone again after the next reload or the next evening —
-  // nothing was ever saved.
+  // Subtitle sync. Cue times are content-absolute, but a transcoded stream's clock starts at
+  // streamOffset, so every cue is shifted by that, plus the viewer's own delay. Each cue keeps
+  // its original times and is always placed from them: re-anchoring never adds up errors.
+  // 
+  // The delay is PER TRACK (files are timed for different releases) and remembered on this
+  // device (subdelay.js).
   const trackOffsets = new Map(); // textTracks index -> seconds
   const trackUrlAt = (idx) => {
     const t = (item.subtitles || [])[idx];
@@ -4474,13 +3933,8 @@ export const renderPlayer = async (root, { id }) => {
     const idx = [...video.textTracks].indexOf(tt);
     const shift = (idx >= 0 ? offsetFor(idx) : 0) - clockBase;
     if (appliedOffset.get(tt) === shift) return;
-    // SNAPSHOT the cue list first. `tt.cues` is LIVE and kept sorted by start
-    // time, and the clamp below parks every cue before the stream start on 0 —
-    // hundreds of ties. Writing startTime while indexing into that list
-    // re-orders it underneath the loop, so cues get skipped and keep the
-    // PREVIOUS shift: measured [3983, 3978, 3983] within one track after a
-    // single nudge. That is what left part of a track a second or so off while
-    // the rest looked fine.
+    // Snapshot first: `tt.cues` is LIVE and sorted by start time, so writing startTime while
+    // walking it re-orders it and skips cues.
     for (const cue of Array.from(tt.cues)) {
       if (cue._t0 === undefined) {
         cue._t0 = cue.startTime;
@@ -4511,10 +3965,8 @@ export const renderPlayer = async (root, { id }) => {
     // right on top of the timing buttons on a phone (seen 2026-10-17).
     if (menuKind !== "cc") toast(`Subtitle delay ${next >= 0 ? "+" : ""}${next.toFixed(1)}s`, "💬");
   };
-  // A track that finished "loading" with ZERO cues hit a transient fetch
-  // failure (server restart mid-load, flaky subtitle upstream) — browsers
-  // never retry a failed track on their own, so subs stay silently missing
-  // forever. Recreate the <track> element with a cache-buster to refetch.
+  // Loaded with ZERO cues means a failed fetch, and browsers never retry one: build the <track>
+  // again with a cache-buster.
   const reloadTrackEl = (trackEl) => {
     const src = trackSrcOf(trackEl) || "";
     // (an object URL takes no query — and is never stale: the same one again)
@@ -4530,30 +3982,13 @@ export const renderPlayer = async (root, { id }) => {
     const wasShowing = trackEl.track && trackEl.track.mode === "showing";
     video.insertBefore(fresh, trackEl); // same position keeps textTracks order
     { const old = trackEl.getAttribute("src"); if (old && old.startsWith("blob:") && old !== bust) { try { URL.revokeObjectURL(old); } catch {} } }
-    // (switched off BEFORE it is taken out: a track that leaves its <video>
-    // still "showing" stays on the document's own list of text tracks for
-    // good (Chromium's style engine, for cue styling) — and its cuechange
-    // listener holds this whole player: every player whose subtitle was
-    // fetched again stayed in memory, test/ui/leaks.test.js)
+    // (off BEFORE it is taken out: Chromium keeps a track that leaves while "showing" for good,
+    // and its listener with the whole player: test/ui/leaks.test.js)
     try { if (trackEl.track) trackEl.track.mode = "disabled"; } catch {}
     trackEl.remove();
     if (wasShowing) fresh.track.mode = "showing";
     if (wasArmed) armTrackSrc(fresh, subsAbort && subsAbort.signal);
     return fresh;
-  };
-  // readyState 2 = LOADED, 3 = ERROR — both "settled"; zero cues then means
-  // the fetch produced nothing usable. (Still-loading tracks are left alone.)
-  const reloadEmptyActiveTracks = () => {
-    let n = 0;
-    for (const trackEl of [...video.querySelectorAll("track")]) {
-      const tt = trackEl.track;
-      if (!tt || tt.mode === "disabled") continue;
-      if (settledEmpty(trackEl)) {
-        reloadTrackEl(trackEl);
-        n++;
-      }
-    }
-    return n;
   };
 
   // The OLD Resync, still what a torrent stream or an offline copy gets (the
@@ -4583,19 +4018,11 @@ export const renderPlayer = async (root, { id }) => {
     );
   };
 
-  // ---------- Resync: the subtitle lined up with what is SAID ----------
-  // "Subs resync btn: this btn was broken because it did not use a real
-  // method of trying to match what was said to a text in the subs track… it
-  // needs to really sync the subs." (the owner, 2026-10-17)
-  // The server listens to the audio track that is playing, finds where people
-  // talk, and lines the subtitle's lines up with it — one offset, a frame
-  // rate, or in parts for another cut of the film (src/media/subaudio.js,
-  // audiosync.js). It answers at once and works in the background; this
-  // asks how far it is about once a second and says so in a small pill. The
-  // corrected timing is served at the same address from then on, for every
-  // device — so the track is fetched again, and this track's own ±delay goes
-  // back to 0 (it stays there for fine tuning on top). When nothing matches
-  // well enough, nothing changes, the delay included.
+  // Resync: the server listens to the playing audio track, finds where people talk and lines
+  // the subtitle up with it (src/media/subaudio.js, audiosync.js). It works in the background;
+  // this polls about once a second and shows a pill. The corrected file is served at the same
+  // address for every device, so the track is fetched again and its own delay goes back to 0.
+  // No good match: nothing changes.
   let resyncHideTimer = null;
   const showResyncPill = (text, done = false) => {
     clearTimeout(resyncHideTimer);
@@ -4694,18 +4121,14 @@ export const renderPlayer = async (root, { id }) => {
   // tracks this player just re-fetched itself (the server's own "synced"
   // message that follows is not a reason to fetch them again)
   const justSynced = new Map();
-  // Late-loading cues (external fetch, OCR) get the current offset on load.
-  // Function declaration (hoisted): the subtitle-track loop near the top of
-  // renderPlayer calls this before this line runs — a `const` here crashed
-  // playback of any library item with subtitles (TDZ ReferenceError).
+  // Cues that load late get the current offset. A hoisted function on purpose: the
+  // subtitle-track loop near the top of renderPlayer calls it before this line runs.
   function armTrackOffset(trackEl) {
     trackEl.addEventListener("load", () => applyOffsetToTrack(trackEl.track));
   }
 
-  // ---------- menus (subtitles / speed) ----------
-  // A menu is either PINNED (opened by a click or a key, and it stays until you
-  // dismiss it) or merely hovered (see the ccBtn wiring below, which follows the
-  // pointer back out again).
+  // Menus. PINNED (opened by a click or a key, stays until dismissed) or only hovered (the
+  // ccBtn wiring below).
   let menuPinned = false;
   let menuKind = null;
   let saveRowStop = null; // the "Save to this device" row follows its save while the menu is up
@@ -4951,11 +4374,8 @@ export const renderPlayer = async (root, { id }) => {
         // the connection can't carry the file itself.
         if (canCap) {
           menu.append(menuTitle("film", "Quality"));
-          // "Original" is the file's video bit for bit (a copy) — except on a
-          // device that can't decode its codec, where it is the best re-encode,
-          // and the menu says so rather than claiming the file.
-          // (asked of the FILE, not of what is playing: while a 720p encode
-          // ran, a file that direct-plays was labelled as re-encoded)
+          // "Original" is the file's own video, except where this device cannot decode it and
+          // gets a re-encode: then the menu says so. Asked of the FILE, not of what is playing.
           const origTag = videoNeedsTranscode() ? "re-encoded — this device can't play the file's codec" : "the file as it is";
           // On a ladder the entries are the stream's own levels, with Auto on
           // top; a pick is a level change, not a rebuild. Off it, the three
@@ -4985,30 +4405,21 @@ export const renderPlayer = async (root, { id }) => {
         if (!item._local) menu.append(
           entry(
             "Autoplay next episode",
-            prefs.get("autoplayNext", true) ? "On" : "Off",
+            playerPrefs.get("autoplayNext", true) ? "On" : "Off",
             () => {
-              const on = !prefs.get("autoplayNext", true);
-              prefs.set("autoplayNext", on);
+              const on = !playerPrefs.get("autoplayNext", true);
+              playerPrefs.set("autoplayNext", on);
               setPersonPref("autoplayNext", on); // the profile carries it to every device
               rebuild();
             },
           ),
         );
-        // "Save to this device", where the person is when they think of it
-        // (a library title only: a copy that plays here needs none, and a
-        // stream or a file from this device has nothing to save). The row is
-        // painted from the save itself, so an open menu follows it.
+        // "Save to this device" (library titles only). Painted from the save itself, so an open
+        // menu follows it.
         if (!isTorrent && !item._offline && !item._local && item.id && state.profile && offline.available()) {
           const row = saveButton(item, { variant: "menu", ui: "player.offline", onLeave: (stop) => { saveRowStop = stop; }, onPress: () => closeMenu() }); // (its data-ui)
           if (row) menu.append(row);
         }
-        // (Subtitle style moved to the Subtitles menu, 2026-10-19 — the
-        // TV's too: it is where you are looking when a cue is hard to read.)
-        // (The Skip intro section that used to sit here — ignore the detected
-        // intro, mark its start and end by hand, clear the marks — is gone
-        // from the menu (elia). Detection and the public timestamp databases
-        // do that job now; a wrong mark can still be removed in the admin,
-        // under Inbox → Skip-intro marks.)
         if (!item._local) {
           menu.append(menuTitle("info", "Help"));
           // A bad copy of a library title (burned-in subtitles, a wrong dub…):
@@ -5029,12 +4440,8 @@ export const renderPlayer = async (root, { id }) => {
     menu.querySelector(".menu-item.active")?.focus({ preventScroll: true });
   };
 
-  // The menu opens from the button that asked for it: centred over that
-  // button, sitting just above the dock, clamped to the screen. One fixed
-  // spot (right: 36px, bottom: 110px) served all three menus before — with
-  // the glass dock an island in the middle of the screen, Speed and Settings
-  // opened a hundred pixels to the right of their buttons and 65px INTO the
-  // dock. Phones keep the CSS layout (a full-width sheet above the dock).
+  // The menu opens centred over the button that asked for it, just above the dock, clamped to
+  // the screen. Phones keep the CSS layout (a sheet).
   const placeMenu = (menu, anchor) => {
     if (!menu || !anchor || matchMedia("(max-width: 720px)").matches) {
       if (menu) menu.style.cssText = "";
@@ -5081,18 +4488,11 @@ export const renderPlayer = async (root, { id }) => {
   menuHost.addEventListener("mouseenter", cancelHoverOut);
   menuHost.addEventListener("mouseleave", hoverAway);
 
-  // A pinned menu goes away on the next click that lands outside it — anywhere on
-  // the video, the controls, the page. Clicks inside are the menu's own business:
-  // the timing and style controls rebuild it in place and must survive. The three
-  // menu-owning buttons are exempt too — they toggle/switch menus themselves, and
-  // the click that OPENS a menu bubbles here afterwards: without the exemption it
-  // closed the speed/settings menu in the same tick it opened ("buttons dead").
+  // A pinned menu goes on the next click outside it. Not for the three buttons that own menus:
+  // the click that OPENS one bubbles here afterwards.
   const onDocClick = (e) => {
     if (!menuPinned || menuHost.childElementCount === 0) return;
-    // A target that is DETACHED by the time the click bubbles here was a menu
-    // item whose handler rebuilt the menu in place (the settings toggles, the
-    // intro marks) — that's inside business, not an outside click. Without
-    // this, every in-place toggle closed the menu it was cycling.
+    // A target detached by now was a menu item that rebuilt the menu in place: an inside click.
     if (!e.target.isConnected) return;
     if (
       menuHost.contains(e.target) ||
@@ -5116,11 +4516,8 @@ export const renderPlayer = async (root, { id }) => {
     );
   };
 
-  // Effective content time. h264 transcodes re-base their clock at
-  // clockBase = streamOffset; PTS-honest copy jobs keep the source clock
-  // (clockBase 0), so this is exact for both.
-  // While a new stream is still landing (see `landing`), the element's 0 is
-  // not where the film is: where that stream was asked to begin is.
+  // Effective content time: the element's clock plus clockBase (streamOffset for h264, 0 for
+  // copy jobs). While a new stream lands (see `landing`), where it was asked to begin.
   const effTime = () => {
     const ct = video.currentTime || 0;
     return (usingTranscode ? clockBase : 0) + (landing != null && ct < 0.5 ? landing : ct);
@@ -5129,15 +4526,9 @@ export const renderPlayer = async (root, { id }) => {
   // (the start-up's "first byte" where the browser keeps no timing of the request: a file it reads itself)
   video.addEventListener("progress", () => { if (startSteps.byteSeen == null && startSteps.ask != null && startSteps.frame == null) startSteps.byteSeen = performance.now(); });
 
-  // ---- torrent far-seek prefetch ----
-  // Restarting a torrent transcode at an offset makes ffmpeg -ss read the
-  // ON-DISK file — which is sparse while downloading. Seeking into a region
-  // that isn't downloaded yet made ffmpeg chew zero-holes: garbage/black
-  // video, or a long stall ending in "not downloaded yet". This uses the same
-  // mechanism direct-play seeking relies on: a Range request at the target
-  // byte makes WebTorrent prioritize exactly those pieces, and it COMPLETES
-  // only once they're really on disk — so we await it, then restart the
-  // transcode on top of real data.
+  // Torrent far-seek prefetch: ffmpeg would read zero-holes from a region not downloaded yet. A
+  // Range request at the target byte makes WebTorrent fetch those pieces and completes once
+  // they are on disk; then the transcode restarts there.
   let torrentByteLength = 0;
   let prefetchCtrl = null;
   const prefetchRegion = async (targetSec) => {
@@ -5191,10 +4582,8 @@ export const renderPlayer = async (root, { id }) => {
   let pendingSeek = null;
   let seekDebounce = null;
   let farSeekSeq = 0;
-  // Where a far seek is HEADED, kept on the scrubber for the whole restart.
-  // pendingSeek only lives until the debounce commits, so the bar used to snap
-  // back to the old position and sit there until the new stream loaded — the
-  // skip looked like it hadn't registered, then jumped seconds later.
+  // Where a far seek is HEADED, kept on the scrubber for the whole restart (pendingSeek lives
+  // only until the debounce commits).
   let seekPreview = null;
   // The last seek handed to the element itself ({ target, at }) — read by the
   // "stream ended early" recovery, which must go where the viewer asked.
@@ -5206,22 +4595,18 @@ export const renderPlayer = async (root, { id }) => {
     pendingSeek = null;
     if (party.current && Date.now() >= partyEcho) sendPartyState(!video.paused, target, "seek");
     if (usingTranscode) {
-      // The live playlist only spans [windowStart, transcoded edge]. A seek
-      // outside that used to clamp silently to the farthest transcoded point;
-      // instead, restart the transcode at the target — for torrents, AFTER
-      // waiting for the target region's bytes (see prefetchRegion above).
+      // The live playlist spans only [windowStart, transcoded edge]: a seek outside it restarts
+      // the transcode at the target, for torrents once the target's bytes are here
+      // (prefetchRegion).
       const edge =
         clockBase + (isFinite(video.duration) ? video.duration : 0);
       if (target < windowStart || target >= edge + 4) {
         const seq = ++farSeekSeq;
         seekPreview = target; // hold the destination on screen while it loads
         updateScrubber();
-        // HOLD the picture where it is instead of playing on from the old spot.
-        // Letting it run was actively confusing — the bar said 22:29 while the
-        // screen showed 3:05 — and it kept draining the same cold swarm the seek
-        // needs, so it would run out and die anyway. Pausing is not stopLoad():
-        // the stream stays intact and buffered, so if the seek can't be served we
-        // resume from this exact frame (below) and nothing was lost.
+        // HOLD the picture meanwhile: playing on from the old spot confused, and drained the
+        // same swarm the seek needs. Pausing keeps the stream, so a refused seek resumes from
+        // this frame.
         const resumeFrame = video.currentTime;
         const wasPlaying = !video.paused;
         if (wasPlaying) {
@@ -5246,11 +4631,8 @@ export const renderPlayer = async (root, { id }) => {
           // once the buffer happened to run dry.
           startTorrentOverlay(false);
         }
-        // A refused seek is usually TRANSIENT: the server was still tearing
-        // down the previous transcode, or momentarily at its concurrency cap
-        // (its own message says "try again in a moment"). Retrying is our job,
-        // not the viewer's — they pressed once and expect it to land. Keep the
-        // spinner up across attempts and only speak up if it really can't be had.
+        // A refused seek is mostly transient (the previous job still dying, encoders at their
+        // cap): retry here with the spinner up, and speak only when it really cannot be had.
         (async () => {
           const seekStarted = Date.now();
           const attempt = async () => {
@@ -5260,10 +4642,8 @@ export const renderPlayer = async (root, { id }) => {
           };
           try {
             let r = await attempt();
-            // Retry only a QUICK refusal — that's the transient one (busy cap,
-            // previous job still dying). A slow failure means the source really
-            // couldn't deliver that region, and re-asking would just leave the
-            // viewer watching a spinner for minutes.
+            // Only a QUICK refusal is retried: a slow failure means the source cannot deliver
+            // that region.
             for (let i = 0; !r.ok && r.ms < 20000 && i < 3; i++) {
               if (exited || seq !== farSeekSeq) return; // a newer seek owns the player
               spinner.classList.remove("hidden");
@@ -5288,10 +4668,8 @@ export const renderPlayer = async (root, { id }) => {
                 "⏳",
               );
               updateScrubber();
-              // The seek is off, so the stream we were holding is the stream
-              // again. If it died while we waited, rebuild it at the frame we
-              // paused on (the ERROR handler deliberately left it alone);
-              // otherwise just let it go from exactly where it stopped.
+              // The seek is off, so the held stream is the stream again: rebuilt at this frame
+              // if it died meanwhile (the ERROR handler left it alone), else it plays on.
               if (abandonedFatal) {
                 abandonedFatal = false;
                 startHls(transcodeUrl(streamOffset, currentV), resumeFrame);
@@ -5313,21 +4691,14 @@ export const renderPlayer = async (root, { id }) => {
     video.currentTime = Math.max(0, at - clockBase);
     updateScrubber();
   };
-  // PROTOTYPE, OFF (for elia: docs/qa/streaming-round-2/web.md, "for elia").
-  // A click on the timeline outside what is buffered lands on the start of
-  // the segment that holds the spot (the film's keyframe before it, at most
-  // SEEK_SNAP_MAX_S earlier): the first frame then needs the head of one
-  // segment, not everything from its keyframe to the spot. Visible (the
-  // picture starts a few seconds before the click), so only with
-  // localStorage["aurora-seek-snap"] = "1".
-  //
-  // …and, ON, A SEEK A BREATH BEFORE A SEGMENT'S END (2026-11-28, stream round
-  // 2): hls.js takes a position within 0.25 s of a fragment's end as the NEXT
-  // fragment (maxFragLookUpTolerance), loads it, finds the spot before what it
-  // got, and goes back for the whole previous segment — two segments for one
-  // seek (rig, 8 Mbit/s: 132 kB of one, then 2.2 MB of the other, 5.8 s to the
-  // picture). A target that close to the end of its segment lands at the
-  // start of the next one instead: at most SEEK_EDGE_S later, on its keyframe.
+  // PROTOTYPE, OFF, not decided yet; on with
+  // localStorage["aurora-seek-snap"] = "1". A click outside the buffer lands on the start of
+  // the segment that holds the spot (at most SEEK_SNAP_MAX_S earlier), so the first frame needs
+  // only its head.
+  // 
+  // Always on: hls.js takes a position within 0.25 s of a fragment's end for the NEXT fragment,
+  // then goes back for the whole previous one. A target that close to the end lands at the
+  // start of the next segment.
   const seekSnapped = (target, click) => {
     try {
       if (!hls || !jitMode || party.current || seekBuffered(target)) return target;
@@ -5339,19 +4710,13 @@ export const renderPlayer = async (root, { id }) => {
       const f = frags[k];
       const next = frags[k + 1];
       if (next && f.start + f.duration - t < SEEK_EDGE_S) return next.start + clockBase + 0.02;
-      if (click && localStorage.getItem("aurora-seek-snap") === "1" && t - f.start <= SEEK_SNAP_MAX_S) return f.start + clockBase + 0.05;
+      if (click && ls.get("aurora-seek-snap") === "1" && t - f.start <= SEEK_SNAP_MAX_S) return f.start + clockBase + 0.05;
     } catch {}
     return target;
   };
-  // A seek the viewer made that costs no request (2026-11-28, stream round 2):
-  // the target is already buffered, on a stream that is not an offset job.
-  // Landing there is setting the clock, so the 250 ms that coalesce a burst
-  // of presses (each committed seek used to abort a fetch) buy nothing — an
-  // in-buffer skip took 440–660 ms to show its frame on the rig, now ~the
-  // decoder's own time. A scrubber click or release is one deliberate press:
-  // it lands at once too. Not in a watch party (its seeks are timed against
-  // the others), not on an offset transcode (its seeks restart a job; a jit
-  // stream is the whole film on one playlist, so its seeks are the clock's).
+  // A seek into what is already buffered costs no request: no debounce. A scrubber click or
+  // release lands at once too. Not in a watch party (its seeks are timed against the others),
+  // not on an offset transcode (its seeks restart a job).
   const seekBuffered = (target) => {
     try {
       const t = target - clockBase;
@@ -5368,10 +4733,8 @@ export const renderPlayer = async (root, { id }) => {
     stall.hold = null;
     const total = totalDuration();
     const target = Math.max(0, Math.min(total ? total - 1 : sec, sec));
-    // Debounced: a burst of remote skips moves the scrubber preview instantly
-    // but touches the network once, after the presses stop — every committed
-    // seek aborts the open stream and re-anchors torrent piece priorities
-    // server-side, so skip-spam used to fire a request per press.
+    // Debounced: a burst of skips moves the preview at once and touches the network once, after
+    // the last press; every committed seek aborts the open stream.
     pendingSeek = target;
     clearTimeout(seekDebounce);
     if (viewer && (!usingTranscode || jitMode) && !party.current && (click || seekBuffered(target))) { commitSeek(click); return "now"; }
@@ -5532,28 +4895,18 @@ export const renderPlayer = async (root, { id }) => {
     it._isTorrent || isTorrent && it.id === item.id
       ? { ...(streamMeta() || {}), cover: it.cover, backdrop: it.backdrop }
       : { id: it.id, title: it.title, showTitle: it.showTitle || item.showTitle, season: it.season, episode: it.episode, cover: it.cover || item.cover };
-  // What the PERSON did — play/pause from the button, remote or media key,
-  // and committed seeks — goes to the party. Raw video play/pause events do
-  // not: the player's own transcode restarts and start-up juggling fire
-  // those constantly, and a guest joining would announce "pressed play" to
-  // the room before a single frame showed.
-  // (only the person's own presses come here, so the echo mute that keeps
-  // our remote-applied play/pause quiet does not apply: a press a moment
-  // after someone else's is still a press)
+  // What the PERSON did goes to the party: play/pause from a button, the remote or a media key,
+  // and committed seeks. Not the raw video events, which the player's own restarts fire all the
+  // time. The echo mute does not apply: a press right after someone else's is still a press.
   partyUser = (playing) => {
     if (!inParty()) return;
     sendPartyState(playing, effTime(), playing ? "play" : "pause");
   };
-  // ---------- staying in step (partySync.js has the rules) ----------
-  // The party's state is a line: (playing, position, at) with `at` in
-  // SERVER time. Calm by design (elia): a member lands on the line when it
-  // joins, then follows each action — a play, a pause (the same frame for
-  // everyone), a jump (a start together: everyone lands, and moves when the
-  // server's clock gets there). Between actions nobody is moved, and the
-  // film's speed is never touched — one quiet look every 20 minutes, and a
-  // member far off (stuck, back from a dropped line) is moved at once. A
-  // member whose film stalls says so, and the party waits for it
-  // ("Waiting for Dana…"), then everyone starts together again.
+  // Staying in step (rules in partySync.js). The party's state is a line: (playing, position,
+  // at), `at` in SERVER time. A member lands on it when joining and follows each action;
+  // between actions nobody is moved and the film's speed is never touched, except a member far
+  // off. A member whose film stalls says so, the party waits for it, then everyone starts
+  // together.
   const heavyStream = () => usingTranscode || isTorrent;
   const partyTarget = (st) => targetOf(st, serverNow());
   let partyStartTimer = null;
@@ -5783,14 +5136,9 @@ export const renderPlayer = async (root, { id }) => {
     if (state.ws && state.ws.readyState === WebSocket.OPEN) tryJoin();
     else setTimeout(tryJoin, 1200);
   }
-  // The host's tick: where its film really is, every 3 s while it plays —
-  // the line late joiners land on (nobody already in is moved by it unless
-  // far off). Not while the party waits or a start together is pending.
-  // (nor while the picture is not moving: a seek still landing, a source
-  // being swapped — after a step down to the ladder the element read 0:00
-  // for a while, and the party's line went to 0:00 with a TV guest moved
-  // there; Mi TV pass 2026-10-27. A tick is the line everyone far off is
-  // moved to, so it is only sent from a picture that is really playing.)
+  // The host's tick, every 3 s: where its film really is, the line late joiners land on. Only
+  // from a picture that is really playing (a source being swapped reads 0:00 for a while), and
+  // not while the party waits or a start together is pending.
   partySync = setInterval(() => {
     if (!inParty() || video.paused || party.role !== "host" || partyBuffering) return;
     if (video.seeking || video.readyState < 3 || pendingSeek != null) return;
@@ -5874,12 +5222,8 @@ export const renderPlayer = async (root, { id }) => {
     }
   }, SYNC.tickMs);
 
-  // ---------- resume card ----------
-  // "Resuming from 12:34", with the frame at that spot for a library file
-  // (/img/frame — the stills pipeline, so it costs one ffmpeg call the first
-  // time and nothing after). Non-blocking: playback carries on underneath;
-  // "Start over" is one press away for the six seconds it stays up, then it
-  // fades. Streams have no file to pull a frame from, so they keep the toast.
+  // Resume card: playback carries on underneath, "Start over" stays for a few seconds. Streams
+  // keep the toast.
   let resumeCard = null;
   let resumeAnnounced = false; // once per visit — transcode restarts re-fire the load handler
   const showResumeCard = (at) => {
@@ -5889,10 +5233,7 @@ export const renderPlayer = async (root, { id }) => {
       return toast(`Resumed at ${fmtClock(at)}`, "▶️", { label: "Start over", onClick: () => seekTo(0) });
     }
     if (resumeCard) resumeCard.remove();
-    // Toned down (elia): a small dim pill at the top — "Resumed at 12:34 ·
-    // Start over" — for four seconds, instead of a card with the frame and a
-    // big button over the picture. No frame also means no ffmpeg call on the
-    // server every time someone resumes.
+    // A small dim pill, no frame: a frame would cost the server an ffmpeg call at every resume.
     const startOver = el("button", { "data-ui": "player.startover",
       class: "focusable",
       onclick: () => {
@@ -5943,11 +5284,8 @@ export const renderPlayer = async (root, { id }) => {
     };
   };
 
-  // Nothing is saved until playback has really MOVED from where it landed (a
-  // few seconds played, or a seek): opening a title and leaving at once wrote
-  // the landing spot — four seconds before the resume point — over it, so
-  // every open-and-back walked the resume point back, and one that began
-  // under 15 s fell off Continue Watching (cw-fix, 2026-11-19).
+  // Nothing is saved until playback has MOVED from where it landed: opening a title and leaving
+  // at once would walk its resume point back every time.
   let landedPos = null;
   let movedSinceLanding = false;
   video.addEventListener("timeupdate", () => {
@@ -5981,14 +5319,13 @@ export const renderPlayer = async (root, { id }) => {
       return;
     }
     if (!state.profile || !d) return;
-    // (stall recovery) While a rebuilt stream is still coming back, the media
-    // clock sits at 0 — saving now would move the resume point to the start
-    // of the stream (of the FILM, on a jit stream). The last good save stands
-    // until the picture is back where it was.
+    // While a rebuilt stream is coming back the clock reads 0: saving now would move the resume
+    // point there. The last good save stands until the picture is back.
     if (stall.hold && stall.hold.gen === hlsGen && (video.currentTime || 0) < stall.hold.pos - 2) return;
     // Save the EFFECTIVE content time (transcode offset + clock) so resume lands
-    // where the viewer actually stopped, not where the transcode session began.
-    const pos = effTime();
+    // where the viewer actually stopped, not where the transcode session began. A stream being
+    // opened again after an error has no clock yet: where the film was last seen moving.
+    const pos = video.readyState < 1 && (errorPausedAt || !usingTranscode) ? backTo() : effTime();
     api
       .saveProgress(state.profile.id, item.id, pos, d, streamMeta())
       .then(() => {
@@ -6000,11 +5337,9 @@ export const renderPlayer = async (root, { id }) => {
         // offline: keep it here, flushed when the server is back (main.js)
         state.progress[item.id] = { position: Math.floor(pos), duration: Math.floor(d), finished: d > 0 && pos / d > 0.95, updatedAt: Date.now() };
         const queued = offline.queueProgress(state.profile.id, item.id, pos, d);
-        // …and a save the SERVER refused while the line is up (a 502 from the
-        // proxy while the server restarts: 26 in four weeks on nufurora, 9
-        // devices) is sent again a few seconds later, once — not only at the
-        // next reconnect or reload. (Its time rides with it: a later save
-        // from elsewhere still wins on the server.)
+        // ...and a save the SERVER refused while the line is up (a restart behind the proxy)
+        // goes again a few seconds later, once. Its time rides with it, so a later save from
+        // elsewhere still wins.
         if (navigator.onLine !== false && !progressRetry) {
           progressRetry = setTimeout(() => {
             progressRetry = null;
@@ -6032,12 +5367,9 @@ export const renderPlayer = async (root, { id }) => {
       const n = await offline.nextSaved(item).catch(() => null);
       if (n) return { ...n, _savedCopy: true };
     }
-    // THE SERVER'S ANSWER FIRST. The rule below is now the server's
-    // (src/media/nextep.js, GET /api/next-episode) so that this player and
-    // the TV app can never again disagree about what "next" is — the TV used
-    // to take the next file on disk and jump E4 → E8. What follows stays as
-    // the fallback for a server that does not have the route yet, or cannot
-    // be reached (a saved copy playing with no connection).
+    // The server's answer first (src/media/nextep.js), so this player and the TV app agree on
+    // what "next" is. The rest is the fallback when it cannot be reached (a saved copy with no
+    // connection).
     if (isEpisode || isStreamEpisode) {
       try {
         const r = await api.nextEpisode(
@@ -6059,12 +5391,9 @@ export const renderPlayer = async (root, { id }) => {
       if (i < 0) return null;
       const cur = flat[i];
       const lib = flat[i + 1] || null;
-      // The library only lists the episodes that are ON DISK. With E1–E4 and
-      // E8 downloaded, "next" after E4 used to be E8 — Up next (and the Next
-      // button) jumped three episodes ahead (found 2026-10-08). The one right
-      // after this one is trusted as it is; anything else is checked against
-      // the series' real episode list, and an episode that isn't downloaded
-      // is offered the way a streamed one is: pick a source, never auto-play.
+      // The library lists only the episodes ON DISK, so its next may skip some. The one right
+      // after this is trusted; anything else is checked against the series' real list, and an
+      // episode not downloaded is offered as a streamed one: pick a source, never auto-play.
       if (lib && lib.season === cur.season && lib.episode === cur.episode + 1) return lib;
       const imdbId = show.imdbId || item.imdbId;
       if (!imdbId || !cur.season || !cur.episode) return lib; // nothing to check against
@@ -6115,13 +5444,9 @@ export const renderPlayer = async (root, { id }) => {
     return null;
   };
 
-  // The next episode is about to be asked for (Up next is on screen, or the
-  // pointer is on Next episode): have its start ready. Its record goes into
-  // the short-lived cache the next player reads; the same early asks a title
-  // page's Play button makes go out for it (prestart — its playlists, and the
-  // server begins its first segment); and the profile's progress is read now
-  // rather than between the two episodes. A library file only — a streamed
-  // episode has a source to be picked first. Once per episode.
+  // The next episode is about to be asked for: its record goes into the cache the next player
+  // reads, prestart asks its playlists, and the progress is read now. Library files only, once
+  // per episode.
   let nextWarmed = null;
   const warmNext = (next) => {
     if (!next || next._stream || next._savedCopy || isTorrent || item._offline || nextWarmed === next.id) return;
@@ -6147,15 +5472,11 @@ export const renderPlayer = async (root, { id }) => {
     if (!next || exited) return;
     warmNext(next);
 
-    // Auto-advance only where "play" is unambiguous (a library file). A
-    // streamed next episode needs a source picked — never auto-pick a torrent.
-    // A guest never advances on its own — the host's party_item does that
-    // for everyone, so two countdowns can't race and drop the guest out.
-    const autoplay = !next._stream && prefs.get("autoplayNext", true) && !(inParty() && party.role === "guest");
-    // "Still watching?" — three episodes have started by themselves with no
-    // one touching anything in between: this one waits to be asked for.
-    // Never in a watch party (the room decides together), and only where an
-    // automatic start was about to happen at all.
+    // Auto-advance only for a library file: a streamed episode needs a source picked. A guest
+    // never advances by itself; the host's party_item does it for everyone.
+    const autoplay = !next._stream && playerPrefs.get("autoplayNext", true) && !(inParty() && party.role === "guest");
+    // "Still watching?": three episodes started by themselves, so this one waits to be asked
+    // for. Never in a watch party.
     if (autoplay && !inParty() && autoRunN >= STILL_WATCHING_AFTER) {
       track("feat", { f: "still_watching_shown" });
       upNextEl = el(
@@ -6190,12 +5511,9 @@ export const renderPlayer = async (root, { id }) => {
       upNextEl.querySelector(".btn-primary").focus({ preventScroll: true });
       return; // no countdown: nothing starts until someone answers
     }
-    // The Next episode card: from the credits (or the runtime-scaled window
-    // near the end) a 15-second countdown, then the next episode by itself —
-    // where that is the person's setting and the episode is on disk. "Watch
-    // credits" stops it. A scene heard after the credits no longer takes the
-    // countdown away (it did from 1.14.0 to 1.15.16, and the countdown looked
-    // gone): the card says so instead, one press away from staying.
+    // The Next episode card: from the credits (or a window near the end) a 15-second countdown,
+    // then the next episode, where the person's setting allows it and the episode is on disk.
+    // "Watch credits" stops it. A scene after the credits does not stop it; the card says so.
     let remaining = UPNEXT_COUNTDOWN_SEC;
     const counting = autoplay;
     // (an episode that ends before the countdown does — short credits — goes
@@ -6318,20 +5636,16 @@ export const renderPlayer = async (root, { id }) => {
   }
 
   // ---------- skip intro ----------
-  // A per-SHOW intro range anyone in the household marks once from the
-  // settings menu; every episode then offers this button inside the range.
-  // Stored server-side (/api/intro) so it works on every device and profile.
+  // The button over the film while an intro (or a "Previously on…") plays. A
+  // range marked by hand (/api/intro, per show) beats the detected one.
   const introKey = isEpisode
     ? `show:${item.showId}`
     : isStreamEpisode
       ? `imdb:${item.imdbId}`
       : null;
   let intro = null; // {start, end} seconds, content-absolute
-  let introMarkStart = null; // first half of an in-progress marking
-  // Detected from the file (chapters, or the audio every episode of the
-  // season shares): the skip range when nobody marked one by hand, and where
-  // the credits start — Up Next then appears exactly there instead of at a
-  // guessed distance from the end.
+  // Detected from the file (chapters, or sound the season's episodes share): the skip range
+  // when nobody marked one, and where the credits start, which is when Up next appears.
   let autoIntro = null;
   let creditsStart = null;
   // the server heard a scene after the credits: Up next does not count down
@@ -6366,29 +5680,12 @@ export const renderPlayer = async (root, { id }) => {
       })
       .catch(() => {});
   }
-  // A detected intro the household says is wrong stays ignored for that
-  // show on this device (the manual marks, saved on the server, always win).
-  const IGNORE_KEY = "aurora-intro-ignore";
-  const ignoredIntros = () => {
-    try { return JSON.parse(localStorage.getItem(IGNORE_KEY) || "[]"); } catch { return []; }
-  };
-  const introIgnored = () => !!introKey && ignoredIntros().includes(introKey);
-  const ignoreAutoIntro = () => {
-    if (!introKey) return;
-    try { localStorage.setItem(IGNORE_KEY, JSON.stringify([...new Set([...ignoredIntros(), introKey])])); } catch {}
-    autoIntro = null;
-    autoRecap = null;
-    skipIntroBtn.classList.add("hidden");
-  };
-  // One shape from both doors: a library episode asks by file id (its own
-  // detection first, the public databases under it); a STREAMED episode has
-  // no file to analyse and asks by identity — which is what finally gives
-  // streams a Skip intro and an Up next timed to the credits.
+  // A library episode asks by file id, a streamed one by identity; both give the same shape.
   const applyAutoSegments = (r) => {
     if (!r) return;
     const ok = (x) => x && isFinite(x.start) && isFinite(x.end) && x.end > x.start;
-    if (ok(r.intro) && !introIgnored()) autoIntro = r.intro;
-    if (ok(r.recap) && !introIgnored()) autoRecap = r.recap;
+    if (ok(r.intro)) autoIntro = r.intro;
+    if (ok(r.recap)) autoRecap = r.recap;
     if (r.credits && isFinite(r.credits.start)) {
       creditsStart = r.credits.start;
       creditsScene = !!r.credits.scene;
@@ -6396,17 +5693,12 @@ export const renderPlayer = async (root, { id }) => {
     paintScrubMarks();
   };
   if (isEpisode) {
-    // A saved copy plays the same timeline as the file it was made from, so
-    // the same ranges apply. It carries them (offline.js extrasFor) — Skip
-    // intro, Skip recap and the credits-timed Up next work on a plane — and
-    // when the server IS in reach its current answer wins and is kept.
-    // (a tick later: applying them repaints the scrubber's marks, which reads
-    // names declared just below this block)
+    // A saved copy has its file's timeline, so the ranges it carries apply (offline.js
+    // extrasFor); with the server in reach its answer wins. A tick later: the scrubber's marks
+    // read names declared below this block.
     if (item._offline && item.segments) Promise.resolve().then(() => applyAutoSegments(item.segments));
-    // An episode nobody has measured yet is read by the server the moment it
-    // is asked about (`pending`): ask again shortly, so the button is there
-    // when the intro starts — the TV asks on the same schedule
-    // (playerRules.ts AUTO_ASK_MS).
+    // An episode nobody has measured is read by the server when asked about (`pending`): ask
+    // again shortly (the TV's schedule: playerRules.ts AUTO_ASK_MS).
     const askAuto = (n) => api
       .introAuto(item.id)
       .then((r) => {
@@ -6436,36 +5728,6 @@ export const renderPlayer = async (root, { id }) => {
     const i = activeIntro();
     if (inside(i)) return { kind: "intro", range: i };
     return null;
-  };
-  // While an intro is being marked, a chip on the video carries the second
-  // press ("ends here") so nobody has to find the gear menu again. Shared
-  // with the menu's "Mark intro end (save)" entry through saveIntroEnd.
-  let markChip = null;
-  const hideMarkChip = () => { if (markChip) markChip.remove(); markChip = null; };
-  const saveIntroEnd = async () => {
-    const end = Math.floor(effTime());
-    if (end <= introMarkStart) return toast("The end has to come after the start", "⏭");
-    try {
-      await api.setIntro(introKey, introMarkStart, end);
-      intro = { start: introMarkStart, end };
-      toast("Saved — every episode of this show now offers Skip intro", "⏭");
-    } catch (e) {
-      toast(e.message || "Couldn't save the intro", "⚠️");
-    }
-    introMarkStart = null;
-    hideMarkChip();
-  };
-  const showMarkChip = () => {
-    hideMarkChip();
-    if (!overlay) return;
-    markChip = el(
-      "div",
-      { class: "mark-chip" },
-      el("span", { class: "mark-chip-k" }, `Intro starts ${fmtClock(introMarkStart)}`),
-      el("button", { class: "btn small btn-primary focusable", onclick: () => { saveIntroEnd(); } }, "Ends here ✓"),
-      el("button", { class: "btn small focusable", "aria-label": "Cancel marking", onclick: () => { introMarkStart = null; hideMarkChip(); }, html: icons.close }),
-    );
-    overlay.append(markChip);
   };
   let skipLabel = "intro";
   let skipSoon = null;
@@ -6500,12 +5762,9 @@ export const renderPlayer = async (root, { id }) => {
     // hand the scrubber back to it without the bar ever stepping backwards.
     seekPreview = null;
     const prog = progressFor(item.id) || titleProgressFor(item);
-    // Transcoded streams resume by starting the transcode at the saved offset
-    // (baked into streamOffset at startup), so no client-side seek here. Direct
-    // and library playback seek natively.
-    // (the same stream re-pointed — repoint — comes back where it was, and the
-    // TV's stream is put at the TV's spot by js/airplay.js: no resume point,
-    // no resume card for either)
+    // Transcoded streams resume through their start offset; direct playback seeks natively
+    // here. A re-pointed stream (repoint) and AirPlay's come back where they were: no resume
+    // point, no card.
     if (quietLoad || onAir()) {
       // nothing to resume
     } else if (!usingTranscode && !restart && remoteStart && remoteStart.position > 0) {
@@ -6527,13 +5786,9 @@ export const renderPlayer = async (root, { id }) => {
     } else if (usingTranscode && resumeAt > 0) {
       showResumeCard(resumeAt);
     }
-    // RE-ASSERT the chosen subtitle track. A transcode restart (far seek /
-    // resume) tears down hls.js and re-attaches the media element, which resets
-    // every text track to "disabled" — so the subtitles the viewer had on simply
-    // vanished after each skip, and "Resync" (which reloads whichever track is
-    // *showing*) then had nothing to act on, which is why it appeared to do
-    // nothing. selectTrack also re-applies the cue anchor for the new
-    // streamOffset. Turning subs off stays off: only the FIRST load auto-picks.
+    // Put the chosen subtitle track back: a restart re-attaches the media element, which
+    // disables every text track. selectTrack also anchors the cues to the new streamOffset.
+    // Subtitles turned off stay off: only the FIRST load picks by itself.
     if (activeTrack >= 0) {
       selectTrack(activeTrack);
     } else if (!autoSubsApplied && (item.subtitles || []).length > 0) {
@@ -6552,12 +5807,10 @@ export const renderPlayer = async (root, { id }) => {
   let filmEndEl = null;
   let filmEndShown = false;
   let filmEndSeq = 0;
-  // A FILM in a franchise (js/franchise.js, src/media/franchises): the end
-  // card offers the next one in the person's order instead — "Next in the
-  // Marvel Cinematic Universe" — like Up next for episodes. On the server:
-  // Play now, counting down (autoplayNext, never a party guest, "Still
-  // watching?" honoured); not on the server: Save & watch (its title page,
-  // which presses its own Save & watch once) and nothing starts by itself.
+  // A film in a franchise (js/franchise.js, src/media/franchises): the end card offers the next
+  // one in the person's order. On the server: Play now, counting down under the same rules as
+  // episodes. Not on the server: its title page, which presses Save & watch once, and nothing
+  // starts by itself.
   let franchiseNextP = null;
   let franchiseAtEnd = null; // the countdown's start, when the film ends first
   let filmEndTimer = null;
@@ -6593,7 +5846,7 @@ export const renderPlayer = async (root, { id }) => {
   const showFranchiseNext = (next) => {
     const e = next.entry;
     const owned = !!(e.onServer && e.onServer.id && e.onServer.type !== "show");
-    const autoplay = owned && prefs.get("autoplayNext", true) && !(inParty() && party.role === "guest");
+    const autoplay = owned && playerPrefs.get("autoplayNext", true) && !(inParty() && party.role === "guest");
     const counting = autoplay && !(!inParty() && autoRunN >= STILL_WATCHING_AFTER);
     let remaining = 15;
     const ring = el("span", { class: "ring" }, counting ? String(remaining) : "");
@@ -6631,7 +5884,7 @@ export const renderPlayer = async (root, { id }) => {
               const act = entryAction(e);
               const save = act.kind === "save";
               return el("button", { "data-ui": save ? "player.franchise.save" : "player.franchise.open", class: "btn btn-primary focusable",
-                html: (save ? icons.download : icons.play) + `<span>${act.label.replace(/&/g, "&amp;")}</span>`,
+                html: (save ? icons.download : icons.play) + `<span>${escapeHtml(act.label)}</span>`,
                 onclick: () => {
                   noteInput();
                   track("feat", { f: save ? "franchise_next_save" : "franchise_next_open" });
@@ -6724,33 +5977,25 @@ export const renderPlayer = async (root, { id }) => {
       }, 600);
     }
   });
-  // ---- a line that stops keeping up, mid-film ----
-  // The stream steps down by itself (file → 720p → 480p) at the same spot,
-  // and back up when the line has room again. Three things can call for it:
-  //  • THE WATCHER (below), once a second: the buffer ahead of the playhead is
-  //    short AND filling slower than the film plays. That is the line falling
-  //    behind, read off the stream itself, usually seconds BEFORE the picture
-  //    would freeze — so the change happens while the film is still moving.
-  //  • a stall that lasts three seconds, or two short ones within three
-  //    minutes — for whatever the watcher did not see coming. These ask for a
-  //    fresh measurement first (a stall on a fast line is the disk or the
-  //    server, and a smaller picture would fix nothing).
-  //  • the watcher again, the other way: the line has carried well over what
-  //    the next quality up needs for a quarter of a minute — step back up.
-  //    Twice a film at most, and never again once a step up is followed by
-  //    trouble: a line that cannot hold it is not asked a third time.
-  // A small chip says what happened, with Revert on a step down for the
-  // viewer who would rather wait for the full picture; reverting, or choosing
-  // a quality by hand, ends the automatic changes for this film.
+  // A line that stops keeping up. The stream steps down by itself (file, 720p, 480p) at the
+  // same spot, and back up:
+  //  - the watcher (below), once a second: the buffer ahead is short AND
+  //    fills slower than the film plays, so it steps down before a freeze
+  //  - a stall of three seconds, or two short ones within three minutes;
+  //    these measure the line first (on a fast line the disk or the server
+  //    is slow, and a smaller picture fixes nothing)
+  //  - the watcher again: a quarter of a minute with well over what the next
+  //    quality needs steps back up, twice a film at most, and never again
+  //    once a step up is followed by trouble
+  // A chip says what happened, with Revert on a step down; reverting or choosing by hand ends
+  // the automatic changes for this film.
   let stallAt = 0;
   let longStallTimer = null;
   let excuseTimer = null;
   let steppingDown = false;
   const stallTimes = [];
-  // One small chip in the top corner, for every kind of change: the stream
-  // stepping down by itself ("Auto 720p" with Revert, six seconds), stepping
-  // back up, and the viewer picking a quality ("720p", two seconds, nothing
-  // to press). It fades in and out where it is — nothing slides over the film.
+  // One small chip in the top corner for every change of quality: a step down ("Auto 720p" with
+  // Revert, six seconds), a step up, a pick (two seconds). It only fades.
   let qualityPill = null;
   const qualityChip = (text, ms, action = null) => {
     if (qualityPill) qualityPill.remove();
@@ -6779,21 +6024,13 @@ export const renderPlayer = async (root, { id }) => {
   let lineEst = null;
   let upsLeft = 2;
   let steppedUpAt = 0;
-  // A FILE WHOSE FETCH WENT SILENT (2026-11-28, stream round 2). Played as
-  // the file itself, the browser fetches it on one connection; when that
-  // connection dies under it (Wi-Fi gone and back, a router that forgot it)
-  // no byte comes and nothing says so — the picture froze, and the stall
-  // rule read the silence as a thin line and stepped down onto an ENCODE
-  // (rig: a 10-s network change on 8 Mbit/s, 15 s frozen, then 720p and
-  // 480p encodes, 5 encoder starts, for a line that was fine). The element's
-  // own "progress" says when bytes last came. Four seconds of none while it
-  // is loading and under 4 s of picture is left (Chrome keeps 2–6 s of a
-  // file; when it holds enough it stops asking and is no longer "loading"):
-  // the file is opened again at this very
-  // spot (backToFile — the frame held, a new request on a new connection),
-  // at most every 15 s; and meanwhile no step-down.
+  // A file whose fetch went SILENT. The browser reads a file on one connection, and when that
+  // dies no byte comes and nothing says so; the stall rule would take it for a slow line and
+  // step down onto an encode. No "progress" for 4 s while it is loading and under 4 s of
+  // picture is left: the file is opened again here (backToFile, a new connection), at most
+  // every 15 s, and no step-down meanwhile.
   let fileProgressAt = Date.now();
-  video.addEventListener("progress", () => { fileProgressAt = Date.now(); });
+  for (const heard of ["progress", "loadstart"]) video.addEventListener(heard, () => { fileProgressAt = Date.now(); });
   const fileAhead = () => {
     try {
       const b = video.buffered;
@@ -6812,7 +6049,7 @@ export const renderPlayer = async (root, { id }) => {
     if (!fileSilent() || now - fileKickAt < FILE_KICK_EVERY_MS || !fileDirectOk()) return;
     fileKickAt = now;
     fileProgressAt = now; // (a fresh start for the next look)
-    const at = video.currentTime || 0;
+    const at = backTo(); // (the clock reads 0 while a file is being opened again)
     // the same address first; a second kick under a new one (the browser keeps
     // one loader per address, and that one may be the dead one)
     mark("file-kick", { at: Math.round(at), n: fileKickN + 1 });
@@ -6822,15 +6059,11 @@ export const renderPlayer = async (root, { id }) => {
     // on a ladder hls.js does the stepping, both ways
     if (ladderAsked) return;
     if (!autoQuality || steppingDown || exited || capH === 480 || probing || seekLocked()) return;
-    // On AirPlay the TV fetches the film itself: this device's buffer and its
-    // line say nothing about it (and every switch below stands down there —
-    // which used to read as "the server can't spare an encode" and turned
-    // automatic quality off for the rest of the film)
+    // On AirPlay the TV fetches the film: this device's buffer and line say nothing about it.
     if (onAir() || video.webkitCurrentPlaybackTargetIsWireless) return;
-    // a file whose fetch has gone SILENT is a dead connection, not a thin
-    // line: the file kick below asks again; an encode would not come sooner
-    // (…nor in the half minute after the file was opened again for that: the
-    // line is measured on the same dead sockets until they are let go)
+    // a file whose fetch went silent is a dead connection: the kick below asks again, an encode
+    // would not come sooner (nor in the half minute after a kick: the line is measured on the
+    // same dead sockets)
     if (fileSilent(3000) || (filePlaying() && Date.now() - fileKickAt < FILE_KICK_HOLD_MS)) { mark("step-down-held", { reason, silentMs: Date.now() - fileProgressAt }); return; }
     steppingDown = true;
     try {
@@ -6856,13 +6089,8 @@ export const renderPlayer = async (root, { id }) => {
       // lighter level and hls.js takes it from there, back up included. The
       // capped offset job otherwise, as before.
       let ok = false;
-      // Stepped down off the FILE onto the offset encode, and that encode is
-      // then refused (its job died on a damaged stretch and its segments are
-      // gone — 404 — or it died twice there and the server will not start it
-      // again): back to the file, which was playing, and no more step-downs
-      // for this film. It used to rebuild the dead stream until the error
-      // card, the picture still (tools/stream-net-rig, a damaged MP4 on
-      // 1.5 Mbit/s, 2026-11-28).
+      // Stepped down off the FILE and the encode is then refused (404, or it died twice there):
+      // back to the file, and no more step-downs for this film.
       const fromFile = !usingTranscode && !jitMode && !hls && fileDirectOk();
       const fileIfRefused = () => {
         if (fromFile && !exited) jitFallback = {
@@ -6913,12 +6141,10 @@ export const renderPlayer = async (root, { id }) => {
     watchFrom = Math.max(watchFrom, Date.now() + 5000);
   });
 
-  // THE WATCHER. Once a second while the film plays: where the buffer ends,
-  // against where it ended three seconds ago. `fill` is seconds of film
-  // arriving per second of clock — under 1 with little in hand means the
-  // freeze is coming; times the stream's bitrate it is the line's real speed.
-  // (With plenty buffered the browser stops fetching, so `fill` only means
-  // something when the buffer is short — which is the only time it is asked.)
+  // The watcher, once a second: where the buffer ends against three seconds ago. `fill` is
+  // seconds of film arriving per second; under 1 with little in hand means a freeze is coming,
+  // and times the bitrate it is the line's speed. It only means something while the buffer is
+  // short.
   if (canCap) {
     const win = [];
     let thinSince = 0;
@@ -6932,10 +6158,8 @@ export const renderPlayer = async (root, { id }) => {
     const watcher = setInterval(() => {
       if (exited) return clearInterval(watcher);
       const now = Date.now();
-      // (an hls.js stream that has not shown its first frame is STARTING, not
-      // starving: with segments played as they arrive its buffer is short by
-      // design in those seconds, and a step down here rebuilt the stream it
-      // was about to show — the start has its own watch, see ladderWire)
+      // (an hls.js stream before its first frame is starting, not starving: its buffer is short
+      // by design, and it has its own watch, see ladderWire)
       if (ladderAsked || !autoQuality || video.paused || video.seeking || probing || steppingDown || holdEl || now < watchFrom || (hls && !firstFrameMarked) || onAir() || video.webkitCurrentPlaybackTargetIsWireless) {
         win.length = 0;
         thinSince = richSince = 0;
@@ -6949,33 +6173,14 @@ export const renderPlayer = async (root, { id }) => {
       const fill = (end - win[0].end) / ((now - win[0].t) / 1000);
       const cur = capH === 720 ? 2500 : capH === 480 ? 1200 : fileKbps;
 
-      // falling behind: short of buffer and not gaining on the playhead
-      // (the last seconds of a film are not a thin line: the buffer stops
-      // growing because there is nothing left to fetch — found by the browser
-      // tests, 2026-10-08: every film ended on a 480p re-encode)
+      // short of buffer and not gaining on the playhead (at the film's end the buffer stops
+      // growing because nothing is left to fetch)
       const atEnd = Number.isFinite(video.duration) && end >= video.duration - 1.5;
-      // NOT on an iPhone's native HLS (2026-10-26, Matan: "it still gets
-      // stuck"). This reading was made for hls.js, which keeps 45 s in hand
-      // (maxBufferLength): less than 8 s there is a line falling behind. Safari's
-      // own player decides its buffer for itself (how much: not measured on a
-      // real iPhone) and its edge moves a whole 6-second segment at a time, so
-      // "under 8 s and nothing arrived for 3 s" can be its ordinary rhythm on
-      // a good line — and the step-down it set off took the phone off the
-      // film's own picture (the jit copy, every seek native) onto a live
-      // 480p/720p encode, one encoder slot, segments made as fast as the
-      // encoder runs: the stream that stalls. There, a real stall decides
-      // (the "waiting" listener below), and only when a measurement of the
-      // line agrees it is thin.
-      // NOR on a file played as it is (2026-10-28, the 2.5-hour rig): the
-      // browser decides that buffer as well. Half an hour into a 2 Mbit/s
-      // film on a LAN, with 1,500 s held behind the playhead after a seek,
-      // Chrome kept a few seconds ahead and fetched at the film's own rate;
-      // a scene a little above the average read as "not gaining", and the
-      // step-down took a healthy direct play onto a 480p CPU encode (both
-      // builds, the same spot of the film; on 1.13.0 it then fell to 0:00
-      // and froze for five minutes). There a real stall decides too — unless
-      // the line as last measured on this device (lineKbps) says it is thin
-      // for this file, when the step-down may still come before the freeze.
+      // Only for hls.js, which keeps 45 s in hand. An iPhone's native HLS and a file played as
+      // it is choose their own buffer: "under 8 s and nothing for 3 s" is their normal rhythm
+      // on a good line, and stepping down put healthy playback on a live encode. There a real
+      // stall decides, unless this device's last measurement (lineKbps) says the line is too
+      // thin for this file.
       const thinLine = () => { const k = lineKbps(); return k > 0 && fileKbps > 0 && k < fileKbps * 1.5; };
       const asFile = !hls || (copyFirstUrl != null && stall.url === copyFirstUrl);
       const starving = capH !== 480 && !atEnd && ahead < 8 && fill < 0.9 && (!asFile ? true : !nativeHlsOnly && thinLine());
@@ -7049,18 +6254,13 @@ export const renderPlayer = async (root, { id }) => {
     stopTorrentOverlay();
   });
   video.addEventListener("ended", () => {
-    // A transcode that "ends" FAR before the known duration is a truncated
-    // playlist (its input starved server-side), not the end of the movie —
-    // restart the stream where it died instead of silently closing the
-    // player (a cached 9s stump made every open of an episode flash-close).
+    // A transcode that "ends" FAR before the known duration is a truncated playlist, not the
+    // end of the film: restart it where it died instead of closing the player.
     const d = totalDuration();
     if (usingTranscode && d && d - effTime() > 90) {
       toast("Stream ended early — recovering…", "⚙️");
-      // When this happens UNDER a seek that was still landing, the clock is
-      // not where the viewer asked to be: the browser cut the stream's
-      // duration to what it had and clamped the playhead to it (seen on a jit
-      // stream, 2026-10-08: a click at 46:42 "ended" at 42:30 and the film
-      // carried on from there). Recover at the seek's target instead.
+      // Under a seek that was still landing, the clock is not where the viewer asked to be (the
+      // browser clamped it): recover at the seek's target.
       const asked =
         lastNativeSeek && Date.now() - lastNativeSeek.at < 15000 && effTime() < lastNativeSeek.target - 5
           ? lastNativeSeek.target
@@ -7115,10 +6315,7 @@ export const renderPlayer = async (root, { id }) => {
     } catch {}
     return o;
   };
-  // ---- the error card (2026-10-07) ----
-  // A stream that stopped for good used to leave a toast and a dead picture.
-  // The card says what happened and offers the two things a viewer wants:
-  // try again from this second, or go back.
+  // The error card: what happened, Try again from this second, or go back.
   let errorCard = null;
   const hideErrorCard = () => { if (errorCard) errorCard.remove(); errorCard = null; };
   // (`retry` null: nothing to try again — a file this browser cannot play;
@@ -7151,12 +6348,9 @@ export const renderPlayer = async (root, { id }) => {
   };
   video.addEventListener("playing", () => { if (!localRefusedShown) hideErrorCard(); });
 
-  // ---- a file from this device that this browser will not play ----
-  // The browser decides what plays: H.264 / AAC in an MP4 everywhere, WebM,
-  // MKV with H.264 in Chrome and Edge, HEVC only where the device decodes it,
-  // AC-3 / DTS sound mostly nowhere. There is no server to convert it, so the
-  // player says WHICH part was refused (sniffed from the file's own bytes,
-  // localplay.js) and what would play — never a black screen with a spinner.
+  // A file from this device that this browser will not play. No server can convert it, so the
+  // player says WHICH part was refused (sniffed from the file by localplay.js) and what would
+  // play.
   let localRefusedShown = false;
   const localRefused = async (what) => {
     if (localRefusedShown || exited) return;
@@ -7175,10 +6369,8 @@ export const renderPlayer = async (root, { id }) => {
       const info = await sniffLocal(item.id);
       if (info.video && !exited) localRefused("video");
     });
-    // the picture plays in silence: the audio codec was refused. Chromium
-    // counts decoded audio bytes; nothing decoded a few seconds into playing
-    // a file that names an audio codec is that. Said once, as a note — the
-    // film goes on.
+    // The picture plays in silence: Chromium counts decoded audio bytes, and none after a few
+    // seconds means the audio codec was refused. Said once; the film goes on.
     video.addEventListener("playing", () => {
       setTimeout(async () => {
         if (exited || localNoSoundSaid || localRefusedShown || video.paused) return;
@@ -7200,10 +6392,8 @@ export const renderPlayer = async (root, { id }) => {
         audioIdx = on >= 0 ? on : 0;
       } catch {}
     });
-    // Subtitle tracks INSIDE the file (an MKV's, an MP4's), where the
-    // browser exposes them as text tracks (Safari does for MP4; Chromium does
-    // not): they join the menu after the files that were picked with it.
-    // Nothing here reads the file itself.
+    // Subtitle tracks INSIDE the file, where the browser exposes them (Safari for MP4; Chromium
+    // does not): they join the menu after the files picked with it.
     video.addEventListener("loadedmetadata", () => {
       try {
         // (the menu's entries are the text tracks in order: the <track>
@@ -7222,54 +6412,23 @@ export const renderPlayer = async (root, { id }) => {
     });
   }
 
-  // ---- a stream that silently stops (2026-10-08) ----
-  // The picture freezes, nothing errors, and the viewer reaches for the
-  // remote. This watches the media clock once a second and, when a stream
-  // that WAS playing stops advancing with nobody having asked it to, tries —
-  // gently, and a bounded number of times — to get it going again.
-  //
-  // It counts a second as "stalled" only when ALL of this holds: the film has
-  // really played on this stream (so a start-up wait is never a stall), it is
-  // not paused / ended / blocked by the browser, the tab is visible, no seek
-  // is typed, in flight or landing, no quality change is being prepared, no
-  // error card is up, it is not AirPlaying, and it is not sitting at the end
-  // of what the stream has. Anything else puts the count back to zero; the
-  // grace periods every start / seek / stream change already get
-  // (excuseUntil) and a native seek still landing merely pause it.
-  //
-  // The ladder:
-  //   6 s   a nudge that cannot hurt, once per stall —
-  //           • media is buffered within half a second AHEAD of a playhead
-  //             that has none under it: hop the gap;
-  //           • else, hls.js with nothing buffered, no request in flight and
-  //             a silent loader: startLoad at this position;
-  //           • and play() is asked for again (a no-op on a playing element).
-  //  20 s   ONE rebuild of the stream at this position, the way the fatal-
-  //         error handler rebuilds (startHls, same url) — but only for an
-  //         hls.js stream whose loader is idle (no request in flight, silent
-  //         for 8 s). While hls.js is fetching or polling, it is working and
-  //         its own timeouts / retries / fatal error own the outcome; this
-  //         waits for it until 90 s and then leaves the stall alone.
-  //         Never rebuilt: a torrent that isn't fully downloaded (the wait is
-  //         the swarm's, and the overlay already says so), a watch party (the
-  //         host's clock would yank everyone back), native HLS on an iPhone
-  //         (reassigning src there throws the viewer out of fullscreen / PiP,
-  //         and AVPlayer retries by itself — it gets its own ladder: a seek
-  //         where it stands at 20 s, the stream re-pointed at 45 s, the card
-  //         at 90 s; see the native kick below), and plain file playback —
-  //         see below. At most two rebuilds in five minutes.
-  //  +45 s  the rebuilt stream never came back: the error card, with Try
-  //         again at the same spot. Nothing further happens by itself.
-  //
-  // Plain file playback (no hls.js) gets the nudge and nothing more. The only
-  // stronger move is video.load() + seek back, and that is not safe here:
-  // load() resets the element, so `loadedmetadata` runs again and re-applies
-  // the SAVED resume point (seconds stale) over the position; text-track
-  // modes and the offset cues are rebuilt under the viewer; an iPhone drops
-  // out of fullscreen / PiP; and on a torrent it just re-opens the same Range
-  // request against the same cold piece. A real network failure already
-  // reaches the "error" listener below, and a decode stall has its own
-  // watchdog (fallbackToTranscode).
+  // A stream that silently stops: the picture freezes and nothing errors. The media clock is
+  // watched once a second; a second counts as stalled only when the film has really played on
+  // this stream and nothing explains the stop (paused, ended, blocked, hidden tab, a seek or
+  // quality change on its way, an error card, AirPlay, the stream's end). Grace periods:
+  // excuseUntil.
+  // 
+  //   6 s  one harmless nudge: hop a gap of up to half a second, or startLoad
+  //        on an idle hls.js loader; and play() again
+  //  20 s  ONE rebuild here (startHls, same url), only when hls.js's loader is
+  //        idle: while it fetches, its own retries own the outcome (until 90 s).
+  //        At most two in five minutes
+  // +45 s  the rebuilt stream never came back: the error card
+  // 
+  // Never rebuilt: a torrent still downloading, a watch party, a plain file (load() would
+  // re-apply the saved resume point, reset the tracks and drop an iPhone out of fullscreen;
+  // real failures reach the "error" listener). Native HLS on an iPhone has its own ladder: a
+  // seek in place at 20 s, the stream re-pointed at 45 s, the card at 90 s.
   const STALL_NUDGE_S = 6;
   const STALL_REBUILD_S = 20;
   const STALL_LEAVE_S = 90;
@@ -7418,15 +6577,9 @@ export const renderPlayer = async (root, { id }) => {
       return;
     }
 
-    // NATIVE HLS (an iPhone): no hls.js to rebuild, and AVPlayer's loader is
-    // out of reach — but a seek is not. A seek to where it stands makes it
-    // drop what it waits on and ask again: a request hung on a connection
-    // that died (a far server, a Wi-Fi hand-over, a server restart), a
-    // segment the server never finished. On the AirPlay twin, the link may
-    // be what ended: a fresh one (js/airplay.js recover). Still frozen 25 s
-    // later: the same stream re-pointed at this spot (this may take the
-    // phone out of fullscreen — the film has been frozen for 45 s by then).
-    // At 90 s: the card, with Try again.
+    // Native HLS (an iPhone): its loader is out of reach, but a seek to where it stands makes
+    // it drop what it waits on and ask again (on AirPlay's twin: a fresh link). Still frozen 25
+    // s later, the stream is re-pointed here, which may leave fullscreen. At 90 s, the card.
     if (stStage === 3 && stStalled >= STALL_REPOINT_S) {
       stStage = 4;
       stNote("reload", ct);
@@ -7497,14 +6650,8 @@ export const renderPlayer = async (root, { id }) => {
     }
   }, 1000);
 
-  // BACK ONLINE (2026-11-28, stream round 2). Wi-Fi switched off and on
-  // again: while the device is offline every segment request fails at once,
-  // and hls.js asks again on its back-off — 2, 4, then 8 s apart — so the
-  // line could be back for up to 8 s before anything was asked (measured on
-  // the rig: 15 s offline, the picture moving again only seconds after the
-  // device was back). The moment the browser says it is online, the stream
-  // asks for what it needs from where it plays. (Not under a seek, a rebuild
-  // or AirPlay; nothing when nothing is missing.)
+  // Back online: hls.js asks again on its back-off, up to 8 s apart, so the moment the browser
+  // is online the stream asks for what it needs. Not under a seek, a rebuild or AirPlay.
   const onOnline = () => {
     try {
       if (exited || !hls || probing || onAir() || hls.media !== video || !(hls.levels && hls.levels.length)) return;
@@ -7514,16 +6661,9 @@ export const renderPlayer = async (root, { id }) => {
   };
   window.addEventListener("online", onOnline);
 
-  // ---- Media Session (2026-10-07) ----
-  // The lock screen, the notification shade, a headset's buttons, a
-  // keyboard's media keys and the iPhone's Dynamic Island all talk to this:
-  // what is playing (title, episode, picture), where it is, and what the
-  // buttons do. Without it they show a bare "localhost" and a play button.
-  // Handing the session back happens IN the route cleanup (msRelease), not on
-  // this player's next timer tick: going episode to episode, the next player
-  // has already written its title and its button handlers by then, and the
-  // late tick of the old one wiped them — the lock screen went blank and the
-  // media keys went dead for the whole next episode (found 2026-10-08).
+  // Media Session: lock screen, headset buttons, media keys, Dynamic Island. It is handed back
+  // IN the route cleanup (msRelease), never on a timer: the next episode's player has written
+  // its own by then.
   let msRelease = null;
   if ("mediaSession" in navigator) {
     const ms = navigator.mediaSession;
@@ -7579,6 +6719,10 @@ export const renderPlayer = async (root, { id }) => {
   // offset copy): the proof that it decodes the file's video as it is (see
   // the "error" listener below).
   let copyPlayed = 0;
+  let filePlayed = 0; // …and of the file itself, played as it is
+  let wholePlayed = 0; // …and of an encode on the whole film's playlist (wholeAt)
+  const onWhole = () => nativeHlsOnly && jitMode && currentV === "h264";
+  const played = () => (!usingTranscode ? filePlayed : onWhole() ? wholePlayed : copyPlayed);
   let copyLastT = null;
   // Where the film was last seen MOVING, in content time. After a native
   // stream errors, the element's own clock is not to be trusted: a reload
@@ -7586,9 +6730,13 @@ export const renderPlayer = async (root, { id }) => {
   let lastGood = null;
   video.addEventListener("timeupdate", () => {
     const t = video.currentTime || 0;
-    if (copyLastT != null && usingTranscode && currentV === "copy" && !video.paused && !onAir()) {
+    if (copyLastT != null && !video.paused && !onAir()) {
       const d = t - copyLastT;
-      if (d > 0 && d < 2) copyPlayed += d;
+      if (d > 0 && d < 2) {
+        if (!usingTranscode && !hls) filePlayed += d;
+        else if (usingTranscode && currentV === "copy") copyPlayed += d;
+        else if (onWhole()) wholePlayed += d;
+      }
     }
     if (copyLastT != null && !video.paused && !video.seeking && t > 0.5) {
       const d = t - copyLastT;
@@ -7599,47 +6747,49 @@ export const renderPlayer = async (root, { id }) => {
   // The content position to come back to: the playhead while it is real,
   // else where the film was last seen moving.
   const backTo = () => ((video.currentTime || 0) > 0.5 || lastGood == null ? effTime() : lastGood);
-  // The same native stream again, where it stopped, each try a little later
-  // than the last: 1, 2, 4, 8, 15 and 30 s — a minute in all, at most six in
-  // five minutes (then the escalation / the card below). It used to be three
-  // tries one, two and three seconds apart: a server restart (about ten
-  // seconds), a Wi-Fi hand-over or a mobile line changing cells outlasted
-  // them, and the fall-back that followed put the film on the full encode —
-  // from 0:00, because the reload that failed had left the clock at 0
-  // (measured: tools/stall-rig, an iPhone user agent, the server restarted
-  // mid-film). Returns false when that budget is spent.
+  // The same native stream again where it stopped, each try later than the last: a minute in
+  // all, at most six in five minutes, which outlasts a server restart or a Wi-Fi hand-over —
+  // and at once when a server that was away answers again. A minute of film played since the
+  // last try starts the count over. false when it is spent (then the card below).
   const NATIVE_RETRY_S = [1, 2, 4, 8, 15, 30];
   let nativeBeat = null; // the card's background retry (below): off the moment the film plays
   video.addEventListener("playing", () => { clearTimeout(nativeBeat); nativeBeat = null; });
   const nativeRetries = [];
+  let nativePlayed = 0; // (what had been played at the last try)
   const nativeAgain = () => {
     const now = Date.now();
+    if (copyPlayed + filePlayed - nativePlayed >= 60) nativeRetries.length = 0;
+    nativePlayed = copyPlayed + filePlayed;
     while (nativeRetries.length && now - nativeRetries[0] > 5 * 60000) nativeRetries.shift();
     const src = video.getAttribute("src");
     if (nativeRetries.length >= NATIVE_RETRY_S.length || !src || hls) return false;
     nativeRetries.push(now);
     const mediaPos = Math.max(0, backTo() - (usingTranscode ? clockBase : 0));
     const n = nativeRetries.length;
-    mark("media-error", { did: "again", n, at: Math.round(effTime()), played: Math.round(copyPlayed) });
+    mark("media-error", { did: "again", n, at: Math.round(effTime()), played: Math.round(played()) });
     spinner.classList.remove("hidden");
     const gen = hlsGen;
-    setTimeout(() => {
+    const due = now + 1000 * NATIVE_RETRY_S[n - 1];
+    let away = false;
+    const step = async () => {
+      const left = due - Date.now();
+      if (left > 0) {
+        const up = await Promise.race([
+          fetch("/healthz", { cache: "no-store" }).then((res) => res.ok, () => false),
+          new Promise((done) => setTimeout(done, Math.min(left, 3000), false)),
+        ]);
+        if (!up) away = true;
+        if (!up || !away) return void setTimeout(step, Math.max(0, Math.min(1000, due - Date.now())));
+      }
       if (exited || onAir() || gen !== hlsGen) return;
       repoint(airSrc(src), { mediaPos, play: true });
-    }, 1000 * NATIVE_RETRY_S[n - 1]);
+    };
+    step();
     return true;
   };
-  // THE SAME hls.js STREAM AGAIN, AT THIS SPOT, when the media pipeline under
-  // it failed: the element's own error on a stream it has been playing, or
-  // hls.js's media error again right after its own mend. A fresh MediaSource
-  // on a reset element (startHls), 0.3 s and then 2 s later; a third within
-  // three minutes is not tried by itself — the card, with Try again from the
-  // same spot, and one more try every 30 s behind it while it is up.
-  // Measured on the stall rig (2026-10-28): the element's decode error five
-  // seconds after a switch was read as "this device refuses the copy" and the
-  // film went to the full encode; the next error there showed a card that
-  // waited for the viewer, the element paused by the error, the picture still
-  // for over five minutes.
+  // The same hls.js stream again, here, when the media pipeline under it failed: a fresh
+  // MediaSource after 0.3 s, then 2 s. A third within three minutes shows the card (Try again),
+  // with one more try every 30 s behind it.
   const MSE_AGAIN_MAX = 2;
   const MSE_AGAIN_WINDOW_MS = 3 * 60000;
   const mseAgains = [];
@@ -7700,10 +6850,9 @@ export const renderPlayer = async (root, { id }) => {
     // (the element pauses itself on an error: that pause is not the viewer's —
     // the stall watcher keeps counting through it)
     errorPausedAt = Date.now();
-    // An hls.js stream this element has been PLAYING (its clock moved on
-    // this very stream) that fails in the element: the media pipeline, not
-    // a device refusing a codec — the same stream again at this spot
-    // (mseAgain). A copy refused from its first frame still goes below.
+    // An hls.js stream this element has been PLAYING that fails in the element is the media
+    // pipeline, not a refused codec: mseAgain. A copy refused from its first frame goes on
+    // below.
     if (hls && !onAir() && stall.url && stGen === hlsGen && stMoved) {
       if (mseAgain("element")) return;
     }
@@ -7716,36 +6865,21 @@ export const renderPlayer = async (root, { id }) => {
     if (air && air.recover()) return;
     // a file from this device: no server to convert it — say why, once
     if (item._local) return void localRefused("file");
-    // A decode/format error on a direct torrent stream → try the transcode
-    // before giving up.
-    if (canFallback && !switchedToTranscode) {
-      fallbackToTranscode();
-      return;
-    }
-    // A COPY stream can also be refused (a device rejecting the repackaged
-    // codec — elia's iPhone sat on a dead screen for 3 minutes here,
-    // 2026-08-26, with only the "codec unsupported" dead-end below). The
-    // h264 encode is the one thing every device decodes: escalate to it
-    // from the current position instead of giving up.
-    // …but a copy this device HAS been playing (half a minute of it, here)
-    // is not one it refuses. On an iPhone the element's error is also how a
-    // dropped connection, a segment the server was slow to make or a restart
-    // of the server can end — native HLS has no other way to say them, where
-    // hls.js reports them through its own events (startHls). Escalating
-    // those to the full encode put a far-away iPhone on a live encode for
-    // the rest of the film (and, on a busy server, back at 0:00 —
-    // fallbackToZero). That stream again, at this spot, a few times first.
-    if (nativeHlsOnly && usingTranscode && currentV === "copy" && copyPlayed >= 30) {
+    // The element's error is also how a dropped connection or a server restart ends. What this
+    // device has been playing — the file itself, or on an iPhone a copy — it does not refuse:
+    // the same again first, here, a few times. (3: the picture could not be decoded.)
+    const code = video.error ? video.error.code : 0;
+    const playedHere = usingTranscode
+      ? nativeHlsOnly && (currentV === "copy" || onWhole()) && played() >= 30
+      : !hls && !isTorrent && code !== 3 && (filePlayed >= 10 || code === 2);
+    if (playedHere) {
       if (nativeAgain()) return;
-      // Still failing after a minute of tries — but this device has played
-      // this copy, so it is not refusing it: the server or the line is away.
-      // The full encode would not come back sooner (and on a busy server not
-      // at all); say so, keep trying where the film was, and let the viewer
-      // try now.
+      // Still failing after a minute: the server or the line is away, and an encode would not
+      // help. Say so, keep trying, let the viewer try now.
       const src = video.getAttribute("src");
       const pos = backTo();
       spinner.classList.add("hidden");
-      mark("media-error", { did: "card", at: Math.round(pos), played: Math.round(copyPlayed) });
+      mark("media-error", { did: "card", at: Math.round(pos), played: Math.round(played()) });
       const again = () => {
         if (exited || onAir() || !src) return;
         nativeRetries.length = 0;
@@ -7756,6 +6890,20 @@ export const renderPlayer = async (root, { id }) => {
       nativeBeat = setTimeout(again, 30000);
       return;
     }
+    // A decode or format error on a direct stream → the transcode, before giving up.
+    if (canFallback && !switchedToTranscode) {
+      fallbackToTranscode();
+      return;
+    }
+    // An encode on the whole film's playlist that will not start here: the offset job.
+    if (onWhole() && !wholeRefused.has(capH || 0)) {
+      wholeRefused.add(capH || 0);
+      mark("media-error", { did: "offset", played: Math.round(played()) });
+      startTranscodeAt(backTo(), "h264", { fallbackToZero: true });
+      return;
+    }
+    // A copy refused by the device: the h264 encode, from here, is the one thing every device
+    // decodes.
     if (usingTranscode && currentV === "copy" && !switchedToTranscode) {
       switchedToTranscode = true;
       copyRefused = true; // remember: no later "upgrade" may ping-pong back to copy
@@ -7765,6 +6913,7 @@ export const renderPlayer = async (root, { id }) => {
       startTranscodeAt(backTo(), "h264", { fallbackToZero: true });
       return;
     }
+    mark("media-error", { did: "card", why: `code${code}`, at: Math.round(backTo()), played: Math.round(played()) });
     showErrorCard(
       "This device couldn't play the file as it is. Trying again re-encodes it into a format every device plays.",
       () => {
@@ -7778,11 +6927,9 @@ export const renderPlayer = async (root, { id }) => {
       },
     );
   });
-  // Single click toggles play/controls. Double action depends on the input:
-  // mouse double-click = fullscreen (desktop convention); on TOUCH the
-  // screen edges are the phone grammar everyone expects — double-tap the
-  // left/right third = ±10s, only the middle stays fullscreen. TV remotes
-  // never fire pointer events, so the D-pad path below is untouched.
+  // Single click toggles play/controls. Double: a mouse goes fullscreen; on touch the
+  // left/right third is -10/+10 s and the middle fullscreen. TV remotes never fire pointer
+  // events.
   let clickTimer = null;
   let lastPointerType = "mouse";
   video.addEventListener(
@@ -7820,10 +6967,8 @@ export const renderPlayer = async (root, { id }) => {
     }, 250);
   });
 
-  // ---- real watch time (docs/watch-time.md) ----
-  // The clock adds only what PLAYED; each report below carries it, with the
-  // player's state and speed, and the server credits no more than that (and
-  // no more than its own clock let pass).
+  // Real watch time: the clock adds only what PLAYED, each report carries
+  // it, and the server credits no more than that.
   const watchClock = createWatchClock();
   const reallyPlaying = () => !video.paused && !video.seeking && !video.ended && video.readyState >= 3;
   const playState = () => (video.ended ? "ended" : video.paused ? "paused" : reallyPlaying() ? "playing" : "buffering");
@@ -7842,10 +6987,8 @@ export const renderPlayer = async (root, { id }) => {
       state: playState(),
       rate: video.playbackRate || 1,
       visible: document.visibilityState !== "hidden",
-      // What THIS device's video element actually believes, as opposed to the
-      // total we compute. On a live transcode they differ, and on an iPhone the
-      // element's value is what the native fullscreen player shows — so this is
-      // the only way to see, from the server, what a phone is really doing.
+      // What THIS device's element believes, against the total we compute: on an iPhone the
+      // native fullscreen player shows the element's value.
       streamDuration: isFinite(video.duration)
         ? Math.round(video.duration)
         : null,
@@ -7865,12 +7008,9 @@ export const renderPlayer = async (root, { id }) => {
     report();
   }, 5000);
 
-  // ---------- input handling ----------
-  // "Still watching?" hears every kind of real input. Listeners on the
-  // overlay go when it does; the three on window / document are removed in
-  // the route cleanup. A pointermove only counts when the pointer actually
-  // went somewhere — browsers also fire one when the page moves under a
-  // pointer that is lying still (the Up next card appearing, the dock hiding).
+  // Input. "Still watching?" hears every real one. The listeners on window and document are
+  // removed in the route cleanup. A pointermove counts only when the pointer moved: browsers
+  // fire one when the page moves under it.
   let lastPtr = null;
   const onRealMove = (e) => {
     const at = `${e.screenX},${e.screenY}`;
@@ -7912,11 +7052,8 @@ export const renderPlayer = async (root, { id }) => {
       return;
     }
     showControls();
-    // Left/right SEEK, the way every other video site behaves — not just when
-    // the controls are hidden or the scrubber happens to hold focus. The one
-    // exception is a focused control (a button in the bar, an item in a menu),
-    // where left/right still walks the row: that is how a D-pad crosses the
-    // control bar on a TV, and seeking there would strand the remote.
+    // Left/right seek, except on a focused control, where they walk the row (a D-pad crosses
+    // the bar that way).
     if (dir === "left" || dir === "right") {
       const focused = document.activeElement;
       const onControl =
@@ -7941,7 +7078,7 @@ export const renderPlayer = async (root, { id }) => {
         0,
         Math.min(1, video.volume + (dir === "up" ? 0.1 : -0.1)),
       );
-      prefs.set("volume", video.volume);
+      playerPrefs.set("volume", video.volume);
       paintVolume();
       e.preventDefault();
     }
@@ -8058,12 +7195,9 @@ export const renderPlayer = async (root, { id }) => {
     }, 2500);
   }
 
-  // OCR can finish while watching this exact video - add the track live
-  // A track in the viewer's language arrived after the start (the providers,
-  // the server's AI translation): switched on — unless that overrules the
-  // viewer's own last pick: "Off" stays off, and a remembered language this
-  // title already carries keeps its track (2026-10-08), and a pick by hand in
-  // this session is never undone.
+  // A subtitle that arrives while watching joins the menu, and is switched on when it is in the
+  // viewer's language, unless that overrules them: "Off" stays off, a remembered language that
+  // is already here stays, a pick by hand in this session is never undone.
   let awaitingAi = null; // the language the server is translating into for this title
   const switchToWanted = (want, words) => {
     const i = bestTrackIndex(item.subtitles || [], want);
@@ -8074,12 +7208,10 @@ export const renderPlayer = async (root, { id }) => {
       toast(words, "💬");
     }
   };
-  // Auto-subtitles: the viewer asked for a language (Preferences → Subtitles)
-  // and this file doesn't carry it — the server fetches one from the
-  // subtitle providers, writes it next to the file (for everyone, for good),
-  // and it switches on here the moment it lands.
-  if (!isTorrent && !item._offline && prefs.get("subsDefault", true)) {
-    const want = prefs.get("subLang", "any");
+  // Auto-subtitles: the language from Settings is missing here, so the server fetches one,
+  // keeps it next to the file, and it switches on when it lands.
+  if (!isTorrent && !item._offline && playerPrefs.get("subsDefault", true)) {
+    const want = playerPrefs.get("subLang", "any");
     const test = SUB_LANG_TEST[want];
     // (lang.js: a "he" / "heb" / "iw" tag, or a label in any of its spellings)
     const matches = (t) => !!test && langOf(t) === want;
@@ -8123,13 +7255,10 @@ export const renderPlayer = async (root, { id }) => {
     } catch {}
   });
 
-  // A subtitle of THIS title was lined up with the film's audio — here, on
-  // another device, or by the server in the background (src/media/subaudio.js
-  // → server.js "subtitle_sync"). Learn the new ★ and timing (by url: the
-  // menu's order is the <track> order and must not move), fetch the showing
-  // track again if its timing changed, and — only when the track on screen
-  // was the player's own pick and nobody chose one by hand in this session —
-  // move to the language's ★ track when that is now another one.
+  // A subtitle of THIS title was lined up with the sound, here or elsewhere ("subtitle_sync"):
+  // learn the new star and timing by url (the menu's order is the <track> order and must not
+  // move), refetch the showing track if its timing changed, and move to the starred one only
+  // when nobody chose by hand in this session.
   const unsubSync = onMessage("subtitle_sync", async (msg) => {
     if (!msg || msg.id !== item.id || exited) return;
     let fresh;
@@ -8150,8 +7279,8 @@ export const renderPlayer = async (root, { id }) => {
         // (the language this viewer's subtitles follow: the last pick by
         // hand, else Settings — autoTrackIndex)
         const last = normPick(profilePick("subPick"));
-        const want = awaitingAi || (SUB_LANG_TEST[last] ? last : prefs.get("subLang", "any"));
-        if ((awaitingAi || SUB_LANG_TEST[last] || prefs.get("subsDefault", true)) && SUB_LANG_TEST[want] && added.some((t) => langOf(t) === want)) {
+        const want = awaitingAi || (SUB_LANG_TEST[last] ? last : playerPrefs.get("subLang", "any"));
+        if ((awaitingAi || SUB_LANG_TEST[last] || playerPrefs.get("subsDefault", true)) && SUB_LANG_TEST[want] && added.some((t) => langOf(t) === want)) {
           awaitingAi = null;
           const t = added.find((x) => langOf(x) === want);
           switchToWanted(want, t.ai ? "Hebrew subtitles translated with AI — switched on" : `${SUB_LANG_NAME[want] || "Matching"} subtitles found — switched on`);
@@ -8210,31 +7339,18 @@ export const renderPlayer = async (root, { id }) => {
     else navigate("#/");
   };
 
-  // Tell the server this title is no longer being watched here: its
-  // producers stop now instead of running on until they are found idle —
-  // and the encoder is free for whatever is played next (the next episode,
-  // on a thin line, needs it for its lighter rendition). A beacon: it
-  // leaves even while the page is going away (a closed tab, a reload), and
-  // nothing is waited for.
+  // Tells the server nobody watches this here any more: its producers stop now and the encoder
+  // is free. A beacon, so it leaves with a closing tab too.
   const sayBye = () => {
     if (!jitMode || isTorrent || !item.id) return;
     try { navigator.sendBeacon(`/stream/transcode/${encodeURIComponent(item.id)}/jit/bye`); } catch {}
   };
   window.addEventListener("pagehide", sayBye);
 
-  // First picture, once — ONE definition, for the play mark, the usage
-  // statistic and the analytics timing alike, and the one the ttff harness
-  // measures by (tools/ttff/lib.js): the first frame of the film AS ASKED
-  // FOR that reaches the screen (requestVideoFrameCallback), stamped with
-  // that frame's own time. At a resume that is the first frame at the resume
-  // point — not one from the top of the file shown for an instant before the
-  // seek lands, and not a frame of a seek still on its way. (The harness
-  // counts from the press, this from the player's mount: the same end, a
-  // start a few tens of milliseconds later.)
-  // Where frames cannot be watched — no requestVideoFrameCallback, a tab in
-  // the background (nothing is presented there), a resume that ended up
-  // somewhere else — it is the element's `playing` event, as it always was,
-  // at the moment that event fired.
+  // First picture, once: ONE definition for the play mark, the statistics and the timing
+  // harness (tools/ttff/lib.js): the first frame of the film AS ASKED FOR (at the resume point,
+  // not one from the top or from a seek on its way), stamped with that frame's own time. Where
+  // frames cannot be watched, the element's `playing` event.
   let firstFrameMarked = false;
   const firstFrame = (at) => {
     if (firstFrameMarked || exited) return;
@@ -8278,10 +7394,8 @@ export const renderPlayer = async (root, { id }) => {
       } catch {}
     }, 2500);
   };
-  // "At the resume point": within half a minute before it (a stream begins on
-  // the keyframe before, and four seconds early by design) — and never more
-  // than half-way back to the top, so a resume twenty seconds in is not taken
-  // for the film's first frame either. The harness's own rule (lib.js digest).
+  // "At the resume point": within half a minute before it (a stream begins on the keyframe
+  // before), and never more than half-way back to the top. Same rule: lib.js digest.
   const frameAsked = (mediaTime) =>
     resumeAt <= 0 || (usingTranscode ? clockBase : 0) + mediaTime >= resumeAt - Math.min(30, resumeAt / 2);
   if (video.requestVideoFrameCallback) {
@@ -8300,10 +7414,8 @@ export const renderPlayer = async (root, { id }) => {
     setTimeout(() => firstFrame(at), 2000);
   });
 
-  // ---------- [phone-remote] this player as a device a phone controls ----------
-  // (js/remote.js: the phone's commands land here; what is playing is reported
-  // back.) And a "Play on TV" button among the tools: hands this title, at
-  // this second, with these subtitles and this audio, to a TV.
+  // This player as a device a phone controls (js/remote.js), and the "Play on TV" button: this
+  // title, at this second, with these subtitles and this sound.
   const remoteSubs = () => (item.subtitles || []).map((t, i) => ({ id: String(i), label: t.label || `Track ${i + 1}`, lang: langOf(t) || t.lang || null }));
   const remoteAudios = () => (item.audioTracks || []).map((t, i) => ({ id: String(t.index != null ? t.index : i), label: audioTrackName(t, i), lang: t.language || null }));
   const unRemote = item._local ? () => {} : registerPlayerTarget({
@@ -8359,8 +7471,8 @@ export const renderPlayer = async (root, { id }) => {
     volume: ({ level, step }) => {
       video.muted = false;
       video.volume = Math.max(0, Math.min(1, level != null ? level : video.volume + step * 0.1));
-      prefs.set("volume", video.volume);
-      prefs.set("muted", false);
+      playerPrefs.set("volume", video.volume);
+      playerPrefs.set("muted", false);
       paintVolume();
     },
     mute: (on) => { if (!!on !== video.muted) toggleMute(); },
@@ -8395,7 +7507,7 @@ export const renderPlayer = async (root, { id }) => {
   return () => {
     // Leaving by any way (Back in the browser, a link, the next episode): the
     // last seconds played, then "not watching" — without it the server heard
-    // "Watching" until the tab closed, and counted all of it (docs/watch-time.md)
+    // "Watching" until the tab closed, and counted all of it
     if (!exited) { report(); if (!item._local) reportActivity("Browsing"); }
     exited = true;
     clearTimeout(startSteps.subsTimer);
@@ -8429,7 +7541,6 @@ export const renderPlayer = async (root, { id }) => {
     clearTimeout(seekDebounce);
     clearTimeout(hlsRecoverTimer);
     clearTimeout(controlsTimer);
-    clearTimeout(glassRestTimer);
     clearTimeout(franchiseAsk); // (a timer holds the whole player until it fires)
     clearInterval(filmEndTimer);
     franchiseAtEnd = null;
@@ -8449,13 +7560,9 @@ export const renderPlayer = async (root, { id }) => {
     }
     window.removeEventListener("pagehide", sayBye);
     sayBye();
-    // The subtitle tracks go with the player. Chromium keeps every text
-    // track on a list that belongs to the DOCUMENT (its style engine, for
-    // cue styling), and a <track> still sitting on its <video> stays on that
-    // list after the player has left the page: the track holds the <video>,
-    // the <video> the whole player — so every player ever opened stayed in
-    // memory (~290 elements each; tools/mobile-perf/retainers.js prints the
-    // chain). Switched off and taken out of the <video>, they are let go.
+    // The subtitle tracks go with the player: Chromium keeps every text track on a list of the
+    // DOCUMENT, and one still on its <video> holds the whole player in memory
+    // (test/ui/leaks.test.js).
     try {
       for (const tt of video.textTracks) tt.mode = "disabled";
       for (const t of [...video.querySelectorAll("track")]) {

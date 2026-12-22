@@ -1,5 +1,4 @@
-// The person sheet's no-overlap check (person.test.js and the layout sweep
-// behind docs/qa/person-layout): run IN THE PAGE (page.evaluate(overlapReport))
+// The person sheet's no-overlap check (person.test.js): run IN THE PAGE (page.evaluate(overlapReport))
 // with the sheet open. It answers a list of problems, empty when:
 //   · nothing in the sheet is drawn outside the sheet (left/right, and the
 //     header above/below), and nothing makes the sheet's body scroll sideways;

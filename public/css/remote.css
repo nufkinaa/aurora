@@ -155,13 +155,6 @@ html[data-look="glass"] .rm-vol-level {
   right: 21px;
   bottom: -4px;
 }
-/* classic: solid, square-ish */
-html:not([data-look="glass"]) .remote-screen {
-  --rm-radius: 14px;
-  --rm-slab: var(--bg-raised, #131523);
-  --rm-slab-strong: #1d2033;
-  --rm-edge: inset 0 0 0 1px var(--line, rgba(255, 255, 255, 0.09));
-}
 
 /* ---------- the art behind everything ---------- */
 .rm-backdrop {
@@ -205,9 +198,6 @@ html:not([data-look="glass"]) .remote-screen {
   position: absolute;
   inset: 0;
   background: linear-gradient(180deg, rgba(var(--bg-rgb, 11, 12, 20), 0.55) 0%, rgba(var(--bg-rgb, 11, 12, 20), 0.18) 38%, rgba(var(--bg-rgb, 11, 12, 20), 0.72) 100%);
-}
-html:not([data-look="glass"]) .rm-backdrop::before {
-  opacity: 0.55;
 }
 @keyframes rm-drift {
   from { transform: translate3d(-6%, 0, 0) rotate(-2deg); }
@@ -490,10 +480,6 @@ html[data-look="glass"] .rm-dock {
   background: linear-gradient(90deg, var(--rm-accent), #a6c8ff);
   box-shadow: 0 0 14px rgba(var(--accent-rgb, 139, 123, 255), 0.55);
 }
-html:not([data-look="glass"]) .rm-scrub-fill {
-  background: var(--rm-accent);
-  box-shadow: none;
-}
 .rm-scrub-thumb {
   position: absolute;
   top: 50%;
@@ -580,10 +566,6 @@ html:not([data-look="glass"]) .rm-scrub-fill {
 .rm-play svg {
   width: 38px;
   height: 38px;
-}
-html:not([data-look="glass"]) .rm-play {
-  background: var(--rm-accent);
-  color: #fff;
 }
 .remote-screen.is-buffering .rm-play {
   animation: rm-breathe 1.6s ease-in-out infinite;
@@ -776,10 +758,6 @@ html:not([data-look="glass"]) .rm-play {
   color: var(--text);
   box-shadow: var(--rm-edge);
 }
-html:not([data-look="glass"]) .rm-seg-btn.on {
-  background: var(--rm-accent);
-  color: #fff;
-}
 .rm-pad-area {
   flex: 1;
   min-height: 220px;
@@ -799,11 +777,6 @@ html:not([data-look="glass"]) .rm-seg-btn.on {
   touch-action: none;
   cursor: pointer;
   outline: none;
-}
-html:not([data-look="glass"]) .rm-touch {
-  background:
-    radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1.4px) 0 0 / 22px 22px,
-    var(--rm-slab);
 }
 .rm-touch:focus-visible {
   box-shadow: var(--rm-edge), 0 0 0 3px rgba(255, 255, 255, 0.85);
@@ -1335,10 +1308,6 @@ html[data-look="glass"] .nav-remote {
 html[data-look="glass"][data-fx="lite"] .nav-remote {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-}
-html:not([data-look="glass"]) .nav-remote:hover,
-html:not([data-look="glass"]) .nav-remote:focus-visible {
-  background: var(--surface-hover);
 }
 @media (orientation: landscape) and (max-height: 520px) {
   html.remote-open #toasts {

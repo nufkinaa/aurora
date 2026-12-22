@@ -26,6 +26,7 @@ import {
   continueHere, formOf,
 } from "../remote.js"; // [play-on-tv] continueHere, formOf
 import { PLAY_ON } from "../playOnWords.js"; // [play-on-tv]
+import { ls } from "../store.js";
 
 const LAST_KEY = "aurora-remote-last";
 const VIEW_KEY = "aurora-remote-view";
@@ -52,10 +53,6 @@ const I = {
 };
 
 const buzz = (ms = 8) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch {} };
-const store = {
-  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
-  set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
-};
 const pct = (a, b) => (b > 0 ? Math.max(0, Math.min(100, (a / b) * 100)) : 0);
 
 export const renderRemote = async (root, params = {}) => {
@@ -179,7 +176,7 @@ export const renderRemote = async (root, params = {}) => {
 
   const setView = (v) => {
     screen.dataset.view = v;
-    store.set(VIEW_KEY, v);
+    ls.set(VIEW_KEY, v);
     for (const b of tabs.children) {
       const on = b.dataset.view === v;
       b.classList.toggle("on", on);
@@ -188,14 +185,14 @@ export const renderRemote = async (root, params = {}) => {
   };
   const setPad = (m) => {
     screen.dataset.pad = m;
-    store.set(PAD_KEY, m);
+    ls.set(PAD_KEY, m);
     for (const b of padMode.children) {
       const on = b.dataset.mode === m;
       b.classList.toggle("on", on);
       b.setAttribute("aria-selected", on ? "true" : "false");
     }
   };
-  setPad(store.get(PAD_KEY) === "buttons" ? "buttons" : "touch");
+  setPad(ls.get(PAD_KEY) === "buttons" ? "buttons" : "touch");
 
   // where the clock is NOW: the last report, moved on by the time since
   const livePos = () => {
@@ -567,7 +564,7 @@ export const renderRemote = async (root, params = {}) => {
   // ---------------------------------------------------------------- which device
   const select = (id) => {
     deviceId = id;
-    store.set(LAST_KEY, id || "");
+    ls.set(LAST_KEY, id || "");
     view.nowId = null;
     lastArt = undefined;
     watchDevice(id);
@@ -579,7 +576,7 @@ export const renderRemote = async (root, params = {}) => {
     const list = getDevices();
     if (deviceId && findDevice(deviceId)) return;
     if (deviceId && !findDevice(deviceId) && !list.length) return; // keep it: it may come back (a restart)
-    const last = store.get(LAST_KEY);
+    const last = ls.get(LAST_KEY);
     const d = (last && findDevice(last)) || list.find((x) => x.state && x.state.now) || list[0];
     if (d && (!deviceId || !findDevice(deviceId))) {
       if (deviceId && deviceId !== d.deviceId && params.id) return paint(); // asked for one by name: say it is gone
@@ -597,7 +594,7 @@ export const renderRemote = async (root, params = {}) => {
   autoPick();
   if (!deviceId) watchDevice(null);
   // a phone held upright: one view at a time
-  setView(store.get(VIEW_KEY) === "pad" ? "pad" : "now");
+  setView(ls.get(VIEW_KEY) === "pad" ? "pad" : "now");
   paint();
   // a remote control or a keyboard lands on the main button; a finger needs no ring anywhere
   const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;

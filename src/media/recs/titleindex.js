@@ -14,12 +14,16 @@
 //                 rating, plot. What the recommender degrades to when TMDB is
 //                 unreachable or there is no key; upgraded when a call lands.
 //
-// The store is cache/recs-titles.json. Records refresh after REFRESH_MS (votes
+// Every record is in memory (the ranker walks them all) and on disk as a row
+// of its own (lib/rowstore.js): learning forty titles writes forty rows, not
+// eight megabytes forty times over. Records refresh after REFRESH_MS (votes
 // and popularity move), a few a day. Nothing here is called on a request path:
 // readers (get/all) are sync and memory-only; ensure() is the background door.
+const fs = require("fs");
 const path = require("path");
 const config = require("../../config");
-const { JsonStore } = require("../../lib/jsonstore");
+const { JsonStore, beforeFlushAll } = require("../../lib/jsonstore");
+const { RowStore } = require("../../lib/rowstore");
 const tmdb = require("./tmdb");
 const certification = require("../certification");
 const { canonGenres } = require("./taxonomy");
@@ -32,18 +36,26 @@ const MISS_MS = 7 * 24 * 3600 * 1000;
 // 5,000 titles is ~7.5 MB on disk and ~58 MB of heap. Beyond it the
 // least-voted titles nobody has touched go first (prune()).
 const MAX_TITLES = 5000;
-// The file is several megabytes: written at most every SAVE_MS while a sync
-// is adding records, not once per record (JsonStore's own debounce is 1.5 s,
-// which during a sync meant re-serialising the whole index forty times).
 const SAVE_MS = 20 * 1000;
 
+// tm: "movie:123" -> imdbId (worked out from the titles); miss, lists: what
+// TMDB does not have, and small cached lists — a small JSON file of their own
 const blank = () => ({ v: V, titles: {}, tm: {}, miss: {}, lists: {} });
 let store = null;
 const open = () => {
   if (!store) {
-    store = new JsonStore(path.join(config.CACHE_DIR, "recs-titles.json"), blank());
-    if (store.data.v !== V) store.data = blank();
-    for (const k of ["titles", "tm", "miss", "lists"]) if (!store.data[k]) store.data[k] = {};
+    const OLD = path.join(config.CACHE_DIR, "recs-titles.json");
+    const rows = new RowStore("recs-titles", {
+      dir: config.CACHE_DIR, version: V, keepBytes: 0,
+      legacy: { file: OLD, rows: (d) => (d.v === V ? d.titles : null) },
+    });
+    const side = new JsonStore(path.join(config.CACHE_DIR, "recs-lists.json"), { miss: {}, lists: {} });
+    if (!Object.keys(side.data.miss).length && !Object.keys(side.data.lists).length) {
+      try { const old = JSON.parse(fs.readFileSync(OLD, "utf8")); side.data = { miss: old.miss || {}, lists: old.lists || {} }; side.save({ within: SAVE_MS }); } catch {}
+    }
+    const data = { v: V, titles: {}, tm: {}, miss: side.data.miss, lists: side.data.lists };
+    rows.each((rec, id) => { data.titles[id] = rec; if (rec.tm) data.tm[`${rec.k}:${rec.tm}`] = id; });
+    store = { data, rows, changed: new Set(), side };
   }
   return store;
 };
@@ -53,18 +65,21 @@ let version = 1;
 const stamp = () => version;
 
 let saveTimer = null;
-const saveSoon = () => {
-  if (saveTimer || !store) return;
-  saveTimer = setTimeout(() => {
-    saveTimer = null;
-    try { store.flush(); } catch {}
-  }, SAVE_MS);
+const saveSoon = (id = null) => {
+  if (!store || !store.rows) return;
+  if (id) store.changed.add(id); else store.side.save({ within: SAVE_MS });
+  if (saveTimer || !id) return;
+  saveTimer = setTimeout(flush, SAVE_MS);
   saveTimer.unref?.();
 };
 const flush = () => {
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
-  if (store && store.flush) store.flush();
+  if (!store || !store.rows) return;
+  for (const id of store.changed) { const rec = store.data.titles[id]; if (rec) store.rows.set(id, rec); else store.rows.delete(id); }
+  store.changed.clear();
+  store.rows.flush();
 };
+beforeFlushAll(() => flush());
 
 // Titles that must never be pruned whatever their vote count: what profiles
 // have watched, the library, the catalogue being browsed. Set by the engine.
@@ -74,7 +89,7 @@ const keepSet = () => keepIds;
 
 // tests and the evaluation harness: an in-memory store, never the disk
 const useMemory = (data = null) => {
-  store = { data: data || blank(), save() {}, flush() {} };
+  store = { data: data || blank() };
   version++;
   return store;
 };
@@ -178,7 +193,7 @@ const put = (rec) => {
   s.data.titles[rec.id] = rec;
   if (rec.tm) s.data.tm[`${rec.k}:${rec.tm}`] = rec.id;
   version++;
-  saveSoon();
+  saveSoon(rec.id);
   return rec;
 };
 
@@ -194,6 +209,7 @@ const noteCards = (items) => {
     if (cur) {
       if (!cur.cg && (item.genres || []).length) {
         cur.cg = 1;
+        saveSoon(cur.id);
         const merged = canonGenres([...(item.genres || []), ...(cur.g || [])]);
         if (merged.join("|") !== (cur.g || []).join("|")) { cur.g = merged; changed++; }
       }
@@ -203,10 +219,11 @@ const noteCards = (items) => {
     if (rec) {
       if ((item.genres || []).length) rec.cg = 1;
       s.data.titles[rec.id] = rec;
+      saveSoon(rec.id);
       changed++;
     }
   }
-  if (changed) { version++; saveSoon(); }
+  if (changed) version++;
   return changed;
 };
 
@@ -328,9 +345,9 @@ const prune = (keep = keepIds, max = MAX_TITLES) => {
   for (const r of victims) {
     delete s.data.titles[r.id];
     if (r.tm) delete s.data.tm[`${r.k}:${r.tm}`];
+    saveSoon(r.id);
   }
   version++;
-  saveSoon();
   return victims.length;
 };
 
@@ -348,12 +365,8 @@ const cachedList = async (key, load) => {
   saveSoon();
   return ids;
 };
-const listCached = (key) => {
-  const hit = open().data.lists[key];
-  return hit ? hit.ids : null;
-};
 
 module.exports = {
-  get, byTmdb, all, size, stamp, put, noteCards, ensure, fetchOne, cachedList, listCached, stale, flush, prune, setKeep, keepSet,
+  get, byTmdb, all, size, stamp, put, noteCards, ensure, cachedList, stale, flush, prune, setKeep, keepSet,
   _internals: { fromTmdb, fromCard, useMemory, open, V, REFRESH_MS, MAX_TITLES, APPEND },
 };

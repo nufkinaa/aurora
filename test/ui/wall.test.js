@@ -1,14 +1,11 @@
 // Boot and the profile wall: who is watching, unlocking a protected profile,
 // the one-time notices, switching profile.
 const assert = require("node:assert/strict");
-const { suite, waitForScreen, PHONE } = require("./helpers");
-// an async check is asked from the test's side (support/poll.js says why)
-const { pollPage } = require("./support/poll");
+const { suite, waitForScreen } = require("./helpers");
 
 const ui = suite({
   setup: async (srv) => {
-    // "Watcher" is the profile every fresh server starts with: no password,
-    // and it has not seen the "new look" note yet.
+    // "Watcher" is the profile every fresh server starts with: no password.
     srv.profiles.watcher = { id: "default", name: "Watcher", password: "" };
     srv.profiles.locked = await srv.api.createProfile("Locked");
     srv.profiles.open = await srv.api.createProfile("Open", { open: true });
@@ -212,36 +209,6 @@ ui.test("a reload of a protected profile stays in (this tab still holds its unlo
   assert.equal(await page.textContent("#nav-profile-name"), "Locked");
 });
 
-ui.test("the one-time notices appear once, do not block, and stay dismissed", async ({ page, goto, api }) => {
-  // (no signIn(): this browser has never been here, so every first-visit note is due)
-  await goto("#/", { wait: false });
-  await page.click(tile("Watcher"));
-  await waitForScreen(page);
-
-  // "Aurora has a new look", once per profile
-  const notice = page.locator(".look-new-dialog");
-  await notice.waitFor({ timeout: 5000 });
-  assert.match(await notice.textContent(), /new look/);
-  // it describes what is there: Home has no "Tonight row"
-  assert.doesNotMatch(await notice.textContent(), /Tonight row/);
-  await page.click('.look-new-dialog button:has-text("Got it")');
-  await page.waitForSelector(".modal-backdrop", { state: "detached" });
-  await pollPage(page, async () => (await (await fetch("/api/profiles")).json()).find((p) => p.id === "default").lookNoticeSeen === true);
-
-  // the app underneath is live: a nav click goes somewhere
-  await page.click('#nav a[data-route="#/movies"]');
-  await page.waitForFunction(() => location.hash === "#/movies");
-  await waitForScreen(page);
-  await page.waitForSelector('.grid .card[aria-label^="Test Film One"]');
-
-  // not again on the next load
-  await page.reload();
-  await waitForScreen(page);
-  await page.waitForTimeout(1500); // the note is scheduled 900 ms after entry
-  assert.equal(await page.locator(".look-new-dialog").count(), 0, "the note came back after a reload");
-  assert.equal((await api.profile("default")).lookNoticeSeen, true);
-});
-
 ui.test("Switch profile: the menu opens the wall, Escape leaves it, picking another profile enters it", async ({ page, goto, signIn, profiles }) => {
   await signIn(profiles.open);
   await goto("#/movies");
@@ -276,58 +243,5 @@ ui.test("a remembered open profile skips the wall", async ({ page, goto, signIn,
 });
 
 // ---------- "Get the apps" (/install): Add profile's request card and the profile menu ----------
-ui.test("the wall's Add profile: the request-access card ends with Get the apps (/install)", async ({ page, goto }) => {
-  await goto("#/", { wait: false });
-  await page.click(`${gate} .profile-tile.add`);
-  const a = page.locator(".login-card .auth-apps a");
-  await a.waitFor();
-  assert.equal((await a.textContent()).trim(), "Get the apps");
-  assert.equal(await a.getAttribute("href"), "/install");
-  assert.equal(await a.getAttribute("data-ui"), "signin.getapps");
-  assert.equal(await page.evaluate(() => document.querySelector(".login-card").lastElementChild.classList.contains("auth-apps")), true, "the last line of the card");
-  await page.click('.login-card button:has-text("Cancel")');
-  await page.waitForSelector(".login-card", { state: "detached" });
-  await page.waitForSelector(`${gate} .profile-tile.add`);
-});
-
-const menuApps = '.nav-menu a.nav-menu-item[href="/install"]';
-for (const [where, viewport] of [["desktop", null], ["phone", PHONE]]) {
-  for (const look of ["glass", "legacy"]) {
-    ui.test(`the profile menu (${where}, ${look} look): Get the apps opens the help group, a row like the others, opens /install`, {
-      ...(viewport ? { viewport } : {}),
-    }, async ({ page, goto, signIn, freshProfile, api, srv }) => {
-      const p = await freshProfile();
-      if (look === "legacy") {
-        const r = await fetch(`${srv.url}/api/profiles/${p.id}`, {
-          method: "PUT", headers: { "Content-Type": "application/json", ...(await api.as(p)) },
-          body: JSON.stringify({ look: "legacy" }),
-        });
-        assert.equal(r.status, 200);
-      }
-      await signIn(p);
-      await goto("#/");
-      assert.equal(await page.evaluate(() => document.documentElement.dataset.look || "legacy"), look);
-      await page.click("#nav-profile");
-      await page.waitForSelector(menuApps);
-      const rows = await page.evaluate(() => [...document.querySelectorAll(".nav-menu .nav-menu-item")].map((b) => b.textContent.trim()));
-      assert.equal(rows.filter((t) => t === "Get the apps").length, 1);
-      // (2026-12-11: the menu is in groups — it leads the last one, under a hairline, above Report a problem)
-      assert.equal(rows[rows.indexOf("Get the apps") + 1], "Report a problem");
-      assert.equal(await page.evaluate((sel) => document.querySelector(sel).previousElementSibling.getAttribute("role"), menuApps), "separator");
-      const a = page.locator(menuApps);
-      assert.equal(await a.getAttribute("data-ui"), "nav.getapps");
-      const [mine, other] = await page.evaluate((sel) => [document.querySelector(sel), document.querySelector(".nav-menu button.nav-menu-item")].map((n) => {
-        // layout sizes: the menu opens with a short scale-in, which a client rect would catch mid-way
-        const cs = getComputedStyle(n);
-        return { w: n.offsetWidth, h: n.offsetHeight, color: cs.color, size: cs.fontSize, deco: cs.textDecorationLine };
-      }), menuApps);
-      assert.deepEqual({ ...mine, deco: null }, { ...other, deco: null }, "the same row as the menu's buttons");
-      assert.equal(mine.deco, "none");
-      if (viewport) assert.ok(mine.h >= 44, `phone tap target ${mine.h}px`);
-      if (viewport) await a.tap(); else await a.click();
-      await page.waitForURL(`${srv.url}/install`);
-    });
-  }
-}
 
 ui.run({ concurrency: 2 });

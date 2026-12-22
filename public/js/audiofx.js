@@ -1,51 +1,31 @@
-// NIGHT MODE and DIALOGUE BOOST on the website — the sound of the <video>
-// through a small Web Audio graph. The same two switches, with the same names
-// and the same numbers, are on the TV (tv-native/src/audioFx.ts and the native
-// android/…/AudioFxModule.kt); both are the PERSON's (their profile's `prefs`),
-// synced to every device. Default: both off.
-//
-//   Night mode      a compressor: loud bursts come down, quiet speech comes up
-//                   (threshold −34 dB, 3:1, soft knee 10 dB, 5 ms / 250 ms,
-//                   +6 dB make-up — measured as a whole, see FX_TRIM)
-//   Dialogue boost  the voice band brought forward: +6 dB around 2.5 kHz
-//                   (a wide peak, roughly 1–4 kHz), −4 dB under 200 Hz, and,
-//                   when the film is 5.1 and is being down-mixed to stereo
-//                   here, the centre channel (where the dialogue is) +3 dB
-//   either on       a limiter at −1 dBFS, so nothing the two add can clip
-//
-// THE GRAPH (one per <video>, built the first time an option is on):
-//
+// NIGHT MODE and DIALOGUE BOOST: the <video>'s sound through a small Web Audio graph. The same
+// switches and numbers as on the TV (tv-native/src/audioFx.ts, AudioFxModule.kt); both belong
+// to the PERSON's profile, default off.
+// 
+//   Night mode      a compressor: threshold -34 dB, 3:1, knee 10 dB, 5/250 ms,
+//                   +6 dB make-up
+//   Dialogue boost  +6 dB around 2.5 kHz, -4 dB under 200 Hz, and +3 dB on the
+//                   centre channel when 5.1 is mixed down to stereo here
+//   either on       a limiter at -1 dBFS
+// 
 //   source ─┬───────────────────────────────── sum (stereo)
 //           └─ up6 (6 ch, discrete) ─ split ─[C]─ centre ─┘
 //   sum ─┬─ night ─ nightTrim ─ nightWet ─┐
 //        └─ nightDelay ─ nightDry ────────┴─ low ─ peak
 //   peak ─┬─ limiter ─ limTrim ─ limWet ─┐
 //         └─ limDelay ─ limDry ──────────┴─ out ─ speakers
-//
-// NO CLICKS. A DynamicsCompressorNode's settings are k-rate (they change once
-// per 128-sample block) and it recomputes its own make-up gain from them, so
-// gliding them stepped the gain block by block — measured: a zipper on every
-// switch of night mode. So the two compressors are set ONCE, to their real
-// values, and always run; a switch crossfades between each one's output
-// ("wet") and the same sound delayed by the compressor's own fixed look-ahead,
-// 6 ms ("dry" — the spec's pre-delay, the same in every browser: the two are
-// sample-aligned, so the mix is a smooth change of gain, never a comb). The
-// compressor's detector has kept listening all along, so switching on does
-// not swell either. The EQ and the centre are sample-accurate gains: they
-// glide. Off is every wet at 0 and the EQ flat — the film's own sound, 12 ms
-// later (picture and sound stay together: that is under a frame).
-// A stereo or mono film has nothing on the splitter's third output, so the
-// centre stage only ever lifts a real centre channel.
-//
-// WHERE IT CANNOT WORK (fxBlocked): iPhone and iPad, and Safari. WebKit plays
-// HLS through its own system pipeline there; a page that routes that element
-// into Web Audio gets silence on some versions, the native fullscreen player
-// and AirPlay take the sound away from the page anyway — so the switches are
-// greyed out with the reason, the film keeps its normal sound, and the
-// person's choice stays on the profile for their other devices.
-//
-// PURE apart from the Web Audio objects it is handed: test/ui/player-options
-// builds the very same chain in an OfflineAudioContext and measures it.
+// 
+// No clicks: a compressor's settings change once per 128-sample block, so gliding them is
+// audible. The two compressors are set ONCE and always run; a switch crossfades between their
+// output and the same sound delayed by their fixed 6 ms look-ahead (sample-aligned). Off is
+// every wet at 0 and a flat EQ: the film's own sound, 12 ms later.
+// 
+// Where it cannot work (fxBlocked): iPhone, iPad and Safari. WebKit plays HLS in its own
+// pipeline, and routing it into Web Audio gives silence on some versions. The switches are
+// greyed out with the reason; the choice stays on the profile.
+// 
+// PURE apart from the Web Audio objects it is handed: test/ui/player-options measures the same
+// chain in an OfflineAudioContext.
 
 export const AUDIO_FX_DEFAULTS = { nightMode: false, dialogueBoost: false };
 export const AUDIO_FX_KEYS = Object.keys(AUDIO_FX_DEFAULTS);
@@ -63,11 +43,8 @@ export const FX = {
   // the time constant of every switch's ramp (≈ 95 % there after 3×)
   rampS: 0.04,
 };
-// A DynamicsCompressorNode adds its own make-up gain, (1 / gain at 0 dBFS)^0.6
-// (the spec's rule, the same in Chrome, Firefox and Safari). The trims take
-// that back out so the stage as a whole gives exactly FX.night.makeupDb, and
-// the limiter none at all. Worked out from those rules (and checked by
-// measurement in test/ui/player-options.test.js).
+// A DynamicsCompressorNode adds its own make-up gain, (1 / gain at 0 dBFS)^0.6 by the spec. The
+// trims take that out, so the stage gives exactly FX.night.makeupDb and the limiter none.
 const dbToGain = (db) => Math.pow(10, db / 20);
 const kneeCurveOut = (thr, knee, ratio, xDb) => {
   // the static curve in dB (a quadratic soft knee centred on the knee range
@@ -213,10 +190,9 @@ const chains = new WeakMap(); // <video> -> { source, chain }
 const AC = () => (typeof window !== "undefined" && (window.AudioContext || window.webkitAudioContext)) || null;
 
 // The controller the player keeps for its <video>.
-//   apply(options)   switches as they are now (builds the graph the first
-//                    time one is on; never before — a film nobody asked this
-//                    of keeps the browser's own, untouched sound path)
-//   blocked()        the reason the switches are greyed out here, or null
+//   apply(options)   the switches as they are now; builds the graph the first
+//                    time one is on, never before
+//   blocked()        why the switches are greyed out here, or null
 //   state()          for the tests: the graph and its live values
 export const audioFxFor = (video, { ua = (typeof navigator !== "undefined" && navigator.userAgent) || "" } = {}) => {
   const reason = fxBlocked({ ua, hasCtx: !!AC() });

@@ -49,55 +49,6 @@ const stateFor = (profileId) => {
   return s;
 };
 
-// ---------- ghost states ----------
-// Watch state kept under an id that is no profile (and no pending request):
-// left by profiles deleted by older builds. Nothing reads it, but every full
-// write of profiles.json carried it. At load it is MOVED — first written to
-// data/profile-states-orphaned.json (kept, never deleted by Aurora; the
-// backups take it like every other store), only then taken out of
-// profiles.json — and said once. Returns how many were moved. Pure but for
-// the file it writes (tests hand in their own).
-const ORPHANS_FILE = path.join(config.DATA_DIR, "profile-states-orphaned.json");
-const moveGhostStates = (data, file = ORPHANS_FILE, now = Date.now()) => {
-  if (!data || !data.state || typeof data.state !== "object") return 0;
-  const known = new Set([...(data.profiles || []).map((p) => p && p.id), ...(data.pending || []).map((r) => r && r.id)].filter(Boolean));
-  const ghosts = Object.keys(data.state).filter((id) => !known.has(id));
-  if (!ghosts.length) return 0;
-  const { atomicWriteSync } = require("./lib/jsonstore");
-  let kept = { v: 1, note: "Watch state of profiles that no longer exist, moved out of profiles.json. Aurora never reads or deletes this file.", states: {} };
-  try {
-    const old = JSON.parse(require("fs").readFileSync(file, "utf8"));
-    if (old && old.v === 1 && old.states && typeof old.states === "object") kept = old;
-  } catch {}
-  for (const id of ghosts) {
-    const list = Array.isArray(kept.states[id]) ? kept.states[id] : (kept.states[id] = []);
-    list.push({ movedAt: now, state: data.state[id], ...(data.access && data.access[id] ? { access: data.access[id] } : {}) });
-  }
-  try {
-    atomicWriteSync(file, JSON.stringify(kept, null, 1));
-  } catch (e) {
-    console.warn(`[profiles] ${ghosts.length} watch state(s) of deleted profiles stay in profiles.json: ${path.basename(file)} could not be written (${e.message})`);
-    return 0;
-  }
-  for (const id of ghosts) {
-    delete data.state[id];
-    if (data.access) delete data.access[id];
-  }
-  console.log(`[profiles] moved the watch state of ${ghosts.length} profile(s) that no longer exist out of profiles.json, into ${path.basename(file)} (kept there)`);
-  return ghosts.length;
-};
-// (moving ghost states aside is the SERVER's job at boot — bootMaintenance —
-// never a side effect of loading this module: a test or a tool that loads it
-// must not arm a write of the household's file; incident 2026-10-18)
-const bootMaintenance = () => {
-  if (store.safeMode) return;
-  const moved = moveGhostStates(store.data);
-  // kids profiles -> children mode, once (see migrateChildMode)
-  let migrated = 0;
-  try { migrated = migrateChildMode(store.data); } catch (e) { console.error("[children-mode] migration:", e.message); }
-  if (moved || migrated) store.save();
-};
-
 {
   const { WatchJournal } = require("./lib/watchjournal");
   journal = new WatchJournal({
@@ -135,8 +86,7 @@ const sameIdentity = (a, b, deps = null) => {
 
 // The age limit on a stored profile: children mode on the account
 // (`childMode: { maxAge, since }`), or — fail closed — the kids field of a
-// profile written before children mode, which the boot migration turns into
-// children mode (migrateChildMode below). null = not limited.
+// profile written before children mode (an old backup restored). null = not limited.
 const limitOfRaw = (p) => {
   if (!p) return null;
   if (p.childMode && typeof p.childMode.maxAge === "number") return { maxAge: p.childMode.maxAge, since: p.childMode.since || 0 };
@@ -153,13 +103,11 @@ const pub = (p) => ({
   avatar: p.avatar,
   theme: p.theme || null, // appearance rides the profile across devices
   accent: p.accent || null,
-  look: p.look === "legacy" ? "legacy" : "glass", // the glass design is the default; "legacy" is the classic one
-  lookNoticeSeen: !!p.lookNoticeSeen, // the one-time "you can switch looks" note
+  look: "glass", lookNoticeSeen: true, // constants: a website copy cached before the classic look was removed asks for them
   // A processed image under /avatars/, or null. Kept SEPARATE from `avatar`
   // (emoji): the TV renders `avatar` as literal text, so it stays the
   // universal fallback and never carries a path.
   avatarImage: p.avatarImage || null,
-  rows: p.rows || null, // home-row order/visibility prefs (settings UI reads these)
   prefs: p.prefs || {}, // small per-profile switches (smartDownloads …)
   follows: (p.follows || []).map((f) => f.imdbId), // shows whose new episodes download by themselves
   hasPassword: !!p.passwordHash,
@@ -329,19 +277,6 @@ const setupDue = (id) => {
   return !!(p && p.mustSetPassword && !p.passwordHash && !limitOfRaw(p));
 };
 
-// The admin panel's per-profile sign-in roster.
-const signinList = () =>
-  store.data.profiles.map((p) => ({
-    ...signinPub(p),
-    avatar: p.avatar,
-    color: p.color,
-    hasPassword: !!p.passwordHash,
-    locked: !!p.locked,
-    mustReset: resetDue(p.id),
-    passwordSetup: setupDue(p.id),
-    claimedAt: p.claimedAt || null,
-  }));
-
 const list = () => store.data.profiles;          // internal (raw)
 const publicList = () => store.data.profiles.map(pub);
 const getRaw = (id) => store.data.profiles.find((x) => x.id === id) || null;
@@ -431,10 +366,10 @@ const kidsTokenProfile = (token) => {
 // (lib/kids.js has the rules, routes/api.js the gate). It is NOT one of the
 // fields update() accepts: the profile's own password must not be enough to
 // switch it off — only the household PIN (routes/profiles.js) or the admin
-// (routes/admin.js) reach setKids.
+// (routes/admin.js) reach setChildMode.
 const kidsRules = require("./lib/kids");
-// { maxAge } while the profile is limited (children mode, or a kids profile
-// not migrated yet), else null. EVERY age check on the server reads this —
+// { maxAge } while the profile is limited (children mode, or an old kids
+// profile), else null. EVERY age check on the server reads this —
 // the gate, remarks, Wrapped, household, group pick, sign-in rules.
 const kidsOf = (id) => {
   const k = limitOfRaw(getRaw(id));
@@ -447,17 +382,6 @@ const childSince = (id) => {
 };
 // Is any account limited? (the gate's one array scan per request)
 const anyLimited = () => store.data.profiles.some((p) => !!limitOfRaw(p));
-// The old name, kept for the admin route and the pre-children-mode app route:
-// it switches CHILDREN MODE now (and drops any old kids field).
-const setKids = (id, value) => {
-  const p = getRaw(id);
-  if (!p) return { error: "not found" };
-  const clean = kidsRules.cleanKids(value);
-  if (clean === undefined) {
-    return { error: `kids must be null or { maxAge: one of ${kidsRules.AGES.join(", ")} }` };
-  }
-  return setChildMode(id, clean ? clean.maxAge : null);
-};
 
 // ---------- children mode (2026-11-11, docs/children-mode.md) ----------
 // Per ACCOUNT (account = profile): `childMode: { maxAge, since }` while on,
@@ -516,7 +440,7 @@ const clearChildPass = (id) => {
   return { ok: true, profile: pub(p) };
 };
 // Is this the account's passcode? A profile still carrying the OLD kids
-// field (not migrated yet) answers to the household PIN, as it did. No
+// field answers to the household PIN, as it did. No
 // passcode: always false, after the same scrypt (timing says nothing).
 const verifyChildPass = async (id, code) => {
   const p = getRaw(id);
@@ -527,17 +451,6 @@ const verifyChildPass = async (id, code) => {
   await hashPassword("0000");
   return false;
 };
-// An account in children mode with no passcode of its own gets a copy of
-// the household PIN (when one is set) — what the migration does, for the
-// admin routes from before children mode. True when it got one.
-const copyHouseholdPin = (id) => {
-  const p = getRaw(id);
-  const pin = store.data.kidsPin;
-  if (!p || (p.childPass && p.childPass.hash) || !pin || !pin.hash) return false;
-  p.childPass = { salt: pin.salt, hash: pin.hash, setAt: Date.now(), from: "household-pin" };
-  store.save();
-  return true;
-};
 // Does anything still lean on the household PIN? A passcode the migration
 // copied from it and nobody has changed since, or a kids profile not
 // migrated yet. Until neither is left the admin page does not offer to
@@ -545,55 +458,6 @@ const copyHouseholdPin = (id) => {
 const householdPinNeeded = () =>
   store.data.profiles.some((p) => (p.kids && typeof p.kids.maxAge === "number") ||
     (p.childPass && p.childPass.from === "household-pin"));
-
-// THE MIGRATION (runs at boot, bootMaintenance): every kids profile becomes
-// a normal account with children mode ON at its old limit, its passcode a
-// copy of the household PIN's hash (the same digits open it — nothing opens
-// up for a child). The whole of profiles.json is copied aside first
-// (`profiles.pre-children-mode-<ms>.json`, kept, never deleted by Aurora),
-// and `migrations.childMode` records each run. scripts/children-mode-undo.js
-// turns a run back. Returns how many profiles it changed; with nothing left
-// to change it does nothing at all — so it runs once. Pure but for the
-// backup file.
-const migrateChildMode = (data, { dir = config.DATA_DIR, now = Date.now(), log = console.log } = {}) => {
-  if (!data || !Array.isArray(data.profiles)) return 0;
-  const isOld = (p) => p && p.kids && typeof p.kids.maxAge === "number";
-  const legacy = data.profiles.filter((p) => isOld(p) && !(p.childMode && typeof p.childMode.maxAge === "number"));
-  const leftover = data.profiles.filter((p) => p && p.kids !== undefined && !legacy.includes(p));
-  if (!legacy.length && !leftover.length) return 0;
-  const file = path.join(dir, `profiles.pre-children-mode-${now}.json`);
-  try {
-    require("./lib/jsonstore").atomicWriteSync(file, JSON.stringify(data, null, 1));
-  } catch (e) {
-    // no backup, no migration: the kids profiles stay as they are — and as
-    // strict (kidsOf still reads the old field)
-    console.warn(`[children-mode] migration skipped: the backup ${path.basename(file)} could not be written (${e.message})`);
-    return 0;
-  }
-  const pin = data.kidsPin && data.kidsPin.hash ? data.kidsPin : null;
-  const done = [];
-  for (const p of legacy) {
-    // since 0: on since before children mode existed — the devices locked
-    // to it stay locked (lib/kids.js resolveKids reads locks against since)
-    p.childMode = { maxAge: p.kids.maxAge, since: 0, migrated: true, migratedAt: now };
-    if (!(p.childPass && p.childPass.hash) && pin) p.childPass = { salt: pin.salt, hash: pin.hash, setAt: now, from: "household-pin" };
-    delete p.kids;
-    done.push({ id: p.id, maxAge: p.childMode.maxAge, passcode: !!(p.childPass && p.childPass.hash) });
-  }
-  // (an old kids field next to children mode, or a null one: a leftover;
-  // children mode keeps the stricter of the two ages)
-  for (const p of leftover) {
-    if (isOld(p) && p.childMode && p.kids.maxAge < p.childMode.maxAge) p.childMode.maxAge = p.kids.maxAge;
-    delete p.kids;
-  }
-  const m = data.migrations && typeof data.migrations === "object" ? data.migrations : (data.migrations = {});
-  const runs = Array.isArray(m.childMode) ? m.childMode : (m.childMode = []);
-  runs.push({ at: now, backup: path.basename(file), profiles: done });
-  log(`[children-mode] migrated ${done.length} kids profile(s) to children mode` +
-    (done.length ? ` (${done.map((d) => `${d.id} at ${d.maxAge}+${d.passcode ? "" : ", no passcode"}`).join("; ")})` : "") +
-    `; backup ${path.basename(file)}`);
-  return done.length + leftover.length;
-};
 
 // ONE PIN for the household, 4–6 digits, kept the way passwords are: salted
 // scrypt, never in clear, never logged. It guards switching kids mode on or
@@ -912,7 +776,6 @@ const requestProfile = async ({ name, color, avatar, password, realName, note, i
 };
 
 const pendingList = () => store.data.pending.map(pendingPub);
-const pendingCount = () => store.data.pending.length;
 
 // Promote a request into a real profile, password hash and all. Idempotency
 // matters: two clicks on Approve must not create two profiles, so the request is
@@ -1039,7 +902,7 @@ const PLAYER_OPTIONS = {
 const update = (id, fields) => {
   const p = store.data.profiles.find((x) => x.id === id);
   if (!p) return null;
-  // `fields.kids` is deliberately NOT read here — see setKids: this route is
+  // `fields.kids` is deliberately NOT read here — see setChildMode: this route is
   // reachable with the profile's own password, kids mode needs the PIN.
   if (fields.name) p.name = String(fields.name).slice(0, 24);
   if (typeof fields.color === "string" && HEX_COLOR.test(fields.color)) p.color = fields.color;
@@ -1053,8 +916,6 @@ const update = (id, fields) => {
   if (typeof fields.theme === "string" && THEMES.includes(fields.theme)) p.theme = fields.theme;
   if (typeof fields.accent === "string" && HEX_COLOR.test(fields.accent)) p.accent = fields.accent;
   if (fields.accent === null) delete p.accent; // back to the default violet
-  if (fields.look === "glass" || fields.look === "legacy") p.look = fields.look;
-  if (fields.lookNoticeSeen === true) p.lookNoticeSeen = true;
   // Boolean switches only, by name — nothing arbitrary lands in the store.
   //
   // WHAT LIVES HERE FOLLOWS THE PERSON to every device (website, every TV):
@@ -1146,15 +1007,6 @@ const update = (id, fields) => {
   // Home row composition: {order: [rowIds], hidden: [rowIds]}. Ids are
   // opaque strings (generated rows like liked-<genre> included) — bounded,
   // never interpreted. Empty prefs delete the field (back to defaults).
-  if (fields.rows && typeof fields.rows === "object") {
-    const clean = (a) =>
-      Array.isArray(a)
-        ? a.filter((x) => typeof x === "string" && x.length > 0 && x.length <= 40).slice(0, 50)
-        : [];
-    const rows = { order: clean(fields.rows.order), hidden: clean(fields.rows.hidden) };
-    if (rows.order.length || rows.hidden.length) p.rows = rows;
-    else delete p.rows;
-  }
   store.save();
   return pub(p);
 };
@@ -1184,12 +1036,6 @@ const setFranchiseOrder = (id, franchiseId, order) => {
   else delete p.prefs.franchiseOrder;
   store.save();
   return order;
-};
-
-// The stored home-row prefs for /api/home's composer (null = defaults).
-const rowPrefs = (id) => {
-  const p = store.data.profiles.find((x) => x.id === id);
-  return (p && p.rows) || null;
 };
 
 // Monotonic per-profile stamp, bumped whenever a taste signal changes — the
@@ -1343,6 +1189,7 @@ const remove = (id) => {
   delete store.data.state[id];
   delete store.data.access[id]; // no orphan device log for a profile that's gone
   store.save();
+  try { require("./lib/push").dropProfile(id); } catch {} // nor a phone still asking for its pushes
   return true;
 };
 
@@ -1580,8 +1427,7 @@ const titleRows = (profileId, wantEpisodes) => {
 };
 
 // One title's shared history row as stored ("tt123" / "tt123:1:4"), marks
-// and all — My List downloads asks "has anyone watched this since …?"
-// (media/mylistdl.js). Null when this profile has no history of it.
+// and all. Null when this profile has no history of it.
 const getTitleRow = (profileId, key) => {
   ensureTitles();
   return stateFor(profileId).titles[key] || null;
@@ -1602,6 +1448,19 @@ const getWatchlist = (profileId) => stateFor(profileId).watchlist;
 
 // Keyed "imdbId:season:episode", so the Discover show page can draw a progress
 // bar per episode regardless of which source (or file) was used.
+// One show in one person's history, episode by episode (media/smartclean.js).
+// A mark by hand counts from the moment it was made.
+const showHistory = (profileId, imdbId) => {
+  ensureTitles();
+  const out = [];
+  for (const [key, t] of Object.entries(stateFor(profileId).titles)) {
+    if (!t || !key.startsWith(`${imdbId}:`)) continue;
+    const [, season, episode] = key.split(":").map(Number);
+    if (!Number.isFinite(season) || !Number.isFinite(episode)) continue;
+    out.push({ season, episode, position: t.position || 0, finished: !!t.finished, updatedAt: (t.marked && t.markedAt) || t.updatedAt || 0 });
+  }
+  return out;
+};
 const streamEpisodeProgress = (profileId) => titleRows(profileId, true);
 
 // The film counterpart, keyed by IMDb id: what the browser needs to tell whether
@@ -1728,6 +1587,12 @@ const continueDeps = (state, view = null) => {
       } catch { return null; }
     },
     progressOf: (id) => (view ? view[id] : state.progress[id]) || null,
+    progressOfTitle: (imdbId, season, episode) => (imdbId && state.titles[`${imdbId}:${season}:${episode}`]) || null,
+    // The show's real episode list, when the catalogue's answer is in memory
+    // (never asked for from here).
+    seasonsOf: (imdbId) => {
+      try { const m = imdbId ? discoverLib().metaCached("series", imdbId) : null; return (m && m.seasons) || null; } catch { return null; }
+    },
     creditsLibrary: (episodeId, showId, prog) => libraryCreditsAt(episodeId, showId, prog),
     creditsStream: (meta, prog) => streamCreditsAt(meta, prog),
     upNextDismissed: state.upNextDismissed,
@@ -1802,49 +1667,6 @@ const nextEpisode = (showId, episodeId) => {
   const i = flat.findIndex((e) => e.id === episodeId);
   if (i === -1 || i + 1 >= flat.length) return null;
   return { ...flat[i + 1], showId: show.id, showTitle: show.title, cover: show.cover };
-};
-
-// "Because you watched X": take the most recently watched title with genres,
-// suggest same-genre titles the profile hasn't started.
-const recommendations = (profileId) => {
-  const state = stateFor(profileId);
-  const entries = Object.entries(state.progress).sort(
-    (a, b) => b[1].updatedAt - a[1].updatedAt
-  );
-
-  let source = null;
-  for (const [itemId] of entries) {
-    let item = scanner.findById(itemId);
-    if (item && item.showId) item = scanner.findById(item.showId);
-    if (item && (item.genres || []).length > 0) {
-      source = item;
-      break;
-    }
-  }
-  if (!source) return null;
-
-  const sourceGenres = new Set(source.genres);
-  const touched = new Set();
-  for (const [itemId] of entries) {
-    touched.add(itemId);
-    const it = scanner.findById(itemId);
-    if (it && it.showId) touched.add(it.showId);
-  }
-
-  const items = scanner
-    .allItems()
-    .filter(
-      (i) =>
-        i.id !== source.id &&
-        !touched.has(i.id) &&
-        (i.genres || []).some((g) => sourceGenres.has(g))
-    )
-    .sort((a, b) => (b.rating || 0) - (a.rating || 0))
-    .slice(0, 14);
-
-  // `genres` lets the caller match streamable titles to the same taste — this
-  // module only has the library index to work from.
-  return { source: source.title, genres: source.genres || [], items };
 };
 
 // Resolve watchlist entries to renderable card items: local ids via the
@@ -2134,7 +1956,6 @@ const dismissUpNext = (profileId, showId, episodeId) => {
 };
 
 module.exports = {
-  bootMaintenance,
   PREF_SWITCHES,
   PLAYER_OPTIONS,
   shapeStamp,
@@ -2164,7 +1985,6 @@ module.exports = {
   kidsGuard,
   needsKidsPin,
   kidsOf,
-  setKids,
   kidsPinSet,
   setKidsPin,
   clearKidsPin,
@@ -2178,13 +1998,10 @@ module.exports = {
   clearChildPass,
   verifyChildPass,
   householdPinNeeded,
-  copyHouseholdPin,
-  migrateChildMode,
   unlock,
   setPassword,
   requestProfile,
   pendingList,
-  pendingCount,
   approveRequest,
   rejectRequest,
   recordAccess,
@@ -2192,7 +2009,6 @@ module.exports = {
   lastSeenBefore,
   update,
   setAvatarImage,
-  rowPrefs,
   franchiseOrderOf,
   setFranchiseOrder,
   setLikedTitles,
@@ -2214,6 +2030,7 @@ module.exports = {
   getStreamItems,
   getWatchlist,
   streamEpisodeProgress,
+  showHistory,
   streamTitleProgress,
   clearProgress,
   markProgress,
@@ -2222,7 +2039,6 @@ module.exports = {
   continueWatching,
   watchlistItems,
   nextEpisode,
-  recommendations,
   setRating,
   getRatings,
   askVerdict,
@@ -2235,8 +2051,6 @@ module.exports = {
   byUsername,
   byEmail,
   byGoogleSub,
-  usernameTaken,
-  emailTaken,
   isClaimed,
   login,
   claimableFor,
@@ -2244,9 +2058,8 @@ module.exports = {
   linkGoogle,
   setEmail,
   adminSetPassword,
-  signinList,
   issueToken,
   // Test-only: the pure halves of the watchlist identity work, plus the
   // store handle + norms so auth tests can run on a stubbed store.
-  _internals: { journal: () => journal, continueDeps, hideSeries, isPlaybackTick, moveGhostStates, entryKey, sameIdentity, materializeWatchlist, foldTitles, materializeProgress, clearTitle, markTitle, restoreTitle, rewatchCount, noteDismissed, store, normUsername, normEmail, validEmail, hashPassword, verifyHash, noteSearch, dropSearch },
+  _internals: { journal: () => journal, continueDeps, hideSeries, isPlaybackTick, entryKey, sameIdentity, materializeWatchlist, foldTitles, materializeProgress, clearTitle, markTitle, restoreTitle, rewatchCount, noteDismissed, store, normUsername, normEmail, validEmail, hashPassword, verifyHash, noteSearch, dropSearch },
 };

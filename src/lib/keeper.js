@@ -357,6 +357,8 @@ class Keeper {
       // thread per file call that was already on its way — lib/drives keeps
       // later ones off it, and 16 leaves the rest of the house room meanwhile.
       UV_THREADPOOL_SIZE: this.env.UV_THREADPOOL_SIZE || "16",
+      // Linux: glibc's threads must not each hoard what they freed (memlimits.js)
+      ...require("./memlimits").mallocEnv(this.env),
     };
     const proc = spawn(process.execPath, [...(this.nodeArgs || []), this.script, ...this.args], {
       cwd: this.cwd,
@@ -648,4 +650,4 @@ const reapOrphan = async (stateFile, deps = {}) => {
   return { reaped: s.childPid };
 };
 
-module.exports = { Keeper, DEFAULTS, EXIT, classify, isCrash, backoffMs, jittered, shouldGiveUp, probeVerdict, httpProbe, killTree, killGroup, pidAlive, cmdlineOf, reapOrphan, writeJsonAtomic };
+module.exports = { Keeper, DEFAULTS, EXIT, classify, isCrash, backoffMs, jittered, shouldGiveUp, probeVerdict, killTree, killGroup, pidAlive, cmdlineOf, reapOrphan };

@@ -1,4 +1,4 @@
-// Admin → Downloads → "Add your own file": a video of your own (or a film
+// Admin → Library → "Add a film or an episode": a video of your own (or a film
 // you keep in Google Drive / Dropbox) put into the library by hand.
 //
 //   * from this device: the page sends the file in chunks (PUT …/chunk with
@@ -36,6 +36,7 @@ const { Transform } = require("stream");
 const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
 const disk = require("../lib/disk");
+const { pad2, pathKey: norm, folderKey } = require("../lib/util");
 
 const store = new JsonStore(path.join(config.DATA_DIR, "uploads.json"), []);
 const jobs = () => (Array.isArray(store.data) ? store.data : (store.data = []));
@@ -86,7 +87,6 @@ const subSuffix = (subName, videoName) => {
   return rest ? `.${rest}` : "";
 };
 
-const norm = (p) => (process.platform === "win32" ? path.resolve(p).toLowerCase() : path.resolve(p));
 const inside = (abs, root) => {
   const a = norm(abs);
   const r = norm(root);
@@ -555,8 +555,6 @@ const placeNoClobber = async (tmp, dest) => {
   await fs.promises.unlink(tmp).catch(() => {});
   return true;
 };
-const folderKey = (name) => String(name || "").replace(/\s*\((?:19|20)\d{2}\)\s*$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
-const pad2 = (n) => String(n).padStart(2, "0");
 
 // → { dir, base } for the job (names cleaned, inside its root — or a throw).
 const destinationFor = async (job) => {
@@ -753,6 +751,6 @@ const resume = async () => {
 };
 
 module.exports = {
-  list, get, createUpload, writeChunk, createLink, cancel, retry, dismiss, resume, publicJob,
+  list, get, createUpload, writeChunk, createLink, cancel, retry, dismiss, resume,
   _internals: { cleanName, cleanYear, parseLink, readHtmlAnswer, subSuffix, destinationFor, roomFor, floorFor, hosts, store, jobs, live, inside, NOT_SHARED },
 };

@@ -111,13 +111,15 @@ const fakeVideo = () => {
     querySelector(sel) { return sel === "source" ? this.children[0] || null : null; },
     querySelectorAll(sel) { return sel === "source" ? [...this.children] : []; },
   });
-  Object.defineProperty(v, "src", { get() { return this._src; }, set(x) { this._src = x; this.loads = (this.loads || 0) + 1; } });
+  Object.defineProperty(v, "src", { configurable: true, get() { return this._src; }, set(x) { this._src = x; this.loads = (this.loads || 0) + 1; } });
   Object.defineProperty(v, "currentSrc", { get() { return this._forcedCurrent || this._src || (this.children[0] ? this.children[0].src : ""); } });
   return v;
 };
 const fire = (v, type, extra = {}) => v.dispatchEvent(Object.assign(new Event(type), extra));
 const tick = () => new Promise((r) => setTimeout(r, 0));
-const env = () => ({ win: { location: { origin: "https://tv.example", hostname: "tv.example" }, localStorage: { getItem: () => null } } });
+// (settleMs 0: an ending is acted on at once — the wait after a
+// change of address of ours has its own test, at the end)
+const env = (o = {}) => ({ win: { location: { origin: "https://tv.example", hostname: "tv.example" }, localStorage: { getItem: () => null } }, settleMs: 0, ...o });
 
 const harness = async ({ item = film({ container: "mkv" }), needed = true, linkFails = null, envOverride = null, sub = () => -1 } = {}) => {
   const { createAirplay } = await load();
@@ -607,4 +609,89 @@ test("the phone's own twin stops (the link expired, the server restarted): a fre
   assert.equal(air.twin(IPHONE_JIT), null, "and no twin for the rest of this player");
   assert.equal(air.recover(), false, "a plain address is not the twin's to recover");
   air.destroy();
+});
+
+// ---------- Safari lets go of the TV whenever the address changes ----------
+// Every new address: "not wireless", then "wireless" again, while the person
+// has not touched AirPlay (production, 2026: up to 526 rounds in one evening).
+const lettingGo = (video) => {
+  const d = Object.getOwnPropertyDescriptor(video, "src");
+  Object.defineProperty(video, "src", {
+    configurable: true,
+    get() { return d.get.call(video); },
+    set(x) {
+      d.set.call(video, x);
+      if (!video.tvOn) return;
+      setTimeout(() => { video.webkitCurrentPlaybackTargetIsWireless = false; fire(video, "webkitcurrentplaybacktargetiswirelesschanged"); }, 5);
+      setTimeout(() => { if (!video.tvOn) return; video.webkitCurrentPlaybackTargetIsWireless = true; fire(video, "webkitcurrentplaybacktargetiswirelesschanged"); }, 15);
+    },
+  });
+};
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test("the address changes for the TV and Safari lets go of it for a moment: that is not AirPlay ending — one hand-over, not a round of them", async (t) => {
+  const { air, video, log, attachHls } = await harness({ envOverride: env({ settleMs: 120 }) });
+  t.after(() => { video.tvOn = false; air.destroy(); }); // (or a round of them never ends)
+  // the phone's stream coming back is a new address too
+  const back = [];
+  lettingGo(video);
+  attachHls();
+  fire(video, "webkitplaybacktargetavailabilitychanged", { availability: "available" });
+  await tick(); await tick();
+  video.currentTime = 300;
+  fire(video, "timeupdate");
+  video.tvOn = true;
+  video.webkitCurrentPlaybackTargetIsWireless = true;
+  fire(video, "webkitcurrentplaybacktargetiswirelesschanged");
+  await wait(400);
+  back.push(...log.filter((l) => l[0] === "back"));
+  assert.equal(back.length, 0, "the phone's stream was put back while the TV was playing");
+  assert.equal(log.filter((l) => l[0] === "track" && l[1] === "airplay_on").length, 1);
+  assert.equal(video.loads, 1, "the element was given one address");
+  assert.ok(air.active());
+  // the person ends it: the phone's stream comes back
+  video.tvOn = false;
+  video.webkitCurrentPlaybackTargetIsWireless = false;
+  fire(video, "webkitcurrentplaybacktargetiswirelesschanged");
+  assert.equal(air.active(), false);
+  assert.equal(log.filter((l) => l[0] === "back").length, 1);
+  air.destroy();
+});
+
+test("AirPlay ended moments after it began: the phone's stream comes back once things have settled", async (t) => {
+  let clock = 0;
+  const { air, video, log } = await harness({ envOverride: env({ settleMs: 20, now: () => clock }) });
+  t.after(() => air.destroy());
+  video.src = "blob:https://tv.example/x";
+  fire(video, "webkitplaybacktargetavailabilitychanged", { availability: "available" });
+  await tick(); await tick();
+  video.webkitCurrentPlaybackTargetIsWireless = true;
+  fire(video, "webkitcurrentplaybacktargetiswirelesschanged");
+  await tick(); await tick();
+  video.webkitCurrentPlaybackTargetIsWireless = false;
+  fire(video, "webkitcurrentplaybacktargetiswirelesschanged");
+  assert.ok(air.active(), "not yet: this may be our own change of address");
+  clock = 20;
+  await wait(100);
+  assert.equal(air.active(), false);
+  assert.equal(log.filter((l) => l[0] === "back").length, 1);
+  air.destroy();
+});
+
+test("AirPlay taken up again right after it ended: acted on at once, not after the wait", async (t) => {
+  let clock = 1e6;
+  const { air, video } = await harness({ envOverride: env({ settleMs: 10000, now: () => clock }) });
+  t.after(() => air.destroy());
+  const say = async (on) => { video.webkitCurrentPlaybackTargetIsWireless = on; fire(video, "webkitcurrentplaybacktargetiswirelesschanged"); for (let i = 0; i < 5; i++) await tick(); };
+  video.src = "blob:https://tv.example/x";
+  fire(video, "webkitplaybacktargetavailabilitychanged", { availability: "available" });
+  await tick(); await tick();
+  await say(true);
+  assert.ok(air.active(), "on the TV");
+  clock += 60000;
+  await say(false);
+  assert.equal(air.active(), false, "ended: the phone's stream again (an address of ours, just changed)");
+  clock += 500;
+  await say(true);
+  assert.ok(air.active(), "on the TV again");
 });

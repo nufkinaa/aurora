@@ -1,4 +1,4 @@
-// Admin → Downloads → "Add your own file" (media/uploads.js): uploads from
+// Admin → Library → "Add a film or an episode" (media/uploads.js): uploads from
 // the admin's device in chunks, and downloads from a Drive / Dropbox / direct
 // link. Admin only — every route below checks the admin password itself
 // (routes/admin.js guards /api/admin too; this does not lean on the order
@@ -9,10 +9,7 @@ const uploads = require("../media/uploads");
 
 const router = express.Router();
 
-const adminOnly = (req, res, next) => {
-  if (!realtime.isAdmin(req)) return res.status(403).json({ error: "Admin access required" });
-  next();
-};
+const { adminOnly } = realtime;
 const answer = (res, r) => {
   const { status = 200, ...body } = r || {};
   res.status(status).json(body);

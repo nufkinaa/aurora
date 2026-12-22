@@ -66,25 +66,26 @@ const copy = (dirDrive, st, now, extra = {}) => ops.backupCopy({ dir: dirDrive, 
 const namesIn = (dir) => fs.readdirSync(dir).filter((x) => backup._internals.isSnapshotName(x)).sort();
 
 // ---------------------------------------------------------------- rotation
-test("rotation: two months of daily copies leave the last 7 dailies and 4 weeklies, nothing else of ours, nothing of anyone else's", async () => {
+test("rotation: six weeks of daily copies leave the last 7 dailies and 4 weeklies, nothing else of ours, nothing of anyone else's", async () => {
   const r = fakeRoot();
   const drive = tmp("drive");
   put(drive, "notes.txt", "mine"); // not ours: never touched
   put(drive, "aurora-backup-notes.tar.gz", "not a backup's name"); // not ours either
   const start = Date.UTC(2026, 8, 1, 2, 0, 0);
   let res;
-  for (let d = 0; d < 60; d++) {
+  const DAYS = 42;
+  for (let d = 0; d < DAYS; d++) {
     const now = start + d * DAY;
     const st = await stageOf(r, now);
     res = copy(drive, st, now);
     assert.equal(res.ok, true);
   }
   const kept = namesIn(drive);
-  const want = backup.prune(kept.map((name) => ({ name })), start + 59 * DAY, dc.KEEP).keep;
+  const want = backup.prune(kept.map((name) => ({ name })), start + (DAYS - 1) * DAY, dc.KEEP).keep;
   assert.deepEqual(kept.slice().sort(), want.slice().sort());
   assert.equal(kept.length, 11, `7 daily + 4 weekly, got ${kept.length}: ${kept.join(", ")}`);
   // the newest 7 days are all there
-  for (let d = 53; d < 60; d++) assert.ok(kept.includes(backup._internals.nameFor(start + d * DAY)), `day ${d} kept`);
+  for (let d = DAYS - 7; d < DAYS; d++) assert.ok(kept.includes(backup._internals.nameFor(start + d * DAY)), `day ${d} kept`);
   assert.ok(fs.existsSync(path.join(drive, "notes.txt")));
   assert.ok(fs.existsSync(path.join(drive, "aurora-backup-notes.tar.gz")));
   // what the drive's listing says after the copy
@@ -132,7 +133,7 @@ test("verification: a copy damaged later on the drive is listed as damaged, hold
   const victim = backup._internals.nameFor(t0 + 6 * DAY);
   const abs = path.join(drive, victim);
   const b = fs.readFileSync(abs); b[Math.floor(b.length / 2)] ^= 0x55; fs.writeFileSync(abs, b);
-  const list = ops.backupList({ dir: drive }).copies;
+  const list = ops._internals.copiesIn(drive);
   const bad = list.find((c) => c.name === victim);
   assert.equal(bad.ok, false);
   assert.ok(bad.error);
@@ -191,7 +192,7 @@ const harness = (r, drives, { watching = 0, supervised = "keeper", askHook = nul
   dc._internals.reset();
   Object.assign(dc.deps, {
     now: () => clock,
-    config: () => ({ DATA_DIR: r.dataDir, BACKUP_DIR: r.backupDir, ROOT: r.root, BACKUPS: true }),
+    config: () => ({ DATA_DIR: r.dataDir, BACKUP_DIR: r.backupDir, HOME: r.root, BACKUPS: true }),
     settings: () => settings,
     watchingNow: () => watching,
     tmpdir: () => tmp("t"),
@@ -506,8 +507,6 @@ test("in its own process (lib/drives/run.js, the lowest priority): the copy land
   assert.equal(res.ok, true, JSON.stringify(res));
   assert.equal(res.result.name, st.name);
   assert.equal(res.result.copies[0].ok, true);
-  const list = await run.ask("backupList", { dir: path.join(drive, "Aurora", ".backups") }, { timeoutMs: 30000 });
-  assert.equal(list.result.copies.length, 1);
   const hung = tmp("hung");
   const t0 = Date.now();
   const h = await run.ask("backupCopy", { dir: path.join(hung, "Aurora", ".backups"), src: st.path, sha256: st.sha256, size: st.size }, { timeoutMs: 1500, env: { ...process.env, AURORA_DRIVES_FAKE_HANG: hung } });

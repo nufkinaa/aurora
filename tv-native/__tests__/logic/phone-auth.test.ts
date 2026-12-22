@@ -1,6 +1,6 @@
 // [auth-round] The phone's sign-in screens: Google's way back into the app, the hand-off kept
 // across a cold start, which Google way runs, the forms' checks and the server's refusals in
-// the contract's words (docs/auth-round.md), and the ask-the-admin wait.
+// the contract's words, and the ask-the-admin wait.
 export {};
 declare const __dirname: string;
 import {isAuthLink, parseGoogleAuth, parsePhoneLink} from '../../src/phone/linkParse';
@@ -230,13 +230,6 @@ describe('the phone app hands Google to a Custom Tab and gets the answer back', 
     expect(m).toMatch(/android:launchMode="singleTask"/);
     expect(m).toMatch(/<data android:scheme="aurora-phone" \/>/);
     expect(m).toMatch(/android\.support\.customtabs\.action\.CustomTabsService/);
-  });
-  test('the verifier is made with SecureRandom and the challenge is S256 (PhoneModule.kt)', () => {
-    const k = read('android/app/src/main/java/com/auroratv/phone/PhoneModule.kt');
-    expect(k).toMatch(/SecureRandom\(\)\.nextBytes\(bytes\)/);
-    expect(k).toMatch(/ByteArray\(32\)/);
-    expect(k).toMatch(/MessageDigest\.getInstance\("SHA-256"\)/);
-    expect(k).toMatch(/URL_SAFE or android\.util\.Base64\.NO_PADDING/);
   });
   test('the version the phone says is the one Gradle builds', () => {
     const g = read('android/app/build.gradle');

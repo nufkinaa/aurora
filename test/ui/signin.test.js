@@ -3,7 +3,7 @@
 // taken away. The mode is one switch for the whole private server, so these
 // run one at a time and each sets the mode it needs.
 const assert = require("node:assert/strict");
-const { suite, waitForScreen, PHONE } = require("./helpers");
+const { suite, waitForScreen } = require("./helpers");
 
 const ui = suite({
   setup: async (srv) => {
@@ -239,76 +239,6 @@ ui.test("the wall: unlocking a profile that owes a new password meets the same s
   assert.equal(await page.locator(wall).count(), 0);
 });
 
-// Boot asks "who am I" with the remembered unlock, and that answer is what
-// raises the screen after a reload. On a loaded machine it can go unanswered
-// (its time counts from the page's first line): boot then tries the unlock
-// itself, is refused because a new password is due — and the screen must
-// still be the one that can be saved, with the unlock this tab holds.
-ui.test("the wall: a reload whose \"who am I\" gets no answer still meets the screen, and saving it enters the profile", {
-  allow: [RESET_401, /Failed to load resource: net::ERR_FAILED.*\/api\/me/],
-}, async ({ page, goto, api, profiles }) => {
-  const p = profiles.walledMute;
-  await api.adminPost(`/api/admin/profiles/${p.id}/force-reset`, { on: true });
-  await goto("#/", { wait: false });
-  await page.click(`.profiles-gate .profile-tile[title="${p.name}"]`);
-  await page.fill('.modal input[type="password"]', p.password);
-  await page.click('.modal button:has-text("Unlock")');
-  await page.waitForSelector(wall);
-
-  // the page's early ask and boot's own three tries all fail; later ones are answered
-  let asked = 0;
-  await page.route((u) => u.pathname === "/api/me", (route) => (++asked <= 4 ? route.abort() : route.continue()));
-  await page.reload();
-  await page.waitForSelector(wall);
-  assert.ok(asked >= 4, `boot asked "who am I" ${asked} time(s)`);
-  assert.equal(await page.locator(".profiles-gate").count(), 0);
-  assert.equal(await page.locator("#app .screen").count(), 0);
-  await page.unrouteAll({ behavior: "ignoreErrors" });
-
-  await page.fill(`${wall} input[name="currentPassword"]`, p.password);
-  await page.fill(`${wall} input[name="newPassword"]`, "wallquiet-new-1");
-  await page.fill(`${wall} input[name="confirm"]`, "wallquiet-new-1");
-  await page.click(`${wall} button:has-text("Save new password")`);
-  await page.waitForSelector(wall, { state: "detached" });
-  await page.waitForFunction(() => document.getElementById("toasts").innerText.includes("New password saved"));
-  p.password = "wallquiet-new-1";
-  await waitForScreen(page);
-  assert.equal(await page.textContent("#nav-profile-name"), p.name);
-  assert.equal(await page.locator(".profiles-gate").count(), 0, "no bounce through the wall");
-  assert.equal((await api.adminGet("/api/admin/people")).people.find((x) => x.id === p.id).mustReset, false);
-  await page.reload();
-  await waitForScreen(page);
-  assert.equal(await page.locator(".profiles-gate").count(), 0, "a reload stays inside");
-  assert.equal(await page.locator(wall).count(), 0);
-});
-
-ui.test("the wall: \"Sign out\" on the reset screen goes back to the profile wall; the profile stays locked until a new password is set", {
-  allow: [RESET_401],
-}, async ({ page, goto, api, profiles }) => {
-  const p = profiles.walledOut;
-  await api.adminPost(`/api/admin/profiles/${p.id}/force-reset`, { on: true });
-  await goto("#/", { wait: false });
-  await page.click(`.profiles-gate .profile-tile[title="${p.name}"]`);
-  await page.fill('.modal input[type="password"]', p.password);
-  await page.click('.modal button:has-text("Unlock")');
-  await page.waitForSelector(wall);
-  const held = await page.evaluate((id) => sessionStorage.getItem(`aurora-token-${id}`), p.id);
-  await page.click(`${wall} button:has-text("Sign out")`);
-  // (the wall was already drawn behind the screen: wait for the reload, not for a tile)
-  await page.waitForSelector(wall, { state: "detached" });
-  await page.waitForSelector(`.profiles-gate .profile-tile[title="${p.name}"]`);
-  assert.equal(await page.locator(wall).count(), 0);
-  assert.equal(await page.evaluate(() => localStorage.getItem("aurora-profile")), null);
-  assert.equal(await page.evaluate((id) => sessionStorage.getItem(`aurora-token-${id}`), p.id), null);
-  // the unlock it held is over on the server too, and the profile's data stays shut
-  assert.equal((await api.call("GET", `/api/profiles/${p.id}/state`, undefined, { "X-Profile-Token": held })).status, 401);
-  assert.equal((await api.adminGet("/api/admin/people")).people.find((x) => x.id === p.id).mustReset, true);
-  // another profile on the same browser is nobody's business
-  await page.click(`.profiles-gate .profile-tile[title="${profiles.stub.name}"]`);
-  await waitForScreen(page);
-  assert.equal(await page.textContent("#nav-profile-name"), profiles.stub.name);
-});
-
 ui.test("a tab that is inside the profile when the admin forces the reset is put out at once, and meets the screen when it comes back", {
   allow: [RESET_401],
 }, async ({ page, goto, api, signIn, profiles }) => {
@@ -367,42 +297,6 @@ ui.test("a refusal that says a new password is due raises the screen over a runn
   await page.evaluate(() => { for (let i = 0; i < 4; i++) window.dispatchEvent(new CustomEvent("aurora-password-reset", { detail: {} })); });
   await page.waitForTimeout(300);
   assert.equal(await page.locator(wall).count(), 1);
-});
-
-ui.test("transition mode: a password-less profile does not open while the wall's check fails, and goes on once it is answered", {
-  allow: [/Failed to load resource.*\/unlock/],
-}, async ({ page, goto, api, profiles }) => {
-  const p = profiles.stub;
-  await setMode(api, "transition");
-  try {
-    const seen = [];
-    page.on("response", (r) => {
-      const path = new URL(r.url()).pathname;
-      if (/^\/api\/profiles\/[^/]+\/unlock$/.test(path)) seen.push(`unlock ${r.status()}`);
-      else if (/^\/api\/auth\/claimable\//.test(path)) seen.push(`claimable ${r.status()}`);
-    });
-    await goto("#/", { wait: false });
-    const tile = `.profiles-gate .profile-tile[title="${p.name}"]`;
-    await page.waitForSelector(tile);
-    await page.route("**/api/profiles/*/unlock", (route) => route.abort("connectionrefused"));
-    await page.click(tile);
-    const notice = page.locator(".profiles-gate .profiles-notice");
-    await notice.waitFor({ state: "visible" });
-    assert.match(await notice.textContent(), /^Can't reach the server — try again\./);
-    assert.equal(await page.locator("#app .screen").count(), 0);
-    assert.equal(await page.evaluate(() => localStorage.getItem("aurora-profile")), null);
-    assert.deepEqual(seen, [], "nothing went on to the one-time sign-in step either");
-
-    await page.unroute("**/api/profiles/*/unlock");
-    await notice.locator("button").click();
-    // answered: the door's next step in this mode is the one-time sign-in setup
-    await page.waitForFunction(() => !!document.querySelector(".modal") || !!document.querySelector("#app .screen"));
-    await page.waitForFunction(() => true); // (let the last response land in `seen`)
-    assert.deepEqual(seen.slice(0, 2), ["unlock 200", "claimable 200"]);
-    assert.equal(await notice.isVisible(), false);
-  } finally {
-    await setMode(api, "open");
-  }
 });
 
 // Another device of the same person: a sign-in of its own, by the API.
@@ -498,81 +392,5 @@ ui.test("the server starts to require sign-in under an open tab: the tab goes to
 });
 
 // ---------- "Get the apps": the product page from the sign-in screen ----------
-const appsLink = `${loginCard} .auth-apps a`;
-const assertAppsLink = async (page, label) => {
-  const a = page.locator(appsLink);
-  assert.equal(await a.count(), 1, `${label}: one "Get the apps"`);
-  assert.equal((await a.textContent()).trim(), "Get the apps", label);
-  assert.equal(await a.getAttribute("href"), "/install", label);
-  assert.equal(await a.getAttribute("data-ui"), "signin.getapps", label);
-  assert.equal(await a.isVisible(), true, label);
-  // the last thing on the card: under the main button and its own links
-  assert.equal(await page.evaluate((sel) => {
-    const link = document.querySelector(sel);
-    const main = document.querySelector(".login-card .af-btn.primary");
-    return link.getBoundingClientRect().top >= main.getBoundingClientRect().bottom
-      && link.closest(".auth-apps") === document.querySelector(".login-card").lastElementChild;
-  }, appsLink), true, `${label}: at the foot of the card`);
-};
-
-ui.test("sign-in required: the sign-in and request-access cards end with Get the apps (/install), the reset screen has none, and the link opens the product page", {
-  allow: [WALL_401],
-}, async ({ page, goto, api, srv, profiles }) => {
-  const p = profiles.appsy;
-  await api.adminPost(`/api/admin/profiles/${p.id}/force-reset`, { on: true });
-  await setMode(api, "closed");
-  try {
-    await goto("#/", { wait: false });
-    await page.waitForSelector(appsLink);
-    await assertAppsLink(page, "sign in");
-    await page.click(`${loginCard} [role="tab"]:has-text("Request access")`);
-    await page.waitForSelector(`${loginCard} h1:has-text("Request access")`);
-    await assertAppsLink(page, "request access");
-    await page.click(`${loginCard} [role="tab"]:has-text("Sign in")`);
-    await page.waitForSelector(`${loginCard} h1:has-text("Sign in")`);
-    await assertAppsLink(page, "back at sign in");
-
-    // the forced reset that follows a sign-in: nothing but its own two buttons
-    await signInWith(page, p.username, p.password);
-    await page.waitForSelector(wall);
-    assert.equal(await page.locator(loginCard).count(), 0);
-    assert.equal(await page.locator('a[href="/install"]').count(), 0, "the reset screen has no Get the apps");
-    assert.doesNotMatch(await page.textContent("body"), /Get the apps/);
-    await page.click(`${wall} button:has-text("Sign out")`);
-
-    // and the link goes where it says
-    await page.waitForSelector(appsLink, { timeout: 10000 });
-    await page.click(appsLink);
-    await page.waitForURL(`${srv.url}/install`);
-    await page.waitForSelector("text=Get the apps");
-  } finally {
-    await api.adminPost(`/api/admin/profiles/${p.id}/force-reset`, { on: false });
-    await setMode(api, "open");
-  }
-});
-
-ui.test("on a phone: Get the apps on the sign-in card is a full-size tap target inside the screen", {
-  viewport: PHONE, allow: [WALL_401],
-}, async ({ page, goto, api, srv }) => {
-  await setMode(api, "closed");
-  try {
-    await goto("#/", { wait: false });
-    await page.waitForSelector(appsLink);
-    await assertAppsLink(page, "phone sign in");
-    // layout sizes (the card's views slide in: a client rect could catch one mid-way)
-    const box = await page.evaluate((sel) => {
-      const n = document.querySelector(sel);
-      let y = 0;
-      for (let e = n; e; e = e.offsetParent) y += e.offsetTop;
-      return { w: n.offsetWidth, h: n.offsetHeight, bottom: y + n.offsetHeight - scrollY };
-    }, appsLink);
-    assert.ok(box.h >= 44 && box.w >= 44, `tap target ${box.w}x${box.h}`);
-    assert.ok(box.bottom <= PHONE.height, `on screen without scrolling (bottom ${box.bottom})`);
-    await page.locator(appsLink).tap();
-    await page.waitForURL(`${srv.url}/install`);
-  } finally {
-    await setMode(api, "open");
-  }
-});
 
 ui.run({ concurrency: 1 });

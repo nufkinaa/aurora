@@ -13,6 +13,11 @@ export const $ = (sel, root = document) => root.querySelector(sel);
 const focusMod = () => import("./focus.js");
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
+/** Did this person ask their device for less motion? */
+export const reducedMotion = () => {
+  try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; }
+};
+
 // el("div", {class: "card", onclick: fn}, child1, child2...)
 export const el = (tag, attrs = {}, ...children) => {
   const node = document.createElement(tag);
@@ -43,7 +48,7 @@ export const el = (tag, attrs = {}, ...children) => {
 // Transitions API). Where that does not exist, or motion is unwanted, `fn`
 // simply runs.
 export const smooth = (fn) => {
-  if (typeof document === "undefined" || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return void fn();
+  if (typeof document === "undefined" || !document.startViewTransition || reducedMotion()) return void fn();
   try {
     // A second transition starting before this one finishes rejects its
     // promises ("Transition was skipped") — the DOM change still happens, so
@@ -80,7 +85,7 @@ const iosTick = () => {
   }
   hapticInput.click();
 };
-export const canVibrate = () => { try { return typeof navigator.vibrate === "function"; } catch { return false; } };
+const canVibrate = () => { try { return typeof navigator.vibrate === "function"; } catch { return false; } };
 export const haptic = (ms = 12) => {
   try {
     if (canVibrate()) return void navigator.vibrate(ms);
@@ -102,6 +107,9 @@ export const hapticOnRelease = (ms = 12) => {
   window.addEventListener("touchend", fire, true);
   setTimeout(() => { if (releaseArmed) fire(); }, 2500);
 };
+
+// text into a piece of markup
+export const escapeHtml = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 export const svg = (paths, attrs = "") =>
   `<svg viewBox="0 0 24 24" fill="currentColor" ${attrs}>${paths}</svg>`;
@@ -940,7 +948,7 @@ let dialogSeq = 0;
 // the dialogs that are open, the newest last: only the top one answers Esc /
 // Back (a question over a dialog used to close both on one press)
 const dialogStack = [];
-export const dialogButton = (label, onclick, { primary = false, danger = false, ui = null, act = null, attrs = {} } = {}) =>
+const dialogButton = (label, onclick, { primary = false, danger = false, ui = null, act = null, attrs = {} } = {}) =>
   el("button", { type: "button", class: `btn${primary ? " btn-primary" : ""}${danger ? " danger" : ""} focusable`, "data-ui": ui, "data-act": act, onclick, ...attrs }, label);
 export const openDialog = ({
   title, sub = null, icon = null, label = null, body = [], actions = [], size = "m",
@@ -1032,9 +1040,10 @@ export const openDialog = ({
     const t = pick();
     if (t) t.focus({ preventScroll: true });
     // (what opened it may still be settling its own focus — the wall lands on
-    // a tile a moment later: the dialog keeps the focus it chose)
+    // a tile a moment later: the dialog keeps the focus it chose, unless another
+    // one has opened over it)
     setTimeout(() => {
-      if (closed || wrap.contains(document.activeElement)) return;
+      if (closed || dialogStack[dialogStack.length - 1] !== me || wrap.contains(document.activeElement)) return;
       const again = pick();
       if (again) again.focus({ preventScroll: true });
     }, 80);

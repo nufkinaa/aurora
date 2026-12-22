@@ -42,7 +42,6 @@ const AVAIL = {
 };
 const titleWords = (e) =>
   e.parsed.kind === "episode" ? `${e.code}${e.parsed.epTitle ? ` · ${e.parsed.epTitle}` : ""}` : e.parsed.title;
-const fullName = (e) => (e.parsed.kind === "episode" ? `${e.parsed.show} ${titleWords(e)}` : e.parsed.title);
 const metaWords = (e) =>
   [e.parsed.kind !== "episode" && e.parsed.year, e.duration ? fmtClock(e.duration) : null, fmtBytes(e.size)].filter(Boolean).join(" · ");
 const pctOf = (e) => (e.position && e.position.duration > 0 && !e.position.finished ? Math.min(100, (e.position.position / e.position.duration) * 100) : null);

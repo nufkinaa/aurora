@@ -1,6 +1,4 @@
-// Continue Watching's history writes (cw-fix, 2026-11-19), through the real
-// profiles.js in a PRIVATE copy of the server (as test/state-kept.test.js:
-// src/ copied to a temp root with its own config.json and data/):
+// Continue Watching's history writes, through the real route (test/support/home.js):
 //   - a late save (an offline copy's queued minutes) carries `at`: older than
 //     the title's history it is dropped, newer it keeps its own time — it
 //     used to be stamped "now" and take the row back to the plane's episode;
@@ -8,16 +6,14 @@
 //     the row) in its old place (`at`);
 //   - the route says `stale` for a dropped save;
 //   - a library episode whose file is gone is known again by its title row.
-const { test, before, after } = require("node:test");
+const { test, before } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const http = require("http");
+const home = require("./support/home");
 
-const REPO = path.join(__dirname, "..");
-let root, server, base, S, profiles;
-const realFetch = global.fetch;
+let root, base, S, profiles;
 
 const post = (url, body) =>
   new Promise((resolve, reject) => {
@@ -32,38 +28,13 @@ const post = (url, body) =>
   });
 
 before(async () => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-cw-history-"));
-  fs.cpSync(path.join(REPO, "src"), path.join(root, "src"), { recursive: true });
-  fs.copyFileSync(path.join(REPO, "package.json"), path.join(root, "package.json"));
-  fs.symlinkSync(path.join(REPO, "node_modules"), path.join(root, "node_modules"), "junction");
-  fs.mkdirSync(path.join(root, "data", "cache"), { recursive: true });
-  fs.writeFileSync(path.join(root, "config.json"), JSON.stringify({
-    port: 0, libraries: { movies: [], shows: [] }, onlineMetadata: false, skipDatabases: false,
-    autoOcrSubtitles: false, notifications: {}, authMode: "open",
-  }));
-  global.fetch = async (url, ...rest) => {
-    if (String(url).startsWith("http://127.0.0.1:")) return realFetch(url, ...rest);
-    throw new Error("network is not allowed in this test");
-  };
-  S = (p) => require(path.join(root, "src", p));
-  assert.ok(S("config").DATA_DIR.startsWith(root), "the private root is in use, not the repo's data/");
+  const H = home({ libraries: { movies: [], shows: [] } });
+  root = H.root;
+  S = H.S;
   profiles = S("profiles");
   const store = profiles._internals.store;
   for (const id of ["ann", "bob"]) store.data.profiles.push({ id, name: id, color: "#888", avatar: "x" });
-  const express = require(path.join(root, "node_modules", "express"));
-  const app = express();
-  app.use(express.json());
-  app.use(S("routes/profiles"));
-  server = http.createServer(app);
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  base = `http://127.0.0.1:${server.address().port}`;
-});
-
-after(() => {
-  global.fetch = realFetch;
-  if (server) server.close();
-  try { fs.rmdirSync(path.join(root, "node_modules")); } catch { try { fs.unlinkSync(path.join(root, "node_modules")); } catch {} } // the link first, by itself
-  try { fs.rmSync(root, { recursive: true, force: true }); } catch {}
+  base = await H.listen("routes/profiles");
 });
 
 const SILO = (hash, season, episode) => ({ id: `torrent|${hash.padEnd(40, "0")}|0`, type: "movie", title: `Silo · S${season} E${episode}`, imdbId: "tt14688458", season, episode });

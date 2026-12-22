@@ -32,4 +32,4 @@ const sameLanguage = (a, b) => {
   return !!x && !!y && x === y;
 };
 
-module.exports = { iso1, sameLanguage, TO_ISO1 };
+module.exports = { iso1, sameLanguage };

@@ -49,10 +49,11 @@
 // `res.json()`, `res.headers.get()`. globalThis.fetch is looked up on every
 // call, so tests that stub it keep working.
 //
-// status() feeds the admin's /api/admin/metrics and Server → Health card:
+// status() feeds the admin's /api/admin/metrics:
 // per host, calls, failures, timeouts, breaker state, in flight, queued,
 // cache hits and latency.
 "use strict";
+const zlib = require("zlib");
 
 let config = null;
 const cfgUser = () => {
@@ -171,7 +172,7 @@ const stateOf = (host) => {
 const say = (line) => { try { console.warn(`[upstream] ${line}`); } catch {} };
 
 // May this call go out? Throws UpstreamError("open") when not.
-const admitBreaker = (h, s) => {
+const admitBreaker = (h) => {
   if (h.breaker === "closed") return false;
   const now = clock.now();
   if (h.breaker === "open" && now >= h.openUntil) h.breaker = "half-open";
@@ -370,7 +371,7 @@ const run = async (url, opts = {}) => {
   h.n.calls++;
   const noBreaker = opts.breaker === false;
   for (let i = 0; ; i++) {
-    const probe = noBreaker ? false : admitBreaker(h, s);
+    const probe = noBreaker ? false : admitBreaker(h);
     let res = null;
     let err = null;
     const t0 = clock.now();
@@ -451,9 +452,19 @@ const withDeadline = (p, ms, host, onLate) =>
   });
 
 // ---------- the JSON cache ----------
-const CACHE_MAX_BYTES = 24 * 1024 * 1024;
-const ENTRY_MAX_BYTES = 2 * 1024 * 1024;
-const cache = new Map(); // key -> { at, ttl, stale, neg, text, bytes, status }
+// Answers are kept compressed: as text the same answers took up to six times
+// the room (two bytes a letter as soon as one name in it is not Latin) and
+// were the third largest thing in memory. `bytes` is what an entry really is.
+const CACHE_MAX_BYTES = 8 * 1024 * 1024;
+const ENTRY_MAX_BYTES = 1024 * 1024;
+const cache = new Map(); // key -> { at, ttl, stale, neg, z, bytes, status }
+const pack = (text) => {
+  const z = zlib.deflateRawSync(text, { level: 1 });
+  const own = Buffer.allocUnsafeSlow(z.length); // (zlib hands out a piece of a 16 KB buffer)
+  z.copy(own);
+  return own;
+};
+const unpack = (e) => JSON.parse(zlib.inflateRawSync(e.z).toString("utf8"));
 let cacheBytes = 0;
 const inflight = new Map(); // key -> promise of { value, status }
 const cacheKey = (url) => String(url);
@@ -513,7 +524,7 @@ const json = (url, opts = {}) => {
       if (age <= cached.ttl) { h.n.cacheNegative++; return Promise.reject(statusError(host, cached.status, url)); }
     } else if (age <= cached.ttl) {
       h.n.cacheFresh++;
-      return Promise.resolve(JSON.parse(cached.text));
+      return Promise.resolve(unpack(cached));
     }
   }
   // One call per key at a time (a row of cards asking for the same title
@@ -527,7 +538,7 @@ const json = (url, opts = {}) => {
       const { ttlMs: _a, staleMs: _b, negativeMs: _c, cacheKey: _k, deadlineMs: _d, strike: _s, ...fo } = opts;
       const res = await run(url, { ...fo, method: "GET" });
       if (res.status === 404 || res.status === 410) {
-        if (negMs) cachePut(key, { at: clock.now(), ttl: negMs, stale: 0, neg: true, status: res.status, text: null, bytes: 64 });
+        if (negMs) cachePut(key, { at: clock.now(), ttl: negMs, stale: 0, neg: true, status: res.status, z: null, bytes: 256 });
         throw statusError(host, res.status, url);
       }
       if (!res.ok) throw statusError(host, res.status, url);
@@ -535,7 +546,7 @@ const json = (url, opts = {}) => {
       // parsed once here; the FIRST caller gets this object, any other one
       // parses its own copy from the text (nobody can change another's)
       try { r.first = JSON.parse(text); } catch { throw new UpstreamError("status", host, `${host}: answer is not JSON`, 502); }
-      if (ttl) cachePut(key, { at: clock.now(), ttl, stale, neg: false, status: res.status, text, bytes: text.length + 64 });
+      if (ttl) { const z = pack(text); cachePut(key, { at: clock.now(), ttl, stale, neg: false, status: res.status, z, bytes: z.length + 256 }); }
       if (r.late) h.n.lateFills++;
       return text;
     })();
@@ -548,7 +559,7 @@ const json = (url, opts = {}) => {
   if (cached && !cached.neg) {
     h.n.cacheStale++;
     p.catch(() => {});
-    return Promise.resolve(JSON.parse(cached.text));
+    return Promise.resolve(unpack(cached));
   }
   const own = (text) => {
     if (rec.first !== undefined && !rec.given) { rec.given = true; const v = rec.first; rec.first = undefined; return v; }
@@ -558,7 +569,7 @@ const json = (url, opts = {}) => {
     // the host failed: an answer kept from before covers it
     if (e && e.status !== 404 && e.status !== 410) {
       const old = ttl ? cache.get(key) : null;
-      if (old && !old.neg) { h.n.staleOnError++; return JSON.parse(old.text); }
+      if (old && !old.neg) { h.n.staleOnError++; return unpack(old); }
     }
     throw e;
   });
@@ -609,7 +620,6 @@ const failureCount = () => {
   return n + forgottenFailures;
 };
 let forgottenFailures = 0;
-const openBreakers = () => [...hosts.values()].filter((h) => h.breaker !== "closed").map((h) => h.host);
 
 // A call a caller stopped waiting for by its own clock (the picture route
 // races its fetch against a few seconds): one strike, as a page deadline is.
@@ -648,7 +658,7 @@ const stream = async (url, opts = {}) => {
   const s = settingsFor(host);
   h.lastAt = clock.now();
   h.n.calls++;
-  const probe = admitBreaker(h, s);
+  const probe = admitBreaker(h);
   const ctrl = new AbortController();
   const onAbort = () => ctrl.abort();
   if (opts.signal) { if (opts.signal.aborted) ctrl.abort(); else opts.signal.addEventListener("abort", onAbort, { once: true }); }
@@ -704,7 +714,7 @@ const stream = async (url, opts = {}) => {
 
 module.exports = {
   stream,
-  fetch: upFetch, json, within, status, openBreakers, failureCount, tooSlow, UpstreamError, hostOf,
+  fetch: upFetch, json, within, status, failureCount, tooSlow, UpstreamError,
   DEFAULTS, HOSTS,
   _internals: { clock, hosts, cache, inflight, settingsFor, stateOf, _reset },
 };

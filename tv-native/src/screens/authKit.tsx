@@ -1,5 +1,5 @@
 // [auth-round] The pieces of the TV's sign-in screens (SignIn.tsx, Reset.tsx,
-// NewPassword.tsx), in the round's look (docs/auth-round.md section 3), the
+// NewPassword.tsx), in the round's look, the
 // same as the website and the phone app, sized for ten feet:
 //
 //   - the night sky with the aurora glow (the app's own ambient canvas) as the
@@ -18,7 +18,6 @@ import {
   AccessibilityInfo,
   ActivityIndicator,
   Animated,
-  Easing,
   Image,
   Keyboard,
   ScrollView,
@@ -36,6 +35,7 @@ import Focusable from '../components/Focusable';
 import {useCanvasScale} from '../canvas';
 import {liftFor} from '../authLift';
 import {passwordStrength} from '../passRules';
+import {EASE} from '../theme';
 
 const BEAM = require('../assets/logo-mark.png');
 
@@ -53,7 +53,7 @@ export const A = {
   mint: '#3fd8a4',
   notice: '#f0c67e',
 };
-export const R = {control: 12, panel: 20};
+const R = {control: 12, panel: 20};
 // the site's --g-fill (glass.css): the sheen on a glass surface
 const G_FILL = 'linear-gradient(135deg, rgba(255,255,255,0.09) 0%, rgba(255,255,255,0.025) 55%, rgba(255,255,255,0.06) 100%)';
 const MAIN_FILL = 'linear-gradient(115deg, rgb(63,216,164) 0%, rgb(127,140,255) 90%)';
@@ -67,7 +67,7 @@ function useMountValue<T>(v: T): T {
 
 /** The TV was asked for less movement (Settings → Accessibility → Remove animations):
  *  no focus scale on these screens, nothing slides. */
-export function useReducedMotion() {
+function useReducedMotion() {
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
     let live = true;
@@ -112,7 +112,7 @@ export function AuthShell({children, top, width = 840}: {children: React.ReactNo
       if (Math.abs(to - lifted.current) < 1) return;
       lifted.current = to;
       if (reduced) y.setValue(-to);
-      else Animated.timing(y, {toValue: -to, duration: 200, easing: Easing.bezier(0.2, 0.7, 0.2, 1), useNativeDriver: true}).start();
+      else Animated.timing(y, {toValue: -to, duration: 200, easing: EASE, useNativeDriver: true}).start();
     },
     [reduced, y],
   );

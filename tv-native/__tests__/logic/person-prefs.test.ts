@@ -5,7 +5,6 @@
 import {
   afterPush,
   changePerson,
-  DEVICE_KEYS,
   emptyRecord,
   PERSON_DEFAULTS,
   PERSON_KEYS,
@@ -38,8 +37,7 @@ describe('which settings are whose', () => {
       'autoplayNext', 'dialogueBoost', 'matchFrameRate', 'nightMode', 'readyNotice', 'smartCleanup', 'smartDownloads',
       'subBg', 'subColor', 'subLang', 'subOpacity', 'subPos', 'subSize', 'subWeight', 'subsDefault', 'surround', 'usageStats', 'voiceLang',
     ]);
-    for (const k of DEVICE_KEYS) expect(PERSON_KEYS as string[]).not.toContain(k);
-    for (const k of [...PERSON_KEYS, ...DEVICE_KEYS]) expect(PREFS_DEFAULTS).toHaveProperty(k);
+    for (const k of PERSON_KEYS) expect(PREFS_DEFAULTS).toHaveProperty(k);
     // the defaults the two clients share
     expect(PERSON_DEFAULTS).toEqual({
       autoplayNext: true, subsDefault: true, subLang: 'any', voiceLang: 'auto', usageStats: true, smartDownloads: true, smartCleanup: true,
@@ -309,7 +307,7 @@ describe('personSync', () => {
 });
 
 // ------------------------------------------------- player options (2026-10-19)
-import {upgradeRecord, MOVE_GEN, styleOf} from '../../src/personPrefs';
+import {upgradeRecord, MOVE_GEN} from '../../src/personPrefs';
 import {
   cueBottomFor,
   cueLook,
@@ -323,7 +321,7 @@ import {
   CUE_PX,
   OUTLINE_OFFSETS,
 } from '../../src/subStyle';
-import {fxReason, AUDIO_FX_NAMES, AUDIO_FX_DEFAULTS} from '../../src/audioFx';
+import {fxReason} from '../../src/audioFx';
 
 describe('player options: the person carries them', () => {
   test('night mode, dialogue boost and the six subtitle choices are read off a profile — only real values', () => {
@@ -331,7 +329,6 @@ describe('player options: the person carries them', () => {
       readPerson({nightMode: true, dialogueBoost: 'yes', subSize: 'XL', subColor: 'pink', subBg: 'outline', subOpacity: 50, subWeight: 'normal', subPos: 'raised'}),
     ).toEqual({nightMode: true, subSize: 'XL', subBg: 'outline', subOpacity: 50, subWeight: 'normal', subPos: 'raised'});
     expect(readPerson({subOpacity: '50', subSize: 'xl'})).toEqual({});
-    expect(styleOf({subColor: 'yellow'})).toEqual({...SUB_STYLE_DEFAULTS, subColor: 'yellow'});
   });
 
   test('THE MOVE, for a person this box already knew (a record from before): the old size and plate join them once', () => {
@@ -425,11 +422,6 @@ describe('the subtitle look (subStyle.ts)', () => {
 });
 
 describe('night mode and dialogue boost (audioFx.ts)', () => {
-  test('the names and the defaults are the site\'s', () => {
-    expect(AUDIO_FX_NAMES).toEqual({nightMode: 'Night mode', dialogueBoost: 'Dialogue boost'});
-    expect(AUDIO_FX_DEFAULTS).toEqual({nightMode: false, dialogueBoost: false});
-  });
-
   test('when they cannot apply, one line says why', () => {
     const ok = {supported: true, sdk: 30, passthrough: false, offload: false, channels: 2, active: true, error: null};
     expect(fxReason(ok)).toBeNull();

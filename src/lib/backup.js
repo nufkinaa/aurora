@@ -55,9 +55,7 @@
 //   household-recs.json   what the household recommended to one another (media/household.js)
 //   intro-auto.json       detected intros/credits (hours of CPU to redo)
 //   imdb-map.json         title → IMDb id matches (tiny; saves re-asking)
-//   watch-history.json    the admin's "who watched what" log
 //   watch-sessions.json   viewing sessions (analytics)
-//   telemetry-hours.json  90 days of hourly load
 //   usage/*.jsonl         usage events
 //   avatars/*             profile pictures
 //   ../config.json, ../.env
@@ -131,6 +129,7 @@ const path = require("path");
 const zlib = require("zlib");
 const crypto = require("crypto");
 const { promisify } = require("util");
+const { pad2 } = require("./util");
 
 const gzip = promisify(zlib.gzip);
 const gunzip = promisify(zlib.gunzip);
@@ -245,7 +244,6 @@ const tarUnpack = (buf) => {
 
 // ------------------------------------------------------------- naming
 
-const pad2 = (n) => String(n).padStart(2, "0");
 const nameFor = (ms) => {
   const d = new Date(ms);
   return `aurora-backup-${d.getUTCFullYear()}${pad2(d.getUTCMonth() + 1)}${pad2(d.getUTCDate())}-${pad2(d.getUTCHours())}${pad2(d.getUTCMinutes())}${pad2(d.getUTCSeconds())}.tar.gz`;
@@ -772,8 +770,8 @@ const liveOpts = () => {
     mirrorDir: config.BACKUP_MIRROR_DIR || null,
     version,
     configFiles: [
-      { abs: path.join(config.ROOT, "config.json"), as: "config/config.json" },
-      { abs: path.join(config.ROOT, ".env"), as: "config/.env" },
+      { abs: path.join(config.HOME, "config.json"), as: "config/config.json" },
+      { abs: path.join(config.HOME, ".env"), as: "config/.env" },
     ],
   };
 };
@@ -1192,7 +1190,7 @@ if (require.main === module) {
         });
         if (String(answer).trim().toLowerCase() !== "restore") { console.log("Nothing was changed."); return; }
       }
-      const r = await restoreLive({ archivePath: archive, dataDir: config.DATA_DIR, backupDir: config.BACKUP_DIR, root: config.ROOT, withConfig, version: liveOpts().version });
+      const r = await restoreLive({ archivePath: archive, dataDir: config.DATA_DIR, backupDir: config.BACKUP_DIR, root: config.HOME, withConfig, version: liveOpts().version });
       console.log(`Restored ${r.restored} data file(s)${r.configRestored ? ` and ${r.configRestored} config file(s)` : ""} from ${r.snapshot}.`);
       console.log(`The state from before is in ${r.preRestore} — restore that one to undo this. Start Aurora now.`);
     } else {

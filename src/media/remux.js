@@ -55,7 +55,7 @@ const RETIRED_MS = 5000;
 // a failed job's dir is deleted, so the player's next playlist poll used to
 // start the same ffmpeg again — on a file damaged a few seconds past the
 // offset, that was a new encoder every few seconds for as long as the player
-// kept asking (36 and 47 encoder starts in 150 s, tools/stream-net-rig,
+// kept asking (36 and 47 encoder starts in 150 s,
 // 2026-11-28), and the picture never moved on. Now a poll never starts a job
 // that has failed there (only a viewer's deliberate move — `seek` — may try
 // it once more), and twice in a row is the answer for a while: the request is
@@ -286,7 +286,7 @@ const touch = (id, mtime, vcodec, ss, fmt, audio = 0, viewer = null, file = null
 // playlist, the files and ffmpeg's state are exactly where they were) and
 // resumed when the reader is AHEAD_MIN segments from the end of what is
 // made. If the OS will not pause it, it runs on, as before.
-const AHEAD_MAX = 50; // 6 s segments: 5 minutes of film
+const AHEAD_MAX = 50; // ~5 minutes of a copy (6 s segments), ~2 of an encode (a keyframe every 48 frames)
 const AHEAD_MIN = 20; // 2 minutes
 const PAUSE_RETRY_MS = 60 * 1000;
 const RESUME_RETRY_MS = 5 * 1000;
@@ -434,7 +434,7 @@ const ensure = (videoPath, id, opts = {}) => {
   return tonemap.sourceFacts(`${videoPath}:${mtime}`, videoPath).then((f) => ensureJob(videoPath, id, opts, f));
 };
 
-const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt = null, vtag = false, audio = 0, snd = null } = {}, hdrFacts = null) => {
+const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt = null, vtag = false, audio = 0, snd = null, viewer = null } = {}, hdrFacts = null) => {
   audio = Math.max(0, Math.min(31, parseInt(audio, 10) || 0));
   const sound = soundOf(videoPath, audio, snd);
   let mtime = 0;
@@ -477,8 +477,8 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
   // seek failed and playback restarted with an empty buffer (diagnosed on the
   // torrent side; identical structure here). A job with no playlist yet has no
   // viewer, so it can go immediately and free its slot.
-  // Two devices transcoding the SAME file at once would fight over this — an
-  // acceptable trade for seeks that always work.
+  // Only the viewer's own: a job somebody else is watching the same film from
+  // goes on (two devices in one film used to stop each other's stream).
   // ONLY a deliberate move by the viewer (`seek`) retires another offset — a
   // background playlist poll that re-creates a died job would otherwise kill the
   // seek in flight (diagnosed on the torrent side; identical structure here).
@@ -486,7 +486,7 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
   const victims = [];
   if (seek) {
     for (const [d, j] of jobs) {
-      if (d === dir || !j.proc) continue;
+      if (d === dir || !j.proc || (viewer && goodbye.othersIn(j, viewer))) continue;
       const base = path.basename(d);
       if (base !== samePrefix && !base.startsWith(`${samePrefix}-`)) continue;
       if (fs.existsSync(path.join(d, "index.m3u8"))) victims.push([d, j]);
@@ -752,6 +752,7 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
     } catch {}
   }
 
+  goodbye.note(job, viewer);
   jobs.set(dir, job);
   return job.ready;
 };

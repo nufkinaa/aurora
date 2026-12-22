@@ -15,24 +15,15 @@
 import { toast } from "./ui.js";
 import { state } from "./state.js";
 import { api } from "./api.js";
+import { ls } from "./store.js";
 
 const KEY = "aurora-narrator";
 
 // ---------------------------------------------------------------- storage
 // One small localStorage blob per browser. Corrupt or unavailable storage
 // (private mode, quota) must degrade to "no jokes", never to an exception.
-const read = () => {
-  try {
-    return JSON.parse(localStorage.getItem(KEY) || "{}") || {};
-  } catch {
-    return {};
-  }
-};
-const write = (data) => {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(data));
-  } catch {}
-};
+const read = () => ls.json(KEY, {});
+const write = (data) => ls.setJson(KEY, data);
 
 const today = () => new Date().toISOString().slice(0, 10);
 const pid = () => (state.profile && state.profile.id) || "anon";
@@ -86,7 +77,7 @@ const BINGE = [
   [6 * 3600, "Six hours. The sofa has your exact shape now."],
   [4 * 3600, "Four hours today. The sun came up, did its thing, and left. You were here."],
 ];
-export function onWatchTime(watchSec) {
+function onWatchTime(watchSec) {
   try {
     const hit = BINGE.find(([at]) => watchSec >= at);
     if (!hit) return;
@@ -102,7 +93,7 @@ const AWAY = [
   [14, "Two weeks. The watchlist waited. I waited. Nobody else did, but I did."],
   [7, (d) => `${d} days. Not that anyone was counting. (It was ${d}.)`],
 ];
-export function onReturn(awayDays) {
+function onReturn(awayDays) {
   try {
     const d = Number(awayDays) || 0;
     const hit = AWAY.find(([at]) => d >= at);
@@ -114,7 +105,7 @@ export function onReturn(awayDays) {
 }
 
 // Nothing good is chosen at 3am.
-export function onLateNight() {
+function onLateNight() {
   try {
     const h = new Date().getHours();
     if (h < 2 || h >= 5) return;
@@ -141,7 +132,7 @@ export function onListGraveyard(savedCount, startedCount) {
 }
 
 // Someone who loves everything, or nothing.
-export function onRatingSpread() {
+function onRatingSpread() {
   try {
     const vals = Object.values(state.ratings || {});
     if (vals.length < 6) return;
@@ -177,11 +168,6 @@ export function onSurprise() {
     const n = bump("dice");
     if (n === 5) say("Five rolls. The dice are fine. You're the problem.", "🎲");
     if (n === 10) say("Ten. Just pick one. Any one. I'll wait.", "🎲");
-  } catch {}
-}
-export function onSurpriseAccepted() {
-  try {
-    resetCount("dice");
   } catch {}
 }
 

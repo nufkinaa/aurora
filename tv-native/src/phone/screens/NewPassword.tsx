@@ -1,5 +1,5 @@
 // The blocking password step on the phone (AppRoot's "reset" stage), in the sign-in
-// panel's look (phone/auth/ui.tsx). Two cases, as the server says (docs/auth-round.md):
+// panel's look (phone/auth/ui.tsx). Two cases, as the server says:
 //
 //   Set a password       the profile signs in with Google only and has no password yet
 //                        (the login shape's / /api/me's passwordSetup): saved with

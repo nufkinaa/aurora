@@ -16,7 +16,7 @@
 html[data-look="glass"] {
   --g-radius: 20px;
   --g-radius-l: 30px;
-  /* ---- the material (2026-11-10 — docs/glass-apple.md) -------------------
+  /* ---- the material (2026-11-10) -------------------
      Apple's dark glass, measured off elia's iPhone: a dark NEUTRAL body that
      lets through about a quarter of what is behind it (colour arrives by the
      blur's saturation, not by a tint of ours); white words that read over
@@ -35,8 +35,7 @@ html[data-look="glass"] {
        --g-lift        a hover / pressed step, laid over any of the three
        --g-well        the chosen tab: a darker capsule pressed into the bar,
                        its word in the accent (--g-ink-on)
-     One body colour (--g-tint) for all of it. The numbers and the contrast
-     they give are in docs/glass-apple.md and docs/qa/glass-apple/contrast.md. */
+     One body colour (--g-tint) for all of it. */
   --g-tint: 40, 40, 46;
   --g-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0) 48%);
   --g-fill: var(--g-sheen), linear-gradient(rgba(var(--g-tint), 0.72), rgba(var(--g-tint), 0.72));
@@ -113,7 +112,6 @@ html[data-look="glass"] {
   --text-faint: #8c93a8;
   --radius: 16px;
   --radius-l: 24px;
-  --t-slow: 420ms;
 }
 /* the chosen tab's word: the profile's accent, lifted towards white so it
    holds 4.5:1 on the well whatever the accent (a browser without color-mix
@@ -170,10 +168,6 @@ html[data-look="glass"] body {
 html[data-look="glass"] body::before,
 html[data-look="glass"] body::after {
   display: none; /* the classic drifting blooms + grain: the sky does that job now */
-}
-/* the nav's own strip aurora is redundant under a whole sky */
-html[data-look="glass"] .nav-aurora {
-  display: none;
 }
 
 /* ---------- glass material ---------- */
@@ -232,20 +226,17 @@ html[data-look="glass"] .upnext,
 html[data-look="glass"] .resume-card,
 html[data-look="glass"] .pref-section,
 html[data-look="glass"] .pair-card,
-html[data-look="glass"] .request-sent,
 html[data-look="glass"] .dl-callout,
 html[data-look="glass"] .detail-rate,
 html[data-look="glass"] .season-island,
 html[data-look="glass"] .episode,
 html[data-look="glass"] .episode-wrap,
 html[data-look="glass"] .search-box,
-html[data-look="glass"] .source-row,
 html[data-look="glass"] .taste-tile,
 html[data-look="glass"] .party-strip-item,
 html[data-look="glass"] .dl-row,
 html[data-look="glass"] .chip,
 html[data-look="glass"] .cat-pill,
-html[data-look="glass"] .source-filter,
 html[data-look="glass"] .picker-btn {
   --text-faint: var(--g-ink-quiet);
   --text-dim: var(--g-ink-dim);
@@ -582,13 +573,6 @@ html[data-look="glass"] .hero .hero-backdrop {
 }
 html[data-look="glass"] .hero .hero-backdrop.art::after {
   display: none;
-}
-html[data-look="glass"] .hero-layer {
-  /* the art fills the slab; the dissolve is the slab's own gradient below */
-  -webkit-mask-image: none;
-  mask-image: none;
-  inset: 0;
-  transform: none;
 }
 html[data-look="glass"] .hero-fade {
   -webkit-mask-image: none;
@@ -988,7 +972,6 @@ html[data-look="glass"] .resume-btn .resume-peek {
 html[data-look="glass"] .chip,
 html[data-look="glass"] .cat-pill,
 html[data-look="glass"] .season-pill,
-html[data-look="glass"] .source-filter,
 html[data-look="glass"] .picker-btn {
   border-radius: 999px;
   background: var(--g-fill-chip);
@@ -999,16 +982,14 @@ html[data-look="glass"] .picker-btn {
 html[data-look="glass"] .chip.on,
 html[data-look="glass"] .cat-pill.active,
 html[data-look="glass"] .cat-pill.on,
-html[data-look="glass"] .season-pill.active,
-html[data-look="glass"] .source-filter.active {
+html[data-look="glass"] .season-pill.active {
   /* the chosen one, as in the bars: the darker well, its word in the accent */
   background: linear-gradient(var(--g-well), var(--g-well)), var(--g-fill-chip);
   color: var(--g-ink-on);
   box-shadow: var(--g-well-edge);
 }
 html[data-look="glass"] .season-bar,
-html[data-look="glass"] .filter-bar,
-html[data-look="glass"] .source-filters {
+html[data-look="glass"] .filter-bar {
   gap: 4px;
 }
 
@@ -1051,7 +1032,6 @@ html[data-look="glass"] .suggest-list {
 }
 html[data-look="glass"] .pref-section,
 html[data-look="glass"] .pair-card,
-html[data-look="glass"] .request-sent,
 html[data-look="glass"] .taste-tile {
   background: rgba(255, 255, 255, 0.05);
   border: 0;
@@ -1305,124 +1285,8 @@ html[data-look="glass"] .episode-sub .ep-dur {
   html[data-look="glass"] .episode-kicker-dur { display: none; }
   html[data-look="glass"] .episode-sub .ep-dur { display: inline; }
   html[data-look="glass"] .ep-action { width: 40px; }
-  /* the rail gives the release name a little room back now that the
-     Stream pill sits beside it */
-  html[data-look="glass"] .source-row-wrap > .source-dl { width: 58px; }
 }
-/* A source card is ONE glass surface: the card (.source-row-wrap) carries
-   the fill, the edge light and the state colour on its border (green when
-   owned, amber for the pinned best pick); the play area and the action rails
-   inside it are transparent and share its corners. Each used to paint its
-   own rounded glass box inside the card — three radii, three edges, a 48px
-   circle floating in a 68px slot. */
-html[data-look="glass"] .source-row-wrap {
-  border-radius: 16px;
-  background: var(--g-fill);
-  box-shadow: var(--g-edge);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-}
-html[data-look="glass"] .source-row-wrap:hover {
-  box-shadow: var(--g-edge), 0 8px 26px rgba(0, 0, 0, 0.3);
-}
-html[data-look="glass"] .source-row-wrap:has(> .source-row.owned) {
-  border-color: rgba(74, 222, 128, 0.45);
-}
-/* the pinned best pick keeps its amber edge (the shorthand above would win) */
-html[data-look="glass"] .source-box .source-row-wrap.best-pinned {
-  border-color: rgba(245, 197, 66, 0.38);
-}
-html[data-look="glass"] .source-row-wrap > .source-row {
-  background: none;
-  box-shadow: none;
-  border-radius: 15px 0 0 15px;
-}
-html[data-look="glass"] .source-row-wrap > .source-row:last-child {
-  border-radius: 15px;
-}
-html[data-look="glass"] .source-row-wrap > .source-row.owned {
-  background: linear-gradient(90deg, rgba(74, 222, 128, 0.14), transparent 60%);
-}
-html[data-look="glass"] .source-row-wrap > .source-row:hover,
-html[data-look="glass"] .source-row-wrap > .source-row:focus:not(:focus-visible) {
-  background: rgba(255, 255, 255, 0.06);
-  box-shadow: none; /* pointer focus reads as hover; the ring is for keys and remotes */
-}
-html[data-look="glass"] .source-row-wrap > .source-row.owned:hover,
-html[data-look="glass"] .source-row-wrap > .source-row.owned:focus:not(:focus-visible) {
-  background: linear-gradient(90deg, rgba(74, 222, 128, 0.2), rgba(255, 255, 255, 0.06) 60%);
-}
-html[data-look="glass"] .source-row-wrap > .source-row:focus-visible {
-  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.9);
-}
-/* the rails: SAVE (to the server), DEVICE, OFFLINE — the same 66px column,
-   a hairline between, the card's own right corners on the last one */
-html[data-look="glass"] .source-row-wrap > .source-dl {
-  width: 66px;
-  height: auto;
-  align-self: stretch;
-  flex: none;
-  padding: 0;
-  border: 0;
-  border-left: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  color: rgba(243, 244, 248, 0.8);
-}
-html[data-look="glass"] .source-row-wrap > .source-dl:last-child {
-  border-radius: 0 15px 15px 0;
-}
-/* the SAVE rail is the card's main press: accent-tinted, in glass too */
-html[data-look="glass"] .source-row-wrap > .source-dl {
-  background: rgba(var(--accent-rgb, 139, 123, 255), 0.16);
-  color: #fff;
-}
-html[data-look="glass"] .source-row-wrap > .source-dl:hover,
-html[data-look="glass"] .source-row-wrap > .source-dl:focus {
-  background: rgba(var(--accent-rgb, 139, 123, 255), 0.32);
-}
-html[data-look="glass"] .source-stream {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.05);
-}
-html[data-look="glass"] .source-stream:hover,
-html[data-look="glass"] .source-stream:focus {
-  background: rgba(255, 255, 255, 0.14);
-  color: #fff;
-  box-shadow: var(--focus-ring);
-}
-html[data-look="glass"] .source-row-wrap > .source-dl:hover,
-html[data-look="glass"] .source-row-wrap > .source-dl:focus {
-  background: rgba(255, 255, 255, 0.1);
-  box-shadow: none;
-  color: #fff;
-}
-html[data-look="glass"] .source-row-wrap > .source-dl:focus-visible {
-  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.9);
-}
-html[data-look="glass"] .source-row-wrap > .source-dl.done,
-html[data-look="glass"] .source-row-wrap > .source-dl.saved {
-  color: #86efac;
-}
-html[data-look="glass"] .source-row-wrap > .source-dl.failed {
-  color: #f87171;
-}
-html[data-look="glass"] .source-row-wrap > .source-dl.on {
-  color: #c7bfff;
-}
-html[data-look="glass"] .source-quality,
-html[data-look="glass"] .source-best,
-html[data-look="glass"] .source-owned,
-html[data-look="glass"] .source-last,
-html[data-look="glass"] .source-getting,
-html[data-look="glass"] .source-cam,
-html[data-look="glass"] .source-pack,
-html[data-look="glass"] .owned-chip {
+html[data-look="glass"] .source-owned {
   border-radius: 999px;
 }
 html[data-look="glass"] .dl-callout {
@@ -1640,8 +1504,7 @@ html[data-look="glass"] .party-code span {
     width: auto;
     bottom: calc(var(--dock-h, 224px) + 24px);
   }
-  html[data-look="glass"] .player .skip-intro,
-  html[data-look="glass"] .player .mark-chip {
+  html[data-look="glass"] .player .skip-intro {
     right: 16px;
     bottom: calc(var(--dock-h, 224px) + 24px);
   }
@@ -1759,19 +1622,6 @@ html[data-look="glass"] .screen > .rm-sheet-wrap {
     animation: none;
   }
 }
-/* the hero art breathes: a 30s zoom + drift, only while the tab is visible */
-html[data-look="glass"] .hero-layer.on {
-  animation: g-kb 30s ease-in-out infinite alternate;
-}
-@keyframes g-kb {
-  from { transform: scale(1.02); }
-  to { transform: scale(1.08) translate(-1.2%, -0.8%); }
-}
-@media (prefers-reduced-motion: reduce) {
-  html[data-look="glass"] .hero-layer.on {
-    animation: none;
-  }
-}
 
 /* ---------- phone overrides that must win over the section rules above ---------- */
 html[data-look="glass"] .nav-gear {
@@ -1832,7 +1682,6 @@ html[data-look="glass"] .suggest-list {
 html[data-look="glass"] .chip,
 html[data-look="glass"] .cat-pill,
 html[data-look="glass"] .season-pill,
-html[data-look="glass"] .source-filter,
 html[data-look="glass"] .nav-item,
 html[data-look="glass"] .hero-pick,
 html[data-look="glass"] .pbtn,
@@ -1879,21 +1728,16 @@ html[data-look="glass"] .nav-dl.ready {
 }
 /* episode rows, source rows and download rows enter with a stagger when a list repaints */
 html[data-look="glass"] .episode-list > *,
-html[data-look="glass"] .source-list > *,
 html[data-look="glass"] .dl-list > * {
   animation: g-reveal 420ms var(--ease) both;
 }
 html[data-look="glass"] .episode-list > :nth-child(2),
-html[data-look="glass"] .source-list > :nth-child(2),
 html[data-look="glass"] .dl-list > :nth-child(2) { animation-delay: 40ms; }
 html[data-look="glass"] .episode-list > :nth-child(3),
-html[data-look="glass"] .source-list > :nth-child(3),
 html[data-look="glass"] .dl-list > :nth-child(3) { animation-delay: 80ms; }
 html[data-look="glass"] .episode-list > :nth-child(4),
-html[data-look="glass"] .source-list > :nth-child(4),
 html[data-look="glass"] .dl-list > :nth-child(4) { animation-delay: 120ms; }
 html[data-look="glass"] .episode-list > :nth-child(n + 5),
-html[data-look="glass"] .source-list > :nth-child(n + 5),
 html[data-look="glass"] .dl-list > :nth-child(n + 5) { animation-delay: 160ms; }
 /* loading placeholders shimmer instead of sitting flat */
 html[data-look="glass"] .skeleton,
@@ -1935,7 +1779,6 @@ html[data-look="glass"] .focusable {
   html[data-look="glass"] .card-tag.live,
   html[data-look="glass"] .nav-dl.ready,
   html[data-look="glass"] .episode-list > *,
-  html[data-look="glass"] .source-list > *,
   html[data-look="glass"] .dl-list > *,
   html[data-look="glass"] .skeleton,
   html[data-look="glass"] .player .skip-intro,
@@ -1981,7 +1824,6 @@ html[data-look="glass"] .party-strip {
    afloat); everything else carries it. */
 html[data-look="glass"] .pref-section,
 html[data-look="glass"] .pair-card,
-html[data-look="glass"] .request-sent,
 html[data-look="glass"] .dl-callout,
 html[data-look="glass"] .detail-rate,
 html[data-look="glass"] .season-island,
@@ -2007,7 +1849,6 @@ html[data-look="glass"] .toast {
    pane; what carries a paragraph or a form over anything is the thick one */
 html[data-look="glass"] .pref-section,
 html[data-look="glass"] .pair-card,
-html[data-look="glass"] .request-sent,
 html[data-look="glass"] .dl-callout,
 html[data-look="glass"] .detail-rate,
 html[data-look="glass"] .season-island {
@@ -2022,7 +1863,6 @@ html[data-look="glass"] .look-notice {
   box-shadow: var(--g-edge-thick), var(--g-shadow);
 }
 html[data-look="glass"] .episode,
-html[data-look="glass"] .source-row,
 html[data-look="glass"] .taste-tile,
 html[data-look="glass"] .party-strip-item {
   /* Tint, not blur: a season is 10–24 of these cards and a sources list up to
@@ -2040,7 +1880,6 @@ html[data-look="glass"] .episode {
 }
 html[data-look="glass"] .episode:hover,
 html[data-look="glass"] .episode:focus,
-html[data-look="glass"] .source-row:hover,
 html[data-look="glass"] .party-strip-item:hover {
   background: var(--g-lift), var(--g-fill-slab);
 }
@@ -3408,11 +3247,6 @@ html[data-look="glass"] .pbtn.big svg {
   .screen.has-sources-fold > .sources-section {
     padding-top: 10px;
   }
-  .screen.has-sources-fold > .sources-section > .source-hint,
-  /* the callout under it says the same thing in a friendlier voice */
-  .sources-section > .source-hint:has(+ .dl-callout) {
-    display: none;
-  }
 
   /* ---- X-Ray on a phone ----
      The "hero" here is the whole title (cover, Play, synopsis, rating), so
@@ -3907,8 +3741,8 @@ html[data-look="glass"]:root .card.wide .card-progress {
      also saturates and brightens — turned into colourful smears, and the
      labels (light or, where navTone.js flipped them, dark) were lost on
      them. Now it is the colour this glass shows over the sky, blue at the
-     left and navy to the right, as the phone app paints its bar
-     (docs/android-phone/WEB-PARITY.md), strong enough for AA contrast over
+     left and navy to the right, as the phone app paints its bar,
+    strong enough for AA contrast over
      a white poster, and the blur no longer saturates. Same blur radius, same
      one layer: nothing new to draw. */
   /* (2026-11-10: that floor is now the one material every bar wears — the
@@ -4400,7 +4234,7 @@ html[data-look="glass"] .nav .nav-item:active {
     transition: color 0.2s ease, background-color 0.2s ease;
   }
 }
-/* (2026-11-10: the glass is dark over anything now — docs/glass-apple.md —
+/* (2026-11-10: the glass is dark over anything now,
    so the words no longer turn dark over a bright picture: white reads there
    too, and a word that flips half-way across a poster was the one moment it
    did not. navTone.js still marks the buttons; nothing hangs on the mark.) */
@@ -5269,7 +5103,7 @@ html[data-look="glass"] .player .menu,
    Home after one scroll, 47 without. What the held filter also did was paint
    the poster as a layer of its own in the card's stacking order, over the
    card's hairline; `img-late` — the picture arrived late, ui.js posterImg —
-   keeps exactly that, without the layer: tools/webperf/fillproof.js.) */
+   keeps exactly that, without the layer.) */
 .img-blurup.img-in:not(.img-now) { animation: blurup-in 0.4s var(--ease); }
 .img-blurup.img-in.img-late { isolation: isolate; }
 @keyframes blurup-in {
@@ -5984,7 +5818,7 @@ html[data-fx="lite"] .person-viewer-slide img.person-viewer-up { transition: non
     background: linear-gradient(135deg, #8cffbe, #7fd1e8);
     box-shadow: 0 0 10px rgba(140, 255, 190, 0.8);
   }
-  /* the words fit, measured (js/navmore.js fitBar, NAV.md section 1): the
+  /* the words fit, measured (js/navmore.js fitBar): the
      sides come in (6 -> 2 px), then the words step down, then More is the menu's three lines */
   html[data-look="glass"]:root .nav-items.fit-pad .nav-item { padding-left: 2px; padding-right: 2px; }
   html[data-look="glass"]:root .nav-items.fit-small .nav-item { font-size: 10.5px; }
@@ -6012,7 +5846,7 @@ html[data-fx="lite"] .person-viewer-slide img.person-viewer-up { transition: non
 }
 
 /* ---------- Clear: the glass of the chrome that floats over pictures (2026-11-11) ----------
-   elia chose "Clear" out of five versions (docs/qa/glass-options/README.md)
+   elia chose "Clear" out of five versions
    — "not everything needs to change": it is the glass of what floats over
    the pictures only. The top bar and the phone tab bar, the round buttons
    and the logo pill, the glass buttons on the hero and a title's page, the
@@ -6023,8 +5857,8 @@ html[data-fx="lite"] .person-viewer-slide img.person-viewer-up { transition: non
    blur (3 px); what holds the words is the backdrop dimmed under the glass
    (brightness 0.5 — Apple's "dimming layer" for its clear glass) while its
    colour is saturated (2x), so a poster and the sky keep their colour and
-   white words still read at 4.5:1 or better over a white poster
-   (docs/qa/glass-options/final/contrast.md). The edge is one faint, even
+   white words still read at 4.5:1 or better over a white poster.
+  The edge is one faint, even
    light line all round and a dark hairline outside — no light along the
    top — and a small shadow. The chosen tab is a lighter capsule in Aurora's
    violet with its own line, its word white. */
@@ -6164,46 +5998,13 @@ html[data-look="glass"][data-fx="lite"]:root {
   }
 }
 
-/* ---------- Real glass: refraction and the colour fringe of a lens (2026-11-19) ----------
-   elia: "a look of real looking glass with chromatic aberration for the
-   btns … for the nav and every glass btn across the board". The surfaces
-   are Clear's (the list above); what changes is that a pane now reads as a
-   THICK piece of glass:
-   - its rim bends what is behind it: the bezel shows, turned over and
-     squeezed, a wide band of the picture inside it — the way the edge of a
-     thick lens gathers a whole view into a thin line (Chromium:
-     js/glasslens.js lays an SVG lens in the backdrop filter —
-     html[data-lens]; Safari and Firefox never see a url() and keep
-     everything else);
-   - a lens bends red more than blue: the fringe. It is real — each colour
-     bent by its own amount, inside the bezel only. Nothing rainbow is drawn
-     round a pane: over a dark page, where there is nothing to bend, the
-     glass is simply quiet;
-   - the light: none along the top (elia's ruling). The rim is dim on top
-     and brighter down its sides and along its foot, the way glass lit from
-     above shows its edge; one small glint sits on the left shoulder with a
-     faint answer on the right foot, tinted in Aurora's violet and mint;
-   - depth: dark just under the top edge, a soft violet pool inside the
-     foot, a tight contact shadow and a little violet light let through
-     onto what is below.
-   One backdrop filter per surface as before, box-shadows and one masked
-   ring: nothing new is blurred, nothing runs per frame. */
+/* ---------- Real glass (2026-11-19) ----------
+   A pane reads as a thick piece of glass. No light along the top (elia's
+   ruling): the rim is dim on top and brighter down its sides and foot, with a
+   small glint on the left shoulder and a faint violet / mint split at the ends.
+   One plain backdrop blur per surface, box-shadows and one masked ring:
+   nothing here runs per frame. */
 html[data-look="glass"] {
-  --rg-post: saturate(2) brightness(0.5);
-  /* the lens's numbers (js/glasslens.js reads them from each surface): how
-     wide the bezel is, how far apart it throws red and blue (a tenth either
-     way), and in how many steps (3: red, green, blue; 5: a spectrum) */
-  --rg-thick: 1.1;
-  --rg-spread: 0.12;
-  --rg-taps: 2;
-  /* the face: how far it pulls the picture towards its middle (px, just
-     inside the bevel), how far the whole view sits to one side (px — with
-     the spread, this is what parts red from blue on every edge behind the
-     pane), and how soft the picture is (the frost: little, so that what is
-     behind can be made out; the dim holds the words, not the blur) */
-  --rg-face: 6;
-  --rg-shift: 9;
-  --rg-soft: 1.4px;
   /* Aurora's own two: the violet-magenta of its accent and the mint of its sky */
   --rg-warm: 232, 121, 249;
   --rg-cool: 94, 234, 212;
@@ -6271,16 +6072,8 @@ html[data-look="glass"] {
 }
 /* the bar: a wider bezel, so the bend shows at real size; a desktop's bar
    splits the colours in five steps, a spectrum */
-html[data-look="glass"] .nav-items {
-  --rg-thick: 1.4;
-}
 /* (a desktop's bar: the view set a little less to one side — at 9 the
    posters' lettering stood doubled right behind "Calendar" and "New") */
-@media (min-width: 721px) {
-  html[data-look="glass"] .nav-items {
-    --rg-shift: 6.5;
-  }
-}
 /* the bar's body gathers a little more light along its foot */
 html[data-look="glass"] .nav-items {
   --rg-body:
@@ -6378,58 +6171,6 @@ html[data-look="glass"] .detail-actions .btn.btn-icon {
     content: none;
   }
 }
-/* Chromium: the lens itself (the surface's own map from js/glasslens.js;
-   #rg-0 is "frosted, straight through", there from the first moment).
-   The lens is the BAR's — the desktop island, the phone tab bar — and the
-   hero's glass button's. The other buttons wear the rim over Clear's plain
-   backdrop: at 42 px there is next to no picture in a bezel to bend, and a
-   lens is worked out again for every frame in which what is behind it
-   moves. With one on every button, a desktop Home at rest (the living sky
-   never stands still) used 12 % more processor time than today; with the
-   bar's alone, the same as today (tools/real-glass/player-cost.js,
-   docs/qa/real-glass/README.md). */
-html[data-look="glass"][data-lens] .nav-items,
-html[data-look="glass"][data-lens] .hero-actions .btn:not(.btn-primary) {
-  --g-blur: blur(var(--rg-soft)) var(--rg-lens, url(#rg-0)) var(--rg-post);
-}
-@media (min-width: 721px) {
-  html[data-look="glass"][data-lens] .player.is-paused.glass-rest .player-bottom,
-  html[data-look="glass"][data-lens] .player.is-paused.glass-rest .player-top > div,
-  html[data-look="glass"][data-lens] .player.is-paused.glass-rest .player-top .pbtn {
-    --g-blur: blur(var(--rg-soft)) saturate(2) brightness(0.44);
-  }
-}
-/* (No lens under a desktop's pointer: it was tried. The app's own hover
-   look fills the button — the round ones turn white — so a lens under the
-   pointer cannot be seen.) */
-/* The player: the lens only while the film is PAUSED (.player.is-paused,
-   set on the video's own play and pause — screens/player.js). Over a
-   playing film what is behind the glass changes every frame and the lens
-   is worked out again each time: with it the page's processes used 2.8 s
-   of processor time in 8 s of playing against 0.74 s without
-   (tools/real-glass/player-cost.js). And it rests after ten seconds of
-   nothing moving (.glass-rest: the same frost and the same dim, only the
-   bend goes — the controls stay up while a film is paused, and nothing
-   may jump in front of the person): the film stands still, but the page behind
-   the player does not — the sky's two washes (html::before, ::after) and the
-   "new" dot's breathing keep the browser drawing frames, and a lens is
-   worked out again for each. A phone never blurs the player's chrome, so it
-   has no lens there either. */
-@media (min-width: 721px) {
-  html[data-look="glass"][data-lens] .player.is-paused:not(.glass-rest) .player-bottom,
-  html[data-look="glass"][data-lens] .player.is-paused:not(.glass-rest) .player-top > div,
-  html[data-look="glass"][data-lens] .player.is-paused:not(.glass-rest) .player-top .pbtn {
-    /* (a step dimmer than the bar: with less frost a bright frame's sharp edges
-       pass under the dock's second voice — the clock read 4.4:1 at 0.5) */
-    --rg-post: saturate(2) brightness(0.44);
-    --g-blur: blur(var(--rg-soft)) var(--rg-lens, url(#rg-0)) var(--rg-post);
-  }
-}
-@media (max-width: 720px) {
-  html[data-look="glass"]:root .nav-items {
-    --rg-post: saturate(2) brightness(0.47);
-  }
-}
 /* a pane that takes the keyboard's focus is drawn by its focus ring: the
    rim's light steps back */
 html[data-look="glass"] .nav-logo:focus-visible::before,
@@ -6484,15 +6225,6 @@ html[data-look="glass"] .party-pill:focus-visible::before {
     content: none;
   }
 }
-/* Phones: the lens is the tab bar's alone — the hero's button keeps the
-   plain backdrop too. With more of them the More menu's first frame came a
-   frame later at CPU x4 (71 ms against 53; with the bar alone, 54 —
-   tools/real-glass/more-open.js). (js/glasslens.js draws no map for it.) */
-@media (max-width: 720px) {
-  html[data-look="glass"][data-lens]:root .hero-actions .btn:not(.btn-primary) {
-    --g-blur: var(--ge-blur);
-  }
-}
 
 /* ---------- Real glass, everywhere: the nav's own glass (2026-11-20, second pass) ----------
    elia, on the calm sweep: "don't let it keep the old look, it should look
@@ -6535,7 +6267,6 @@ html[data-look="glass"] .cal-entry {
 /* the rows of a list: their edge and the tight contact shadow */
 html[data-look="glass"] .cal-entry,
 html[data-look="glass"] .episode,
-html[data-look="glass"] .source-row,
 html[data-look="glass"] .taste-tile,
 html[data-look="glass"] .party-strip-item,
 html[data-look="glass"] .dl-row {
@@ -6543,8 +6274,7 @@ html[data-look="glass"] .dl-row {
 }
 /* the ring that carries the rim and the glint (the nav's, section "Real
    glass" above). A pane that is not placed is given a place — at no
-   weight (:where), so a pane that is fixed, absolute or sticky stays so;
-   tools/real-glass/layout-same.js is the proof that nothing moved. */
+   weight (:where), so a pane that is fixed, absolute or sticky stays so. */
 :where(html[data-look="glass"]) :where(
   .menu, .nav-menu, .dropdown, .suggest-list, .toast, .peek, .look-notice, .party-panel, .trailer-box,
   .search-box, .claim-modal, .pref-section, .pair-card, .request-sent, .dl-callout, .detail-rate,
@@ -6679,8 +6409,8 @@ html[data-look="glass"] :is(.chip, .cat-pill, .season-pill, .source-filter, .pic
    and down its open side the split, the rim, a glint and the contact shadow
    with violet light. No backdrop filter and no masked ring on a panel that
    slides in: with either, the menu's first 700 ms had a late frame in 5 of
-   16 openings at CPU x4 (1 of 16 today); drawn like this, in none of 16
-   (tools/real-glass/more-open.js, docs/qa/real-glass/full/README.md). Its
+   16 openings at CPU x4 (1 of 16 today); drawn like this, in none of 16.
+  Its
    top, foot and near side are the screen's own edges: no light along them. */
 @media (max-width: 720px) {
   html[data-look="glass"]:root .nav-more-sheet {
@@ -6753,24 +6483,6 @@ html[data-look="glass"] :is(.chip, .cat-pill, .season-pill, .source-filter, .pic
   html[data-look="glass"]:root .btn:not(.btn-primary):not(.hero-actions .btn):not(.detail-actions .btn)::before,
   html[data-look="glass"]:root .dl-row::after {
     content: none;
-  }
-}
-/* The live lens (Chromium: js/glasslens.js, WHILE_OPEN) on the one surface
-   that stands alone where it is cheap: the search field, from tablet width
-   up — the bar's lens under the field's own body. Never on a repeated item.
-   Measured (docs/qa/real-glass/full/README.md): on a desktop the search
-   page with the field's lens cost what it cost without (the runs overlap);
-   on a phone the field's lens cost +3.3 % (the runs apart) and the side
-   menu's +50 % at rest, so a phone keeps the bar's alone. Not a menu (the
-   profile menu's wrapper blurs the page and is its backdrop root: a lens
-   there would bend a flat colour) and not a sheet (+6.8 % on a desktop, the
-   runs apart, for a bend its thick body hides). */
-@media (min-width: 721px) {
-  /* (a little more frosted than the bar, 3 px for 1.4) */
-  html[data-look="glass"][data-lens] .search-box {
-    /* (Clear's body since 2026-12-11: the page dimmed under the field, as
-       under the bar, holds its words) */
-    --g-blur: blur(3px) var(--rg-lens, url(#rg-0)) saturate(2) brightness(0.5);
   }
 }
 /* (the search field's body a step fuller, 75 % for 72: the nav's rim lights
@@ -7385,11 +7097,10 @@ html[data-look="glass"]:root .genre-chips .chip.static + .chip.static::before {
    (0.82 for 0.68). */
 @media (max-width: 720px) {
   html[data-look="glass"]:root .nav-items {
-    --rg-post: saturate(2) brightness(0.36);
     --tab-rest: rgba(255, 255, 255, 0.82);
   }
   /* (where no lens is drawn the bar's plain frost carries the same dimming) */
-  html[data-look="glass"]:root:not([data-lens]) .nav-items {
+  html[data-look="glass"]:root .nav-items {
     --g-blur: blur(3px) saturate(2) brightness(0.36);
   }
 }

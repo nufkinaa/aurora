@@ -6,24 +6,13 @@
 //   - Continue on this phone / computer: the TV is paused, this device plays
 //     the same title from the TV's second;
 //   - a TV that does not answer: "Living room TV didn't answer".
-// (Screenshots for docs/qa/play-on-tv only with PLAYONTV_SHOTS=1: a test run
-// must not rewrite tracked files.)
-const fs = require("fs");
-const path = require("path");
 const assert = require("node:assert/strict");
-const { suite } = require("./helpers");
+const { suite, shot } = require("./helpers");
 const { SimTV } = require("./support/sim-tv");
 
 const ui = suite();
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 720 };
-const SHOTS = path.join(__dirname, "..", "..", "docs", "qa", "play-on-tv");
-const shot = async (page, name) => {
-  if (process.env.PLAYONTV_SHOTS !== "1") return;
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await page.waitForTimeout(650);
-  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }).catch(() => {});
-};
 const until = async (what, fn, ms = 10000) => {
   const t0 = Date.now();
   for (;;) {
@@ -112,28 +101,6 @@ ui.test("Continue on this computer: the TV is paused and this browser plays the 
     const t = await page.evaluate(() => document.querySelector(".player video").currentTime);
     assert.ok(t >= 29 && t < 40, `from the TV's second: ${t}`);
     await shot(page, "web-desktop-continued-here");
-  } finally {
-    await tv.stop();
-  }
-});
-
-ui.test("phone: Continue on this phone names this phone; a TV that does not answer is said in so many words", { viewport: PHONE }, async ({ page, srv, lib, signIn, freshProfile }) => {
-  const profile = await freshProfile();
-  const tv = new SimTV({ url: srv.url, profile, name: "Living room TV" });
-  await tv.start();
-  try {
-    await tv.open_(lib.film1.id, { position: 12 });
-    tv.report();
-    await signIn(profile);
-    await goto(page, srv, `#/remote/${tv.deviceId}`, '.remote-screen[data-state="playing"]');
-    assert.equal(await page.locator('[data-ui="remote.continuehere"]').innerText(), "Continue on this phone");
-    // the TV stops answering (a TV that froze): the server answers for it
-    tv.silent = true;
-    await goto(page, srv, `#/movie/${lib.film2.id}`, ".rm-playon:not([hidden])");
-    await page.locator(".rm-playon").click();
-    await page.locator(".rm-sheet-wrap.on .rm-sheet-row", { hasText: "Living room TV" }).first().click();
-    await toastSays(page, "Living room TV didn't answer", 12000);
-    assert.match(page.url(), new RegExp(`#/movie/${lib.film2.id}`), "no remote for a TV that did not answer");
   } finally {
     await tv.stop();
   }

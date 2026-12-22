@@ -30,7 +30,7 @@ export const retryAfterMs = (header: string | null | undefined, fallbackMs: numb
 export const TOO_MANY_RETRIES = 2;
 /** The longest Retry-After worth waiting out inside a request. A sign-in
  *  limiter's "try again in ten minutes" is an answer, not a pause. */
-export const TOO_MANY_MAX_WAIT_S = 10;
+const TOO_MANY_MAX_WAIT_S = 10;
 
 /** PURE: how long to wait before asking again after a 429 — or null: the 429
  *  is the answer. Only a READ is asked again (a write may have been a person's
@@ -55,7 +55,7 @@ export const libraryRefreshDelay = (homeOnScreen: boolean, rnd: Rnd = Math.rando
   Math.round(homeOnScreen ? rnd() * 300 : 500 + rnd() * 4500);
 
 type Timer = ReturnType<typeof setTimeout>;
-export type RefresherDeps = {
+type RefresherDeps = {
   setTimeout: (fn: () => void, ms: number) => Timer;
   clearTimeout: (t: Timer) => void;
   rnd: Rnd;
@@ -108,7 +108,7 @@ export const createRefresher = (d: RefresherDeps) => {
 
 // ---- the socket -------------------------------------------------------------
 export const RECONNECT_FIRST_MS = 1000;
-export const RECONNECT_MAX_MS = 30000;
+const RECONNECT_MAX_MS = 30000;
 /** PURE: the wait before a reconnect — a random part of the step, between
  *  half of it and all of it. */
 export const reconnectWait = (stepMs: number, rnd: Rnd = Math.random): number =>
@@ -128,11 +128,11 @@ export const RESTART_QUIET_TRIES = 4;
 
 // ---- 503 on a stream: the encoder budget is full -------------------------
 export const BUSY_TRIES = 3;
-export const BUSY_MAX_WAIT_MS = 5000;
+const BUSY_MAX_WAIT_MS = 5000;
 export const SERVER_BUSY = 'The server is busy with other streams right now. Try again in a moment.';
 
-export type BusyAnswer = {status: number; retryAfter?: string | null};
-export type BusyOutcome =
+type BusyAnswer = {status: number; retryAfter?: string | null};
+type BusyOutcome =
   /** the server took the request (or answered something that is not "busy" — the caller's usual handling applies) */
   | {kind: 'answered'; status: number; waited: number}
   /** still busy after every try */

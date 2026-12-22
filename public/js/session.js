@@ -6,6 +6,7 @@
 import { toast } from "./ui.js";
 import { api } from "./api.js";
 import { state } from "./state.js";
+import { ls } from "./store.js";
 
 let leaving = false;
 export const backToSignIn = (message, glyph = "🔒") => {
@@ -13,7 +14,7 @@ export const backToSignIn = (message, glyph = "🔒") => {
   leaving = true;
   // (the reload must not ask early as the profile that has just been put
   // out: index.html reads this before any code runs)
-  try { localStorage.removeItem("aurora-early"); } catch {}
+  ls.drop("aurora-early");
   toast(message, glyph);
   setTimeout(() => location.reload(), 1500);
 };

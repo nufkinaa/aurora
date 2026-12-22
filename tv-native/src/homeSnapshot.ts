@@ -47,9 +47,9 @@ const META = (profileId: string) => `aurora.homeSnap.${profileId}`;
 const TEXT = (profileId: string) => `aurora.homeSnapText.${profileId}`;
 const INDEX = 'aurora.homeSnaps';
 
-export type SnapshotMeta = {v: 1; at: number; server: string; profileId: string; audience: string; chars: number};
+type SnapshotMeta = {v: 1; at: number; server: string; profileId: string; audience: string; chars: number};
 export type Snapshot = SnapshotMeta & {text: string};
-export type KidsLockLike = {id: string; maxAge: number} | null;
+type KidsLockLike = {id: string; maxAge: number} | null;
 
 /** The audience a profile must have been filtered for: what the server said
  *  this run, else what the box's kids lock implies (null: none may be shown). */
@@ -179,10 +179,10 @@ registerProfileCache('homeSnapshot', () => {
 // ---- the launch, in marks ---------------------------------------------------
 // `adb logcat -s ReactNativeJS | grep faststart`: when each step of the way
 // to a usable Home happened, in ms since the bundle began to run (the device
-// checks in docs/qa/fast-start/REPORT.md read these).
+// checks read these).
 const T0 = Date.now();
 const marked = new Set<string>();
-export const sinceStart = () => Date.now() - T0;
+const sinceStart = () => Date.now() - T0;
 export function markLaunch(phase: string, extra = ''): void {
   if (marked.has(phase)) return;
   marked.add(phase);

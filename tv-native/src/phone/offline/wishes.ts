@@ -1,5 +1,5 @@
 // "Save it to this device as soon as it is on the server" — the phone's half of
-// docs/offline-wishes.md (the website's is public/js/offlineWish.js; the rules are wishRules.ts):
+// docs/downloads.md (the website's is public/js/offlineWish.js; the rules are wishRules.ts):
 //
 //   addWish(target, size)    this device waits for it (the size sheet that asks first is
 //                            wishAsk.ts: askWish / toggleWish)
@@ -18,10 +18,9 @@ import {useEffect, useState} from 'react';
 import {api, getActiveProfile, OfflineWish} from '../../api';
 import {registerProfileCache} from '../../profileScope';
 import {loadDevice} from '../../remote/identity';
-import {showToast} from '../../toast';
-import {listOffline, offlineFor, onOfflineLanded, phoneHevc, saveOffline} from './store';
-import {ACTIVE_STATES, copyName} from './rules';
-import {wishBody, wishFor, wishMessage, wishName, wishesToSave, WishTarget} from './wishRules';
+import {offlineFor, onOfflineLanded, phoneHevc, saveOffline} from './store';
+import {ACTIVE_STATES} from './rules';
+import {wishBody, wishFor, wishMessage, wishesToSave, WishTarget} from './wishRules';
 
 let wishes: OfflineWish[] = [];
 const subs = new Set<(l: OfflineWish[]) => void>();
@@ -45,7 +44,6 @@ registerProfileCache('phone/offline/wishes.ts', () => {
   emit();
 });
 
-export const listWishes = () => wishes;
 export function useWishes(): OfflineWish[] {
   const [l, setL] = useState(wishes);
   useEffect(() => {
@@ -57,6 +55,7 @@ export function useWishes(): OfflineWish[] {
   }, []);
   return l;
 }
+export const listWishes = () => wishes;
 export const wishOf = (t: Pick<WishTarget, 'type' | 'imdbId' | 'season' | 'episode'>) => wishFor(wishes, t);
 
 const device = async () => {
@@ -217,8 +216,3 @@ export function armWishes(profileId: string): () => void {
   };
 }
 
-/** For the rows: the saved copy a ready wish became (by the library id). */
-export const wishCopyName = (w: OfflineWish) => {
-  const c = w.libraryId ? listOffline().find(x => x.id === w.libraryId) : null;
-  return c ? copyName(c) : wishName(w);
-};

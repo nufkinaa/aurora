@@ -10,6 +10,7 @@ const http = require("http");
 const net = require("net");
 const crypto = require("crypto");
 const WebSocket = require("ws");
+const until = require("./support/until");
 
 const config = require("../src/config");
 const realtime = require("../src/realtime");
@@ -41,8 +42,7 @@ test("a message over the size cap closes the socket (1009)", async () => {
   const done = closed(ws);
   ws.send("x".repeat(5 * 1024));
   assert.equal(await done, 1009);
-  await new Promise((r) => setTimeout(r, 50));
-  assert.equal(hygiene.oversize, before + 1);
+  await until(() => hygiene.oversize === before + 1, "counted");
 });
 
 test("a peer that stops answering pings is ended at the next beat", async () => {
@@ -60,9 +60,8 @@ test("a peer that stops answering pings is ended at the next beat", async () => 
   heartbeat(); // ping everyone
   await new Promise((r) => setTimeout(r, 100)); // the good one's pong arrives
   heartbeat(); // the silent one has not answered: ended
-  await new Promise((r) => setTimeout(r, 100));
-  assert.equal(hygiene.deadPeers, before + 1);
-  assert.equal(realtime.wsStatus().open, openBefore - 1, "the server let go of it");
+  await until(() => hygiene.deadPeers === before + 1, "the silent one is ended");
+  await until(() => realtime.wsStatus().open === openBefore - 1, "the server let go of it");
   sock.destroy();
   assert.equal(good.readyState, WebSocket.OPEN, "a socket that answers is never ended");
   good.close();

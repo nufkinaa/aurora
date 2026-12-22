@@ -10,11 +10,9 @@ import Ambient from './components/Ambient';
 import Overlays from './components/Overlays';
 import {HeroItem, TorrentPlayItem} from './api';
 import {navRef} from './rootNav';
-import {track} from './usage';
 import {routeStarted} from './routeTiming';
 import {frameScreen} from './perfTier';
 import {focusJustMoved} from './focus';
-import {useQaNav} from './qaNav';
 import {wireVoiceKey} from './voiceKey';
 import {trailScreen} from './trail'; // [report trail]
 
@@ -94,7 +92,7 @@ export type RootStackParamList = {
   Downloads: undefined;
   Taste: undefined;
   Wrapped: undefined;
-  // [household] "Recommended by your household" — Show all (`tab`: which one opens)
+  // [household] "From people you know" — Show all (`tab`: which one opens)
   Household: {tab?: 'forYou' | 'sent'} | undefined;
   // [group-pick] "What do we watch tonight?" — `code`: join that session as the room's screen
   GroupPick: {code?: string} | undefined;
@@ -153,7 +151,6 @@ export default function AppNavigator() {
   useEffect(() => warmScreens(), []);
   // the remote's search / voice key opens Search, listening (voiceKey.ts)
   useEffect(() => wireVoiceKey(), []);
-  useQaNav(); // the QA harness's `nav` (a QA variant only — qaNav.ts)
   return (
     <View style={styles.root}>
       <Ambient />

@@ -151,4 +151,4 @@ const tierOf = (s) => (s && (s.cam || s.prerelease) ? 2 : s && s.hardsub ? 1 : 0
 // starts by itself, "Save & watch")? Never a pre-release copy, never a dub.
 const pickable = (s) => !!s && !s.cam && !s.prerelease && !s.dubbed;
 
-module.exports = { classify, tierOf, pickable, WORDS, HARDSUB_WORDS, _internals: { tokensOf, readName, namesOf } };
+module.exports = { classify, tierOf, pickable, WORDS, _internals: { tokensOf, readName, namesOf } };

@@ -56,6 +56,7 @@ const TIMINGS = {
   search_results: { label: "Search keystroke → results", max: 2 * MIN, dims: ["library", "catalogue"] },
   play_first_frame: { label: "Play pressed → first frame", max: 10 * MIN, dims: PATHS },
   seek_resume: { label: "Seek → playing again", max: 5 * MIN, dims: PATHS },
+  play_freeze: { label: "Picture stopped mid-film → moving again", max: 10 * MIN, dims: PATHS },
   ws_reconnect: { label: "Live socket lost → back", max: 30 * MIN },
   update_check: { label: "TV update check", max: 2 * MIN },
   update_download: { label: "TV update download", max: 60 * MIN },
@@ -87,26 +88,26 @@ const CONTROLS = require("./controls-vocab");
 // keys ("?w") are on the same list. test/tel-contract.test.js checks it
 // against the routes in src/routes.
 const SEGMENTS = new Set((
-  "actions admin ai alerts analytics api approve aria2-limits auth auth-mode auto avatar-image avatars backups ban bans broadcast cancel catalog changelog " +
-  "claim claimable clear clear-caches clients collection css decline describe device discover disk dismiss download downloads email embedded enter exit ext " +
-  "fetch file follow for force-reset frame genres google google-check heal healer health healthz hls home imdb-for img intro intros item jit keep key kick " +
-  "kids kids-pin library link lock log login logout logs mark me meta mylist netprobe next-episode offline options overview party password pending pending-counts people " +
-  "perf-mark person ping play-mark poll popular poster preferences prepare probe profile-access profile-requests profile-token profiles progress proxy pull push " +
-  "rating recommend reject remark remove report reports requests rescan restart run runs search searches seen segments server server-info sessions settings signin " +
-  "signout-everywhere signup similar sources start state stats status still stream sub subtitle subtitles suggest summary taste telemetry timeseries today torrent " +
-  "torrents trailer transcode tree tv-app unban unlock update update-check upnext-dismiss usage video watch-history watchlist web web-callback web-finish " +
-  "web-start websub wrapped xray errors alert-rules " +
+  "actions admin ai alerts analytics api approve aria2-limits auth auth-mode auto avatar-image avatars backups ban broadcast cancel catalog changelog " +
+  "claim claimable collection css decline describe device discover dismiss download downloads email embedded enter exit ext " +
+  "fetch file follow for force-reset frame genres google google-check healer health healthz hls home imdb-for img intro item jit keep key kick " +
+  "kids kids-pin library link lock login logout logs mark me meta netprobe next-episode offline options overview party password pending people " +
+  "perf-mark person ping play-mark poll popular poster preferences prepare probe profile-requests profile-token profiles progress proxy push " +
+  "rating recommend reject remark report reports requests rescan restart run runs search searches seen segments server server-info sessions settings signin " +
+  "signout-everywhere signup similar sources start state status still stream sub subtitle subtitles suggest summary taste telemetry titles today torrent " +
+  "torrents trailer transcode tv-app unban unlock update update-check upnext-dismiss usage video watchlist web web-callback web-finish " +
+  "web-start websub wrapped xray errors " +
   "clipwave tokens net apply undo http2 http3 " + // the Clipwave API and the admin's keys for it (routes/clipwave.js, docs/clipwave-api.md)
-  "offline-wishes wish-options saved " + // a device's "save it here too" before the server has it (docs/offline-wishes.md)
+  "offline-wishes wish-options saved " + // a device's "save it here too" before the server has it (docs/downloads.md)
   "child-mode forgot off " + // children mode, per account: /api/profiles/:id/child-mode[/off|/forgot], /api/admin/profiles/:id/child-mode (docs/children-mode.md)
   "scrub " + // the progress bar's preview pictures: /api/scrub/:id, /img/scrub/:id/:n.jpg (media/scrubsprites.js)
   "bye tuning tv keyframes " + // (/api/tv/keyframes/:id, lib/tvkeys.js)
-  "presence activity watched " + // watch time + presence (docs/watch-time.md): /api/presence/bye, /api/admin/activity, /api/profiles/:id/watched // the player's goodbye beacon (/stream/transcode/:id/jit/bye), /api/tv/tuning
+  "presence watched " + // /api/presence/bye, /api/profiles/:id/watched, the player's goodbye beacon (/stream/transcode/:id/jit/bye), /api/tv/tuning
   "air airplay " + // AirPlay links (/air/:token/stream/…, /api/airplay/link, /stream/airplay/:id/…)
-  "stores accept ack drill encoding calibrate " +
-  "copies delete " + // /api/admin/library/copies, …/copies/delete (media/copies.js)
+  "stores accept ack encoding " +
+  "copies delete " + // /api/admin/library/copies/delete (media/copies.js)
   "freeup " + // admin "Free up space": /api/admin/library/freeup, …/freeup/delete (media/freespace.js)
-  "replace replacements " + // "Get another version" (/api/replace/:id, …/sources, …/cancel, /api/admin/replacements)
+  "replace " + // "Get another version" (/api/replace/:id, …/sources, …/cancel)
   "js screens vendor ws " +
   "household sent " + // recommendations between the people of the household (/api/profiles/:id/household, …/sent, /recommend/people)
   "deck answer " + // the taste picker (/api/profiles/:id/taste/deck, /taste/answer)
@@ -122,7 +123,7 @@ const SEGMENTS = new Set((
   "drives use new-downloads test keep-fast stop-using tune preview revert " + // storage drives (/api/admin/drives, …/use, …/new-downloads, …/test, …/keep-fast, …/stop-using, …/tune, …/tune/preview, …/tune/revert — lib/drives)
   "overnight prepared " + // the overnight preparation (/api/admin/overnight, …/settings, …/run, /stream/prepared/:id — media/overnight.js)
   "uploads chunk retry " +
-  "restore " + // a copy of the household's data on every drive (/api/admin/backups/drives, …/settings, …/run, …/check, …/summary, …/restore — lib/drivecopies.js)
+  "restore " + // a copy of the household's data on every drive (/api/admin/backups/drives, …/settings, …/run, …/summary, …/restore — lib/drivecopies.js)
   "franchises next order " + // franchise order (/api/franchises/for/:id, /api/franchises/next/:id, /api/franchises/:id, …/:id/order — routes/franchises.js)
   "calendar save " + // the Calendar (/api/profiles/:id/calendar, …/calendar/save — media/calendar.js)
   "reset request code check complete reset-requests reset-code app-start app-finish " + // sign-in round: password reset, the phone's Google (routes/auth.js) // admin "Add your own file" (/api/admin/uploads, …/link, …/:id/chunk, …/cancel, …/retry, …/dismiss)
@@ -133,4 +134,4 @@ const SEGMENTS = new Set((
 // the query keys whose (small, numeric) value is kept: a size, not content
 const QUERY_KEEP = new Set(["w", "h"]);
 
-module.exports = { DEVICES, NET_TIERS, AUTH_MODES, INPUTS, FLAG_RE, SCREEN_RE, DIM_RE, ERROR_KINDS, CTX_KEYS, BENIGN, TIMINGS, PATHS, CONTROLS, SEGMENTS, QUERY_KEEP };
+module.exports = { DEVICES, NET_TIERS, AUTH_MODES, INPUTS, FLAG_RE, SCREEN_RE, DIM_RE, ERROR_KINDS, CTX_KEYS, BENIGN, TIMINGS, CONTROLS, SEGMENTS, QUERY_KEEP };

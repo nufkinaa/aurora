@@ -1,6 +1,6 @@
 // AirPlay from the web player, end to end on a private server — with
 // WebKit's AirPlay API stubbed into Chrome (no Apple device is in reach in
-// the test rig; docs/qa/airplay/REPORT.md has the steps for a real one).
+// the test rig).
 //
 // What a real Apple TV does that is played here by hand: Safari says a TV is
 // in reach (webkitplaybacktargetavailabilitychanged), the element starts and
@@ -146,7 +146,7 @@ ui.test("a server that requires sign-in: the TV's link plays with no credential,
 
     // ---- AirPlay ends: hls.js again, near where it was ----
     await wireless(page, false);
-    await page.waitForFunction(() => /^blob:/.test(document.querySelector(".player video").currentSrc || ""), null, { timeout: 15000 });
+    await page.waitForFunction(() => /^blob:/.test(document.querySelector(".player video").currentSrc || ""), null, { timeout: 30000 }); // (js/airplay.js SETTLE_MS after the TV's last address)
     // (Chrome never played the TV's stream, so the element stood paused —
     // a TV that was paused comes back paused; this one is started by hand)
     await page.waitForFunction(() => document.querySelector(".player video").readyState >= 2, null, { timeout: 15000 });
@@ -188,13 +188,13 @@ ui.test("kids rules: no link for a title the kids profile may not see; a grown-u
   const link = await ask(grown, `/stream/transcode/${lib.film2.id}/jit/index.m3u8?seg=fmp4`);
   assert.equal(link.status, 200);
   assert.equal((await fetch(srv.url + link.body.url)).status, 200);
-  await api.adminPost(`/api/admin/profiles/${grown.id}/kids`, { kids: { maxAge: 7 } });
+  await api.childMode(grown, 7);
   try {
     const r = await fetch(srv.url + link.body.url);
     assert.equal(r.status, 403, "judged by the profile's rules NOW");
     assert.equal((await r.json()).kids, true);
   } finally {
-    await api.adminPost(`/api/admin/profiles/${grown.id}/kids`, { kids: null });
+    await api.childMode(grown, null);
   }
   assert.equal((await fetch(srv.url + link.body.url)).status, 200);
 });

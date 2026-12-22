@@ -55,11 +55,14 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const crypto = require("crypto");
 const sqlitestore = require("./sqlitestore");
+const { sleepSync, md5, mtimeOf } = require("./util");
 
 const DEBOUNCE_MS = 1500;
 const GOOD_EVERY_MS = 10 * 60 * 1000; // a last-good copy at most this often
+// …a large store in SQLite less often: the copy is the whole of it as text,
+// made on the loop, and the rows are safe in the database either way.
+const goodEvery = (bytes) => Math.min(12 * 3600 * 1000, GOOD_EVERY_MS * Math.max(1, bytes / (2 * 1048576)));
 const GOOD_COPIES = 2;
 const RENAME_TRIES = 6; // at once: 10 + 20 + 40 + 80 + 160 ms
 const RETRY_LATER_MS = 2000; // and then again, without blocking
@@ -78,7 +81,7 @@ const REBUILDABLE = new Set(["metadata-cache.json", "online-metadata.json", "ocr
 // small config-like files stay JSON files. A constructor's `sqlite:
 // true|false` overrides this (tests).
 const SQLITE_STORES = new Set([
-  "watch-sessions.json", "telemetry-hours.json", "watch-history.json",
+  "watch-sessions.json",
   "downloads.json", "uploads.json", "requests.json", "reports.json", "replacements.json", "auth-log.json",
   "sub-audiosync.json", "sub-langs.json", "intro-auto.json", "intro-prints.json", "healer.json",
 ]);
@@ -126,8 +129,6 @@ const kindFor = (filePath) => {
   if (path.resolve(filePath).split(path.sep).includes("cache")) return "cache";
   return "state";
 };
-
-const sleepSync = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch {} };
 
 // Test seam: the file-system calls a write makes, replaceable one by one.
 const io = {
@@ -340,9 +341,7 @@ const readChecked = (file, check, { keepRaw = false } = {}) => {
   return { ok: true, data, bytes: Buffer.byteLength(raw), ...(keepRaw ? { raw } : {}) };
 };
 
-const md5 = (text) => crypto.createHash("md5").update(text).digest("hex");
-const digest = (text) => (text.length < 262144 ? text : `${text.length}:${crypto.createHash("md5").update(text).digest("hex")}`);
-const mtimeOf = (file) => { try { return fs.statSync(file).mtimeMs; } catch { return 0; } };
+const digest = (text) => (text.length < 4096 ? text : `${text.length}:${md5(text)}`);
 
 // ------------------------------------------------------ the recovery record
 // <dir>/store-recovery.json: what was recovered, from what, and what was
@@ -463,6 +462,7 @@ class JsonStore {
     this.retryTimer = null;
     this.rev = 0; // how many times save() was asked for: a cheap "has this changed" for caches built from it
     this.dirty = false; // changed in memory since the last successful write
+    this._keys = null; // save({ keys }): the only keys changed since then; null = look at everything
     this.unsavedSince = 0; // a write is failing since then (0 = fine)
     this.failures = 0;
     this.safeMode = null; // { since, problem, keptAs } — never written while set
@@ -756,7 +756,7 @@ class JsonStore {
     if (this.kind === "critical") {
       const rec = { at: Date.now(), store: this.name, problem: live.problem, from: null, source: "none", sourceAt: null, damagedAt: damagedAt || null, lostMs: null, keptAs: keptAs ? path.basename(keptAs) : null, safeMode: true, announced: false, acknowledged: false };
       this.safeMode = { since: rec.at, problem: live.problem, keptAs: rec.keptAs };
-      console.error(`Corrupt store ${file} — backed up to ${keptAs || "(nothing to keep: it was " + live.problem + ")"}, and NO good copy exists (no last-good copy, no backup). SAFE MODE: ${this.name} runs on defaults in memory and is NOT written until the admin decides (admin page → Server → Data safety).`);
+      console.error(`Corrupt store ${file} — backed up to ${keptAs || "(nothing to keep: it was " + live.problem + ")"}, and NO good copy exists (no last-good copy, no backup). SAFE MODE: ${this.name} runs on defaults in memory and is NOT written until the admin decides (admin page → Server → Checks).`);
       this.recovered = rec;
       recordRecovery(dir, rec);
       return fallbackValue();
@@ -823,7 +823,7 @@ class JsonStore {
       const fd = fs.openSync(tmp, "w");
       try { fs.writeSync(fd, text); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
       const back = fs.readFileSync(tmp, "utf-8");
-      if (back.length !== text.length || this._check(JSON.parse(back))) throw new Error("the copy did not read back as written");
+      if (back !== text) throw new Error("the copy did not read back as written");
       if (fs.existsSync(g1)) { try { renameRetry(g1, g2); } catch {} }
       renameRetry(tmp, g1);
       this.lastGoodAt = Date.now();
@@ -926,7 +926,7 @@ class JsonStore {
     const rev = this.rev;
     let r;
     try {
-      r = this._sql.write(this.data);
+      r = this._sql.write(this.data, this.dirty ? this._keys : null);
     } catch (err) {
       this._failed(err);
       if (this.failures >= sqlitestore._internals.FALLBACK_AFTER_FAILURES) this._fallBackToJson(err);
@@ -941,7 +941,7 @@ class JsonStore {
     else this.writes++;
     if (this._startEmptyMarker) { try { fs.unlinkSync(this._startEmptyMarker); } catch {} this._startEmptyMarker = null; }
     let text = null;
-    if (r !== "unchanged" && this.kind !== "cache" && Date.now() - this.lastGoodAt >= GOOD_EVERY_MS) {
+    if (r !== "unchanged" && this.kind !== "cache" && Date.now() - this.lastGoodAt >= goodEvery(this._sql.bytes())) {
       let fine = false;
       try { fine = !this._check(this.data); } catch {}
       if (fine) {
@@ -1010,6 +1010,7 @@ class JsonStore {
   persist() {
     if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = null; this.saveDueAt = 0; }
     this.rev++;
+    this._keys = null;
     this.dirty = true;
     return this._writeAsync();
   }
@@ -1039,7 +1040,7 @@ class JsonStore {
       await fh.close();
       fh = null;
       const back = await aio.readFile(tmp, "utf-8");
-      if (back.length !== text.length || this._check(JSON.parse(back))) throw new Error("the copy did not read back as written");
+      if (back !== text) throw new Error("the copy did not read back as written");
       if (fs.existsSync(g1)) { try { await aio.rename(g1, g2); } catch {} }
       await aio.rename(tmp, g1);
       this.lastGoodAt = Date.now();
@@ -1069,9 +1070,14 @@ class JsonStore {
 
   // save(): written DEBOUNCE_MS from the first of a burst. save({ within }):
   // written at the latest `within` ms from now — a write already due sooner
-  // stands, one due later is brought forward.
+  // stands, one due later is brought forward. save({ keys: ["a", "b"] }): a
+  // store that is one map says which keys changed (set or deleted); in SQLite
+  // only those rows are worked out. Leave it out when not sure, or when the
+  // order of the map's keys matters.
   save(opts) {
     this.rev++;
+    if (opts && opts.keys) { if (!this.dirty) this._keys = new Set(opts.keys); else if (this._keys) for (const k of opts.keys) this._keys.add(k); }
+    else this._keys = null;
     this.dirty = true;
     const within = opts && Number.isFinite(opts.within) && opts.within > DEBOUNCE_MS ? opts.within : DEBOUNCE_MS;
     const due = Date.now() + within;
@@ -1137,8 +1143,6 @@ const flushAll = () => {
   for (const s of instances) if (s.saveTimer || s.dirty || s._busy) s.flush();
   sqlitestore.checkpointAll(); // the SQLite WAL into its main file
 };
-// Every store's writes under way, landed (tests; a tool before it exits).
-const idleAll = async () => { for (const s of [...instances]) await s.idle(); };
 
 // ----------------------------------------------------- for the admin page
 
@@ -1192,7 +1196,7 @@ const recoverySentence = (r) => {
   const lost = r.lostMs != null ? ` Changes made in the ${fmtSpan(r.lostMs)} before the damage are lost.` : "";
   const kept = r.keptAs ? ` The damaged file is kept as ${r.keptAs}.` : "";
   if (r.safeMode) {
-    return `${r.store} could not be read (${r.problem}) and no good copy exists — no last-good copy and no backup. Aurora is running in SAFE MODE for it: it shows its defaults and saves nothing to that file, so the damaged file cannot be replaced by an empty one.${kept} Decide on the admin page (Server → Data safety): put a good file back and restart, or start it fresh.`;
+    return `${r.store} could not be read (${r.problem}) and no good copy exists — no last-good copy and no backup. Aurora is running in SAFE MODE for it: it shows its defaults and saves nothing to that file, so the damaged file cannot be replaced by an empty one.${kept} Decide on the admin page (Server → Checks): put back a backup, or start it empty.`;
   }
   if (r.source === "defaults") return `${r.store} could not be read (${r.problem}) and no good copy existed, so it started empty.${kept}`;
   return `${r.store} could not be read (${r.problem}) and was restored from ${r.from}.${lost}${kept}`;
@@ -1251,9 +1255,9 @@ process.on("beforeExit", onExit);
 process.on("exit", releaseOwnership);
 
 module.exports = {
-  JsonStore, FileWriter, flushAll, idleAll, beforeFlushAll, ownSignals, atomicWriteSync, readChecked, md5,
-  claimOwnership, releaseOwnership, foreignOwnerOf, OWNER_FILE,
+  JsonStore, FileWriter, flushAll, beforeFlushAll, ownSignals, atomicWriteSync, readChecked, md5,
+  claimOwnership, foreignOwnerOf, OWNER_FILE,
   status, inSafeMode, leaveSafeMode, announceRecoveries, acknowledgeRecoveries, recoverySentence,
-  CRITICAL, REBUILDABLE, SHAPES, SQLITE_STORES,
+  REBUILDABLE, SHAPES, SQLITE_STORES,
   _internals: { instances, io, aio, kindFor, renameRetry, sameKind, readRecoveries, fmtSpan, digest, setBackupLookup: (fn) => { backupLookup = fn; }, DEBOUNCE_MS, GOOD_EVERY_MS, RETRY_LATER_MS },
 };

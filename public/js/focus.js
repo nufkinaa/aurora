@@ -51,9 +51,7 @@ const collect = (scope = currentScope()) => {
   return out;
 };
 
-const focusables = (scope = currentScope()) => collect(scope).map((e) => e.node);
-
-export const firstFocusable = (scope) => {
+const firstFocusable = (scope) => {
   const list = collect(scope);
   return list.length ? list[0].node : null;
 };
@@ -241,9 +239,15 @@ document.addEventListener(
 // still draws it), while the pointer's own cue is the hover look (2026-12-11:
 // a mouse used to leave a white ring on every button it passed over and on
 // the one it pressed). A browser that does not know the option ignores it.
+// And only a pointer that MOVED: a browser also says "mouseover" when the page
+// changes under a mouse that lies still (a sheet closes, the arrows scroll),
+// and the keyboard's place was lost to whatever came to lie there.
 const touchOnly = () => matchMedia("(hover: none)").matches;
+let mouseAt = "";
+const placeOf = (e) => `${e.screenX},${e.screenY}`;
+document.addEventListener("mousemove", (e) => { mouseAt = placeOf(e); }, { passive: true, capture: true });
 document.addEventListener("mouseover", (e) => {
-  if (touchOnly()) return;
+  if (touchOnly() || placeOf(e) === mouseAt) return;
   const target = e.target.closest && e.target.closest(".focusable");
   if (target && currentScope().contains(target) && document.activeElement !== target) {
     target.focus({ preventScroll: true, focusVisible: false });

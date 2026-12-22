@@ -62,18 +62,6 @@ test("allowed: an UNRATED title is hidden, whatever the limit", () => {
   assert.equal(kids.allowed({ certificate: "ALL" }, undefined), false, "no limit given is not a pass");
 });
 
-test("filterItems keeps the order and never returns a non-array", () => {
-  const list = [
-    { id: "a", certificate: "ALL" }, { id: "b", certificate: "16+" }, { id: "c" },
-    { id: "d", certificate: "7+" }, { id: "e", certificate: "12+" },
-  ];
-  assert.deepEqual(kids.filterItems(list, 7).map((i) => i.id), ["a", "d"]);
-  assert.deepEqual(kids.filterItems(list, 12).map((i) => i.id), ["a", "d", "e"]);
-  assert.deepEqual(kids.filterItems(list, 16).map((i) => i.id), ["a", "b", "d", "e"]);
-  assert.deepEqual(kids.filterItems(null, 16), []);
-  assert.equal(list.length, 5, "the input is not mutated");
-});
-
 // ---------- where a rating comes from ----------
 
 // A tiny library + ratings cache: a film, a show with one episode, and a
@@ -147,62 +135,28 @@ const HOME = () => ({
   ],
 });
 
-test("filterHome: hero and every row are filtered; emptied rows disappear; the rest is untouched", () => {
-  const src = HOME();
-  const out = kids.filterHome(src, 12, certOf);
-  assert.deepEqual(out.hero.map((i) => i.id), ["m1"]);
-  assert.deepEqual(out.rows.map((r) => r.id), ["continue", "trending-stream", "movies"]);
-  assert.deepEqual(out.rows[0].items.map((i) => i.id), ["e1"]);
-  assert.equal(out.rows[0].items[0].progress.position, 9, "items pass through whole");
-  assert.deepEqual(out.rows[1].items.map((i) => i.title), ["A"]);
-  assert.deepEqual(out.rows[2].items.map((i) => i.id), ["m1"]);
-  assert.equal(out.rows[2].title, "All Movies");
-  assert.equal(src.rows.length, 4, "the source payload is not mutated");
-  assert.equal(src.rows[3].items.length, 3);
-});
-
-test("filterHome at the strictest limit, and on junk", () => {
-  const out = kids.filterHome(HOME(), 0, certOf);
-  assert.deepEqual(out.hero.map((i) => i.id), ["m1"]);
-  assert.deepEqual(out.rows.map((r) => [r.id, r.items.length]), [["movies", 1]]);
-  assert.deepEqual(kids.filterHome({}, 7, certOf), { hero: [], rows: [] });
-  assert.equal(kids.filterHome(null, 7, certOf), null);
-});
-
 // ---------- the profile field ----------
 
-test("cleanKids accepts exactly { maxAge: one of AGES } or an off value", () => {
-  assert.deepEqual(kids.AGES, [0, 7, 12, 16]);
-  for (const a of kids.AGES) assert.deepEqual(kids.cleanKids({ maxAge: a }), { maxAge: a });
-  assert.deepEqual(kids.cleanKids({ maxAge: 12, admin: true, pin: "1" }), { maxAge: 12 }, "extra keys are dropped");
-  assert.equal(kids.cleanKids(null), null);
-  assert.equal(kids.cleanKids(false), null);
-  assert.equal(kids.cleanKids({ maxAge: null }), null);
-  for (const bad of [undefined, true, 12, "12", [], [12], {}, { maxAge: "12" }, { maxAge: 13 }, { maxAge: 18 }, { maxAge: -1 }, { maxAge: 7.5 }, { maxAge: NaN }, { max: 12 }])
-    assert.equal(kids.cleanKids(bad), undefined, JSON.stringify(bad));
-});
-
-test("setKids stores only the clean shape, shows it in the public view, and can switch it off", () => {
+test("children mode takes only one of the ages, shows in the public view as `kids`, and can switch off", () => {
   seed("kid", "Noa");
   assert.equal(profiles.pub(store().profiles.find((p) => p.id === "kid")).kids, null);
   assert.equal(profiles.kidsOf("kid"), null);
 
-  const on = profiles.setKids("kid", { maxAge: 7, sneaky: "x" });
+  const on = profiles.setChildMode("kid", 7);
   assert.equal(on.ok, true);
   assert.deepEqual(on.profile.kids, { maxAge: 7 });
-  // (children mode, 2026-11-11: the switch is children mode on the account; `kids` is its public mirror)
   assert.equal(store().profiles.find((p) => p.id === "kid").childMode.maxAge, 7);
   assert.equal("kids" in store().profiles.find((p) => p.id === "kid"), false);
   assert.deepEqual(profiles.kidsOf("kid"), { maxAge: 7 });
   assert.deepEqual(profiles.publicList().find((p) => p.id === "kid").kids, { maxAge: 7 });
 
-  for (const bad of [{ maxAge: 13 }, { maxAge: "7" }, "yes", 7, {}, undefined]) {
-    assert.ok(profiles.setKids("kid", bad).error, JSON.stringify(bad));
+  for (const bad of [13, 18, -1, 7.5, NaN, "7", { maxAge: 7 }, true, false, undefined]) {
+    assert.ok(profiles.setChildMode("kid", bad).error, JSON.stringify(bad));
     assert.deepEqual(profiles.kidsOf("kid"), { maxAge: 7 }, "a refused value changes nothing");
   }
-  assert.equal(profiles.setKids("nobody", { maxAge: 7 }).error, "not found");
+  assert.equal(profiles.setChildMode("nobody", 7).error, "not found");
 
-  const off = profiles.setKids("kid", null);
+  const off = profiles.setChildMode("kid", null);
   assert.equal(off.profile.kids, null);
   assert.equal("kids" in store().profiles.find((p) => p.id === "kid"), false);
   assert.equal("childMode" in store().profiles.find((p) => p.id === "kid"), false);
@@ -421,7 +375,7 @@ test("gate: a request that is not a kids one passes untouched", () => {
 
 test("gate: the admin panel, sign-in, kids routes and static files are never gated", () => {
   const { run } = makeGate(KID, { kidsFor: () => { throw new Error("must not even be asked"); } });
-  for (const path of ["/api/admin/people", "/api/admin/library", "/api/auth/login", "/api/kids/exit", "/api/kids/status", "/js/main.js", "/", "/avatars/a.png"])
+  for (const path of ["/api/admin/people", "/api/auth/login", "/api/kids/exit", "/api/kids/status", "/js/main.js", "/", "/avatars/a.png"])
     assert.equal(run({ path }).passed, true, path);
 });
 
@@ -601,7 +555,7 @@ test("gate: a locked device can't reach another profile, nor undo the kids profi
   }
   for (const [method, path] of [["POST", "/api/profiles/kid/password"], ["POST", "/api/profiles/kid/email"], ["DELETE", "/api/profiles/kid"]])
     assert.equal(run({ method, path }).status, 403, `${method} ${path}`);
-  for (const [method, path] of [["GET", "/api/profiles"], ["GET", "/api/profiles/kid/state"], ["POST", "/api/profiles/kid/progress"], ["PUT", "/api/profiles/kid"], ["POST", "/api/profiles/kid/kids"], ["POST", "/api/profiles/kid/unlock"], ["DELETE", "/api/profiles/kid/progress/m1"]])
+  for (const [method, path] of [["GET", "/api/profiles"], ["GET", "/api/profiles/kid/state"], ["POST", "/api/profiles/kid/progress"], ["PUT", "/api/profiles/kid"], ["POST", "/api/profiles/kid/unlock"], ["DELETE", "/api/profiles/kid/progress/m1"]])
     assert.equal(run({ method, path }).passed, true, `${method} ${path}`);
 
   // recognised only by what the request names (the TV): other profiles' routes are not this gate's business
@@ -889,7 +843,7 @@ test("a kids profile's unlock token names its profile even after it has died (se
   assert.equal(profiles.kidsTokenProfile("kid.nobody." + "0".repeat(48)), null);
   for (const junk of ["", null, undefined, "kid.kd1.", "kid..abc", "kd1", "kid.kd1.xyz"]) assert.equal(profiles.kidsTokenProfile(junk), null, String(junk));
   // kids mode switched off: the old token stops naming it
-  profiles.setKids("kd1", null);
+  profiles.setChildMode("kd1", null);
   assert.equal(profiles.kidsTokenProfile(tok), null);
   assert.equal(kidsFor(reqOf({ path: "/api/library", headers: { "x-profile-token": tok } })), null);
 });
@@ -958,8 +912,8 @@ test("the TV's requests, through the real resolver and the gate: lists filtered,
 
 const guardReq = ({ body = {}, token = null, ip = "10.9.0.1" } = {}) => ({
   body,
-  headers: { "x-forwarded-for": ip },
-  socket: {},
+  headers: {},
+  socket: { remoteAddress: ip },
   get: (h) => (String(h).toLowerCase() === "x-profile-token" ? token : undefined),
 });
 
@@ -1035,7 +989,7 @@ test("unlock of a password-free grown-up's profile: no PIN is a question, a wron
   assert.equal(await kidsPinGuard(guardReq({ body: { pin: "4826" }, ip: "10.9.0.4" }), "open2"), null, "another device is not locked out");
 
   // no kids profile left in the house: the rule is off again
-  profiles.setKids("kid2", null);
+  profiles.setChildMode("kid2", null);
   assert.equal(await kidsPinGuard(guardReq({ ip: "10.9.0.5" }), "open2"), null);
   profiles.clearKidsPin();
 });

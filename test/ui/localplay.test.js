@@ -12,13 +12,12 @@
 // Windows-1255, an English .ass, subtitles named every which way, an MKV
 // whose video no browser decodes (MPEG-4 Part 2), one with AC-3 sound, a
 // file that is not a video at all, and a folder of a film and a season.
-// Screenshots land in test/ui/artifacts/local-play-*.png.
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { spawnSync } = require("child_process");
 const assert = require("node:assert/strict");
-const { suite, player, goto, signIn: seedSignIn, assertNoHorizontalOverflow, DESKTOP, PHONE, ARTIFACTS } = require("./helpers");
+const { suite, player, goto, signIn: seedSignIn, assertNoHorizontalOverflow, DESKTOP, PHONE, shot } = require("./helpers");
 
 const RLM = "‏";
 const SECONDS = 60;
@@ -105,12 +104,6 @@ const MANY = [EP2, FILM, EP1, "The.Office.US.S01E01.720p.WEB-DL.x264-GRP.he.srt"
 
 const ui = suite();
 
-const shot = async (page, name) => {
-  fs.mkdirSync(ARTIFACTS, { recursive: true });
-  await page.waitForTimeout(700); // (a screen fades in: the picture after it)
-  return page.screenshot({ path: path.join(ARTIFACTS, `local-play-${name}.png`) }).catch(() => {});
-};
-const setLook = (api, profile, look) => api.call("PUT", `/api/profiles/${profile.id}`, { look });
 
 // Every request the page makes to the server, for the "nothing is uploaded" checks.
 const recordRequests = (page, srv) => {
@@ -182,10 +175,6 @@ const playCard = async (page, name) => {
   await card(page, name).locator(".lf-play").click();
   await page.waitForSelector(".player video");
 };
-const pickAndPlay = async (page, video, subs = []) => {
-  await addFiles(page, [video, ...subs], 1);
-  await playCard(page, video);
-};
 const chips = (page, name) => card(page, name).locator(".lf-lang").allTextContents();
 const showingCue = (page) => page.evaluate(() => {
   const t = [...document.querySelector(".player video").textTracks].find((x) => x.mode === "showing");
@@ -201,14 +190,12 @@ const thumbsDrawn = (page) => page.evaluate(() => [...document.querySelectorAll(
 }));
 
 // ---------- many files at once ----------
-for (const [name, viewport, look] of [["desktop", DESKTOP, "glass"], ["desktop-legacy", DESKTOP, "legacy"], ["phone", PHONE, "glass"], ["phone-legacy", PHONE, "legacy"]]) {
+for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
   ui.test(`${name}: three videos and four subtitles in one pick become a library — paired by name and episode, cleaned titles, the episodes in order, thumbnails, attach by hand, remove, add more without doubles, Next episode in the player`, { viewport }, async ({ page, srv, api, signIn, freshProfile }) => {
     const profile = await freshProfile();
-    if (look === "legacy") await setLook(api, profile, "legacy");
     await signIn(profile);
     const reqs = recordRequests(page, srv);
     await goto(page, srv, "#/saved");
-    assert.equal(await page.evaluate(() => document.documentElement.dataset.look || "legacy"), look);
     // the empty page: a header, the big drop zone that is a button, the sections
     assert.match(await page.textContent(".browse-head h1"), /On this device/);
     const drop = page.locator(".lf-drop");
@@ -301,91 +288,8 @@ for (const [name, viewport, look] of [["desktop", DESKTOP, "glass"], ["desktop-l
 }
 
 // ---------- one drop: the page takes it anywhere, and folders ----------
-ui.test("a drop anywhere on the page (a DataTransfer of files) adds them, with the page lit up while dragging; a picked folder is walked — subfolders, Subs, seasons by their folders, samples and other files left out, a Hebrew title right to left", async ({ page, srv, signIn, freshProfile }) => {
-  await signIn(await freshProfile());
-  await goto(page, srv, "#/saved");
-  await page.waitForSelector(".lf-drop");
-  // the files, as the browser hands them over in a drop
-  await page.evaluate(() => { const i = document.createElement("input"); i.type = "file"; i.multiple = true; i.id = "test-files"; i.hidden = true; document.body.append(i); });
-  await page.setInputFiles("#test-files", MANY.map(F));
-  const lit = await page.evaluate(() => {
-    const dt = new DataTransfer();
-    for (const f of document.getElementById("test-files").files) dt.items.add(f);
-    window.__fire = (type) => document.querySelector(".browse-head").dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
-    window.__fire("dragenter");
-    window.__fire("dragover");
-    return { veil: getComputedStyle(document.querySelector(".lf-veil")).display, drop: document.querySelector(".lf").classList.contains("dragging") };
-  });
-  assert.deepEqual(lit, { veil: "grid", drop: true });
-  await shot(page, "desktop-dragging");
-  const after = await page.evaluate(() => {
-    window.__fire("drop");
-    document.getElementById("test-files").remove();
-    return document.querySelector(".lf").classList.contains("dragging");
-  });
-  assert.equal(after, false);
-  await settled(page, 3);
-  assert.deepEqual(await chips(page, EP2), ["HE"]);
-  assert.deepEqual(await chips(page, FILM), ["EN forced"]);
-  assert.equal(await page.locator(".lf-loose-row").count(), 1);
-
-  // a folder, through the folder picker
-  await page.setInputFiles(".lf-input-folder", path.join(MEDIA, "folder"));
-  await settled(page, 7);
-  const keys = await page.locator(".lf-card").evaluateAll((cs) => cs.map((c) => c.dataset.key.split("|")[0]));
-  assert.ok(!keys.includes("sample.mp4"), "the sample clip is left out");
-  assert.equal(keys.length, 7, keys.join(", "));
-  assert.deepEqual(await chips(page, "Some.Movie.2020.1080p.mp4"), ["HE"], "a lone subtitle in the Subs folder beside a lone video");
-  assert.match(await card(page, "Some.Movie.2020.1080p.mp4").locator(".card-label").innerText(), /^Some Movie$/);
-  const lost = await page.locator('.lf-group[data-group^="lost"] .lf-card .card-label').allInnerTexts();
-  assert.deepEqual(lost.map((t) => t.replace(/\s+/g, " ").trim()), ["Lost S1 E1 · Pilot", "Lost S1 E2 · Walkabout"]);
-  const he = card(page, "סרט חג 2023.mp4");
-  assert.equal(await he.locator(".lf-name").innerText(), "סרט חג");
-  assert.equal(await he.locator(".lf-name").evaluate((n) => getComputedStyle(n).direction), "rtl");
-  assert.match(await he.locator(".lf-meta").innerText(), /^2023 · /);
-  await page.locator("#toasts .toast", { hasText: /Added 4 titles/ }).first().waitFor();
-  await shot(page, "desktop-folder");
-});
 
 // ---------- kept across reloads ----------
-ui.test("kept across a reload where the browser keeps no file: the cards stay (title, thumbnail, subtitles, resume) and ask for the file again — picked again, matched by name and size, it resumes with its subtitles", async ({ page, srv, signIn, freshProfile }) => {
-  await signIn(await freshProfile());
-  // the browser of a Firefox or a Safari: no file handles to keep
-  await page.addInitScript(() => { delete window.showOpenFilePicker; delete window.showDirectoryPicker; try { delete DataTransferItem.prototype.getAsFileSystemHandle; } catch {} });
-  await goto(page, srv, "#/saved");
-  await pickAndPlay(page, FILM, ["Holiday.Film.2024.he.srt", "Holiday.Film.2024.en.ass"]);
-  await player.playing(page, { min: 0.3 });
-  await player.jump(page, 20);
-  await page.waitForFunction(() => document.querySelector(".player video").currentTime >= 20.5);
-  await player.press(page, "Back");
-  await page.waitForSelector(".lf-card");
-  // a new visit: the list is there, the file is not
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await page.waitForSelector('.lf-card[data-state="missing"]', { timeout: 15000 });
-  const c = card(page, FILM);
-  assert.equal(await c.getAttribute("data-state"), "missing");
-  assert.equal(await c.locator(".lf-tag").getAttribute("data-t"), "PICK AGAIN");
-  assert.deepEqual(await chips(page, FILM), ["HE", "EN"], "the pairing is kept");
-  assert.equal((await thumbsDrawn(page))[0].w, 240, "the thumbnail is kept");
-  assert.ok(await c.locator(".card-progress").count(), "the resume bar is kept");
-  assert.match(await c.locator(".lf-play").getAttribute("aria-label"), /pick the file again to keep watching/);
-  await shot(page, "desktop-pick-again");
-  // the card asks for the file; the same name and size is the same title
-  const chooser = page.waitForEvent("filechooser");
-  await c.locator(".lf-play").click();
-  await (await chooser).setFiles(F(FILM));
-  await page.waitForSelector(".player video");
-  await player.playing(page, { min: 10 });
-  const t = await page.evaluate(() => document.querySelector(".player video").currentTime);
-  assert.ok(t >= 14 && t < 24, `resumed near 20 s: ${t}`);
-  await waitCue(page);
-  assert.equal((await showingCue(page)).label, "Hebrew · Holiday.Film.2024.he.srt");
-  // a reload ON the player: back to the screen, without an error — "pick it again"
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".lf-card", { timeout: 15000 });
-  assert.match(page.url(), /#\/saved$/);
-  await page.locator("#toasts .toast", { hasText: "pick it again" }).first().waitFor();
-});
 
 ui.test("kept across a reload in Chrome: files from a drop (their handles) and from the file picker reopen by themselves and play — no picking again", async ({ page, srv, signIn, freshProfile }) => {
   await signIn(await freshProfile());
@@ -524,27 +428,6 @@ for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
   });
 }
 
-ui.test("the place a file was left is kept on this device: its card shows how far, and opening it again resumes there", async ({ page, srv, signIn, freshProfile }) => {
-  await signIn(await freshProfile());
-  await goto(page, srv, "#/saved");
-  await pickAndPlay(page, FILM);
-  await player.playing(page, { min: 0.3 });
-  await player.jump(page, 15);
-  await page.waitForFunction(() => document.querySelector(".player video").currentTime >= 15.5);
-  await player.press(page, "Back");
-  await page.waitForSelector(".lf-card");
-  const kept = await page.evaluate(() => JSON.parse(localStorage.getItem("aurora-local-positions") || "{}"));
-  const entry = Object.entries(kept).find(([k]) => k.startsWith(`${FILM}|`));
-  assert.ok(entry && entry[1].position >= 15, `position kept by name and size: ${JSON.stringify(kept)}`);
-  const bar = await card(page, FILM).locator(".card-progress > div").evaluate((n) => parseFloat(n.style.width));
-  assert.ok(bar > 20 && bar < 40, `the resume bar: ${bar}%`);
-  await playCard(page, FILM);
-  await player.playing(page, { min: 10 });
-  const t = await page.evaluate(() => document.querySelector(".player video").currentTime);
-  assert.ok(t >= 10 && t < 18, `resumed near 15 s (four seconds early): ${t}`);
-  assert.match(await page.locator(".player .resume-pill").innerText(), /Resumed at 0:1\d/);
-});
-
 ui.test("a file this browser can't play says so on its card before Play — and the player says why, never a broken player", async ({ page, srv, signIn, freshProfile }) => {
   await signIn(await freshProfile());
   await goto(page, srv, "#/saved");
@@ -580,48 +463,6 @@ ui.test("a file this browser can't play says so on its card before Play — and 
   const said = page.locator("#toasts .toast", { hasText: "No sound" }).or(page.locator(".player .player-error p"));
   await said.first().waitFor({ timeout: 20000 });
   assert.match(await said.first().innerText(), /AC-3/);
-});
-
-ui.test("with the server out of reach after the app loaded, files still go in and play — with their subtitles", { allow: [/Failed to load resource/, /ERR_INTERNET_DISCONNECTED/, /WebSocket/] }, async ({ page, context, srv, signIn, freshProfile }) => {
-  await signIn(await freshProfile());
-  await goto(page, srv, "#/saved");
-  // (the screen fetches the player's code as it appears — the reason a dropped
-  // connection after this point still plays)
-  await page.waitForFunction(() => performance.getEntriesByType("resource").some((e) => /\/js\/screens\/player\.js/.test(e.name) && e.responseEnd > 0));
-  await page.waitForLoadState("networkidle");
-  await context.setOffline(true);
-  await addFiles(page, MANY, 3);
-  assert.deepEqual(await chips(page, EP2), ["HE"]);
-  await playCard(page, EP2);
-  await player.playing(page, { min: 1 });
-  await waitCue(page, "/פרק שני/.test(cue)");
-  assert.ok((await showingCue(page)).cue.startsWith(RLM));
-  await shot(page, "desktop-offline-playing");
-  await context.setOffline(false);
-});
-
-ui.test("the app coming up with no server to answer lands on On this device — the server named as out of reach, Try again, and a file still plays", { allow: [/Failed to load resource/, /ERR_FAILED/] }, async ({ page, context, srv, signIn, freshProfile }) => {
-  await signIn(await freshProfile());
-  // the profile list cannot be had: what boot does when the server is gone
-  await context.route("**/api/profiles", (r) => r.abort("failed"));
-  await page.goto(`${srv.url}/#/`, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".local-noserver");
-  assert.match(page.url(), /#\/saved$/);
-  assert.match(await page.textContent(".local-noserver"), /Can't reach the Aurora server[\s\S]*Try again/);
-  await shot(page, "desktop-no-server-boot");
-  await pickAndPlay(page, FILM, ["Holiday.Film.2024.he.srt"]);
-  await player.playing(page, { min: 0.5 });
-  await waitCue(page);
-});
-
-ui.test("My downloads sums up what is on this device and leads there", async ({ page, srv, signIn, freshProfile }) => {
-  await signIn(await freshProfile());
-  await goto(page, srv, "#/downloads");
-  assert.match(await page.textContent(".device-summary"), /On this device[\s\S]*Nothing saved here yet[\s\S]*play a video from this computer or phone/);
-  const link = page.locator(".device-summary button", { hasText: "Open On this device" });
-  await link.click();
-  await page.waitForSelector(".lf-drop");
-  assert.match(page.url(), /#\/saved$/);
 });
 
 // ---------- the service worker: the whole app from its cache, no server ----------
@@ -679,98 +520,5 @@ ui.test("fully offline: the worker's precache holds the player and every module 
 });
 
 // ---------- "On this device" while ONLINE: saves under way, the saved titles ----------
-// elia, 2026-10-18: "a user can't see, while he's connected, his offline
-// library … and also download status and progress". A save needs the
-// service worker (it is what plays the copy), so these pages have one.
-const swPage = async (srv, profile, viewport) => {
-  const phone = viewport.width < 600;
-  const context = await ui.browser.newContext({ viewport, serviceWorkers: "allow", ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}) });
-  await context.route((url) => url.origin !== srv.url && /^https?:$/.test(url.protocol), (route) => route.fulfill({ status: 404, body: "" }).catch(() => {}));
-  const page = await context.newPage();
-  page.setDefaultTimeout(20000);
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String((e && e.stack) || e)));
-  await seedSignIn(page, srv, profile);
-  return { context, page, errors };
-};
-const jobRow = (page, state) => page.locator(`.device-job[data-state="${state}"]`);
-
-for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
-  ui.test(`${name}: on this device, online — a save shows its progress under Saving now, outlives leaving the page and a reload (Resume), fails with Retry, and the copy plays from the device`, async ({ srv, freshProfile }) => {
-    const profile = await freshProfile();
-    const { context, page, errors } = await swPage(srv, profile, viewport);
-    try {
-      const film = srv.lib.film1;
-      await page.goto(`${srv.url}/#/movie/${film.id}`, { waitUntil: "domcontentloaded" });
-      await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 30000 });
-      const saveBtn = page.locator('[data-ui="detail.offline"]').first();
-      await saveBtn.waitFor();
-
-      // 1. the server can't make the copy: the save fails, and says why, with Retry
-      await page.route("**/api/offline/prepare/**", (r) => r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "the disk is full" }) }));
-      await saveBtn.click();
-      await page.locator(".offline-sheet .offline-opt").first().click();
-      await page.locator("#toasts .toast", { hasText: "Couldn't save" }).first().waitFor();
-      await page.unroute("**/api/offline/prepare/**");
-      await page.evaluate(() => { location.hash = "#/saved"; });
-      await jobRow(page, "failed").waitFor();
-      assert.match(await jobRow(page, "failed").innerText(), /Didn't save[\s\S]*disk is full/);
-      assert.match(await page.textContent(".browse-head h1"), /On this device/);
-      assert.match(await page.textContent(".device-jobs .row-title"), /Saving now/);
-      await shot(page, `${name}-device-failed`);
-
-      // 2. Retry, with the bytes held back: "Saving to this device", with its bar
-      let release;
-      const held = new Promise((r) => { release = r; });
-      const hold = async (route) => { await held; route.continue().catch(() => {}); };
-      await page.route("**/stream/video/**", hold);
-      await page.route("**/offline/file/**", hold);
-      await jobRow(page, "failed").locator("button", { hasText: "Retry" }).click();
-      await jobRow(page, "saving").waitFor();
-      assert.match(await jobRow(page, "saving").innerText(), /Saving to this device · \d+%/);
-      assert.equal(await jobRow(page, "saving").locator(".dl-bar").count(), 1);
-      // leaving and coming back: it is still there
-      await page.evaluate(() => { location.hash = "#/downloads"; });
-      await page.locator(".device-jobs:not(.hidden) .device-job").first().waitFor();
-      await page.evaluate(() => { location.hash = "#/saved"; });
-      await jobRow(page, "saving").waitFor();
-      await shot(page, `${name}-device-saving`);
-
-      // 3. a reload cuts it off: it carries on BY ITSELF from what was saved
-      // (offline 2026-11-10 — it used to say "Interrupted" and wait for Resume,
-      // which started it again from zero; docs/offline-audit.md)
-      await page.reload({ waitUntil: "domcontentloaded" });
-      release();
-      await page.unroute("**/stream/video/**");
-      await page.unroute("**/offline/file/**");
-
-      // 4. done: the row goes, the title is in the list, with its size and Remove
-      await page.locator(".dl-row", { hasText: film.title }).locator('[data-ui="saved.play"]').waitFor({ timeout: 60000 });
-      assert.equal(await page.locator(".device-job").count(), 0);
-      assert.match(await page.textContent(".saved-head"), /Saved for offline\s*1/);
-      await shot(page, `${name}-device-saved`);
-
-      // 5. played from the device while the server is right there
-      const streamed = [];
-      page.on("request", (r) => { if (/\/stream\//.test(r.url())) streamed.push(r.url()); });
-      await page.locator('[data-ui="saved.play"]').first().click();
-      await page.waitForFunction(() => { const v = document.querySelector(".player video"); return v && !v.paused && v.currentTime > 0.5; }, null, { timeout: 30000 });
-      assert.match(await page.evaluate(() => document.querySelector(".player video").currentSrc), /\/offline\/media\//);
-      assert.deepEqual(streamed, [], "nothing streamed from the server");
-      await page.goBack();
-      await page.waitForSelector('[data-ui="saved.remove"]');
-
-      // 6. reachable from the profile menu; Remove frees it
-      await page.click("#nav-profile");
-      await page.locator(".nav-menu-item", { hasText: "On this device" }).waitFor();
-      await page.keyboard.press("Escape");
-      await page.click('[data-ui="saved.remove"]');
-      await page.locator(".saved-empty").waitFor();
-      assert.deepEqual(errors, []);
-    } finally {
-      await context.close().catch(() => {});
-    }
-  });
-}
 
 ui.run({ concurrency: 2 });

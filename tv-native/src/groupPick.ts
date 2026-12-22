@@ -7,11 +7,10 @@
 //
 // The website says the same words: public/js/groupwords.js is this table to
 // the letter (__tests__/logic/group-pick.test.ts holds the two together).
-// The server's rules and why: src/lib/grouppick.js, src/media/groupdeck.js,
-// docs/group-pick.md.
+// The server's rules and why: src/lib/grouppick.js, src/media/groupdeck.js.
 
 export type GroupVerdict = 'yes' | 'maybe' | 'no';
-export type GroupPhase = 'lobby' | 'swiping' | 'vibe' | 'thinking' | 'ai' | 'result' | 'chosen' | 'ended';
+type GroupPhase = 'lobby' | 'swiping' | 'vibe' | 'thinking' | 'ai' | 'result' | 'chosen' | 'ended';
 export type GroupRole = 'voter' | 'screen';
 export type GroupSettings = {kind: 'movie' | 'show' | 'both'; mood: string; length: string; limitSec: number};
 export type GroupCard = {
@@ -94,7 +93,7 @@ export type GroupSession = {
   };
 };
 export type GroupAiPick = {key: string; why: string; for: string[]; card: GroupCard};
-export type GroupVibe = {id: string; label: string};
+type GroupVibe = {id: string; label: string};
 export type GroupOptions = {
   tutorialSeen: boolean;
   moods: {id: string; label: string}[];
@@ -126,7 +125,6 @@ export const WORDS = {
   time: 'Time to swipe',
   startSwiping: 'Start swiping',
   needSomeone: 'Someone has to join to start',
-  swipeHereToo: 'Swipe on this screen too',
   justShow: 'Only show the code and the result here',
   yes: 'Yes',
   maybe: 'Maybe',
@@ -152,7 +150,6 @@ export const WORDS = {
   pressedPlay: 'pressed Play',
   open: 'Open',
   noMatch: 'No match this time',
-  noMatchLine: 'Nobody said yes to the same thing. Swipe another round?',
   again: 'Swipe another round',
   onlyHost: 'Waiting for the person who started it',
   enjoy: 'Enjoy the film',
@@ -293,7 +290,7 @@ export const unanswered = (s: Pick<GroupSession, 'deck' | 'mine'>): GroupCard[] 
 //   ai        the AI's picks, together
 //   chosen    someone pressed Play
 //   ended     over (the reason)
-export type GroupStep = 'lobby' | 'swipe' | 'waiting' | 'result' | 'vibe' | 'vibed' | 'thinking' | 'ai' | 'chosen' | 'ended';
+type GroupStep = 'lobby' | 'swipe' | 'waiting' | 'result' | 'vibe' | 'vibed' | 'thinking' | 'ai' | 'chosen' | 'ended';
 export const stepOf = (s: GroupSession): GroupStep => {
   if (s.phase === 'ended') return 'ended';
   if (s.phase === 'chosen') return 'chosen';
@@ -344,7 +341,7 @@ export const newer = (had: GroupSession | null, next: GroupSession | null): bool
 /** "2 of 3 ready" — the seats that have said their vibe. */
 export const vibedLine = (s: Pick<GroupSession, 'ai'>): string => (s.ai && s.ai.of ? `${s.ai.vibed} of ${s.ai.of} ready` : '');
 /** "Dana" · "Dana and Avi" · "Dana, Avi and Ben" */
-export const namesLine = (names?: string[]): string => {
+const namesLine = (names?: string[]): string => {
   const n = [...new Set((names || []).filter(Boolean))];
   if (n.length <= 1) return n[0] || '';
   return `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`;

@@ -75,6 +75,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
+const { sleepSync, md5, mtimeOf } = require("./util");
 
 const DB_NAME = "aurora.db";
 const SCHEMA_VERSION = 1;
@@ -84,7 +85,6 @@ const WAL_LIMIT_BYTES = 64 * 1024 * 1024; // the WAL is truncated after a checkp
 const FALLBACK_AFTER_FAILURES = 3; // consecutive failed SQLite writes before a store goes back to JSON
 const OPEN_TRIES = 20; // x 100 ms: a database locked for a moment is not damaged
 const DAMAGE = /not a database|malformed|corrupt|SQLITE_CORRUPT|SQLITE_NOTADB/i;
-const sleepSync = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch {} };
 
 // How each store is split into rows. A store not listed here splits at the
 // top level ("" : the array or map itself).
@@ -100,9 +100,7 @@ const layoutFor = (name) => LAYOUTS[String(name).toLowerCase()] || [""];
 const hooks = { row: null, beforeRename: null };
 
 const isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
-const md5 = (text) => crypto.createHash("md5").update(text).digest("hex");
 const stamp = (ms = Date.now()) => new Date(ms).toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15); // 20261109-121700
-const mtimeOf = (file) => { try { return fs.statSync(file).mtimeMs; } catch { return 0; } };
 // own property, even "__proto__"
 const put = (o, k, v) => {
   if (k === "__proto__") Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true });
@@ -115,7 +113,7 @@ let engineProblem = null;
 const switchedOff = () => {
   if (/^(0|false|off|no)$/i.test(String(process.env.AURORA_SQLITE || "").trim())) return "AURORA_SQLITE=0";
   try {
-    const c = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "config.json"), "utf8"));
+    const c = JSON.parse(fs.readFileSync(path.join(process.env.AURORA_HOME || path.join(__dirname, "..", ".."), "config.json"), "utf8"));
     if (c && c.sqlite === false) return "\"sqlite\": false in config.json";
   } catch {}
   return null;
@@ -148,9 +146,14 @@ let sqliteVersion = null;
 // ------------------------------------------------------------- the codec
 // Pure functions: data <-> { head, rows }. `state` carries what the last
 // write left on disk, so a write can be just the difference:
-//   { ids: Map(coll -> WeakMap(obj -> key)), rows: Map(coll -> Map(key -> { v: json, pos })),
+//   { ids: Map(coll -> WeakMap(obj -> key)), rows: Map(coll -> Map(key -> { p: print, n: length, pos })),
 //     head, nextKey, count, bytes }
+// A row's text is not kept, only its print: kept, every store was in memory
+// twice, the second time as text (17 MB for the subtitle timings alone).
 const ck = (coll, k) => `${coll}\u0001${k}`;
+const print = typeof crypto.hash === "function"
+  ? (v) => (v.length < 24 ? v : crypto.hash("md5", v, "latin1"))
+  : (v) => (v.length < 24 ? v : crypto.createHash("md5").update(v).digest("latin1"));
 const newState = () => ({ ids: new Map(), rows: new Map(), head: null, nextKey: 1, count: 0, bytes: 0 });
 
 // Positions that keep the order exactly while moving as few rows as
@@ -264,7 +267,8 @@ const plan = (data, colls, state, { fresh = false } = {}) => {
     const { pos } = positions(known);
     for (let i = 0; i < n; i++) {
       const e = entries[i];
-      if (!e || e.v !== vals[i]) up.push({ coll, k: keys[i], pos: pos[i], v: vals[i] });
+      const p = print(vals[i]);
+      if (!e || e.p !== p || e.n !== vals[i].length) up.push({ coll, k: keys[i], pos: pos[i], v: vals[i], p });
       else if (e.pos !== pos[i]) move.push({ coll, k: keys[i], pos: pos[i] });
     }
     if (old && hits < old.size) {
@@ -279,6 +283,30 @@ const plan = (data, colls, state, { fresh = false } = {}) => {
   return { head, nextKey, count, ops: { up, move, del, headChanged }, changed: headChanged || up.length > 0 || move.length > 0 || del.length > 0 };
 };
 
+// The same for a store that is one map, when the caller knows which of its
+// keys changed (store.save({ keys })): the other rows are not looked at, so a
+// save costs what changed and not what there is. A new key goes to the end.
+const planKeys = (data, keys, state) => {
+  const old = state.rows.get("") || new Map();
+  const up = [];
+  const del = [];
+  let count = state.count;
+  let end = null;
+  for (const k of keys) {
+    const e = old.get(k);
+    const v = Object.prototype.hasOwnProperty.call(data, k) ? JSON.stringify(data[k]) : undefined;
+    if (v === undefined) { if (e) { del.push({ coll: "", k }); count--; } continue; }
+    const p = print(v);
+    if (e && e.p === p && e.n === v.length) continue;
+    if (!e) {
+      if (end === null) { end = 0; for (const x of old.values()) if (x.pos > end) end = x.pos; }
+      count++;
+    }
+    up.push({ coll: "", k, pos: e ? e.pos : ++end, v, p });
+  }
+  return { head: state.head, nextKey: state.nextKey, count, ops: { up, move: [], del, headChanged: false }, changed: up.length > 0 || del.length > 0 };
+};
+
 // `state` once a plan has been written (`fresh`: it replaced everything).
 const applied = (state, p, { fresh = false } = {}) => {
   if (fresh) { state.rows = new Map(); state.bytes = 0; state.head = null; }
@@ -287,13 +315,14 @@ const applied = (state, p, { fresh = false } = {}) => {
   for (const r of p.ops.up) {
     const m = mapOf(r.coll);
     const e = m.get(r.k);
-    if (e) { bytes += r.v.length - e.v.length; e.v = r.v; e.pos = r.pos; } else { bytes += r.v.length; m.set(r.k, { v: r.v, pos: r.pos }); }
+    const n = r.v.length;
+    if (e) { bytes += n - e.n; e.p = r.p; e.n = n; e.pos = r.pos; } else { bytes += n; m.set(r.k, { p: r.p, n, pos: r.pos }); }
   }
   for (const r of p.ops.move) { const e = mapOf(r.coll).get(r.k); if (e) e.pos = r.pos; }
   for (const r of p.ops.del) {
     const m = state.rows.get(r.coll);
     const e = m && m.get(r.k);
-    if (e) { bytes -= e.v.length; m.delete(r.k); if (!m.size) state.rows.delete(r.coll); }
+    if (e) { bytes -= e.n; m.delete(r.k); if (!m.size) state.rows.delete(r.coll); }
   }
   state.head = p.head;
   state.nextKey = p.nextKey;
@@ -654,7 +683,7 @@ class Backend {
     for (const r of rows) {
       let m = state.rows.get(r.coll);
       if (!m) { m = new Map(); state.rows.set(r.coll, m); }
-      m.set(r.k, { v: r.v, pos: r.pos });
+      m.set(r.k, { p: print(r.v), n: r.v.length, pos: r.pos });
       bytes += r.v.length;
     }
     state.count = rows.length;
@@ -723,8 +752,10 @@ class Backend {
   // folder no server owns): then the difference against what THIS process
   // last wrote would be wrong, so the store is written whole instead — the
   // last writer wins, as with a JSON file, and the rows are always whole.
-  write(data) {
-    let p = plan(data, this.colls, this.state);
+  // `keys`: only these keys of the map changed (planKeys).
+  write(data, keys = null) {
+    const few = keys && isObject(data) && this.colls[0] === "" && this.state.head && JSON.parse(this.state.head).kinds[""] === "object";
+    let p = few ? planKeys(data, keys, this.state) : plan(data, this.colls, this.state);
     if (!p.changed) return "unchanged";
     const s = this.db.stmts;
     let whole = false;
@@ -882,7 +913,7 @@ const closeAll = () => { for (const d of dbs.values()) d.close(); dbs.clear(); }
 process.on("exit", closeAll);
 
 module.exports = {
-  DB_NAME, SCHEMA_VERSION, LAYOUTS, layoutFor,
+  DB_NAME,
   loadEngine, switchedOff, backendFor, exportFromFile, snapshotTo, backupEntries, status, checkpointAll, closeAll, stamp, md5,
   _internals: { hooks, plan, applied, rebuild, positions, newState, Backend, Db, dbs, dbFor, ck, CHECKPOINT_EVERY_MS, FALLBACK_AFTER_FAILURES, resetEngine: () => { engine = undefined; engineProblem = null; } },
 };

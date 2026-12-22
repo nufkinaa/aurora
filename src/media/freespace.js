@@ -7,7 +7,7 @@
 // Safe to remove means all of:
 //   * somebody FINISHED it, and every profile that started it finished it
 //     ("started" = finished, or more than 60 s in — the rule the rest of the
-//     admin uses for part-way, media/freeup.js and media/copies.js);
+//     admin uses for part-way);
 //   * it is on nobody's My List (a show counts for its episodes);
 //   * it has been in the library at least `days` days (the file's date);
 //   * plus the EXTRA copies of a title held more than once (media/copies.js):
@@ -31,14 +31,11 @@
 // safeTitles() and spareCopies() are pure (test/freespace.test.js);
 // gather() reads the live library, profiles, copies and lib/inuse.js.
 "use strict";
+const { fmtGb, pad2: pad } = require("../lib/util");
 
 const DAY = 86400e3;
-const GB = 1024 ** 3;
 const STARTED_SEC = 60;
 const DEFAULT_DAYS = 60;
-
-const fmtGb = (b) => (b >= 100 * GB ? `${Math.round(b / GB)} GB` : b >= GB ? `${(b / GB).toFixed(1)} GB` : `${Math.max(0, Math.round(b / 1024 ** 2))} MB`);
-const pad = (n) => String(n || 0).padStart(2, "0");
 
 // "Dor", "Dor and jn", "Dor, jn and Niso", "A, B, C and 2 others"
 const names = (list) => {
@@ -231,4 +228,4 @@ const gather = ({ days = DEFAULT_DAYS, now = Date.now() } = {}) => {
   };
 };
 
-module.exports = { safeTitles, spareCopies, gather, cleanDays, names, totalsOf, DEFAULT_DAYS, STARTED_SEC };
+module.exports = { safeTitles, spareCopies, gather, cleanDays, names };

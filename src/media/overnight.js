@@ -36,7 +36,7 @@
 //                     longer hold (what is not wanted any more first).
 //
 // The admin's line: "Overnight: 6 episodes prepared, 3 downloaded ahead ·
-// next run 02:00" (Admin → Downloads → Overnight), with the switch, the hours
+// next run 02:00" (Admin → Library → Download rules), with the switch, the hours
 // and the budget behind its Details.
 "use strict";
 const path = require("path");
@@ -684,6 +684,6 @@ const stop = () => {
 };
 
 module.exports = {
-  start, stop, tick, runNow, status, settings, setSettings, sawDevice, devicesFor, preparedFor, sweepAhead, replan, gatherWants,
+  start, stop, tick, runNow, status, settings, setSettings, sawDevice, preparedFor, gatherWants,
   _internals: { deps, run, theState, setState: (s) => { state = s; }, aheadJobs, progressRows, closeRun, reset: () => { run.job = null; run.queue = []; run.forced = false; run.planAt = 0; run.planning = null; run.lastPlan = null; run.lastBusyAt = 0; run.current = null; run.failed.clear(); lastAhead = null; } },
 };

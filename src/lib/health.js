@@ -660,6 +660,6 @@ const healthz = (req, res) => {
 };
 
 module.exports = {
-  start, stop, run, status, raise, clear, announce, healthz, pingOnce,
+  start, stop, run, status, raise, clear, announce, healthz,
   _internals: { step, freshState, thresholds, diskLevel, decideDisk, decideTools, decideDownloader, decideBackup, decideRestarts, decideProcess, applyResults, validPingUrl, live, DEFAULTS, NOWHERE },
 };

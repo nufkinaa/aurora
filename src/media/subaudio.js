@@ -116,7 +116,7 @@ const save = (sub, videoPath, audio, source, result, ms) => {
   };
   // a background job's result: a burst of them is one write (at most 30 s
   // late; a hard kill loses at most that much, and it is worked out again)
-  store.save({ within: 30 * 1000 });
+  store.save({ within: 30 * 1000, keys: [keyOf(sub)] });
 };
 
 // ---------- the Resync button ----------
@@ -274,6 +274,6 @@ const idle = () => !running && !queue.length;
 
 module.exports = {
   rev: () => store.rev,
-  V, keyOf, fileKey, embKey, entryFor, planFor, trackSyncAllowed, timingOf, resync, jobFor, publicJob, undo, enqueue, idle, events,
+  planFor, trackSyncAllowed, timingOf, resync, jobFor, publicJob, undo, enqueue, idle, events,
   _internals: { store, deps, jobs, queue, needsWork, cuesOf },
 };

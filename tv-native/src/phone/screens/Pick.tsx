@@ -1,5 +1,5 @@
-// "AI pick" on the phone — the website's AI page (public/js/screens/pickforme.js, docs/play/
-// pickforme.md "The Draw") at its phone size, in the Aurora Play look: describe the mood, flip
+// "AI pick" on the phone — the website's AI page (public/js/screens/pickforme.js,
+// "The Draw") at its phone size, in the Aurora Play look: describe the mood, flip
 // Movies / Shows, set the two taste dials (chunky game chips), and the answer is DRAWN — while
 // the server thinks, card backs turn in a reel; the posters roll in, the reel slows and lands
 // on the first pick (a tick each poster that passes), a beat, then the prize: a gold flash, the
@@ -96,7 +96,7 @@ const W = {
   off: 'The recommender isn’t set up on this server. The admin adds a key under Admin → Server to switch it on.',
   offKids: 'The recommender is switched off in kids profiles.',
 };
-/** The bar's title once the page has scrolled (docs/android-phone/NAV.md's words). */
+/** The bar's title once the page has scrolled. */
 const PAGE_TITLE = 'AI'; // the website's and the TV's word (web h1 "AI")
 
 type PickItem = HeroItem & {why?: string | null};
@@ -108,7 +108,7 @@ registerProfileCache('phone/screens/Pick', () => {
 });
 
 /** "6 films for “…”" — pickforme.js's status line, word for word. */
-export function statusLine(n: number, kind: Kind, vibe: string, cached: boolean, era: string, length: string): string {
+function statusLine(n: number, kind: Kind, vibe: string, cached: boolean, era: string, length: string): string {
   const noun = kind === 'show' ? (n === 1 ? 'show' : 'shows') : n === 1 ? 'film' : 'films';
   return (
     `${n} ${noun} for “${vibe}”` +

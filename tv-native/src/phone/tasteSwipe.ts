@@ -14,8 +14,8 @@ import type {TasteCard, Verdict} from '../tasteSession';
 
 export const DIST_X = 110;
 export const DIST_Y = 100;
-export const FLING = 0.55; // px per ms (React Native's gesture vx / vy are px per ms too)
-export const FLING_MIN = 30;
+const FLING = 0.55; // px per ms (React Native's gesture vx / vy are px per ms too)
+const FLING_MIN = 30;
 /** the "Haven't seen" stamp only shows while the drag is this close to straight up */
 export const SKIP_STAMP_X = 60;
 /** degrees of tilt per px of sideways drag */
@@ -24,7 +24,7 @@ export const LABEL: Record<Verdict, string> = {love: 'Love', nope: 'Not for me',
 export const STAMP: Record<Verdict, string> = {love: 'LOVE', nope: 'NOPE', skip: "HAVEN'T SEEN"};
 export const GLYPH: Record<Verdict, string> = {love: '♥', nope: '✕', skip: '↑'};
 
-export type Drag = {dx: number; dy: number; vx?: number; vy?: number};
+type Drag = {dx: number; dy: number; vx?: number; vy?: number};
 
 /** What a finished drag answers (null: back to the middle). `cancelled`: the system took the touch. */
 export function swipeVerdict({dx, dy, vx = 0, vy = 0}: Drag, cancelled = false): Verdict | null {

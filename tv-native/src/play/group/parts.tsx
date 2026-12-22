@@ -1,5 +1,5 @@
-// Aurora Play — the pieces of Pick together on the TV ("Party night",
-// docs/play/tv.md): the code as a ticket, the people as seats, the tally as
+// Aurora Play — the pieces of Pick together on the TV ("Party night"):
+// the code as a ticket, the people as seats, the tally as
 // stars, and the reveal's curtain. The screen (screens/GroupPick.tsx) owns the
 // session and the remote; these only draw what they are handed.
 //
@@ -55,7 +55,7 @@ function Face({m, size}: {m: GroupMember; size: number}) {
 // carries a small gold star; away is dimmed; while the deck is out, how far
 // through it they are (a ribbon) and a tick when done. A seat pops in only
 // the first time that person is seen (`fresh`).
-export function Seat({
+function Seat({
   m,
   size,
   fresh,

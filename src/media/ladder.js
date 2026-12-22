@@ -22,7 +22,6 @@
 // This module is the arithmetic and the text: which rungs, what each one
 // costs on the wire, the playlist, the encoder's arguments. The producing,
 // the grouping and the checking are jit.js.
-const os = require("os");
 const config = require("../config");
 const tonemap = require("./tonemap");
 
@@ -88,8 +87,8 @@ const scaleFor = (name) => (CAPS[name] ? `scale=-2:min(${CAPS[name].h}\\,ih)` : 
 // rung carries that plan's sound — the film's own channels at 192k per pair,
 // or stereo at 192k — so no rung's sound is under 192k (elia 2026-11-29:
 // "sound never below 192k", accepting a little more freezing on slow lines:
-// the lighter rungs carried 128k / 96k; measured in streaming round 3,
-// docs/qa/streaming-round-3/web.md). The BANDWIDTH below counts that rate.
+// the lighter rungs carried 128k / 96k; measured in streaming round 3).
+// The BANDWIDTH below counts that rate.
 // Without a plan (the torrent side), the rung's own rate, as always.
 const rateFor = (name, outH, sound = null) => {
   const cap = CAPS[name];
@@ -245,12 +244,20 @@ const masterText = (rungs, query, fmt) => {
 // For jit's producer, in place of "-c:v copy". `vf`: the whole filter chain
 // when the source is HDR and gets tone-mapped (tonemap.js), else null and the
 // rendition's own scale is used.
+//
+// ONE_HEADER_X264: what "ultrafast" needs added to write superfast's header.
+// In fMP4 one init segment serves the whole film, whichever producer made the
+// piece — this machine may fall behind (presetNow) between two of them, and
+// jit makes the piece somebody waits for at ultrafast (fastArgs).
+const ONE_HEADER_X264 = "8x8dct=1:bframes=3:b-adapt=0:b-pyramid=normal:cabac=1:weightp=1:weightb=1";
 const encVideoArgs = (rung, { vf = null, fmt = null } = {}) => {
   const r = rateFor(rung.name, rung.h);
+  const preset = require("./encbudget").presetNow(); // superfast; ultrafast while this machine is behind real time
   return [
     "-c:v", "libx264",
     // the same picture the single-rendition encode makes (remux.js)
-    "-preset", require("./encbudget").presetNow() /* superfast; ultrafast while this machine is behind real time */,
+    "-preset", preset,
+    ...(fmt === "fmp4" && preset === "ultrafast" ? ["-x264-params", ONE_HEADER_X264] : []),
     "-crf", "18",
     "-pix_fmt", "yuv420p",
     "-profile:v", "high",
@@ -550,6 +557,11 @@ const master = async (entry, { key, input, http = false, query = {}, jit, sound 
 // request): `base` is the copy's input ({ url, extra }), the rest is added.
 // Resolves null when the rendition cannot be described (the probe failed) —
 // the caller answers 404.
+// Is there such a rendition of this file at all? (No 480p of a film that is
+// 360 lines high.) The playlist route asks, so it never lists pieces the
+// segment route then refuses.
+const hasRendition = async (key, input, name) =>
+  name === "copy" || describe({ facts: await probe(key, input), top: name === "h264" ? "h264" : "copy", lower: true, anyRate: true }).some((r) => r.name === name);
 const encInput = async (base, { key, name, top, fmt, audio, http = false, jit, label = "", need = false, hw = false, why = "", sound = null }) => {
   const f = await probe(key, base.url, { http });
   const rung = describe({ facts: f, top: name === "h264" ? "h264" : top || "copy", lower: true, anyRate: true }).find((r) => r.name === name);
@@ -629,6 +641,8 @@ const audioFromQuery = (a) => Math.max(0, Math.min(31, parseInt(a, 10) || 0));
 
 module.exports = {
   master,
+  hasRendition,
+  ONE_HEADER_X264,
   encInput,
   describe,
   masterText,
@@ -636,7 +650,6 @@ module.exports = {
   encFor,
   costFor,
   useHw,
-  hwSource,
   HW_COST,
   dirName,
   renditionFromQuery,

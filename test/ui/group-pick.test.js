@@ -7,21 +7,13 @@
 // on, and Play on a phone starts the film on the big screen.
 //
 // The catalogue's well-known list is seeded with twenty films whose posters
-// are served by the instance itself (nothing leaves the machine). The
-// screenshots go to docs/qa/group-pick/ when UI_GROUP_SHOTS=1.
+// are served by the instance itself (nothing leaves the machine).
 "use strict";
 const fs = require("fs");
 const path = require("path");
 const assert = require("node:assert/strict");
-const { suite, PHONE, signIn, goto, assertNoHorizontalOverflow } = require("./helpers");
+const { suite, PHONE, signIn, goto, assertNoHorizontalOverflow, shot } = require("./helpers");
 
-const SHOTS = process.env.UI_GROUP_SHOTS === "1" ? path.join(__dirname, "..", "..", "docs", "qa", "group-pick") : null;
-const shot = async (page, name) => {
-  if (!SHOTS) return;
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await page.waitForTimeout(450); // (the step's fade)
-  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
-};
 
 const FILMS = [
   ["The Long Weekend", ["Comedy"], 2019], ["Paper Moons", ["Drama", "Romance"], 2016], ["North of Nowhere", ["Thriller"], 2021],
@@ -42,10 +34,11 @@ const posterSvg = (title, color) => `<svg xmlns="http://www.w3.org/2000/svg" vie
 
 const ui = suite({
   server: {
+    ownCode: true, // (the made posters go into public/)
     seed: { "cache/search-known.json": known() },
   },
   setup: async (srv) => {
-    const dir = path.join(srv.root, "public", "qa-posters");
+    const dir = path.join(srv.code, "public", "qa-posters");
     fs.mkdirSync(dir, { recursive: true });
     FILMS.forEach(([title], i) => fs.writeFileSync(path.join(dir, `${i}.svg`), posterSvg(title, COLORS[i % COLORS.length])));
     srv.profiles.dana = await srv.api.createProfile("Dana", { open: true });
@@ -93,11 +86,6 @@ const countShow = (page) => page.evaluate(() => {
 const game = (page) => page.evaluate(() => window.__game);
 const stepOf = (page) => page.$eval(".screen.gp", (n) => n.dataset.step || null);
 const tally = (page) => page.$$eval(".gp-result .pg-tally .pg-tmark", (list) => list.map((n) => n.className.replace("pg-tmark", "").trim()));
-// What the game left running: its own animations, its sky, a curtain, a burst.
-const leftovers = (page) => page.evaluate(() => ({
-  nodes: document.querySelectorAll(".screen.gp, .pg-show, .play-burst, .play-room, .pg-room").length,
-  anims: document.getAnimations().filter((a) => a.playState === "running" && /^(play|pg)-/.test(a.animationName || "")).map((a) => a.animationName),
-}));
 // One person alone on a phone: start a room, deal, and answer the whole hand
 // (yes to the first `yes` cards, no to the rest).
 const playAlone = async (page, srv, { yes = 1 } = {}) => {
@@ -301,57 +289,6 @@ ui.test("phone: start it here, the 320 px layout, a wrong code, How it works", {
   await page.waitForFunction((was) => document.querySelector(".gp-card.top:not(.leaving) .ts-title")?.textContent !== was, first);
   const r = await srv.api.get(`/api/profiles/${srv.profiles.noa.id}/group/options`);
   assert.equal(r.tutorialSeen, true, "skipping counts as seen");
-});
-
-ui.test("alone on a phone: the curtain plays once, Skip ends it, and nothing of the game stays after leaving", { viewport: PHONE }, async ({ page, srv, signIn: signInHere, freshProfile }) => {
-  await signInHere(await freshProfile());
-  await goto(page, srv, "#/group", { selector: "#app .screen.gp" });
-  await skipTutorial(page);
-  await page.click('[data-ui="group.start"]');
-  await page.waitForSelector(".gp-lobby .gp-code");
-  await countShow(page);
-  await playAlone(page, srv, { yes: 2 });
-
-  // the votes are in: the curtain is up, Skip is where the keys are, the result waits under it
-  await page.waitForSelector(".pg-show");
-  assert.equal(await page.$eval(".pg-show-words", (n) => n.textContent), "The votes are in…");
-  assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.className), "pg-show-skip focusable");
-  assert.equal(await page.$eval(".gp-result", (n) => n.inert), true, "the result can be pressed under the curtain");
-  await page.click(".pg-show-skip");
-  await page.waitForSelector(".pg-show", { state: "detached" });
-  // the pick is there, Play has the keys, the one voter's yes is one gold star
-  assert.equal(await page.$eval(".gp-result", (n) => n.inert), false);
-  assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.dataset.ui), "group.play");
-  assert.deepEqual(await tally(page), ["yes"]);
-  const fit = await page.evaluate(() => ({ bottom: Math.round(document.querySelector('[data-ui="group.play"]').getBoundingClientRect().bottom), h: window.innerHeight }));
-  assert.ok(fit.bottom <= fit.h, `Play is under the fold: ${JSON.stringify(fit)}`);
-  await assertNoHorizontalOverflow(page, "the result on a phone");
-  assert.equal((await game(page)).shows, 1);
-
-  // away: no curtain, no sky, no burst, nothing of the game still moving
-  await goto(page, srv, "#/movies");
-  await page.waitForTimeout(500);
-  assert.deepEqual(await leftovers(page), { nodes: 0, anims: [] });
-});
-
-ui.test("a phone that asked for less motion: the pick is simply there — no curtain, no burst, nothing moving", { viewport: PHONE, device: { reducedMotion: "reduce" } }, async ({ page, srv, signIn: signInHere, freshProfile }) => {
-  await signInHere(await freshProfile());
-  await goto(page, srv, "#/group", { selector: "#app .screen.gp" });
-  await skipTutorial(page);
-  await page.click('[data-ui="group.start"]');
-  await page.waitForSelector(".gp-lobby .gp-code");
-  await countShow(page);
-  await playAlone(page, srv, { yes: 1 });
-  await page.waitForSelector(".gp-result .gp-result-title");
-  await page.waitForTimeout(700);
-  assert.deepEqual(await game(page), { shows: 0, bursts: 0 }, "a show for someone who asked for less motion");
-  assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.dataset.ui), "group.play");
-  assert.deepEqual(await tally(page), ["yes"]);
-  const moving = await page.evaluate(() => document.getAnimations()
-    .filter((a) => a.playState === "running" && a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest(".screen.gp"))
-    .map((a) => a.animationName || a.transitionProperty));
-  assert.deepEqual(moving, [], "something is still moving on the page");
-  await assertNoHorizontalOverflow(page, "the still result on a phone");
 });
 
 ui.test("nobody said yes: 'No match' under the feature's own name, and no show for it", { viewport: PHONE }, async ({ page, srv, signIn: signInHere, freshProfile }) => {

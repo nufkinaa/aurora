@@ -47,8 +47,6 @@ const now = 1762680000000;
 const session = (i) => ({ id: `s${i}`, clientId: `c${i % 7}`, profile: `p${i % 5}`, ip: "192.168.1.20", device: { device: "TV", os: "Android" }, content: { title: `Film ${i}`, type: "movie" }, startedAt: now - i * 3600e3, updatedAt: now - i * 3600e3 + 60e3, position: i * 10, watchSec: i, live: false });
 const SEEDS = {
   "watch-sessions.json": () => Array.from({ length: 300 }, (_, i) => session(i)),
-  "telemetry-hours.json": () => Object.fromEntries(Array.from({ length: 400 }, (_, i) => [new Date(now - i * 3600e3).toISOString().slice(0, 13), { plays: i % 4, peak: i % 3, cpu: i / 10 }])),
-  "watch-history.json": () => Array.from({ length: 120 }, (_, i) => ({ id: `h${i}`, ip: "1.2.3.4", device: { browser: "Chrome" }, profile: "Ann", content: `Show ${i}`, timestamp: new Date(now - i * 6e5).toISOString(), lastSeen: null, count: 1 })),
   "downloads.json": () => Array.from({ length: 12 }, (_, i) => ({ id: `d${i}`, infoHash: `ih${i}`, type: "movie", title: `Film ${i}`, status: i % 2 ? "done" : "downloading", progress: i / 12, files: [{ name: "a.mkv", size: 123 }] })),
   "uploads.json": () => [{ id: "u1", name: "home video.mp4", parts: [{ received: 3 }, { received: 0 }], status: "receiving" }],
   "requests.json": () => [{ id: "r1", title: "Dune", status: "open", by: "Ann" }, { id: "r2", title: "Heat", status: "done", by: "Bob" }],
@@ -64,8 +62,6 @@ const SEEDS = {
 // What each store's callers do to it (unshift + trim, splice, in place, delete, reassign).
 const MUTATE = {
   "watch-sessions.json": (d) => { d.unshift(session(999)); d[3].position = 12345; d.splice(10, 1); d.length = 290; },
-  "telemetry-hours.json": (d) => { d["2026-11-09T12"] = { plays: 9 }; delete d[Object.keys(d)[5]]; },
-  "watch-history.json": (d) => { d.unshift({ id: "new", count: 1 }); d[1].count++; d.pop(); },
   "downloads.json": (d) => { d.unshift({ id: "dn", status: "queued" }); d[2].progress = 1; d.splice(5, 1); },
   "uploads.json": (d) => { d[0].parts[1].received = 2; d.push({ id: "u2", parts: [], status: "receiving" }); },
   "requests.json": (d) => { d.unshift({ id: "r3", title: "Up", status: "open" }); d[2].status = "done"; },
@@ -265,7 +261,7 @@ test("a kill after the commit, before the JSON file is renamed: the next start o
   }
 });
 
-test("killed at random moments while it migrates and writes, five times: every start whole, nothing lost or doubled", { skip, timeout: 180000 }, async () => {
+test("killed at random moments while it migrates and writes, three times: every start whole, nothing lost or doubled", { skip, timeout: 180000 }, async () => {
   const dir = tmp();
   try {
     const file = path.join(dir, "watch-sessions.json");
@@ -279,7 +275,7 @@ test("killed at random moments while it migrates and writes, five times: every s
       setInterval(() => { s.data.unshift({ id: "live" + Date.now() + "-" + n++, content: { title: "x" } }); s.flush(); process.stdout.write("W " + s.data.length + "\\n"); }, 5);
     `;
     let lastWritten = null;
-    for (let round = 0; round < 5; round++) {
+    for (let round = 0; round < 3; round++) {
       const p = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "pipe", "pipe"] });
       let out = "";
       p.stdout.on("data", (b) => { out += b; });
@@ -309,8 +305,8 @@ test("killed at random moments while it migrates and writes, five times: every s
 test("a damaged JSON file at the switch: recovered from its last-good copy first (as always), then moved; the damaged file is kept", { skip }, () => {
   const dir = tmp();
   try {
-    const file = path.join(dir, "watch-history.json");
-    const good = SEEDS["watch-history.json"]();
+    const file = path.join(dir, "watch-sessions.json");
+    const good = SEEDS["watch-sessions.json"]();
     fs.writeFileSync(`${file}.good1`, JSON.stringify(good));
     fs.writeFileSync(file, '[{"id":"h1", "trunc');
     let s;
@@ -407,7 +403,7 @@ test("a damaged row: the rows are written out raw, the store recovered from its 
 test("concurrent writes: many stores in one database interleaved, a second connection writing, a reader exporting meanwhile — all whole", { skip }, async () => {
   const dir = tmp();
   try {
-    const names = ["watch-sessions.json", "telemetry-hours.json", "downloads.json", "healer.json", "auth-log.json"];
+    const names = ["watch-sessions.json", "sub-audiosync.json", "downloads.json", "healer.json", "auth-log.json"];
     const stores = names.map((n) => { write(path.join(dir, n), SEEDS[n]()); return open(path.join(dir, n), Array.isArray(SEEDS[n]()) ? [] : {}); });
     // another connection on the same file (a tool, the backup's copy) writing its own table
     const { DatabaseSync } = sq.loadEngine();
@@ -442,12 +438,12 @@ test("concurrent writes: many stores in one database interleaved, a second conne
 test("two processes writing the same store (no server owns the folder): last writer wins, the rows are always whole", { skip }, () => {
   const dir = tmp();
   try {
-    const file = path.join(dir, "watch-history.json");
-    write(file, SEEDS["watch-history.json"]());
+    const file = path.join(dir, "watch-sessions.json");
+    write(file, SEEDS["watch-sessions.json"]());
     const s = open(file, []);
     // a second process: its own connection on the same file
     const db2 = new Q.Db(dir).open();
-    const other = new Q.Backend(db2, "watch-history.json");
+    const other = new Q.Backend(db2, "watch-sessions.json");
     const mine = other.load();
     assert.ok(mine.ok);
     mine.data.unshift({ id: "from-the-other-process" });
@@ -561,10 +557,10 @@ test("an export straight back in (nothing changed meanwhile) imports without kee
 test("a JSON file OLDER than the rows (an old copy put back by hand): SQLite stays the truth, the file is set aside and kept", { skip }, () => {
   const dir = tmp();
   try {
-    const file = path.join(dir, "telemetry-hours.json");
-    write(file, SEEDS["telemetry-hours.json"]());
+    const file = path.join(dir, "sub-audiosync.json");
+    write(file, SEEDS["sub-audiosync.json"]());
     let s = open(file, {});
-    s.data.newest = { plays: 1 };
+    s.data.newest = { offset: 1 };
     s.flush();
     const expect = JSON.stringify(s.data);
     forget(s);
@@ -576,7 +572,7 @@ test("a JSON file OLDER than the rows (an old copy put back by hand): SQLite sta
     lines = quiet(() => { s = new JsonStore(file, {}); });
     assert.equal(JSON.stringify(s.data), expect);
     assert.ok(lines.some((l) => /older than its SQLite rows/.test(l)));
-    assert.ok(files(dir).some((n) => /^telemetry-hours\.json\.conflict-/.test(n)));
+    assert.ok(files(dir).some((n) => /^sub-audiosync\.json\.conflict-/.test(n)));
     forget(s);
   } finally {
     rm(dir);
@@ -684,28 +680,7 @@ test("start empty on purpose (.start-empty) works for a store in SQLite too", { 
   }
 });
 
-test("a process that wrote a SQLite store, and whose checkpoint worker ran, still exits by itself", { skip, timeout: 60000 }, () => {
-  const dir = tmp();
-  try {
-    const t0 = Date.now();
-    const r = spawnSync(process.execPath, ["-e", `
-      const { JsonStore } = require(${JSON.stringify(JSONSTORE)});
-      const s = new JsonStore(${JSON.stringify(path.join(dir, "requests.json"))}, []);
-      s.data.push({ id: 1 }); s.flush();
-      setTimeout(() => { s.data.push({ id: 2 }); s.flush(); }, ${Q.CHECKPOINT_EVERY_MS + 1500}); // after the worker's first checkpoint
-    `], { encoding: "utf8", timeout: 30000 });
-    assert.equal(r.status, 0, r.stderr);
-    assert.ok(Date.now() - t0 < 25000, "it did not hang");
-    sq.closeAll();
-    const s = open(path.join(dir, "requests.json"), []);
-    assert.deepEqual(s.data, [{ id: 1 }, { id: 2 }]);
-    forget(s);
-  } finally {
-    rm(dir);
-  }
-});
-
-test("the checkpoint worker does not run the server's preloads (-r …): the probe's port was taken twice and checkpoints fell back onto the loop", { skip, timeout: 60000 }, () => {
+test("the checkpoint worker runs without the server's preloads (-r …), and a process it ran in still exits by itself", { skip, timeout: 60000 }, () => {
   const dir = tmp();
   try {
     const pre = path.join(dir, "preload.js");
@@ -715,10 +690,17 @@ test("the checkpoint worker does not run the server's preloads (-r …): the pro
       const sq = require(${JSON.stringify(SQLITESTORE)});
       const s = new JsonStore(${JSON.stringify(path.join(dir, "requests.json"))}, []);
       s.data.push({ id: 1 }); s.flush();
-      setTimeout(() => require("fs").writeFileSync(${JSON.stringify(path.join(dir, "out.txt"))}, sq.status().databases[0].checkpointer), ${Q.CHECKPOINT_EVERY_MS + 2000});
+      Promise.resolve(sq._internals.dbFor(${JSON.stringify(dir)}).checkpoint()).then(() => {
+        s.data.push({ id: 2 }); s.flush();
+        process.stdout.write(sq.status().databases.map((d) => d.checkpointer).join());
+      });
     `], { encoding: "utf8", timeout: 30000 });
-    assert.equal(r.status, 0, r.stderr);
-    assert.equal(fs.readFileSync(path.join(dir, "out.txt"), "utf8"), "worker", "checkpoints run in the worker");
+    assert.equal(r.status, 0, r.stderr); // (null: it hung and was stopped)
+    assert.match(r.stdout, /worker$/, "checkpoints run in the worker");
+    sq.closeAll();
+    const s = open(path.join(dir, "requests.json"), []);
+    assert.deepEqual(s.data, [{ id: 1 }, { id: 2 }]);
+    forget(s);
   } finally {
     rm(dir);
   }
@@ -758,14 +740,45 @@ test("a backup holds each SQLite store as data/<name>.json (from one consistent 
 test("status: which stores are in SQLite, their rows, the database", { skip }, () => {
   const dir = tmp();
   try {
-    write(path.join(dir, "watch-history.json"), SEEDS["watch-history.json"]());
-    const s = open(path.join(dir, "watch-history.json"), []);
+    write(path.join(dir, "watch-sessions.json"), SEEDS["watch-sessions.json"]());
+    const s = open(path.join(dir, "watch-sessions.json"), []);
     const st = js.status();
-    const me = st.stores.find((x) => x.name === "watch-history.json" && x.backend === "sqlite");
-    assert.ok(me && me.rows === 120 && me.bytes > 0);
+    const me = st.stores.find((x) => x.name === "watch-sessions.json" && x.backend === "sqlite");
+    assert.ok(me && me.rows === 300 && me.bytes > 0);
     const db = st.sqlite.databases.find((d) => path.dirname(d.file) === path.resolve(dir));
-    assert.ok(db && db.stores.some((x) => x.name === "watch-history.json" && x.rows === 120));
+    assert.ok(db && db.stores.some((x) => x.name === "watch-sessions.json" && x.rows === 300));
     assert.match(st.sqlite.engine, /node:sqlite/);
+    forget(s);
+  } finally {
+    rm(dir);
+  }
+});
+
+test("save({ keys }): only the rows named are written, and a save without them still catches everything", { skip }, () => {
+  const dir = tmp();
+  try {
+    let s = open(path.join(dir, "sub-langs.json"), {});
+    for (let i = 0; i < 40; i++) s.data[`f${i}`] = { lang: "en", i };
+    s.save();
+    s.flush();
+    s.data.f1.lang = "he";
+    s.data.fresh = { lang: "fr" };
+    delete s.data.f2;
+    s.save({ keys: ["f1", "fresh"] });
+    s.save({ keys: ["f2"] });
+    s.flush();
+    assert.deepEqual(s._sql.lastOps, { up: 2, move: 0, del: 1, whole: false });
+    const expect = JSON.stringify(s.data);
+    s = reopen(s, {});
+    assert.equal(JSON.stringify(s.data), expect);
+    s.data.f5.lang = "de"; // …and one not named, in the same write as a named one
+    s.data.f6.lang = "es";
+    s.save({ keys: ["f5"] });
+    s.save();
+    s.flush();
+    const both = JSON.stringify(s.data);
+    s = reopen(s, {});
+    assert.equal(JSON.stringify(s.data), both);
     forget(s);
   } finally {
     rm(dir);

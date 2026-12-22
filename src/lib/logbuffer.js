@@ -119,13 +119,8 @@ const tags = () => {
   return [...t.entries()].sort((a, b) => b[1] - a[1]).map(([tag, n]) => ({ tag, n }));
 };
 
-const clear = () => {
-  buf.length = 0;
-  dropped = 0;
-};
-
 const stats = () => ({ kept: buf.length, dropped, max: MAX, latestId: seq });
 
 install();
 
-module.exports = { read, counts, tags, tagOf, clear, stats };
+module.exports = { read, counts, tags, stats };

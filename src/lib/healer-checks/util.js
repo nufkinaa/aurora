@@ -1,6 +1,7 @@
 // Small things every healer check needs: sizes and ages as words, the shape a
 // log line is reduced to so repeats group, and a few sums. All pure.
 "use strict";
+const { plural, pct, dayKey } = require("../util");
 
 const fmtBytes = (b) => {
   if (!b && b !== 0) return "?";
@@ -18,7 +19,6 @@ const fmtAge = (ms) => {
   return h < 48 ? `${h} h` : `${Math.round(h / 24)} d`;
 };
 const fmtMs = (v) => (v == null ? "–" : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${Math.round(v)} ms`);
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many || `${one}s`}`;
 
 // A file path, whole — folders and file names with spaces in them included
 // ("D:\Movies\Some Film (2020)\Some Film.mkv"): the folders run to the last
@@ -62,27 +62,17 @@ const worst = (statuses) =>
   statuses.includes("fail") ? "fail" : statuses.includes("warn") ? "warn" : "ok";
 
 const median = (arr) => pct(arr, 50);
-const pct = (arr, p) => {
-  if (!arr || !arr.length) return null;
-  const s = arr.slice().sort((a, b) => a - b);
-  return s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))];
-};
 
-// Local calendar day and hour keys (the household's clock, like the charts).
-const dayKey = (t) => {
-  const d = new Date(t);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
 const hourKey = (t) => `${dayKey(t)}T${String(new Date(t).getHours()).padStart(2, "0")}`;
 
-// Where a person is sent: the exact button, by the action's own title.
+// The button a finding offers (Admin → Server → Checks), by the action's own title.
 const pressFor = (actionId) => {
   let title = actionId;
   try {
     const a = require("../adminactions")._internals.ACTIONS.find((x) => x.id === actionId);
     if (a) title = a.title;
   } catch {}
-  return { action: actionId, label: `Server → Actions → ${title}` };
+  return { action: actionId, label: title };
 };
 
 module.exports = { PATH_WIN, PATH_POSIX, fmtBytes, fmtAge, fmtMs, plural, normalizeMessage, topMessages, worst, median, pct, dayKey, hourKey, pressFor };

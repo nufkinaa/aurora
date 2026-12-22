@@ -1,7 +1,6 @@
 // The Hebrew + typo search table: what people type → the title they mean.
 // Used by test/search-hebrew.test.js (over the fixture corpus next to this
-// file) and tools/search-eval/hebrew-eval.js (over a real corpus, before and
-// after). `want`: the acceptable first cards — a title, or "Prefix*" for any
+// file). `want`: the acceptable first cards — a title, or "Prefix*" for any
 // title starting with it (a franchise: any Harry Potter film is right for
 // "הארי פוטר"). `kind`:
 //   official  the official Hebrew name (TMDB he-IL) — needs the Hebrew names

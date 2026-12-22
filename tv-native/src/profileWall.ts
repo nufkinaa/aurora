@@ -2,7 +2,7 @@
 // and the phone's (phone/screens/Gate.tsx): which profiles, in which order,
 // what a press on a tile does (straight in, the password, the household PIN,
 // leaving a kids profile), and what each answer from the server means. Moved
-// out of ProfileGate.tsx as it was (docs/android-phone/PLAN.md); the comments
+// out of ProfileGate.tsx as it was; the comments
 // below are the TV's and hold for both.
 //
 // KIDS PROFILES (2026-10-08). A kids profile wears a "Kids" badge. Entering
@@ -28,7 +28,7 @@ import {profilePicked} from './telemetry'; // [analytics]
 export type OnChosen = (profileId: string, token: string | null, sid?: string | null, extra?: {mustReset?: boolean; typed?: string | null}) => void;
 /** What a press on a tile came to ([play-on-tv]: the TV tells the phone that
  *  sent a title): in, the password is asked for, the PIN is, or it went wrong. */
-export type Door = 'in' | 'password' | 'pin' | 'error';
+type Door = 'in' | 'password' | 'pin' | 'error';
 
 export function useProfileWall(onChosen: OnChosen) {
   const [profiles, setProfiles] = useState<Profile[] | null>(null);

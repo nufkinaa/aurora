@@ -16,7 +16,7 @@ const path = require("path");
 const fs = require("fs");
 const { spawn } = require("child_process");
 const { OUT, argv, flag, DEVICES, launch, sleep, median, writeJson } = require("./lib");
-const { startFront } = require("../mobile-perf/front");
+const { startFront } = require("./front");
 
 const LINES = { fast: { rtt: 70, mbit: 50 }, slow: { rtt: 250, mbit: 3 } };
 const DEV = { desktop: { d: "desktop-1440", cpu: 1 }, phone: { d: "phone-390", cpu: 4 } };

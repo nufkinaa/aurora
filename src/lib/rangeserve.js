@@ -133,6 +133,5 @@ const counters = () => ({ open: watched.size, closedStalled });
 
 module.exports = {
   parseRange, etagOf, lastModifiedOf, ifRangeOk, notModified, statOf, forgetStat, watch, counters,
-  STAT_TTL_MS, STALL_MS,
   _internals: { sweep, watched, stats },
 };

@@ -35,8 +35,8 @@ const fileMb = (rel) => { try { return mb(fs.statSync(path.join(ROOT, "data", re
   await step("profiles + history (profiles.json)", ["profiles.json"], () => req("src/profiles"));
   await step("identity stamps + title history fold", [], () => { req("src/media/identity").ensureStamped(); req("src/profiles").getProgressView(req("src/profiles").list()[0].id); });
   await step("sign-ins (sessions.json)", ["sessions.json"], () => req("src/lib/sessions"));
-  await step("viewing sessions + hourly telemetry", ["watch-sessions.json", "telemetry-hours.json"], () => req("src/telemetry"));
-  await step("realtime (bans, watch-history.json)", ["watch-history.json"], () => req("src/realtime"));
+  await step("viewing sessions", ["watch-sessions.json"], () => req("src/telemetry"));
+  await step("realtime (bans)", [], () => req("src/realtime"));
   await step("usage log replay (usage/events-*.jsonl)", [`usage/${fs.readdirSync(path.join(ROOT, "data", "usage"))[0] || "x"}`], () => req("src/lib/usage"));
   await step("stream source lists (torrent-streams.json) + torrent module", ["cache/torrent-streams.json"], () => req("src/media/torrent"));
   await step("More like this (similar.json)", ["cache/similar.json"], () => req("src/media/similar"));

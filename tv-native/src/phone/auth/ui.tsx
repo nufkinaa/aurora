@@ -1,5 +1,5 @@
-// [auth-round] The pieces of the phone's sign-in screens, in the website's sign-in look
-// (docs/auth-round.md section 3): the night sky with the aurora, ONE glass panel with
+// [auth-round] The pieces of the phone's sign-in screens, in the website's sign-in look:
+// the night sky with the aurora, ONE glass panel with
 // the Beam mark and "Aurora" small at its top, a label above every field, help under
 // it and the error in place of the help, one mint→violet button, Google's own dark
 // button. Corners at the app's radius (12 for controls, 24 for the panel), never
@@ -47,7 +47,7 @@ export const A = {
 export const R = {control: 12, panel: 24};
 
 /** The person asked the phone for less motion: no press-in scale, nothing that slides. */
-export function useReducedMotion() {
+function useReducedMotion() {
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
     let live = true;
@@ -421,7 +421,7 @@ const s = StyleSheet.create({
   bars: {flex: 1, flexDirection: 'row', gap: 4},
   bar: {flex: 1, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.14)'},
   meterText: {fontSize: 13, fontWeight: '600', minWidth: 64, textAlign: 'right'},
-  // (the sign-in's own shape and gradient stay - docs/auth-round.md; its height and word are the
+  // (the sign-in's own shape and gradient stay; its height and word are the
   // scale's large size, as the website's sign-in buttons since 2026-12-11: theme.ts BTN.L)
   main: {
     minHeight: BTN.L.h,

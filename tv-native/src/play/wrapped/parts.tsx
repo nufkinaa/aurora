@@ -133,7 +133,7 @@ const mixHex = (a: string, b: string, t: number) => {
   return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(',')})`;
 };
 // the aurora along the row: green -> teal at 45% -> violet (the ribbon's own run)
-export const auroraAt = (t: number) =>
+const auroraAt = (t: number) =>
   t <= 0.45 ? mixHex(PLAY.green, PLAY.teal, t / 0.45) : mixHex(PLAY.teal, PLAY.violet, (t - 0.45) / 0.55);
 
 // One segment per chapter. Each segment's fill is bound, for good, to its own

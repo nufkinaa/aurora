@@ -4,21 +4,13 @@
 // model is a stub: test/ui/support/group-ai-stub.js — no key, nothing spent),
 // and the room sees the same picks on every page, each with its why and who
 // it suits. "Change my vibe", "Something else", "Swipe instead" and Play on a
-// phone (which starts it on the big screen) are walked too. Screenshots go to
-// docs/qa/group-ai/ when UI_GROUP_SHOTS=1.
+// phone (which starts it on the big screen) are walked too.
 "use strict";
 const fs = require("fs");
 const path = require("path");
 const assert = require("node:assert/strict");
-const { suite, PHONE, signIn, goto, assertNoHorizontalOverflow } = require("./helpers");
+const { suite, PHONE, signIn, goto, assertNoHorizontalOverflow, shot } = require("./helpers");
 
-const SHOTS = process.env.UI_GROUP_SHOTS === "1" ? path.join(__dirname, "..", "..", "docs", "qa", "group-ai") : null;
-const shot = async (page, name) => {
-  if (!SHOTS) return;
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await page.waitForTimeout(650); // (the step's fade, the picks' rise)
-  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
-};
 
 const FILMS = [
   ["The Long Weekend", ["Comedy"], 2019], ["Paper Moons", ["Drama", "Romance"], 2016], ["North of Nowhere", ["Thriller"], 2021],
@@ -40,12 +32,13 @@ const posterSvg = (title, color) => `<svg xmlns="http://www.w3.org/2000/svg" vie
 
 const ui = suite({
   server: {
+    ownCode: true, // (the made posters go into public/)
     seed: { "cache/search-known.json": known() },
     preload: [path.join(__dirname, "support", "group-ai-stub.js")],
     env: { UI_GROUP_AI_STUB: "1" },
   },
   setup: async (srv) => {
-    const dir = path.join(srv.root, "public", "qa-posters");
+    const dir = path.join(srv.code, "public", "qa-posters");
     fs.mkdirSync(dir, { recursive: true });
     FILMS.forEach(([title], i) => fs.writeFileSync(path.join(dir, `${i}.svg`), posterSvg(title, COLORS[i % COLORS.length])));
     srv.profiles.dana = await srv.api.createProfile("Dana", { open: true });
@@ -145,6 +138,7 @@ ui.test("let Aurora pick: a big screen and two phones, each with its vibe, see t
     await shot(page, "web-tv-3-picks");
     await shot(danaP, "web-phone-2-picks");
     await assertNoHorizontalOverflow(danaP, "phone picks");
+    assert.equal(await danaP.$$eval(".gp-ai-pick", (l) => l.filter((n) => n.scrollWidth > n.clientWidth).length), 0, "everything stays inside its card");
     // the phone's Play says where it plays
     assert.match(await danaP.$eval('.gp-ai-pick [data-ui="group.play"]', (n) => n.textContent), /Play on the big screen|Play on the TV/);
 

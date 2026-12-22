@@ -1,6 +1,6 @@
 // Why is the server slow? The numbers the admin needs to answer that, in one
 // place: GET /api/admin/metrics (admin only; JSON, or Prometheus text with
-// ?fmt=prom) and the admin page's Server → Health card.
+// ?fmt=prom) and the admin page (Server).
 //
 //   requests     per route GROUP — the request's shape ("/api/item/:id",
 //                lib/tel/scrub.js: a path word the server does not have is
@@ -235,4 +235,4 @@ const prom = () => {
 
 const _reset = () => { groups.clear(); slowSaid.clear(); startedAt = Date.now(); };
 
-module.exports = { middleware, snapshot, prom, groupOf, SLOW_MS, BOUNDS, _internals: { groups, _reset, slowSaid } };
+module.exports = { middleware, snapshot, prom, groupOf, _internals: { groups, _reset, slowSaid } };

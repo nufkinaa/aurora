@@ -6,8 +6,8 @@
 // lights More, as the website's bar does: the bar says where you are.
 // Drawn over every screen but the player; a tap from deeper in the stack (a
 // title page) goes back to the tabs first, as the site's bar does. "More" is
-// not a tab: it opens the sheet with every other place (moreMenu.ts,
-// docs/android-phone/NAV.md). The words are measured and fitted to the width
+// not a tab: it opens the sheet with every other place (moreMenu.ts).
+// The words are measured and fitted to the width
 // and the phone's font size (tabFit.ts) — none is ever cut off.
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Animated, Easing, LayoutChangeEvent, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
@@ -46,7 +46,7 @@ export const useTabBarSpace = () => {
 };
 /** Held sideways, the site's nav island sits at the TOP of the page, beside the logo — the
  *  phone's bar goes there too (the bottom of a landscape phone is the content's). */
-export const barAtTop = (width: number, height: number) => width > height;
+const barAtTop = (width: number, height: number) => width > height;
 /** The site's `bottom: max(10px, env(safe-area-inset-bottom) - 14px)`: the bar rides low,
  *  over the gesture strip rather than a whole inset above it — but clear of the gesture
  *  handle: at inset - 14 Android's handle (drawn 11–14 dp up a 24 dp strip) sat on the

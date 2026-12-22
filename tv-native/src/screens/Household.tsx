@@ -1,5 +1,5 @@
-// [household] "Recommended by your household" — the Show all page (the
-// website's #/household; docs/qa/household-recs/DESIGN.md).
+// [household] "From people you know" — the Show all page (the
+// website's #/household).
 //
 //   For you   every title the household recommended to this profile, in the
 //             server's order (how many different people, then the newest), as

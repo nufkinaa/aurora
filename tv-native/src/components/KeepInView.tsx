@@ -18,8 +18,8 @@ const Ctx = createContext<Reveal | null>(null);
 // 44 above: the safe inset and enough to keep a section's heading in the
 // picture when its first row is focused. 30 below: the safe inset (27) and the
 // ring's own reach.
-export const KEEP_TOP = 44;
-export const KEEP_BOTTOM = 30;
+const KEEP_TOP = 44;
+const KEEP_BOTTOM = 30;
 
 export function useKeepInView(scrollRef: React.RefObject<ScrollView | null>, top = KEEP_TOP, bottom = KEEP_BOTTOM) {
   const {height} = useTvMetrics();

@@ -10,7 +10,7 @@ import {voiceActive, voiceLangFor, VoiceState, VOICE_IDLE} from './voiceLogic';
 import {personNow} from './personSync';
 import {voiceNoteWords} from './replaceLogic';
 
-export type VoiceNote = {
+type VoiceNote = {
   /** the device can hear (null: not known yet) */
   available: boolean | null;
   listening: boolean;

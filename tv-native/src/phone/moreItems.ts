@@ -1,6 +1,6 @@
-// The More sheet's lines — PURE (no React Native), tested against
-// docs/android-phone/NAV.md §2, which is the website's menu behind More
-// (docs/web-nav.md, js/navmore.js) line for line: the same places, in the same
+// The More sheet's lines — PURE (no React Native), tested:
+// the website's menu behind More
+// (js/navmore.js) line for line: the same places, in the same
 // order, in the same words. Change one, change both.
 //
 // The website's menu is the TV's side menu made for a finger; the phone app keeps
@@ -15,7 +15,7 @@ export type MoreKey =
   | 'children' | 'pair' | 'party' | 'report'
   | 'settings' | 'profile';
 
-export type MoreEntry = {
+type MoreEntry = {
   key: MoreKey;
   label: string;
   detail: string;
@@ -38,7 +38,7 @@ const ALL: MoreEntry[] = [
   {key: 'saved', label: 'Saved on this device', detail: 'Watch them with no connection', icon: 'downloadDevice', uiId: 'more.saved', group: 'places'},
   {key: 'downloads', label: 'My downloads', detail: 'What you asked the server to fetch', icon: 'download', uiId: 'more.downloads', group: 'places'},
   {key: 'remote', label: 'Your TVs', detail: 'This phone as the remote', icon: 'tv', uiId: 'more.remote', group: 'places'},
-  {key: 'household', label: 'Recommended by your household', detail: 'What the others sent you', icon: 'send', uiId: 'more.household', group: 'places'},
+  {key: 'household', label: 'From people you know', detail: 'What the others sent you', icon: 'send', uiId: 'more.household', group: 'places'},
   {key: 'wrapped', label: 'Your Aurora Wrapped', detail: 'Your year in numbers', icon: 'star', uiId: 'more.wrapped', group: 'places'},
   {key: 'taste', label: 'Swipe your taste', detail: 'One title at a time; Home learns', icon: 'people', uiId: 'more.taste', group: 'places'},
   {key: 'apps', label: 'Get the apps', detail: 'Aurora for the TV, the phone and the computer', icon: 'apps', uiId: 'more.apps', group: 'places'},

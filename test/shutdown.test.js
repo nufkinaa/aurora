@@ -5,6 +5,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const http = require("http");
+const until = require("./support/until");
 
 const shutdown = require("../src/lib/shutdown");
 const supervisor = require("../src/lib/supervisor");
@@ -90,14 +91,36 @@ test("an answer that never finishes does not hold the exit: the grace period end
   shutdown._internals._reset();
 });
 
+test("a film being streamed is not waited for; a page's answer beside it is", async () => {
+  shutdown._internals._reset();
+  let release;
+  const server = await listen((req, res) => shutdown.middleware(req, res, () => {
+    if (req.url === "/film") { res.setHeader("Content-Type", "video/mp4"); res.setHeader("Content-Length", 4e9); return res.write("x"); }
+    release = () => res.end("saved");
+  }));
+  const port = server.address().port;
+  const film = get(port, "/film");
+  const page = get(port, "/progress");
+  await new Promise((r) => setTimeout(r, 100));
+  const r = rig();
+  const t0 = Date.now();
+  const done = shutdown.run({ reason: "unit test", code: 75, graceMs: 6000, hardMs: 9000, deps: { ...r.deps, server } });
+  setTimeout(release, 400);
+  await done;
+  const took = Date.now() - t0;
+  assert.ok(took >= 390 && took < 3000, `left after ${took} ms`);
+  assert.equal((await page).body, "saved");
+  await film;
+  shutdown._internals._reset();
+});
+
 test("a hook that hangs is cut off by the hard deadline, and the stores are still flushed", async () => {
   shutdown._internals._reset();
   const r = rig();
   shutdown.register("stuck", () => new Promise(() => {}));
   // no server, so only the hook is waited for; grace longer than the hard line
   const p = shutdown.run({ reason: "unit test", code: 3, graceMs: 60000, hardMs: 250, deps: { ...r.deps, server: null } });
-  await new Promise((res) => setTimeout(res, 600));
-  assert.ok(r.order.includes("exit:3"), "gone at the hard deadline");
+  await until(() => r.order.includes("exit:3"), "gone at the hard deadline");
   assert.equal(r.order.filter((s) => s === "flush").length, 2);
   void p;
   shutdown._internals._reset();
@@ -119,7 +142,7 @@ test("asked twice: the second request (force) leaves at once; without force it i
 test("while stopping, answers close their connection (the middleware)", () => {
   shutdown._internals._reset();
   const headers = {};
-  const res = { setHeader: (k, v) => { headers[k] = v; } };
+  const res = { setHeader: (k, v) => { headers[k] = v; }, once() {} };
   let nexts = 0;
   shutdown.middleware({}, res, () => nexts++);
   assert.deepEqual(headers, {});

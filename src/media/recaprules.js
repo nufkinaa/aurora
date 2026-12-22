@@ -35,4 +35,4 @@ const plausibleRecap = (recap, { season = null, episode = null, intro = null } =
 };
 const trustRecap = (recap, o = {}) => plausibleRecap(recap, o) && !!o.agreed;
 
-module.exports = { plausibleRecap, trustRecap, RECAP_MAX_START_S };
+module.exports = { plausibleRecap, trustRecap };

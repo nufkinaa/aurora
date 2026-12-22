@@ -6,7 +6,7 @@
 // and Continue the franchise follow it on every device. The words are the
 // server's and js/franchise.js's; the TV's screen is
 // tv-native/src/screens/Franchise.tsx.
-import { el, icons, posterImg, restoreScrollY, emptyState } from "../ui.js";
+import { el, icons, posterImg, restoreScrollY, emptyState, escapeHtml } from "../ui.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { navigate } from "../router.js";
@@ -64,7 +64,7 @@ export const renderFranchise = async (root, params = {}) => {
           if (act.kind === "play") track("feat", { f: "franchise_play" });
           navigate(act.href);
         },
-        html: (act.kind === "play" ? icons.play : act.kind === "save" ? icons.download : "") + `<span>${act.label.replace(/&/g, "&amp;")}</span>`,
+        html: (act.kind === "play" ? icons.play : act.kind === "save" ? icons.download : "") + `<span>${escapeHtml(act.label)}</span>`,
       }));
   };
 

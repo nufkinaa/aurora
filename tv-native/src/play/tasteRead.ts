@@ -2,7 +2,7 @@
 // of public/js/play/tasteread.js. Only this sitting's answers are read: it is
 // a remark, not the recommender.
 export type TasteAnswer = {verdict: string; genres?: string[] | null};
-export type GenreCount = {genre: string; n: number};
+type GenreCount = {genre: string; n: number};
 export type TasteRead = {
   love: number;
   nope: number;

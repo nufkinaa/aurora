@@ -23,6 +23,12 @@ const server = require("../../scripts/ui-test-server");
 const ARTIFACTS = path.join(__dirname, "artifacts");
 const HEADED = !!process.env.HEADED && process.env.HEADED !== "0";
 
+// Midday in every test, whatever the hour: at night the server does its
+// night's work (02:00 to 07:00) beside the test, and "today" can end part-way.
+const utcHour = new Date().getUTCHours();
+const ZONE = utcHour === 12 ? "Etc/GMT" : `Etc/GMT${utcHour < 12 ? "-" : "+"}${Math.abs(12 - utcHour)}`; // (their sign is the other way round)
+process.env.TZ = ZONE; // (the private server has it too)
+
 const DESKTOP = { width: 1280, height: 720 };
 const PHONE = { width: 390, height: 844 };
 
@@ -87,24 +93,27 @@ const makeApi = (srv) => {
     requestProfile: (name, password = "pass-" + name.toLowerCase()) =>
       ok("POST", "/api/profiles", { name, password, realName: `${name} Tester`, avatar: "🦊", color: "#2c9fe0" }),
     // ...or see it all the way through: request, approve, optionally drop the
-    // password again (open: true), optionally make it a kids profile.
+    // password again (open: true), optionally in children mode.
     //   -> { id, name, password }
-    createProfile: async (name, { password = "pass-" + name.toLowerCase(), open = false, kids = null, seenNotice = true } = {}) => {
+    createProfile: async (name, { password = "pass-" + name.toLowerCase(), open = false, kids = null } = {}) => {
       const { request } = await api.requestProfile(name, password);
       const p = await api.adminPost(`/api/admin/profile-requests/${request.id}/approve`);
       const profile = { id: p.id, name, password };
       const headers = await api.as(profile);
-      if (seenNotice) await ok("PUT", `/api/profiles/${p.id}`, { lookNoticeSeen: true }, headers);
       if (open) {
         await ok("POST", `/api/profiles/${p.id}/password`, { newPassword: "", currentPassword: password }, headers);
         profile.password = "";
       }
       if (kids) {
-        await api.adminPost(`/api/admin/profiles/${p.id}/kids`, { kids });
+        await api.childMode(profile, kids.maxAge);
         profile.kids = kids;
       }
       return profile;
     },
+    // Children mode the way the account turns it on (`code` is the way out, and the household PIN where one is set); maxAge null: off, by the admin.
+    childMode: async (profile, maxAge, code = "4321") => (maxAge === null
+      ? api.adminPost(`/api/admin/profiles/${profile.id}/child-mode`, { on: false })
+      : ok("POST", `/api/profiles/${profile.id}/child-mode`, { maxAge, newPasscode: code }, await api.as({ ...profile, pin: code }))),
     state: async (profile) => ok("GET", `/api/profiles/${profile.id}/state`, undefined, await api.as(profile)),
     setProgress: async (profile, itemId, position, duration) =>
       ok("POST", `/api/profiles/${profile.id}/progress`, { itemId, position, duration }, await api.as(profile)),
@@ -191,6 +200,15 @@ const watch = (page, origin, allowed) => {
   return { problems, lines };
 };
 
+// A picture of the page to look at by hand: with UI_SHOTS=1 it goes to
+// test/ui/artifacts/, otherwise nothing is done.
+const shot = async (page, name) => {
+  if (process.env.UI_SHOTS !== "1") return;
+  await page.waitForTimeout(700); // (screens, sheets and pictures fade in)
+  fs.mkdirSync(ARTIFACTS, { recursive: true });
+  await page.screenshot({ path: path.join(ARTIFACTS, `${path.basename(require.main ? require.main.filename : "ui", ".test.js")}-${name}.png`) }).catch(() => {});
+};
+
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
 
 // ---------- the suite ----------
@@ -234,6 +252,7 @@ const suite = (opts = {}) => {
       const { srv, browser } = ctx;
       const phone = viewport.width < 600;
       const context = await browser.newContext({
+        timezoneId: ZONE,
         viewport,
         // a phone is a touch device with a coarse pointer: the app branches on both
         ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}),
@@ -379,7 +398,6 @@ const signIn = async (page, srv, profile, { hints = true, line = 100000 } = {}) 
       if (hints) {
         // one-time coach marks, already seen
         localStorage.setItem("aurora-kbd-hint", "1");
-        localStorage.setItem("aurora-nav-hinted", "1");
       }
       if (line > 0 && !localStorage.getItem("aurora-line-kbps")) localStorage.setItem("aurora-line-kbps", JSON.stringify({ kbps: line, at: Date.now() }));
     } catch {}
@@ -574,18 +592,18 @@ const player = {
 };
 let wakeX = 500;
 
-// The admin's "Details" sections are closed by default (the calm admin,
-// 2026-11-03): open one the way a person does, by pressing its row (not its
-// Copy for Claude button), and wait for it to be open.
-const openDetails = async (page, key) => {
-  const d = page.locator(`details.more[data-more="${key}"]`);
-  if (!(await d.evaluate((el) => el.open))) await d.locator(":scope > summary .more-t").click();
-  await page.waitForFunction((k) => document.querySelector(`details.more[data-more="${k}"]`).open, key);
+// The admin page, signed in with the private instance's own made-up password,
+// on one of its screens ("library/rules").
+const openAdmin = async (page, srv, screen = "") => {
+  await page.goto(`${srv.url}/admin#/${screen}`);
+  await page.fill("input[type=password]", srv.adminPassword);
+  await page.press("input[type=password]", "Enter");
+  await page.waitForSelector(`.screen[data-at="${screen}"] .body:not(.early)`);
 };
 
 module.exports = {
-  suite, signIn, goto, waitForScreen, assertNoHorizontalOverflow, quietFor, player,
-  launchBrowser, makeApi, describeLibrary, warmJit, openDetails,
+  shot, suite, signIn, goto, waitForScreen, assertNoHorizontalOverflow, quietFor, player,
+  launchBrowser, makeApi, describeLibrary, warmJit, openAdmin,
   DESKTOP, PHONE, ARTIFACTS,
   FILM_SECONDS: server.FILM_SECONDS, EPISODE_SECONDS: server.EPISODE_SECONDS, IDS: server.IDS, certificatesSeed: server.certificatesSeed,
 };

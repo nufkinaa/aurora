@@ -4,11 +4,12 @@
 // changelog stays under Settings → More settings → What's new); the cards from the
 // newest release carry a NEW ribbon, and the nav's dot goes out once you've
 // been here on this version.
-import { el, toast } from "../ui.js";
+import { el } from "../ui.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { navigate } from "../router.js";
 import { showReportSheet } from "../report.js";
+import { ls } from "../store.js";
 
 // `since`: the release a feature landed in — everything from NEW_FROM on
 // carries the ribbon (move it forward when a new batch arrives, so the ribbon
@@ -24,6 +25,21 @@ import { showReportSheet } from "../report.js";
 export const ROUND = "1.15.42";
 const NEW_FROM = ROUND;
 const FEATURES = [
+  // ---- 1.15.56: a steadier server (on the TV with its next build) ----
+  {
+    since: ROUND, cue: "tap", glyph: "🌙",
+    title: "Your film keeps going",
+    what: "The server no longer restarts in the middle of the evening, and if it ever has to, your film carries on where it was. On an iPhone, films no longer stop after a while.",
+    how: "Nothing to do: just press Play.",
+    go: { label: "Go home", to: "#/" },
+  },
+  {
+    since: ROUND, cue: "tap", glyph: "▶️",
+    title: "Continue Watching knows where you are",
+    what: "A show now continues from the episode you watched last, even when you went back to an older one. Episodes you finished stay two more days, longer if someone else is about to reach them, and the next one arrives earlier.",
+    how: "Watch as you always do.",
+    go: { label: "Go home", to: "#/" },
+  },
   // ---- 1.15.55 / TV 5.9.17: one clean look (the same card, the same words, on the TV) ----
   {
     since: ROUND, cue: "tap", glyph: "✨",
@@ -609,7 +625,7 @@ const cmpVersion = (a, b) => {
   return 0;
 };
 
-export const NEW_SEEN_KEY = "aurora-new-seen";
+const NEW_SEEN_KEY = "aurora-new-seen";
 
 export const renderWhatsNew = async (root) => {
   const screen = el("div", { class: "screen whatsnew" });
@@ -623,7 +639,7 @@ export const renderWhatsNew = async (root) => {
     const cut = title.lastIndexOf(" ");
     return [title.slice(0, cut + 1), el("span", { class: "wn-tail" }, title.slice(cut + 1), " ", el("span", { class: "wn-ribbon" }, "New"))];
   };
-  try { if (version) localStorage.setItem(NEW_SEEN_KEY, version); } catch {}
+  if (version) ls.set(NEW_SEEN_KEY, version);
   document.getElementById("nav-new")?.classList.remove("has-new");
 
   const act = (f) => {
@@ -666,8 +682,6 @@ export const paintNewDot = async () => {
   if (!nav) return;
   try {
     const { version } = await api.version();
-    let seen = null;
-    try { seen = localStorage.getItem(NEW_SEEN_KEY); } catch {}
-    nav.classList.toggle("has-new", !!version && seen !== version);
+    nav.classList.toggle("has-new", !!version && ls.get(NEW_SEEN_KEY) !== version);
   } catch {}
 };

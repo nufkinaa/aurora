@@ -1,5 +1,5 @@
 // "What do we watch tonight?" — the TV as the room's main screen, in the
-// Aurora Play look ("Party night", docs/play/tv.md).
+// Aurora Play look ("Party night").
 //
 // The TV starts a session (or joins one with a code), shows the code as a
 // ticket and a QR code big enough to scan from the sofa, and the people in
@@ -1189,7 +1189,7 @@ function LobbyView({
 }
 
 // ---------------------------------------------------------------- the clock
-function Clock({session, since, calm, width, big}: {session: GroupSession; since: number; calm: boolean; width: number; big?: boolean}) {
+function Clock({session, since, width, big}: {session: GroupSession; since: number; width: number; big?: boolean}) {
   if (!session.deadline) return null;
   const c = countdown(session, since);
   return (
@@ -1301,7 +1301,7 @@ function DeckView({
   return (
     <View style={styles.deck}>
       <View style={styles.deckTop}>
-        <Clock session={session} since={since} calm={calm} width={200} />
+        <Clock session={session} since={since} width={200} />
         <Text style={styles.hand}>{SHOW.card(handN, deckN)}</Text>
         <Text style={styles.countDim} numberOfLines={1}>
           {progressLine(session)}
@@ -1412,7 +1412,7 @@ function WaitingView({
     <View style={styles.waiting}>
       {voter ? <Text style={styles.waitKicker}>{WORDS.doneWaiting}</Text> : null}
       <Text style={styles.progressBig}>{progressLine(session) || WORDS.waiting}</Text>
-      <Clock session={session} since={since} calm={calm} width={420} big />
+      <Clock session={session} since={since} width={420} big />
       <View style={styles.waitSeats}>
         <Seats people={people} seen={seen} calm={calm} deck={deck} center badgeOf={m => seatBadge(m, true, deck)} />
       </View>
@@ -1616,7 +1616,7 @@ function VibeView({
         <PlayKey uiId="group.swipe" small label={WORDS.swipeInstead} dim={busy === 'again'} onPress={onSwipe} />
       </View>
       <View style={styles.vibeFoot}>
-        <Clock session={session} since={since} calm={calm} width={260} />
+        <Clock session={session} since={since} width={260} />
         <Text style={styles.vibeCount}>{vibedLine(session)}</Text>
       </View>
       <View style={styles.vibeSeats}>
@@ -1659,7 +1659,7 @@ function VibedView({
     <View style={styles.waiting}>
       <Text style={styles.waitKicker}>{WORDS.vibeWaiting}</Text>
       <Text style={styles.progressBig}>{vibedLine(session) || WORDS.vibeWaiting}</Text>
-      <Clock session={session} since={since} calm={calm} width={420} big />
+      <Clock session={session} since={since} width={420} big />
       <View style={styles.waitSeats}>
         <Seats people={people} seen={seen} calm={calm} deck={1} center badgeOf={vibeBadge} />
       </View>

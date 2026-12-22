@@ -11,7 +11,7 @@ import {scopeChoices, wishLead, wishMadeText, WishTarget} from './wishRules';
 import type {OfflineWish} from '../../api';
 
 /** The size sheet for a title not on the server yet, then the wish. → the wish, or null. */
-export async function askWish(t0: WishTarget, label: string): Promise<OfflineWish | null> {
+async function askWish(t0: WishTarget, label: string): Promise<OfflineWish | null> {
   let t = {...t0};
   const h = await phoneHevc();
   let options: {quality: string; label: string; sizeBytes: number; estimated?: boolean; detail?: string; note?: string}[] = [];

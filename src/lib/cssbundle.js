@@ -14,8 +14,9 @@
 // individual files. The hash of the bundle rides the shell's ?v= (assetver
 // asks here for /css/aurora.css), so the bundle long-caches like the rest.
 //
-// admin.html and browser.html keep their individual <link>s: they only use
-// the first three sheets, and their pages aren't the ones a phone cold-loads.
+// browser.html keeps its individual <link>s: it only uses the first three
+// sheets, and it is not a page a phone cold-loads. The admin (public/admin/)
+// has sheets of its own.
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
@@ -128,7 +129,7 @@ const best = (c) => {
   c.best = true;
   const body = Buffer.from(c.css, "utf8");
   zlib.brotliCompress(body, {
-    params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: body.length },
+    params: { [zlib.constants.BROTLI_PARAM_QUALITY]: process.env.AURORA_QUICK_PACK ? 4 : 11, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: body.length },
   }, (err, out) => { if (!err && out && c.br && out.length < c.br.length) c.br = out; });
 };
 const compressed = (cssDir, encoding) => {
@@ -142,4 +143,4 @@ const compressed = (cssDir, encoding) => {
   return null;
 };
 
-module.exports = { ORDER, minify, get, compressed, RECHECK_MS, _internals: { lookAgain: () => { lookedAt = 0; } } };
+module.exports = { ORDER, minify, get, compressed, _internals: { lookAgain: () => { lookedAt = 0; } } };

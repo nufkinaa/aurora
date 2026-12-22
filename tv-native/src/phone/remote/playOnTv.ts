@@ -19,7 +19,7 @@ import {pushPhone} from '../nav';
 import {command, Device, playOn, wireItem} from './controller';
 
 type Item = Parameters<typeof wireItem>[0];
-export type SendOpts = {
+type SendOpts = {
   position?: number | null;
   /** read when the TV is chosen (the phone's player goes on playing while the sheet is up) */
   positionAt?: () => number;

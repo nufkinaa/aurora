@@ -55,6 +55,7 @@
 // make(deps) takes everything outside as `deps`, so the tests run every rule
 // on a fake clock with nothing real behind it.
 "use strict";
+const { pad2: pad, pathKey: norm } = require("../lib/util");
 
 const DAY = 86400e3;
 const RETURN_GAP_MS = 2 * 3600e3;   // connected this long after the last play = came back
@@ -125,7 +126,6 @@ const dayText = (ms, now) => {
 };
 const daysSince = (t, now) => Math.max(0, Math.floor((now - t) / DAY));
 const daysWord = (n) => (n === 1 ? "1 day" : `${n} days`);
-const pad = (n) => String(n || 0).padStart(2, "0");
 const newer = (a, b) => (!a ? b || null : !b ? a : (b.at || 0) > (a.at || 0) ? b : a);
 
 // The title key a download job is for ("tt1" / "tt1:2:5"); a season pack
@@ -523,10 +523,6 @@ const realDeps = () => {
   const { JsonStore } = require("../lib/jsonstore");
   const settingsStore = require("../lib/settings");
   const profiles = require("../profiles");
-  const norm = (p) => {
-    const r = path.resolve(String(p || ""));
-    return process.platform === "win32" ? r.toLowerCase() : r;
-  };
   const driveName = (abs) => {
     try {
       const o = require("../lib/drives").onPath(abs);

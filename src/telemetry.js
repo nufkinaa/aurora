@@ -6,16 +6,15 @@
 // knows how far the viewer got.
 //
 // The sampler records a point every SAMPLE_MS (connected clients, watching
-// count, torrent bandwidth, memory) into a 24h in-memory ring, and rolls
-// finished hours into a persisted hourly history for the long-range charts.
+// count, memory) into a 24h in-memory ring: what the healer reads trends from.
 const path = require("path");
 const crypto = require("crypto");
 const config = require("./config");
 const { JsonStore } = require("./lib/jsonstore");
 const watchtime = require("./lib/watchtime");
+const { dayKey } = require("./lib/util");
 
 const sessions = new JsonStore(path.join(config.DATA_DIR, "watch-sessions.json"), []);
-const hourly = new JsonStore(path.join(config.DATA_DIR, "telemetry-hours.json"), {});
 
 const MAX_SESSIONS = 8000;
 // A live session is written when it starts, when it ends, on a seek, and
@@ -25,7 +24,6 @@ const MAX_SESSIONS = 8000;
 // loses at most this much of a live session's end time and position.
 const LIVE_WRITE_MS = 60 * 1000;
 const SEEK_SEC = 30; // a position this far off where playback would be is a seek
-const HOURLY_KEEP_DAYS = 90;
 const SAMPLE_MS = 30 * 1000;
 const RING_HOURS = 24;
 const RING_MAX = Math.ceil((RING_HOURS * 3600 * 1000) / SAMPLE_MS);
@@ -48,34 +46,6 @@ for (const s of sessions.data) {
 // viewing history at every boot to say nothing new.
 // (A store kept in SQLite has no file: lib/sqlitestore.js.)
 if (closedAtBoot || (sessions.backend !== "sqlite" && !require("fs").existsSync(sessions.filePath))) sessions.save();
-
-// The one-off repair of the watch time recorded the old way (lib/watchfix.js
-// has the rules): once per VERSION, marked in data/watch-time-fix.json, after
-// a copy of the file is put in the backups folder. Never fatal.
-const runWatchFix = () => {
-  const fs = require("fs");
-  const watchfix = require("./lib/watchfix");
-  const marker = path.join(path.dirname(sessions.filePath), "watch-time-fix.json"); // (beside the file it repaired)
-  let done = null;
-  try { done = JSON.parse(fs.readFileSync(marker, "utf-8")); } catch {}
-  if (done && done.version >= watchfix.VERSION) return null;
-  const p = watchfix.plan(sessions.data);
-  let backup = null;
-  const inSql = sessions.backend === "sqlite";
-  if (p.changes.length && (inSql || fs.existsSync(sessions.filePath))) {
-    const dir = config.BACKUP_DIR || path.join(config.DATA_DIR, "backups");
-    fs.mkdirSync(dir, { recursive: true });
-    backup = path.join(dir, `watch-sessions.before-watch-fix-${watchfix.VERSION}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
-    if (inSql) fs.writeFileSync(backup, JSON.stringify(sessions.data)); // (in SQLite: what it holds, as its file would)
-    else fs.copyFileSync(sessions.filePath, backup);
-  }
-  const changed = watchfix.apply(sessions.data, p);
-  if (changed) sessions.save();
-  fs.writeFileSync(marker, JSON.stringify({ version: watchfix.VERSION, at: new Date().toISOString(), changed, beforeSec: p.before, afterSec: p.after, backup }, null, 2));
-  if (changed) console.log(`[watch-time] repaired ${changed} old viewings: ${Math.round(p.before / 360) / 10} h → ${Math.round(p.after / 360) / 10} h on record (backup: ${backup})`);
-  return { changed, ...p };
-};
-try { runWatchFix(); } catch (e) { console.warn(`[watch-time] the repair of old viewings did not run: ${e && e.message}`); }
 
 // ---------- real watch time (lib/watchtime.js has the rules) ----------
 // Every time here is the SERVER's clock — a device whose clock is wrong
@@ -334,21 +304,8 @@ const addOfflinePlay = (x = {}) => {
 
 // ---------- time-series sampler ----------
 
-const ring = []; // [{t, clients, watching, downKBs, upKBs, peers, memMB}]
+const ring = []; // [{t, clients, watching, memMB}]
 let sampleTimer = null;
-
-const hourKey = (d = new Date()) => d.toISOString().slice(0, 13); // "2026-07-23T14"
-
-const pruneHourly = () => {
-  const cutoff = hourKey(new Date(Date.now() - HOURLY_KEEP_DAYS * 86400 * 1000));
-  for (const k of Object.keys(hourly.data)) {
-    if (k < cutoff) delete hourly.data[k];
-  }
-};
-
-let lastHour = null;
-const HOUR_GRACE_MS = 5 * 1000;
-const msToNextHour = (now = Date.now()) => 3600 * 1000 - (now % (3600 * 1000));
 
 const start = (getGauges) => {
   startSweep(); // (sessions whose player went quiet are closed by the server)
@@ -358,37 +315,13 @@ const start = (getGauges) => {
     try {
       g = getGauges() || {};
     } catch {}
-    const point = {
+    ring.push({
       t: Date.now(),
       clients: g.clients || 0,
       watching: g.watching || 0,
-      downKBs: Math.round((g.downloadSpeed || 0) / 1024),
-      upKBs: Math.round((g.uploadSpeed || 0) / 1024),
-      peers: g.peers || 0,
       memMB: Math.round(process.memoryUsage().rss / 1024 / 1024),
-    };
-    ring.push(point);
-    if (ring.length > RING_MAX) ring.shift();
-
-    // Roll into the persisted hourly history
-    const k = hourKey();
-    const h = hourly.data[k] || (hourly.data[k] = {
-      samples: 0, maxClients: 0, sumClients: 0, maxWatching: 0, sumWatching: 0, downKB: 0,
     });
-    h.samples++;
-    h.maxClients = Math.max(h.maxClients, point.clients);
-    h.sumClients += point.clients;
-    h.maxWatching = Math.max(h.maxWatching, point.watching);
-    h.sumWatching += point.watching;
-    h.downKB += Math.round((point.downKBs * SAMPLE_MS) / 1000);
-    pruneHourly();
-    // Written when an hour closes (the first sample of the next one) and at
-    // a graceful shutdown — not every 30 s: that kept the data disk awake
-    // (27.5 MB an hour on an idle server). The open hour lives in memory,
-    // where the admin page reads it; a hard kill loses at most that hour.
-    if (lastHour !== null && k !== lastHour) hourly.save();
-    else hourly.save({ within: msToNextHour() + HOUR_GRACE_MS });
-    lastHour = k;
+    if (ring.length > RING_MAX) ring.shift();
   };
   sample();
   sampleTimer = setInterval(sample, SAMPLE_MS);
@@ -396,12 +329,6 @@ const start = (getGauges) => {
 };
 
 // ---------- analytics (computed from sessions) ----------
-
-const dayKey = (iso) => {
-  // Local calendar day, so the charts match the household's clock
-  const d = new Date(iso);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
 
 // Seconds this profile has watched TODAY (local calendar day, same as the
 // charts). Read-only over the sessions already recorded — nothing new is
@@ -711,7 +638,6 @@ const hoursBoard = (now = Date.now()) => {
 
 module.exports = {
   sessions,
-  hourly,
   ring,
   start,
   onWatch,
@@ -719,15 +645,11 @@ module.exports = {
   closeSession,
   liveSessionOf,
   sweep,
-  startSweep,
   addOfflinePlay,
-  STALE_MS,
-  PAUSE_CLOSE_MS,
   analytics,
   todayWatchSec,
   wrappedFor,
   hoursBoard,
-  SAMPLE_MS,
   LIVE_WRITE_MS,
-  _internals: { isSeek, msToNextHour, clock, banks, acct, liveByClient, pausedOut, tidyReport, BOARD_MS, boardReset: () => { board = null; } },
+  _internals: { isSeek, clock, banks, acct, liveByClient, pausedOut, tidyReport, BOARD_MS, boardReset: () => { board = null; } },
 };

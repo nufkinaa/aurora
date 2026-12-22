@@ -12,19 +12,9 @@ import kotlin.math.ceil
 import kotlin.math.max
 
 /**
- * render fix `shadowcache` (AuroraRender.kt; docs/qa/native-lab/2-render-thread-and-fixes.md).
- *
- * WHY. React Native paints `box-shadow` with `OutsetBoxShadowDrawable`: a `clipOutPath` and a
- * `drawPath` through a `BlurMaskFilter`, re-issued on EVERY frame the view is on screen. On
- * the Mi TV that is render-thread time per shadow per frame even when nothing about the
- * shadow changes (a lit card sliding, the Play button sitting on the billboard).
- *
- * WHAT. The shadow gets a view of its own — this host — big enough to hold the whole blur,
- * with ONE child the size of the element that carries RN's own shadow drawable (same code,
- * same numbers, same pixels). The host is a hardware layer, so HWUI runs that drawable once
- * and afterwards composites a single textured quad; the fade of a focus ring becomes the
- * layer's alpha instead of a re-blur per step. No layer is held while the shadow is
- * invisible.
+ * A box shadow in a hardware layer. React Native blurs a `boxShadow` again on EVERY frame it is on
+ * screen; here it is drawn once, by React Native's own drawable on the one child, and a ring's fade
+ * is the layer's alpha. No layer is held while the shadow is invisible.
  */
 internal class ShadowLayer(context: Context) : ReactViewGroup(context) {
   private val inner = ReactViewGroup(context)
@@ -60,12 +50,8 @@ internal class ShadowLayer(context: Context) : ReactViewGroup(context) {
     setOpacityIfPossible(opacity)
   }
 
-  companion object {
-    /**
-     * How far a list of outset shadows can reach past the box, in px: |offset| + spread + the
-     * blur's support. CSS blur B is a Gaussian of sigma B/2, drawn out to 3 sigma = 1.5 B;
-     * 2 B and 2 px more are taken so the layer can never cut it.
-     */
+  private companion object {
+    /** How far the shadows can reach past the box, in px: |offset| + spread + twice the blur (it ends at 1.5). */
     fun extentPx(shadows: ReadableArray): Int {
       var dp = 0.0
       for (i in 0 until shadows.size()) {

@@ -20,10 +20,7 @@ const TRAIL_KEEP = 100;
 const trailLib = require("../lib/reporttrail");
 const router = express.Router();
 
-const adminOnly = (req, res, next) => {
-  if (!realtime.isAdmin(req)) return res.status(403).json({ error: "Admin access required" });
-  next();
-};
+const { adminOnly } = realtime;
 
 const clean = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
 const STEP_RE = /^[a-z]{2,10}$/;
@@ -105,7 +102,7 @@ const add = ({ text, profile = null, context = {}, ip = null, extra = null, quie
       // the start-up step by step from the press: { total, slow, path, steps: [[name, ms]…], srv }
       startup: startupOf(ctx.startup),
       server: serverSideOf(ip, clean(ctx.itemId, 80)),
-      // [report trail] the last steps, the device and app, the player, the last requests (docs/report-trail.md)
+      // [report trail] the last steps, the device and app, the player, the last requests
       trail: trailLib.cleanTrail(ctx.trail, { names: otherNames(profileId, who) }),
       env,
       player: trailLib.cleanPlayer(ctx.player),
@@ -162,4 +159,5 @@ const openCount = () => store.data.reports.filter((r) => r.status === "open").le
 
 module.exports = router;
 module.exports.openCount = openCount;
+module.exports.open = () => store.data.reports.filter((r) => r.status === "open");
 module.exports.add = add;

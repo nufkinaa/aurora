@@ -2,7 +2,7 @@
 // phone: the website's aurora curtains (public/js/play/skyroom.js), as cheap
 // as they can be made.
 //
-// ONE small baked picture of a curtain (tools/gen_wrapped_curtain.py: white,
+// ONE small baked picture of a curtain (white,
 // only its alpha), drawn twice over the room and tinted with a MOOD. When the
 // chapter's mood changes the two take turns: the waiting one is given the
 // new colour and they cross-fade. When the story moves on the pair slides a
@@ -18,8 +18,8 @@ import {tween, useValue} from './anim';
 
 export const CURTAIN_SRC = require('../assets/play-curtain.png');
 
-export type Mood = 'green' | 'gold' | 'rose' | 'violet' | 'teal';
-export const MOOD_TINT: Record<Mood, string> = {
+type Mood = 'green' | 'gold' | 'rose' | 'violet' | 'teal';
+const MOOD_TINT: Record<Mood, string> = {
   green: '#5cf5b8',
   gold: '#ffcd60',
   rose: '#ff86d0',

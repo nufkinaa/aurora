@@ -144,9 +144,9 @@ html, body { overscroll-behavior-y: none; }
      scale(1.13) to scale(1.00) in 120ms. These have to be switched off
      outright, not sped up. The gradients still paint, untransformed, which is a
      perfectly good static wash. */
-  html::before, html::after,
-  .skeleton,
-  .pfm-wait-bar::after { animation: none !important; }
+  html::before,
+  html::after,
+  .skeleton { animation: none !important; }
   /* Spinners are essential status — keep them turning, just steady and slow
      instead of the 0.01ms strobe the blanket rule would produce. */
   .mini-spinner, .spinner { animation-duration: 1.2s !important; }

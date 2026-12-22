@@ -1,10 +1,7 @@
 // Home's shelves: a re-render of the screen must not re-render the cards.
 //
-// Row and Card are React.memo; they only hold when every prop keeps its
-// identity. Home used to hand each Row an arrow written inside renderRow
-// (`it => { toRow(i); warmItem(it); }`), so every Home render — the hero
-// rotating, a shelf being reached, a party list arriving — re-rendered every
-// mounted card. It now passes ONE function plus `rowIndex`.
+// Row and Card are React.memo, which only holds while every prop keeps its identity: Home
+// hands every Row the same function plus `rowIndex`.
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {HeroItem} from '../../src/api';
@@ -28,27 +25,21 @@ const items = (row: number): HeroItem[] => Array.from({length: 4}, (_, i) => ({i
 const ROWS = [items(0), items(1), items(2)];
 const onSelect = () => {};
 
-function Screen({tick, stable, seen}: {tick: number; stable: boolean; seen: (item: HeroItem, row: number) => void}) {
-  // what Home does now
+function Screen({seen}: {tick: number; seen: (item: HeroItem, row: number) => void}) {
   const one = React.useCallback((it: HeroItem, rowIndex: number) => seen(it, rowIndex), [seen]);
   return (
     <>
-      {ROWS.map((r, i) =>
-        stable ? (
-          <Row key={i} title={`row ${i}`} items={r} onSelect={onSelect} onItemFocus={one} rowIndex={i} showKind />
-        ) : (
-          // what Home did before: a new function per row per render
-          <Row key={i} title={`row ${i}`} items={r} onSelect={onSelect} onItemFocus={it => seen(it, i)} showKind />
-        ),
-      )}
+      {ROWS.map((r, i) => (
+        <Row key={i} title={`row ${i}`} items={r} onSelect={onSelect} onItemFocus={one} rowIndex={i} showKind />
+      ))}
     </>
   );
 }
 
-const mount = (stable: boolean, seen: (item: HeroItem, row: number) => void) => {
-  let r!: TestRenderer.ReactTestRenderer;
+let r!: TestRenderer.ReactTestRenderer;
+const mount = (seen: (item: HeroItem, row: number) => void) => {
   act(() => {
-    r = TestRenderer.create(<Screen tick={0} stable={stable} seen={seen} />);
+    r = TestRenderer.create(<Screen tick={0} seen={seen} />);
   });
   return r;
 };
@@ -56,26 +47,19 @@ const mount = (stable: boolean, seen: (item: HeroItem, row: number) => void) => 
 beforeEach(() => {
   mockSeen.renders = 0;
 });
+afterEach(() => act(() => r.unmount())); // (a row has a timer that would run after the tests)
 
 test('one stable onItemFocus + rowIndex: a screen re-render renders no card', () => {
   const seen = jest.fn();
-  const r = mount(true, seen);
+  mount(seen);
   expect(mockSeen.renders).toBe(12);
-  for (let t = 1; t <= 5; t++) act(() => r.update(<Screen tick={t} stable seen={seen} />));
+  for (let t = 1; t <= 5; t++) act(() => r.update(<Screen tick={t} seen={seen} />));
   expect(mockSeen.renders).toBe(12);
-});
-
-test('the old shape (an arrow per row per render) re-rendered every card each time', () => {
-  const seen = jest.fn();
-  const r = mount(false, seen);
-  expect(mockSeen.renders).toBe(12);
-  for (let t = 1; t <= 5; t++) act(() => r.update(<Screen tick={t} stable={false} seen={seen} />));
-  expect(mockSeen.renders).toBe(12 + 5 * 12);
 });
 
 test('the row index reaches the caller with the focused item', () => {
   const seen = jest.fn();
-  mount(true, seen);
+  mount(seen);
   act(() => mockSeen.focus.r2c1(ROWS[2][1], 1));
   expect(seen).toHaveBeenLastCalledWith(ROWS[2][1], 2);
   act(() => mockSeen.focus.r0c3(ROWS[0][3], 3));

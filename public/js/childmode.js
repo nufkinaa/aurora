@@ -21,10 +21,10 @@ import { api } from "./api.js";
 import { state, setProfile } from "./state.js";
 import { navigate } from "./router.js";
 
-export const AGES = [0, 7, 12, 16];
-export const ageWords = (a) => (a === 0 ? "All ages" : `${a}+`);
+const AGES = [0, 7, 12, 16];
+const ageWords = (a) => (a === 0 ? "All ages" : `${a}+`);
 // what the filter keeps, in a line ("titles for all ages", "titles up to 12+")
-export const keepsLine = (a) => (a === 0 ? "Only titles rated for all ages." : `Only titles rated ${a}+ and under.`);
+const keepsLine = (a) => (a === 0 ? "Only titles rated for all ages." : `Only titles rated ${a}+ and under.`);
 
 const isOn = () => !!(state.profile && state.profile.kids);
 const curAge = () => (isOn() ? state.profile.kids.maxAge : null);
@@ -36,7 +36,7 @@ const curAge = () => (isOn() ? state.profile.kids.maxAge : null);
 // Every device says what happened, in the same words: the one that did it
 // and the ones that followed (a person looking at the TV or a phone whose
 // page just changed under them is told why). `note` adds the forgot line.
-export const applyProfile = async (pub, { note = "" } = {}) => {
+const applyProfile = async (pub, { note = "" } = {}) => {
   if (!pub || !state.profile || pub.id !== state.profile.id) return;
   const was = curAge();
   const now = pub.kids && typeof pub.kids.maxAge === "number" ? pub.kids.maxAge : null;

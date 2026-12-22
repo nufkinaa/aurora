@@ -52,8 +52,6 @@
   --play-r: 22px;
   --play-r-l: 30px;
   --play-font: ui-rounded, "SF Pro Rounded", "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
-  --play-fs-mega: clamp(5rem, 24vw, 13rem);
-  --play-fs-xxl: clamp(3rem, 12vw, 7.5rem);
   --play-fs-xl: clamp(2.2rem, 7.4vw, 4.6rem);
   --play-fs-l: clamp(1.6rem, 4.6vw, 2.8rem);
   --play-fs-m: clamp(1.08rem, 2.4vw, 1.4rem);
@@ -74,8 +72,6 @@
 @media (min-width: 1800px) and (min-height: 1000px) { .play-story { --play-scale: 1.3; } }
 @media (min-width: 2300px) and (min-height: 1300px) { .play-story { --play-scale: 1.65; } }
 .play-story.play-surface {
-  --play-fs-mega: clamp(5rem, 24vw, calc(13rem * var(--play-scale)));
-  --play-fs-xxl: clamp(3rem, 12vw, calc(7.5rem * var(--play-scale)));
   --play-fs-xl: clamp(2.2rem, 7.4vw, calc(4.6rem * var(--play-scale)));
   --play-fs-l: clamp(1.6rem, 4.6vw, calc(2.8rem * var(--play-scale)));
   --play-fs-m: clamp(1.08rem, 2.4vw, calc(1.4rem * var(--play-scale)));
@@ -651,10 +647,6 @@ html.play-story-open body { overflow: hidden; }
   from { transform: translate3d(-120%, 0, 0) skewX(-18deg); }
   to { transform: translate3d(220%, 0, 0) skewX(-18deg); }
 }
-@keyframes play-float {
-  from { transform: translate3d(0, -6px, 0); }
-  to { transform: translate3d(0, 6px, 0); }
-}
 .play-burst { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; }
 
 /* ---------- 10. reduced motion ---------- */
@@ -673,7 +665,7 @@ html.play-story-open body { overflow: hidden; }
    ========================================================================== */
 
 /* ==========================================================================
-   WRAPPED (js/screens/wrapped.js; the design: docs/play/wrapped.md)
+   WRAPPED (js/screens/wrapped.js)
    .wr-story  the story over the page      .wr-ch  one chapter's column
    .wr-page   All the numbers / the teaser  .wr-tile  a stat on that page
    ========================================================================== */
@@ -1104,7 +1096,6 @@ html.play-story-open .wr-room { visibility: hidden; }
 .wr-type-card { width: clamp(180px, min(58vw, 38vh), calc(300px * var(--play-scale, 1))); container-type: inline-size; }
 .wr-flip { position: absolute; inset: 0; transform-style: preserve-3d; transform: rotateY(180deg); }
 .wr-type-card.is-revealed .wr-flip { transform: none; }
-.wr-type-name { font-size: clamp(2rem, 6.4vw, calc(3.6rem * var(--play-scale, 1))); }
 .wr-type-verdict { max-width: 24ch; margin: 0; text-wrap: balance; }
 @media (prefers-reduced-motion: no-preference) {
   .wr-story:not(.is-still) .play-chapter.is-in .wr-type-card .wr-flip { animation: wr-reveal 3s var(--play-in-out) both; }
@@ -1562,8 +1553,7 @@ html.play-story-open .wr-room { visibility: hidden; }
 
 /* ==========================================================================
    GAMES — what Taste, Pick together and Pick for me share
-   (js/play/stage.js, js/play/deck.js; the designs: docs/play/taste.md,
-   group.md, pickforme.md). Classes: pg-*.
+   (js/play/stage.js, js/play/deck.js). Classes: pg-*.
    ========================================================================== */
 /* the screen is a play surface: its own sky, fixed behind the whole window;
    the site's entrances (base.css screen-in, glass.css g-reveal) step aside
@@ -1831,7 +1821,7 @@ html[data-look="glass"] .screen.pg > * { animation: none; }
 }
 
 /* ==========================================================================
-   TASTE (js/screens/taste.js; the design: docs/play/taste.md)
+   TASTE (js/screens/taste.js)
    ========================================================================== */
 .screen.pg.pg-taste > .ts-head { animation: play-rise 520ms var(--play-out) backwards; }
 .screen.pg.pg-taste > .ts-stage { animation: play-rise 640ms var(--play-out) 70ms backwards; }
@@ -2053,7 +2043,7 @@ html[data-look="glass"] .screen.pg > * { animation: none; }
 }
 
 /* ==========================================================================
-   PICK TOGETHER (js/screens/group.js; the design: docs/play/group.md)
+   PICK TOGETHER (js/screens/group.js)
    The layout stays with the site's sheet (screens.css, .gp-*: the grids, the
    swipe stage's height, the phone rules); this is the party's look on top.
    ========================================================================== */
@@ -2404,16 +2394,17 @@ html[data-look="glass"] .screen.pg > * { animation: none; }
 .pg-group .gp-ai-poster-box { align-self: center; width: min(200px, 64%); }
 .pg-group .gp-ai-poster { display: block; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--play-r); background: #0d0f2c; box-shadow: 0 0 0 2px var(--play-line), 0 26px 50px -26px #000; }
 .pg-group .gp-ai-pick:first-child .gp-ai-poster { box-shadow: 0 0 0 3px var(--play-gold), 0 0 0 8px rgba(255, 209, 102, 0.16), 0 26px 50px -26px #000; }
-.pg-group .gp-ai-text { display: flex; flex: 1; flex-direction: column; gap: 8px; }
+.pg-group .gp-ai-text { display: flex; flex: 1; flex-direction: column; gap: 8px; min-width: 0; }
 .pg-group .gp-ai-title { margin: 0; font: 900 1.4rem/1.1 var(--play-font); letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .pg-group .gp-ai-why { margin: 2px 0 0; padding: 10px 12px; border-radius: 14px; line-height: 1.35; }
 .pg-group .gp-ai-why > span { color: var(--play-gold); }
 .pg-group .gp-ai-for { margin: 0; font-weight: 700; }
-.pg-group .gp-ai-text .gp-actions { margin-top: auto; padding-top: 8px; }
+.pg-group .gp-ai-pick .gp-actions { margin-top: 0; }
 .pg-group .gp-ai-more { margin-top: 18px; }
 @media (max-width: 599px) {
   .pg-group .gp-ai-picks { grid-template-columns: 1fr; gap: 12px; }
-  .pg-group .gp-ai-pick { flex-direction: row; align-items: flex-start; gap: 14px; padding: 14px; }
+  .pg-group .gp-ai-pick { flex-flow: row wrap; align-items: flex-start; gap: 14px; padding: 14px; }
+  .pg-group .gp-ai-pick .gp-actions { flex: 1 0 100%; } /* (Play under both: beside the poster it is wider than the card) */
   .pg-group .gp-ai-poster-box { align-self: flex-start; flex: none; width: 96px; }
   .pg-group .gp-ai-title { font-size: 1.15rem; }
   .pg-group .gp-vibe-chips .pg-chip { min-height: 42px; padding: 0 14px; }
@@ -2699,7 +2690,7 @@ html[data-look="glass"] .screen.pg > * { animation: none; }
 
 
 /* ==========================================================================
-   PICK FOR ME (js/screens/pickforme.js — the design: docs/play/pickforme.md)
+   PICK FOR ME (js/screens/pickforme.js)
    The question on top as it was; the answer is DRAWN: a reel of card backs
    goes round while Aurora thinks, the answer's posters slow and land, and the
    first pick is the prize (the one gold thing on the page). Everything is

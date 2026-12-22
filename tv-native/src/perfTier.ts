@@ -38,9 +38,9 @@
 // makes it faster is noticed.
 import {AppState, NativeEventEmitter, NativeModules, Platform} from 'react-native';
 import {track} from './usage';
-import {renderFixCode, renderLetters, versionCode} from './render';
+import {versionCode} from './nativeUi';
 
-export type DeviceInfo = {
+type DeviceInfo = {
   isLowRamDevice: boolean;
   totalMem: number; // bytes
   memoryClass: number; // MB
@@ -49,7 +49,7 @@ export type DeviceInfo = {
   model: string;
   manufacturer: string;
 };
-export type FrameStats = {frames: number; p50: number; p90: number; jank: number};
+type FrameStats = {frames: number; p50: number; p90: number; jank: number};
 type DeviceNative = Partial<DeviceInfo> & {
   getConstants?: () => DeviceInfo;
   glRenderer: () => Promise<string>;
@@ -75,9 +75,9 @@ export const deviceInfo = () => device;
 
 const GB = 1024 * 1024 * 1024;
 // The thresholds, named for the report.
-export const LOW_RAM_TOTAL_BYTES = 2.5 * GB;
-export const LOW_RAM_MEMORY_CLASS_MB = 192;
-export const LOW_RAM_FRAME_P90_MS = 33;
+const LOW_RAM_TOTAL_BYTES = 2.5 * GB;
+const LOW_RAM_MEMORY_CLASS_MB = 192;
+const LOW_RAM_FRAME_P90_MS = 33;
 
 let lite = typeof Platform.Version === 'number' && Platform.Version <= 28;
 let measuring = false;
@@ -94,7 +94,6 @@ let lowRamWhy: string | null = device
 export const isLite = () => lite;
 /** Invisible memory economies (see the header). */
 export const isLowRam = () => lowRamWhy !== null;
-export const lowRamReason = () => lowRamWhy;
 const markLowRam = (why: string) => {
   if (!lowRamWhy) lowRamWhy = why;
 };
@@ -195,10 +194,8 @@ const report = async () => {
     delete all[screen];
     if (quotaSpent()) continue;
     perfSent++;
-    // `v` (versionCode) and `impl` (the native components, "-" when none) split the
-    // admin's TV-frames table, so a box with the rendering switches on reads
-    // beside one without (render.ts); `exp` names the render fixes (one letter each).
-    track('perf', {screen, p50: s.p50, p90: s.p90, jank: s.jank, frames: s.frames, low: isLowRam(), lite, v: versionCode, impl: renderLetters, exp: renderFixCode});
+    // (`v`, the versionCode, splits the admin's TV-frames table by build)
+    track('perf', {screen, p50: s.p50, p90: s.p90, jank: s.jank, frames: s.frames, low: isLowRam(), lite, v: versionCode});
   }
   if (quotaSpent()) stopReporting();
 };

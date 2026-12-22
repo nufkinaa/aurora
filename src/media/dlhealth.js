@@ -32,7 +32,7 @@
 // (RECOVER_BYTES new bytes, or a burst of speed) — one stray piece from a
 // peer passing by must not flip it back and forth (hysteresis).
 //
-// What the numbers are based on (docs/downloads-v2.md has the research):
+// What the numbers are based on (docs/downloads.md has the research):
 //   * a healthy public swarm hands over a magnet's details in seconds and the
 //     first bytes within a minute; aria2 measured on this server's rig:
 //     details < 2 s, first byte < 3 s with one live seeder;
@@ -42,6 +42,7 @@
 //     minutes (it costs nothing: the download keeps looking) and only the
 //     SWITCH to another copy waits the longer "dead" time.
 "use strict";
+const { numbersOver } = require("../lib/util");
 
 const KIB = 1024;
 const MIB = 1024 * 1024;
@@ -71,16 +72,7 @@ const DEFAULTS = {
 
 // config.json "downloadHealth": { "metaDeadMs": 600000, … } overrides one
 // number; anything that is not a non-negative number is ignored.
-const resolveConfig = (raw) => {
-  const cfg = { ...DEFAULTS };
-  if (raw && typeof raw === "object") {
-    for (const k of Object.keys(DEFAULTS)) {
-      const v = raw[k];
-      if (typeof v === "number" && Number.isFinite(v) && v >= 0) cfg[k] = v;
-    }
-  }
-  return cfg;
-};
+const resolveConfig = (raw) => numbersOver(DEFAULTS, raw);
 
 const fmtMin = (ms) => {
   const m = Math.round(ms / MIN);
@@ -208,4 +200,4 @@ const availability = ({ files, fileIndex, pieceLength, numPieces, bitfield, peer
   return held / missing;
 };
 
-module.exports = { DEFAULTS, resolveConfig, assess, holdsSlot, availability, fmtMin, _internals: { hasPiece, pieceRange, judge } };
+module.exports = { DEFAULTS, resolveConfig, assess, holdsSlot, availability, _internals: { hasPiece, pieceRange, judge } };

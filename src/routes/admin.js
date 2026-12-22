@@ -5,8 +5,6 @@ const os = require("os");
 const express = require("express");
 const config = require("../config");
 const scanner = require("../media/scanner");
-const metadata = require("../media/metadata");
-const subtitles = require("../media/subtitles");
 const realtime = require("../realtime");
 const telemetry = require("../telemetry");
 const torrent = require("../media/torrent");
@@ -66,20 +64,6 @@ router.get("/api/admin/overview", (req, res) => {
   });
 });
 
-// The Activity section in one answer (lib/activity.js): who is watching now,
-// every connected screen, real watch time today and this week, recent plays.
-router.get("/api/admin/activity", (req, res) => {
-  res.json(require("../lib/activity").gather());
-});
-
-router.get("/api/admin/clients", (req, res) => {
-  res.json([...realtime.clients.values()].map(realtime.publicClient));
-});
-
-router.get("/api/admin/log", (req, res) => {
-  res.json(realtime.connectionLog);
-});
-
 // The server's own console output (see lib/logbuffer.js), with the real level
 // on each line so "warnings and errors" is a filter rather than a guess.
 // `sinceId` lets the live tail ask for just what's new instead of the lot.
@@ -101,51 +85,7 @@ router.get("/api/admin/logs", (req, res) => {
   });
 });
 
-// The progress bar's preview pictures (media/scrubsprites.js): what they cost
-// on disk and in CPU so far, and "make them now" for the whole library — at
-// once instead of in the quiet hours (still background work: never while a
-// viewer is being encoded for, at the lowest priority).
-router.get("/api/admin/scrub", (req, res) => {
-  res.json(require("../media/scrubsprites").summary());
-});
-router.post("/api/admin/scrub/run", (req, res) => {
-  res.json({ queued: require("../media/scrubsprites").runAll() });
-});
-
-router.post("/api/admin/logs/clear", (req, res) => {
-  logbuffer.clear();
-  console.log("[admin] log buffer cleared");
-  res.json({ ok: true });
-});
-
-router.get("/api/admin/watch-history", (req, res) => {
-  res.json(realtime.watchHistory.data);
-});
-
-router.post("/api/admin/watch-history/clear", (req, res) => {
-  realtime.watchHistory.data = [];
-  realtime.watchHistory.flush();
-  res.json({ ok: true });
-});
-
 // ---------- disk space & library management ----------
-
-// Free/total bytes for every configured library root (deduped). `minFreePct` is
-// the threshold below which download requests stop starting by themselves and
-// wait for an admin, so the panel can show where that line sits.
-router.get("/api/admin/disk", async (req, res) => {
-  const roots = [...new Set([...config.LIBRARIES.movies, ...config.LIBRARIES.shows])];
-  const out = [];
-  for (const root of roots) {
-    const s = await disk.space(root);
-    out.push(s ? { root, free: s.free, total: s.total } : { root, free: null, total: null });
-  }
-  // "about 40 days until full at this week's pace" for the fullest drive (media/diskforecast.js)
-  const minFree = out.reduce((m, d) => (d.free != null && (m == null || d.free < m) ? d.free : m), null);
-  let forecast = null;
-  try { forecast = require("../media/diskforecast").measure(minFree); } catch {}
-  res.json({ disks: out, minFreePct: config.DOWNLOAD_MIN_FREE_PERCENT, forecast });
-});
 
 // ---------- storage drives (lib/drives, docs/storage-drives.md) ----------
 // Every drive the server can see: its numbers, what Aurora keeps there, its
@@ -235,29 +175,9 @@ router.post("/api/admin/drives/stop-using", async (req, res) => {
   }
 });
 
-// Every title with its on-disk size, for the "free up space" list.
-router.get("/api/admin/library", (req, res) => {
-  const movies = scanner.index.movies.map((m) => ({
-    id: m.id, type: "movie", title: m.title, year: m.year,
-    sizeBytes: m.sizeBytes || 0, addedAt: m.addedAt || 0,
-  }));
-  const shows = scanner.index.shows.map((s) => ({
-    id: s.id, type: "show", title: s.title, year: s.year,
-    episodeCount: s.episodeCount,
-    sizeBytes: s.seasons.reduce(
-      (n, se) => n + se.episodes.reduce((x, e) => x + (e.sizeBytes || 0), 0), 0),
-    addedAt: s.addedAt || 0,
-  }));
-  res.json({ movies, shows });
-});
-
-// True when `dir` is strictly INSIDE one of the roots (never a root itself) —
-// the only folders this API is ever allowed to delete.
-const insideARoot = (dir, roots) =>
-  roots.some((root) => {
-    const rel = path.relative(path.resolve(root), path.resolve(dir));
-    return rel && !rel.startsWith("..") && !path.isAbsolute(rel);
-  });
+// (strictly INSIDE one of the roots, never a root itself: the only folders
+// this API may delete)
+const { insideARoot } = libfiles;
 
 // Delete ONE video file — elia's "specific episode" ask (2026-08-26: HARD
 // delete, no trash; profile watch-state is KEPT — it re-links if the file
@@ -266,9 +186,9 @@ const insideARoot = (dir, roots) =>
 // the deletion are removed too (never a library root), then a rescan.
 // Registered BEFORE the generic /:type/:id delete so "file" can't parse
 // as a type.
-// The delete itself, shared with "Delete selected" of the suggestions below:
-// { status, body } — the answer the route sends. `rescan: false` leaves the
-// rescan to the caller (one rescan after a batch, not one per file).
+// The delete itself, shared with "Free up space" below: { status, body } —
+// the answer the route sends. `rescan: false` leaves the rescan to the caller
+// (one rescan after a batch, not one per file).
 const deleteLibraryFile = async (id, { rescan = true } = {}) => {
   const entry = scanner.resolve(id);
   if (!entry || entry.kind !== "video" || !fs.existsSync(entry.path)) {
@@ -305,7 +225,7 @@ const deleteLibraryFile = async (id, { rescan = true } = {}) => {
     }
   }
   if (rescan) {
-    scanner.scan();
+    scanner.scan(entry.path);
     realtime.libraryUpdated();
   }
   console.log(`[admin] deleted file ${id} → ${result.deleted.join(", ")} (${result.freedBytes} bytes)`);
@@ -368,7 +288,7 @@ const deleteLibraryTitle = (type, id, { rescan = true } = {}) => {
     return R(500, { error: `Delete failed: ${err.message}` });
   }
   if (rescan) {
-    scanner.scan();
+    scanner.scan(folder);
     realtime.libraryUpdated();
   }
   console.log(`[admin] deleted ${type} "${id}" → ${folder}`);
@@ -380,114 +300,13 @@ router.delete("/api/admin/library/:type/:id", (req, res) => {
   res.status(r.status).json(r.body);
 });
 
-// ---------- D1: per-file library management ----------
-
-// The library as a deletable tree: movies and shows → seasons → episodes,
-// every row with its size on disk, plus the disk-free headline. This is the
-// data the downloads page's ON DISK zone renders; sizes come from the scan.
-router.get("/api/admin/library/tree", (req, res) => {
-  // watchedBy / midway / lastWatched / streaming / mylist per row: what
-  // answers "is this safe to delete" (media/freeup.js builds it).
-  const { movies, shows } = require("../media/freeup").tree();
-  const totalBytes =
-    movies.reduce((n, m) => n + m.sizeBytes, 0) +
-    shows.reduce((n, s) => n + s.sizeBytes, 0);
-  let free = null;
-  try {
-    const roots = [...config.LIBRARIES.movies, ...config.LIBRARIES.shows];
-    if (roots[0]) free = disk.spaceSync(roots[0]);
-  } catch {}
-  res.json({ movies, shows, totalBytes, disk: free });
-});
-
-// ---------- "Suggest what to delete" (media/freeup.js) ----------
-// The suggestions to free about `gb` GB, as a list the page ticks and
-// unticks: each { id, kind, name, cover, show?, sizeBytes, reason, why, inUse }.
-router.get("/api/admin/library/suggest", (req, res) => {
-  const gb = parseFloat(req.query.gb);
-  if (!(gb > 0) || gb > 100000) return res.status(400).json({ error: "How many GB should be freed?" });
-  const freeup = require("../media/freeup");
-  res.json(freeup.suggest(freeup.tree(), gb * 1024 ** 3, Date.now(), untouchedOpts()));
-});
-// The 45-day rule's rows and what is never offered (media/untouched.js), for
-// "Suggest what to delete". Without them (the rule failed) the list is as before.
-const untouchedOpts = () => {
-  try {
-    const u = require("../media/untouched").gather();
-    return { extra: [...u.idle, ...u.never], exclude: u.keepIds };
-  } catch (e) {
-    console.warn("[admin] the 45-day rule failed:", e && e.message ? e.message : e);
-    return {};
-  }
-};
-// "Removed recently": what the admin removed through the suggestions, and why.
+// "Removed recently": what the admin removed through "Free up space", and why.
 const noteRemoved = (rows) => { if (rows.length) require("../media/untouched").noteRemoved(rows); };
 
-// Delete what the admin kept ticked: { ids: [...] }. Each id is deleted only
-// if it is STILL a suggestion right now (somebody may have started it since
-// the list was shown) and nobody is playing it — through the same delete as
-// the On disk buttons (a film's folder, an episode's file). Answers what was
-// deleted and what was skipped, with why; one rescan at the end.
-router.post("/api/admin/library/suggest/delete", async (req, res) => {
-  const raw = req.body && req.body.ids;
-  if (!Array.isArray(raw)) return res.status(400).json({ error: "ids must be a list" });
-  const ids = [...new Set(raw.filter((x) => typeof x === "string" && x && x.length <= 200))];
-  if (!ids.length) return res.status(400).json({ error: "Nothing was chosen." });
-  if (ids.length > 5000) return res.status(400).json({ error: "Too many at once" });
-  const freeup = require("../media/freeup");
-  const t = freeup.tree();
-  const byId = new Map(freeup.candidates(t, Date.now(), untouchedOpts()).map((c) => [c.id, c]));
-  const removed = [];
-  const deleted = [];
-  const skipped = [];
-  let freedBytes = 0;
-  for (const id of ids) {
-    const c = byId.get(id);
-    if (!c) {
-      const name = freeup.nameOf(t, id);
-      skipped.push(name
-        ? { id, name, reason: "not-suggested", why: "Not a suggestion any more — somebody is part-way through it, or it was never finished" }
-        : { id, name: null, reason: "unknown", why: "Not in the library (any more)" });
-      continue;
-    }
-    if (c.inUse) {
-      skipped.push({ id, name: c.name, reason: "in-use", why: "Being watched right now — kept" });
-      continue;
-    }
-    const r = c.kind === "movie"
-      ? deleteLibraryTitle("movie", id, { rescan: false })
-      : await deleteLibraryFile(id, { rescan: false });
-    if (r.status === 200) {
-      const bytes = typeof r.body.freedBytes === "number" ? r.body.freedBytes : c.sizeBytes;
-      freedBytes += bytes;
-      deleted.push({ id, name: c.name, sizeBytes: bytes });
-      removed.push({ name: c.name, kind: c.kind, sizeBytes: bytes, why: c.why, group: c.reason });
-    } else if (r.status === 409) {
-      skipped.push({ id, name: c.name, reason: "in-use", why: "Being watched right now — kept" });
-    } else {
-      skipped.push({ id, name: c.name, reason: r.status === 404 ? "unknown" : "failed", why: r.body.error || "Delete failed" });
-    }
-  }
-  if (deleted.length) {
-    scanner.scan();
-    realtime.libraryUpdated();
-  }
-  noteRemoved(removed);
-  console.log(`[admin] suggestions: deleted ${deleted.length} of ${ids.length} (${freedBytes} bytes)${skipped.length ? `; skipped ${skipped.map((x) => `${x.id} (${x.reason})`).join(", ")}` : ""}`);
-  res.json({ ok: true, deleted, skipped, freedBytes });
-});
-
 // ---------- more than one copy of a title (media/copies.js) ----------
-// Every title on the server more than once — as files (a 720p beside a
-// 1080p, two folders of one film, an episode twice) or as download jobs —
-// with each copy's quality, size, release, who downloaded it, when, and
-// whether anybody is on it.
-router.get("/api/admin/library/copies", (req, res) => {
-  res.json({ groups: require("../media/copies").view() });
-});
 
-// Delete ONE copy: { ref, confirmLast }. The ref is what the listing above
-// gave; it is turned back into a path only if that path is a video strictly
+// Delete ONE copy: { ref, confirmLast }. The ref is what the title's list of
+// copies gave; it is turned back into a path only if that path is a video strictly
 // inside a library folder (links followed), and only if the file is still
 // one of a title's copies right now. A copy someone is playing is refused;
 // the last copy on disk needs confirmLast. The download jobs that wrote it
@@ -528,7 +347,7 @@ const deleteCopy = (ref, confirmLast, { rescan = true } = {}) => {
     if (!downloads.remove(j.id).error) jobsRemoved.push(j.id);
   }
   if (rescan) {
-    scanner.scan();
+    scanner.scan(where.abs);
     realtime.libraryUpdated();
   }
   console.log(`[admin] deleted copy of "${hit.grp.title}"${hit.grp.kind === "episode" ? ` S${hit.grp.season}E${hit.grp.episode}` : ""} → ${result.deleted.join(", ")} (${result.freedBytes} bytes)${hit.grp.files <= 1 ? " — it was the last copy" : ""}${jobsRemoved.length ? `; removed download ${jobsRemoved.join(", ")}` : ""}`);
@@ -659,7 +478,7 @@ router.post("/api/admin/library/freeup/delete", async (req, res) => {
     }
   }
   if (deleted.length) {
-    scanner.scan();
+    await scanner.scanAsync({ force: true });
     realtime.libraryUpdated();
   }
   noteRemoved(removed);
@@ -694,24 +513,6 @@ router.post("/api/admin/library/freeup/settings", (req, res) => {
   res.json(r);
 });
 
-// ---------- left over from My List downloads (media/mylistdl.js) ----------
-// The tidy-up settings, and every copy that removed feature fetched with
-// where it stands (downloading, fresh, stale, deleted, watched…).
-router.get("/api/admin/mylist", (req, res) => {
-  res.json(require("../media/mylistdl").status());
-});
-// Only the keys sent are changed; a refused value changes nothing.
-router.post("/api/admin/mylist/settings", (req, res) => {
-  const r = require("../media/mylistdl").setSettings(req.body || {});
-  if (r.error) return res.status(400).json({ error: r.error });
-  res.json(r);
-});
-// "Keep": this copy is never deleted by itself — as if it had been watched.
-router.post("/api/admin/mylist/keep", (req, res) => {
-  const r = require("../media/mylistdl").keep(String((req.body || {}).key || ""));
-  if (r.error) return res.status(404).json({ error: r.error });
-  res.json(r);
-});
 
 // ---------- metrics (lib/metrics.js) ----------
 // Why is it slow: requests per route group with time-to-first-byte
@@ -791,10 +592,6 @@ router.get("/api/admin/health", (req, res) => {
   } catch {}
   res.json({ ...require("../lib/watchdog").status(), load });
 });
-router.post("/api/admin/heal", (req, res) => {
-  require("../lib/watchdog").softHeal("asked from the admin page");
-  res.json({ ok: true, status: require("../lib/watchdog").status() });
-});
 
 // ---------- the healer (lib/healer.js) ----------
 router.get("/api/admin/healer", (req, res) => {
@@ -838,15 +635,6 @@ router.get("/api/admin/sessions", (req, res) => {
   if (profile) out = out.filter((s) => (s.profile || "").toLowerCase() === profile);
   if (q) out = out.filter((s) => (s.content || "").toLowerCase().includes(q));
   res.json(out.slice(0, limit));
-});
-
-// 24h ring of 30s samples + persisted hourly rollups for long-range charts.
-router.get("/api/admin/timeseries", (req, res) => {
-  res.json({
-    sampleMs: telemetry.SAMPLE_MS,
-    ring: telemetry.ring,
-    hourly: telemetry.hourly.data,
-  });
 });
 
 // Server + torrent health for the Server tab.
@@ -902,68 +690,8 @@ router.get("/api/admin/server", (req, res) => {
   });
 });
 
-// A human title for one progress entry. Library items resolve through the
-// scanner; streamed items ("torrent|<hash>|<idx>") aren't in the library at
-// all, so their title comes from the play-item meta stored alongside the
-// progress — without it the panel showed a raw torrent id.
-const progressTitle = (profileId, itemId) => {
-  if (itemId.startsWith("torrent|")) {
-    const meta = profiles.getStreamItem(profileId, itemId);
-    if (meta && meta.title) {
-      // The stored title for an episode already reads "Show · S1 E2"; a movie
-      // is just its name. Mark it as a stream so admins can tell the two apart.
-      return `${meta.title} (stream)`;
-    }
-    return "Streamed title (details not stored)";
-  }
-  const item = scanner.findById(itemId);
-  if (!item) return itemId;
-  return item.showId ? `${item.showTitle} · S${item.season} E${item.episode}` : item.title;
-};
-
-// Profiles with progress summaries: what each household member is in the
-// middle of, straight from the resume-state store.
-router.get("/api/admin/profiles", (req, res) => {
-  res.json(
-    profiles.list().map((p) => {
-      const progress = profiles.getProgress(p.id);
-      const entries = Object.entries(progress);
-      const inProgress = entries
-        .filter(([, v]) => !v.finished && v.position > 10)
-        .sort((a, b) => b[1].updatedAt - a[1].updatedAt)
-        .slice(0, 8)
-        .map(([itemId, v]) => ({
-          itemId,
-          title: progressTitle(p.id, itemId),
-          position: v.position,
-          duration: v.duration,
-          updatedAt: v.updatedAt,
-        }));
-      return {
-        // Public shape only — the raw profile carries the password hash/salt,
-        // which has no business in an HTTP response, even an admin one.
-        id: p.id,
-        name: p.name,
-        color: p.color,
-        avatar: p.avatar,
-        // Given at request time so the admin can tell whose profile this is.
-        realName: p.realName || null,
-        hasPassword: !!p.passwordHash,
-        locked: !!p.locked,
-        started: entries.length,
-        finished: entries.filter(([, v]) => v.finished).length,
-        watchlistCount: (profiles.watchlistItems(p.id) || []).length,
-        inProgress,
-      };
-    })
-  );
-});
-
 // ---------- new-profile approval ----------
 // Nobody gets a profile without passing through here (see routes/profiles.js).
-router.get("/api/admin/profile-requests", (req, res) => {
-  res.json(profiles.pendingList());
-});
 
 router.post("/api/admin/profile-requests/:id/approve", (req, res) => {
   const p = profiles.approveRequest(req.params.id);
@@ -979,69 +707,6 @@ router.post("/api/admin/profile-requests/:id/reject", (req, res) => {
     return res.status(404).json({ error: "No such pending request" });
   }
   res.json({ ok: true });
-});
-
-// ---------- per-profile device / IP history + flags ----------
-// Flags are DERIVED on read, never stored: nothing to migrate, nothing to get
-// out of sync, and changing a threshold takes effect immediately.
-const WRONG_PW_FLAG = 5;      // wrong passwords from one device before we say so
-const NEW_DEVICE_MS = 24 * 60 * 60 * 1000;
-const MANY_IPS_FLAG = 4;      // distinct IPs on one profile before we say so
-
-// LAN ranges — anything outside them reached this server from off-network, which
-// on a household box is worth a second look.
-const isPrivate = (ip) =>
-  /^10\./.test(ip) ||
-  /^192\.168\./.test(ip) ||
-  /^172\.(1[6-9]|2\d|3[01])\./.test(ip) ||
-  /^169\.254\./.test(ip) ||
-  /^f[cd]/i.test(ip) || // fc00::/7 unique-local IPv6
-  /^fe80/i.test(ip);
-
-const flagsFor = (row, allRows) => {
-  const flags = [];
-  if (row.fails >= WRONG_PW_FLAG) flags.push(`${row.fails} wrong passwords`);
-  // "New" is only interesting on a profile that already had an established
-  // device — the first device on a fresh profile is just the owner.
-  const others = allRows.filter((r) => r.key !== row.key);
-  const established = others.some((r) => Date.now() - r.first > NEW_DEVICE_MS);
-  if (established && Date.now() - row.first < NEW_DEVICE_MS) flags.push("new device");
-  if (!realtime.isLocal(row.ip) && !isPrivate(row.ip)) flags.push("off-network IP");
-  if (realtime.bans.data[row.ip]) flags.push("banned");
-  return flags;
-};
-
-router.get("/api/admin/profile-access", (req, res) => {
-  res.json(
-    profiles.list().map((p) => {
-      const rows = profiles.accessFor(p.id);
-      const ips = new Set(rows.map((r) => r.ip));
-      const devices = rows.map((r) => ({
-        ip: r.ip,
-        device: r.device,
-        first: r.first,
-        last: r.last,
-        count: r.count,
-        fails: r.fails,
-        banned: !!realtime.bans.data[r.ip],
-        flags: flagsFor(r, rows),
-      }));
-      const profileFlags = [];
-      if (ips.size >= MANY_IPS_FLAG) profileFlags.push(`used from ${ips.size} IPs`);
-      const totalFails = rows.reduce((n, r) => n + (r.fails || 0), 0);
-      if (totalFails >= WRONG_PW_FLAG) profileFlags.push(`${totalFails} failed unlocks`);
-      return {
-        id: p.id,
-        name: p.name,
-        avatar: p.avatar,
-        color: p.color,
-        realName: p.realName || null,
-        locked: !!p.locked,
-        devices,
-        flags: profileFlags,
-      };
-    })
-  );
 });
 
 // Lock or unlock a profile. Locked profiles can't be entered or unlocked (even
@@ -1163,24 +828,6 @@ router.get("/api/admin/people", (req, res) => {
     clients: clients.map((c) => ({ ...c, names: [...(ipNames.get(c.ip) || [])] })),
     people,
   });
-});
-
-// Kids profiles, the admin's side (2026-10-08). No PIN here: this router is
-// admin-only already. `kids` is { maxAge } to switch it on (or change the
-// limit) and null to switch it off; anything else is refused by setKids.
-//
-// (Children mode, 2026-11-11: this is children mode on the account now. An
-// admin page from before it turns it on with no passcode of the account's
-// own; while the household PIN is set, the account gets a copy of it — as
-// the migration does — so the PIN that used to let a child out still does.)
-router.post("/api/admin/profiles/:id/kids", (req, res) => {
-  const r = profiles.setKids(req.params.id, (req.body || {}).kids);
-  if (!r.error && r.profile && r.profile.kids) profiles.copyHouseholdPin(req.params.id);
-  // (ratings kept from before the strictest-age rule are brought up to date)
-  if (!r.error && r.profile && r.profile.kids) { try { require("../media/discover").refreshCertificates(); } catch {} }
-  if (r.error) return res.status(r.error === "not found" ? 404 : 400).json(r);
-  require("../lib/childmode").tell(req.params.id);
-  res.json({ ok: true, profile: r.profile, pinSet: profiles.kidsPinSet() });
 });
 
 // Children mode, the admin's side (2026-11-11, docs/children-mode.md). No
@@ -1318,16 +965,6 @@ router.delete("/api/admin/profiles/:id", (req, res) => {
   res.json({ ok: true, kicked: r.kicked, sessions: r.sessions });
 });
 
-router.post("/api/admin/sessions/clear", (req, res) => {
-  telemetry.sessions.data = telemetry.sessions.data.filter((s) => s.live);
-  telemetry.sessions.flush();
-  res.json({ ok: true });
-});
-
-router.get("/api/admin/bans", (req, res) => {
-  res.json(realtime.bans.data);
-});
-
 router.post("/api/admin/ban", (req, res) => {
   const { ip, reason } = req.body || {};
   if (!ip) return res.status(400).json({ error: "ip required" });
@@ -1361,16 +998,6 @@ router.post("/api/admin/unban", (req, res) => {
   res.json({ ok: true });
 });
 
-router.post("/api/admin/kick/:clientId", (req, res) => {
-  const c = realtime.clients.get(req.params.clientId);
-  if (!c) return res.status(404).json({ error: "Not found" });
-  try {
-    c.ws.send(JSON.stringify({ type: "kicked", reason: (req.body || {}).reason || "" }));
-    c.ws.close(1000, "Kicked");
-  } catch {}
-  res.json({ ok: true });
-});
-
 router.post("/api/admin/broadcast", (req, res) => {
   const { message } = req.body || {};
   if (!message) return res.status(400).json({ error: "message required" });
@@ -1378,63 +1005,14 @@ router.post("/api/admin/broadcast", (req, res) => {
   res.json({ ok: true });
 });
 
-router.post("/api/admin/rescan", (req, res) => {
-  scanner.scan();
+router.post("/api/admin/rescan", async (req, res) => {
+  await scanner.scanAsync({ force: true, full: true });
   scanner.enrich();
   realtime.libraryUpdated();
   res.json({ ok: true, scannedAt: scanner.index.scannedAt });
 });
 
-router.post("/api/admin/clear-caches", (req, res) => {
-  metadata.clearCache();
-  subtitles.clearCache();
-  res.json({ ok: true });
-});
-
 // ---------- prompt 7: operator capabilities ----------
-
-// Pending work at a glance (badges on the admin tabs): title requests
-// awaiting an answer + download jobs awaiting approval.
-router.get("/api/admin/pending-counts", (req, res) => {
-  let requests = 0;
-  let downloads = 0;
-  let reports = 0;
-  try { reports = require("./reports").openCount(); } catch {}
-  try {
-    requests = require("./requests").pendingCount();
-  } catch {}
-  try {
-    downloads = require("../media/downloads")
-      .list()
-      .filter((j) => j.status === "pending").length;
-  } catch {}
-  res.json({ requests, downloads, reports });
-});
-
-// Skip-intro marks manager: list everything the household has marked, with
-// enough context to recognize a bad one, and delete it. (The user-facing
-// POST /api/intro/:key stays unauthenticated on purpose — same household
-// trust model as watch progress; the admin page is where mistakes get fixed.)
-router.get("/api/admin/intros", (req, res) => {
-  const intros = require("../lib/introstore");
-  const items = Object.entries(intros.data).map(([key, range]) => {
-    let title = null;
-    if (key.startsWith("show:")) {
-      const show = scanner.findById(key.slice(5));
-      title = show ? show.title : null;
-    }
-    return { key, start: range.start, end: range.end, title, by: range.by || null, at: range.at || null };
-  });
-  res.json({ intros: items });
-});
-
-router.delete("/api/admin/intros/:key", (req, res) => {
-  const intros = require("../lib/introstore");
-  if (!Object.hasOwn(intros.data, req.params.key)) return res.status(404).json({ error: "Not found" });
-  delete intros.data[req.params.key];
-  intros.save();
-  res.json({ ok: true });
-});
 
 // Update checker: read-only, cached an hour, silent when offline. ?force=1
 // refreshes the cache (the button in the Server tab).
@@ -1443,8 +1021,6 @@ router.get("/api/admin/update-check", async (req, res) => {
   res.json(result);
 });
 
-// The Pull button (admin-gated like everything under /api/admin). ff-only —
-// see updatecheck.pull() for why.
 // The published Android TV build: what the APK really is, what is announced,
 // what the source says, and where they disagree (lib/tvapp.js).
 router.get("/api/admin/tv-app", (req, res) => {
@@ -1453,12 +1029,6 @@ router.get("/api/admin/tv-app", (req, res) => {
 // The same for the Android phone build (public/aurora-phone.apk).
 router.get("/api/admin/phone-app", (req, res) => {
   res.json(require("../lib/tvapp").phone.status());
-});
-
-router.post("/api/admin/update/pull", async (req, res) => {
-  const r = await require("../lib/updatecheck").pull();
-  if (!r.ok) return res.status(500).json({ error: "git pull failed", output: r.output });
-  res.json({ ok: true, output: r.output, state: await require("../lib/updatecheck").check(true) });
 });
 
 // The Restart button. The reply goes out first, then the server shuts down
@@ -1576,24 +1146,12 @@ router.get("/api/admin/backups/:name/download", async (req, res) => {
     if (err && !res.headersSent) res.status(500).json({ error: "could not read the backup" });
   });
 });
-// Test a restore now (lib/backup.js drill): the newest snapshot is unpacked
-// into a temporary folder, read the way the server reads its stores, counted,
-// and removed. Live data is never touched.
-router.post("/api/admin/backups/drill", async (req, res) => {
-  try {
-    const backup = require("../lib/backup");
-    const r = await backup.drillNow();
-    res.json({ ...r, sentence: backup.drillSentence(r) });
-  } catch (e) {
-    res.status(500).json({ error: String((e && e.message) || e) });
-  }
-});
 
 // ---------- a copy of the household's data on every drive (lib/drivecopies.js) ----------
 // The switch (off until the admin allows it) and the time; per drive the last
-// copy, its size, OK / skipped / failed; "Make a copy now"; "Check the
-// copies"; one copy's contents; and the restore (typed RESTORE, then a restart
-// through the supervisor — the copy goes in place before anything is read).
+// copy, its size, OK / skipped / failed; "Make a copy now"; one copy's
+// contents; and the restore (typed RESTORE, then a restart through the
+// supervisor — the copy goes in place before anything is read).
 const driveCopiesReply = (res, r) => (r && r.error ? res.status(r.status || 400).json({ error: r.error }) : res.json(r));
 router.get("/api/admin/backups/drives", async (req, res) => {
   try { res.json(await require("../lib/drivecopies").status()); } catch (e) { res.status(500).json({ error: String((e && e.message) || e) }); }
@@ -1610,9 +1168,6 @@ router.post("/api/admin/backups/drives/run", async (req, res) => {
   const r = await dc.runNow();
   if (r.error) return res.status(r.status || 500).json({ error: r.error });
   res.json({ ok: true, run: r.run, ...(await dc.status()) });
-});
-router.post("/api/admin/backups/drives/check", async (req, res) => {
-  try { res.json(await require("../lib/drivecopies").check()); } catch (e) { res.status(500).json({ error: String((e && e.message) || e) }); }
 });
 router.post("/api/admin/backups/drives/summary", async (req, res) => {
   const b = req.body || {};
@@ -1685,17 +1240,6 @@ router.post("/api/admin/remote", (req, res) => {
   res.json({ ok: true, household: v, ...require("../lib/devices").status() });
 });
 // ---------- [/phone-remote] ----------
-// Measure this machine's encode speed again, now (a few seconds of CPU at
-// the lowest priority). Refused while somebody's stream is being encoded:
-// it would read low, and take their cores.
-router.post("/api/admin/encoding/calibrate", async (req, res) => {
-  const budget = require("../media/encbudget");
-  try {
-    if (require("../media/cpuwork").viewer.busy()) return res.status(409).json({ error: "Somebody's stream is being encoded right now — measure when the server is quiet.", ...encodingView() });
-  } catch {}
-  await budget.calibrate({ force: true }).catch(() => {});
-  res.json({ ok: true, ...encodingView() });
-});
 
 // ---------- data safety (lib/jsonstore.js) ----------
 // Every store: saved or not, in safe mode or not; and what was recovered at
@@ -1727,28 +1271,8 @@ router.post("/api/admin/stores/:name/accept", (req, res) => {
   res.json({ ok: true, name });
 });
 
-// Health alerts: every check's settled level and sentence, when each last
-// alerted and recovered, where alerts are delivered (and a warning when they
-// go nowhere), and the dead-man's-switch ping. (/api/admin/health above is
-// the watchdog's memory graph, which the Health card already reads.)
-// The one-glance state for the top of every admin screen (lib/adminsummary.js):
-// "works" or "needs-you" with the reason and the fix, five lines on whether
-// people can watch, the minor notes, and the work waiting on a person.
-router.get("/api/admin/summary", async (req, res) => {
-  res.setHeader("Cache-Control", "no-store");
-  try {
-    res.json(await require("../lib/adminsummary").gather());
-  } catch (e) {
-    res.status(500).json({ error: String((e && e.message) || e) });
-  }
-});
 router.get("/api/admin/alerts", (req, res) => {
   res.json(require("../lib/health").status());
-});
-router.post("/api/admin/alerts/run", async (req, res) => {
-  const health = require("../lib/health");
-  try { await health.run(); } catch {}
-  res.json(health.status());
 });
 
 // ---------- the Actions tab (lib/adminactions.js) ----------

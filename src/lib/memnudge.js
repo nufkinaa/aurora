@@ -4,7 +4,7 @@
 // second. The JavaScript heap stays small (20–30 MB), so V8 may see no
 // reason for a full collection, and the pieces' memory — already garbage —
 // is not given back. Measured with a private two-client swarm on this PC
-// (tools/streamload/torrentmem.js: 1.2 GB streamed at 24–30 MB/s, 8 MB
+// (1.2 GB streamed at 24–30 MB/s, 8 MB
 // pieces): without this, 9 runs peaked at 235–1,291 MB RSS, four of them
 // over 1.1 GB (the watchdog's soft line is 1 GB); with it, 6 runs peaked at
 // 336–509 MB. When the memory held by ArrayBuffers passes LIMIT_MB: one full
@@ -46,5 +46,14 @@ const check = (now = Date.now(), limitMb = LIMIT_MB) => {
   runs++;
   return true;
 };
+// A full collection now -> how long it took (ms), or null when V8 gives none
+// (the watchdog, when the JavaScript heap is what is large).
+const collect = () => {
+  const fn = getGc();
+  if (!fn) return null;
+  const t0 = Date.now();
+  fn();
+  return Date.now() - t0;
+};
 const stats = () => ({ runs, lastMs, available: !!getGc() });
-module.exports = { check, stats, LIMIT_MB };
+module.exports = { check, collect, stats };

@@ -19,18 +19,34 @@
 //      or less left, a film at 92 % or with two minutes or less left (see
 //      FILM_DONE below for why 92).
 //   3. Up next: when the newest episode of a series is finished, the card is
-//      the next episode ON DISK the person has not finished (ones already
-//      watched are stepped over); none → the series leaves the row.
+//      the next episode the person has not seen (ones already watched are
+//      stepped over) — on disk, or, for a show finished in the last month,
+//      the next one that has aired: pressing it fetches it. It used to jump
+//      to whatever later file happened to be there, or drop the show.
+//      Watching a show AGAIN steps over nothing seen long ago: finish S1 E1
+//      a second time and the card is S1 E2, not the one after the last
+//      episode of a year ago (elia, 2026-12-22: "the latest episode of a show
+//      you watched and not the newest episode you watched some time ago").
+//   3b. A peek is not watching: an episode opened for under two minutes (and
+//      not a quarter of it: a cartoon can be five minutes long) does not take
+//      the card from the one really being watched.
 //   4. The ✕: an up-next card is hidden per (show, next episode) as before
 //      (upNextDismissed); any other card's ✕ hides the whole series until
 //      something of it is watched again (`hidden`, written by clearProgress) —
 //      without it, taking the newest episode off brought an older one back.
 //
-// Barely-started rows (10 s or less, not finished) still count for nothing,
-// as before: they neither make a card nor claim the series.
+// Barely-started rows (10 s or less, not finished) count for nothing: they
+// neither make a card nor claim the series.
+
+const { titleKey: norm } = require("../lib/util");
 
 const MAX_ITEMS = 12;
 const STARTED_S = 10;
+const PEEK_S = 120;
+const PEEK_PART = 0.25;
+const DAY = 86400e3;
+const AGAIN_MS = 14 * DAY; // seen this long before the episode just finished: a second round
+const FETCH_MS = 30 * DAY; // a next episode that is not here is offered this long
 
 // An episode's credits are a minute or two; the old 95 % already leaves 2¼
 // minutes of a 45-minute episode, so only short episodes (an 11-minute
@@ -68,15 +84,6 @@ const isDone = (prog, { episode = false, creditsAt = null } = {}) => {
   if (episode) return share > EP_DONE || tail <= EP_TAIL_S;
   return share >= FILM_DONE || tail <= FILM_TAIL_S;
 };
-
-// The same normalising identity.js matches titles with (ASCII words only).
-const norm = (s) =>
-  String(s || "")
-    .toLowerCase()
-    .replace(/['’]/g, "")
-    .replace(/[^a-z0-9]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
 
 // A stream episode's play-item is titled "Silo · S2 E3" (website, TV) — the
 // show's name is what is left without the episode code.
@@ -125,43 +132,62 @@ const hiddenAt = (hidden, { imdb, title }) =>
 const seriesKeyOf = (ser, card, itemId) =>
   ser ? (ser.imdb ? `s:${ser.imdb}` : `s:t:${ser.title}`) : `f:${(card && card.imdbId) || itemId}`;
 
-// The first episode on disk after (season, episode) — or after `fromId` when
-// that is one of the show's own files — that is not finished.
-const nextUnfinished = (show, from, deps, { inclusive = false } = {}) => {
+// The first episode after (season, episode) — or after `from.id` when that is
+// one of the show's own files — that this person has not seen: the file on
+// disk, or `{ away: true, season, episode, … }` for one that has aired and is
+// not here (only with `offer`). `at`: when the episode before it was finished.
+const nextUnfinished = (show, from, deps, { inclusive = false, at = 0, offer = false, now = Date.now() } = {}) => {
   if (!show || !show.seasons) return null;
-  const flat = show.seasons.flatMap((s) => s.episodes || []);
+  const files = show.seasons.flatMap((s) => s.episodes || []);
+  const keyOf = (e) => `${Number(e.season)}:${Number(e.episode)}`;
+  const imdb = deps.showImdb(show) || null;
   const S = Number(from.season);
   const E = Number(from.episode);
   const numbered = from.season != null && from.episode != null && Number.isFinite(S) && Number.isFinite(E);
-  let i = from.id && !inclusive ? flat.findIndex((e) => e.id === from.id) : -1;
-  if (i === -1) {
-    if (!numbered) return null;
-    // (specials, season 0, never come "next" after a numbered season)
-    const after = flat.findIndex((e) => {
-      const s = Number(e.season);
-      const ep = Number(e.episode);
-      return (s > S && !(s === 0 && S > 0)) || (s === S && (inclusive ? ep >= E : ep > E));
-    });
-    if (after === -1) return null;
-    i = after - 1;
+  const own = from.id ? files.findIndex((e) => e.id === from.id) : -1;
+  if (own === -1 && !numbered) return null;
+
+  // Seen: any copy of it on disk is (a 1080p and a 4K of one episode are two
+  // ids), or the title itself is, and not merely in an earlier round.
+  const stale = (prog) => !prog.marked && prog.updatedAt > 0 && at > 0 && at - prog.updatedAt > AGAIN_MS;
+  const seen = new Set();
+  const note = (key, prog, credits) => {
+    if (prog && (prog.finished || isDone(prog, { episode: true, creditsAt: credits() })) && !stale(prog)) seen.add(key);
+  };
+  const file = new Map(); // "s:e" -> its first file
+  for (const ep of files) {
+    note(keyOf(ep), deps.progressOf(ep.id), () => deps.creditsLibrary(ep.id, show.id, deps.progressOf(ep.id)));
+    if (!file.has(keyOf(ep))) file.set(keyOf(ep), ep);
   }
-  // An episode is finished when ANY copy of it on disk is: two files of one
-  // episode (a 1080p and a 4K, a re-download beside the old file) are two
-  // ids, and a show the IMDb cache never resolved has no shared history row
-  // to join them.
-  const keyOf = (ep) => `${Number(ep.season)}:${Number(ep.episode)}`;
-  const doneSE = new Set();
-  for (const ep of flat) {
-    const prog = deps.progressOf(ep.id);
-    if (prog && (prog.finished || isDone(prog, { episode: true, creditsAt: deps.creditsLibrary(ep.id, show.id, prog) }))) doneSE.add(keyOf(ep));
+  const card = (ep) => ({ ...ep, showId: show.id, showTitle: show.title, cover: show.cover });
+  // (specials, season 0, never come "next" after a numbered season)
+  const later = (e) => {
+    const s = Number(e.season);
+    const n = Number(e.episode);
+    return (s > S && !(s === 0 && S > 0)) || (s === S && (inclusive ? n >= E : n > E));
+  };
+
+  // The show's real list, when the catalogue's answer is at hand: nothing is
+  // jumped over without a word.
+  const real = offer && numbered && S > 0 && deps.seasonsOf ? deps.seasonsOf(imdb) : null;
+  if (real) {
+    for (const e of real.filter((x) => Number(x.number) > 0).flatMap((x) => x.episodes || [])) {
+      if (!later(e)) continue;
+      const key = keyOf(e);
+      if (!seen.has(key) && deps.progressOfTitle) note(key, deps.progressOfTitle(imdb, Number(e.season), Number(e.episode)), () => null);
+      if (seen.has(key)) continue;
+      if (file.has(key)) return card(file.get(key));
+      if (!e.released || new Date(e.released).getTime() > now) return null; // not out yet: nothing is next
+      return { away: true, season: Number(e.season), episode: Number(e.episode), title: e.title || null, imdbId: imdb, show };
+    }
+    // (past the end of the catalogue's list: the files below have the word)
   }
-  for (let j = i + 1; j < flat.length; j++) {
-    const ep = flat[j];
-    // never the same episode again, nor one before it (a second copy of an
-    // episode sorts right after the first)
-    if (numbered && !inclusive && Number(ep.season) === S && Number(ep.episode) <= E) continue;
-    if (doneSE.has(keyOf(ep))) continue;
-    return { ...ep, showId: show.id, showTitle: show.title, cover: show.cover };
+
+  for (let j = numbered ? 0 : own + 1; j < files.length; j++) {
+    const ep = files[j];
+    if (numbered && !later(ep)) continue;
+    if (seen.has(keyOf(ep))) continue;
+    return card(ep);
   }
   return null;
 };
@@ -246,7 +272,7 @@ const seriesFor = (itemId, deps) => {
 
 // entries: [[itemId, progressRow]] — the progress VIEW (library ids filled in
 // from their title rows), any order.
-const pick = (entries, deps, { max = MAX_ITEMS } = {}) => {
+const pick = (entries, deps, { max = MAX_ITEMS, now = Date.now() } = {}) => {
   // Newest first; on a tie a row that still has its file goes before one
   // whose file is gone (a re-download's new id carries the same stamp).
   const isGone = (id) => !String(id).startsWith("torrent|") && !deps.libraryItem(id);
@@ -259,17 +285,31 @@ const pick = (entries, deps, { max = MAX_ITEMS } = {}) => {
   const upNextDismissed = deps.upNextDismissed || {};
   const hidden = deps.hidden || {};
   const add = (card, e, itemId) => items.push({ ...card, seriesKey: seriesKeyOf(e.ser, card, itemId) });
+  const known = new Map();
+  const look = (id, prog) => { if (!known.has(id)) known.set(id, resolve(id, prog, deps)); return known.get(id); };
+  const started = (prog) => !!prog && prog.updatedAt > 0 && (prog.finished || (prog.position || 0) > STARTED_S);
+  const peek = (prog) => !prog.finished && (prog.position || 0) < Math.min(PEEK_S, prog.duration > 0 ? prog.duration * PEEK_PART : PEEK_S);
+  // Something of this series that was really watched, further down the list?
+  const watchedBefore = (from, ser) => {
+    const mine = seriesSet();
+    mine.add(ser);
+    for (let j = from; j < sorted.length; j++) {
+      const [id, prog] = sorted[j];
+      if (!started(prog) || peek(prog)) continue;
+      const e = look(id, prog);
+      if (e && e.ser && mine.has(e.ser)) return true;
+    }
+    return false;
+  };
 
-  for (const [itemId, prog] of sorted) {
+  for (let i = 0; i < sorted.length; i++) {
+    const [itemId, prog] = sorted[i];
     if (items.length >= max) break;
-    if (!prog) continue;
-
-    // (barely started: neither a card nor a claim on the series)
-    if (!prog.finished && !((prog.position || 0) > STARTED_S)) continue;
-    // (marked watched and never played here — a mark keeps the stamp it
-    // found, 0 when there was none: "seen elsewhere" is not being watched)
-    if (!(prog.updatedAt > 0)) continue;
-    const e = resolve(itemId, prog, deps);
+    // (barely started: neither a card nor a claim on the series; marked
+    // watched and never played here — a mark keeps the stamp it found, 0 when
+    // there was none: "seen elsewhere" is not being watched)
+    if (!started(prog)) continue;
+    const e = look(itemId, prog);
     if (!e) continue;
     const { card, ser, show, from } = e;
     // (the credits time is asked for only once the row matters)
@@ -286,6 +326,7 @@ const pick = (entries, deps, { max = MAX_ITEMS } = {}) => {
 
     // An episode: the newest one decides for its whole series.
     if (series.has(ser)) continue;
+    if (peek(prog) && watchedBefore(i + 1, ser)) continue;
     series.add(ser);
     // Taken off the row with ✕ after this was watched: the series stays off
     // until something of it is watched again.
@@ -296,11 +337,21 @@ const pick = (entries, deps, { max = MAX_ITEMS } = {}) => {
       add(card, e, itemId);
       continue;
     }
-    // Finished — or not, but its file has left the disk: the next episode
-    // on disk not yet finished (for the vanished half-watched one, a copy of
-    // that same episode on disk first).
-    const next = show ? nextUnfinished(show, from, deps, { inclusive: !finished }) : null;
+    // Finished — or not, but its file has left the disk: the next episode not
+    // yet seen (for the vanished half-watched one, that same episode first).
+    const next = show ? nextUnfinished(show, from, deps, { inclusive: !finished, at: prog.updatedAt, offer: now - prog.updatedAt < FETCH_MS && !(deps.streamsOff && deps.streamsOff()), now }) : null;
     if (!next) continue;
+    if (next.away) {
+      // Not here: the show's page at that episode, where Play fetches it.
+      const id = `stream|${next.imdbId}|${next.season}|${next.episode}`;
+      if (upNextDismissed[show.id] === id) continue;
+      add({
+        id, source: "stream", type: "show", imdbId: next.imdbId, showId: show.id, title: show.title, showTitle: show.title,
+        episodeTitle: next.title, season: next.season, episode: next.episode, year: show.year || null, cover: show.cover, backdrop: show.backdrop || null,
+        progress: null, upNext: true, away: true,
+      }, e, id);
+      continue;
+    }
     // Dismissed via the card's ✕. Keyed to the SPECIFIC next episode, so the
     // dismissal expires by itself: watch further and the candidate changes,
     // and the card comes back for the new episode.
@@ -320,6 +371,5 @@ module.exports = {
   hiddenKey,
   seriesFor,
   norm,
-  seriesKeyOf,
-  _internals: { nextUnfinished, plausibleCredits, seriesSet, hiddenAt, EP_DONE, EP_TAIL_S, FILM_DONE, FILM_TAIL_S, TAIL_FLOOR, MAX_ITEMS },
+  _internals: { nextUnfinished, plausibleCredits, seriesSet, hiddenAt, EP_DONE, EP_TAIL_S, FILM_DONE, FILM_TAIL_S, TAIL_FLOOR, MAX_ITEMS, PEEK_S, AGAIN_MS, FETCH_MS },
 };

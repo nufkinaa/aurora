@@ -9,7 +9,7 @@ import {Platform} from 'react-native';
 import {deviceInfo, isLowRam} from '../perfTier';
 
 const GB = 1024 * 1024 * 1024;
-export const LOW_END_TOTAL_BYTES = 3.5 * GB;
+const LOW_END_TOTAL_BYTES = 3.5 * GB;
 
 /** The rule, pure (tested in __tests__/logic/phone-rules.test.ts): Android's
  *  low-RAM flag or perfTier's (memory under 2.5 GB, a heap class of 192 MB or

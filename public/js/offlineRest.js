@@ -12,9 +12,9 @@
 //                           the player opens on an answer the worker kept)
 //
 // Loaded only on those failure paths (a dynamic import) — nothing of it is in
-// the way of a page that opens. Values and words: docs/offline-look.md.
+// the way of a page that opens.
 import { el, icons, toast } from "./ui.js";
-import { state, progressFor } from "./state.js";
+import { state, progressFor, viewer } from "./state.js";
 import { navigate } from "./router.js";
 import * as offline from "./offline.js";
 import { mark, restIcon, deviceIcon, PLACE } from "./offlineUi.js";
@@ -25,11 +25,10 @@ import { mark, restIcon, deviceIcon, PLACE } from "./offlineUi.js";
 export const unreachable = (err) =>
   navigator.onLine === false || !!(err && (err.message === "offline" || err.timeout || (!err.status && err.name !== "AbortError")));
 
-const who = () => (state.profile ? { id: state.profile.id, kids: !!state.profile.kids } : offline.lastWho());
 // what this person holds on this device of a title: the film itself, or a show's episodes in order
 const copiesOf = async (id) => {
   let list = [];
-  try { list = await offline.listSavedFor(who()); } catch {}
+  try { list = await offline.listSavedFor(viewer()); } catch {}
   // (a library id, or — from a catalogue page — the title's IMDb id)
   const own = list.find((c) => c.id === id || (c.imdbId && c.imdbId === id && c.season == null));
   if (own) return { film: own, eps: [] };

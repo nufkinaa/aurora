@@ -24,14 +24,13 @@
 // blur_filter.cpp: at most one level apart on any channel.
 // Without the param nothing changes — same file names, same encode.
 //
-// ?fmt=webp (optional, LAB — docs/qa/native-bench/ART-FORMAT-PLAN.md): the
+// ?fmt=webp (optional, LAB): the
 // blurred variant as WebP instead of the full-chroma JPEG. Opt-in: without it
 // a blurred variant is the JPEG it always was, under the name it always had.
 // It only means something together with ?blur= (unblurred variants are WebP
-// already); any other value is ignored. Settings picked by measurement:
-// tools/art-format-bench.js.
+// already); any other value is ignored. Settings picked by measurement.
 //
-// AVIF (2026-11-09, tools/avif-bench; crops in docs/qa/avif): an unblurred variant for a
+// AVIF (2026-11-09): an unblurred variant for a
 // browser that says it decodes AVIF (`image/avif` in its Accept header — the
 // route passes `opts.avif`, see wantsAvif) or that asks with ?fmt=avif. The
 // same picture at a smaller size, settings chosen by measurement against
@@ -57,15 +56,10 @@ try {
   fs.mkdirSync(DIR, { recursive: true });
 } catch {}
 
-// 256 / 352 / 448: the TV app's poster, landscape and Continue Watching cards
-// on a 1080p set (124 / 176 / 224 dp × 2), so each is fetched at the size it
-// is drawn and decoded without a re-encode on the box.
-// 1600 / 1920: the website's full-bleed hero on a desktop monitor, which is
-// drawn wider than 1280 and used to be handed the 1280 step stretched. (The
-// TV app's own ladder stops at 1280 — above it the box asks for the plain
-// address, so these two steps are never what a TV receives; the LAB app's
-// title-page backdrop is the one exception, behind its artWebp switch.)
-const LADDER = [240, 256, 352, 360, 448, 480, 640, 800, 960, 1280, 1600, 1920];
+// Few steps, so the TV, the phones and the website share what is made: 256 a TV's poster, 360 its wide
+// card, 480 a poster on a phone or a sharp screen, 1600 and 1920 the picture across a desktop monitor
+// (the TV app asks for the plain address above 1280).
+const LADDER = [256, 360, 480, 640, 800, 960, 1280, 1600, 1920];
 // From here up the picture fills a monitor and is looked at, not glanced at:
 // a finer WebP (1920: ~0.98 SSIM against the source at 84, ~0.967 at 78).
 const HERO_STEP = 1600;
@@ -89,7 +83,8 @@ const queue = [];
 const inflight = new Map(); // out path -> promise
 const failed = new Map(); // out path -> failedAt (don't retry a broken source every request)
 const FAIL_TTL = 10 * 60 * 1000;
-const MAX_FILES = 6000;
+// (a library of 3,000 titles in three sizes, and what people browse beside it: some 15 KB each)
+const MAX_FILES = 24000;
 let writes = 0;
 let avifWrites = 0;
 
@@ -175,14 +170,11 @@ const nearest = (src, w, blur, fmt) => {
   return (up || down || {}).out || null;
 };
 
-// WAITING IS BOUNDED BY TIME TOO (server round, 2026-10-18). Two encoders
-// and a queue of up to 200 can mean most of a minute behind other people's
-// pictures on a busy machine: a request whose variant is not made within
-// MAX_WAIT_MS gets, at once, the nearest size already made — or the original
-// (null) — marked `opts.shed` so the route caches that answer for a minute
-// only. The variant goes on being made (one encode, however many asked) and
-// is the answer next time.
-const MAX_WAIT_MS = 2500;
+// A picture is not waited for longer than limits.waitMs: then the nearest size already made goes out, or
+// the original (null), marked `opts.shed` so the route caches that answer for a minute only. The variant
+// goes on being made (one encode, however many asked) and is the answer next time. Thirty new posters
+// on a busy machine: all there after 2 s with 0.3 s, after 8 to 17 s with 2.5 s.
+const limits = { waitMs: 400 };
 const waitStats = { waited: 0, gaveNearest: 0, gaveOriginal: 0 };
 
 // (asynchronous, a few files at a time: lib/dirsweep.js — the blocking
@@ -192,7 +184,7 @@ const waitStats = { waited: 0, gaveNearest: 0, gaveOriginal: 0 };
 const isAvifName = (n) => n.endsWith(".avif");
 const sweep = () =>
   require("./dirsweep").trim(DIR, { max: MAX_FILES, down: MAX_FILES - 500, filter: (n) => !isAvifName(n), onRemoved: () => { fast.clear(); bySrc.clear(); } }).catch(() => 0);
-const AVIF_MAX_FILES = 6000;
+const AVIF_MAX_FILES = 24000;
 const sweepAvif = () =>
   require("./dirsweep").trim(DIR, { max: AVIF_MAX_FILES, down: AVIF_MAX_FILES - 500, filter: isAvifName, onRemoved: () => { fast.clear(); bySrc.clear(); } }).catch(() => 0);
 
@@ -308,9 +300,8 @@ if (config.FFMPEG) {
   });
 }
 const hasWebp = () => webp;
-// (`config.IMG_AVIF`: the admin's switch, on unless config.json says false;
-// WebP is the fallback, so no WebP encoder means no AVIF either)
-const hasAvif = () => !!(config.IMG_AVIF !== false && aom && avifMux && webp);
+// (WebP is the fallback, so no WebP encoder means no AVIF either)
+const hasAvif = () => !!(aom && avifMux && webp);
 
 // The filter chain. Blurred: to planar RGB first (boxblur on YUV would blur
 // the subsampled chroma planes at twice the reach), the two-pass box at the
@@ -321,8 +312,8 @@ const hasAvif = () => !!(config.IMG_AVIF !== false && aom && avifMux && webp);
 // one level on average — at ~100 KB, against the 1–1.5 MB original.
 //
 // fmt "webp" (opt-in): the same blur and downscale, handed to libwebp as
-// BLUR_WEBP_PIX with BLUR_WEBP_CODEC — see the table in
-// docs/qa/native-bench/ART-FORMAT-PLAN.md for why these and not others.
+// BLUR_WEBP_PIX with BLUR_WEBP_CODEC, picked by
+// measurement.
 const blurChain = (width, blur) => {
   const bb = `format=gbrp,boxblur=lr=${blur}:lp=2:cr=${blur}:cp=2`;
   return width ? `${bb},scale='min(${width},iw)':-2` : bb;
@@ -344,7 +335,7 @@ const codecFor = (out, width, blur) =>
     ? ["-c:v", "libwebp", "-quality", width >= HERO_STEP ? "84" : "78", "-compression_level", "4"]
     : ["-q:v", "4"];
 
-// The AVIF encode — every choice measured (tools/avif-bench; crops in docs/qa/avif: 29
+// The AVIF encode — every choice measured (29
 // real posters and backdrops from the library cache, 70 picture-and-width
 // pairs, decoded in Chrome, against today's WebP on SSIM, MS-SSIM, PSNR-HVS
 // and Netflix's banding score CAMBI, and crops looked at):
@@ -518,7 +509,7 @@ const variant = async (src, width, opts = {}) => {
       failed.set(out, Date.now());
     });
   }
-  const maxWait = opts && opts.maxWaitMs != null ? opts.maxWaitMs : MAX_WAIT_MS;
+  const maxWait = opts && opts.maxWaitMs != null ? opts.maxWaitMs : limits.waitMs;
   let timer = null;
   const late = new Promise((resolve) => { timer = setTimeout(() => resolve(LATE), maxWait); });
   try {
@@ -540,7 +531,4 @@ const variant = async (src, width, opts = {}) => {
 };
 const LATE = Symbol("late");
 
-// The AVIF side, for the admin's health numbers.
-const avifStatus = () => ({ on: hasAvif(), waiting: avifQueue.length, running: avifRunning, ...avifStats });
-
-module.exports = { variant, snap, blurOf, fmtOf, acceptsAvif, wantsAvif, filterFor, blurChain, codecFor, hasWebp, hasAvif, avifStatus, avifFilter, avifCodec, LADDER, MAX_BLUR, DIR, MAX_QUEUE, MAX_QUEUE_CLIENT, TRUST_MS, MAX_WAIT_MS, AVIF_MAX_FILES, forget: () => { fast.clear(); bySrc.clear(); avifWait.clear(); }, _internals: { queue, waitingOf, shedStats, waitStats, roomFor, inflight, fast, fastStats, sweep, sweepAvif, nearest, bySrc, avifQueue, avifInflight, avifWait, avifStats, avifDeps, pumpAvif, probe: { set: (v) => { if ("aom" in v) aom = v.aom; if ("avifMux" in v) avifMux = v.avifMux; if ("webp" in v) webp = v.webp; }, get: () => ({ aom, avifMux, webp }) } } };
+module.exports = { variant, snap, blurOf, fmtOf, acceptsAvif, wantsAvif, filterFor, blurChain, codecFor, hasWebp, hasAvif, LADDER, DIR, MAX_QUEUE, MAX_QUEUE_CLIENT, TRUST_MS, forget: () => { fast.clear(); bySrc.clear(); avifWait.clear(); }, _internals: { limits, queue, waitingOf, shedStats, waitStats, roomFor, inflight, fast, fastStats, sweep, sweepAvif, nearest, bySrc, avifQueue, avifInflight, avifWait, avifStats, avifDeps, pumpAvif, probe: { set: (v) => { if ("aom" in v) aom = v.aom; if ("avifMux" in v) avifMux = v.avifMux; if ("webp" in v) webp = v.webp; }, get: () => ({ aom, avifMux, webp }) } } };

@@ -1,4 +1,4 @@
-// The one sign for "this device" (docs/offline-look.md §3 — the website's offlineUi.js mark,
+// The one sign for "this device" (the website's offlineUi.js mark,
 // drawn natively): a ring with an arrow landing on a line. Saved is a solid mint disc with the
 // arrow in dark ink (not a tick: a tick already means "watched"); saving fills the ring in
 // mint; waiting for the connection fills it in amber; paused wears a pause sign; waiting for
@@ -23,7 +23,7 @@ const R = 9.6;
 const LEN = 2 * Math.PI * R;
 
 /** How much of the ring is drawn, 0..100 (the site's arcOf). */
-export const arcOf = (st: MarkState, pct: number) =>
+const arcOf = (st: MarkState, pct: number) =>
   st === 'saving' || st === 'retrying' || st === 'paused' ? Math.max(4, Math.round(Math.max(0, Math.min(1, pct)) * 100)) : st === 'preparing' ? 26 : 0;
 
 const useCalm = () => {

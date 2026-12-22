@@ -13,8 +13,8 @@
 
 export type Level = 'error' | 'warn';
 export type Kind = 'js' | 'promise' | 'console' | 'http' | 'img' | 'media' | 'sw' | 'stall' | 'crash' | 'mem' | 'ws' | 'update';
-export type Input = 'remote' | 'touch' | 'mouse' | 'keyboard' | 'pen';
-export type Ctx = Record<string, number>;
+type Input = 'remote' | 'touch' | 'mouse' | 'keyboard' | 'pen';
+type Ctx = Record<string, number>;
 export type Report = {
   k: Kind;
   l: Level;

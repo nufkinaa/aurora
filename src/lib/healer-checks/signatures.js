@@ -31,7 +31,7 @@ const SIGNATURES = [
     id: "crash", title: "Unexpected error", level: "fail",
     re: /\[uncaughtException\]|\[unhandledRejection\]/, // server.js
     means: "Aurora hit an error nothing was prepared for. It kept running, but whatever it was doing at that moment was dropped.",
-    setting: "Server → Logs, filtered to errors: the lines starting [uncaughtException] say where it happened.",
+    setting: "Server → What the server wrote → Errors: the lines starting [uncaughtException] say where it happened.",
   },
   {
     id: "disk-full", title: "A drive is full", level: "fail",
@@ -49,13 +49,13 @@ const SIGNATURES = [
     id: "port-in-use", title: "A port is taken", level: "fail",
     re: /\bEADDRINUSE\b|address already in use|\[fatal\] server failed to listen/i, // server.js; aria2's own stderr via [aria2]
     means: "A port Aurora needs is already held by another program — usually a second copy of Aurora, or a download engine left over from an earlier run.",
-    setting: "Close the other copy (Task Manager: node.exe / aria2c.exe), then Server → Actions → Restart Aurora.",
+    setting: "Close the other copy (Task Manager: node.exe / aria2c.exe), then Server → Restart.",
   },
   {
     id: "permission", title: "Access refused", level: "warn",
     re: /\bEACCES\b|\bEPERM\b|permission denied|operation not permitted/i,
     means: "Aurora was refused access to a file or folder. Whatever lives there cannot be read, saved or cleaned up.",
-    setting: "Give the account Aurora runs under full access to the folder named in the line (Server → Logs).",
+    setting: "Give the account Aurora runs under full access to the folder named in the line (Server → What the server wrote).",
   },
   // ---- its own records ----
   {
@@ -68,7 +68,7 @@ const SIGNATURES = [
     id: "store-corrupt", title: "A data file was unreadable", level: "fail",
     re: /^Corrupt store .+ backed up to /, // lib/jsonstore.js
     means: "A data file was unreadable when Aurora started. The line says what was done about it: restored from its last good copy or from a backup (with how much time was lost), started empty (a file with no copy anywhere), or SAFE MODE (a critical file with no copy anywhere: nothing is written to it until you decide). The damaged file was kept beside it (its name ends .corrupt-…).",
-    setting: "Server → Data safety shows each recovery and what was lost; a store in safe mode waits for your decision there.", press: "backup-verify",
+    setting: "Server → Checks shows each recovery and what was lost; a file that could not be repaired waits for your decision there.", press: "backup-verify",
   },
   {
     id: "config", title: "config.json was not read", level: "fail",
@@ -99,7 +99,7 @@ const SIGNATURES = [
     id: "ffmpeg-failed", title: "Converting keeps failing", level: "warn", min: 3,
     // media/jit.js, media/remux.js, media/torrent-transcode.js, media/subtitles.js, media/ocr.js, media/offline.js
     re: /^\[jit\] |^Remux failed for |^\[torrent-transcode\] (?:ffmpeg exited \d+|input starved)|^ffmpeg failed extracting track |^Auto-OCR failed for |^\[offline\] failed /,
-    means: "ffmpeg keeps failing while converting video. One odd file does this now and then (it is named under “Repeat offenders”); several different files at once means ffmpeg itself is not well.",
+    means: "ffmpeg keeps failing while converting video. One odd file does this now and then (it is named under “The same error again and again”); several different files at once means ffmpeg itself is not well.",
     press: "stream-test",
   },
   // ---- downloads ----
@@ -108,7 +108,7 @@ const SIGNATURES = [
     // media/aria2.js (its stderr and exit), media/downloads.js (poll, pump, limits)
     re: /^\[aria2\] |^\[download\] (?:progress poll failed|pump failed|could not tell the running engine|could not start a second source)/,
     means: "The download engine keeps stopping or not answering. The healer restarts it by itself; if this line stays, downloads are not moving.",
-    setting: "If it does not settle: Server → Actions → Restart Aurora.",
+    setting: "If it does not settle: Server → Restart.",
   },
   {
     id: "torrent-client", title: "The streaming client reports errors", level: "warn", min: 5,
@@ -160,16 +160,14 @@ const SIGNATURES = [
     id: "routine", title: "Routine", level: "quiet",
     // server.js (webrtc, boot banner), lib/health.js (its own alerts), media/torrent.js (self-recovering reads),
     // media/downloads.js (re-queues the healer itself causes), lib/push.js (boot prune), media/ai.js (salvaged reply),
-    // media/mylistdl.js (a copy the removed My List downloads queued that failed, or could not be removed yet —
-    // tried again by a later daily pass: its decisions, not faults)
-    re: /^\[mylist\] (?:download failed|could not delete) |^\[webrtc\] .*\(benign\)|^\[health\] (?:ALERT|the health ping|health alerts have nowhere|healthPingUrl)|^\[torrent\] (?:bitfield distrusted|read stalled|.+ — resuming)|^\[download\] \w+ (?:re-queued|no second source)|^\[download\] could not remember a source outcome|^\[push\] dropped \d+ subscription|^\[ai\] reply was truncated|^\s*⚠ /,
+    re: /^\[webrtc\] .*\(benign\)|^\[health\] (?:ALERT|the health ping|health alerts have nowhere|healthPingUrl)|^\[torrent\] (?:bitfield distrusted|read stalled|.+ — resuming)|^\[download\] \w+ (?:re-queued|no second source)|^\[download\] could not remember a source outcome|^\[push\] dropped \d+ subscription|^\[ai\] reply was truncated|^\s*⚠ /,
   },
   {
     id: "background", title: "A background job keeps failing", level: "warn", min: 10,
     // lib/daily.js, media/follows.js, media/smartdl.js, media/smartclean.js, routes/profiles.js, media/introdetect.js,
-    // media/similar.js, media/librarywarm.js, profiles.js, media/preconvert.js, media/mylistdl.js (+ its callers)
-    re: /^\[(?:daily|follow|smart|intro|similar|warm|profiles|preconvert|mylist)\] /,
-    means: "A background job keeps failing (the tag in brackets says which: the daily refresh, follows, smart downloads, the tidy-up of old My List downloads, intro detection…). Nothing is lost, but its results go stale.",
+    // media/similar.js, media/librarywarm.js, profiles.js, media/preconvert.js
+    re: /^\[(?:daily|follow|smart|intro|similar|warm|profiles|preconvert)\] /,
+    means: "A background job keeps failing (the tag in brackets says which: the daily refresh, follows, smart downloads, intro detection…). Nothing is lost, but its results go stale.",
     press: "daily-now",
   },
 
@@ -205,13 +203,13 @@ const SIGNATURES = [
     id: "signin-burst", title: "Repeated refused sign-ins", level: "warn",
     signal: { kind: "auth-fail", perKey: true, min: 10, windowMs: MIN15 },
     means: "The address {key} was refused {n} times in 15 minutes — a forgotten password, or somebody guessing.",
-    setting: "If you do not recognise the address: People → the device with that address → Ban.",
+    setting: "If you do not recognise the address: People → Blocked addresses.",
   },
   {
     id: "ws-flood", title: "A flood of connections", level: "warn",
     signal: { kind: "ws", perKey: true, min: 60, windowMs: 5 * 60 * 1000 },
     means: "The address {key} opened {n} live connections in five minutes — a page stuck reloading, or something hammering the server.",
-    setting: "People → the device with that address (Kick, or Ban if it is not yours).",
+    setting: "People → Blocked addresses, if it is not one of yours.",
   },
   {
     id: "push-gone", title: "Notification subscriptions are dropping", level: "warn",

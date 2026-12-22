@@ -7,7 +7,6 @@ require("./src/lib/logbuffer");
 
 const os = require("os");
 const path = require("path");
-const http = require("http");
 const express = require("express");
 
 const config = require("./src/config");
@@ -19,6 +18,7 @@ const scanner = require("./src/media/scanner");
 const ocr = require("./src/media/ocr");
 const online = require("./src/media/online");
 const realtime = require("./src/realtime");
+const { isPrivate } = require("./src/lib/netaddr");
 
 // Keep the server alive through library-internal throws. WebTorrent parses
 // data from untrusted peers and can throw from deep async callbacks (e.g. the
@@ -178,8 +178,7 @@ app.use(
 
 // IP bans apply to HTTP too
 app.use((req, res, next) => {
-  const ip = (req.ip || "").replace("::ffff:", "");
-  if (realtime.bans.data[ip]) return res.status(403).send("Banned");
+  if (realtime.bans.data[realtime.clientIp(req)]) return res.status(403).send("Banned");
   next();
 });
 
@@ -279,6 +278,7 @@ app.use(require("./src/routes/stream"));
 app.use(require("./src/routes/airplay"));
 app.use(require("./src/routes/ai"));
 app.use(require("./src/routes/admin"));
+app.use(require("./src/routes/admin-overview")); // what the admin screens open with
 app.use(require("./src/routes/uploads")); // admin "Add your own file": uploads and Drive/Dropbox/web links (media/uploads.js)
 app.use(require("./src/routes/requests"));
 app.use(require("./src/routes/torrent"));
@@ -298,7 +298,7 @@ app.use(require("./src/routes/proxy"));
 
 // Processed profile avatars (re-encoded 256px JPEGs — see routes/profiles.js).
 // Immutable long-cache is safe: re-uploads change the ?v the clients use.
-app.use("/avatars", express.static(path.join(__dirname, "data", "avatars"), {
+app.use("/avatars", express.static(path.join(config.DATA_DIR, "avatars"), {
   maxAge: "365d",
   immutable: true,
   fallthrough: false,
@@ -352,7 +352,7 @@ app.get("/admin", (req, res) => {
   // and makes NO admin API/WS calls until the password is entered; every one
   // of those is gated server-side (realtime.isAdmin). The password lives only
   // in page memory, so a refresh re-shows the prompt — nothing is remembered.
-  shell(res, "admin.html");
+  res.sendFile(path.join(__dirname, "public", "admin", "index.html"), { headers: { "Cache-Control": "no-cache" } });
 });
 
 app.get("/web", (req, res) => shell(res, "browser.html"));
@@ -617,6 +617,7 @@ scanner.events.on("scanned", () => online.enrich(scanner.allItems()));
 // IMDb ids + Cinemeta metadata for what is on disk, so a detail page never
 // waits on a provider for a title we already have.
 require("./src/media/librarywarm");
+if (config.FFMPEG) require("./src/media/artwarm");
 // Intros and credits, detected from the files themselves (chapters, then
 // audio that repeats across a season) — the skip button and Up Next timing.
 require("./src/media/introdetect");
@@ -637,10 +638,6 @@ require("./src/media/scrubsprites").start();
   // …and once a week the newest snapshot is proved restorable: unpacked into
   // a temporary folder, read as the server would read it, counted, removed.
   daily.register("backup-drill", () => require("./src/lib/backup").drillIfDue());
-  // The copies My List downloads fetched (that feature is gone since
-  // 2026-10-26) go stale, then leave, when nobody watches them
-  // (media/mylistdl.js has the rules). Nothing new is ever fetched here.
-  daily.register("my-list-downloads", () => require("./src/media/mylistdl").daily());
   // household recommendations older than 90 days, or from / to a profile that is gone
   daily.register("household-recs", () => require("./src/media/household").instance().daily());
   // The recommender's knowledge of titles (media/recs): what people watched,
@@ -653,6 +650,8 @@ require("./src/media/scrubsprites").start();
   // calendar — My List, followed and watched shows — has its episode list
   // and release dates asked again (a show quiet for half a year: weekly).
   daily.register("calendar", () => require("./src/media/calendar").refresh());
+  // what the subtitle stores remember about files deleted two weeks ago
+  daily.register("gone-files", () => require("./src/lib/gonefiles").daily());
   daily.start();
 }
 // Search: the well-known titles (the catalogue's popularity list, kept on
@@ -677,6 +676,8 @@ require("./src/media/hetitles").start();
 }
 // Followed shows: new episodes download by themselves when they air.
 require("./src/media/follows").start();
+// …and the ones fetched ahead leave once they are watched (media/smartclean.js).
+require("./src/media/smartclean").start();
 // Overnight: the next episodes downloaded ahead, and at quiet hours made
 // playable without a live conversion for the devices that need it
 // (media/overnight.js — Admin → Downloads → Overnight).
@@ -749,10 +750,6 @@ const lanAddress = () => {
   // — an idle-but-"Up" VPN adapter (e.g. a stale NordLynx 10.x) would otherwise
   // win the naive "first 10.* wins" pick and advertise a dead address.
   const SKIP = /nord|hamachi|radmin|tailscale|wireguard|openvpn|vethernet|vmware|virtualbox|loopback|wsl|hyper-?v/i;
-  const isPrivate = (a) =>
-    a.startsWith("192.168.") ||
-    a.startsWith("10.") ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(a);
 
   const named = [];
   for (const [name, ifaces] of Object.entries(os.networkInterfaces())) {
@@ -822,8 +819,6 @@ server.listen({ port: config.PORT, backlog: 4096 }, () => {
   // This process now owns data/: no other process (a test, a tool, a second
   // copy) may write the household's files while it runs (lib/jsonstore.js).
   try { require("./src/lib/jsonstore").claimOwnership(config.DATA_DIR); } catch (e) { console.error("[store]", e.message); }
-  // one-time tidy-ups of the stores, done by the server only
-  try { require("./src/profiles").bootMaintenance(); } catch (e) { console.error("[profiles] boot maintenance:", e.message); }
   // admin "Add your own file": link downloads go on, uploads wait for their page (media/uploads.js)
   setTimeout(() => { require("./src/media/uploads").resume().catch((e) => console.warn("[upload] resume:", e && e.message)); }, 3000).unref();
   require("./src/lib/supervisor").tell({ type: "listening", port: config.PORT, pid: process.pid });
@@ -866,15 +861,12 @@ server.listen({ port: config.PORT, backlog: 4096 }, () => {
   }
   // Aurora's APIs assume a trusted LAN. A non-private "Network" address means
   // this box may be reachable from the internet — say so loudly.
-  const isPrivateIp = (a) =>
-    a.startsWith("192.168.") || a.startsWith("10.") || /^172\.(1[6-9]|2\d|3[01])\./.test(a) ||
-    a === "localhost";
-  if (!isPrivateIp(network)) {
+  if (!isPrivate(network)) {
     console.warn(
       require("./src/lib/authmode").get() === "closed"
         ? `    ${network} is not a private LAN address — sign-in is required for everything (auth mode "closed").`
         : `    ⚠ ${network} is not a private LAN address and sign-in is not required for everything (auth mode "${require("./src/lib/authmode").get()}") — set it to "closed" or keep inbound connections firewalled.`
     );
   }
-  if (!config.ADMIN_PASSWORD || !isPrivateIp(network)) console.log("");
+  if (!config.ADMIN_PASSWORD || !isPrivate(network)) console.log("");
 });

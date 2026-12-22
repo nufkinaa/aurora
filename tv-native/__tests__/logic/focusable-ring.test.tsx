@@ -1,14 +1,12 @@
-// Focusable: one focus move starts each animation ONCE.
-//
-// The element that loses focus can be told twice — by its own blur and by the
-// registry clear the gaining element runs (the net for a dropped blur). The
-// second telling used to start the same two animations to 0 again. Whatever
-// the order of the events, every value must still end where it did before.
+// The phone's Focusable (the shared Player's popups): one ring at a time whatever order the
+// focus and blur events come in, each animation started once. The TV's is native
+// (RingClaimsTest.kt).
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 
 (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
 
+jest.mock('../../src/formFactor', () => ({isPhone: () => true}));
 jest.mock('../../src/focus', () => ({noteFocus: jest.fn(), noteFocusLost: jest.fn()}));
 
 // every animation start, as [which value, where to]
@@ -23,7 +21,6 @@ jest.mock('react-native', () => {
   return {
     ...stub,
     Pressable: 'Pressable',
-    findNodeHandle: () => 1,
     Animated: {...stub.Animated, timing: rec('timing'), spring: rec('spring')},
   };
 });
@@ -57,7 +54,7 @@ beforeEach(() => {
   mockStarts.length = 0;
 });
 
-test('blur first, then focus (the usual order): 2 starts down, 2 up — as before', () => {
+test('blur first, then focus (the usual order): 2 starts down, 2 up', () => {
   const {a, b, seen, unmount} = mountTwo();
   act(() => a.onFocus());
   mockStarts.length = 0;

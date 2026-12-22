@@ -3,7 +3,7 @@
 // length, a size, a resolution and an air date read, how a library title is
 // matched to its IMDb id and a catalogue title to a library copy, and what the
 // Play button says about a download. Moved out of screens/Detail.tsx as they
-// were (docs/android-phone/PLAN.md).
+// were.
 import {api, DownloadJob, MyDownload} from './api';
 
 /** Which of the site's three states an episode is in (ui.js resolveAirStates). */
@@ -15,13 +15,6 @@ export const fmtDuration = (seconds?: number) => {
   const h = Math.floor(seconds / 3600);
   const m = Math.round((seconds % 3600) / 60);
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
-};
-// ui.js fmtBytes / resBadge, ported — the site puts both on the detail page and
-// they are exactly the two facts that tell you what you actually have on disk.
-export const fmtBytes = (b?: number) => {
-  if (!b) return '';
-  const gb = b / 1024 ** 3;
-  return gb >= 1 ? `${gb.toFixed(1)} GB` : `${Math.round(b / 1024 ** 2)} MB`;
 };
 // By width OR height (the site's resTier): a 2.40:1 film is 1920x800, and by
 // height alone it read as 720p — which is why nearly every film said 720p.
@@ -213,7 +206,7 @@ export const endedText = (name: string, status: string) =>
 // NOT running (no copy to pick, failed, ready, the hint) — while it runs the
 // button says it all and `pct` fills the strip under it. `busy` puts the
 // spinner on the button.
-export type DlStatus = {busy: boolean; label: string | null; line: string | null; pct: number | null; tone: 'hint' | 'live' | 'ok' | 'warn'};
+type DlStatus = {busy: boolean; label: string | null; line: string | null; pct: number | null; tone: 'hint' | 'live' | 'ok' | 'warn'};
 export const dlStatus = (
   name: string,
   job: JobMark | null | undefined,
@@ -240,8 +233,8 @@ export const dlStatus = (
 };
 // ui.js fmtAirDate, ported — by hand rather than toLocaleDateString, so it does
 // not depend on the TV's Intl data. Same-year dates drop the year.
-export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-export const airTime = (released?: string | null) => (released ? Date.parse(released) : NaN);
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const airTime = (released?: string | null) => (released ? Date.parse(released) : NaN);
 export const fmtAirDate = (released?: string | null) => {
   const t = airTime(released);
   if (!Number.isFinite(t)) return '';

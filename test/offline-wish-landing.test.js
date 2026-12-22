@@ -8,33 +8,24 @@
 // ONE browser that asked gets its push — recorded, never sent. A cancelled
 // download fails its wish. Nothing here touches the network.
 "use strict";
-const { test, before, after } = require("node:test");
+const { test, before } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
-const http = require("http");
 const { spawnSync } = require("child_process");
+const home = require("./support/home");
+const makeEngine = require("./support/fake-engine");
+const until = require("./support/until");
 
-const REPO = path.join(__dirname, "..");
-let root, stagingRoot, S;
+let S;
 let downloads, D, config, wishes, offline, push, profiles;
-let engine, server, base;
+let engine, base;
 let T = Date.now();
-const realFetch = global.fetch;
 const sent = []; // what the sockets were told
 const pushes = []; // what web push would have carried
 
 const HASH = (c) => String(c).repeat(40).slice(0, 40);
 const flush = async (n = 6) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
-const until = async (fn, what, ms = 60000) => {
-  const end = Date.now() + ms;
-  for (;;) {
-    if (await fn()) return;
-    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((r) => setTimeout(r, 50));
-  }
-};
 const FFMPEG = (() => {
   try {
     const r = spawnSync(process.platform === "win32" ? "where" : "which", ["ffmpeg"], { encoding: "utf-8" });
@@ -49,73 +40,14 @@ const makeVideo = (file, kind) => {
   if (r.status !== 0) throw new Error(`ffmpeg: ${r.stderr}`);
 };
 
-const makeEngine = () => {
-  const torrents = new Map();
-  const byGid = new Map();
-  let seq = 0;
-  return {
-    define(infoHash, ext) {
-      const dir = path.join(stagingRoot, infoHash);
-      fs.mkdirSync(dir, { recursive: true });
-      const p = path.join(dir, `release.${ext}`);
-      makeVideo(p, ext);
-      torrents.set(infoHash, { infoHash, gid: null, state: "active", files: [{ index: 1, path: p, length: fs.statSync(p).size, completed: 0, selected: false }] });
-      return fs.statSync(p).size;
-    },
-    finish(infoHash) { const t = torrents.get(infoHash); t.files[0].completed = t.files[0].length; },
-    available: () => true,
-    running: () => true,
-    stagingDir: (h) => path.join(stagingRoot, h),
-    fileProgress: null,
-    add(magnet, infoHash, fileIndex) {
-      const t = torrents.get(infoHash);
-      if (!t) return Promise.reject(new Error(`unknown torrent ${infoHash}`));
-      if (!t.gid) { t.gid = `gid${++seq}`; byGid.set(t.gid, t); }
-      t.files.find((f) => f.index === fileIndex).selected = true;
-      return Promise.resolve(t.gid);
-    },
-    async status(gid) {
-      const t = byGid.get(gid);
-      if (!t) throw new Error(`aria2.tellStatus: GID ${gid} is not found`);
-      return { state: t.state, error: null, downloadSpeed: 1000, peers: 3, seeders: 3, connections: 3, infoHash: t.infoHash, files: t.files.map((f) => ({ ...f })) };
-    },
-    async select() { return true; },
-    async remove(gid) { byGid.delete(gid); },
-    async removeByInfoHash(h) { const t = torrents.get(h); if (t && t.gid) byGid.delete(t.gid); return 1; },
-    async purge() {},
-    applyEnginePlan: async () => ({ applied: true }),
-  };
-};
-
 before(async () => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-wishland-"));
-  stagingRoot = path.join(root, "staging");
-  fs.cpSync(path.join(REPO, "src"), path.join(root, "src"), { recursive: true });
-  fs.copyFileSync(path.join(REPO, "package.json"), path.join(root, "package.json"));
-  fs.symlinkSync(path.join(REPO, "node_modules"), path.join(root, "node_modules"), "junction");
-  const movies = path.join(root, "media", "movies");
-  const shows = path.join(root, "media", "shows");
-  fs.mkdirSync(movies, { recursive: true });
-  fs.mkdirSync(shows, { recursive: true });
-  fs.mkdirSync(path.join(root, "data", "cache"), { recursive: true });
-  fs.writeFileSync(path.join(root, "config.json"), JSON.stringify({
-    port: 0, libraries: { movies: [movies], shows: [shows] },
-    onlineMetadata: false, skipDatabases: false, prewarmStreams: false, autoOcrSubtitles: false,
-    preconvert: false, notifications: {}, downloadMinFreePercent: 0, authMode: "open",
-  }));
-  // nothing leaves this machine — a push would be a fetch to a push service
-  global.fetch = async (url, opts) => {
-    if (String(url).startsWith("http://127.0.0.1:")) return realFetch(url, opts); // this test's own server
-    throw new Error("network is not allowed in this test");
-  };
-
-  S = (p) => require(path.join(root, "src", p));
+  const H = home();
+  const shows = H.shows;
+  S = H.S;
   config = S("config");
-  assert.ok(config.DATA_DIR.startsWith(root), "the private root is in use, not the repo's data/");
   downloads = S("media/downloads");
   D = downloads._internals;
-  engine = makeEngine();
-  engine.fileProgress = S("media/aria2").fileProgress;
+  engine = makeEngine({ staging: H.staging, fileProgress: S("media/aria2").fileProgress, speed: 1000, people: 3, keepBytes: true });
   D.setEngine(engine);
   D.seams.auto = false;
   D.seams.probe = async () => null;
@@ -136,32 +68,11 @@ before(async () => {
     push: (profileId, key, msg) => { pushes.push({ profileId, key, msg }); return push.sendToKey(profileId, key, msg); },
   });
   // the routes, as the server mounts them
-  const express = require(path.join(root, "node_modules", "express"));
-  const app = express();
-  app.use(express.json());
-  app.use(S("routes/profiles"));
-  app.use(S("routes/api"));
-  server = http.createServer(app);
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  base = `http://127.0.0.1:${server.address().port}`;
-});
-
-after(async () => {
-  global.fetch = realFetch;
-  if (server) await new Promise((r) => server.close(r));
-  await new Promise((r) => setTimeout(r, 300));
-  try { fs.rmdirSync(path.join(root, "node_modules")); } catch { try { fs.unlinkSync(path.join(root, "node_modules")); } catch {} }
-  if (!fs.existsSync(path.join(root, "node_modules"))) {
-    for (let i = 0; i < 20 && fs.existsSync(root); i++) {
-      try { fs.rmSync(root, { recursive: true, force: true }); } catch {}
-      if (fs.existsSync(root)) await new Promise((r) => setTimeout(r, 150));
-    }
-  }
-  setTimeout(() => process.exit(process.exitCode || 0), 50).unref();
+  base = await H.listen("routes/profiles", "routes/api");
 });
 
 const call = async (method, url, body) => {
-  const res = await realFetch(base + url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+  const res = await fetch(base + url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
   return { status: res.status, body: await res.json().catch(() => null) };
 };
 const DEV = "web-wishlanding01";
@@ -195,7 +106,7 @@ test("the routes: add (checked), list per device, an unknown profile is refused,
 
 test("a film: wish while it downloads → it lands → ready, the copy repackaged on the server, the socket told, ONE push", { skip: !FFMPEG && "no ffmpeg" }, async () => {
   const H = HASH("f");
-  const size = engine.define(H, "mkv");
+  const size = fs.statSync(engine.define(H, { ext: ".mkv", make: (p) => makeVideo(p, "mkv") })).size;
   const id = await start({ infoHash: H, fileIdx: 0, type: "movie", imdbId: "tt7700002", title: "Wish Film", year: 2020, quality: "1080p", sizeBytes: size, profile: "p-wish" });
   // the browser has push on: its subscription, and its key in the wish
   const EP = "https://fcm.googleapis.com/fcm/send/wish-landing-browser";
@@ -246,7 +157,7 @@ test("a whole season: each episode that lands is its own ready wish; a cancelled
   const season = (await call("POST", "/api/profiles/p-wish/offline-wishes", { deviceId: DEV, scope: "season", type: "show", imdbId: "tt7700003", season: 1, showTitle: "Wish Show", quality: "480" })).body.wish;
   assert.equal(season.state, "waiting");
   const H1 = HASH("1");
-  const s1 = engine.define(H1, "mp4");
+  const s1 = fs.statSync(engine.define(H1, { ext: ".mp4", make: (p) => makeVideo(p, "mp4") })).size;
   const id1 = await start({ infoHash: H1, fileIdx: 0, type: "show", imdbId: "tt7700003", title: "Wish Show", season: 1, episode: 1, quality: "720p", sizeBytes: s1, profile: "p-wish" });
   await land(H1, id1);
   await until(async () => (await mine()).some((w) => w.parentId === season.id && w.state === "ready"), "episode 1's wish");
@@ -257,7 +168,7 @@ test("a whole season: each episode that lands is its own ready wish; a cancelled
 
   // an episode wished for on its own, whose download is cancelled
   const H2 = HASH("2");
-  const s2 = engine.define(H2, "mp4");
+  const s2 = fs.statSync(engine.define(H2, { ext: ".mp4", make: (p) => makeVideo(p, "mp4") })).size;
   const id2 = await start({ infoHash: H2, fileIdx: 0, type: "show", imdbId: "tt7700004", title: "Other Show", season: 2, episode: 3, quality: "720p", sizeBytes: s2, profile: "p-wish" });
   const one = (await call("POST", "/api/profiles/p-wish/offline-wishes", { deviceId: DEV, type: "show", imdbId: "tt7700004", season: 2, episode: 3, quality: "720" })).body.wish;
   downloads.cancel(id2, "self");
@@ -271,8 +182,7 @@ test("a whole season: each episode that lands is its own ready wish; a cancelled
   assert.equal((await call("DELETE", `/api/profiles/p-wish/offline-wishes/${season.id}`)).status, 200);
   assert.equal((await mine()).length, 0);
   // the store is on disk, in the instance's data folder
-  wishes._internals.realDeps && (await new Promise((r) => setTimeout(r, 1700)));
-  assert.ok(fs.existsSync(path.join(config.DATA_DIR, "offline-wishes.json")), "kept in data/offline-wishes.json");
+  await until(() => fs.existsSync(path.join(config.DATA_DIR, "offline-wishes.json")), "kept in data/offline-wishes.json");
 });
 
 test("lib/push sendToKey queues for that one browser of the profile and no other", { skip: !FFMPEG && "no ffmpeg" }, async () => {

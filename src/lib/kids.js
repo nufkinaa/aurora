@@ -46,16 +46,6 @@ const ageOf = (label) => {
   return digits ? Number(digits[0]) : null;
 };
 
-// The one shape a profile's kids setting may have. Returns the clean value,
-// `null` for "not a kids profile" (null / false / {maxAge: null}), and
-// `undefined` for anything else — callers refuse that rather than guess.
-const cleanKids = (v) => {
-  if (v === null || v === false) return null;
-  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
-  if (v.maxAge === null) return null;
-  return typeof v.maxAge === "number" && AGES.includes(v.maxAge) ? { maxAge: v.maxAge } : undefined;
-};
-
 // The household PIN: 4 to 6 digits, as a string (a number would lose "0042").
 const validPin = (pin) => typeof pin === "string" && /^\d{4,6}$/.test(pin);
 
@@ -107,22 +97,6 @@ const allowed = (item, maxAge, certOf = ownCert) => {
   if (!item || typeof maxAge !== "number") return false;
   const age = ageOf(certOf(item));
   return age != null && age <= maxAge;
-};
-
-const filterItems = (list, maxAge, certOf = ownCert) =>
-  Array.isArray(list) ? list.filter((i) => allowed(i, maxAge, certOf)) : [];
-
-// /api/home's shape: { hero: [items], rows: [{ id, title, items }] }. Rows
-// left empty are dropped — an empty shelf is a hint that something was hidden.
-const filterHome = (payload, maxAge, certOf = ownCert) => {
-  if (!payload || typeof payload !== "object") return payload;
-  return {
-    ...payload,
-    hero: filterItems(payload.hero, maxAge, certOf),
-    rows: (Array.isArray(payload.rows) ? payload.rows : [])
-      .map((r) => ({ ...r, items: filterItems(r && r.items, maxAge, certOf) }))
-      .filter((r) => r.items.length > 0),
-  };
 };
 
 // ---------- what the PIN promises, said plainly ----------
@@ -609,7 +583,7 @@ const createGate = (deps) => {
 };
 
 module.exports = {
-  AGES, ageOf, cleanKids, validPin, makeCertOf, allowed, filterItems, filterHome,
+  AGES, ageOf, validPin, makeCertOf, allowed,
   COOKIE, readLock, lockCookie, clearCookie, resolveKids, createGate,
-  OUT_COOKIE, readRelease, releaseCookie, clearRelease, PROFILE_HEADER, scopeNote,
+  readRelease, releaseCookie, clearRelease, scopeNote,
 };

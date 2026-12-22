@@ -9,70 +9,59 @@ import com.facebook.react.views.view.ReactViewGroup
 import com.facebook.react.views.view.ReactViewManager
 
 /**
- * The ViewManager of "AuroraFocusable". It extends ReactViewManager (itself a
- * ViewGroupManager<ReactViewGroup>) rather than a bare ViewGroupManager + the codegen'd
- * delegate, so that every base View prop the JS wrapper's `style` carries — backgroundColor,
- * borderRadius/Width/Color, overflow, opacity, hitSlop, nextFocus*, hasTVPreferredFocus,
- * accessibility* — keeps RN's own setters and drawables (identical pixels to the JS
- * Focusable's Pressable, which is an RCTView). The codegen spec still generates the Fabric
- * ComponentDescriptor and the static view config; its Java delegate is simply not used.
- *
- * The React children's indices are kept separate from the decoration views the
- * AuroraFocusableView owns (highlight before them, the rings after), so Fabric's
- * insert/remove-at-index mount items never see the decorations.
+ * src/specs/AuroraFocusableNativeComponent.ts. A ReactViewManager, so every View style and prop keeps
+ * React Native's own setter. React's children are counted apart from the decorations the view owns
+ * (some before them, some after).
  */
 @ReactModule(name = AuroraFocusableManager.NAME)
 class AuroraFocusableManager : ReactViewManager() {
 
   override fun getName() = NAME
 
-  override fun createViewInstance(context: ThemedReactContext): ReactViewGroup {
-    com.auroratv.ui.qa.AuroraQa.viewMade(0)
-    return AuroraFocusableView(context)
-  }
+  override fun createViewInstance(context: ThemedReactContext): ReactViewGroup = AuroraFocusableView(context)
 
-  // ---- props -------------------------------------------------------------------------
+  // ---- props ----------------------------------------------------------------------------------
 
   @ReactProp(name = "ringKind")
   fun setRingKind(view: ReactViewGroup, v: String?) { f(view).ringKind = v ?: "white" }
 
-  @ReactProp(name = "ringWidth", defaultDouble = 3.0)
+  @ReactProp(name = "ringWidth", defaultDouble = 0.0)
   fun setRingWidth(view: ReactViewGroup, v: Double) { f(view).ringWidth = v }
 
-  @ReactProp(name = "ringColor", customType = "Color")
-  fun setRingColor(view: ReactViewGroup, v: Int?) { f(view).ringColor = v }
+  @ReactProp(name = "ringColor", customType = "Color", defaultInt = 0)
+  fun setRingColor(view: ReactViewGroup, v: Int) { f(view).ringColor = v }
 
-  @ReactProp(name = "ringRadius", defaultDouble = 12.0)
+  @ReactProp(name = "ringRadius", defaultDouble = 0.0)
   fun setRingRadius(view: ReactViewGroup, v: Double) { f(view).ringRadius = v }
 
   @ReactProp(name = "shadowOffsetX", defaultDouble = 0.0)
   fun setShadowOffsetX(view: ReactViewGroup, v: Double) { f(view).shadowOffsetX = v }
 
-  @ReactProp(name = "shadowOffsetY", defaultDouble = 10.0)
+  @ReactProp(name = "shadowOffsetY", defaultDouble = 0.0)
   fun setShadowOffsetY(view: ReactViewGroup, v: Double) { f(view).shadowOffsetY = v }
 
-  @ReactProp(name = "shadowBlur", defaultDouble = 24.0)
+  @ReactProp(name = "shadowBlur", defaultDouble = 0.0)
   fun setShadowBlur(view: ReactViewGroup, v: Double) { f(view).shadowBlur = v }
 
   @ReactProp(name = "shadowSpread", defaultDouble = 0.0)
   fun setShadowSpread(view: ReactViewGroup, v: Double) { f(view).shadowSpread = v }
 
-  @ReactProp(name = "shadowColor", customType = "Color")
-  fun setShadowColor(view: ReactViewGroup, v: Int?) { f(view).shadowColor = v }
+  @ReactProp(name = "shadowColor", customType = "Color", defaultInt = 0)
+  override fun setShadowColor(view: ReactViewGroup, v: Int) { f(view).shadowColor = v }
 
   @ReactProp(name = "light")
   fun setLight(view: ReactViewGroup, v: Boolean) { f(view).light = v }
 
-  @ReactProp(name = "lightRingColor", customType = "Color")
-  fun setLightRingColor(view: ReactViewGroup, v: Int?) { f(view).lightRingColor = v }
+  @ReactProp(name = "lightRingColor", customType = "Color", defaultInt = 0)
+  fun setLightRingColor(view: ReactViewGroup, v: Int) { f(view).lightRingColor = v }
 
-  @ReactProp(name = "lightGapColor", customType = "Color")
-  fun setLightGapColor(view: ReactViewGroup, v: Int?) { f(view).lightGapColor = v }
+  @ReactProp(name = "lightGapColor", customType = "Color", defaultInt = 0)
+  fun setLightGapColor(view: ReactViewGroup, v: Int) { f(view).lightGapColor = v }
 
   @ReactProp(name = "highlightColor", customType = "Color")
   fun setHighlightColor(view: ReactViewGroup, v: Int?) { f(view).highlightColor = v }
 
-  @ReactProp(name = "scaleTo", defaultDouble = 1.055)
+  @ReactProp(name = "scaleTo", defaultDouble = 1.0)
   fun setScaleTo(view: ReactViewGroup, v: Double) { f(view).scaleTo = v }
 
   @ReactProp(name = "noScale")
@@ -102,17 +91,13 @@ class AuroraFocusableManager : ReactViewManager() {
   @ReactProp(name = "preferredFocus")
   fun setPreferredFocus(view: ReactViewGroup, v: Boolean) { f(view).setPreferredFocus(v) }
 
-  /**
-   * render fix `shadowcache` (ShadowLayer.kt): the element's own `boxShadow` style is not
-   * handed to RN's background drawable but kept for a layered shadow host. Off: RN's setter.
-   */
-  override fun setBoxShadow(view: ReactViewGroup, shadows: ReadableArray?) {
-    if (AuroraFocusableView.SHADOW_CACHE) f(view).ownShadows = shadows else super.setBoxShadow(view, shadows)
-  }
-
-  /** The stock prop, should anything pass it: same disarmed path. */
   override fun setTVPreferredFocus(view: ReactViewGroup, hasTVPreferredFocus: Boolean) {
     f(view).setPreferredFocus(hasTVPreferredFocus)
+  }
+
+  /** The element's own `boxShadow` style goes into a layer of its own (ShadowLayer). */
+  override fun setBoxShadow(view: ReactViewGroup, shadows: ReadableArray?) {
+    if (f(view).layers) f(view).ownShadows = shadows else super.setBoxShadow(view, shadows)
   }
 
   override fun onAfterUpdateTransaction(view: ReactViewGroup) {
@@ -120,24 +105,12 @@ class AuroraFocusableManager : ReactViewManager() {
     f(view).applyProps()
   }
 
-  // ---- events / commands ---------------------------------------------------------------
+  override fun getExportedCustomDirectEventTypeConstants(): MutableMap<String, Any> =
+    super.getExportedCustomDirectEventTypeConstants().withEvents(
+      "topFocusChange" to "onFocusChange", "topPress" to "onPress", "topLongPress" to "onLongPress",
+    )
 
-  override fun getExportedCustomDirectEventTypeConstants(): MutableMap<String, Any> {
-    val m: MutableMap<String, Any> = super.getExportedCustomDirectEventTypeConstants()?.toMutableMap() ?: HashMap()
-    m[FocusChangeEvent.NAME] = mapOf("registrationName" to "onFocusChange")
-    m[PressEvent.NAME] = mapOf("registrationName" to "onPress")
-    m[PressEvent.LONG_NAME] = mapOf("registrationName" to "onLongPress")
-    return m
-  }
-
-  override fun receiveCommand(view: ReactViewGroup, commandId: String, args: ReadableArray?) {
-    when (commandId) {
-      "clearRing" -> f(view).clearRingFromJS()
-      else -> super.receiveCommand(view, commandId, args) // requestTVFocus, setPressed, …
-    }
-  }
-
-  // ---- React children vs decorations ---------------------------------------------------
+  // ---- React's children -----------------------------------------------------------------------
 
   override fun addView(parent: ReactViewGroup, child: View, index: Int) {
     val p = f(parent)
@@ -162,7 +135,7 @@ class AuroraFocusableManager : ReactViewManager() {
     f(parent).removeRnChildren()
   }
 
-  // ---- lifecycle -----------------------------------------------------------------------
+  // ---- lifecycle ------------------------------------------------------------------------------
 
   override fun prepareToRecycleView(reactContext: ThemedReactContext, view: ReactViewGroup): ReactViewGroup? {
     f(view).resetForRecycle()
@@ -170,7 +143,6 @@ class AuroraFocusableManager : ReactViewManager() {
   }
 
   override fun onDropViewInstance(view: ReactViewGroup) {
-    com.auroratv.ui.qa.AuroraQa.viewDropped(0)
     f(view).onDropped()
     super.onDropViewInstance(view)
   }

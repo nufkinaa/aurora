@@ -13,7 +13,6 @@ let current: Tab = 'home';
 const subs = new Set<(t: Tab) => void>();
 const reselect = new Set<(t: Tab) => void>();
 
-export const getTab = () => current;
 export const setTab = (t: Tab) => {
   if (t === current) {
     for (const fn of [...reselect]) fn(t);

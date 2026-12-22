@@ -33,13 +33,14 @@
 // rules.
 "use strict";
 const playpath = require("./playpath");
+const { plural, clockOf, numbersOver } = require("../lib/util");
 
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 const GB = 1024 ** 3;
 
-// What the admin sets (Admin → Downloads → Overnight → Details).
+// What the admin sets (Admin → Library → Download rules).
 const DEFAULTS = Object.freeze({
   on: true,            // on unless turned off
   from: "02:00",       // the quiet hours, house time (the server's clock)
@@ -69,16 +70,7 @@ const TIMING = Object.freeze({
   watchedSec: 60,          // a play this long (or a finished one) counts as watching the show
 });
 
-const timingOf = (raw) => {
-  const out = { ...TIMING };
-  if (raw && typeof raw === "object") {
-    for (const k of Object.keys(TIMING)) {
-      const v = raw[k];
-      if (typeof v === "number" && Number.isFinite(v) && v >= 0) out[k] = v;
-    }
-  }
-  return out;
-};
+const timingOf = (raw) => numbersOver(TIMING, raw);
 
 // ------------------------------------------------------------- settings
 const hhmm = (s) => {
@@ -136,7 +128,6 @@ const windowEnd = (t, s) => {
   if (c.getTime() <= t) c.setDate(c.getDate() + 1);
   return c.getTime();
 };
-const clockOf = (t) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 
 // ------------------------------------------------------------- who watches what
 /** A progress row counts as finished: marked so, or within the last tenth. */
@@ -423,7 +414,6 @@ const step = ({ on = true, inWindow: inside = false, forced = false, busy = fals
 };
 
 // ------------------------------------------------------------- the line
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 /**
  * The admin's one calm line:
  *   "Overnight: 6 episodes prepared, 3 downloaded ahead · next run 02:00"
@@ -451,6 +441,6 @@ module.exports = {
   DEFAULTS, TIMING, BUDGET_PCT, KINDS, REASONS, REASON_WORDS,
   timingOf, settingsOf, hhmm, inWindow, nextStart, windowEnd, clockOf,
   isFinished, activeShows, upcoming, aheadDepth,
-  copyFacts, h264Facts, h264Height, renditionFacts, needFor, needsOf, pickReady,
+  copyFacts, h264Facts, renditionFacts, needsOf, pickReady,
   estimateBytes, budgetBytes, fit, cleanup, step, statusLine,
 };

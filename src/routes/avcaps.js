@@ -75,15 +75,6 @@ const decisionFor = (req, facts, { label = "", key = "", track = null } = {}) =>
   }
 };
 
-router.get("/api/caps/:id/play/:itemId", (req, res) => {
-  const caps = avcaps.lookup(req.params.id);
-  if (!caps) return res.status(404).json({ error: "unknown report" });
-  const item = require("../media/scanner").findById(req.params.itemId);
-  if (!item || !item.videoUrl) return res.status(404).json({ error: "Not found" });
-  const facts = playpath.factsOfItem(item);
-  res.json({ facts, play: playpath.decide(facts, caps, { prefs: prefsFor(req.query.profile ? String(req.query.profile) : "") }) });
-});
-
 router.decisionFor = decisionFor;
 router._internals = { prefsFor };
 module.exports = router;

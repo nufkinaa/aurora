@@ -1,6 +1,6 @@
 // The admin's one-glance answer (2026-11-03, elia: "I only care to see if
 // everything works — minor errors I don't really care, as long as the site is
-// operational and people can watch normally"): GET /api/admin/summary.
+// operational and people can watch normally"): in GET /api/admin/home.
 //
 // One state for the top of every admin screen:
 //   "works"     nothing that stops people watching is wrong
@@ -29,6 +29,7 @@
 //
 // decide() is pure (test/adminsummary.test.js); gather() reads the modules.
 "use strict";
+const { fmtGb, clockOf, plural } = require("./util");
 
 const HOUR = 3600 * 1000;
 const DAY = 24 * HOUR;
@@ -46,29 +47,27 @@ const DISK_BAD = 5 * GB;
 const DISK_LOW = 20 * GB;
 const SLOW_START_MS = 6000;
 
-const RESTART = { label: "Restart Aurora", kind: "restart" };
-const go = (label, tab, more) => ({ label, kind: "tab", tab, ...(more ? { more } : {}) });
+const RESTART = { label: "Restart", kind: "restart" };
+// a button that opens a screen of the admin page (public/admin/app.js, SCREENS)
+const go = (label, to) => ({ label, kind: "open", to });
 
 // health.js check id -> area and fix
 const healthMeta = (id) => {
-  if (id.startsWith("disk:")) return { area: "disk", fix: go("Free up space", "downloads", "d-disk") };
-  if (id.startsWith("store:")) return { area: "data", fix: go("Open Data safety", "actions", "ac-data") };
-  if (id.startsWith("backup")) return { area: "data", fix: go("Open Backups", "actions", "ac-backups") };
-  if (id === "tools") return { area: "streaming", fix: go("Open Server", "server", "sv-env") };
+  if (id.startsWith("disk:")) return { area: "disk", fix: go("Make room", "library/room") };
+  if (id.startsWith("store:")) return { area: "data", fix: go("See what", "server/checks") };
+  if (id.startsWith("backup")) return { area: "data", fix: go("Open backups", "server/backups") };
+  if (id === "tools") return { area: "streaming", fix: go("See what", "server/checks") };
   if (id === "downloader") return { area: "downloads", fix: RESTART };
   if (id === "process" || id === "restarts") return { area: "site", fix: RESTART };
-  return { area: "site", fix: go("Open Server", "server") };
+  return { area: "site", fix: go("See what", "server/checks") };
 };
 
-const fmtGb = (b) => (b >= 100 * GB ? `${Math.round(b / GB)} GB` : b >= GB ? `${(b / GB).toFixed(1)} GB` : `${Math.round(b / 1024 ** 2)} MB`);
 const fmtSec = (ms) => (ms == null ? "?" : ms >= 10000 ? `${Math.round(ms / 1000)} s` : `${(ms / 1000).toFixed(1)} s`);
 const fmtSpeed = (bps) => (bps >= 1024 ** 2 ? `${(bps / 1024 ** 2).toFixed(1)} MB/s` : `${Math.round((bps || 0) / 1024)} KB/s`);
 const fmtUp = (sec) => {
   const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
   return d > 0 ? `${d} d ${h} h` : h > 0 ? `${h} h ${m} min` : `${m} min`;
 };
-const clockOf = (t) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
-const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 // how quickly the server picks up a request (the event loop's p99)
 const answers = (loop) => (!loop ? "" : (loop.p99Ms || 0) < 20 ? "answers at once" : `answers in ${Math.round(loop.p99Ms)} ms`);
 
@@ -91,7 +90,7 @@ const decide = (x = {}) => {
     if (c.status !== "fail" && c.status !== "warn") continue;
     const area = HEALER_AREA[c.id] || "site";
     const f = (c.findings || []).find((y) => y.level === "fail") || (c.findings || []).find((y) => y.level === "warn") || null;
-    const fix = f && f.press ? { label: f.press.label.replace(/^Server → Actions → /, ""), kind: "action", action: f.press.action } : null;
+    const fix = f && f.press ? { label: f.press.label, kind: "action", action: f.press.action } : null;
     const item = { id: `healer:${c.id}`, area, title: c.name || c.id, why: (f && f.text) || c.summary || "", ...(fix ? { fix } : {}) };
     // one item per area from health already covers it: the healer's twin goes to minor
     const bad = c.status === "fail" && WATCH_CHECKS.has(c.id) && !needs.some((n) => n.area === area && n.id.startsWith("health:"));
@@ -107,7 +106,7 @@ const decide = (x = {}) => {
   // 4. plays that do not start
   const hour = (x.plays && x.plays.hour) || null;
   if (hour && hour.plays >= 3 && hour.startFailures >= Math.ceil(hour.plays / 2)) {
-    add(needs, { id: "starts", area: "playback", title: "Plays are not starting", why: `${hour.startFailures} of the last ${hour.plays} plays in the past hour failed to start.`, fix: go("Open the healer", "server", "sv-healer") });
+    add(needs, { id: "starts", area: "playback", title: "Plays are not starting", why: `${hour.startFailures} of the last ${hour.plays} plays in the past hour failed to start.`, fix: go("See what", "activity/play") });
   } else if (hour && hour.startFailures > 0) {
     add(minor, { id: "starts", area: "playback", title: "A play failed to start", why: `${plural(hour.startFailures, "play")} of ${hour.plays} in the past hour did not start.` });
   }
@@ -121,7 +120,7 @@ const decide = (x = {}) => {
   for (const d of inUse.filter((y) => y.answering === false)) {
     const since = d.downSince ? ` since ${clockOf(d.downSince)}` : "";
     const n = d.titles || 0;
-    add(needs, { id: `drive-down:${d.id}`, area: "disk", title: "A storage drive isn't answering", why: `Storage drive ${d.mount} isn't answering${since} — ${plural(n, "title")} can't play. New downloads go to the other drives until it answers again.`, fix: go("Open Drives", "downloads", "d-disk") });
+    add(needs, { id: `drive-down:${d.id}`, area: "disk", title: "A storage drive isn't answering", why: `Storage drive ${d.mount} isn't answering${since} — ${plural(n, "title")} can't play. New downloads go to the other drives until it answers again.`, fix: go("See the drives", "library/drives") });
   }
   // with several drives in use, the drives that take new downloads count together
   const pool = inUse.length > 1 ? inUse.filter((d) => d.answering !== false && d.newDownloads !== false && d.free != null && d.total) : null;
@@ -130,7 +129,7 @@ const decide = (x = {}) => {
     : (x.disks || []).filter((d) => d && d.free != null && d.total);
   const lowest = disks.reduce((m, d) => (!m || d.free < m.free ? d : m), null);
   if (lowest && lowest.free < DISK_BAD && !needs.some((n) => n.area === "disk")) {
-    add(needs, { id: "disk", area: "disk", title: "A drive is almost full", why: `${fmtGb(lowest.free)} free on ${lowest.root}. Downloads and recordings fail when it runs out.`, fix: go("Free up space", "downloads", "d-disk") });
+    add(needs, { id: "disk", area: "disk", title: "A drive is almost full", why: `${fmtGb(lowest.free)} free on ${lowest.root}. Downloads and recordings fail when it runs out.`, fix: go("Make room", "library/room") });
   } else if (lowest) {
     const pct = (lowest.free / lowest.total) * 100;
     if (lowest.free < DISK_LOW || (x.minFreePct > 0 && pct < x.minFreePct)) {
@@ -304,4 +303,4 @@ const gather = async () => {
   };
 };
 
-module.exports = { decide, gather, clock, WATCH_CHECKS, _internals: { LOOP_BAD, LOOP_SLOW_P99, DISK_BAD, DISK_LOW } };
+module.exports = { decide, gather, clock, _internals: { LOOP_BAD, LOOP_SLOW_P99, DISK_BAD, DISK_LOW } };
