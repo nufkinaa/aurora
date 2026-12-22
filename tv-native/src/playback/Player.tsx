@@ -36,15 +36,54 @@ import {addSwarm, useSwarm} from './parts/swarm';
 import {addTogether, useTogether} from './parts/together';
 import {PHONE, Session, useSession} from './session';
 
-const PARTS = [addBar, addLabel, addReport, addStream, addSwarm, addSeek, addScrub, addSubtitles, addSkips, addNext, addEnd, addSleeping, addTogether, addRepair, addEvents];
+export const PARTS = [addBar, addLabel, addReport, addStream, addSwarm, addSeek, addScrub, addSubtitles, addSkips, addNext, addEnd, addSleeping, addTogether, addRepair, addEvents];
 
 // (only one of the two faces is ever loaded)
 const face = () => require('./face/Face') as typeof TvFace;
 const PhoneLayer = PHONE ? (require('../phone/player/PhoneLayer') as typeof import('../phone/player/PhoneLayer')).default : null;
 const usePhone: (p: Session) => PhoneShell | null = PHONE ? require('../phone/player/usePhoneShell').usePhoneShell : () => null;
 
-// the phone's controls stand this high
-const PHONE_CUES = {bar: 150, plain: 48};
+/** The film, and the words over it. */
+export function Film({p, source, shell}: {p: Session; source: React.ComponentProps<typeof Video>['source']; shell: PhoneShell | null}) {
+  const s = p.s;
+  const {height} = useTvMetrics();
+  const on = trackOn(p);
+  const style = readStyle(s.prefs);
+  const words = shell ? shell.words(style) : {sizePx: CUE_PX[style.subSize], bottom: cueBottomFor(style.subPos, face().cueRoom(p), height), right: s.panel ? face().PANEL_W : 0};
+  if (!s.uri || s.error || s.loadErr) return null;
+  return (
+    <>
+      <Video
+        ref={p.video}
+        source={source}
+        bufferingStrategy={p.lowRam ? BufferingStrategyType.DEPENDING_ON_MEMORY : BufferingStrategyType.DEFAULT}
+        style={styles.film}
+        paused={s.paused}
+        rate={s.rate}
+        resizeMode={shell ? shell.resizeMode : 'contain'}
+        progressUpdateInterval={1000}
+        selectedTextTrack={NO_NATIVE_TEXT}
+        showNotificationControls={PHONE}
+        onLoad={p.onLoad}
+        onReadyForDisplay={() => {
+          console.log(`[player] ready at ${p.cur.toFixed(1)}`);
+          // (the film's own first picture, while the place it goes to is still to be sought)
+          if (p.resumeAt <= 0) p.firstPicture();
+        }}
+        onProgress={p.onProgress}
+        onEnd={p.onEnd}
+        onError={p.failed}
+        onBuffer={({isBuffering}) => {
+          console.log(`[player] buffering ${isBuffering ? 'on' : 'off'} at ${p.cur.toFixed(1)}`);
+          p.set({buffering: isBuffering});
+          p.noteBuffering(isBuffering);
+        }}
+        {...shell?.film}
+      />
+      {!s.ended && !shell?.inPip ? <Cues cues={s.cues} time={p.time} late={on ? s.delays[on.url] || 0 : 0} look={cueLook(style)} {...words} /> : null}
+    </>
+  );
+}
 
 export default function Player({route, navigation}: NativeStackScreenProps<RootStackParamList, 'Player'>) {
   const {profileId} = useApp();
@@ -69,53 +108,9 @@ export default function Player({route, navigation}: NativeStackScreenProps<RootS
   const source = useSource(p);
   const fxWhy = useAudioFx(s.prefs.nightMode === true, s.prefs.dialogueBoost === true);
   const shell = usePhone(p);
-  const {height} = useTvMetrics();
-
-  const on = trackOn(p);
-  const style = readStyle(s.prefs);
-  const room = PHONE ? (s.controls ? PHONE_CUES.bar : PHONE_CUES.plain) : face().cueRoom(p);
-  const plays = !!s.uri && !s.error && !s.loadErr;
   return (
     <View style={styles.root}>
-      {plays ? (
-        <Video
-          ref={p.video}
-          source={source}
-          bufferingStrategy={p.lowRam ? BufferingStrategyType.DEPENDING_ON_MEMORY : BufferingStrategyType.DEFAULT}
-          style={styles.film}
-          paused={s.paused}
-          rate={s.rate}
-          resizeMode={shell ? shell.resizeMode : 'contain'}
-          progressUpdateInterval={1000}
-          selectedTextTrack={NO_NATIVE_TEXT}
-          showNotificationControls={PHONE}
-          onLoad={p.onLoad}
-          onReadyForDisplay={() => {
-            console.log(`[player] ready at ${p.cur.toFixed(1)}`);
-            // (the film's own first picture, while the place it goes to is still to be sought)
-            if (p.resumeAt <= 0) p.firstPicture();
-          }}
-          onProgress={p.onProgress}
-          onEnd={p.onEnd}
-          onError={p.failed}
-          onBuffer={({isBuffering}) => {
-            console.log(`[player] buffering ${isBuffering ? 'on' : 'off'} at ${p.cur.toFixed(1)}`);
-            p.set({buffering: isBuffering});
-            p.noteBuffering(isBuffering);
-          }}
-        />
-      ) : null}
-      {plays && !s.ended && !shell?.inPip ? (
-        <Cues
-          cues={s.cues}
-          time={p.time}
-          late={on ? s.delays[on.url] || 0 : 0}
-          sizePx={CUE_PX[style.subSize]}
-          look={cueLook(style)}
-          bottom={cueBottomFor(style.subPos, room, height)}
-          right={!PHONE && s.panel ? face().PANEL_W : 0}
-        />
-      ) : null}
+      <Film p={p} source={source} shell={shell} />
       {PhoneLayer && shell ? <PhoneLayer p={p} shell={shell} fxWhy={fxWhy} /> : React.createElement(face().default, {p, fxWhy})}
     </View>
   );

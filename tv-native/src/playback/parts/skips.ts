@@ -6,7 +6,7 @@ import {party} from '../../party';
 import {AUTO_ASK_MS, nextSkipStartIn, rangeOf, skippableAt} from '../../playerRules';
 import {loadSkipRun, saveSkipRun} from '../../storage';
 import {track} from '../../usage';
-import {PHONE, Session} from '../session';
+import type {Session} from '../session';
 import {afterSkip, skipsAlone, withoutShow, withShow} from '../skipRules';
 import {isEpisode} from './label';
 
@@ -32,7 +32,7 @@ export const addSkips = (p: Session) => {
     p.set({skip: null});
     p.seekTo(seg.range.end);
     const show = showOf(p);
-    if (PHONE || seg.kind !== 'intro' || !show || p.stream || wanted()) return;
+    if (seg.kind !== 'intro' || !show || p.stream || wanted()) return;
     loadSkipRun(p.profileId).then(was => {
       const {run, ask} = afterSkip(was, show, p.id);
       saveSkipRun(p.profileId, run);

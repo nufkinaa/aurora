@@ -3,7 +3,7 @@ import React from 'react';
 import {Image, StyleSheet, Text, View} from 'react-native';
 import {imgSrc, Profile} from '../../api';
 
-type Who = Partial<Pick<Profile, 'avatar' | 'color' | 'avatarImage' | 'name'>> | null;
+type Who = {[K in 'avatar' | 'color' | 'avatarImage' | 'name']?: Profile[K] | null} | null;
 
 export default function Face({who, size = 42}: {who?: Who; size?: number}) {
   const src = who?.avatarImage ? imgSrc(who.avatarImage) : null;

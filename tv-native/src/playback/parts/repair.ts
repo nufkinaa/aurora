@@ -12,12 +12,12 @@ import {playerError} from '../../telemetry';
 import {track} from '../../usage';
 import {toMedia} from '../clock';
 import {againStep, CARD_RETRY_MS, REFUSED_UNDER_S, sameSpot, spotOf, watchNew, watchReset, watchTick} from '../recovery';
-import {APP_ID, Session} from '../session';
+import {APP_ID, PHONE, Session} from '../session';
 import {tuning} from '../tuning';
 
 const MAX_RECOVERIES = 4;
 const RECOVERY_WINDOW_MS = 30000;
-const NO_WAY = "This title can't be played on this TV.";
+const NO_WAY = `This title can't be played on this ${PHONE ? 'phone' : 'TV'}.`;
 // no picture yet: said after this long, and why after that
 const SLOW_START_MS = 25000;
 const SLOW_BIG_MS = 90000;

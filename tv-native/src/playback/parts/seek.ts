@@ -7,7 +7,7 @@ import {seekStarted} from '../../telemetry';
 import {trail} from '../../trail';
 import {toMedia} from '../clock';
 import {seekOnKey} from '../keyframes';
-import {Session, sleep} from '../session';
+import {PHONE, Session, sleep} from '../session';
 import {tuning} from '../tuning';
 
 const GATHER_MS = 450;
@@ -107,7 +107,7 @@ export const addSeek = (p: Session) => {
     p.commitSeek();
   };
 
-  // The jump buttons: ten seconds a press, and more the longer the presses go on.
+  // The jump buttons: ten seconds a press; on a television more, the longer the presses go on.
   let streak = 0;
   let sum = 0;
   let last = {dir: 0, at: 0};
@@ -118,7 +118,8 @@ export const addSeek = (p: Session) => {
     if (at != null) p.pendingSeek = at;
     if (now - last.at > CHAIN_MS || dir !== last.dir) streak = sum = 0;
     last = {dir, at: now};
-    const step = SKIP_STEPS[Math.min(streak++, SKIP_STEPS.length - 1)];
+    // (a phone says ten on its button: every press is ten)
+    const step = PHONE ? SKIP_STEPS[0] : SKIP_STEPS[Math.min(streak++, SKIP_STEPS.length - 1)];
     sum += step;
     const from = p.pendingSeek ?? p.s.seekPreview ?? p.cur;
     p.show(); // (first: it puts the film's own second on the bar)

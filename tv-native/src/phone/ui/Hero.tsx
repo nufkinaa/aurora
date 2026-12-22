@@ -18,6 +18,19 @@ const HUB = 'https://images.metahub.space';
 const ART_PX = 1280;
 const sized = (url: string | null | undefined, px: number): ImgSource | null => (url ? imgSrc(artPath(url, px) || url) : null);
 const headers = (s: ImgSource | null) => (s?.headers ? JSON.stringify(s.headers) : '');
+/** A title's wide picture, and what stands in for it, as AuroraHeroArt takes them. */
+export const heroPictures = (item: HeroItem) => {
+  const first = sized(imdbOf(item) ? `${HUB}/background/medium/${imdbOf(item)}/img` : item.backdrop, ART_PX);
+  const second = sized(item.backdrop || item.cover || item.poster, item.backdrop ? ART_PX : 480);
+  return {
+    uri: first?.uri || '',
+    headersJson: headers(first),
+    fallbackUri: second?.uri || '',
+    fallbackHeadersJson: headers(second),
+    // a poster stretched over the screen is only its colours
+    fallbackBlur: item.backdrop ? 0 : 18,
+  };
+};
 
 /** Three quarters of the screen; all of it above the dock when the phone lies on its side. */
 export const useHeroHeight = () => {
@@ -55,9 +68,6 @@ type Props = {
 export default function Hero({item, share = 0, power, facts, small, big, ends, story, children, after}: Props) {
   const h = useHeroHeight();
   const beside = useSideways();
-  const first = sized(imdbOf(item) ? `${HUB}/background/medium/${imdbOf(item)}/img` : item.backdrop, ART_PX);
-  const poster = item.cover || item.poster;
-  const second = sized(item.backdrop || poster, item.backdrop ? ART_PX : 480);
   const key = item.showId || item.id || item.imdbId;
 
   // the words of another title come up in the place of the last ones
@@ -76,12 +86,7 @@ export default function Hero({item, share = 0, power, facts, small, big, ends, s
       <AuroraHeroArt
         style={StyleSheet.absoluteFill}
         pointerEvents="none"
-        uri={first?.uri || ''}
-        headersJson={headers(first)}
-        fallbackUri={second?.uri || ''}
-        fallbackHeadersJson={headers(second)}
-        // a poster stretched over the screen is only its colours
-        fallbackBlur={item.backdrop ? 0 : 18}
+        {...heroPictures(item)}
         progress={share}
         power={power}
         bend={size.bend}

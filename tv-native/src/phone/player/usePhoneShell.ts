@@ -1,31 +1,67 @@
-// The phone round the film: landscape by default, the screen kept on and the bars away, the small
-// window, fill or fit, and the lock on the controls.
-import {useEffect, useRef, useState} from 'react';
-import {useWindowDimensions} from 'react-native';
+// The phone round the film: which way it is held, the screen kept on, the small window, a call that comes
+// in, headphones pulled out, the lock. And where the subtitles stand on a screen of this shape.
+import {useEffect, useMemo, useRef, useState} from 'react';
+import {AppState, BackHandler} from 'react-native';
+import {party} from '../../party';
 import type {Session} from '../../playback/session';
-import {onPipChange, phoneNative} from '../native';
+import {CUE_PX, cueBottomFor, SubStyle} from '../../subStyle';
+import {onAway, onPipChange, onTurn, phoneNative} from '../native';
+import {makeDrag} from './drag';
+import {Held, heldNow, hold, letGo} from './held';
+import {usePlace} from './look';
+
+const RELAYOUT_MS = 80;
+const UNLOCK_MS = 3500;
+const STANDS_MS = 1200;
+const JUST_MS = 600;
+// upright the picture is small, and so are its words
+const UPRIGHT = 0.84;
 
 export const usePhoneShell = (p: Session) => {
-  const [fit, setFit] = useState<'fit' | 'fill'>('fit');
-  const [locked, setLocked] = useState(false);
-  const [inPip, setInPip] = useState(false);
-  const [landscape, setLandscape] = useState(true);
-  const {width, height} = useWindowDimensions();
-  // (through the stack: react-native-screens owns the activity's orientation, a direct request is undone)
-  const turn = (on: boolean) => {
-    setLandscape(on);
-    p.navigation.setOptions({orientation: on ? 'landscape' : 'portrait'} as never);
+  const [now, setNow] = useState(heldNow);
+  const keep = useRef(now);
+  const change = (patch: Partial<Held>, draw = true) => {
+    keep.current = {...keep.current, ...patch};
+    hold(p, keep.current);
+    if (draw) setNow(keep.current);
   };
+  const turn = (wide: boolean) => {
+    change({wide});
+    // (through the stack: react-native-screens owns the activity's orientation, a direct request is undone)
+    p.navigation.setOptions({orientation: wide ? 'landscape' : 'portrait'} as never);
+  };
+
+  const [inPip, setInPip] = useState(false);
+  const [asks, setAsks] = useState(0); // the button that opens the lock is on the screen
+  const showUnlock = () => setAsks(Date.now());
   useEffect(() => {
+    if (!asks) return;
+    const t = setTimeout(() => setAsks(0), UNLOCK_MS);
+    return () => clearTimeout(t);
+  }, [asks]);
+
+  useEffect(() => {
+    hold(p, keep.current);
     phoneNative.setKeepAwake(true);
     phoneNative.setImmersive(true);
-    p.navigation.setOptions({orientation: 'landscape'} as never);
-    const off = onPipChange(on => {
-      setInPip(on);
-      if (on) p.set({panel: null, controls: false});
-    });
+    if (keep.current.light >= 0) phoneNative.setBrightness(keep.current.light);
+    p.navigation.setOptions({orientation: keep.current.wide ? 'landscape' : 'portrait'} as never);
+    const off = [
+      onPipChange(on => {
+        setInPip(on);
+        if (on) p.set({panel: null, controls: false});
+        else p.show();
+      }),
+      onTurn(wide => {
+        if (!keep.current.locked && wide !== keep.current.wide) turn(wide);
+      }),
+      // Off the screen altogether: the phone locked, another app, the small window closed. It stands
+      // where it was until someone presses play: nothing starts by itself in a pocket or on a bus.
+      onAway(() => p.set({paused: true, controls: true})),
+    ];
     return () => {
-      off();
+      for (const stop of off) stop();
+      letGo(p);
       phoneNative.setPip(false);
       phoneNative.setKeepAwake(false);
       phoneNative.setImmersive(false);
@@ -34,24 +70,115 @@ export const usePhoneShell = (p: Session) => {
     };
   }, [p]);
 
+  // Back while it is locked only shows how to open it.
+  const {locked} = now;
+  useEffect(() => {
+    if (!locked) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!p.navigation.isFocused()) return false;
+      showUnlock();
+      return true;
+    });
+    return () => sub.remove();
+  }, [p, locked]);
+
+  const place = usePlace();
+  const {width, height, wide} = place;
   // The library lays its picture out when the resize mode or the video's size changes, not when the
-  // window does: another mode for a moment after a rotation puts the picture right.
+  // window does: another mode for a moment after a turn puts the picture right.
   const [relayout, setRelayout] = useState(false);
   const last = useRef('');
   useEffect(() => {
-    const now = `${width}x${height}`;
+    const size = `${width}x${height}`;
     const was = last.current;
-    last.current = now;
-    if (!was || was === now) return;
+    last.current = size;
+    if (!was || was === size) return;
     setRelayout(true);
-    const t = setTimeout(() => setRelayout(false), 80);
+    const t = setTimeout(() => setRelayout(false), RELAYOUT_MS);
     return () => clearTimeout(t);
   }, [width, height]);
 
-  const {uri, paused} = p.s;
-  useEffect(() => void phoneNative.setPip(!!uri && !paused, p.shape.w, p.shape.h), [p, uri, paused]);
+  const {uri, paused, ended} = p.s;
+  useEffect(() => void phoneNative.setPip(!!uri && !paused && !ended, p.shape.w, p.shape.h), [p, uri, paused, ended]);
 
-  const resizeMode: 'stretch' | 'cover' | 'contain' = relayout ? 'stretch' : fit === 'fill' ? 'cover' : 'contain';
-  return {fit, setFit, locked, setLocked, inPip, landscape, turn, width, height, resizeMode};
+  // What the player itself says: spread over the <Video>.
+  const film = useMemo(() => {
+    let held = false; // by a call, not by a person
+    let look: ReturnType<typeof setTimeout> | null = null;
+    const pause = () => {
+      if (p.s.paused) return false;
+      p.toggle();
+      return true;
+    };
+    return {
+      // headphones pulled out: the room does not hear the rest
+      onAudioBecomingNoisy: () => void pause(),
+      // a call, an alarm, another app that plays
+      onAudioFocusChanged: ({hasAudioFocus}: {hasAudioFocus: boolean}) => {
+        if (!hasAudioFocus) held = pause() || held;
+        else if (held) {
+          held = false;
+          if (p.s.paused && AppState.currentState === 'active') p.toggle();
+        }
+      },
+      // Set going or stopped from outside: the lock screen's buttons, the headphones' own. (Waiting for
+      // film also reads as "not playing", so it is looked at a moment later.)
+      onPlaybackStateChanged: ({isPlaying}: {isPlaying: boolean}) => {
+        if (look) clearTimeout(look);
+        look = null;
+        if (isPlaying) {
+          held = false;
+          // (a pause pressed a moment ago has not reached it yet)
+          if (p.s.paused && !party.current && p.s.pictured && Date.now() - (p.s.flash?.n || 0) > JUST_MS) p.set({paused: false});
+          return;
+        }
+        look = setTimeout(() => {
+          const s = p.s;
+          if (p.gone || s.paused || s.buffering || s.ended || p.over || !s.pictured || p.probing || p.pendingSeek != null) return;
+          p.set({paused: true});
+          p.show();
+        }, STANDS_MS);
+      },
+    };
+  }, [p]);
+
+  const drag = useMemo(() => makeDrag(p), [p]);
+  const {controls, panel, pictured, duration} = p.s;
+  const {fit} = now;
+  /** Where the subtitles stand and how large they are. Upright they are under the picture. */
+  const words = (style: Pick<SubStyle, 'subSize' | 'subPos'>) => {
+    const over = controls ? place.deck + 14 : place.foot + (wide ? 16 : 40);
+    const right = wide && panel ? place.panel + place.side : 0;
+    // (`duration`: the film's shape is known with it)
+    const tall = pictured || duration ? Math.min(height, width * (p.shape.h / p.shape.w)) : 0;
+    const under = (height + tall) / 2 + 10;
+    if (!wide && fit === 'fit' && style.subPos !== 'raised' && tall && under < height - place.deck - 80) return {top: under, right, sizePx: Math.round(CUE_PX[style.subSize] * UPRIGHT)};
+    const bottom = !wide && fit === 'fit' && tall ? Math.max(over, (height - tall) / 2 + 8) : cueBottomFor(style.subPos, over, height);
+    return {bottom, right, sizePx: wide ? CUE_PX[style.subSize] : Math.round(CUE_PX[style.subSize] * UPRIGHT)};
+  };
+
+  return {
+    ...now,
+    place,
+    drag,
+    film,
+    words,
+    inPip,
+    asks: !!asks,
+    showUnlock,
+    turn,
+    setFit: (f: 'fit' | 'fill') => change({fit: f}),
+    setLight: (v: number) => {
+      change({light: v}, false);
+      phoneNative.setBrightness(v);
+    },
+    setLocked: (on: boolean) => {
+      change({locked: on});
+      setAsks(on ? Date.now() : 0);
+      if (on) p.set({panel: null, controls: false});
+      else p.show();
+    },
+    resizeMode: (relayout ? 'stretch' : fit === 'fill' ? 'cover' : 'contain') as 'stretch' | 'cover' | 'contain',
+  };
 };
 export type PhoneShell = ReturnType<typeof usePhoneShell>;

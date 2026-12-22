@@ -8,13 +8,14 @@ import {Cue, cueTextAt} from '../cues';
 
 const LOOK_MS = 200;
 
-export default React.memo(function Cues({cues, time, late, sizePx, look, bottom, right}: {
+export default React.memo(function Cues({cues, time, late, sizePx, look, bottom, top, right}: {
   cues: Cue[] | null;
   time: () => number; // where the film is, in seconds
   late: number; // the person's own shift, later is positive
   sizePx: number;
   look: CueLook;
-  bottom: number;
+  bottom?: number;
+  top?: number; // instead: under a picture that leaves room there
   // what a panel takes from the picture
   right: number;
 }) {
@@ -28,7 +29,7 @@ export default React.memo(function Cues({cues, time, late, sizePx, look, bottom,
   }, [cues, time, late]);
   if (!text) return null;
   return (
-    <View pointerEvents="none" style={[styles.at, {bottom, right}]}>
+    <View pointerEvents="none" style={[styles.at, {bottom, top, right}]}>
       <CueText text={text} sizePx={sizePx} look={look} />
     </View>
   );
