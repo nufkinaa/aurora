@@ -1,5 +1,5 @@
 // Help me choose: which title comes next. Pure (the website's twin is public/js/screens/choose.js).
-import type {HeroItem, HomeRow} from './api';
+import type {DiscoverMeta, HeroItem, HomeRow} from './api';
 
 /** `why`: a real reason, or nothing. */
 export type Choice = {it: HeroItem; why: string | null};
@@ -50,4 +50,26 @@ export const nextChoice = (all: Choice[][], seen: Set<string>, kind: Kind, now: 
   }
   if (c) seen.add(choiceKey(c.it));
   return c;
+};
+
+const minutes = (v: unknown) => {
+  const s = String(v || '');
+  const h = /(\d+)\s*h/i.exec(s);
+  const m = /(\d+)\s*m/i.exec(s);
+  return h || m ? (h ? +h[1] * 60 : 0) + (m ? +m[1] : 0) : parseInt(s, 10) || 0;
+};
+/** What is said of a title at a glance: from its card, and from the catalogue once that has answered. */
+export const choiceFacts = (it: HeroItem, m: DiscoverMeta | HeroItem | null) => {
+  const d = m as DiscoverMeta | null;
+  const score = Number(it.rating || m?.rating);
+  const seasons = it.type === 'show' ? (d?.seasons || []).filter(s => Number(s.number) > 0).length : 0;
+  return {
+    score: score ? score.toFixed(1) : null,
+    year: it.year ? String(it.year) : null,
+    /** seconds; 0 for a show, or not known */
+    long: it.type === 'show' ? 0 : it.duration || minutes(d?.runtime) * 60,
+    seasons: it.type !== 'show' ? null : seasons ? `${seasons} season${seasons === 1 ? '' : 's'}` : 'Show',
+    genre: (it.genres || m?.genres || [])[0] || null,
+    story: it.synopsis || m?.synopsis || null,
+  };
 };

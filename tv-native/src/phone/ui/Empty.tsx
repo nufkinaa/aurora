@@ -41,7 +41,7 @@ export default function Empty({title, text, action, other, small, style}: Props)
           {title}
         </Text>
       ) : null}
-      {text ? <Text style={[type.body, s.center]}>{text}</Text> : null}
+      {text ? <Text style={[type.body, s.center]} textBreakStrategy="balanced">{text}</Text> : null}
       {action || other ? (
         <View style={s.acts}>
           {action ? <Btn primary {...action} /> : null}

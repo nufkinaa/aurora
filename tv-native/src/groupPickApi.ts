@@ -58,7 +58,6 @@ type S = {session: GroupSession};
 
 export const groupApi = {
   options: () => apiRequest<GroupOptions>(`${base()}/options`),
-  tutorialSeen: (seen = true) => apiPost<{tutorialSeen: boolean}>(`${base()}/tutorial`, {seen}),
   create: async (settings: Partial<GroupSettings>, role: GroupRole) =>
     apiPost<S>(base(), {settings, role, device: await deviceReady, app: appId()}),
   join: async (code: string, role: GroupRole = 'voter') => apiPost<S>(`${base()}/join`, {code, role, device: await deviceReady, app: appId()}),
