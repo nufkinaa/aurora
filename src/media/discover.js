@@ -557,21 +557,14 @@ const searchLive = async (q, waiting = false) => {
   return { movies: markLibrary(movies), shows: markLibrary(shows) };
 };
 
-// Full metadata for a title (backdrop, cast, runtime, and episode list for series)
-// from Cinemeta, cached per id in memory and on disk.
-//
-// STALE WHILE REVALIDATE. An entry is FRESH for META_TTL; after that it is still the
-// answer, at once, while ONE refresh for it runs in the background, until
-// META_STALE_MAX, when it is dropped.
-//   - one request in flight per title (metaInflight): a caller that comes while
-//     it runs waits for the same answer;
-//   - a failed request is remembered (metaFails): no new request for that title
-//     for 15 minutes, doubling up to a day; meanwhile a title with an old
-//     answer gets the old answer, one with none gets the failure at once.
-//
-// Rows on disk with the last-used ones in memory (lib/rowstore.js): the whole of it
-// is tens of MB. What only asks IF a title is known, or how old the answer is, uses
-// metaAge and reads nothing.
+// Full metadata for a title (backdrop, cast, runtime, a series' episodes) from
+// Cinemeta, cached per id in memory and on disk (rows, lib/rowstore.js: the whole of
+// it is tens of MB).
+// STALE WHILE REVALIDATE: after META_TTL an entry is still the answer, at once,
+// while ONE refresh runs in the background, until META_STALE_MAX. One request in
+// flight per title (metaInflight); a failed one is remembered (metaFails): 15
+// minutes, doubling up to a day.
+// What only asks IF a title is known, or how old the answer is, uses metaAge and reads nothing.
 const META_TTL = 12 * 3600 * 1000;
 const META_STALE_MAX = 60 * 24 * 3600 * 1000;
 const META_FAIL_MS = 15 * 60 * 1000;
@@ -609,19 +602,17 @@ const recentlyFailed = (key, now = Date.now()) => {
   return !!f && now - f.at < failWait(f);
 };
 
-// ---------- age ratings, kept past the meta cache (kids profiles) ----------
-// The kids gate (lib/kids.js) hides every title whose rating it doesn't know, and
-// may only read caches. The meta cache drops old entries, which would hide titles
-// again, so the facts the gate needs are kept here for good:
+// ---------- age ratings, kept past the meta cache ----------
+// The kids gate (lib/kids.js) hides every title whose rating it doesn't know and may
+// only read caches; the meta cache drops old entries, so the facts it needs are kept
+// here for good:
 //   imdbId -> { c, a, v, t, n, y, at }
-//   c  the age label the badge shows ("12+", one country's: see
-//      certification.js) or null
-//   a  the STRICTEST age across the countries we trust (a number), when known.
-//      This is what the kids gate reads; `c` is only its fallback.
-//   v  CERT_V: an entry written before `a` existed has none and is asked about
-//      again in the background (until then the gate falls back to `c`).
-//   t  "movie"/"show", n the normalized title, y the year.
-// A rating doesn't change; an entry with no strict age is asked again after a week.
+//   c  the age label the badge shows ("12+", one country's) or null
+//   a  the STRICTEST age across the countries we trust: what the kids gate
+//      reads; `c` is only its fallback
+//   v  CERT_V: an entry without it is asked about again in the background
+//   t  "movie"/"show", n the normalized title, y the year
+// An entry with no strict age is asked again after a week.
 const certStore = new JsonStore(path.join(config.CACHE_DIR, "certificates.json"), {});
 const CERT_RETRY = 7 * 24 * 3600 * 1000;
 const CERT_V = 2; // 2: `a`, the strictest age

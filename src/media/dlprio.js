@@ -1,31 +1,19 @@
 // WHO GOES FIRST, and when one download may push the others aside for a few minutes.
 // Pure functions over plain data; media/downloads.js does the I/O.
-//
-// THE CLASSES (lower goes first):
 //   0  NOW        what somebody is watching right now: the next episode of the
-//                 show on their screen, or a download being streamed as it lands
-//   1  PERSON     a person asked for it (Download, Save & watch, Get another
-//                 version, Try again)
+//                 show on their screen, or a download streamed as it lands
+//   1  PERSON     a person asked for it
 //   2  AUTO       the next episode smart downloads fetched for later
-//   3  BACKGROUND a followed show's new episode, the episode after next
-//                 downloaded ahead (media/overnight.js)
+//   3  BACKGROUND a followed show's new episode, the one after next (overnight.js)
+// A waiting job moves up one class for every AGE_STEP_MS, never past PERSON; inside
+// a class the longest waiting goes first. NOW starts at once, past every limit, at
+// most NOW_EXTRA of them over the setting.
 //
-// FAIRNESS: a waiting job moves up one class for every AGE_STEP_MS it has waited,
-// never past PERSON. Inside a class the longest waiting goes first.
-//
-// NOW starts at once, past "Downloads at once", the hold while people watch and the
-// per-account limit, at most NOW_EXTRA of them over the setting.
-//
-// PRE-EMPTING: when a NOW job looks QUICK, every running lower-class download is
-// throttled to a trickle (it keeps its peers and its place) until the NOW job is in.
-// Never for long:
-//   * it ends when the NOW job finishes, fails, is cancelled or stalls, turns
-//     out not to be quick (its live speed after QUICK_CHECK_MS), or after
-//     PREEMPT_MAX_MS at the latest;
-//   * a person's own download is held back for at most VICTIM_BUDGET_MS in
-//     any VICTIM_WINDOW_MS;
-//   * a NOW job that was not quick does not pre-empt again, and after a
-//     pre-emption ends nothing starts a new one for COOLDOWN_MS.
+// PRE-EMPTING: while a NOW job looks QUICK, every running lower-class download is
+// throttled to a trickle (it keeps its peers and its place). Never for long:
+// PREEMPT_MAX_MS, or until the NOW job is in, stalls or turns out not to be quick; a
+// person's own download is held back at most VICTIM_BUDGET_MS in VICTIM_WINDOW_MS;
+// then COOLDOWN_MS with none.
 "use strict";
 const { numbersOver } = require("../lib/util");
 
@@ -90,9 +78,8 @@ const order = (waiting) =>
 // What to start now.
 //   cap        "Downloads at once" (2 while someone watches, dlslots.startCap)
 //   setting    the setting itself (NOW may go NOW_EXTRA past it, never the hold)
-//   holders    [{ id, owner, key, cls }] running jobs that hold a slot right
-//              now (a stalled one does not; `key` groups jobs on ONE torrent:
-//              a season pack fetching three episodes is one slot)
+//   holders    [{ id, owner, key, cls }] running jobs that hold a slot (`key`
+//              groups jobs on ONE torrent: a season pack is one slot)
 //   waiting    [{ id, owner, key, cls, since }]
 //   perOwner   the per-account limit (0 = none)
 // → { start: [id…], overLimit: [id…] }

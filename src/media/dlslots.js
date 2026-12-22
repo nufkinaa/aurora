@@ -69,17 +69,13 @@ const enginePlan = (maxActive, maxRaces = 1) => {
 const TIER_PERSON = 0;
 const TIER_AUTO = 1;
 
-// AT MOST `perOwner` running downloads per account, of every kind, so one person
-// can't download 30 films at once. A job over the limit waits (it is never refused)
-// and the slot goes to the next job that fits. A job without an owner is not counted
-// against anyone. perOwner 0 = no limit.
-//
 // One look at the queue → what to start now. Pure.
 //   cap        from startCap()
 //   running    [{ id, owner }] the jobs holding a slot
 //   waiting    [{ id, tier, owner }] in the queue's order
-// → { start: [id…], overLimit: [id…] }
-//   overLimit: waiting only because their account is at its limit.
+//   perOwner   running downloads one account may have (0 = no limit); a job over
+//              it waits, and the slot goes to the next one that fits
+// → { start: [id…], overLimit: [id…] }   overLimit: waiting only for that reason
 const PER_OWNER = 3;
 const plan = ({ cap, running = [], waiting = [], perOwner = PER_OWNER }) => {
   const start = [];

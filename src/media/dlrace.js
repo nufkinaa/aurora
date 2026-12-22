@@ -1,7 +1,7 @@
-// The second-source race ("hedged download"): when a download is slow because of its
-// SOURCE, the next-best source of the same resolution is started alongside it;
-// whichever finishes first is kept, the other is cancelled. A race that makes a
-// download slower is a bug, so most of this file is reasons NOT to race.
+// The second-source race: when a download is slow because of its SOURCE, the
+// next-best source of the same resolution is started alongside it; whichever
+// finishes first is kept. A race that makes a download slower is a bug, so most of
+// this file is reasons NOT to race.
 //
 //   slowReason         is this attempt slow?  (time remaining, not raw speed)
 //   shouldRace         …and is it the source's fault, and is now a safe moment?

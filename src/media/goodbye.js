@@ -1,16 +1,11 @@
 // WHOSE GOODBYE IS IT, for the offset transcodes the TV app plays (media/remux.js,
 // media/torrent-transcode.js). A closing player says goodbye so its encoder is free
-// at once; without it the job holds one of the few encoder slots until the idle
-// sweep, 2.5 minutes later.
-//
+// at once, not at the idle sweep 2.5 minutes later.
 // THE RULE, the same as jit.release's: an id in a URL is easy to guess, so a goodbye
-// stops only what was that viewer's to stop.
-//   * nothing at all unless that viewer read this title (any of its jobs)
-//     within VIEWER_TTL_MS;
-//   * of the title's running jobs, every one that no OTHER viewer has asked
-//     anything of within ABANDONED_MS (a playing reader asks at least that often).
-// With `viewer` undefined (the server's own callers, tests): every running job of the title.
-//
+// does nothing unless that viewer read this title within VIEWER_TTL_MS, and leaves
+// alone every job another viewer asked something of within ABANDONED_MS. With
+// `viewer` undefined (the server's own callers, tests): every running job of the
+// title.
 // Pure bookkeeping: the callers own the jobs and stop them.
 const VIEWER_TTL_MS = 10 * 60 * 1000;
 const ABANDONED_MS = 20000;

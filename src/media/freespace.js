@@ -1,22 +1,13 @@
 // "Free up space" (admin → Downloads): the titles that are SAFE to remove, as a list
-// the admin chooses from. Nothing here deletes: the route (routes/admin.js) removes
-// only what the admin confirmed, after checking each one is still on this list.
-//
-// Safe to remove means all of:
-//   * somebody FINISHED it, and so did every profile that started it (more
-//     than 60 s in);
+// the admin chooses from. Nothing here deletes: routes/admin.js removes only what
+// the admin confirmed, after checking each one is still on this list. Safe means all
+// of:
+//   * somebody FINISHED it, and so did every profile that started it;
 //   * it is on nobody's My List (a show counts for its episodes);
-//   * it has been in the library at least `days` days (the file's date);
-//   * plus the EXTRA copies of a title held more than once (media/copies.js),
-//     all but the one the app plays, else the biggest.
-// One being played right now is listed but marked inUse: never counted, never deleted.
-//
-// gather() also carries the 45-day rule's groups (media/untouched.js); what those
-// keep out is kept out of the list above too.
-//
-// The watch state is profiles.getProgressView, so a film watched as a stream before
-// it was downloaded counts. safeTitles() and spareCopies() are pure; gather() reads
-// the live data.
+//   * it has been in the library at least `days` days;
+// plus the EXTRA copies of a title held more than once (media/copies.js). One being
+// played right now is listed but marked inUse. gather() also carries the 45-day
+// rule's groups (media/untouched.js). safeTitles() and spareCopies() are pure.
 "use strict";
 const { fmtGb, pad2: pad } = require("../lib/util");
 

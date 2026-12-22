@@ -1,29 +1,19 @@
 // The Continue Watching row: which of a person's play history gets a card. Pure over
 // the history + a few lookups (profiles.continueWatching wires the real ones).
-//
-//   1. One card per series: the newest-watched episode decides, played from the
-//      library or as a stream. A series is known by its IMDb id; a stream with
-//      no id falls back to the show's name ("Silo · S2 E3" → "silo").
-//   2. Nothing finished. Finished = marked watched, past 95 %, OR in the end
-//      credits, where the server knows their start (introdetect.js,
-//      skipsegments.js). Unknown: an episode with a minute or less left, a film
-//      at 92 % or with two minutes or less left.
-//   3. Up next: when the newest episode is finished, the card is the next
-//      episode the person has not seen: on disk, or, for a show finished in the
-//      last month, the next one that has aired (pressing it fetches it).
-//      Watching a show AGAIN steps over nothing seen long ago: finish S1 E1 a
-//      second time and the card is S1 E2.
-//   3b. A peek is not watching: an episode opened for under two minutes (and
-//      not a quarter of it: a cartoon can be five minutes long) does not take
-//      the card from the one really being watched.
-//   4. The ✕: an up-next card is hidden per (show, next episode)
-//      (upNextDismissed); any other card's ✕ hides the whole series until
-//      something of it is watched again (`hidden`, written by clearProgress),
-//      or taking the newest episode off would bring an older one back.
-//   5. What nobody went on with for two months leaves by itself, but the row
-//      never empties that way: its newest four stay.
-//
-// Barely-started rows (10 s or less, not finished) neither make a card nor claim the series.
+//   1. One card per series: the newest-watched episode decides. A series is
+//      known by its IMDb id; a stream with no id by the show's name.
+//   2. Nothing finished: marked watched, past 95 %, or in the end credits.
+//      Credits unknown: an episode with a minute or less left, a film at 92 %
+//      or with two minutes or less left.
+//   3. Up next: a finished episode's card is the next one the person has not
+//      seen: on disk, or, for a show finished in the last month, aired.
+//      Watching a show AGAIN steps over nothing seen long ago.
+//   4. A peek is not watching: an episode opened for under two minutes (and not
+//      a quarter of it) does not take the card.
+//   5. The ✕ hides an up-next card per (show, next episode); any other card's ✕
+//      hides the whole series until something of it is watched again, or an
+//      older episode would come back in its place.
+//   6. What nobody went on with for two months leaves; the newest four stay.
 
 const { titleKey: norm } = require("../lib/util");
 

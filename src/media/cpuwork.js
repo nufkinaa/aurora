@@ -1,33 +1,19 @@
 // Who is using the CPU for whom: viewers first, everything else behind them.
 //
-// A VIEWER encode is somebody watching right now (jit.js, remux.js, a torrent
-// transcode); it only registers itself (viewer.track). BACKGROUND work is everything
-// nobody is waiting on this second: copies, intro and credits detection, OCR,
-// calibrations.
-//
-// THE RULES for background work
-//   - it runs at the LOWEST priority the OS has (Windows: the idle class;
-//     Linux/macOS: nice 19, and the idle I/O class where `ionice` exists), one
-//     step under the viewers' encoders;
-//   - it is capped in threads (background.threads(): half the machine) and
-//     counted against a small budget (BUDGET units, WEIGHTS);
-//   - it does not START while a viewer encode is running, nor for QUIET_MS
-//     after the last one ended (background.gate hands out the places);
-//   - a running background ENCODE is PAUSED when a viewer encode starts, where
-//     the OS can (SIGSTOP / SIGCONT); on Windows the idle class yields;
-//   - when the viewers' encoders fall behind real time all the same
-//     (encbudget.js watches), the newest background job is SHED: stopped and
-//     put back in its queue (background.shedNewest).
-//
-// A viewer encoder whose viewer has GONE (viewer.track's `idle`) is still running,
-// but it is nobody's: viewer.load() leaves it out of what an admission counts, and
-// viewer.reclaim() stops it when another viewer's encode is let in.
-//
+// VIEWER work is an encode somebody is watching right now; it only registers itself
+// (viewer.track). One whose viewer has GONE (`idle`) is counted for nobody, and
+// viewer.reclaim() stops it when another's is let in. BACKGROUND work is what nobody
+// is waiting on (copies, intro detection, OCR):
+//   - the LOWEST priority the OS has, half the machine's threads, and a small
+//     budget (BUDGET units, WEIGHTS);
+//   - it does not START while a viewer encode runs, nor for QUIET_MS after;
+//   - a running background ENCODE is PAUSED when a viewer encode starts
+//     (SIGSTOP / SIGCONT); on Windows the idle class yields;
+//   - when the viewers' encoders still fall behind (encbudget.js), the newest
+//     background job is SHED: stopped and put back in its queue.
 // SPECULATIVE work is a start made ready before anybody pressed Play (jit.js
-// warmSegment). No admission counts it, it is stopped the moment ANY viewer encode
-// registers and shed before any background job, and background work is not held back
-// for it. When its viewer comes, its owner takes it out of here and registers it as
-// viewer work.
+// warmSegment): counted by no admission, holding nothing back, and stopped the
+// moment ANY viewer encode registers.
 //
 // Everything that touches the OS is a replaceable dependency (deps).
 "use strict";

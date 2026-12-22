@@ -42,25 +42,17 @@ let proc = null;
 let startup = null;
 
 // The engine's options, as one list. Pure: `plan` is enginePlan(), `eng`
-// config.json's "downloadEngine" (docs/downloads.md), `dataDir` and `platform` where
-// it runs. Why (tools/dl-rig measures them):
-//   * --seed-time=0: it uploads while it downloads and stops when the file is
-//     complete. --bt-detach-seed-only keeps a torrent that is only seeding from
-//     holding a download place.
-//   * --disk-cache=64M: fewer, larger writes (aria2's default is 16M).
-//   * --auto-save-interval=10: the resume file (.aria2). A kill loses what came
-//     in since the last save: at 3 MB/s and 30 s, a download killed at 30 %
-//     came back at 10-18 %.
-//   * --file-allocation: "none" unless downloadEngine.fileAllocation says
-//     otherwise. "falloc" is instant on ext4/NVMe and catches a full disk at
-//     the start instead of in the middle, but is unmeasured for a season pack
-//     of which one episode is wanted.
-//   * --bt-request-peer-speed-limit: aria2 keeps asking for more peers while a
-//     torrent is slower than this. 10M suits a household line;
-//     downloadEngine.peerSpeedTarget raises it.
-//   * the listening port: fixed when downloadEngine.listenPort is set. A port
-//     the firewall lets in makes this server reachable to peers that cannot be
-//     called, often half a public swarm.
+// config.json's "downloadEngine" (docs/downloads.md). Why (tools/dl-rig measures
+// them):
+//   --seed-time=0            upload while downloading, stop when complete
+//   --bt-detach-seed-only    a torrent only seeding holds no download place
+//   --disk-cache=64M         fewer, larger writes (the default is 16M)
+//   --auto-save-interval=10  the resume file: a kill loses what came in since
+//   --file-allocation        "falloc" catches a full disk at the start, but is
+//                            unmeasured for a pack with one episode wanted: "none"
+//   --bt-request-peer-speed-limit  below this speed it keeps asking for peers
+//   the listening port       fixed: a port the firewall lets in reaches peers
+//                            that cannot be called, often half a public swarm
 const engineArgs = ({ plan, eng = {}, dataDir, port = PORT, secret = SECRET, stagingRoot = STAGING_ROOT, pid = process.pid }) => {
   const list = (v) => (Array.isArray(v) ? v : String(v || "").split(/[\s,]+/)).map((x) => String(x).trim()).filter(Boolean);
   const alloc = ["none", "prealloc", "trunc", "falloc"].includes(eng.fileAllocation) ? eng.fileAllocation : "none";
@@ -228,16 +220,14 @@ const isMetadataPlaceholder = (files) =>
 // waits for the first and joins it.
 const adding = new Map();
 
-// Start (or join) the download of one torrent, wanting `fileIndex` (1-based, the way
+// Start (or join) the download of one torrent, wanting `fileIndex` (1-based, as
 // aria2 numbers files). Returns the GID of the real torrent download.
-//
 // NOT an async function on purpose: the in-flight entry has to be registered in the
-// same tick as the call. If an `await` came first, a second episode of the pack
-// would see nothing in flight and add the torrent again, which aria2 rejects.
-//   opts.metaTimeoutMs  how long to wait for the details (default 5 min). The
-//                       queue passes a longer one: its own stall rules
-//                       (media/dlhealth.js) decide when a copy is dead and take
-//                       it away (removeByInfoHash), which ends this wait.
+// same tick as the call, or a second episode of the pack adds the torrent again,
+// which aria2 rejects.
+// `opts.metaTimeoutMs`: how long to wait for the details (default 5 min). The queue
+// passes a longer one: its stall rules decide when a copy is dead, and
+// removeByInfoHash ends the wait.
 const add = (magnet, infoHash, fileIndex, opts = {}) => {
   const joined = adding.get(infoHash);
   if (joined) return joined.then((gid) => select(gid, fileIndex, true).then(() => gid));

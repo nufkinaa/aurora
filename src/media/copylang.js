@@ -1,20 +1,13 @@
-// "Wrong language": which of a title's other sources are worth offering. PURE: no store, no network.
-//
-// WHAT IS KNOWN: the languages the copy's audio streams are tagged with, the title's
-// original language (TMDB), the audio language the person last picked
-// (prefs.audioLang), and what a source's NAME says: Torrentio's flags, and a
-// language word after the film's own title. Most releases name no language, so
-// nothing is promised:
-//
-//   right     names a language this person wants: listed first, may be ★,
-//             "English" on the row
+// "Wrong language": which of a title's other sources are worth offering. PURE: no
+// store, no network. Known are the copy's audio tags, the title's original language,
+// the audio language the person last picked, and what a source's NAME says (flags, a
+// language word after the title). Most releases name no language, so nothing is
+// promised:
+//   right     names a language this person wants: first, may be ★
 //   unknown   says nothing (most of them): next, may be ★
-//   other     names another language or says it is a dub: after those, never ★,
-//             "Hindi" on the row
+//   other     names another language or says it is a dub: last, never ★
 //   same      names only the language(s) of the copy being replaced, or was
 //             reported here for its language: left out
-//
-// A VOICE-OVER release (voiceOverOf) is in the voice-over's language, whatever its flags add.
 "use strict";
 const { iso1 } = require("../lib/lang");
 const { tierOf, _internals: { tokensOf } } = require("./releasekind");
@@ -69,16 +62,12 @@ const languagesOf = (s) => {
   return uniq([...flags, ...namedIn(s.release), ...namedIn(s.filename)]);
 };
 
-// A VOICE-OVER release: a Russian TV channel's or studio's voice over the film, its
-// sound Russian first, the English, if any, a second untagged track. Its flags
-// ("🇷🇺 / 🇬🇧") read as English; its NAME says what the main sound is:
-//   * a name written in Cyrillic: a Russian (or, with і ї є ґ, Ukrainian)
-//     tracker's release;
-//   * a voice-over studio or channel (LostFilm, NewStudio, Кураж-Бамбей,
-//     Sony Sci-Fi, …), anywhere in the name: no film is called that;
-//   * the Russian trackers' marks for the kind of voice-over, MVO
-//     (multi-voice), DVO (two voices), AVO (one author), "дубляж", after the
-//     film's own title.
+// A VOICE-OVER release: a Russian TV channel's or studio's voice over the film. Its
+// flags ("🇷🇺 / 🇬🇧") read as English, but the main sound is Russian; its NAME
+// says so:
+//   * written in Cyrillic (with і ї є ґ: Ukrainian);
+//   * a voice-over studio or channel (LostFilm, Кураж-Бамбей, Sony Sci-Fi, …);
+//   * the trackers' marks MVO, DVO, AVO, "дубляж" after the film's own title.
 // → its language (ISO 639-1), or null.
 const CYRILLIC = /[Ѐ-ӿ]/;
 const UKRAINIAN = /[іїєґІЇЄҐ]/;

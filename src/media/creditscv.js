@@ -1,32 +1,16 @@
 // Where the end credits begin, read from the PICTURE, for what the audio comparison
-// and the public databases cannot find. A credit sequence looks like nothing else:
-// sharp, thin, bright strokes in horizontal lines on a flat background, standing
-// still card by card or rolling upward at a steady speed.
-//
-// How (the whole cost is the video decode):
-//   * ffmpeg decodes only the tail at 2 frames a second into 384×216 grey
-//     pictures, without the frames no other frame depends on (-skip_frame
-//     noref) and the deblocking filter: a third to a half of a plain decode;
-//   * each picture is reduced at once to a few numbers per ROW (how dark, how
-//     many sharp edges) plus a coarse copy for motion;
-//   * every sample gets a credits-likeness from four looks at it:
-//       - names on nothing: lines of text and EVERY other row empty (a night
-//         scene is as dark but has soft detail in every row);
-//       - a roll: the text rows move up by the same few rows sample after
-//         sample, with gaps between the lines;
-//       - a still card with a picture on it (a cast portrait beside the name):
-//         text, mostly dark, and not a pixel of change;
-//       - side by side: the programme shrunk into a box, a black margin whose
-//         inner edge is the same column in many rows, held for seconds;
-//     pure black is neutral; letterbox and pillarbox bars are left out;
-//   * the credits are the contiguous stretch with the most credit-likeness,
-//     its start moved back onto the cut or fade to black that opens them;
-//   * a confidence: how credit-like the stretch is, how story-like the minute
-//     before it, how long it runs, how much of it carries text, and whether
-//     plain story follows it for long.
-//
-// Fusion with the other sources is in introdetect.js (chooseCredits). Background
-// work (cpuwork.js); cached in data/intro-auto.json.
+// and the public databases cannot find. ffmpeg decodes only the tail, at 2 frames a
+// second into 384×216 grey pictures, and each picture is reduced to a few numbers
+// per ROW (how dark, how many sharp edges). A sample looks like credits when it is
+// one of:
+//   names on nothing   lines of text and EVERY other row empty (a night scene
+//                      is as dark but has soft detail in every row)
+//   a roll             the text rows move up by the same few rows each time
+//   a still card       text beside a picture, not a pixel of change
+//   side by side       the programme shrunk into a box beside a black margin
+// The credits are the contiguous stretch with the most of it, their start moved back
+// onto the cut or fade to black that opens them, with a confidence. Joined with the
+// other sources in introdetect.js (chooseCredits). Background work (cpuwork.js).
 "use strict";
 const { spawn } = require("child_process");
 

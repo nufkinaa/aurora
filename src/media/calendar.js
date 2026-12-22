@@ -1,42 +1,25 @@
 // The Calendar: one person's upcoming and recent releases, for My List, the shows
-// they follow (nothing here starts a download) and the shows they have played in the
-// last WATCHING_DAYS; one title once, by IMDb id, with every reason it is here.
+// they follow and the shows they played in the last WATCHING_DAYS; one title once,
+// by IMDb id, with every reason it is here. Nothing here starts a download except
+// save(), on a press.
+//   a show   every episode whose air date (Cinemeta's `released`) is in the
+//            window; episodes of one show on one day are ONE entry
+//   a film   its first cinema date and its first date at home (TMDB, through
+//            media/availability.js); no TMDB key: no film dates
 //
-// WHAT IS A RELEASE
-//   a show     every episode whose air date (Cinemeta's `released`) falls in
-//              the window. Episodes of one show on one day are ONE entry:
-//              "8 new episodes", "S2 E1–E8". An episode 1 makes it a premiere.
-//   a film     its first cinema date and its first date at home (TMDB's,
-//              through media/availability.js). No TMDB key: no film dates.
+// TIME ZONES: days are the HOUSEHOLD's (the server's clock) unless the device names
+// its own (?tz=). Both sources write most dates as midnight UTC: that is a calendar
+// DATE, and read as an instant it lands on the day before anywhere west of
+// Greenwich. So exactly 00:00:00.000Z is the date it names, in every zone; any other
+// timestamp is a real moment.
 //
-// THE WINDOW  "Coming up" is today and the next AHEAD_DAYS days; "Recently out" the
-// RECENT_DAYS days before today. In the HOUSEHOLD's time zone (the server's clock),
-// unless the device names its own (?tz=, an IANA name).
-//
-// THE MONTH GRID (`grid`)  every day of the months a person can page through: the
-// month before this one to the one that holds today + AHEAD_DAYS, plus the six days
-// either side that a six-week grid shows greyed. One flat map, day → { label, date,
-// items }, every day present. Older apps read only
+// THE MONTH GRID (`grid`) is one flat map, day → { label, date, items }, every day
+// present, from the month before this one. Older apps read only
 // `upcoming`/`recent`/`counts`/`empty`: their window and shape must not change.
 //
-// TIME ZONES  Both sources write most dates as midnight UTC: that is a calendar
-// DATE, not an instant, and read as an instant it would land on the day before
-// anywhere west of Greenwich. So a timestamp at exactly 00:00:00.000Z is the date it
-// names, in every zone; any other timestamp is a real moment and lands on the
-// household's day it falls in.
-//
-// THE WORDS are made here (`what`, `detail`, `why`, `badge`, the day labels), so the
-// website, the TV and the phone print the same ones. Weekday and month names follow
-// ?locale=; "Today", "Tomorrow" and "Yesterday" are the app's own English.
-//
-// ON THE SERVER, OR NOT  `state` is have / partial / saving / waiting / none. What
-// is out and not here offers Save & watch (`canSave`): save() below, only ever on a
-// press.
-//
-// CACHE-ONLY  The route reads cached metadata (discover.metaCached) and cached
-// release dates (availability.cached). The daily round (refresh(), lib/daily.js)
-// asks again for every title, and a calendar with titles it knows nothing about yet
-// warms a few in the background (warmFew).
+// The words are made here, so every client prints the same ones. CACHE-ONLY: the
+// route never waits for the network; the daily round (refresh(), lib/daily.js) asks
+// again.
 "use strict";
 const { plural } = require("../lib/util");
 
@@ -311,11 +294,10 @@ const collect = ({ watchlist = [], follows = [], episodeRows = {}, findById = ()
 // deps     metaOf(imdbId) → the series meta ({ title, year, poster, seasons }) or null (shows)
 //          filmOf(imdbId) → { title, year, poster } or null (films; null: the list's title stands)
 //          availOf(imdbId) → { homeAt, theatricalAt } or null (films)
-//          ownedOf({ imdbId, type, title, year, season?, episode? }) → the library item or null
-//          libraryOf({ imdbId, type, title, year }) → the library film/show or null (to open it)
-//          jobOf({ imdbId, type, season?, episode? }) → a live download job or null
-// opts     now, tz, locale, torrentsOn, aheadDays, recentDays,
-//          grid: false → the two lists only, no `grid` / `next`
+//          ownedOf(…episode) → the library item or null
+//          libraryOf(…title) → the library film/show or null (to open it)
+//          jobOf(…episode) → a live download job or null
+// opts     now, tz, locale, torrentsOn, aheadDays, recentDays, grid (false → no `grid` / `next`)
 const build = (titles, deps = {}, opts = {}) => {
   const now = opts.now || Date.now();
   const tz = canonTz(opts.tz) || "UTC";

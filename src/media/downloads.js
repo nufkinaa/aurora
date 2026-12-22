@@ -1,18 +1,13 @@
 // Download-to-server: turn a chosen torrent source into a permanent library file.
-// aria2 (media/aria2.js) fetches the chosen file, it is copied into the library
-// folder (with subtitles and a poster), and the scanner indexes it as a normal
-// title.
-//
-// Three policies live here, and only here:
-//
-//   * APPROVAL IS DISK-GATED, not manual. A request starts on its own as long as
-//     the library volume would still be DOWNLOAD_MIN_FREE_PERCENT free once it
-//     lands; an admin is only asked when that check fails (diskGate()).
-//   * WHO GOES FIRST. A person's request, then the automatic kinds: "the order"
-//     above pump() (the rule itself is media/dlprio.js plan()).
-//   * WHAT THE STAGING BYTES ARE FOR. Several episodes of one pack share a
-//     single torrent, so deciding when a pack's staging directory can be deleted
-//     needs the whole queue in view (purgeIfUnused()).
+// aria2 (media/aria2.js) fetches it, it is copied into the library folder (with
+// subtitles and a poster), and the scanner indexes it as a normal title.
+//   * APPROVAL IS DISK-GATED: a request starts on its own as long as the library
+//     volume stays DOWNLOAD_MIN_FREE_PERCENT free once it lands; an admin is
+//     only asked when that check fails (diskGate()).
+//   * WHO GOES FIRST: pump(); the rule itself is media/dlprio.js plan().
+//   * WHEN STAGING BYTES GO: several episodes of one pack share a torrent, so
+//     only the whole queue knows (purgeIfUnused()).
+// See docs/downloads.md.
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
@@ -1066,16 +1061,13 @@ const destinationFor = (job) => {
   return { dir: path.join(root, folder), base: folder };
 };
 
-// Copy the finished file out of staging and into the library. A copy, not a move:
-// aria2 may still be writing sibling files in that directory for another job, and on
-// Windows renaming a file it holds open fails. `to` is the TEMP name (see "landing
-// in the library" below); it settles once the file is closed, so the link/rename
-// that follows never races our own write handle.
-//
-// On the same volume (and not on Windows) it is a HARD LINK instead: no time, and no
-// second copy on the disk. A finished file is never written again by aria2, so the
-// library's name for it is safe when the staging folder is purged. Windows keeps the
-// copy: a second name could keep the staging folder from being deleted there.
+// Copy the finished file out of staging and into the library. Not a move: aria2 may
+// still be writing sibling files there, and on Windows renaming a file it holds open
+// fails. `to` is the TEMP name (below); it settles once the file is closed, so the
+// link/rename that follows never races our own write handle.
+// On the same volume (and not on Windows) it is a HARD LINK: no time and no second
+// copy, and safe, as aria2 never writes to a finished file again. On Windows a
+// second name could keep the staging folder from being deleted.
 const copyIntoLibrary = (from, to, onBytes) =>
   new Promise((resolve, reject) => {
     fs.mkdirSync(path.dirname(to), { recursive: true });
@@ -1114,18 +1106,14 @@ const copyIntoLibrary = (from, to, onBytes) =>
 
 // ---------- landing in the library: never over another file ----------
 // Nothing in this module ever writes over a file:
-//
-//   * the name is chosen when the bytes are ready (landingName): the usual
-//     "<base><ext>" when it is free, else "<base> (2)<ext>", "(3)"…; both copies
-//     stay, and the admin's copies list decides which one goes. A name is taken
-//     when a video of that name exists in ANY container. A film's folder holds
-//     one film: a new download into a folder that already has a video is always
-//     a copy. Choosing the name and putting the file there are one synchronous
-//     step, so two jobs finishing together cannot pick the same one.
-//   * the bytes are written to a hidden temp file in the same folder
-//     (".aurora-dl-<job>.part": not a video extension, so no scan sees it) and
-//     only a complete file is put in place: placeNoClobber links it under its
-//     final name, which fails if that name exists.
+//   * the name is chosen when the bytes are ready (landingName): "<base><ext>",
+//     else "<base> (2)<ext>", "(3)"…; both copies stay. A name is taken when a
+//     video of that name exists in ANY container, and a film's folder that
+//     already has a video always gets a copy. Choosing the name and putting the
+//     file there are one synchronous step, so two jobs cannot pick the same one.
+//   * the bytes go to a hidden temp file in the same folder
+//     (".aurora-dl-<job>.part": not a video extension, so no scan sees it), and
+//     only a complete file gets its final name (placeNoClobber).
 const COPY_LIMIT = 99;
 const tempNameFor = (jobId) => `.aurora-dl-${jobId}.part`;
 const TEMP_RE = /^\.aurora-dl-([0-9a-f]{6,24})\.part$/i;
@@ -1186,18 +1174,14 @@ const sweepTemps = (dir, exceptJobId) => {
 };
 
 // ---------- attempts ----------
-// A job downloads from ONE source, except during a second-source race, when a
-// challenger runs beside the original. Each of them is an "attempt": one file of one
-// aria2 download, with its own clocks and its own smoothed speed.
-//
+// A job downloads from ONE source, except during a second-source race. Each source
+// is an "attempt": one file of one aria2 download, with its own clocks and speed.
 //   rec.main   the attempt whose source the job carries as its own
 //              (job.infoHash / fileIdx / magnet / quality / sizeBytes)
 //   rec.ch     the challenger while a race is on, else null
-//
 // The job's own fields are never a mix: when a challenger takes over, adopt() copies
-// its source onto the job in one go and it becomes rec.main. What is persisted of a
-// race is job.race + job.attempts (see persisted()); the rest of an attempt lives
-// only here.
+// its source onto the job in one go. Only job.race + job.attempts are persisted
+// (persisted()).
 const newAttempt = (role, src, t) => ({
   role,                                   // "original" | "challenger"
   src,                                    // the source: { infoHash, fileIdx, magnet, announce, quality, sizeBytes, provider, seeders, release }
@@ -1400,15 +1384,11 @@ const runAttempt = async (job, rec, att) => {
 };
 
 // An attempt's download reported an error (or could not even be added). With a
-// second attempt alive the job does not fail: the other one carries it.
-//
-// What the error MEANS decides what happens next (dlfallback.classifyError):
-//   disk     the drive is full: the job waits for room (another copy would not
-//            help), keeping what it has
-//   dup      the engine already has this torrent: the job is queued again and
-//            joins it
-//   broken   this copy's data or details are bad: it is filed as broken here and
-//            the job moves to the next copy
+// second attempt alive the job does not fail. Else what the error MEANS decides
+// (dlfallback.classifyError):
+//   disk     the drive is full: the job waits for room, keeping what it has
+//   dup      the engine already has this torrent: queued again, to join it
+//   broken   this copy's data or details are bad: filed as broken here, next copy
 //   source   it just did not work: the next copy
 const attemptFailed = (job, rec, att, message, code = null) => {
   if (active.get(job.id) !== rec || att.dead) return;
@@ -1639,16 +1619,12 @@ const poll = async () => {
   preemptTick(t);
 };
 
-// THE WIN. An attempt's file is complete (aria2 has hash-checked every piece of it).
-// This function is synchronous from the check to the record, and the record,
-// rec.copying, is what every other path tests first, so exactly one attempt per job
-// can ever get past it:
-//
-//   1. rec.copying = true (a second attempt finishing in this same poll, or the
-//      next, returns at the first line; poll() skips the job from here on)
+// THE WIN. An attempt's file is complete (aria2 has hash-checked every piece). This
+// function is synchronous up to the record, rec.copying, which every other path
+// tests first: exactly one attempt per job can get past it. The order matters:
+//   1. rec.copying = true
 //   2. the job takes the winner's source as its own; the race is cleared
-//   3. the loser is released and its staging purged (purgeIfUnused keeps a pack
-//      a sibling episode still wants)
+//   3. the loser is released and its staging purged
 //   4. the queue is written to disk NOW, so a crash during the copy restarts
 //      with one attempt, the winner
 //   5. only then does the copy into the library start (completeJob)

@@ -1,19 +1,11 @@
 // Subtitles lined up with what is SAID: the alignment half of the audio sync (where
-// speech is: media/vad.js + media/speech.js). The approach of ffsubsync and alass,
-// in plain JavaScript:
-//
-//   1. Two signals on one 10 ms grid: the film's speech probability (0..1) and
-//      the subtitle's "a line is on screen" (0/1).
-//   2. GLOBAL: for each frame-rate ratio a subtitle can be out by (the PAL
-//      speed-up and its relatives), the cross-correlation of the two signals
-//      over every offset up to ±maxShift, by FFT (on a 40 ms grid, then refined
-//      on the 10 ms grid around the peak).
-//   3. PARTS: a subtitle made for another release (a scene more or less, a
-//      recap, a longer logo) is right in pieces: piecewise().
-//   4. A VERDICT with a CONFIDENCE: "in-time" (leave it), "moved" (one offset /
-//      frame rate), "parts" (matched to this release in N parts) or "unmatched"
-//      (refused: the subtitle stays as it is).
-//
+// speech is: media/vad.js + media/speech.js), the approach of ffsubsync and alass.
+// The film's speech probability and the subtitle's "a line is on screen" are two
+// signals on one 10 ms grid; their cross-correlation, for each frame-rate ratio a
+// subtitle can be out by, gives one offset for the whole film, and piecewise()
+// handles a subtitle made for another release.
+// The answer has a CONFIDENCE and is "in-time", "moved" (one offset / frame rate),
+// "parts" (N parts) or "unmatched" (refused: left as it is).
 // PURE: arrays in, a plan out. applyPlan() puts it on a cue list at serve time
 // (media/subtitles.js); the file on disk is never changed.
 "use strict";
@@ -306,29 +298,20 @@ const prefixOf = (p, mu, localWeight = 1) => {
 
 const STEP = 10; // the DP's grid: 0.1 s in frames
 
-// Split the cue list into parts with their own offsets.
-//
-// Searching every offset for every line fits noise: over ±300 s, some offset always
-// makes thirty lines of a film score well. So the offsets a part may take are found
-// first, from evidence that stands out:
-//   1. WINDOWS of lines (WIN_SIZES, stepping by a third) are each correlated
-//      with the speech over ±range; one whose peak stands out of its own noise
-//      (WIN_Z) proposes its offset;
-//   2. proposals within 0.3 s are one; an offset proposed by three windows or
-//      more that add up to clear evidence (or by two, one very clearly), plus
-//      the global one, are the CANDIDATES (at most MAX_CAND): a wrong peak is a
-//      one-off, a real offset comes back window after window;
-//   3. dynamic programming over the lines picks a candidate per line, paying a
-//      penalty at every change (alass's idea);
-//   4. parts of fewer than MIN_CUES lines join a neighbour;
-//   5. every boundary is placed again by the shape of the change: where the
-//      offset goes DOWN by D seconds, the subtitle has a scene this audio does
-//      not, and the lines of D seconds are left out where that fits best; where
-//      it goes UP, this audio has D seconds more and the lines are only split.
-//      Then each part is refined to 10 ms, and a split that no longer pays its
-//      penalty is undone.
-//   cues: already at the global (scale, offset); returns the parts with
-//   offsets relative to that, and the lines left out (index ranges).
+// Split the cue list into parts with their own offsets. Searching every offset for
+// every line fits noise (some offset always makes thirty lines score well), so the
+// offsets a part may take are found first:
+//   1. windows of lines (WIN_SIZES) are each correlated with the speech; one
+//      whose peak stands out of its own noise (WIN_Z) proposes its offset;
+//   2. an offset that comes back window after window is a CANDIDATE (at most
+//      MAX_CAND): a wrong peak is a one-off;
+//   3. dynamic programming picks a candidate per line, with a penalty at every
+//      change; parts of fewer than MIN_CUES lines join a neighbour;
+//   4. every boundary is placed again: where the offset goes DOWN by D seconds
+//      the subtitle has a scene this audio does not, and D seconds of lines are
+//      left out; where it goes UP the lines are only split.
+//   cues: already at the global (scale, offset); returns the parts with offsets
+//   relative to that, and the lines left out (index ranges).
 const WIN_SIZES = [60, 30]; // lines a window has (30: only near the ends, where a short part has few windows of 60)
 const WIN_Z = 2; // a window's peak, to be a proposal at all
 const CAND_ZSUM = 10; // an offset is a candidate: three windows or more whose peaks add up to this…
@@ -581,17 +564,14 @@ const sharpness = (speech, cues, span = 60) => {
 
 // ---------- the verdict ----------
 
-// Confidence.
-// Three numbers say whether a cue list belongs to this audio, and the WEAKEST decides:
-//   z       the global correlation peak (peakZ), in robust standard
-//           deviations: another film's or episode's subtitle measures 1.3-3.3,
-//           every right one 6.1 or more;
-//   zAfter  the same for the cue list as the plan places it: right plans 10.9
-//           or more, the refused ones 3.7 at most;
-//   partZ   each part's own evidence (piecewise; a part below PART_Z is never
-//           kept, so this only lowers the number).
-// Each is mapped to 0..1 between "noise" and "certain"; confidence is the smallest.
-// Below MIN_CONFIDENCE the answer is "unmatched".
+// Confidence. Three numbers say whether a cue list belongs to this audio, and the WEAKEST decides:
+//   z       the global correlation peak, in robust standard deviations: another
+//           film's subtitle measures 1.3-3.3, every right one 6.1 or more
+//   zAfter  the same for the cue list as placed: right 10.9 or more, wrong 3.7
+//           at most
+//   partZ   each part's own evidence (a part below PART_Z is never kept)
+// Each is mapped to 0..1 between "noise" and "certain". Below MIN_CONFIDENCE the
+// answer is "unmatched".
 const Z_NOISE = 3;
 const Z_SURE = 15;
 const ZA_NOISE = 4;

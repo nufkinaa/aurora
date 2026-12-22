@@ -1,22 +1,16 @@
 // "Faststart", without touching the file: an MP4 whose index (the moov box) sits at
-// the END is SERVED as if it sat at the front.
-//
-// WHY. A player cannot show a frame without the index. With it at the end the player
-// asks for the start, gives that up, asks for the end, then a third time for the
-// data: 1.84 s to the first frame on a 180 ms line against 1.32 s.
+// the END is SERVED as if it sat at the front. A player cannot show a frame without
+// the index, and asks three times to find it at the end (1.84 s to the first frame
+// on a 180 ms line against 1.32 s).
 //
 //   on disk     ftyp | (free) | mdat ............ | moov
 //   as served   ftyp | moov' | (free) | mdat ............
 //
 // moov' is the file's own moov with each chunk offset (stco / co64) moved by the
-// moov's size; everything else is read from where it is. The length is the same,
-// ranges work, nothing is written. The patched index is kept in memory for a few
-// titles at a time.
-//
-// Refused (the file is then served as it is) when anything is not this simple: no
-// moov, moov not the last box, a fragmented file, an index over MAX_MOOV_BYTES, a
-// 32-bit offset the move would overflow, or a box that holds file offsets this code
-// does not rewrite.
+// moov's size. The length is the same, ranges work, nothing is written.
+// Refused (the file is then served as it is) when anything is not this simple: a
+// fragmented file, an index over MAX_MOOV_BYTES, a 32-bit offset that would
+// overflow, a box with file offsets this code does not rewrite.
 "use strict";
 const fs = require("fs");
 

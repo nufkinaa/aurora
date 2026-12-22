@@ -1,19 +1,11 @@
-// More than one copy of the same title, for the admin to see and delete.
-//
-// A title can be on the server twice in two ways:
-//   • as FILES: two sizes of one film in its folder (the scanner indexes only
-//     the first video of a movie folder; the other is invisible elsewhere),
-//     two folders that are the same film, or two files of one episode;
-//   • as DOWNLOAD JOBS: a second download of something already on disk, or
-//     two jobs that wrote the same file one over the other.
-//
-// "The same title" is watch history's identity (identity.titleKeyFor), or for a
-// title whose id is not known the film's normalized name + year, or the library show
-// + season + episode.
-//
+// More than one copy of the same title, for the admin to see and delete: as FILES
+// (two sizes of one film in its folder, of which the scanner indexes only the first;
+// two folders of one film; two files of one episode) or as DOWNLOAD JOBS (a second
+// download of something on disk).
+// "The same title" is watch history's identity (identity.titleKeyFor), else the
+// normalized name + year, or the library show + season + episode.
 // group() is pure; collect() reads the live library, queue, progress and
-// lib/inuse.js. The rules for which copy may go are deletable(); the route is in
-// routes/admin.js.
+// lib/inuse.js. Which copy may go: deletable().
 const fs = require("fs");
 const path = require("path");
 const { titleKey: norm } = require("../lib/util");

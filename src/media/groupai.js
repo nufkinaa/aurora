@@ -1,28 +1,17 @@
 // "What do we watch tonight?": let the AI pick for the room, beside the
-// swipe-and-vote deck (media/groupdeck.js). Every voting seat says its vibe right
-// now (VIBES, or a short line in its own words), and ONE model call reads every
-// seat's vibe and taste and picks about three titles, each with a reason that says
-// who it suits.
+// swipe-and-vote deck (media/groupdeck.js). Every voting seat says its vibe, and ONE
+// model call picks about three titles, each with a reason that says who it suits.
 //
-// THE MODEL NEVER INVENTS A TITLE. It is handed a numbered list the route has
-// already filtered by the room's rules (routes/group.js) and answers with those
-// numbers. Every answer is checked again in code (`validate`); what is missing is
-// filled from the same list (`fill`). If the model is off, slow or wrong, the room
-// still gets picks and is told so (`FALLBACK_NOTE`).
+// THE MODEL NEVER INVENTS A TITLE: it is handed a numbered list the route has
+// already filtered by the room's rules and answers with those numbers. Every answer
+// is checked again in code (`validate`), and what is missing is filled from the same
+// list (`fill`): if the model is off, slow or wrong, the room still gets picks and
+// is told so. Names never leave the server: the model sees P1, P2….
 //
-// COST. One call per ask, in three parts, most stable first (lib/llm.js puts a cache
-// breakpoint at the end of each stable piece):
-//   1. STABLE      the instructions: the same bytes in every call, well over
-//                  the 512 tokens the model needs before it caches anything;
-//   2. peoplePart  the room's people and their tastes: the same bytes for
-//                  every ask of one room;
-//   3. variablePart  last, never cached: the room's rules, everyone's vibe
-//                  right now, the numbered list.
-// Names never leave the server: the model sees P1, P2…, and the names are put in here.
-//
-// No key: the option is off (`enabled()`). The test aid AURORA_AI_MOCK=1 answers
-// from the list itself (never set it in production); tests put their own stub in
-// with `_setAsk`.
+// The prompt goes most stable first (lib/llm.js puts a cache breakpoint after each
+// stable piece): STABLE, peoplePart (the same for every ask of one room),
+// variablePart. AURORA_AI_MOCK=1 answers from the list itself: a test aid, never for
+// production.
 "use strict";
 
 const lazy = require("../lib/lazy");

@@ -1,20 +1,17 @@
 // When a copy will not download: which copy to try next, whether the file a torrent
-// hands us is the right one (or a sample, or a fake), and what an engine error
-// means. Pure; media/downloads.js does the I/O.
+// hands us is the right one, and what an engine error means. Pure;
+// media/downloads.js does the I/O.
 //
 // THE NEXT COPY (chooseFallback), in this order:
-//   1. never one this job already tried, one reported bad here
-//      (media/badreleases.js), a pre-release copy, a dub or burned-in subtitles
-//      unless the copy it replaces had them, the copy a "Get another version"
-//      is replacing, or a file another download is already fetching;
-//   2. the SAME resolution first, then one step down (1080p → 720p), then one
-//      step up only when it is not much bigger;
-//   3. inside a step: the best seeded first, by the order of magnitude of its
-//      seeders (5 and 15 tie, 90 beats 9), then the list's own ranking. A
-//      season pack ALREADY downloading for a sibling episode goes before
-//      everything: one more file of it costs nothing;
-//   4. at most MAX_SOURCES copies per job in all; then the job waits and tries
-//      again later, and in the end says that no one is sharing it.
+//   1. never one already tried, reported bad here (media/badreleases.js), or
+//      being replaced or fetched by another download; nor a pre-release copy, a
+//      dub or burned-in subtitles unless the copy it replaces had them;
+//   2. the SAME resolution, then one step down, then one step up when it is not
+//      much bigger;
+//   3. inside a step: a season pack ALREADY downloading (one more file costs
+//      nothing), then the best seeded by order of magnitude, then the list's
+//      own ranking;
+//   4. at most MAX_SOURCES copies per job; then it waits and tries again later.
 "use strict";
 const path = require("path");
 

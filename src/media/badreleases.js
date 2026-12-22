@@ -1,18 +1,14 @@
 // Releases a person said were BAD here (burned-in subtitles, a bad picture, the
-// wrong dub), remembered per title so nothing automatic picks one again: smart
-// downloads, follows, the second-source race, the ★ BEST mark. A person choosing by
-// hand still sees them, at the foot of the list, marked "Reported here" with the
-// reason.
+// wrong dub), remembered per title so nothing automatic picks one again. A person
+// choosing by hand still sees them, at the foot of the list, marked "Reported here".
 //
 //   data/badreleases.json
 //   { "<imdbId>[:<season>:<episode>]": [
 //       { h: "<infoHash>"|null, r: "<release name>"|null, why: "burned", at, by, byName, rid } ] }
 //
 // Written by "Get another version" (media/replace.js) when the request is made; a
-// CANCELLED replacement takes its entry back out, a failed one keeps it. A person's
-// entries do not expire. The server files copies too (`auto: true`, AUTO_REASONS),
-// and a finished copy in the wrong language (media/langcheck.js) under the person's
-// own reason, "language".
+// CANCELLED replacement takes its entry back out, a failed one keeps it. The server
+// files copies too (`auto: true`, AUTO_REASONS). A person's entries do not expire.
 "use strict";
 const path = require("path");
 const config = require("../config");

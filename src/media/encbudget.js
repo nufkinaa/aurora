@@ -1,37 +1,23 @@
-// How many viewers this machine can encode for at once: worked out, as it depends on
-// the machine and on what is being asked.
+// How many viewers this machine can encode for at once. THE UNIT is a thread-second
+// per second of film: one logical CPU, busy for one second, to produce one second.
 //
-// THE UNIT is a thread-second per second of film: one logical CPU, busy for one
-// second, to produce one second of the film.
-//
-// WHAT A JOB COSTS (costOf): decoding the source (per megapixel; HEVC more than
-// H.264), encoding the output (per megapixel, a little more than linear), tone
-// mapping when the source is HDR, all scaled by the frame rate. Fitted to this table
-// (i7-10700K, its sibling threads busy):
+// WHAT A JOB COSTS (costOf): decoding + encoding, per megapixel, + tone mapping,
+// scaled by the frame rate. Fitted to this table (i7-10700K, its sibling threads
+// busy):
 //     1080p H.264 → 480p 0.44      1080p HEVC → 1080p 1.23    4K HDR → 720p tone-mapped 2.8
 //     1080p H.264 → 720p 0.60      4K HEVC   → 720p  1.9      4K HDR → 1080p tone-mapped 3.7–4.2
 //     1080p HEVC  → 720p 0.73      4K HEVC   → 1080p 2.3–2.5
 //
-// WHAT THE MACHINE HAS (capacity): logical CPUs, less the share other programs use,
-// × this machine's speed relative to the reference × HEADROOM (0.70, for everything
-// else; at the limit each encode still makes about 1.2× real time). The speed is
-// MEASURED: the ladder's own x264 settings on a generated picture, in CPU seconds
-// (which do not move with how busy the machine is), kept in
-// data/cache/encode-calibration.json until the CPU or ffmpeg changes, or for a
-// month.
+// WHAT THE MACHINE HAS (capacity): logical CPUs, less what other programs use, × its
+// speed against the reference × HEADROOM. The speed is MEASURED in CPU seconds,
+// which do not move with how busy the machine is, and kept in
+// data/cache/encode-calibration.json. Memory is a second limit (memOf).
 //
-// Memory is a second limit: an encoder holds 0.3–1.1 GB (memOf).
-//
-// THE NUMBER shown to a person ("Automatic: 5 now") is how many standard 1080p
-// transcodes fit: capacity ÷ 1.23. Admission itself is by cost.
-//
-// WHILE RUNNING: if an encoder somebody is waiting on makes less than one second of
-// film per second for a while, on a machine whose CPUs are busy, new encodes are
-// refused and the newest background job is shed, until it has caught up.
-//
-// THE OVERRIDE: settings "maxEncodes", "auto" (the default) or a number 1–16, then a
-// plain count. Until start() is called (the tests, the first moments of a boot) the
-// limit is a fixed 2.
+// The number shown to a person ("Automatic: 5 now") is capacity ÷ 1.23, a standard
+// 1080p transcode; admission itself is by cost. When an encoder somebody waits on
+// falls behind real time, new encodes are refused and the newest background job is
+// shed. Settings "maxEncodes" 1–16 is a plain count instead. Until start() is called
+// (the tests, a boot) the limit is 2.
 "use strict";
 const os = require("os");
 const fs = require("fs");

@@ -1,23 +1,13 @@
-// AI recommender: "tell me the vibe, get titles back".
+// AI recommender: "tell me the vibe, get titles back". The model proposes titles
+// from its OWN knowledge and is never shown the library (handed a catalogue, it
+// ranks what you own above better matches); a title the server cannot resolve is
+// dropped, so a made-up one never reaches a card. The code checks every rule again
+// afterwards.
 //
-// The model proposes titles from its OWN knowledge and is never shown the library:
-// handed a catalogue, it ranks what you happen to own above better matches. The
-// server then resolves each proposed title to something Aurora can play; what won't
-// resolve is dropped, so a hallucinated title never reaches a card. It IS shown the
-// person asking: their taste in words (recs.tasteSummary) and the titles they have
-// seen. The code checks every rule again afterwards (seen titles dropped, chips
-// enforced, the order nudged by the person's fit).
-//
-// The prompt is laid out for the prompt cache (lib/llm.js):
-//   1. SYSTEM    the instructions, every chip's meaning, the four flavours,
-//                examples: the same bytes for every search. ~1,350 tokens, past
-//                the model's 512-token cache minimum.
-//   2. VIEWER    the person: the same bytes until their history changes.
-//   3. REQUEST   the mood, the film/series split, the chips as hard rules, the
-//                flavour, how many. Never cached.
-// The cache lives an hour (writes cost 2x instead of 1.25x): a household searches in
-// bursts, sometimes an hour apart. A search costs about a sixth of a cent, nearly
-// all of it output; the same question from the same person is kept for a day.
+// The prompt is laid out for the prompt cache (lib/llm.js), most stable first:
+// SYSTEM (the same bytes for every search), VIEWER (the same until that person's
+// history changes), REQUEST (never cached). The cache lives an hour: a household
+// searches in bursts, sometimes an hour apart.
 const config = require("../config");
 const { wordsOf: norm } = require("../lib/util");
 

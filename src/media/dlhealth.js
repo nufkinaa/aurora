@@ -1,27 +1,18 @@
-// Is a running download ALIVE? Every rule that tells "slow but alive" from "stalled"
-// from "dead", as pure functions over plain numbers. The queue (media/downloads.js)
-// feeds it one attempt at a time and acts on the answer. `t` is a MONOTONIC clock,
-// so a clock jump does not make every download look stuck at once.
-//
-// THE STATES (one per attempt, recomputed on every look):
-//   starting   still inside its grace: details being fetched, peers being found
+// Is a running download ALIVE? Pure rules over plain numbers; the queue
+// (media/downloads.js) feeds one attempt at a time and acts on the answer. `t` is a
+// MONOTONIC clock, so a clock jump does not make every download look stuck.
+//   starting   inside its grace: details being fetched, peers being found
 //   ok         bytes are arriving at a useful rate
-//   slow       bytes keep arriving, but under SLOW_BPS for a while. It stops
-//              counting against "Downloads at once" ONLY when the line itself
-//              has room: on a full line, starting more makes each slower still.
-//   stalled    nothing is arriving: no details, nobody to connect to, or no
-//              new bytes for a few minutes. It never holds a slot but stays in
-//              the engine, still looking, so if a seeder comes back it carries on.
-//   dead       stalled for long enough that waiting is pointless: the queue
-//              moves the job to the next-best copy (media/dlfallback.js).
-//
-// A stalled attempt counts as healthy again only once it has really moved
-// (RECOVER_BYTES new bytes, or a burst of speed): one stray piece from a passing
-// peer must not flip it back and forth.
-//
-// The numbers: a healthy swarm hands over a magnet's details in seconds and the
-// first bytes within a minute. PARKING happens in minutes, as it costs nothing; only
-// the SWITCH to another copy waits the longer "dead" time. See docs/downloads.md.
+//   slow       under SLOW_BPS for a while. It stops counting against "Downloads
+//              at once" ONLY when the line has room: on a full one, starting
+//              more makes each slower still
+//   stalled    nothing is arriving. It never holds a slot but stays in the
+//              engine, still looking
+//   dead       stalled so long that the queue moves on (media/dlfallback.js)
+// A stalled attempt is healthy again only once it has really moved (RECOVER_BYTES,
+// or a burst of speed): one stray piece must not flip it back and forth. PARKING
+// happens in minutes, as it costs nothing; only the SWITCH to another copy waits
+// longer. See docs/downloads.md.
 "use strict";
 const { numbersOver } = require("../lib/util");
 
@@ -73,10 +64,8 @@ const fmtMin = (ms) => {
 //   avail       share of the still-missing pieces that someone connected has
 //               (null: not measured)   availLowSince: since when avail < 1
 //   hs          this function's memory: { state, since, stallBytes, slowSince }
+// `env.lineFree`: the line and the admin's cap have room.
 // Returns { state, code, why, since, holdsSlot } and updates att.hs.
-//
-// `env.lineFree`: the line and the admin's cap have room (a slow attempt may stop
-// counting). Default true.
 const assess = (att, t, cfg = DEFAULTS, env = {}) => {
   const hs = att.hs || (att.hs = { state: "starting", since: t, stallBytes: 0, slowSince: 0 });
   const verdict = judge(att, t, cfg, env, hs);

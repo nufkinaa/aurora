@@ -1,30 +1,22 @@
 // FRANCHISES, the curated list: one JSON file per franchise in ./list (not ./data:
-// .gitignore keeps every data/ folder out of git).
-//
-// TMDB collections (tmdb.js) cover most film series, but they split the big shared
-// universes, know nothing of the TV series between the films, and need a TMDB key.
-// So the big ones are written down here, with their viewing orders.
-// tools/franchises/snapshot.js asks Cinemeta for every id and writes
-// test/fixtures/franchise-meta.json, which test/franchises-data.test.js holds the
-// list to.
+// .gitignore keeps every data/ folder out of git). TMDB collections split the big
+// shared universes and know nothing of the TV series between the films, so the big
+// ones are written down here. tools/franchises/snapshot.js asks Cinemeta for every
+// id and writes test/fixtures/franchise-meta.json, which a test holds the list to.
 //
 // A FILE (list/<id>.json):
 //   id          the file's name, [a-z0-9-]
 //   name        "Marvel Cinematic Universe"
-//   the         true → "Part of the Marvel Cinematic Universe" (false: "Part of Star Wars")
-//   priority    a title in two franchises shows the higher one (MCU over Spider-Man)
+//   the         true → "Part of the Marvel Cinematic Universe"
+//   priority    a title in two franchises shows the higher one
 //   entries     IN RELEASE ORDER: { imdbId, tmdbId, type: "movie"|"series", title, year,
 //               date: "YYYY-MM-DD" (first release), optional?: true, note?: "…" }
-//               optional = may be skipped (a series between the films, a spin-off):
-//               it is listed on the franchise page, never counted ("12 of 34") and
-//               never offered by the end card or Home's next film
-//   story       (optional) every entry's imdbId in STORY / timeline order
-//   tmdbCollections  the TMDB collection ids this franchise already covers, so a
-//               film of one is shown under the curated franchise, not twice
+//               optional = may be skipped: listed on the franchise page, never
+//               counted ("12 of 34") and never offered as the next one
+//   story       (optional) every entry's imdbId in STORY order
+//   tmdbCollections  the TMDB collection ids this franchise already covers
 //   sources     where the entries and the orders were checked (URLs / names)
 //   notes       (optional) how the orders were decided
-//
-// Read once, at the first ask; the files change only with a release.
 "use strict";
 const fs = require("fs");
 const path = require("path");
