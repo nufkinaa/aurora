@@ -799,7 +799,6 @@ const requestProfile = async ({ name, color, avatar, password, realName, note, i
 };
 
 const pendingList = () => store.data.pending.map(pendingPub);
-const pendingCount = () => store.data.pending.length;
 
 // Promote a request into a real profile, password hash and all. Idempotency
 // matters: two clicks on Approve must not create two profiles, so the request is
@@ -2028,7 +2027,6 @@ module.exports = {
   setPassword,
   requestProfile,
   pendingList,
-  pendingCount,
   approveRequest,
   rejectRequest,
   recordAccess,
