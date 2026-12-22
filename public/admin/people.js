@@ -15,7 +15,7 @@ export const stateOf = (p) => {
   if (p.mustReset) return "Has to choose a new password";
   return p.lastSeen ? `Last here ${ago(p.lastSeen)}` : p.claimed ? "Never been here" : "Has never signed in";
 };
-const personRow = (p) => row({ to: `people/${p.id}`, lead: h`<span class="face-spot ${p.live.length ? "on" : ""}">${face(p)}</span>`, name: nm(p.name), note: h`${stateOf(p)}${p.childMode && p.childMode.on ? ". Children's mode" : ""}` });
+const personRow = (p) => row({ to: `people/${p.id}`, lead: h`<span class="face-spot ${p.live.length ? "on" : ""}">${face(p)}</span>`, name: nm(p.name), note: h`${stateOf(p)}${p.childMode && p.childMode.on ? ". Children mode" : ""}` });
 
 const D = 86400e3;
 const groups = (all) => {
@@ -100,7 +100,7 @@ export default {
         s.draw();
         try { await post("/api/admin/remote", { household: s.data.remote.household }); } catch (e) { s.data.remote.household = !s.data.remote.household; s.draw(); throw e; }
       },
-      pin: (_, s) => sheet(() => h`<form><h2>House PIN</h2><p>A grown-up's profile without a password opens with it while children's mode is on somewhere.</p><label class="field"><span>4 to 6 digits</span><input name="pin" inputmode="numeric" maxlength="6" autocomplete="off"></label>${buttons(s.data.kidsPinNeeded ? cancel() : btn("none", "Remove it", { cls: "quiet red" }), btn("yes", "Save", { cls: "white" }))}</form>`, {
+      pin: (_, s) => sheet(() => h`<form><h2>House PIN</h2><p>A grown-up's profile without a password opens with it while Children mode is on somewhere.</p><label class="field"><span>4 to 6 digits</span><input name="pin" inputmode="numeric" maxlength="6" autocomplete="off"></label>${buttons(s.data.kidsPinNeeded ? cancel() : btn("none", "Remove it", { cls: "quiet red" }), btn("yes", "Save", { cls: "white" }))}</form>`, {
         none: async ({ sheet: x }) => { await post("/api/admin/kids-pin", { pin: "" }); x.close(); toast("The house PIN is gone"); s.load({ quiet: true }); },
         yes: async ({ sheet: x }) => { await post("/api/admin/kids-pin", { pin: x.el.querySelector("input").value.trim() }); x.close(); toast("Saved"); s.load({ quiet: true }); },
       }),

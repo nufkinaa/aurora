@@ -7,8 +7,8 @@ const EVENT = {
   "reset-asked": "Asked for a new password", "reset-approved": "You gave a code", "reset-declined": "You said no to a code",
   "reset-code-given": "You gave a code", "reset-code-wrong": "Typed a wrong code", "reset-verified": "Proved who they are", "reset-email-sent": "Got a link by email",
   "password-reset": "Chose a new password", "password-changed": "Changed the password", "password-set": "Chose a first password", "password-set-by-admin": "You set the password", "password-setup-asked": "Has to choose a first password",
-  "google-signup": "Asked to join with Google", "child-mode-on": "Turned children's mode on", "child-mode-off": "Turned children's mode off", "child-mode-age": "Changed the age in children's mode",
-  "child-passcode-reset": "Cleared the children's mode passcode", "child-passcode-google": "Used Google instead of the passcode",
+  "google-signup": "Asked to join with Google", "child-mode-on": "Turned Children mode on", "child-mode-off": "Turned Children mode off", "child-mode-age": "Changed the age in Children mode",
+  "child-passcode-reset": "Cleared the Children mode passcode", "child-passcode-google": "Used Google instead of the passcode",
 };
 const upTo = (age) => (age === 0 ? "films for all ages" : `films up to age ${age}`);
 
@@ -34,8 +34,8 @@ const view = (p, s) => {
         act: a.banned ? btn("free", "Unblock", { id: a.ip, cls: "small glass" }) : btn("ban", "Block", { id: a.ip, cls: "small quiet" }),
       }))}</div>${btn("kick", "Sign out everywhere", { cls: "more" })}` : h`<p class="still">Nowhere yet.</p>`)}
       ${section("This profile", h`<div class="rows">
-        ${cm.on ? row({ name: "Children's mode", note: `Shows ${upTo(cm.maxAge)}. Turned on ${cm.since ? ago(cm.since) : "in their settings"}.`, act: toggle("child", true, "Children's mode") }) : ""}
-        ${cm.passcodeSet ? row({ name: "Children's mode passcode", note: "Forgotten? Clear it: the mode goes off and they choose a new one.", act: btn("passcode", "Clear", { cls: "small glass" }) }) : ""}
+        ${cm.on ? row({ name: "Children mode", note: `Shows ${upTo(cm.maxAge)}. Turned on ${cm.since ? ago(cm.since) : "in their settings"}.`, act: toggle("child", true, "Children mode") }) : ""}
+        ${cm.passcodeSet ? row({ name: "Children mode passcode", note: "Forgotten? Clear it: the mode goes off and they choose a new one.", act: btn("passcode", "Clear", { cls: "small glass" }) }) : ""}
         ${p.hasPassword && !p.mustReset ? row({ name: "New password", note: "Signs them out and makes them choose another.", act: btn("reset", "Ask for one", { cls: "small glass" }) }) : ""}
         ${p.locked ? "" : row({ name: "Pause this profile", note: "Nobody can use it until you let them back in.", act: btn("lock", "Pause", { cls: "small glass" }) })}
         ${row({ name: "Delete this profile", note: "Their list, ratings and places in films go with it.", act: btn("remove", "Delete", { cls: "small quiet red" }) })}</div>`)}
@@ -85,11 +85,11 @@ const on = {
     s.data.childMode.on = false;
     s.draw();
     await post(`${at(s)}/child-mode`, { on: false });
-    toast(`Children's mode is off for ${s.data.name}`);
+    toast(`Children mode is off for ${s.data.name}`);
     return again(s);
   },
   passcode: async (_, s) => {
-    if (!await ask({ title: "Clear the passcode?", text: "Children's mode goes off on every device. Turning it on again asks for a new passcode.", yes: "Clear it" })) return;
+    if (!await ask({ title: "Clear the passcode?", text: "Children mode goes off on every device. Turning it on again asks for a new passcode.", yes: "Clear it" })) return;
     await post(`${at(s)}/child-mode`, { clearPasscode: true });
     toast("The passcode is cleared");
     return again(s);

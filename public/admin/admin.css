@@ -228,3 +228,4 @@ body:has(dialog[open]) #toast { inset: calc(14px + env(safe-area-inset-top)) aut
 .btn.link { display: inline; height: auto; padding: 0; color: var(--ink); font-size: inherit; font-weight: 600; }
 .btn.more { height: 48px; padding: 0; color: var(--ink2); }
 .dot.bad { background: var(--red); } .alarm { color: var(--red); font-weight: 560; }
+@media (pointer: coarse) { .btn.small { position: relative; } .btn.small::after { content: ""; position: absolute; inset: -4px; } .sw { box-sizing: content-box; margin: -7px; border: 7px solid transparent; border-radius: 23px; background-clip: padding-box; } }
