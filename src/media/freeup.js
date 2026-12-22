@@ -20,6 +20,7 @@
 const scanner = require("./scanner");
 const profiles = require("../profiles");
 const inuse = require("../lib/inuse");
+const { pad2: pad } = require("../lib/util");
 
 // The library as a deletable tree: movies and shows → seasons → episodes,
 // every row with its size on disk and the numbers that answer "is it safe to
@@ -97,7 +98,6 @@ const agoText = (t, now = Date.now()) => {
   return y === 1 ? "over a year ago" : `over ${y} years ago`;
 };
 const people = (n) => (n === 1 ? "1 person" : `${n} people`);
-const pad = (n) => String(n || 0).padStart(2, "0");
 
 // Every suggestion, in the order they are offered. Each: { id, kind: "movie" |
 // "episode", name, title, year?, cover, show?: { id, title, cover }, season?,

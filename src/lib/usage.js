@@ -11,6 +11,7 @@
 const fs = require("fs");
 const path = require("path");
 const config = require("../config");
+const { pct } = require("./util");
 
 const DIR = path.join(config.DATA_DIR, "usage");
 const MAX_FILE_BYTES = 30 * 1024 * 1024;
@@ -19,7 +20,6 @@ const SAMPLE = 400; // per-key reservoir for percentiles
 const NAME_RE = /^[a-z][a-z0-9_]{0,31}$/;
 const KEY_RE = /^[a-z][a-z0-9_]{0,23}$/;
 const DEVICES = new Set(["phone", "tablet", "desktop", "tv"]);
-const LOOKS = new Set(["glass", "legacy", "tv"]); // "tv": the Android TV app (it has one look of its own)
 // Which app sent it: the site, the TV app, the Android phone app. A batch
 // that does not say (the site, an older TV build) is read from its look.
 const APPS = new Set(["web", "tv", "phone"]);
@@ -49,7 +49,6 @@ const fresh = () => ({
   events: 0,
   batches: 0,
   devices: {}, // class -> events
-  looks: {},
   apps: {}, // web|tv|phone -> events
   routes: {}, // pattern -> { n, ms: [], byDevice: {} }
   features: {}, // name -> { n, byDevice: {} }
@@ -79,14 +78,9 @@ const sample = (arr, v) => {
   if (arr.length < SAMPLE) arr.push(v);
   else arr[Math.floor(Math.random() * arr.length)] = v; // reservoir-ish: bounded, unbiased enough
 };
-const pct = (arr, p) => {
-  if (!arr.length) return null;
-  const s = arr.slice().sort((a, b) => a - b);
-  return s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))];
-};
 
 const apply = (batch) => {
-  const { profile, sid, device, look, events } = batch;
+  const { profile, sid, device, events } = batch;
   const app = appOf(batch);
   agg.batches++;
   for (const ev of events) {
@@ -94,7 +88,6 @@ const apply = (batch) => {
     if (!agg.since || ev.t < agg.since) agg.since = ev.t;
     if (!agg.last || ev.t > agg.last) agg.last = ev.t;
     if (room(agg.devices, device)) bump(agg.devices, device);
-    if (room(agg.looks, look)) bump(agg.looks, look);
     bump(agg.apps, app);
     const day = dayOf(ev.t);
     const pd = (agg.profilesByDay[day] = agg.profilesByDay[day] || new Set());
@@ -192,7 +185,6 @@ const validate = (body, now = Date.now()) => {
   if (!/^[A-Za-z0-9_-]{1,40}$/.test(profile)) return null;
   const sid = String(body.sid || "").slice(0, 16).replace(/[^a-z0-9]/gi, "") || "none";
   const device = DEVICES.has(body.device) ? body.device : "desktop";
-  const look = LOOKS.has(body.look) ? body.look : "glass";
   const raw = Array.isArray(body.events) ? body.events.slice(0, 50) : [];
   const events = [];
   for (const ev of raw) {
@@ -207,7 +199,7 @@ const validate = (body, now = Date.now()) => {
     events.push({ n: ev.n, t, p });
   }
   if (!events.length) return null;
-  return { profile, sid, device, look, app: appOf({ app: body.app, look }), events };
+  return { profile, sid, device, app: appOf(body), events };
 };
 
 // ---------- persistence ----------
@@ -294,7 +286,6 @@ const summary = () => {
     events: agg.events,
     batches: agg.batches,
     devices: agg.devices,
-    looks: agg.looks,
     apps: agg.apps,
     routes: top(agg.routes, 20).map(([r, v]) => ({ route: r, n: v.n, p50: pct(v.ms, 50), p90: pct(v.ms, 90), byDevice: v.byDevice })),
     features: top(agg.features, 30).map(([f, v]) => ({ feature: f, n: v.n, byDevice: v.byDevice })),
@@ -340,7 +331,7 @@ const text = () => {
   const s = summary();
   const lines = [];
   lines.push(`Aurora usage — ${s.events} events in ${s.batches} batches` + (s.since ? `, ${new Date(s.since).toISOString().slice(0, 10)} → ${new Date(s.last).toISOString().slice(0, 10)}` : ""));
-  lines.push(`Devices: ${devs(s.devices) || "–"} · Looks: ${devs(s.looks) || "–"} · Apps: ${devs(s.apps) || "–"}`);
+  lines.push(`Devices: ${devs(s.devices) || "–"} · Apps: ${devs(s.apps) || "–"}`);
   lines.push("");
   lines.push("Screens (views · p50 / p90 to painted · by device)");
   for (const r of s.routes) lines.push(`  ${r.route}  ${r.n} · ${fmtMs(r.p50)} / ${fmtMs(r.p90)} · ${devs(r.byDevice)}`);

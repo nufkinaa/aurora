@@ -29,6 +29,7 @@ const torrent = require("./torrent");
 const realtime = require("../realtime");
 const notify = require("../lib/notify");
 const disk = require("../lib/disk");
+const { pad2, folderKey } = require("../lib/util");
 let aria2 = require("./aria2"); // `let`: the tests swap in a fake engine (_internals.setEngine)
 const imdb = require("./imdb");
 const websubs = require("./websubs");
@@ -360,8 +361,6 @@ const safeName = (s) =>
     .trim()
     .replace(/[. ]+$/, "") // no trailing dot/space (Windows)
     .slice(0, 120) || "Untitled";
-
-const pad2 = (n) => String(n).padStart(2, "0");
 
 const isValidHash = (h) => typeof h === "string" && /^[a-z0-9]{32,40}$/i.test(h);
 
@@ -1052,17 +1051,6 @@ const fail = (job, message) => {
 // aria2 models it and the only arrangement that doesn't fight itself — the
 // previous engine ran a client per job over a shared directory and they
 // corrupted each other's bookkeeping.
-
-// Folder identity, ignoring a trailing "(2005)". We name new folders
-// "<Title> (<Year>)", but a library built by hand usually says just "<Title>" —
-// and those are the same show. Comparing them this way is what stops a
-// downloaded episode from starting a second, rival copy of a series you already
-// have. (This is only about matching; new folders still get the year.)
-const folderKey = (name) =>
-  String(name || "")
-    .replace(/\s*\((?:19|20)\d{2}\)\s*$/, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "");
 
 // Pick the folder a title belongs in, given what's already on disk. Exported for
 // tests: this is the rule that decides whether a download joins your library or

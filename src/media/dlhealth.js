@@ -42,6 +42,7 @@
 //     minutes (it costs nothing: the download keeps looking) and only the
 //     SWITCH to another copy waits the longer "dead" time.
 "use strict";
+const { numbersOver } = require("../lib/util");
 
 const KIB = 1024;
 const MIB = 1024 * 1024;
@@ -71,16 +72,7 @@ const DEFAULTS = {
 
 // config.json "downloadHealth": { "metaDeadMs": 600000, … } overrides one
 // number; anything that is not a non-negative number is ignored.
-const resolveConfig = (raw) => {
-  const cfg = { ...DEFAULTS };
-  if (raw && typeof raw === "object") {
-    for (const k of Object.keys(DEFAULTS)) {
-      const v = raw[k];
-      if (typeof v === "number" && Number.isFinite(v) && v >= 0) cfg[k] = v;
-    }
-  }
-  return cfg;
-};
+const resolveConfig = (raw) => numbersOver(DEFAULTS, raw);
 
 const fmtMin = (ms) => {
   const m = Math.round(ms / MIN);

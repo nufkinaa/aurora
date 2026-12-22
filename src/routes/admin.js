@@ -220,13 +220,9 @@ router.post("/api/admin/drives/stop-using", async (req, res) => {
   }
 });
 
-// True when `dir` is strictly INSIDE one of the roots (never a root itself) —
-// the only folders this API is ever allowed to delete.
-const insideARoot = (dir, roots) =>
-  roots.some((root) => {
-    const rel = path.relative(path.resolve(root), path.resolve(dir));
-    return rel && !rel.startsWith("..") && !path.isAbsolute(rel);
-  });
+// (strictly INSIDE one of the roots, never a root itself: the only folders
+// this API may delete)
+const { insideARoot } = libfiles;
 
 // Delete ONE video file — elia's "specific episode" ask (2026-08-26: HARD
 // delete, no trash; profile watch-state is KEPT — it re-links if the file

@@ -33,6 +33,7 @@ const router = express.Router();
 // made as a kids profile passes straight through, untouched (lib/kids.js has
 // the rules and says how a request is recognised as a kids one).
 const kids = require("../lib/kids");
+const { listEntry, tidy } = require("../lib/util");
 const kidsDeps = {
   closed: () => authmodeLib().get() === "closed",
   session: (req) => {
@@ -144,7 +145,6 @@ router.post("/api/presence/bye", (req, res) => {
 
 router.post("/api/play-mark/:id", (req, res) => {
   const b = req.body || {};
-  const tidy = (v, n) => String(v == null ? "" : v).replace(/[\x00-\x1f\x7f]/g, "").slice(0, n);
   const name = tidy(b.name, 32);
   const ms = Math.max(0, Math.min(600000, parseInt(b.ms, 10) || 0));
   // (a start-up's steps are one longer field: "open:12,item:40,…,frame:3100")
@@ -278,21 +278,6 @@ router.post("/api/intro/:key", (req, res) => {
   intros.save();
   res.json({ ok: true, ...intros.data[key] });
 });
-
-// Drop the episode tree from a LIST entry.
-//
-// `seasons` is 75% of /api/library and 74% of /api/home — 762 KB of the home
-// payload, because a show that lands in three rows was sent with its whole tree
-// three times over (651 of 951 item objects in one response were duplicates).
-// Nothing that renders a list touches it: every consumer (the detail page's
-// mergeSeasons, the player's Up Next) reads seasons off /api/item/:id, which is
-// untouched. `episodeCount` is a scalar the scanner already stores separately,
-// so "93 episodes" still renders.
-const listEntry = (i) => {
-  if (!i || !i.seasons) return i;
-  const { seasons, ...rest } = i;
-  return rest;
-};
 
 // Non-secret display config the client needs before a profile is picked.
 // authMode tells the client whether to boot into the login screen; google

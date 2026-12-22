@@ -51,6 +51,7 @@ const tax = require("./recs/taxonomy");
 const recsLib = lazy(require, "./recs");
 const rankLib = lazy(require, "./recs/rank");
 const profilesLib = lazy(require, "../profiles");
+const { pad2 } = require("../lib/util");
 
 // ---------- the vibes ----------
 // A seat picks up to MAX_VIBES. `genres` / `themes` / `not` work like the
@@ -262,7 +263,6 @@ const SCHEMA = {
   },
 };
 
-const pad2 = (n) => String(n).padStart(2, "0");
 const lengthWord = (c) => {
   if (!c.runtime) return c.type === "show" ? "series" : "";
   if (c.type === "show") return `${c.runtime} min episodes`;

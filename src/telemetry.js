@@ -13,6 +13,7 @@ const crypto = require("crypto");
 const config = require("./config");
 const { JsonStore } = require("./lib/jsonstore");
 const watchtime = require("./lib/watchtime");
+const { dayKey } = require("./lib/util");
 
 const sessions = new JsonStore(path.join(config.DATA_DIR, "watch-sessions.json"), []);
 const hourly = new JsonStore(path.join(config.DATA_DIR, "telemetry-hours.json"), {});
@@ -368,12 +369,6 @@ const start = (getGauges) => {
 };
 
 // ---------- analytics (computed from sessions) ----------
-
-const dayKey = (iso) => {
-  // Local calendar day, so the charts match the household's clock
-  const d = new Date(iso);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
 
 // Seconds this profile has watched TODAY (local calendar day, same as the
 // charts). Read-only over the sessions already recorded — nothing new is

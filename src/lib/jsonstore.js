@@ -57,6 +57,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const sqlitestore = require("./sqlitestore");
+const { sleepSync, md5, mtimeOf } = require("./util");
 
 const DEBOUNCE_MS = 1500;
 const GOOD_EVERY_MS = 10 * 60 * 1000; // a last-good copy at most this often
@@ -126,8 +127,6 @@ const kindFor = (filePath) => {
   if (path.resolve(filePath).split(path.sep).includes("cache")) return "cache";
   return "state";
 };
-
-const sleepSync = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch {} };
 
 // Test seam: the file-system calls a write makes, replaceable one by one.
 const io = {
@@ -340,9 +339,7 @@ const readChecked = (file, check, { keepRaw = false } = {}) => {
   return { ok: true, data, bytes: Buffer.byteLength(raw), ...(keepRaw ? { raw } : {}) };
 };
 
-const md5 = (text) => crypto.createHash("md5").update(text).digest("hex");
 const digest = (text) => (text.length < 262144 ? text : `${text.length}:${crypto.createHash("md5").update(text).digest("hex")}`);
-const mtimeOf = (file) => { try { return fs.statSync(file).mtimeMs; } catch { return 0; } };
 
 // ------------------------------------------------------ the recovery record
 // <dir>/store-recovery.json: what was recovered, from what, and what was

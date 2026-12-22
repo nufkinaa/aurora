@@ -7,10 +7,7 @@ const gate = require("../lib/torrentgate");
 
 const router = express.Router();
 
-const adminOnly = (req, res, next) => {
-  if (!realtime.isAdmin(req)) return res.status(403).json({ error: "Admin access required" });
-  next();
-};
+const { adminOnly } = realtime;
 
 // Who is asking: the session's profile in closed mode, else the profile id
 // the client says it is (open mode trusts that everywhere). The name comes

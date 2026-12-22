@@ -28,6 +28,7 @@ const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
 const backup = require("./backup");
+const { readJson } = require("./util");
 
 const PENDING_FILE = "restore-pending.json";
 const LAST_FILE = "restore-last.json";
@@ -37,7 +38,6 @@ const ASIDE_PREFIX = "before-restore-";
 
 const { tarPack, sha256, verifyBufferSync, nameFor, EXCLUDE_FILES, INCLUDE_DIRS } = backup._internals;
 
-const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
 const write = (file, data) => require("./jsonstore").atomicWriteSync(file, typeof data === "string" || Buffer.isBuffer(data) ? data : JSON.stringify(data, null, 1));
 const stamp = (ms) => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\..*$/, "").replace("T", "-");
 

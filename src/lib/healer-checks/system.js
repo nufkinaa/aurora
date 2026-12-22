@@ -15,6 +15,7 @@ const librootsLib = lazy(require, "../libroots");
 const fs = require("fs");
 const path = require("path");
 const { fmtBytes, fmtAge, plural, pressFor } = require("./util");
+const { readJson } = require("../util");
 
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
@@ -322,7 +323,6 @@ const lockDrift = (lock, installed) => {
   return out;
 };
 
-const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
 let driftMemo = { key: "", drift: null };
 const gatherDrift = (root) => {
   const a = path.join(root, "package-lock.json");

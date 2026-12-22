@@ -29,6 +29,7 @@
 // A route that can answer from memory (lib/answermemo.js) does so BEFORE it
 // enters the lane: a cached answer is never queued.
 "use strict";
+const netaddr = require("./netaddr");
 
 const DEFAULTS = {
   perClient: 4, // in hand at once, per client
@@ -177,11 +178,7 @@ const createLane = (opts = {}) => {
       const sid = req.headers["x-session"] || (req.headers.cookie && /(?:^|;\s*)aurora_session=([^;]+)/.exec(req.headers.cookie) || [])[1]; // lib/authz.js COOKIE
       if (sid) return `s:${String(sid).slice(0, 24)}`;
     } catch {}
-    // the address as lib/ratelimit.js reads it: X-Forwarded-For only from a
-    // trusted proxy, so a client cannot make itself many clients with a header
-    let ip;
-    try { ip = require("./ratelimit")._internals.addressOf(req); } catch { ip = String((req.socket && req.socket.remoteAddress) || "?").replace("::ffff:", ""); }
-    return `a:${ip}`;
+    return `a:${netaddr.clientIp(req)}`;
   };
 
   // Express middleware for a heavy route. The slot is held until the answer

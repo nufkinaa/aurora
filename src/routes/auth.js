@@ -476,10 +476,7 @@ router.post("/api/auth/device/poll", (req, res) => {
 });
 
 // ---------- admin ----------
-const adminOnly = (req, res, next) => {
-  if (!realtime.isAdmin(req)) return res.status(403).json({ error: "Admin access required" });
-  next();
-};
+const { adminOnly } = realtime;
 
 // The sign-in rollout switch, LIVE — no restart, no config edits. Leaving
 // "open" takes a one-time backup of profiles.json (claiming writes into it).

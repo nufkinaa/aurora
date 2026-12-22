@@ -32,6 +32,7 @@
 const path = require("path");
 const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
+const { tidy } = require("../lib/util");
 
 const DAY = 24 * 3600 * 1000;
 const TTL = {
@@ -250,9 +251,6 @@ const trailerFor = async ({ imdbId, type } = {}, now = Date.now()) => {
 };
 
 // ---------------------------------------------------------------- TV reports
-// A TV saying a trailer failed: one log line and one count. `stage` is
-// "resolve" (no playable URL came out) or "play" (the player gave up).
-const tidy = (v, n) => String(v == null ? "" : v).replace(/[\x00-\x1f\x7f]/g, "").slice(0, n);
 const report = (b = {}, who = "") => {
   b = b && typeof b === "object" ? b : {};
   const source = ["apple", "youtube"].includes(b.source) ? b.source : "other";

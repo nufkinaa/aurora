@@ -10,6 +10,7 @@
 // text log. Memory only: a day's worth at most; the healer keeps the daily
 // totals it compares against (healer-checks/stats.js).
 "use strict";
+const { pct } = require("./util");
 
 const MAX_PLAYS = 1500;
 const KEEP_MS = 26 * 3600 * 1000;
@@ -85,12 +86,6 @@ const troubledJustNow = (ip, now = Date.now(), withinMs = 120000) => {
     return !!p.stallOpenAt || p.lastName === "error";
   }
   return false;
-};
-
-const pct = (arr, p) => {
-  if (!arr.length) return null;
-  const s = arr.slice().sort((a, b) => a - b);
-  return s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))];
 };
 
 // PURE: a list of play records -> the numbers. `sinceMs` is the window.

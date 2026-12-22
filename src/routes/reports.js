@@ -20,10 +20,7 @@ const TRAIL_KEEP = 100;
 const trailLib = require("../lib/reporttrail");
 const router = express.Router();
 
-const adminOnly = (req, res, next) => {
-  if (!realtime.isAdmin(req)) return res.status(403).json({ error: "Admin access required" });
-  next();
-};
+const { adminOnly } = realtime;
 
 const clean = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
 const STEP_RE = /^[a-z]{2,10}$/;

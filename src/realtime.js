@@ -6,6 +6,8 @@ const WebSocket = require("ws");
 const config = require("./config");
 const telemetry = require("./telemetry");
 const { JsonStore } = require("./lib/jsonstore");
+const netaddr = require("./lib/netaddr");
+const { deviceWord } = require("./lib/util");
 // Imports that have to stay inside functions (circular), asked for once
 // instead of on every call — lib/lazy.js has the why.
 // (One ran per socket per broadcast, another per WebSocket message.)
@@ -69,7 +71,6 @@ const wsMode = () => {
   return ["log", "enforce", "off"].includes(rm) ? rm : "enforce"; // (the rate limits' own default)
 };
 const hygiene = { deadPeers: 0, missedBeats: 0, skippedSends: 0, closedSlow: 0, oversize: 0, droppedMessages: 0, closedChatty: 0, overAddressLimit: 0, refusedAddressLimit: 0 };
-const isPrivateIp = (a) => a === "127.0.0.1" || a === "::1" || a.startsWith("10.") || a.startsWith("192.168.") || /^172\.(1[6-9]|2\d|3[01])\./.test(a);
 let saidAddressAt = 0;
 
 // One beat: a socket that has not answered the last ping is ended, the
@@ -118,10 +119,6 @@ const parseDevice = (ua = "") => {
   const device = os === "TV" ? "TV" : /mobile/i.test(ua) ? "Mobile" : "Desktop";
   return { browser, os, device };
 };
-
-const clientIp = (req) =>
-  (req.headers["x-forwarded-for"]?.split(",")[0] || req.socket.remoteAddress || "?")
-    .replace("::ffff:", "");
 
 const publicClient = (c) => ({
   id: c.id,
@@ -371,8 +368,6 @@ const recordWatch = (client, content) => {
   broadcastAdmins({ type: "watch_history_update" });
 };
 
-const isLocal = (ip) => ip === "127.0.0.1" || ip === "::1" || ip === "localhost";
-
 // Admin access requires the password from AURORA_ADMIN_PASSWORD in `.env` (or
 // "adminPassword" in config.json). With none configured, every admin surface
 // stays locked — there is no default and no localhost bypass.
@@ -390,6 +385,9 @@ const isAdmin = (req) => {
   const pw = (req.query && req.query.pw) || req.headers["x-admin-password"];
   return validAdminPassword(pw);
 };
+// Middleware for the admin's own routes.
+const adminOnly = (req, res, next) =>
+  (module.exports.isAdmin(req) ? next() : res.status(403).json({ error: "Admin access required" }));
 
 // Who is this socket? Read once, when it connects, from the session the
 // upgrade request carries (browsers send their cookie on a same-origin
@@ -494,10 +492,9 @@ const handleMessage = (client, data, ws) => {
       // The phone app the same way: a phone ("Mobile", the admin's word for
       // one), which build ("Aurora phone 1.0.0"), which handset.
       if (data.app === "tv" || data.app === "phone") {
-        const tidy = (v, n) => String(v == null ? "" : v).replace(/[^\w .·()+-]/g, "").slice(0, n);
         client.device = data.app === "tv"
-          ? { device: "TV", browser: tidy(data.build, 24) || "Aurora TV", os: tidy(data.model, 40) || "Android TV" }
-          : { device: "Mobile", browser: tidy(data.build, 24) || "Aurora phone", os: tidy(data.model, 40) || "Android phone" };
+          ? { device: "TV", browser: deviceWord(data.build, 24) || "Aurora TV", os: deviceWord(data.model, 40) || "Android TV" }
+          : { device: "Mobile", browser: deviceWord(data.build, 24) || "Aurora phone", os: deviceWord(data.model, 40) || "Android phone" };
         client.app = data.app;
       } else if (data.app === "web") client.app = "web";
       seenOn(client, ws);
@@ -736,7 +733,7 @@ const attach = (server) => {
   });
 
   wss.on("connection", (ws, req) => {
-    const ip = clientIp(req);
+    const ip = netaddr.clientIp(req);
     try { require("./lib/signals").hit("ws", ip); } catch {}
     ws.isAlive = true;
     ws.on("pong", () => { ws.isAlive = true; });
@@ -744,20 +741,16 @@ const attach = (server) => {
     // sockets from one address
     {
       const mode = wsMode();
-      // the address as lib/ratelimit.js reads it: X-Forwarded-For only from
-      // the proxy on this machine, so a LAN device cannot pick a fresh one
-      let addr = ip;
-      try { addr = require("./lib/ratelimit")._internals.addressOf(req); } catch {}
-      ws._addr = addr;
+      ws._addr = ip;
       if (mode !== "off") {
         let mine = 0;
-        wss.clients.forEach((o) => { if (o !== ws && o._addr === addr) mine++; });
-        const cap = maxPerAddress() * (isPrivateIp(addr) ? 4 : 1);
+        wss.clients.forEach((o) => { if (o !== ws && o._addr === ip) mine++; });
+        const cap = maxPerAddress() * (netaddr.isPrivate(ip) ? 4 : 1);
         if (mine >= cap) {
           hygiene.overAddressLimit++;
           if (Date.now() - saidAddressAt > 60 * 1000) {
             saidAddressAt = Date.now();
-            console.warn(`[ws] ${mode === "enforce" ? "refused" : "would refuse (log mode)"} a socket: ${mine} already open from one ${isPrivateIp(addr) ? "LAN " : ""}address (limit ${cap})`);
+            console.warn(`[ws] ${mode === "enforce" ? "refused" : "would refuse (log mode)"} a socket: ${mine} already open from one ${netaddr.isPrivate(ip) ? "LAN " : ""}address (limit ${cap})`);
           }
           if (mode === "enforce") {
             hygiene.refusedAddressLimit++;
@@ -905,9 +898,10 @@ module.exports = {
   stats,
   bans,
   watchHistory,
-  isLocal,
+  isLocal: netaddr.isLoopback,
   isAdmin,
-  clientIp,
+  adminOnly,
+  clientIp: netaddr.clientIp,
   parseDevice,
   publicClient,
 };

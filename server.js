@@ -18,6 +18,7 @@ const scanner = require("./src/media/scanner");
 const ocr = require("./src/media/ocr");
 const online = require("./src/media/online");
 const realtime = require("./src/realtime");
+const { isPrivate } = require("./src/lib/netaddr");
 
 // Keep the server alive through library-internal throws. WebTorrent parses
 // data from untrusted peers and can throw from deep async callbacks (e.g. the
@@ -177,8 +178,7 @@ app.use(
 
 // IP bans apply to HTTP too
 app.use((req, res, next) => {
-  const ip = (req.ip || "").replace("::ffff:", "");
-  if (realtime.bans.data[ip]) return res.status(403).send("Banned");
+  if (realtime.bans.data[realtime.clientIp(req)]) return res.status(403).send("Banned");
   next();
 });
 
@@ -744,10 +744,6 @@ const lanAddress = () => {
   // — an idle-but-"Up" VPN adapter (e.g. a stale NordLynx 10.x) would otherwise
   // win the naive "first 10.* wins" pick and advertise a dead address.
   const SKIP = /nord|hamachi|radmin|tailscale|wireguard|openvpn|vethernet|vmware|virtualbox|loopback|wsl|hyper-?v/i;
-  const isPrivate = (a) =>
-    a.startsWith("192.168.") ||
-    a.startsWith("10.") ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(a);
 
   const named = [];
   for (const [name, ifaces] of Object.entries(os.networkInterfaces())) {
@@ -859,15 +855,12 @@ server.listen({ port: config.PORT, backlog: 4096 }, () => {
   }
   // Aurora's APIs assume a trusted LAN. A non-private "Network" address means
   // this box may be reachable from the internet — say so loudly.
-  const isPrivateIp = (a) =>
-    a.startsWith("192.168.") || a.startsWith("10.") || /^172\.(1[6-9]|2\d|3[01])\./.test(a) ||
-    a === "localhost";
-  if (!isPrivateIp(network)) {
+  if (!isPrivate(network)) {
     console.warn(
       require("./src/lib/authmode").get() === "closed"
         ? `    ${network} is not a private LAN address — sign-in is required for everything (auth mode "closed").`
         : `    ⚠ ${network} is not a private LAN address and sign-in is not required for everything (auth mode "${require("./src/lib/authmode").get()}") — set it to "closed" or keep inbound connections firewalled.`
     );
   }
-  if (!config.ADMIN_PASSWORD || !isPrivateIp(network)) console.log("");
+  if (!config.ADMIN_PASSWORD || !isPrivate(network)) console.log("");
 });

@@ -4,6 +4,7 @@
 // and keeps the answer per profile for CACHE_MS, so a visit to Home never
 // scans the history.
 "use strict";
+const { wordsOf: norm } = require("../util");
 
 const DAY = 86400000;
 const CACHE_MS = 5 * 60 * 1000;
@@ -17,7 +18,6 @@ const GENRE_WORD = {
 };
 
 const SHOW_RE = /\s*·\s*S\d+\s*E\d+.*$/i;
-const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 // in: { now, tzo, sessions: [{ startedAt, watchedSec, content, device }] (this
 //   person's only), progress: { itemId: row }, titles: { key: row },

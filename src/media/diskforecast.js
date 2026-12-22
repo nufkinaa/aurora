@@ -17,12 +17,10 @@
 //
 // forecast() is pure (test/diskforecast.test.js); measure() reads the queues.
 "use strict";
+const { fmtGb } = require("../lib/util");
 
 const DAY = 86400e3;
-const GB = 1024 ** 3;
 const WINDOW_DAYS = 7;
-
-const fmtGb = (b) => (b >= 100 * GB ? `${Math.round(b / GB)} GB` : b >= GB ? `${(b / GB).toFixed(1)} GB` : `${Math.max(0, Math.round(b / 1024 ** 2))} MB`);
 
 // "about 40 days" / "about 3 months" / "more than 2 years" / "less than a day"
 const howLong = (days) => {

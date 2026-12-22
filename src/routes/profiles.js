@@ -6,6 +6,7 @@ const scanner = require("../media/scanner");
 const realtime = require("../realtime");
 const telemetry = require("../telemetry");
 const authz = require("../lib/authz");
+const { deviceWord } = require("../lib/util");
 
 const router = express.Router();
 // Imports that have to stay inside functions (circular), asked for once
@@ -685,9 +686,8 @@ router.post("/api/profiles/:id/watched", gate, (req, res) => {
   const list = Array.isArray(req.body && req.body.reports) ? req.body.reports.slice(0, 50) : [];
   if (!list.length) return res.status(400).json({ error: "reports required" });
   const p = profiles.list().find((x) => x.id === req.params.id);
-  const tidy = (v, n) => String(v == null ? "" : v).replace(/[^\w .·()+-]/g, "").slice(0, n);
   const d = (req.body && req.body.device) || {};
-  const device = { device: "Mobile", browser: tidy(d.build, 24) || "Aurora phone", os: tidy(d.model, 40) || "Android phone" };
+  const device = { device: "Mobile", browser: deviceWord(d.build, 24) || "Aurora phone", os: deviceWord(d.model, 40) || "Android phone" };
   const ip = require("../realtime").clientIp(req);
   const out = list.map((r) => {
     if (!r || typeof r !== "object") return { error: "bad report" };

@@ -936,8 +936,8 @@ test("the TV's requests, through the real resolver and the gate: lists filtered,
 
 const guardReq = ({ body = {}, token = null, ip = "10.9.0.1" } = {}) => ({
   body,
-  headers: { "x-forwarded-for": ip },
-  socket: {},
+  headers: {},
+  socket: { remoteAddress: ip },
   get: (h) => (String(h).toLowerCase() === "x-profile-token" ? token : undefined),
 });
 

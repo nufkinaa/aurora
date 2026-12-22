@@ -29,6 +29,7 @@
 //
 // decide() is pure (test/adminsummary.test.js); gather() reads the modules.
 "use strict";
+const { fmtGb, clockOf, plural } = require("./util");
 
 const HOUR = 3600 * 1000;
 const DAY = 24 * HOUR;
@@ -60,15 +61,12 @@ const healthMeta = (id) => {
   return { area: "site", fix: go("Open Server", "server") };
 };
 
-const fmtGb = (b) => (b >= 100 * GB ? `${Math.round(b / GB)} GB` : b >= GB ? `${(b / GB).toFixed(1)} GB` : `${Math.round(b / 1024 ** 2)} MB`);
 const fmtSec = (ms) => (ms == null ? "?" : ms >= 10000 ? `${Math.round(ms / 1000)} s` : `${(ms / 1000).toFixed(1)} s`);
 const fmtSpeed = (bps) => (bps >= 1024 ** 2 ? `${(bps / 1024 ** 2).toFixed(1)} MB/s` : `${Math.round((bps || 0) / 1024)} KB/s`);
 const fmtUp = (sec) => {
   const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
   return d > 0 ? `${d} d ${h} h` : h > 0 ? `${h} h ${m} min` : `${m} min`;
 };
-const clockOf = (t) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
-const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 // how quickly the server picks up a request (the event loop's p99)
 const answers = (loop) => (!loop ? "" : (loop.p99Ms || 0) < 20 ? "answers at once" : `answers in ${Math.round(loop.p99Ms)} ms`);
 

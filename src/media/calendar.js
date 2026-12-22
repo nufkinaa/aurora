@@ -71,6 +71,7 @@
 // calendar with titles it knows nothing about yet warms a few in the
 // background (warmFew) — so a new title's dates arrive within minutes.
 "use strict";
+const { plural } = require("../lib/util");
 
 const DAY_MS = 24 * 3600 * 1000;
 const AHEAD_DAYS = 60;
@@ -270,8 +271,6 @@ const showWords = (eps) => {
 
 const FILM_WORDS = { cinema: "In cinemas", home: "Out to stream or buy" };
 
-// A month at a glance: "9 releases · 2 premieres · 1 film" (null: nothing).
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const monthLine = (items) => {
   if (!items.length) return null;
   const premieres = items.filter((e) => e.kind === "premiere").length;

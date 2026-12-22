@@ -12,6 +12,7 @@ const { JsonStore } = require("../lib/jsonstore");
 const lazy = require("../lib/lazy");
 const identityLib = lazy(require, "./identity");
 const kidsLib = lazy(require, "../lib/kids");
+const { wordsOf: normalize } = require("../lib/util");
 
 const cache = new JsonStore(path.join(config.CACHE_DIR, "discover.json"), {
   fetchedAt: 0,
@@ -44,12 +45,8 @@ const ask = (waiting) => (waiting ? PAGE_ASK : undefined);
 const SEARCH_ASK = { ...PAGE_ASK, strike: false };
 const searchAsk = (waiting) => (waiting ? SEARCH_ASK : undefined);
 
-const normalize = (s) =>
-  s.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
-
 // (the entities in TVMaze's HTML decoded too: see online.js)
-const { plainText } = require("../lib/htmltext");
-const stripHtml = (s) => plainText((s || "").replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
+const { stripHtml } = require("../lib/htmltext");
 
 // Map every result onto one shape the frontend renders directly
 const showItem = (s) => ({

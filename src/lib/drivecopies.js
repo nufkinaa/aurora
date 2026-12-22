@@ -64,6 +64,7 @@ const lazy = require("./lazy");
 const backup = require("./backup");
 
 const configLib = lazy(require, "../config");
+const { readJson } = require("./util");
 
 const SEC = 1000;
 const MIN = 60 * SEC;
@@ -384,7 +385,6 @@ const mainCopies = async (dir) => {
   }
   return out;
 };
-const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
 
 const status = async () => {
   const s = getSettings();

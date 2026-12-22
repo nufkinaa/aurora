@@ -28,6 +28,7 @@ const fs = require("fs");
 const path = require("path");
 const apps = require("./releases"); // (the one list of releases)
 const { icon } = require("./platform-icons");
+const { readJson } = require("./util");
 
 const ROOT = path.join(__dirname, "..", "..");
 const PUBLIC = path.join(ROOT, "public");
@@ -35,7 +36,6 @@ const PHONE_JSON = path.join(PUBLIC, "phone-version.json");
 const CHANGELOG = path.join(ROOT, "CHANGELOG.md");
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
 
 // ---------- the release notes ----------
 // "## <version> — <date>" headings, "- " bullets (the shape /api/changelog reads).

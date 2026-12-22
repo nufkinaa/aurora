@@ -24,6 +24,7 @@
 // (routes/profiles.js) gathers them. Deterministic for a given seed.
 const tax = require("./recs/taxonomy");
 const { plainText } = require("../lib/htmltext");
+const { rand01 } = require("../lib/util");
 
 const DEPTH = { movie: 1500, show: 1000 }; // how far down the catalogue's list "well-known" reaches
 const EARLY = 6; // the first cards: only the very famous
@@ -138,16 +139,6 @@ const readAnswers = (answers, byId) => {
 };
 
 // ---------- picking ----------
-// FNV-1a + a mulberry step: a stable 0..1 per (seed, id)
-const rand01 = (seed, id) => {
-  let h = 2166136261;
-  const str = `${seed}|${id}`;
-  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
-  let t = (h + 0x6d2b79f5) | 0;
-  t = Math.imul(t ^ (t >>> 15), 1 | t);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-};
 
 // Is this candidate out because of what the answers said?
 const shut = (c, read) => {

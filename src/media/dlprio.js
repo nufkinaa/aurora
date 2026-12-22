@@ -40,6 +40,7 @@
 //   * a NOW job that was not quick does not pre-empt again (hysteresis), and
 //     after a pre-emption ends nothing starts a new one for COOLDOWN_MS.
 "use strict";
+const { numbersOver } = require("../lib/util");
 
 const MIN = 60 * 1000;
 const MB = 1e6;
@@ -71,16 +72,7 @@ const DEFAULTS = {
   trickleBps: 24 * 1024,      // what a held-back download may still fetch (keeps its peers talking)
 };
 
-const resolveConfig = (raw) => {
-  const cfg = { ...DEFAULTS };
-  if (raw && typeof raw === "object") {
-    for (const k of Object.keys(DEFAULTS)) {
-      const v = raw[k];
-      if (typeof v === "number" && Number.isFinite(v) && v >= 0) cfg[k] = v;
-    }
-  }
-  return cfg;
-};
+const resolveConfig = (raw) => numbersOver(DEFAULTS, raw);
 
 // The class a job was asked in, before any ageing. `t` and `urgentUntil` are
 // wall-clock ms (urgency is set from progress reports, which are wall clock).

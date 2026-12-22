@@ -29,6 +29,8 @@
 // Barely-started rows (10 s or less, not finished) still count for nothing,
 // as before: they neither make a card nor claim the series.
 
+const { titleKey: norm } = require("../lib/util");
+
 const MAX_ITEMS = 12;
 const STARTED_S = 10;
 
@@ -68,15 +70,6 @@ const isDone = (prog, { episode = false, creditsAt = null } = {}) => {
   if (episode) return share > EP_DONE || tail <= EP_TAIL_S;
   return share >= FILM_DONE || tail <= FILM_TAIL_S;
 };
-
-// The same normalising identity.js matches titles with (ASCII words only).
-const norm = (s) =>
-  String(s || "")
-    .toLowerCase()
-    .replace(/['’]/g, "")
-    .replace(/[^a-z0-9]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
 
 // A stream episode's play-item is titled "Silo · S2 E3" (website, TV) — the
 // show's name is what is left without the episode code.
