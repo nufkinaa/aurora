@@ -57,7 +57,7 @@ em:empty { display: none; }
 .round svg { width: 21px; height: 21px; }
 .top .round[data-back] { margin-left: -4px; }
 section { margin: 34px 0 0; }
-section > header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 4px; }
+section > header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 4px; } section > header > .val { margin: 0 auto 0 -6px; }
 header > a, header > button { color: var(--ink2); font-size: 15px; font-weight: 600; padding: 8px 0; }
 .still { color: var(--ink3); padding: 10px 0; text-wrap: pretty; }
 .lead { color: var(--ink2); text-wrap: pretty; max-width: 62ch; }
@@ -191,7 +191,6 @@ label.row { cursor: pointer; }
 .verdict h1 { max-width: calc(100% - 64px); font-size: 36px; }
 .verdict p { color: var(--ink2); margin-top: 10px; max-width: 34ch; }
 .verdict .arc { --tall: 40px; margin-top: -64px; margin-bottom: -88px; }
-.verdict + .two .numbers { margin-top: 0; }
 .early { padding-top: 60px; } .top:not(.bare) + .early { padding-top: 0; }
 
 .empty { text-align: center; padding: 28px 0; }
