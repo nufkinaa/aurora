@@ -130,11 +130,12 @@ route("/party/:code", async (root, p) => {
   let party = null;
   try { party = await api.party(code); } catch {}
   if (!party || !party.item) {
-    toast("No party with that code", "👥");
-    return navigate("#/");
+    toast("No party with that code");
+    return location.replace("#/");
   }
   if (String(party.item.id).startsWith("torrent|")) state.pendingItems[party.item.id] = party.item;
-  navigate(`#/play/${encodeURIComponent(party.item.id)}?party=${code}`);
+  // (in the place of this address: Back from the film must not join again)
+  location.replace(`#/play/${encodeURIComponent(party.item.id)}?party=${code}`);
 });
 // `#/discover/series/tt123?s=2&e=5` opens season 2 with episode 5's sources
 // showing — where Up next lands for a streamed show.
