@@ -228,6 +228,10 @@ module.exports = {
   "player.mute": "wtp",
   "player.next": "wtp",
   "player.offline": "w", // the settings menu's "Save to this device" row
+  "party.ask.close": "w", // the people one asks in to watch together (public/js/recommend.js askTogether)
+  "party.ask.link": "w", // start with nobody asked: a link
+  "party.ask.person": "w",
+  "party.ask.send": "w",
   "player.party": "wtp",
   "player.party.handover": "wtp",
   "player.party.react": "wtp",

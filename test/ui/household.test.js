@@ -3,7 +3,7 @@
 // arrives, and the end of a film. (The Share sheet: title.test.js. The page with what you got
 // and what you sent: people.test.js. The rules: test/household.test.js.)
 const assert = require("node:assert/strict");
-const { suite, PHONE, certificatesSeed, shot } = require("./helpers");
+const { suite, PHONE, certificatesSeed, shot, signIn: signInAs, goto: gotoOn } = require("./helpers");
 
 const ui = suite({
   server: { seed: { "cache/certificates.json": certificatesSeed({ film1: 0, film2: 18, show: 7 }) } },
@@ -97,6 +97,42 @@ ui.test("in a big household: who might love it stands above everyone; what they 
   await page.keyboard.press("Escape");
   await page.evaluate(async (profile) => (await import("/js/ws.js")).emit({ type: "household_loved", profile }), avi.id);
   await toastSays(page, /Dana loved Arrival/);
+});
+
+ui.test("Watch together: pick who to ask in; it reaches them where they are, and only them", { viewport: PHONE }, async ({ page, goto, signIn, api, lib, context, srv }) => {
+  const dana = await person(api, "Dana");
+  const avi = await person(api, "Avi");
+  const ben = await person(api, "Ben");
+  await signIn(dana);
+  const others = [];
+  for (const who of [avi, ben]) {
+    const ctx = await context.browser().newContext({ viewport: PHONE, serviceWorkers: "block" });
+    const pg = await ctx.newPage();
+    await signInAs(pg, srv, who);
+    const hello = new Promise((ok) => pg.on("websocket", (ws) => ws.on("framesent", (f) => { if (/"type":"hello"/.test(String(f.payload))) ok(); })));
+    await gotoOn(pg, srv, "#/");
+    await pg.waitForSelector("#app .screen");
+    await hello;
+    others.push({ ctx, pg });
+  }
+  const [a, b] = others;
+  try {
+    await goto(`#/movie/${lib.film1.id}`);
+    await page.locator('[data-ui="detail.more"]').click();
+    await page.locator('[data-ui="detail.party"]').click();
+    await page.locator(`.share-people [data-pid="${avi.id}"]`).click();
+    await shot(page, "phone-16-ask-in");
+    await page.locator('[data-ui="party.ask.send"]').click();
+    await page.waitForFunction(() => /^#\/play\/.*party=/.test(location.hash));
+    await toastSays(a.pg, new RegExp(`${dana.name} is watching`));
+    await a.pg.waitForSelector('[data-ui="home.party"]');
+    await shot(a.pg, "phone-17-asked-in");
+    assert.equal(await b.pg.locator('[data-ui="home.party"]').count(), 0, "who was not asked sees nothing");
+    await a.pg.locator("#toasts .toast", { hasText: "is watching" }).locator(".toast-act").click();
+    await a.pg.waitForFunction(() => /^#\/play\/.*party=/.test(location.hash));
+  } finally {
+    for (const o of others) await o.ctx.close();
+  }
 });
 
 ui.run();

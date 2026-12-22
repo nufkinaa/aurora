@@ -438,9 +438,11 @@ const get = (code) => {
   return p ? publicParty(p) : null;
 };
 // The parties this person is offered (no `profileId`: a stranger, who sees the open ones).
-const list = (profileId = null) => [...parties.values()]
-  .filter((p) => !p.asked || (profileId && (p.asked.has(profileId) || [...p.members.values()].some((m) => m.profileId === profileId))))
-  .map(publicSummary);
+// `mine`: they are in it already, on some device of theirs.
+const list = (profileId = null) => [...parties.values()].flatMap((p) => {
+  const mine = !!profileId && [...p.members.values()].some((m) => m.profileId === profileId);
+  return !p.asked || mine || (profileId && p.asked.has(profileId)) ? [{ ...publicSummary(p), ...(mine ? { mine } : {}) }] : [];
+});
 const configure = (o = {}) => {
   for (const k of ["graceMs", "startLeadMs", "waitGiveUpMs"]) if (Number.isFinite(o[k])) opts[k] = o[k];
 };

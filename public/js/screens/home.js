@@ -249,7 +249,7 @@ export const renderHome = async (root) => {
   const paintParties = (list) => parties.replaceChildren(...(list || []).filter((p) => p.code).map((p) =>
     el("div", { class: "note" }, el("button", { type: "button", class: "note-go focusable", "data-ui": "home.party", onclick: () => navigate(`#/party/${p.code}`) },
       el("span", { html: icons.people, class: "note-icon", "aria-hidden": "true" }),
-      el("span", { class: "note-words" }, `${p.host} is watching ${p.title}`),
+      el("span", { class: "note-words" }, p.mine ? `You are watching ${p.title} together` : `${p.host} is watching ${p.title}`),
       el("b", {}, "Join")))));
   api.parties().then((d) => paintParties(d.parties)).catch(() => {});
   cleanups.push(onMessage("party_list", ({ parties: list }) => paintParties(list)));

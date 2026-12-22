@@ -615,8 +615,9 @@ export const api = {
   // Recommendations between the people of the household (src/routes/household.js;
   // the rules: src/media/household.js). `id` is the acting profile.
   //   recommendPeople -> { people: [{ id, name, avatar, avatarImage, color, state, line, waitMin, note? }], noteMax }
-  recommendPeople: (id, key, type) =>
-    json(`/api/profiles/${encodeURIComponent(id)}/recommend/people?key=${encodeURIComponent(key || "")}${type ? `&type=${encodeURIComponent(type)}` : ""}`),
+  //   (`together`: who can be asked in to watch it)
+  recommendPeople: (id, key, type, together = false) =>
+    json(`/api/profiles/${encodeURIComponent(id)}/recommend/people?key=${encodeURIComponent(key || "")}${type ? `&type=${encodeURIComponent(type)}` : ""}${together ? "&together=1" : ""}`),
   //   recommend -> { sent: [{ to, name, updated }], refused: [{ to, name, reason, line }], line }
   recommend: (id, to, title, note) => post(`/api/profiles/${encodeURIComponent(id)}/recommend`, { to, title, note }),
   // The Calendar (src/media/calendar.js). `locale`: the day names; ?tz=: this device's days;
