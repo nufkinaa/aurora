@@ -1,17 +1,14 @@
-// What Aurora KNOWS about a title: the recommender's knowledge base. One record per
-// title the server meets: genres, keywords, people, franchise, language, countries,
-// runtime, age rating, votes, popularity, plot, and TMDB's own "recommended" /
-// "similar" neighbours (ids only, the frontier the index grows along).
-//
-//   full record   one TMDB detail call with everything appended (a film by
-//                 its IMDb id; a series needs one /find first)
-//   lite record   built from a catalogue card with NO network. What the
-//                 recommender degrades to without TMDB; upgraded when a call lands.
-//
+// What Aurora KNOWS about a title: one record per title the server meets (genres,
+// keywords, people, franchise, language, ratings, plot, and TMDB's own "recommended"
+// / "similar" neighbours, the frontier the index grows along).
+//   full record   one TMDB detail call with everything appended (a film by its
+//                 IMDb id; a series needs one /find first)
+//   lite record   built from a catalogue card with NO network, and upgraded when
+//                 a call lands
 // Every record is in memory (the ranker walks them all) and on disk as a row of its
-// own (lib/rowstore.js), so learning forty titles writes forty rows. Records refresh
-// after REFRESH_MS, a few a day. Readers (get/all) are sync and memory-only;
-// ensure() is the background door, never on a request path.
+// own (lib/rowstore.js). Records refresh after REFRESH_MS, a few a day. Readers
+// (get/all) are sync and memory-only; ensure() is the background door, never on a
+// request path.
 const fs = require("fs");
 const path = require("path");
 const config = require("../../config");

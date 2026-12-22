@@ -1,20 +1,15 @@
 // The swipe picker's deck: which title to ask about next. "Do you love it?" only
 // helps about a title the person has probably SEEN, and each answer should teach
-// Home something new. So the deck is
-//
-//   WELL-KNOWN   the catalogue's most popular titles (wellknown.js) and the
-//                library itself; the first few cards are the very best known;
-//   VARIED       a genre, a decade or a kind (film / series) not met yet
-//                scores higher, so twenty cards cover the map;
+// Home something new:
+//   WELL-KNOWN   the most popular titles (wellknown.js) and the library itself
+//   VARIED       a genre, a decade or a kind (film / series) not met yet scores
+//                higher
 //   ADAPTIVE     a genre that keeps getting "Not for me" (three or more, and
-//                three times as many as loves) is not shown again, loved
-//                genres come back a little more often, many "Haven't seen"s
-//                lean towards the famous, a kind never loved fades;
-//   NEW          nothing watched, rated, on My List, followed or already
-//                answered is asked about.
-//
-// Pure: routes/profiles.js gathers the pool, the answers and the exclusions.
-// Deterministic for a given seed.
+//                three times as many as loves) is not shown again, loved genres
+//                come back a little more often, many "Haven't seen"s lean
+//                towards the famous
+//   NEW          nothing watched, rated, listed, followed or already answered
+// Pure (routes/profiles.js gathers the data) and deterministic for a given seed.
 const tax = require("./recs/taxonomy");
 const { plainText } = require("../lib/htmltext");
 const { rand01 } = require("../lib/util");
@@ -146,12 +141,10 @@ const shut = (c, read) => {
 // pool      buildPool()
 // answers   every answer this profile gave (see readAnswers)
 // exclude   Set of ids never to show (watched, rated, listed, followed: imdbIds or library ids)
-// queued    imdbIds the client holds already (shown, or about to be): not again, and
-// they count as shown
-// n         how many to hand out
+// queued    imdbIds the client holds already: not again, and they count as shown
 // allow     optional predicate (a kids profile: only what it may see)
-// seed      a string; same seed + same inputs = same cards
-// Returns pool entries, best first.
+// seed      same seed + same inputs = same cards
+// Returns `n` pool entries, best first.
 const pick = ({ pool, answers = [], exclude = new Set(), queued = [], n = 6, allow = null, seed = "" } = {}) => {
   const byId = new Map(pool.map((c) => [c.imdbId, c]));
   const read = readAnswers(answers, (id) => byId.get(id));

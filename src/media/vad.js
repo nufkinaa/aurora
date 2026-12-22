@@ -1,28 +1,17 @@
 // Where people are TALKING in a film's audio: a voice-activity detector in plain
-// JavaScript, for lining subtitles up with what is said.
+// JavaScript, for lining subtitles up with what is said. Input: mono 16-bit PCM at 8
+// kHz. Output: one speech probability per 10 ms, 0..255.
 //
-// Input: mono 16-bit PCM at 8 kHz. Output: one speech probability per 10 ms, 0..255.
+// Loud is not talk in a film. What sets speech apart: energy in 300-3400 Hz that
+// comes and goes four or five times a second, a pitch between 80 and 400 Hz, and
+// quiet below 200 Hz. A logistic regression over 25 such features, set against the
+// film's own levels in the surrounding 20 s, makes the probability.
 //
-// Loud is not talk in a film, so an energy gate does not do. What sets speech apart:
-//   - its energy sits in 300-3400 Hz and comes and goes four or five times a
-//     second (syllables); music holds notes, noise holds level;
-//   - it is voiced: a pitch between 80 and 400 Hz shows as a strong peak in
-//     the autocorrelation, while effects and noise are flat;
-//   - it is quiet below 200 Hz compared with score and effects.
-// Each 10 ms frame gets those numbers (32 ms Hann window, 256-point FFT), set
-// against the film's own levels in the surrounding 20 s at several spans of context,
-// and a logistic regression over those 25 features makes the probability.
-//
-// WHAT IT WAS FITTED ON: "a line of the item's own English subtitle is on screen",
-// every 5th frame of six library items (named at the model). On eleven others it
-// never saw, the area under the ROC curve is 0.900 on average (0.827-0.963), where a
-// plain energy gate gets 0.669. Fitted the other way round it gets 0.894: it does
-// not depend on which films it saw.
-// `delay`: the probability leads the subtitles by 0.08 s (the median), so it is
-// handed out that much later: a right subtitle then peaks at 0.
-//
-// Cost: about 7 s of one core for the rows of a two-hour film and 1-1.5 s for the
-// probabilities, in worker threads (media/speech.js).
+// FITTED ON "a line of the item's own English subtitle is on screen", for six
+// library items (named at the model). On eleven others the area under the ROC curve
+// is 0.900 (a plain energy gate: 0.669). `delay`: the probability leads the
+// subtitles by 0.08 s, so it is handed out that much later.
+// Cost: about 8 s of one core for a two-hour film, in worker threads (media/speech.js).
 "use strict";
 
 const RATE = 8000;

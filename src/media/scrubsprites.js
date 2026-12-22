@@ -1,8 +1,5 @@
-// Preview pictures for the progress bar: the picture at that point of the film,
-// shown while a person drags or seeks.
-//
-// Per library video: one small frame every INTERVAL_S seconds, laid out COLS x ROWS
-// to a JPEG "sheet", and an index.json:
+// Preview pictures for the progress bar. Per library video: one small frame every
+// INTERVAL_S seconds, laid out COLS x ROWS to a JPEG "sheet", and an index.json:
 //
 //   data/cache/scrub/<key>/index.json   { v, interval, w, h, cols, rows, count,
 //   sheets, duration, bytes, cpuMs, wallMs }
@@ -10,16 +7,10 @@
 //
 // `key` is the file's path and date. Frame i is the picture at i * interval seconds;
 // tileAt below finds it, and the clients carry the same three lines.
-//
-// HOW: ONE ffmpeg run per file that decodes only the KEY frames (-skip_frame nokey):
-// a 2 h 1080p film in 13 s, against 235 s for decoding every frame. The price: the
-// picture is 2-10 s early on most encodes. HDR sources are tone-mapped. About
-// 0.7-0.9 MB a title.
-//
-// WHEN: a download that lands asks at once (landed()), as BACKGROUND work
-// (media/cpuwork.js), stopped and tried again later should a viewer's encode start;
-// everything else in the QUIET HOURS (02:00-07:00 server time), newest first. Until
-// then the route answers { ready: false } and clients scrub without pictures.
+// ONE ffmpeg run per file decodes only the KEY frames: a 2 h 1080p film in 13 s,
+// against 235 s for every frame; the picture is 2-10 s early on most encodes.
+// Background work (media/cpuwork.js): a download that lands asks at once (landed()),
+// everything else in the QUIET HOURS. Until then the route answers { ready: false }.
 "use strict";
 const fs = require("fs");
 const os = require("os");

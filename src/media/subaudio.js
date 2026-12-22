@@ -1,21 +1,16 @@
 // Subtitles lined up with the FILM'S AUDIO, kept per file + subtitle on the server,
 // so every device gets the corrected timing.
-//
 //   resync()   the player's Resync button: the subtitle on screen against the
-//              audio track playing, now (media/speech.js urgent). The result
-//              is applied at once for everyone, and may be undone.
-//   enqueue()  the background: every sidecar of a library file, Hebrew first,
-//              once per file + mtime. Applied only when confident
-//              (media/audiosync.js verdicts). Embedded tracks are only SCORED
-//              (which one matches this release, for the menu's ★).
-//
-// What is kept (data/sub-audiosync.json), per subtitle key
-//   "file:<sidecar path>"  or  "emb:<video path>#<subtitle stream index>":
+//              audio track playing, now. Applied for everyone; can be undone.
+//   enqueue()  the background: every sidecar of a library file, once per file +
+//              mtime, applied only when confident (media/audiosync.js verdicts).
+//              Embedded tracks are only SCORED (for the menu's ★).
+// What is kept (data/sub-audiosync.json), per subtitle key "file:<sidecar path>" or
+// "emb:<video path>#<subtitle stream index>":
 //   { v, subMtime, video, videoMtime, audio, source: "resync"|"auto"|"undo",
 //     at, ms, result: { verdict, apply, plan, words, r, z, rAfter, … } }
-// An entry is stale (ignored) once the subtitle or the video changes. The FILES are
-// never touched: media/subtitles.js applies the plan when the subtitle is served
-// (X-Aurora-Subtitle-Repair says so).
+// Ignored once the subtitle or the video changes. The FILES are never touched:
+// media/subtitles.js applies the plan when the subtitle is served.
 "use strict";
 const fs = require("fs");
 const path = require("path");

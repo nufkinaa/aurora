@@ -1,15 +1,12 @@
 // "Has it really come out, and is there a good copy?" for a film's title page, from
 // the source list (media/releasekind.js) and TMDB's release dates
-// (media/availability.js). The words are made HERE so the website and the TV app
-// print the same ones.
-//
-//   good          a real copy exists (not a pre-release copy, with people
-//                 sharing it): nothing is said
+// (media/availability.js). The words are made HERE so every client prints the same
+// ones.
+//   good          a real copy that people share exists: nothing is said
 //   early-only    every copy anyone shares is a cinema recording / screener /
 //                 HC: the page says so and offers no big download button
 //   not-out       no copy at all, and TMDB says it is not out at home yet
 //   null          nothing worth saying (a show, no copies and no dates, …)
-//
 // `note` adds the dates when TMDB has them: "In cinemas since 3 Oct 2026".
 "use strict";
 

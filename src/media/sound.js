@@ -1,20 +1,13 @@
-// THE SOUND A STREAM CARRIES: one rule for every stream the server makes (the jit
-// copy, the ladder's encodes, the offset copy, the offline and overnight files).
-// Sound quality is never sacrificed.
-//
+// THE SOUND A STREAM CARRIES: one rule for every stream the server makes. Sound
+// quality is never sacrificed.
 //   • a device that says it takes more than two channels (`snd=mc` on a stream
 //     URL, or its report) gets the FILM'S OWN CHANNELS: 5.1 stays 5.1; 7.1
 //     becomes 5.1, the most every decoder is required to play in AAC;
-//   • at 192 kbit/s for every pair of full-range channels (5.1: 480k). Never
-//     below 192k;
-//   • else stereo, 192k.
-//
-// The sound is RE-ENCODED to AAC, never copied: every stream carries a +4 dB gain
-// with a limiter (remux.js AUDIO_GAIN), and a copied track would play 3.8 dB quieter
-// than the rest. The browsers' own downmix of 5.1 to two speakers measures the same
-// as ffmpeg's `-ac 2`, so a viewer on a laptop loses nothing.
-//
-// PURE: no requires at the top, no clock.
+//   • at 192 kbit/s for every pair of full-range channels (5.1: 480k); else
+//     stereo, 192k, never less.
+// It is RE-ENCODED to AAC, never copied: every stream carries a +4 dB gain with a
+// limiter (remux.js AUDIO_GAIN), and a copied track would play 3.8 dB quieter than
+// the rest. PURE: no requires at the top, no clock.
 "use strict";
 
 const STEREO_KBPS = 192; // today's stereo — the floor of every stream

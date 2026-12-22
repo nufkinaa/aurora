@@ -1,23 +1,19 @@
 // Admin → Library → "Add a film or an episode": a video of your own put into the library by hand.
-//
-//   * from this device: the page sends chunks (PUT …/chunk with the byte offset),
-//     each streamed to a temp file. The server's count of bytes received is the
-//     truth: after a dropped connection the page asks for it and goes on.
+//   * from this device: chunks (PUT …/chunk with the byte offset). The server's
+//     count of bytes received is the truth: after a dropped connection the page
+//     asks for it and goes on.
 //   * from a link: Google Drive (every share-link form, the virus-scan confirm
-//     page of a big file), Dropbox (dl=1), or any direct http(s) URL, through
-//     lib/upstream.js stream(), resumed with Range where the host allows it.
-//
+//     page of a big file), Dropbox (dl=1), or any direct http(s) URL.
 // The temp file lives in "<library root>/.aurora-uploads/<job>/": the same disk as
-// its destination (the move is a rename, not a copy) and a dot-folder no library
-// walk reads. Once complete it is placed as
+// its destination, in a dot-folder no library walk reads. Once complete it is placed
+// as
 //   films     <root>/<Title> (<Year>)/<Title> (<Year>).<ext>
 //   episodes  <root>/<Show (Year)>/Season NN/<Show> SNNENN.<ext>
-// never over an existing file ("(2)" then). "Look it up online" off marks the title
-// so no catalogue match is guessed for it, and its poster is one of its own frames.
-//
-// Safety: admin-only routes; only video / subtitle extensions; names are cleaned and
-// the destination is checked to be inside its root; refused when the disk would be
-// left with less than MIN_FREE; every file operation here is asynchronous.
+// never over an existing file ("(2)" then). "Look it up online" off: no catalogue
+// match is guessed, and the poster is one of its own frames.
+// Safety: admin-only routes; only video / subtitle extensions; the destination is
+// checked to be inside its root; refused when the disk would be left with less than
+// MIN_FREE.
 "use strict";
 const fs = require("fs");
 const path = require("path");

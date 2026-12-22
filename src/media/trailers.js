@@ -1,30 +1,22 @@
 // Trailers for the TV app, chosen here and played on the TV by ExoPlayer, never in a
 // WebView. The order:
 //   1. Apple's: the Apple TV app's catalogue API serves a film's trailer as a
-//      plain HLS playlist (no DRM, no token in the URLs). The Apple id
-//      ("umc.cmc.…") comes from Wikidata by IMDb id (P9586 films, P9751
-//      shows): good for known films, thin for new ones and most shows.
+//      plain HLS playlist. The Apple id ("umc.cmc.…") comes from Wikidata by
+//      IMDb id (P9586 films, P9751 shows).
 //   2. The title's YouTube keys (TMDB's videos through Cinemeta). The TV
-//      resolves them ITSELF (NewPipeExtractor, android .../AuroraTrailers.kt):
-//      a stream URL is bound to the IP that asked for it.
-//   3. Nothing: the TV shows no trailer.
-//
+//      resolves them ITSELF (android .../AuroraTrailers.kt): a stream URL is
+//      bound to the IP that asked for it.
 // GET /api/trailer answers one of
 //   { source: "apple", hls, id, quality }
 //   { source: "youtube", ids: [key, …] }   best first
 //   { source: "none", why }
-//
 // Cache (data/cache/trailers.json):
 //   ids[imdbId]    the Wikidata answer: an Apple id is kept for good, "no
 //                  Apple id" for 30 days, a failed lookup for a day
 //   clips[appleId] Apple's answer: a playlist for 7 days (the URL form may
 //                  change), "no trailer" for 30 days, an error for a day
-//   gone[ytKey]    when a TV last said YouTube does not give this video out
-//                  (private, removed, not in this country): offered LAST for
-//                  30 days, so the next TV starts with one that plays
-//
-// Every outside answer is counted (lib/signals.js), so the healer's "TV trailers"
-// check can say when Apple's catalogue moved.
+//   gone[ytKey]    when a TV last said YouTube does not give this video out:
+//                  offered LAST for 30 days
 "use strict";
 const path = require("path");
 const config = require("../config");

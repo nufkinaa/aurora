@@ -191,20 +191,16 @@ const pruneOld = (keepDir) => {
   } catch {}
 };
 
-// Start (or reuse) a transcode of a WebTorrent `file` to HLS.
+// Start (or reuse) a transcode of a WebTorrent `file` to HLS. Resolves with the job
+// dir once the playlist appears.
 //   vcodec "h264" -> transcode video (needed for HEVC/AV1/10-bit)
 //   vcodec "copy" -> copy video, only transcode the audio
-// Resolves with the job dir once the playlist appears.
-//
 // ffmpeg reads the torrent's sequential read stream via stdin, NOT the on-disk file:
 // WebTorrent fills pieces in swarm order, so that file has holes near the front
-// until late. createReadStream delivers bytes strictly in order and blocks until
-// each is verified. MKV demuxes linearly from a pipe fine.
-//
-// A re-encode first learns the stream's colours, so an HDR source can be tone mapped
-// (tonemap.js), from ffprobe on the stream itself and never from a release NAME: a
-// wrong guess would darken an SDR picture. No answer within 6 s, or a failed probe =
-// unknown = no tone mapping. Copy jobs skip all of this.
+// until late.
+// A re-encode first learns the stream's colours (tonemap.js) from ffprobe on the
+// stream itself, never from a release NAME: a wrong guess would darken an SDR
+// picture. No answer within 6 s = no tone mapping.
 const ensure = (file, absPath, infoHash, fileIdx, vcodec = "h264", ...rest) => {
   if (vcodec === "copy" || !config.FFMPEG || !tonemap.enabled()) {
     return ensureJob(null, file, absPath, infoHash, fileIdx, vcodec, ...rest);
@@ -260,19 +256,13 @@ const ensureJob = (hdrFacts, file, absPath, infoHash, fileIdx, vcodec = "h264", 
 
   // A new job for the same file supersedes the old one: the player moved on, and the
   // abandoned ffmpeg would hold one of the slots for minutes.
-  //
-  // WHEN it dies matters. A job that already HAS a playlist is very likely the one the
-  // viewer is watching, and the abandoned player keeps polling it while the seek
-  // waits: killed up-front, that poll re-creates it, and the re-created job supersedes
-  // the one the seek is waiting for. So a job with no playlist yet is killed at once,
-  // and one with a playlist is retired only once THIS job is ready (below); a seek the
-  // swarm can't serve leaves playback where it was.
-  //
-  // This runs BEFORE the reuse check below so it can't depend on which request arrives
-  // first: the player fires its claim and its playlist load together.
-  //
-  // ONLY a deliberate move by the viewer (`seek`) retires another offset. A background
-  // playlist poll must never: a poll is not the viewer moving.
+  // A job that already HAS a playlist is very likely the one being watched, and its
+  // player keeps polling it while the seek waits: killed up-front, that poll
+  // re-creates it, and it supersedes the job the seek waits for. So it is retired only
+  // once THIS job is ready (below); one with no playlist yet is killed at once.
+  // BEFORE the reuse check below, so it can't depend on which request arrives first.
+  // ONLY a deliberate move by the viewer (`seek`) retires another offset, never a
+  // playlist poll.
   const victims = [];
   if (seek) {
     for (const [d, j] of jobs) {

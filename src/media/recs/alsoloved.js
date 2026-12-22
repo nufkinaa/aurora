@@ -1,17 +1,14 @@
-// "People who loved this also loved …"
-//
-// data/alsoloved.bin says, for the 12,000 films people rate most, which films were
-// loved by the same people, and what the public thinks of each. It is made by hand
+// "People who loved this also loved …". data/alsoloved.bin says, for the 12,000
+// films people rate most, which were loved by the same people. It is made by hand
 // (tools/alsoloved/build.js) from the MovieLens 32M ratings: GroupLens Research,
 // University of Minnesota (F. M. Harper and J. A. Konstan, "The MovieLens Datasets",
 // ACM TiiS 5(4), 2015). It is not part of Aurora: no file = the recommender without
 // it.
 //
-// rank.js has put every title in order. The films this file knows change places WITH
-// EACH OTHER, a famous film with a famous one, a little-known one with a
-// little-known one. So the list keeps as many famous, little-known and new titles as
-// it had, and a title the ratings have never heard of stays where it was. The
-// numbers behind it: docs/recommender.md.
+// After rank.js the films this file knows change places WITH EACH OTHER, famous with
+// famous and little-known with little-known, so the list keeps as many of each, and
+// a title the ratings have never heard of stays where it was. See
+// docs/recommender.md.
 const fs = require("fs");
 const path = require("path");
 

@@ -1,18 +1,13 @@
 // Smart downloads: while someone watches an episode, the next one is fetched for
-// them, so it plays from disk the moment this one ends.
-//
-// When it starts:
-//   - three minutes in, or a tenth of a short episode;
-//   - a third of the way in when it is the first thing this person watches of
-//     the show: a pilot is a try, and most tries end there;
+// them, so it plays from disk the moment this one ends. Fired from the progress
+// route:
+//   - three minutes in, or a tenth of a short episode; a third of the way in
+//     when it is the first thing this person watches of the show (most tries of
+//     a pilot end there);
 //   - when few people share the next episode (FEW), the one after it is queued
-//     right behind it, and so is one that is itself hard to get: slow copies
-//     need the head start.
-//
-// Fired from the progress route. One attempt per (profile, episode) per six hours
-// (one hour when nothing was found), never past the last aired one; a tight drive
-// turns it into an approval request (downloads.js). Per-profile switch:
-// prefs.smartDownloads, on by default.
+//     right behind it: slow copies need the head start.
+// One attempt per (profile, episode) per six hours (one hour when nothing was
+// found). Per-profile switch: prefs.smartDownloads, on by default.
 const scanner = require("./scanner");
 // Imports that have to stay inside functions (circular), asked for once
 // instead of on every call — lib/lazy.js has the why.

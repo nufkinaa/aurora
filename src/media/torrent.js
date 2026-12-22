@@ -70,14 +70,12 @@ const sweepMetadataCache = (dir = CACHE_DIR, max = MAX_CACHED_TORRENTS) => {
 };
 // ---------- verified-bitfield persistence ----------
 // webtorrent re-hashes a torrent's ENTIRE store every time it is re-added: after a
-// restart, a fully-downloaded film pays a whole-disk hash check before one byte can
-// be served. It accepts a startup `bitfield` (applied at metadata time behind its
-// own length guard), so the verified map is saved on every sweep and handed back on
-// re-add.
-// Guards: the store files must still exist with EXACTLY the saved sizes, or the map
-// is discarded and a normal verify runs. A piece reaches the store BEFORE its bit is
-// set, so a saved bit can never describe unwritten data. Eviction destroys the
-// store, so it drops the sidecar too.
+// restart a downloaded film pays a whole-disk hash check before one byte can be
+// served. It accepts a startup `bitfield`, so the verified map is saved on every
+// sweep and handed back.
+// Guards: the store files must still exist with EXACTLY the saved sizes. A piece
+// reaches the store BEFORE its bit is set, so a saved bit can never describe
+// unwritten data. Eviction drops the sidecar too.
 const bitfieldPath = (infoHash) => path.join(CACHE_DIR, `${infoHash}.bitfield.json`);
 // OFF the event loop: on a busy disk a statSync per file and a writeFileSync per
 // torrent wait 6–13 s each, with every request in the house behind them.
@@ -184,18 +182,14 @@ const getClient = () => {
   if (!gate.enabled()) return Promise.reject(gate.offError());
   if (!clientPromise) {
     clientPromise = loadWebTorrent().then((W) => {
-      // Cap peer connections per torrent: a completed torrent otherwise keeps dialing new
-      // peers to seed, past 100 sockets. 40 is plenty for fast streaming.
-      // seedOutgoingConnections:false: webtorrent stops dialing out the moment there is
-      // nothing left to fetch (see quiesce()).
+      // maxConns: a completed torrent otherwise keeps dialing new peers to seed, past 100 sockets.
+      // seedOutgoingConnections:false: stop dialing out once there is nothing left to
+      // fetch (see quiesce()).
       // utp:false: with utp-native installed, webtorrent dials EVERY IPv4 peer uTP-first
-      // and only falls back to TCP after a 21-35s retry ladder; each dead uTP attempt
-      // squats in the maxConns budget.
+      // and only falls back to TCP after 21-35s, squatting in the maxConns budget.
       // numwant:200: by default it asks a tracker for only 50 addresses, once per ~30min.
-      // uploadLimit: webtorrent does no choking, and on a home line a saturated uplink
-      // also delays the ACKs of everything coming in. config "torrentUploadKBps" (KB/s)
-      // caps it; the default is -1, no cap, the owner's decision: nothing here limits a
-      // torrent's speed or its connections unless the admin sets this.
+      // uploadLimit: config "torrentUploadKBps" (KB/s; -1, the default, is no cap): on a
+      // home line a saturated uplink also delays the ACKs of everything coming in.
       clientInstance = new W({
         maxConns: 40,
         seedOutgoingConnections: false,
@@ -1433,15 +1427,12 @@ const clearCache = () => {
 const clientIfLoaded = () => clientInstance;
 
 // The magnet (+ tracker list) handed to the DOWNLOAD engine (aria2), which persists
-// it so it survives a restart (sourcesByHash is empty then). Streaming builds its
-// own (_readyTorrent), because WebTorrent needs the wss:// entries to reach browser
-// peers.
-//
-// ORDER MATTERS MORE THAN LENGTH: aria2 works through the list from the front. The
-// udp:// trackers first brought the first peer from 22.3 seconds to 0.8. The wss://
-// entries are dropped: only a browser can speak to a WebSocket tracker. Nothing is
-// hardcoded as "dead"; a short tracker timeout (media/aria2.js) is what keeps a dead
-// one cheap.
+// it so it survives a restart. Streaming builds its own (_readyTorrent), because
+// WebTorrent needs the wss:// entries to reach browser peers.
+// ORDER MATTERS MORE THAN LENGTH: aria2 works through the list from the front, and
+// the udp:// trackers first brought the first peer from 22.3 seconds to 0.8. The
+// wss:// entries are dropped: only a browser can speak to one. A short tracker
+// timeout (media/aria2.js) keeps a dead one cheap.
 const magnetFor = (infoHash) => {
   const all = [
     ...new Set([...(sourcesByHash.get(infoHash) || []), ...DEFAULT_TRACKERS]),

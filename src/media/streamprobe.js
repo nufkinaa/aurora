@@ -126,16 +126,15 @@ const probe = (infoHash, fileIdx) => {
   return p;
 };
 
-// Where a finished HLS segment starts. In a `-copyts` offset-copy job the media
-// timeline IS content time, but video begins at the keyframe at or below the
-// requested second and audio exactly AT it (-ss 100 → video 93.75, audio 99.97).
-// hls.js maps media time 0 to the segment's MINIMUM stream PTS, so two numbers are
-// needed:
+// Where a finished HLS segment starts. In a `-copyts` offset-copy job video begins
+// at the keyframe at or below the requested second and audio exactly AT it (-ss 100
+// → video 93.75, audio 99.97), and hls.js maps media time 0 to the segment's MINIMUM
+// stream PTS. So:
 //   base    anchors the clock (content = base + currentTime)
 //   offset  maxStart - minStart: where playback should BEGIN, or the viewer
 //           gets seconds of silent video lead
-// Native HLS players keep the raw PTS clock: base 0, and EXT-X-START, which is
-// playlist-relative = offset. Cached per file path: segments are immutable.
+// Native HLS players keep the raw PTS clock: base 0, and EXT-X-START = offset.
+// Cached per file path: segments are immutable.
 const segStarts = new Map();
 const segmentStart = (file) => {
   if (segStarts.has(file)) return Promise.resolve(segStarts.get(file));

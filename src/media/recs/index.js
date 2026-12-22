@@ -1,23 +1,16 @@
 // The recommender, as the rest of the server sees it.
-//
 //   homeRows()            the personalised rows of /api/home, for web and TV
 //   personaliseSimilar()  "More like this", re-ordered for whoever is asking
 //   localSimilar()        "More like this" from the index alone (TMDB down, no key)
 //   sync()                the daily round: learn the titles people touched,
 //                         widen the pool along what they like
 //   prepare()             build the in-memory vectors (background, chunked)
+// The request path is cache-only and synchronous; it answers null until the first
+// prepare() has finished (a second or two after boot).
 //
-// The request path is cache-only and synchronous, like everything else /api/home
-// reads. Until the first prepare() has finished (a second or two after boot) it
-// answers null, and Home has no personal rows for that moment.
-//
-// Layers, each pure and tested on its own:
-//   titleindex.js  what is known about a title (disk, TMDB)
-//   taxonomy.js    keywords -> themes; canonical genres
-//   features.js    a title as vectors; similarity
-//   person.js      a profile's history as evidence; the taste model
-//   alsoloved.js   films loved by the same people (a file one may have)
-//   rank.js        scoring, diversity + calibration re-rank, the rows
+// Layers: titleindex.js (what is known about a title), taxonomy.js (themes, genres),
+// features.js (vectors), person.js (the taste model), alsoloved.js, rank.js (scoring
+// and the rows).
 const titleindex = require("./titleindex");
 const features = require("./features");
 const person = require("./person");
@@ -291,13 +284,12 @@ const candidatesFor = (now, allow) => {
 
 // ---------- the home rows ----------
 //   profileId   whose home
-//   used        ids (IMDb or library) already on the page above the rows:
-//               the hero, Continue Watching, My List
+//   used        ids (IMDb or library) already on the page above the rows
 //   allow       optional predicate over a card (kids profiles); `allowKey`
 //               names the rule (the age limit) for the cache
-// Returns null when there is nothing personal to say yet (not built, or a profile
-// with no history, no genre picks and no household to borrow from). Otherwise:
-//   { rows: [{ id, title, reason, items: [card + why] }], cold, usedKeys:Set, scoreOf(card) }
+// Returns { rows: [{ id, title, reason, items: [card + why] }], cold, usedKeys:Set,
+// scoreOf(card) }, or null when there is nothing personal to say yet (not built, or
+// a profile with no history, no genre picks and no household to borrow from).
 const homeRows = ({ profileId, used = [], allow = null, allowKey = "", now = Date.now() } = {}) => {
   if (!ready()) { prepareSoon(); return null; }
   prepareSoon();
@@ -683,15 +675,11 @@ const warm = async () => {
 };
 
 // ---------- a person's taste, in words ----------
-// What a language model is told about one person (media/ai.js, groupai.js). Plain
-// data, built from the same model the home rows use:
-//   loved      the strongest liked titles, each with the reason it counts
-//              ("you rated Arrival 5★")
-//   disliked   the strongest dislikes, with theirs ("you gave up on X")
-//   themes     the taxonomy's themes they lean toward / away from
-//   genres     their genres, most-watched first; picked: the Settings picks
-//   seen       IMDb ids never to suggest again (the CONSUMED rule of More like
-//              this), sorted; seenTitles the ones the index can name, by title
+// What a language model is told about one person (media/ai.js, groupai.js):
+//   loved, disliked  the strongest titles, each with the reason it counts
+//   themes           the taxonomy's themes they lean toward / away from
+//   genres, picked   their genres, most-watched first; the Settings picks
+//   seen             IMDb ids never to suggest again; seenTitles, by title
 // No scores, no dates, every list in a fixed order: it is sent inside a cached
 // prompt prefix, where one changed byte is a cache miss. null before the index is
 // built or without a profile.

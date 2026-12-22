@@ -1,20 +1,14 @@
 // Translating a subtitle's cues with a language model: the PURE half of the Hebrew
-// subtitles (media/subai.js does the I/O).
-//
-// What it must not break, and how:
-//   TIMING   the model only ever sees text keyed by the cue's number, and its
-//            answer is put back on the same cue. A cue it left out is asked
-//            for again, alone; still missing, it keeps the source text (too
-//            many and the whole translation is thrown away, media/subai.js).
-//   LINES    at most two lines of LINE_MAX characters; a two-speaker cue
-//            ("- Hi.\n- Hello.") keeps one line per speaker.
-//   TAGS     <i> <b> <u> are kept; anything else (<font>, <c.x>, <v Name>,
-//            SubStation {\…} overrides) is dropped: the website and the TV
-//            would print "{\an8}" as text.
-//   RTL      a Hebrew line that STARTS with a Latin word ("OK, בוא נלך") is
-//            laid out left-to-right by every renderer that goes by the first
-//            strong letter, and its punctuation lands at the wrong end: it
-//            gets a RIGHT-TO-LEFT MARK in front.
+// subtitles (media/subai.js does the I/O). What it must not break:
+//   TIMING   the model only sees text keyed by the cue's number. A cue it left
+//            out is asked for again, alone; still missing, it keeps the source
+//            text (too many and the whole translation is thrown away).
+//   LINES    at most two lines of LINE_MAX characters; a two-speaker cue keeps
+//            one line per speaker.
+//   TAGS     <i> <b> <u> are kept; anything else is dropped: the website and the
+//            TV would print "{\an8}" as text.
+//   RTL      a Hebrew line that STARTS with a Latin word gets a RIGHT-TO-LEFT
+//            MARK, or its punctuation lands at the wrong end.
 "use strict";
 
 const LINE_MAX = 40;

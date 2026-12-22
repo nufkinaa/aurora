@@ -1,38 +1,22 @@
 // "Nobody touched it for 45 days": the rule behind the admin's delete suggestions
-// (admin → Downloads → Free up space). NOTHING HERE DELETES ANYTHING: it answers
-// which titles to SUGGEST, with why; the admin ticks and confirms, and
-// routes/admin.js checks each one again.
-//
-// THE RULE, per film and per episode (a show is judged episode by episode):
-//
-//   touched    any of: someone PLAYED it (the position really moved forward);
-//              it LANDED (a download, an upload, or the file's date); someone
-//              ASKED for it (a person's download, not an automatic one).
-//   suggested  nobody touched it for `untouchedDays` (45) days: in the group
-//              "Nobody watched for N days" when it was ever played, else
-//              "Never played".
-//   never      - being played right now (listed, greyed, never counted);
-//   offered    - a download for it on its way, a file being moved or worked on
-//                (lib/busyfiles.js), its drive not answering ("held");
-//              - pinned "Keep" by the admin ("Kept by you");
-//              - an admin upload, unless the setting says otherwise;
-//              - on someone's My List, only when that setting is on (off by
-//                default);
-//              - THE LAST THING SOMEONE WATCHED while that person has not
-//                been connected to Aurora at all since then (for an episode:
-//                that one and the next one on disk), "Kept for <name>, away
-//                since <day>". The admin can still remove one deliberately,
-//                with a stronger question.
-//   back       the first time that person connects again (RETURN_GAP_MS after
-//              their last play) the protection ends and those titles count as
-//              touched THAT DAY.
-//
-// data/untouched.json: when each title was last really played and by whom, each
-// person's last play and last connection, the returns, the Keep pins, the uploads,
-// and "Removed recently". The first load fills the plays in from the watch history
-// and the connections from the sign-in sessions.
-//
-// make(deps) takes everything outside as `deps`, so the tests run every rule on a fake clock.
+// (admin → Downloads → Free up space). NOTHING HERE DELETES ANYTHING: the admin
+// ticks and confirms, and routes/admin.js checks each one again. Per film and per
+// episode:
+//   touched    someone PLAYED it (the position really moved forward), it LANDED,
+//              or a person ASKED for it
+//   suggested  nobody touched it for `untouchedDays` (45) days
+//   never      - being played, on its way, or being moved (lib/busyfiles.js);
+//   offered      its drive not answering;
+//              - pinned "Keep" by the admin; an admin upload (by default);
+//              - on someone's My List, when that setting is on;
+//              - THE LAST THING SOMEONE WATCHED (and the next episode on disk)
+//                while that person has not been connected at all since then
+//   back       when that person connects again, those titles count as touched
+//              THAT DAY
+// data/untouched.json holds the plays, the connections, the returns, the Keep pins,
+// the uploads and "Removed recently"; the first load fills it from the watch history
+// and the sessions. make(deps) takes everything outside as `deps`: the tests run on
+// a fake clock.
 "use strict";
 const { pad2: pad, pathKey: norm } = require("../lib/util");
 

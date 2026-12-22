@@ -112,12 +112,11 @@ const activeTranscodes = () => {
 
 // Offset + copy jobs: `-copyts` keeps the source's original timestamps, so the media
 // clock IS the movie clock. Video starts at the keyframe at/below ss, audio exactly
-// at ss, and the playlist routes publish the start position (X-Aurora-Start +
-// EXT-X-START via streamprobe.segmentStart).
-// Never reset timestamps here. Plain `-ss` + `-c:v copy` gives a partly NEGATIVE
-// timeline: MSE drops it and playback starves after every skip. `-avoid_negative_ts
-// make_zero` gives one that starts at a POSITIVE offset: hls.js hunts a position
-// that doesn't exist for ~20 s, and the scrubber lies by the same offset.
+// at ss, and the playlist says where to start (X-Aurora-Start + EXT-X-START,
+// streamprobe.segmentStart).
+// Never reset timestamps here: plain `-ss` + `-c:v copy` gives a partly NEGATIVE
+// timeline, which MSE drops, and `-avoid_negative_ts make_zero` one at a POSITIVE
+// offset, where hls.js hunts a position that doesn't exist for ~20 s.
 // effectiveVcodec is the identity, kept because the playlist and segment routes must
 // compute the SAME job dir from the same inputs or every segment 404s.
 const effectiveVcodec = (vcodec) => vcodec;
@@ -421,16 +420,13 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
     return Promise.reject(new Error("Transcode was superseded"));
   }
 
-  // A new job for a file whose previous job is still running means the player moved on
-  // (far seek / resume): the abandoned ffmpeg would hold its slot for up to IDLE_MS.
-  //
-  // The kill is DEFERRED for any job that already has a playlist: the viewer is
-  // probably watching it, and its player keeps polling it while the seek waits.
-  // Deleted up-front, that poll re-creates the job, which supersedes the one the seek
-  // wants. A job with no playlist yet has no viewer and goes immediately.
-  // Only the viewer's own: a job somebody else is watching the same film from goes on.
-  // ONLY a deliberate move by the viewer (`seek`) retires another offset: a background
-  // poll that re-creates a died job would kill the seek in flight.
+  // A new job for a file whose previous job is still running means the player moved
+  // on: the abandoned ffmpeg would hold its slot for up to IDLE_MS.
+  // The kill is DEFERRED for a job that has a playlist: its player keeps polling it
+  // while the seek waits, and a poll after the kill re-creates the job, which
+  // supersedes the one the seek wants. A job with no playlist yet goes immediately.
+  // Never a job somebody else is watching.
+  // ONLY a deliberate move by the viewer (`seek`) retires another offset, never a background poll.
   const samePrefix = `${id}-${Math.floor(mtime)}`;
   const victims = [];
   if (seek) {

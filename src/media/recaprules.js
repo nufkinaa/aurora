@@ -1,9 +1,6 @@
-// When a "Skip recap" may be shown at all: the rules that need no sound. A Skip
-// recap where there is none skips part of the episode; a missed one costs a few
-// seconds.
-//
-// introdetect.js decides a library episode's recap by its sound when it can (is it
-// the episode before, heard again?). These rules are for everything else:
+// When a "Skip recap" may be shown where introdetect.js could not decide it by the
+// sound. One where there is none skips part of the episode; a missed one costs a few
+// seconds. So:
 //   - never in the first episode of a show;
 //   - it starts within the first four minutes;
 //   - it is not the intro under another name (half of it or more inside the

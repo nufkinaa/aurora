@@ -1,29 +1,20 @@
-// SPOKEN SEARCH: what a microphone heard, made into what the search reads. The
-// website and the TV app both send the words to /api/search?v=2&voice=1; this file
-// is the one place that tidies them, so they never read a sentence two ways.
+// SPOKEN SEARCH: what a microphone heard, made into what the search reads
+// (/api/search?v=2&voice=1). The one place that tidies the words, so the website and
+// the apps never read a sentence two ways:
+//   "search for the movie Inception"            the command and the kind: Inception
+//   "play Breaking Bad season two episode three"  Breaking Bad (season 2, episode 3)
+//   "Ocean's 11" / "oceans eleven"              either spelling may be the title's
+//   "nineteen eighty four"                      a year: 1984
+//   "תחפש את הסדרה פאודה עונה שנייה"             Hebrew: the same rules
 //
-// What a recogniser hands over is a sentence, not a query:
-//   "search for the movie Inception"          the command and the kind: Inception
-//   "hey Aurora, play Breaking Bad season two episode three"
-//                                              Breaking Bad (season 2, episode 3)
-//   "Ocean's 11" / "oceans eleven"             numbers: either spelling may be
-//                                              the title's, both are tried
-//   "nineteen eighty four", "twenty twenty one" years: 1984, 2021
-//   "תחפש את הסדרה פאודה עונה שנייה"            Hebrew: the same rules
-//
-// normalize(text) is PURE:
-//   → { heard, q, candidates: [{ q, via }], season, episode, hebrew }
+// normalize(text) is PURE → { heard, q, candidates: [{ q, via }], season, episode, hebrew }
 //   q            the query to search: the title, numbers as digits
 //   candidates   the spellings worth asking, best first ("digits", "words",
 //                "as-said": the whole sentence, for a title that starts with
 //                a command word: "Show Me a Hero", "Play It Again, Sam")
-//   season / episode   what was said about one; null when nothing was
-//
-// search(text, opts) asks the engine for each candidate side by side and keeps the
-// answer whose first card matches best; ties go to the earlier spelling. A Hebrew
-// title nobody here knows is looked up once on the Hebrew Wikipedia, whose page
-// links to the English one, and that name is searched too (on a budget; remembered
-// for a day).
+// search(text, opts) asks the engine for each candidate and keeps the answer whose
+// first card matches best. A Hebrew title nobody here knows is looked up once on the
+// Hebrew Wikipedia, whose page links to the English one.
 "use strict";
 
 const HEB = /[א-ת]/;

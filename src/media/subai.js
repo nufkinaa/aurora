@@ -1,28 +1,18 @@
 // Hebrew subtitles for a title that has none, in the file or from the providers:
 // translated by the AI provider the recommender uses (lib/llm.js) from the best
-// other track.
-//
-// Who asks for it (never anyone else, never for a stream), and only for somebody
-// whose subtitles are Hebrew (prefs.subLang, or their last pick in a player,
-// prefs.subPick):
+// other track. Only for a library title, and only for somebody whose subtitles are
+// Hebrew:
 //   landed()  a download landed for them
 //   played()  they started watching it
 //   asked()   a player asked the providers for Hebrew and they had none
-//
-// It makes "<video>.Hebrew (AI).srt" beside the video, listed as "עברית (AI)"
-// (media/scanner.js); every cue keeps the source's timing AS IT IS SERVED,
-// corrections included. Every batch carries the same context: the film's names,
-// spelled once in Hebrew by a short first call (the glossary), and its whole track.
-// The same bytes each time, so later batches read it from the prompt cache at a
-// tenth of the price.
-//
-// One title at a time, one batch call in flight; budgets per title and per day. A
-// title that could not be done is not tried again for a week; one over the day's
-// budget waits for the next day. No key, or "subtitleAi": { "enabled": false }:
-// nothing here runs and the players never hear of it.
-//
-// AURORA_AI_MOCK=1 (a TEST aid, never set in production): no key needed, the "model"
-// answers with made-up Hebrew words, keeping tags, dashes and line breaks.
+// It makes "<video>.Hebrew (AI).srt" beside the video; every cue keeps the source's
+// timing AS IT IS SERVED. Every batch carries the same context (the glossary of
+// names, the whole track), the same bytes each time, so later batches read it from
+// the prompt cache at a tenth of the price.
+// One title at a time; budgets per title and per day. A title that could not be done
+// is not tried again for a week. No key, or "subtitleAi": { "enabled": false }:
+// nothing here runs. AURORA_AI_MOCK=1 answers with made-up Hebrew words: a test aid,
+// never for production.
 "use strict";
 const fs = require("fs");
 const path = require("path");

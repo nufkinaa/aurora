@@ -1,29 +1,17 @@
 // "Problem with this copy? → Get another version". A person (any grown-up profile,
-// no admin) says what is wrong with the copy in the library, picks another source of
-// the SAME title, and that download REPLACES the copy:
-//
-//   * until the new file is complete, the old copy is untouched and plays;
-//   * then the old file (and its sidecar subtitles) is removed and the new one
-//     put in its place under the old name and the old LIBRARY ID
-//     (media/idpins.js), so progress, My List and every link carry on;
+// no admin) says what is wrong with the library's copy and picks another source of
+// the SAME title, and that download REPLACES it:
+//   * until a complete, size-checked new file is there, the old copy is
+//     untouched and plays; Cancel or a failed download leaves it as it was;
+//   * the new file takes the old name and the old LIBRARY ID (media/idpins.js),
+//     so progress, My List and every link carry on;
 //   * while somebody is playing the old copy the swap waits, with the new file
-//     finished beside it, hidden, and its download slot freed;
-//   * Cancel at any point, or a failed download, leaves everything as it was.
-//
-// The safety rules, all here:
-//   * only ever a REPLACEMENT: the old file is removed in the same step that
-//     puts a complete, size-checked new file in its place;
-//   * the new source must be one the server finds for THIS title, and never
-//     the release being replaced;
-//   * kids profiles cannot; a profile must be named (and, with sign-in closed,
-//     be the session's own); torrents must be on;
-//   * one replacement at a time per title (per episode).
-//
-// Every request is kept in data/replacements.json for the admin, and the reason is
-// remembered against the old release (media/badreleases.js), so nothing automatic
-// picks it again. "Wrong language" asks a different list (media/copylang.js). A try
-// that ended is said in plain words the next time the sheet opens (`last`), and its
-// source goes to the foot of the list.
+//     hidden beside it and its download slot freed;
+//   * the source must be one the server finds for THIS title, never the release
+//     being replaced; one replacement at a time per title.
+// Requests are kept in data/replacements.json, and the reason is remembered against
+// the old release (media/badreleases.js). "Wrong language" asks a different list
+// (media/copylang.js).
 "use strict";
 const fs = require("fs");
 const path = require("path");

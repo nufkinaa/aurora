@@ -1,31 +1,22 @@
-// Tone mapping for HDR sources that have to be RE-ENCODED to 8-bit H.264. Folding 10
-// bits to 8 with `-pix_fmt yuv420p` alone keeps the HDR signal curve: on an SDR
-// screen the picture is grey and washed out. This module decides WHEN an encode gets
-// a tone-map filter and builds the one -vf chain for it. A "copy" job and an SDR
-// source are never touched.
-//
-// Three gates, all of which must hold:
-//
+// Tone mapping for HDR sources that have to be RE-ENCODED to 8-bit H.264: folding 10
+// bits to 8 with `-pix_fmt yuv420p` alone gives a grey, washed-out picture. This
+// module decides WHEN an encode gets a tone-map filter and builds the one -vf chain
+// for it. All three must hold:
 //  1. The source REALLY is HDR, known from ffprobe on the file itself, never
-//     from a release name; unknown = SDR. Dolby Vision without an HDR10/HLG
-//     base layer (profile 5) cannot be mapped by these filters and is left
-//     alone.
-//  2. This ffmpeg can do it: zscale (libzimg) + tonemap are checked by running
-//     the chain once (probeSupport).
-//  3. It stays comfortably above real time: a live stream that falls behind is
-//     worse than a grey one. The same run times the chain on THIS host, and
-//     predictSpeed() turns that into "x real time". Below MIN_SPEED (doubled
-//     when another encode is already running) the job is left as it is.
+//     from a release name. Dolby Vision without an HDR10/HLG base layer (profile
+//     5) cannot be mapped by these filters.
+//  2. This ffmpeg can do it: zscale (libzimg) + tonemap, checked by running the
+//     chain once (probeSupport).
+//  3. It stays comfortably above real time on THIS host (predictSpeed(),
+//     MIN_SPEED, doubled when another encode is already running): a live stream
+//     that falls behind is worse than a grey one.
 //
-// Measured on an i7-10700K (16 threads, ffmpeg 6.0, HDR10 clips, the whole pipeline;
-// fps before -> after tone mapping):
+// Measured on an i7-10700K (fps before -> after tone mapping); the model constants
+// below are fitted to it and scaled by the host's own filter speed:
 //     2160p -> 1080p    84 -> 50      1080p -> 1080p   145 ->  73
 //     2160p ->  720p   103 -> 73      1080p ->  720p   262 -> 131
 //     2160p ->  480p   107 -> 93      1080p ->  480p   321 -> 208
-// The filter costs ~4.2 ms per OUTPUT megapixel there (235 MP/s), which is why the
-// downscale always comes first. The model constants below are fitted to that table
-// and scaled by the host's own measured filter speed.
-//
+// The filter costs ~4.2 ms per OUTPUT megapixel, so the downscale always comes first.
 // Kill switch: AURORA_TONEMAP=0 (off / false / no).
 const fs = require("fs");
 const os = require("os");
@@ -172,15 +163,13 @@ const runChain = (kind, frames) =>
   });
 
 // ---- …remembered between starts ----
-// The answer belongs to the pair (this ffmpeg, this CPU), not to a start of the
-// server, and timing it costs 12 CPU-seconds on a two-core box right when its
-// viewers are reconnecting. So it is kept in cache/tonemap-speed.json, keyed by the
-// ffmpeg binary (path, size, date) and the CPU (model, logical count). The fastest
-// timing ever taken is the one kept; after SETTLED_AFTER timings nothing is run any
-// more.
+// The answer belongs to the pair (this ffmpeg, this CPU), and timing it costs 12
+// CPU-seconds on a two-core box right when its viewers are reconnecting. So it is
+// kept in cache/tonemap-speed.json: the fastest timing ever taken, and after
+// SETTLED_AFTER timings nothing is run any more.
 // "chain failed" is never remembered (a busy minute can cause it), nor is an ffmpeg
 // that did not answer the filter list; "filters missing" read off a list that DID
-// come back is (it is a property of the binary).
+// come back is.
 const SETTLED_AFTER = 6;
 const io = {
   runChain,

@@ -1,25 +1,16 @@
 // "More like this", by VIBE. TMDB's own /recommendations is collaborative: it
-// follows what sits on the same platform or in the same popularity band, not what a
-// film FEELS like (Interstellar gets The Last Mimzy). It is one vote here among
-// several:
-//
-//   generate   three candidate pools: /recommendations, /similar, and discover
-//              queries built from the source's own keywords
+// follows what sits on the same platform, not what a film FEELS like. It is one vote
+// here among several:
+//   generate   three pools: /recommendations, /similar, and discover queries
+//              built from the source's own keywords
 //   pre-rank   cheaply, on the fields the list endpoints already carry
-//   enrich     the best ~36 with their keywords (one call each, which also
-//              returns the IMDb id the client navigates by)
-//   rank       weighted keyword overlap does the heavy lifting: a rare shared
-//              keyword ("tesseract") says a lot, a generic one nothing. Shared
-//              THEMES (recs/taxonomy.json) catch one idea under two spellings
-//              ("heist", "caper"); the same director or creator, genre, era,
-//              quality, language and runtime vote too.
-//
-// The rules on top: no animation under live action (or the reverse), no
-// documentaries under fiction, kids' TV only under kids' TV, one film per franchise
-// and none from the source's own (it has a shelf of its own), and a penalty for the
-// blockbuster that is 10x more popular than the source.
-//
-// Every title enriched here goes to the recommender's title index too. rankCandidates() is pure.
+//   enrich     the best ~36 with their keywords (one call each)
+//   rank       weighted keyword overlap (a rare shared keyword says a lot, a
+//              generic one nothing) and shared THEMES (recs/taxonomy.json); the
+//              director, genre, era, quality, language and runtime vote too
+// On top: no animation under live action (or the reverse), no documentaries under
+// fiction, kids' TV only under kids' TV, one film per franchise and none from the
+// source's own. rankCandidates() is pure.
 const config = require("../config");
 const taxonomy = require("./recs/taxonomy");
 

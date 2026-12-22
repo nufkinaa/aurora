@@ -1,32 +1,21 @@
 // A title as the recommender sees it: eight small sparse vectors ("blocks"), each
 // unit length, built from the title-index record.
-//
-//   genre    canonical genres, the first-listed weighing most, common ones
-//            (Drama) discounted
+//   genre    canonical genres, the first-listed weighing most
 //   theme    the taxonomy's themes (taxonomy.json): heist, slow-burn, dystopia…
-//   kw       TMDB's own keywords, weighted by rarity across the index: the
-//            long tail the taxonomy does not name ("tesseract", "linguist")
+//   kw       TMDB's own keywords, weighted by rarity across the index
 //   people   director / creator 1.0, writer 0.5, cast 0.6 falling by billing
 //   plot     the synopsis' most telling words (TF-IDF): all a title with no
 //            keywords has to say what it is about
-//   meta     era (neighbouring decades count a little), language, film/series,
-//            runtime band, age band, country
+//   meta     era, language, film/series, runtime band, age band, country
 //   col      the franchise
-//   link     TMDB's "people who liked this also liked" lists, as a graph: two
-//            titles are close when one recommends the other or they are
-//            recommended alongside the same things. The only signal that sees
-//            STYLE (keywords never say "Wes Anderson").
+//   link     TMDB's "also liked" lists as a graph: the only signal that sees
+//            STYLE (keywords never say "Wes Anderson")
 //
-// A block is { k: Int32Array (sorted feature ids), w: Float32Array }, feature names
-// interned to integers, so a dot product is a merge of two short sorted arrays: ~1
-// µs, which lets a profile be compared against the whole index on a request. A
-// title's blocks lie one after another in ONE buffer: separate ones take three times
-// the room.
-//
-// Two titles are alike by the weighted sum of their per-block cosines
-// (similarity()); a person's taste is a signed sum of the same blocks (person.js).
-// Pure. `stats` (document frequencies) comes from buildStats() over whatever records
-// exist.
+// A block is { k: Int32Array (sorted feature ids), w: Float32Array }: a dot product
+// is a merge of two short sorted arrays, ~1 µs. A title's blocks lie one after
+// another in ONE buffer: separate ones take three times the room. Two titles are
+// alike by the weighted sum of their per-block cosines (similarity()). Pure. `stats`
+// (document frequencies) comes from buildStats().
 const tax = require("./taxonomy");
 
 const W_SIM = { kw: 0.24, theme: 0.22, genre: 0.17, link: 0.12, people: 0.09, plot: 0.06, meta: 0.07, col: 0.03 };

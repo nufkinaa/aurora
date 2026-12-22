@@ -1,20 +1,13 @@
 // What kind of copy a release is, read off its name. Two things make it a poor pick:
-//
-//   PRE-RELEASE  a copy made before the film is out at home: filmed in a
-//                cinema (CAM, HDCAM, TS / TELESYNC / HDTS), copied off a
-//                cinema print (TC / TELECINE), an awards screener (SCR,
-//                DVDSCR…), or an early "HC" copy (hardcoded Korean or Chinese
-//                subtitles). Never the best pick, never started by itself;
-//                listed last, marked, and a person is asked first.
-//   BURNED-IN    subtitles painted into the picture (HC, HARDSUB, KORSUB…):
-//                they cannot be turned off. Below every clean copy and marked.
-//
-// HOW IT READS A NAME. It is cut into tokens at dots, spaces, dashes, underscores
-// and brackets. When a year token is there, only what comes AFTER the last one
-// counts: the words before it are the film's title, and a film may be called "Cam"
-// or "TS Eliot". Short markers that are also ordinary letters ("TS", "TC", "HC",
-// "CAM") count only in capitals, the long ones in any case. Never a piece of a word:
-// "Camille", "Ghosts", "DTS", ".ts" are not markers.
+//   PRE-RELEASE  filmed in a cinema (CAM, TS / TELESYNC), copied off a cinema
+//                print (TC), an awards screener (SCR), or an early "HC" copy.
+//                Never started by itself; listed last, marked, asked first.
+//   BURNED-IN    subtitles painted into the picture (HC, HARDSUB, KORSUB…).
+//                Below every clean copy and marked.
+// The name is cut into tokens. When a year is there, only what comes AFTER the last
+// one counts: a film may be called "Cam" or "TS Eliot". Short markers that are also
+// ordinary letters count only in capitals, and never a piece of a word: "Camille",
+// "DTS", ".ts" are not markers.
 "use strict";
 
 const SPLIT = /[\s._\-[\](){}+,~/\\|]+/;

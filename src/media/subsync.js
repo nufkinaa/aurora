@@ -1,22 +1,16 @@
-// Subtitle TIMING repairs for files that come from the outside world. The player's
-// clock is right on every path; the providers' files are timed for whichever release
-// their uploader had: another frame rate (25 fps PAL runs 4.3 % faster than the
-// 23.976 film, a minute and a half over two hours), another cut, another lead-in.
-//
-// What can be told SAFELY, from the file's own evidence, is repaired here:
-//   align()       against a track the video file itself carries (any language:
-//                 translations mostly keep the original's timing). Finds the
-//                 frame-rate ratio and the constant offset, and only answers
-//                 when the match is strong and clearly better than the file
-//                 as it is.
-//   fpsFactor()   from the provider's own word (OpenSubtitles says which frame
-//                 rate a file was timed for) when it is the PAL / film pair and
-//                 the video's rate is known.
-//   overrunFactor() a track that runs PAST the end of the video by about the
-//                 PAL speed-up was timed for the PAL release.
-//   fixRtlPunctuation() Hebrew/Arabic files with the full stop at the START of
-//                 the line, for players without bidirectional text.
-//
+// Subtitle TIMING repairs for files from the outside world, timed for whichever
+// release their uploader had: another frame rate (25 fps PAL runs 4.3 % faster than
+// the 23.976 film), another cut, another lead-in. Only what can be told SAFELY from
+// the file's own evidence:
+//   align()           against a track the video file itself carries, in any
+//                     language; answers only when the match is strong and clearly
+//                     better than the file as it is
+//   fpsFactor()       from the provider's word for the file's frame rate, when it
+//                     is the PAL / film pair and the video's rate is known
+//   overrunFactor()   a track that runs PAST the end of the video by about the
+//                     PAL speed-up
+//   fixRtlPunctuation()  Hebrew/Arabic files with the full stop at the START of
+//                     the line, for players without bidirectional text
 // PURE: text in, text out.
 
 // ---------- SRT in and out ----------

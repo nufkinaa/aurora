@@ -538,15 +538,13 @@ const trackRankOf = (t) => {
   return 0;
 };
 
-// How well a track is known to match THIS release, as it is SERVED (lower is better;
-// null: it may not have the star).
+// How well a track is known to match THIS release, as it is SERVED (lower is better).
 //   0  a track inside the file, nothing found against it
 //   1  in time as it is
 //   2  in time after one offset / frame-rate correction
 //   3  in time after a correction in parts (another cut, adapted)
-// A sidecar nothing has checked yet, one that matched nothing, and an embedded track
-// the audio found off never get it (the last is served as the file has it: only a
-// Resync moves it).
+//   null  no star: a sidecar nothing has checked, one that matched nothing, an
+//         embedded track the audio found off
 const matchClass = (t) => {
   const tm = t.timing;
   if (t.embedded) {
@@ -933,22 +931,16 @@ const mergeDuplicateShows = (shows) => {
 };
 
 // ---------- scan: walk, then build ----------
-//
 // scan(paths)  looks at the title folders of `paths` on THIS thread and builds:
 //              for a caller that needs the index to show a change right now.
-//              Without paths it walks the whole library here, which holds the
-//              server for a second at 10,000 files: only for the tests and as
-//              the way out when the worker fails.
-// scanAsync()  walks in a worker thread (media/scanworker.js) and builds when
-//              the walk is back: the ten-minute rescan, the admin's Rescan and
-//              the background passes. Concurrent calls share one run (and ask
-//              for one more after it when they came late).
-//
-// An UNCHANGED rescan keeps the index: when nothing the index is built from moved, a
-// scanAsync skips the build (at least once an hour it builds anyway), and a build
-// whose result is identical to the last one is thrown away. Either way the index
-// arrays and `index.version` stay the same. `scannedAt` moves on every scan.
-// "scanned" carries { changed }.
+//              Without paths it walks the whole library here (a second at
+//              10,000 files): for the tests, and when the worker fails.
+// scanAsync()  walks in a worker thread (media/scanworker.js), then builds.
+//              Concurrent calls share one run (and one more after it when they
+//              came late).
+// An UNCHANGED rescan keeps the index arrays and `index.version` (at least once an
+// hour it builds anyway, and throws an identical result away). `scannedAt` moves on
+// every scan. "scanned" carries { changed }.
 const FULL_WALK_EVERY = 6; // every sixth worker walk re-reads every file's date (scanwalk.js)
 const REBUILD_MS = 60 * 60 * 1000;
 let lastSnap = null;

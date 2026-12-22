@@ -1,24 +1,15 @@
 // Intro / recap / credits / preview timestamps from three public, crowd-sourced
-// databases: SkipDB, TheIntroDB and IntroDB. All are keyed by IMDb id + season +
-// episode and need no key; the first two also take the stream's duration, so a cut
-// with an extra logo up front can be told apart.
-//
-// introdetect.js measures the very file being played, so it stays the first answer
-// for a library episode. This fills what it cannot reach: STREAMED episodes, a
-// season of ONE episode, episodes where the audio pass found nothing, and RECAPS and
-// previews, which repeat in no other episode.
-//
+// databases: SkipDB, TheIntroDB and IntroDB, by IMDb id + season + episode (the
+// first two also take the stream's duration, to tell cuts apart). introdetect.js
+// measures the very file and stays the first answer for a library episode; this
+// fills what it cannot reach: STREAMED episodes, a season of one, recaps and
+// previews.
 // Trust: a segment is used when a database says its duration match is exact or
-// shifted, or when two agree; a lone uncertain answer is dropped rather than shown
-// as a button that skips to the wrong place.
-//
-// Kept current: fresh for a day, after that served at once and re-asked in the
-// background; the daily round (refreshRecent) re-asks every streamed episode played
-// in the last month. A re-ask that fails never erases what was known.
-//
-// One request at a time per host with a gap between them. Only a show's IMDb id,
-// season, episode and runtime leave the server. `"skipDatabases": false` in
-// config.json turns it off.
+// shifted, or when two agree; a lone uncertain answer is dropped.
+// Fresh for a day, after that served at once and re-asked in the background; a
+// re-ask that fails never erases what was known. One request at a time per host.
+// Only a show's IMDb id, season, episode and runtime leave the server.
+// `"skipDatabases": false` in config.json turns it off.
 const path = require("path");
 const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");

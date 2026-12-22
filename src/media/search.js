@@ -20,37 +20,25 @@
 //    360  a character's name
 //    200  every query word is in the synopsis or the genres
 //   the right name with the wrong year ("dune 1984" → Dune 2021): tier − 250
-// An alternate title scores like the title when it is exact, 20 lower otherwise.
-//
-// HEBREW. A title's official Hebrew name (media/hetitles.js) is one of those
-// alternate titles. A query in Hebrew letters is also compared with the English
-// titles by SOUND (media/hebrew.js):
+//   an alternate title (the official Hebrew name too): the same when exact, else − 20
+// A query in Hebrew letters is also compared with the English titles by SOUND (media/hebrew.js):
 //    870  the whole title, sound for sound            "בריקינג בד" → Breaking Bad
 //    850  the start of the title                      "ספייד" → Spider-Man
 //    780  a later word of the title                   "פוטר" → Harry Potter
 //    640 / 600  the whole title / its start, with a slip
-//   (60 less when one side starts with a vowel and the other does not)
 //
-// Inside a tier, in order: the year you typed, the library before the catalogue,
-// popularity, the literal spelling, the shorter title, the newer one. Nothing from a
-// lower tier passes a higher one.
+// Inside a tier: the year you typed, the library before the catalogue, popularity,
+// the literal spelling, the shorter title, the newer one.
 //
-// WHILE TYPING (not committed with Enter / a pick; suggestions always are) a
-// half-typed word is often a real title nobody means: "reach" is two obscure films,
-// and the household owns Reacher. So inside "starts with", in this order:
-//   1. NOTABLE titles that start with the letters (the library's first)
-//   2. a notable title one slip away ("tory" → Troy)
-//   3. an exact name that is NOT notable (moved down from 1000 to here)
-//   4. everything else that starts with the letters
-// A notable exact name ("It", "Up", "Dune") still leads at 1000, and so does any
-// exact name with its year typed. NOTABLE = in the library, in the trending cache,
-// in the well-known set (media/wellknown.js), or 1,000+ TMDB votes in the
-// recommender's title index.
+// WHILE TYPING, a half-typed word is often a real title nobody means ("reach" is two
+// obscure films, and the library has Reacher). So an exact name that is NOT notable
+// moves down from 1000, behind the notable titles that start with the letters.
+// NOTABLE = in the library, in the trending cache, well known (media/wellknown.js),
+// or 1,000+ TMDB votes.
 //
-// When the title was named exactly, typo and synopsis matches are dropped. What
-// follows instead is a RELATED tail, kept apart in the answer: the top match's
-// franchise, "more like this", its cast's other titles and its genre neighbours, or
-// a person's or a genre's titles. No tail when nothing matched with confidence.
+// When the title was named exactly, typo and synopsis matches are dropped, and a
+// RELATED tail follows, kept apart in the answer (the franchise, "more like this",
+// the cast's other titles).
 const path = require("path");
 const config = require("../config");
 const scanner = require("./scanner");
@@ -1320,11 +1308,11 @@ const within = (p, ms) => Promise.race([p, new Promise((r) => { const t = setTim
 //   q, results: [card], related: [card + why], relatedLabel, relatedKind,
 //   anchor, pending, catalogFailed, tookMs }
 // opts.wait: also wait (on a budget) for the live catalogue and for a related row
-// that has to be fetched. Without it the answer is what is in memory right now, and
-// `pending` says a second call with wait would add to it.
+// that has to be fetched; without it `pending` says a second call with wait would
+// add to the answer.
 //
-// The words name an episode ("breaking bad s2e5"): the answer for the show's name,
-// the show first, with `episode` { key, season, episode, title, play }. Null when a
+// This one: the words name an episode ("breaking bad s2e5"). The answer for the
+// show's name, with `episode` { key, season, episode, title, play }. Null when a
 // title is really called that ("Star Wars: Episode IV"), or no show answers to the
 // name.
 const episodeSearch = async (asked, Q, idx, opts) => {

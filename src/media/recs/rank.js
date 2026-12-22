@@ -1,22 +1,14 @@
 // Ranking: a person's model (person.js) against candidate titles (features.js), then
 // the rows a home screen is made of.
-//
-//   score      taste     their signed taste vector · the title, block by block
-//              nearest   how close the title sits to the liked titles nearest
-//                        to it (top 3, weighted by how much each is liked)
-//              − dislike closeness to something they gave up on or rated down
-//              then × a quality prior, plus a little for being new and for
-//              being liked in the household, and a per-(profile, day) jitter
-//              so a row is the same all day and a bit different tomorrow.
-//   re-rank    greedy, one pick at a time, trading the score against
-//              diversity (not another title just like one already picked, MMR)
-//              and calibration (the row's genre mix should look like the
-//              person's own; Steck, "Calibrated Recommendations", 2018), and
-//              never two from one franchise.
-//   rows       Picked for you · Because you finished X · More <theme> ·
-//              From the director of X · Something different. No title appears
-//              in two of them, none has been watched, and each card says why.
-//
+//   score      taste vector · the title + closeness to the liked titles nearest
+//              to it − closeness to a disliked one, × a quality prior, plus a
+//              little for being new or liked in the household, and a
+//              per-(profile, day) jitter: a row is the same all day
+//   re-rank    greedy, trading the score against diversity (MMR) and calibration
+//              (the row's genre mix like the person's own; Steck, "Calibrated
+//              Recommendations", 2018); never two from one franchise
+//   rows       no title appears in two of them, none has been watched, and each
+//              card says why
 // Pure. Deterministic for a given (model, candidates, seed).
 const features = require("./features");
 const tax = require("./taxonomy");

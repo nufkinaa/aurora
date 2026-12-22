@@ -1,19 +1,14 @@
 // X-Ray: who is in this, who made it, and what people thought of it, for a title and
-// for ONE EPISODE of a series. The title page's people and the player's "Who is
-// this?" come from here.
-//
-// An anthology (Black Mirror) has no cast of its own: a series whose regular cast is
-// nearly empty is flagged `anthology`, so the page leads with the episode's guest
-// cast, director and rating.
-//
-// Sources, all asked by IMDb id, each optional; one that is down just leaves its part out:
+// for ONE EPISODE of a series (the title page, the player's "Who is this?"). A
+// series whose regular cast is nearly empty is flagged `anthology`, so the page
+// leads with the episode's guest cast.
+// Sources, all asked by IMDb id, each optional:
 //   Cinemeta   top-billed names, director, writers, awards, country, IMDb rating
 //   TVMaze     series: regular cast with characters and photos, network,
 //              status, rating; episodes: guest cast, guest crew, rating
 //   TMDB       films (with a key): full cast with characters and photos, crew
 //   Wikidata   films (without a key): cast with characters and photos
-// Answers are kept on disk: a title for two weeks, an aired episode for a month, an
-// empty answer for a day.
+// Kept on disk: a title for two weeks, an aired episode for a month, an empty answer for a day.
 const path = require("path");
 const config = require("../config");
 const { RowStore } = require("../lib/rowstore");

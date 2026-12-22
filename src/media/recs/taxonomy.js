@@ -1,25 +1,18 @@
-// The taxonomy: what a title is ABOUT and how it FEELS, beyond its genre.
-//
-// "Thriller" covers a heist caper and a serial-killer procedural. TMDB's keywords
-// know the difference but are a folksonomy: "heist", "bank robbery" and "caper" are
-// spellings of one idea. taxonomy.json maps those spellings onto ~100 THEMES in six
-// groups:
-//
+// The taxonomy: what a title is ABOUT and how it FEELS, beyond its genre. TMDB's
+// keywords are a folksonomy ("heist", "bank robbery" and "caper" are spellings of
+// one idea), so taxonomy.json maps them onto ~100 THEMES in six groups:
 //   plot       what happens       heist, whodunit, revenge, survival, time-travel…
 //   mood       how it feels       slow-burn, feel-good, dark, mind-bending, satire…
 //   setting    where / when       space, dystopia, small-town, wartime, high-school…
 //   character  who it is about    antihero, found-family, coming-of-age, strong-female-lead…
 //   subgenre   the finer genre    cyberpunk, neo-noir, superhero, zombie, period-drama…
 //   form       how it is made     true-story, mockumentary, anthology, anime, stand-up…
-//
 // A theme matches when one of its keywords is on the title (exact, lower-case), when
 // a keyword contains one of its `has` fragments, or, at half weight, when its `plot`
-// pattern is in the synopsis. tools/recs-eval/keywords.js lists the most common
-// keywords no theme claims yet.
-//
-// Also here: the canonical GENRE names. The catalogue, the library and Settings say
-// "Sci-Fi"; TMDB says "Science Fiction", and for series lumps "Sci-Fi & Fantasy" and
-// "Action & Adventure".
+// pattern is in the synopsis. tools/recs-eval/keywords.js lists the common keywords
+// no theme claims yet.
+// Also here: the canonical GENRE names (TMDB says "Science Fiction", and lumps
+// "Sci-Fi & Fantasy" for series).
 const data = require("./taxonomy.json");
 
 const GENRE_ALIASES = {

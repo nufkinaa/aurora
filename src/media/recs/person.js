@@ -16,8 +16,7 @@
 //   a series: 6+ episodes or ≥80% of it   +2.0    yes
 //             3–5 episodes                +1.4    yes
 //             1–2 episodes, still fresh   +0.6    yes
-//             1–2 episodes, then nothing
-//               for a month               −0.4    yes   ("dropped after the pilot")
+//             1–2, then nothing for a month −0.4  yes
 //             a first episode given up    −0.6    yes
 //     3+ episodes inside 24 hours (binge) +0.5    yes
 //   follows the show                      +1.5    yes
@@ -27,18 +26,14 @@
 //   hid a show's "up next" card           −0.3    no
 //   a genre picked in Settings            +1.5 on that genre only (a prior)
 //
-// Signals on one title add up (clamped to −3…+4). Dated ones fade on two scales at
-// once: a 180-day half-life (LONG-term taste) and a 14-day one (what they are into
-// right now), weight × (0.65·long + 0.35·short). Undated signals count 0.7.
+// Signals on one title add up (clamped to −3…+4). Dated ones fade on two scales: a
+// 180-day half-life (long-term taste) and a 14-day one, weight × (0.65·long +
+// 0.35·short). Undated signals count 0.7.
 //
-// Two views of the same person come out:
-//   taste     one signed vector per feature block ("more heist, less slasher")
-//   anchors   the liked (and disliked) titles themselves. Ranking asks "how
-//             close is this to SOMETHING they liked" too, which keeps a profile
-//             two people share (cartoons and horror) from averaging into neither.
-//
-// Pure: collectEvents() takes the stored profile state as data; nothing here reads a
-// store or the clock unless told to.
+// Two views come out: `taste`, one signed vector per feature block, and `anchors`,
+// the liked and disliked titles themselves: "how close is this to SOMETHING they
+// liked" keeps a profile two people share (cartoons and horror) from averaging into
+// neither. Pure: collectEvents() takes the stored profile state as data.
 const features = require("./features");
 
 const W = {

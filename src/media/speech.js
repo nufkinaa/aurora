@@ -1,21 +1,13 @@
 // Where people talk in a library file: its speech timeline, one probability per 10
 // ms (media/vad.js), for lining subtitles up with the audio (media/subaudio.js).
-//
 // ffmpeg decodes ONE audio track to 8 kHz mono: the centre channel where the layout
-// has one (films mix dialogue there), else the down-mix.
-// `aresample=async=1:first_pts=0` fills a damaged stretch or a late first packet
-// with silence, so every later sample stays at its true time. The PCM goes to a
-// worker thread (media/subsync-worker.js) as it arrives.
-//
-//   urgent      a viewer pressed Resync and is waiting: up to four parts
-//               decoded side by side, started at once, at below-normal
-//               priority, or the lowest when a viewer's stream is being
-//               encoded (it must never stutter for this).
-//   background  one ffmpeg, through the background budget (media/cpuwork.js
-//               kind "speech").
-//
-// Cached per file + mtime + audio track (data/cache/speech): a second sync of the
-// same film is instant.
+// has one, else the down-mix. `aresample=async=1:first_pts=0` fills a damaged
+// stretch with silence, so every later sample stays at its true time.
+//   urgent      a viewer pressed Resync and is waiting: up to four parts side by
+//               side, at below-normal priority, or the lowest when a viewer's
+//               stream is being encoded
+//   background  one ffmpeg, through the background budget (media/cpuwork.js)
+// Cached per file + mtime + audio track (data/cache/speech).
 "use strict";
 const fs = require("fs");
 const path = require("path");
