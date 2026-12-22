@@ -1,27 +1,19 @@
-// "Save it to this device too" — before the server has it (elia, 2026-11-10:
-// "if we can somehow maybe schedule download to phone before it downloaded to
-// the server").
+// "Save it to this device too", before the server has it.
 //
-// A WISH is one device's standing request for one title the library does not
-// hold yet: a film, an episode, or "every episode of season N as it lands".
-// It is keyed the way a download is keyed before a library item exists — the
-// IMDb id (+ season / episode), and the download job's id when there is one.
-// When the awaited download lands (downloads.js finish() → landed()), the
-// wish is linked to the new library item, the copy is prepared on the server
-// at the wanted quality ahead of time (as a person's request in the copy
-// lane; an encode waits for its place like any other — viewers are never
-// pushed aside), and the profile's devices are told (WebSocket
-// "offline_wish"; web push to the one browser that asked, when it has push
-// on). The device fetches its wishes whenever it is open or comes back, saves
-// every ready one by itself, and says so (POST …/saved), which ends the wish.
+// A WISH is one device's standing request for a title the library does not hold yet:
+// a film, an episode, or "every episode of season N as it lands". Keyed by IMDb id
+// (+ season / episode), and the download job's id when there is one. When the
+// download lands (downloads.js finish() → landed()), the wish is linked to the
+// library item, the copy is prepared at the wanted quality (as a person's request in
+// the copy lane; viewers are never pushed aside), and the profile's devices are told
+// (WebSocket "offline_wish", web push). The device saves every ready one by itself
+// and says so (POST …/saved), which ends the wish.
 //
-// The contract (routes, shapes, states) is docs/downloads.md — the
-// website and the phone app build on it; change it only by adding.
+// The contract (routes, shapes, states) is docs/downloads.md: the website and the
+// phone app build on it, so change it only by adding.
 //
-// Rules elia set: no cap on downloads; nothing is deleted automatically. The
-// store has a safety bound (MAX_PER_PROFILE, far beyond any person) only so a
-// runaway client cannot grow the file without end; a failed wish stays until
-// the person dismisses it (or the bound pushes the oldest failed one out).
+// Nothing is deleted automatically: a failed wish stays until the person dismisses
+// it. MAX_PER_PROFILE only keeps a runaway client from growing the file without end.
 "use strict";
 
 const QUALITIES = ["original", "1080", "720", "480"];
@@ -155,8 +147,8 @@ const list = (profileId, deviceId = null) =>
 const findOwn = (profileId, id) => data().find((w) => w.id === id && w.profileId === profileId) || null;
 
 // Cancel / Dismiss. A copy the server was preparing only for this wish stops
-// (offline.cancel counts the people waiting for it). A season wish takes its
-// unsaved episodes with it.
+// (offline.cancel counts the people waiting for it). A season wish takes its unsaved
+// episodes with it.
 const remove = (profileId, id, { saved = false } = {}) => {
   const w = findOwn(profileId, id);
   if (!w) return { error: "not found" };
@@ -222,9 +214,9 @@ const makeReady = (w, libId, { quiet = false } = {}) => {
   w.error = null;
   w.readyAt = w.readyAt || deps.now();
   w.updatedAt = deps.now();
-  // the copy, ahead of the device: a person's request (it goes before the
-  // play-ready copies made ahead of time) that the copy folder keeps for a
-  // few days, in case the phone only comes back tomorrow
+  // The copy, ahead of the device. As a person's request it goes before the play-ready
+  // copies, and the copy folder keeps it a few days, in case the phone only comes back
+  // tomorrow.
   try {
     const st = deps.offline.prepare(libId, q, { hevc: !!w.hevc }, { keepMs: KEEP_COPY_MS, person: true });
     w.asked = st && (st.state === "queued" || st.state === "working");
@@ -252,9 +244,9 @@ const childFor = (parent, libItem, job) => {
   return c;
 };
 
-// downloads.js finish(): the file is in the library. The scan has run, the
-// probe may not have (a remux needs to know the codecs): looked for until the
-// library knows it, for a few minutes.
+// downloads.js finish(): the file is in the library. The scan has run, the probe may
+// not have (a remux needs to know the codecs): looked for until the library knows
+// it, for a few minutes.
 const pendingLand = new Map(); // job id -> timer
 const landed = (job, destPath) => {
   if (!job || !deps) return;
@@ -304,9 +296,9 @@ const landed = (job, destPath) => {
   look();
 };
 
-// downloads.js fail / cancel / decline / remove: a title wish waiting for
-// THIS download says why it will not come — unless another download of the
-// same title is still on its way. A season wish carries on (other episodes).
+// downloads.js fail / cancel / decline / remove: a title wish waiting for THIS
+// download says why it will not come, unless another download of the same title is
+// still on its way. A season wish carries on.
 const ended = (job, how) => {
   if (!job || !deps) return;
   const why = how === "canceled" ? "The download was cancelled — there is nothing to save."
@@ -358,7 +350,7 @@ const copyReady = (libId, q) => {
   if (changed) save();
 };
 
-// A profile that no longer exists takes its wishes with it.
+// The wishes of profiles that do not exist go.
 const prune = () => {
   if (!deps) return 0;
   const before = data().length;

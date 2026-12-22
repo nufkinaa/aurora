@@ -1,26 +1,17 @@
-// HOW A FILE PLAYS ON THIS DEVICE — the one decision table (TV round
-// 2026-10-19, "direct play").
+// HOW A FILE PLAYS ON THIS DEVICE: the one decision table, asked by the website and the TV.
 //
-// In: what the file is (the library probe, media/metadata.js — or, for a
-// torrent source, what its release name says) and what the device said it
-// can play (its report, media/avcaps.js). Out: the cheapest way that works —
+// In: what the file is (media/metadata.js, or a torrent's release name) and what the
+// device said it can play (media/avcaps.js). Out: the cheapest way that works, with
+// `why`, one short line per thing that decided it.
 //
-//   direct     the file as it is (/stream/video/:id): no ffmpeg at all; the
-//              TV hands AC-3 / E-AC-3 / DTS / TrueHD to the TV or soundbar
-//              untouched (passthrough) or decodes it itself
-//   remux      the picture copied, the sound made AAC stereo (the jit copy /
-//              the offset copy): the container or the sound is the problem,
-//              the picture is not
+//   direct     the file as it is (/stream/video/:id): no ffmpeg; the TV hands
+//              AC-3 / E-AC-3 / DTS / TrueHD on untouched or decodes it itself
+//   remux      the picture copied, the sound made AAC stereo: only the
+//              container or the sound is the problem
 //   transcode  the picture re-encoded to H.264 (the ladder's encodes): the
 //              device cannot show the picture as it is
 //
-// The website and the TV both ask this table (parity): a browser that
-// decodes HEVC in hardware gets the HEVC, a TV that passes E-AC-3 through
-// gets the E-AC-3. PURE — no requires, no clock: the tests run it as it is
-// over many file × device combinations (test/playpath.test.js).
-//
-// Each answer carries `why`: one short line per thing that decided it, for
-// the logs, the admin and the device checks.
+// PURE: no requires, no clock.
 "use strict";
 
 // ------------------------------------------------------------- the file
@@ -68,9 +59,9 @@ const factsOfItem = (item) => {
   };
 };
 
-/** The facts a torrent release NAME gives (the source list has nothing
- *  better before the swarm is joined): a guess, read the way the source
- *  badges are (media/torrent.js parseTags) but a little finer. */
+/** The facts a torrent release NAME gives (all the source list has before
+ *  the swarm is joined): a guess, a little finer than media/torrent.js
+ *  parseTags. */
 const factsOfRelease = (name, quality) => {
   const s = String(name || "");
   const codec = /\bav1\b/i.test(s) ? "av1" : /x265|h\.?265|hevc/i.test(s) ? "hevc" : /\bvp9\b/i.test(s) ? "vp9" : "h264";
@@ -136,8 +127,8 @@ const neededProfile = (v) => {
       return null;
   }
 };
-// the profiles that any decoder of the codec plays (a report that lists no
-// profiles for a codec is taken to mean these, and no more)
+// the profiles any decoder of the codec plays: what a report that lists none for a
+// codec is taken to mean
 const BASE_PROFILES = { h264: ["baseline", "main", "high"], hevc: ["main"], vp9: ["0"], av1: ["main"] };
 // A higher profile's decoder plays the lower ones (H.264 High plays Main…).
 const PROFILE_COVERS = {
@@ -232,12 +223,10 @@ const decide = (facts, caps, opts = {}) => {
   const codec = facts.video && facts.video.codec;
   const cont = facts.container;
   const contList = cont ? (caps.containers || {})[cont] : null;
-  // AVI on the TV and the phone (ExoPlayer): the box reports every container
-  // its player has a reader for, and media3's AVI reader is the weak one —
-  // the Haven S3E7 WEB-DLRip (.avi, 2026-11-21) failed on a Mi Box before its
-  // first frame (ERROR_CODE_IO_UNSPECIFIED), which no "lie" pins down, and
-  // reached a picture only through the encode after 33 s. AVI goes the
-  // server's way from the start.
+  // AVI on ExoPlayer: the box reports every container its player has a reader for, but
+  // media3's AVI reader can fail before the first frame (ERROR_CODE_IO_UNSPECIFIED),
+  // which no "lie" pins down, and the fallback takes 33 s. AVI goes the server's way
+  // from the start.
   const aviOnExo = cont === "avi" && (caps.client === "tv" || caps.client === "phone");
   const containerOk = !aviOnExo && !!(cont && contList && codec && contList.includes(codec));
   if (aviOnExo) why.push("container: avi is not opened directly by this player (media3's AVI reader)");

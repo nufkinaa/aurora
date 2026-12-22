@@ -1,30 +1,20 @@
-// What kind of copy a release is, read off its name — "has it really come
-// out, and is this a good copy?" (elia, 2026-10-26: "Many times I put a film
-// on My List to remember to watch it. But it's a film that hasn't come out in
-// good quality yet. You immediately run to download it even if it's a CAM.")
-//
-// Two things a release name can say that make it a poor pick:
+// What kind of copy a release is, read off its name. Two things make it a poor pick:
 //
 //   PRE-RELEASE  a copy made before the film is out at home: filmed in a
 //                cinema (CAM, HDCAM, TS / TELESYNC / HDTS), copied off a
 //                cinema print (TC / TELECINE), an awards screener (SCR,
-//                SCREENER, DVDSCR…), or an early "HC" copy (hardcoded Korean
-//                or Chinese subtitles — the leak that comes before the real
-//                digital release). Never the best pick, never started by
-//                itself; listed last, marked, and a person is asked first.
-//   BURNED-IN    subtitles painted into the picture (HC, HARDSUB, hardcoded,
-//                KORSUB, "Sub ita hardcoded"…): it cannot be turned off.
-//                Pushed below every clean copy and marked.
+//                DVDSCR…), or an early "HC" copy (hardcoded Korean or Chinese
+//                subtitles). Never the best pick, never started by itself;
+//                listed last, marked, and a person is asked first.
+//   BURNED-IN    subtitles painted into the picture (HC, HARDSUB, KORSUB…):
+//                they cannot be turned off. Below every clean copy and marked.
 //
-// HOW IT READS A NAME. The name is cut into tokens at dots, spaces, dashes,
-// underscores and brackets ("Some.Film.2026.HDTS.x264-GRP" → Some, Film,
-// 2026, HDTS, x264, GRP). When a year token is there, only what comes AFTER
-// the last one counts: the words before it are the film's own title, and a
-// film may well be called "Cam", "Scream" or "TS Eliot". Short markers that
-// are also ordinary letters ("TS", "TC", "HC", "CAM") count only in capitals;
-// the long ones (HDCAM, TELESYNC, SCREENER, HARDCODED…) in any case. Never a
-// piece of a word: "Camille", "Ghosts", "DTS", "Scream", "TCM", ".ts" are not
-// markers.
+// HOW IT READS A NAME. It is cut into tokens at dots, spaces, dashes, underscores
+// and brackets. When a year token is there, only what comes AFTER the last one
+// counts: the words before it are the film's title, and a film may be called "Cam"
+// or "TS Eliot". Short markers that are also ordinary letters ("TS", "TC", "HC",
+// "CAM") count only in capitals, the long ones in any case. Never a piece of a word:
+// "Camille", "Ghosts", "DTS", ".ts" are not markers.
 "use strict";
 
 const SPLIT = /[\s._\-[\](){}+,~/\\|]+/;
@@ -41,9 +31,8 @@ const WORDS = Object.freeze({
 });
 const HARDSUB_WORDS = Object.freeze({ badge: "BURNED-IN SUBS", warning: "Subtitles burned into the picture" });
 
-// token → pre-release kind. `cs`: capitals only. `strong`: a word no film's
-// title uses, so it counts wherever it stands in the name (even before the
-// year); the others count only after the year.
+// token → pre-release kind. `cs`: capitals only. `strong`: a word no film's title
+// uses, so it counts even before the year; the others only after it.
 const PRE = [
   { kind: "cam", cs: /^CAM$/ },
   { kind: "cam", ci: /^(?:HD|HQ|NEW)?CAM(?:RIP)?$/i, not: /^CAM$/i, strong: true },
@@ -112,10 +101,9 @@ const readName = (line) => {
   return { prerelease, hardsub };
 };
 
-// Torrentio's `name` (provider \n quality) and `title` (release \n file …) →
-// what kind of copy it is.
+// Torrentio's `name` (provider \n quality) and `title` (release \n file …) → what kind of copy it is.
 //   { prerelease: "cam" | "telesync" | "telecine" | "screener" | "hc" | null,
-//     hardsub, cam (any pre-release — the field every client already knows),
+//     hardsub, cam (any pre-release: the field clients read),
 //     badge, warning }
 const classify = (name, title) => {
   const { lines, quality } = namesOf(name, title);

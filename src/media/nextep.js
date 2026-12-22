@@ -1,29 +1,21 @@
-// WHICH EPISODE COMES NEXT — one answer for every client.
+// WHICH EPISODE COMES NEXT: one answer for every client (GET /api/next-episode,
+// routes/nextep.js). "The next file on disk" is not it: with E1-E4 and E8
+// downloaded, E8 does not follow E4.
 //
-// The website's player worked this out by itself (public/js/player/next.js
-// findNextEpisode) and the TV app by a rule of its own: "the next FILE in the
-// library's list". The library only lists what is on disk, so with E1–E4 and
-// E8 downloaded the TV's Up next after E4 was E8 — three episodes skipped
-// without a word (audit C-2), and a streamed episode had no Up next on the TV
-// at all (A-6). Two copies of a rule drift; this is the one copy, and
-// GET /api/next-episode (routes/nextep.js) hands its answer to both clients.
-//
-// THE RULE (the website's, unchanged):
-//   1. The series' REAL episode list decides what "next" is — the catalogue's
-//      (Cinemeta, through discover.meta), specials (season 0) left out, in
-//      airing order across seasons: after the last episode of a season comes
-//      the first of the next.
-//   2. No episode after this one in that list → nothing (the series ends
-//      here). The next one has not aired yet → nothing.
-//   3. That episode is ON DISK → it is the answer, as a library episode: it
-//      plays at once and may start by itself (autoplay).
-//   4. It is not on disk → it is still the answer, as a `stream` episode: the
-//      client offers it ("Choose episode") and never starts it by itself.
-//   When the catalogue cannot say (no IMDb id, the catalogue is unreachable,
-//   it does not know this episode — a special, an odd numbering):
-//   5. a library episode falls back to the next file on disk, as before — and
-//      the file RIGHT AFTER this one (same season, number + 1) is trusted
-//      without asking the catalogue at all (the common case, no lookup);
+// THE RULE:
+//   1. The catalogue's episode list (Cinemeta, through discover.meta) decides
+//      what "next" is, specials (season 0) left out, in airing order across
+//      seasons.
+//   2. No episode after this one in that list, or it has not aired → nothing.
+//   3. That episode is ON DISK → the answer, as a library episode: it may
+//      start by itself (autoplay).
+//   4. It is not on disk → still the answer, as a `stream` episode: the client
+//      offers it ("Choose episode") and never starts it by itself.
+//   When the catalogue cannot say (no IMDb id, unreachable, a special, an odd
+//   numbering):
+//   5. a library episode falls back to the next file on disk. The file RIGHT
+//      AFTER this one (same season, number + 1) is trusted without asking the
+//      catalogue at all: the common case, no lookup;
 //   6. a streamed episode has no answer.
 //
 // decide() is pure; nextFor() fetches what it needs and calls it.
