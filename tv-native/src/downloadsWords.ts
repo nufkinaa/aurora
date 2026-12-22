@@ -11,7 +11,7 @@ export const ACTIVE = ['approved', 'downloading'];
 export const fmtBytes = (b?: number) => {
   if (!b) return '';
   const gb = b / 1024 ** 3;
-  return gb >= 1 ? `${gb.toFixed(1)} GB` : `${Math.round(b / 1024 ** 2)} MB`;
+  return gb >= 0.95 ? `${gb.toFixed(1)} GB` : `${Math.round(b / 1024 ** 2)} MB`;
 };
 const when = (iso?: string | null) => {
   const t = Date.parse(iso || '');

@@ -35,7 +35,7 @@ import com.facebook.react.views.view.ReactViewGroup
  * the React children (a trailer), the shade the words lie on, all cut along the planet's edge; then
  * the light over it ([Horizon]), which slides from the last title's place to this one's.
  *
- * On Home the art fades and falls behind as the AuroraSlideColumn that shares `link` slides away.
+ * The art goes with the AuroraSlideColumn that shares `link`, and fades as it leaves.
  * Pictures go through the request React Native's own `<Image>` would build ([AuroraImages]).
  */
 class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.Listener {
@@ -213,7 +213,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   private fun applyFade() {
     val a = if (fadeOutAt < fadeInAt) mix((offset - fadeOutAt) / (fadeInAt - fadeOutAt), 0.0, 1.0).toFloat() else 1f
     if (alpha != a) alpha = a
-    val y = if (fadeOutAt < fadeInAt) PixelUtil.toPixelFromDIP((offset * BEHIND).toFloat()) else 0f
+    val y = if (fadeOutAt < fadeInAt) PixelUtil.toPixelFromDIP(offset.toFloat()) else 0f
     if (translationY != y) translationY = y
   }
 
@@ -231,6 +231,8 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
 
   override fun dispatchDraw(canvas: Canvas) {
     if (width <= 0 || height <= 0) return super.dispatchDraw(canvas)
+    // no bend: only the picture, for a page that moves inside another one's edge
+    if (bend <= 0.0) return pictures(canvas)
     val density = PixelUtil.toPixelFromDIP(1f)
     horizon.layout(
       width.toFloat(), height.toFloat(), (bend * density).toFloat(), density,
@@ -238,12 +240,17 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     )
     canvas.save()
     canvas.clipPath(horizon.above)
+    pictures(canvas)
+    canvas.restore()
+    horizon.draw(canvas, lit.toFloat(), glow.toFloat(), sun.toFloat())
+  }
+
+  private fun pictures(canvas: Canvas) {
     if (topAlpha < 1.0) picture(canvas, 1 - top, 255)
     picture(canvas, top, alpha8(topAlpha))
     super.dispatchDraw(canvas)
+    if (uri.isEmpty() && fallbackUri.isEmpty()) return
     AuroraBitmaps.raw(context, R.drawable.aurora_hero_scrim)?.let { canvas.drawBitmap(it, null, shade, AuroraImages.BITMAP_PAINT) }
-    canvas.restore()
-    horizon.draw(canvas, lit.toFloat(), glow.toFloat(), sun.toFloat())
   }
 
   private fun picture(canvas: Canvas, slot: Int, alpha: Int) {
@@ -324,6 +331,5 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   companion object {
     private const val HEADROOM = .22f
     private const val NARROW = .72 // (of the picture's width)
-    private const val BEHIND = -.55 // the art moves up at not quite half the column's speed
   }
 }

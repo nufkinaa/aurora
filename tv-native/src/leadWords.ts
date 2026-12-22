@@ -7,6 +7,8 @@ export type LeadWords = {
   name: string;
   /** The catalogue's number, for its artwork and its drawn name. */
   imdb: string | null;
+  /** The public score. */
+  score: string | null;
   small: string;
   big: string;
   /** Seconds of it still to run (0: not known). */
@@ -33,9 +35,10 @@ export function leadWords(i: HeroItem): LeadWords {
   return {
     name: String(i.showTitle || i.title || ''),
     imdb: imdbOf(i),
+    score: !episode && i.rating ? String(i.rating) : null,
     small: episode
       ? `${i.upNext ? 'Up next \u00b7 ' : ''}S${i.season} E${i.episode}${i.showTitle && i.title && i.title !== i.showTitle ? ` \u00b7 ${i.title}` : ''}`
-      : [i.rating ? `\u2605 ${i.rating}` : null, i.year, ...(i.genres || []).slice(0, 2)].filter(Boolean).join(' \u00b7 '),
+      : [i.year, ...(i.genres || []).slice(0, 2)].filter(Boolean).join(' \u00b7 '),
     big: share > 0 ? `${lengthWords(p!.duration - p!.position)} left` : runs ? lengthWords(runs) : '',
     left: share > 0 ? p!.duration - p!.position : runs,
     share,

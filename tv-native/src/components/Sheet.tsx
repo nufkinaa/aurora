@@ -7,8 +7,9 @@ import {useKeyTrap} from '../focus';
 import theme, {EASE, useTvMetrics} from '../theme';
 
 const {colors, fontSize, motion, nav, spacing} = theme;
-// what a focused element may draw past its box
-const RING = 8;
+// A panel's list melts at both ends. The platform draws that at every place, also at the list's own
+// ends, so its first and last line keep this much clear.
+export const LIST_FADE = {start: 12, end: 28};
 
 export default function Sheet({
   title,
@@ -76,7 +77,7 @@ export default function Sheet({
           {own ? (
             <View style={styles.body}>{children}</View>
           ) : (
-            <ScrollView ref={scrollRef} style={styles.body} contentContainerStyle={sheetStyles.body} showsVerticalScrollIndicator={false} fadingEdgeLength={28}>
+            <ScrollView ref={scrollRef} style={styles.body} contentContainerStyle={sheetStyles.body} showsVerticalScrollIndicator={false} fadingEdgeLength={LIST_FADE}>
               {children}
             </ScrollView>
           )}
@@ -95,7 +96,7 @@ export const Group = ({children}: {children: string}) => <Text style={styles.gro
 
 export const sheetStyles = StyleSheet.create({
   // the content of the body, also of a list that scrolls by itself
-  body: {paddingHorizontal: 13, paddingVertical: RING, gap: 2},
+  body: {paddingHorizontal: 13, paddingTop: LIST_FADE.start, paddingBottom: LIST_FADE.end, gap: 2},
   // the answers of a question, one under the other
   answers: {gap: 10, marginTop: spacing.lg},
   input: {
@@ -119,7 +120,7 @@ const styles = StyleSheet.create({
   title: {color: colors.text, fontSize: 24, lineHeight: 30, fontWeight: '700'},
   sub: {color: colors.textDim, fontSize: fontSize.body, lineHeight: 22, marginTop: 4},
   // reaches past the words by what a line's white needs, and gives it back as padding
-  body: {flexGrow: 0, flexShrink: 1, marginHorizontal: -13, marginTop: spacing.md, marginBottom: -RING},
+  body: {flexGrow: 0, flexShrink: 1, marginHorizontal: -13, marginTop: spacing.md - 4, marginBottom: -LIST_FADE.end},
   footer: {marginTop: spacing.lg, gap: 10},
   say: {color: colors.text, fontSize: fontSize.body, lineHeight: 24},
   faint: {color: colors.textDim, fontSize: 15, lineHeight: 22, marginTop: spacing.sm},

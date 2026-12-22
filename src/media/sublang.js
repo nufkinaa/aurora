@@ -1,18 +1,12 @@
-// The language of subtitle tracks the FILE does not name, read off their text.
+// The language of subtitle tracks the FILE does not name, read off their text, so
+// the menu need not say "Track 1", "Track 2".
 //
-// 209 of the library's embedded text tracks carry no language tag and no
-// title (one Silo episode alone: 42), and the menu could only call them
-// "Track 1", "Track 2"… (the admin inbox, 2026-10). Once per file, in the
-// background, every such track is extracted — ONE ffmpeg pass for all of a
-// file's tracks, written into the same cache the player is served from, so
-// the work is not wasted — and media/subnames.js detectLanguage reads the
-// language from the words and letters. A sidecar whose name says no language
-// ("Movie.srt") is read the same way (no ffmpeg: it is a small text file).
+// Once per file, in the background, every such track is extracted (ONE ffmpeg pass
+// for all of a file's tracks, into the cache the player is served from) and
+// media/subnames.js detectLanguage reads the language. A sidecar whose name says no
+// language ("Movie.srt") is read the same way, without ffmpeg.
 //
-// Results are kept per path + mtime in data/sub-langs.json; a file that
-// changes is looked at again, one that failed is not retried until it does.
-// Runs through the background budget (media/cpuwork.js): lowest priority,
-// paused while somebody's stream is being encoded.
+// Kept per path + mtime in data/sub-langs.json; a file that failed is not retried until it changes.
 const fs = require("fs");
 const path = require("path");
 const { EventEmitter } = require("events");
@@ -75,17 +69,17 @@ const forFile = (subPath, mtime = mtimeOf(subPath)) => {
 const known = (p, mtime = mtimeOf(p)) => fresh(store.data[p], mtime);
 
 // ---------- timing: a sidecar lined up against the video's own track ----------
-// (media/subsync.js align). Kept per sidecar path + mtime under "sync:<path>",
-// with the video's mtime too — a new copy of the video is judged again.
+// (media/subsync.js align). Kept per sidecar path + mtime under "sync:<path>", with
+// the video's mtime too: a new copy of the video is judged again.
 //   -> { scale, offset, how } when the sidecar should be moved, else null
 const syncFor = (subPath) => {
   const e = store.data[`sync:${subPath}`];
   if (!e || e.v !== V || e.mtime !== mtimeOf(subPath) || e.videoMtime !== mtimeOf(e.video)) return null;
   return e.result && e.result.apply ? { scale: e.result.scale, offset: e.result.offset, how: e.result.why } : null;
 };
-// What the check said about a sidecar: "moved" (it is served lined up),
-// "in-time", "unmatched" (a reference existed and nothing lined up — another
-// cut or a wrong file), or null (not checked / no reference).
+// What the check said about a sidecar: "moved" (it is served lined up), "in-time",
+// "unmatched" (a reference existed and nothing lined up: another cut or a wrong
+// file), or null (not checked / no reference).
 const syncVerdict = (subPath) => {
   if (!subPath) return null;
   const e = store.data[`sync:${subPath}`];

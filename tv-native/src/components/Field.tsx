@@ -13,7 +13,14 @@ export default function Field({nodeRef, ...rest}: React.ComponentProps<typeof Te
   const node = useRef({requestTVFocus: () => input.current?.focus()});
   useImperativeHandle(nodeRef, () => node.current, []);
   const [on, setOn] = useState(false);
-  useEffect(() => () => noteFocusLost(node.current), []);
+  const {autoFocus = true} = rest;
+  useEffect(() => {
+    const me = node.current;
+    // It takes the focus as it appears. Android says so only once the keyboard has begun to open, and focus.ts
+    // had by then given it to the button beside: the arrows moved behind an open keyboard.
+    if (autoFocus) noteFocus(me, false);
+    return () => noteFocusLost(me);
+  }, [autoFocus]);
   return (
     <TextInput
       ref={input}

@@ -1,27 +1,15 @@
-// The swipe picker's deck: which title to ask about next (2026-10-17).
-//
-// "Do you love it?" is only a useful question about a title the person is
-// likely to have SEEN, and each answer should teach Home something it did not
-// know yet. So the deck is
-//
-//   WELL-KNOWN   the catalogue's most popular films and series (wellknown.js,
-//                the first 1,500 films and 1,000 series of its list) and the
-//                library itself (a familiar face now and then); the first few
-//                cards are the very best known, where "seen it" is likeliest;
-//   VARIED       every pick is weighed against what was already shown: a
-//                genre, a decade or a kind (film / series) not met yet scores
-//                higher, so twenty cards cover the map instead of one corner;
-//   ADAPTIVE     the answers so far move the next cards — a genre that keeps
-//                getting "Not for me" (three or more, and three times as many
-//                as loves) is not shown again; loved genres come back a
-//                little more often; many "Haven't seen"s lean the deck harder
-//                towards the famous; a kind (series) never loved after
-//                several answers fades;
-//   NEW          nothing watched, rated, on My List, followed or already
-//                answered is asked about.
-//
-// Pure: the pool, the answers and the exclusions are handed in; the route
-// (routes/profiles.js) gathers them. Deterministic for a given seed.
+// The swipe picker's deck: which title to ask about next. "Do you love it?" only
+// helps about a title the person has probably SEEN, and each answer should teach
+// Home something new:
+//   WELL-KNOWN   the most popular titles (wellknown.js) and the library itself
+//   VARIED       a genre, a decade or a kind (film / series) not met yet scores
+//                higher
+//   ADAPTIVE     a genre that keeps getting "Not for me" (three or more, and
+//                three times as many as loves) is not shown again, loved genres
+//                come back a little more often, many "Haven't seen"s lean
+//                towards the famous
+//   NEW          nothing watched, rated, listed, followed or already answered
+// Pure (routes/profiles.js gathers the data) and deterministic for a given seed.
 const tax = require("./recs/taxonomy");
 const { plainText } = require("../lib/htmltext");
 const { rand01 } = require("../lib/util");
@@ -153,11 +141,10 @@ const shut = (c, read) => {
 // pool      buildPool()
 // answers   every answer this profile gave (see readAnswers)
 // exclude   Set of ids never to show (watched, rated, listed, followed: imdbIds or library ids)
-// queued    imdbIds the client holds already (shown, or about to be): not again, and they count as shown
-// n         how many to hand out
+// queued    imdbIds the client holds already: not again, and they count as shown
 // allow     optional predicate (a kids profile: only what it may see)
-// seed      a string; same seed + same inputs = same cards
-// Returns pool entries, best first.
+// seed      same seed + same inputs = same cards
+// Returns `n` pool entries, best first.
 const pick = ({ pool, answers = [], exclude = new Set(), queued = [], n = 6, allow = null, seed = "" } = {}) => {
   const byId = new Map(pool.map((c) => [c.imdbId, c]));
   const read = readAnswers(answers, (id) => byId.get(id));

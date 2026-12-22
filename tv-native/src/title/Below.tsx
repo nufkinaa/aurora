@@ -79,7 +79,8 @@ export function useBelow(t: Title, ready: boolean, profileId: string): Below {
 }
 
 // ---- the faces ------------------------------------------------------------------------------------------
-const FACE = 88;
+// (under the picture there is room for a face, a name on two lines and the part, to the last dp)
+const FACE = 74;
 const CELL = 112;
 const nameOf = (p: XrayPerson) => p.name;
 
@@ -90,7 +91,7 @@ const Actor = React.memo(function Actor({p, of, type, index, ref, focus, onFocus
         uiId="detail.xray"
         round
         light
-        scaleTo={1.06}
+        scaleTo={1.03}
         ref={ref}
         hasTVPreferredFocus={focus}
         edgeLeft={!index}
@@ -118,14 +119,14 @@ export function People({people, t, onFocus}: {people: XrayPerson[]; t: Title; on
   return (
     <View style={shelf.row}>
       <Text style={shelf.title}>Who is in it</Text>
-      <Strip items={people} keyOf={nameOf} render={render} cardW={CELL} cardH={154} gap={spacing.sm} onFocus={onFocus} />
+      <Strip items={people} keyOf={nameOf} render={render} cardW={CELL} cardH={FACE + 68} gap={spacing.md} onFocus={onFocus} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   cell: {width: CELL},
-  face: {width: FACE, height: FACE, borderRadius: FACE / 2},
+  face: {width: FACE, height: FACE, borderRadius: FACE / 2, borderWidth: 0},
   name: {color: colors.text, fontSize: 15, lineHeight: 19, fontWeight: '600', marginTop: 10},
   role: {color: colors.textDim, fontSize: 14, lineHeight: 18, marginTop: 1},
 });

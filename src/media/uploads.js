@@ -1,32 +1,19 @@
-// Admin → Library → "Add a film or an episode": a video of your own (or a film
-// you keep in Google Drive / Dropbox) put into the library by hand.
-//
-//   * from this device: the page sends the file in chunks (PUT …/chunk with
-//     the byte offset it starts at). Each chunk is streamed straight to a
-//     temp file — never held in memory — and the server's count of bytes
-//     received is the truth: after a dropped connection (or a reload, the
-//     file picked again) the page asks how much is there and goes on.
-//   * from a link: Google Drive (every share-link form, the virus-scan
-//     confirm page of a big file), Dropbox (dl=1), or any direct http(s)
-//     URL. Downloaded in the background through lib/upstream.js stream()
-//     (breaker, header timeout, stall timeout — not a page's deadline),
-//     resumed with Range where the host allows it.
-//
-// The temp file lives in "<library root>/.aurora-uploads/<job>/" — the same
-// disk as its destination (the move in is a rename / hard link, not a copy)
-// and a dot-folder no library walk reads. Once complete it is placed as
+// Admin → Library → "Add a film or an episode": a video of your own put into the library by hand.
+//   * from this device: chunks (PUT …/chunk with the byte offset). The server's
+//     count of bytes received is the truth: after a dropped connection the page
+//     asks for it and goes on.
+//   * from a link: Google Drive (every share-link form, the virus-scan confirm
+//     page of a big file), Dropbox (dl=1), or any direct http(s) URL.
+// The temp file lives in "<library root>/.aurora-uploads/<job>/": the same disk as
+// its destination, in a dot-folder no library walk reads. Once complete it is placed
+// as
 //   films     <root>/<Title> (<Year>)/<Title> (<Year>).<ext>
 //   episodes  <root>/<Show (Year)>/Season NN/<Show> SNNENN.<ext>
-// never over an existing file ("(2)" then), the library is rescanned, and the
-// job shows the title's library id. "Look it up online" off (the default: a
-// video of your own) marks the title so no catalogue match is ever guessed
-// for it, and gives it a poster from one of its own frames.
-//
-// Safety: admin-only routes (routes/uploads.js); only video / subtitle
-// extensions; names are cleaned (no separators, no leading dots, no
-// reserved Windows names) and the destination is checked to be inside its
-// root; a job is refused when the disk would be left with less than
-// MIN_FREE; every file operation here is asynchronous.
+// never over an existing file ("(2)" then). "Look it up online" off: no catalogue
+// match is guessed, and the poster is one of its own frames.
+// Safety: admin-only routes; only video / subtitle extensions; the destination is
+// checked to be inside its root; refused when the disk would be left with less than
+// MIN_FREE.
 "use strict";
 const fs = require("fs");
 const path = require("path");

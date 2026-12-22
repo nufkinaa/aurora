@@ -1,7 +1,6 @@
-// Sign-in rate limiting (per address and per identifier) — moved here from
-// routes/auth.js (auth-round) so the reset routes count against the same
-// windows. In-memory on purpose (single node); scrypt's own ~78 ms per check
-// is a second throttle.
+// Sign-in rate limiting, per address and per identifier; the reset routes count
+// against the same windows. In memory on purpose (one process); scrypt's ~78 ms per
+// check is a second throttle.
 "use strict";
 const FAIL_WINDOW = 15 * 60 * 1000;
 const FAIL_MAX = 10;

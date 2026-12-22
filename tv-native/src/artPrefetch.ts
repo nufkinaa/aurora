@@ -94,15 +94,9 @@ const pump = () => {
   }
 };
 
-const fire = () => {
-  timer = null;
+/** These, now: a phone has no remote whose rest to wait for. */
+export const artNow = (all: (ImgSource | null | undefined)[]) => {
   if (!native) return;
-  const all: (ImgSource | null | undefined)[] = [];
-  for (const w of wants.values()) {
-    try {
-      all.push(...w());
-    } catch {}
-  }
   if (asked.size > 3000) asked.clear();
   const plan = planPrefetch(all, u => asked.has(u) || wasDrawn(u), limits().total);
   if (!plan.length) return;
@@ -110,6 +104,17 @@ const fire = () => {
   queue = plan;
   batch = {n: plan.length, hit: 0, ok: 0, fail: 0, t0: Date.now()};
   pump();
+};
+
+const fire = () => {
+  timer = null;
+  const all: (ImgSource | null | undefined)[] = [];
+  for (const w of wants.values()) {
+    try {
+      all.push(...w());
+    } catch {}
+  }
+  artNow(all);
 };
 
 // What a rest had queued and not started is dropped by the next move.

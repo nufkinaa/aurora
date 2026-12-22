@@ -1,691 +1,249 @@
-// Browse grids. Movies and Shows: the library and streamable titles in one grid, with
-// categories, genre, sort and a search over both. My List is the same grid with filters of its
-// own.
-import { el, icons, toast, appendProgressive, debounce, restoreScrollY, emptyState, setBusy } from "../ui.js";
-import { loadLibrary, state, watchState, refreshProgress, audienceKey } from "../state.js";
+// Movies and Shows: the word, the genres as words, one "Sort and filter", then
+// posters. What is popular leads, and titles that are on the server are woven in
+// among them with a green tick, so there is always something that plays at once.
+import { el, icons, emptyState, restoreScrollY, releaseInView, viewWidth } from "../ui.js";
+import { loadLibrary, watchState, audienceKey } from "../state.js";
 import { api } from "../api.js";
 import { card } from "../components.js";
-import { deviceDownloadedAt } from "../downloadPicker.js";
-import { pushScope, popScope } from "../focus.js";
-import { attachSuggest } from "../suggest.js";
-import { navigate } from "../router.js";
-import { edgeFade } from "../edgefade.js";
+import { titleGrid, quickList, repaintQuick, glide } from "../grid.js";
+import { warmMyList } from "../cardmenu.js";
+import { openMenu } from "../menu.js";
 import { onMessage } from "../ws.js";
 
-import * as narrator from "../narrator.js";
-// Imported as `dice`: `surprise` is already a destructured option name in
-// browseScreen below, and it would shadow the module inside it.
-import * as dice from "../surprise.js";
-
-const byTitle = (a, b) => (a.title || "").localeCompare(b.title || "");
-
-const chip = (label, isActive, onclick) =>
-  el("button", { "data-ui": "browse.chip.pick", class: `chip focusable ${isActive ? "on" : ""}`, onclick }, label);
-
-// My List: how far you got with each title is the point, so it can be asked for "not started"
-// or "half-watched".
-// 
-// No `cmp` leaves the server's order (newest addition first). `mark` gives an item's watch
-// state and is passed in because it is memoised per list: a series walks its whole episode
-// tree.
-const LIST_SORTS = [
-  { id: "listed", label: "Recently listed" },
-  { id: "title", label: "A – Z", cmp: () => byTitle },
-  { id: "watched", label: "Last watched", cmp: (mark) => (a, b) => mark(b).at - mark(a).at },
-  { id: "device", label: "Files on this device", cmp: () => (a, b) => deviceDownloadedAt(b) - deviceDownloadedAt(a) },
-  { id: "added", label: "Added to server", cmp: () => (a, b) => (b.addedAt || 0) - (a.addedAt || 0) },
-  { id: "year", label: "Newest", cmp: () => (a, b) => (b.year || 0) - (a.year || 0) },
-  { id: "rating", label: "Top rated", cmp: () => (a, b) => (b.rating || 0) - (a.rating || 0) },
-  { id: "duration", label: "Longest", cmp: () => (a, b) => (b.duration || 0) - (a.duration || 0) },
+const latest = (a, b) => (b.addedAt || 0) - (a.addedAt || 0);
+const SORTS = [
+  { id: "popular", label: "Popular", catalog: "trending", local: latest },
+  { id: "added", label: "Recently added", local: latest }, // (what came to this server last, so only what is here)
+  { id: "new", label: "Newest", catalog: "new", local: (a, b) => (b.year || 0) - (a.year || 0) || latest(a, b) },
+  { id: "top", label: "Top rated", catalog: "top", local: (a, b) => (b.rating || 0) - (a.rating || 0) },
 ];
+const ADDED = "+added"; // "Recently added" as a word beside the genres
+const WEAVE = 5; // after this many popular titles, one that is on the server
+const TICK = (on) => (on ? icons.check : '<svg viewBox="0 0 24 24"></svg>');
+const bare = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[^\p{L}\p{N}]+/gu, "");
 
-// One chip at a time within a group; clicking the lit one clears it. Which chips
-// appear is decided by the list itself — see myListScreen.
-const LIST_FILTERS = [
-  { group: "status", id: "unwatched", label: "Unwatched", keep: (i, m) => !m.started },
-  { group: "status", id: "started", label: "In progress", keep: (i, m) => m.started && !m.finished },
-  { group: "status", id: "watched", label: "Watched", keep: (i, m) => m.finished },
-  { group: "kind", id: "movie", label: "Films", keep: (i) => i.type !== "show" },
-  { group: "kind", id: "show", label: "Series", keep: (i) => i.type === "show" },
-  { group: "where", id: "owned", label: "Downloaded", keep: (i) => i.source !== "stream" },
-  { group: "where", id: "stream", label: "Streamable", keep: (i) => i.source === "stream" },
-];
+// Where you were, per page, for this visit: a title and Back lands on the same
+// genre, the same posters, the same place. One person's only (a children's
+// profile is never handed a grown-up's pages).
+const kept = new Map();
+addEventListener("aurora-profile", (e) => { if (e.detail && e.detail.relist) kept.clear(); });
 
-const NOT_WATCHED = { started: false, finished: false, at: 0 };
-
-const myListScreen = (items) => {
-  const screen = el("div", { class: "screen" });
-  const marks = new Map(items.map((item) => [item, watchState(item)]));
-  const mark = (item) => marks.get(item) || NOT_WATCHED;
-
-  const genres = [...new Set(items.flatMap((i) => i.genres || []))].sort();
-  // A chip that can only ever empty the grid is a trap, and a group with one
-  // live chip is not a choice — so an all-streamable list offers no Downloaded
-  // toggle, and a list of films says nothing about Series.
-  const live = LIST_FILTERS.filter((f) => items.some((i) => f.keep(i, mark(i))));
-  const chipDefs = live.filter((f) => live.filter((o) => o.group === f.group).length > 1);
-
-  const picked = {}; // group -> chip id
-  let genre = "";
-  let sortId = "listed";
-
-  const gridHost = el("div", { class: "grid" });
-  const count = el("span", { class: "count" });
-  let cancelAppend = null;
-
-  const applyFilters = () => {
-    let shown = items;
-    if (genre) shown = shown.filter((i) => (i.genres || []).includes(genre));
-    for (const f of chipDefs) {
-      if (picked[f.group] === f.id) shown = shown.filter((i) => f.keep(i, mark(i)));
-    }
-    const sort = LIST_SORTS.find((s) => s.id === sortId);
-    if (sort.cmp) shown = [...shown].sort(sort.cmp(mark));
-
-    count.textContent =
-      shown.length === items.length
-        ? `${items.length} title${items.length > 1 ? "s" : ""}`
-        : `${shown.length} of ${items.length}`;
-    if (cancelAppend) cancelAppend();
-    gridHost.innerHTML = "";
-    if (shown.length === 0) {
-      gridHost.append(emptyState({
-        icon: "search",
-        title: "Nothing matches",
-        text: "No title in your list fits all of these filters.",
-        action: {
-          label: "Clear filters",
-          ui: "browse.filter.clear",
-          onclick: () => {
-            genre = "";
-            for (const f of chipDefs) picked[f.group] = null;
-            paint();
-            applyFilters();
-          },
-        },
-      }));
-      return;
-    }
-    cancelAppend = appendProgressive(gridHost, shown.map((i) => card(i)), 24, 12);
-  };
-
-  const face = (btn, label, value, isSet) => {
-    btn.innerHTML = "";
-    btn.classList.toggle("set", isSet);
-    btn.append(
-      el("span", { class: "picker-label" }, label),
-      el("span", { class: "picker-value" }, value),
-      el("span", { class: "picker-caret" }, "▾"),
-    );
-  };
-
-  const genreBtn = el("button", { "data-ui": "browse.genre.open",
-    class: "picker-btn focusable",
-    onclick: () =>
-      dropdown(
-        genreBtn,
-        [{ label: "All genres", value: "" }, ...genres.map((g) => ({ label: g, value: g }))],
-        genre,
-        (v) => { genre = v; paint(); applyFilters(); },
-      ),
-  });
-  const sortBtn = el("button", { "data-ui": "browse.sort.open",
-    class: "picker-btn focusable",
-    onclick: () =>
-      dropdown(sortBtn, LIST_SORTS.map((s) => ({ label: s.label, value: s.id })), sortId,
-        (v) => { sortId = v; paint(); applyFilters(); }),
-  });
-  const chipEls = chipDefs.map((f) =>
-    chip(f.label, false, () => {
-      picked[f.group] = picked[f.group] === f.id ? null : f.id;
-      paint();
-      applyFilters();
-    }),
-  );
-
-  const paint = () => {
-    face(genreBtn, "Genre", genre || "All", !!genre);
-    face(sortBtn, "Sort", LIST_SORTS.find((s) => s.id === sortId).label, sortId !== "listed");
-    chipEls.forEach((c, at) => c.classList.toggle("on", picked[chipDefs[at].group] === chipDefs[at].id));
-  };
-
-  screen.append(el("div", { class: "browse-head" }, el("h1", {}, "My List"), count));
-  if (items.length === 0) {
-    // (one button: Movies and Shows are both one press away in the bar; Movies
-    // opens on what's trending, the same button Search's empty page has)
-    screen.append(emptyState({
-      icon: "list",
-      title: "My List is empty",
-      text: "Hit + on anything that catches your eye.",
-      action: { label: "Browse what's trending", onclick: () => navigate("#/movies") },
-    }));
-    return screen;
-  }
-
-  const tools = el("div", { class: "filter-bar tools" });
-  if (genres.length > 0) tools.append(genreBtn);
-  tools.append(sortBtn);
-  screen.append(tools);
-  if (chipEls.length > 0) {
-    // Hairline between groups: seven chips in an even row read as seven
-    // unrelated toggles rather than three either/or choices.
-    const chipBar = el("div", { class: "filter-bar tools" });
-    chipDefs.forEach((f, at) => {
-      if (at > 0 && chipDefs[at - 1].group !== f.group) chipBar.append(el("span", { class: "chip-sep" }));
-      chipBar.append(chipEls[at]);
-    });
-    screen.append(chipBar);
-  }
-  paint();
-  screen.append(gridHost);
-  applyFilters();
-  return screen;
-};
-
-// Unified browse (Movies / Shows), on /api/catalog. The genre is part of the request, so each
-// has a deep catalogue. Load more APPENDS: nothing on screen is rebuilt. Filters, fetched pages
-// and scroll are remembered per route (viewState).
-const normStream = (item) => ({ ...item, source: "stream", cover: item.poster || item.cover || null });
-
-// Categories. "Downloaded" is the library, filtered here; the rest are server catalogues that
-// page. "All" leads with what you own.
-const CATEGORIES = [
-  { id: "all", label: "All", catalog: "trending", withLocal: true },
-  { id: "trending", label: "Trending", catalog: "trending" },
-  { id: "new", label: "New", catalog: "new" },
-  { id: "top", label: "Top rated", catalog: "top" },
-  { id: "recommended", label: "For you", catalog: "trending", taste: true },
-  { id: "downloaded", label: "Downloaded", local: true },
-];
-
-// Per-route memory, so going into a title and pressing Back lands you exactly
-// where you were: same category, same genre, same fetched pages, same scroll
-// offset. Session-lived on purpose — a reload starts clean.
-const viewState = new Map();
-// ...and one PERSON's: a kids profile must never be handed a grown-up's pages. Snapshots are
-// stamped (audienceKey); clearing on the switch is not enough, because the grid under the
-// profile wall saves its snapshot after it.
-const recall = (key) => {
-  const s = viewState.get(key);
-  return s && s.owner === audienceKey() ? s : undefined;
-};
-window.addEventListener("aurora-profile", (e) => {
-  if (e.detail && e.detail.relist) viewState.clear();
-});
-
-// The genre dropdown. Fixed and parented to <body>: the filter strip scrolls sideways on a
-// phone and would clip a panel inside it. Focus scope and Back as in the app's dialogs.
-export const dropdown = (anchor, options, current, onPick) => {
-  const close = () => {
-    document.removeEventListener("ui-back", onBack);
-    window.removeEventListener("resize", close);
-    popScope(panel);
-    panel.remove();
-    veil.remove();
-    if (anchor.isConnected) anchor.focus({ preventScroll: true });
-  };
-  const onBack = (e) => { e.preventDefault(); close(); };
-  const panel = el("div", { class: "dropdown ui-overlay" },
-    ...options.map((o) => el("button", { "data-ui": "browse.option.pick",
-      class: `dropdown-item focusable ${o.value === current ? "on" : ""}`,
-      onclick: () => { close(); if (o.value !== current) onPick(o.value); },
-    }, o.label)));
-  // Catches the click (or wheel) that means "never mind".
-  const veil = el("div", { class: "dropdown-veil", onclick: close, onwheel: close });
-  document.body.append(veil, panel);
-
-  const r = anchor.getBoundingClientRect();
-  const width = Math.max(r.width, 200);
-  panel.style.width = `${width}px`;
-  panel.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - width - 12))}px`;
-  // Open upwards when there isn't room below — a 20-item list near the bottom
-  // of a phone screen would otherwise hang off the end. Clamped either way, so
-  // the panel is always on screen whatever the anchor is doing.
-  const h = panel.offsetHeight;
-  const below = r.bottom + 6;
-  const above = r.top - 6 - h;
-  const top = below + h > window.innerHeight - 8 && above >= 8 ? above : below;
-  panel.style.top = `${Math.max(8, Math.min(top, window.innerHeight - h - 8))}px`;
-
-  document.addEventListener("ui-back", onBack);
-  window.addEventListener("resize", close);
-  pushScope(panel);
-  const active = panel.querySelector(".dropdown-item.on");
-  if (active) active.focus({ preventScroll: true });
-  if (active) active.scrollIntoView({ block: "nearest" });
-};
-
-const browseScreen = (title, type, localItems, { surprise = false, restore = null } = {}) => {
-  const screen = el("div", { class: "screen" });
-  const tagged = localItems.map((i) => ({ ...i, source: "downloaded" }));
-  const localTitles = new Set(tagged.map((i) => (i.title || "").toLowerCase()));
-  const freshStream = (arr) =>
-    (arr || [])
-      .filter((m) => m.imdbId && !m.inLibrary && !localTitles.has((m.title || "").toLowerCase()))
-      .map(normStream);
-
-  // Everything a returning visitor needs to see the page they left.
-  const st = {
-    category: "all",
-    genre: "",          // "" = every genre
-    unwatched: false,
-    query: "",
-    fetched: [],        // stream items fetched so far, in catalog order
-    page: -1,           // highest page fetched (-1 = none yet)
-    hasMore: true,
-    failed: false,      // the last page request didn't come back
-    scrollY: 0,
-    ...(restore || {}),
-  };
-  let searchResults = null;
-  let loading = false;
-  let searching = false; // a title search's catalogue lookup is out
-  let genreList = [];
-
-  const gridHost = el("div", { class: "grid" });
-  const moreHost = el("div", { class: "load-more-host" });
-  const rendered = new Set();   // keys already on screen, so appends never duplicate
-  let pending = [];             // in-flight appendProgressive cancels
-  let placeholders = false;     // grid currently holds shimmer / the empty note
-
-  const cat = () => CATEGORIES.find((c) => c.id === st.category) || CATEGORIES[0];
-  const key = (i) => i.id || i.imdbId || i.title;
-
-  // What "For you" is built from: the genres picked in Settings, else the ones your library
-  // leans on.
-  const tasteGenres = () => {
-    const stated = state.likedGenres || [];
-    if (stated.length) return stated.slice(0, 6);
-    const tally = new Map();
-    for (const i of tagged) for (const g of i.genres || []) tally.set(g, (tally.get(g) || 0) + 1);
-    return [...tally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([g]) => g);
-  };
-
-  // ---------- what to show ----------
-  const localPool = () => {
-    let items = tagged;
-    if (st.query) {
-      const q = st.query.toLowerCase();
-      items = items.filter((i) => (i.title || "").toLowerCase().includes(q));
-    }
-    if (st.genre) items = items.filter((i) => (i.genres || []).includes(st.genre));
-    if (st.unwatched) items = items.filter((i) => !watchState(i).finished);
-    // Alphabetical, always. A sort control here was one more thing to read for a
-    // list you can already see all of.
-    return [...items].sort(byTitle);
-  };
-
-  const streamPool = () => {
-    if (st.query) return (searchResults && searchResults.stream) || [];
-    if (cat().local) return [];
-    // Catalog order IS the ranking the category promises, so it is never
-    // re-sorted here — only filtered.
-    return st.unwatched ? st.fetched.filter((i) => !watchState(i).finished) : st.fetched;
-  };
-
-  const visible = () => {
-    const c = cat();
-    const local = st.query || c.local || c.withLocal ? localPool() : [];
-    return [...local, ...streamPool()];
-  };
-
-  // ---------- rendering ----------
-  const skeletons = (n) =>
-    Array.from({ length: n }, () => el("div", { class: "skeleton grid-skel" }));
-
-  // Appends only what isn't on screen yet. This is the fix for "load more feels
-  // wrong": the grid is never rebuilt, so posters don't reload and the page
-  // stays exactly where the reader left it.
-  const paint = ({ reset = false } = {}) => {
-    if (reset) {
-      for (const cancel of pending) cancel();
-      pending = [];
-      gridHost.innerHTML = "";
-      rendered.clear();
-      placeholders = false;
-    }
-    const items = visible();
-
-    if (!items.length) {
-      gridHost.innerHTML = "";
-      rendered.clear();
-      placeholders = true;
-      // Skeletons are real grid children, so the shimmer lands in the exact
-      // shape (and count) of the posters about to replace it.
-      if (loading || searching) gridHost.append(...skeletons(18));
-      else gridHost.append(emptyState(
-        st.query ? { icon: "search", title: "Nothing by that name", text: "Check the spelling, or try fewer words." } :
-        st.genre ? { icon: "search", title: `Nothing in ${st.genre} here`, text: "Try another genre." } :
-        { icon: "search", title: "Nothing matches", text: "Try fewer filters." }));
-    } else {
-      // The shimmer (or the empty note) is the only thing ever swept away here;
-      // real cards are left alone, which is what keeps the scroll position.
-      if (placeholders) {
-        gridHost.innerHTML = "";
-        rendered.clear();
-        placeholders = false;
-      }
-      const fresh = items.filter((i) => !rendered.has(key(i)));
-      for (const i of fresh) rendered.add(key(i));
-      if (fresh.length) pending.push(appendProgressive(gridHost, fresh.map((i) => card(i)), 24, 12));
-    }
-    paintCount(items.length);
-    paintMore();
-  };
-
-  const countEl = el("span", { class: "count" });
-  const paintCount = (total) => {
-    const c = cat();
-    if (st.query) {
-      // "0 results" over a grid of shimmer said the search was over; it wasn't
-      countEl.textContent = searching && !total ? "Searching…" : `${total} result${total === 1 ? "" : "s"}`;
-      return;
-    }
-    if (c.local) { countEl.textContent = `${total} downloaded`; return; }
-    const owned = c.withLocal ? localPool().length : 0;
-    const streamable = total - owned;
-    countEl.textContent =
-      (owned ? `${owned} downloaded · ` : "") +
-      `${streamable} to stream${st.hasMore && !st.failed ? " · more available" : ""}`;
-  };
-
-  // ONE button node for the life of the screen, relabelled in place. Replacing
-  // it would throw away the focus the viewer just pressed it with, which on a
-  // remote means being dumped back to the nav on every page.
-  const moreBtn = el("button", { "data-ui": "browse.loadmore", class: "btn focusable load-more", onclick: () => loadNext() });
-  const paintMore = () => {
-    // Local lists and search results are already complete — nothing to page.
-    if (cat().local || st.query || (!st.hasMore && !loading)) {
-      moreBtn.remove();
-      return;
-    }
-    // (busy: the words stay and the width holds — a spinner says it is working)
-    const words = st.failed ? "Couldn't reach the catalogue — try again" : "Load more";
-    if (!loading) setBusy(moreBtn, false);
-    if (moreBtn.textContent !== words) moreBtn.replaceChildren(el("span", {}, words));
-    if (!moreBtn.isConnected) moreHost.append(moreBtn);
-    if (loading) setBusy(moreBtn, true);
-  };
-
-  // ---------- fetching ----------
-  const loadNext = async () => {
-    const c = cat();
-    if (loading || c.local || st.query || !st.hasMore) return;
-    loading = true;
-    paint();
-    // "For you" walks your taste one genre per page, so page 2 isn't more of
-    // the same shelf.
-    const taste = c.taste ? tasteGenres() : [];
-    const next = st.page + 1;
-    const genre = st.genre || (taste.length ? taste[next % taste.length] : null);
-    try {
-      const res = await api.catalog({ type, category: c.catalog, genre, page: next });
-      st.page = next;
-      st.hasMore = !!res.hasMore;
-      const seen = new Set(st.fetched.map((i) => i.imdbId));
-      st.fetched = [...st.fetched, ...freshStream(res.items).filter((i) => !seen.has(i.imdbId))];
-      st.failed = false;
-    } catch {
-      // keep the button: it says what happened and tries again on press
-      st.failed = true;
-      toast("Couldn't reach the catalogue", "⚠️");
-    }
-    loading = false;
-    paint();
-  };
-
-  // Switching category or genre throws the fetched pages away — they answered
-  // the old question — and starts again at page 0.
-  const reload = () => {
-    st.fetched = [];
-    st.page = -1;
-    st.hasMore = true;
-    paint({ reset: true });
-    loadNext();
-  };
-
-  // Controls are built ONCE and only relabelled: re-creating the focused node blurs it, and a
-  // remote is thrown back to the nav.
-  const catRow = el("div", { class: "cat-row" });
-  const catPills = CATEGORIES.map((c) =>
-    el("button", { "data-ui": "browse.category.pick",
-      class: "cat-pill focusable",
-      onclick: () => {
-        if (st.category === c.id) return;
-        st.category = c.id;
-        paintCats();
-        paintTools();
-        if (cat().local) paint({ reset: true });
-        else reload();
+// Words that scroll sideways. The one you chose moves to the middle; a mouse has
+// a small arrow at the end for the rest.
+const wordRow = (label, onPick) => {
+  const words = el("div", { class: "words genres", role: "group", "aria-label": label });
+  const next = el("button", { type: "button", class: "genres-more", tabindex: "-1", "aria-hidden": "true", html: icons.chevronRight });
+  const box = el("div", { class: "genre-box" }, words, next);
+  const atEnd = () => words.scrollLeft + words.clientWidth >= words.scrollWidth - 4;
+  next.onclick = () => words.scrollTo({ left: atEnd() ? 0 : words.scrollLeft + words.clientWidth * 0.7, behavior: "smooth" });
+  const fit = () => { next.hidden = words.scrollWidth <= words.clientWidth + 4; };
+  if (typeof ResizeObserver === "function") new ResizeObserver(fit).observe(words);
+  const paint = (list, chosen) => {
+    words.replaceChildren(...list.map((w) => el("button", {
+      type: "button", class: `focusable${w.id === chosen ? " on" : ""}`, "aria-pressed": String(w.id === chosen), "data-ui": "browse.genre.pick",
+      onclick: (e) => {
+        if (e.currentTarget.classList.contains("on")) return;
+        for (const b of words.children) { const on = b === e.currentTarget; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
+        centre(e.currentTarget, "smooth");
+        onPick(w.id);
       },
-    }, c.label));
-  catRow.append(...catPills);
-  edgeFade(catRow); // a phone: the categories run past the edge, and say so
-  const paintCats = () => {
-    catPills.forEach((p, i) => p.classList.toggle("on", CATEGORIES[i].id === st.category));
+    }, w.label)));
+    fit();
+    const on = words.querySelector(".on");
+    if (on && chosen) requestAnimationFrame(() => centre(on, "instant"));
+  };
+  const centre = (b, behavior) => words.scrollTo({ left: b.offsetLeft - (words.clientWidth - b.offsetWidth) / 2, behavior });
+  return { box, paint };
+};
+
+const KINDS = [{ type: "movie", title: "Movies", href: "#/movies" }, { type: "show", title: "Shows", href: "#/shows" }];
+
+const browse = (type) => async (root) => {
+  const { title } = KINDS.find((k) => k.type === type);
+  const owner = audienceKey(); // whoever this page is made for
+  const mine = kept.get(type);
+  const back = mine && mine.owner === owner ? mine : null;
+  const st = { genre: "", sort: "popular", unseen: false, here: false, got: [], page: -1, hasMore: true, y: 0, made: 0, ...(back || {}), failed: false }; // (coming back asks again for what could not be loaded)
+  const sort = () => SORTS.find((s) => s.id === st.sort) || SORTS[0];
+  const hereOnly = () => st.here || st.sort === "added";
+  const oneOf = title.toLowerCase();
+
+  // ---------- the top ----------
+  const genres = wordRow("Genres", (g) => {
+    if (g === ADDED) Object.assign(st, { genre: "", sort: "added", byWord: true });
+    else { st.genre = g; if (st.byWord) Object.assign(st, { sort: "popular", byWord: false }); }
+    ask();
+  });
+  const tune = el("button", { type: "button", class: "btn small quiet focusable tune", "data-ui": "browse.sort.open", onclick: (e) => openTune(e.detail === 0) });
+  const head = el("header", { class: "browse-head" },
+    el("div", { class: "browse-kinds" }, ...KINDS.map((k) => (k.type === type
+      ? el("h1", { class: "page-title" }, k.title)
+      : el("a", { class: "page-title other focusable", href: k.href, "data-ui": k.type === "show" ? "nav.shows" : "nav.movies" }, k.title)))),
+    genres.box, tune);
+  const openTune = (keys) => {
+    const pick = (id) => () => { if (st.sort !== id) { Object.assign(st, { sort: id, byWord: id === "added" && !st.genre }); paintGenres(); ask(); } };
+    openMenu(tune, [
+      ...SORTS.map((s) => ({ label: s.label, icon: TICK(s.id === st.sort), on: s.id === st.sort, do: pick(s.id), ui: "browse.option.pick" })),
+      "-",
+      { label: "Not watched yet", icon: TICK(st.unseen), on: st.unseen, do: () => { st.unseen = !st.unseen; lay(); }, ui: "browse.unwatched" },
+      { label: "On this server", icon: TICK(hereOnly()), on: hereOnly(), do: () => {
+        const was = hereOnly();
+        st.here = !was;
+        if (st.sort === "added") { Object.assign(st, { sort: "popular", byWord: false }); paintGenres(); }
+        if (st.here || st.got.length) lay(); else ask();
+      }, ui: "browse.here" },
+    ], { label: "Sort and filter", title: "Sort and filter", keys });
+  };
+  const paintTune = () => {
+    const on = [st.sort !== "popular" && !st.byWord && sort().label, st.unseen && "Not watched yet", st.here && "On this server"].filter(Boolean);
+    tune.classList.toggle("set", on.length > 0);
+    tune.setAttribute("aria-label", on.length ? `Sort and filter: ${on.join(", ")}` : "Sort and filter");
+    tune.replaceChildren(el("span", { class: "tune-icon", html: icons.sort, "aria-hidden": "true" }), el("span", { class: "tune-words" }, on.join(", ") || "Sort and filter"));
   };
 
-  const tools = el("div", { class: "filter-bar tools" });
-  const genreBtn = el("button", { "data-ui": "browse.genre.open",
-    class: "picker-btn focusable",
-    onclick: () => dropdown(genreBtn,
-      [{ label: "All genres", value: "" }, ...genreList.map((g) => ({ label: g, value: g }))],
-      st.genre,
-      (v) => {
-        st.genre = v;
-        paintTools();
-        if (cat().local) paint({ reset: true });
-        else reload();
-      }),
-  });
-  const unwatchedBtn = el("button", { "data-ui": "browse.unwatched",
-    class: "chip focusable",
-    onclick: () => {
-      st.unwatched = !st.unwatched;
-      paintTools();
-      paint({ reset: true });
-    },
-  }, "Unwatched");
-  // "For you" is the one shelf whose reasoning isn't self-evident, so it says
-  // what it drew on.
-  const noteEl = el("span", { class: "tool-note" });
-  tools.append(genreBtn, unwatchedBtn, noteEl);
+  // ---------- the posters ----------
+  let lib = null;
+  let byId = new Map();
+  const known = (items) => { lib = items; byId = new Map(items.map((i) => [String(i.id), i])); };
+  // A title of the catalogue is the server's own copy when it is here.
+  const own = (m) => (m.inLibrary && byId.get(String(m.inLibrary))) || lib.find((i) => bare(i.title) === bare(m.title) && (!i.year || !m.year || Math.abs(i.year - m.year) <= 1)) || null;
+  const asCard = (m) => { const o = own(m); return o ? { ...o, imdbId: m.imdbId } : { ...m, source: "stream", cover: m.poster || m.cover || null }; };
+  const fits = (i) => (!st.genre || (i.genres || []).includes(st.genre)) && (!st.unseen || !watchState(i).finished);
+  const locals = () => lib.filter(fits).sort(sort().local);
 
-  const paintTools = () => {
-    const c = cat();
-    genreBtn.innerHTML = "";
-    genreBtn.classList.toggle("set", !!st.genre);
-    genreBtn.append(
-      el("span", { class: "picker-label" }, "Genre"),
-      el("span", { class: "picker-value" }, st.genre || "All"),
-      el("span", { class: "picker-caret" }, "▾")
-    );
-    unwatchedBtn.classList.toggle("on", st.unwatched);
-    const taste = c.taste && !st.genre ? tasteGenres().slice(0, 3) : [];
-    noteEl.textContent = taste.length ? `from your ${taste.join(", ")}` : "";
-    // Hidden rather than merely empty, or its flex gap leaves a phantom notch.
-    noteEl.classList.toggle("hidden", !taste.length);
+  let taken = new Set(); // what is in the list already
+  let since = 0;
+  const keyOf = (i) => (i.source === "stream" ? i.imdbId : `lib:${i.id}`);
+  const weave = (found) => {
+    const out = [];
+    const push = (i) => { const k = keyOf(i); if (taken.has(k)) return false; taken.add(k); out.push(i); return true; };
+    const rest = st.sort === "popular" ? locals().filter((i) => !taken.has(keyOf(i))) : [];
+    for (const m of found.map(asCard)) {
+      if (st.unseen && watchState(m).finished) continue;
+      if (push(m)) since++;
+      if (since >= WEAVE) { since = 0; while (rest.length && !push(rest.shift())); }
+    }
+    if (!st.hasMore) for (const i of locals()) push(i); // (the last page: whatever is here and has not come up)
+    return out;
   };
 
-  // ---------- search ----------
-  const input = el("input", {
-    type: "search", inputmode: "search", enterkeyhint: "search", autocomplete: "off", autocorrect: "off",
-    autocapitalize: "off", spellcheck: "false", class: "focusable", value: st.query,
-    placeholder: `Search ${title.toLowerCase()}…`, "aria-label": `Search ${title}`,
-    dir: "auto", // a Hebrew search reads from the right, as it is typed
+  const grid = titleGrid({
+    make: (item, i) => quickList(card(item, { eager: i < 12 }), item),
+    more: () => { if (!hereOnly()) next(); },
   });
-  const search = async (q) => {
-    st.query = q;
-    if (!q) {
-      searchResults = null;
-      searching = false;
-      paint({ reset: true });
-      if (!cat().local && !st.fetched.length) loadNext();
+
+  const nothing = () => emptyState(st.genre || st.unseen || st.here
+    ? { title: "Nothing fits that", text: st.genre ? `No ${st.genre.toLowerCase()} ${oneOf} here with these filters.` : `No ${oneOf} left with these filters.`, action: { label: `Show all ${oneOf}`, ui: "browse.filter.clear", onclick: () => { Object.assign(st, { genre: "", unseen: false, here: false, sort: "popular", byWord: false }); paintGenres(); ask(); } } }
+    : { title: "Nothing here yet", text: `${title} appear here as soon as they are in the library.` });
+
+  // The list from what is known now: another filter, or the first pages again.
+  const lay = ({ upTo = 0 } = {}) => {
+    paintTune();
+    if (!lib) return;
+    taken = new Set();
+    since = 0;
+    const items = hereOnly() ? locals() : weave(st.got);
+    grid.set(items, { upTo });
+    if (hereOnly() || !st.hasMore) { if (!items.length) grid.say(nothing()); } else if (!st.failed) next();
+    if (st.failed && !hereOnly()) trouble();
+    releaseInView(grid.box);
+  };
+
+  // Another genre or order: the posters on screen dim, and are replaced when the
+  // new ones are here.
+  let seq = 0;
+  let busy = false;
+  const ask = () => {
+    seq++;
+    busy = false;
+    Object.assign(st, { got: [], page: -1, hasMore: true, failed: false });
+    paintTune();
+    scrollTo({ top: 0, behavior: "instant" });
+    if (!lib) return; // (pressed before the page knows what is here: it starts with this)
+    if (hereOnly()) return lay();
+    if (grid.made) grid.box.classList.add("stale");
+    else { grid.set([]); grid.wait(18); }
+    next();
+  };
+  const trouble = () => {
+    grid.wait(0);
+    grid.box.classList.remove("stale");
+    if (!st.got.length) {
+      const l = locals();
+      taken = new Set(l.map(keyOf));
+      grid.set(l);
+    }
+    grid.say(el("div", { class: "grid-note" }, el("p", {}, grid.items.length ? "The rest could not be loaded." : "This page could not be loaded."),
+      el("button", { type: "button", class: "btn small focusable", "data-ui": "browse.retry", onclick: () => { st.failed = false; grid.say(); next(); } }, "Try again")));
+  };
+  const next = async () => {
+    if (!lib || busy || !st.hasMore || st.failed) return;
+    busy = true;
+    const my = seq;
+    const first = st.page < 0;
+    if (!first) grid.wait(12);
+    let res = null;
+    try { res = await api.catalog({ type, category: sort().catalog, genre: st.genre || null, page: st.page + 1 }); } catch {}
+    if (my !== seq || !root.isConnected) return;
+    busy = false;
+    if (!res) { st.failed = true; return trouble(); }
+    st.page++;
+    st.hasMore = !!res.hasMore;
+    const seen = new Set(st.got.map((i) => i.imdbId));
+    const found = (res.items || []).filter((i) => i.imdbId && !seen.has(i.imdbId));
+    st.got.push(...found);
+    grid.wait(0);
+    if (first) { taken = new Set(); since = 0; grid.set(weave(found)); releaseInView(grid.box); } else grid.add(weave(found));
+    if (!grid.items.length && !st.hasMore) grid.say(nothing());
+    else if (found.length === 0 && st.hasMore) next(); // (a page of titles that were there already)
+  };
+
+  // ---------- on the page ----------
+  let genreList = [];
+  const paintGenres = () => genres.paint([{ id: "", label: "All" }, { id: ADDED, label: "Recently added" }, ...genreList.map((g) => ({ id: g, label: g }))], st.genre || (st.sort === "added" ? ADDED : ""));
+  paintGenres();
+  paintTune();
+  const screen = el("div", { class: "screen browse" }, head, grid.node);
+  root.append(screen);
+  grid.wait(viewWidth() < 760 ? 12 : 21);
+  api.catalogGenres(type).then((r) => { genreList = r.genres || []; paintGenres(); }).catch(() => {});
+  try { const l = await loadLibrary(); known(type === "show" ? l.shows : l.movies); } catch { known([]); }
+  if (st.page >= 0 || hereOnly()) lay({ upTo: st.made });
+  else next();
+  const stopScroll = restoreScrollY(st.y);
+  warmMyList().then(() => repaintQuick(grid.box));
+
+  const onList = () => repaintQuick(grid.box);
+  addEventListener("aurora-mylist", onList);
+  // Something arrived on the server while the page is open: its poster gets its
+  // tick where it is. Only a page of what is here takes it in (at its top, while
+  // nobody has scrolled), and lets go of what is gone.
+  const off = onMessage("library_updated", async () => {
+    let l;
+    try { l = await loadLibrary(true); } catch { return; }
+    if (!screen.isConnected) return;
+    known(type === "show" ? l.shows : l.movies);
+    if (hereOnly()) {
+      const now = locals();
+      const has = (list, i) => list.some((x) => x.id === i.id);
+      const gone = grid.items.filter((i) => !has(now, i));
+      const more = scrollY < 40 ? now.filter((i) => !has(grid.items, i)) : [];
+      if (!gone.length && !more.length) return;
+      if (!grid.items.length) return lay();
+      glide(grid.box, () => { for (const i of gone) grid.drop(i); for (const i of more) grid.put(i, now.indexOf(i)); });
+      if (!grid.items.length) lay();
       return;
     }
-    searchResults = { stream: [] };
-    // `searching` so an empty grid shows the shimmer, not "Nothing by that
-    // name." — which is what it said for the whole second the catalogue
-    // lookup was still out.
-    searching = true;
-    paint({ reset: true });                 // local hits land immediately
-    try {
-      const data = await api.discoverSearch(q);
-      if (st.query !== q) return;           // superseded by a later keystroke
-      searchResults.stream = freshStream(type === "show" ? data.shows : data.movies);
-    } catch {}
-    if (st.query !== q) return;
-    searching = false;
-    paint({ reset: true });
-  };
-  const typed = debounce(() => search(input.value.trim()), 300);
-  input.addEventListener("input", typed);
-  // Enter / the keyboard's Search key runs the query now (the debounce used
-  // to make a fast type-then-Search land on an empty grid for a beat) and,
-  // on a phone, drops the keyboard so the grid has the screen.
-  input.addEventListener("keydown", (e) => {
-    if (e.key !== "Enter") return;
-    e.preventDefault();
-    typed.cancel();
-    search(input.value.trim());
-    if (matchMedia("(hover: none)").matches) input.blur();
+    for (const i of [...grid.items]) if (i.source === "stream" && own(i)) grid.swap(i, asCard(i));
   });
-
-  // ---------- head ----------
-  const head = el("div", { class: "browse-head" }, el("h1", {}, title), countEl);
-  if (surprise) {
-    head.append(el("button", { "data-ui": "browse.surprise",
-      class: "btn small focusable",
-      style: { marginLeft: "auto" },
-      html: "🎲 <span>Surprise me</span>",
-      // Downloaded AND streamable titles are all fair game. The roll itself
-      // lives in surprise.js, so the page it lands on can offer another one.
-      onclick: () => dice.roll([...tagged, ...st.fetched], type),
-    }));
-  }
-
-  const searchWrap = el("div", { class: "search-wrap", style: { padding: "6px var(--page-x) 4px" } },
-    el("div", { class: "search-box", html: icons.search }));
-  // ✕ clears the box (the browser's own is hidden; a phone has no Esc)
-  const clearBtn = el("button", { "data-ui": "browse.filter.clear",
-    class: "search-clear focusable" + (st.query ? "" : " hidden"),
-    type: "button",
-    "aria-label": "Clear search",
-    html: icons.close,
-    onclick: () => {
-      input.value = "";
-      typed.cancel();
-      search("");
-      clearBtn.classList.add("hidden");
-      input.focus({ preventScroll: true });
-    },
-  });
-  input.addEventListener("input", () => clearBtn.classList.toggle("hidden", !input.value));
-  searchWrap.querySelector(".search-box").append(input, clearBtn);
-
-  // Same instant-suggestions dropdown as the Search screen, filtered to this
-  // page's kind — typing here suggests only movies on Movies, shows on Shows.
-  const suggestHost = el("div", { class: "suggest-list hidden" });
-  attachSuggest(input, suggestHost, { type });
-
-  screen.append(head, searchWrap, suggestHost, catRow, tools, gridHost, moreHost);
-  paintCats();
-  paintTools();
-
-  // Genres come from the catalog's own manifest, so the picker can never offer
-  // one that comes back empty.
-  api.catalogGenres(type).then(({ genres }) => {
-    genreList = genres || [];
-    paintTools();
-  }).catch(() => {});
-
-  if (st.query) search(st.query);
-  else if (st.fetched.length || cat().local) paint({ reset: true });
-  else reload();
-
-  // The grid fills in over several frames, so the offset is applied until the page is tall
-  // enough (ui.js).
-  const stopRestore = restoreScrollY(st.scrollY);
-
-  return {
-    screen,
-    // Called by the route's cleanup, on the way out to a detail page.
-    snapshot: () => ({ ...st, scrollY: window.scrollY || document.body.scrollTop || 0 }),
-    dispose: () => stopRestore(),
-  };
-};
-
-// Both grids remember their view for the session: leave for a title, come back
-// to the same filters, the same fetched pages and the same scroll position.
-const browseRoute = (title, type, pick) => async (root) => {
-  const lib = await loadLibrary();
-  const owner = audienceKey(); // whoever this grid was built for
-  let view = browseScreen(title, type, pick(lib), { surprise: true, restore: recall(type) });
-  root.append(view.screen);
-  // The grid follows the library: rebuilt in place with the same filters, pages and scroll,
-  // only when this grid's own titles changed.
-  const idsOf = (list) => list.map((x) => x.id).join(",");
-  let shown = idsOf(pick(lib));
-  const unsub = onMessage("library_updated", async () => {
-    if (!view.screen.isConnected) return;
-    let fresh;
-    try { fresh = await loadLibrary(true); } catch { return; }
-    const ids = idsOf(pick(fresh));
-    if (ids === shown || !view.screen.isConnected) return;
-    shown = ids;
-    const snap = view.snapshot();
-    view.dispose();
-    const next = browseScreen(title, type, pick(fresh), { surprise: true, restore: snap });
-    view.screen.replaceWith(next.screen);
-    view = next;
-  });
-  // Snapshot before dispose: the router calls this while the page is still
-  // scrolled where the viewer left it.
   return () => {
-    unsub();
-    viewState.set(type, { ...view.snapshot(), owner });
-    view.dispose();
+    kept.set(type, { ...st, owner, y: scrollY || 0, made: grid.made });
+    stopScroll();
+    grid.stop();
+    off();
+    removeEventListener("aurora-mylist", onList);
   };
 };
 
-export const renderMovies = browseRoute("Movies", "movie", (lib) => lib.movies);
-export const renderShows = browseRoute("Shows", "show", (lib) => lib.shows);
-
-export const renderMyList = async (root) => {
-  let items = [];
-  if (state.profile) {
-    // Progress is re-read rather than trusted: every filter and half the sorts on
-    // this page turn on it, and the viewer has usually just come back from
-    // watching something.
-    const [, list] = await Promise.all([
-      refreshProgress().catch(() => {}),
-      api.watchlist(state.profile.id).catch(() => null),
-    ]);
-    if (!list) {
-      // the list didn't load — that is not the same as "your list is empty"
-      root.append(
-        el("div", { class: "screen" },
-          el("div", { class: "browse-head" }, el("h1", {}, "My List")),
-          emptyState({
-            icon: "report",
-            title: "Couldn't load your list right now",
-            text: "The server didn't answer.",
-            action: { label: "Try again", onclick: () => navigate("#/list") },
-          })));
-      return;
-    }
-    items = list.items || [];
-  }
-  root.append(myListScreen(items));
-  // A list that only ever grows deserves a word about it.
-  try {
-    const started = items.filter((i) => watchState(i).started).length;
-    narrator.call("onListGraveyard", items.length, started);
-  } catch {}
-  // Same session scroll memory the Movies/Shows grids have.
-  const stopRestore = restoreScrollY(viewState.get("mylist")?.scrollY);
-  return () => {
-    viewState.set("mylist", { scrollY: window.scrollY || document.body.scrollTop || 0 });
-    stopRestore();
-  };
-};
+export const renderMovies = browse("movie");
+export const renderShows = browse("show");

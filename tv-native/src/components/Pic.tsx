@@ -30,7 +30,6 @@ export default function Pic({title, uri, width, focus, edgeLeft, onPress, onLong
       ref={ref as never}
       uiId={uiId}
       scaleTo={1.055}
-      lift={cardAura.lift}
       shadow={cardAura.shadow}
       hasTVPreferredFocus={focus}
       edgeLeft={edgeLeft}

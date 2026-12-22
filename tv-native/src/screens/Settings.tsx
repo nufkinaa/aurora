@@ -28,6 +28,7 @@ import {cueLook, readStyle} from '../subStyle';
 import theme, {useTvMetrics} from '../theme';
 import {showToast} from '../toast';
 import {APP_VERSION, checkForUpdate, UpdateInfo} from '../update';
+import {pageLine} from '../downloadsPage';
 import {useDownloadLine} from '../useDownloadLine';
 import {useRouteShown} from '../useRouteShown';
 
@@ -141,7 +142,7 @@ export default function Settings({navigation}: Props) {
         </TVFocusGuideView>
       </View>
       <TVFocusGuideView key={part} autoFocus trapFocusUp trapFocusDown trapFocusRight style={styles.pane}>
-        <ScrollView ref={scroll} {...keep.scrollProps} showsVerticalScrollIndicator={false} contentContainerStyle={[styles.lines, {paddingBottom: safeBottom + spacing.lg}]}>
+        <ScrollView ref={scroll} {...keep.scrollProps} fadingEdgeLength={FADE} showsVerticalScrollIndicator={false} contentContainerStyle={[styles.lines, {paddingBottom: safeBottom + spacing.lg}]}>
           <KeepInViewProvider value={reveal}>
             {part === 'account' ? <Account {...shared} /> : null}
             {part === 'watching' ? <Watching {...shared} people={house} /> : null}
@@ -312,11 +313,11 @@ const Sample = React.memo(function Sample({prefs}: {prefs: Prefs}) {
 });
 
 function Downloads({prefs, save, navigation, profileId}: Shared) {
-  const counts = useDownloadLine(profileId, useIsFocused());
+  const counts = useDownloadLine(profileId, useIsFocused(), pageLine);
   const [refused, setRefused] = useState(false);
   return (
     <>
-      <Row uiId="settings.downloads" label="What you asked for" value={counts.replace(' · ', ', ')} onPress={() => navigation.push('Downloads')} />
+      <Row uiId="settings.downloads" label="What you asked for" value={counts} onPress={() => navigation.push('Downloads')} />
       {/* one switch for two: the person's, on every device, and this TV's own notice */}
       <Switch
         uiId="settings.ready"
@@ -391,13 +392,14 @@ function ThisTv({prefs, save, navigation, newUnseen}: Shared & {newUnseen: boole
 
 // where the first line stands, level with the first group
 const TOP = spacing.pageY + 46 + spacing.md;
+const FADE = {start: 28, end: 40};
 const PANE = 592;
 const styles = StyleSheet.create({
   root: {flex: 1, flexDirection: 'row', justifyContent: 'space-between'},
   side: {width: 300, paddingTop: spacing.pageY, paddingLeft: spacing.contentLeft},
   title: {color: colors.text, fontSize: fontSize.title, lineHeight: 46, fontWeight: '700', letterSpacing: -0.6},
   parts: {marginTop: spacing.md, marginLeft: -13, width: 190, gap: 2},
-  part: {flexDirection: 'row', alignItems: 'center', minHeight: 50, paddingHorizontal: 13, borderRadius: 13},
+  part: {flexDirection: 'row', alignItems: 'center', minHeight: 50, paddingHorizontal: 13 - theme.focus.borderWidth, borderRadius: 13},
   partText: {fontSize: 18, lineHeight: 24, fontWeight: '600'},
   dot: {width: 7, height: 7, borderRadius: 4, marginLeft: 8, backgroundColor: colors.accent},
   // (13: what a line's white reaches past its words)

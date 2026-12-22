@@ -54,7 +54,7 @@ const addProfile = async (id, { username = null, password = null, googleSub = nu
 // stand-ins for the routers that serve titles, video and pictures: the gate
 // decides on the path, before any of them runs.
 // (/avatars is the profile wall's faces: asked "as nobody" — see the signing-in-again test)
-const DATA_ROUTES = ["/api/library", "/stream/abc", "/img/abc", "/offline/file/abc", "/proxy"];
+const DATA_ROUTES = ["/api/library", "/stream/abc", "/img/abc", "/offline/file/abc"];
 const boot = async () => {
   const app = express();
   app.use(express.json());

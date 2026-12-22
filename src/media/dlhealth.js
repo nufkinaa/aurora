@@ -1,46 +1,18 @@
-// Is a running download ALIVE? Every rule that tells "slow but alive" from
-// "stalled" from "dead", as pure functions over plain numbers. The queue
-// (media/downloads.js) feeds it one attempt at a time and acts on the answer;
-// nothing here knows about aria2, files or the wall clock (`t` is passed in,
-// and the queue passes a MONOTONIC clock, so a clock jump on the server never
-// makes every download look stuck at once).
-//
-// elia, 2026-11-03: "a lot of them get stuck at 0 data per second and stay
-// there for a long time making other downloads not arrive because they are in
-// queue". Before this, a stuck download held its "Downloads at once" slot
-// until the healer restarted it after 12–15 minutes — with the SAME source,
-// back into the same slot, again and again, for ever.
-//
-// THE STATES (one per attempt, recomputed on every look):
-//
-//   starting   still inside its grace: details being fetched, peers being found
+// Is a running download ALIVE? Pure rules over plain numbers; the queue
+// (media/downloads.js) feeds one attempt at a time and acts on the answer. `t` is a
+// MONOTONIC clock, so a clock jump does not make every download look stuck.
+//   starting   inside its grace: details being fetched, peers being found
 //   ok         bytes are arriving at a useful rate
-//   slow       alive — bytes keep arriving — but under SLOW_BPS for a while.
-//              It keeps downloading. It stops counting against "Downloads at
-//              once" ONLY when the line itself has room (if every download is
-//              slow because the line or the admin's cap is full, starting
-//              more would make each one slower still).
-//   stalled    nothing is arriving: no details, nobody to connect to, or no
-//              new bytes for a few minutes. It never holds a slot (the way
-//              qBittorrent's "do not count slow torrents" and Transmission's
-//              "stalled" work) but stays in the engine, still looking, so if
-//              a seeder comes back it simply carries on.
-//   dead       stalled for long enough that waiting is pointless: the queue
-//              moves the job to the next-best copy (media/dlfallback.js).
-//
-// A stalled attempt only counts as healthy again once it has really moved
-// (RECOVER_BYTES new bytes, or a burst of speed) — one stray piece from a
-// peer passing by must not flip it back and forth (hysteresis).
-//
-// What the numbers are based on (docs/downloads.md has the research):
-//   * a healthy public swarm hands over a magnet's details in seconds and the
-//     first bytes within a minute; aria2 measured on this server's rig:
-//     details < 2 s, first byte < 3 s with one live seeder;
-//   * Decluttarr / Sonarr users settle on "no metadata after ~10–30 min" and
-//     "stalled for 3 strikes of 10 min" before replacing a torrent — far too
-//     slow for a person waiting for an episode, so the PARKING happens in
-//     minutes (it costs nothing: the download keeps looking) and only the
-//     SWITCH to another copy waits the longer "dead" time.
+//   slow       under SLOW_BPS for a while. It stops counting against "Downloads
+//              at once" ONLY when the line has room: on a full one, starting
+//              more makes each slower still
+//   stalled    nothing is arriving. It never holds a slot but stays in the
+//              engine, still looking
+//   dead       stalled so long that the queue moves on (media/dlfallback.js)
+// A stalled attempt is healthy again only once it has really moved (RECOVER_BYTES,
+// or a burst of speed): one stray piece must not flip it back and forth. PARKING
+// happens in minutes, as it costs nothing; only the SWITCH to another copy waits
+// longer. See docs/downloads.md.
 "use strict";
 const { numbersOver } = require("../lib/util");
 
@@ -83,8 +55,8 @@ const fmtMin = (ms) => {
 
 // One attempt as plain data (media/downloads.js newAttempt):
 //   startedAt   when the engine was asked for it
-//   metaAt      when its details (the file list) arrived — 0: not yet
-//   connectedAt first moment anyone was connected or a byte arrived — 0: never
+//   metaAt      when its details (the file list) arrived; 0: not yet
+//   connectedAt first moment anyone was connected or a byte arrived; 0: never
 //   lastProgressAt  the last time its file's bytes grew (or the first sample)
 //   completed   bytes of the wanted file on disk
 //   speed       the smoothed download speed (bytes/s) credited to this file
@@ -92,10 +64,8 @@ const fmtMin = (ms) => {
 //   avail       share of the still-missing pieces that someone connected has
 //               (null: not measured)   availLowSince: since when avail < 1
 //   hs          this function's memory: { state, since, stallBytes, slowSince }
+// `env.lineFree`: the line and the admin's cap have room.
 // Returns { state, code, why, since, holdsSlot } and updates att.hs.
-//
-// `env.lineFree`: the line and the admin's cap have room (a slow attempt may
-// stop counting). Default true.
 const assess = (att, t, cfg = DEFAULTS, env = {}) => {
   const hs = att.hs || (att.hs = { state: "starting", since: t, stallBytes: 0, slowSince: 0 });
   const verdict = judge(att, t, cfg, env, hs);
@@ -160,11 +130,10 @@ const judge = (att, t, cfg, env, hs) => {
 };
 
 // ---------- availability (is there a complete copy among the connected?) ----------
-// aria2 says, per peer, which pieces it has (a hex bitfield, the high bit of
-// the first byte is piece 0), and which we have. The wanted file covers a
-// range of pieces; what matters is whether every piece of it that we still
-// lack is held by at least one peer we are connected to. → a share 0..1, or
-// null when it cannot be worked out.
+// aria2 says which pieces we have and which each peer has (a hex bitfield, the high
+// bit of the first byte is piece 0). What matters is whether every piece of the
+// wanted file that we still lack is held by at least one connected peer. → a share
+// 0..1, or null when it cannot be worked out.
 const hasPiece = (hex, i) => {
   const nib = parseInt(hex[i >> 2], 16);
   if (!Number.isFinite(nib)) return false;

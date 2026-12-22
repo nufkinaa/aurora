@@ -1,7 +1,8 @@
 // Library: how much room is left, what is on its way, and every film and show.
-import { h, nm, call, shared, forget, row, section, words, icon, btn, empty, n, bytes, ago } from "/admin/core.js";
+import { h, nm, call, shared, forget, row, section, words, icon, cover, btn, empty, n, bytes, ago } from "/admin/core.js";
+import { tiles } from "/admin/places.js";
 import { jobRow, underway, hearJobs, stop } from "/admin/downloads.js";
-import { answers, downloadRow, open } from "/admin/home.js";
+import { answers, downloadRow, open } from "/admin/waits.js";
 
 export const FREEUP = "/api/admin/library/freeup?days=60";
 const SORTS = {
@@ -16,7 +17,7 @@ const about = (t) => {
       : t.midway ? "somebody is in the middle of it" : `nobody watched it, added ${ago(t.addedAt)}`;
   return `${t.kind === "show" ? n(t.episodes, "episode") : t.year || "Film"}, ${seen}`;
 };
-const titleRow = (t) => row({ to: `library/title/${t.id}`, name: nm(t.title), note: about(t), value: bytes(t.sizeBytes) });
+const titleRow = (t) => row({ to: `library/title/${t.id}`, lead: cover(t.cover), name: nm(t.title), note: about(t), value: bytes(t.sizeBytes) });
 
 export const roomLeft = (f) => {
   const { free, total } = f.disk || {};
@@ -40,13 +41,10 @@ const view = (d, s) => {
   return h`<div class="two flip">
     <div data-k="room">
       <div data-k="fact" class="room">${f ? roomLeft(f) : h`<p class="fact">&nbsp;</p><i class="gauge"></i><p class="still">&nbsp;</p>`}</div>
-      <div class="rows" data-k="links">
-        ${row({ to: "library/room", name: "Make room", value: spare ? `${bytes(spare)} could go` : "" })}
-        ${row({ to: "library/add", name: "Add a film or an episode" })}
-        ${row({ to: "library/drives", name: "Drives" })}
-        ${row({ to: "library/rules", name: "Download rules" })}</div>
+      ${spare ? h`<div class="rows desk" data-k="spare">${row({ to: "library/room", ic: "bin", name: `${bytes(spare)} could go`, note: "Watched, doubled or never touched" })}</div>` : ""}
+      ${tiles("library", { "library/room": spare ? `${bytes(spare)} could go` : "" })}
       ${section("Downloads", h`<div class="rows">${asks.map(downloadRow)}${now.slice(0, 4).map(jobRow)}
-        ${row({ to: "library/downloads", name: now.length > 4 ? `All ${now.length} on the way` : now.length || asks.length ? "All downloads" : "Nothing is downloading", note: failed ? `${n(failed, "download")} failed lately` : now.length || asks.length ? "" : "See what came before" })}</div>`)}
+        ${row({ to: "library/downloads", ic: "down", name: now.length > 4 ? `All ${now.length} on the way` : now.length || asks.length ? "All downloads" : "Nothing is downloading", note: failed ? `${n(failed, "download")} failed lately` : now.length || asks.length ? "" : "See what came before" })}</div>`)}
     </div>
     <section data-k="titles"><header><h2>${n(d.titles.length, "title")}</h2></header>
       ${d.titles.length ? h`<label class="seek"><span class="sr">Find a title</span>${icon("find")}<input type="search" placeholder="Find a title" data-input="q" autocomplete="off" enterkeyhint="search"></label>

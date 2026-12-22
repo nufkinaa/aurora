@@ -1,5 +1,6 @@
 // What's new, for the TV and the phone app: this round in three things, the older ones shorter. The one
-// file to change at a release: what was in NOW moves to the top of EARLIER.
+// file to change at a release (with the website's, public/js/screens/whatsnew.js): what was in NOW moves to
+// the top of EARLIER.
 import type {NavSection} from './navSection';
 
 /** Where "Try it" goes; a thing without it is only told. */
@@ -14,6 +15,19 @@ const NOW: (Thing & {icon?: 'home' | 'sparkle' | 'clock'})[] = [
     to: 'home',
   },
   {
+    on: 'tv',
+    icon: 'sparkle',
+    title: 'It knows your taste better',
+    what: "Say how a film was when it ends, and what people like you loved comes first. Can't decide? Help me choose offers one title at a time and says why.",
+    to: 'ai',
+  },
+  {
+    on: 'phone',
+    title: 'It knows your taste better',
+    what: "Say how it was when a film ends: loved it, it was good, or not for me. Aurora finds the people who feel the way you do about the same films, and what they loved comes first. Can't decide? Help me choose offers one title at a time and says why.",
+    to: 'ai',
+  },
+  {
     on: 'phone',
     title: 'Fill up for a trip',
     what: "Away for 2 hours, 5 hours or a week? Aurora puts that much of what you're watching on this phone, and it plays with no internet.",
@@ -21,12 +35,6 @@ const NOW: (Thing & {icon?: 'home' | 'sparkle' | 'clock'})[] = [
   },
   {
     on: 'tv',
-    icon: 'sparkle',
-    title: 'Help me choose',
-    what: 'Three that fit you, each with a line why. None of them? Three others. Or choose together with whoever is on the sofa.',
-    to: 'ai',
-  },
-  {
     icon: 'clock',
     title: "What you've watched, in one list",
     what: 'Everything you watched, newest first. Take one off, or all of it. Only you see it.',
@@ -34,12 +42,16 @@ const NOW: (Thing & {icon?: 'home' | 'sparkle' | 'clock'})[] = [
   },
 ];
 const EARLIER: Thing[] = [
+  {title: 'Watch together with who you ask', what: 'Pick the people, and only they are invited. A code still works for anyone else.'},
+  {on: 'phone', title: "What you've watched, in one list", what: 'Everything you watched, newest first. Take one off, or all of it. Only you see it.', to: 'Watched'},
+  {on: 'phone', title: 'Continue Watching knows where you are', what: 'A show goes on from the episode you watched last, even when you went back to an older one.'},
+  {title: 'Finished episodes stay a little longer', what: 'Two more days, and longer when somebody else is about to reach them.'},
   {title: 'Aurora Wrapped 2026', what: 'Your year in Aurora, told as a story. Here until the year ends.', to: 'Wrapped'},
   {title: 'Choose together, with Aurora', what: 'Everyone says what they feel like, and Aurora picks three titles for the whole room.', to: 'GroupPick'},
   {title: 'Quicker skips and resume', what: 'A film you come back to and the next episode start faster.'},
   {title: 'Full sound', what: 'Films with 5.1 sound keep all their channels when your line has room.'},
   {title: 'Children mode', what: 'One press, and every device signed in as you shows only what suits your child.', to: 'settings'},
-  {title: 'Continue watching, fixed', what: 'One card per series, and it always shows the next episode.', to: 'home'},
+  {on: 'tv', title: 'Continue watching, fixed', what: 'One card per series, and it always shows the next episode.', to: 'home'},
   {on: 'tv', title: 'Play on the TV from your phone', what: 'Start a film here from your phone, and steer it from there.'},
   {on: 'phone', title: 'Play on the TV from your phone', what: 'The TV starts it at the same second, and this phone steers it.'},
   {title: 'The calendar', what: 'What comes out when, and what is already here.', to: 'calendar'},

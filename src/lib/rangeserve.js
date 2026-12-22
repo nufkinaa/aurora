@@ -1,24 +1,18 @@
-// Serving a library file's bytes the way HTTP says to (RFC 9110 §13–14):
-// the pieces /stream/video uses, kept pure where they can be.
+// Serving a library file's bytes the way HTTP says to (RFC 9110 §13–14): the pieces
+// /stream/video uses, pure where they can be.
 //
-//  • Range: one range of bytes (a-b, a-, -n). Anything the server cannot
-//    read as a byte range is IGNORED (the whole file, 200) — it used to be a
-//    206 of the whole file. A range that starts past the end is 416 with
-//    Content-Range: bytes */size. Several ranges at once: the first is
-//    served (no player asks for more; a multipart answer helps nobody).
-//  • Validators: a strong ETag from the file's size and modification time
-//    (and whether the index is served in front — media/faststart.js — since
-//    that is different bytes), and Last-Modified. If-Range with either one
-//    that no longer matches means "the file changed: send it all" (200).
-//    If-None-Match / If-Modified-Since on a plain GET answer 304.
-//  • The file's facts are looked up once per STAT_TTL_MS per file, not on
-//    every request — a player asks for ranges many times a minute, and a
-//    synchronous stat on the event loop is a disk seek on a sleeping disk.
-//  • A response whose client has stopped taking bytes for STALL_MS (a dead
-//    connection that TCP has not noticed, a device that went to sleep with
-//    the film open) is closed: its file handle and buffers go back. A paused
-//    player holds its connection for less than that, and a <video> element
-//    asks again with a Range when it resumes.
+//  • Range: one range of bytes (a-b, a-, -n). Anything unreadable is IGNORED (the whole
+//    file, 200). A range that starts past the end is 416 with Content-Range: bytes
+//    */size. Of several ranges only the first is served.
+//  • Validators: a strong ETag from the file's size and modification time (and whether
+//    the index is served in front, media/faststart.js: different bytes), and
+//    Last-Modified. If-Range that does not match means "the file changed: send it all"
+//    (200). If-None-Match / If-Modified-Since on a plain GET answer 304.
+//  • The file's facts are looked up once per STAT_TTL_MS: a player asks for ranges many
+//    times a minute, and a stat is a seek on a sleeping disk.
+//  • A response whose client has stopped taking bytes for STALL_MS (a dead connection, a
+//    device asleep with the film open) is closed. A paused player holds its connection
+//    for less, and a <video> element asks again with a Range when it resumes.
 "use strict";
 const fs = require("fs");
 

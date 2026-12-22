@@ -1,27 +1,27 @@
 #!/usr/bin/env node
-// A small helper for scripts/nufurora/update.sh: asks the running Aurora
-// server what it is doing. No dependencies, and nothing from src/ (src/config.js
-// creates folders and looks for tools when it is loaded).
+// For scripts/nufurora/update.sh: asks the running Aurora server what it is doing.
+// No dependencies and nothing from src/ (loading src/config.js creates folders and
+// looks for tools).
 //
 //   node probe.js health   [--dir <repo>] [--port <n>]
 //        prints "ok <version> <uptime-seconds>", exit 0
 //        otherwise prints why ("no answer (ECONNREFUSED)", "503 stopping"), exit 1
 //   node probe.js watching [--count-paused] [--dir <repo>] [--port <n>]
-//        prints how many are watching now (GET /api/admin/overview: watchingNow,
+//        prints how many are watching now (watchingNow of GET /api/admin/overview,
 //        plus pausedNow with --count-paused), exit 0
 //        exit 1 when the server does not answer at all
 //        exit 3 when the count cannot be read (no admin password, 403, bad answer)
 //   node probe.js keeper   [--dir <repo>]
-//        prints the keeper's pid when data/keeper-state.json names one that is
-//        alive, exit 0; otherwise exit 1
+//        prints the keeper's pid when data/keeper-state.json names a live one,
+//        exit 0; otherwise exit 1
 //   node probe.js version-of < package.json
 //        prints the "version" of the JSON on stdin, exit 0; otherwise exit 1
 //
-// Where the server is: env AURORA_URL (a base URL, used by the tests), else
-// http://127.0.0.1:<port>, port = --port, else config.json "port", else 4000.
-// The admin password: env AURORA_ADMIN_PASSWORD, else the repo's .env (read the
-// way src/config.js reads it), else config.json "adminPassword". It is sent
-// only as the X-Admin-Password header to that address, and never printed.
+// Server: env AURORA_URL (used by the tests), else http://127.0.0.1:<port>, port =
+// --port, else config.json "port", else 4000.
+// Admin password: env AURORA_ADMIN_PASSWORD, else the repo's .env, else config.json
+// "adminPassword". Sent only as the X-Admin-Password header to that address, never
+// printed.
 "use strict";
 const fs = require("fs");
 const path = require("path");

@@ -45,11 +45,9 @@ ui.test("every append refused after a change of level: tried again, then the car
   const want = await clock(page);
   await page.evaluate(() => { window.__media.refuse = true; });
   const t0 = Date.now();
-  // a change of level now (480p, from the player's own menu): hls.js drops
+  // a change of level now ("Less data"): hls.js drops
   // what it has ahead and asks for the new level's segments — all refused
-  await player.press(page, "Settings");
-  await page.waitForSelector(".player .menu .menu-title");
-  await page.locator(".player .menu .menu-item", { hasText: "480p" }).first().click();
+  await player.pick(page, "Quality", "Less data");
   // a bounded time: the card, not a still picture for minutes
   await page.waitForSelector(".player .player-error", { timeout: 30000 }).catch(async () => {
     const st = await page.evaluate(() => { const v = document.querySelector(".player video"); return { media: window.__media, ct: v && v.currentTime, paused: v && v.paused, rs: v && v.readyState }; });
@@ -108,6 +106,19 @@ ui.test("the element's own error, twice, on a stream it has been playing (the el
   const said = marks.all.filter((m) => m.name === "media-error");
   assert.ok(said.filter((m) => m.did === "rebuild").length >= 2, `the same stream again: ${JSON.stringify(said)}`);
   assert.deepEqual(encodes, [], "it went to the full encode");
+});
+
+// A server that answers every request for the picture with an error: the released player
+// waited for ever without a word.
+ui.test("the picture refused from the start: a card within half a minute, and Try again plays once the server answers", { allow: [/Failed to load resource/], timeout: 120000 }, async ({ page, srv, signIn, freshProfile, lib }) => {
+  await signIn(await freshProfile());
+  await page.route("**/stream/**", (route) => route.fulfill({ status: 500, body: "" }));
+  await page.goto(`${srv.url}/#/play/${lib.film1.id}`);
+  await page.locator(".player .player-error").waitFor({ timeout: 30000 });
+  await page.unroute("**/stream/**");
+  await page.locator(".player .player-error .btn-primary").click();
+  await player.playing(page, { id: lib.film1.id, timeout: 30000 });
+  assert.equal(await cardShown(page), false);
 });
 
 ui.run({ concurrency: 1 });

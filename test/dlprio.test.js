@@ -3,6 +3,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const P = require("../src/media/dlprio");
+const { PER_OWNER } = require("../src/media/dlslots");
 
 const MIN = 60 * 1000;
 const cfg = P.DEFAULTS;
@@ -71,6 +72,44 @@ test("plan: the per-account limit counts a pack once", () => {
   const p = P.plan({ cap: 6, holders, waiting, perOwner: 3 }, cfg);
   assert.deepEqual(p.start, ["d"], "pack + c + d = three");
   assert.deepEqual(p.overLimit, ["e"]);
+});
+
+test("plan: three per account by default; the rest wait, flagged, and the free slots go to others", () => {
+  const waiting = Array.from({ length: 30 }, (_, i) => ({ id: `a${i}`, cls: P.PERSON, owner: "alice", since: i }))
+    .concat([{ id: "b0", cls: P.PERSON, owner: "bob", since: 40 }, { id: "b1", cls: P.PERSON, owner: "bob", since: 41 }]);
+  const p = P.plan({ cap: 6, holders: [], waiting }, cfg);
+  assert.deepEqual(p.start, ["a0", "a1", "a2", "b0", "b1"]);
+  assert.equal(p.overLimit.length, 27, "waiting, never refused");
+  assert.equal(PER_OWNER, 3, "the queue's own default (downloads.js perAccount)");
+});
+
+test("plan: running downloads count toward the account's limit, and so do the automatic ones", () => {
+  const running = (...owners) => owners.map((owner, i) => ({ id: `r${i}`, key: `r${i}`, cls: P.PERSON, owner }));
+  const full = P.plan({ cap: 6, holders: running("alice", "alice", "alice"), waiting: [{ id: "a", cls: P.PERSON, owner: "alice" }, { id: "b", cls: P.PERSON, owner: "bob" }] }, cfg);
+  assert.deepEqual(full, { start: ["b"], overLimit: ["a"] });
+  const auto = P.plan({ cap: 6, holders: running("alice", "alice"), waiting: [{ id: "next", cls: P.AUTO, owner: "alice", since: 1 }, { id: "asked", cls: P.PERSON, owner: "alice", since: 2 }] }, cfg);
+  assert.deepEqual(auto, { start: ["asked"], overLimit: ["next"] }, "her own request first, and then she is at three");
+  const smart = [{ id: "s1", key: "s1", cls: P.AUTO, owner: "alice" }, { id: "s2", key: "s2", cls: P.BACKGROUND, owner: "alice" }, { id: "s3", key: "s3", cls: P.AUTO, owner: "alice" }];
+  assert.deepEqual(P.plan({ cap: 6, holders: smart, waiting: [{ id: "a", cls: P.PERSON, owner: "alice" }] }, cfg).start, []);
+});
+
+test("plan: no owner is not limited, and 0 switches the limit off", () => {
+  const holders = ["x", "y", "z"].map((k) => ({ id: k, key: k, cls: P.PERSON, owner: null }));
+  assert.deepEqual(P.plan({ cap: 6, holders, waiting: [{ id: "adm", cls: P.PERSON, owner: null }] }, cfg), { start: ["adm"], overLimit: [] });
+  const waiting = Array.from({ length: 5 }, (_, i) => ({ id: `a${i}`, cls: P.PERSON, owner: "alice" }));
+  assert.deepEqual(P.plan({ cap: 6, waiting, perOwner: 0 }, cfg), { start: ["a0", "a1", "a2", "a3", "a4"], overLimit: [] });
+});
+
+test("plan: people before the automatic kinds, up to the cap; a full queue starts nothing", () => {
+  const waiting = [
+    { id: "auto1", cls: P.AUTO, since: 1 }, { id: "person1", cls: P.PERSON, since: 2 },
+    { id: "auto2", cls: P.AUTO, since: 3 }, { id: "person2", cls: P.PERSON, since: 4 },
+  ];
+  const holders = ["x", "y"].map((k) => ({ id: k, key: k, cls: P.AUTO }));
+  assert.deepEqual(P.plan({ cap: 6, waiting }, cfg).start, ["person1", "person2", "auto1", "auto2"]);
+  assert.deepEqual(P.plan({ cap: 3, waiting }, cfg).start, ["person1", "person2", "auto1"]);
+  assert.deepEqual(P.plan({ cap: 3, holders, waiting }, cfg).start, ["person1"]);
+  assert.deepEqual(P.plan({ cap: 2, holders, waiting }, cfg), { start: [], overLimit: [] }, "nothing is stopped or put on hold either");
 });
 
 test("quick: small, well seeded and minutes away at this line's speed — elia's 'less than a gig'", () => {

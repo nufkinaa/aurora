@@ -1,8 +1,6 @@
-// The credits picture's analysis (media/creditscv.js features + estimate) on
-// a thread of its own: for a feature's 25-minute tail that is 3,000 samples
-// and about half a second of solid CPU on a fast desktop — two on an old
-// two-core box — which used to run on the event loop in one piece, once per
-// episode (server round, 2026-10-18).
+// The credits picture's analysis (media/creditscv.js features + estimate) on a
+// thread of its own: 3,000 samples of a film's tail are half a second of solid CPU,
+// two seconds on an old two-core box.
 //   workerData: { packed (creditscv pack()) } -> postMessage({ est } | { error })
 "use strict";
 const { parentPort, workerData } = require("worker_threads");

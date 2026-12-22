@@ -1,603 +1,334 @@
-// The sign-in screens, one glass panel for every step:
-// 
-//   Sign in · Request access     (a switch at the top of the panel)
-//   Request access with Google   (still needs a password)
-//   Reset your password          (Google, the admin, a reset code, email)
-//   Choose a new password        (a reset token from any of those, or a link)
-//   Google's code flow           (where the popup can't run)
-// 
-// ACCOUNT = PROFILE: a sign-in resolves with the profile and an unlock token, so there is no
-// second password prompt. Shown at boot when the wall is CLOSED; opts.skippable adds a way out.
-// opts.view: "signup", "forgot" (with opts.profile), "reset" (opts.token).
-import { el, toast, reducedMotion } from "../ui.js";
+// Getting in without a face to press: signing in, asking for a profile, a forgotten password, a new
+// one. One question at a time, on the door (js/door.js). A profile IS the account, so a sign-in
+// answers with the profile and its unlock: nothing else is asked after it.
+import { el } from "../ui.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
-import { pushScope, popScope } from "../focus.js";
-import { initAuroraSky } from "../aurora-sky.js";
 import { googleFlavor, googleWebFlow } from "../google.js";
 import { passwordProblem } from "../passrules.js";
-import {
-  GOOGLE_G, cap, field, passwordField, primaryButton, googleButton, formError, placeError, brand, holdPage,
-} from "../authui.js";
-import { rememberProfile } from "../store.js";
+import { doorPage, ask, question, quiet, keepSwitch, whyNot, cap } from "../door.js";
+import { ls, rememberProfile, keepHere, setKeep } from "../store.js";
 
-export { GOOGLE_G };
+// Google's four-colour G (their geometry)
+const GOOGLE_G = `<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>`;
 
-// "Get the apps": a quiet way to the product page (/install — the TV, phone
-// and computer apps) at the foot of the panel. Same words as the profile
-// menu's item.
-const getAppsLink = () =>
-  el("p", { class: "auth-apps" },
-    el("a", { href: "/install", class: "auth-link dim focusable", "data-ui": "signin.getapps" }, "Get the apps"));
+const admin = () => state.adminName || "the admin";
+// Who was kept signed in here last (a server that shows no faces before somebody is in)
+const LAST = "aurora-last";
+// …and a link to a title that brought somebody to the door
+const SENT = /^#\/(movie|show|discover|franchise|party|group)\/./;
+const button = (label, onclick, { primary = false, ui = null, html = null } = {}) =>
+  el("button", { type: "button", class: `btn focusable${primary ? " btn-primary" : ""}`, "data-ui": ui, onclick, ...(html ? { html } : {}) }, ...(html ? [] : [label]));
 
-// the admin's name: at the start of a sentence, and inside one
-const admin = () => cap(state.adminName || "the admin");
-// the reset options' control ids (docs/analytics.md)
-const RESET_UI = /* data-ui */ { google: "signin.reset.google", admin: "signin.reset.admin", code: "signin.reset.code", email: "signin.reset.email" };
-const adminIn = () => state.adminName || "the admin";
+// view: "signin", "signup", "forgot" (with `profile`), "reset" (with `token`, from an emailed
+// link). `skippable`: there is a way on without signing in. `stay`: the caller opens the door
+// (openDoor) itself, so the page waits for it. -> { user, profile, profileToken }, or null.
+export const showLoginScreen = ({ view = "signin", profile = null, token = null, skippable = false, stay = false } = {}) => new Promise((resolve) => {
+  let info = null; // the server's ways: { googleWeb, googleDevice }
+  let ways = {}; // of a new password: { google, email }
+  let timer = 0; // a page that waits for somebody
+  let answer = null;
+  const first = view;
+  const page = doorPage({ cls: "narrow", label: "Sign in", onGone: () => { clearTimeout(timer); resolve(answer); } });
+  const out = () => page.close(); // (nobody is in: null)
+  const facts = Promise.all([
+    api.serverInfo().then((i) => { info = i; if (i && i.adminName) state.adminName = i.adminName; }).catch(() => {}),
+    api.resetOptions().then((o) => { ways = o || {}; }).catch(() => {}),
+  ]);
 
-// Resolves with the full login/claim response ({user, profile, profileToken})
-// or null when skipped.
-export const showLoginScreen = (opts = {}) =>
-  new Promise((resolve) => {
-    const sky = el("canvas", { class: "login-sky", "aria-hidden": "true" });
-    const panel = el("main", { class: "auth-panel login-card", "aria-labelledby": "auth-title" });
-    const shell = el("div", { class: "auth-shell login-gate" }, panel);
-    const wrap = el("div", { class: "ui-overlay login-wrap" }, sky, shell);
+  const show = ({ body, foot = [], back = null, focus = null, label }) => { clearTimeout(timer); page.set({ body, foot, back, focus, label }); };
+  // Every sign-in ends here. `typed`: the password it was made with.
+  const done = async (res, typed = null) => {
+    if (res.mustReset && res.profile) {
+      rememberProfile(res.profile.id, res.profileToken);
+      const { showResetWall } = await import("../resetwall.js");
+      const fresh = await showResetWall({ profile: res.profile, currentPassword: typed, token: res.profileToken || null, passwordSetup: !!res.passwordSetup });
+      res = { ...res, mustReset: false, profileToken: fresh.token || null, session: fresh.session || res.session, user: fresh.user || res.user };
+      if (!stay) fresh.close();
+    }
+    const p = res.profile;
+    if (p && state.authMode === "closed" && keepHere(p.id)) ls.setJson(LAST, { id: p.id, as: (res.user && (res.user.username || res.user.email)) || "", name: p.name, avatar: p.avatar, color: p.color });
+    answer = res;
+    if (stay) resolve(res); else page.close();
+  };
+  // A button that comes only where the server can do it, under what is already there
+  const later = (make) => { const at = el("div", { class: "door-more" }); facts.then(() => { const n = make(); if (n && at.isConnected) at.append(n); }); return at; };
+  const googleBtn = (purpose, say, label = "Continue with Google", ui = null) =>
+    later(() => googleFlavor(info) && button("", () => google(purpose, say), { ui, html: `${GOOGLE_G}<span>${label}</span>` }));
 
-    let stopSky = () => {};
-    let releasePage = () => {};
-    let polling = null; // the ask-the-admin waiting screen's timer
-    const stopPolling = () => { if (polling) { clearTimeout(polling); polling = null; } };
-    const cleanup = () => {
-      stopPolling();
-      stopSky();
-      releasePage();
-      popScope(wrap);
-      wrap.remove();
+  // ---------- signing in ----------
+  const askAccess = () => quiet("New here? Ask for a profile", () => signup(), { ui: "signin.tab.request" });
+  const signin = (as = "", error = "") => {
+    // (a password manager fills both at once: then there is no second question)
+    const filled = el("input", { type: "password", name: "password", autocomplete: "current-password", class: "sr", tabindex: "-1", "aria-hidden": "true" });
+    const f = ask({ key: "username", label: "Username or email", autocomplete: "username", maxlength: "80", value: as, placeholder: "Username or email" });
+    const go = () => {
+      const who = f.value().trim();
+      if (!who) return f.say("Type your username or email.");
+      password({ as: who, typed: filled.value });
     };
-    // `typed`: the password this sign-in just verified (none for Google).
-    const done = async (res, typed = null) => {
-      cleanup();
-      // A new password is due on this profile: what this sign-in gave opens nothing else, so
-      // resetwall.js is all that is shown, for every way of signing in.
-      if (res && res.mustReset && res.profile) {
-        rememberProfile(res.profile.id, res.profileToken);
-        const { showResetWall } = await import("../resetwall.js");
-        const fresh = await showResetWall({
-          profile: res.profile, currentPassword: typed, token: res.profileToken || null, passwordSetup: !!res.passwordSetup,
-        });
-        res = {
-          ...res,
-          mustReset: false,
-          profileToken: fresh.token || null,
-          session: fresh.session || res.session,
-          user: fresh.user || res.user,
+    show({
+      label: "Sign in", back: skippable ? out : null, focus: f.input, foot: [askAccess()],
+      body: [question({ title: "Sign in", sub: SENT.test(location.hash) ? "The page you were sent opens right after." : null, field: f, onGo: go, under: [filled, googleBtn("login", (t) => f.say(t)), skippable ? el("div", { class: "door-links" }, quiet("Not now", out)) : null] })],
+    });
+    if (error) f.say(error);
+  };
+  const password = ({ as, known = null, typed = "" }) => {
+    const id = known ? known.id : "";
+    let keep = keepHere(id);
+    let sending = false;
+    const f = ask({ key: "password", label: "Password", type: "password", autocomplete: "current-password", placeholder: "Password", value: typed, go: "Sign in" });
+    const go = async () => {
+      if (sending) return;
+      if (!f.value()) return f.say("Type your password.");
+      sending = true;
+      f.busy(true);
+      try {
+        const pw = f.value();
+        const res = await api.login(as, pw, keep);
+        setKeep(res.profile.id, keep);
+        await done(res, pw);
+      } catch (e) { f.say(e && e.status === 401 && e.code === "wrong" ? (known ? "That's not it. Try again." : "Those two don't match. Try again.") : whyNot(e)); }
+      finally { sending = false; f.busy(false); }
+    };
+    show({
+      label: "Your password", back: known ? null : () => signin(as), focus: f.input, foot: known ? [askAccess()] : [],
+      body: [question({
+        title: known ? el("span", { dir: "auto" }, known.name) : "Your password", field: f, onGo: go, hiddenName: as,
+        face: known ? el("div", { class: "door-face big" }, el("span", { class: "avatar", "aria-hidden": "true", style: { background: known.color || "" } }, known.avatar || "")) : null,
+        sub: known ? null : el("span", { dir: "auto" }, as),
+        under: [
+          keepSwitch(keep, (on) => { keep = on; }),
+          el("div", { class: "door-links" }, quiet("Forgot your password?", () => forgot({ as }), { ui: "signin.forgot" }), known ? quiet("Someone else", () => { ls.drop(LAST); signin(); }) : null),
+        ],
+      })],
+    });
+    if (typed) go();
+  };
+
+  // ---------- asking for a profile ----------
+  // `g`: what Google has already said ({ pollId, email, name })
+  const want = { name: "", email: "", username: "", password: "", note: "" };
+  const signup = (g = null) => {
+    if (g && g.name && !want.name) want.name = g.name.slice(0, 24);
+    const leave = first === "signup" ? out : () => signin();
+    const name = (error = "") => {
+      const f = ask({ key: "name", autocomplete: "name", autocapitalize: "words", maxlength: "24", value: want.name, help: "Everybody here sees it under your face." });
+      show({
+        label: "Ask for a profile", back: leave, focus: f.input,
+        foot: first === "signup" ? [] : [quiet("I have a profile. Sign in", () => signin(), { ui: "signin.tab.signin" })],
+        body: [question({
+          title: "What's your name?", field: f, under: g ? null : [googleBtn("signup", (t) => f.say(t))],
+          onGo: () => { want.name = f.value().trim(); if (!want.name) return f.say("Type your name."); (g ? password2 : how)(); },
+        })],
+      });
+      if (error) f.say(error);
+    };
+    // One of the two is enough. The email can also bring a new password.
+    const how = (error = "", byName = !!want.username && !want.email) => {
+      const f = byName
+        ? ask({ key: "username", autocomplete: "username", maxlength: "24", value: want.username, help: "Letters and numbers." })
+        : ask({ key: "email", type: "email", inputmode: "email", autocomplete: "email", maxlength: "80", placeholder: "you@example.com", value: want.email });
+      show({
+        back: () => name(), focus: f.input,
+        body: [question({
+          title: byName ? "Pick a username" : "Your email", field: f,
+          sub: byName ? "You sign in with it." : "You sign in with it, and it gets you back in if you forget your password.",
+          under: [el("div", { class: "door-links" }, quiet(byName ? "Use my email" : "No email? Pick a username", () => { want.email = ""; want.username = ""; how("", !byName); }))],
+          onGo: () => {
+            const v = f.value().trim();
+            if (!v) return f.say(byName ? "Type a username." : "Type your email.");
+            if (!byName && !/^\S+@\S+\.\S+$/.test(v)) return f.say("That doesn't look like an email.");
+            want[byName ? "username" : "email"] = v;
+            password2();
+          },
+        })],
+      });
+      if (error) f.say(error);
+    };
+    const password2 = (error = "") => {
+      const f = ask({ key: "password", type: "password", autocomplete: "new-password", isNew: true, value: want.password, personal: () => [want.name, want.username, want.email, g && g.email] });
+      show({
+        back: () => (g ? name() : how()), focus: f.input,
+        body: [question({
+          title: "Choose a password", field: f, hiddenName: want.email || want.username || (g && g.email) || "", sub: g ? "For devices where you can't use Google." : null,
+          onGo: () => { want.password = f.value(); const bad = passwordProblem(want.password); if (bad) return f.say(bad); note(); },
+        })],
+      });
+      if (error) f.say(error);
+    };
+    const note = () => {
+      let sending = false;
+      const f = ask({ key: "note", label: `A word to ${admin()}`, maxlength: "200", autocapitalize: "sentences", value: want.note, placeholder: "It's Dana, from upstairs", arrow: false });
+      const go = button("Send", null, { primary: true });
+      go.type = "submit";
+      const send = async () => {
+        if (sending) return;
+        sending = true;
+        want.note = f.value().trim();
+        go.classList.add("busy");
+        try {
+          await api.signupRequest({ name: want.name, username: want.username, email: g ? "" : want.email, password: want.password, note: want.note, pollId: g ? g.pollId : undefined });
+          sent();
+        } catch (e) {
+          const at = { name, username: (t) => how(t, true), email: (t) => how(t, false), password: password2 }[e && e.field];
+          if (at) at(whyNot(e)); else f.say(whyNot(e));
+        } finally { sending = false; go.classList.remove("busy"); }
+      };
+      show({ back: () => password2(), focus: f.input, body: [question({ title: `A word to ${admin()}?`, sub: "So it's clear who is asking. You can leave it empty.", field: f, under: [go], onGo: send })] });
+    };
+    const sent = () => {
+      const ok = button("Done", leave, { primary: true });
+      show({
+        back: leave, focus: ok,
+        body: [question({ title: `${cap(admin())} has your request`, sub: state.authMode === "closed" ? `Once it's approved, sign in here with ${g ? "Google or " : ""}what you just chose.` : "Once it's approved, your face is here on the first page.", under: [ok] })],
+      });
+    };
+    name();
+  };
+
+  // ---------- a forgotten password ----------
+  // `as`: what was typed to sign in; `profile`: the face it is for. Each way ends in newPassword.
+  const forgot = ({ as = "" } = {}) => {
+    const goBack = profile || first === "forgot" ? out : () => signin(as);
+    const others = (say, more = []) => later(() => el("div", { class: "door-links" },
+      ways.google && googleFlavor(info) ? quiet("Use Google", () => google("reset", say), { ui: "signin.reset.google" }) : null,
+      ...more, quiet(`I have a code from ${admin()}`, () => code({ as }), { ui: "signin.reset.code" })));
+    facts.then(() => {
+      if (!page.open) return;
+      if (ways.email) {
+        const f = ask({ key: "username", label: "Your email or username", autocomplete: "username", maxlength: "80", placeholder: "Your email", value: as, ui: "signin.reset.email" });
+        const send = async () => {
+          const who = f.value().trim();
+          if (!who) return f.say("Type your email.");
+          f.busy(true);
+          try { await api.resetEmail(who); mailed(who); } catch (e) { f.say(whyNot(e)); } finally { f.busy(false); }
         };
+        return show({
+          label: "A new password", back: goBack, focus: f.input,
+          body: [question({ title: "Forgot your password?", sub: "We send you a link to choose a new one.", field: f, onGo: send, under: [others((t) => f.say(t), [quiet(`No email? Ask ${admin()}`, () => askAdmin({ as: f.value().trim() || as }), { ui: "signin.reset.admin" })])] })],
+        });
       }
-      opts.onSignedIn?.(res && res.user);
-      resolve(res);
+      askAdmin({ as, goBack, others });
+    });
+  };
+  const mailed = (who) => {
+    const ok = button("Done", profile || first === "forgot" ? out : () => signin(who), { primary: true });
+    show({ back: () => forgot({ as: who }), focus: ok, body: [question({ title: "Check your email", sub: `If there is a profile with ${who}, a link is on its way. It works for 30 minutes.`, under: [ok] })] });
+  };
+  const askAdmin = ({ as = "", goBack = () => forgot({ as }), others = null }) => {
+    const f = profile ? null : ask({ key: "username", label: "Your username or email", autocomplete: "username", maxlength: "80", placeholder: "Username or email", value: as });
+    const wrong = el("p", { class: "ask-note", role: "alert" });
+    const say = f ? (t) => f.say(t) : (t) => { wrong.textContent = t; };
+    const go = f ? null : button(`Ask ${admin()}`, () => send(), { primary: true, ui: "signin.reset.admin" });
+    const send = async () => {
+      const who = f ? f.value().trim() : "";
+      if (f && !who) return f.say("Type your username or email.");
+      if (f) f.busy(true); else go.disabled = true;
+      try { const r = profile ? await api.resetRequestFor(profile.id, "") : await api.resetRequest(who, ""); waiting({ as: who, ticket: r.ticket }); }
+      catch (e) { say(whyNot(e)); }
+      finally { if (f) f.busy(false); else go.disabled = false; }
     };
-
-    let serverInfo = null; // {googleWeb, googleDevice, ...} once fetched
-    let resetInfo = null; // {google, email, admin}
-    const infoReady = Promise.all([
-      api.serverInfo().then((i) => {
-        // with the wall closed this screen comes before anything else has
-        // asked: its own copy (and the reset sheet) name the admin
-        if (i && i.adminName) state.adminName = i.adminName;
-        return (serverInfo = i);
-      }).catch(() => null),
-      api.resetOptions().then((o) => (resetInfo = o)).catch(() => null),
-    ]);
-
-    const calm = reducedMotion();
-    // One step at a time. `focusEl`: where the keyboard starts; it wins over the focus scope's
-    // own choice, but never over a field someone is already in or anything pressed since the
-    // step appeared.
-    let actedAt = 0;
-    const acted = () => { actedAt = performance.now(); };
-    wrap.addEventListener("pointerdown", acted, true);
-    wrap.addEventListener("keydown", acted, true);
-    const leaveFocus = (since) => {
-      if (actedAt > since) return true;
-      const a = document.activeElement;
-      return !!a && panel.contains(a) && (a.tagName === "INPUT" || a.tagName === "TEXTAREA");
-    };
-    const setView = (nodes, focusEl) => {
-      const shownAt = performance.now();
-      stopPolling();
-      panel.innerHTML = "";
-      panel.append(brand(), ...nodes.filter(Boolean));
-      // a new step starts at its top (the last one may have been scrolled to
-      // its Google button, far down a phone or a short window)
-      wrap.scrollTop = 0;
-      if (!calm) {
-        panel.classList.remove("view-in");
-        void panel.offsetWidth;
-        panel.classList.add("view-in");
-      }
-      setTimeout(() => {
-        if (!focusEl || !focusEl.isConnected || leaveFocus(shownAt)) return;
-        focusEl.focus({ preventScroll: true });
-      }, calm ? 30 : 120);
-    };
-    // `hidden`: the two front doors' titles are said, not shown. The switch
-    // right above already reads "Sign in" / "Request access"; three "Sign in"s
-    // in a row (tab, title, button) was the look of a template.
-    const title = (text, hidden = false) => el("h1", { class: `auth-title${hidden ? " auth-vh" : ""}`, id: "auth-title" }, text);
-    const lede = (...kids) => el("p", { class: "auth-lede" }, ...kids);
-    const form = (onSubmit, ...kids) => {
-      const f = el("form", { class: "auth-form", novalidate: true }, ...kids);
-      f.addEventListener("submit", (e) => { e.preventDefault(); onSubmit(); });
-      return f;
-    };
-    const back = (label, fn) => el("button", { type: "button", class: "auth-link focusable", onclick: fn }, label);
-
-    // The switch between the two front doors: a tablist, the form is its tabpanel. Arrows, Home
-    // and End switch and keep the keyboard on the tab; a click puts it in the first field.
-    const PANEL_ID = "auth-tabpanel";
-    const tabs = (current) => {
-      const go = (key, byKeys) => (key === "signin" ? signinView({ byKeys }) : signupView(null, { byKeys }));
-      const mk = (key, label) => el("button", {
-        type: "button", role: "tab", id: `auth-tab-${key}`, class: `auth-tab focusable${current === key ? " on" : ""}`,
-        "aria-selected": current === key ? "true" : "false", tabindex: current === key ? "0" : "-1",
-        "aria-controls": current === key ? PANEL_ID : null,
-        // (written out: the analytics contract reads the ids as they stand in the code)
-        "data-ui": key === "signin" ? "signin.tab.signin" : "signin.tab.request",
-        onclick: () => { if (current !== key) go(key, false); },
-      }, label);
-      const t = el("div", { class: "auth-tabs", role: "tablist", "aria-label": "Sign in or request access" },
-        mk("signin", "Sign in"),
-        mk("request", "Request access"));
-      t.addEventListener("keydown", (e) => {
-        const rtl = getComputedStyle(t).direction === "rtl";
-        const next = { ArrowLeft: rtl ? "request" : "signin", ArrowRight: rtl ? "signin" : "request", Home: "signin", End: "request" }[e.key];
-        if (!next) return;
-        e.preventDefault();
-        e.stopPropagation();
-        if (next !== current) go(next, true);
-        else t.querySelector(`#auth-tab-${next}`).focus();
-      });
-      return t;
-    };
-    // the form of a tabbed view is the tabpanel of the selected tab
-    const asTabPanel = (f, key) => {
-      f.id = PANEL_ID;
-      f.setAttribute("role", "tabpanel");
-      f.setAttribute("aria-labelledby", `auth-tab-${key}`);
-      return f;
-    };
-    // after a switch by keys the keyboard goes back to the chosen tab
-    const focusTab = (key) => setTimeout(() => {
-      const t = panel.querySelector(`#auth-tab-${key}`);
-      if (t) t.focus({ preventScroll: true });
-    }, calm ? 40 : 130);
-
-    // One entry point for every Google button: the web popup where the
-    // browser can use it (localhost/domain), the code flow otherwise.
-    // purpose: "login", "signup" or "reset".
-    const doGoogle = async (purpose, formErr) => {
-      const flavor = googleFlavor(serverInfo);
-      if (flavor === "web") {
-        try {
-          const r = await googleWebFlow(purpose);
-          if (r.reset) return newPasswordView({ token: r.reset.token, name: r.reset.name, via: "google" });
-          if (r.user && r.profile) return done(r);
-          if (r.signup) return signupView({ pollId: r.pollId, email: r.signup.email, name: r.signup.name });
-          formErr.show("Google sign-in didn't finish. Try again.");
-        } catch (e) {
-          formErr.show(cap(e.message || "Google sign-in didn't work. Try again."));
-        }
-        return;
-      }
-      if (flavor === "device") return googleView({ purpose });
-      formErr.show("Google sign-in isn't available here.");
-    };
-    const googleBlock = (label, purpose, formErr) => {
-      const area = el("div", { class: "auth-google" });
-      // painted when server-info lands (a synchronous check raced the fetch)
-      infoReady.then(() => {
-        if (!googleFlavor(serverInfo) || area.childElementCount || !area.isConnected) return;
-        area.append(
-          el("div", { class: "auth-or", role: "separator" }, el("span", {}, "or")),
-          googleButton(label, () => doGoogle(purpose, formErr)));
-      });
-      return area;
-    };
-
-    // ---------------- sign in ----------------
-    const signinView = ({ byKeys = false } = {}) => {
-      const formErr = formError();
-      const forgot = el("button", { type: "button", class: "auth-link small focusable", "data-ui": "signin.forgot", onclick: () => forgotView({ identifier: user.value().trim() }) }, "Forgot password?");
-      const user = field({ key: "identifier", label: "Username or email", autocomplete: "username", maxlength: "80", enterkeyhint: "next", required: true });
-      const pass = passwordField({ key: "password", label: "Password", autocomplete: "current-password", enterkeyhint: "go", aside: forgot, required: true });
-      const submitBtn = primaryButton("Sign in", "Signing in…");
-      user.input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); pass.focus(); } });
-
-      const submit = async () => {
-        formErr.clear();
-        if (!user.value().trim()) { user.setError("Enter your username or email."); return user.focus(); }
-        if (!pass.value()) { pass.setError("Enter your password."); return pass.focus(); }
-        submitBtn.busy(true);
-        try {
-          const typed = pass.value();
-          const res = await api.login(user.value().trim(), typed);
-          done(res, typed);
-        } catch (e) {
-          placeError(e, [user, pass], formErr);
-        } finally {
-          submitBtn.busy(false);
-        }
-      };
-
-      const nodes = [
-        tabs("signin"),
-        title("Sign in", true),
-        lede("Use your Aurora username or email."),
-        asTabPanel(form(submit, user.wrap, pass.wrap, formErr, submitBtn), "signin"),
-        googleBlock("Continue with Google", "login", formErr),
-      ];
-      if (opts.skippable) {
-        nodes.push(el("p", { class: "auth-skip" },
-          el("button", {
-            type: "button", class: "auth-link dim focusable",
-            onclick: () => { cleanup(); resolve(null); },
-          }, "Continue without signing in")));
-      }
-      nodes.push(getAppsLink());
-      setView(nodes, byKeys ? null : user.input);
-      if (byKeys) focusTab("signin");
-    };
-
-    // Request access. A password is required with Google too. `googleCtx` comes verified from a
-    // Google step ({pollId, email, name}).
-    const signupView = (googleCtx = null, { byKeys = false } = {}) => {
-      const formErr = formError();
-      const personal = () => [name.value(), uname.value(), email.value(), googleCtx && googleCtx.email];
-      const name = field({ key: "name", label: "Your name", autocomplete: "name", maxlength: "24", value: (googleCtx && googleCtx.name) || "", autocapitalize: "words", help: "Shown on your profile.", required: true, enterkeyhint: "next" });
-      const uname = field({ key: "username", label: googleCtx ? "Username (optional)" : "Username", autocomplete: "username", maxlength: "24", help: "Letters and numbers. You'll sign in with it.", required: !googleCtx, enterkeyhint: "next" });
-      const email = field({ key: "email", label: "Email (optional)", type: "email", autocomplete: "email", inputmode: "email", maxlength: "80", help: "You can sign in with it too.", enterkeyhint: "next" });
-      const pw = passwordField({ key: "password", label: "Password", autocomplete: "new-password", isNew: true, personal, required: true, enterkeyhint: "next" });
-      const pw2 = passwordField({ key: "confirm", label: "Confirm password", autocomplete: "new-password", required: true, enterkeyhint: "next" });
-      const note = field({ key: "note", label: `Note for ${adminIn()} (optional)`, maxlength: "200", autocapitalize: "sentences", enterkeyhint: "send" });
-      const sendBtn = primaryButton("Send request", "Sending…");
-      const chain = [name, uname, ...(googleCtx ? [] : [email]), pw, pw2];
-      chain.forEach((f, i) => f.input.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && chain[i + 1]) { e.preventDefault(); chain[i + 1].focus(); }
-      }));
-
-      const send = async () => {
-        formErr.clear();
-        if (!name.value().trim()) { name.setError("Enter your name."); return name.focus(); }
-        if (!googleCtx && !uname.value().trim() && !email.value().trim()) {
-          uname.setError("Choose a username, or give an email to sign in with."); return uname.focus();
-        }
-        const bad = passwordProblem(pw.value());
-        if (bad) { pw.setError(bad); return pw.focus(); }
-        if (pw.value() !== pw2.value()) { pw2.setError("The passwords don't match."); return pw2.focus(); }
-        sendBtn.busy(true);
-        try {
-          await api.signupRequest({
-            name: name.value().trim(),
-            username: uname.value().trim(),
-            email: googleCtx ? "" : email.value().trim(),
-            password: pw.value(),
-            note: note.value().trim(),
-            pollId: googleCtx ? googleCtx.pollId : undefined,
-          });
-          sentView(name.value().trim());
-        } catch (e) {
-          placeError(e, [name, uname, email, pw, pw2, note], formErr);
-        } finally {
-          sendBtn.busy(false);
-        }
-      };
-
-      const standalone = opts.view === "signup";
-      const tabbed = !standalone && !googleCtx;
-      const theForm = form(send, name.wrap, uname.wrap, googleCtx ? null : email.wrap, pw.wrap, pw2.wrap, note.wrap, formErr, sendBtn);
-      const nodes = [
-        tabbed ? tabs("request") : null,
-        title(googleCtx ? "Finish your request" : "Request access", tabbed),
-        googleCtx
-          ? lede("Set a password as well, so you can sign in on devices without Google.")
-          : lede(`${admin()} approves new people. Once you're approved, sign in with the details you set here.`),
-        googleCtx ? el("p", { class: "auth-verified" },
-          el("span", { class: "af-g", html: GOOGLE_G }),
-          el("span", {}, "Google: ", el("strong", {}, googleCtx.email || "verified"))) : null,
-        tabbed ? asTabPanel(theForm, "request") : theForm,
-        googleCtx ? null : googleBlock("Sign up with Google", "signup", formErr),
-        el("p", { class: "auth-foot" },
-          standalone
-            ? back("Cancel", () => { cleanup(); resolve(null); })
-            : googleCtx ? back("Back to sign in", () => signinView()) : null),
-        getAppsLink(),
-      ];
-      setView(nodes, byKeys && tabbed ? null : name.input);
-      if (byKeys && tabbed) focusTab("request");
-    };
-
-    const sentView = (who) => {
-      const standalone = opts.view === "signup";
-      const ok = el("button", {
-        type: "button", class: "af-btn primary focusable",
-        onclick: () => (standalone ? (cleanup(), resolve(null)) : signinView()),
-      }, el("span", { class: "af-btn-text" }, standalone ? "Done" : "Back to sign in"));
-      setView([
-        title("Request sent"),
-        lede(`${admin()} will look at it soon. Once you're approved, sign in with your username and password.`),
-        ok,
-      ], ok);
-    };
-
-    // Reset your password: every way ends in a one-time reset token, then newPasswordView.
-    // `ctx.profile`: the wall's "Forgot password?" already knows who.
-    const forgotView = (ctx = {}) => {
-      const formErr = formError();
-      const opt = (key, label, sub, fn) => el("button", {
-        type: "button", class: "auth-option focusable", "data-ui": RESET_UI[key], onclick: fn,
-      }, el("span", { class: "auth-option-title" }, label), sub ? el("span", { class: "auth-option-sub" }, sub) : null);
-      const list = el("div", { class: "auth-options", role: "list" });
-      const paint = () => {
-        list.innerHTML = "";
-        const o = resetInfo || { google: false, email: false };
-        if (o.google && googleFlavor(serverInfo)) {
-          list.append(opt("google", "Use Google", "For profiles linked to a Google account.", () => doGoogle("reset", formErr)));
-        }
-        list.append(opt("admin", `Ask ${adminIn()}`, `${admin()} approves it, then you choose a new password here.`, () => askAdminView(ctx)));
-        list.append(opt("code", "I have a reset code", `A code ${adminIn()} gave you.`, () => codeView(ctx)));
-        if (o.email && !ctx.profile) list.append(opt("email", "Email me a link", "To the email on your profile.", () => emailView(ctx)));
-      };
-      paint();
-      infoReady.then(() => { if (list.isConnected) paint(); });
-      setView([
-        title("Reset your password"),
-        lede(ctx.profile ? `For “${ctx.profile.name}”. Pick how you want to confirm it's you.` : "Pick how you want to confirm it's you."),
-        list,
-        formErr,
-        el("p", { class: "auth-hint" }, "Still signed in on your phone or computer? Change it in Settings there."),
-        el("p", { class: "auth-foot" }, ctx.profile
-          ? back("Cancel", () => { cleanup(); resolve(null); })
-          : back("Back to sign in", () => signinView())),
-      ], list.querySelector("button"));
-    };
-
-    const askAdminView = (ctx = {}) => {
-      const formErr = formError();
-      const who = ctx.profile ? null : field({ key: "identifier", label: "Username or email", autocomplete: "username", maxlength: "80", value: ctx.identifier || "", required: true, enterkeyhint: "next" });
-      const note = field({ key: "note", label: `Note for ${adminIn()} (optional)`, maxlength: "200", autocapitalize: "sentences", enterkeyhint: "send" });
-      const btn = primaryButton("Send request", "Sending…");
-      const send = async () => {
-        formErr.clear();
-        if (who && !who.value().trim()) { who.setError("Enter your username or email."); return who.focus(); }
-        btn.busy(true);
-        try {
-          const r = ctx.profile
-            ? await api.resetRequestFor(ctx.profile.id, note.value().trim())
-            : await api.resetRequest(who.value().trim(), note.value().trim());
-          waitView({ ...ctx, identifier: who ? who.value().trim() : "", ticket: r.ticket });
-        } catch (e) {
-          placeError(e, [who, note], formErr);
-        } finally {
-          btn.busy(false);
-        }
-      };
-      setView([
-        title(`Ask ${adminIn()}`),
-        lede(`${admin()} gets your request. When it's approved, you choose a new password on this screen.`),
-        form(send, who && who.wrap, note.wrap, formErr, btn),
-        el("p", { class: "auth-foot" }, back("Other ways to reset", () => forgotView(ctx))),
-      ], who ? who.input : note.input);
-    };
-
-    const waitView = (ctx) => {
-      const status = el("p", { class: "auth-wait", role: "status" }, el("span", { class: "auth-wait-dot", "aria-hidden": "true" }), "Waiting for approval");
-      setView([
-        title("Request sent"),
-        lede(`Keep this screen open. When ${adminIn()} approves, you can choose a new password here. You can also ask ${adminIn()} for a reset code.`),
-        status,
-        el("p", { class: "auth-foot" },
-          back("I have a reset code", () => codeView(ctx)),
-          el("span", { class: "auth-dot", "aria-hidden": "true" }, "·"),
-          back("Back to sign in", () => (ctx.profile ? (cleanup(), resolve(null)) : signinView()))),
-      ], null);
-      const tick = async () => {
-        polling = null;
-        if (!wrap.isConnected) return;
-        try {
-          const s = await api.resetStatus(ctx.ticket);
-          if (s.status === "approved" && s.token) return newPasswordView({ token: s.token, name: s.name, via: "admin", identifier: ctx.identifier || (ctx.profile && ctx.profile.username) });
-          if (s.status === "declined") {
-            status.textContent = `${admin()} didn't approve this request. Ask ${adminIn()} in person, or try another way.`;
-            status.classList.add("bad");
-            return;
-          }
-          if (s.status === "expired" || s.status === "used") {
-            status.textContent = "This request has ended. Send a new one if you still need it.";
-            status.classList.add("bad");
-            return;
-          }
-        } catch {}
-        // (hidden tab: ask less often)
-        polling = setTimeout(tick, document.hidden ? 15000 : 4000);
-      };
-      polling = setTimeout(tick, 4000);
-    };
-
-    const codeView = (ctx = {}) => {
-      const formErr = formError();
-      const who = ctx.profile ? null : field({ key: "identifier", label: "Username or email", autocomplete: "username", maxlength: "80", value: ctx.identifier || "", required: true, enterkeyhint: "next" });
-      const code = field({ key: "code", label: "Reset code", autocomplete: "one-time-code", maxlength: "12", help: "8 letters and numbers, like K7M4-Q2PX.", autocapitalize: "characters", required: true, enterkeyhint: "go" });
-      code.input.classList.add("af-code");
-      if (who) who.input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); code.focus(); } });
-      const btn = primaryButton("Continue", "Checking…");
-      const send = async () => {
-        formErr.clear();
-        if (who && !who.value().trim()) { who.setError("Enter your username or email."); return who.focus(); }
-        if (!code.value().trim()) { code.setError("Enter the reset code."); return code.focus(); }
-        btn.busy(true);
-        try {
-          const r = ctx.profile
-            ? await api.resetWithCodeFor(ctx.profile.id, code.value())
-            : await api.resetWithCode(who.value().trim(), code.value());
-          newPasswordView({ token: r.token, name: r.name, via: "code", identifier: who ? who.value().trim() : ctx.profile && ctx.profile.username });
-        } catch (e) {
-          placeError(e, [who, code], formErr);
-        } finally {
-          btn.busy(false);
-        }
-      };
-      setView([
-        title("Enter your reset code"),
-        lede(`${admin()} can give you a code from the admin page. It works once, for 30 minutes.`),
-        form(send, who && who.wrap, code.wrap, formErr, btn),
-        el("p", { class: "auth-foot" }, back("Other ways to reset", () => forgotView(ctx))),
-      ], who && !who.value() ? who.input : code.input);
-    };
-
-    const emailView = (ctx = {}) => {
-      const formErr = formError();
-      const who = field({ key: "identifier", label: "Username or email", autocomplete: "username", maxlength: "80", value: ctx.identifier || "", required: true, enterkeyhint: "send" });
-      const btn = primaryButton("Email me a link", "Sending…");
-      const send = async () => {
-        formErr.clear();
-        if (!who.value().trim()) { who.setError("Enter your username or email."); return who.focus(); }
-        btn.busy(true);
-        try {
-          await api.resetEmail(who.value().trim());
-          setView([
-            title("Check your email"),
-            lede("If that name has an email on its profile, a link to reset the password is on its way. It works for 30 minutes."),
-            el("p", { class: "auth-foot" }, back("Back to sign in", () => signinView())),
-          ], null);
-        } catch (e) {
-          placeError(e, [who], formErr);
-        } finally {
-          btn.busy(false);
-        }
-      };
-      setView([
-        title("Email me a link"),
-        lede("We'll send a link to the email on your profile."),
-        form(send, who.wrap, formErr, btn),
-        el("p", { class: "auth-foot" }, back("Other ways to reset", () => forgotView(ctx))),
-      ], who.input);
-    };
-
-    // The last step of every reset. `identifier`: what this person signs in with, so a password
-    // manager saves the new password under it and not under the display name.
-    const newPasswordView = ({ token, name, via, identifier = "" }) => {
-      const formErr = formError();
-      const pw = passwordField({ key: "newPassword", label: "New password", autocomplete: "new-password", isNew: true, personal: () => [name], required: true, enterkeyhint: "next" });
-      const pw2 = passwordField({ key: "confirm", label: "Confirm password", autocomplete: "new-password", required: true, enterkeyhint: "go" });
-      // (a hidden username field: password managers save the new password against it)
-      const hiddenUser = el("input", { type: "text", name: "username", autocomplete: "username", value: identifier || name || "", hidden: true, "aria-hidden": "true", tabindex: "-1" });
-      const others = el("input", { type: "checkbox", id: "af-signout-others", class: "focusable", checked: true });
-      const othersRow = el("label", { class: "auth-check", for: "af-signout-others" }, others, el("span", {}, "Sign out of all other devices"));
-      const btn = primaryButton("Save and sign in", "Saving…");
-      pw.input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); pw2.focus(); } });
-      const send = async () => {
-        formErr.clear();
-        const bad = passwordProblem(pw.value());
-        if (bad) { pw.setError(bad); return pw.focus(); }
-        if (pw.value() !== pw2.value()) { pw2.setError("The passwords don't match."); return pw2.focus(); }
-        btn.busy(true);
-        try {
-          const res = await api.resetComplete(token, pw.value(), others.checked);
-          toast("New password saved. You're signed in.", "✅");
-          done(res, pw.value());
-        } catch (e) {
-          if (e && e.status === 410) {
-            formErr.show(cap(e.message || "This reset has expired. Start again."));
-          } else {
-            placeError(e, [pw, pw2], formErr);
-          }
-        } finally {
-          btn.busy(false);
-        }
-      };
-      setView([
-        title("Choose a new password"),
-        lede(name ? `For “${name}”.${via === "google" ? " Google confirmed it's you." : ""}` : ""),
-        form(send, hiddenUser, pw.wrap, pw2.wrap, othersRow, formErr, btn),
-        el("p", { class: "auth-foot" }, back("Cancel", () => (opts.view === "reset" || opts.view === "forgot" ? (cleanup(), resolve(null)) : signinView()))),
-      ], pw.input);
-    };
-
-    // An emailed link (#/reset/<token>): check it, then the new password.
-    const linkView = async (token) => {
-      setView([title("Reset your password"), lede("Checking the link…")], null);
+    show({
+      label: "A new password", back: goBack, focus: f ? f.input : go,
+      body: [question({ title: "Forgot your password?", sub: `${cap(admin())} gets a message. After a yes, you choose a new one right here.`, field: f, onGo: send, under: [go, f ? null : wrong, others ? others(say) : null] })],
+    });
+  };
+  const waiting = ({ as, ticket }) => {
+    const title = `${cap(admin())} has your message`;
+    const line = el("p", { class: "door-wait", role: "status" }, el("i", { "aria-hidden": "true" }), "Waiting for a yes");
+    show({ back: () => forgot({ as }), body: [question({ title, sub: "Keep this page open. When it's approved you choose a new password here.", under: [line, el("div", { class: "door-links" }, quiet(`I have a code from ${admin()}`, () => code({ as }), { ui: "signin.reset.code" }))] })] });
+    const end = (text) => { line.textContent = text; line.classList.add("ended"); };
+    const look = async () => {
       try {
-        const r = await api.resetCheck(token);
-        newPasswordView({ token, name: r.name, via: "email" });
-      } catch (e) {
-        setView([
-          title("This link has expired"),
-          lede(cap((e && e.message) || "This reset link has expired or was already used. Ask for a new one.")),
-          el("p", { class: "auth-foot" }, back("Other ways to reset", () => forgotView())),
-        ], null);
-      }
+        const s = await api.resetStatus(ticket);
+        if (s.status === "approved" && s.token) return newPassword({ token: s.token, name: s.name, as });
+        if (s.status === "declined") return end(`${cap(admin())} said no to this one. Ask in person.`);
+        if (s.status === "expired" || s.status === "used") return end("This has ended. Ask again if you still need it.");
+      } catch {}
+      if (page.open && line.isConnected) timer = setTimeout(look, document.hidden ? 15000 : 4000);
     };
-
-    // Google's device flow. "login": a known identity signs in, an unknown one becomes a
-    // prefilled request. "signup": verify the identity for the form. "reset": a reset token.
-    const googleView = async ({ purpose }) => {
-      const backTo = () => (purpose === "signup" ? signupView() : purpose === "reset" ? forgotView() : signinView());
-      setView([title("Continue with Google"), lede("Getting a code from Google…")], null);
-      let start;
+    timer = setTimeout(look, 4000);
+  };
+  const code = ({ as = "" }) => {
+    if (!profile && !as) {
+      const f = ask({ key: "username", label: "Your username or email", autocomplete: "username", maxlength: "80", placeholder: "Username or email" });
+      return show({ back: () => forgot({}), focus: f.input, body: [question({ title: "Who are you?", field: f, onGo: () => (f.value().trim() ? code({ as: f.value().trim() }) : f.say("Type your username or email.")) })] });
+    }
+    const f = ask({ key: "code", autocomplete: "one-time-code", maxlength: "12", autocapitalize: "characters", placeholder: "K7M4-Q2PX", class: "in code focusable" });
+    const send = async () => {
+      if (!f.value().trim()) return f.say("Type the code.");
+      f.busy(true);
       try {
-        start = await api.googleStartFor(purpose === "login" ? "signin" : purpose);
-      } catch (e) {
-        toast(cap(e.message || "Couldn't reach Google."), "!");
-        return backTo();
-      }
-      let cancelled = false;
-      const poll = async () => {
-        if (cancelled || !wrap.isConnected) return;
-        try {
-          const r = await api.googlePoll(start.pollId);
-          if (r.ok && r.reset) return newPasswordView({ token: r.reset.token, name: r.reset.name, via: "google" });
-          if (r.ok && r.user) return done(r); // known identity → signed in
-          if (r.ok && r.signup) {
-            // verified but unknown → a prefilled access request
-            return signupView({ pollId: start.pollId, email: r.signup.email, name: r.signup.name });
-          }
-          if (r.ok) {
-            toast("You're already signed in in another tab. Reload this one.", "!");
-            return signinView();
-          }
-        } catch (e) {
-          toast(cap(e.message || "Google sign-in didn't work."), "!");
-          return backTo();
-        }
-        setTimeout(poll, 3000);
-      };
-      setTimeout(poll, 3000);
-
-      const nevermind = back("Cancel", () => { cancelled = true; backTo(); });
-      setView([
-        title("Continue with Google"),
-        lede("On your phone or any device, open ",
-          el("a", { class: "auth-link", href: start.verificationUrl, target: "_blank", rel: "noopener" }, start.verificationUrl.replace(/^https?:\/\//, "")),
-          " and enter this code:"),
-        // (the tiles are drawn for the eye; a screen reader is given the code
-        // spelled out, one character at a time)
-        el("div", { class: "auth-code" },
-          el("span", { class: "auth-vh" }, `Code: ${[...String(start.userCode).replace(/-/g, "")].join(" ")}`),
-          [...String(start.userCode)].map((ch) => el("span", { class: ch === "-" ? "sep" : "tile", "aria-hidden": "true" }, ch))),
-        el("p", { class: "auth-wait", role: "status" }, el("span", { class: "auth-wait-dot", "aria-hidden": "true" }), "Waiting for Google. This screen continues by itself."),
-        el("p", { class: "auth-foot" }, nevermind),
-      ], nevermind);
+        const r = profile ? await api.resetWithCodeFor(profile.id, f.value()) : await api.resetWithCode(as, f.value());
+        newPassword({ token: r.token, name: r.name, as });
+      } catch (e) { f.say(whyNot(e)); } finally { f.busy(false); }
     };
+    show({ back: () => forgot({ as }), focus: f.input, body: [question({ title: "The code", sub: `${cap(admin())} can give you one. It works once, for 30 minutes.`, field: f, onGo: send })] });
+  };
 
-    if (opts.view === "signup") signupView();
-    else if (opts.view === "forgot") forgotView({ profile: opts.profile || null });
-    else if (opts.view === "reset" && opts.token) linkView(opts.token);
-    else signinView();
-    document.body.append(wrap);
-    releasePage = holdPage(wrap);
-    // the painter checks canvas.isConnected — start it only once it's real
-    stopSky = initAuroraSky(sky);
-    pushScope(wrap);
-  });
+  const newPassword = ({ token: t, name, as = "" }) => {
+    let others = true;
+    let sending = false;
+    const f = ask({ key: "newPassword", type: "password", autocomplete: "new-password", isNew: true, personal: () => [name], go: "Save and sign in" });
+    const sw = el("button", { type: "button", role: "switch", class: "switch focusable", "aria-checked": "true", "aria-label": "Sign out everywhere else" });
+    const row = el("div", { class: "door-keep", onclick: () => { others = !others; sw.setAttribute("aria-checked", String(others)); } }, el("span", {}, "Sign out everywhere else"), sw);
+    const send = async () => {
+      if (sending) return;
+      const bad = passwordProblem(f.value());
+      if (bad) return f.say(bad);
+      sending = true;
+      f.busy(true);
+      try { const pw = f.value(); await done(await api.resetComplete(t, pw, others, keepHere(profile ? profile.id : "")), pw); }
+      catch (e) { f.say(whyNot(e)); }
+      finally { sending = false; f.busy(false); }
+    };
+    show({
+      label: "Choose a new password", back: first === "signin" ? () => signin(as) : out, focus: f.input,
+      body: [question({ title: "Choose a new password", sub: name ? el("span", { dir: "auto" }, `For ${name}`) : null, hiddenName: as || name || "", field: f, onGo: send, under: [row] })],
+    });
+  };
+  // From an emailed link (#/reset/<token>)
+  const link = async () => {
+    show({ body: [question({ title: "One moment" })] });
+    try { newPassword({ token, name: (await api.resetCheck(token)).name }); }
+    catch (e) { show({ back: out, body: [question({ title: "This link has ended", sub: "It works once, for 30 minutes.", under: [button("Get a new one", () => forgot(), { primary: true })] })] }); }
+  };
+
+  // ---------- Google ----------
+  // In its own window where Google allows this address; else a code for another screen.
+  const google = async (purpose, say) => {
+    const got = (r, pollId) => {
+      if (r.reset) return newPassword({ token: r.reset.token, name: r.reset.name });
+      if (r.user && r.profile) return done(r);
+      if (r.signup) return signup({ pollId: r.pollId || pollId, email: r.signup.email, name: r.signup.name });
+      say("Google didn't finish. Try again.");
+    };
+    if (googleFlavor(info) === "web") {
+      try { got(await googleWebFlow(purpose, keepHere())); } catch (e) { say(cap(e && e.message) || "Google didn't finish. Try again."); }
+      return;
+    }
+    let start;
+    try { start = await api.googleStartFor(purpose === "login" ? "signin" : purpose); } catch (e) { return say(whyNot(e)); }
+    const goBack = () => (purpose === "signup" ? signup() : purpose === "reset" ? forgot() : signin());
+    const trouble = (text) => { goBack(); setTimeout(() => { const n = page.node.querySelector(".ask-note"); if (n) n.textContent = text; }, 0); };
+    const url = start.verificationUrl.replace(/^https?:\/\/(www\.)?/, "");
+    const line = el("p", { class: "door-wait", role: "status" }, el("i", { "aria-hidden": "true" }), "This page goes on by itself");
+    show({
+      label: "Continue with Google", back: goBack,
+      body: [question({ title: "Type this code at Google", sub: el("span", {}, "On your phone, open ", el("a", { class: "door-a focusable", href: start.verificationUrl, target: "_blank", rel: "noopener" }, url)), under: [el("p", { class: "door-code", "aria-label": [...start.userCode].filter((c) => c !== "-").join(" ") }, start.userCode), line] })],
+    });
+    const look = async () => {
+      try { const r = await api.googlePoll(start.pollId, keepHere()); if (r.ok) return got(r, start.pollId); } catch (e) { return trouble(whyNot(e)); }
+      if (page.open && line.isConnected) timer = setTimeout(look, 3000);
+    };
+    timer = setTimeout(look, 3000);
+  };
+
+  const last = state.authMode === "closed" ? ls.json(LAST) : null;
+  if (view === "signup") signup();
+  else if (view === "forgot") forgot();
+  else if (view === "reset" && token) link();
+  else if (last && last.as && !skippable) password({ as: last.as, known: last });
+  else signin();
+});

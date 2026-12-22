@@ -1,30 +1,18 @@
-// The taxonomy: what a title is ABOUT and how it FEELS, beyond its genre.
-//
-// "Thriller" covers a heist caper, a courtroom drama and a serial-killer
-// procedural; a person who wants more of the first does not want the third.
-// TMDB's keywords know the difference but are a folksonomy — "heist",
-// "bank robbery", "bank heist", "caper", "robbery" are five spellings of one
-// idea, and two films tagged with different ones share nothing as far as a
-// keyword match can tell. taxonomy.json is the curated mapping from those
-// spellings onto ~100 THEMES in six groups:
-//
+// The taxonomy: what a title is ABOUT and how it FEELS, beyond its genre. TMDB's
+// keywords are a folksonomy ("heist", "bank robbery" and "caper" are spellings of
+// one idea), so taxonomy.json maps them onto ~100 THEMES in six groups:
 //   plot       what happens       heist, whodunit, revenge, survival, time-travel…
 //   mood       how it feels       slow-burn, feel-good, dark, mind-bending, satire…
 //   setting    where / when       space, dystopia, small-town, wartime, high-school…
 //   character  who it is about    antihero, found-family, coming-of-age, strong-female-lead…
 //   subgenre   the finer genre    cyberpunk, neo-noir, superhero, zombie, period-drama…
 //   form       how it is made     true-story, mockumentary, anthology, anime, stand-up…
-//
-// A theme matches a title when one of its keywords is on the title (exact,
-// lower-case), when a keyword contains one of its `has` fragments, or — at
-// half weight, for titles TMDB has barely tagged — when its `plot` pattern is
-// in the synopsis. The file is data: adding a spelling or a theme is an edit
-// to the JSON, no code (and tools/recs-eval/keywords.js lists the most common
-// keywords no theme claims yet, which is how the list was built).
-//
-// Also here: the canonical GENRE names. The catalogue (Cinemeta/IMDb), the
-// library and Settings → "What you like" say "Sci-Fi"; TMDB says "Science
-// Fiction", and for series lumps "Sci-Fi & Fantasy" and "Action & Adventure".
+// A theme matches when one of its keywords is on the title (exact, lower-case), when
+// a keyword contains one of its `has` fragments, or, at half weight, when its `plot`
+// pattern is in the synopsis. tools/recs-eval/keywords.js lists the common keywords
+// no theme claims yet.
+// Also here: the canonical GENRE names (TMDB says "Science Fiction", and lumps
+// "Sci-Fi & Fantasy" for series).
 const data = require("./taxonomy.json");
 
 const GENRE_ALIASES = {
@@ -55,10 +43,9 @@ const CANON = [
 ];
 const CANON_BY_LC = new Map(CANON.map((g) => [g.toLowerCase(), g]));
 
-// Any mix of catalogue and TMDB genre names -> canonical names, in first-seen
-// order. A lumped TMDB bucket ("Sci-Fi & Fantasy") only adds its parts when
-// NONE of them is already there: listed after the catalogue's own genres, it
-// must not stamp Fantasy on a show IMDb calls plain Sci-Fi.
+// Any mix of catalogue and TMDB genre names -> canonical names, in first-seen order.
+// A lumped TMDB bucket ("Sci-Fi & Fantasy") only adds its parts when NONE of them is
+// already there: it must not stamp Fantasy on a show IMDb calls plain Sci-Fi.
 const canonGenres = (list) => {
   const out = [];
   for (const raw of list || []) {
@@ -105,10 +92,10 @@ const slugsForKeyword = (kw) => {
   return [...new Set([...exact, ...hit])];
 };
 
-// The themes of one title: { slug: weight }. One keyword is weak evidence
-// (0.7 — "teacher" on Breaking Bad does not make it a school story), two are
-// solid (1.2), three or more settle it (1.5). The synopsis alone weighs 0.4,
-// and lifts a single keyword to 1.
+// The themes of one title: { slug: weight }. One keyword is weak evidence (0.7:
+// "teacher" on Breaking Bad does not make it a school story), two are solid (1.2),
+// three or more settle it (1.5). The synopsis alone weighs 0.4, and lifts a single
+// keyword to 1.
 const themesOf = ({ keywords = [], overview = "", genres = [] } = {}) => {
   const count = {};
   for (const k of keywords) {
@@ -124,9 +111,7 @@ const themesOf = ({ keywords = [], overview = "", genres = [] } = {}) => {
       else if (out[slug] && out[slug] < 1 && rx.test(overview)) out[slug] = 1;
     }
   }
-  // a theme may be barred from a genre it reads wrongly in ("space" keywords
-  // on a documentary about NASA are fine; "superhero" on a parody is fine too —
-  // only the listed exclusions apply)
+  // a theme may be barred from a genre it reads wrongly in; only the listed exclusions apply
   for (const slug of Object.keys(out)) {
     const t = THEMES[slug];
     if (t.notGenres && t.notGenres.some((g) => genres.includes(g))) delete out[slug];

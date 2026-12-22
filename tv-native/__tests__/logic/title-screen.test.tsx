@@ -101,7 +101,7 @@ beforeEach(() => {
       return {job: {id: 'j1', status: 'downloading', progress: 0.1, etaSec: 290, mine: true, imdbId: wish.imdbId, season: wish.season ?? undefined, episode: wish.episode ?? undefined}};
     },
     householdFor: async () => ({from: []}),
-    keyframes: async () => ({}),
+    start: async () => ({}),
     xray: async () => ({cast: []}),
     similar: async () => ({items: []}),
     franchiseFor: async () => ({franchise: null}),

@@ -1,12 +1,10 @@
-// "What do we watch tonight?" — the routes. The sessions are lib/grouppick.js,
-// the deck and the group score media/groupdeck.js.
+// "What do we watch tonight?": the routes. The sessions are lib/grouppick.js, the
+// deck and the group score media/groupdeck.js.
 //
-// Every route acts AS the profile in the address and is guarded exactly like
-// that profile's own data (routes/profiles.js `gate`: the profile must exist,
-// in "closed" the session must own it, a protected one needs its token, an
-// admin-locked one is refused) — so only the household takes part, and only
-// as themselves. `device` (body or query) tells one device of a person from
-// another; `app` is "tv" | "phone" | "web".
+// Every route acts AS the profile in the address and is guarded like that profile's
+// own data (routes/profiles.js `gate`), so only the household takes part, and only
+// as themselves. `device` (body or query) tells one device of a person from another;
+// `app` is "tv" | "phone" | "web".
 //
 //   GET  /api/profiles/:id/group/options                 -> { tutorialSeen, moods, lengths, kinds, limits }
 //   POST /api/profiles/:id/group/tutorial { seen }       -> { tutorialSeen }   the first-time explanation, once per person
@@ -30,24 +28,20 @@
 //   POST /api/profiles/:id/group/:code/leave    { device }               -> { ok }
 //   POST /api/profiles/:id/group/:code/end      { device }               -> { ok }        host
 //
-// A session is in memory only. The live socket says when it changed
-// (`group_update { code, rev }`, realtime.js); clients then ask again.
+// A session is in memory only. The live socket says when it changed (`group_update {
+// code, rev }`, realtime.js); clients then ask again.
 //
-// FRESH CARDS (2026-11-22). Every card dealt is remembered for everyone in
-// the room (lib/groupdealt.js) and never dealt to any of them again — not in
-// a later round, not on a later night. The candidates are the library, the
-// recommender's index, the well-known list AND what Aurora already knows is
-// new and popular right now (the catalogue's cached trending and "new"
-// shelves, media/discover.js — warmed when a session opens, so they are there
-// by the time the host deals). When nothing fresh is left for the choices,
-// the room is told so in plain words, never handed old cards.
+// FRESH CARDS. Every card dealt is remembered for everyone in the room
+// (lib/groupdealt.js) and never dealt to any of them again, not on a later night
+// either. The candidates are the library, the recommender's index, the well-known
+// list and the catalogue's cached trending and "new" shelves (media/discover.js,
+// warmed when a session opens). When nothing fresh is left the room is told so,
+// never handed old cards.
 //
-// LET AURORA PICK (2026-11-29, media/groupai.js). Instead of swiping, every
-// voting seat says its vibe; one model call picks about three titles for the
-// room from a numbered list built here by the SAME rules as a deck (aiAsk:
-// the pool, films / series, length, the strictest kids limit, never dealt,
-// nobody has seen it), and every pick is checked again here before the room
-// sees it. What was shown is remembered like a dealt card.
+// LET AURORA PICK (media/groupai.js). Every voting seat says its vibe; one model
+// call picks about three titles from a numbered list built here by the SAME rules as
+// a deck, and every pick is checked again here before the room sees it. What was
+// shown is remembered like a dealt card.
 "use strict";
 const express = require("express");
 const profiles = require("../profiles");
@@ -192,19 +186,16 @@ const catalogueCands = (entries) => {
   return out;
 };
 
-// What a person has PROBABLY SEEN (or already knows) — a Pick-together deck
-// is for discoveries (elia 2026-11-22: "introduce new content the user has
-// probably not seen"). Ids (library ids and IMDb ids) of:
-//   - anything started or watched: Continue Watching and the watch history
-//     (progress, also an episode for its series; stream plays; the title rows),
-//     finished films;
-//   - rated, loved, "Not for me" in Swipe your taste;
-//   - on My List, followed;
-//   - the recommender's own "seen" set (media/recs/person.js collectEvents:
-//     everything above, plus titles removed from rows), when it is in memory.
+// What a person has PROBABLY SEEN (or already knows): a Pick-together deck is for
+// discoveries. Ids (library ids and IMDb ids) of:
+//   - anything started or watched (progress, also an episode for its series; stream
+//     plays; the title rows), finished films;
+//   - rated, loved, "Not for me" in Swipe your taste; on My List, followed;
+//   - the recommender's own "seen" set (media/recs/person.js collectEvents: the above
+//     plus titles removed from rows), when it is in memory.
 // A very famous catalogue title with none of these is presumed seen too
-// (media/groupdeck.js FAMOUS_POP) unless the person said "Haven't seen" to
-// it — that is unseenOf.
+// (media/groupdeck.js FAMOUS_POP) unless the person said "Haven't seen" to it
+// (unseenOf).
 const seenOf = (pid) => {
   const out = new Set();
   const st = profiles.stateOf(pid) || {};
@@ -244,9 +235,9 @@ const unseenOf = (pid) => {
   return out;
 };
 
-// Each voter's fit for each candidate. A person the recommender knows: its
-// own score (rank.scoreAll — taste, nearest liked titles, dislikes). Someone
-// it does not know yet: the genres they said they like and loved titles' genres.
+// Each voter's fit for each candidate: the recommender's own score (rank.scoreAll)
+// for a person it knows; else the genres they said they like and their loved titles'
+// genres.
 const fitsFor = (pid, cands) => {
   const fits = new Map();
   const recs = recsLib();
@@ -326,15 +317,14 @@ const cardOut = (c) => ({
   seenBy: c.seenBy || [],
 });
 
-// The deck for the people in this session right now: { cards, dry }.
-// `dry`: something fits the choices, but all of it was dealt to this room
-// before — the room is told so, and nothing old is dealt again.
+// The deck for the people in this session right now: { cards, dry }. `dry`:
+// something fits the choices, but all of it was dealt to this room before.
 const DRY = "You've been dealt every title that fits these choices — try another mood, length or films / series";
 const SEEN_FILL = "Running out of titles none of you has seen for these choices — the last cards are ones someone here has seen";
-// The candidates for this room by its rules: the pool (films / series, the
-// mood unless `anyMood`, the length), the strictest kids limit, never what
-// this room was dealt (or `exclude`), and each voter's fit; plus whose
-// "seen" counts. Shared by the deck and by "Let Aurora pick".
+// The candidates for this room by its rules: the pool (films / series, the mood
+// unless `anyMood`, the length), the strictest kids limit, never what this room was
+// dealt (or `exclude`), and each voter's fit; plus whose "seen" counts. Shared by
+// the deck and "Let Aurora pick".
 const poolFor = (req, code, { exclude = new Set(), anyMood = false } = {}) => {
   const voters = grouppick.votersOf(code);
   const dealt = groupdealt.dealtFor(grouppick.peopleOf(code));
@@ -399,9 +389,9 @@ const warmShelves = () => {
 };
 
 // ---------- "Let Aurora pick" ----------
-// The strictest kids limit any device in the room has asked with (a device's
-// own kids lock, req.kids): the ask runs later, from the session's clock, with
-// no request in hand. In memory, like the sessions.
+// The strictest kids limit any device in the room has asked with (req.kids): the ask
+// runs later, from the session's clock, with no request in hand. In memory, like the
+// sessions.
 const roomKids = new Map(); // code -> maxAge
 const noteKids = (req, code) => {
   const a = req && req.kids && typeof req.kids.maxAge === "number" ? req.kids.maxAge : null;
@@ -413,9 +403,9 @@ const noteKids = (req, code) => {
 };
 const kidsReq = (code) => (roomKids.has(code) ? { kids: { maxAge: roomKids.get(code) } } : {});
 
-// The numbered list the model reads: the room's candidates ranked for these
-// people (groupdeck.buildDeck, mood "any"), and the same for each vibe the
-// seats said, interleaved, nothing anyone here has seen, at most LIST_MAX.
+// The numbered list the model reads: the room's candidates ranked for these people
+// (groupdeck.buildDeck, mood "any"), and the same for each vibe the seats said,
+// interleaved, nothing anyone here has seen, at most LIST_MAX.
 const aiCandidates = (code, room) => {
   const req = kidsReq(code);
   const p = poolFor(req, code, { exclude: room.shown, anyMood: true });
@@ -505,9 +495,8 @@ const runAsk = async (code, askId) => {
 };
 grouppick.configure({ onAsk: (code, askId) => { setImmediate(() => { runAsk(code, askId).catch(() => {}); }); } });
 
-// A title someone asked to add, as a card: a library id is looked up, a
-// catalogue title is taken from the search's own records — never the
-// client's words as they came.
+// A title someone asked to add, as a card: a library id is looked up, a catalogue
+// title comes from the search's own records, never from the client's words.
 const titleCard = (raw, req, voters) => {
   if (!raw || typeof raw !== "object") return null;
   let card = null;

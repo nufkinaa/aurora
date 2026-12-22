@@ -107,6 +107,12 @@ export const dur = (sec) => {
   return hours >= 24 ? `${hours} h` : m % 60 ? `${hours} h ${m % 60} min` : `${hours} h`;
 };
 export const ms = (t) => (t == null || t === "" ? null : typeof t === "number" ? t : Date.parse(t) || null);
+// 0:42:05, or 42:05 for something shorter than an hour
+export const clockOf = (sec, long = sec >= 3600) => {
+  const s = Math.max(0, Math.floor(sec));
+  const two = (x) => String(x).padStart(2, "0");
+  return long ? `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`;
+};
 export const ago = (t) => {
   t = ms(t);
   if (!t) return "never";
@@ -121,6 +127,7 @@ export const ago = (t) => {
 let clock = {};
 export const useClock = (c) => { if (c) clock = c; };
 export const clockZone = () => clock.tz;
+export const timeOf = (t) => new Intl.DateTimeFormat("en", { timeZone: clock.tz || undefined, hour: "2-digit", minute: "2-digit", hourCycle: clock.hourCycle || "h23" }).format(t);
 export const when = (t, withTime = true) => {
   t = ms(t);
   if (!t) return "";
@@ -139,6 +146,7 @@ export const list = (names, most = 3) => {
 };
 
 // ---------- drawings ----------
+const RING = "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z";
 const DRAWN = {
   home: "M10.7 3.5a2 2 0 0 1 2.6 0l6.6 5.7a2 2 0 0 1 .7 1.5v7.8a2 2 0 0 1-2 2H5.4a2 2 0 0 1-2-2v-7.8a2 2 0 0 1 .7-1.5z",
   people: "M9 11.5a3.7 3.7 0 1 0 0-7.4 3.7 3.7 0 0 0 0 7.4M2.5 20c0-3.3 2.9-5.5 6.5-5.5s6.5 2.2 6.5 5.5M16 4.7a3.5 3.5 0 0 1 0 6.6M18 14.9c2.1.7 3.5 2.6 3.5 5.1",
@@ -151,29 +159,86 @@ const DRAWN = {
   check: "m5 12.5 4.6 4.6L19 7.5",
   close: "m6 6 12 12M18 6 6 18",
   copy: "M8.5 8.5h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-10a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1zM15.5 5V4.5a1 1 0 0 0-1-1h-10a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1H5",
+  // the pages
+  flag: "M5 21.5v-18M5 4.5c4.5-2.2 7.5 2.2 14 0v10c-6.5 2.2-9.5-2.2-14 0",
+  wish: "M18.5 21 12 16.8 5.5 21V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2zM12 7v5M9.5 9.5h5",
+  key: "M15 14.5a5.7 5.7 0 1 0-5.4-3.9L3.5 16.7v3.8h3.8v-2.3h2.3v-2.3h1.8l1.5-1.7a5.7 5.7 0 0 0 2.1.3zM16.4 7.6h.01",
+  block: `${RING}M5.7 5.7l12.6 12.6`,
+  down: "M12 3.5v11.5M7 10.5l5 5 5-5M4 20.5h16",
+  up: "M12 15.5V4M7 9l5-5 5 5M4 20.5h16",
+  moon: "M20 14.2A8.3 8.3 0 0 1 9.8 4a8.3 8.3 0 1 0 10.2 10.2z",
+  add: `${RING}M12 8v8M8 12h8`,
+  bin: "M4 6.5h16M9 6.5V5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 5v1.5M6 6.5l.8 12.1a2 2 0 0 0 2 1.9h6.4a2 2 0 0 0 2-1.9L18 6.5M10 11v5M14 11v5",
+  drive: "M3 13.5h18M5.7 5.7 3 13.5v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4l-2.7-7.8a2 2 0 0 0-1.9-1.2H7.6a2 2 0 0 0-1.9 1.2zM7 16.5h.01M11 16.5h.01",
+  rules: "M4 7.5h8M17 7.5h3M4 16.5h3M12 16.5h8M14.5 10a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM9.5 19a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
+  clock: `${RING}M12 7v5l3.3 2`,
+  gauge: "M12 14.5l3.8-4.3M4.7 18.5a9 9 0 1 1 14.6 0",
+  press: "m9.5 9.5 4.3 11.3 2-4.9 4.9-2zM4 9.5h1.5M9.5 4v1.5M5.6 5.6l1.1 1.1M13.4 5.6l-1.1 1.1M5.6 13.4l1.1-1.1",
+  pulse: "M3 12.5h3.8l2.7-7.5 4.7 14 2.7-6.5H21",
+  past: "M3.3 8.5A9 9 0 1 1 3 12M3 3.5v5h5M12 7.5V12l3.3 2",
+  wrench: "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.7-3.7a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z",
+  chip: "M7 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM9.5 9.5h5v5h-5zM9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3",
+  globe: `${RING}M3.3 12h17.4M12 3.3c2.3 2.5 3.4 5.4 3.4 8.7s-1.1 6.2-3.4 8.7c-2.3-2.5-3.4-5.4-3.4-8.7s1.1-6.2 3.4-8.7`,
+  apps: "M9.5 17H4.5A1.5 1.5 0 0 1 3 15.5v-9A1.5 1.5 0 0 1 4.5 5h13A1.5 1.5 0 0 1 19 6.5V7M6.5 20.5h3M15 10.5h4.5A1.5 1.5 0 0 1 21 12v7a1.5 1.5 0 0 1-1.5 1.5H15a1.5 1.5 0 0 1-1.5-1.5v-7a1.5 1.5 0 0 1 1.5-1.5z",
+  link: "M10 13.5a4.5 4.5 0 0 0 6.6.4l3-3a4.6 4.6 0 0 0-6.5-6.5L11.5 6M14 10.5a4.5 4.5 0 0 0-6.6-.4l-3 3a4.6 4.6 0 0 0 6.5 6.5l1.6-1.6",
+  lines: "m5 7 4.5 4.5L5 16M12.5 17.5H19",
+  // devices and states
+  tv: "M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM8 20.5h8",
+  phone: "M8.5 2.5h7a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2zM11 18.3h2",
+  tablet: "M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM11 17.8h2",
+  desk: "M5.5 4.5h13a1.5 1.5 0 0 1 1.5 1.5v9H4V6a1.5 1.5 0 0 1 1.5-1.5zM2 19h20",
+  play: "M8 5.3v13.4L18.7 12z",
+  pause: "M8.5 5.5v13M15.5 5.5v13",
+  wait: "M12 3.5a8.5 8.5 0 1 1-8.5 8.5",
+  film: "M5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-13A1.5 1.5 0 0 1 5.5 4zM8.5 4v16M15.5 4v16M4 12h16",
+  subs: "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM7 11.5h4M14.5 11.5H17M7 15.3h2M12.5 15.3H17",
+  person: "M12 11.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5c0-3.7 3.3-6 7.5-6s7.5 2.3 7.5 6",
+  warn: "M12 4 2.8 19.8h18.4zM12 10v4.5M12 17.2h.01",
+  note: `${RING}M12 11.5V16M12 8h.01`,
+  again: "M20 11a8 8 0 0 0-14.3-3.9L3.5 9.5M3.5 4.5v5h5M4 13a8 8 0 0 0 14.3 3.9l2.2-2.4M20.5 19.5v-5h-5",
+  tell: "M3.5 10v4l3.5.5L18.5 19V5L7 9.5zM7.5 14.8l1.3 4.7h2.7l-.8-3.7M21 10.3v3.4",
+  pen: "M4 20l1-4.5L16.5 4a2 2 0 0 1 2.8 0l.7.7a2 2 0 0 1 0 2.8L8.5 19z",
 };
 export const icon = (name) => raw(`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${DRAWN[name]}"/></svg>`);
 
 // The horizon: bare, or lit from edge to edge.
 export const arc = (state = "") => raw(`<div class="arc ${state}" aria-hidden="true"><svg viewBox="0 0 1000 120" preserveAspectRatio="none"><path d="M0 74Q500 6 1000 74"/></svg><svg viewBox="0 0 1000 120" preserveAspectRatio="none"><path d="M0 74Q500 6 1000 74"/></svg><svg viewBox="0 0 1000 120" preserveAspectRatio="none"><path d="M0 74Q500 6 1000 74"/></svg></div>`);
 export const track = (part, still = false) => h`<i class="${still ? "track held" : "track"}"><i style="${`--p:${Math.max(0, Math.min(1, part || 0)).toFixed(4)}`}"></i></i>`;
-export const face = (p) => h`<span class="face">${p.avatarImage ? h`<img src="${p.avatarImage}" alt="">` : p.avatar || (p.name || "?").slice(0, 1).toUpperCase()}</span>`;
+// A picture of the server's, asked for with the password: on a server where everybody
+// signs in, a plain <img> is refused in a browser nobody signed in with.
+const pics = new Map();
+export const pic = (src) => {
+  if (!pics.has(src)) {
+    pics.set(src, "");
+    call(`${src}${src.startsWith("/img/") ? "?w=256" : ""}`, { raw: true }).then((r) => (r.ok ? r.blob() : null)).then((b) => {
+      if (!b) return;
+      pics.set(src, URL.createObjectURL(b));
+      for (const i of document.querySelectorAll("img[data-pic]")) if (i.dataset.pic === src) i.src = pics.get(src);
+    }).catch(() => pics.delete(src));
+  }
+  return h`<img alt="" data-pic="${src}"${pics.get(src) ? h` src="${pics.get(src)}"` : ""}>`;
+};
+export const cover = (src) => h`<span class="cover">${icon("film")}${src ? pic(src) : ""}</span>`;
+export const face = (p) => h`<span class="face">${p.avatarImage ? pic(p.avatarImage) : p.avatar || (p.name || "?").slice(0, 1).toUpperCase()}</span>`;
 
 // ---------- pieces ----------
-// A line of a list. `to` makes the whole line lead somewhere; `act` puts buttons at its end.
-export const row = ({ k, to, lead, name, note, value, act, more, cls = "" }) => {
-  const inside = h`${lead}<span class="grow"><b>${name}</b>${note ? h`<small>${note}</small>` : ""}${more}</span>${value != null && value !== "" ? h`<span class="val">${value}</span>` : ""}`;
+// A line of a list. `to` makes the whole line lead somewhere; `act` puts buttons at its
+// end; `ic` is its icon, in the colour of the place it belongs to (or of place `of`).
+export const row = ({ k, to, ic, of, lead, name, note, value, act, more, cls = "" }) => {
+  const inside = h`${ic ? h`<span class="ic ${of == null ? "" : `t${of}`}">${icon(ic)}</span>` : ""}${lead}<span class="grow"><b>${name}</b>${note ? h`<small>${note}</small>` : ""}${more}</span>${value != null && value !== "" ? h`<span class="val">${value}</span>` : ""}`;
   return to
     ? h`<div class="row ${cls}" data-k="${k || to}"><a class="into" href="#/${to}">${inside}${act ? "" : h`<span class="chev">${icon("next")}</span>`}</a>${act}</div>`
     : h`<div class="row ${cls}" data-k="${k || name}">${inside}${act}</div>`;
 };
-export const btn = (act, label, { id, cls = "", off = false, ...data } = {}) =>
-  h`<button type="button" class="btn ${cls}" data-do="${act}" data-id="${id}"${raw(Object.entries(data).map(([k, v]) => ` data-${k}="${esc(v)}"`).join(""))}${off ? raw(" disabled") : ""}>${label}</button>`;
+export const btn = (act, label, { id, ic, cls = "", off = false, ...data } = {}) =>
+  h`<button type="button" class="btn ${cls}" data-do="${act}" data-id="${id}"${raw(Object.entries(data).map(([k, v]) => ` data-${k}="${esc(v)}"`).join(""))}${off ? raw(" disabled") : ""}>${ic ? icon(ic) : ""}${label}</button>`;
 export const toggle = (act, on, label, id) =>
   h`<button type="button" class="sw" role="switch" aria-checked="${on ? "true" : "false"}" aria-label="${label}" data-do="${act}" data-id="${id}"></button>`;
 export const words = (act, chosen, options) =>
   h`<div class="words" role="tablist">${options.map(([id, label]) => h`<button type="button" role="tab" aria-selected="${id === chosen ? "true" : "false"}" data-do="${act}" data-id="${id}">${label}</button>`)}</div>`;
 export const section = (title, inside, side = "") => h`<section data-k="${title}"><header><h2>${title}</h2>${side}</header>${inside}</section>`;
+// The house in numbers: { to, of (its place), ic, value, label, note, cls }
+export const numbers = (all) => h`<nav class="numbers" data-k="numbers">${all.map((x) => h`<a href="#/${x.to}" class="t${x.of} ${x.cls || ""}" data-k="${x.label}">${icon(x.ic)}<b>${x.value}</b><span>${x.label}</span><small>${x.note || ""}</small></a>`)}</nav>`;
 export const empty = (text, act = "") => h`<div class="empty">${arc()}<p>${text}</p>${act}</div>`;
 export const waiting = (rows = 4) => h`<div class="hold" aria-label="Loading">${Array.from({ length: rows }, () => h`<i></i>`)}</div>`;
 

@@ -1,25 +1,19 @@
-// A require() written INSIDE a function — the usual way round a circular
-// import — asked for once instead of on every call.
+// A require() written INSIDE a function (the usual way round a circular import),
+// asked for once instead of on every call.
 //
 //   const lazy = require("../lib/lazy");
 //   const scanner = lazy(require, "./media/scanner");
 //   … scanner().findById(id) …
 //
-// Why this exists: `require("x")` of a module that is already loaded is only
-// fast when THIS folder was the one that first loaded it under THIS string
-// (Node remembers that pair). Otherwise every call resolves the path again:
-// measured inside the server on Node 22, 40 µs a call on a two-core box
-// instead of under 1 µs — and several request paths did it per row (Home:
-// 1,771 calls, 71 ms of CPU per request; every request of a household with a
-// kids profile: 3 calls).
+// `require("x")` of a loaded module is only fast when THIS folder first loaded it
+// under THIS string; otherwise Node resolves the path on every call (40 µs instead
+// of under 1 µs on two cores), and some request paths did that per row (Home: 1,771
+// calls, 71 ms).
 //
-// What a call returns is exactly what require() returns at that moment:
-//   - the module's CURRENT exports (read on every call, so a module that
-//     replaces `module.exports` is followed);
-//   - nothing is remembered until the module has finished loading (a call
-//     made in the middle of a circular load gets Node's own answer);
-//   - if the module was dropped from require.cache (tests do this to get a
-//     fresh copy), the next call asks require() again.
+// What a call returns is what require() returns at that moment:
+//   - the module's CURRENT exports (a replaced `module.exports` is followed);
+//   - nothing is remembered until the module has finished loading (circular loads);
+//   - a module dropped from require.cache (tests do this) is required again.
 module.exports = (req, id) => {
   let file = null;
   let mod;

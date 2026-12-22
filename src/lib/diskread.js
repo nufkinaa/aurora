@@ -1,25 +1,16 @@
 // Reading a library file for a viewer, the way a spinning disk likes it.
+// fs.createReadStream reads 64 KB at a time, so five viewers of one hard disk keep
+// its head moving between five places.
 //
-// fs.createReadStream reads 64 KB at a time, and every stream reads for
-// itself: five people watching five films from one hard disk are five
-// readers asking for 64 KB each in turn, so the disk head spends its time
-// moving between five places instead of reading (measured on the house
-// server's 7,200 rpm disk, cold regions, 12 films read at once: 78–80 MB/s
-// in all with 64 KB reads).
-//
-// Here every read is bigger (READ_BYTES), and reads from ONE spinning disk
-// take turns (limitFor: an SSD's are left free, see lib/disktype.js): at most
-// PER_DISK at once, the rest wait in order of arrival — each
-// stream has at most one read outstanding, so the queue is round robin
-// between the viewers, and a slow reader is never starved by a fast one.
-// A disk is told apart by lib/disktype.js diskKey (the device number on
-// Linux; the drive on Windows, where Node reports st.dev 0 for NTFS volumes);
-// without one, by the file's device number.
+// Here every read is bigger, and reads from ONE spinning disk take turns: at most a
+// few at once, the rest in order of arrival. Each stream has at most one read
+// outstanding, so the queue is round robin between the viewers. Disks are told apart
+// by lib/disktype.js diskKey, else by the file's device number.
 //
 //   createReadStream(file, { start, end, highWaterMark, limit, dev })
 //
-// is a drop-in for the fs one for what the stream route uses: a byte range,
-// "error" on a failed open or read, destroy() closes the file.
+// is a drop-in for the fs one for what the stream route uses: a byte range, "error"
+// on a failed open or read, destroy() closes the file.
 "use strict";
 const fs = require("fs");
 const { Readable } = require("stream");
@@ -103,14 +94,11 @@ class DiskReadStream extends Readable {
 
 const createReadStream = (file, opts) => new DiskReadStream(file, opts);
 
-// How a disk is read, by its kind (lib/disktype.js) — chosen by measurement
-// on this PC's two disks:
-//   hdd      1 MB reads, 2 at once per disk, in turns: 13 → 45 viewers at
-//            12 Mbit/s on the house server's 7,200 rpm disk
-//   ssd      as before: fs.createReadStream, 64 KB, no turns (null). On the
-//            NVMe disk turns cost throughput (flat out, 12 readers: 2 at once
-//            1.5–2.2 GB/s against 3.1–3.4 free) and 1 MB reads made 40–80
-//            viewers start slower (p50 1.2–1.7 s against 0.45–0.73 s)
+// How a disk is read, by its kind (lib/disktype.js), from measurements:
+//   hdd      1 MB reads, 2 at once per disk: 13 → 45 viewers at 12 Mbit/s on a
+//            7,200 rpm disk
+//   ssd      plain fs.createReadStream (null): turns cost throughput on an NVMe disk
+//            (1.5–2.2 GB/s against 3.1–3.4), and 1 MB reads made starts slower
 //   network, unknown   the middle: 512 KB reads, 4 at once per disk
 const POLICY = {
   hdd: { read: READ_BYTES, limit: PER_DISK },

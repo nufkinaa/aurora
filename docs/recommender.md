@@ -4,9 +4,10 @@ How Aurora decides what to put in "Picked for you", "Because you finished …",
 "More like this" and the rows around them. One engine on the server
 (`src/media/recs/`); the website and the TV app both read its output.
 
-No training, no model file, no new dependency: titles are described by sparse
-feature vectors built from catalogue data, a person by a signed sum of the
-vectors of what they watched, and every score can be broken down and read.
+No training, no new dependency: titles are described by sparse feature vectors
+built from catalogue data, a person by a signed sum of the vectors of what they
+watched, and every score can be broken down and read. One optional file,
+[made by hand](#people-who-loved-this-also-loved), adds what other people loved.
 
 ## Layers
 
@@ -17,6 +18,7 @@ vectors of what they watched, and every score can be broken down and read.
 | `recs/features.js` | A title as eight unit vectors; similarity between two titles. |
 | `recs/person.js` | A profile's stored history as per-title evidence; the taste model. |
 | `recs/rank.js` | Scoring, the diversity + calibration re-rank, the rows. |
+| `recs/alsoloved.js` | "People who loved this also loved …", from an optional file. |
 | `recs/index.js` | Glue: caches, `/api/home` rows, the per-profile re-order of "More like this", the daily sync. `ALGO` lives here. |
 | `recs/tmdb.js` | The one door to TMDB: paced (~9 requests/s), retried once, counted. |
 | `vibe.js`, `similar.js` | "More like this" (the vibe ranker, v5) and its row cache. |
@@ -94,6 +96,20 @@ full weight on every block a far-away "no" reshuffled up to 45% of a row.
 "Haven't seen" is stored (`tasteSkipped`) only so the picker does not ask
 again; it is not a signal.
 
+**The question at the end of a film or a season** ("Loved it / It was good /
+Not for me") is kept as 5, 4 or 1 stars, so it is a rating like any other and
+the rows hear it within a minute. One route, for every screen:
+
+```
+POST /api/profiles/:id/verdict   { itemId, ask: true }  -> { ask }
+     true = show the question now. Said once per title and person, whichever
+     screen asks first; never for a title with stars, never in children mode.
+POST /api/profiles/:id/verdict   { itemId, verdict: "loved" | "good" | "notforme" | null }
+     -> { itemId, stars, ratings }    null takes the answer back
+```
+
+`itemId` is whatever was playing (a film, an episode, a stream) or the title.
+
 Time works on two scales at once: weight × (0.65 · half-life 180 days + 0.35 ·
 half-life 14 days). Undated signals count 0.7.
 
@@ -137,6 +153,89 @@ Children mode: candidates are filtered by the same rule as the kids gate
 before ranking (so the rows are full, not filtered down), and the gate in front
 of the router still has the last word.
 
+## People who loved this also loved
+
+`recs/alsoloved.js`, only in "Picked for you", and only when the server has
+`data/alsoloved.bin` (3 MB, all of it in memory). No file: the recommender
+without it, to the byte. Never in children mode.
+
+The file says, for the 12,000 films people rate most, which 80 films were loved
+by the same people, and what the public thinks of each. It is made by hand from
+the **MovieLens 32M** ratings of **GroupLens Research, University of
+Minnesota** (F. M. Harper and J. A. Konstan, "The MovieLens Datasets: History
+and Context", ACM TiiS 5(4), 2015). Their terms: no commercial use, passed on
+only under the same terms, credit where it is used. So neither the ratings nor
+the file ever go into the repository or a release.
+
+```
+node tools/alsoloved/build.js <folder with ratings.csv and links.csv> --out alsoloved.bin
+```
+
+(a minute, 1.5 GB of memory), then copy it into the server's data folder. It is
+read when the index is next rebuilt: at a start, or in the daily round.
+
+What it does to a list:
+
+- the films it knows change places **with each other**, and only with films
+  about as famous, so the list has as many famous and little-known ones as before;
+- series and films newer than the ratings (October 2023) keep their exact places,
+  in the list and in the row;
+- it speaks only as loudly as films are a share of what is known of the person,
+  and not at all below three liked films it knows;
+- a title it moved for a clear reason says so: "People who loved Arrival also
+  loved this".
+
+### Was it worth it?
+
+`tools/recs-eval/alsoloved.js` gives people left out of the file a new Aurora
+profile and compares the list with what they really loved. 2,000 people no
+setting was chosen on, a profile that finished or gave up on N films:
+
+| films known | loved ones among the first 16 (ndcg) | loved before disliked | 2 stars or less | different titles shown |
+| --- | --- | --- | --- | --- |
+| 3 | +30% (27 to 34) | 59% -> 65% | 4.3% -> 3.9% | 104% |
+| 5 | +35% (32 to 38) | 61% -> 68% | 4.0% -> 3.6% | 99% |
+| 10 | +38% (34 to 41) | 63% -> 71% | 3.6% -> 3.0% | 102% |
+| 40 | +35% (32 to 38) | 65% -> 74% | 3.1% -> 2.5% | 103% |
+
+With stars instead of watching: +37% at 10. The finished row, series and new
+films included: +16% to +25%. Predicting the next year of somebody's ratings
+(10 films): +31% (22 to 42) with a fresh file, **+16% (7 to 27) with one three
+years old**, which is what the MovieLens file is at the end of 2026. In the
+finished row the old file's gain is +8%, and its range touches zero (-0.4 to
+17). With the fresh file the next-year lists showed 11% fewer different titles.
+
+These are MovieLens people. On our own server the evidence is thin: eight
+profiles have enough liked films to try it on. Each liked film hidden in turn
+(117), its middle place went from the top 18% to the top 12%, but 55 came back
+higher and 47 lower, and those in the top 1% went from 27 to 25. That proves
+neither gain nor harm.
+
+It costs about 10 ms more per Home build, on top of about 30 ms of scoring; built
+once per person and kept until something changes.
+
+A plain count would have lied: the most popular films, the same for everybody,
+beat the recommender by 51% on it, because films anybody rated are mostly
+famous. Hence the comparison at equal fame.
+
+### Why not "critics who rate like you"
+
+The first idea was to match each person with the raters who agree with them and
+listen to those above 80%. Same people, same fame control, 10 finished films:
+
+| | against the recommender without it |
+| --- | --- |
+| the rule as first written: raters 80% in agreement, averaged | +1.4% (0.5 to 2.4) |
+| the best tuning found (20,000 raters, the closest 300) | +36% (33 to 40) |
+| film to film (shipped) | +43% (39 to 48) |
+| both | +47% (42 to 52); over film to film alone +2.6% (1.4 to 3.7) |
+
+Agreement says little about a single rater: a film in the top fifth of *any*
+rater was liked by 65% of people, one of their 30 closest raters by 65% to 68%.
+What carries is what thousands of people have in common, which the film-to-film
+table holds in an eighth of the space. Worth another look when most people have
+40 rated films, or when the data reaches the present.
+
 ## Where the knowledge comes from
 
 Only TMDB (free; the key already configured), through `recs/tmdb.js`.
@@ -165,7 +264,7 @@ library; ranking and "More like this" run on those.
 
 `ALGO` in `recs/index.js` is part of every cache key. Bump it whenever ranking
 changes — weights, signals, features, row rules, the meaning of a theme (now
-2: the picker's "Not for me" joined the signals, 2026-10-17). The
+3: people who loved this also loved, 2026-12-22). The
 "More like this" rows on disk have their own `ALGO` in `similar.js` (now 5),
 same rule.
 

@@ -1,19 +1,14 @@
-// Blur-up placeholders (elia, 2026-10-07): a poster slot shows the picture's
-// colours and rough shape from the first frame, and the real picture sharpens
-// over it, instead of a grey shimmer.
+// Blur-up placeholders: a poster slot shows the picture's colours and rough shape
+// from the first frame, and the real picture sharpens over it.
 //
-// For every picture address the API hands out (cover / poster / backdrop) the
-// server keeps a 16-pixel-wide WebP of it — about 150 bytes — as a data: URI.
-// A JSON answer to a client that asks (header `X-Blur: 1`) gains one extra
-// top-level field, `_blur: { "<picture address>": "data:image/webp;base64,…" }`,
-// for the pictures in it whose placeholder is already known. Unknown ones are
-// queued and made in the background, so the first visit to a new row costs
-// nothing and the second has them. Clients that do not ask (the TV app, older
-// tabs) get exactly the payload they always got.
+// For every picture address the API hands out the server keeps a 16-pixel-wide WebP
+// (about 150 bytes) as a data: URI. A JSON answer to a client that asks (header
+// `X-Blur: 1`) gains a top-level `_blur: { "<picture address>":
+// "data:image/webp;base64,…" }` for the pictures whose placeholder is known; the
+// others are made in the background for next time. Clients that do not ask get the
+// plain payload.
 //
-// Made by fetching the picture from this server's own image routes (one code
-// path for library covers, cached metadata posters and proxied catalogue art)
-// and shrinking it with ffmpeg, the tool the variants and stills already use.
+// Made by fetching the picture from this server's own image routes and shrinking it with ffmpeg.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -36,10 +31,9 @@ const KEYS = ["cover", "poster", "backdrop"];
 // 200 bytes each; the least recently used go first, and come back from disk)
 const { BoundedMap } = require("./caches");
 const mem = new BoundedMap({ max: 20000, name: "blur-up placeholders", bytesOf: (k, v) => k.length + v.length });
-// Counts every placeholder that arrives in `mem`. annotate() of one body
-// changes only when this does, so what keeps a finished answer
-// (lib/answermemo.js, through the stamps in routes/api.js) knows when the
-// kept bytes are no longer what a fresh answer would be.
+// Counts every placeholder that arrives in `mem`. annotate() of one body changes
+// only when this does, so lib/answermemo.js's stamps know when kept bytes are out of
+// date.
 let generation = 0;
 const learn = (u, uri) => { mem.set(u, uri); generation++; };
 const failed = new BoundedMap({ max: 5000, ttlMs: FAIL_TTL, name: "blur-up failures" }); // picture address -> failedAt
@@ -74,9 +68,8 @@ const shrink = (buf) => {
 const make = async (u) => {
   const local = localUrl(u);
   if (!local) throw new Error("not a picture this server serves");
-  // The server asking itself: in closed mode the sign-in wall answered this
-  // 401 like any stranger (no placeholder for anyone, and a log full of
-  // "[auth] 401 /img ua=node"). It carries this process's own pass instead.
+  // The server asking itself: this process's own pass, or in closed mode the sign-in
+  // wall answers 401 like any stranger.
   const r = await fetch(`http://127.0.0.1:${config.PORT}${local}`, {
     signal: AbortSignal.timeout(20000),
     headers: { [require("./internalpass").HEADER]: require("./internalpass").value },
@@ -103,9 +96,9 @@ const pump = () => {
   }
 };
 
-// A film's still (/img/still/<id>) is a frame cut out of its video, made
-// when a screen asks for it. Its placeholder is made only once it exists:
-// asking for the placeholder must not be what makes the still.
+// A film's still (/img/still/<id>) is cut out of its video when a screen asks for
+// it. Its placeholder waits until it exists: asking for one must not be what makes
+// the still.
 const stillLib = lazy(require, "../media/stills");
 const spawnerLib = lazy(require, "./spawner");
 const scannerLib = lazy(require, "../media/scanner");
@@ -165,17 +158,13 @@ const collect = (node, out, depth = 0, wide = null) => {
   }
 };
 
-// What a page draws first decides the order: the first few backdrops (the
-// hero's slides), then every poster — a card is a poster — then the rest of
-// the backdrops while there is room.
+// What a page draws first decides the order: the first few backdrops (the hero's
+// slides), then every poster, then the other backdrops while there is room.
 //
-// Only what a screen draws first is MADE: the first MAX_PER_RESPONSE
-// addresses in that order are read from disk or queued; the rest of an
-// answer is looked up in memory only. Before, every picture an answer named
-// was queued — the library list names 2,523 (a cover and a backdrop per
-// title), 1,262 ffmpeg starts in the first minute after a first visit
-// for placeholders no answer could carry: an
-// answer carries at most MAX_PER_RESPONSE of them.
+// Only the first MAX_PER_RESPONSE addresses are read from disk or queued; the rest
+// are looked up in memory only. The library list names 2,523 pictures, and queuing
+// them all meant 1,262 ffmpeg starts in the first minute for placeholders no answer
+// could carry.
 const HERO_BACKDROPS = 8;
 const annotate = (body) => {
   const posters = new Set();

@@ -7,7 +7,7 @@ const ui = suite();
 
 // Every poster on the page, as the browser has it.
 const posters = (page, scope = "#app") =>
-  page.evaluate((scope) => [...document.querySelectorAll(`${scope} img.card-poster, ${scope} img.detail-poster`)].map((img) => ({
+  page.evaluate((scope) => [...document.querySelectorAll(`${scope} img.card-poster`)].map((img) => ({
     src: img.getAttribute("src"),
     loaded: img.complete && img.naturalWidth > 0,
     in: img.classList.contains("img-in"),
@@ -26,13 +26,13 @@ const blurPx = (filter) => { const m = /blur\(([\d.]+)px\)/.exec(filter || ""); 
 // bug this file is for, and shows up as a timeout here.
 const settled = async (page, n, where = "the page") => {
   // lazy pictures only load near the viewport: bring each one there first
-  await page.waitForFunction((n) => document.querySelectorAll("#app img.card-poster, #app img.detail-poster").length >= n, n);
-  for (const img of await page.locator("#app img.card-poster, #app img.detail-poster").all()) {
+  await page.waitForFunction((n) => document.querySelectorAll("#app img.card-poster").length >= n, n);
+  for (const img of await page.locator("#app img.card-poster").all()) {
     if (await img.isVisible()) await img.scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => {});
   }
   try {
     await page.waitForFunction(() => {
-      const imgs = [...document.querySelectorAll("#app img.card-poster, #app img.detail-poster")].filter((i) => i.offsetParent !== null);
+      const imgs = [...document.querySelectorAll("#app img.card-poster")].filter((i) => i.offsetParent !== null);
       return imgs.every((i) => {
         const cs = getComputedStyle(i);
         const blur = /blur\(([\d.]+)px\)/.exec(cs.filter || "");
@@ -55,9 +55,10 @@ const assertSharp = (list, where, { min = 1 } = {}) => {
   }
 };
 
-ui.test("posters end sharp on Movies, Shows, Home and a title page", async ({ page, goto, signIn, freshProfile, api, lib }) => {
+ui.test("posters end sharp on Movies, Shows and Home", async ({ page, goto, signIn, freshProfile, api, lib }) => {
   const p = await freshProfile();
-  await api.post(`/api/profiles/${p.id}/progress`, { itemId: lib.film1.id, position: 20, duration: 60 }, await api.as(p)); // (a card on Home: Continue Watching)
+  await api.post(`/api/profiles/${p.id}/progress`, { itemId: lib.film1.id, position: 20, duration: 60 }, await api.as(p));
+  await api.post(`/api/profiles/${p.id}/progress`, { itemId: lib.film2.id, position: 20, duration: 60 }, await api.as(p)); // (two to go on with: the second is a card on Home)
   await signIn(p);
   await goto("#/movies");
   await settled(page, 2, "Movies");
@@ -65,9 +66,6 @@ ui.test("posters end sharp on Movies, Shows, Home and a title page", async ({ pa
   await goto("#/shows");
   await settled(page, 1, "Shows");
   assertSharp(await posters(page), "Shows");
-  await goto(`#/movie/${lib.film2.id}`);
-  await settled(page, 1, "the film's page");
-  assertSharp(await posters(page), "the film's page");
   await goto("#/");
   await page.waitForSelector("#app .card img.card-poster");
   await settled(page, 1, "Home");

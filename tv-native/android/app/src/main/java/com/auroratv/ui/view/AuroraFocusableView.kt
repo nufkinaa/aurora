@@ -31,7 +31,7 @@ import java.lang.ref.WeakReference
  * "AuroraFocusable": everything on the TV that takes focus. Around its React children, which Yoga
  * places, it draws the wash under them, the ring over them (or, for a `light` element, a gap and a
  * ring outside its box) and drives the alpha of the `focusOverlay` child. The ring's fade and the
- * scale and lift start in the frame Android moves focus, without JS.
+ * scale start in the frame Android moves focus, without JS.
  *
  * The decorations are children of this view too, but not React's: AuroraFocusableManager keeps the
  * two apart by [rnOffset].
@@ -54,7 +54,6 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
   var highlightColor: Int? = null
   var scaleTo = 1.0
   var noScale = false
-  var lift = 0.0
   var edgeLeft = false
   var edgeRight = false
   var hasPress = true
@@ -330,13 +329,11 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     if (v is ReactViewGroup) v.setOpacityIfPossible(ringValue.toFloat()) else v.alpha = ringValue.toFloat()
   }
 
-  /** `[{scale}, {translateY}]`: the lift is in the scaled space, as in a style. */
   private fun applySpring() {
     if (noScale) return
     val s = 1 + (scaleTo - 1) * springValue
     scaleX = s.toFloat()
     scaleY = s.toFloat()
-    translationY = if (lift == 0.0) 0f else PixelUtil.toPixelFromDIP((s * -lift * springValue).toFloat())
   }
 
   // ---- a card at rest is one hardware layer ---------------------------------------------------
@@ -543,7 +540,7 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     ringKind = "white"; ringWidth = 0.0; ringColor = 0; ringRadius = 0.0
     shadowOffsetX = 0.0; shadowOffsetY = 0.0; shadowBlur = 0.0; shadowSpread = 0.0; shadowColor = 0
     light = false; lightRingColor = 0; lightGapColor = 0; highlightColor = null; ownShadows = null
-    scaleTo = 1.0; noScale = false; lift = 0.0; edgeLeft = false; edgeRight = false
+    scaleTo = 1.0; noScale = false; edgeLeft = false; edgeRight = false
     hasPress = true; hasLongPress = false; holdLeft = false; focusDisabled = false
   }
 

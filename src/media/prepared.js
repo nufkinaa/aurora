@@ -1,29 +1,15 @@
-// PREPARED FILES — what the overnight preparation made (media/overnight.js),
-// kept with the title they were made from, and handed to the player in its
-// place where the device cannot play the file as it is.
-//
-// One file per (library title, kind), in data/cache/prepared/:
-//   <id>-<mtime of the source>-copy.mp4   the picture copied, the sound AAC stereo
-//   <id>-<mtime of the source>-h264.mp4   1080p (never upscaled) 8-bit H.264 + AAC,
-//                                         tone mapped when the source is HDR
-// with an index (index.json there: who it was made for, why, the facts of
-// the file it is — media/playpath.js's vocabulary — and when it was last
-// played). The source's mtime is in the name: a replaced file ("Get another
-// version", a re-download) never plays a copy of the old one — the clean-up
-// removes it.
-//
-// HOW THE PLAYER GETS IT: /api/item/:id?caps=<device> carries `prepared`
-// ({ url, kind, audioIndex, … }) when one of these plays DIRECTLY on that
-// device and the file itself would not (overnightplan.pickReady). The
-// website and the apps then open that URL as the file (/stream/prepared/:id
-// ?k=<kind>, Range-capable) — no live conversion, every seek native. A person
-// who picks another audio track gets the file the way it always played (only
-// one track is in a prepared file: the one they start on, `audioIndex`).
-//
-// MAKING ONE (start): one ffmpeg, at the lowest priority the OS has, on half
-// the machine's threads; it can be paused (lib/procpause.js: SIGSTOP, or
-// NtSuspendProcess on Windows) and stopped at any moment — written to a
-// .part file and renamed in only when it is whole.
+// PREPARED FILES: what the overnight preparation made (media/overnight.js), handed
+// to the player where the device cannot play the title's file as it is. One file per
+// (library title, kind), in data/cache/prepared/, with an index.json. The source's
+// mtime is in the name, so a replaced file never plays a copy of the old one:
+//   <id>-<mtime>-copy.mp4   the picture copied, the sound AAC stereo
+//   <id>-<mtime>-h264.mp4   1080p (never upscaled) 8-bit H.264 + AAC, tone mapped
+// /api/item/:id?caps=<device> carries `prepared` when one of these plays DIRECTLY on
+// that device and the file itself would not (overnightplan.pickReady); it is opened
+// from /stream/prepared/:id?k=<kind>. Only one audio track is in it, `audioIndex`:
+// another track plays the usual way.
+// Making one (start) is a background ffmpeg that can be paused and stopped at any
+// moment: a .part file, renamed only when whole.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -52,7 +38,7 @@ const files = () => theStore().data.files;
 const keyOf = (id, kind) => `${id}|${kind}`;
 const fileName = (id, srcMtime, kind) => `${String(id).replace(/[^\w.-]/g, "_")}-${Math.floor(srcMtime)}-${kind}.mp4`;
 
-// The library file behind an id, with its mtime — null when it is not (any more) in the library.
+// The library file behind an id, with its mtime; null when it is not in the library.
 const sourceOf = (id) => {
   try {
     const e = scannerLib().resolve(id);
@@ -173,19 +159,16 @@ const argsFor = ({ src, tmp, kind, codec = null, audioIndex = 0, threads = 0, vf
   const cap = threads > 0 ? ["-threads", String(threads)] : [];
   const head = ["-v", "error", "-nostdin", "-y", ...cap, ...(threads > 0 ? ["-filter_threads", String(threads)] : []), "-i", src,
     "-map", "0:v:0", "-map", `0:a:${Math.max(0, audioIndex | 0)}?`, "-sn", "-dn", "-map_chapters", "-1"];
-  // the sound: stereo AAC at 192k (was 160k — elia 2026-11-29, "we should
-  // never sacrifice sound quality"); two channels because one prepared file is
-  // played by every device it was made for, an iPhone's AVPlayer included,
-  // which no rig here can check with 5.1
+  // Stereo: one prepared file is played by every device it was made for, an iPhone's
+  // AVPlayer included, which is untested with 5.1.
   const tail = ["-c:a", "aac", "-b:a", "192k", "-ac", "2", "-movflags", "+faststart", "-progress", "pipe:1", "-f", "mp4", tmp];
   if (kind === "copy") return [...head, "-c:v", "copy", ...(codec === "hevc" ? ["-tag:v", "hvc1"] : []), ...tail];
   return [...head, "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-maxrate", "8M", "-bufsize", "16M", ...cap,
     "-profile:v", "high", "-vf", vf || "scale=-2:'min(1080,ih)'", "-pix_fmt", "yuv420p", ...tail];
 };
 
-// The -vf of an h264 one: its scale, and for an HDR source the tone map
-// (media/tonemap.js — the same chain the live encodes use, without their
-// real-time speed gate: nobody is waiting for this one). null = it cannot be
+// The -vf of an h264 one: its scale, and for an HDR source the live encodes' tone
+// map (media/tonemap.js) without their real-time speed gate. null = it cannot be
 // made right here (HDR and no tone mapping): nothing is made.
 const vfFor = async ({ src, srcMtime, height, hdr }) => {
   const scale = `scale=-2:${height}`;

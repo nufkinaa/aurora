@@ -6,7 +6,7 @@ import {Image, TVFocusGuideView, useWindowDimensions, View} from 'react-native';
 import {styles} from './Row';
 import {defer} from '../motion';
 import {isLowRam} from '../perfTier';
-import {Dir, heldWindow, restWindow, RowGeom, rowWindow, visibleRange} from '../rowWindow';
+import {Dir, heldWindow, mostSlid, restWindow, RowGeom, rowWindow, visibleRange} from '../rowWindow';
 import {assignSlots, outside} from '../shelfPool';
 import AuroraRow from '../specs/AuroraRowNativeComponent';
 import theme from '../theme';
@@ -46,7 +46,7 @@ export default function Strip<T>({
 }) {
   const {width} = useWindowDimensions();
   const n = items.length;
-  const geom: RowGeom = useMemo(() => ({step: cardW + gap, cardW, contentLeft: theme.spacing.contentLeft, viewportW: width, lead: LEAD}), [cardW, gap, width]);
+  const geom: RowGeom = useMemo(() => ({step: cardW + gap, cardW, contentLeft: theme.spacing.contentLeft, right: theme.spacing.pageX, viewportW: width, lead: LEAD}), [cardW, gap, width]);
   const [win, setWin] = useState<{from: number; to: number} | null>(null);
   const {from, to} = win ? {from: Math.min(win.from, n), to: Math.min(win.to, n)} : restWindow(n, geom);
 
@@ -111,7 +111,7 @@ export default function Strip<T>({
   return (
     // (at its ends a press must not jump to a card of another shelf)
     <TVFocusGuideView autoFocus trapFocusLeft trapFocusRight destinations={first} style={styles.viewport}>
-      <AuroraRow style={[styles.track, {height: cardH}]} step={geom.step} lead={LEAD} contentLeft={geom.contentLeft} count={n}>
+      <AuroraRow style={[styles.track, {height: cardH}]} step={geom.step} lead={LEAD} contentLeft={geom.contentLeft} count={n} most={mostSlid(n, geom)}>
         {slots.map((index, slot) =>
           index < 0 ? null : (
             <View key={`slot-${slot}`} style={[styles.slot, {left: geom.contentLeft + index * geom.step}]}>

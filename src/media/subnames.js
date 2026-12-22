@@ -1,24 +1,12 @@
-// What a subtitle or audio track is CALLED, everywhere the player lists one.
+// What a subtitle or audio track is CALLED, everywhere the player lists one, so a
+// menu does not say "Track 1", "Track 2": the language by its tag (LANGS knows every
+// form of it), else by the text itself (detectLanguage, run once per file in the
+// background by media/sublang.js).
 //
-// The report this answers (2026-10, the admin inbox): "embedded tracks show up
-// as track 1 and track 2 and not by language". Two causes, both measured on the
-// live library:
-//
-//   1. Releases that carry no language tag at all. 209 of the library's
-//      embedded text tracks had neither a language nor a title (a Silo episode:
-//      42 untagged tracks in one file) — the scanner's only fallback was
-//      "Track N". The language is now read off the text itself (detectLanguage,
-//      run once per file in the background: media/sublang.js).
-//   2. Tags this code did not know: only ~20 languages had names, so "cat",
-//      "baq", "nob", "hrv", "fil"… fell through to "Track N" as well, and a
-//      title that only says "SDH" or "Track 1" was printed as the name.
-//
-// PURE — no requires, no I/O — so the naming rules are tested as they are
-// (test/subnames.test.js).
+// PURE: no requires, no I/O.
 
-// [name, ISO 639-1 (or null), every tag that means it: 639-2/B, 639-2/T,
-//  639-1, the obsolete codes still found in files ("iw", "in", "ji"), and the
-//  name itself]
+// [name, ISO 639-1 (or null), every tag that means it: 639-2/B, 639-2/T, 639-1, the
+// obsolete codes still found in files ("iw", "in", "ji"), and the name itself]
 const LANGS = [
   ["English", "en", ["eng", "en"]],
   ["Hebrew", "he", ["heb", "he", "iw"]],
@@ -135,9 +123,8 @@ const JUNK_RE = /^(?:track|stream|subtitles?|subs?|text|caption|captions|srt|sub
 const isJunkTitle = (t) => !t || JUNK_RE.test(String(t).trim()) || !/\p{L}/u.test(String(t));
 
 // Words a title adds that are worth keeping: a region, a script, an edition.
-// Anything else left over after the language and the flags are taken out is
-// kept too when it is short and real ("Latin America", "Simplified"), and
-// dropped when it is clearly a release group or encoder string.
+// Anything else left over is kept too when it is short and real, and dropped when it
+// is clearly a release group or encoder string.
 const REGION_RE = /\b(?:latin(?:o| america(?:n)?)?|latam|spain|castilian|castellano|european|europe|brazil(?:ian)?|portugal|simplified|traditional|hans|hant|cantonese|mandarin|hong ?kong|taiwan(?:ese)?|canad(?:a|ian)|qu[ée]bec|france|belgi(?:um|an)|swiss|mexic(?:o|an)|argentin(?:a|e|ian)|american|british|australian|us|usa|uk|bokm[aå]l|nynorsk|flemish|cyrillic|director'?s|extended|theatrical|songs?|lyrics|dubtitles?|narrative|descriptive)\b/i;
 const GROUPISH =/[[\]{}]|\b(?:x26[45]|h\.?26[45]|hevc|web-?dl|webrip|bluray|bdrip|hdtv|1080p|720p|2160p|ddp?5\.1|aac|ac3|dts)\b|^[A-Z0-9]{2,}-[A-Z0-9]+$/i;
 
@@ -166,9 +153,9 @@ const readTitle = (title, langName) => {
     .replace(/\s*[-–—|:,;\/.]+\s*/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  // What is left is kept when it is a region / script / edition word, or when
-  // the title led with the language and then qualified it on purpose
-  // ("English (Kametsu)"); "Subtitles (Kametsu)" is a group's signature.
+  // What is left is kept when it is a region / script / edition word, or when the
+  // title led with the language and then qualified it on purpose ("English
+  // (Kametsu)"); "Subtitles (Kametsu)" is a group's signature.
   const ledWithLang = [langName, titleLang && titleLang.name].filter(Boolean)
     .some((n) => new RegExp(`^\\W*${n}\\b`, "i").test(t));
   if (rest && rest.length <= 28 && /\p{L}{2,}/u.test(rest) && !GROUPISH.test(rest) && !isJunkTitle(rest) && (REGION_RE.test(rest) || ledWithLang)) {
@@ -243,12 +230,10 @@ const uniqueLabels = (tracks) => {
 
 // ---------- what language a subtitle's TEXT is in ----------
 //
-// For tracks the file left untagged. Script first (Hebrew, Arabic, Cyrillic,
-// Greek, CJK… are told by their letters alone, and within a script by the
-// letters only one language uses), then — for Latin text — the share of the
-// words that are each language's commonest function words. It answers only
-// when it is sure: plenty of words, a clear winner; otherwise null, and the
-// track keeps an honest "Unknown language".
+// For tracks the file left untagged. Script first (Hebrew, Arabic, Cyrillic, Greek,
+// CJK…, and within a script the letters only one language uses), then, for Latin
+// text, the share of words that are each language's commonest function words. It
+// answers only when it is sure: plenty of words, a clear winner; otherwise null.
 
 const SCRIPTS = [
   ["heb", /[א-ת]/g],
@@ -364,9 +349,8 @@ const detectLanguage = (text) => {
   const [best, top] = scores[0];
   const second = scores[1][1];
   if (top < 0.12) return null;
-  // close pairs (Norwegian/Danish, Czech/Slovak, Croatian/Serbian, Malay/
-  // Indonesian…) share most of their lists: a clear winner is what the
-  // words only one of them uses decide.
+  // close pairs (Norwegian/Danish, Czech/Slovak, Croatian/Serbian, Malay/Indonesian…)
+  // share most of their lists: the words only one of them uses decide
   if (second > 0 && top / second < 1.08) {
     // a near tie: the words only ONE of the two uses decide, or nothing does
     const [a, b] = [best, scores[1][0]];

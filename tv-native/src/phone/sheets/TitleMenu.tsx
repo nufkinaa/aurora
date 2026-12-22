@@ -2,6 +2,7 @@
 // Opened with overlay.ts openPeek(item, onRemove, {removeLabel, lead}).
 import React, {useEffect, useState} from 'react';
 import {api, HeroItem, LIST_ADDED} from '../../api';
+import {resumePoint} from '../../episodeRules';
 import {householdChanged} from '../../householdLive';
 import {fromLine, titleKey} from '../../householdRecs';
 import {listable, onMyList, setMyList} from '../../myList';
@@ -48,7 +49,7 @@ export default function TitleMenu({item, onRemove, removeLabel = 'Remove from th
     };
   }, [item, here, me]);
   const p = item.upNext ? null : item.progress;
-  const at = p && !p.finished && p.position > 10 ? p.position : 0;
+  const going = !!p && !p.finished && p.position > 10;
   const hh = item.hh?.from?.length ? item.hh : null;
   const failed = () => showToast(FAILED);
 
@@ -83,7 +84,7 @@ export default function TitleMenu({item, onRemove, removeLabel = 'Remove from th
         !lead &&
           plays && {
             icon: 'play',
-            label: at ? 'Resume' : 'Play',
+            label: going ? 'Resume' : 'Play',
             uiId: 'menu.play',
             onPress: () => (episode || isStream(item) ? openItem(nav, item) : pushScreen('Player', {id: item.id, title: item.title})),
           },
@@ -101,7 +102,7 @@ export default function TitleMenu({item, onRemove, removeLabel = 'Remove from th
             icon: 'tv',
             label: tvs.length === 1 ? PLAY_ON.buttonFor(tvs[0].name) : 'Play on a TV',
             uiId: 'menu.playontv',
-            onPress: () => sendToTv(tvs, item, {position: at ? Math.max(0, at - 4) : null}),
+            onPress: () => sendToTv(tvs, item, {position: resumePoint(p, p?.duration)}),
           },
         !!titleKey(item) && {icon: 'recommend', label: 'Recommend to someone', uiId: 'menu.recommend', onPress: () => openRecommend(item)},
         ...(hh?.from || []).slice(0, 3).map((f): MenuLines[number] => !!f.id && {icon: 'volumeOff', label: `No more from ${f.name}`, sub: "They aren't told", uiId: 'menu.mute', onPress: () => mute(f)}),

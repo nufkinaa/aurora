@@ -127,6 +127,26 @@ test("release: every producer of that title nobody is waiting on stops; other ti
   forget();
 });
 
+test("a goodbye that comes before its own dropped request is noticed stops the film a moment later, unless somebody asked again", async () => {
+  forget();
+  const left = mkJob({ title: "film L" });
+  const back = mkJob({ title: "film M" });
+  const a = producer(left, 0, 17);
+  const b = producer(back, 0, 17);
+  for (const [job, title] of [[left, "film L"], [back, "film M"]]) {
+    jit.noteViewer(job, "s:alice");
+    job.waiting = 1; // the segment that is being dropped at this very moment
+    assert.equal(jit.release(title, "s:alice"), 0);
+    job.waiting = 0;
+  }
+  jit.jobFor(back.dir, { key: "film M", table }, { enc: false }); // opened again at once
+  await new Promise((r) => setTimeout(r, 1000));
+  assert.equal(a.killed, true, "nobody is in it");
+  assert.equal(left.producers.length, 0);
+  assert.equal(b.killed, undefined, "somebody came back");
+  forget();
+});
+
 // Whose goodbye it is (the route says who asked for each segment and who is
 // leaving): only somebody who was reading the title can stop anything, and
 // never what another viewer is still reading.

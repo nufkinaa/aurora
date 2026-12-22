@@ -1,20 +1,11 @@
-// A stream producer (a jit rendition, a TV offset copy) that is well AHEAD of
-// its viewer steps down to the lowest CPU priority, and back up when the
-// viewer comes near again.
+// A stream producer (a jit rendition, a TV offset copy) that is well AHEAD of its
+// viewer steps down to the lowest CPU priority, and back up when the viewer comes
+// near. When everybody presses Play at once, the copies running ahead would
+// otherwise keep the CPU from the viewers still waiting for their FIRST segment (TV
+// starts p95 7 to 13 s at 20 to 30 viewers).
 //
-// Why: at an evening's start everybody presses Play within seconds. Every
-// copy and encode then runs at full speed until it is parked far ahead of
-// its reader (jit COPY_LEAD_MAX 40 segments, remux AHEAD_MAX 50): about a
-// dozen seconds of a core each. Twenty of them at once filled the CPU, and the
-// viewers still waiting for their FIRST segment waited behind the ones
-// already minutes ahead (capacity-2026-10: TV offset starts p95 7–13 s at 20–
-// 30 viewers). Running ahead stays exactly as it was — it just yields to
-// whoever is still waiting.
-//
-// Windows only: there a process may be put back to the priority it had. On
-// Linux / macOS raising a nice value back needs privileges, so a producer
-// once lowered could not be raised when its viewer caught up — those systems
-// keep the old behaviour.
+// Windows only: on Linux / macOS raising a process again needs privileges, so one
+// lowered could not be raised when its viewer caught up.
 "use strict";
 const os = require("os");
 

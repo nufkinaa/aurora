@@ -1,11 +1,10 @@
-// Telemetry hygiene (docs/analytics.md): what a message, an address or a
-// stack frame is reduced to before it is counted, and the test of "does this
-// string still look like something personal or secret". All pure.
+// Telemetry hygiene (docs/analytics.md): what a message, an address or a stack frame
+// is reduced to before it is counted, and the test of "does this still look personal
+// or secret". All pure.
 //
-// The clients already do this (public/js/telemetry-core.js, tv-native/src/
-// telemetryCore.ts). It is done AGAIN here because a server must never trust
-// a client to have removed a secret — and so that an older or a buggy build
-// cannot put a token, an address or a title on this disk.
+// The clients already do this (public/js/telemetry-core.js,
+// tv-native/src/telemetryCore.ts). It is done AGAIN here: a server must never trust
+// a client to have removed a secret.
 "use strict";
 const crypto = require("crypto");
 const { SEGMENTS, QUERY_KEEP } = require("./vocab");
@@ -37,19 +36,17 @@ const RE = {
 };
 
 // Quoted text: a quoted NAME in an error is nearly always code ("reading
-// 'duration'"), a quoted PHRASE nearly always content ("Could not open
-// 'Some Film'"). Only a single lower-case-initial identifier is kept.
+// 'duration'"), a quoted PHRASE nearly always content ("Could not open 'Some
+// Film'"). Only a single lower-case-initial identifier is kept.
 const IDENT = /^[a-z_$][A-Za-z0-9_$.]{0,31}$/;
 const QUOTED = /(["'`‘’“”])([^"'`‘’“”]{0,200})(["'`‘’“”])/g;
 const quoted = (s) => s.replace(QUOTED, (m, a, inner) => (IDENT.test(inner) ? `'${inner}'` : "'…'"));
 
-// ---- the household's own words. The server knows what is in its library
-// and what its profiles are called; a client message that carries one of
-// those (a title logged by mistake, a name in an error text) has it replaced
-// here. Defence in depth, not the defence: the clients never hand telemetry a
-// title in the first place (test/tel-contract.test.js checks every call).
-// Short single words are left alone — a film called "Lost" or "Up" must not
-// eat every "lost connection" — as are words that are an app's own vocabulary.
+// ---- the household's own words: a title in the library or a profile's name in a
+// client message is replaced here. A second defence: the clients never hand
+// telemetry a title in the first place (test/tel-contract.test.js). Short single
+// words are left alone (a film called "Lost" must not eat every "lost connection"),
+// as are words of an app's own vocabulary.
 const GENERIC = new Set(("undefined function property document playback transcode download downloads subtitle subtitles settings response timeout manifest fragment internal " +
   "connection exception rejection promise network request failed loading buffering resolution fullscreen background foreground navigation component " +
   "guest kids home admin user test player movies shows search profile family everyone living bedroom kitchen").split(/\s+/));
@@ -79,9 +76,9 @@ const withoutHouseholdWords = (s) => {
   return s;
 };
 
-// A message → what is stored and grouped by. First line only; everything
-// variable or personal is replaced by a placeholder, so two reports of one
-// fault from two homes are the same string.
+// A message → what is stored and grouped by. First line only; everything variable or
+// personal becomes a placeholder, so two reports of one fault from two homes are the
+// same string.
 const normMessage = (msg) => {
   let s = String(msg == null ? "" : msg).split(/\r?\n/)[0].slice(0, 600);
   s = s.replace(/[\x00-\x1f\x7f]/g, " ");
@@ -111,10 +108,10 @@ const normMessage = (msg) => {
   return s.slice(0, MSG_MAX);
 };
 
-// A request address → its SHAPE: "/img/:id?w=256", "/api/item/:id?profile".
-// Path words are kept only when the server has a route segment of that name
-// (vocab.SEGMENTS); everything else is ":id" (or ":file.ext"). Query values
-// are dropped, except a small number on a key that is a size ("w", "h").
+// A request address → its SHAPE: "/img/:id?w=256", "/api/item/:id?profile". Path
+// words are kept only when the server has a route segment of that name
+// (vocab.SEGMENTS); everything else is ":id" (or ":file.ext"). Query values are
+// dropped, except a small number on a key that is a size ("w", "h").
 const urlPattern = (u) => {
   let s = String(u == null ? "" : u).slice(0, 600).replace(/[\x00-\x1f\x7f\s]/g, "");
   s = s.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, "").replace(/#.*$/, "");
@@ -140,12 +137,10 @@ const urlPattern = (u) => {
   return ("/" + segs.join("/") + (keys.length ? "?" + keys.join("&") : "")).slice(0, LOC_MAX);
 };
 
-// Where it happened, coarse: "screens/player.js:onStall" from the site (its
-// modules are served without comments but never renamed — lib/jsassets.js —
-// so a function name means something), a
-// bare source tag from the TV (Hermes stacks are byte offsets — noise).
-// Line and column numbers never survive: they change with every release and
-// would make every release's errors "new".
+// Where it happened, coarse: "screens/player.js:onStall" from the site (its modules
+// are never renamed), a bare source tag from the TV (Hermes stacks are byte
+// offsets). Line and column numbers never survive: they would make every release's
+// errors "new".
 const normLocation = (loc) => {
   const s = String(loc == null ? "" : loc).slice(0, 300);
   const out = [];
@@ -167,9 +162,9 @@ const normLocation = (loc) => {
 const fingerprint = (app, kind, msg, loc) =>
   crypto.createHash("sha1").update(`${app}|${kind}|${msg}|${loc || ""}`).digest("hex").slice(0, 10);
 
-// Does a stored string still carry something it must not? Used by the
-// contract test over everything the stores hold, and as a last gate before a
-// string is kept: a value that trips it is replaced by "<scrubbed>".
+// Does a stored string still carry something it must not? The last gate before a
+// string is kept (one that trips it becomes "<scrubbed>"), and the contract test
+// over everything the stores hold.
 const SENSITIVE = [
   ["url", /\b(?:https?|wss?|file|magnet):\/\//i],
   ["email", /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}/],

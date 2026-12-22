@@ -1,8 +1,7 @@
-// Discover: browsable catalogs of movies and shows that AREN'T in the
-// library yet, for the Requests storefront. Keyless sources:
-//   shows  - TVMaze (currently-airing schedules ranked by popularity weight)
-//   movies - Wikipedia trending page-views filtered to film articles
-// With a TMDB key in config.json, movies upgrade to TMDB trending/search.
+// Discover: films and shows that AREN'T in the library yet: search, browsable
+// catalogues, trending, and the metadata of one title. Cinemeta is the primary
+// source; TVMaze (shows) and TMDB (with a key) or Wikipedia (films) stand in when it
+// has nothing.
 const path = require("path");
 const config = require("../config");
 const certification = require("./certification");
@@ -27,22 +26,19 @@ const SEARCH_CACHE_MAX = 300; // ~2 KB a query; typing one title is 5-10 of them
 
 const UA = { "User-Agent": "Aurora/1.0 (personal media server)" };
 
-// Every provider call goes through lib/upstream.js (timeout, a fair share
-// per host, a breaker for a host that is down, a 404 remembered). When a
-// ROUTE asks (`{ waiting: true }` — a person is looking at the screen) the
-// wait is PAGE_WAIT_MS at most; a slower answer is still fetched and kept
-// for the next ask (late fill). Background work (the follows check, IMDb id
-// matching, the library warm-up, Home's hero) passes nothing and waits for
-// the provider's full answer, as it always did.
+// Every provider call goes through lib/upstream.js. When a ROUTE asks (`{ waiting:
+// true }`: a person is looking at the screen) the wait is PAGE_WAIT_MS at most; a
+// slower answer is still fetched and kept for the next ask (late fill). Background
+// work passes nothing and waits for the provider's full answer.
 const upstream = require("../lib/upstream");
 const PAGE_WAIT_MS = 2500;
 const PAGE_ASK = { deadlineMs: PAGE_WAIT_MS, ttlMs: 10 * 60 * 1000 };
 let fetchJsonImpl = null; // (tests stand in for the network here)
 const fetchJson = (url, opts) => (fetchJsonImpl ? fetchJsonImpl(url, opts) : upstream.json(url, { headers: UA, timeoutMs: 12000, ...(opts || {}) }));
 const ask = (waiting) => (waiting ? PAGE_ASK : undefined);
-// A search is often slower than the page waits while the host is fine: past
-// the deadline it is not a strike against the host (lib/upstream.js `strike`)
-// — typing into a slow Cinemeta used to open its breaker for everything.
+// A search is often slower than the page waits while the host is fine: past the
+// deadline it is not a strike against the host (lib/upstream.js `strike`), or typing
+// into a slow Cinemeta opens its breaker for everything.
 const SEARCH_ASK = { ...PAGE_ASK, strike: false };
 const searchAsk = (waiting) => (waiting ? SEARCH_ASK : undefined);
 
@@ -61,10 +57,8 @@ const showItem = (s) => ({
 });
 
 const markLibrary = (items) => {
-  // Delegates to the shared identity matcher (title+year strict, imdb-map
-  // aware) — the old title-only map here merged "Dune" 1984 onto "Dune" 2021.
-  // Lazily required: identity → imdb → THIS module; a top-level require
-  // during our own load would hand imdb.js an empty partial export.
+  // Lazily required: identity → imdb → THIS module; a top-level require during our own
+  // load would hand imdb.js an empty partial export.
   return identityLib().markLibrary(items);
 };
 
@@ -178,9 +172,8 @@ const trendingCinemeta = async (type) => {
         title: m.name,
         year: m.releaseInfo ? parseInt(String(m.releaseInfo).slice(0, 4), 10) : null,
         poster: m.poster || null,
-        // Real landscape art for the home hero (metahub serves one for
-        // virtually every IMDb id) — without it the hero falls back to a
-        // heavily blurred portrait poster.
+        // Landscape art for the home hero (metahub serves one for virtually every IMDb id);
+        // without it the hero falls back to a blurred portrait poster.
         backdrop: m.background || (imdbId ? `https://images.metahub.space/background/medium/${imdbId}/img` : null),
         synopsis: (m.description || "").slice(0, 400),
         rating: m.imdbRating ? parseFloat(m.imdbRating) : null,
@@ -227,17 +220,14 @@ const trending = async () => {
 
 // ---------- browsable catalogs (paged) ----------
 //
-// What Browse runs on. The old page had one fixed list of 200 trending titles
-// and filtered it in the browser, so picking a genre left you with a handful of
-// results — "Westerns" out of 200 popular titles is three films. These catalogs
-// are fetched per category AND per genre, a page at a time, so every genre has
-// its own deep list instead of a slice of one.
+// What Browse runs on: fetched per category AND per genre, a page at a time, so
+// every genre has its own deep list.
 //
-// Cinemeta's three usable catalogs (from its manifest, verified 2026-07-27):
+// Cinemeta's three usable catalogs (from its manifest):
 //   top         popular      genre + skip
 //   imdbRating  best rated   genre + skip
 //   year        newest       the "genre" extra IS the year here, so it cannot
-//                            also filter by genre — see newCatalog() below.
+//                            also filter by genre: see newPool() below.
 const CATALOGS = {
   trending: { id: "top" },
   top: { id: "imdbRating" },
@@ -248,10 +238,8 @@ const catalogCache = new Map();              // key -> { at, items, rawCount }
 const CATALOG_TTL = 6 * 3600 * 1000;
 // "New" means released this year or last.
 const NEW_SPAN = 2;
-// Hard stop on how deep to walk one year's catalog. Measured 2026-07-27: a year
-// runs ~4 pages (skip=200 comes back empty), so 6 is headroom, not a limit that
-// bites. The pages are cached and genre-independent, so the second genre you
-// try costs nothing.
+// Hard stop on how deep to walk one year's catalog. A year runs ~4 pages, so 6 is
+// headroom. The pages are cached and genre-independent.
 const NEW_PAGES_PER_YEAR = 6;
 const NEW_BATCH = 4;                        // source pages fetched concurrently
 const GENRE_TTL = 24 * 3600 * 1000;
@@ -293,14 +281,11 @@ const genres = async (type, { waiting = false } = {}) => {
   return genreCache[ct];
 };
 
-// One raw Cinemeta page, cached. `extra` is whatever goes in the single extra
-// slot — a genre for top/imdbRating, a YEAR for the year catalog.
+// One raw Cinemeta page, cached. `extra` is whatever goes in the single extra slot:
+// a genre for top/imdbRating, a YEAR for the year catalog.
 //
-// The cache key is the REQUEST, never the category that asked for it. Keying it
-// by category-resolved state is what made "New + Western" hand back 1967
-// westerns: "new" used to rewrite itself to the `top` catalog, so it collided
-// with plain Trending + Western on the same key while caching a differently
-// filtered list. Whichever page you opened first poisoned the other.
+// The cache key is the REQUEST, never the category that asked for it: two categories
+// that resolve to one catalogue would poison each other's page.
 const cacheKey = (ct, catalogId, extra, skip) => `${ct}|${catalogId}|${extra || ""}|${skip}`;
 
 const sourcePage = async (ct, catalogId, extra, skip, waiting = false) => {
@@ -330,9 +315,9 @@ const sourcePage = async (ct, catalogId, extra, skip, waiting = false) => {
   return entry;
 };
 
-// Every catalogue card currently held in memory (the pages people browsed in
-// the last six hours). The recommender's title index notes them (media/recs):
-// a title somebody scrolled past is a title worth knowing about.
+// Every catalogue card currently held in memory (the pages people browsed in the
+// last six hours), for the recommender's title index (media/recs): a title somebody
+// scrolled past is a title worth knowing about.
 const catalogCachedItems = () => {
   const out = [];
   for (const entry of catalogCache.values()) for (const item of entry.items || []) out.push(item);
@@ -342,25 +327,18 @@ const catalogCachedItems = () => {
 // Cinemeta signals the end of a catalog with a short page.
 const isFullPage = (rawCount) => rawCount >= PAGE_SIZE * 0.6;
 
-// Does this title belong under "New"? The year catalogs leak — 2026's first
-// page carries a 1998 title — so the release year on the meta is the thing to
-// trust, not the shelf it arrived on.
+// Does this title belong under "New"? The year catalogs leak (2026's first page
+// carries a 1998 title), so the release year on the meta is the thing to trust.
 const isNewRelease = (m, floor, genre) =>
   !!m.year && m.year >= floor && (!genre || (m.genres || []).includes(genre));
 
-// Genuinely-new titles, optionally within a genre.
+// Genuinely-new titles, optionally within a genre. The year catalog is the only
+// recency-ordered one, but its extra slot holds the year; every meta carries its own
+// `genres`, so the genre is filtered here.
 //
-// The year catalog is the only recency-ordered one, but its extra slot holds the
-// year, so it can't filter by genre as well. Every meta carries its own `genres`
-// though, so the filtering happens here instead of being pushed onto the wrong
-// catalog.
-//
-// This builds the WHOLE pool every time rather than stopping once the requested
-// page is covered. That matters: an early exit made the pool a different length
-// per request, so the slice boundaries moved between pages and 57 of 400 titles
-// came back on two pages at once. The pool is a couple of hundred items and the
-// source pages are cached for six hours (and shared across genres and pages), so
-// only the first request of the day actually goes to the network.
+// This builds the WHOLE pool every time, on purpose: stopping once the requested
+// page is covered makes the pool a different length per request, the slice
+// boundaries move, and titles come back on two pages at once.
 const newPool = async (ct, genre, waiting = false) => {
   const thisYear = new Date().getFullYear();
   const floor = thisYear - (NEW_SPAN - 1);
@@ -393,9 +371,7 @@ const newPool = async (ct, genre, waiting = false) => {
 const newCatalog = async (ct, genre, page, waiting = false) => {
   const pool = await newPool(ct, genre, waiting);
   const want = (page + 1) * PAGE_SIZE;
-  // Exact, because the pool is the same on every request. The original derived
-  // hasMore from the PRE-filter count, so Load more kept promising pages that
-  // came back empty.
+  // Exact, because the pool is the same on every request.
   return { items: pool.slice(page * PAGE_SIZE, want), page, hasMore: pool.length > want };
 };
 
@@ -540,30 +516,21 @@ const searchLive = async (q, waiting = false) => {
   const key = normalize(q);
   const t0 = Date.now();
 
-  // Cinemeta is the primary source for both (accurate + posters + IMDb ids);
-  // fall back to TVMaze / TMDB / Wikipedia only if it returns nothing.
-  // (an answer made while Cinemeta failed or was slow is not kept for the
-  // hour: the next ask tries again — and finds the late answer kept)
+  // Cinemeta is the primary source for both (accurate + posters + IMDb ids); fall back
+  // to TVMaze / TMDB / Wikipedia only if it returns nothing. An answer made while
+  // Cinemeta failed or was slow is not kept for the hour: the next ask tries again,
+  // and finds the late answer kept.
   let degraded = false;
   const soft = () => { degraded = true; return []; };
   let [shows, movies] = await Promise.all([
     searchCinemeta(q, "series", waiting).catch(soft),
     searchCinemeta(q, "movie", waiting).catch(soft),
   ]);
-  // The fallbacks side by side, not one after the other: a query that finds
-  // nothing anywhere (a typo, a title nobody indexed) used to wait through
-  // Cinemeta, THEN TVMaze, THEN Wikipedia's search plus eight page summaries
-  // — the Search screen showed "Searching…" for 6-10 seconds before it could
-  // say "no results". Half that now, and the same answers.
-  // ...and on a budget: a fallback that hasn't answered in 4s answers
-  // nothing. The person is looking at "Searching…" the whole time.
-  // (when Cinemeta itself failed or was slow, the fallbacks get what is left
-  // of a ~3 s page budget, not 4 s more on top of it)
-  // A fallback that failed or ran out of time answered nothing — which is not
-  // the same as "there is nothing": that answer is not kept for the hour
-  // either (`partial`), so the next ask tries again. (It is not a failure for
-  // the person: the primary catalogue did answer.) 2026-10-26: "La Cocina"
-  // said "no results" until Search was left and opened again.
+  // The fallbacks side by side, and on a budget: the person is looking at "Searching…"
+  // the whole time. One that hasn't answered in 4 s answers nothing; when Cinemeta
+  // itself failed or was slow, they get what is left of a ~3 s page budget.
+  // A fallback that failed or ran out of time is not the same as "there is nothing":
+  // that answer is not kept for the hour either (`partial`).
   let partial = false;
   const missed = () => { partial = true; return []; };
   const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(missed()), ms))]);
@@ -590,30 +557,14 @@ const searchLive = async (q, waiting = false) => {
   return { movies: markLibrary(movies), shows: markLibrary(shows) };
 };
 
-// Full metadata for a title (backdrop, cast, runtime, and episode list for
-// series) from Cinemeta. Cached per id — in memory for speed, and on disk so
-// a restart doesn't turn every detail page back into a 5-10s Cinemeta wait
-// (the library warmer in librarywarm.js fills this ahead of time for what
-// is on disk).
-//
-// STALE WHILE REVALIDATE (server round, 2026-10-18). An entry is FRESH for
-// META_TTL; after that it is still the answer — at once — while ONE refresh
-// for it runs in the background, until META_STALE_MAX, when it is dropped.
-// Before, an entry older than 12 hours was no answer at all (the page waited
-// for Cinemeta again), every stale entry was thrown away at start-up, the
-// library warmer re-asked every title on disk twice a day, two pages asking
-// at once made two requests, and a title Cinemeta would not answer was asked
-// again on every visit and after every ten-minute rescan.
-//   - one request in flight per title (metaInflight); a caller that comes
-//     while it runs waits for the same answer;
-//   - a failed request is remembered (metaFails): no new request for that
-//     title for 15 minutes, doubling up to a day; meanwhile a title with an
-//     old answer gets the old answer, one with none gets the failure at once;
-//
-// Kept as rows on disk with the last-used ones in memory (lib/rowstore.js):
-// the whole of it was 27 MB on the production server, parsed and held twice
-// and written whole every minute (2026-12-22). What only asks IF a title is
-// known, or how old the answer is, uses metaAge and reads nothing.
+// Full metadata for a title (backdrop, cast, runtime, a series' episodes) from
+// Cinemeta, cached per id in memory and on disk (rows, lib/rowstore.js: the whole of
+// it is tens of MB).
+// STALE WHILE REVALIDATE: after META_TTL an entry is still the answer, at once,
+// while ONE refresh runs in the background, until META_STALE_MAX. One request in
+// flight per title (metaInflight); a failed one is remembered (metaFails): 15
+// minutes, doubling up to a day.
+// What only asks IF a title is known, or how old the answer is, uses metaAge and reads nothing.
 const META_TTL = 12 * 3600 * 1000;
 const META_STALE_MAX = 60 * 24 * 3600 * 1000;
 const META_FAIL_MS = 15 * 60 * 1000;
@@ -623,9 +574,7 @@ const metaInflight = new Map(); // key -> Promise<data>
 const metaFails = new Map(); // key -> { at, n, error }
 const metaStats = { fresh: 0, stale: 0, fetched: 0, joined: 0, failed: 0, refused: 0 };
 let metaRev = 0; // moves whenever what is known about a title changed (stamp())
-// Bounded: past META_STALE_MAX an entry is no answer and goes; beyond
-// META_MAX titles the oldest go (a library of 1,300 titles and the pages
-// people open fit many times over).
+// Bounded: past META_STALE_MAX an entry goes; beyond META_MAX titles the oldest go.
 const META_MAX = 6000;
 const META_KEEP = 10 * 1048576; // JSON bytes in memory: a few hundred series, or thousands of films
 const metaCache = new RowStore("title-metadata", {
@@ -653,24 +602,20 @@ const recentlyFailed = (key, now = Date.now()) => {
   return !!f && now - f.at < failWait(f);
 };
 
-// ---------- age ratings, kept past the meta cache (kids profiles) ----------
-// The kids gate (lib/kids.js) hides every title whose rating it doesn't know,
-// and it may only read caches. The meta cache forgets after 12 hours and is
-// pruned at boot, which would empty a kids profile every morning — so the
-// facts the gate needs are kept here for good:
+// ---------- age ratings, kept past the meta cache ----------
+// The kids gate (lib/kids.js) hides every title whose rating it doesn't know and may
+// only read caches; the meta cache drops old entries, so the facts it needs are kept
+// here for good:
 //   imdbId -> { c, a, v, t, n, y, at }
-//   c  the age label the badge shows ("12+", one country's — see certification.js) or null
-//   a  the STRICTEST age across the countries we trust (a number), when known.
-//      This is what the kids gate reads; `c` is only its fallback.
-//   v  CERT_V — an entry written before `a` existed has none and is asked
-//      about again in the background (until then the gate falls back to `c`,
-//      so a deploy never empties a kids profile).
-//   t  "movie"/"show", n the normalized title, y the year.
-// A rating doesn't change; an entry with no strict age ("nobody rated it",
-// no TMDB key, TMDB was down) is asked again after a week.
+//   c  the age label the badge shows ("12+", one country's) or null
+//   a  the STRICTEST age across the countries we trust: what the kids gate
+//      reads; `c` is only its fallback
+//   v  CERT_V: an entry without it is asked about again in the background
+//   t  "movie"/"show", n the normalized title, y the year
+// An entry with no strict age is asked again after a week.
 const certStore = new JsonStore(path.join(config.CACHE_DIR, "certificates.json"), {});
 const CERT_RETRY = 7 * 24 * 3600 * 1000;
-const CERT_V = 2; // 2: `a`, the strictest age (2026-10-08)
+const CERT_V = 2; // 2: `a`, the strictest age
 let certRev = 0; // moves when a rating is learnt or changes (stamp())
 const isAge = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0;
 const noteCertificate = (data, { save = true } = {}) => {
@@ -705,11 +650,11 @@ const entryAge = (hit) => {
   const a = hit && hit.c ? kidsLib().ageOf(hit.c) : null;
   return a == null ? Infinity : a;
 };
-// The same, asked by title — stream sources are looked up by title and year,
-// never by id. Type must match; the year too when both sides have one (a year
-// apart is tolerated: release dates differ by country). Two titles that tie
-// answer with the OLDER rating, so a clash can only hide, never reveal.
-// Answers the strict age (a number) when it is known, else the label.
+// The same, asked by title: stream sources are looked up by title and year, never by
+// id. Type must match; the year too when both sides have one (a year apart is
+// tolerated: release dates differ by country). Two titles that tie answer with the
+// OLDER rating, so a clash can only hide, never reveal. Answers the strict age (a
+// number) when it is known, else the label.
 const certificateByTitle = (type, title, year) => {
   const t = type === "series" || type === "show" ? "show" : "movie";
   const n = normalize(String(title || ""));
@@ -727,10 +672,10 @@ const certificateByTitle = (type, title, year) => {
 // shape that either has its strict age or was asked about within the week.
 const certFresh = (hit) =>
   !!hit && hit.v === CERT_V && (isAge(hit.a) || Date.now() - (hit.at || 0) < CERT_RETRY);
-// Look a rating up in the background (a kids list just hid this title for
-// having none, or judged it by an entry that predates the strict age). Never
-// awaited by a route: a short queue, two at a time, each id at most once a
-// week. Without a TMDB key there is nothing to learn.
+// Look a rating up in the background (a kids list just hid this title for having
+// none, or judged it by an entry that predates the strict age). Never awaited by a
+// route: a short queue, two at a time, each id at most once a week. Without a TMDB
+// key there is nothing to learn.
 const certQueue = [];
 const certQueued = new Set();
 let certRunning = 0;
@@ -774,10 +719,9 @@ const warmCertificate = (type, imdbId, { bulk = false } = {}) => {
   pumpCertificates();
   return true;
 };
-// Every entry that predates the strict age (or never got one) is asked about
-// again, in the background. Called when a kids profile exists at boot and
-// when one is switched on — so the lenient fallback lasts minutes, not until
-// each title happens to be looked at. Returns how many were queued.
+// Every entry that predates the strict age (or never got one) is asked about again,
+// in the background: when a kids profile exists at boot and when one is switched on,
+// so the lenient fallback lasts minutes. Returns how many were queued.
 const refreshCertificates = () => {
   let n = 0;
   for (const [imdbId, hit] of Object.entries(certStore.data)) {
@@ -791,19 +735,13 @@ pruneMeta(); // (what is older than any answer: gone at the start)
 
 const metaKey = (type, id) => `${type === "series" || type === "show" ? "series" : "movie"}|${id}`;
 const metaUrl = (type, id) => `https://v3-cinemeta.strem.io/meta/${type === "series" || type === "show" ? "series" : "movie"}/${id}.json`;
-// The answer for a title: fresh from memory; stale from memory (and one
-// refresh started); or the one request in flight for it.
+// The answer for a title: fresh from memory; stale from memory (and one refresh
+// started); or the one request in flight for it.
 //
-// ONE CACHE LAYER for title metadata (integration of the server round,
-// 2026-10-18): THIS one — metaCache (rows on disk, stale while
-// revalidate, one request per title, failures remembered). lib/upstream.js
-// is the transport only for it: the timeout, the host's fair share, its
-// breaker, the retry — called with no cache of its own (no ttlMs, no
-// remembered 404: metaFails here is that memory). A route that a person is
-// waiting on passes { waiting: true }: it waits PAGE_WAIT_MS at most for the
-// one request in flight (upstream.within: UpstreamError "deadline", a strike
-// for the host's breaker, a late fill counted), and that request goes on to
-// its full answer and lands HERE — the next ask is answered from memory.
+// THE ONE CACHE LAYER for title metadata: lib/upstream.js is only its transport
+// (timeout, fair share, breaker, retry), called with no cache of its own. A route
+// that a person is waiting on passes { waiting: true }: it waits PAGE_WAIT_MS at
+// most, and the request goes on and lands HERE for the next ask.
 const meta = async (type, id, { waiting = false, now = Date.now() } = {}) => {
   const key = metaKey(type, id);
   const hit = metaCache.get(key);
@@ -829,9 +767,8 @@ const fetchMetaOnce = (type, id) => {
   const p = fetchMeta(type, id).then(
     (data) => { metaFails.delete(key); metaStats.fetched++; return data; },
     (e) => {
-      // (a breaker that is open, a host whose queue is full: the HOST said
-      // nothing about this title — not remembered against it; the breaker
-      // already fails those calls fast)
+      // (a breaker that is open, a host whose queue is full: the HOST said nothing about
+      // this title, so it is not remembered against it)
       if (e && (e.code === "open" || e.code === "busy")) { metaStats.failed++; throw e; }
       const f = metaFails.get(key);
       metaFails.set(key, { at: Date.now(), n: f ? f.n + 1 : 1, error: String((e && e.message) || e).slice(0, 120) });
@@ -915,14 +852,13 @@ const fetchMeta = async (type, id) => {
         ].filter((id) => typeof id === "string" && /^[\w-]{6,20}$/.test(id)),
       ),
     ].slice(0, 3),
-    // Cinemeta has no age rating, but it does hand back the TMDB id, so this
-    // costs one request off an id we already hold. Null without a TMDB key.
-    // (both filled in just below: the badge and the kids gate's strict age
-    // come out of one request)
+    // Cinemeta has no age rating, but it does hand back the TMDB id, so this costs one
+    // request. Null without a TMDB key. The badge and the kids gate's strict age come
+    // out of the same request, just below.
     certificate: null,
     kidsAge: null,
-    // The language the title was made in (TMDB): the players start a
-    // multi-dub file on the audio track in it (elia, 2026-10-07).
+    // The language the title was made in (TMDB): the players start a multi-dub file on
+    // the audio track in it.
     originalLanguage: await certification.fetchOriginalLanguage(
       cinemetaType === "series" ? "show" : "movie",
       m.moviedb_id,
@@ -944,12 +880,10 @@ const fetchMeta = async (type, id) => {
   return data;
 };
 
-// Whatever meta() already has in memory for this id, or null. Home needs episode
-// counts to answer "has this profile finished the show?", and it must answer that
-// without a single blocking fetch — so it asks this and treats a miss as "don't
-// know", which fails open and leaves the title in.
-// A stale entry is answered too (it is what the title page shows) and its
-// refresh is started in the background, so the next look has today's list.
+// Whatever meta() already has for this id, or null. Home needs episode counts to
+// answer "has this profile finished the show?" without a single blocking fetch, so
+// it treats a miss as "don't know", which leaves the title in. A stale entry is
+// answered too, and its refresh started in the background.
 const metaCached = (type, id, now = Date.now()) => {
   const key = metaKey(type, id);
   const hit = metaCache.get(key);
@@ -972,9 +906,9 @@ const metaRecentlyFailed = (type, id) => recentlyFailed(metaKey(type, id));
 const metaIndex = () => { const out = []; for (const key of metaCache.keys()) out.push({ key, id: key.slice(key.indexOf("|") + 1), at: (metaCache.note(key) || {}).at || 0 }); return out; };
 const metaOnFile = (key) => { const e = metaCache.get(key, { keep: false }); return (e && e.data) || null; };
 
-// Synchronous access to whatever trending data is already cached (in memory or
-// on disk from a previous fetch), so Home can blend in streamable titles with
-// zero network wait. Returns null if nothing is cached yet.
+// Synchronous access to whatever trending data is already cached (in memory or on
+// disk), so Home can blend in streamable titles with zero network wait. Null if
+// nothing is cached yet.
 const trendingCached = () => {
   const movies = cache.data.movies || [];
   const shows = cache.data.shows || [];

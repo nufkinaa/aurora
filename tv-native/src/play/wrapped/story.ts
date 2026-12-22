@@ -58,8 +58,10 @@ export type Story = {
 };
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const many = (n: number, one: string, more = `${one}s`) => `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} ${n === 1 ? one : more}`;
-const day = (when: string | number | null | undefined): string => {
+export const count = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+export const many = (n: number, one: string, more = `${one}s`) => `${count(n)} ${n === 1 ? one : more}`;
+/** "November 3", from a day or a moment. */
+export const day = (when: string | number | null | undefined): string => {
   if (when == null || when === '') return '';
   const d = new Date(typeof when === 'string' && /^\d{4}-\d\d-\d\d$/.test(when) ? `${when}T12:00:00` : when);
   return isNaN(d.getTime()) ? '' : `${MONTHS[d.getMonth()]} ${d.getDate()}`;
@@ -70,7 +72,7 @@ export const yearOf = (now: Date) => (now.getMonth() === 0 ? now.getFullYear() -
 // the stamps come down one after the other
 export const STAMP = {first: 900, step: 170};
 
-export const storyOf = (w: WrappedStats, rawName: string | null | undefined, kids: boolean, year = yearOf(new Date())): Story => {
+export const storyOf = (w: WrappedStats, rawName: string | null | undefined, kids: boolean, year = yearOf(new Date()), wide = true): Story => {
   const name = String(rawName || '').trim();
   const to = name ? `, ${name}` : '';
   const total = w.totalSec || 0;
@@ -196,7 +198,7 @@ export const storyOf = (w: WrappedStats, rawName: string | null | undefined, kid
     top: top.slice(0, 3),
     genres: genres.map(g => ({name: g.name, fill: genres[0].share > 0 ? g.share / genres[0].share : 0, pct: `${Math.round(g.share * 100)}%`})),
     week: {values: scaled(w.byWeekday, 7), top: most},
-    sky: skyLayout(w, true),
+    sky: skyLayout(w, wide),
     longest: sit ? {clock: clock(sit.watchedSec), hours: sat} : null,
     stamps: card ? {shown: card.shown, card: `Card ${card.full + (card.shown === 10 ? 0 : 1)}`, free: kids ? '10' : 'Free*', foot: kids ? 'A star for every night.' : '*It is never free.'} : null,
     awards,
@@ -247,3 +249,11 @@ export const colourAt = (p: number) => {
   const [a, b] = [hex(colors[i - 1]), hex(colors[i])];
   return `rgb(${a.map((v, c) => Math.round(v + (b[c] - v) * k)).join(',')})`;
 };
+
+/** The line between two stars, as a thin bar: its middle, how long it is and how far it is turned. */
+export const lineBox = (a: {x: number; y: number}, b: {x: number; y: number}) => ({
+  cx: (a.x + b.x) / 2,
+  cy: (a.y + b.y) / 2,
+  len: Math.hypot(b.x - a.x, b.y - a.y),
+  deg: (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI,
+});

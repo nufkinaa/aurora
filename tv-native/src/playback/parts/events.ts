@@ -22,7 +22,6 @@ export const addEvents = (p: Session) => {
       p.shape = {w: d.naturalSize.width, h: d.naturalSize.height};
       phoneNative.setPip(!p.s.paused, p.shape.w, p.shape.h);
     }
-    if (!p.steps.byte) p.steps.byte = Date.now();
     p.loadedUri = p.s.uri;
     // Played as it is on this TV's own word, and nothing here took its sound: the player would play it
     // silent instead of failing. The server's copy, whose sound is made to fit, from the same second.

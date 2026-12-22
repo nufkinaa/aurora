@@ -1,15 +1,12 @@
-// The slow-moving things around the server: the library folders and the
-// files in them, backups, the state of the code on disk, whether alerts can
-// still get out, the clock, and how fast Aurora's own records are growing.
+// The slow-moving things around the server: library folders and their files,
+// backups, the state of the code on disk, whether alerts can still get out, the
+// clock, and how fast Aurora's own records grow.
 //
-// As in stats.js, the `judge…`/pure functions decide and are unit-tested;
-// the `check…` functions gather. Anything that walks a folder or opens files
-// goes through ctx.slowly (the healer's every-few-minutes cache), so a round
-// stays a matter of milliseconds.
+// The `judge…`/pure functions decide, the `check…` functions gather. Anything that
+// walks a folder or opens files goes through ctx.slowly (the healer's
+// every-few-minutes cache).
 "use strict";
-// Imports that have to stay inside functions (circular), asked for once
-// instead of on every call — lib/lazy.js has the why.
-// (The library check asked once per title, per round.)
+// Circular imports, asked for once instead of on every call (lib/lazy.js).
 const lazy = require("../lazy");
 const librootsLib = lazy(require, "../libroots");
 const fs = require("fs");
@@ -24,19 +21,16 @@ const slowlyOr = (ctx) => ctx.slowly || ((id, fn) => fn());
 
 // ------------------------------------------------------------ library folders
 
-// observed: [{ kind, dir, ok, entries, indexed }] — `entries` is how many
-// things the folder holds now, `indexed` how many titles the library has
-// from it. prev: { dir: { ok, since } } (persisted, mutated here).
+// observed: [{ kind, dir, ok, entries, indexed }]: `entries` is how many things the
+// folder holds now, `indexed` how many titles the library has from it. prev: { dir:
+// { ok, since } } (persisted, mutated here).
 //   missing     the folder cannot be read at all
-//   suspicious  it reads as EMPTY while the library has titles from it —
-//               what an unmounted drive's mount point looks like. NEVER
-//               "the library is empty".
+//   suspicious  it reads as EMPTY while the library has titles from it: what an
+//               unmounted drive's mount point looks like
 //   back        it was missing last time and is fine now
-// "Away" is sticky: once a folder has been seen missing or suspiciously
-// empty it stays away while it is empty — a library scan in the meantime
-// drops its titles from the index, and that must not turn "the drive is
-// unplugged" into "all is well, the folder is just empty". It ends when the
-// folder has something in it again, or after a week (then it really is empty).
+// "Away" is sticky: a library scan drops the titles of an away folder from the
+// index, and that must not turn "the drive is unplugged" into "the folder is just
+// empty". It ends when the folder has something in it again, or after a week.
 const EMPTY_ACCEPTED_MS = 7 * 24 * 3600 * 1000;
 const judgeRoots = (prev, observed, now) => {
   const out = { missing: [], suspicious: [], back: [], fine: [] };
@@ -57,8 +51,8 @@ const judgeRoots = (prev, observed, now) => {
   return out;
 };
 
-// files: [{ name, root, size, mtimeMs, duration, exists }] for what the index
-// holds. A file under a folder that is away is not judged at all.
+// files: [{ name, root, size, mtimeMs, duration, exists }] for what the index holds.
+// A file under a folder that is away is not judged.
 //   gone       in the index, not on disk (its folder IS readable)
 //   empty      zero bytes
 //   truncated  too small to be a video, or far too small for its length
@@ -103,9 +97,9 @@ const gatherFiles = async (scanner, roots, budget = 6000) => {
   return out;
 };
 
-// Top-level folders of a library folder that hold video files, none of which
-// the index knows: a film or a show copied in and not picked up. Folders
-// touched since the last scan are simply "not scanned yet" and wait.
+// Top-level folders of a library folder that hold video files, none of which the
+// index knows: a film or a show copied in and not picked up. Folders touched since
+// the last scan wait.
 const gatherUnscanned = async (scanner, roots, config, olderThanMs) => {
   const exts = (config.VIDEO_EXTENSIONS || [".mkv", ".mp4"]).map((x) => x.toLowerCase());
   const isVideo = (name) => exts.includes(path.extname(name).toLowerCase());
@@ -212,12 +206,12 @@ const judgeBackups = (x, now) => {
   return { status: stale || x.newestVerified === false ? "warn" : "ok", stale, age, broken: x.newestVerified === false, text: null };
 };
 
-// The restore drill (lib/backup.js drill), judged. x: { drill, drillOkAt,
-// oldestAt } — the last attempt, the last one that worked, the age of the
-// oldest snapshot. { words, finding? }
-//   the last test failed                     fail
-//   never tested, and backups are a week old warn (the weekly round should have)
-//   last good test over 30 days ago          warn
+// The restore drill (lib/backup.js drill), judged. x: { drill, drillOkAt, oldestAt
+// }: the last attempt, the last one that worked, the age of the oldest snapshot. {
+// words, finding? }
+//   the last test failed                      fail
+//   never tested, and backups are a week old  warn (the weekly round should have)
+//   last good test over 30 days ago           warn
 const DRILL_STALE_MS = 30 * DAY;
 const judgeDrill = (x, now) => {
   const last = x.drill || null;
@@ -302,13 +296,10 @@ const checkBackups = async (ctx = {}) => {
 
 // ------------------------------------------------------------ update state
 
-// What package-lock.json says should be installed against what npm recorded
-// as installed (node_modules/.package-lock.json, which npm rewrites on every
-// install). Developer-only packages are skipped — the server installs with
-// --omit=dev — and so are optional ones. Returns the names out of step.
-// Why this and not file dates: a `git pull` touches package-lock.json only
-// when it changed, but a checkout or a copy resets every date; versions do
-// not lie either way.
+// What package-lock.json says should be installed against what npm recorded as
+// installed (node_modules/.package-lock.json). Developer-only packages are skipped
+// (the server installs with --omit=dev), optional ones too. Returns the names out of
+// step. Versions, not file dates: a checkout or a copy resets every date.
 const lockDrift = (lock, installed) => {
   const want = (lock && lock.packages) || {};
   const have = (installed && installed.packages) || null;
@@ -335,8 +326,8 @@ const gatherDrift = (root) => {
   return drift;
 };
 
-// Is the small fix to the torrent library in place? (tools/patch-webtorrent.js
-// writes the marker; an `npm install` puts the unpatched file back.)
+// Is the fix to the torrent library in place? (tools/patch-webtorrent.js writes the
+// marker; an `npm install` puts the unpatched file back.)
 const patchApplied = (root) => {
   try { return /AURORA-PATCH/.test(fs.readFileSync(path.join(root, "node_modules", "webtorrent", "lib", "torrent.js"), "utf8")); } catch { return null; }
 };
@@ -437,10 +428,9 @@ const checkDelivery = async (ctx = {}) => {
 
 // ------------------------------------------------------------ clock
 
-// skews: [ms] — (a server's Date header) − (this machine's clock), from
-// HTTPS answers the healer already had (its Upstream check). The median, so
-// one provider with a wrong clock does not decide. Date headers are whole
-// seconds, so anything under a few seconds is noise.
+// skews: [ms], (a server's Date header) − (this machine's clock), from HTTPS answers
+// the healer already had. The median, so one provider with a wrong clock does not
+// decide. Date headers are whole seconds: anything under a few seconds is noise.
 const judgeClock = (skews) => {
   const s = (skews || []).filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
   if (!s.length) return { status: "info", skewMs: null };
@@ -519,9 +509,8 @@ const checkGrowth = async (ctx = {}) => {
     if (!ctx.items) {
       const names = await fs.promises.readdir(config.DATA_DIR).catch(() => []);
       for (const f of names) {
-        // (an old set-aside log — server-stdout.log.1 from before the keeper
-        // rotated its own as .r1/.r2 — is named below, never touched)
-        // (aurora.db and its WAL: the stores kept in SQLite, lib/sqlitestore.js)
+        // An old set-aside log (server-stdout.log.1; the keeper names its own .r1/.r2) is
+        // reported below, never touched. aurora.db and its WAL are the SQLite stores.
         const kind = /\.json$/.test(f) ? "store" : /\.db(-wal)?$/.test(f) ? "db" : /\.log$/.test(f) ? "log" : /\.log\.\d+$/.test(f) ? "old-log" : null;
         if (!kind) continue;
         const s = await fs.promises.stat(path.join(config.DATA_DIR, f)).catch(() => null);
@@ -530,8 +519,8 @@ const checkGrowth = async (ctx = {}) => {
       items.push({ name: "usage/", kind: "usage", bytes: await folderBytes(path.join(config.DATA_DIR, "usage")) });
       items.push({ name: "cache/perf/", kind: "perf", bytes: await folderBytes(path.join(config.CACHE_DIR, "perf")) });
     }
-    // the one thing here that is DESIGNED to be trimmed: usage keeps three
-    // monthly files; older months are deleted (lib/usage.js prune)
+    // the one thing here that is DESIGNED to be trimmed: usage keeps three monthly files
+    // (lib/usage.js prune)
     let trimmed = null;
     try {
       const usage = ctx.usage || require("../usage");
@@ -543,8 +532,8 @@ const checkGrowth = async (ctx = {}) => {
     return { items, ...j, trimmed };
   }, 30 * MIN);
   const findings = [];
-  // An old log nobody rotates any more: said, with how to delete it, and
-  // left alone (deleting what the owner has not looked at cannot be undone).
+  // An old log nothing rotates: said, with how to delete it, and left alone (deleting
+  // what nobody has looked at cannot be undone).
   for (const it of r.items.filter((i) => i.kind === "old-log" && i.bytes >= OLD_LOG_SAY_BYTES)) {
     const where = path.join(config.DATA_DIR || "data", it.name);
     findings.push({
@@ -583,8 +572,8 @@ const checkGrowth = async (ctx = {}) => {
 
 // ------------------------------------------------------------ data safety
 
-// lib/jsonstore.js status(), judged. x: { stores, safeMode: [names],
-// unsaved: [names], recoveries: [{ at, store, safeMode, source, acknowledged, … }] }
+// lib/jsonstore.js status(), judged. x: { stores, safeMode: [names], unsaved:
+// [names], recoveries: [{ at, store, safeMode, source, acknowledged, … }] }
 //   a store in SAFE MODE            fail: it is not being saved, by design,
 //                                   until the admin decides
 //   a store that cannot be saved    fail once it has lasted a minute
@@ -629,10 +618,10 @@ const checkStores = async (ctx = {}) => {
 
 // Who restarts the server (lib/supervisor.js info()), judged:
 //   nothing supervises it        a crash or a hang lasts until somebody
-//                                notices — the finding names the fix
-//   the keeper has given up      the server keeps crashing (it is up now only
-//                                because a slow retry worked): fail
-//   3+ crashes or hangs in a day worth a look: warn, with the last reason
+//                                notices: the finding names the fix
+//   the keeper has given up      fail (the server is up only because a slow retry
+//                                worked)
+//   3+ crashes or hangs in a day warn, with the last reason
 //   started by hand              supervised, but gone after a reboot: info
 const RESTARTS_WARN = 3;
 const judgeSupervisor = (x) => {

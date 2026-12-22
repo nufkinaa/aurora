@@ -4,7 +4,10 @@ import type {Session} from '../session';
 const placeholder = (name: string) => /^Episode \d+$/.test(name);
 export const at = (season?: number | null, episode?: number | null) => (season && episode ? `S${season} E${episode}` : '');
 
-export const isEpisode = (p: Session) => !!p.s.item?.showId || !!(p.stream?.season && p.stream?.episode);
+// The page before puts the episode behind the show's name: known before the server has answered.
+const PUT = /\s+·\s+(S\d+)\s*(E\d+)$/;
+
+export const isEpisode = (p: Session) => !!p.s.item?.showId || !!(p.stream?.season && p.stream?.episode) || PUT.test(p.title);
 /** Its other episodes are here to choose from. */
 export const hasEpisodes = (p: Session) => !!p.s.item?.showId && !p.stream;
 export const seasonOf = (p: Session) => p.s.item?.season ?? p.stream?.season ?? null;
@@ -13,14 +16,13 @@ export const episodeOf = (p: Session) => p.s.item?.episode ?? p.stream?.episode 
 /** The film, or the show. */
 export const nameOf = (p: Session) => {
   const it = p.s.item;
-  // (the page before may have put the episode behind the show's name)
-  return it?.showTitle || (isEpisode(p) ? p.title.replace(/\s+·\s+S\d+\s*E\d+$/, '') : p.title || it?.title) || '';
+  return it?.showTitle || p.title.replace(PUT, '') || it?.title || '';
 };
 /** "S3 E5 · Memory"; a film: its year. */
 export const lineOf = (p: Session) => {
   const it = p.s.item;
   const own = p.epTitle || (it?.title && !placeholder(it.title) && it.title !== it.showTitle ? it.title : '');
-  const place = at(seasonOf(p), episodeOf(p));
+  const place = at(seasonOf(p), episodeOf(p)) || (PUT.exec(p.title) || []).slice(1).join(' ');
   return place ? [place, own].filter(Boolean).join(' · ') : it?.year ? String(it.year) : '';
 };
 

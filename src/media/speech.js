@@ -1,28 +1,13 @@
-// Where people talk in a library file: its speech timeline, one probability
-// per 10 ms (media/vad.js), for lining subtitles up with the audio
-// (media/subaudio.js).
-//
-// ffmpeg decodes ONE audio track to 8 kHz mono — the centre channel where
-// the layout has one (films mix dialogue there; music and effects live in
-// the other channels), else the down-mix — with `aresample=async=1:
-// first_pts=0`, so a damaged stretch or a late first packet is filled with
-// silence and every later sample stays at its true time. The PCM goes to a
-// worker thread (media/subsync-worker.js) as it arrives; the event loop only
-// passes buffers along.
-//
-// Two speeds:
-//   urgent      a viewer pressed Resync and is waiting. The film is split
-//               into up to four parts decoded side by side (each with its own
-//               ffmpeg and worker), started at once — not queued behind the
-//               background budget — at below-normal priority, or at the
-//               lowest when a viewer's stream is being encoded right now (the
-//               stream must never stutter for this).
-//   background  one ffmpeg, through the background budget (media/cpuwork.js
-//               kind "speech": lowest priority, held while viewers are
-//               encoded for, paused where the OS can).
-//
-// The result is cached per file + mtime + audio track (data/cache/speech),
-// so a second sync of the same film is instant.
+// Where people talk in a library file: its speech timeline, one probability per 10
+// ms (media/vad.js), for lining subtitles up with the audio (media/subaudio.js).
+// ffmpeg decodes ONE audio track to 8 kHz mono: the centre channel where the layout
+// has one, else the down-mix. `aresample=async=1:first_pts=0` fills a damaged
+// stretch with silence, so every later sample stays at its true time.
+//   urgent      a viewer pressed Resync and is waiting: up to four parts side by
+//               side, at below-normal priority, or the lowest when a viewer's
+//               stream is being encoded
+//   background  one ffmpeg, through the background budget (media/cpuwork.js)
+// Cached per file + mtime + audio track (data/cache/speech).
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -33,7 +18,7 @@ const { Worker } = require("worker_threads");
 const config = require("../config");
 const vad = require("./vad");
 
-const V = 2; // bump when the detector changes: every timeline is made again (2: the fitted model, 2026-10-17)
+const V = 2; // bump when the detector changes: every timeline is made again
 const DIR = path.join(config.CACHE_DIR, "speech");
 const WORKER = path.join(__dirname, "subsync-worker.js");
 const MAX_FILES = 400; // cached timelines kept (about 0.5 MB an hour of film)
@@ -109,11 +94,9 @@ const once = (w) => new Promise((resolve, reject) => {
   w.once("exit", (code) => { if (code) reject(new Error(`worker exited ${code}`)); });
 });
 
-// A decode that has sent nothing for this long is stuck (a damaged file, a
-// drive that stopped answering): it is stopped and fails, instead of holding
-// its place in the background budget — and everything queued behind it —
-// for ever. Time a background decode spends PAUSED for a viewer's encode
-// (media/cpuwork.js, SIGSTOP where the OS has it) is not counted.
+// A decode that has sent nothing for this long is stuck (a damaged file, a drive
+// that stopped answering): it fails, instead of holding its place in the background
+// budget for ever. Time spent PAUSED for a viewer's encode is not counted.
 const STALL_MS = 3 * 60 * 1000;
 
 // ffmpeg (args) -> its s16le PCM on stdout -> a VAD worker -> raw rows.
@@ -198,15 +181,13 @@ const decodePart = ({ videoPath, audio, stream, from, len, last, priority, onSpa
   return runToRows({ args, priority, onSpawn, onBytes, signal, isPaused }).then((rows) => (last ? rows : fitRows(rows, Math.round(len * 100))));
 };
 
-// The URGENT way, measured on the household's disk (a 2-hour EAC-3 film:
-// four parts read side by side from a spinning disk took 176 s, one pass
-// 40 s): the film is READ ONCE, in order, by one ffmpeg that only copies
-// the audio track out into SEGMENT_S-second pieces in a temporary folder
-// (copying is cheap: no decoding), and each piece is decoded — up to
-// `concurrency` at once — as soon as it is complete, while the reading goes
-// on. The pieces keep the track's own times (-copyts -start_at_zero: a
-// track that starts late keeps its delay), each is placed on the 10 ms grid
-// by its own start, and the folder is removed at the end.
+// The URGENT way: the film is READ ONCE, in order, by one ffmpeg that only copies
+// the audio track out into SEGMENT_S-second pieces in a temporary folder, and each
+// piece is decoded, up to `concurrency` at once, as soon as it is complete. Four
+// parts read side by side from a spinning disk took 176 s for a 2-hour film, one
+// pass 40 s. The pieces keep the track's own times (-copyts -start_at_zero: a track
+// that starts late keeps its delay) and are placed on the 10 ms grid by their own
+// start.
 const SEGMENT_S = 300;
 // folders a stopped run could not remove (a file still open on Windows)
 // (asynchronous: nothing waits for it)
@@ -341,14 +322,13 @@ const decodeStaged = async ({ key, videoPath, audio, stream, dur, priority, conc
 };
 
 // Jobs in flight, per timeline key: { urgent, promise, listeners (progress),
-// supersede(promise) }. An urgent call joins an urgent job; it never waits
-// behind a background one (lowest priority, maybe paused, maybe still
-// queued for its place): it starts its own decode, and the background job
-// is stopped and hands its callers the urgent result.
+// supersede(promise) }. An urgent call joins an urgent job but never waits behind a
+// background one (lowest priority, maybe paused or queued): it starts its own
+// decode, and the background job is stopped and hands its callers the urgent result.
 const jobs = new Map();
 
-// How many parts an urgent decode is split into (measured: the parts run side by side; the
-// disk, not the CPU, is what a 2-hour file waits on).
+// How many parts an urgent decode is split into: the disk, not the CPU, is what a
+// 2-hour file waits on.
 const URGENT_PARTS = 4;
 const URGENT_PARTS_BUSY = 2; // while a viewer's stream is being encoded
 const PART_MIN_S = 900; // no part shorter than 15 minutes

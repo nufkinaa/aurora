@@ -1,13 +1,10 @@
-// Usage stats from the app (public/js/usage.js): validated, appended to a
-// monthly JSONL file under data/usage, and aggregated in memory for the
-// admin's Analytics tab — routes with paint times, features, nav taps, play
-// starts by path, client errors, active profiles per day. The summary also
-// renders as plain text so it can be copied out of the admin panel in one
-// press and pasted into a chat.
+// Usage stats from the apps (public/js/usage.js): validated, appended to a monthly
+// JSONL file under data/usage, and aggregated in memory for the admin's Analytics
+// tab. The summary also renders as plain text, for copying out of the admin.
 //
-// Everything here is bounded: 50 events per batch, short whitelisted names,
-// 30 MB per month file (then the month's tail is dropped), three months
-// kept, reservoir samples for percentiles.
+// Bounded: 50 events per batch, short whitelisted names, 30 MB per month file (then
+// the month's tail is dropped), three months kept, reservoir samples for
+// percentiles.
 const fs = require("fs");
 const path = require("path");
 const config = require("../config");
@@ -20,16 +17,14 @@ const SAMPLE = 400; // per-key reservoir for percentiles
 const NAME_RE = /^[a-z][a-z0-9_]{0,31}$/;
 const KEY_RE = /^[a-z][a-z0-9_]{0,23}$/;
 const DEVICES = new Set(["phone", "tablet", "desktop", "tv"]);
-// Which app sent it: the site, the TV app, the Android phone app. A batch
-// that does not say is the site's, or an older TV build's (`look: "tv"`).
+// Which app sent it. A batch that does not say is the site's, or an older TV build's (`look: "tv"`).
 const APPS = new Set(["web", "tv", "phone"]);
 const appOf = (b) => (APPS.has(b.app) ? b.app : b.look === "tv" ? "tv" : "web");
 const NET_TIERS = new Set(["slow", "ok", "fast"]);
-// The TV app's frame monitor (tv-native/src/perfTier.ts): a `perf` event per
-// screen a few times a session, one `device` event, a `trim` event when the
-// system warned about memory. Aggregated per screen × app version × which
-// components are native (`impl`, "-" when none) so a before/after read is two
-// rows of one table — the evidence base for the native-rendering work.
+// The TV app's frame monitor (tv-native/src/perfTier.ts): a `perf` event per screen
+// a few times a session, one `device` event, a `trim` event when the system warned
+// about memory. Aggregated per screen × app version × which components are native
+// (`impl`, "-" when none), so a before/after read is two rows of one table.
 const PERF_SCREEN_RE = /^[a-z]{1,24}$/;
 const PERF_V_RE = /^[A-Za-z0-9._-]{1,12}$/;
 const PERF_IMPL_RE = /^[A-Za-z-]{1,8}$/;
@@ -67,10 +62,10 @@ const fresh = () => ({
 let agg = fresh();
 
 const bump = (obj, key) => { obj[key] = (obj[key] || 0) + 1; };
-// Every key below comes from what a CLIENT says (a route pattern, a feature
-// name, a device class…): bounded, so a buggy or hostile client cannot grow
-// the month's aggregate without end (server round, 2026-10-18). A key the
-// table already has is always counted; a new one only while there is room.
+// Every key below comes from what a CLIENT says (a route pattern, a feature name, a
+// device class…): bounded, so a buggy or hostile client cannot grow the month's
+// aggregate without end. A key the table already has is always counted; a new one
+// only while there is room.
 const MAX_KEYS = 500;
 const MAX_PER_DAY = 5000; // distinct profiles / sessions counted per day
 const room = (obj, key) => key in obj || Object.keys(obj).length < MAX_KEYS;
@@ -292,8 +287,8 @@ const summary = () => {
     nav: top(agg.nav, 12).map(([to, n]) => ({ to, n })),
     plays: top(agg.plays, 12).map(([k, v]) => ({ path: k, n: v.n, p50: pct(v.ms, 50), p90: pct(v.ms, 90), byDevice: v.byDevice })),
     errors: top(agg.errors, 10).map(([m, n]) => ({ message: m, n })),
-    // connection quality as the app measured it (js/net.js): how many reports
-    // per tier, which devices the slow ones were, and the measured line
+    // connection quality as the app measured it (js/net.js): reports per tier, which
+    // devices the slow ones were, and the measured line
     net: {
       tiers: agg.net.tiers,
       slowByDevice: agg.net.byDevice,
@@ -304,10 +299,10 @@ const summary = () => {
       rttP90: pct(agg.net.rtt, 90),
     },
     activeByDay: days.map((d) => ({ day: d, profiles: agg.profilesByDay[d].size, sessions: (agg.sessionsByDay[d] || new Set()).size })),
-    // the TV app's frame timings: one row per screen × version × impl (p50 and
-    // p90 are medians over the sessions' own p50/p90, p90hi the 90th of the
-    // p90s, jank the median jank%; `low` and `lite` count the sessions that
-    // reported under those economies), and the boxes that sent them
+    // the TV app's frame timings: one row per screen × version × impl (p50 and p90 are
+    // medians over the sessions' own p50/p90, p90hi the 90th of the p90s, jank the
+    // median jank%; `low` and `lite` count the sessions that reported under those
+    // economies), and the boxes that sent them
     perf: {
       screens: top(agg.perf.screens, PERF_ROWS, (s) => s.frames).map(([, s]) => ({
         screen: s.screen, v: s.v, impl: s.impl, n: s.n, frames: s.frames,

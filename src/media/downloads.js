@@ -1,25 +1,13 @@
-// Download-to-server: turn a chosen torrent source into a permanent library
-// file. A viewer requests a download from the detail page; aria2 fetches the
-// chosen file, we copy it into the configured library folder (with subtitles and
-// a poster), and the scanner indexes it as a normal downloaded title — which
-// then seeks and resumes natively like any other local file.
-//
-// Three policies live here, and only here:
-//
-//   * APPROVAL IS DISK-GATED, not manual. A request starts on its own as long as
-//     the library volume would still be DOWNLOAD_MIN_FREE_PERCENT free once it
-//     lands; an admin is only asked when that check fails — see diskGate().
-//   * WHO GOES FIRST. A person's request, then the automatic kinds — see
-//     "the order" above pump() (the rule itself is media/dlslots.js plan()).
-//   * WHAT THE STAGING BYTES ARE FOR. Several episodes of one pack share a
-//     single torrent, so deciding when a pack's staging directory can be deleted
-//     needs the whole queue in view — see purgeIfUnused().
-//
-// The engine is aria2 (media/aria2.js). It replaced a hand-rolled WebTorrent
-// worker on 2026-07-27: that engine could not reliably report how much of a file
-// it had or when it was finished, so progress went backwards and completion had
-// to be detected by hashing the staging directory ourselves. Streaming still
-// uses WebTorrent, which is good at the different job of serving bytes now.
+// Download-to-server: turn a chosen torrent source into a permanent library file.
+// aria2 (media/aria2.js) fetches it, it is copied into the library folder (with
+// subtitles and a poster), and the scanner indexes it as a normal title.
+//   * APPROVAL IS DISK-GATED: a request starts on its own as long as the library
+//     volume stays DOWNLOAD_MIN_FREE_PERCENT free once it lands; an admin is
+//     only asked when that check fails (diskGate()).
+//   * WHO GOES FIRST: pump(); the rule itself is media/dlprio.js plan().
+//   * WHEN STAGING BYTES GO: several episodes of one pack share a torrent, so
+//     only the whole queue knows (purgeIfUnused()).
+// See docs/downloads.md.
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
@@ -59,8 +47,8 @@ const prioCfg = () => dlprio.resolveConfig(config.DOWNLOAD_PRIORITY);
 const MAX_JOBS = 200;      // cap the persisted history
 const POLL_MS = 1000;      // how often aria2 is asked where the running jobs are
 
-// Runtime state for running jobs (never persisted): what aria2 calls them, and
-// where the finished file has to land.
+// Runtime state for running jobs (never persisted): what aria2 calls them, and where
+// the finished file has to land.
 //   jobId -> { gid, fileIndex (1-based), dir, base, copying }
 const active = new Map();
 
@@ -85,13 +73,11 @@ const liveLoad = () => {
   return { watching, streams };
 };
 
-// What a test replaces to play the queue out without aria2, the network, the
-// wall clock or timers. Nothing else reads these.
-// The clock every stall and race timer runs on is MONOTONIC: it keeps
-// counting at the same pace whatever the wall clock does. A server whose
-// clock is set forward by a few minutes (NTP after a boot, a VM restored)
-// used to see every running download "stuck for 10 minutes" in one tick.
-// `wall` is the real time, for what is persisted or comes from a client.
+// What a test replaces to play the queue out without aria2, the network, the wall clock or timers.
+// The clock every stall and race timer runs on is MONOTONIC: a wall clock set
+// forward by a few minutes (NTP after a boot, a VM restored) would have every
+// running download "stuck for 10 minutes" in one tick. `wall` is the real time, for
+// what is persisted or comes from a client.
 const mono = () => performance.timeOrigin + performance.now();
 const seams = {
   clock: mono,
@@ -107,9 +93,9 @@ const seams = {
       return new Set(torrent.listTorrents().filter((x) => !x.quiesced && t - (x.lastAccess || 0) < 2 * 60 * 1000).map((x) => String(x.infoHash || "").toLowerCase()));
     } catch { return new Set(); }
   },
-  // What the finished file itself says, from ffprobe: { video, duration,
-  // invalid }. null when it could not be asked (no ffprobe, a timeout) —
-  // only a clear "this is not a video" from ffprobe counts against a copy.
+  // What the finished file itself says, from ffprobe: { video, duration, invalid }.
+  // null when it could not be asked (no ffprobe, a timeout): only a clear "this is not
+  // a video" counts against a copy.
   probe: (file) => new Promise((resolve) => {
     if (!config.ffmpegAvailable || !config.FFPROBE) return resolve(null);
     require("child_process").execFile(config.FFPROBE, ["-v", "error", "-show_entries", "format=duration:stream=codec_type:stream_tags=language,title", "-of", "json", file],
@@ -131,10 +117,10 @@ const seams = {
   }),
   // a hard link instead of a copy into the library (same volume, not Windows)
   link: process.platform !== "win32",
-  // The language check (media/langcheck.js): the audio language a person last
-  // picked in a player (their profile's prefs.audioLang), and a title's
-  // original language (TMDB: cached, else asked once, briefly — no answer
-  // means the check for an ordinary download is simply not made).
+  // The language check (media/langcheck.js): the audio language a person last picked
+  // in a player (their profile's prefs.audioLang), and a title's original language
+  // (TMDB: cached, else asked once, briefly; no answer means no check for an ordinary
+  // download).
   personLang: (who) => {
     try {
       const p = require("../profiles").list().find((x) => x.id === who || x.name === who);
@@ -174,14 +160,13 @@ const broadcast = (job) =>
 const isRequester = (job, viewer) =>
   !!(job && job.profile && viewer && ((viewer.id && job.profile === viewer.id) || (viewer.name && job.profile === viewer.name)));
 
-// publicJob plus "mine" for a given viewer — the shape the downloads page,
-// the nav pill and the player read.
+// publicJob plus "mine" for a given viewer: the shape the downloads page, the nav
+// pill and the player read.
 //
-// A finished EPISODE also says where it sits in the library — its show's id and
-// the episode's own name — so the TV can put "New: Silo · S1 E3 — <name>" on
-// the launcher's row and in a notification, and open the episode straight in
-// the player (tv-native homeScreen.ts / DownloadNotices.kt). `lookup` is a
-// prebuilt map for a whole listing; one job at a time asks the scanner.
+// A finished EPISODE also says where it sits in the library (its show's id and the
+// episode's own name), so the TV can announce it and open it straight in the player.
+// `lookup` is a prebuilt map for a whole listing; one job at a time asks the
+// scanner.
 const publicJobFor = (job, viewer, lookup) => {
   const pj = publicJob(job);
   return { ...pj, ...episodeInfo(job, pj.libraryId, lookup), mine: isRequester(job, viewer) };
@@ -205,9 +190,9 @@ const episodeLookup = () => {
   };
 };
 
-// The requester's display name: stored with newer jobs; looked up for jobs
-// that carry only the id; the stored value itself for the oldest jobs, which
-// kept the name (an id is twelve hex characters, a name is not).
+// The requester's display name: stored with newer jobs; looked up for jobs that
+// carry only the id; the stored value itself for the oldest jobs, which kept the
+// name (an id is twelve hex characters, a name is not).
 const whoAsked = (j) => {
   if (!j) return null;
   if (j.profileName) return j.profileName;
@@ -218,9 +203,9 @@ const whoAsked = (j) => {
   } catch {}
   return /^[0-9a-f]{12}$/i.test(j.profile) ? null : j.profile;
 };
-// The others who asked for the same download after it was on its way
-// (`also`, profile ids — see create's "same TITLE" join), by name; ids nobody
-// has any more are left out, never shown.
+// The others who asked for the same download after it was on its way (`also`,
+// profile ids: see create's "same TITLE" join), by name; ids nobody has any more are
+// left out.
 const alsoAsked = (j) => {
   if (!j || !Array.isArray(j.also) || !j.also.length) return [];
   let people = [];
@@ -233,12 +218,11 @@ const alsoAsked = (j) => {
   }
   return out;
 };
-// Which automatic kind queued it, for "Automatic · Niso's next episode" on the
-// admin's Downloads screen: "next" (smart downloads; the oldest smart jobs
-// carry no kind and are these), "follow" (a followed show's new episode),
-// "ahead" (the episode after next, downloaded ahead — media/overnight.js), or
-// just "auto" for any other (rows left by the removed My List downloads) —
-// null for a download a person asked for.
+// Which automatic kind queued it, for the admin's Downloads screen: "next" (smart
+// downloads; the oldest smart jobs carry no kind and are these), "follow" (a
+// followed show's new episode), "ahead" (the episode after next,
+// media/overnight.js), or just "auto" for any other. null for a download a person
+// asked for.
 // (Not `auto`, the stored field, which stays server-side.)
 const autoKind = (j) => {
   if (!j.smart && !j.auto) return null;
@@ -258,25 +242,23 @@ const publicJob = (j) => ({
   approvedAt: j.approvedAt || null, doneAt: j.doneAt || null,
   // Why it's waiting for an admin, and whether the queue started it by itself.
   holdReason: j.holdReason || null, autoApproved: !!j.autoApproved,
-  // Whether the requester has opened it since it finished, whether smart
-  // downloads queued it, and the library id the finished file was indexed
-  // under — the thing "Play" on the downloads page needs. WHO requested it
-  // stays server-side (publicJobFor answers "mine" per viewer instead).
+  // Whether the requester has opened it since it finished, whether smart downloads
+  // queued it, and the library id the finished file was indexed under (what "Play" on
+  // the downloads page needs). WHO requested it stays server-side (publicJobFor
+  // answers "mine" per viewer instead).
   seenAt: j.seenAt || null, smart: !!j.smart, resolvedAt: j.resolvedAt || null,
   // waiting only because this account already has its downloads running
   accountLimit: j.status === "approved" && overLimit.has(j.id) ? perAccount() : null,
-  // Who started it, by NAME only (elia 2026-10-11: "downloads should say who
-  // started them"); the profile id stays server-side.
+  // Who started it, by NAME only; the profile id stays server-side.
   by: whoAsked(j),
   // …the others who asked for it too, and which automatic kind queued it
   // (then `by` is the person it was for: whose next episode, whose follow).
   alsoBy: alsoAsked(j),
   autoFor: autoKind(j),
   libraryId: j.status === "done" && j.destPath ? scanner.idForPath(j.destPath) : null,
-  // A second source is being tried beside the first (media/dlrace.js). The
-  // card stays ONE card: `progress` above is the leading attempt's. `race` is
-  // null whenever no race is on; `raceNote` is the plain sentence left behind
-  // when one could not help ("No healthy source was found at 1080p…").
+  // A second source is being tried beside the first (media/dlrace.js). The card stays
+  // ONE card: `progress` above is the leading attempt's. `race` is null whenever no
+  // race is on; `raceNote` is the plain sentence left behind when one could not help.
   race: j.race && j.status === "downloading"
     ? {
       state: j.race.state, why: j.race.why || null, at: j.race.at || null,
@@ -288,19 +270,16 @@ const publicJob = (j) => ({
     }
     : null,
   raceNote: j.raceNote || null,
-  // "Get another version" (media/replace.js): this download REPLACES the copy
-  // in the library under `libraryId` once it is complete; `replaceWait`: it
-  // is complete, and waits for nobody to be playing the old copy.
+  // "Get another version" (media/replace.js): this download REPLACES the copy in the
+  // library under `libraryId` once it is complete; `replaceWait`: it is complete, and
+  // waits for nobody to be playing the old copy.
   replaces: j.replaces ? { id: j.replaces.id, libraryId: j.replaces.libraryId, reason: j.replaces.reason, reasonLabel: j.replaces.reasonLabel || null } : null,
   replaceWait: !!j.replaceWait,
-  // Who cancelled it: "self" (the person who asked) or "admin". A cancelled row
-  // read just "Canceled", which left a person (and the admin reading a report)
-  // guessing who did it (Niso's report, 2026-10-31). Null on older jobs.
+  // Who cancelled it: "self" (the person who asked) or "admin". Null on older jobs.
   canceledBy: j.status === "canceled" ? j.canceledBy || null : null,
-  // ---- downloads v2 (docs/downloads.md, "For the admin page") ----
-  // The plain sentence about what is going on right now, for every client
-  // ("No one is sharing this copy right now — trying another"); null when
-  // there is nothing to say beyond the status.
+  // The plain sentence about what is going on right now, for every client ("No one is
+  // sharing this copy right now — trying another"); null when there is nothing to say
+  // beyond the status. (docs/downloads.md, "For the admin page")
   note: LIVE_STATUSES.includes(j.status) ? j.note || null : null,
   // Which class it is in (media/dlprio.js): 0 watching now, 1 asked for,
   // 2 next episode, 3 background — after ageing.
@@ -318,10 +297,9 @@ const publicJob = (j) => ({
   // Time left at the speed it has had lately (seconds), null when unknown.
   etaSec: j.status === "downloading" && Number.isFinite(j.etaSec) ? j.etaSec : null,
   // ---- "tell me when it's ready" + the language check ----
-  // The sentences every client says when a download lands, from here so the
-  // website, the TV and the phone say the same: `readyLine` ("“Film” is ready
-  // to watch") and, when the language check has something to say, `langLine`
-  // ("This copy doesn't say its language — report it again if it's wrong.").
+  // The sentences every client says when a download lands, from here so that all of
+  // them say the same: `readyLine` ("“Film” is ready to watch") and, when the language
+  // check has something to say, `langLine`.
   readyLine: j.status === "done" ? readyLineOf(j) : null,
   langLine: j.status === "done" ? langLineOf(j) : null,
 });
@@ -366,12 +344,11 @@ const isValidHash = (h) => typeof h === "string" && /^[a-z0-9]{32,40}$/i.test(h)
 
 const SUB_EXT = [".srt", ".vtt", ".ass", ".ssa"];
 
-// The library root a job lands in. Falls back to null if nothing is
-// configured for that media type. One folder: that one, as always. Several
-// (more than one drive in use — lib/drives, docs/storage-drives.md): the
-// drive with room (keeping its reserve), the fastest of the roomy ones, and
-// for a show the drive it already lives on when that has room
-// (lib/drives/rules.js pick). `job` (optional): { id, title, sizeBytes }.
+// The library root a job lands in, or null if nothing is configured for that media
+// type. Several folders (docs/storage-drives.md): the drive with room (keeping its
+// reserve), the fastest of the roomy ones, and for a show the drive it already lives
+// on when that has room (lib/drives/rules.js pick). `job` (optional): { id, title,
+// sizeBytes }.
 const drivesLib = require("../lib/lazy")(require, "../lib/drives");
 const rootsOf = (type) => (type === "show" ? config.LIBRARIES.shows : config.LIBRARIES.movies) || [];
 // Does the show already have a folder in `root`? From the last library walk's
@@ -396,10 +373,10 @@ const committedOn = (root, type, excludeId) =>
     if (j.attempts && j.attempts.length > 1) return n + j.attempts.reduce((m, a) => m + Math.max(0, (a.sizeBytes || 0) * (1 - (a.progress || 0))), 0);
     return n + Math.max(0, (j.sizeBytes || 0) * (1 - (j.progress || 0)));
   }, 0);
-// Why this job belongs on the fast drive (top-quality 4K, what someone is
-// about to watch, a person's own request — lib/drives/rules.js wantsFast), or
-// null: HD copies and automatic or background downloads go where there is
-// most room. Only for a real job (the disk gate asks with a sketch of one).
+// Why this job belongs on the fast drive (top-quality 4K, what someone is about to
+// watch, a person's own request: lib/drives/rules.js wantsFast), or null: the rest
+// goes where there is most room. Only for a real job (the disk gate asks with a
+// sketch of one).
 const fastWhy = (job) => {
   if (!job || !job.infoHash) return null;
   try {
@@ -425,10 +402,9 @@ const destRoot = (type, job = null) => destPick(type, job).root;
 // ---------- the disk gate (what replaced blanket admin approval) ----------
 const gb = (n) => (n / 1e9).toFixed(1);
 
-// Bytes already promised to jobs that are queued or running but not written
-// yet: a job at 40% still has 60% of its size to land on the volume. Without
-// this, ten simultaneous requests would each see the same free space and all
-// pass the gate.
+// Bytes already promised to jobs that are queued or running but not written yet: a
+// job at 40% still has 60% of its size to land. Without this, ten simultaneous
+// requests would each see the same free space and all pass the gate.
 const committedBytes = (excludeId) =>
   store.data.reduce((n, j) => {
     if (j.id === excludeId || !["approved", "downloading"].includes(j.status)) return n;
@@ -440,14 +416,13 @@ const committedBytes = (excludeId) =>
     return n + Math.max(0, (j.sizeBytes || 0) * (1 - (j.progress || 0)));
   }, 0);
 
-// May this job start on its own? Yes while the library volume would still be
-// at least DOWNLOAD_MIN_FREE_PERCENT free once this download — and everything
-// already queued — has landed. Anything we cannot measure answers "no" and goes
-// to the admin, rather than quietly filling a disk.
+// May this job start on its own? Yes while the library volume would still be at
+// least DOWNLOAD_MIN_FREE_PERCENT free once this download, and everything already
+// queued, has landed. Anything we cannot measure answers "no" and goes to the admin.
 //
-// Caveat: a download stages in temp and is copied into the library at the end,
-// so a library sharing a volume with temp transiently needs ~2x the file size.
-// The percentage headroom absorbs that; it isn't modelled byte-for-byte.
+// Caveat: a download stages in temp and is copied into the library at the end, so a
+// library sharing a volume with temp transiently needs ~2x the file size. The
+// percentage headroom absorbs that.
 const diskGate = (type, sizeBytes, excludeId) => {
   const min = config.DOWNLOAD_MIN_FREE_PERCENT;
   if (!(min > 0)) return { ok: true }; // 0/disabled = never ask
@@ -470,19 +445,15 @@ const diskGate = (type, sizeBytes, excludeId) => {
   };
 };
 
-// Save the external subtitle tracks the stream UI offers for this title next to
-// the downloaded video, so a downloaded copy has the SAME choice of subtitles a
-// stream did (subtitles bundled inside the torrent are copied separately).
-//
-// Written as UTF-8 .srt (websubs converts Windows-1255 Hebrew on the way in, so
-// what lands on disk reads correctly in any player). The scanner picks sidecars
-// up automatically; `<video base>.<Label>.srt` is what makes it label the track
-// "Hebrew" / "Hebrew 2" / "English".
+// Save the external subtitle tracks the stream UI offers for this title next to the
+// downloaded video (subtitles bundled inside the torrent are copied separately).
+// Written as UTF-8 .srt; `<video base>.<Label>.srt` is what makes the scanner label
+// the track "Hebrew" / "Hebrew 2" / "English".
 const saveExternalSubtitles = async (job, destPath) => {
   if (!job.imdbId) return 0;
-  // the release that was downloaded (its torrent's file name): the providers'
-  // files timed for it are ranked first; its frame rate and length drive the
-  // timing repairs (media/websubs.js, media/subsync.js)
+  // the release that was downloaded (its torrent's file name): the providers' files
+  // timed for it are ranked first; its frame rate and length drive the timing repairs
+  // (media/websubs.js, media/subsync.js)
   const facts = (await require("./metadata").probeAsync(destPath).catch(() => null)) || {};
   const fps = facts.video && facts.video.fps;
   let tracks = [];
@@ -507,11 +478,10 @@ const saveExternalSubtitles = async (job, destPath) => {
   return written.length;
 };
 
-// Subtitles that came inside the torrent itself. We only asked aria2 for the
-// video, so most of these were never fetched — and a few may hold a stray few KB
-// because they share a piece with the video's first or last block. Only files
-// aria2 reports as COMPLETE are copied: a truncated .srt in the library is worse
-// than no .srt, because the player offers it as a real track.
+// Subtitles that came inside the torrent itself. We only asked aria2 for the video,
+// so most were never fetched, and a few may hold a stray few KB because they share a
+// piece with it. Only files aria2 reports as COMPLETE are copied: a truncated .srt
+// is offered by the player as a real track.
 const copyBundledSubtitles = (engineFiles, destPath) => {
   const base = path.basename(destPath, path.extname(destPath));
   let saved = 0;
@@ -556,9 +526,9 @@ const tellReplace = (job) => {
   }
 };
 
-// A device that asked for this title "to this device too" before it was in
-// the library (media/offlinewish.js): told when it lands, or why it will not.
-// (A replacement is for a title already in the library: nobody waits on it.)
+// A device that asked for this title "to this device too" before it was in the
+// library (media/offlinewish.js): told when it lands, or why it will not. Not for a
+// replacement: nobody waits on it.
 const tellWishes = (job, how, destPath = null) => {
   if (!job || job.replaces) return;
   try {
@@ -571,11 +541,9 @@ const tellWishes = (job, how, destPath = null) => {
 };
 
 const list = () => store.data.map(publicJob);
-// The list as one viewer sees it ("mine" per job).
-// A finished job whose file the admin has since deleted from the library is
-// history nobody wants: it sat on "My downloads" as "Finished — indexing…"
-// forever (no library id resolves for a path that is gone). Drop those on
-// every listing and tell every open page, so they vanish everywhere at once.
+// A finished job whose file the admin has since deleted from the library would sit
+// on "My downloads" as "indexing…" forever (no library id resolves for a path that
+// is gone). Drop those on every listing and tell every open page.
 const pruneGone = () => {
   // "Gone" means deleted — not "its drive is unplugged": a file under a
   // library folder that cannot be read right now is kept (lib/libroots.js).
@@ -587,9 +555,9 @@ const pruneGone = () => {
   store.save();
   for (const j of gone) realtime.broadcastAll({ type: "download_removed", id: j.id });
 };
-// Read-only views for smart cleanup (media/smartclean.js): the finished
-// smart downloads whose files are still on disk, and every job as stored
-// (it needs `profile` and `destPath`, which publicJob deliberately hides).
+// Read-only views for smart cleanup (media/smartclean.js): the finished smart
+// downloads whose files are still on disk, and every job as stored (it needs
+// `profile` and `destPath`, which publicJob deliberately hides).
 const smartOnDisk = () =>
   store.data.filter((j) => j.smart && j.status === "done" && j.destPath && fs.existsSync(j.destPath));
 const rawJobs = () => store.data.slice();
@@ -599,12 +567,10 @@ const listFor = (viewer) => {
   return store.data.map((j) => publicJobFor(j, viewer, lookup));
 };
 
-// What a request's `type` means: "show" or "movie" — or null for a word this
-// server does not know. The sources API and the website's episode flow say
-// "series" (Cinemeta's word), others "episode" or "tv": every one of them is a
-// show. It used to be "show" or else a movie — 15 episodes asked for as
-// "series" were filed in the Movies folder (2026-10-28). No type at all is a
-// movie as it always was, unless the request names an episode. PURE.
+// What a request's `type` means: "show" or "movie", or null for a word this server
+// does not know (never a guess: episodes would be filed in the Movies folder).
+// Clients say "series" (Cinemeta's word), "episode" or "tv" too. No type at all is a
+// movie, unless the request names an episode. PURE.
 const SHOW_WORDS = new Set(["show", "series", "episode", "tv", "tvshow", "tv-show", "tv_show", "season"]);
 const MOVIE_WORDS = new Set(["movie", "film"]);
 const typeOf = (type, { season = null, episode = null } = {}) => {
@@ -622,9 +588,9 @@ const create = (fields) => {
   } = fields || {};
   const type = typeOf((fields || {}).type, { season, episode });
   if (!type) return { error: `Unknown download type "${String((fields || {}).type).slice(0, 20)}" — say "movie" or "show".` };
-  // "Get another version": the copy in the library it replaces. Only
-  // media/replace.js sets it, with everything already checked — the routes
-  // never pass a client's body through as this.
+  // "Get another version": the copy in the library it replaces. Only media/replace.js
+  // sets it, with everything already checked; the routes never pass a client's body
+  // through as this.
   const replaces = fields && fields.replaces && typeof fields.replaces === "object" && fields.replaces.libraryId ? fields.replaces : null;
 
   // "torrents": false — nothing new is accepted (the route answers 403 before
@@ -645,10 +611,12 @@ const create = (fields) => {
   const libHit = scanner.allItems().find(
     (i) => i.type === wanted && norm(i.title) === norm(title) && !(imdbId && i.imdbId && String(i.imdbId).toLowerCase() !== String(imdbId).toLowerCase())
   );
-  // For movies a library hit means "already have it"; for shows a hit doesn't
-  // mean this specific episode exists, so we still allow episode downloads.
-  // (A replacement is FOR a title in the library: that is the point of it.)
-  if (libHit && wanted === "movie" && !replaces) return { alreadyAvailable: libHit };
+  // For movies a library hit means "already have it"; for shows it doesn't mean this
+  // specific episode exists, so episode downloads are still allowed. Not for a
+  // replacement (that is FOR a title in the library), nor for `another` (a further
+  // version, asked for by name).
+  const another = (fields || {}).another === true;
+  if (libHit && wanted === "movie" && !replaces && !another) return { alreadyAvailable: libHit };
   // A replacement never piggybacks on another job: the same source already
   // on its way for somebody else is refused (finished ones are history).
   if (replaces) {
@@ -670,11 +638,10 @@ const create = (fields) => {
       j.attempts[1].infoHash === infoHash && (j.attempts[1].fileIdx || 0) === (fileIdx || 0)
   );
   if (racing) return { job: publicJob(racing), duplicate: true };
-  // …or the same TITLE at the same resolution, already on its way from
-  // another copy (two people pressing Download on one episode, a person
-  // asking for the episode smart downloads already fetch): one download, not
-  // two copies in the library. The second person hears when it lands too; a
-  // person's request makes a smart one theirs to keep (no tidy-up).
+  // …or the same TITLE at the same resolution, already on its way from another copy
+  // (two people pressing Download on one episode): one download, not two copies in the
+  // library. The second person hears when it lands too; a person's request makes a
+  // smart one theirs to keep (no tidy-up).
   const sameTitle = !replaces && imdbId && store.data.find((j) =>
     LIVE_STATUSES.includes(j.status) && !j.replaces && j.imdbId && String(j.imdbId).toLowerCase() === String(imdbId).toLowerCase() &&
     j.type === type && (type !== "show" || (Number(j.season) === Number(season) && Number(j.episode) === Number(episode))) &&
@@ -718,12 +685,11 @@ const create = (fields) => {
     // The person, for the admin's notification (profile is an id).
     profileName: fields.profileName ? String(fields.profileName).slice(0, 40) : null,
     smart: !!smart, // queued by smart downloads (the next episode), not by hand
-    // which automatic kind: "next" (smart downloads) or "follow" (a followed
-    // show's new episode) — its priority class (media/dlprio.js)
-    // (or "ahead": the episode after next, downloaded ahead overnight —
-    // media/overnight.js; the Background class)
+    // which automatic kind: "next" (smart downloads), "follow" (a followed show's new
+    // episode) or "ahead" (media/overnight.js): its priority class (media/dlprio.js)
     ...(smart && ["next", "follow", "ahead"].includes(fields.auto) ? { auto: fields.auto } : {}),
     ...(replaces ? { replaces: { ...replaces } } : {}),
+    ...(another ? { another: true } : {}), // it becomes the version its person plays (finish)
     status: gate.ok ? "approved" : "pending",
     // Set when the queue started this itself, so pump() knows it may still send
     // the job back to "pending" if the disk fills before its turn comes up.
@@ -782,9 +748,9 @@ const approve = (id) => {
   delete job.canceledBy;
   job.approvedAt = now();
   job.holdReason = null;
-  // An explicit admin approval overrides the disk gate: pump() must never send
-  // this back to "pending", however full the drive is. Deleting titles is the
-  // admin's business, and they just said yes with the numbers in front of them.
+  // An explicit admin approval overrides the disk gate: pump() must never send this
+  // back to "pending", however full the drive is. They just said yes with the numbers
+  // in front of them.
   job.autoApproved = false;
   store.save();
   broadcast(job);
@@ -807,9 +773,9 @@ const decline = (id) => {
   return { job: publicJob(job) };
 };
 
-// `by`: who took it back, "self" (the person who asked) or "admin". This is the
-// ONLY place a job becomes "canceled": nothing automatic does (a timeout, a stall
-// or a failed copy is `fail()`, status "error"; the disk gate holds a job "pending").
+// `by`: who took it back, "self" (the person who asked) or "admin". This is the ONLY
+// place a job becomes "canceled": nothing automatic does (a timeout, a stall or a
+// failed copy is `fail()`, status "error"; the disk gate holds a job "pending").
 const cancel = (id, by = null) => {
   const job = findJob(id);
   if (!job) return { error: "not found" };
@@ -840,9 +806,8 @@ const cancelOwn = (id, viewer) => {
   return cancel(id, "self");
 };
 
-// A viewer clearing a DEAD request of their own off the page (failed,
-// declined, canceled). "Remove" used to call cancel(), which only flipped a
-// failed row to "Canceled" — the row never went anywhere.
+// A viewer clearing a DEAD request of their own off the page (failed, declined,
+// canceled). Not cancel(), which would only flip the row to "Canceled".
 const removeOwn = (id, viewer) => {
   const job = findJob(id);
   if (!job) return { error: "not found" };
@@ -877,14 +842,13 @@ const slotState = () => {
 };
 
 // ---------- the order ----------
-// The rule is media/dlprio.js plan() (classes, ageing, "watching now" first);
-// this is the queue as plan() takes it.
+// The rule is media/dlprio.js plan() (classes, ageing, "watching now" first); this
+// is the queue as plan() takes it.
 //
-// WHAT "RUNNING AT ONCE" MEANS (downloads v2): the jobs that HOLD A SLOT —
-// every running job except one that is stalled (nothing arriving: it keeps
-// looking for peers in the engine, but the next job starts beside it) or
-// slow while the line has room. Episodes riding on ONE torrent (a season
-// pack) are one slot between them.
+// WHAT "RUNNING AT ONCE" MEANS: the jobs that HOLD A SLOT, every running job except
+// one that is stalled (it keeps looking for peers in the engine, but the next job
+// starts beside it) or slow while the line has room. Episodes riding on ONE torrent
+// (a season pack) are one slot between them.
 const waitingJobs = () => {
   const t = seams.wall();
   return store.data.filter((j) => j.status === "approved" && !active.has(j.id) && !(j.retryAt && Date.parse(j.retryAt) > t));
@@ -928,7 +892,7 @@ const queueView = () => {
 };
 // Whose download it is, for the per-account limit: the profile that asked.
 const ownerOf = (j) => (j && j.profile ? String(j.profile) : null);
-// How many downloads one account may have running at once (dlslots.plan).
+// How many downloads one account may have running at once (dlprio.plan).
 // Settings key `maxDownloadsPerAccount` (0 = no limit); 3 by default.
 const perAccount = () => {
   const v = Number(settings.data.maxDownloadsPerAccount);
@@ -937,14 +901,13 @@ const perAccount = () => {
 // Jobs waiting only because their account already has its share running.
 const overLimit = new Set();
 
-// Start the jobs whose turn it is, up to the concurrency cap — a person's
-// request first, the automatic kinds after (dlslots.plan). A running job is
-// never stopped because the cap came down (the admin lowered the setting, or
-// someone pressed Play) — it finishes, new ones wait.
+// Start the jobs whose turn it is, up to the concurrency cap (dlprio.plan). A
+// running job is never stopped because the cap came down (the admin lowered the
+// setting, or someone pressed Play): it finishes, new ones wait.
 let holdTimer = null;
 const pump = () => {
-  // "torrents": false — queued jobs stay queued (and untouched: no disk-gate
-  // demotion, no admin notification) until the owner switches torrents back on.
+  // "torrents": false: queued jobs stay queued (and untouched: no disk-gate demotion,
+  // no admin notification) until the owner switches torrents back on.
   if (!torrentGate.enabled()) return;
   const view = queueView();
   // Held back for viewers with jobs still queued: nothing else will pump when
@@ -964,9 +927,9 @@ const pump = () => {
   for (const id of p.start) {
     const job = findJob(id);
     if (!job || job.status !== "approved" || active.has(id)) continue;
-    // Re-run the gate at start time for self-started jobs: one may have waited
-    // behind MAX_ACTIVE others for hours, and the drive it was measured against
-    // can be full by now. An admin-approved job is exempt (see approve()).
+    // Re-run the gate at start time for self-started jobs: one may have waited for
+    // hours, and the drive it was measured against can be full by now. An admin-approved
+    // job is exempt (see approve()).
     if (job.autoApproved) {
       const gate = diskGate(job.type, job.sizeBytes, job.id);
       if (!gate.ok) {
@@ -1012,9 +975,9 @@ const scheduleRetry = () => {
   retryTimer.unref?.();
 };
 
-// Everything a job leaves behind when it ends (done, failed, cancelled,
-// declined, removed): the copies it set aside (their staging bytes), the
-// other downloads it was holding back, its own hold-back record.
+// Everything a job leaves behind when it ends (done, failed, cancelled, declined,
+// removed): the copies it set aside (their staging bytes), the other downloads it
+// was holding back, its own hold-back record.
 const endOfJob = (job) => {
   if (!job) return;
   if (preempt && preempt.jobId === job.id) endPreempt("the download it was for has ended");
@@ -1047,14 +1010,11 @@ const fail = (job, message) => {
 // ---------- the engine: aria2 ----------
 //
 // One aria2 download per TORRENT, one job per FILE. Several episodes of a season
-// pack are therefore a single download with several files selected, which is how
-// aria2 models it and the only arrangement that doesn't fight itself — the
-// previous engine ran a client per job over a shared directory and they
-// corrupted each other's bookkeeping.
+// pack are a single download with several files selected: that is how aria2 models
+// it, and two downloads over a shared directory corrupt each other's bookkeeping.
 
-// Pick the folder a title belongs in, given what's already on disk. Exported for
-// tests: this is the rule that decides whether a download joins your library or
-// splits it in two.
+// Pick the folder a title belongs in, given what's already on disk: the rule that
+// decides whether a download joins your library or splits it in two.
 const chooseFolder = (existingFolders, title, year) => {
   const wanted = folderKey(title);
   const match = (existingFolders || []).find((f) => folderKey(f) === wanted);
@@ -1101,20 +1061,13 @@ const destinationFor = (job) => {
   return { dir: path.join(root, folder), base: folder };
 };
 
-// Copy the finished file out of staging and into the library. A copy, not a
-// move: aria2 may still be writing sibling files in that directory for another
-// job, and on Windows renaming a file it holds open fails. `to` is the TEMP
-// name (see "landing in the library" below); it settles once the file is
-// closed, so the link/rename that follows never races our own write handle.
-//
-// On the same volume (and not on Windows) it is a HARD LINK instead: the
-// same bytes under a second name, in no time and with no second copy on the
-// disk — a 15 GB film used to be read and written again at the very end
-// (minutes of disk at full tilt, and twice its size free for that time). A
-// finished file is never written again by aria2 (every piece of it is
-// verified), so the library's name for it is safe when the staging folder is
-// purged. Windows keeps the copy: there aria2 holds its files open in a way
-// that a second name could keep the staging folder from being deleted.
+// Copy the finished file out of staging and into the library. Not a move: aria2 may
+// still be writing sibling files there, and on Windows renaming a file it holds open
+// fails. `to` is the TEMP name (below); it settles once the file is closed, so the
+// link/rename that follows never races our own write handle.
+// On the same volume (and not on Windows) it is a HARD LINK: no time and no second
+// copy, and safe, as aria2 never writes to a finished file again. On Windows a
+// second name could keep the staging folder from being deleted.
 const copyIntoLibrary = (from, to, onBytes) =>
   new Promise((resolve, reject) => {
     fs.mkdirSync(path.dirname(to), { recursive: true });
@@ -1152,26 +1105,15 @@ const copyIntoLibrary = (from, to, onBytes) =>
   });
 
 // ---------- landing in the library: never over another file ----------
-// Two downloads of one title (two sources of one episode, a film fetched
-// again, two requests racing) used to be written to the SAME name: the
-// second truncated and rewrote the first, even while somebody was playing
-// it. Now nothing in this module ever writes over a file:
-//
-//   * the name is chosen when the bytes are ready (landingName): the usual
-//     "<base><ext>" when it is free, else "<base> (2)<ext>", "(3)"… — both
-//     copies stay, and the admin's copies list decides which one goes. A
-//     name is taken when a video of that name exists in ANY container (a
-//     "Show S01E02.mp4" already there is the same episode). A film's folder
-//     holds one film: a new download into a folder that already has a video
-//     is always a copy. Choosing the name and putting the file there are one
-//     synchronous step, so two jobs finishing together cannot pick the same
-//     one. (The scanner keeps indexing the original: scanner.js sorts a
-//     "(N)" copy after the files it copies.)
-//   * the bytes are written to a hidden temp file in the same folder
-//     (".aurora-dl-<job>.part" — not a video extension, so no scan sees it)
-//     and only a complete file is put in place: placeNoClobber links it
-//     under its final name, which fails if that name exists, instead of a
-//     rename that would replace it. A reader never sees half a file.
+// Nothing in this module ever writes over a file:
+//   * the name is chosen when the bytes are ready (landingName): "<base><ext>",
+//     else "<base> (2)<ext>", "(3)"…; both copies stay. A name is taken when a
+//     video of that name exists in ANY container, and a film's folder that
+//     already has a video always gets a copy. Choosing the name and putting the
+//     file there are one synchronous step, so two jobs cannot pick the same one.
+//   * the bytes go to a hidden temp file in the same folder
+//     (".aurora-dl-<job>.part": not a video extension, so no scan sees it), and
+//     only a complete file gets its final name (placeNoClobber).
 const COPY_LIMIT = 99;
 const tempNameFor = (jobId) => `.aurora-dl-${jobId}.part`;
 const TEMP_RE = /^\.aurora-dl-([0-9a-f]{6,24})\.part$/i;
@@ -1198,10 +1140,10 @@ const landingName = (dir, base, ext, { movie = false } = {}) => {
   throw new Error(`more than ${COPY_LIMIT} copies of "${base}" in ${dir}`);
 };
 
-// Put the finished temp file at `dest` only if nothing is there. A hard link
-// fails on an existing name (EEXIST) — no window between the check and the
-// write; a drive without hard links (FAT, some shares) gets the check and a
-// rename. → true when placed, false when the name was taken after all.
+// Put the finished temp file at `dest` only if nothing is there. A hard link fails
+// on an existing name (EEXIST): no window between the check and the write. A drive
+// without hard links (FAT, some shares) gets the check and a rename. → true when
+// placed, false when the name was taken after all.
 const placeNoClobber = (tmp, dest) => {
   try {
     fs.linkSync(tmp, dest);
@@ -1215,13 +1157,10 @@ const placeNoClobber = (tmp, dest) => {
   return true;
 };
 
-// A temp file left by a crash in the middle of a copy (its job is not
-// running any more): removed the next time a download lands in that folder.
-// "Not running" means the job is over, not only out of the engine: a "Get
-// another version" whose file is complete waits under its temp name, its slot
-// handed back, while somebody plays the old copy (media/replace.js land) — and
-// the next episode landing in the same Season folder swept that file away
-// (Haven S3E7, 2026-11-21).
+// A temp file left by a crash in the middle of a copy: removed the next time a
+// download lands in that folder. Only when its job is OVER, not merely out of the
+// engine: a "Get another version" whose file is complete waits under its temp name,
+// its slot handed back, while somebody plays the old copy (media/replace.js land).
 const sweepTemps = (dir, exceptJobId) => {
   let names = [];
   try { names = fs.readdirSync(dir); } catch { return; }
@@ -1235,18 +1174,14 @@ const sweepTemps = (dir, exceptJobId) => {
 };
 
 // ---------- attempts ----------
-// A job downloads from ONE source — except during a second-source race, when
-// a challenger runs beside the original. Each of them is an "attempt": one
-// file of one aria2 download, with its own clocks and its own smoothed speed.
-//
+// A job downloads from ONE source, except during a second-source race. Each source
+// is an "attempt": one file of one aria2 download, with its own clocks and speed.
 //   rec.main   the attempt whose source the job carries as its own
 //              (job.infoHash / fileIdx / magnet / quality / sizeBytes)
 //   rec.ch     the challenger while a race is on, else null
-//
-// The job's own fields are never a mix: when a challenger takes over (it won,
-// or the original died) adopt() copies its source onto the job in one go and
-// it becomes rec.main. What is persisted of a race is job.race + job.attempts
-// (see persisted()); the rest of an attempt lives only here.
+// The job's own fields are never a mix: when a challenger takes over, adopt() copies
+// its source onto the job in one go. Only job.race + job.attempts are persisted
+// (persisted()).
 const newAttempt = (role, src, t) => ({
   role,                                   // "original" | "challenger"
   src,                                    // the source: { infoHash, fileIdx, magnet, announce, quality, sizeBytes, provider, seeders, release }
@@ -1268,8 +1203,8 @@ const newAttempt = (role, src, t) => ({
   fraction: 0, completed: 0, length: 0,
 });
 
-// The live record of a running job. The getters are what the healer (and
-// older code) read off a record: they always answer for the job's own source.
+// The live record of a running job. The getters always answer for the job's own
+// source (the healer reads them).
 const makeRec = (dest, main) => ({
   dir: dest.dir, base: dest.base,
   copying: false,     // true from the instant an attempt WINS (see claimWin)
@@ -1354,18 +1289,18 @@ const remember = (job, infoHash, outcome) => {
 
 const sourceLabel = (src) => src.provider || (src.release ? String(src.release).slice(0, 48) : `${String(src.infoHash).slice(0, 8)}…`);
 
-// Let go of an attempt's download. If another attempt (a sibling episode of
-// the same pack, usually) still uses that torrent, only this file is dropped
-// from the selection. Resolves when aria2 has been told — purging the staging
-// bytes waits on it.
+// Let go of an attempt's download. If another attempt (a sibling episode of the same
+// pack, usually) still uses that torrent, only this file is dropped from the
+// selection. Resolves when aria2 has been told: purging the staging bytes waits on
+// it.
 const releaseAttempt = (att) => {
   if (!att || att.dead) return Promise.resolve();
   att.dead = true;
   const others = [...liveAttempts()];
   if (!att.gid) {
-    // Still looking for the torrent's details: there is no download to drop a
-    // file from, only the hunt itself — stop it, unless someone else is on
-    // the same torrent. (startJob / startChallenger tidy up if a GID arrives.)
+    // Still looking for the torrent's details: there is no download to drop a file from,
+    // only the hunt itself. Stop it, unless someone else is on the same torrent.
+    // (startJob / startChallenger tidy up if a GID arrives.)
     if (others.some((o) => o.infoHash === att.infoHash)) return Promise.resolve();
     if (typeof aria2.removeByInfoHash !== "function") return Promise.resolve();
     return Promise.resolve().then(() => aria2.removeByInfoHash(att.infoHash)).catch(() => {});
@@ -1414,19 +1349,17 @@ const startJob = async (job) => {
   const rec = makeRec(dest, att);
   active.set(job.id, rec);
   console.log(`[download] ${job.id.slice(0, 6)} started ${job.infoHash.slice(0, 8)}… "${job.label || job.title}"`);
-  // The poller (and with it the race check) has to run WHILE the torrent's
-  // details are being looked for, not only after they arrive: a dead source
-  // never gets past this point, and it is exactly the one a second source is
-  // for. Found with a real torrent, 2026-10-08 — a lone download sat here for
-  // five minutes and failed with nothing else tried.
+  // The poller (and with it the race check) has to run WHILE the torrent's details are
+  // being looked for: a dead source never gets past this point, and it is exactly the
+  // one a second source is for.
   startPolling();
   return runAttempt(job, rec, att);
 };
 
-// Ask the engine for one attempt's file and wait for the torrent's details.
-// The wait is long on purpose (META_WAIT_MS): when a copy is dead is decided
-// by the stall rules (media/dlhealth.js), which take it away — that ends the
-// wait too (the attempt is `dead` by then and the answer is ignored).
+// Ask the engine for one attempt's file and wait for the torrent's details. The wait
+// is long on purpose: when a copy is dead is decided by the stall rules
+// (media/dlhealth.js), which take it away, and that ends the wait too (the attempt
+// is `dead` by then and the answer is ignored).
 const META_WAIT_MS = 6 * 3600 * 1000;
 const runAttempt = async (job, rec, att) => {
   let gid;
@@ -1450,17 +1383,13 @@ const runAttempt = async (job, rec, att) => {
   startPolling();
 };
 
-// An attempt's download reported an error (or could not even be added).
-// With a second attempt alive the job does not fail — the other one carries it.
-//
-// What the error MEANS decides what happens next (dlfallback.classifyError):
-//   disk     the drive is full — the job waits for room (another copy would
-//            not help), keeping what it has
-//   dup      the engine already has this torrent — the job is queued again
-//            and joins it
-//   broken   this copy's data or details are bad — it is filed as broken
-//            here and the job moves to the next copy
-//   source   it just did not work — the next copy
+// An attempt's download reported an error (or could not even be added). With a
+// second attempt alive the job does not fail. Else what the error MEANS decides
+// (dlfallback.classifyError):
+//   disk     the drive is full: the job waits for room, keeping what it has
+//   dup      the engine already has this torrent: queued again, to join it
+//   broken   this copy's data or details are bad: filed as broken here, next copy
+//   source   it just did not work: the next copy
 const attemptFailed = (job, rec, att, message, code = null) => {
   if (active.get(job.id) !== rec || att.dead) return;
   if (att === rec.ch) {
@@ -1483,9 +1412,9 @@ const attemptFailed = (job, rec, att, message, code = null) => {
   });
 };
 
-// The drive filled up under a running download: it waits, with what it has,
-// for an admin or for room — never failed (another copy would not fit
-// either). It starts again by itself once the disk gate passes (healthTick).
+// The drive filled up under a running download: it waits, with what it has, for an
+// admin or for room, and never fails (another copy would not fit either). It starts
+// again by itself once the disk gate passes (healthTick).
 const holdForDisk = (job, message) => {
   stopActive(job.id, `held: the disk is full (${message})`);
   const root = job.destRoot || destRoot(job.type);
@@ -1529,7 +1458,7 @@ let poller = null;
 let saveCounter = 0;
 let engineFailAt = 0;   // the last time a status call failed (see raceEnv)
 // All downloads together: the smoothed total and its decaying high-water
-// mark — how the race tells "this source is slow" from "the line is full".
+// mark: how the race tells "this source is slow" from "the line is full".
 const line = { total: 0, at: 0, peak: null };
 
 const startPolling = () => {
@@ -1584,20 +1513,18 @@ const publish = (job, rec) => {
   }
   if (!lead.lastSampleAt) return;        // torrent details not in yet
   job.progress = lead.fraction;
-  // The speed shown is THIS file's share, smoothed over about a minute: the
-  // engine's number is the whole torrent's (three episodes of a pack each
-  // showed the pack's speed) and jumps every second, and every client works
-  // its "N min left" out from it.
+  // The speed shown is THIS file's share, smoothed over about a minute: the engine's
+  // number is the whole torrent's and jumps every second, and every client works its
+  // "N min left" out from it.
   job.downloadSpeed = Math.round(lead.speed || 0);
   job.peers = lead.peers;
   // the real size of the file once the torrent says (the listing's is a guess)
   if (lead === main && main.length > 0 && main.length !== job.sizeBytes) job.sizeBytes = main.length;
   const eta = etaOf(job, lead);
   job.etaSec = Number.isFinite(eta) ? Math.round(eta) : null;
-  // Progress for one file inside a pack only moves when a whole piece of
-  // THAT file lands, so there is a real window where the engine is working
-  // hard and the number is still 0. Saying "starting" beats showing a 0%
-  // that looks like nothing is happening.
+  // Progress for one file inside a pack only moves when a whole piece of THAT file
+  // lands, so there is a real window where the engine is working hard and the number
+  // is still 0. Say "starting" instead.
   job.phase = lead.completed > 0 ? "downloading" : "starting";
   broadcast(job);
 };
@@ -1624,8 +1551,8 @@ const poll = async () => {
       st = await aria2.status(gid);
     } catch (e) {
       // The download is gone from aria2 (removed behind our back, or the daemon
-      // restarted). Put the jobs back in the queue rather than losing them.
-      // (An attempt that was released while we were asking is not "gone".)
+      // restarted): the jobs go back in the queue. An attempt that was released while we
+      // were asking is not "gone".
       if (users.some((u) => !u.att.dead)) engineFailAt = seams.clock();
       for (const u of users) attemptVanished(u.jobId, u.att, e && e.message);
       continue;
@@ -1651,11 +1578,9 @@ const poll = async () => {
         if (checkTorrentFiles(job, rec, att, st)) continue;
       }
 
-      // aria2 says the download is COMPLETE: every selected file is in and
-      // verified. With --seed-time=0 it then reports completedLength 0 for
-      // the files (measured on the rig, aria2 1.37: 28.6 MiB done while
-      // active, "0 of 28.6 MiB" once complete) — so a download that finished
-      // between two polls used to read as 0% and sit there for good.
+      // aria2 says the download is COMPLETE: every selected file is in and verified. With
+      // --seed-time=0 it then reports completedLength 0 for the files, so a download that
+      // finished between two polls would read as 0%.
       if (st.state === "complete") {
         const done = (st.files || []).find((x) => x.index === att.fileIndex && x.selected && x.length > 0);
         if (done) {
@@ -1694,23 +1619,15 @@ const poll = async () => {
   preemptTick(t);
 };
 
-// THE WIN. An attempt's file is complete (aria2 has hash-checked every piece
-// of it). This function is synchronous from the check to the record, and the
-// record — rec.copying — is what every other path tests first, so exactly one
-// attempt per job can ever get past it:
-//
-//   1. rec.copying = true            (the win is recorded; a second attempt
-//                                     finishing in this same poll, or the next,
-//                                     returns at the first line)
+// THE WIN. An attempt's file is complete (aria2 has hash-checked every piece). This
+// function is synchronous up to the record, rec.copying, which every other path
+// tests first: exactly one attempt per job can get past it. The order matters:
+//   1. rec.copying = true
 //   2. the job takes the winner's source as its own; the race is cleared
-//   3. the loser is released and its staging purged (purgeIfUnused keeps a
-//      pack a sibling episode still wants)
+//   3. the loser is released and its staging purged
 //   4. the queue is written to disk NOW, so a crash during the copy restarts
 //      with one attempt, the winner
 //   5. only then does the copy into the library start (completeJob)
-//
-// poll() also skips every job whose rec.copying is set, so nothing about a
-// finished race is even asked of aria2 again.
 const claimWin = (job, rec, att, file, engineStatus) => {
   if (rec.copying) return false;
   rec.copying = true;
@@ -1754,16 +1671,15 @@ const claimWin = (job, rec, att, file, engineStatus) => {
 // and poster along, and let the scanner see it.
 const completeJob = async (job, rec, file, engineStatus) => {
   const ext = path.extname(file.path) || ".mkv";
-  // The library file takes the title's name; the release's own name is kept
-  // on the job — it is what tells which providers' subtitles fit it, and the
-  // admin's copies apart (media/copies.js). ONE field: the name the source was
-  // listed under, set by create()/adopt(); a job that came without one (an
-  // older client, a source with no name) takes the name of the file it wrote.
+  // The library file takes the title's name; the release's own name is kept on the
+  // job: it tells which providers' subtitles fit it, and the admin's copies apart
+  // (media/copies.js). ONE field: the name the source was listed under, set by
+  // create()/adopt(); a job that came without one takes the name of the file it wrote.
   if (!job.release) job.release = path.basename(file.path).slice(0, 200);
 
-  // Is it a film at all? A copy whose bytes are all there can still be a
-  // fake (random bytes, a renamed sample): ffprobe says, before anything
-  // lands in the library (dlfallback.checkProbe).
+  // Is it a film at all? A copy whose bytes are all there can still be a fake (random
+  // bytes, a renamed sample): ffprobe says, before anything lands in the library
+  // (dlfallback.checkProbe).
   const facts = await seams.probe(file.path);
   const bad = dlfallback.checkProbe(facts, job, file.length);
   if (bad) throw Object.assign(new Error(bad), { fakeFile: true });
@@ -1781,9 +1697,9 @@ const completeJob = async (job, rec, file, engineStatus) => {
   job.etaSec = null;
   broadcast(job);
 
-  // A destination on a network drive is asked first, in a child process
-  // with a deadline (lib/drives): the landing below makes blocking calls
-  // there, and a drive that stopped answering would hold the server.
+  // A destination on a network drive is asked first, in a child process with a
+  // deadline (lib/drives): the landing below makes blocking calls there, and a drive
+  // that stopped answering would hold the server.
   if (!job.replaces) {
     try {
       const o = await drivesLib().confirm(rec.dir);
@@ -1798,9 +1714,9 @@ const completeJob = async (job, rec, file, engineStatus) => {
   }
   fs.mkdirSync(rec.dir, { recursive: true });
   sweepTemps(rec.dir, job.id);
-  // The bytes go to a hidden temp name in the destination folder; only a
-  // complete file is put in place, under a name nothing else has (see
-  // "landing in the library" above).
+  // The bytes go to a hidden temp name in the destination folder; only a complete file
+  // is put in place, under a name nothing else has (see "landing in the library"
+  // above).
   const tmp = path.join(rec.dir, tempNameFor(job.id));
   let destPath = null;
   try {
@@ -1820,9 +1736,9 @@ const completeJob = async (job, rec, file, engineStatus) => {
     console.log(`[download] ${job.id.slice(0, 6)} copied ${(copied / 1e6).toFixed(0)} MB in ${secs.toFixed(0)}s`);
 
     if (job.replaces) {
-      // THE SWAP (media/replace.js): the old copy goes, this one takes its
-      // name and its library id — or, while someone plays the old copy, this
-      // waits finished and hidden, its download slot handed back.
+      // THE SWAP (media/replace.js): the old copy goes, this one takes its name and its
+      // library id; or, while someone plays the old copy, this waits finished and hidden,
+      // its download slot handed back.
       destPath = await require("./replace").land(job, {
         tmp, ext, dir: rec.dir, base: rec.base,
         stillWanted: () => findJob(job.id) === job && job.status === "downloading",
@@ -1842,9 +1758,9 @@ const completeJob = async (job, rec, file, engineStatus) => {
       if (!destPath) throw Object.assign(new Error("cancelled before it replaced the old copy"), { quiet: true });
     } else
 
-    // The name is chosen now, with the complete file in hand, and the file
-    // put there in the same synchronous step. The loop is for a name that
-    // something outside this process created between the two.
+    // The name is chosen now, with the complete file in hand, and the file put there in
+    // the same synchronous step. The loop is for a name that something outside this
+    // process created between the two.
     for (let tries = 0; ; tries++) {
       const pick = landingName(rec.dir, rec.base, ext, { movie: job.type !== "show" });
       if (placeNoClobber(tmp, pick.path)) {
@@ -1884,9 +1800,9 @@ const requeue = (jobId, why) => {
   later(pump, 2000);
 };
 
-// Stop a job's download(s) without changing its status. If a sibling job is
-// still using that torrent, only this job's file is dropped from the selection.
-// A challenger goes with it: a job that is not running has no race.
+// Stop a job's download(s) without changing its status. If a sibling job is still
+// using that torrent, only this job's file is dropped from the selection. A
+// challenger goes with it: a job that is not running has no race.
 function stopActive(id, why) {
   const rec = active.get(id);
   if (!rec) return;
@@ -1903,14 +1819,13 @@ function stopActive(id, why) {
 }
 
 // Delete a pack's staging bytes once NOTHING in the queue wants them. Only this
-// module can make that call: aria2 knows what is downloading, but the jobs that
-// matter are the queued ones it hasn't been told about yet. "Wants" includes a
-// job fetching that torrent as its second source.
+// module can make that call: aria2 doesn't know the jobs that are still queued.
+// "Wants" includes a job fetching that torrent as its second source.
 const LIVE_STATUSES = ["pending", "approved", "downloading"];
 const sameHash = (a, b) => String(a || "").toLowerCase() === String(b || "").toLowerCase();
 const jobWants = (j, infoHash) =>
   sameHash(j.infoHash, infoHash) || (j.attempts || []).some((a) => sameHash(a.infoHash, infoHash)) ||
-  // a copy set aside with bytes worth resuming (downloads v2: switchSource)
+  // a copy set aside with bytes worth resuming (switchSource)
   (j.shelved || []).some((a) => sameHash(a.infoHash, infoHash));
 function purgeIfUnused(infoHash, exceptId) {
   if (!infoHash) return;
@@ -2010,9 +1925,8 @@ const candidateView = (job, rec) => ({
   racing: !!rec.ch,
 });
 
-// Start the challenger. It does NOT take a "downloads at once" slot — it
-// lives inside its job's record, and `active` (what pump() counts) has one
-// entry per job.
+// Start the challenger. It does NOT take a "downloads at once" slot: it lives inside
+// its job's record, and `active` (what pump() counts) has one entry per job.
 const startChallenger = (job, rec, source, why, t) => {
   const { magnet, announce } = torrent.magnetFor(source.infoHash);
   const ch = newAttempt("challenger", {
@@ -2048,10 +1962,10 @@ const startChallenger = (job, rec, source, why, t) => {
     });
 };
 
-// A slow job was picked: look up its title's other sources, choose one, check
-// the disk with BOTH copies counted, start it. Everything is re-checked after
-// the lookup — it can take a while, and the job may have finished, been
-// cancelled, or someone may have pressed Play.
+// A slow job was picked: look up its title's other sources, choose one, check the
+// disk with BOTH copies counted, start it. Everything is re-checked after the
+// lookup: it can take a while, and the job may have finished or been cancelled, or
+// someone may have pressed Play.
 const beginRace = async (job, rec, why) => {
   const main = rec.main;
   const cfg = raceCfg();
@@ -2161,22 +2075,22 @@ const raceTick = (t, cfg) => {
 };
 
 // ====================================================================
-// downloads v2 (docs/downloads.md): health, the next copy, priority
+// health, the next copy, priority (docs/downloads.md)
 // ====================================================================
 const lc = (s) => String(s || "").toLowerCase();
 const isoAt = (wallMs) => new Date(wallMs).toISOString();
 const gbText = (n) => (n > 0 ? (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`) : "");
 const minutesText = (ms) => {
   const m = Math.max(1, Math.round(ms / 60000));
-  return m < 90 ? `${m} min` : `${(ms / 3600e3).toFixed(1).replace(/\.0$/, "")} h`;
+  return m < 90 ? `${m} min` : m > 2880 ? `${Math.round(m / 1440)} days` : `${(ms / 3600e3).toFixed(1).replace(/\.0$/, "")} h`;
 };
 const sourceDesc = (src) => [src.quality, gbText(src.sizeBytes)].filter(Boolean).join(" · ");
 
 // ---------- is the file the torrent hands us the right one? ----------
-// The first look at a copy's file list (media/dlfallback.js checkFiles): the
-// listed file may be a sample, an extra, another episode, or the torrent may
-// be a fake (a program, an archive, no video at all). → true when the copy
-// was given up on (the caller skips it for this poll).
+// The first look at a copy's file list (media/dlfallback.js checkFiles): the listed
+// file may be a sample, an extra, another episode, or the torrent may be a fake (a
+// program, an archive, no video at all). → true when the copy was given up on (the
+// caller skips it for this poll).
 const checkTorrentFiles = (job, rec, att, st) => {
   if (att !== rec.main) return false;        // a second source is judged by its probe
   const files = st.files.map((f) => ({ index: f.index, path: f.path, length: f.length }));
@@ -2211,9 +2125,9 @@ const checkTorrentFiles = (job, rec, att, st) => {
 const AVAIL_EVERY_MS = 30 * 1000;   // the availability check, at most this often per stalled download
 const DISK_RECHECK_MS = 60 * 1000;  // a download held for a full disk: look for room this often
 let diskCheckedAt = 0;
-// The line and the admin's cap have room: a slow download may stop counting
-// against "Downloads at once" (if everything is slow because the line is
-// full, starting more would only make each one slower).
+// The line and the admin's cap have room: a slow download may stop counting against
+// "Downloads at once" (if everything is slow because the line is full, starting more
+// would only make each one slower).
 const lineFree = () => {
   const capBps = dlrace.parseRate(settings.data.aria2MaxDownload);
   if (capBps > 0 && line.total >= capBps * 0.8) return false;
@@ -2255,9 +2169,9 @@ const healthTick = (t) => {
     rec.health = v;
     if (was !== v.holdsSlot) slotsChanged = true;
     const prev = job.health || {};
-    // Inside one stalled stretch the reason can flip every second (a peer
-    // connects for a moment, the engine dials its own address): the first
-    // reason and its sentence stay until the state itself changes.
+    // Inside one stalled stretch the reason can flip every second (a peer connects for a
+    // moment, the engine dials its own address): the first reason and its sentence stay
+    // until the state itself changes.
     const steady = prev.state === v.state && v.state === "stalled";
     const pub = { state: v.state, code: steady ? prev.code : v.code, why: steady ? prev.why : v.why, countsAsRunning: v.holdsSlot, since: isoAt(seams.wall() - (t - v.since)) };
     let changed = prev.state !== pub.state || prev.code !== pub.code || prev.countsAsRunning !== pub.countsAsRunning;
@@ -2294,10 +2208,9 @@ const checkAvailability = (att) => {
     .catch(() => {});
 };
 
-// More stalled downloads in the engine than it should carry (PARKED_LIVE):
-// the ones stalled longest come out and try again in a few minutes — or,
-// when they have been stalled most of the way to "dead", move to their next
-// copy now.
+// More stalled downloads in the engine than it should carry (PARKED_LIVE): the ones
+// stalled longest come out and try again in a few minutes, or, when they have been
+// stalled most of the way to "dead", move to their next copy now.
 const PARK_OUT_MS = 10 * 60 * 1000;
 const shelveExcess = (t) => {
   const parked = [];
@@ -2351,6 +2264,7 @@ const diskRecheck = () => {
 const KEEP_MIN_BYTES = 200e6;
 const KEEP_MIN_FRACTION = 0.05;
 const BACKOFF_MIN = [15, 30, 60, 120, 240];   // waiting rounds when no copy is left: ~7.75 h for a person's download
+const DAILY_LOOKS = 14;                        // …then once a day, from a fresh list: what nobody shares today is often there next week
 const AUTO_RETRIES = 3;                        // …1 h 45 min for an automatic one
 const triedSet = (job) => new Set([...(job.tried || []).map((x) => lc(x.h)), ...(job.shelved || []).map((x) => lc(x.infoHash))]);
 // Never the copy a "Get another version" is replacing.
@@ -2365,9 +2279,9 @@ const acceptFor = (job) => {
   if (!r && !fit) return null;
   const rk = badreleases._internals.relKey;
   const old = r && r.oldRelease ? rk(r.oldRelease) : null;
-  // A replacement for any other reason never moves on, by itself, to a
-  // voice-over the copy it replaces was not (copylang.voiceOverOf): the next
-  // copy of "Bad sound" is not a Russian channel's re-voicing.
+  // A replacement for any other reason never moves on, by itself, to a voice-over the
+  // copy it replaces was not (copylang.voiceOverOf): the next copy of "Bad sound" is
+  // not a Russian channel's re-voicing.
   const oldVo = r && r.oldRelease ? copylang.voiceOverOf({ release: r.oldRelease }) : null;
   const voOk = (s) => {
     const vo = copylang.voiceOverOf(s);
@@ -2396,13 +2310,13 @@ const pickNext = (job, streams, oldHash) => {
 };
 
 // ---------- the language check (media/langcheck.js) ----------
-// What a job's copy should be in: { want, wrong } (ISO 639-1 codes), or null
-// when nothing is asked of it.
-//   "Wrong language" (media/replace.js) - what the request said: the person's
+// What a job's copy should be in: { want, wrong } (ISO 639-1 codes), or null when
+// nothing is asked of it.
+//   "Wrong language" (media/replace.js): what the request said: the person's
 //     language and the title's own, not the language of the copy replaced
-//   any other download - the language the person last picked in a player and
-//     the title's original language (a Hebrew speaker's English film in
-//     English is right), only when both are known
+//   any other download: the language the person last picked in a player and the
+//     title's original language (a Hebrew speaker's English film in English is
+//     right), only when both are known
 const uniqLangs = (list) => [...new Set(list.map((x) => require("../lib/lang").iso1(x)).filter(Boolean))];
 const isLanguageReplace = (job) => !!(job.replaces && job.replaces.reason === "language");
 const langWish = async (job) => {
@@ -2422,15 +2336,14 @@ const langWish = async (job) => {
   if (!original) return null;
   return { want: uniqLangs([mine, original]), wrong: [] };
 };
-// Called with the finished file's ffprobe facts, before it lands. -> null (it
-// lands) or { why, lead } (it does not: the next copy). What was found is kept
-// on the job (`langCheck`) for the line the person is told (publicJob
-// langLine).
+// Called with the finished file's ffprobe facts, before it lands. -> null (it lands)
+// or { why, lead } (it does not: the next copy). What was found is kept on the job
+// (`langCheck`) for the line the person is told.
 //   "Wrong language" replacement: right -> swap; wrong -> the next copy;
 //     unknown (untagged audio) -> swap, and the person is told so plainly.
-//   any other download: only when its tracks say their language; wrong ->
-//     the next copy, or - when there is no other copy to try - it lands as it
-//     is and says so (a whole download thrown away for nothing is worse).
+//   any other download: only when its tracks say their language; wrong -> the
+//     next copy, or, when there is no other copy to try, it lands as it is and
+//     says so.
 const languageGate = async (job, facts) => {
   const audio = facts && Array.isArray(facts.audio) ? facts.audio : null;
   const replace = isLanguageReplace(job);
@@ -2484,11 +2397,10 @@ const LEADS = {
   failed: "That copy failed",
   language: "That copy was in the wrong language",
 };
-// Give up on the job's copy and move to the next one — inside its running
-// slot, so it keeps its place. `kind`: "dead" (nobody sharing it), "fake"
-// (not the film, or damaged), "failed" (the engine gave up on it), "language"
-// (its sound is not in the language wanted: media/langcheck.js; `lead` says
-// which).
+// Give up on the job's copy and move to the next one, inside its running slot, so it
+// keeps its place. `kind`: "dead" (nobody sharing it), "fake" (not the film, or
+// damaged), "failed" (the engine gave up on it), "language" (its sound is not in the
+// language wanted; `lead` says which).
 const switchSource = async (job, rec, { kind, why, lead }) => {
   if (rec.switching || active.get(job.id) !== rec) return;
   rec.switching = true;
@@ -2571,20 +2483,20 @@ const switchSource = async (job, rec, { kind, why, lead }) => {
 // (fire and forget, never an unhandled rejection)
 const switchNow = (job, rec, opts) =>
   switchSource(job, rec, opts).catch((e) => console.error(`[download] ${job.id.slice(0, 6)} could not move to another copy:`, errText(e)));
-// The copy given up on is not the job's own any more: its bytes go (unless a
-// sibling still wants them).
+// The bytes of the copy given up on go, unless a sibling still wants them.
 const purgeAfterSwitch = (job, infoHash) => {
   const wanted = store.data.some((j) => j.id !== job.id && LIVE_STATUSES.includes(j.status) && jobWants(j, infoHash));
   if (!wanted && !(job.shelved || []).some((x) => sameHash(x.infoHash, infoHash)) && !sameHash(job.infoHash, infoHash)) aria2.purge(infoHash).catch(() => {});
 };
 
 // No copy left to try right now: the job steps out of the engine and waits
-// (BACKOFF_MIN), then tries again — the copy it has the most bytes of, else
-// the next of the copies it tried. In the end it says so plainly.
+// (BACKOFF_MIN), then tries again: the copy it has the most bytes of, else the next
+// of the copies it tried. In the end it says so plainly.
 const waitAndRetry = (job, rec, reason) => {
   const base = priorityOf(job).base;
-  const max = base <= dlprio.PERSON ? BACKOFF_MIN.length : AUTO_RETRIES;
+  const max = base <= dlprio.PERSON ? BACKOFF_MIN.length + DAILY_LOOKS : AUTO_RETRIES;
   job.retries = (job.retries || 0) + 1;
+  const daily = job.retries > BACKOFF_MIN.length;
   const n = (job.tried || []).length;
   const copies = `${n} cop${n === 1 ? "y" : "ies"}`;
   // Every copy tried was in the wrong language (media/langcheck.js): trying
@@ -2602,9 +2514,8 @@ const waitAndRetry = (job, rec, reason) => {
       ? `No one is sharing this right now — tried ${copies} over ${over}. Try again later.`
       : `It would not download — tried ${copies} over ${over} (last: ${last.why || last.kind}). Try again later.`);
   }
-  // what to try when the time comes
-  // (a copy found in the wrong language is never tried again: it would be
-  // the same file)
+  // what to try when the time comes (never a copy found in the wrong language: it
+  // would be the same file)
   const pool = [
     ...(job.shelved || []).slice().sort((a, b) => (b.bytes || 0) - (a.bytes || 0)).map((x) => ({ ...x, fileIdx: x.fileIdx || 0 })),
     ...(job.tried || []).filter((x) => x.kind !== "language" && !(job.shelved || []).some((y) => sameHash(y.infoHash, x.h))).map((x) => ({
@@ -2613,8 +2524,11 @@ const waitAndRetry = (job, rec, reason) => {
   ];
   const next = pool.length ? pool[(job.retries - 1) % pool.length] : null;
   if (next) adopt(job, asSource(next));
+  // (four copies are the most one round tries: a new day begins from none, and the one
+  // it starts with failing brings the whole list again)
+  if (daily) job.tried = (job.tried || []).filter((x) => x.kind === "language");
   stopActive(job.id, `no copy left to try right now (${reason}) — waiting`);
-  const delay = BACKOFF_MIN[Math.min(job.retries - 1, BACKOFF_MIN.length - 1)] * 60 * 1000;
+  const delay = daily ? 24 * 3600 * 1000 : BACKOFF_MIN[job.retries - 1] * 60 * 1000;
   job.status = "approved";
   job.phase = null;
   job.downloadSpeed = 0;
@@ -2623,7 +2537,7 @@ const waitAndRetry = (job, rec, reason) => {
   delete job.health;
   job.retryAt = isoAt(seams.wall() + delay);
   job.fallbackNote = null;
-  job.note = `No one is sharing any copy of this right now (${copies} tried) — trying again in about ${minutesText(delay)}`;
+  job.note = `No one is sharing any copy of this right now (${copies} tried) — trying again ${daily ? "tomorrow" : `in about ${minutesText(delay)}`}`;
   store.save();
   broadcast(job);
   console.log(`[download] ${job.id.slice(0, 6)} "${job.label || job.title}": ${reason}; round ${job.retries} of ${max} — again in ${minutesText(delay)}${next ? ` with ${String(next.infoHash).slice(0, 8)}…` : ""}`);
@@ -2644,8 +2558,8 @@ const demote = (job, reason) => {
 };
 
 // ---------- watching now: urgency ----------
-// A live job for this exact episode (or film) is what somebody is about to
-// watch: class NOW until `untilWall` (wall-clock ms). → the ids marked.
+// A live job for this exact episode (or film) is what somebody is about to watch:
+// class NOW until `untilWall` (wall-clock ms). → the ids marked.
 const URGENT_MAX_MS = 6 * 3600e3;
 const markUrgent = (match, untilWall, why = "someone is watching") => {
   if (!match || !match.imdbId) return [];
@@ -2820,24 +2734,24 @@ const finish = async (job, destPath) => {
   endOfJob(job);
   store.save();
 
-  // The viewer picked this title BY IMDb id; file that under the name the
-  // scanner is about to index it as, so the library copy is recognised as
-  // this exact title everywhere (detail page, Continue Watching, Up Next)
-  // instead of being re-guessed from a folder name. Only now, with the file
-  // really in the library — a declined or canceled job must not seed it.
+  // The viewer picked this title BY IMDb id; file that under the name the scanner is
+  // about to index it as, so the library copy is recognised as this exact title
+  // everywhere instead of being re-guessed from a folder name. Only now, with the file
+  // really in the library: a declined or canceled job must not seed it.
   imdb.remember(job.title, job.type, job.year, job.imdbId);
-  // Index it into the library FIRST, so the "done" update below already
-  // carries the library id (the downloads page's Play button), then tell
-  // everyone. (The scan also folds any history watched as a stream into the
-  // new file's title — profiles.js.)
+  // Index it into the library FIRST, so the "done" update below already carries the
+  // library id, then tell everyone. (The scan also folds any history watched as a
+  // stream into the new file's title: profiles.js.)
   scanner.scan(destPath);
+  if (job.another && job.profile) {
+    try { require("./versions").choose(job.profile, scanner.idForPath(destPath)); } catch {}
+  }
   broadcast(job);
   scanner.enrich();
   realtime.libraryUpdated();
-  // An episode's intro / recap / credits go on file NOW, while nobody is
-  // watching yet — not on its first play, and not whenever the background
-  // fill reaches it. Fire-and-forget; the audio pass still runs after
-  // enrichment and its answer, measured on the file, wins where it has one.
+  // An episode's intro / recap / credits go on file NOW, while nobody is watching yet.
+  // Fire-and-forget; the audio pass still runs after enrichment and its answer,
+  // measured on the file, wins where it has one.
   if (job.type === "show") {
     const libId = scanner.idForPath(destPath);
     if (libId) require("./introdetect").fillEpisode(libId).catch(() => {});
@@ -2856,7 +2770,7 @@ const finish = async (job, destPath) => {
   // No Hebrew subtitles anywhere, for somebody who watches with Hebrew ones:
   // one is translated in the background (media/subai.js; only with an AI key)
   try { require("./subai").landed(destPath, [job.profile, ...(job.also || [])].filter(Boolean)); } catch {}
-  // Aurora's share of that drive is counted again shortly (lib/drives recountSoon), not at the 6-hour round
+  // Aurora's share of that drive is counted again shortly (lib/drives recountSoon)
   try { drivesLib().recountSoon(destPath); } catch {}
   console.log(`[download] ${job.id.slice(0, 6)} done "${job.title}"`);
   tellReplace(job);
@@ -2864,10 +2778,9 @@ const finish = async (job, destPath) => {
   if (job.replaces) notify.send("Aurora: copy replaced", `"${job.label || job.title}" — ${job.replaces.byName || "someone"} replaced the copy (${job.replaces.reasonLabel || job.replaces.reason}).`);
   else notify.send("Aurora: download ready", `"${job.label || job.title}" is downloaded and in the library.`);
   // …and the person who asked for it hears on the devices where they switched
-  // notifications on — unless they said no under Settings ("Tell me when a
-  // download is ready", prefs.readyNotice). A smart download nobody asked for
-  // stays quiet, as it does in the apps. What the language check found is
-  // said either way (langLine).
+  // notifications on, unless they said no under Settings (prefs.readyNotice). A smart
+  // download nobody asked for stays quiet. What the language check found is said
+  // either way (langLine).
   const langLine = langLineOf(job);
   const askers = [...new Set([...(job.smart ? [] : [job.profile]), ...(job.also || [])].filter(Boolean))];
   for (const who of askers) {
@@ -2893,10 +2806,10 @@ const finish = async (job, destPath) => {
 };
 
 // ---------- what the healer (lib/healer.js) reads and may do ----------
-// The queue as a health picture: running jobs with their live records (the
-// stall clocks live there), how long the oldest approved job has waited with
-// a free slot, how many died in the last hour, whether the poller that
-// should be ticking actually is.
+// The queue as a health picture: running jobs with their live records (the stall
+// clocks live there), how long the oldest approved job has waited with a free slot,
+// how many died in the last hour, whether the poller that should be ticking actually
+// is.
 const queueHealth = () => {
   const nowMs = Date.now();
   const activeJobs = [];
@@ -2910,8 +2823,8 @@ const queueHealth = () => {
   return {
     active: activeJobs,
     activeCount: active.size,
-    // The number of jobs that may run RIGHT NOW (the setting, or 2 while
-    // someone is watching) — what "a slot is free" has to be measured against.
+    // The number of jobs that may run RIGHT NOW (the setting, or 2 while someone is
+    // watching): what "a slot is free" has to be measured against.
     maxActive: slots.cap,
     maxActiveSetting: slots.maxActive,
     holding: slots.holding,
@@ -2925,9 +2838,8 @@ const queueHealth = () => {
     doneLastDay: store.data.filter((j) => j.status === "done" && nowMs - (Date.parse(j.doneAt) || 0) < 86400e3).length,
     pollerExpected: [...active.values()].some((r) => !r.copying && (r.main.gid || (r.ch && r.ch.gid))),
     pollerRunning: !!poller,
-    // downloads v2: the queue judges stalls itself (media/dlhealth.js) and
-    // moves dead copies on (the healer must not restart them with the same
-    // copy); how many are stalled / slow / held back / waiting to retry
+    // the queue judges stalls itself (media/dlhealth.js) and moves dead copies on: the
+    // healer must not restart them with the same copy
     healthManaged: true,
     stalled: [...active.values()].filter((r) => r.health && (r.health.state === "stalled" || r.health.state === "dead")).length,
     slow: [...active.values()].filter((r) => r.health && r.health.state === "slow").length,
@@ -2949,10 +2861,10 @@ const liveInfoHashes = () => {
   }
   return out;
 };
-// Start over on a job that has stopped moving: drop its aria2 download (the
-// staging bytes stay, aria2 continues from them) and queue it again. Never
-// while a second source is being tried — the race is the remedy then, and
-// restarting the original would throw its head start away.
+// Start over on a job that has stopped moving: drop its aria2 download (the staging
+// bytes stay, aria2 continues from them) and queue it again. Never while a second
+// source is being tried: the race is the remedy then, and restarting the original
+// would throw its head start away.
 const restartJob = (id, why) => {
   const job = findJob(id);
   if (!job || job.status !== "downloading") return false;
@@ -2979,7 +2891,7 @@ const slots = () => {
     maxActive: s.maxActive, min: dlslots.MIN_ACTIVE, max: dlslots.MAX_ACTIVE,
     cap: s.cap, holding: s.holding, watching: s.watching, holdAt: dlslots.WATCH_HOLD,
     active: active.size,
-    // downloads v2: of those, the ones that count against the setting
+    // of those, the ones that count against the setting
     // (a stalled or slow-with-room one does not; a pack's episodes count once)
     counted: new Set([...active].filter(([, r]) => holdsSlot(r)).map(([id]) => keyOf(findJob(id)))).size,
     notCounted: [...active.values()].filter((r) => !holdsSlot(r)).length,
@@ -3022,21 +2934,20 @@ const resume = () => {
       }
       clearRace(job);
       job.status = "approved";
-      // (My List downloads, removed 2026-10-26, could leave a job "on hold":
-      // it is an ordinary queued job now and carries on from its bytes.)
+      // (a job an older version left "on hold" is an ordinary queued job)
       delete job.held;
       delete job.stalledRestarts;
       delete job.stalledBytes;
-      // (downloads v2: what lived only in the running engine starts over —
-      // a fresh grace, no hold-back; what was decided stays: the copies
-      // tried and set aside, the wait before trying again, the urgency)
+      // (what lived only in the running engine starts over: a fresh grace, no hold-back.
+      // What was decided stays: the copies tried and set aside, the wait before trying
+      // again, the urgency)
       delete job.health;
       delete job.heldBack;
       delete job.dupTries;
       if (job.heldSpans) for (const sp of job.heldSpans) if (!sp.to) sp.to = Date.now();
       if (job.note && !job.retryAt) job.note = job.fallbackNote || null;
-      // (a replacement that was waiting for the old copy to be free fetches
-      // and copies again — its hidden file is swept — and waits again)
+      // (a replacement that was waiting for the old copy to be free fetches and copies
+      // again, its hidden file swept, and waits again)
       delete job.replaceWait;
       // (progress is kept as it was — the engine continues from the staging
       // bytes, and the disk gate counts what is still to come)
@@ -3063,10 +2974,8 @@ module.exports = {
   list, listFor, create, approve, decline, cancel, cancelOwn, removeOwn, remove, resume, publicJob, publicJobFor, markSeen, pruneGone, diskGate,
   queueHealth, liveInfoHashes, restartJob, pumpNow, smartOnDisk, rawJobs, slots, setMaxActive,
   markUrgent, urgentAfter,
-  // Pure helpers, exported so test/downloads.test.js can pin the rules that
-  // decide where a file lands and whether a request needs approval — and the
-  // seams test/dlrace-queue.test.js uses to play the queue out against a fake
-  // engine (never in a running server).
+  // For the tests only, never in a running server: the pure rules, and the seams that
+  // play the queue out against a fake engine.
   _internals: {
     safeName, folderKey, chooseFolder, diskGate, destinationFor, store, typeOf,
     landingName, placeNoClobber, tempNameFor, nameTakenAny: nameTaken,

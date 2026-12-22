@@ -5,7 +5,7 @@
 // for the phone app.)
 //
 //   loading → find the server, restore the session
-//   offline → neither address answered; retry, and nothing else to do
+//   offline → neither address answered; it keeps looking by itself, and Retry looks at once
 //   gate    → have a server, need a profile
 //   home    → have both
 //   reset   → signed in, and the admin asked for a new password first. THIS
@@ -107,6 +107,9 @@ export type RootUi = {
   onLeaveProfile?: () => void;
 };
 
+// How long the offline screen waits before it looks again (and up to half as long again, so that a
+// house of TVs does not come back in one moment).
+const LOOK_AGAIN_MS = 6000;
 type Stage = 'loading' | 'offline' | 'gate' | 'login' | 'home' | 'reset' | 'banned';
 // What a sign-in says beside the profile and its token: the admin wants a new
 // password picked (`typed` is the password just entered, when one was).
@@ -170,7 +173,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       setLoadingNote('');
       const live = await resolveServer(s.serverUrl, (round, spent) => {
         markLaunch(`round${round}`, `after ${spent}ms`);
-        if (alive) setLoadingNote('Still connecting — waiting for the network…');
+        if (alive) setLoadingNote('Still connecting…');
       });
       markLaunch('server', live ? 'found' : 'none');
       if (!alive) return;
@@ -615,6 +618,24 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       onAudienceChange(null);
     };
   }, [stage, session.profileId]);
+
+  // The server that comes back is walked into without a press.
+  useEffect(() => {
+    if (stage !== 'offline') return;
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const look = () => {
+      timer = setTimeout(async () => {
+        const live = await resolveServer();
+        if (alive) live ? setBoot(n => n + 1) : look();
+      }, LOOK_AGAIN_MS * (1 + Math.random() / 2));
+    };
+    look();
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [stage]);
 
   const switchProfile = async () => {
     // this profile's rows leave the TV's home screen with it — and everything

@@ -1,23 +1,16 @@
-// The admin page's Actions tab (elia, 2026-10-08): the things whoever runs the
-// server otherwise needs a terminal for — update, install dependencies, run
-// the tests, back up, clear a cache, run a maintenance script — as buttons.
+// The admin page's Actions tab: what otherwise needs a terminal (update, install,
+// test, back up, clear a cache, run a maintenance script), as buttons.
 //
-// THE RULE: this is a fixed list. Every action is named here with the exact
-// program and arguments it runs, or the exact function it calls. Nothing the
-// browser sends is ever turned into a command, a path or an argument — a
-// request names an action id and that is all. An admin password is already a
-// lot of power; it is deliberately NOT a remote shell.
+// THE RULE: a fixed list. Every action names the exact program and arguments it
+// runs, or the function it calls. Nothing the browser sends becomes a command, a
+// path or an argument: a request names an action id and that is all.
 //
-// THE HEALER (lib/healer.js) may press a FEW of these by itself: only the
-// actions marked `healer: true` below, and never one on NEVER_BY_HEALER
-// whatever its flag says. It calls start(id, { by: "healer", why }) — the run
-// is recorded as the healer's, with the reason, and shows that way under
-// Recent runs. The route never passes `by`: a browser cannot claim to be it.
+// The healer (lib/healer.js) may press only the actions marked `healer: true`, and
+// never one on NEVER_BY_HEALER. Its runs are recorded as its own; the route never
+// passes `by`, so a browser cannot claim to be it.
 //
-// Each run keeps its output (capped) so the page can show it while it runs
-// and afterwards. One COMMAND runs at a time — two `npm install`s or a pull
-// under a running test would only break each other; the quick in-process
-// actions are not queued behind it.
+// Each run keeps its output (capped). One COMMAND runs at a time; the quick
+// in-process actions are not queued behind it.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -112,9 +105,8 @@ const emptyDir = (dir) => {
 const mb = (b) => `${(b / 1048576).toFixed(1)} MB`;
 
 // Restart through whatever supervises the server (lib/supervisor.js): a clean
-// shutdown, then the exit code that means "start me again now". When nothing
-// supervises it, nothing is stopped — the answer says so in a sentence.
-// Returns { ok, error? }.
+// shutdown, then the exit code that means "start me again now". With no supervisor
+// nothing is stopped, and the answer says so. Returns { ok, error? }.
 const restartSoon = (reason = "restart from the admin page") => {
   const supervisor = require("./supervisor");
   if (!supervisor.detect()) return { ok: false, error: supervisor.NOT_SUPERVISED };
@@ -123,13 +115,12 @@ const restartSoon = (reason = "restart from the admin page") => {
 };
 
 // ---------------------------------------------------------------- the list
-// kind "command": `steps` — fixed commands, run in order, stopping at the
-//                 first that fails.
-// kind "task":    `run(log, run, ctx)` — in-process; returns a sentence or throws.
-//                 ctx = { by, subject }: who started it, and (the healer only)
-//                 the one thing it is about. Never anything from a request.
+// kind "command": `steps`, fixed commands run in order, stopping at the first that fails.
+// kind "task":    `run(log, run, ctx)`, in-process; returns a sentence or throws.
+//                 ctx = { by, subject }: who started it, and (the healer only) the
+//                 one thing it is about. Never anything from a request.
 // `confirm` is the question the page asks first; `danger` paints the button.
-// `healer: true` — the healer may run it by itself (see the note at the top).
+// `healer: true`: the healer may run it by itself.
 const ACTIONS = [
   // ---- update ----
   {
@@ -444,10 +435,9 @@ const capture = (spec) =>
     child.on("close", () => resolve(out.trim()));
   });
 
-// Declined entries (jit.declinedList()) whose file is still in the library
-// but is no longer the file that was declined. A key is "<id>-<mtime>[|enc]";
-// `mtimeOf(id)` answers the file's mtime now, or null when it cannot be seen
-// (gone, or its drive unplugged) — which is NOT a change. Pure.
+// Declined entries (jit.declinedList()) whose file has changed since. A key is
+// "<id>-<mtime>[|enc]"; `mtimeOf(id)` answers the file's mtime now, or null when it
+// cannot be seen (gone, or its drive unplugged), which is NOT a change. Pure.
 const staleDeclined = (list, mtimeOf) => {
   const out = [];
   for (const d of list || []) {
@@ -459,9 +449,9 @@ const staleDeclined = (list, mtimeOf) => {
   return out;
 };
 
-// Never by the healer, under any circumstances — whatever a flag says. These
-// change the code, restart the server, run for many minutes, throw away a
-// cache people would notice, or reach outside (a real notification).
+// Never by the healer, whatever a flag says: these change the code, restart the
+// server, run for many minutes, throw away a cache people would notice, or send a
+// real notification.
 const NEVER_BY_HEALER = new Set(["update-all", "git-pull", "npm-install", "restart", "self-test", "subs-backfill", "notify-test", "clear-images", "clear-meta"]);
 const mayHealerRun = (a) => !!a && a.healer === true && !NEVER_BY_HEALER.has(a.id);
 
@@ -492,9 +482,8 @@ const getRun = (id) => {
 };
 
 // Start an action by id. Returns { run } at once; the work carries on.
-// opts (server-side callers only — the route passes none):
-//   by: "healer"   the healer is asking: refused unless the action is one it
-//                  may run; the run is recorded as its own
+// opts (server-side callers only, the route passes none):
+//   by: "healer"   refused unless the action is one it may run; recorded as its own
 //   why            one sentence, kept with the run
 //   subject        the one thing it is about (handed to a task as ctx.subject)
 //   onDone(run)    called once with the finished run

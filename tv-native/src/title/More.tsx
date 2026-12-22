@@ -147,7 +147,7 @@ function EpisodeMenu({page, ep}: {page: TitlePage; ep: Ep}) {
       {first([
         <Line key="seen" icon={seen ? 'close' : 'check'} label={seen ? 'Mark as not watched' : 'Mark as watched'} uiId="detail.episode.watched" onPress={now(() => page.mark([ep], !seen))} />,
         ep.season > 0 && ep.episode > 1 && (
-          <Line key="upto" icon="list" label="Watched up to here" uiId="detail.season.watched" onPress={now(() => page.mark(upTo, true, `Watched up to ${epCode(ep)}`))} />
+          <Line key="upto" icon="check" label="Watched up to here" uiId="detail.season.watched" onPress={now(() => page.mark(upTo, true, `Watched up to ${epCode(ep)}`))} />
         ),
         !!p && p.position > 10 && <Line key="restart" icon="refresh" label="Start from the beginning" uiId="detail.restart" onPress={now(() => page.play(ep, true))} />,
         ((page.canGet && !page.kids) || ep.files.length > 1) && (

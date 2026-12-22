@@ -1,5 +1,5 @@
-// "Problem with this copy? → Get another version" — the routes. The rules
-// are media/replace.js; this only says who is asking.
+// "Problem with this copy? → Get another version": the routes. The rules are
+// media/replace.js; this only says who is asking.
 //
 //   GET  /api/replace/:id?profile=     what the sheet needs: the copy, the reasons, a replacement on its way
 //   GET  /api/replace/:id/sources?profile=&reason=   the title's other sources (the copy being replaced left out;
@@ -12,9 +12,8 @@ const realtime = require("../realtime");
 
 const router = express.Router();
 
-// Who is asking: the session's profile in closed mode, else the profile id
-// the client names (open mode trusts that everywhere) — and, in closed mode,
-// a profile the session is not is refused.
+// Who is asking: the session's profile in closed mode (any other is refused), else
+// the profile id the client names.
 const viewerFor = (req, profileId) => {
   const authz = require("../lib/authz");
   const profiles = require("../profiles");

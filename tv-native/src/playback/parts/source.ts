@@ -71,7 +71,7 @@ export const useSource = (p: Session) => {
       headers: mediaHeaders(),
       bufferConfig: buffersFor(p.lowRam, size > 0 && long > 0 ? size / long : 0),
       minLoadRetryCount: MIN_LOAD_RETRY,
-      // only for the address it was made for: the same file again after an error has its own place
+      // only for the address it was made for: the same file again after an error comes with its own place
       ...(p.startAt && p.startAt.uri === uri ? {startPosition: p.startAt.ms} : {}),
       // what the phone's lock screen shows
       ...(PHONE

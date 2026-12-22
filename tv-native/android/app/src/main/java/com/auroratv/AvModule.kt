@@ -20,6 +20,8 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.WritableMap
+import java.util.concurrent.FutureTask
+import kotlin.concurrent.thread
 
 /**
  * PICTURE AND SOUND ("AuroraAv", TV round 2026-10-19; tv-native/src/av.ts).
@@ -45,10 +47,11 @@ import com.facebook.react.bridge.WritableMap
  *    pleases — mid-start, after the picture is up. The window's preferred mode
  *    is asked for BEFORE the film is handed to the player; the promise
  *    resolves once the display says it changed (DisplayListener) plus
- *    `settleMs`, or after `waitMs` whatever happened: the blackout (1–3 s on
- *    most TVs) falls on the loading screen, never over the picture or the
- *    first words. One switch per film; none at all when the screen already
- *    shows the rate (30 on 60 Hz) or has no mode that fits.
+ *    `settleMs` and the TV takes the sound it took before, or after `waitMs`
+ *    whatever happened: the blackout (1–3 s on most TVs) falls on the loading
+ *    screen, never over the picture or the first words. One switch per film;
+ *    none at all when the screen already shows the rate (30 on 60 Hz) or has
+ *    no mode that fits.
  *  - restoreFrameRate(delayMs): no preferred mode again (the system's own),
  *    after `delayMs` — cancelled by a match asked meanwhile, so the next
  *    episode at the same rate does not blink twice.
@@ -133,19 +136,9 @@ class AvModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
     out.putArray("dv", Arguments.fromList(dv.toList()))
     out.putArray("audioDecode", Arguments.fromList(audioDecode.toList()))
 
-    // passthrough: ExoPlayer's own answer (DefaultAudioSink asks exactly this)
-    val pass = mutableListOf<String>()
-    var maxCh = 2
-    try {
-      val ac = AudioCapabilities.getCapabilities(ctx, AudioAttributes.DEFAULT, null)
-      maxCh = ac.maxChannelCount
-      for ((key, mc) in AvVocab.PASSTHROUGH) {
-        val f = Format.Builder().setSampleMimeType(mc.first).setChannelCount(mc.second).setSampleRate(48000).build()
-        if (ac.isPassthroughPlaybackSupported(f, AudioAttributes.DEFAULT)) pass.add(key)
-      }
-    } catch (_: Throwable) {}
-    out.putArray("passthrough", Arguments.fromList(pass))
-    out.putInt("maxChannels", maxCh)
+    val sound = soundOut()
+    out.putArray("passthrough", Arguments.fromList(sound.first))
+    out.putInt("maxChannels", sound.second)
 
     // the screen: what it shows as HDR, and its modes
     val display = displayOf()
@@ -176,6 +169,34 @@ class AvModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
       out.putMap("display", d)
     }
     return out
+  }
+
+  /** What the TV or the soundbar takes as it is, and in how many channels: ExoPlayer's own answer
+   *  (DefaultAudioSink asks exactly this). */
+  private fun soundOut(): Pair<List<String>, Int> {
+    val pass = mutableListOf<String>()
+    var maxCh = 2
+    try {
+      val ac = AudioCapabilities.getCapabilities(ctx, AudioAttributes.DEFAULT, null)
+      maxCh = ac.maxChannelCount
+      for ((key, mc) in AvVocab.PASSTHROUGH) {
+        val f = Format.Builder().setSampleMimeType(mc.first).setChannelCount(mc.second).setSampleRate(48000).build()
+        if (ac.isPassthroughPlaybackSupported(f, AudioAttributes.DEFAULT)) pass.add(key)
+      }
+    } catch (_: Throwable) {}
+    return Pair(pass, maxCh)
+  }
+
+  /** The connection drops while the screen changes: until the TV takes again what it took before, the
+   *  player would build a stereo output. The ms this took, SOUND_WAIT_MS at most. */
+  private fun soundBack(before: Pair<List<String>, Int>): Long {
+    val t0 = SystemClock.uptimeMillis()
+    while (true) {
+      val now = soundOut()
+      val ms = SystemClock.uptimeMillis() - t0
+      if ((now.first.containsAll(before.first) && now.second >= before.second) || ms >= SOUND_WAIT_MS) return ms
+      Thread.sleep(100)
+    }
   }
 
   @Suppress("DEPRECATION")
@@ -222,6 +243,9 @@ class AvModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
       }
       val dm = ctx.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
       val t0 = SystemClock.uptimeMillis()
+      // (asked beside the change: the answer takes a moment, and is only needed at the end)
+      val sound = FutureTask { if (System.getProperty(PASSTHROUGH_PROP) == "0") Pair(emptyList(), 0) else soundOut() }
+      thread(name = "aurora-av-sound") { sound.run() }
       var done = false
       lateinit var listener: DisplayManager.DisplayListener
       val finish = { timedOut: Boolean ->
@@ -230,12 +254,16 @@ class AvModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
           try { dm.unregisterDisplayListener(listener) } catch (_: Throwable) {}
           val switchMs = SystemClock.uptimeMillis() - t0
           main.postDelayed({
-            promise.resolve(result(true).apply {
-              putDouble("fromHz", Math.round(cur.refreshRate * 1000.0) / 1000.0)
-              putDouble("toHz", Math.round(pick.hz * 1000.0) / 1000.0)
-              putDouble("ms", switchMs.toDouble())
-              putBoolean("timedOut", timedOut)
-            })
+            thread(name = "aurora-av-sound") {
+              val soundMs = soundBack(sound.get())
+              promise.resolve(result(true).apply {
+                putDouble("fromHz", Math.round(cur.refreshRate * 1000.0) / 1000.0)
+                putDouble("toHz", Math.round(pick.hz * 1000.0) / 1000.0)
+                putDouble("ms", switchMs.toDouble())
+                putDouble("soundMs", soundMs.toDouble())
+                putBoolean("timedOut", timedOut)
+              })
+            }
           }, if (timedOut) 0L else settleMs.toLong())
         }
       }
@@ -284,5 +312,6 @@ class AvModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
   companion object {
     /** Read by react-native-video's audio sink (the patch): "0" = plain stereo PCM only. */
     const val PASSTHROUGH_PROP = "aurora.audio.passthrough"
+    private const val SOUND_WAIT_MS = 2000L
   }
 }

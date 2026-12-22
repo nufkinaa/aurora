@@ -5,7 +5,7 @@
 import {assignSlots, outside, SPARES, Slots} from '../../src/shelfPool';
 import {heldWindow, rowWindow, restWindow, Dir, MARGINS, RowGeom} from '../../src/rowWindow';
 
-const GEOM: RowGeom = {step: 138, cardW: 124, contentLeft: 84, viewportW: 960, lead: 1};
+const GEOM: RowGeom = {step: 138, cardW: 124, contentLeft: 84, right: 48, viewportW: 960, lead: 1};
 const key = (i: number) => `t${i}`;
 const idx = (k: string) => Number(k.slice(1));
 

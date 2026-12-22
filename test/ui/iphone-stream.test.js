@@ -80,7 +80,7 @@ ui.test("an iPhone's stream that errors after playing a while is the same stream
   assert.equal(await srcOf(page), plain, "the same stream (no &v=h264, no offset job)");
   const now = await player.clock(page);
   assert.ok(now >= at - 2, `the same spot: ${at}s before, ${now}s after`);
-  assert.equal(await page.locator("#toasts .toast", { hasText: "re-encoding" }).count(), 0, "no 'refused the fast path'");
+  assert.equal(await page.locator(".player-error").count(), 0);
   assert.equal(marks.all.filter((m) => m.name === "media-error" && m.did === "h264").length, 0);
 });
 
@@ -109,7 +109,7 @@ ui.test("an iPhone's stream that stops coming (segments asked for and never answ
   await player.advancing(page, { by: 1, timeout: 30000 });
   assert.equal(await srcOf(page), plain);
   assert.equal(await page.locator(".player .player-error").count(), 0);
-  assert.equal(await page.locator("#toasts .toast", { hasText: "re-encoding" }).count(), 0);
+  assert.equal(await page.locator(".player-error").count(), 0);
 });
 
 ui.test("the server away for ten seconds under an iPhone: the same stream at the same spot afterwards — not the full encode from 0:00", {
@@ -142,7 +142,7 @@ ui.test("the server away for ten seconds under an iPhone: the same stream at the
   assert.equal(await srcOf(page), plain, "the same stream (no offset job, no encode)");
   assert.deepEqual(encodes, [], "nothing asked of the full encode");
   assert.equal(marks.all.filter((m) => m.name === "media-error" && m.did === "h264").length, 0, JSON.stringify(marks.all));
-  assert.equal(await page.locator("#toasts .toast", { hasText: "re-encoding" }).count(), 0);
+  assert.equal(await page.locator(".player-error").count(), 0);
 });
 
 // The same on a computer, with a film played as the file itself. Before: the first error of

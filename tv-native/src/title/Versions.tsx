@@ -4,7 +4,7 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {ActivityIndicator, FlatList, StyleSheet} from 'react-native';
 import Line from '../components/Line';
-import Sheet, {Group, Say, sheetStyles, Wrong} from '../components/Sheet';
+import Sheet, {LIST_FADE, Group, Say, sheetStyles, Wrong} from '../components/Sheet';
 import Words from '../components/Words';
 import {api, Copy, Stream} from '../api';
 import {closeOverlay, openPanel} from '../overlay';
@@ -136,7 +136,7 @@ function AllFiles({page, ep, name, streams, onGet, onClose}: {page: TitlePage; e
           style={styles.files}
           contentContainerStyle={sheetStyles.body}
           showsVerticalScrollIndicator={false}
-          fadingEdgeLength={28}
+          fadingEdgeLength={LIST_FADE}
           initialNumToRender={8}
           windowSize={7}
           renderItem={({item, index}) => <FileLine s={item} focus={only == null && !index} onPress={setFile} />}

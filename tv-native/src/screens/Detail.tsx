@@ -8,7 +8,7 @@ import Btn from '../components/Btn';
 import {ALL_IN_ORDER} from '../components/Card';
 import Column, {ColumnApi} from '../components/Column';
 import Ends from '../components/Ends';
-import {GAP, HeroPicture, Name, styles as hero} from '../components/HomeHero';
+import {Acts, GAP, HeroPicture, Name, styles as hero} from '../components/HomeHero';
 import Icon from '../components/Icon';
 import NavRail from '../components/NavRail';
 import Row from '../components/Row';
@@ -28,13 +28,14 @@ import {onMyList, setMyList} from '../myList';
 import {openItem} from '../openItem';
 import {openActions, overlayOpen} from '../overlay';
 import {fallbackSources, streamPlayItem} from '../playBest';
+import {dropAhead, warmStart} from '../playback/ahead';
 import {warmItem} from '../prefetch';
 import {isEarly} from '../releaseWords';
 import {whenSettled} from '../settle';
 import {titleShown} from '../telemetry';
-import theme, {EASE, useTvMetrics} from '../theme';
+import theme, {EASE, onPicture, useTvMetrics} from '../theme';
 import {People, useBelow} from '../title/Below';
-import {airedOf, asCard, At, copiesOf, Ep, epCode, episodesOf, factsOf, fileOf, findEp, isWatched, likedOf, placeIn, playWord} from '../title/data';
+import {airedOf, asCard, At, copiesOf, Ep, epCode, episodesOf, factsOf, fileOf, findEp, isWatched, likedOf, placeIn, playWord, progressOf} from '../title/data';
 import Episodes from '../title/Episodes';
 import {jobOf, waited, wishOf} from '../title/get';
 import {openMore, TitlePage} from '../title/More';
@@ -297,13 +298,26 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
       on = false;
     };
   }, [missing]);
+  const onPlay = useRef(false);
+  const begun = useRef<string | null>(null);
+  const saved = progressOf(t, state, place.ep);
+  const savedNow = useRef(saved);
+  savedNow.current = saved;
+  const left = place.resume ? saved?.position : 0;
   useEffect(() => {
-    if (!ready || !file) return;
+    if (!ready || !file || !live || !profileId) return;
     return whenSettled(() => {
-      api.item(file.id, profileId).catch(() => {});
-      if (place.resume) api.keyframes(file.id).catch(() => {});
+      warmStart(file.id, profileId, savedNow.current, onPlay.current).then(url => {
+        if (url) begun.current = url;
+      });
     }, 600);
-  }, [ready, file, place.resume, profileId]);
+  }, [ready, file, live, left, profileId]);
+  useEffect(
+    () => () => {
+      if (begun.current) dropAhead(begun.current);
+    },
+    [],
+  );
   useEffect(() => {
     if (!t.imdbId || !t.trailers.length) return;
     return whenSettled(() => {
@@ -461,31 +475,38 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
               </Animated.View>
             </>
           )}
-          <View style={hero.actions}>
-            {/* one and the same button whatever it says, so that focus stays on it */}
-            <Btn
-              uiId="detail.play"
-              ref={playRef as never}
-              primary
-              icon={waiting || nothing ? undefined : 'play'}
-              label={waiting ? 'Keep browsing' : nothing || (ready ? playWord(t, place, !!asked) : 'Play')}
-              busy={asking || eager}
-              dim={!!nothing}
-              hasTVPreferredFocus
-              edgeLeft
-              onFocusChange={onHero}
-              onPress={() => (waiting ? leave() : sure ? play(place.ep) : setEager(true))}
-            />
-            {waiting ? (
-              job && job.mine !== false ? <Btn key="stop" uiId="detail.download.cancel" label="Stop" onFocusChange={onHero} onPress={stop} /> : null
-            ) : (
+          <Acts main={playRef}>
+            {first => (
               <>
-                {season ? <Btn key="episodes" uiId="detail.season.open" label="Episodes" onFocusChange={onHero} onPress={() => strip.current?.focus()} /> : null}
-                <Btn key="list" uiId="detail.mylist" label="" icon={listed ? 'check' : 'plus'} onFocusChange={onHero} onPress={() => list(!listed)} />
-                <Btn key="more" uiId="detail.more" label="" icon="more" onFocusChange={onHero} onPress={() => openMore(page)} />
+                {/* one and the same button whatever it says, so that focus stays on it */}
+                <Btn
+                  uiId="detail.play"
+                  ref={first as never}
+                  primary
+                  icon={waiting || nothing ? undefined : 'play'}
+                  label={waiting ? 'Keep browsing' : nothing || (ready ? playWord(t, place, !!asked) : 'Play')}
+                  busy={asking || eager}
+                  dim={!!nothing}
+                  hasTVPreferredFocus
+                  edgeLeft
+                  onFocusChange={on => {
+                    onPlay.current = on;
+                    onHero(on);
+                  }}
+                  onPress={() => (waiting ? leave() : sure ? play(place.ep) : setEager(true))}
+                />
+                {waiting ? (
+                  job && job.mine !== false ? <Btn key="stop" uiId="detail.download.cancel" label="Stop" onFocusChange={onHero} onPress={stop} /> : null
+                ) : (
+                  <>
+                    {season ? <Btn key="episodes" uiId="detail.season.open" label="Episodes" onFocusChange={onHero} onPress={() => strip.current?.focus()} /> : null}
+                    <Btn key="list" uiId="detail.mylist" label="" icon={listed ? 'check' : 'plus'} onFocusChange={onHero} onPress={() => list(!listed)} />
+                    <Btn key="more" uiId="detail.more" label="" icon="more" onFocusChange={onHero} onPress={() => openMore(page)} />
+                  </>
+                )}
               </>
             )}
-          </View>
+          </Acts>
         </View>
         {rows.map((key, i) => (
           <View
@@ -521,7 +542,7 @@ const styles = StyleSheet.create({
   column: {position: 'absolute', top: 0, left: 0, right: 0},
   facts: {flexDirection: 'row', alignItems: 'center', gap: 16, height: 22, marginTop: 8},
   score: {flexDirection: 'row', alignItems: 'center', gap: 5},
-  fact: {color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600'},
+  fact: {...onPicture, color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600'},
   storyRoom: {minHeight: 52},
-  story: {color: colors.textDim, fontSize: 17, lineHeight: 23, maxWidth: 560, marginTop: 6},
+  story: {...onPicture, color: colors.text, fontSize: 17, lineHeight: 23, maxWidth: 560, marginTop: 6},
 });

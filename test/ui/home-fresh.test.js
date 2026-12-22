@@ -8,7 +8,7 @@
 //
 // Home's answers here are made up (page.route) so they can be big and can
 // change in every way the server's do: shelves reordered, one dropped, a new
-// one on top, cards re-ranked, a NEW tag. Desktop and phone, both looks.
+// one on top, cards re-ranked, one just added. Desktop and phone, both looks.
 const assert = require("node:assert/strict");
 const { suite } = require("./helpers");
 
@@ -43,13 +43,13 @@ const answerA = (lib) => ({
 });
 // The server's next answer: a new shelf on top, the first two shelves'
 // cards re-ranked (reversed), the third shelf dropped, the rest of the
-// shelves in reverse order, one title in the first shelf tagged NEW.
+// shelves in reverse order, one title in the first shelf just added.
 const answerB = (lib) => {
   const a = answerA(lib);
   const rows = a.rows.map((r) => ({ ...r, items: r.items.slice() }));
   rows[0].items.reverse();
   rows[1].items.reverse();
-  rows[0].items = rows[0].items.map((x) => (x.id === "fake-recs-1" ? { ...x, badge: { text: "NEW", tone: "new" } } : x));
+  rows[0].items = rows[0].items.map((x) => (x.id === "fake-recs-1" ? { ...x, addedAt: Date.now() } : x));
   rows[rows.length - 1].items.reverse(); // "movies", far below the screen
   const [r0, r1, , ...rest] = rows;
   return { hero: a.hero, rows: [{ id: "party", title: "Shelf party", items: Array.from({ length: 6 }, (_, i) => item(lib, "party", i)) }, r0, r1, ...rest.reverse()] };
@@ -181,12 +181,12 @@ ui.test("Home paints from the kept copy before /api/home answers, and the new an
   assert.deepEqual(after.cards.map((c) => [c.row, c.i, c.title, c.x, c.y]), before.cards.map((c) => [c.row, c.i, c.title, c.x, c.y]), "a card on screen moved or changed");
   assert.equal(await homeData(page, "homeMoved"), "0");
   assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.dataset.testMark), "focused", "the focused card is still the focused node");
-  // the data on screen updated in place: the NEW tag on "RECS Title 1"
+  // the data on screen updated in place: "RECS Title 1" says New
   const tagged = await page.evaluate(() => {
     const c = [...document.querySelectorAll('#app [data-row-id="recs"] .row-scroller > .card')].find((x) => /^RECS Title 1\b/.test(x.getAttribute("aria-label") || ""));
-    return c ? !!c.querySelector('.card-tag[data-t="NEW"]') : null;
+    return c ? [...c.querySelectorAll(".mark")].some((m) => m.textContent === "New") : null;
   });
-  if (before.cards.some((c) => c.title === "RECS Title 1")) assert.equal(tagged, true, "the NEW tag is drawn in place");
+  if (before.cards.some((c) => c.title === "RECS Title 1")) assert.equal(tagged, true, "New is drawn in place");
   // the new shelf did not push in on top: it waits below the shelves on screen
   const order = await rowOrder(page);
   assert.notEqual(order[0], "party");
@@ -272,6 +272,31 @@ ui.test("a profile made a kids one since the copy was kept is not painted from i
   assert.equal(await page.evaluate(() => document.querySelectorAll("#app [data-row-id]").length), 0, "the grown-up copy is not painted for the kids profile");
   g.open();
   st.hold = null;
+});
+
+ui.test("the large picture belongs to the title on the page: another title a moment later, both pictures on their way; and one that has none", { allow: [/Failed to load resource/] }, async ({ page, goto, signIn, freshProfile }) => {
+  await page.route(/\/img\/ext\?/, async (route) => {
+    const u = decodeURIComponent(route.request().url());
+    if (/tt7000003/.test(u)) return route.fulfill({ status: 404, body: "" });
+    await new Promise((r) => setTimeout(r, /tt7000001/.test(u) ? 350 : 200));
+    await route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="9"/>' }).catch(() => {});
+  });
+  await signIn(await freshProfile());
+  await goto("#/");
+  await page.evaluate(async () => {
+    const { hero } = await import("/js/hero.js");
+    const spec = (n) => ({ item: { id: `tt700000${n}`, imdbId: `tt700000${n}`, title: `Title ${n}` }, facts: [], actions: [] });
+    window._h = hero(spec(1));
+    document.querySelector("#app .screen").prepend(window._h.node);
+    window._set = (n) => window._h.set(spec(n));
+    window._set(2);
+  });
+  const pictures = () => page.evaluate(() => [...window._h.node.querySelectorAll(".hero-img")].map((i) => /tt700000\d/.exec(decodeURIComponent(i.src))[0]).join());
+  await page.waitForTimeout(1500);
+  assert.equal(await pictures(), "tt7000002");
+  await page.evaluate(() => window._set(3));
+  await page.waitForTimeout(1500);
+  assert.equal(await pictures(), "");
 });
 
 ui.run({ concurrency: 2 });

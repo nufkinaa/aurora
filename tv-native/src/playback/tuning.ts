@@ -2,6 +2,7 @@
 // a real line, so they are no constants of the build. What it does not say keeps this build's value.
 import {api} from '../api';
 import {setPlayerTuning} from '../av';
+import {isPhone} from '../formFactor';
 
 type Tuning = {
   /** film that must be there before the first picture, and after a stall */
@@ -29,6 +30,15 @@ type Tuning = {
   bufferCap: boolean;
   capHeapPct: number;
   capBackBufferMs: number;
+  /** the film's first bytes are asked for before there is a player (ahead.ts): at most this much, this
+   *  much with little memory, and this much while Play is only in focus (0 = not then) */
+  headStart: boolean;
+  headStartMb: number;
+  headStartLowRamMb: number;
+  headStartPageKb: number;
+  /** after the screen says it changed its rate: this long more before the film, or its first second is
+   *  lost to a screen that is still dark */
+  rateSettleMs: number;
 };
 
 /** What this build does when the server says nothing. */
@@ -47,6 +57,11 @@ export const TUNING_DEFAULTS: Tuning = {
   bufferCap: true,
   capHeapPct: 45,
   capBackBufferMs: 10000,
+  headStart: false,
+  headStartMb: 8,
+  headStartLowRamMb: 4,
+  headStartPageKb: 0,
+  rateSettleMs: 1200,
 };
 
 /** The server's answer over the defaults; anything odd is ignored. */
@@ -81,6 +96,15 @@ export const applyTuning = (raw: unknown, base: Tuning = TUNING_DEFAULTS): Tunin
   if (heap != null) out.capHeapPct = heap;
   const back = num(r.capBackBufferMs, 0, 30000);
   if (back != null) out.capBackBufferMs = back;
+  if (typeof r.headStart === 'boolean') out.headStart = r.headStart;
+  const ahead = num(r.headStartMb, 1, 16);
+  if (ahead != null) out.headStartMb = ahead;
+  const aheadLow = num(r.headStartLowRamMb, 1, 8);
+  if (aheadLow != null) out.headStartLowRamMb = aheadLow;
+  const page = num(r.headStartPageKb, 0, 4096);
+  if (page != null) out.headStartPageKb = page;
+  const settle = num(r.rateSettleMs, 0, 4000);
+  if (settle != null) out.rateSettleMs = settle;
   return out;
 };
 
@@ -97,9 +121,10 @@ export const refreshTuning = (): void => {
     .tvTuning()
     .then(raw => {
       current = applyTuning(raw);
+      if (isPhone()) current.headStart = false; // (measured on TVs only)
       setPlayerTuning(current);
     })
     .catch(() => {
-      // what we have stands
+      asked = 0; // what we have stands, and the next one asks again
     });
 };

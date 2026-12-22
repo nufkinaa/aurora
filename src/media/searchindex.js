@@ -1,9 +1,6 @@
-// Fuzzy title search over the library + the cached streaming catalog.
-// Measured before this existed: any 1-character typo
-// returned zero library results, punctuation was load-bearing ("honey dont"
-// found nothing), and the catalog fallback cost 370–920ms of upstream per
-// keystroke. This index answers typo'd, half-typed and mis-spaced queries
-// from memory in well under a millisecond per candidate set.
+// Fuzzy title search over the library + the cached streaming catalog: answers
+// typo'd, half-typed and mis-spaced queries from memory, in well under a millisecond
+// per candidate set.
 //
 // Ranking tiers (higher wins; library beats catalog inside a tier):
 //   100 exact normalized title
@@ -55,10 +52,9 @@ const editWithin = (a, b, max) => {
   return prev[lb] <= max;
 };
 
-// Does ONE query word land on any title word? (prefix, typo budget, or
-// substring for longer words.) 3-letter words get typo tolerance ONLY for
-// pure transpositions ("teh" → "the") — a general edit budget of 1 at that
-// length matches a third of the dictionary ("man" would pull in men/mad/map).
+// Does ONE query word land on any title word? (prefix, typo budget, or substring for
+// longer words.) 3-letter words are only forgiven a transposition ("teh" → "the"):
+// an edit budget of 1 at that length matches a third of the dictionary.
 const wordHits = (qw, titleWords) => {
   // Digit words (years, sequel numbers) match by PREFIX only — a fuzzy
   // budget would make "2016" hit 2019/2015/2026, i.e. half the catalog.
@@ -80,10 +76,9 @@ const wordHits = (qw, titleWords) => {
 const fuzzyWordMatch = (queryWords, titleWords) =>
   queryWords.length > 0 && queryWords.every((qw) => wordHits(qw, titleWords));
 
-// Score one entry for a normalized query. 0 = no match. The year token
-// (entry.wordsWithYear) joins the word pool ONLY when the query carries at
-// least one non-digit word — a bare "20" prefix-matching every 20xx year
-// would score the whole catalog at tier 80.
+// Score one entry for a normalized query. 0 = no match. The year joins the word pool
+// ONLY when the query carries a non-digit word: a bare "20" would prefix-match every
+// 20xx year and score the whole catalog at tier 80.
 const scoreTitle = (nq, qWords, entry, useYear = qWords.some((w) => !/^\d+$/.test(w))) => {
   const nt = entry.normTitle;
   if (!nt) return 0;
@@ -116,9 +111,8 @@ const entryFor = (item, inLibrary) => {
     inLibrary: !!inLibrary,
     normTitle,
     words: normTitle.split(" ").filter(Boolean),
-    // The year as a searchable word — kept SEPARATE so scoring can include
-    // it only for queries that also carry a real word ("dune 2021",
-    // "arrival 2") and never for a bare digit prefix ("20" → everything).
+    // The year as a searchable word, kept SEPARATE so scoring can leave it out for a
+    // bare digit prefix.
     wordsWithYear: item.year
       ? [...normTitle.split(" ").filter(Boolean), String(item.year)]
       : null,
@@ -139,9 +133,9 @@ const build = () => {
     : [];
   for (const item of catalog) {
     if (!item.imdbId || !item.poster) continue;
-    // A catalog twin of an owned title is the library entry's job to answer —
-    // trendingCached already ran the identity matcher (inLibrary), and the
-    // title+year belt catches anything it left.
+    // A catalog twin of an owned title is the library entry's job to answer.
+    // trendingCached already ran the identity matcher (inLibrary); the title+year check
+    // catches what it left.
     if (item.inLibrary) continue;
     if (seenTitles.has(`${item.type}|${norm(item.title)}|${item.year || ""}`)) continue;
     out.push(entryFor(item, false));
@@ -163,15 +157,14 @@ const ensureFresh = () => {
   }
 };
 
-// Top suggestions for a query: tiny objects, library-first inside each tier.
-// The dropdown should never look dead while the user is telling us MORE —
-// so below the strict tiers sit two fillers (elia: "always recommend,
-// keep it between 4 and 10 when we can"):
-//   40+ most-of-the-words — ≥half the query words land ("arrival 2" while
-//       typing a year no longer zeroes everything)
-//   related — when real matches still number <4, top-rated titles sharing
-//       a genre with the best hit fill the list to ~8, each tagged
-//       `relatedTo` so the client can label them honestly.
+// Top suggestions for a query: tiny objects, library-first inside each tier. The
+// dropdown keeps 4 to 10 suggestions when it can, so below the strict tiers sit two
+// fillers:
+//   40+ most-of-the-words: at least half the query words land ("arrival 2"
+//       while typing a year)
+//   related: with fewer than 4 real matches, top-rated titles sharing a genre
+//       with the best hit fill the list to about 8, each tagged `relatedTo`
+//       so the client can label them honestly.
 const MIN_FILL = 4; // fewer real matches than this triggers the related fill
 const FILL_TO = 8; // related fill aims here; real matches may reach `limit`
 const suggest = (q, opts = {}) => {

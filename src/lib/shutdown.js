@@ -1,28 +1,19 @@
-// Stopping well, so that a restart is cheap and safe.
+// Stopping well, so that a restart is cheap and safe. On SIGTERM / SIGINT (on
+// Windows, which has no SIGTERM to catch: CTRL-BREAK, a closing console, or the
+// keeper asking over its channel) the server:
 //
-// On SIGTERM / SIGINT (and, on Windows, CTRL-BREAK, a closing console, or the
-// keeper asking over its channel — Windows has no SIGTERM to catch) the
-// server:
+//   1. flushes every store with a pending write, first, whatever happens next;
+//   2. tells every WebSocket client "restarting" and closes with code 1012, so that they
+//      reconnect with a random delay instead of all at once;
+//   3. stops accepting connections and lets the answers in flight finish, for a few
+//      seconds at most. A film being streamed is not waited for: its player asks again
+//      with a Range;
+//   4. runs the registered hooks and ends the helper processes it owns (ffmpeg, OCR);
+//   5. flushes the stores again and exits with the code its supervisor reads
+//      (lib/supervisor.js EXIT).
 //
-//   1. flushes every JSON store with a pending write (first, so it is done
-//      whatever happens next),
-//   2. tells every WebSocket client "restarting — come back in a moment" and
-//      closes the sockets with code 1012 (service restart): the clients
-//      reconnect with a random delay instead of all at once,
-//   3. stops accepting connections and lets the answers in flight finish,
-//      for a few seconds at most (a film being streamed cannot "finish"; its
-//      player asks again with a Range and carries on — so once only films are
-//      left there is nothing to wait for, and every second away is one less in
-//      a viewer's buffer),
-//   4. runs the registered hooks (the download engine's tidy stop, …) and
-//      ends the helper processes it owns (ffmpeg, OCR): none is left behind,
-//   5. flushes the stores again, for anything saved meanwhile, and exits with
-//      the code its supervisor reads (lib/supervisor.js EXIT).
-//
-// A hard deadline stands over all of it: whatever is stuck, the process is
-// gone within HARD_MS, stores flushed. A second signal skips the waiting.
-//
-// Nothing here runs at require time. server.js calls install({ server }).
+// A hard deadline stands over all of it: the process is gone within HARD_MS, stores
+// flushed. A second signal skips the waiting. server.js calls install({ server }).
 "use strict";
 
 const GRACE_MS = 4000; // answers in flight get this long
@@ -169,9 +160,9 @@ const install = ({ server } = {}) => {
   for (const sig of ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"]) {
     try { process.on(sig, onSignal(sig)); } catch {}
   }
-  // The keeper's channel: its "stop" (Windows cannot deliver SIGTERM to a
-  // child), and its going away — a server whose keeper died stops too, so
-  // that whatever restarts the keeper finds the port free.
+  // The keeper's channel: its "stop" (Windows cannot deliver SIGTERM to a child), and
+  // its going away. A server whose keeper died stops too, so that whatever restarts
+  // the keeper finds the port free.
   if (typeof process.send === "function") {
     process.on("message", (m) => {
       if (!m || typeof m !== "object") return;
