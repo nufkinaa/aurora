@@ -7,7 +7,7 @@
 // what made D-pad movement stutter.
 //
 // TWO IMPLEMENTATIONS, ONE SWITCH (render.ts `nativeOn.card`, read once at
-// startup; docs/qa/native-lab/). Off — the default — the export is today's body
+// startup). Off — the default — the export is today's body
 // (`JsCard`). On, it is `NativeCard`, which derives exactly the same values and
 // hands the DRAWN layers (blur-up, picture, tile gradient, shades, brighten) to
 // the AuroraCard Fabric view (AuroraCardView.kt). Both sit inside the same
@@ -527,7 +527,7 @@ function JsCard({
 type CardProps = Parameters<typeof JsCard>[0];
 
 // =============================================================================
-// The native implementation (render.ts `nativeOn.card`; docs/qa/native-lab/).
+// The native implementation (render.ts `nativeOn.card`).
 // The same derivation as JsCard — cardArt.ts for the picture and its address,
 // the same backup chain, blur key, tags and progress — and the RESULTS go to two
 // AuroraCard views (AuroraCardView.kt) inside the same Focusable:
@@ -765,8 +765,8 @@ function NativeCard({
 }
 
 // =============================================================================
-// The single-view native card (render switch `cardtext`, needs `card`;
-// docs/qa/native-deep/DEVICE-PLAN.md §cardtext). NativeCard's derivation, line
+// The single-view native card (render switch `cardtext`, needs `card`).
+// NativeCard's derivation, line
 // for line, but NOTHING of the card is an RN view any more except the Focusable
 // and the focusOverlay wrapper it drives: the art view also draws the label /
 // the frame card's words, the NEW and kind pills, the progress bar and the

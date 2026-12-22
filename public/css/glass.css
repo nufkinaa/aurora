@@ -16,7 +16,7 @@
 html[data-look="glass"] {
   --g-radius: 20px;
   --g-radius-l: 30px;
-  /* ---- the material (2026-11-10 — docs/glass-apple.md) -------------------
+  /* ---- the material (2026-11-10) -------------------
      Apple's dark glass, measured off elia's iPhone: a dark NEUTRAL body that
      lets through about a quarter of what is behind it (colour arrives by the
      blur's saturation, not by a tint of ours); white words that read over
@@ -35,8 +35,7 @@ html[data-look="glass"] {
        --g-lift        a hover / pressed step, laid over any of the three
        --g-well        the chosen tab: a darker capsule pressed into the bar,
                        its word in the accent (--g-ink-on)
-     One body colour (--g-tint) for all of it. The numbers and the contrast
-     they give are in docs/glass-apple.md and docs/qa/glass-apple/contrast.md. */
+     One body colour (--g-tint) for all of it. */
   --g-tint: 40, 40, 46;
   --g-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0) 48%);
   --g-fill: var(--g-sheen), linear-gradient(rgba(var(--g-tint), 0.72), rgba(var(--g-tint), 0.72));
@@ -3907,8 +3906,8 @@ html[data-look="glass"]:root .card.wide .card-progress {
      also saturates and brightens — turned into colourful smears, and the
      labels (light or, where navTone.js flipped them, dark) were lost on
      them. Now it is the colour this glass shows over the sky, blue at the
-     left and navy to the right, as the phone app paints its bar
-     (docs/android-phone/WEB-PARITY.md), strong enough for AA contrast over
+     left and navy to the right, as the phone app paints its bar,
+    strong enough for AA contrast over
      a white poster, and the blur no longer saturates. Same blur radius, same
      one layer: nothing new to draw. */
   /* (2026-11-10: that floor is now the one material every bar wears — the
@@ -4400,7 +4399,7 @@ html[data-look="glass"] .nav .nav-item:active {
     transition: color 0.2s ease, background-color 0.2s ease;
   }
 }
-/* (2026-11-10: the glass is dark over anything now — docs/glass-apple.md —
+/* (2026-11-10: the glass is dark over anything now,
    so the words no longer turn dark over a bright picture: white reads there
    too, and a word that flips half-way across a poster was the one moment it
    did not. navTone.js still marks the buttons; nothing hangs on the mark.) */
@@ -5269,7 +5268,7 @@ html[data-look="glass"] .player .menu,
    Home after one scroll, 47 without. What the held filter also did was paint
    the poster as a layer of its own in the card's stacking order, over the
    card's hairline; `img-late` — the picture arrived late, ui.js posterImg —
-   keeps exactly that, without the layer: tools/webperf/fillproof.js.) */
+   keeps exactly that, without the layer.) */
 .img-blurup.img-in:not(.img-now) { animation: blurup-in 0.4s var(--ease); }
 .img-blurup.img-in.img-late { isolation: isolate; }
 @keyframes blurup-in {
@@ -5984,7 +5983,7 @@ html[data-fx="lite"] .person-viewer-slide img.person-viewer-up { transition: non
     background: linear-gradient(135deg, #8cffbe, #7fd1e8);
     box-shadow: 0 0 10px rgba(140, 255, 190, 0.8);
   }
-  /* the words fit, measured (js/navmore.js fitBar, NAV.md section 1): the
+  /* the words fit, measured (js/navmore.js fitBar): the
      sides come in (6 -> 2 px), then the words step down, then More is the menu's three lines */
   html[data-look="glass"]:root .nav-items.fit-pad .nav-item { padding-left: 2px; padding-right: 2px; }
   html[data-look="glass"]:root .nav-items.fit-small .nav-item { font-size: 10.5px; }
@@ -6012,7 +6011,7 @@ html[data-fx="lite"] .person-viewer-slide img.person-viewer-up { transition: non
 }
 
 /* ---------- Clear: the glass of the chrome that floats over pictures (2026-11-11) ----------
-   elia chose "Clear" out of five versions (docs/qa/glass-options/README.md)
+   elia chose "Clear" out of five versions
    — "not everything needs to change": it is the glass of what floats over
    the pictures only. The top bar and the phone tab bar, the round buttons
    and the logo pill, the glass buttons on the hero and a title's page, the
@@ -6023,8 +6022,8 @@ html[data-fx="lite"] .person-viewer-slide img.person-viewer-up { transition: non
    blur (3 px); what holds the words is the backdrop dimmed under the glass
    (brightness 0.5 — Apple's "dimming layer" for its clear glass) while its
    colour is saturated (2x), so a poster and the sky keep their colour and
-   white words still read at 4.5:1 or better over a white poster
-   (docs/qa/glass-options/final/contrast.md). The edge is one faint, even
+   white words still read at 4.5:1 or better over a white poster.
+  The edge is one faint, even
    light line all round and a dark hairline outside — no light along the
    top — and a small shadow. The chosen tab is a lighter capsule in Aurora's
    violet with its own line, its word white. */
@@ -6543,8 +6542,7 @@ html[data-look="glass"] .dl-row {
 }
 /* the ring that carries the rim and the glint (the nav's, section "Real
    glass" above). A pane that is not placed is given a place — at no
-   weight (:where), so a pane that is fixed, absolute or sticky stays so;
-   tools/real-glass/layout-same.js is the proof that nothing moved. */
+   weight (:where), so a pane that is fixed, absolute or sticky stays so. */
 :where(html[data-look="glass"]) :where(
   .menu, .nav-menu, .dropdown, .suggest-list, .toast, .peek, .look-notice, .party-panel, .trailer-box,
   .search-box, .claim-modal, .pref-section, .pair-card, .request-sent, .dl-callout, .detail-rate,
@@ -6679,8 +6677,8 @@ html[data-look="glass"] :is(.chip, .cat-pill, .season-pill, .source-filter, .pic
    and down its open side the split, the rim, a glint and the contact shadow
    with violet light. No backdrop filter and no masked ring on a panel that
    slides in: with either, the menu's first 700 ms had a late frame in 5 of
-   16 openings at CPU x4 (1 of 16 today); drawn like this, in none of 16
-   (tools/real-glass/more-open.js, docs/qa/real-glass/full/README.md). Its
+   16 openings at CPU x4 (1 of 16 today); drawn like this, in none of 16.
+  Its
    top, foot and near side are the screen's own edges: no light along them. */
 @media (max-width: 720px) {
   html[data-look="glass"]:root .nav-more-sheet {

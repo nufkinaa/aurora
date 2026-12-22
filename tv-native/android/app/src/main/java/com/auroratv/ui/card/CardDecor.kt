@@ -7,7 +7,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * render switch `cardtext` (AuroraRender.kt; docs/qa/native-deep/DEVICE-PLAN.md §cardtext):
+ * render switch `cardtext` (AuroraRender.kt):
  * the styles of what the single-view card draws besides its picture, as src/cardDecor.ts
  * built them from Card.tsx's own StyleSheet — colours already through processColor, shadows
  * through processBoxShadow, the bar's gradient through processBackgroundImage. Nothing here

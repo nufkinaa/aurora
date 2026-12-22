@@ -2,7 +2,7 @@
 // downloads stop holding a slot, a dead copy moves to the next-best one, a
 // fake is caught, the disk filling up holds instead of failing, a quick next
 // episode for someone watching pushes the others aside for a moment — and
-// what survives a restart. (docs/downloads-v2.md)
+// what survives a restart. (docs/downloads.md)
 //
 // Nothing here touches the real server, its data/ or the network: src/ is
 // copied into a temp folder with its own config.json and data/ and required

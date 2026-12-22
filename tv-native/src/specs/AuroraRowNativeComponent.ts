@@ -1,5 +1,5 @@
-// The native shelf track (P3 of docs/native-rewrite/00-plan.md, the "P3-lite" shape of
-// 01-architecture.md §2.3). Fabric codegen reads this file; the Kotlin side is
+// The native shelf track.
+// Fabric codegen reads this file; the Kotlin side is
 // android/app/src/main/java/com/auroratv/ui/view/AuroraRowView.kt + AuroraRowManager.kt.
 //
 // It stands exactly where Row.tsx's `Animated.View` track stands: inside the row's

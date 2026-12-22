@@ -1,4 +1,4 @@
-// Home's sliding column (P4 of docs/native-rewrite/00-plan.md; 01-architecture.md §2.4).
+// Home's sliding column.
 // Fabric codegen reads this file; the Kotlin side is android/app/src/main/java/com/auroratv/
 // ui/view/AuroraSlideColumnView.kt + AuroraSlideColumnManager.kt.
 //

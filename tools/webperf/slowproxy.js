@@ -9,7 +9,7 @@
 //        [--rtt 70] [--mbit 50] [--state <file>]
 //        [--hold "poster%2Flarge=3000;w=1440=3000"]  requests whose address
 //            contains the text wait that many ms more (a picture that is
-//            late on purpose: tools/webperf/artswap.js)
+//            late on purpose)
 //
 // Prints (and writes to --state) { url, pid }. Looking only: every request is
 // passed on as it came. Stop it by its pid.

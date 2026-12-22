@@ -1,4 +1,4 @@
-// Invisible performance work (tools/webperf, docs/qa/webperf/REPORT.md): the
+// Invisible performance work (tools/webperf): the
 // page does less on the main thread and shows exactly what it showed before.
 // What is checked here is the "exactly": the parts that were changed keep
 // what a person sees — the greeting's shine where it would have been, the

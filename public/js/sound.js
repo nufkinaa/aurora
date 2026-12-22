@@ -76,7 +76,7 @@ export const trackChannels = (item, audioIdx = 0) => {
 // the film's own channels go out where the line this device last measured
 // (lineKbps, what it carried the last time a film played here) carries the
 // film and the extra sound SURROUND_LINE_RATIO times over; on a thinner line
-// the stream stays as it was (stereo 192k) — docs/qa/streaming-round-3/web.md.
+// the stream stays as it was (stereo 192k).
 // A device that has measured no line yet: the film's own channels (the
 // household's median line is 14 Mbit/s). (2.5, not 2: at twice over, the 5.1
 // HEVC film on 8 Mbit/s got 5.1, and its copy, 311k heavier at its busiest,

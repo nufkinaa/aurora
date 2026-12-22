@@ -1,4 +1,4 @@
-// THE RECYCLING SHELF (render switch `pool`; docs/qa/native-lab/7-card-recycling-and-grid.md).
+// THE RECYCLING SHELF (render switch `pool`).
 //
 // A shelf mounts the cards of its window (rowWindow.ts). With the switch off,
 // each card is keyed by its TITLE: a card leaving the window is unmounted (its

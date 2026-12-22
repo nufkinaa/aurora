@@ -347,7 +347,7 @@ const masterVariants = (text, masterUrl) => variantsOf(text, absUrl(masterUrl));
 // seconds, ten where the film's keyframes are ten apart — so without it the
 // first frame waits for megabytes it does not need: 3 MB at 3 Mbit/s is
 // eight seconds, where the first picture is in the first few hundred kB.
-// Measured 2026-10-10 (tools/ttff, docs/qa/ttff/REPORT.md): on a 3 Mbit/s
+// Measured 2026-10-10 (tools/ttff): on a 3 Mbit/s
 // line the first frame of a repackaged film at 1.5 s instead of 8; on a far
 // fast line a second sooner; the repackaged-stream browser tests (seeking,
 // subtitles, audio switch, resume, stall recovery) pass with it.
@@ -713,7 +713,7 @@ const streamBeatsFile = (item, nativeHls) => {
 };
 
 // THE FILM'S BUSY STRETCHES ON A LINE THAT IS NOT KNOWN TO BE FAST
-// (research-stream-efficiency, 2026-11-28 — docs/qa/streaming-efficiency).
+// (research-stream-efficiency, 2026-11-28).
 // A file played as itself has one bitrate, and Chrome keeps only a few
 // seconds of it ahead (measured: 2.4–6 s, on every line from 3 to 25 Mbit/s),
 // so the first stretch busier than the line stops the picture — and the
@@ -5313,7 +5313,7 @@ export const renderPlayer = async (root, { id }) => {
     video.currentTime = Math.max(0, at - clockBase);
     updateScrubber();
   };
-  // PROTOTYPE, OFF (for elia: docs/qa/streaming-round-2/web.md, "for elia").
+  // PROTOTYPE, OFF (for elia).
   // A click on the timeline outside what is buffered lands on the start of
   // the segment that holds the spot (the film's keyframe before it, at most
   // SEEK_SNAP_MAX_S earlier): the first frame then needs the head of one
@@ -6861,7 +6861,7 @@ export const renderPlayer = async (root, { id }) => {
       // gone — 404 — or it died twice there and the server will not start it
       // again): back to the file, which was playing, and no more step-downs
       // for this film. It used to rebuild the dead stream until the error
-      // card, the picture still (tools/stream-net-rig, a damaged MP4 on
+      // card, the picture still (a damaged MP4 on
       // 1.5 Mbit/s, 2026-11-28).
       const fromFile = !usingTranscode && !jitMode && !hls && fileDirectOk();
       const fileIfRefused = () => {
@@ -7820,7 +7820,7 @@ export const renderPlayer = async (root, { id }) => {
     }, 250);
   });
 
-  // ---- real watch time (docs/watch-time.md) ----
+  // ---- real watch time ----
   // The clock adds only what PLAYED; each report below carries it, with the
   // player's state and speed, and the server credits no more than that (and
   // no more than its own clock let pass).
@@ -8395,7 +8395,7 @@ export const renderPlayer = async (root, { id }) => {
   return () => {
     // Leaving by any way (Back in the browser, a link, the next episode): the
     // last seconds played, then "not watching" — without it the server heard
-    // "Watching" until the tab closed, and counted all of it (docs/watch-time.md)
+    // "Watching" until the tab closed, and counted all of it
     if (!exited) { report(); if (!item._local) reportActivity("Browsing"); }
     exited = true;
     clearTimeout(startSteps.subsTimer);
@@ -8454,8 +8454,7 @@ export const renderPlayer = async (root, { id }) => {
     // cue styling), and a <track> still sitting on its <video> stays on that
     // list after the player has left the page: the track holds the <video>,
     // the <video> the whole player — so every player ever opened stayed in
-    // memory (~290 elements each; tools/mobile-perf/retainers.js prints the
-    // chain). Switched off and taken out of the <video>, they are let go.
+    // memory (~290 elements each). Switched off and taken out of the <video>, they are let go.
     try {
       for (const tt of video.textTracks) tt.mode = "disabled";
       for (const t of [...video.querySelectorAll("track")]) {

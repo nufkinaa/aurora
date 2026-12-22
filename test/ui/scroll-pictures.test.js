@@ -5,7 +5,6 @@
 // sharpening one after the other. Not on a phone, and not under Data saver.
 // And a picture comes into focus only when it lands in front of the person;
 // once it has, nothing of the effect is left on it.
-// (tools/webperf/scrollview.js measures the gain; docs/web-scroll-pictures.md.)
 const assert = require("node:assert/strict");
 const { suite, DESKTOP, PHONE } = require("./helpers");
 

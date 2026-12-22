@@ -3,7 +3,7 @@
 // synchronously, on the event loop), and what a scan sets off afterwards.
 //
 //   node tools/backend-perf/scan.js [--weak] [--runs 7] [--ref <commit>] [--label before] [--aftermath] [--cold N]
-//   -> docs/qa/backend-efficiency/results/scan[-weak][-label].json
+//   -> <results>/scan[-weak][-label].json
 //
 //   walk alone      scanner.scan() with the "scanned" listeners detached
 //   scan + listeners  the same with everything that hangs off "scanned" (title

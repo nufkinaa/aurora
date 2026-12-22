@@ -1,5 +1,4 @@
 // On this device: everything that plays right here, with or without a server.
-// (The look: offline-look, 2026-11-10 — docs/offline-look.md.)
 //
 //   Saving now         saves to this device under way, and titles waiting for
 //                      the server's copy (js/devicejobs.js) — always on top

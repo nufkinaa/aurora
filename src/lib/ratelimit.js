@@ -32,10 +32,10 @@
 // Movies/Shows/My List, title pages, playback, progress, downloads, settings
 // or a picture already kept (owner, 2026-10-18: "anything that is normal use
 // should not be ever refused"). The numbers sit at least three times above a
-// measured "power user" (tools/resilience/poweruser.js: screens every second,
+// measured "power user" (screens every second,
 // searches typed at 10 letters a second, ten title pages and person sheets in
 // a row, the Movies grid flung) on both the website's and the TV's request
-// patterns — docs/qa/server-round/RESILIENCE.md has the measured peaks.
+// patterns.
 const GROUPS = {
   // per second sustained, at once
   search: { rate: 40, burst: 120, label: "Search" },

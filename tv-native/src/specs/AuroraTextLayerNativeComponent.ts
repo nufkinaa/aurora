@@ -1,4 +1,4 @@
-// render switch `herotext` (docs/qa/native-deep/DEVICE-PLAN.md §herotext). Fabric codegen
+// render switch `herotext`. Fabric codegen
 // reads this file; the Kotlin side is android/app/src/main/java/com/auroratv/ui/view/
 // AuroraTextLayerView.kt + AuroraTextLayerManager.kt.
 //

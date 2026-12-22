@@ -1,5 +1,5 @@
-// What the native single-view card draws besides its picture (render switch `cardtext`,
-// docs/qa/native-deep/DEVICE-PLAN.md §cardtext): the words, the NEW and kind pills, the
+// What the native single-view card draws besides its picture (render switch `cardtext`):
+// the words, the NEW and kind pills, the
 // progress bar, the tile's title and the ✕ — Card.tsx's own StyleSheet entries, flattened
 // and PROCESSED THE WAY REACT NATIVE PROCESSES THEM FOR ITS VIEWS (processColor,
 // processBoxShadow, processBackgroundImage), so the Kotlin side (ui/card/CardDecor.kt)

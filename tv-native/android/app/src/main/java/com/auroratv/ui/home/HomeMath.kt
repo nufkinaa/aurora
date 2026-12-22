@@ -7,7 +7,7 @@ import com.auroratv.ui.anim.Interpolation
 /**
  * Home's column and billboard arithmetic — the Kotlin twin of src/homeMath.ts, which
  * restates Home.tsx's inline expressions. Pure JVM; held to the JS by
- * tools/gen-home-fixtures.js → src/test/resources/home-fixtures.json → HomeMathTest.
+ * src/test/resources/home-fixtures.json (HomeMathTest).
  *
  * The column's resting offsets are NOT derived here: Home.tsx measures its rows and hands
  * the finished targets over (`targets` prop). What is decided natively is which target a

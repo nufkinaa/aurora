@@ -19,11 +19,9 @@
 //                    0:00 and then sought: one seek, and the bytes of the
 //                    film's first seconds, saved on every resume.
 //
-// docs/qa/ttff/REPORT.md (in the repo) has the device measurement plan.
-//
 // The same answer carries the RENDERING switches (`tvRender`, config.json's
 // "tvRender", chosen per TV model by the server — src/lib/tvtuning.js), handed to
-// render.ts, which keeps them for the next launch (docs/qa/native-port/DEVICE-PLAN.md).
+// render.ts, which keeps them for the next launch.
 import {api} from '../api';
 import {applyServerRender} from '../render';
 import {deviceInfo} from '../perfTier';

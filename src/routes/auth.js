@@ -9,7 +9,7 @@
 // one-time hand-off code, /google/app-start + /google/app-finish), a password
 // required for every sign-up (Google too), a first password asked of
 // Google-only profiles, self-service password reset (/reset/*), and errors
-// that name the field they belong to. docs/auth-round.md is the contract.
+// that name the field they belong to.
 const express = require("express");
 const crypto = require("crypto");
 const config = require("../config");
@@ -58,7 +58,7 @@ const newSession = (req, profileId, via) =>
 // keeps blurring on the box against an older one.
 // `imgFmt`: the formats ?fmt= understands on those blurred variants, and the
 // promise that the width ladder reaches 1920 (the TV's title-page backdrop
-// through /img/ext?w=) — docs/qa/native-bench/ART-FORMAT-PLAN.md.
+// through /img/ext?w=).
 // `imgHosts`: hosts /img/ext proxies that older servers did not
 // (lib/imghosts.js ADDED_HOSTS) — the TV sends a picture from one of them
 // through the proxy only when the server lists it here.

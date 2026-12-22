@@ -1,5 +1,5 @@
 // Recommendations between the people of the household — the routes.
-// The rules are media/household.js; the decisions docs/qa/household-recs/DESIGN.md.
+// The rules are media/household.js.
 //
 // Every route acts AS the profile in the address and is guarded exactly like
 // that profile's own data (routes/profiles.js `gate`: it must exist, the

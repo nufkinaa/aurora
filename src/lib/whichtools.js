@@ -5,7 +5,7 @@
 //
 // Why: each question is a blocking child process at boot, before the server
 // listens. Five of them cost 0.8-1.1 s of a 5 s boot on a two-core box
-// (measured, docs/qa/backend-efficiency: `where` goes through cmd.exe, and
+// (`where` goes through cmd.exe, and
 // starting a process on Windows is tens of milliseconds each). One process
 // answers the same five questions with the same program and the same rules,
 // so the answers cannot differ:

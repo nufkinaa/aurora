@@ -2,7 +2,7 @@ package com.auroratv.ui.card
 
 /**
  * The card picture's failure → retry → backup → tile → slow rounds → park sequence
- * (src/components/Card.tsx:173-245, 10c-spec-card-row.md §1.4), as a pure state machine so
+ * (src/components/Card.tsx:173-245), as a pure state machine so
  * the timing table can be unit-tested on the JVM. [AuroraCardView] owns the timers and the
  * Fresco requests; this class only says what to show and when.
  *

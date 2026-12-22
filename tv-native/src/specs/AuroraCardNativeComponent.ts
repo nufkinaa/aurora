@@ -1,4 +1,4 @@
-// The native card's drawn layers (P2 of docs/native-rewrite/00-plan.md). Fabric codegen
+// The native card's drawn layers. Fabric codegen
 // reads this file; the Kotlin side is android/app/src/main/java/com/auroratv/ui/view/
 // AuroraCardView.kt + AuroraCardManager.kt.
 //
@@ -10,7 +10,7 @@
 //
 // Every address arrives RESOLVED from api.ts (imgSrc / artPath / artPx) — this file does
 // not know what an art URL looks like, it only loads what it is handed, with the same
-// Fresco request React Native's own <Image> would make (01-architecture.md §7).
+// Fresco request React Native's own <Image> would make.
 import {codegenNativeCommands, codegenNativeComponent} from 'react-native';
 import type {CodegenTypes as CT, HostComponent, ViewProps} from 'react-native';
 import type * as React from 'react';

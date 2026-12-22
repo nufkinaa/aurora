@@ -1,4 +1,4 @@
-// The sign-in round (auth-round, 2026-10-31; docs/auth-round.md), in a real
+// The sign-in round (auth-round, 2026-10-31), in a real
 // browser against a private instance whose Google is the test stand-in
 // (src/lib/googlemock.js — on only for private test instances):
 //   - the sign-in and request-access screens: labels, autofill, Show/Hide,

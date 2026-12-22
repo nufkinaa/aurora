@@ -31,13 +31,12 @@ import com.facebook.react.uimanager.style.LogicalEdge
 import com.facebook.react.views.view.ReactViewGroup
 
 /**
- * The native Focusable (P1): src/components/Focusable.tsx's JS body, in Kotlin, with every
- * number from docs/native-rewrite/10a-spec-focusable-chip-btn-icon.md §1.
+ * The native Focusable: src/components/Focusable.tsx's JS body, in Kotlin, with the same
+ * numbers.
  *
  * It EXTENDS ReactViewGroup, so Yoga positions its React children, the border/background
  * props draw as on any RN View, and the TV focus plumbing (trapFocus*, autoFocus,
- * requestTVFocus, nextFocusLeft, FocusFinder) is inherited verbatim (01-architecture.md
- * §1.3, §5.2). What this class adds:
+ * requestTVFocus, nextFocusLeft, FocusFinder) is inherited verbatim. What this class adds:
  *
  *  - the decorations the JS draws as Animated.Views — highlight wash (under the children),
  *    ring, or the `light` gap + ring (over them) — as ReactViewGroups it creates itself and
@@ -433,7 +432,7 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     }
   }
 
-  // ---- render fix `cardlayer` (AuroraRender.kt; docs/qa/native-lab/2-render-thread-and-fixes.md) ---------
+  // ---- render fix `cardlayer` (AuroraRender.kt) ---------
   // A card that is dark and at rest draws nothing outside its own box (the ring, the overlay
   // and the shadow are at alpha 0), so its whole content — border, picture, shade, words,
   // tags — can live in ONE hardware layer: the RenderThread then issues one textured quad for
@@ -453,7 +452,7 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     // transaction with `setLayerType(NONE)` unless `renderToHardwareTextureAndroid` is set, so a
     // card whose props were updated (a recycled slot handed another item: `edgeLeft` flips) lost
     // its layer for good while `layered` still said true. Found on the device with the recycling
-    // shelf (docs/qa/native-lab/7-card-recycling-and-grid.md); applyProps() runs after that reset and calls this.
+    // shelf; applyProps() runs after that reset and calls this.
     if (!isCard) return // not ours to touch: another Focusable may carry React Native's own layer prop
     layered = want
     if (want != (layerType == LAYER_TYPE_HARDWARE)) {
@@ -475,7 +474,7 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
 
   private var headingLit = false
 
-  // ---- render switch `ringshare` (SharedRing.kt; docs/qa/native-deep/DEVICE-PLAN.md) --------
+  // ---- render switch `ringshare` (SharedRing.kt) --------
   private var ringUnit: SharedRing.Unit? = null
 
   /** Take a ring from the screen's pool: the LAST child, where the per-instance ring sat. */

@@ -14,7 +14,7 @@
 // no matter which blur events got lost (works across screens too).
 //
 // TWO IMPLEMENTATIONS, ONE SWITCH (render.ts `nativeOn.focusable`, read once at
-// startup; docs/qa/native-lab/1-native-components.md). Off — the default —
+// startup). Off — the default —
 // the export IS `JsFocusable`, today's body, untouched but for QA hooks that
 // only a QA build (-PqaReceiver) ever runs. On, it is `NativeFocusable`: the
 // Fabric component AuroraFocusable (AuroraFocusableView.kt), which answers the
@@ -201,7 +201,7 @@ type Props = {
   // ("detail.play"). A press is then COUNTED (a counter increment — nothing is
   // stored or sent at press time); without it nothing happens at all.
   uiId?: string;
-  // QA hook (tools/tv-bench/tv-pixel-diff/PROTOCOL.md `layout <nativeId>` and the
+  // QA hook (`layout <nativeId>` and the
   // `[anim]` trace ids `<nativeID>.ring/.spring`): forwarded to the host view, both bodies.
   nativeID?: string;
   // Exposed so callers can imperatively move focus here
@@ -209,7 +209,7 @@ type Props = {
   ref?: React.Ref<View>;
 };
 
-// The QA trace of the JS body (tools/tv-bench/tv-pixel-diff/PROTOCOL.md §4): `[anim]`
+// The QA trace of the JS body: `[anim]`
 // lines for its two values while the receiver has tracing on. A QA build only — in
 // any other build this is a function that does nothing, chosen once at load.
 const useJsTrace = QA_BUILD

@@ -1,5 +1,5 @@
-// The sign-in screens (prompt 10; redesigned in the sign-in round, 2026-10-31,
-// docs/auth-round.md). The night sky with the real aurora painter is the
+// The sign-in screens (prompt 10; redesigned in the sign-in round,
+// 2026-10-31). The night sky with the real aurora painter is the
 // ground; one glass panel carries every step:
 //
 //   Sign in · Request access     (a switch at the top of the panel)

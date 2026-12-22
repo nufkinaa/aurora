@@ -11,7 +11,7 @@
 // TV's order and words, then every other place a person reaches on the TV or
 // the phone app, with Settings and the profile at the foot. Every line wears
 // the phone app's icon for it (js/navicons.js; elia 2026-11-10: "on the side
-// panel on web mobile put icons also"). The map: docs/web-nav.md.
+// panel on web mobile put icons also").
 // The tab itself is in index.html; desktop and tablet never show it.
 import { el, $ } from "./ui.js";
 import { navigate, hasRoute } from "./router.js";
@@ -25,7 +25,7 @@ import { state } from "./state.js";
 //   - the TV's rail, in its order and words: Search, Home, Movies, Shows,
 //     My List, (Calendar), AI
 //   - then, under a hairline, the places the TV and the phone app reach from
-//     their Settings and menus (docs/android-phone/NAV.md's set and words)
+//     their Settings and menus (tv-native/src/phone/moreItems.ts, same words)
 //   - then the three things that are not pages
 //   - at the foot, as on the TV: Settings, and you
 export const MENU = [
@@ -219,7 +219,7 @@ export const openMore = () => {
 
 export const toggleMore = () => (open ? close() : openMore());
 
-// ---------- the bar fits its words (NAV.md §1) ----------
+// ---------- the bar fits its words ----------
 // Measured, not guessed: the words at their size; if one does not fit, the
 // items' side padding shrinks; then the words step down to 10.5 px; then
 // More becomes the menu's three lines (its name stays "More"). Each step is

@@ -1,4 +1,4 @@
-// What this device really PLAYED (docs/watch-time.md). The player ticks it on
+// What this device really PLAYED. The player ticks it on
 // every timeupdate with where the film is and whether it is playing; it adds
 // the stretches where the position moved forward at about the speed the
 // clock allows — not paused, not seeking, not stalled — divided by the

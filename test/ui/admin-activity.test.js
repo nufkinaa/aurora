@@ -1,4 +1,4 @@
-// Admin › Home › Activity (docs/watch-time.md): who is watching, every open
+// Admin › Home › Activity: who is watching, every open
 // screen, real watch time, recent plays — and it keeps itself up to date
 // without a reload, without anything on the page jumping.
 //   - the numbers and rows from a stubbed /api/admin/activity (fixture data)

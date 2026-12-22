@@ -1,4 +1,4 @@
-// [auth-round] Google on the phone app (docs/auth-round.md "Google on the phone app").
+// [auth-round] Google on the phone app.
 //
 //   start:  a PKCE pair is made natively (PhoneModule.googlePkce: SecureRandom), the
 //           verifier is KEPT ON THE PHONE first ({verifier, intent, startedAt}, so a cold

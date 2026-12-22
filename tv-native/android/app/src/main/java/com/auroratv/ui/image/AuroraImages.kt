@@ -22,7 +22,7 @@ import com.facebook.react.views.imagehelper.ImageSource
 import org.json.JSONObject
 
 /**
- * One Fresco pipeline (01-architecture.md §7): the native card asks Fresco for a picture with
+ * One Fresco pipeline: the native card asks Fresco for a picture with
  * the SAME request React Native's own `<Image>` builds, so the two share every cache level
  * (bitmap / encoded / disk) and the JS and native cards draw the same decoded bitmap.
  *

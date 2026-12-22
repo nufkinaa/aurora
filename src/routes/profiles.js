@@ -1253,7 +1253,7 @@ router._internals = { pinAttempt, kidsPinGuard, markEntry, tellSignedOut, gate }
 
 // ---------- "save it to this device too" before the server has it (2026-11-10) ----------
 // A device's standing request for a title still on its way to the library
-// (media/offlinewish.js; the contract: docs/offline-wishes.md).
+// (media/offlinewish.js; the contract: docs/downloads.md).
 //   GET    ?device=<id>   → { wishes: [wish] }   (no device: all of this person's)
 //   POST   { deviceId, scope, type, imdbId?, jobId?, season?, episode?, quality, hevc?, … } → { wish }
 //   DELETE /:wishId       → { ok }   Cancel / Dismiss

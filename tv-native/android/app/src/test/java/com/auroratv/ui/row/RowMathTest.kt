@@ -7,10 +7,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * The native row's arithmetic against the JS reference row (tools/gen-row-fixtures.js →
- * src/test/resources/row-fixtures.json: constants read out of Row.tsx / Card.tsx / theme.ts,
- * the rules re-stated from Row.tsx and checked against src/rowMath.ts). Regenerate with
- * `node tools/gen-row-fixtures.js` after touching Row.tsx's geometry or window constants.
+ * The native row's arithmetic against the JS reference row
+ * (src/test/resources/row-fixtures.json: constants read out of Row.tsx / Card.tsx / theme.ts,
+ * the rules re-stated from Row.tsx and checked against src/rowMath.ts).
  */
 class RowMathTest {
   private val fx: JSONObject by lazy {
@@ -84,7 +83,7 @@ class RowMathTest {
     val s = fx.getJSONObject("slideSpring")
     assertEquals(s.getDouble("stiffness"), RowMath.SLIDE_STIFFNESS, 1e-12)
     assertEquals(s.getDouble("damping"), RowMath.SLIDE_DAMPING, 1e-12)
-    // 01-architecture.md §6.3: 342.1 / 36.93, ζ ≈ 0.998
+    // 342.1 / 36.93, ζ ≈ 0.998
     assertEquals(342.1, RowMath.SLIDE_STIFFNESS, 0.05)
     assertEquals(36.93, RowMath.SLIDE_DAMPING, 0.005)
   }
@@ -121,7 +120,7 @@ class RowMathTest {
       }
       assertEquals("$name step count", want.size, got.size)
       for (k in want.indices) assertEquals("$name[$k]", want[k], got[k], 1e-9 * step)
-      // the gate of 00-plan.md P3 is 1e-3 dp per frame; the journey must also end on its target
+      // the gate is 1e-3 dp per frame; the journey must also end on its target
       val last = RowMath.slideTarget(focus.getJSONObject(focus.length() - 1).getInt("index"), step)
       assertEquals("$name rests on its target", last, got.last(), 1e-3)
     }

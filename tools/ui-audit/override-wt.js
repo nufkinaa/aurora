@@ -1,6 +1,6 @@
 // Serves the live site with the stylesheets (and scripts) of a working copy.
 const fs = require("fs"), path = require("path");
-const WT = process.env.AUDIT_WT || "C:/elia/aurora-btn";
+const WT = process.env.AUDIT_WT || path.join(__dirname, "..", "..");
 const ORDER = ["tokens.css", "base.css", "components.css", "screens.css", "responsive.css", "glass.css"];
 module.exports = async (page) => {
   await page.route(/\/css\/aurora\.css(\?.*)?$/, (route) => route.fulfill({ contentType: "text/css", headers: { "cache-control": "no-store" }, body: ORDER.map((f) => fs.readFileSync(path.join(WT, "public/css", f), "utf8")).join("\n") }));

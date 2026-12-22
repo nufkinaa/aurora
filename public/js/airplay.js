@@ -72,7 +72,7 @@
 // NOT TESTED ON AN APPLE DEVICE (no Mac, iPhone or Apple TV in reach): the
 // logic is tested with WebKit's API stubbed (test/airplay-client.test.js,
 // test/ui/airplay.test.js — the twin on Chrome's own native HLS with an
-// iPhone's user agent), and docs/qa/airplay/ has the steps to try it for real.
+// iPhone's user agent).
 
 // ---------- what the receiver can play ----------
 const APPLE_AUDIO = new Set(["aac", "mp3", "ac3", "eac3", "alac"]);

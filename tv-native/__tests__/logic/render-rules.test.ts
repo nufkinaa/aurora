@@ -1,4 +1,4 @@
-// The rendering switches (src/renderRules.ts, src/render.ts; docs/qa/native-port/DEVICE-PLAN.md):
+// The rendering switches (src/renderRules.ts, src/render.ts):
 // all off unless something turns them on, how the server and the developer setting combine,
 // and that the three copies of the key list (TS, Kotlin, the server) agree.
 import {
@@ -100,7 +100,7 @@ describe('the developer setting’s three positions', () => {
     expect(inertBecause(set('unstuff'), 'unstuff')).toMatch(/native/);
     expect(inertBecause(set(), 'pool')).toBeNull();
     expect(inertBecause(new Set(RECOMMENDED), 'pool')).toBeNull();
-    // the deeper switches (docs/qa/native-deep/DEVICE-PLAN.md)
+    // the deeper switches
     expect(inertBecause(set('cardtext'), 'cardtext')).toMatch(/card/);
     expect(inertBecause(set('cardtext', 'card'), 'cardtext')).toBeNull();
     expect(inertBecause(set('ringshare'), 'ringshare')).toMatch(/focusable/);

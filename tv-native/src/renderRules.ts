@@ -1,6 +1,6 @@
 // The rendering switches' rules — pure, no React Native (render.ts is the glue).
 //
-// The native lab (docs/qa/native-lab/) rebuilt five of the TV's drawing components
+// The native lab rebuilt five of the TV's drawing components
 // natively and found a handful of render fixes; each one is a switch here. Since the
 // 2026-10-17 Mi TV pass the measured set (RECOMMENDED) is the release default; a box with
 // no AuroraRender module (an older APK) still draws exactly what the JS reference draws.
@@ -32,11 +32,11 @@
 //               herotext   Home's billboard words (title, facts, synopsis) drawn by one native
 //                          view, their text shadow recorded once (AuroraHeroTextView.kt)
 //
-// The "deeper" switches (docs/qa/native-deep/DEVICE-PLAN.md) were built offline after the
-// lab. The Mi TV pass (2026-10-17, docs/qa/release-next/PASS-REPORT.md) put `ringshare`
+// The "deeper" switches were built offline after the
+// lab. The Mi TV pass (2026-10-17) put `ringshare`
 // (0 px against the preset; RT and long frames down everywhere) and `herotext` (max 2/255,
 // the layer's offset; RT down on S2/S3/S4) in the preset. `cardtext` and `keyrate` had made
-// the Movies grid slightly worse; the 2026-10-19/20 pass (docs/qa/tv-smooth/REPORT.md) found
+// the Movies grid slightly worse; the 2026-10-19/20 pass found
 // why and fixed both — cardtext sent every grid poster the decor JSON twice and a dozen
 // props it never drew, and its shared decor nodes came back empty after a shelf left the
 // page; keyrate made its moves INSIDE the frame — and put both in the preset: 0 px in every
@@ -64,8 +64,7 @@ export const KEYS: readonly RenderKey[] = [...COMPONENTS, ...FIXES];
 
 /** What the Mi TV measured best: all five components, cardlayer + cull + shadowcache +
  *  unstuff ("ccsu", lab 6-followup), the shelf pool (lab 7-card-recycling), ringshare and
- *  herotext (the 2026-10-17 device pass), keyrate and cardtext (the 2026-10-19/20 pass,
- *  docs/qa/tv-smooth/REPORT.md).
+ *  herotext (the 2026-10-17 device pass), keyrate and cardtext (the 2026-10-19/20 pass).
  *  In step with AuroraRender.kt RECOMMENDED (render-rules.test.ts reads that file). */
 export const RECOMMENDED: readonly RenderKey[] = [
   'focusable',
@@ -101,14 +100,14 @@ export function sanitizeSay(raw: unknown): RenderSay {
   return out;
 }
 
-/** THE RELEASE DEFAULT (the Mi TV device pass, 2026-10-17: docs/qa/release-next/PASS-REPORT.md):
+/** THE RELEASE DEFAULT (the Mi TV device pass, 2026-10-17):
  *  what a box runs when neither the server nor the developer setting names a switch — the
  *  preset. The server stays the emergency lever: `"tvRender": {"recommended": false}` turns
  *  every switch off, `{"pool": false}` one of them (per model too).
  *  On a panel whose logical canvas is SCALED (src/canvas.tsx: not 960 dp wide) the two
  *  layer fixes are left out: a hardware layer there is drawn at the logical size and
- *  stretched (soft text on a resting card) and no such TV has been looked at yet
- *  (docs/qa/native-port/DEVICE-PLAN.md §5). A server that names them for a model wins. */
+ *  stretched (soft text on a resting card) and no such TV has been looked at yet.
+ * A server that names them for a model wins. */
 export function releaseDefault(canvasOneToOne: boolean): RenderSay {
   return canvasOneToOne ? {recommended: true} : {recommended: true, cardlayer: false, shadowcache: false};
 }

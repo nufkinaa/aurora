@@ -5,7 +5,7 @@ import android.view.View
 import java.lang.ref.WeakReference
 
 /**
- * The native twin of focus.ts's process-wide facts (01-architecture.md §5.2). In P1 it is
+ * The native twin of focus.ts's process-wide facts. In P1 it is
  * write-only from the native Focusable; JS keeps reading its own copy, fed by the
  * `onFocusChange` event. The two converge when the rail's key logic moves native. UI thread.
  */

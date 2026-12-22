@@ -12,8 +12,8 @@ const RAMP_H = 32;
 const CORE_AT = 0.36;
 
 // A small seeded generator (mulberry32) for `seed`: two painters given the
-// same seed draw the same sky — how tools/webperf/skyproof.js shows that the
-// worker's picture is the page thread's, pixel for pixel.
+// same seed draw the same sky, pixel for pixel, on the
+// page thread or in a worker.
 const seeded = (a) => () => {
   a = (a + 0x6d2b79f5) | 0;
   let t = Math.imul(a ^ (a >>> 15), 1 | a);

@@ -1,4 +1,4 @@
-// The nav rail's drawing and slide (P5 of docs/native-rewrite/00-plan.md). Fabric codegen
+// The nav rail's drawing and slide. Fabric codegen
 // reads this file; the Kotlin side is android/app/src/main/java/com/auroratv/ui/view/
 // AuroraRailPanelView.kt + AuroraRailPanelManager.kt.
 //

@@ -89,11 +89,11 @@ class MainApplication : Application(), ReactApplication {
           // [phone-remote] the phone as a remote: real key presses, the TV's volume, its name
           add(RemotePackage())
           // [/phone-remote]
-          // The native rendering layer (docs/qa/native-lab/): Fabric components and render
+          // The native rendering layer: Fabric components and render
           // fixes behind the AuroraRender switches — all off unless switched on — plus the QA
           // module of the device harness (inert outside a -PqaReceiver build).
           add(AuroraUiPackage())
-          // the phone app's window and device module (docs/android-phone/PLAN.md); never on a TV
+          // the phone app's window and device module; never on a TV
           if (BuildConfig.PHONE) add(com.auroratv.phone.PhonePackage())
         },
     )

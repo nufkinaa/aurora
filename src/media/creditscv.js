@@ -41,7 +41,7 @@
 //   * the answer carries a confidence: how credit-like the stretch is, how
 //     story-like the minute before it, how long it runs, how much of it
 //     carries text, and whether plain story follows it for long.
-//   Measured on a hand-labelled set: docs/qa/credits/REPORT.md.
+//   Measured on a hand-labelled set.
 //
 // Fusion with the other sources lives in introdetect.js (chooseCredits).
 // Runs as background work (cpuwork.js) at the lowest priority, never while

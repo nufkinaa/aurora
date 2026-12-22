@@ -1,4 +1,4 @@
-// render switch `cardtext` (docs/qa/native-deep/DEVICE-PLAN.md §cardtext): the single-view
+// render switch `cardtext`: the single-view
 // native card draws Card.tsx's words, pills and progress bar itself. Two things must hold
 // for it to be the same card:
 //  1. what DeepCard hands the native view (textMode, t1..t3, tags, pct, the tile's title)

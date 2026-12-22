@@ -2,7 +2,7 @@
 // (the other half, where speech is, is media/vad.js + media/speech.js).
 //
 // The approach of ffsubsync and alass, written here in plain JavaScript and
-// measured on the household's library (docs/qa/subtitle-sync/REPORT.md):
+// measured on the household's library:
 //
 //   1. Two signals on one 10 ms grid: the film's speech probability (0..1)
 //      and the subtitle's "a line is on screen" (0/1).
@@ -602,7 +602,7 @@ const sharpness = (speech, cues, span = 60) => {
 
 // ---------- the verdict ----------
 
-// Confidence (docs/qa/subtitle-sync/REPORT.md, "Confidence and refusal").
+// Confidence.
 // Three numbers say whether a cue list belongs to this audio, and the
 // WEAKEST decides:
 //   z       the global correlation peak, sharp part only (peakZ), in robust

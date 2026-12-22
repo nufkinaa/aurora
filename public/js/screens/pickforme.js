@@ -14,7 +14,7 @@
 // included. A full page refresh starts clean, which is fine: the server caches an
 // identical request for a day, so asking again is instant and free.
 //
-// The look is a draw (2026-11-10; the design: docs/play/pickforme.md, the
+// The look is a draw (2026-11-10; the
 // styles: the PICK FOR ME section of css/play.css). What is asked and what
 // comes back are as they were; the answer is now DRAWN: while Aurora thinks a
 // reel of card backs goes round, the answer's posters slow and land on the

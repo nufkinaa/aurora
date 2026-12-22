@@ -3,7 +3,7 @@
 // the server's `tvRender` says for this TV (GET /api/tv/tuning), On / Off override it
 // on this box. Nothing changes until the app is opened again — the switches are read
 // once at startup (AuroraRender.kt) — so every row also says what the NEXT launch runs
-// with. docs/qa/native-port/DEVICE-PLAN.md has what each one is and how it was measured.
+// with. src/renderRules.ts says what each one is.
 import React, {useState} from 'react';
 import {View, Text, StyleSheet} from 'react-native';
 import Focusable from './Focusable';

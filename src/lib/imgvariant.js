@@ -24,14 +24,13 @@
 // blur_filter.cpp: at most one level apart on any channel.
 // Without the param nothing changes — same file names, same encode.
 //
-// ?fmt=webp (optional, LAB — docs/qa/native-bench/ART-FORMAT-PLAN.md): the
+// ?fmt=webp (optional, LAB): the
 // blurred variant as WebP instead of the full-chroma JPEG. Opt-in: without it
 // a blurred variant is the JPEG it always was, under the name it always had.
 // It only means something together with ?blur= (unblurred variants are WebP
-// already); any other value is ignored. Settings picked by measurement:
-// tools/art-format-bench.js.
+// already); any other value is ignored. Settings picked by measurement.
 //
-// AVIF (2026-11-09, tools/avif-bench; crops in docs/qa/avif): an unblurred variant for a
+// AVIF (2026-11-09): an unblurred variant for a
 // browser that says it decodes AVIF (`image/avif` in its Accept header — the
 // route passes `opts.avif`, see wantsAvif) or that asks with ?fmt=avif. The
 // same picture at a smaller size, settings chosen by measurement against
@@ -321,8 +320,8 @@ const hasAvif = () => !!(config.IMG_AVIF !== false && aom && avifMux && webp);
 // one level on average — at ~100 KB, against the 1–1.5 MB original.
 //
 // fmt "webp" (opt-in): the same blur and downscale, handed to libwebp as
-// BLUR_WEBP_PIX with BLUR_WEBP_CODEC — see the table in
-// docs/qa/native-bench/ART-FORMAT-PLAN.md for why these and not others.
+// BLUR_WEBP_PIX with BLUR_WEBP_CODEC, picked by
+// measurement.
 const blurChain = (width, blur) => {
   const bb = `format=gbrp,boxblur=lr=${blur}:lp=2:cr=${blur}:cp=2`;
   return width ? `${bb},scale='min(${width},iw)':-2` : bb;
@@ -344,7 +343,7 @@ const codecFor = (out, width, blur) =>
     ? ["-c:v", "libwebp", "-quality", width >= HERO_STEP ? "84" : "78", "-compression_level", "4"]
     : ["-q:v", "4"];
 
-// The AVIF encode — every choice measured (tools/avif-bench; crops in docs/qa/avif: 29
+// The AVIF encode — every choice measured (29
 // real posters and backdrops from the library cache, 70 picture-and-width
 // pairs, decoded in Chrome, against today's WebP on SSIM, MS-SSIM, PSNR-HVS
 // and Netflix's banding score CAMBI, and crops looked at):

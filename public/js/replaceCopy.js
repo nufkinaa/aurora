@@ -85,7 +85,7 @@ export const copyProblemButton = ({ libraryId, title, ui = "detail.replace", cla
   }, el("span", { class: "copy-problem-q" }, COPY_PROBLEM), el("span", { class: "copy-problem-a" }, GET_ANOTHER));
 
 // What a report says about the client, as "Report a problem" says it — the
-// last steps, the facts and the player's state included (docs/report-trail.md).
+// last steps, the facts and the player's state included.
 const contextNow = () => reportContext();
 
 // Another version of yours ended without you (it failed, or the admin took it

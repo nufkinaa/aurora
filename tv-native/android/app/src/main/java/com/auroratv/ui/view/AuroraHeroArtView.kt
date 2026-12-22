@@ -316,7 +316,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   }
 
   companion object {
-    /** PROTOCOL.md §4. The JS billboard traces the same ids. */
+    /** The JS billboard traces the same ids. */
     const val TRACE_AT_TOP = "hero.atTop"
     const val TRACE_ART = "hero.art"
   }
