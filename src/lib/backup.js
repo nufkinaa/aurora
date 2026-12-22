@@ -993,6 +993,8 @@ const newestGoodCopySync = (filePath) => {
 const runDaily = async () => {
   const config = require("../config");
   if (!config.BACKUPS) return "switched off (\"backups\": false)";
+  // (a server's first minutes: a snapshot without a single profile would fail its restore test for a week)
+  if (!fs.existsSync(path.join(config.DATA_DIR, "profiles.json"))) return "nobody has a profile yet: nothing to keep";
   const r = await createNow({ prune: true });
   return `${r.name}, ${r.files} files, ${(r.size / 1024).toFixed(0)} KB${r.warnings.length ? `, ${r.warnings.length} warning(s)` : ""}`;
 };
