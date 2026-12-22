@@ -10,6 +10,7 @@ type Props<T> = {words: Word<T>[]; value: T; onChange: (key: T) => void; uiId?: 
 export default function Words<T extends string | number>({words, value, onChange, uiId, style}: Props<T>) {
   const row = useRef<ScrollView>(null);
   const wide = useRef(0);
+  const pressed = useRef(false); // (it glides after a press only; a page opens with it in place)
   const at = useRef(new Map<T, {x: number; w: number}>()).current;
   const centre = useCallback(
     (animated: boolean) => {
@@ -18,7 +19,7 @@ export default function Words<T extends string | number>({words, value, onChange
     },
     [at, value],
   );
-  useEffect(() => centre(true), [centre]);
+  useEffect(() => centre(pressed.current), [centre]);
   return (
     <ScrollView
       ref={row}
@@ -30,6 +31,7 @@ export default function Words<T extends string | number>({words, value, onChange
         wide.current = e.nativeEvent.layout.width;
         centre(false);
       }}
+      onContentSizeChange={() => centre(pressed.current)}
       accessibilityRole="tablist"
       keyboardShouldPersistTaps="handled">
       {words.map(w => {
@@ -42,10 +44,13 @@ export default function Words<T extends string | number>({words, value, onChange
             accessibilityRole="tab"
             accessibilityState={{selected: on}}
             accessibilityLabel={w.says || w.label}
-            onPress={() => onChange(w.key)}
+            onPress={() => {
+              pressed.current = true;
+              onChange(w.key);
+            }}
             onLayout={e => {
               at.set(w.key, {x: e.nativeEvent.layout.x, w: e.nativeEvent.layout.width});
-              if (on) centre(false);
+              if (on) centre(pressed.current);
             }}
             style={s.tab}>
             <Text style={[s.word, on && s.on]} maxFontSizeMultiplier={FIXED}>
