@@ -240,7 +240,7 @@ function Lobby({g, s, main, quiet, guest, voting, swap, letAurora, onMore}: {
   return (
     <View style={styles.lobby}>
       <View style={styles.root}>
-        <Text style={styles.title} accessibilityRole="header">
+        <Text style={[styles.title, styles.titleLobby]} accessibilityRole="header">
           {guest ? "You're in" : 'Choose together'}
         </Text>
         <Text style={styles.sub}>
@@ -466,11 +466,12 @@ const styles = StyleSheet.create({
   root: {flex: 1},
   hidden: {opacity: 0},
   title: {color: colors.text, fontSize: 36, lineHeight: 42, fontWeight: '700', letterSpacing: -1},
-  sub: {color: colors.textDim, fontSize: 17, lineHeight: 24},
+  sub: {color: colors.textDim, fontSize: 17, lineHeight: 24, maxWidth: 620},
   actions: {flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 18},
 
   middle: {flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.pageX, paddingVertical: spacing.pageY},
   arc: {width: 320, height: 40, marginBottom: 18},
+  titleLobby: {marginBottom: 6},
   titleMiddle: {textAlign: 'center', maxWidth: 760, marginBottom: 6},
   people: {marginTop: 26, maxWidth: 760},
   actionsMiddle: {justifyContent: 'center', marginTop: 24},
@@ -478,7 +479,7 @@ const styles = StyleSheet.create({
   lobby: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: 48, paddingHorizontal: spacing.pageX},
   wish: {flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 38, marginTop: 16, marginBottom: 20},
   wishWord: {color: colors.text, fontSize: 17, lineHeight: 24, fontWeight: '600', marginRight: 14},
-  who: {color: colors.textDim, fontSize: fontSize.body, lineHeight: 22},
+  who: {color: colors.textDim, fontSize: fontSize.body, lineHeight: 22, marginTop: 12},
   lobbyCode: {width: 250, alignItems: 'center'},
   qr: {width: QR + 28, height: QR + 28, padding: 14, borderRadius: 22, backgroundColor: colors.white},
   qrWait: {backgroundColor: colors.surface},
@@ -487,7 +488,7 @@ const styles = StyleSheet.create({
 
   pick: {justifyContent: 'flex-end', paddingHorizontal: spacing.pageX, paddingBottom: 26},
   tonight: {color: colors.text, fontSize: fontSize.body, lineHeight: 22, fontWeight: '600', marginBottom: 6},
-  says: {color: colors.text, fontSize: 24, lineHeight: 31, fontWeight: '700', letterSpacing: -0.5, marginTop: 8},
+  says: {color: colors.text, fontSize: 24, lineHeight: 31, fontWeight: '700', letterSpacing: -0.5, marginTop: 14},
   facts: {color: colors.textDim, fontSize: fontSize.body, lineHeight: 22, maxWidth: 560},
   also: {marginTop: 10},
   alsoTitle: {color: colors.text, fontSize: fontSize.row, lineHeight: 26, fontWeight: '700', marginLeft: spacing.pageX},

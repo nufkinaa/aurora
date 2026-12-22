@@ -23,7 +23,7 @@ import {ResetScreen} from './Reset';
 import {PhoneCode, useFinish} from './SignIn';
 
 const {colors, fontSize, spacing} = theme;
-const BIG = 156;
+const BIG = 138;
 const SMALL = 92;
 const CELL = 123;
 const RING = 4;

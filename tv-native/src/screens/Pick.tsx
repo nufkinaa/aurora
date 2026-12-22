@@ -151,7 +151,7 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
 const styles = StyleSheet.create({
   root: {flex: 1},
   middle: {flex: 1, justifyContent: 'center', paddingBottom: 46},
-  facts: {flexDirection: 'row', alignItems: 'center', gap: 16, height: 22, marginTop: 8},
+  facts: {flexDirection: 'row', alignItems: 'center', gap: 16, height: 22, marginTop: 14},
   score: {flexDirection: 'row', alignItems: 'center', gap: 5},
   fact: {color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600'},
   why: {color: colors.text, fontSize: 17, lineHeight: 23, fontWeight: '600', marginTop: 8, maxWidth: 560},
