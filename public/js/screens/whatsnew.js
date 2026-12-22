@@ -25,6 +25,21 @@ import { ls } from "../store.js";
 export const ROUND = "1.15.42";
 const NEW_FROM = ROUND;
 const FEATURES = [
+  // ---- 1.15.56: a steadier server (on the TV with its next build) ----
+  {
+    since: ROUND, cue: "tap", glyph: "🌙",
+    title: "Your film keeps going",
+    what: "The server no longer restarts in the middle of the evening, and if it ever has to, your film carries on where it was. On an iPhone, films no longer stop after a while.",
+    how: "Nothing to do: just press Play.",
+    go: { label: "Go home", to: "#/" },
+  },
+  {
+    since: ROUND, cue: "tap", glyph: "▶️",
+    title: "Continue Watching knows where you are",
+    what: "A show now continues from the episode you watched last, even when you went back to an older one. Episodes you finished stay two more days, longer if someone else is about to reach them, and the next one arrives earlier.",
+    how: "Watch as you always do.",
+    go: { label: "Go home", to: "#/" },
+  },
   // ---- 1.15.55 / TV 5.9.17: one clean look (the same card, the same words, on the TV) ----
   {
     since: ROUND, cue: "tap", glyph: "✨",
