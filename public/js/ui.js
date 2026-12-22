@@ -537,11 +537,11 @@ export const holdWhileOffscreen = (node) => {
 // (grids and rows fill in over several frames). Any real scroll input wins
 // immediately. Returns a stop() for the route's cleanup. (Same pattern the
 // browse grids proved out — hoisted here so Home/Search/My List share it.)
-export const restoreScrollY = (y) => {
+export const restoreScrollY = (y, forMs = 2000) => {
   if (!y) return () => {};
   const ABORT_ON = ["wheel", "touchstart", "keydown"];
   let stop = false;
-  let tries = 0;
+  const until = performance.now() + forMs;
   const give = () => {
     stop = true;
     for (const ev of ABORT_ON) window.removeEventListener(ev, give, true);
@@ -554,7 +554,7 @@ export const restoreScrollY = (y) => {
     // window.scrollTo alone is a silent no-op (see focus.js) — write both.
     document.body.scrollTop = y;
     const at = window.scrollY || document.body.scrollTop || 0;
-    if (Math.abs(at - y) > 4 && tries++ < 40) setTimeout(tick, 50);
+    if (Math.abs(at - y) > 4 && performance.now() < until) setTimeout(tick, 50);
     else give();
   };
   setTimeout(tick, 0);

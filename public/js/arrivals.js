@@ -48,7 +48,7 @@ const bumpBadge = () => { if (document.hidden) badge(badgeN + 1); };
 // profile changes. A read that failed is asked again by itself, and on the
 // socket's welcome (whatever happened in between never reached this tab).
 const RETRY_MS = [3000, 8000, 20000, 30000];
-let readFor; // the profile the list was read for (undefined: nobody yet)
+let readFor; // the profile the list was read for
 let failed = false;
 let tries = 0;
 let timer = 0;
@@ -58,7 +58,7 @@ const heard = (ok) => { state.downloadsFailed = !ok; emit({ type: "downloads_rea
 
 const read = async () => {
   const pid = pidNow();
-  if (pid === readFor && !failed) return;
+  if (!pid || (pid === readFor && !failed)) return; // (at the door there is nobody to read it for)
   readFor = pid;
   clearTimeout(timer);
   try {
@@ -81,6 +81,7 @@ const read = async () => {
 };
 const catchUp = async () => {
   const pid = pidNow();
+  if (!pid) return;
   try {
     const list = listOf(await api.downloads(pid));
     if (pidNow() !== pid) return;
@@ -129,7 +130,7 @@ const onUpdate = ({ job, caughtUp }) => {
 };
 
 export const watchDownloads = () => {
-  setTimeout(read, state.profile ? 0 : 3000); // (somebody is on their way in: their list is read then)
+  read();
   addEventListener("aurora-profile", () => { paint(); read(); });
   addEventListener("aurora-news", paint);
   addEventListener("hashchange", () => setTimeout(() => { read(); paint(); }, 0));

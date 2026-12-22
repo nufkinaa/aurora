@@ -71,7 +71,7 @@ export const renderPreferences = async (root, { group } = {}) => {
     if (g === now) return;
     now = g;
     ls.set("aurora-settings-group", g.id);
-    history.replaceState(null, "", `#/preferences/${g.id}`);
+    history.replaceState(history.state, "", `#/preferences/${g.id}`);
     if (scrollY > 200) scrollTo({ top: 0 });
     draw();
   };

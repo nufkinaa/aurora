@@ -90,6 +90,7 @@ const showApp = () => document.documentElement.classList.remove("door");
 // already). -> { node, set({ body, foot, back, label, focus }), close(), open }
 export const doorPage = ({ cls = "", label = "", body = [], foot = [], back: goBack = null, own = false, focus = null, onGone = null } = {}) => {
   const n = raise();
+  const from = document.activeElement; // (Back to the page under this one gives it the focus again)
   const node = el("main", { class: `door-page ${cls}`.trim(), role: "dialog", "aria-modal": "true", "aria-label": label, tabindex: "-1" });
   let lines = [];
   const paintTop = () => {
@@ -125,7 +126,12 @@ export const doorPage = ({ cls = "", label = "", body = [], foot = [], back: goB
       popScope(node);
       node.remove();
       page.gone();
-      if (pages.length) return paintTop();
+      if (pages.length) {
+        paintTop();
+        const top = pages[pages.length - 1].node;
+        if (top.contains(from) && !top.contains(document.activeElement)) land(top, from);
+        return;
+      }
       const gone = lower();
       showApp();
       gone.classList.add("closing");

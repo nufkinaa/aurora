@@ -2,7 +2,7 @@
 // Back works naturally on TVs.
 import { $$ } from "./ui.js";
 import { goTo } from "./back.js";
-import { leavePlace, backToPlace } from "./keyplace.js";
+import { leavePlace, backToPlace } from "./place.js";
 
 const routes = []; // {pattern: RegExp, render: fn(params)}
 let appRoot;
@@ -132,7 +132,7 @@ const render = async () => {
     host.style.display = "contents";
     appRoot.append(host);
     const drawn = r.render(host, params);
-    backToPlace(host, hash, cameFromHash);
+    untilLeave(backToPlace(host, hash));
     const cleanup = await drawn;
     if (my !== renderSeq) {
       // a newer render took #app while this one loaded: this screen is surplus
@@ -163,7 +163,7 @@ export const startRouter = (root) => {
     } catch {
       cameFromHash = null;
     }
-    if (cameFromHash) leavePlace(appRoot, cameFromHash, location.hash || "#/");
+    leavePlace(appRoot, cameFromHash);
     render();
   });
   render();

@@ -255,7 +255,8 @@ export const renderHome = async (root) => {
   cleanups.push(onMessage("party_list", ({ parties: list }) => paintParties(list)));
 
   const rowsHost = el("div", { class: "home-rows" });
-  const promo = wrappedPromo(state.profile); // the year, until 1 January; it stands after the first row
+  const watched = [state.progress, state.streamProgress, state.episodeProgress].some((p) => p && Object.keys(p).length);
+  const promo = watched && wrappedPromo(state.profile); // the year, until 1 January; it stands after the first row
   if (promo) promo.classList.add("home-year");
   under.append(rowsHost, ...(promo ? [promo] : []), el("a", { class: "btn focusable home-choose", href: "#/choose", "data-ui": "home.choose" }, "Help me choose")); // (screens/choose.js)
 
