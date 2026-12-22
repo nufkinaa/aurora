@@ -242,6 +242,17 @@ test("a new signal reshapes the rows on the next load: a finished title leaves t
   assert.equal(still, false, "watched a minute ago: not recommended any more");
 });
 
+test("who might love a title: the people whose taste it is, never the others, never somebody unknown", async () => {
+  const people = ["p-heist", "p-ghost", "p-new"];
+  const best = (kind) => recs._internals.candidatesFor(Date.now(), null).filter((e) => TITLES[kind].includes(e.id) && !profiles.stateOf("p-heist").titles[e.id] && !profiles.stateOf("p-ghost").titles[e.id]).sort((a, b) => b.rec.va - a.rec.va)[0].id;
+  const heist = await recs.mightLove(best("heist"), people);
+  assert.deepEqual([...heist.keys()], ["p-heist"]);
+  assert.ok(heist.get("p-heist") >= 0 && heist.get("p-heist") < 0.1);
+  assert.deepEqual([...(await recs.mightLove(best("ghost"), people)).keys()], ["p-ghost"]);
+  assert.equal((await recs.mightLove(best("romcom"), people)).size, 0);
+  assert.equal((await recs.mightLove("tt9999999", people)).size, 0, "a title it does not know");
+});
+
 test("a person's taste in words (tasteSummary): what they love and why, what they have seen, the same bytes twice", async () => {
   const t = recs.tasteSummary("p-heist");
   assert.ok(t && !t.cold);

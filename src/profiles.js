@@ -2121,6 +2121,7 @@ module.exports = {
   getRatings,
   askVerdict,
   setVerdict,
+  titleIdsOf,
   setLikedGenres,
   getLikedGenres,
   // sign-in identity (prompt 10: account = profile)
