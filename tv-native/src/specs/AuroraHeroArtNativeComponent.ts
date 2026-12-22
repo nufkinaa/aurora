@@ -19,6 +19,9 @@ interface NativeProps extends ViewProps {
   power?: CT.WithDefault<CT.Double, 1>;
   // How far (dp) the edge falls from the middle to the sides.
   bend?: CT.WithDefault<CT.Double, 0>;
+  // How much of the width the picture takes, at the right, its left side and its foot fading into the
+  // sky the words stand on. 1 = all of it, under a shade.
+  stands?: CT.WithDefault<CT.Double, 1>;
   // Column offset (dp) at which the art is gone, and from which it is whole. Both 0 = never fades.
   fadeOutAt?: CT.WithDefault<CT.Double, 0>;
   fadeInAt?: CT.WithDefault<CT.Double, 0>;

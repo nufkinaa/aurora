@@ -1,4 +1,4 @@
-// Wrapped season: the shortcut to Aurora Wrapped on Home (the TV's hero row,
+// Wrapped season: the shortcut to Aurora Wrapped on Home (the TV's rail,
 // the phone's strip under the greeting). ONE moment for both apps, kept here
 // and nowhere else: the shortcut is gone at midnight between 2026 and 2027 in
 // Israel (2027-01-01 00:00 Asia/Jerusalem = 2026-12-31 22:00 UTC — winter
@@ -18,7 +18,7 @@ export const wrappedShortcutLeft = (now: number = Date.now()): number => Math.ma
 export const WRAPPED_SHORTCUT = {
   title: 'Your 2026 Wrapped is ready',
   sub: 'See your year',
-  // the TV's key in the hero row is one line
+  // the TV's line in the rail
   key: 'Your 2026 Wrapped',
 } as const;
 

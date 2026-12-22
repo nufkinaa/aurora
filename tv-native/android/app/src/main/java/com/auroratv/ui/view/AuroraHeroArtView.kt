@@ -49,6 +49,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   var progress = 0.0
   var power = 1.0
   var bend = 0.0
+  var stands = 1.0
   var fadeOutAt = 0.0
   var fadeInAt = 0.0
   var linkProp = ""
@@ -132,6 +133,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
       }
     }
     applyFade()
+    place(width, height)
     invalidate()
   }
 
@@ -221,12 +223,17 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
 
   override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
     super.onSizeChanged(w, h, oldw, oldh)
-    // the picture fills the width; what does not fit is cut mostly from its foot, not from heads
-    val tall = maxOf(h, w * 9 / 16)
-    val up = ((tall - h) * HEADROOM).toInt()
-    art.set(0, -up, w, tall - up)
-    shade.set(0f, 0f, w.toFloat(), h.toFloat())
+    place(w, h)
     if (oldw > 0) aim?.invoke {} // (the phone was turned)
+  }
+
+  /** The picture fills its part of the width; what does not fit is cut mostly from its foot, not from heads. */
+  private fun place(w: Int, h: Int) {
+    val tall = maxOf(h, (w * stands).toInt() * 9 / 16)
+    val wide = if (stands < 1) minOf(w, tall * 16 / 9) else w
+    val up = ((tall - h) * HEADROOM).toInt()
+    art.set(w - wide, -up, w, tall - up)
+    if (stands < 1) shade.set(art) else shade.set(0f, 0f, w.toFloat(), h.toFloat())
   }
 
   override fun dispatchDraw(canvas: Canvas) {
@@ -250,7 +257,8 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     picture(canvas, top, alpha8(topAlpha))
     super.dispatchDraw(canvas)
     if (uri.isEmpty() && fallbackUri.isEmpty()) return
-    AuroraBitmaps.raw(context, R.drawable.aurora_hero_scrim)?.let { canvas.drawBitmap(it, null, shade, AuroraImages.BITMAP_PAINT) }
+    // (beside the words: the sky itself, which the picture's left side and its foot go over into)
+    AuroraBitmaps.raw(context, if (stands < 1) R.drawable.aurora_hero_side else R.drawable.aurora_hero_scrim)?.let { canvas.drawBitmap(it, null, shade, AuroraImages.BITMAP_PAINT) }
   }
 
   private fun picture(canvas: Canvas, slot: Int, alpha: Int) {
@@ -309,7 +317,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   fun resetForRecycle() {
     release()
     uri = ""; headersJson = ""; fallbackUri = ""; fallbackHeadersJson = ""; fallbackBlur = 0f
-    progress = 0.0; power = 1.0; bend = 0.0; fadeOutAt = 0.0; fadeInAt = 0.0; linkProp = ""
+    progress = 0.0; power = 1.0; bend = 0.0; stands = 1.0; fadeOutAt = 0.0; fadeInAt = 0.0; linkProp = ""
     applied = null
     top = 0
     topAlpha = 1.0

@@ -72,6 +72,7 @@ for i in range(300):
             a = light * np.exp(-((xx + .5 - sx) ** 2 + (yy + .5 - sy) ** 2) / (2 * size * size))
             sky[yy, xx] += (np.array(TINT[i % 5]) - sky[yy, xx]) * a
 save('night.png', dither(sky), 'RGB')
+starry = sky
 
 # ---- the light above the edge, for a track lit all the way (the view shows as much of it as you
 # have seen). Nothing of it lies below the line.
@@ -134,3 +135,12 @@ ry, rx = np.mgrid[0:192, 0:48].astype(float)
 tall = 1 - (ry + .5) / 192
 ray = np.interp(tall, [0, .35, .7, 1], [1, .62, .22, 0]) * np.exp(-(((rx + .5) / 48 - .5) / .2) ** 2)
 save('year-ray.png', np.concatenate([np.full((192, 48, 3), 255.0), dither(ray * 255)[..., None]], -1), 'RGBA')
+
+# ---- a title's picture stands at the right of the sky (HomeHero.tsx STANDS); this lies over it: the sky
+# as it is behind it, stars and all, whole at the picture's left side and at its foot
+STANDS = .74
+left, deep = round(W * (1 - STANDS)), round(W * STANDS * 9 / 16)
+part = starry[:deep, left:]
+sy, sx = np.mgrid[0:deep, 0:W - left].astype(float)
+shown = smooth((sx + .5) / (W - left) / .42) * (1 - smooth(((sy + .5) / deep - .56) / .42))
+save('aurora_hero_side.png', np.concatenate([part, dither((1 - shown) * 255)[..., None]], -1), 'RGBA', DRAWABLE)

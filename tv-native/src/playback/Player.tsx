@@ -8,7 +8,7 @@ import {useApp} from '../AppContext';
 import type {RootStackParamList} from '../navigation';
 import type {PhoneShell} from '../phone/player/usePhoneShell';
 import {useAudioFx} from '../playerOptions';
-import {CUE_PX, cueBottomFor, cueLook, readStyle} from '../subStyle';
+import {cueBottomFor, cueLook, readStyle, tvCue} from '../subStyle';
 import theme, {useTvMetrics} from '../theme';
 import {useRouteShown} from '../useRouteShown';
 import type * as TvFace from './face/Face';
@@ -91,7 +91,7 @@ export function Subtitles({p, shell}: Of) {
   if (!s.uri || s.error || s.loadErr || s.ended) return null;
   const on = trackOn(p);
   const style = readStyle(s.prefs);
-  const place = shell ? shell.words(style) : {bottom: cueBottomFor(style.subPos, face().cueRoom(p), height), ...face().cueBeside(p, CUE_PX[style.subSize])};
+  const place = shell ? shell.words(style) : {bottom: cueBottomFor(style.subPos, face().cueRoom(p), height), ...face().cueBeside(p, tvCue(style.subSize))};
   return <Cues cues={s.cues} time={p.time} late={on ? s.delays[on.url] || 0 : 0} look={cueLook(style)} {...place} />;
 }
 

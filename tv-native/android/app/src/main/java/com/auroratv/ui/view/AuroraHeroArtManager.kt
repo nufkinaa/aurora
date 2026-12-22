@@ -41,6 +41,9 @@ class AuroraHeroArtManager : ReactViewManager() {
   @ReactProp(name = "bend", defaultDouble = 0.0)
   fun setBend(view: ReactViewGroup, v: Double) { a(view).bend = v }
 
+  @ReactProp(name = "stands", defaultDouble = 1.0)
+  fun setStands(view: ReactViewGroup, v: Double) { a(view).stands = v }
+
   @ReactProp(name = "fadeOutAt", defaultDouble = 0.0)
   fun setFadeOutAt(view: ReactViewGroup, v: Double) { a(view).fadeOutAt = v }
 

@@ -43,14 +43,14 @@ export const radius = { s: 8, m: 12, l: 20, pill: 999 };
 // Nothing smaller: the faint text colour is below AA contrast at any size, so what is less important is
 // told by colour, not size.
 export const fontSize = {
-  hero: 40,
+  hero: 48,
   title: 27,
   row: 20,
   body: 16,
   small: 14,
 };
 
-// pageX and pageY are the TV's safe inset, 5 % of a 960 x 540 dp panel: some sets crop the edges.
+// pageX and pageY are the TV's safe inset, near 5 % of the canvas: some sets crop the edges.
 // contentLeft is the closed rail plus 12.
 const spacing = {
   xs: 4, sm: 8, md: 14, lg: 20, xl: 32,
@@ -105,11 +105,10 @@ const CLEARANCE = {above: 28, below: 61};
 // vertical list spends the clearance as contentContainer padding and is that much taller.
 const CANCEL = {top: -23, bottom: -53};
 
-// Panels do not agree on a dp size (960 x 540 on most, 1280 x 720 or 1920 x 1080 on some): the big blocks are
+// Panels do not agree on a shape (canvas.tsx makes them all 1080 wide): the big blocks are
 // shares of the window, never constants.
 export const useTvMetrics = () => {
-  // The logical canvas (canvas.tsx) when the app is drawn scaled; the window
-  // itself on a 960-wide panel.
+  // The logical canvas (canvas.tsx), or the window itself where there is none.
   const win = useWindowDimensions();
   const canvas = useCanvas();
   const width = canvas ? canvas.width : win.width;
@@ -120,7 +119,7 @@ export const useTvMetrics = () => {
     height,
     // The horizon stands at its foot. Measured so that the first shelf shows whole under it and the
     // second one's heading does not show at all.
-    heroH: Math.round(height * 0.64),
+    heroH: Math.round(height * 0.715),
     bend: Math.round(width * 0.026),
     safeBottom: Math.max(20, Math.round(short * 0.05)),
   };

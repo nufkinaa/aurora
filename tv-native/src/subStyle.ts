@@ -93,6 +93,8 @@ export const styleFromDevice = (box: unknown, platform: 'tv' | 'web' = 'tv'): Pa
 // ---- drawing (the cue layer in Player.tsx, and the previews) ----
 // The site's S/M/L/XL ::cue sizes, scaled up for a 10-foot view.
 export const CUE_PX: Record<SubSize, number> = {S: 18, M: 24, L: 32, XL: 40};
+/** The same on a TV's canvas, which is 1080 wide (canvas.tsx): as large on the screen as those are at 960. */
+export const tvCue = (size: SubSize) => Math.round(CUE_PX[size] * 1.125);
 // The outline: the text drawn this many dp out in black, in eight directions,
 // under the coloured text (Android draws one shadow per Text, so an outline is
 // eight dark copies — the cue layer only re-renders when the cue changes).

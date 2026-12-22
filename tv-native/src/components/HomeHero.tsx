@@ -67,6 +67,9 @@ export const HeroArt = React.memo(function HeroArtLayer({lead, link}: {lead: Lea
   return item ? <HeroPicture item={item} link={link} share={leadWords(item).share} /> : null;
 });
 
+/** The picture stands at the right, whole, and the words beside it on the sky: this much of the width. */
+const STANDS = 0.74;
+
 /** The picture over its horizon, lit for `share`. `power`: how strongly (a title seen to its end: faintly). */
 export const HeroPicture = React.memo(function HeroPicture({item, link = '', share, power}: {item: HeroItem; link?: string; share: number; power?: number}) {
   const {heroH, bend} = useTvMetrics();
@@ -87,6 +90,7 @@ export const HeroPicture = React.memo(function HeroPicture({item, link = '', sha
       progress={share}
       power={power}
       bend={bend}
+      stands={STANDS}
       fadeInAt={link ? -Math.round(heroH * 0.3) : 0}
       fadeOutAt={link ? -Math.round(heroH * 0.86) : 0}
     />
@@ -94,7 +98,7 @@ export const HeroPicture = React.memo(function HeroPicture({item, link = '', sha
 });
 
 // ---- the name ---------------------------------------------------------------------------------------
-const LOGO = {w: 300, h: 86};
+const LOGO = {w: 390, h: 118};
 // Every drawn name this run has asked for: its size on screen, or null when the title has none.
 const logos = new Map<string, {width: number; height: number} | null>();
 
@@ -137,6 +141,8 @@ export function Name({name, imdb}: {name: string; imdb: string | null}) {
 // ---- the words and the buttons -------------------------------------------------------------------------
 // between the horizon and the first shelf
 export const GAP = 4;
+// from the horizon's ends up to the buttons (its middle stands `bend` higher)
+const LOW = 46;
 /** The row of buttons. Focus that comes up from any card goes to the first one, not to the one above the card. */
 export function Acts({main, children}: {main: React.Ref<unknown>; children: (first: React.Ref<unknown>) => React.ReactNode}) {
   const [node, setNode] = useState<unknown>(null);
@@ -164,7 +170,6 @@ export const HeroWords = React.memo(function HeroWordsBlock({
   onFocus,
   parties,
   onJoin,
-  children,
 }: {
   lead: Lead;
   // the first button: where focus goes when it is lost
@@ -176,8 +181,6 @@ export const HeroWords = React.memo(function HeroWordsBlock({
   onFocus: (on: boolean) => void;
   parties: PartySummary[];
   onJoin: (p: PartySummary) => void;
-  // one more button (Wrapped, in its season)
-  children?: React.ReactNode;
 }) {
   const item = useSyncExternalStore(lead.subscribe, lead.get);
   const {heroH} = useTvMetrics();
@@ -218,7 +221,6 @@ export const HeroWords = React.memo(function HeroWordsBlock({
             {parties.slice(0, 2).map(p => (
               <Btn uiId="home.hero.party" key={p.code} label={`${p.mine ? 'Join' : `Join ${p.host}`}: ${p.title.length > 22 ? `${p.title.slice(0, 21)}\u2026` : p.title}`} onFocusChange={onFocus} onPress={() => onJoin(p)} />
             ))}
-            {children}
           </>
         )}
       </Acts>
@@ -228,9 +230,9 @@ export const HeroWords = React.memo(function HeroWordsBlock({
 
 export const styles = StyleSheet.create({
   art: {position: 'absolute', top: 0, left: 0, right: 0},
-  words: {justifyContent: 'flex-end', paddingLeft: spacing.contentLeft, paddingRight: spacing.pageX, paddingBottom: 26 + GAP},
-  name: {...onPicture, color: colors.text, fontSize: fontSize.hero, lineHeight: 43, fontWeight: '800', letterSpacing: -1.3, maxWidth: 460},
-  nameLong: {fontSize: 32, lineHeight: 36},
+  words: {justifyContent: 'flex-end', paddingLeft: spacing.contentLeft, paddingRight: spacing.pageX, paddingBottom: LOW + GAP},
+  name: {...onPicture, color: colors.text, fontSize: fontSize.hero, lineHeight: 51, fontWeight: '800', letterSpacing: -1.5, maxWidth: 520},
+  nameLong: {fontSize: 38, lineHeight: 42},
   logoRoom: {height: LOGO.h, justifyContent: 'flex-end', alignItems: 'flex-start'},
   logoUnknown: {width: LOGO.w, height: LOGO.h},
   small: {...onPicture, color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600', marginTop: 10, maxWidth: 520},

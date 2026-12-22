@@ -12,7 +12,6 @@ import {heroArt, HeroArt, HeroWords, makeLead} from '../components/HomeHero';
 import NavRail from '../components/NavRail';
 import Row, {shelfGeom} from '../components/Row';
 import {Empty, ErrorState} from '../components/States';
-import {Star} from '../play/Star';
 import {HeroItem, HomeRow, PartySummary} from '../api';
 import {useApp} from '../AppContext';
 import {artForget, artIdle, limits as artLimits} from '../artPrefetch';
@@ -44,7 +43,6 @@ import {useHome} from '../useHome';
 import {useParties} from '../useParties';
 import {useRouteShown} from '../useRouteShown';
 import {useUpdateOffer} from '../useUpdateOffer';
-import {useWrappedShortcut, WRAPPED_SHORTCUT} from '../wrappedSeason';
 
 const {colors, spacing} = theme;
 const CONTINUE = 'continue';
@@ -63,7 +61,6 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   const {data, error, retry, remove, viewMoved} = useHome(profileId, live, lookNow);
   useUpdateOffer(live);
   const parties = useParties(live, profileId);
-  const wrapped = useWrappedShortcut();
   useRouteShown(data !== null);
   // Where focus goes when it is lost: the first button of whatever state shows.
   const escape = useRef<{requestTVFocus?: () => void} | null>(null);
@@ -355,11 +352,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
             if (focusRow.current >= 0) toRow(focusRow.current);
           }
         }}>
-        <HeroWords lead={lead} playRef={escape} onPlay={play} onPage={openPage} onMore={more} onFocus={onHero} parties={parties} onJoin={join}>
-          {wrapped ? (
-            <Btn uiId="home.wrapped" leading={<Star size={16} color={colors.star} />} label={WRAPPED_SHORTCUT.key} onFocusChange={onHero} onPress={() => navigation.push('Wrapped')} />
-          ) : null}
-        </HeroWords>
+        <HeroWords lead={lead} playRef={escape} onPlay={play} onPage={openPage} onMore={more} onFocus={onHero} parties={parties} onJoin={join} />
         {rows.slice(0, reach + 1).map(renderRow)}
         <View style={{height: safeBottom}} />
       </Column>

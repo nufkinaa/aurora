@@ -4,13 +4,11 @@
 // tiny interface sitting low on the big panels (elia: 4K 16:9 and 16:10 are
 // the sets that matter most, 2026-10-06).
 //
-// So the app lays out at 960 dp WIDE, always, and this view scales that canvas
-// to fill the real window — a 1920-wide panel gets everything exactly twice
-// the size, a 1280 one 1.33×. The width is the anchor; a 16:10 panel simply
-// gets a taller canvas (960×600) and the layout flows into it. Text stays
-// vector-sharp through the matrix; bitmaps decode at the logical size and are
-// upscaled, which posters survive. On a 960-wide panel nothing changes at all:
-// the children render untransformed.
+// So the app lays out at 1080 dp WIDE, always, and this view scales that canvas
+// to fill the real window. (It was 960 until 2026-12-22: everything stood an
+// eighth larger, and elia found the TV crammed. More of the screen is air now.)
+// The width is the anchor; a 16:10 panel simply gets a taller canvas and the
+// layout flows into it. Text stays vector-sharp through the matrix.
 //
 // Everything that reads the window size goes through useTvMetrics (theme.ts),
 // which reads THIS context first — so "76% of the height" is 76% of the canvas.
@@ -24,7 +22,7 @@
 import React, {createContext, useContext, useMemo} from 'react';
 import {View, useWindowDimensions} from 'react-native';
 
-const BASE_W = 960;
+const BASE_W = 1080;
 
 type Canvas = {width: number; height: number; scale: number};
 const CanvasContext = createContext<Canvas | null>(null);

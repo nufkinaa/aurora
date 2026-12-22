@@ -34,7 +34,7 @@ export const cueRoom = (p: Session) => {
  *  it, no larger than fits there. (Where their size is chosen they show it as it is.) */
 export const cueBeside = (p: Session, size: number) => {
   const {panel} = p.s;
-  return panel ? {right: (panel === 'episodes' ? 480 : 424) + 48, sizePx: panel === 'sound' ? size : Math.min(size, 24)} : {right: 0, sizePx: size};
+  return panel ? {right: (panel === 'episodes' ? 480 : 424) + 48, sizePx: panel === 'sound' ? size : Math.min(size, 27)} : {right: 0, sizePx: size};
 };
 
 export default function Face({p, fxWhy}: {p: Session; fxWhy: string | null}) {

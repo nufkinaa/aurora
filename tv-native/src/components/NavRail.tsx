@@ -28,19 +28,23 @@ import {useApp} from '../AppContext';
 import {getAuthMode, imgSrc} from '../api';
 import {afterFocusLeaves, atLeftEdge, captureFocus, clearRailOpener, focusJustMoved, noteOwnFocusMove, noteRail, pressMovedFocus, setRailOpener, useTVKeys} from '../focus';
 import {goSection, useMe, useNewUnseen, NAV_SECTIONS, NavSection} from '../navSection';
+import {canNavigate} from '../navLock';
 import {openActions} from '../overlay';
 import {isLite} from '../perfTier';
 import AuroraRailPanel, {SlideEndEvent} from '../specs/AuroraRailPanelNativeComponent';
 import theme from '../theme';
+import {useWrappedShortcut, WRAPPED_SHORTCUT} from '../wrappedSeason';
 
 const {colors, nav} = theme;
 
 // Baked at the pixels it is drawn with (28 dp), so a TV never rescales it.
 const LOGO = require('../assets/logo-mark.png');
 
-type Item = {key: NavSection | 'profile'; label: string; icon?: IconName; foot?: boolean};
+type Item = {key: NavSection | 'profile' | 'wrapped'; label: string; icon?: IconName; foot?: boolean};
 // One flat order, for UP/DOWN and the wrap at both ends.
 const ITEMS: Item[] = [...NAV_SECTIONS, {key: 'profile', label: 'Profile', foot: true}];
+// the same in the weeks of Wrapped: it stands after the sections
+const IN_SEASON: Item[] = [...ITEMS.filter(it => !it.foot), {key: 'wrapped', label: WRAPPED_SHORTCUT.key, icon: 'star'}, ...ITEMS.filter(it => it.foot)];
 
 type NodeRef = {requestTVFocus?: () => void} | null;
 
@@ -62,6 +66,7 @@ export default function NavRail({
   const {profileId, switchProfile} = useApp();
   const me = useMe(profileId);
   const newUnseen = useNewUnseen();
+  const rows = useWrappedShortcut() ? IN_SEASON : ITEMS;
 
   const [open, setOpen] = useState(false);
   // True while the panel is sliding OUT. It used to vanish in one frame —
@@ -157,12 +162,12 @@ export default function NavRail({
       // Search reachable only by wrapping the other way (Mi TV, 2026-10-06).
       // A press made AT the end moves no focus and wraps as before.
       if (focusJustMoved(120) || pressMovedFocus()) return;
-      const to = t === 'up' && at.current === 0 ? ITEMS.length - 1 : t === 'down' && at.current === ITEMS.length - 1 ? 0 : -1;
+      const to = t === 'up' && at.current === 0 ? rows.length - 1 : t === 'down' && at.current === rows.length - 1 ? 0 : -1;
       if (to < 0 || !items.current[to]?.requestTVFocus) return;
       noteOwnFocusMove();
       items.current[to]?.requestTVFocus?.();
     },
-    [open, close],
+    [open, close, rows],
   );
   // The gates — this screen must be the live one and no trap may be up — belong
   // to useTVKeys, which every global handler in the app goes through.
@@ -204,7 +209,7 @@ export default function NavRail({
   // which would otherwise sit on top of the panel.
   if (disabled) return null;
 
-  const go = (key: NavSection | 'profile') => {
+  const go = (key: Item['key']) => {
     // Somebody else: asked once, or one press too many leaves the profile. (On a server where everybody
     // signs in, this TV signs out for it.)
     if (key === 'profile' && !me?.kids) {
@@ -226,14 +231,15 @@ export default function NavRail({
     // would hand focus to an element that is about to unmount.
     restore.current = null;
     instantClose();
-    if (key !== 'profile') goSection(navigation as never, active, key);
+    if (key === 'wrapped') canNavigate(navigation as never) && (navigation as unknown as {push: (name: string) => void}).push('Wrapped');
+    else if (key !== 'profile') goSection(navigation as never, active, key);
     // (Children mode: nobody switches; leaving it, with the passcode, is the way back)
     else (navigation as {navigate: (name: string) => void}).navigate('ChildMode');
   };
 
   const face = {avatar: me?.avatar || '\u{1F37F}', image: me?.avatarImage || null, color: me?.color, kids: !!me?.kids};
   const rowFor = (it: Item) => {
-    const i = ITEMS.indexOf(it);
+    const i = rows.indexOf(it);
     const profile = it.key === 'profile';
     return (
       <NavItem
@@ -264,6 +270,7 @@ export default function NavRail({
     <>
       <AuroraRailPanel part="strip" link={link} open={open} closing={closing} onSlideEnd={onSlideEnd} pointerEvents="none" style={styles.strip}>
         <Layout
+          rows={rows}
           item={it =>
             it.key === 'profile' ? (
               <View key={it.key} style={styles.row}>
@@ -272,7 +279,7 @@ export default function NavRail({
             ) : (
               <View key={it.key} style={styles.row}>
                 <View style={styles.icon}>
-                  <Icon name={it.icon!} size={22} color={it.key === active ? colors.white : 'rgba(244,243,250,0.58)'} />
+                  <Icon name={it.icon!} size={22} color={it.key === 'wrapped' ? colors.star : it.key === active ? colors.white : 'rgba(244,243,250,0.58)'} />
                 </View>
               </View>
             )
@@ -284,7 +291,7 @@ export default function NavRail({
           {/* A focus guide only redirects focus that is already entering it: the claim on the
               active row (`claimFocus`) is what brings it in. */}
           <TVFocusGuideView autoFocus trapFocusLeft trapFocusRight trapFocusUp trapFocusDown style={styles.panelInner}>
-            <Layout word item={rowFor} />
+            <Layout word rows={rows} item={rowFor} />
           </TVFocusGuideView>
         </AuroraRailPanel>
       ) : null}
@@ -294,14 +301,14 @@ export default function NavRail({
 
 // The same places, closed and open: the mark and the sections at the top, clear of the horizon that
 // crosses the strip on Home and on a title's page; Settings and the profile at the foot.
-const Layout = ({item, word}: {item: (it: Item) => React.ReactNode; word?: boolean}) => (
+const Layout = ({rows, item, word}: {rows: Item[]; item: (it: Item) => React.ReactNode; word?: boolean}) => (
   <View style={styles.layout}>
     <View style={styles.logo}>
       <Image source={LOGO} style={styles.mark} fadeDuration={0} />
       {word ? <Text style={styles.wordmark}>Aurora</Text> : null}
     </View>
-    <View style={styles.sections}>{ITEMS.filter(it => !it.foot).map(item)}</View>
-    <View>{ITEMS.filter(it => it.foot).map(item)}</View>
+    <View style={styles.sections}>{rows.filter(it => !it.foot).map(item)}</View>
+    <View>{rows.filter(it => it.foot).map(item)}</View>
   </View>
 );
 
@@ -317,7 +324,7 @@ const Face = ({avatar, image, color, kids}: {avatar: string; image: string | nul
 
 // [analytics] which control each rail item is: uiId (docs/analytics.md)
 const NAV_UI: Record<string, string> = {search: 'nav.search', home: 'nav.home', movies: 'nav.movies', shows: 'nav.shows', list: 'nav.mylist'}; // uiId
-Object.assign(NAV_UI, {ai: 'nav.ai', settings: 'nav.settings', profile: 'nav.profile', calendar: 'nav.calendar'}); // uiId
+Object.assign(NAV_UI, {ai: 'nav.ai', settings: 'nav.settings', profile: 'nav.profile', calendar: 'nav.calendar', wrapped: 'home.wrapped'}); // uiId
 
 function NavItem({
   uiId,
@@ -388,7 +395,7 @@ const styles = StyleSheet.create({
   panelInner: {flex: 1, width: nav.railOpen},
   layout: {flex: 1, paddingVertical: 24},
   logo: {height: 30, paddingLeft: 24, flexDirection: 'row', alignItems: 'center', gap: 12},
-  // (the last of the six ends at 332: the horizon meets the strip at 342)
+  // (the last of the seven ends at 376: the horizon meets the strip above 420)
   sections: {marginTop: 14, marginBottom: 'auto'},
   mark: {width: 28, height: 28},
   wordmark: {color: colors.text, fontSize: 21, fontWeight: '800', letterSpacing: -0.3},
