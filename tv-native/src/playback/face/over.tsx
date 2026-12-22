@@ -128,19 +128,19 @@ export const Reactions = ({p}: {p: Session}) => (
 
 const styles = StyleSheet.create({
   skip: {position: 'absolute', right: spacing.pageX},
-  skipIn: {flexDirection: 'row', alignItems: 'center', gap: 10},
-  news: {position: 'absolute', left: spacing.pageX, flexDirection: 'row', alignItems: 'center', gap: 10, maxWidth: 560},
-  // (a ground of its own: it has to be read over snow)
+  skipIn: {flexDirection: 'row', alignItems: 'center', gap: 6},
+  news: {position: 'absolute', left: spacing.pageX, flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: 600},
+  // (plain words, so that only what can be pressed looks like a button; the shadow reads over snow. The
+  // room round them is the shadow's own: Android cuts it at the text's box.)
   said: {
-    color: colors.text,
-    fontSize: 17,
-    lineHeight: 24,
-    fontWeight: '600',
-    paddingVertical: 11,
-    paddingHorizontal: 16,
-    borderRadius: 14,
-    backgroundColor: colors.surface,
-    overflow: 'hidden',
+    color: colors.white,
+    fontSize: 19,
+    lineHeight: 26,
+    fontWeight: '700',
+    padding: 10,
+    marginLeft: -10,
+    textShadowColor: 'rgba(0,0,0,0.95)',
+    textShadowRadius: 9,
     flexShrink: 1,
   },
   middle: {position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: spacing.md},
