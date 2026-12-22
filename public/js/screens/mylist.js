@@ -1,7 +1,7 @@
 // My List: what comes out next, then what you saved. A show with a new episode
 // leads; what you have finished lies folded at the bottom.
 import { el, icons, toast, emptyState, posterImg, restoreScrollY, releaseInView, viewWidth } from "../ui.js";
-import { state, refreshProgress, watchState } from "../state.js";
+import { state, pageProgress, watchState } from "../state.js";
 import { api } from "../api.js";
 import { navigate } from "../router.js";
 import { card, openItem } from "../components.js";
@@ -90,7 +90,7 @@ export const renderMyList = async (root) => {
   let cal;
   try {
     [{ items: list }, cal] = pid
-      ? await Promise.all([api.watchlist(pid), Promise.race([calendar, new Promise((r) => setTimeout(() => r(undefined), CALENDAR_WAIT))]), refreshProgress().catch(() => {}), loadMyList().catch(() => {})])
+      ? await Promise.all([api.watchlist(pid), Promise.race([calendar, new Promise((r) => setTimeout(() => r(undefined), CALENDAR_WAIT))]), pageProgress().catch(() => {}), loadMyList().catch(() => {})])
       : [{ items: [] }, null];
   } catch {
     body.replaceChildren(emptyState({ title: "Your list did not come", text: "The server didn't answer. Nothing is lost.", action: { label: "Try again", ui: "mylist.retry", onclick: () => navigate("#/list") } }));

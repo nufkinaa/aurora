@@ -248,12 +248,14 @@ onMessage("child_mode", (msg) => {
     // "save it here too" wishes the server made ready are saved (offlineWish.js)
     // — whenever Aurora opens, the line or the socket comes back, or the app
     // returns to the front.
+    let carried = false;
     const carryOn = () => {
+      carried = true;
       if (state.profile) offline.rememberWho(state.profile);
       offline.resumeSaves().catch(() => {});
       import("./offlineWish.js").then((w) => w.syncWishes()).catch(() => {});
     };
-    firstScreen.then(() => setTimeout(carryOn, 1500));
+    firstScreen.then(() => setTimeout(() => { if (!carried) carryOn(); }, 1500));
     // (another profile on this device has its own wishes — asked for once the switch is over)
     window.addEventListener("aurora-profile", () => setTimeout(carryOn, 0));
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && navigator.onLine !== false) carryOn(); });

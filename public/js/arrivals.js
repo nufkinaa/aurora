@@ -129,7 +129,7 @@ const onUpdate = ({ job, caughtUp }) => {
 };
 
 export const watchDownloads = () => {
-  read();
+  setTimeout(read, state.profile ? 0 : 3000); // (somebody is on their way in: their list is read then)
   addEventListener("aurora-profile", () => { paint(); read(); });
   addEventListener("aurora-news", paint);
   addEventListener("hashchange", () => setTimeout(() => { read(); paint(); }, 0));
