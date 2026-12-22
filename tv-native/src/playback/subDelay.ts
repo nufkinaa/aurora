@@ -1,33 +1,15 @@
-// The subtitle delay (the CC menu's −5 / −0.5 / +0.5 / +5 / Reset row),
-// remembered on THIS BOX per title and per track.
-//
-// Per track on purpose — the website's `trackOffsets` rule: external
-// subtitle files are timed for whichever release their uploader had
-// (measured across eight tracks of one film, the first cue landed anywhere
-// from 0.0 s to 357.0 s), so a delay that fixes one track is wrong for the
-// next. Per title because the same track file is only ever offered for one
-// title's file anyway, and the title is what makes the key readable.
-//
-// Stored as one AsyncStorage entry, `aurora.subDelay`:
-//   {"<itemId>|<track url>": seconds, ...}
-// in the order last written (JSON objects keep insertion order for string
-// keys), capped to the latest MAX_ENTRIES. A delay of 0 (Reset) is no entry.
-//
-// The rules are pure; the two functions at the bottom do the storage.
+// The person's own shift of a subtitle file, kept on this device for each title and each file: files are
+// timed for different releases, so what puts one right is wrong for the next.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export const SUB_DELAY_KEY = 'aurora.subDelay';
 export const MAX_ENTRIES = 300;
-/** A nudge never goes past this either way (the five-second button pressed a
- *  hundred times is a remote resting on the sofa, not a real track). */
 export const MAX_DELAY_SEC = 600;
 
 type DelayMap = Record<string, number>;
 
 export const delayKey = (itemId: string, trackUrl: string) => `${itemId}|${trackUrl}`;
 
-/** One tenth of a second is the step the menu shows; floating sums of 0.5
- *  must not drift into −0.30000000000000004. */
 export const roundDelay = (v: number): number => {
   if (!Number.isFinite(v)) return 0;
   const r = Math.round(v * 10) / 10;
@@ -35,8 +17,6 @@ export const roundDelay = (v: number): number => {
   return Object.is(c, -0) ? 0 : c;
 };
 
-/** A stored blob, read defensively: only finite, non-zero numbers under
- *  string keys survive, and only the latest MAX_ENTRIES. */
 export const readDelays = (raw: unknown): DelayMap => {
   let obj: unknown = raw;
   if (typeof raw === 'string') {
@@ -53,8 +33,7 @@ export const readDelays = (raw: unknown): DelayMap => {
   return Object.fromEntries(entries.slice(-MAX_ENTRIES).map(([k, v]) => [k, roundDelay(v)]));
 };
 
-/** The map after setting `key` to `seconds`: moved to the end (the latest),
- *  removed when it is 0, the oldest dropped past MAX_ENTRIES. */
+/** Set: moved to the end (the latest), removed when 0, the oldest dropped past MAX_ENTRIES. */
 export const withDelay = (map: DelayMap, key: string, seconds: number): DelayMap => {
   const v = roundDelay(seconds);
   const out: DelayMap = {};
@@ -75,9 +54,7 @@ export const delaysForItem = (map: DelayMap, itemId: string): Record<string, num
   return out;
 };
 
-// ---------------------------------------------------------------- storage
-// Writes are chained so two quick nudges can never land out of order (the
-// second read-modify-write starting before the first one finished).
+// Written one after the other, so two quick nudges never land out of order.
 let chain: Promise<unknown> = Promise.resolve();
 
 export const loadDelays = async (): Promise<DelayMap> => {

@@ -10,7 +10,6 @@ import Icon, {IconName} from '../../components/Icon';
 import {FR_WORDS} from '../../franchiseRules';
 import {nextHost, party, REACTIONS, sendPartyReaction} from '../../party';
 import {waitingWords} from '../../partySync';
-import {menuMaxHeight} from '../../popupFit';
 import {Flash, Reactions} from '../../playback/face/over';
 import {canLower, getAnother, tellTrouble, tellWrongIntro, tryLoading, useOthers, whoIsThis} from '../../playback/parts/asks';
 import {isEpisode, lineOf, nameOf} from '../../playback/parts/label';
@@ -208,11 +207,13 @@ const MenuItem = ({label, tag, on, star, sub, icon, dim, onPress, uiId}: Item) =
   );
 };
 
+// (three rows at least, and never past the top of the screen)
+const menuHeight = (screen: number) => Math.max(140, Math.min(screen * 0.62, screen * 0.95 - 124));
 const Menus = ({p, shell, fxWhy}: {p: Session; shell: PhoneShell; fxWhy: string | null}) => {
   const {panel} = p.s;
   if (!panel) return null;
   return (
-    <View style={[styles.menu, {maxHeight: menuMaxHeight(shell.height)}]}>
+    <View style={[styles.menu, {maxHeight: menuHeight(shell.height)}]}>
       {panel === 'sound' ? <SubsMenu p={p} /> : panel === 'speed' ? <SpeedMenu p={p} /> : panel === 'together' ? <PartyMenu p={p} /> : <GearMenu p={p} fxWhy={fxWhy} />}
     </View>
   );

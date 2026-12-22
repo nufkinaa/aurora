@@ -1,14 +1,6 @@
-// The pictures above the scrub point (TV scrubber, phone scrubber, the phone's
-// sideways seek drag). PURE — no imports: the logic tests run it as it is.
-//
-// The server cuts one small picture every `interval` seconds of a library
-// video and packs them into sheets (GET /api/scrub/:id):
-//   {ready:false}                       nothing yet (ask again later)
-//   {ready:true, v:1, interval:10, w:240, h:134, cols:10, rows:10, count:N,
-//    sheets:["/img/scrub/<id>/0.jpg?k=<key>", ...]}
-// A sheet is a JPEG of cols × rows tiles, each w × h pixels (cols·w by rows·h;
-// the last sheet is padded). The website reads the same answer the same way
-// (public/js/screens/player.js).
+// The small pictures over the marker. The server cuts one every `interval` seconds and packs them into
+// sheets of cols by rows (GET /api/scrub/:id): which tile of which sheet a second is, and which sheets
+// to have ready.
 
 export type ScrubIndex = {
   interval: number;
@@ -17,7 +9,6 @@ export type ScrubIndex = {
   cols: number;
   rows: number;
   count: number;
-  /** server-relative sheet addresses, in order */
   sheets: string[];
 };
 
@@ -36,9 +27,7 @@ const posInt = (v: unknown): number | null => {
   return Number.isFinite(n) && n > 0 && Math.floor(n) === n ? n : null;
 };
 
-/** The server's answer, read. null = no pictures (not ready, an older server's
- *  404 body, junk, a format this app does not know): the scrubber then shows
- *  the time only, as it always did. */
+/** The server's answer; null = no pictures, and the time stands alone. */
 export const readScrubIndex = (answer: unknown): ScrubIndex | null => {
   if (!answer || typeof answer !== 'object') return null;
   const a = answer as Record<string, unknown>;
@@ -69,8 +58,7 @@ export const tileAt = (index: ScrubIndex, t: number): Tile => {
   return {i, sheet, x: (k % index.cols) * index.w, y: Math.floor(k / index.cols) * index.h};
 };
 
-/** How the picture is drawn at `displayW` wide (aspect kept): the clip box,
- *  and where the WHOLE sheet sits inside it. */
+/** The box a picture is seen through at this width, and where the whole sheet stands behind it. */
 export const tileLayout = (index: ScrubIndex, t: number, displayW: number) => {
   const tile = tileAt(index, t);
   const scale = displayW / index.w;
@@ -85,23 +73,18 @@ export const tileLayout = (index: ScrubIndex, t: number, displayW: number) => {
   };
 };
 
-/** Where the preview's left edge goes: centred on the scrub point, kept
- *  inside the track [0, trackW]. */
+/** Its left edge: centred on the marker, kept inside the line. */
 export const thumbLeft = (pct: number, trackW: number, boxW: number): number => {
   const p = Math.max(0, Math.min(1, Number.isFinite(pct) ? pct : 0));
   const want = p * trackW - boxW / 2;
   return Math.max(0, Math.min(Math.max(0, trackW - boxW), want));
 };
 
-/** How many sheets are fetched ahead (each ~100–250 KB, ~13 MB decoded at
- *  2400 × 1340): the one under the playhead and its neighbours, not the whole
- *  film — a low-memory box would only throw the rest out again. */
+/** Sheets had ready: each is 13 MB once decoded. */
 export const WARM_SHEETS = 3;
 export const WARM_SHEETS_LOW_RAM = 2;
 
-/** The sheets to have ready for a scrub from `t`: its own first, then the one
- *  in the direction of travel (`dir` 1 forward, -1 back, 0 unknown → forward
- *  first), then the other side. Each once, at most `max`. */
+/** The sheet of second `t` first, then the one it moves towards (forward when unknown), then the other. */
 export const sheetsToWarm = (index: ScrubIndex, t: number, dir: number, max: number): number[] => {
   const here = tileAt(index, t).sheet;
   const ahead = dir < 0 ? -1 : 1;
@@ -114,6 +97,5 @@ export const sheetsToWarm = (index: ScrubIndex, t: number, dir: number, max: num
   return out;
 };
 
-/** The second ask for an index that was not ready at open: only once, and
- *  only after this long (the server cuts the pictures in the background). */
+/** Not ready at the start: asked once more after this long. */
 export const SCRUB_REASK_MS = 60000;

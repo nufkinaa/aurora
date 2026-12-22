@@ -10,10 +10,8 @@
 //   · the title page's `save` (navigation.tsx Detail.save): the person's own
 //     press carried over from the franchise page — pressed once, for a film
 //     not on the server, when the best source is known; never anything else;
-//   · the end of a film (playback/FranchiseEnd.tsx): "Next in …" near the
-//     credits — Play now with a countdown ONLY for a film on the server, the
-//     person's "play the next" setting on, not a party guest and not past
-//     "Still watching?"; otherwise nothing starts by itself.
+//   · the end of a film: the next one is offered, and starts by itself only
+//     when the server holds it and the person wants that.
 import type {FranchiseEntry, FranchiseNext, HeroItem} from './api';
 import {countdownFor, creditsFound, upNextWindow} from './playerRules';
 import {AUTO_PLAY_GIVE_UP_MS} from './playBest';

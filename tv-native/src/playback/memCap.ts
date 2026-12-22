@@ -1,23 +1,13 @@
-// The low-RAM TV's buffer under its memory cap (streaming round 3).
-//
-// A 2 GB TV's player stops filling its buffer at a share of the app's heap
-// class (react-native-video's maxHeapAllocationPercent; the Mi TV: 45 % of
-// 256 MB = 115 MB). Behind the playhead it also keeps a back buffer (10 s on a
-// low-RAM TV). On a normal film neither matters: 4.4 Mbit/s HEVC fills 120 s
-// in ~66 MB. On a 40 Mbit/s film the cap is what decides: at 30 % it held only
-// ~5.8 s ahead (10 s behind already weigh ~50 MB), at 45 % ~13.8 s. Two levers,
-// both from the server's tuning: the cap's share of the heap (capHeapPct), and a shorter back buffer
-// for a film the cap will hold (capBackBufferMs) — so more of the cap is film
-// ahead. A film the cap never reaches keeps exactly the buffers it had.
-//
-// PURE: Player.tsx's bufferConfigFor reads it; the logic tests drive it.
+// The buffer of a TV with little memory. It stops growing at a share of the app's memory, and keeps some
+// film behind the picture as well: on a very heavy film most of the share would lie behind, so there it
+// keeps less behind and more ahead. A film that never reaches the cap keeps the buffers it had.
 
-/** The minimum buffer the player aims for ahead (BUFFER_CONFIG.minBufferMs). */
+/** What the player aims to have ahead. */
 const AHEAD_TARGET_MS = 50000;
 
 type CapTuning = {capHeapPct: number; capBackBufferMs: number};
 type CapInput = {
-  /** the app's heap class, MB (ActivityManager.getMemoryClass) */
+  /** what Android gives the app, MB */
   memoryClassMb: number;
   /** the film's average rate: its file size / its length; 0 = unknown */
   bytesPerSec: number;
@@ -25,7 +15,6 @@ type CapInput = {
   backBufferMs: number;
 };
 
-/** The cap's share of the heap, and the back buffer, for one film on a low-RAM TV. */
 export const lowRamBuffers = (t: CapTuning, i: CapInput): {heapShare: number; backBufferMs: number; capped: boolean} => {
   const heapShare = Math.max(0.1, Math.min(0.6, (t.capHeapPct || 45) / 100));
   const capBytes = (i.memoryClassMb > 0 ? i.memoryClassMb : 192) * 1048576 * heapShare;

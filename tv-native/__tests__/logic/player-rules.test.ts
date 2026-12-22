@@ -1,7 +1,8 @@
 // The player's rules shared with the website (playerRules.ts): what is next,
 // the Up next card, "Still watching?", Skip intro / recap, a direct-play stall.
 import {
-  nextAutoRun,
+  asleep,
+  nextComes,
   nextSkipStartIn,
   NextEp,
   nextFile,
@@ -10,7 +11,6 @@ import {
   readNext,
   skippableAt,
   stallStep,
-  STILL_WATCHING_AFTER,
   upNextState,
   upNextWindow,
 } from '../../src/playerRules';
@@ -45,51 +45,40 @@ describe('the server’s answer', () => {
   });
 });
 
-describe('the Up next card', () => {
-  const base = {next: lib, autoplayPref: true, inParty: false, guest: false, autoRun: 0};
+describe('the card for what comes next', () => {
+  const base = {next: lib, autoplayPref: true, guest: false, asleep: false, found: true};
 
-  test('an episode on disk, autoplay on: Play now and a 15 s countdown', () => {
-    expect(planUpNext(base)).toEqual({card: 'upnext', countdown: 15, primary: 'play', scene: false});
+  test('an episode on disk starts by itself: soon when the credits were found, later when their place is a guess', () => {
+    expect(planUpNext(base)).toEqual({still: false, countdown: 8});
+    expect(planUpNext({...base, found: false})).toEqual({still: false, countdown: 15});
   });
 
-  test('autoplay off (the person’s setting): offered, nothing starts by itself', () => {
-    expect(planUpNext({...base, autoplayPref: false})).toEqual({card: 'upnext', countdown: null, primary: 'play', scene: false});
+  test('offered and nothing more: autoplay off, not on disk (never picked for the viewer), a guest', () => {
+    const waits = {still: false, countdown: null};
+    expect(planUpNext({...base, autoplayPref: false})).toEqual(waits);
+    expect(planUpNext({...base, next: str})).toEqual(waits);
+    expect(planUpNext({...base, guest: true})).toEqual(waits);
+    // nothing was going to start: nobody is asked whether they are there
+    expect(planUpNext({...base, autoplayPref: false, asleep: true})).toEqual(waits);
+    expect(planUpNext({...base, next: str, asleep: true})).toEqual(waits);
   });
 
-  test('not on disk: "Choose episode", never a countdown — a source is never picked for the viewer', () => {
-    expect(planUpNext({...base, next: str})).toEqual({card: 'upnext', countdown: null, primary: 'choose', scene: false});
-    expect(planUpNext({...base, next: str, autoRun: 9})).toEqual({card: 'upnext', countdown: null, primary: 'choose', scene: false});
+  test('Still watching? after two and a half hours without a touch, and never together', () => {
+    const H = 3600000;
+    expect(asleep({lastTouch: 0, now: 2 * H, together: false})).toBe(false);
+    expect(asleep({lastTouch: 0, now: 3 * H, together: false})).toBe(true);
+    expect(asleep({lastTouch: 0, now: 9 * H, together: true})).toBe(false);
+    expect(planUpNext({...base, asleep: true})).toEqual({still: true, countdown: null});
   });
 
-  test('a party guest gets the card with no countdown (the host carries the room); the host counts down', () => {
-    expect(planUpNext({...base, inParty: true, guest: true}).countdown).toBeNull();
-    expect(planUpNext({...base, inParty: true, guest: false}).countdown).toBe(15);
-  });
-
-  test('Still watching? after three episodes that started by themselves — and never in a party', () => {
-    expect(planUpNext({...base, autoRun: STILL_WATCHING_AFTER - 1}).card).toBe('upnext');
-    expect(planUpNext({...base, autoRun: STILL_WATCHING_AFTER})).toEqual({card: 'still', countdown: null, primary: 'keep', scene: false});
-    expect(planUpNext({...base, autoRun: 7, inParty: true}).card).toBe('upnext');
-    // with autoplay off nothing was going to start anyway: the ordinary card
-    expect(planUpNext({...base, autoRun: 7, autoplayPref: false}).card).toBe('upnext');
-  });
-
-  test('the run counts only episodes that started by the countdown, outside a party', () => {
-    expect(nextAutoRun({byCountdown: true, inParty: false, autoRun: 2})).toBe(3);
-    expect(nextAutoRun({byCountdown: false, inParty: false, autoRun: 2})).toBe(0); // Play now, Next, Keep watching
-    expect(nextAutoRun({byCountdown: true, inParty: true, autoRun: 2})).toBe(0);
-  });
-
-  test('four hands-off episodes: three start by themselves, the fourth asks', () => {
-    let run = 0; // the first was opened by hand
-    const cards: string[] = [];
-    for (let i = 0; i < 4; i++) {
-      const plan = planUpNext({...base, autoRun: run});
-      cards.push(plan.card);
-      if (plan.countdown == null) break;
-      run = nextAutoRun({byCountdown: true, inParty: false, autoRun: run});
-    }
-    expect(cards).toEqual(['upnext', 'upnext', 'upnext', 'still']);
+  test('none yet, and when it comes: the day within a week, else the date; a day gone by says nothing', () => {
+    const now = new Date(2026, 11, 22, 12).getTime(); // a Tuesday
+    const on = (d: Date) => nextComes({next: null, soon: {released: d.toISOString()}}, now);
+    expect(on(new Date(2026, 11, 25, 12))).toBe('The next episode comes on Friday');
+    expect(on(new Date(2027, 0, 9, 12))).toBe('The next episode comes on 9 January');
+    expect(on(new Date(2026, 11, 1))).toBeNull();
+    expect(nextComes({next: null}, now)).toBeNull();
+    expect(nextComes(null, now)).toBeNull();
   });
 });
 
@@ -139,19 +128,6 @@ describe('Skip intro / Skip recap', () => {
 
   test('a recap that overlaps the intro wins while inside it', () => {
     expect(skippableAt(55, {recap: {start: 40, end: 70}, intro})!.kind).toBe('recap');
-  });
-
-  test('a scene after the credits: the 15 s countdown runs as for any episode, and the card says a scene follows', () => {
-    const o = {next: lib, autoplayPref: true, inParty: false, guest: false, autoRun: 0};
-    expect(planUpNext({...o, scene: true})).toEqual({card: 'upnext', countdown: 15, primary: 'play', scene: true});
-    expect(planUpNext(o)).toEqual({card: 'upnext', countdown: 15, primary: 'play', scene: false});
-    // autoplay off: offered, nothing starts, the scene still said
-    expect(planUpNext({...o, autoplayPref: false, scene: true})).toEqual({card: 'upnext', countdown: null, primary: 'play', scene: true});
-    // a stream: never a countdown, scene or not
-    expect(planUpNext({...o, next: str, scene: true})).toEqual({card: 'upnext', countdown: null, primary: 'choose', scene: true});
-    // a party guest: no countdown (the host carries the room)
-    expect(planUpNext({...o, inParty: true, guest: true, scene: true}).countdown).toBeNull();
-    expect(planUpNext({...o, inParty: true, guest: false, scene: true}).countdown).toBe(15);
   });
 
   test('a range starting before the next once-a-second report is looked at again exactly then', () => {

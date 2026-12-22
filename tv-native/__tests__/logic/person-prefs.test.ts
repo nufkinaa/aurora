@@ -34,7 +34,7 @@ import {clearProfileCaches} from '../../src/profileScope';
 describe('which settings are whose', () => {
   test('the person-level keys and the device-level keys do not overlap, and every one is a real setting', () => {
     expect(PERSON_KEYS.sort()).toEqual([
-      'autoplayNext', 'dialogueBoost', 'matchFrameRate', 'nightMode', 'readyNotice', 'smartCleanup', 'smartDownloads',
+      'autoplayNext', 'dialogueBoost', 'matchFrameRate', 'nightMode', 'readyNotice', 'skipIntros', 'skipShows', 'smartCleanup', 'smartDownloads',
       'subBg', 'subColor', 'subLang', 'subOpacity', 'subPos', 'subSize', 'subWeight', 'subsDefault', 'surround', 'usageStats', 'voiceLang',
     ]);
     for (const k of PERSON_KEYS) expect(PREFS_DEFAULTS).toHaveProperty(k);
@@ -43,7 +43,7 @@ describe('which settings are whose', () => {
       autoplayNext: true, subsDefault: true, subLang: 'any', voiceLang: 'auto', usageStats: true, smartDownloads: true, smartCleanup: true,
       readyNotice: true, // "Tell me when it's ready" (readyNotice.ts)
       // [player-options] 2026-10-19
-      nightMode: false, dialogueBoost: false,
+      nightMode: false, dialogueBoost: false, skipIntros: false, skipShows: [],
       subSize: 'M', subColor: 'white', subBg: 'box', subOpacity: 75, subWeight: 'bold', subPos: 'lower',
       // picture and sound (TV round 2026-10-19)
       matchFrameRate: 'auto', surround: 'auto',
@@ -128,6 +128,13 @@ describe('a write and its answer', () => {
     let rec = changePerson(emptyRecord(), 'subLang', 'he');
     rec = changePerson(rec, 'subLang', 'ru'); // pressed again before the first answer
     expect(afterPush(rec, {subLang: 'he'}, {subLang: 'he'})).toEqual({v: {subLang: 'ru'}, dirty: ['subLang'], gen: 2});
+  });
+
+  test('a list is compared by what it holds, not by being the same object', () => {
+    expect(resolvePerson({}, {v: {skipShows: []}, dirty: []}).push).toEqual({});
+    const rec = changePerson(emptyRecord(), 'skipShows', ['a']);
+    expect(afterPush(rec, {skipShows: ['a']}, {skipShows: ['a']}).dirty).toEqual([]);
+    expect(readPerson({skipShows: ['a', 7]})).toEqual({});
   });
 
   test('a server too old to store the key: the box keeps its value, and stops re-sending it as a change', () => {

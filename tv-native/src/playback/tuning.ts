@@ -1,59 +1,33 @@
-// The player's start-up tuning.
-//
-// Three things about how a film starts can only be judged on the TV itself,
-// on real lines — so they are not constants of the build. The app asks the
-// server once (GET /api/tv/tuning, the admin's config.json "tvPlayer") and
-// uses what it is told; anything not told is the value this build has always
-// had. A server that predates the endpoint answers 404 and changes nothing.
-//
-//   startBufferMs    film ExoPlayer must have buffered before it shows the
-//                    first frame (bufferForPlaybackMs). 2000 here. On a line
-//                    that carries the file with room to spare the buffer
-//                    fills in a blink either way; on a thin one this is
-//                    two seconds of film the viewer waits for with a black
-//                    screen.
-//   rebufferMs       the same after a stall (bufferForPlaybackAfterRebufferMs).
-//                    8000 here.
-//   resumeAtSource   a library file that plays as itself is OPENED at the
-//                    resume point (the source's startPosition) instead of at
-//                    0:00 and then sought: one seek, and the bytes of the
-//                    film's first seconds, saved on every resume.
+// How a film starts, as the server says it (GET /api/tv/tuning): these can only be judged on a real TV on
+// a real line, so they are no constants of the build. What it does not say keeps this build's value.
 import {api} from '../api';
 import {setPlayerTuning} from '../av';
 
 type Tuning = {
+  /** film that must be there before the first picture, and after a stall */
   startBufferMs: number;
   rebufferMs: number;
+  /** the file is opened at the resume point, not at 0:00 and then sought */
   resumeAtSource: boolean;
-  /** a resume lands on a keyframe inside its leeway (playback/keyframes.ts) */
+  /** a resume lands on a keyframe inside its leeway (keyframes.ts) */
   resumeOnKey: boolean;
   /** a seek lands on a keyframe this close to its target; 0 = exactly there */
   seekSnapMs: number;
-  // ---- streaming round 3 (native player; this build and later)
-  /** a viewer's seek (a tap, a hold, the phone's scrub) may land on a keyframe /
-   *  segment start this close either side of its target, chosen by ExoPlayer
-   *  itself (seek parameters); 0 = exactly there */
+  /** the same, chosen by the player itself, for a viewer's seek */
   seekWindowMs: number;
-  /** a start (not a rebuffer) may begin on this much film once the line has
-   *  filled the buffer fastStartRatioPct faster than real time; 0 = off (the
-   *  startBufferMs threshold for every line) */
+  /** a start may begin on this much film once the line has filled the buffer that much faster than
+   *  real time (150 = 1.5 times); 0 = off */
   fastStartMs: number;
-  /** …how much faster than real time the buffer must have filled, in percent
-   *  (150 = 1.5x), counted from the start's first request */
   fastStartRatioPct: number;
-  /** a film's answer that goes silent this long after it began is a dead
-   *  connection (the player retries on a fresh one); 0 = the 20 s read timeout */
+  /** silent this long after it began: a dead connection, tried again on a fresh one; 0 = 20 s */
   bodyTimeoutMs: number;
   /** the player reports the real buffered position (false: whole percent steps) */
   realBuffer: boolean;
-  /** a D-pad tap on the bar seeks at once when that part is already loaded */
+  /** a tap on the bar seeks at once when that part is loaded */
   tapSeekNow: boolean;
-  /** a low-RAM TV's buffer stops growing at its memory cap (BUFFER_CONFIG_LOW_RAM:
-   *  30 % of the heap class); false = media3 1.8's stock rule only, as before */
+  /** with little memory the buffer stops growing at this share of it, percent (memCap.ts) */
   bufferCap: boolean;
-  /** the low-RAM memory cap's share of the app's heap class, percent */
   capHeapPct: number;
-  /** the back buffer (ms) of a film the low-RAM cap will hold (playback/memCap.ts) */
   capBackBufferMs: number;
 };
 
@@ -75,7 +49,7 @@ export const TUNING_DEFAULTS: Tuning = {
   capBackBufferMs: 10000,
 };
 
-/** PURE: the server's answer over the defaults; anything odd is ignored. */
+/** The server's answer over the defaults; anything odd is ignored. */
 export const applyTuning = (raw: unknown, base: Tuning = TUNING_DEFAULTS): Tuning => {
   const out = {...base};
   if (!raw || typeof raw !== 'object') return out;
@@ -113,11 +87,9 @@ export const applyTuning = (raw: unknown, base: Tuning = TUNING_DEFAULTS): Tunin
 let current: Tuning = TUNING_DEFAULTS;
 let asked = 0;
 
-/** The tuning in force right now (the defaults until the server has answered). */
 export const tuning = (): Tuning => current;
 
-/** Ask the server (at most once a minute). Never throws, never blocks a start:
- *  a player that opens before the answer is in simply uses what is known. */
+/** Asked at most once a minute; a film that opens before the answer uses what is known. */
 export const refreshTuning = (): void => {
   if (Date.now() - asked < 60000) return;
   asked = Date.now();
@@ -128,6 +100,6 @@ export const refreshTuning = (): void => {
       setPlayerTuning(current);
     })
     .catch(() => {
-      // an older server (404), or no line: what we have stands
+      // what we have stands
     });
 };

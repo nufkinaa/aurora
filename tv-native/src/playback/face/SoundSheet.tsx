@@ -4,7 +4,7 @@ import React, {useState} from 'react';
 import {Text, StyleSheet} from 'react-native';
 import Line from '../../components/Line';
 import Sheet, {Group, Say} from '../../components/Sheet';
-import {langCode, langOf} from '../../lang';
+import {langCode} from '../../lang';
 import {nextChoice, readStyle, styleLabel} from '../../subStyle';
 import theme from '../../theme';
 import {delayWords, LangLine, langLines} from '../langLines';
@@ -18,9 +18,9 @@ const STEP_S = 0.5;
 
 /** The sound, one of three: as it is, speech in front, or loud scenes turned down. */
 const SOUNDS = [
-  {id: 'player.audio.normal', words: 'Normal', sub: null, nightMode: false, dialogueBoost: false},
-  {id: 'player.audio.dialogue', words: 'Clear voices', sub: 'Speech stands out', nightMode: false, dialogueBoost: true},
-  {id: 'player.audio.night', words: 'Quiet night', sub: 'Loud scenes are turned down', nightMode: true, dialogueBoost: false},
+  {uiId: 'player.audio.normal', words: 'Normal', sub: null, nightMode: false, dialogueBoost: false},
+  {uiId: 'player.audio.dialogue', words: 'Clear voices', sub: 'Speech stands out', nightMode: false, dialogueBoost: true},
+  {uiId: 'player.audio.night', words: 'Quiet night', sub: 'Loud scenes are turned down', nightMode: true, dialogueBoost: false},
 ];
 
 const Timing = ({p, on, line}: {p: Session; on: Track; line?: LangLine<Track>}) => {
@@ -107,8 +107,8 @@ export default function SoundSheet({p, fxWhy}: {p: Session; fxWhy: string | null
         ? null
         : SOUNDS.map(x => (
             <Line
-              key={x.id}
-              uiId={x.id}
+              key={x.uiId}
+              uiId={x.uiId}
               label={x.words}
               sub={x.sub}
               on={x === sound}

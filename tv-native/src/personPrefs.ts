@@ -124,6 +124,9 @@ export const readPerson = (from: unknown): Partial<PersonPrefs> => {
   return out;
 };
 
+// (a list is the same when it says the same)
+export const sameValue = (a: unknown, b: unknown) => a === b || (Array.isArray(a) && JSON.stringify(a) === JSON.stringify(b));
+
 // What this box remembers of one person: the values it knows, and which of
 // them were changed HERE and have not reached the server yet.
 //   gen   which one-time moves this record has had (absent: only the first,
@@ -147,7 +150,7 @@ export const seedFromBox = (box: unknown): PersonRecord => {
   const had = readPerson(box);
   const v: Partial<PersonPrefs> = {};
   for (const k of PERSON_KEYS) {
-    if (k in had && had[k] !== PERSON_DEFAULTS[k]) (v as Record<string, unknown>)[k] = had[k];
+    if (k in had && !sameValue(had[k], PERSON_DEFAULTS[k])) (v as Record<string, unknown>)[k] = had[k];
   }
   // the box's old subtitle look (cueSize / cueBackground), as the person's
   Object.assign(v, styleFromDevice(box, 'tv'));
@@ -199,7 +202,7 @@ export const resolvePerson = (server: Partial<PersonPrefs> | null, rec: PersonRe
       v[k] = server[k];
     } else if (mine) {
       effective[k] = rec.v[k];
-      if (server && rec.v[k] !== PERSON_DEFAULTS[k]) push[k] = rec.v[k];
+      if (server && !sameValue(rec.v[k], PERSON_DEFAULTS[k])) push[k] = rec.v[k];
     }
   }
   return {
@@ -225,7 +228,7 @@ export const afterPush = (rec: PersonRecord, sent: Partial<PersonPrefs>, answer:
   const settled: PersonKey[] = [];
   for (const k of PERSON_KEYS) {
     if (!Object.prototype.hasOwnProperty.call(sent, k)) continue;
-    if (rec.v[k] !== sent[k]) continue; // changed again meanwhile: still owed
+    if (!sameValue(rec.v[k], sent[k])) continue; // changed again meanwhile: still owed
     settled.push(k);
     if (Object.prototype.hasOwnProperty.call(answer, k)) v[k] = answer[k];
   }

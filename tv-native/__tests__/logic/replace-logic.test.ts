@@ -133,7 +133,7 @@ test("hidden for a kids profile and while torrents are off (the website's canOff
   expect(detail).toContain('replaceOffered({libraryId: ownedMovieId, ...replaceGate})');
   expect(detail).toContain('replaceOffered({libraryId: ep.epId, ...replaceGateRef.current})');
   expect(detail).toContain('const replaceGate = {kids: me?.kids, torrentsOff};');
-  expect(read('playback/Player.tsx')).toContain('isTorrent, kids: me?.kids, torrentsOff})');
+  expect(read('playback/parts/asks.ts')).toContain('isTorrent: p.isTorrent, kids: me?.kids, torrentsOff: off})');
 });
 
 test('My downloads: a replacement held back says so instead of its phase', () => {

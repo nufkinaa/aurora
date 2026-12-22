@@ -85,13 +85,13 @@ export default function Stage({p, first}: {p: Session; first: React.Ref<unknown>
               {wrong ? (
                 <>
                   {again ? <Answer first={first} primary uiId="player.retry" label="Try again" onPress={() => tryLoading(p)} /> : null}
-                  <Answer first={again ? undefined : first} label="Back" onPress={p.leave} />
+                  <Answer first={again ? undefined : first} uiId="player.back" label="Back" onPress={p.leave} />
                 </>
               ) : (
                 <>
                   <Answer first={first} primary uiId="player.slowstart.wait" label="Keep waiting" onPress={p.keepWaiting} />
                   {canLower(p) ? <Answer uiId="player.slowstart.lower" label="Lighter picture" onPress={() => p.lower()} /> : null}
-                  <Answer label="Back" onPress={p.leave} />
+                  <Answer uiId="player.back" label="Back" onPress={p.leave} />
                 </>
               )}
             </TVFocusGuideView>
