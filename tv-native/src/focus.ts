@@ -180,7 +180,8 @@ export const afterFocusLeaves = (fn: () => void, maxMs = 400) => {
 
 // `live`: is the screen that registered it the one on top? Asked when it is needed,
 // never kept: a screen under another one stays mounted, and so does its entry here.
-const fallbacks: {ref: NodeRef; live: () => boolean}[] = [];
+type Fallback = {ref: NodeRef; live: () => boolean};
+const fallbacks: Fallback[] = [];
 let checking = false;
 
 /** Called by a Focusable that is unmounting while it holds focus. */
