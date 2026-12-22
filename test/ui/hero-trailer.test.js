@@ -1,0 +1,139 @@
+// Home's trailer (public/js/quietTrailer.js): a title that is only suggested plays it in its picture
+// after a rest, without sound, once. YouTube's window is a small page of our own here that speaks as
+// YouTube's does; what it is told is kept, so the test can ask for it.
+const assert = require("node:assert/strict");
+const { suite, PHONE } = require("./helpers");
+
+const ui = suite();
+const ALLOW = [/Failed to load resource.*\/api\/(item|discover|library\/for)\b/, /Failed to load resource.*404/];
+
+const FAKE = `<!doctype html><body style="margin:0;background:#264"><script>
+const told = [];
+const say = (m) => parent.postMessage(JSON.stringify(m), "*");
+let state = 1, at = 0;
+addEventListener("message", (e) => {
+  const m = JSON.parse(e.data);
+  told.push(m.func || m.event);
+  if (m.func === "pauseVideo") state = 2;
+  if (m.func === "playVideo") state = 1;
+  say({ event: "infoDelivery", info: { playerState: state, told, currentTime: at, duration: 60 } });
+});
+setInterval(() => { if (state === 1) at += 0.1; say({ event: "infoDelivery", info: { playerState: state, told, currentTime: at, duration: 60 } }); }, 100);
+addEventListener("aurora-end", () => { at = 59.5; });
+</script>`;
+
+const prepare = async ({ page, lib }, { lead = null, source } = {}) => {
+  const st = { asked: 0, films: 0 };
+  const card = (x, i) => ({ id: x.id, type: x.seasons ? "show" : "movie", title: x.title, year: x.year, cover: x.cover, backdrop: x.backdrop || x.cover, imdbId: `tt990000${i}` });
+  const hero = [lib.film1, lib.film2].map(card);
+  const shelf = Array.from({ length: 18 }, (_, i) => ({ id: `fake-${i}`, type: "movie", title: `Shelf title ${i}`, year: 2001, cover: lib.film1.cover }));
+  const watching = lead ? [{ id: "continue", title: "Continue Watching", items: [{ ...hero[0], ...lead }] }] : [];
+  const body = { hero, rows: [...watching, ...["recs", "because", "movies"].map((id) => ({ id, title: `Shelf ${id}`, items: shelf.map((x) => ({ ...x, id: `${id}-${x.id}` })) }))] };
+  await page.route(/\/api\/home\?/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) }));
+  await page.route(/\/api\/trailer\?/, (r) => { st.asked++; return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(source || { source: "youtube", ids: ["abcdefghijk"] }) }); });
+  await page.route(/^https:\/\/www\.youtube-nocookie\.com\//, (r) => { st.films++; return r.fulfill({ status: 200, contentType: "text/html", body: FAKE }); });
+  return st;
+};
+const fakeFrame = (page) => page.frames().find((f) => f.url().startsWith("https://www.youtube-nocookie.com"));
+const told = (page) => fakeFrame(page).evaluate(() => told);
+const plays = (page) => page.waitForSelector(".filmed .hero-film.in", { state: "attached" });
+const pictureBack = (page) => page.waitForFunction(() => !document.querySelector(".filmed, .hero-film, .hero-sound"));
+
+ui.test("a suggestion: it plays without sound after a rest, a button turns the sound on, and at the end the picture is back for good", { allow: ALLOW }, async (h) => {
+  const { page, goto, signIn, freshProfile } = h;
+  await signIn(await freshProfile());
+  const st = await prepare(h);
+  await goto("#/");
+  await page.waitForSelector(".hero-shade", { state: "attached" });
+  await page.waitForTimeout(2500);
+  assert.equal(await page.locator(".filmed").count(), 0, "not before its time");
+  await plays(page);
+  assert.match(fakeFrame(page).url(), /[?&]mute=1/);
+  assert.ok(!(await told(page)).includes("unMute"));
+
+  const button = page.locator(".hero-sound");
+  assert.equal(await button.getAttribute("aria-label"), "Sound on");
+  await button.click();
+  assert.equal(await button.getAttribute("aria-label"), "Sound off");
+  await fakeFrame(page).waitForFunction(() => told.includes("unMute"));
+  await button.click();
+  await fakeFrame(page).waitForFunction(() => told[told.length - 1] === "mute");
+
+  await button.focus();
+  await fakeFrame(page).evaluate(() => dispatchEvent(new Event("aurora-end")));
+  await pictureBack(page);
+  assert.ok(await page.evaluate(() => !!document.activeElement.closest(".hero-do")), "focus stands on the title's own buttons");
+  assert.equal(st.films, 1);
+});
+
+ui.test("down to the shelves ends it; the same title does not begin again", { allow: ALLOW }, async (h) => {
+  const { page, goto, signIn, freshProfile } = h;
+  await signIn(await freshProfile());
+  const st = await prepare(h);
+  await goto("#/");
+  await plays(page);
+  await page.evaluate(() => scrollTo({ top: innerHeight, behavior: "instant" }));
+  await pictureBack(page);
+  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+  await page.waitForTimeout(6500);
+  assert.equal(st.films, 1);
+  assert.equal(await page.locator(".filmed").count(), 0);
+});
+
+ui.test("never for what somebody is watching, and never when it is switched off", { allow: ALLOW }, async (h) => {
+  const { page, goto, signIn, freshProfile, api } = h;
+  const me = await freshProfile();
+  await signIn(me);
+  const st = await prepare(h, { lead: { progress: 0.4, position: 600, duration: 1500 } });
+  await goto("#/");
+  await page.waitForSelector(".hero-shade", { state: "attached" });
+  await page.waitForTimeout(6000);
+  assert.equal(st.asked, 0, "a title that is being watched");
+
+  await page.unroute(/\/api\/home\?/);
+  await prepare(h);
+  await goto("#/preferences/watching");
+  await page.locator(".set-main .line", { hasText: "Trailers on Home" }).click();
+  await page.waitForFunction(() => [...document.querySelectorAll(".set-main .line")].find((l) => /Trailers on Home/.test(l.innerText)).getAttribute("aria-checked") === "false");
+  for (const end = Date.now() + 10000; ;) {
+    const all = await api.get("/api/profiles");
+    if ((all.profiles || all).find((x) => x.id === me.id).prefs?.homeTrailers === false) break;
+    assert.ok(Date.now() < end, "the choice is on the profile");
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  await goto("#/");
+  await page.waitForSelector(".hero-shade", { state: "attached" });
+  await page.waitForTimeout(6000);
+  assert.equal(await page.locator(".hero-film").count(), 0, "switched off");
+});
+
+ui.test("a phone shows the picture alone", { viewport: PHONE, allow: ALLOW }, async (h) => {
+  const { page, goto, signIn, freshProfile } = h;
+  await signIn(await freshProfile());
+  const st = await prepare(h);
+  await goto("#/");
+  await page.waitForSelector("#app [data-row-id]");
+  await page.waitForTimeout(6000);
+  assert.equal(st.asked, 0);
+});
+
+ui.test("Apple's list is made small: one picture of each size, the lightest, no larger than its place, with the best stereo", async ({ page, goto, signIn, freshProfile }) => {
+  await signIn(await freshProfile());
+  await goto("#/");
+  const v = (w, h, bits, host, codec = "avc1.640028", more = "") => `#EXT-X-STREAM-INF:AVERAGE-BANDWIDTH=1,BANDWIDTH=${bits},RESOLUTION=${w}x${h},CODECS="${codec},mp4a.40.2"${more},AUDIO="audio-160_${host}"\nv/${host}-${w}-${bits}.m3u8`;
+  const a = (rate, host, name, extra) => `#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio-${rate}_${host}",NAME="${name}",${extra}URI="s/${host}-${rate}-${name}.m3u8"`;
+  const text = ["#EXTM3U",
+    a(64, "ak", "English", 'DEFAULT=YES,CHANNELS="2",'), a(160, "ak", "French", 'CHANNELS="2",'), a(160, "ak", "English", 'DEFAULT=YES,CHANNELS="2",'), a(384, "ak", "English", 'DEFAULT=YES,CHANNELS="6",'), a(256, "vod", "English", 'DEFAULT=YES,CHANNELS="2",'),
+    v(640, 360, 900000, "ak"), v(1280, 720, 4000000, "ak"), v(1280, 720, 3000000, "ak"), v(1920, 1080, 8000000, "ak"), v(1920, 1080, 6000000, "vod"), v(3840, 2160, 20000000, "ak"),
+    v(1920, 1080, 5000000, "ak", "hvc1.2.4"), v(1920, 1080, 5500000, "ak", "avc1.640028", ",VIDEO-RANGE=PQ"),
+  ].join("\n");
+  const lean = (tall) => page.evaluate(async ([t, x]) => (await import("/js/quietTrailer.js")).lean(t, "https://a.example/x/main.m3u8", x), [text, tall]);
+  const uris = (s) => s.split("\n").filter((l) => l.startsWith("https"));
+  assert.deepEqual(uris(await lean(700)), ["https://a.example/x/v/ak-640-900000.m3u8", "https://a.example/x/v/ak-1280-3000000.m3u8"]);
+  const full = await lean(1400);
+  assert.deepEqual(uris(full).map((u) => u.split("/").pop()), ["ak-640-900000.m3u8", "ak-1280-3000000.m3u8", "ak-1920-8000000.m3u8"]);
+  assert.match(full, /URI="https:\/\/a\.example\/x\/s\/ak-160-English\.m3u8"/);
+  assert.equal(await page.evaluate(async () => (await import("/js/quietTrailer.js")).lean("#EXTM3U", "https://a.example/x.m3u8", 700)).catch(() => "threw"), null, "an empty list is no trailer, and no fault");
+});
+
+ui.run({ concurrency: 3 });

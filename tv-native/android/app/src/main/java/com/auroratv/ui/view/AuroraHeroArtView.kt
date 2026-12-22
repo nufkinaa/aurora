@@ -34,6 +34,7 @@ import com.facebook.drawee.generic.GenericDraweeHierarchy
 import com.facebook.drawee.view.DraweeHolder
 import com.facebook.react.uimanager.PixelUtil
 import com.facebook.react.views.view.ReactViewGroup
+import kotlin.math.roundToInt
 
 /**
  * "AuroraHeroArt": the picture that carries Home and a title's page, and the horizon where it ends.
@@ -274,9 +275,10 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
 
   /** The picture fills its part of the width; what does not fit is cut mostly from its foot, not from heads. */
   private fun place(w: Int, h: Int) {
-    val tall = maxOf(h, (w * stands).toInt() * 9 / 16)
-    val wide = if (stands < 1) minOf(w, tall * 16 / 9) else w
-    val up = ((tall - h) * HEADROOM).toInt()
+    val whole = maxOf(h.toDouble(), w * stands * 9 / 16)
+    val tall = whole.roundToInt()
+    val wide = if (stands < 1) minOf(w, (whole * 16 / 9).roundToInt()) else w
+    val up = ((whole - h) * HEADROOM).roundToInt()
     art.set(w - wide, -up, w, tall - up)
     // (a hair further than the picture: a film in its place is laid out by others, and rounds as they do)
     if (stands < 1) shade.set(art.left - 2f, art.top.toFloat(), art.right.toFloat(), art.bottom.toFloat()) else shade.set(0f, 0f, w.toFloat(), h.toFloat())
