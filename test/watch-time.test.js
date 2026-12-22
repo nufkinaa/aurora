@@ -1,4 +1,4 @@
-// Real watch time (docs/watch-time.md, src/lib/watchtime.js, src/telemetry.js).
+// Real watch time (src/lib/watchtime.js, src/telemetry.js).
 // Every test drives the server's clock by hand and feeds the reports a player
 // sends ("activity" over the socket) into the real handler, the way a web tab,
 // a TV or a phone would — new clients with `played`/`state`, old ones (TV

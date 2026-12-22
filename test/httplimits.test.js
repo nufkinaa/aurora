@@ -2,7 +2,7 @@
 // a time is cut off (408) at the limit, checked every 2 s; an idle keep-alive
 // connection is NOT cut by the header limit (the laggy-TV fix of 2026-10-08);
 // a long ANSWER is never limited. Limits shrunk to seconds for the test.
-const test = require("node:test");
+const { test, describe } = require("node:test");
 const assert = require("node:assert/strict");
 const net = require("net");
 const http = require("http");
@@ -24,6 +24,8 @@ test("the defaults: keep-alive 75 s, headers 20 s, whole request 120 s", () => {
   assert.equal(settings({ headersTimeoutSec: "soon", requestTimeoutSec: -1 }).headersTimeout, 20000);
 });
 
+// (each waits out its own seconds: side by side)
+describe("the limits", { concurrency: true }, () => {
 test("headers dripped a byte at a time: 408 and closed at the limit", async () => {
   const { server, port } = await start(echo, { headersTimeoutSec: 2, requestTimeoutSec: 5 });
   try {
@@ -110,4 +112,5 @@ test("a long answer is never cut by the request limits", async () => {
     });
     assert.equal(bytes, 6);
   } finally { server.close(); }
+});
 });

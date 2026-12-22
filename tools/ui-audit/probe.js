@@ -1,6 +1,6 @@
 // Signs in as Claude QA, opens a route and evaluates a snippet. usage: node probe.js desktop|phone "#/route" "js expression" [waitMs]
 const fs = require("fs");
-const { chromium } = require("C:/elia/aurora/node_modules/playwright-core");
+const { chromium } = require("playwright-core");
 const BASE = process.env.AUDIT_BASE || "http://127.0.0.1:4000";
 const VIEWPORTS = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } };
 const [, , vp, hash, expr, wait] = process.argv;

@@ -22,8 +22,7 @@
 //                   readers), then copy them to public/
 //   8  notes json   public/tv-version.json, public/phone-version.json
 //   9  commit       the release commit on rel-<v>
-//   10 tests        the release tests (test/phoneapp*.test.js, test/tvapp.test.js) and
-//                   the root tests the change can reach (tools/ci/ci-tests.js select)
+//   10 tests        npm test
 //   11 live         fast-forward the live tree's master to rel-<v>
 //   12 tag          server-<v>-stable (every release unless --no-tag: nufurora's
 //                   auto-update installs tagged releases)
@@ -61,7 +60,6 @@ const DEFAULTS = {
   remote: "origin",
   sdk: process.env.ANDROID_SDK_ROOT || process.env.ANDROID_HOME || "C:/elia/android-tools/sdk",
   javaHome: process.env.JAVA_HOME || "C:/elia/android-tools/jdk",
-  map: "C:/Users/netan/AppData/Local/Temp/aurora-agents/shared/test-map.json",
   healthUrl: "http://127.0.0.1:4000/healthz",
   adbTarget: "192.168.50.31:5555",
   qaBump: 1,
@@ -94,12 +92,11 @@ const USAGE = `usage: node tools/release.js --version X.Y.Z --notes-file notes.m
 
   paths: --repo ${DEFAULTS.repo}  --live ${DEFAULTS.live}  --build-dir ${DEFAULTS.buildDir}
          --remote ${DEFAULTS.remote}  --sdk ${DEFAULTS.sdk}  --java-home <JAVA_HOME>
-         --map <test-map.json | none>  --health-url ${DEFAULTS.healthUrl}
-         --adb-target ${DEFAULTS.adbTarget}  --qa-bump ${DEFAULTS.qaBump}  --staging <dir>
+         --health-url ${DEFAULTS.healthUrl}  --adb-target ${DEFAULTS.adbTarget}  --qa-bump ${DEFAULTS.qaBump}  --staging <dir>
          --date YYYY-MM-DD  --ci-poll-sec ${DEFAULTS.ciPollSec}  --ci-timeout-min ${DEFAULTS.ciTimeoutMin}`;
 
 const BOOL = new Set(["tv", "phone", "dry-run", "push", "restart", "qa-tv", "no-ci-wait", "skip-tests", "no-retry", "tag", "no-tag", "help"]);
-const VALUE = new Set(["version", "branches", "notes-file", "tv-notes", "phone-notes", "summary", "trailer", "repo", "live", "build-dir", "remote", "sdk", "java-home", "map", "health-url", "adb-target", "qa-bump", "staging", "date", "ci-poll-sec", "ci-timeout-min", "health-timeout-sec"]);
+const VALUE = new Set(["version", "branches", "notes-file", "tv-notes", "phone-notes", "summary", "trailer", "repo", "live", "build-dir", "remote", "sdk", "java-home", "health-url", "adb-target", "qa-bump", "staging", "date", "ci-poll-sec", "ci-timeout-min", "health-timeout-sec"]);
 
 const camel = (s) => s.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
 
@@ -688,60 +685,29 @@ async function release(o, deps = {}) {
   x.title("Tests");
   if (o.skipTests) x.say("  skipped (--skip-tests)");
   else {
-    const testDir = path.join(o.repo, "test");
-    const list = () => { try { return fs.readdirSync(testDir); } catch { return []; } };
-    const releaseTests = list().filter((f) => /^(phoneapp.*|tvapp)\.test\.js$/.test(f)).sort().map((f) => `test/${f}`);
     if (!x.dry) fs.mkdirSync(staging, { recursive: true });
     // A run's whole output goes to a log in the staging folder (redacted); the
-    // screen gets the counts and the failing tests. A file that fails in a big
-    // run is run again ALONE once (real-ffmpeg and timing tests can fail under
-    // load): passing alone, it is reported as flaky and the release goes on.
-    const testRun = async (label, cmd, args) => {
-      const log = path.join(staging, `${label}.log`);
-      const r = await x.run(cmd, args, { cwd: o.repo, logFile: x.dry ? null : log });
-      if (x.dry) return;
+    // screen gets the counts and the failing tests. A file that fails is run
+    // again ALONE once: passing alone, it is reported as flaky and the release
+    // goes on.
+    const log = path.join(staging, "tests.log");
+    const r = await x.run(npmCmd, ["test"], { cwd: o.repo, logFile: x.dry ? null : log });
+    if (!x.dry) {
       const c = parseCounts(r.out);
       x.say(`    ${c ? `${c.tests} tests: ${c.pass} pass, ${c.fail} fail, ${c.skipped} skipped` : "no counts in the output"} (log: ${log})`);
-      if (r.status === 0) return;
+    }
+    if (!x.dry && r.status !== 0) {
       const failures = parseFailures(r.out, o.repo);
       for (const f of failures.slice(0, 15)) x.say(`    not ok: ${f.name}${f.file ? `  (${f.file})` : ""}`);
       const files = [...new Set(failures.map((f) => f.file).filter(Boolean))];
-      if (o.noRetry || !files.length || files.length > 5) x.fail(`${label}: tests failed${files.length > 5 ? " (too many files to call it load)" : ""}. ${notPushed()}`);
+      if (o.noRetry || !files.length || files.length > 5) x.fail(`tests failed${files.length > 5 ? " (too many files to call it load)" : ""}. ${notPushed()}`);
       x.say(`    running ${files.join(", ")} again, alone`);
-      const again = await x.run(process.execPath, ["--test", ...files], { cwd: o.repo, logFile: path.join(staging, `${label}-again.log`) });
+      const setup = "./test/support/setup.js"; // (as package.json's "test" does)
+      const again = await x.run(process.execPath, [...(fs.existsSync(path.join(o.repo, setup)) ? ["-r", setup] : []), "--test", ...files], { cwd: o.repo, logFile: path.join(staging, "tests-again.log") });
       const c2 = parseCounts(again.out);
-      if (again.status !== 0) x.fail(`${label}: ${files.join(", ")} failed again when run alone${c2 ? ` (${c2.fail} of ${c2.tests})` : ""}: a real failure. ${notPushed()}`);
+      if (again.status !== 0) x.fail(`${files.join(", ")} failed again when run alone${c2 ? ` (${c2.fail} of ${c2.tests})` : ""}: a real failure. ${notPushed()}`);
       x.say(`    FLAKY: ${files.join(", ")} failed in the big run and passed alone${c2 ? ` (${c2.pass} of ${c2.tests})` : ""}; going on`);
       state.flaky.push(...files);
-    };
-    if (releaseTests.length) {
-      x.say("  release tests:");
-      await testRun("release-tests", process.execPath, ["--test", ...releaseTests]);
-    } else x.say("  (no release tests in this tree)");
-    const selector = path.join(o.repo, "tools", "ci", "ci-tests.js");
-    const selOut = path.join(os.tmpdir(), `aurora-release-tests-${process.pid}.txt`);
-    if (!fs.existsSync(selector)) {
-      x.say("  no tools/ci/ci-tests.js in this tree: running the whole root suite");
-      await testRun("root-tests", npmCmd, ["test"]);
-    } else {
-      const mapArgs = o.map && o.map !== "none" ? ["--map", o.map] : [];
-      x.say("  affected root tests:");
-      const sel = x.dry
-        ? (x.say(x.show(process.execPath, [selector, "select", ...mapArgs, "--base", base, "--head", "HEAD", "--out", selOut], o.repo)), x.read(process.execPath, [selector, "select", ...mapArgs, "--base", base, "--head", "HEAD"], { cwd: o.repo }))
-        : await x.run(process.execPath, [selector, "select", ...mapArgs, "--base", base, "--head", "HEAD", "--out", selOut], { cwd: o.repo });
-      const first = (sel.out || "").split(/\r?\n/)[0] || "";
-      for (const l of (sel.out || "").split(/\r?\n/).filter(Boolean).slice(0, 40)) x.say(`    ${l}`);
-      if (x.dry) x.say("    (in the dry run this compares the current state; the real run compares the release commit, then runs what it lists, or `npm test` when it says ALL)");
-      else {
-        const chosen = (fs.existsSync(selOut) ? fs.readFileSync(selOut, "utf8") : "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-        try { fs.rmSync(selOut, { force: true }); } catch {}
-        if (/^Running ALL/.test(first)) await testRun("root-tests", npmCmd, ["test"]);
-        else {
-          const rest = chosen.filter((t) => !releaseTests.includes(t));
-          if (!rest.length) x.say("    nothing more to run");
-          else await testRun("root-tests", process.execPath, ["--test", ...rest]);
-        }
-      }
     }
   }
 

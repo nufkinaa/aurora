@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- AURORA FOR ANDROID PHONES (docs/android-phone/PLAN.md). The phone build
+    <!-- AURORA FOR ANDROID PHONES. The phone build
          (`gradlew assembleRelease -Paurora=phone`) uses THIS manifest instead of
          src/main's — the TV one. Same code, same modules; what differs is what the
          system is told: a phone launcher icon (no leanback), both orientations,
@@ -128,16 +128,6 @@
         android:foregroundServiceType="dataSync" />
       <!-- Hears the result of a quiet update (UpdateResultReceiver.kt). -->
       <receiver android:name=".UpdateResultReceiver" android:exported="false" />
-      <!-- The device harness's door: disabled unless a QA variant asked for it (-PqaReceiver). -->
-      <receiver
-        android:name=".ui.qa.QaReceiver"
-        android:enabled="${qaReceiver}"
-        android:exported="${qaReceiver}">
-        <intent-filter>
-          <action android:name="com.auroratv.QA" />
-        </intent-filter>
-      </receiver>
-      <profileable android:shell="${qaReceiver}" />
       <provider
         android:name="androidx.core.content.FileProvider"
         android:authorities="${applicationId}.fileprovider"

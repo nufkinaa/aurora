@@ -135,4 +135,4 @@ const explain = async (message, o = {}) => {
   }
 };
 
-module.exports = { enabled, explain, redact, budget, parseAnswer, messagesFor, promptFor, DAILY_BUDGET, ENDPOINT, MAX_TOKENS };
+module.exports = { enabled, explain, redact, budget, parseAnswer, messagesFor, promptFor, DAILY_BUDGET, ENDPOINT };

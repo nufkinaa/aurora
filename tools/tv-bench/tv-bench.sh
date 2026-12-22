@@ -1,5 +1,5 @@
 #!/bin/bash
-# Frame-timing bench for the TV app on a real box over adb (docs/native-rewrite/02-verification.md §6).
+# Frame-timing bench for the TV app on a real box over adb.
 #   tools/tv-bench/tv-bench.sh [-p package] [-s serial] [-n runs] [-l label] [scenario ...]
 # Scenarios (default: S1 S2 S3 S4): S1 home-hold, S2 home-rows, S3 browse-grid, S4 rail, S5 idle.
 # Each run: gfxinfo reset → drive the keys → gfxinfo framestats + meminfo → one JSON line on stdout

@@ -543,4 +543,4 @@ const adminList = () => {
 };
 const forProfile = (profileId) => adminList().filter((e) => e.by === profileId);
 
-module.exports = { view, sources, request, cancel, onJob, land, statusById, adminList, forProfile, liveJobFor, subjectOf, _internals: { seams, log, entries, currentOf, isCurrent } };
+module.exports = { view, sources, request, cancel, onJob, land, statusById, adminList, forProfile, _internals: { seams, log, entries, currentOf, isCurrent } };

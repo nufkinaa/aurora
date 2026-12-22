@@ -205,4 +205,4 @@ const sinkVoiceOver = (streams, wanted = []) => {
   return rows.sort((a, b) => a.r - b.r || a.i - b.i).map(({ s }) => s);
 };
 
-module.exports = { languagesOf, fitFor, judge, arrange, nameOf, namesOf, wordsIn, voiceOverOf, voiceOverLabel, sinkVoiceOver };
+module.exports = { languagesOf, fitFor, judge, arrange, nameOf, wordsIn, voiceOverOf, sinkVoiceOver };

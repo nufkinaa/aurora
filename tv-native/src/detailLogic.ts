@@ -3,7 +3,7 @@
 // length, a size, a resolution and an air date read, how a library title is
 // matched to its IMDb id and a catalogue title to a library copy, and what the
 // Play button says about a download. Moved out of screens/Detail.tsx as they
-// were (docs/android-phone/PLAN.md).
+// were.
 import {api, DownloadJob, MyDownload} from './api';
 
 /** Which of the site's three states an episode is in (ui.js resolveAirStates). */

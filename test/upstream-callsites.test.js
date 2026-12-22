@@ -9,16 +9,20 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 
+const hurry = require("./support/clock");
 const upstream = require("../src/lib/upstream");
 const discover = require("../src/media/discover");
 
 const real = global.fetch;
-test.afterEach(() => { global.fetch = real; upstream._internals._reset(); });
+let keep = null;
+test.beforeEach(() => { keep = setInterval(() => {}, 1000); }); // (upstream's own timers are unref'd, as a server's should be)
+test.afterEach(() => { global.fetch = real; upstream._internals._reset(); clearInterval(keep); });
 
 const meta = (id) => ({ meta: { id, name: `Title ${id}`, releaseInfo: "2001", genres: ["Drama"], description: "x" } });
 const jsonRes = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
-test("a slow provider: the title page waits ~2.5 s, and the late answer is there on the next ask", async () => {
+test("a slow provider: the title page waits ~2.5 s, and the late answer is there on the next ask", async (t) => {
+  hurry(t);
   const id = `tt9${Date.now() % 1000000}1`;
   let calls = 0;
   global.fetch = async (url) => {
@@ -41,7 +45,8 @@ test("a slow provider: the title page waits ~2.5 s, and the late answer is there
   assert.equal(h.lateFills, 1);
 });
 
-test("background work (no person waiting) waits for the provider's full answer — it never mistakes slow for nothing", async () => {
+test("background work (no person waiting) waits for the provider's full answer — it never mistakes slow for nothing", async (t) => {
+  hurry(t);
   const id = `tt8${Date.now() % 1000000}2`;
   global.fetch = async () => { await new Promise((r) => setTimeout(r, 2800)); return jsonRes(meta(id)); };
   const t0 = Date.now();
@@ -82,8 +87,7 @@ test("IMDb id matching does not file \"no match\" for a search made while Cineme
 // is looked up on the Hebrew Wikipedia. That call is the page's too (the
 // microphone's search waits for it), so it has the same guards as the others.
 test("voice search's Hebrew Wikipedia lookup: through upstream — the search waits ~2.5 s at most, the late answer is kept", async (t) => {
-  const keep = setInterval(() => {}, 1000); // (upstream's timers are unref'd)
-  t.after(() => clearInterval(keep));
+  hurry(t);
   const spoken = require("../src/media/spoken");
   spoken._internals._reset();
   const asked = [];
@@ -108,11 +112,7 @@ test("voice search's Hebrew Wikipedia lookup: through upstream — the search wa
   assert.equal(h.lateFills, 1);
 });
 
-test("voice search's Hebrew Wikipedia lookup: Wikipedia down opens its breaker, and voice search stops asking it", async (t) => {
-  // (upstream's own timers — the retry's wait — are unref'd, as a server's
-  // should be: with nothing else here the loop could end mid-retry)
-  const keep = setInterval(() => {}, 1000);
-  t.after(() => clearInterval(keep));
+test("voice search's Hebrew Wikipedia lookup: Wikipedia down opens its breaker, and voice search stops asking it", async () => {
   const spoken = require("../src/media/spoken");
   spoken._internals._reset();
   let calls = 0;

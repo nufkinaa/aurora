@@ -1,7 +1,5 @@
 // GET /api/profiles/:id/state kept between changes (perf-server 2026-11-10),
-// through the real route, in a PRIVATE copy of the server (as
-// test/home-memo.test.js: src/ copied to a temp root with its own config.json
-// and data/, every outside request refused).
+// through the real route, on a private server (test/support/home.js).
 //
 // Pinned: the answer is byte for byte what the route composes; asked again
 // with nothing changed it is served from memory; EVERY kind of write that
@@ -9,17 +7,13 @@
 // title, the library, the IMDb ids — ends the kept answer at once; somebody
 // else watching does not; and it is its own pool (Home's kept answers are
 // never pushed out by it).
-const { test, before, after } = require("node:test");
+const { test, before } = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("fs");
-const os = require("os");
-const path = require("path");
 const http = require("http");
 const zlib = require("zlib");
+const home = require("./support/home");
 
-const REPO = path.join(__dirname, "..");
-let root, server, base, S, profiles, memo, pool, scanner;
-const realFetch = global.fetch;
+let base, S, profiles, memo, pool, scanner;
 
 const get = (url, headers = {}) =>
   new Promise((resolve, reject) => {
@@ -37,22 +31,9 @@ const get = (url, headers = {}) =>
   });
 
 before(async () => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-state-kept-"));
-  fs.cpSync(path.join(REPO, "src"), path.join(root, "src"), { recursive: true });
-  fs.copyFileSync(path.join(REPO, "package.json"), path.join(root, "package.json"));
-  fs.symlinkSync(path.join(REPO, "node_modules"), path.join(root, "node_modules"), "junction");
-  fs.mkdirSync(path.join(root, "data", "cache"), { recursive: true });
-  fs.writeFileSync(path.join(root, "config.json"), JSON.stringify({
-    port: 0, libraries: { movies: [], shows: [] }, onlineMetadata: false, skipDatabases: false,
-    autoOcrSubtitles: false, notifications: {}, authMode: "open",
-  }));
-  global.fetch = async (url, ...rest) => {
-    if (String(url).startsWith("http://127.0.0.1:")) return realFetch(url, ...rest);
-    throw new Error("network is not allowed in this test");
-  };
-  S = (p) => require(path.join(root, "src", p));
+  const H = home({ libraries: { movies: [], shows: [] } });
+  S = H.S;
   const config = S("config");
-  assert.ok(config.DATA_DIR.startsWith(root), "the private root is in use, not the repo's data/");
   profiles = S("profiles");
   const store = profiles._internals.store;
   for (const id of ["ann", "bob"]) store.data.profiles.push({ id, name: id, color: "#888", avatar: "x" });
@@ -62,22 +43,8 @@ before(async () => {
   for (let i = 0; i < 300; i++) profiles.setProgress("ann", `torrent|${String(i).padStart(40, "a")}|0`, 600 + i, 6000, { title: `Film ${i}`, imdbId: `tt${9200000 + i}`, type: "movie" });
   profiles.setRating("ann", "tt9200001", 4);
 
-  const express = require(path.join(root, "node_modules", "express"));
-  const app = express();
-  app.use(express.json());
-  app.use(S("lib/blurup").middleware);
-  app.use(S("routes/profiles"));
-  server = http.createServer(app);
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  base = `http://127.0.0.1:${server.address().port}`;
+  base = await H.listen(S("lib/blurup").middleware, "routes/profiles");
   pool = [...memo.pools].find((p) => p.name === "profile state");
-});
-
-after(() => {
-  global.fetch = realFetch;
-  if (server) server.close();
-  try { fs.rmdirSync(path.join(root, "node_modules")); } catch { try { fs.unlinkSync(path.join(root, "node_modules")); } catch {} } // the link first, by itself
-  try { fs.rmSync(root, { recursive: true, force: true }); } catch {}
 });
 
 const STATE = (p) => `/api/profiles/${p}/state`;

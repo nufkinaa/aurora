@@ -197,13 +197,6 @@ test("quality is shrunk: a 9.5 from 12 votes is not better than an 8.2 from 30k"
   assert.ok(features.qualityOf({ va: 0, vc: 0 }) > 0 && features.qualityOf({ va: 0, vc: 0 }) < 0.5, "unknown sits at the prior");
 });
 
-test("explain(): a similarity can be read — which themes and keywords are shared", () => {
-  const e = features.explain(v(A), v(B));
-  assert.ok(e.keywords.includes("first contact"));
-  assert.ok(e.themes.includes("aliens"));
-  assert.ok(e.parts.genre > 0.9);
-});
-
 test("the index is bounded: beyond the cap the least-voted go — never a title someone has touched", () => {
   useMemory();
   for (let i = 1; i <= 30; i++) titleindex.put(rec({ id: 3000 + i, vote_count: i * 10 }));

@@ -522,7 +522,7 @@
    bar, and New was not in it at all. The bar now holds Home, Movies, Shows,
    My List, More and Search; More opens the TV's side menu (tv-native
    src/components/NavRail.tsx), made for a finger, with every place
-   (js/navmore.js, docs/web-nav.md). The TV has one look, so the menu is the
+   (js/navmore.js). The TV has one look, so the menu is the
    same in both of the site's. Desktop and tablet: no More, nothing moves. */
 .nav-more {
   display: none;

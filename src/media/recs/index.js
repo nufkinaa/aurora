@@ -10,7 +10,7 @@
 // The request path is cache-only and synchronous, like everything else
 // /api/home reads: it uses whatever index and vectors are already in memory.
 // Until the first prepare() has finished (a second or two after boot) it
-// answers null and the caller falls back to the old taste model.
+// answers null, and Home has no personal rows for that moment.
 //
 // Layers, each pure and tested on its own:
 //   titleindex.js  what is known about a title (disk, TMDB)

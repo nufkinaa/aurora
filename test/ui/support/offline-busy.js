@@ -13,14 +13,14 @@ if (process.env.UI_OFFLINE_BUSY === "1") {
   const root = process.cwd(); // the instance folder (ui-test-server starts it there)
   const t = setInterval(() => {
     try {
-      const scanner = require(path.join(root, "src", "media", "scanner"));
-      const metadata = require(path.join(root, "src", "media", "metadata"));
+      const scanner = require(path.join(process.env.UI_CODE, "src", "media", "scanner"));
+      const metadata = require(path.join(process.env.UI_CODE, "src", "media", "metadata"));
       const film = (scanner.allItems() || []).find((x) => x && x.title === "Test Film Two");
       const entry = film && scanner.resolve(film.id);
       if (!entry || !(metadata.getCached(entry.path) || {}).video) return;
       clearInterval(t);
-      const cpuwork = require(path.join(root, "src", "media", "cpuwork"));
-      const offline = require(path.join(root, "src", "media", "offline"));
+      const cpuwork = require(path.join(process.env.UI_CODE, "src", "media", "cpuwork"));
+      const offline = require(path.join(process.env.UI_CODE, "src", "media", "offline"));
       const viewer = new EventEmitter();
       viewer.pid = 0;
       viewer.kill = () => true;

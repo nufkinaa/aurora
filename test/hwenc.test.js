@@ -109,7 +109,7 @@ test("the whole NVIDIA chain is tried step by step", async () => {
 
 test("arguments keep jit's contract: source keyframes, own timestamps, size, ceiling, level", () => {
   hw._internals.setResult(NV_OK);
-  const a = hw.nvencArgs(f1080, { dims: { w: 1280, h: 720 }, rate: { maxrate: 2200, bufsize: 4400 }, level: 31 });
+  const a = hw.argsFor(f1080, { fam: "nvenc", dims: { w: 1280, h: 720 }, rate: { maxrate: 2200, bufsize: 4400 }, level: 31 });
   const v = a.videoArgs.join(" ");
   assert.deepEqual(a.inputArgs.slice(0, 4), ["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"]);
   assert.match(v, /-c:v h264_nvenc/);
@@ -121,7 +121,7 @@ test("arguments keep jit's contract: source keyframes, own timestamps, size, cei
   assert.match(v, /-maxrate 2200k -bufsize 4400k/);
   assert.match(v, /-level:v 3\.1/);
   assert.ok(!/global_header/.test(v));
-  const fm = hw.nvencArgs({ ...f1080, codec: "mpeg4", pixFmt: "yuv420p" }, { dims: { w: 640, h: 480 }, rate: { maxrate: 1000, bufsize: 2000 }, level: 30, fmt: "fmp4" });
+  const fm = hw.argsFor({ ...f1080, codec: "mpeg4", pixFmt: "yuv420p" }, { fam: "nvenc", dims: { w: 640, h: 480 }, rate: { maxrate: 1000, bufsize: 2000 }, level: 30, fmt: "fmp4" });
   assert.deepEqual(fm.inputArgs, [], "a source the card cannot decode is decoded by the CPU");
   assert.match(fm.videoArgs.join(" "), /scale=640:480,format=yuv420p/);
   assert.match(fm.videoArgs.join(" "), /\+global_header/);

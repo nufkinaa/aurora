@@ -9,8 +9,9 @@ const os = require("os");
 const path = require("path");
 const { spawnSync } = require("child_process");
 const config = require("../src/config");
+const media = require("./support/media");
 const sprites = require("../src/media/scrubsprites");
-const { planFor, tileAt, argsFor, cpuMsOf, jpegSize, parseQuiet, inQuiet, keyOf, deps } = sprites._internals;
+const { planFor, tileAt, argsFor, cpuMsOf, jpegSize, inQuiet, keyOf, deps } = sprites._internals;
 deps.walkedStat = () => null; // (the dates from the disk: no scanner in this process)
 
 test("plan: one picture every 10 s, 100 to a sheet; a very long file gets a wider step, never more sheets", () => {
@@ -55,16 +56,11 @@ test("small readers: the CPU time from -benchmark, a JPEG's size, the quiet hour
   assert.equal(cpuMsOf("frame=  4\nbench: utime=19.750s stime=3.781s rtime=21.798s\nbench: maxrss=1kB"), 23531);
   assert.equal(cpuMsOf("nothing"), null);
   assert.equal(jpegSize(Buffer.from([1, 2, 3])), null);
-  assert.deepEqual(parseQuiet(""), { from: 2, to: 7 });
-  assert.deepEqual(parseQuiet("22-6"), { from: 22, to: 6 });
   const at = (h) => new Date(2026, 10, 9, h, 30);
-  assert.equal(inQuiet({ from: 2, to: 7 }, at(1)), false);
-  assert.equal(inQuiet({ from: 2, to: 7 }, at(2)), true);
-  assert.equal(inQuiet({ from: 2, to: 7 }, at(6)), true);
-  assert.equal(inQuiet({ from: 2, to: 7 }, at(7)), false);
-  assert.equal(inQuiet({ from: 22, to: 6 }, at(23)), true);
-  assert.equal(inQuiet({ from: 22, to: 6 }, at(3)), true);
-  assert.equal(inQuiet({ from: 22, to: 6 }, at(12)), false);
+  assert.equal(inQuiet(at(1)), false);
+  assert.equal(inQuiet(at(2)), true);
+  assert.equal(inQuiet(at(6)), true);
+  assert.equal(inQuiet(at(7)), false);
   // a changed file (another date) is another folder
   assert.notEqual(keyOf("/a.mkv", 1), keyOf("/a.mkv", 2));
 });
@@ -80,16 +76,14 @@ const tileColour = (sheet, idx, i) => {
   return [out.stdout[o], out.stdout[o + 1], out.stdout[o + 2]];
 };
 
-test("a real file: the picture at 0, 10, 20 … s is the one the film shows there", { skip: !config.ffmpegAvailable && "no ffmpeg", timeout: 120000 }, async () => {
+test("a real file: the picture at 0, 10, 20 … s is the one the film shows there", { skip: media.skip, timeout: 120000 }, async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-scrub-"));
-  const film = path.join(tmp, "Colours (2020).mp4");
   // 0-5 red, then ten seconds each of green, blue, white, yellow, magenta:
   // second 10·i falls in the middle of colour i
   const colours = [["red", 5], ["lime", 10], ["blue", 10], ["white", 10], ["yellow", 10], ["magenta", 10]];
   const inputs = colours.flatMap(([c, d]) => ["-f", "lavfi", "-i", `color=c=${c}:s=320x180:r=24:d=${d}`]);
   const chain = colours.map((_, i) => `[${i}:v]`).join("") + `concat=n=${colours.length}:v=1:a=0[v]`;
-  const made = ff([...inputs, "-filter_complex", chain, "-map", "[v]", "-c:v", "libx264", "-preset", "ultrafast", "-g", "24", "-pix_fmt", "yuv420p", film]);
-  assert.equal(made.status, 0, String(made.stderr));
+  const film = media.film("colours.mp4", [...inputs, "-filter_complex", chain, "-map", "[v]", "-c:v", "libx264", "-preset", "ultrafast", "-g", "24", "-pix_fmt", "yuv420p"]);
   const before = deps.dir;
   deps.dir = path.join(tmp, "scrub");
   try {
@@ -122,7 +116,7 @@ test("a real file: the picture at 0, 10, 20 … s is the one the film shows ther
   }
 });
 
-test("a file ffmpeg cannot read: no pictures, no folder left behind", { skip: !config.ffmpegAvailable && "no ffmpeg", timeout: 60000 }, async () => {
+test("a file ffmpeg cannot read: no pictures, no folder left behind", { skip: media.skip, timeout: 60000 }, async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-scrub-"));
   const bad = path.join(tmp, "Broken.mkv");
   fs.writeFileSync(bad, Buffer.alloc(4096, 7));
@@ -138,10 +132,9 @@ test("a file ffmpeg cannot read: no pictures, no folder left behind", { skip: !c
   }
 });
 
-test("stopped for a viewer: the run is thrown away, nothing is kept", { skip: !config.ffmpegAvailable && "no ffmpeg", timeout: 60000 }, async () => {
+test("stopped for a viewer: the run is thrown away, nothing is kept", { skip: media.skip, timeout: 60000 }, async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-scrub-"));
-  const film = path.join(tmp, "Long.mp4");
-  assert.equal(ff(["-f", "lavfi", "-i", "testsrc2=s=320x180:r=24:d=60", "-c:v", "libx264", "-preset", "ultrafast", "-g", "24", film]).status, 0);
+  const film = media.minute();
   const before = deps.dir;
   deps.dir = path.join(tmp, "scrub");
   try {

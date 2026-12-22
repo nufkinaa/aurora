@@ -179,7 +179,7 @@ test("rows: the kinds the owner asked for exist, and say what they are", () => {
   assert.ok(theme.items.every((s) => (s.c.v.themes[slug] || 0) >= 1));
   const stretch = built.rows.find((r) => r.id === "stretch");
   assert.ok(stretch, "the exploration row");
-  assert.equal(stretch.title, "Something Different");
+  assert.equal(stretch.title, "Something different");
   // exploration means OUTSIDE the usual: no heists, no space films in it
   assert.ok(stretch.items.every((s) => !["heist", "space"].includes(kindOf(s.id))), `stretch got ${stretch.items.map((s) => kindOf(s.id))}`);
 });

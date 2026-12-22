@@ -895,6 +895,6 @@ module.exports = {
   create, join, get, leave, end, setSettings, setRole, start, again, vote, add, finish, extend, pickAt, choose,
   aiStart, aiVibe, aiAsk, aiRoom, aiResult,
   watch, isMember, votersOf, peopleOf, settingsOf, shownOf, sweep, tick, startTicker, configure, count,
-  LIMITS, CODE_LEN,
+  LIMITS,
   _internals: { sessions, opts, reset, memberKey, tidyCode, mergeAdds, everyoneDone, everyoneVibed, isAway, view },
 };

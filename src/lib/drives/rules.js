@@ -272,4 +272,4 @@ const alertStep = (prev, obs) => {
   return { state: s, send: told ? { type: "back", minutes, viewers } : null };
 };
 
-module.exports = { reserveFor, score, networkScore, HD_MBPS, UHD_MBPS, NET_HEADROOM, fastDrive, wantsFast, isTopUhd, roomPct, coldNeed, coldTitles, FAST_MARGIN, COLD_START_PCT, COLD_UNTIL_PCT, COLD_IDLE_DAYS, pick, alertStep, freshAlert, DOWN_AFTER_MS, REPEAT_MS, STREAM_MBPS, RESERVE_MAX, RESERVE_PCT };
+module.exports = { reserveFor, score, fastDrive, wantsFast, coldNeed, coldTitles, pick, alertStep, RESERVE_MAX, RESERVE_PCT };

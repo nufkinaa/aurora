@@ -1,10 +1,8 @@
 // scripts/nufurora/aurora-net-helper — the root helper behind the admin's
-// "Network for streaming" (docs/network-for-streaming.md). Run here in its
+// "Network for streaming" (docs/nufurora.md). Run here in its
 // test mode: a folder standing in for / (its proc/sys files are plain files)
 // and stub ip / tc / modprobe that keep the card's queues in a file. Nothing
 // real changes; what the helper writes, its way back and its refusals are held.
-//
-// Needs bash (Linux CI; Git Bash on Windows). Without one the file is skipped.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
@@ -14,16 +12,7 @@ const { spawnSync } = require("child_process");
 
 const HELPER = path.join(__dirname, "..", "scripts", "nufurora", "aurora-net-helper");
 const WIN = process.platform === "win32";
-const findBash = () => {
-  const c = WIN
-    ? [path.join(process.env.ProgramFiles || "C:\\Program Files", "Git", "bin", "bash.exe"), path.join(process.env.ProgramFiles || "C:\\Program Files", "Git", "usr", "bin", "bash.exe")]
-    : ["/bin/bash", "/usr/bin/bash"];
-  return c.find((p) => { try { return fs.statSync(p).isFile(); } catch { return false; } }) || null;
-};
-const BASH = findBash();
-const ROOT_USER = typeof process.getuid === "function" && process.getuid() === 0;
-const SKIP = !BASH ? "no bash on this machine — the helper is a bash script" : ROOT_USER ? "running as root: the helper refuses its test mode as root (by design)" : false;
-const bashPath = (p) => (WIN ? p.replace(/^([A-Za-z]):/, (_, d) => `/${d.toLowerCase()}`).replace(/\\/g, "/") : p);
+const { BASH, SKIP_AS_ROOT: SKIP, bashPath } = require("./support/bash");
 
 const MQ = [
   "qdisc mq 0: root",

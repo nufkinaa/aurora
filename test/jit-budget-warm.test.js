@@ -19,10 +19,9 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { EventEmitter } = require("events");
-const { execFileSync } = require("child_process");
 
-const config = require("../src/config");
 const jit = require("../src/media/jit");
+const media = require("./support/media");
 const budget = require("../src/media/encbudget");
 const cpuwork = require("../src/media/cpuwork");
 const J = jit._internals;
@@ -180,27 +179,12 @@ test("budget fixed at 2, on fixtures: a warm-up holds no slot, two viewers are a
 }));
 
 // ---------- the real thing ----------
-const haveX264 = () => {
-  if (!config.ffmpegAvailable) return false;
-  try {
-    return /libx264/.test(execFileSync(config.FFMPEG, ["-hide_banner", "-encoders"], { stdio: ["ignore", "pipe", "ignore"] }).toString());
-  } catch { return false; }
-};
-// Ten minutes of 720p with grain (a 30 s master, repeated as a copy): long
-// and heavy enough that an encoder is still running while the test looks.
-const makeLongFilm = (dir) => {
-  const master = path.join(dir, "master.mkv");
-  const file = path.join(dir, "film.mkv");
-  execFileSync(config.FFMPEG, [
-    "-v", "error", "-f", "lavfi", "-i", "testsrc2=duration=30:size=1280x720:rate=24,noise=alls=10:allf=t,format=yuv420p",
-    "-f", "lavfi", "-i", "sine=frequency=440:duration=30:sample_rate=48000",
-    "-map", "0:v", "-map", "1:a",
-    "-c:v", "libx264", "-preset", "ultrafast", "-b:v", "1500k", "-maxrate", "2000k", "-bufsize", "3000k", "-bf", "2", "-g", "72", "-keyint_min", "72", "-sc_threshold", "0",
-    "-c:a", "ac3", "-b:a", "96k", master,
-  ]);
-  execFileSync(config.FFMPEG, ["-v", "error", "-stream_loop", "19", "-i", master, "-map", "0", "-c", "copy", file]);
-  fs.rmSync(master, { force: true });
-  return file;
+// Ten minutes of 720p with grain (a 30 s one, repeated as a copy): long and
+// heavy enough that an encoder is still running while the test looks.
+const longFilm = () => {
+  const half = media.film("grain.mkv", [...media.picture(30, "1280x720", "24,noise=alls=10:allf=t,format=yuv420p", "testsrc2"), ...media.tone(30), "-map", "0:v", "-map", "1:a",
+    ...media.x264(72), "-b:v", "1500k", "-maxrate", "2000k", "-bufsize", "3000k", ...media.AC3]);
+  return media.film("grain-long.mkv", ["-stream_loop", "19", "-i", half, "-map", "0", "-c", "copy"]);
 };
 const until = async (fn, ms = 20000) => {
   const t0 = Date.now();
@@ -211,21 +195,7 @@ const until = async (fn, ms = 20000) => {
   return false;
 };
 
-// A killed ffmpeg keeps its files open until it has really exited, and on a
-// busy Windows box a below-normal one can take tens of seconds to. Removal
-// polls (never blocking the event loop) for a bounded while.
-const rmWhenFree = async (d, ms = 120000) => {
-  const t0 = Date.now();
-  for (;;) {
-    try { return fs.rmSync(d, { recursive: true, force: true }); } catch (e) {
-      if (!["EBUSY", "EPERM", "ENOTEMPTY", "EACCES"].includes(e.code) || Date.now() - t0 > ms) throw e;
-      await new Promise((r) => setTimeout(r, 100));
-    }
-  }
-};
-
-test("real ffmpeg, budget fixed at 2: two viewers and one warm-up — both viewers start, the warm-up is stopped for the first and refused beside them; a third viewer is told 'busy'; a goodbye frees the budget", { timeout: 420000 }, async (t) => {
-  if (!haveX264()) return t.skip("no ffmpeg with libx264 on this machine");
+test("real ffmpeg, budget fixed at 2: two viewers and one warm-up — both viewers start, the warm-up is stopped for the first and refused beside them; a third viewer is told 'busy'; a goodbye frees the budget", { skip: media.skip, timeout: 420000 }, async () => {
   forget();
   cpuwork._internals._reset();
   J.setOutsideEncodes(() => { try { return cpuwork.viewer.cost((v) => v.kind !== "ladder"); } catch { return 0; } });
@@ -235,7 +205,7 @@ test("real ffmpeg, budget fixed at 2: two viewers and one warm-up — both viewe
   const mine = [];
   await pinned(2, async () => {
     try {
-      const file = makeLongFilm(dir);
+      const file = longFilm();
       const size = fs.statSync(file).size;
       const readRange = async (start, len) => {
         const fd = fs.openSync(file, "r");
@@ -333,7 +303,7 @@ test("real ffmpeg, budget fixed at 2: two viewers and one warm-up — both viewe
     } finally {
       for (const d of mine) J.dropJob(d);
       await until(() => cpuwork.viewer.count() === 0 && cpuwork.speculative.count() === 0, 120000);
-      await rmWhenFree(dir);
+      await media.remove(dir);
       J.setDeclinedFile(path.join(os.tmpdir(), "aurora-jit-declined-test.json"));
       J.setOutsideEncodes(() => 0);
       forget();

@@ -1,5 +1,5 @@
 // Aurora Wrapped — the profile's year as a story, for the remote, in the
-// Aurora Play look (docs/play/tv.md, docs/play/wrapped.md).
+// Aurora Play look.
 //
 //   RIGHT        the next chapter
 //   LEFT         the chapter before (on the first one: nothing)

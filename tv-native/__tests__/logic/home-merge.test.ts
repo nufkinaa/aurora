@@ -106,18 +106,19 @@ test('Home shape: the unchanged parts are the same objects (React.memo holds)', 
 
 // ---- the TV's view of Home, and a launch played through ----------------------
 import {lookOf} from '../../src/homeLook';
-import {layoutOf, restOffset} from '../../src/homeWindow';
+import {layoutOf, restOffset} from '../../src/homeLayout';
 
 // The Mi TV's canvas: 960×540 dp, the hero 66% of it, poster shelves 247 dp,
-// Continue Watching 201 dp (homeWindow.ts EST_*), Row's geometry (Row.tsx shelfGeom).
+// Continue Watching 201 dp (homeLayout.ts EST_*), Row's geometry (Row.tsx shelfGeom).
 const W = 960;
 const H = 540;
 const HERO_H = Math.round(H * 0.66);
 const geomOf = (id: string) => ({step: (id === 'continue' ? 224 : 124) + 14, cardW: id === 'continue' ? 224 : 124, contentLeft: 84, viewportW: W, lead: 1});
 const heights = (rows: {id: string; items: unknown[]}[]) => rows.map(r => (r.items.length ? (r.id === 'continue' ? 201 : 247) : 0));
 const lookAt = (home: m.MergeHome, focusRow: number, lastCard = new Map<string, number>(), focusKey: string | null = null, heroIdx = 0) => {
-  const L = layoutOf(HERO_H, heights(home.rows), 24, H, 27);
-  const rest = focusRow < 0 ? 0 : restOffset(L.tops[focusRow], L.colH, H, 27);
+  const hs = heights(home.rows);
+  const L = layoutOf(HERO_H, hs, H);
+  const rest = focusRow < 0 ? 0 : restOffset(L.tops[focusRow], HERO_H + hs.reduce<number>((a, b) => a + b, 0) + 24, H, 27);
   return lookOf({rows: home.rows, layout: L, rest, lastCard, focusRow, focusKey, geomOf, heroH: HERO_H, heroCount: home.hero.length, heroIdx});
 };
 const card = (id: string, v = 1) => ({id, title: id, v});

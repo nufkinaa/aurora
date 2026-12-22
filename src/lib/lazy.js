@@ -11,7 +11,7 @@
 // measured inside the server on Node 22, 40 µs a call on a two-core box
 // instead of under 1 µs — and several request paths did it per row (Home:
 // 1,771 calls, 71 ms of CPU per request; every request of a household with a
-// kids profile: 3 calls). docs/qa/backend-efficiency has the numbers.
+// kids profile: 3 calls).
 //
 // What a call returns is exactly what require() returns at that moment:
 //   - the module's CURRENT exports (read on every call, so a module that

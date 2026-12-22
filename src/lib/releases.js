@@ -33,6 +33,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const apkinfo = require("./apkinfo");
+const { readJson } = require("./util");
 
 const ROOT = path.join(__dirname, "..", "..");
 
@@ -66,7 +67,6 @@ const RELEASES = [
   { id: "appletv", name: "Apple TV", family: "tv", icon: "appletv", planned: true },
 ];
 
-const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
 const isoDay = (ms) => (ms ? new Date(ms).toISOString().slice(0, 10) : null);
 const abs = (rel, root) => path.join(root, rel);
 // a version as it may appear in a file name

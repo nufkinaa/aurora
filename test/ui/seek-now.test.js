@@ -1,6 +1,5 @@
 // Seeks that cost nothing land at once, and a segment whose connection went
-// silent is asked for again in seconds (streaming round 2, 2026-11-28 —
-// docs/qa/streaming-round-2/web.md).
+// silent is asked for again in seconds (streaming round 2, 2026-11-28).
 //
 // The film is Test Film Two (repackaged, played by hls.js): 40 s of its 60
 // are buffered a moment after the start, so the skips below land inside what

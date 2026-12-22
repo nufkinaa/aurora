@@ -7,8 +7,7 @@
 //
 // The website says the same words: public/js/groupwords.js is this table to
 // the letter (__tests__/logic/group-pick.test.ts holds the two together).
-// The server's rules and why: src/lib/grouppick.js, src/media/groupdeck.js,
-// docs/group-pick.md.
+// The server's rules and why: src/lib/grouppick.js, src/media/groupdeck.js.
 
 export type GroupVerdict = 'yes' | 'maybe' | 'no';
 export type GroupPhase = 'lobby' | 'swiping' | 'vibe' | 'thinking' | 'ai' | 'result' | 'chosen' | 'ended';

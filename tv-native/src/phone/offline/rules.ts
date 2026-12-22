@@ -3,7 +3,7 @@
 // The website's offline copies (public/js/offline.js) are the model: the
 // server lays out what it can make for this file and this device, the person
 // picks (or their saved choice is used), the server prepares it, the phone
-// fetches it. The words are the site's (docs/offline-look.md, public/js/devicejobs.js):
+// fetches it. The words are the site's (public/js/devicejobs.js):
 // one place "On this device", one action "Save to this device".
 export type OfflineQuality = 'ask' | 'original' | '1080' | '720' | '480';
 export const OFFLINE_QUALITIES: {id: OfflineQuality; label: string}[] = [
@@ -14,7 +14,7 @@ export const OFFLINE_QUALITIES: {id: OfflineQuality; label: string}[] = [
   {id: '480', label: '480p'},
 ];
 
-// ---- the words (docs/offline-look.md §1 — always these) ----
+// ---- the words (always these) ----
 export const PLACE = 'On this device';
 export const SAVE = 'Save to this device';
 export const SAVED = 'Saved on this device';
@@ -55,7 +55,7 @@ export const roomFor = (sizeBytes: number, freeBytes: number): boolean => !(size
 export const noRoomText = (sizeBytes: number, freeBytes: number) =>
   `not enough room on this device — this copy needs about ${fmtSize(sizeBytes)} and ${fmtSize(freeBytes)} is free. Try a smaller size.`;
 
-// ---- the sound (one copy, one sound — docs/offline-wishes.md round 2) ----
+// ---- the sound (one copy, one sound) ----
 const LANG2: Record<string, string> = {eng: 'en', heb: 'he', fre: 'fr', fra: 'fr', ger: 'de', deu: 'de', spa: 'es', ita: 'it', rus: 'ru', jpn: 'ja', kor: 'ko', chi: 'zh', zho: 'zh', por: 'pt', ara: 'ar', dut: 'nl', nld: 'nl', swe: 'sv', nor: 'no', dan: 'da', fin: 'fi', pol: 'pl', tur: 'tr', hin: 'hi', tha: 'th', ukr: 'uk', gre: 'el', ell: 'el', cze: 'cs', ces: 'cs', hun: 'hu', rum: 'ro', ron: 'ro'};
 const NAMES: Record<string, string> = {en: 'English', he: 'Hebrew', fr: 'French', de: 'German', es: 'Spanish', it: 'Italian', ru: 'Russian', ja: 'Japanese', ko: 'Korean', zh: 'Chinese', pt: 'Portuguese', ar: 'Arabic', nl: 'Dutch', sv: 'Swedish', no: 'Norwegian', da: 'Danish', fi: 'Finnish', pl: 'Polish', tr: 'Turkish', hi: 'Hindi', th: 'Thai', uk: 'Ukrainian', el: 'Greek', cs: 'Czech', hu: 'Hungarian', ro: 'Romanian'};
 /** "eng", "en", "en-US", "iw" → "en" / "he" (the site's sameAudio, by the base language). */
@@ -148,7 +148,7 @@ export const stateLine = (j: JobLike) => {
   return l.line ? `${l.head} — ${l.line}` : l.head;
 };
 
-/** The mark's state for a copy or a save (docs/offline-look.md §3). */
+/** The mark's state for a copy or a save. */
 export type MarkState = 'none' | 'queued' | 'preparing' | 'saving' | 'retrying' | 'paused' | 'waiting' | 'failed' | 'saved';
 export const markOf = (j: {state: JobState; waitingWifi?: boolean} | null | undefined): MarkState => {
   if (!j) return 'none';

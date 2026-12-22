@@ -12,6 +12,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { Readable, Writable } = require("stream");
 
+const hurry = require("./support/clock");
 const torrent = require("../src/media/torrent");
 
 // A torrent file whose reads hand out `chunk`-sized pieces as fast as asked.
@@ -63,12 +64,13 @@ test("an open stream keeps its torrent touched, bytes moving or not — and a cl
   assert.equal(file.reads.length, before, "the read was not recreated while the CLIENT was not reading");
   const last = torrent._internals.lastAccessOf(infoHash);
   assert.ok(Date.now() - last <= 2500, `the torrent was touched while its stream was open (last touch ${Date.now() - last} ms ago)`);
-  out.destroy();
   sink.destroy();
+  out.destroy();
+  await new Promise((r) => out.once("close", r)); // (its timer is cleared before the clock is given back)
 });
 
-test("a read that really stops delivering (the swarm, not the client) is still recreated after 10 s", { timeout: 30000 }, async () => {
-  // (real time: the swarm's 10 s, waited for once)
+test("a read that really stops delivering (the swarm, not the client) is still recreated after 10 s", async (t) => {
+  hurry(t, 100);
   const reads = [];
   const file = {
     name: "film.mkv", path: "film.mkv", offset: 0, length: 10 * 1024 * 1024,

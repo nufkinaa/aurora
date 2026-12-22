@@ -162,7 +162,7 @@ const retry = async (job, btn) => {
 
 // ---------- onto THIS device (offline.js, offlineWish.js) ----------
 // A download that is still on its way: "This device too" — saved here by
-// itself once it lands (a wish, docs/offline-wishes.md). One that is in:
+// itself once it lands (a wish, docs/downloads.md). One that is in:
 // "Save to this device" — the same save as the title page's.
 const wishTarget = (job) => ({
   type: job.type === "show" ? "show" : "movie",
