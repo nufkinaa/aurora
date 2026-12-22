@@ -147,13 +147,11 @@ module.exports = {
   "nav.mylist": "wtp",
   "nav.more": "p", // the More of the phone website's tab bar (js/navmore.js) and of the phone app
   "nav.profile": "wtp",
-  "nav.remote": "wp", // [phone-remote] (phone: the top bar's TV button while a TV is on)
+  "nav.remote": "p", // [phone-remote] the top bar's TV button while a TV is on
   "nav.search": "wtp",
   "nav.settings": "tp",
   "nav.shows": "wtp",
   "nav.you": "w", // your face in the bar
-  "you.group": "w",
-  "you.remote": "w",
   // more (the menu behind the tab bar's More: the phone website's side menu, js/navmore.js, and the phone app's More sheet, the same lines)
   "more.apps": "p",
   "more.calendar": "p",
