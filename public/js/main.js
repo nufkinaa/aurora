@@ -84,17 +84,17 @@ const firstScreen = new Promise((resolve) => {
 const titlePage = (root, opts) =>
   import("./screens/title.js").then((m) => m.renderTitle(root, opts));
 // A page that is still on its way (the screen's code, then its first data)
-// shows its outline instead of an empty dark page (2026-10-07): a heading bar
-// and a grid of cards, shimmering. Gone the moment the screen has painted.
-const routeSkeleton = () => {
+// shows its outline instead of an empty dark page: its name (a bar where the
+// name is not known yet) and, where posters come, the posters. Gone the moment the screen has painted.
+const routeSkeleton = ({ name = "", posters } = {}) => {
   const d = document.createElement("div");
   d.className = "route-skel";
   d.setAttribute("aria-hidden", "true");
-  d.innerHTML = '<div class="skeleton route-skel-head"></div><div class="route-skel-grid">' + '<div class="skeleton grid-skel"></div>'.repeat(12) + "</div>";
+  d.innerHTML = `<div class="page-head">${name ? `<div class="page-title">${name}</div>` : '<i class="skeleton"></i>'}</div>` + (posters ? `<div class="grid">${'<i class="skeleton"></i>'.repeat(18)}</div>` : "");
   return d;
 };
-const withSkeleton = (run) => (root, p) => {
-  const sk = routeSkeleton();
+const withSkeleton = (run, look) => (root, p) => {
+  const sk = routeSkeleton(look);
   // only if the wait is long enough to notice — a flash of skeleton is worse than none
   const t = setTimeout(() => { if (!root.querySelector(".screen")) root.append(sk); }, 140);
   const done = () => { clearTimeout(t); sk.remove(); };
@@ -105,12 +105,12 @@ const withSkeleton = (run) => (root, p) => {
   Promise.resolve(out).then(() => { done(); mo.disconnect(); }, () => { done(); mo.disconnect(); });
   return out;
 };
-const lazy = (file, name) => withSkeleton((root, p) => import(file).then((m) => m[name](root, p)));
+const lazy = (file, name, look) => withSkeleton((root, p) => import(file).then((m) => m[name](root, p)), look);
 
 route("/", renderHome);
-route("/movies", lazy("./screens/browse.js", "renderMovies"));
-route("/shows", lazy("./screens/browse.js", "renderShows"));
-route("/list", lazy("./screens/mylist.js", "renderMyList"));
+route("/movies", lazy("./screens/browse.js", "renderMovies", { posters: true }));
+route("/shows", lazy("./screens/browse.js", "renderShows", { posters: true }));
+route("/list", lazy("./screens/mylist.js", "renderMyList", { name: "My List", posters: true }));
 route("/search", lazy("./screens/search.js", "renderSearch"));
 // a search someone else started for you (a cast member's card in X-Ray)
 route("/search/:q", (root, p) => import("./screens/search.js").then((m) => {
@@ -123,11 +123,11 @@ route("/search/:q", (root, p) => import("./screens/search.js").then((m) => {
 route("/movie/:id", (root, p) => titlePage(root, { source: "library", type: "movie", address: p.id }));
 route("/show/:id", (root, p) => titlePage(root, { source: "library", type: "show", address: p.id }));
 route("/play/:id", (root, p) => import("./screens/player.js").then((m) => m.renderPlayer(root, p)));
-route("/downloads", (root, p) => import("./screens/downloads.js").then((m) => m.renderDownloads(root, p)));
+route("/downloads", lazy("./screens/downloads.js", "renderDownloads", { name: "Downloads" }));
 // Join a watch party by code: look the party up, hand its item to the
 // player (a torrent play-item travels with the party; a library id is
 // enough on its own), and open the player in party mode.
-route("/saved", (root, p) => import("./screens/downloads.js").then((m) => m.renderDownloads(root, p))); // (its old address)
+route("/saved", lazy("./screens/downloads.js", "renderDownloads", { name: "Downloads" })); // (its old address)
 route("/party/:code", async (root, p) => {
   const code = String(p.code || "").toUpperCase();
   let party = null;
@@ -141,15 +141,15 @@ route("/party/:code", async (root, p) => {
   location.replace(`#/play/${encodeURIComponent(party.item.id)}?party=${code}`);
 });
 route("/discover/:type/:id", (root, p) => titlePage(root, { source: "discover", type: p.type, address: p.id }));
-route("/preferences", (root, p) => import("./screens/preferences.js").then((m) => m.renderPreferences(root, p)));
-route("/preferences/:group", (root, p) => import("./screens/preferences.js").then((m) => m.renderPreferences(root, p)));
+route("/preferences", lazy("./screens/preferences.js", "renderPreferences", { name: "Settings" }));
+route("/preferences/:group", lazy("./screens/preferences.js", "renderPreferences"));
 route("/you", lazy("./screens/you.js", "renderYou"));
 route("/wrapped", lazy("./screens/wrapped.js", "renderWrapped"));
 route("/taste", lazy("./screens/taste.js", "renderTaste"));
 route("/choose", lazy("./screens/choose.js", "renderChoose")); // "Help me choose": one title, and why
 // (addresses from before: the AI page's questions are asked in Search now)
 for (const [was, now] of [["/pick", "#/choose"], ["/surprise", "#/choose"], ["/ai", "#/search"], ["/settings", "#/preferences"]]) route(was, () => location.replace(now));
-route("/new", lazy("./screens/whatsnew.js", "renderWhatsNew"));
+route("/new", lazy("./screens/whatsnew.js", "renderWhatsNew", { name: "What's new" }));
 route("/group", lazy("./screens/group.js", "renderGroup")); // "What do we watch tonight?" — start or join
 route("/group/:code", (root, p) => import("./screens/group.js").then((m) => m.renderGroup(root, p))); // where the TV's QR code lands a phone
 route("/franchise/:id", lazy("./screens/franchise.js", "renderFranchise")); // a franchise in order (js/franchise.js)

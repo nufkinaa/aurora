@@ -128,6 +128,23 @@ const walk = (viewport, label) =>
 walk(DESKTOP, "desktop");
 walk(PHONE, "phone");
 
+ui.test("a page still on its way shows its name at once, where it stays", { viewport: PHONE }, async ({ page, signIn, profiles, goto }) => {
+  await signIn(profiles.open);
+  let letGo;
+  const held = new Promise((r) => { letGo = r; });
+  await page.route(/\/js\/screens\/whatsnew\.js/, async (route) => { await held; route.continue().catch(() => {}); });
+  await goto("#/");
+  await page.evaluate(() => { location.hash = "#/new"; });
+  const place = (sel) => page.locator(sel).evaluate((n) => { const r = n.getBoundingClientRect(); return { text: n.textContent, left: r.left, mid: r.top + r.height / 2 }; });
+  await page.waitForSelector(".route-skel .page-title");
+  const first = await place(".route-skel .page-title");
+  letGo();
+  await waitForScreen(page);
+  const then = await place(".wn .page-title");
+  assert.equal(first.text, then.text);
+  assert.ok(Math.abs(first.left - then.left) < 3 && Math.abs(first.mid - then.mid) < 6, JSON.stringify({ first, then }));
+});
+
 ui.test("deep links open straight on their screen after a cold load", async ({ page, signIn, profiles, lib, srv }) => {
   await signIn(profiles.open);
   for (const [hash, text] of [

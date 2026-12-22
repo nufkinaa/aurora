@@ -25,6 +25,9 @@
   .btn.tune { width: 46px; min-height: 46px; margin-inline-end: -12px; padding: 0; color: var(--ink); } .tune-words { display: none; } .tune-icon svg { width: 24px; height: 24px; }
 }
 
+/* A page still on its way (main.js) */
+.route-skel { min-height: 100dvh; animation: fade-in 200ms; } .route-skel .page-head .skeleton { width: min(210px, 50vw); height: 2.1rem; border-radius: 12px; background: var(--fill-2); } .route-skel .grid .skeleton { aspect-ratio: 2 / 3; corner-shape: squircle; }
+
 /* My List */
 .list-tools { grid-column: -2 / -1; display: flex; align-items: center; gap: 6px; }
 .btn.edit { font-weight: 640; color: var(--ink); padding: 0; min-width: 52px; justify-content: flex-end; }

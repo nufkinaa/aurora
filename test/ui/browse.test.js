@@ -91,6 +91,32 @@ ui.test("Back from a title lands on the same genre and the same place", async ({
   assert.equal(await page.textContent(".genres .on"), "Comedy");
 });
 
+ui.test("Back, Forward and a reload: each page of the way stands where it was left", async ({ page, goto, signIn, freshProfile }) => {
+  await catalogue(page, () => ({ items: Array.from({ length: 60 }, (_, i) => film(i)), hasMore: false }));
+  await signIn(await freshProfile());
+  const at = async (hash, y) => {
+    await page.waitForFunction(([h, to]) => location.hash === h && Math.abs(scrollY - to) < 40, [hash, y]);
+    await page.waitForTimeout(150);
+  };
+  for (const [hash, y] of [["#/movies", 700], ["#/shows", 400]]) {
+    await goto(hash);
+    await page.waitForSelector(card("Popular 40"));
+    await page.evaluate((to) => scrollTo(0, to), y);
+    await at(hash, y);
+  }
+  await goto("#/list");
+  await page.goBack();
+  await at("#/shows", 400);
+  await page.goBack();
+  await at("#/movies", 700);
+  await page.goForward();
+  await at("#/shows", 400);
+  await page.reload();
+  await at("#/shows", 400);
+  await page.goBack();
+  await at("#/movies", 700);
+});
+
 ui.test("phone: far down a long page, Back lands on the poster you left", { viewport: PHONE }, async ({ page, goto, signIn, freshProfile }) => {
   await catalogue(page, (q) => ({ items: Array.from({ length: 60 }, (_, i) => film(+q.page * 60 + i)), hasMore: +q.page < 5 }));
   await signIn(await freshProfile());

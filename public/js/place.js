@@ -5,7 +5,7 @@ import { restoreScrollY } from "./ui.js";
 import { land, withKeys } from "./land.js";
 import { sess } from "./store.js";
 
-const KEY = "aurora-spot"; // this tab: the page a reload comes back to
+const KEY = "aurora-spots"; // this tab: the places, for a reload
 const MOST = 60;
 const WAIT_MS = 4000; // a slow line: the page may still be drawing itself
 const spots = new Map(); // number -> { hash, y, name, nth }
@@ -53,8 +53,11 @@ export const backToPlace = (root, hash) => {
   return restoreScrollY(spot.y, WAIT_MS);
 };
 
+// (the browser's own scrolling back comes before the page is told it is leaving:
+// the place noted for the page left would be the other one's)
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 const kept = sess.json(KEY);
-if (kept && kept.at) spots.set(kept.at, kept);
-const keep = () => { if (here) sess.setJson(KEY, { at: here, hash: location.hash || "#/", y: scrolled() }); };
+if (Array.isArray(kept)) for (const [at, spot] of kept) spots.set(at, spot);
+const keep = () => { if (here) sess.setJson(KEY, [...spots, [here, { hash: location.hash || "#/", y: scrolled() }]]); };
 addEventListener("pagehide", keep);
 document.addEventListener("visibilitychange", () => { if (document.hidden) keep(); });
