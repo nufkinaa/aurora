@@ -208,6 +208,21 @@ export type ChildModeView = {
   forgot?: {password: boolean; google: boolean};
 };
 
+// A title somebody said something about.
+export type SaidTitle = {id?: string; imdbId?: string; title: string; type?: 'movie' | 'show'; poster?: string | null};
+// One line of "What you've watched".
+export type WatchedTitle = {
+  key: string;
+  type: 'movie' | 'show';
+  title: string | null; // null: no longer on the server
+  year: number | null;
+  cover: string | null;
+  libraryId: string | null;
+  imdbId: string | null;
+  episodes: number;
+  finished: boolean;
+  at: number;
+};
 export type HeroItem = {
   id: string;
   // Optional because Continue Watching sends EPISODES, and an episode row from
@@ -220,6 +235,8 @@ export type HeroItem = {
   cover?: string | null;
   backdrop?: string | null;
   synopsis?: string;
+  // The line that says why it is suggested, when the server gives one.
+  why?: string;
   rating?: number | null;
   genres?: string[];
   source?: 'stream' | 'downloaded';
@@ -1706,7 +1723,12 @@ export const api = {
   shelf: (kind: 'movie' | 'show', fresh = false) => memo(`library:${kind}`, 60000, () => readShelf(kind), fresh),
   setPreferences: (profileId: string, likedGenres: string[]) =>
     post<{ ok: boolean }>(`/api/profiles/${profileId}/preferences`, { likedGenres }),
-  // The swipe taste picker (screens/Taste.tsx; server: routes/profiles.js).
+  // What this person said about titles; whether anything is known of them yet; and the liked list as a
+  // whole, for an old pick the server knows only by the library's number.
+  taste: (profileId: string) => request<{liked: SaidTitle[]; disliked: SaidTitle[]}>(`/api/profiles/${profileId}/taste`),
+  tasteNew: (profileId: string) => request<{fresh?: boolean}>(`/api/profiles/${profileId}/taste?new=1`),
+  setTaste: (profileId: string, liked: SaidTitle[]) => post<{liked: SaidTitle[]}>(`/api/profiles/${profileId}/taste`, {liked}),
+  // Posters to say something about, and an answer (server: routes/profiles.js).
   // An answer's reply carries the next `n` cards, chosen knowing it; verdict
   // null takes an answer back (Undo sends the one the title had before).
   tasteDeck: (profileId: string, n: number, queued: string[] = []) =>
@@ -1922,6 +1944,10 @@ export const api = {
   // (null = there was none). One call for a whole season.
   markWatched: (profileId: string, items: MarkEntry[]) =>
     historyWrite(post<{ok: boolean; count: number}>(`/api/profiles/${profileId}/progress/mark`, {items})),
+  // Everything this person has watched, one line per film or show; one line gone, or (no key) all of it.
+  watchHistory: (profileId: string) => request<{items: WatchedTitle[]}>(`/api/profiles/${profileId}/watch-history`),
+  forgetHistory: (profileId: string, key?: string) =>
+    historyWrite(request<{ok: boolean}>(`/api/profiles/${profileId}/watch-history${key ? `/${encodeURIComponent(key)}` : ''}`, {method: 'DELETE'})),
   // What a saved copy played with no server (phone/offline/store.ts): the
   // server records each sitting once (by reportId), bounded (telemetry.addOfflinePlay).
   reportWatched: (
@@ -2135,12 +2161,13 @@ export const api = {
   googleAppFinish: (code: string, verifier: string) => post<GoogleOutcome>('/api/auth/google/app-finish', {code, verifier}),
   resetOptions: () => request<ResetOptions>('/api/auth/reset/options'),
   // Ask the admin: the same answer whether the account exists or not. Keep the ticket, ask its status.
-  resetRequest: (identifier: string, note?: string) =>
-    post<{ok: boolean; ticket: string; expiresIn: number}>('/api/auth/reset/request', {identifier, note}),
+  // (`who`: what they sign in with, or the profile whose face they pressed)
+  resetRequest: (who: string | {profileId: string}, note?: string) =>
+    post<{ok: boolean; ticket: string; expiresIn: number}>('/api/auth/reset/request', {...(typeof who === 'string' ? {identifier: who} : who), note}),
   resetStatus: (ticket: string) => post<ResetStatus>('/api/auth/reset/status', {ticket}),
   // A code the admin read out (People → "Reset code").
-  resetWithCode: (identifier: string, code: string) =>
-    post<{ok: boolean; token: string; name: string}>('/api/auth/reset/code', {identifier, code}),
+  resetWithCode: (who: string | {profileId: string}, code: string) =>
+    post<{ok: boolean; token: string; name: string}>('/api/auth/reset/code', {...(typeof who === 'string' ? {identifier: who} : who), code}),
   resetEmail: (identifier: string) => post<{ok: boolean}>('/api/auth/reset/email', {identifier}),
   resetCheck: (token: string) =>
     post<{ok: boolean; name: string; avatar?: string; color?: string}>('/api/auth/reset/check', {token}),

@@ -67,7 +67,7 @@ export const HeroArt = React.memo(function HeroArtLayer({lead, link}: {lead: Lea
 });
 
 /** The picture over its horizon, lit for `share`. `power`: how strongly (a title seen to its end: faintly). */
-export const HeroPicture = React.memo(function HeroPicture({item, link, share, power}: {item: HeroItem; link: string; share: number; power?: number}) {
+export const HeroPicture = React.memo(function HeroPicture({item, link = '', share, power}: {item: HeroItem; link?: string; share: number; power?: number}) {
   const {heroH, bend} = useTvMetrics();
   const first = heroArt(item);
   const poster = item.cover || item.poster;
@@ -86,8 +86,8 @@ export const HeroPicture = React.memo(function HeroPicture({item, link, share, p
       progress={share}
       power={power}
       bend={bend}
-      fadeInAt={-Math.round(heroH * 0.3)}
-      fadeOutAt={-Math.round(heroH * 0.86)}
+      fadeInAt={link ? -Math.round(heroH * 0.3) : 0}
+      fadeOutAt={link ? -Math.round(heroH * 0.86) : 0}
     />
   );
 });

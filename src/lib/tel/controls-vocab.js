@@ -25,6 +25,10 @@ module.exports = {
   "child.off": "wtp", // Leave Children mode
   "child.on": "wtp", // Turn on
   "child.open": "wtp", // the line that opens it (menu, More, Settings)
+  // choose (Help me choose)
+  "choose.again": "t", // Three others
+  "choose.open": "t",
+  "choose.together": "t", // Choose with others
   // calendar (the Calendar screen: public/js/screens/calendar.js, tv-native screens/Calendar.tsx, phone/screens/Calendar.tsx)
   "calendar.day": "wtp", // a day of the month grid
   "calendar.month": "wtp", // the previous / next month arrows
@@ -181,13 +185,11 @@ module.exports = {
   "peek.playontv": "w", // [phone-remote]
   "peek.remove": "w",
   // pick
-  "pick.another": "wtp",
-  "pick.example": "wtp",
-  "pick.go": "wtp",
-  "pick.open": "wtp",
-  "pick.option": "wtp",
-  "pick.retry": "t",
-  "pick.unfold": "t",
+  "pick.another": "wp",
+  "pick.example": "wp",
+  "pick.go": "wp",
+  "pick.open": "wp",
+  "pick.option": "wp",
   // picker
   "picker.open": "t",
   "picker.pick": "t",
@@ -339,46 +341,50 @@ module.exports = {
   "search.voice.lang": "wtp",
   // settings
   "settings.accent": "w",
-  "settings.audio.dialogue": "t",
-  "settings.audio.night": "t",
   "settings.autoplay": "tp",
   "settings.av.fps": "t", // Match frame rate (TV round 2026-10-19; the site shows it under "On the TV" with settings.toggle)
   "settings.av.surround": "t", // Surround sound
   "settings.done": "w",
   "settings.downloads": "tp",
-  "settings.genre": "tp",
+  "settings.genre": "p",
+  "settings.group": "t", // a group in the list at the left
+  "settings.history": "t", // What you've watched
+  "settings.history.clear": "t",
+  "settings.history.open": "t",
+  "settings.history.remove": "t",
   "settings.hh.mute": "wtp", // Recommendations: Mute / Muted
-  "settings.hh.sent": "tp", // Recommendations: What you sent (the site's is settings.link)
+  "settings.hh.sent": "p", // Recommendations: What you sent (the site's is settings.link)
   "settings.hh.toggle": "tp", // Recommendations from the household (the site's is settings.toggle)
   "settings.link": "w",
-  "settings.notices": "t",
   "settings.party": "tp",
   "settings.ready": "tp", // Tell me when it's ready (the person's; the site's is settings.toggle)
   "settings.report": "tp",
   "settings.rows.hide": "w",
   "settings.signout": "tp",
+  "settings.skipintros": "t",
+  "settings.smartnext": "t", // Have the next episode ready
+  "settings.sound": "t", // How a film sounds
   "settings.taste": "tp",
+  "settings.tidy": "t", // Tidy up after me
+  "settings.tvauto": "t", // Automatic for this TV: the switches show only when it is off
   "settings.wrapped": "t", // Settings: Your Aurora Wrapped (the phone has its own: phone.settings.wrapped)
   "settings.subs.auto": "tp",
   "settings.subs.bg": "t",
   "settings.subs.color": "t",
   "settings.subs.lang": "tp",
-  "settings.subs.opacity": "t",
   "settings.subs.pos": "t",
   "settings.subs.size": "t",
   "settings.subs.weight": "t",
   "settings.theme": "w",
   "settings.toggle": "w",
-  "settings.trailers": "t",
   "settings.tvname": "t", // [phone-remote]
-  "settings.tvname.pick": "t", // [phone-remote]
   "settings.update": "tp",
   "settings.usagestats": "tp",
   "settings.whatsnew": "t",
   // taste (the swipe picker, #/taste)
   // "What do we watch tonight?" (screens/group.js, TV and phone GroupPick.tsx)
-  "group.open": "wtp",
-  "group.start": "wtp",
+  "group.open": "wp",
+  "group.start": "wp",
   "group.join": "wtp",
   "group.option": "wtp",
   "group.deal": "wtp",
@@ -387,6 +393,8 @@ module.exports = {
   "group.no": "wtp",
   "group.undo": "wtp",
   "group.add": "wtp",
+  "group.also": "t", // You also liked
+  "group.more": "t", // the lobby's More
   "group.extend": "wtp",
   "group.finish": "wtp",
   "group.play": "wtp",
@@ -394,10 +402,10 @@ module.exports = {
   "group.again": "wtp",
   "group.leave": "wtp",
   "group.end": "wtp",
-  "group.howto": "wtp",
-  "group.tutorial.next": "wtp",
-  "group.tutorial.skip": "wtp",
-  "group.screen": "wt", // a big screen: swipe here too / only show the code and the result
+  "group.howto": "wp",
+  "group.tutorial.next": "wp",
+  "group.tutorial.skip": "wp",
+  "group.screen": "w", // a big screen: swipe here too / only show the code and the result
   "group.votehere": "wt", // the room's screen takes a seat of its own (the TV: vote with the remote)
   // "Let Aurora pick" (2026-11-29: the AI reads everyone's taste and vibe)
   "group.ai": "wtp", // Let Aurora pick (lobby, result, no match) / Change the vibe
@@ -413,15 +421,16 @@ module.exports = {
   "taste.key": "w",
   "taste.love": "wtp",
   "taste.more": "wtp",
-  "taste.nope": "wtp",
-  "taste.skip": "wtp",
+  "taste.nope": "wp",
+  "taste.search": "t", // Look for one
+  "taste.skip": "wp",
   "taste.swipe": "wp",
-  "taste.undo": "wtp",
+  "taste.undo": "wp",
   "taste.unnope": "wp",
   // signin
   "signin.getapps": "w", // "Get the apps" at the foot of the sign-in / request-access card
   "signin.mode.google": "t",
-  "signin.mode.qr": "p",
+  "signin.mode.qr": "tp",
   "signin.mode.typed": "p",
   "signin.submit": "tp",
   // state
@@ -442,7 +451,7 @@ module.exports = {
   "update.retry": "t",
   // whatsnew
   "whatsnew.go": "wt",
-  "whatsnew.log": "t",
+  "whatsnew.earlier": "t",
   // wrapped (Aurora Wrapped, #/wrapped: public/js/screens/wrapped.js)
   "wrapped.all": "wp", // the story's finale: All the numbers
   "wrapped.browse": "w", // Back to browsing / Find something to watch
@@ -513,7 +522,6 @@ module.exports = {
   "phone.wrapped.browse": "p", // Wrapped: Back to browsing / Find something to watch
   "phone.wrapped.retry": "p", // Wrapped: Try again (stats did not load)
   // ---- the sign-in round (auth-round, 2026-10-31): sign in / request access / reset / new password ----
-  "gsignup.submit": "t",
   "phone.auth.device.back": "p",
   "phone.auth.device.retry": "p",
   "phone.auth.forgot": "p",
@@ -541,23 +549,16 @@ module.exports = {
   "phone.reset.signoutothers": "p",
   "profile.forgot": "wt",
   "profile.forgotcurrent": "w",
-  "request.google": "t",
-  "request.submit": "t",
-  "reset.admin.again": "t",
-  "reset.admin.back": "t",
   "reset.admin.code": "t",
-  "reset.admin.send": "t",
   "reset.admin.waitback": "t",
   "reset.back": "t",
-  "reset.code.back": "t",
   "reset.code.send": "t",
-  "reset.email.back": "t",
   "reset.email.done": "t",
   "reset.email.send": "t",
-  "reset.new.back": "t",
   "reset.new.others": "t",
   "reset.new.restart": "t",
   "reset.new.save": "t",
+  "reset.way": "t", // a way back in
   "signin.forgot": "wt",
   "signin.google.back": "t",
   "signin.google.retry": "t",
