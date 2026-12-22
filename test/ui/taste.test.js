@@ -55,6 +55,7 @@ ui.test("a tap loves, another takes it back; the server has it, and a reload sho
   await page.reload();
   await waitForScreen(page);
   const before = page.locator(".row", { hasText: "You loved" }).locator(".love");
+  await before.first().waitFor(); // (the page asks the server first)
   assert.deepEqual((await before.evaluateAll((l) => l.map((n) => n.getAttribute("aria-label")))).sort(), [a, c].sort());
   assert.ok(!(await names(page)).some((n) => [a, c].includes(n)), "what was said is not asked again");
   await before.first().click();
