@@ -1,10 +1,13 @@
-// "Save the file to this computer": the video and the subtitles that come with it, each handed
+// "Save the file to this computer" (also offered on a phone whose browser cannot keep films inside
+// Aurora: over plain http): the video and the subtitles that come with it, each handed
 // to the browser as a file of its own. Not a zip: the video keeps a download that can go on
 // after a break, and every .srt lands beside it under a matching name, where a desktop player
 // looks for it.
 import { el, icons, fmtBytes, toast, openDialog } from "./ui.js";
 import { byLanguage } from "./lang.js";
 import { ls } from "./store.js";
+
+export const hereWord = () => (matchMedia("(pointer: coarse)").matches ? "device" : "computer");
 
 // The languages they took last time: a season is saved episode by episode.
 const PREF_KEY = "aurora-download-subs";
@@ -14,7 +17,7 @@ const saveFiles = async (files, wanted, withVideo) => {
   // subtitles first: a few KB each, done before the video takes the line
   const subs = files.flatMap((f) => f.subtitles.filter((t) => wanted.has(t.name)).map((t) => t.downloadUrl));
   const urls = [...subs, ...(withVideo ? files.map((f) => f.videoUrl) : [])];
-  toast(urls.length > 1 ? `Saving ${urls.length} files. If your browser asks, allow them all.` : "Saving to your computer");
+  toast(urls.length > 1 ? `Saving ${urls.length} files. If your browser asks, allow them all.` : `Saving to this ${hereWord()}`);
   for (const url of urls) {
     const link = el("a", { href: url, download: "", style: { display: "none" } });
     document.body.append(link);
@@ -64,7 +67,7 @@ export const showDownloadPicker = ({ title, files }) => {
   ];
   sum();
   const dlg = openDialog({
-    title: "Save to this computer", sub: title, size: "s", cls: "pick-many",
+    title: `Save to this ${hereWord()}`, sub: title, size: "s", cls: "pick-many",
     body: [el("div", { class: "pick-list", role: "group", "aria-label": "Files" }, rows)],
     actions: [go],
     focus: go,

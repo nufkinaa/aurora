@@ -9,14 +9,12 @@ const router = express.Router();
 
 const { adminOnly } = realtime;
 
-// Who is asking: the session's profile in closed mode, else the profile id the
-// client says it is. The name comes along so that jobs stored without an id still
-// match.
+// Who is asking (authz.askerId). The name comes along so that jobs stored without an id
+// still match.
 const viewerFor = (req, profileId) => {
   const authz = require("../lib/authz");
   const profiles = require("../profiles");
-  const sess = authz.sessionFor(req);
-  const id = sess ? sess.profile.id : String(profileId || "").slice(0, 24) || null;
+  const id = authz.askerId(req, profileId);
   const p = id ? profiles.list().find((x) => x.id === id) : null;
   return { id: p ? p.id : id, name: p ? p.name : null };
 };

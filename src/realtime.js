@@ -239,7 +239,7 @@ const tellParties = () => broadcastEach((c, ws) => {
 });
 // Asked in: a word in their open apps, else on their phone.
 const askIn = (client, to) => {
-  const from = (client.ws && client.ws.profileId) || client.profileId;
+  const from = client.profileId || (client.ws && client.ws.profileId);
   if (!from || !Array.isArray(to) || !to.length) return {};
   const at = party.of(client);
   const title = at && require("./routes/household")._internals.titleFrom(at.item);
@@ -390,16 +390,19 @@ const stampSocket = (ws, req) => {
 
 // Every open socket that is this profile's: by what it said hello as (name or id),
 // by the session it connected with, or by a must-reset session.
-const clientsOfProfile = (p) => {
+const clientsOfProfile = (p) => clientsWhere(p, (c, ws) =>
+  (c.profile && (c.profile === p.name || c.profile === p.id)) ||
+  c.profileId === p.id || ws.profileId === p.id || ws.restricted === p.id);
+// …and those where this person is the one in front of it now: a browser that keeps A signed in
+// while B picked their own face is B's.
+const screensOf = (p) => clientsWhere(p, (c, ws) => ((c.profileId || ws.profileId) ? (c.profileId || ws.profileId) === p.id : c.profile && (c.profile === p.name || c.profile === p.id)));
+const clientsWhere = (p, mine) => {
   const out = [];
   if (!p) return out;
   for (const c of clients.values()) {
     const ws = c.ws;
     if (!ws || ws.readyState !== WebSocket.OPEN) continue;
-    const mine =
-      (c.profile && (c.profile === p.name || c.profile === p.id)) ||
-      c.profileId === p.id || ws.profileId === p.id || ws.restricted === p.id;
-    if (mine) out.push(c);
+    if (mine(c, ws)) out.push(c);
   }
   return out;
 };
@@ -407,7 +410,7 @@ const clientsOfProfile = (p) => {
 // To every open app of one person.
 const tellPerson = (profileId, data) => {
   const p = profilesLib().list().find((x) => x.id === profileId);
-  for (const c of clientsOfProfile(p)) sendTo(c.id, data);
+  for (const c of screensOf(p)) sendTo(c.id, data);
 };
 // Something this person did on one device changes what their Home and My List hold: their
 // open devices read those again. Said once for a handful of changes, and only when there is
@@ -418,7 +421,7 @@ const homeMoved = (profileId) => {
   if (homeMoving.has(profileId)) return;
   const t = setTimeout(() => {
     homeMoving.delete(profileId);
-    const open = clientsOfProfile(profilesLib().list().find((x) => x.id === profileId));
+    const open = screensOf(profilesLib().list().find((x) => x.id === profileId));
     if (open.length > 1) for (const c of open) sendTo(c.id, { type: "home_moved", profile: profileId });
   }, HOME_MOVED_MS);
   if (t.unref) t.unref();
@@ -427,7 +430,7 @@ const homeMoved = (profileId) => {
 // Has this person Aurora in front of them right now?
 const inFront = (profileId) => {
   const p = profilesLib().list().find((x) => x.id === profileId);
-  return clientsOfProfile(p).some((c) => ["watching", "paused", "browsing"].includes(presenceOf(c)));
+  return screensOf(p).some((c) => ["watching", "paused", "browsing"].includes(presenceOf(c)));
 };
 
 // A player on this client paused or stopped: the profile's watch journal is
@@ -480,10 +483,9 @@ const handleMessage = (client, data, ws) => {
         client.playState = null;
       }
       // the id too (the name is for presence; "is this download mine?" needs
-      // the id). In closed mode the session is the truth, not the message.
-      client.profileId = ws.authed && ws.profileId
-        ? ws.profileId
-        : String(data.profileId || "").slice(0, 24) || null;
+      // the id). In closed mode the session is the truth, not the message; where faces
+      // are picked freely it is the message (authz.askerId, the same for a request).
+      client.profileId = (ws.profileId && authmodeLib().get() === "closed" ? ws.profileId : String(data.profileId || "").slice(0, 24) || ws.profileId) || null;
       // The TV and phone apps' sockets carry no browser user-agent, so the app says what
       // it is: a TV or a phone ("Mobile", the admin's word for one), which build, which
       // set or handset. Only the app's own shape is accepted, tidied.

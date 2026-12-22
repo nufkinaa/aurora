@@ -11,7 +11,7 @@ import { state } from "./state.js";
 import { send, onMessage } from "./ws.js";
 import { icons, toast, confirmSheet } from "./ui.js";
 import { pickOne } from "./pickOne.js";
-import { navigate } from "./router.js";
+import { navigate, playNext } from "./router.js";
 import { PLAY_ON, playOnResult, playOnTitle } from "./playOnWords.js"; // [play-on-tv] the same words as the phone app
 import { ls } from "./store.js";
 
@@ -298,7 +298,7 @@ const handle = async (d) => {
         const it = a.item || {};
         if (String(it.id).startsWith("torrent|")) return reply(false, "unsupported", "Streams play from their own page — open it on this computer");
         handoff = { id: it.id, position: a.position, subLang: a.subLang || null, audioLang: a.audioLang || null, at: Date.now() };
-        navigate(`#/play/${encodeURIComponent(it.id)}${a.restart ? "?restart=1" : ""}`);
+        playNext(`#/play/${encodeURIComponent(it.id)}${a.restart ? "?restart=1" : ""}`);
         return reply(true, null, "Opening");
       }
       case "key": {

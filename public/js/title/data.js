@@ -22,11 +22,12 @@ const findHere = (meta, imdbId) => {
   if (byId) return byId.id;
   const want = plain(meta.title);
   if (!want) return null;
-  const same = pool.find((i) => plain(i.title) === want && !(meta.year && i.year && Math.abs(i.year - meta.year) > 1 && meta.type !== "show"));
+  const other = (i) => !!(imdbId && i.imdbId && i.imdbId !== imdbId); // (known to be another of the same name: "The Office")
+  const same = pool.find((i) => !other(i) && plain(i.title) === want && !(meta.year && i.year && Math.abs(i.year - meta.year) > 1 && meta.type !== "show"));
   if (same) return same.id;
   const near = pool.find((i) => {
     const have = plain(i.title);
-    if (meta.year && i.year && Math.abs(i.year - meta.year) > 1) return false;
+    if (other(i) || (meta.year && i.year && Math.abs(i.year - meta.year) > 1)) return false;
     return Math.min(have.length, want.length) >= 4 && (have.startsWith(want) || want.startsWith(have));
   });
   return near ? near.id : null;

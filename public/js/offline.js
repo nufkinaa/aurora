@@ -219,6 +219,7 @@ const jobItem = (item) => ({
   id: item.id, title: item.title, showId: item.showId || null, showTitle: item.showTitle || null,
   season: item.season ?? null, episode: item.episode ?? null, year: item.year || null, cover: item.cover || null,
   duration: item.duration || 0, imdbId: item.imdbId || null,
+  by: ls.get("aurora-profile") || null, // whose it is (in Children mode one sees one's own only)
   subtitles: (item.subtitles || []).filter((t) => t && t.url).slice(0, 64).map((t) => ({ label: t.label, lang: t.lang, url: t.url })),
 });
 const emitJobs = (store = true) => {
@@ -243,6 +244,7 @@ if (typeof window !== "undefined") {
   });
 }
 export const listJobs = () => [...jobs.values()].sort((a, b) => a.at - b.at);
+export const listJobsFor = (who) => listJobs().filter((j) => !who || !who.kids || (j.item && j.item.by === who.id));
 export const jobFor = (id) => jobs.get(id) || null;
 export const onJobs = (fn) => { jobSubs.add(fn); return () => jobSubs.delete(fn); };
 export const dismissJob = (id) => { if (jobs.delete(id)) emitJobs(); };
@@ -958,12 +960,15 @@ const transfer = async (id, st, onProgress, signal, opts = {}) => {
 // a worker may not start one. The id carries what the worker needs:
 //   aurora-save~<item id>~<part bytes>~<size>~<validator hash>~<n>~<url>~<title>
 const bgKnob = () => ls.get("aurora-offline-bg");
+const byTouch = () => { try { return matchMedia("(pointer: coarse)").matches; } catch { return false; } };
+// A phone or a tablet that keeps films inside Aurora: it needs no file of its own.
+export const savesHere = () => available() && byTouch();
 const bgAvailable = () => {
   if (typeof window === "undefined" || !("BackgroundFetchManager" in window) || !("serviceWorker" in navigator)) return false;
   const k = bgKnob(); // "0" never, "1" always (tests), else phones only
   if (k === "0") return false;
   if (k === "1") return true;
-  try { return matchMedia("(pointer: coarse)").matches; } catch { return false; }
+  return byTouch();
 };
 export const hashOf = (text) => {
   let h = 0x811c9dc5;

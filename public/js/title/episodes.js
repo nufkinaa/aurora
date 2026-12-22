@@ -1,13 +1,13 @@
 // The seasons as words, the episodes as rows. Opens at the season and the
 // episode this person is at; a press plays; hold a row, or its three dots, for
 // the rest. Watched ones at the start are folded into one line.
-import { el, icons, artUrl, resolveAirStates, fmtAirDate, fmtDuration } from "../ui.js";
+import { el, icons, keysAt, artUrl, resolveAirStates, fmtAirDate, fmtDuration } from "../ui.js";
 import { state } from "../state.js";
 import { openMenu } from "../menu.js";
 import { attachHold } from "../hold.js";
 import { land } from "../land.js";
 import * as offline from "../offline.js";
-import { showDownloadPicker } from "../downloadPicker.js";
+import { showDownloadPicker, hereWord } from "../downloadPicker.js";
 import { canOfferReplace, openReplaceSheet, COPY_PROBLEM } from "../replaceCopy.js";
 import { progressOf, isWatched, asEpisode, nameOf, lengthOf, airedOf } from "./data.js";
 import { jobOf } from "./get.js";
@@ -65,7 +65,7 @@ export const episodeList = (ctx) => {
     openMenu(dots, [
       state.profile && aired.length && { icon: icons.eye, label: all ? "Mark the season as not watched" : "Mark the season as watched", do: () => markWatched(t, aired, !all, ctx.changed, `${seasonName(s.number)}: ${all ? "not watched" : "watched"}`), ui: "detail.watched" }, // data-ui
       offline.available() && { icon: icons.downloadDevice, label: "Download episodes", sub: "To watch without internet", do: () => ctx.chooseEpisodes(s), ui: "detail.offline.choose" }, // data-ui
-      files.length > 0 && !matchMedia("(pointer: coarse)").matches && { icon: icons.computer, label: "Save the files to this computer", do: () => showDownloadPicker({ title: `${t.title}, ${seasonName(s.number)}`, files: files.map((f) => ({ videoUrl: f.downloadUrl, sizeBytes: f.sizeBytes, subtitles: f.subtitles || [] })) }), ui: "detail.download.device" }, // data-ui
+      files.length > 0 && !offline.savesHere() && { icon: icons.computer, label: `Save the files to this ${hereWord()}`, do: () => showDownloadPicker({ title: `${t.title}, ${seasonName(s.number)}`, files: files.map((f) => ({ videoUrl: f.downloadUrl, sizeBytes: f.sizeBytes, subtitles: f.subtitles || [] })) }), ui: "detail.download.device" }, // data-ui
     ], { label: seasonName(s.number), title: seasonName(s.number), keys: e.detail === 0 });
   };
 
@@ -110,8 +110,8 @@ export const episodeList = (ctx) => {
     const s = season();
     if (!s) return node.classList.add("hidden");
     node.classList.remove("hidden");
-    const held = list.contains(document.activeElement) && document.activeElement.matches(":focus-visible") ? document.activeElement.closest("[data-ep]") : null;
-    const foldHeld = !!document.activeElement.closest(".ep-fold:focus-visible");
+    const held = list.contains(document.activeElement) && keysAt() ? document.activeElement.closest("[data-ep]") : null;
+    const foldHeld = keysAt() && !!document.activeElement.closest(".ep-fold");
     const heldDots = held && document.activeElement.classList.contains("icon-btn");
     const air = resolveAirStates(s.episodes);
     // what comes before the episode you are at, or was watched, is one line; none when all of it is watched

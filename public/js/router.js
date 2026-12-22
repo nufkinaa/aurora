@@ -31,6 +31,13 @@ export const navigate = (hash) => {
   if (location.hash === hash) render();
   else goTo(hash);
 };
+// A film started from outside the page (a TV remote, a line that says it is ready): in place of
+// the film that is on, so that Back does not start that one again.
+export const playNext = (hash) => {
+  if (!location.hash.startsWith("#/play/") || location.hash === hash) return navigate(hash);
+  navAt = performance.now();
+  location.replace(hash);
+};
 // When the screen now being drawn was asked for (performance.now()): a press
 // on Play is the moment the player's start-up is counted from (startline.js).
 let navAt = 0;

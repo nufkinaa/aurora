@@ -100,6 +100,7 @@ export const addStream = (player) => {
   // tap that asked, and that tap is long gone by now. NotAllowedError means blocked (show the
   // button); AbortError only means a newer source replaced this one.
   player.playBlocked = false;
+  video.addEventListener("playing", () => { player.playBlocked = false; }); // (the person pressed play: it is watched over again)
   const tryPlay = player.tryPlay = () => {
     const p = video.play();
     if (!p || !p.catch) return;
@@ -123,7 +124,7 @@ export const addStream = (player) => {
   };
 
   const startDirect = player.startDirect = () => {
-    if (onAir()) return;
+    if (player.exited || onAir()) return;
     mark("path", { path: "direct" });
     // An MP4's index has the line to itself: when it took two seconds or more, its rate is what
     // this line carries (lineKbps), and the next start may be a stream instead.
@@ -142,7 +143,7 @@ export const addStream = (player) => {
   // `lad`: this url is a ladder's master playlist — { pick, startH } (see
   // tryJitSwitch). Anything else is a single stream and the ladder is off.
   const startHls = player.startHls = (url, startAt = 0, lad = null) => {
-    if (onAir()) return;
+    if (player.exited || onAir()) return;
     player.landing = startAt > 0.5 ? startAt : null;
     if (startSteps.ask == null) startSteps.ask = performance.now();
     if (player.holdNext) {
@@ -536,7 +537,7 @@ export const addStream = (player) => {
     return `${item.transcodeBase}/${Math.max(0, Math.floor(ss || 0))}/index.m3u8?v=${vv}${cap}${seg}${vtag}${a}${snd}`;
   };
   player.startTranscode = (offset, v, { claimed = false, clock = null, startAt = 0 } = {}) => {
-    if (onAir()) return;
+    if (player.exited || onAir()) return;
     player.streamOffset = Math.max(0, Math.floor(offset || 0));
     player.usingTranscode = true;
     // Any offset job means we've LEFT the jit world (e.g. the media-error
@@ -716,6 +717,7 @@ export const addStream = (player) => {
       player.startTranscodeAt(at, "h264", { quiet: true, live: true }).then((ok) => {
         if (ok) return;
         player.capH = was;
+        player.paintPanel();
         if (!auto) player.note("Aurora is busy right now. The picture stays as it is");
       });
     };

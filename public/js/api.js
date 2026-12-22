@@ -426,7 +426,7 @@ export const api = {
   offlineWishRemove: (profileId, wishId) => json(`/api/profiles/${encodeURIComponent(profileId)}/offline-wishes/${encodeURIComponent(wishId)}`, { method: "DELETE" }),
   offlineWishSaved: (profileId, wishId) => post(`/api/profiles/${encodeURIComponent(profileId)}/offline-wishes/${encodeURIComponent(wishId)}/saved`, {}),
   offlineWishOptions: (q) => json(`/api/offline/wish-options?${new URLSearchParams(q).toString()}`),
-  parties: () => json("/api/party"),
+  parties: (profile) => json(`/api/party${profile ? `?profile=${encodeURIComponent(profile)}` : ""}`),
   // `profileId` (optional): the row comes back in that person's order, with
   // what they have already watched left out.
   discoverSimilar: (type, id, tmdbId, profileId) => {

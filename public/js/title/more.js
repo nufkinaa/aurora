@@ -6,8 +6,9 @@ import { el, icons, toast, openDialog, fmtBytes } from "../ui.js";
 import { openMenu } from "../menu.js";
 import { navigate } from "../router.js";
 import { canOfferReplace, openReplaceSheet, COPY_PROBLEM } from "../replaceCopy.js";
-import { showDownloadPicker } from "../downloadPicker.js";
+import { showDownloadPicker, hereWord } from "../downloadPicker.js";
 import * as surprise from "../surprise.js";
+import * as offline from "../offline.js";
 import { askTogether } from "../recommend.js";
 import { asItem, asEpisode, isWatched, nameOf, progressOf } from "./data.js";
 import { look } from "./get.js";
@@ -73,7 +74,7 @@ export const openMore = (anchor, ctx, keys) => {
     // (on the picture itself until they have begun it)
     place.begun && t.meta && (t.meta.trailers || []).length > 0 && { icon: icons.clapper, label: "Trailer", do: () => openTrailer(t), ui: "detail.trailer" }, // data-ui
     t.lib && (t.lib.extras || []).length > 0 && { icon: icons.film, label: "Extras", do: () => openExtras(t) },
-    !t.isShow && t.lib && t.lib.downloadUrl && !matchMedia("(pointer: coarse)").matches && { icon: icons.computer, label: "Save the file to this computer", do: () => showDownloadPicker({ title: t.title, files: [{ videoUrl: t.lib.downloadUrl, sizeBytes: t.lib.sizeBytes, subtitles: t.lib.subtitles || [] }] }), ui: "detail.download.device" }, // data-ui
+    !t.isShow && t.lib && t.lib.downloadUrl && !offline.savesHere() && { icon: icons.computer, label: `Save the file to this ${hereWord()}`, do: () => showDownloadPicker({ title: t.title, files: [{ videoUrl: t.lib.downloadUrl, sizeBytes: t.lib.sizeBytes, subtitles: t.lib.subtitles || [] }] }), ui: "detail.download.device" }, // data-ui
     !file && t.canGet && !kids && (!t.isShow || ep) && { icon: icons.play, label: "Play without waiting", sub: "It may stop now and then", do: async () => { const r = await look(t, ep); if (r.best) playFile(t, ep, r.best, r.streams); else versions(true); }, ui: "detail.source.play" }, // data-ui
     surprise.landedHere() && { icon: icons.replay, label: "Another surprise", do: () => surprise.rollAgain(), ui: "detail.rollagain" }, // data-ui
   ], { label: "More", title: nameOf(t), keys });

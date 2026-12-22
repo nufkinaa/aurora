@@ -45,13 +45,13 @@ const serverSideOf = (ip, itemId) => {
   try { return require("../lib/starttrace").of(ip, String(itemId), { maxAgeMs: 3 * 3600 * 1000 }); } catch { return null; }
 };
 
-// Whose report it is, as the server can tell: the signed-in session, else the
+// Whose report it is, as the server can tell (authz.askerId), else the
 // profile the client names (by id, then by name). Only to read that profile's own
 // recent plays and downloads for the admin.
 const profileIdOf = (req, ctx, profile) => {
   try {
-    const s = req ? require("../lib/authz").sessionFor(req) : null;
-    if (s && s.profile) return s.profile.id;
+    const id = req ? require("../lib/authz").askerId(req, req.headers && req.headers["x-profile"]) : null;
+    if (id && require("../profiles").exists(id)) return id;
   } catch {}
   try {
     const all = require("../profiles").list();

@@ -734,6 +734,9 @@ export const setBusy = (btn, on) => {
   }
 };
 
+// Is this where the KEYBOARD is? (Safari before 15.4 does not know the word and throws.)
+export const keysAt = (node = document.activeElement) => { try { return !!node && node.matches(":focus-visible"); } catch { return false; } };
+
 export const toast = (message, icon = null, action = null, { quiet = false } = {}) => {
   if (!toastRoot) toastRoot = document.getElementById("toasts");
   trailToast(message);
@@ -747,7 +750,9 @@ export const toast = (message, icon = null, action = null, { quiet = false } = {
         class: "toast-act focusable",
         onclick: () => {
           node.remove();
+          const at = location.hash;
           action.onClick();
+          if (location.hash !== at) leaveDialogs(); // (it opened another page: nothing stays on top of that)
         },
       }, action.label),
   );
@@ -797,6 +802,7 @@ let dialogSeq = 0;
 // the dialogs that are open, the newest last: only the top one answers Esc /
 // Back (a question over a dialog used to close both on one press)
 const dialogStack = [];
+const leaveDialogs = () => { for (const d of [...dialogStack].reverse()) if (d.leave) d.leave(); };
 const dialogButton = (label, onclick, { primary = false, danger = false, ui = null, act = null, attrs = {} } = {}) =>
   el("button", { type: "button", class: `btn${primary ? " btn-primary" : ""}${danger ? " danger" : ""} focusable`, "data-ui": ui, "data-act": act, onclick, ...attrs }, label);
 export const openDialog = ({
@@ -836,6 +842,7 @@ export const openDialog = ({
     if (back) back();
     else close("esc");
   };
+  if (dismissible) me.leave = () => close("away");
   const xBtn = dismissible
     ? el("button", { type: "button", class: "btn btn-icon focusable modal-x", "aria-label": "Close", "data-ui": closeUi, html: icons.close, onclick: () => close("x") })
     : null;

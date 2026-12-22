@@ -144,7 +144,7 @@ export const renderChoose = async (root) => {
     paintKinds();
     screen.querySelector(".empty")?.remove();
     const now = past[past.length - 1];
-    if (now && (!kind || now.it.type === kind)) return lookAhead();
+    if (now && (!kind || now.it.type === kind)) { if (!top) paint(); return lookAhead(); }
     if (all) step();
   } }, label)));
 

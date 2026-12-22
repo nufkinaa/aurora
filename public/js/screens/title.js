@@ -2,7 +2,7 @@
 // picture with its name, the light lit as far as you are, one button, five
 // tools; under it the episodes, who is in it and what is like it. What it
 // knows and does is in js/title/*.
-import { el, icons, toast, emptyState, fmtDuration, endsAt, scoreMark, restoreScrollY } from "../ui.js";
+import { el, icons, keysAt, toast, emptyState, fmtDuration, endsAt, scoreMark, restoreScrollY } from "../ui.js";
 import { state, downloads } from "../state.js";
 import { hero, playButton } from "../hero.js";
 import { rise } from "../horizon.js";
@@ -162,7 +162,7 @@ export const renderTitle = async (root, { source, type, address }) => {
   });
   screen.append(top.node);
   const paintTop = () => {
-    const held = document.activeElement.matches(":focus-visible") ? document.activeElement : null; // (the keyboard's place is kept)
+    const held = keysAt() ? document.activeElement : null; // (the keyboard's place is kept)
     const s = spec();
     top.set(s);
     screen.classList.toggle("waiting", !!waiting);

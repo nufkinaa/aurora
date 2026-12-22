@@ -108,6 +108,7 @@ export const addLadder = (player) => {
       player.ladderOn = true;
       const want = lad.pick != null ? lad.pick : "auto";
       if (!ladderApply(want, { first: true, startH: lad.startH || 0 })) ladderApply("auto", { first: true });
+      player.paintPanel(); // (the gear may be open: the quality it says)
       mark("ladder", { levels: ladderLevels().map((l) => l.v).join(","), pick: String(player.ladderPick) });
       // Auto on a two-codec ladder (see ladderMixed): look every few seconds.
       // Up only with a healthy buffer and not twice in a quarter minute; down

@@ -81,8 +81,8 @@ const signedIn = async () => {
   const paint = () => {
     const groups = groupSessions(rows);
     const lines = groups.slice(0, all ? groups.length : FIRST).map((g) => el("div", { class: "line" },
-      el("span", { class: "line-words" }, el("b", {}, g.label), el("small", {}, g.current ? (g.keys.length ? "This one, and others like it" : "This one") : `Last used ${sinceWords(g.at)}`)),
-      g.keys.length > 0 && !g.current ? el("button", { type: "button", class: "btn small quiet focusable", "data-ui": "settings.signout.one", "aria-label": `Sign out ${g.label}`, onclick: async (e) => {
+      el("span", { class: "line-words" }, el("b", {}, g.label), el("small", {}, g.current ? (g.keys.length ? `This one, and ${g.keys.length === 1 ? "another" : `${g.keys.length} others`} like it` : "This one") : `Last used ${sinceWords(g.at)}`)),
+      g.keys.length > 0 ? el("button", { type: "button", class: "btn small quiet focusable", "data-ui": "settings.signout.one", "aria-label": g.current ? `Sign out the other ${g.label}` : `Sign out ${g.label}`, onclick: async (e) => {
         const b = e.currentTarget;
         b.disabled = true;
         try {
@@ -90,7 +90,7 @@ const signedIn = async () => {
           rows = rows.filter((r) => !g.keys.includes(r.key));
           paint();
         } catch { b.disabled = false; toast("Couldn't sign it out. Try again."); }
-      } }, "Sign out") : null));
+      } }, g.current ? `Sign out ${g.keys.length === 1 ? "the other" : "the others"}` : "Sign out") : null));
     box.replaceChildren(...lines, ...[
       !all && groups.length > FIRST && el("button", { type: "button", class: "btn small quiet focusable set-all", "data-ui": "settings.devices.all", onclick: () => { all = true; paint(); } }, `All ${groups.length}`),
       rows.length > 1 && goLine({ label: "Sign out everywhere else", danger: true, ui: "settings.signout.all", do: async () => {

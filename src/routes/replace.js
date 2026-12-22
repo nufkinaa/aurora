@@ -19,8 +19,7 @@ const viewerFor = (req, profileId) => {
   const profiles = require("../profiles");
   const named = String(profileId || "").slice(0, 24);
   if (named && !authz.profileAllowed(req, named)) return { refused: true };
-  const sess = authz.sessionFor(req);
-  const id = sess ? sess.profile.id : named || null;
+  const id = authz.askerId(req, named);
   const p = id ? profiles.list().find((x) => x.id === id) : null;
   return { id: p ? p.id : null, name: p ? p.name : null };
 };

@@ -161,7 +161,7 @@ export const renderDownloads = async (root) => {
       titlePage(j) && { icon: icons.info, label: "About this title", to: titlePage(j), ui: "downloads.open" },
       j.status !== "done" && { icon: icons.close, label: "Stop getting it", do: () => askCancelDownload(j), ui: "downloads.cancel" }],
   }));
-  const copyRows = () => offline.listJobs().map((j) => {
+  const copyRows = () => offline.listJobsFor(viewer()).map((j) => {
     const it = j.item || {};
     return { key: `d:${j.id}`, name: it.showTitle ? `${it.showTitle} S${it.season} E${it.episode}` : j.title || it.title, cover: it.cover || j.cover, note: savingWords(j), share: j.pct || 0, lines: () => linesOf(it.id ? it : { ...it, id: j.id }) };
   });

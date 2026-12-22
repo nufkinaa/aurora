@@ -1,6 +1,6 @@
 // The lines Settings is made of: words on the left, the value at the right. Three kinds: one
 // that goes somewhere, one that is on or off, and one with a few choices.
-import { el, icons, toast } from "../ui.js";
+import { el, icons, keysAt, toast } from "../ui.js";
 import { openMenu } from "../menu.js";
 import { navigate } from "../router.js";
 import { state } from "../state.js";
@@ -51,7 +51,7 @@ export const choiceLine = ({ label, note = null, options, value, set, ui = null,
         try { await set(v); } catch (e) { toast((e && e.message) || "Couldn't save that. Try again."); }
         line.show(now());
       },
-    })), { label, title: label, keys: document.activeElement === at && at.matches(":focus-visible") }),
+    })), { label, title: label, keys: document.activeElement === at && keysAt(at) }),
   });
   line.refresh = () => line.show(now());
   return line;

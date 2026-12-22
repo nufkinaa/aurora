@@ -163,7 +163,8 @@ export const renderMyList = async (root) => {
     from.drop(mine);
   };
   const give = (item) => {
-    const i = lost.findLastIndex((l) => sameTitle(l.item, item));
+    let i = lost.length - 1;
+    while (i >= 0 && !sameTitle(lost[i].item, item)) i--;
     if (i < 0) { // (put on the list in another tab)
       if (all.some((x) => sameTitle(x, item))) return;
       all.unshift(item);
@@ -248,7 +249,7 @@ export const renderMyList = async (root) => {
   };
 
   // ---------- on the page ----------
-  if (!root.isConnected) { removeEventListener("aurora-mylist", onList); removeEventListener("aurora-watched", onWatched); return; }
+  if (!root.isConnected) { grid.stop(); seen.stop(); removeEventListener("aurora-mylist", onList); removeEventListener("aurora-watched", onWatched); return; }
   let soon = cal ? soonRow(cal) : null;
   body.replaceChildren(...[soon, grid.node, fold, bar].filter(Boolean));
   lay({ upTo: st.made });

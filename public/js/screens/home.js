@@ -259,7 +259,7 @@ export const renderHome = async (root) => {
       el("span", { html: icons.people, class: "note-icon", "aria-hidden": "true" }),
       el("span", { class: "note-words" }, p.mine ? `You are watching ${p.title} together` : `${p.host} is watching ${p.title}`),
       el("b", {}, "Join")))));
-  api.parties().then((d) => paintParties(d.parties)).catch(() => {});
+  api.parties(state.profile && state.profile.id).then((d) => paintParties(d.parties)).catch(() => {});
   cleanups.push(onMessage("party_list", ({ parties: list }) => paintParties(list)));
 
   const rowsHost = el("div", { class: "home-rows" });

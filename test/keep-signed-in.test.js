@@ -113,6 +113,30 @@ test("a device kept before the profile had a username does not get into a closed
   assert.equal(await b.me(), null);
 }));
 
+test("another face picked on a browser that keeps somebody signed in: what is asked, and what is told, is the picked one's", () => run(async (browser) => {
+  const { askerId } = require("../src/lib/authz");
+  const b = browser();
+  await b.unlock("ann", { keep: true });
+  const req = { headers: { cookie: b.cookie } };
+  assert.deepEqual([askerId(req, "bob"), askerId(req, "ann"), askerId(req, null), askerId(req, "../x"), askerId({ headers: {} }, "bob")], ["bob", "ann", "ann", "ann", "bob"]);
+  settings.data.authMode = "closed";
+  assert.equal(askerId(req, "bob"), "ann", "on a closed server the session is the person");
+  settings.data.authMode = "transition";
+  // the same for its socket
+  const rt = require("../src/realtime");
+  const told = [];
+  const client = (id, profileId, session) => { const ws = { readyState: 1, bufferedAmount: 0, profileId: session, authed: !!session, send: (m) => told.push([id, JSON.parse(m).type]) }; const c = { id, ip: "127.0.0.1", ws }; rt.clients.set(id, c); rt._internals.handleMessage(c, { type: "hello", profile: profileId, profileId }, ws); return c; };
+  const one = client("c1", "bob", "ann");
+  client("c2", "ann", "ann");
+  assert.equal(one.profileId, "bob");
+  told.length = 0;
+  rt.tellPerson("ann", { type: "for-ann" });
+  rt.tellPerson("bob", { type: "for-bob" });
+  assert.deepEqual(told, [["c2", "for-ann"], ["c1", "for-bob"]]);
+  assert.equal(rt.clientsOfProfile({ id: "ann", name: "ann" }).length, 2, "signing ann out reaches both");
+  rt.clients.delete("c1"); rt.clients.delete("c2");
+}));
+
 test("changing the password ends it on every other browser; this one and the TV stay", () => run(async (browser) => {
   const [here, laptop, tv] = [browser(), browser(), browser(TV)];
   const mine = await here.unlock("ann", { keep: true });

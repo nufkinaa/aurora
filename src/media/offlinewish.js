@@ -375,7 +375,7 @@ const realDeps = () => {
     },
     findLibraryPlayable: (identity) => require("./identity").findLibraryPlayable(identity),
     liveJobs: () => require("./downloads").list().filter((j) => ["pending", "approved", "downloading"].includes(j.status)),
-    broadcast: (profileId, msg) => require("../realtime").broadcastEach((c) => (c.profileId === profileId || (c.ws && c.ws.profileId === profileId) ? msg : null)),
+    broadcast: (profileId, msg) => require("../realtime").broadcastEach((c) => ((c.profileId || (c.ws && c.ws.profileId)) === profileId ? msg : null)),
     push: (profileId, key, msg) => require("../lib/push").sendToKey(profileId, key, msg),
     profileExists: (id) => require("../profiles").exists(id),
   };

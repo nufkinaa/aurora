@@ -30,6 +30,7 @@ const device = (() => {
   return id;
 })();
 const ROOM = "aurora-group"; // this tab's room: coming back lands in it
+const PLAYED = "aurora-group-played"; // the pick this tab has played: Back from it does not start it again
 
 const button = (label, onclick, { primary = false, ui = null } = {}) => el("button", { type: "button", class: `btn focusable${primary ? " btn-primary" : ""}`, "data-ui": ui, onclick }, label);
 const words = (label, onclick, { ui = null } = {}) => el("button", { type: "button", class: "link-btn focusable", "data-ui": ui, onclick }, label);
@@ -335,13 +336,15 @@ const room = ({ page, pid, options, first, anew }) => {
     const c = s.chosen && s.chosen.card;
     const there = G.screenOf(s);
     sess.drop(ROOM);
-    if (c && G.playsHere(s, pressedPlay)) {
-      if (!playing) { playing = true; later(() => play(c), 700); }
+    const here = !!c && G.playsHere(s, pressedPlay);
+    const pick = `${code}|${(c && (c.key || c.id || c.imdbId)) || ""}`;
+    if (here && (playing || sess.get(PLAYED) !== pick)) {
+      if (!playing) { playing = true; later(() => { sess.set(PLAYED, pick); play(c); }, 700); }
       return el("div", { class: "room-wait thinking" }, rise(), el("h1", { dir: "auto" }, c.title), el("p", {}, "Starting"));
     }
     return el("div", { class: "room-wait" }, el("h1", { dir: "auto" }, c ? c.title : "Enjoy"),
-      el("p", {}, `${s.chosen ? `${s.chosen.by} pressed Play. ` : ""}${there ? (there.app === "tv" ? "Look at the TV." : "Look at the big screen.") : "Enjoy."}`),
-      el("div", { class: "room-do" }, button("Done", () => navigate("#/"), { primary: true })));
+      el("p", {}, `${s.chosen ? `${s.chosen.by} pressed Play. ` : ""}${there && !here ? (there.app === "tv" ? "Look at the TV." : "Look at the big screen.") : "Enjoy."}`),
+      el("div", { class: "room-do" }, button("Done", () => navigate("#/"), { primary: true }), here ? button("Play it again", () => play(c), { ui: "group.play" }) : null));
   };
   const play = (c) => {
     if (c.id) return navigate(c.type === "movie" ? `#/play/${encodeURIComponent(c.id)}` : `#/show/${encodeURIComponent(c.id)}`);

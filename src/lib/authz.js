@@ -137,6 +137,16 @@ const profileAllowed = (req, profileId) => {
   return !!s && s.profile.id === profileId;
 };
 
+// Whose request this is. On a closed server: the session's person, whatever it says. Where the
+// faces are picked freely: the one picked now, who may be somebody else than the one this
+// browser was kept signed in as; without a word, that one.
+const askerId = (req, named) => {
+  const s = sessionFor(req);
+  const id = typeof named === "string" && /^[\w-]{1,40}$/.test(named) ? named : null;
+  if (id && authmodeLib().get() !== "closed") return id;
+  return s ? s.profile.id : id;
+};
+
 module.exports = {
   appKind, trustedForReset,
   COOKIE,
@@ -147,4 +157,5 @@ module.exports = {
   clearSessionCookie,
   sessionFor,
   profileAllowed,
+  askerId,
 };

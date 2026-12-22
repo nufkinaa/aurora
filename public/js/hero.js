@@ -1,6 +1,6 @@
 // The picture that carries a page, with its name, its one big fact, its one
 // button, and the horizon where it ends. Home's first screen and a title's page.
-import { el, icons, artUrl, pictureWait } from "./ui.js";
+import { el, icons, keysAt, artUrl, pictureWait } from "./ui.js";
 import { horizon } from "./horizon.js";
 import { ls } from "./store.js";
 import { land } from "./land.js";
@@ -154,7 +154,7 @@ export const hero = (first, { tag = "h1", cls = "" } = {}) => {
     if (drawn) had.setAttribute("aria-label", titleOf(spec.item));
     const name = had && (drawn || titleOf(shown.item) === titleOf(spec.item)) ? had : nameOf(spec.item, tag);
     // (a button in the keyboard's focus keeps it when the words round it change)
-    const at = say.contains(document.activeElement) && document.activeElement.matches(":focus-visible") ? [...say.querySelectorAll(".hero-do > *")].indexOf(document.activeElement) : -1;
+    const at = say.contains(document.activeElement) && keysAt() ? [...say.querySelectorAll(".hero-do > *")].indexOf(document.activeElement) : -1;
     say.replaceChildren(...[
       name,
       spec.facts && spec.facts.length ? el("div", { class: "facts" }, spec.facts) : null,

@@ -1,6 +1,6 @@
 // What's new: the last release in at most three things, each with a way to try it; the older
 // ones wait behind "Earlier". Read is read: the dot on your face goes out (news.js).
-import { el, icons } from "../ui.js";
+import { el, icons, keysAt } from "../ui.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { navigate } from "../router.js";
@@ -55,7 +55,7 @@ export const renderWhatsNew = async (root) => {
     canTry(f) ? el("span", { class: "val" }, el("i", { class: "line-go", "aria-hidden": "true", html: icons.chevronRight })) : null)));
   const earlier = el("button", {
     type: "button", class: "btn small focusable", "data-ui": "whatsnew.earlier",
-    onclick: () => { const keys = earlier.matches(":focus-visible"); list.hidden = false; earlier.remove(); if (keys) list.querySelector(".focusable")?.focus({ preventScroll: true }); },
+    onclick: () => { const keys = keysAt(earlier); list.hidden = false; earlier.remove(); if (keys) list.querySelector(".focusable")?.focus({ preventScroll: true }); },
   }, "Earlier");
 
   root.append(el("div", { class: "screen page-pad wn" },

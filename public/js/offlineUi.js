@@ -2,6 +2,7 @@
 // that landed, the next episode kept ready, minutes delivered to the server. Read-only over
 // js/offline.js, which does the saving.
 import { icons, toast } from "./ui.js";
+import { playNext } from "./router.js";
 import { viewer } from "./state.js";
 import * as offline from "./offline.js";
 import { ls } from "./store.js";
@@ -110,7 +111,7 @@ const landed = (id, title) => {
     if (n > 1) note.node.remove();
     note = { n, node: n > 1
       ? toast(`${n} downloads are on this device`, mark("saved"), { label: "Open", onClick: () => { location.hash = "#/downloads"; } })
-      : toast(`${title || "It"} is on this device`, mark("saved"), { label: "Play", onClick: () => { location.hash = `#/play/${id}?offline=1`; } }) };
+      : toast(`${title || "It"} is on this device`, mark("saved"), { label: "Play", onClick: () => playNext(`#/play/${id}?offline=1`) }) };
   }
   const c = copyHere(id);
   if (!own && c && c.showId && c.episode != null) setTimeout(nudgeNext, 6200);

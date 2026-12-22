@@ -24,6 +24,14 @@ const emit = () => {
   for (const fn of [...subs]) { try { fn(wishes); } catch {} }
 };
 export const listWishes = () => wishes;
+// Another person on this device: theirs are theirs (the next read brings this one's).
+let of = null;
+if (typeof window !== "undefined") window.addEventListener("aurora-profile", () => {
+  const id = state.profile && state.profile.id;
+  if (of === id) return;
+  of = id;
+  if (wishes.length) { wishes = []; emit(); }
+});
 export const onWishes = (fn) => { subs.add(fn); return () => subs.delete(fn); };
 
 // The wish (or the season wish) that covers this title on this device, if any.
@@ -126,7 +134,10 @@ export const syncWishes = () => {
     // and a read for the new one is refused — main.js asks again once it is in)
     if (!offline.available() || !state.profile || state.switching) return 0;
     let r;
-    try { r = await api.offlineWishes(state.profile.id, deviceId()); } catch { return 0; }
+    const who = state.profile.id;
+    try { r = await api.offlineWishes(who, deviceId()); } catch { return 0; }
+    if (!state.profile || state.profile.id !== who) { again = true; return 0; }
+    of = who;
     wishes = (r && r.wishes) || [];
     emit();
     let n = 0;

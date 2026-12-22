@@ -5,7 +5,7 @@ import { toast } from "./ui.js";
 import { state, downloads, readyToWatch } from "./state.js";
 import { api } from "./api.js";
 import { emit, onMessage } from "./ws.js";
-import { navigate } from "./router.js";
+import { playNext } from "./router.js";
 import { paintBusy } from "./shell.js";
 import { isNews } from "./news.js";
 import { readyText } from "./readyNotice.js";
@@ -100,7 +100,9 @@ const pushOn = () => ls.get("aurora-push") === "1";
 const watching = () => !!document.querySelector(".player");
 
 // `caughtUp`: from a list read after a gap, not live. state.waitingFor: the
-// title page that shows it getting ready starts it by itself (screens/title.js)
+// title page that shows it getting ready starts it by itself (screens/title.js),
+// for who is looking at it: with the page behind a sheet or another tab it is said here
+const pageStarts = (job) => job.id === state.waitingFor && document.visibilityState === "visible" && !document.querySelector(".ui-overlay:not(.leaving)");
 const onUpdate = ({ job, caughtUp }) => {
   if (!job) return;
   const was = downloads.get(job.id);
@@ -108,7 +110,7 @@ const onUpdate = ({ job, caughtUp }) => {
     const ended = replaceEndedLine(job); // another version that ended without you
     if (ended) toast(ended);
   }
-  const landed = was && job.status === "done" && job.libraryId && job.mine && !job.smart && !job.seenAt && job.id !== state.waitingFor && !(was.status === "done" && was.libraryId);
+  const landed = was && job.status === "done" && job.libraryId && job.mine && !job.smart && !job.seenAt && !pageStarts(job) && !(was.status === "done" && was.libraryId);
   downloads.set(job.id, job);
   paint();
   // (the server's words, the same on the TV and the phone; the person can
@@ -119,12 +121,12 @@ const onUpdate = ({ job, caughtUp }) => {
   if (on) bumpBadge();
   const name = job.label || job.title;
   if (watching()) toast(on && !job.langLine ? `${name} is ready` : text, null, null, { quiet: true });
-  else toast(text, null, { label: "Play", onClick: () => navigate(`#/play/${job.libraryId}`) });
+  else toast(text, null, { label: "Play", onClick: () => playNext(`#/play/${job.libraryId}`) });
   try {
     // (with Web Push on, the server's own notification is the one)
     if (on && document.hidden && !pushOn() && ls.get("aurora-notify-ready") === "1" && "Notification" in window && Notification.permission === "granted") {
       const n = new Notification("Ready to watch", { body: name, tag: `aurora-ready-${job.id}` });
-      n.onclick = () => { window.focus(); navigate(`#/play/${job.libraryId}`); n.close(); };
+      n.onclick = () => { window.focus(); playNext(`#/play/${job.libraryId}`); n.close(); };
     }
   } catch {}
 };

@@ -630,8 +630,7 @@ router.post("/api/offline/cancel/:id", (req, res) => {
 // Watch parties: what's on right now (the Home strip), and one party by
 // code (the join route needs the item before it can open the player).
 router.get("/api/party", (req, res) => {
-  const sess = require("../lib/authz").sessionFor(req);
-  res.json({ parties: require("../lib/party").list(sess ? sess.profile.id : String(req.query.profile || "") || null, mayFor(kidsFor(req))) });
+  res.json({ parties: require("../lib/party").list(authzLib().askerId(req, req.query.profile), mayFor(kidsFor(req))) });
 });
 router.get("/api/party/:code", (req, res) => {
   const p = require("../lib/party").get(req.params.code, mayFor(kidsFor(req)));
@@ -798,9 +797,7 @@ router.get("/api/item/:id", (req, res) => {
   // and the next episode open it whatever id they were given. ?exact=1: this
   // very file (a watch party plays what the host plays).
   const versions = require("../media/versions");
-  const sess = authzLib().sessionFor(req);
-  const who = sess ? sess.profile.id : authzLib().profileAllowed(req, req.query.profile) ? String(req.query.profile || "") : null;
-  const several = versions.forItem(id, who);
+  const several = versions.forItem(id, authzLib().askerId(req, req.query.profile));
   if (several && several.chosen && req.query.exact !== "1") id = several.chosen;
   const item = scanner.findById(id);
   if (!item) return res.status(404).json({ error: "Not found" });
