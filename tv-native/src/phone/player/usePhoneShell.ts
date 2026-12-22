@@ -70,7 +70,7 @@ export const usePhoneShell = (p: Session) => {
       phoneNative.setBrightness(-1);
       phoneNative.setOrientation('auto');
     };
-  }, [p]);
+  }, [p]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Back while it is locked only shows how to open it.
   const {locked} = now;

@@ -98,9 +98,9 @@ export default function Controls({p, shell, on, aside}: {p: Session; shell: Phon
       ) : null}
       <View style={[s.middle, {right: aside}]} pointerEvents="box-none">
         <Shown on={deck} style={[s.keys, {gap: Math.max(18, Math.min(56, place.width * 0.07))}]}>
-          <Key icon="back10" box={BIG.jump} draw={BIG.jumpIcon} uiId="player.skipback" says="Back 10 seconds" onPress={() => jump(-1)} />
+          <Key icon="back10" box={BIG.jump} draw={BIG.jumpIcon} uiId="player.seek.back" says="Back 10 seconds" onPress={() => jump(-1)} />
           <Key icon={paused ? 'play' : 'pause'} box={BIG.play} draw={BIG.playIcon} uiId="player.playpause" says={paused ? 'Play' : 'Pause'} onPress={p.toggle} />
-          <Key icon="forward10" box={BIG.jump} draw={BIG.jumpIcon} uiId="player.skipforward" says="Forward 10 seconds" onPress={() => jump(1)} />
+          <Key icon="forward10" box={BIG.jump} draw={BIG.jumpIcon} uiId="player.seek.fwd" says="Forward 10 seconds" onPress={() => jump(1)} />
         </Shown>
       </View>
 
@@ -127,10 +127,10 @@ export default function Controls({p, shell, on, aside}: {p: Session; shell: Phon
             </Tap>
           ) : null}
           <View style={s.fillRow} pointerEvents="none" />
-          <Key icon="cc" box={box} uiId="player.subtitles" says="Subtitles and sound" onPress={() => p.open('sound')} />
-          {others ? <Key icon="episodes" box={box} uiId="player.episodes" says="Episodes" onPress={() => p.open('episodes')} /> : null}
+          <Key icon="cc" box={box} uiId="player.subtitles.open" says="Subtitles and sound" onPress={() => p.open('sound')} />
+          {others ? <Key icon="episodes" box={box} uiId="player.episodes.open" says="Episodes" onPress={() => p.open('episodes')} /> : null}
           {next ? <Key icon="next" box={box} uiId="player.next" says="Next episode" onPress={() => p.goNext(next, false)} /> : null}
-          <Key icon="gear" box={box} uiId="player.settings" says="Settings" onPress={() => p.open('gear')} />
+          <Key icon="gear" box={box} uiId="player.settings.open" says="Settings" onPress={() => p.open('gear')} />
           <Key icon={wide ? 'fullscreenOff' : 'fullscreen'} box={box} uiId="phone.player.rotate" says={wide ? 'Leave full screen' : 'Full screen'} onPress={() => shell.turn(!wide)} />
         </View>
       </Shown>

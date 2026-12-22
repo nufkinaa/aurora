@@ -2,6 +2,7 @@
 // TV does not take it back while ours is on its way.
 import {useEffect, useRef, useState} from 'react';
 import type {RemoteState} from '../../remote/protocol';
+import {uiHit} from '../../telemetry';
 import {showToast} from '../../toast';
 import {phoneNative} from '../native';
 import {command, Device} from './controller';
@@ -89,6 +90,7 @@ export function useTv(d: Device | null, state: RemoteState | null) {
         cmd('skip', {by});
       },
       seek: (to: number) => {
+        uiHit('remote.seek', 'touch');
         buzz();
         land(to, SEEK_HOLDS_MS);
         cmd('seek', {to: Math.round(to * 10) / 10});

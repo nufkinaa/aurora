@@ -98,7 +98,7 @@ export default function Remote() {
   const news = newsOf(online, id, d, !none);
   const steers = !!d && d.caps?.navigate !== false;
   const pad = steers && (both || view === 'pad');
-  const pair = {label: 'Sign in a TV', uiId: 'remote.pair', onPress: () => pushPhone('PairTv', {code: null})};
+  const pair = {label: 'Sign in a TV', uiId: 'phone.remote.pair', onPress: () => pushPhone('PairTv', {code: null})};
   const one = list.length < 2;
 
   return (

@@ -92,7 +92,7 @@ export const Reactions = ({p}: {p: Session}) => (
 
 export const Unlock = ({shell}: {shell: PhoneShell}) => (
   <Arrive from={0} style={[s.unlock, {top: shell.place.top + 1, right: shell.place.side - 8}]}>
-    <GlassBtn icon="lockOpen" label="Unlock" says="Unlock the screen" uiId="phone.player.lock" onPress={() => shell.setLocked(false)} />
+    <GlassBtn icon="lockOpen" label="Unlock" says="Unlock the screen" uiId="phone.player.unlock" onPress={() => shell.setLocked(false)} />
   </Arrive>
 );
 
