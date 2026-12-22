@@ -64,18 +64,6 @@ export const clockFrom = (t0: number, t1: number, now: number): ClockSample => (
 export const bestClock = (samples: (ClockSample | null | undefined)[]): ClockSample | null =>
   (samples.filter(s => !!s && s.rtt >= 0) as ClockSample[]).reduce<ClockSample | null>((a, s) => (!a || s.rtt < a.rtt ? s : a), null);
 
-// Seconds buffered ahead of `t` in a TimeRanges-like list of [start, end].
-export const aheadOf = (ranges: [number, number][], t: number): number => {
-  for (const [s, e] of ranges) if (t >= s - 0.25 && t <= e) return Math.max(0, e - t);
-  return 0;
-};
-
-// A member that said "buffering" says "ready" when it has enough ahead.
-export const readyToGo = ({readyState = 0, ahead = 0, heavy = false, ended = false, waitedMs = 0}: {readyState?: number; ahead?: number; heavy?: boolean; ended?: boolean; waitedMs?: number}): boolean =>
-  ended ||
-  (readyState >= 3 && ahead >= (heavy ? SYNC.readyAheadHeavy : SYNC.readyAhead)) ||
-  (readyState >= 3 && waitedMs >= SYNC.readyWaitMs);
-
 // "Waiting for Dana…", "Waiting for Dana and Kim…", "Waiting for 3 people…"
 export const waitingWords = (names: (string | null | undefined)[] = []): string => {
   const n = names.filter(Boolean);
