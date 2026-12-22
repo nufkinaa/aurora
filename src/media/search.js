@@ -1212,6 +1212,7 @@ const personDocs = (idx, who, entry) => {
 
 // ---------- the search ----------
 const spokenLib = lazy(require, "./spoken");
+const episodeAsk = lazy(require, "./episodeask");
 // Hebrew that matched this well is placed: a title's official Hebrew name
 // (900+), or the whole English title by its sounds (media/hebrew.js) —
 // below it the Hebrew Wikipedia is asked for the English name (search below)
@@ -1242,6 +1243,32 @@ const within = (p, ms) => Promise.race([p, new Promise((r) => { const t = setTim
 // opts.wait: also wait (on a budget) for the live catalogue and for a related
 // row that has to be fetched. Without it the answer is what is in memory
 // right now, and `pending` says a second call with wait would add to it.
+//
+// The words name an episode ("breaking bad s2e5"): the answer for the show's
+// name, the show first, with `episode` { key, season, episode, title, play }.
+// Null when a title is really called that ("Star Wars: Episode IV"), or no
+// show answers to the name.
+const episodeSearch = async (asked, Q, idx, opts) => {
+  const whole = opts.asked ? null : rank(Q, idx, { allow: opts.allow || null, limit: 1 })[0];
+  if (whole && (whole.kind === "title" || whole.kind === "aka") && whole.tier >= 900) return null;
+  const r = await search(asked.title.slice(0, 80), { ...opts, noEpisode: true });
+  const bar = asked.season == null || asked.episode == null ? 1000 : 820;
+  const i = r.results.findIndex((x) => x.type === "show" && x.match && (x.match.tier >= bar || (x.match.tier >= 560 && x.inLibrary) || x.match.kind === "aka"));
+  if (i < 0) return r.pending ? { ...r, results: [], related: [], relatedLabel: null, relatedKind: null, anchor: null } : null;
+  const [show] = r.results.splice(i, 1);
+  r.results.unshift(show);
+  const now = ensureIndex();
+  const d = (show.inLibrary && now.byLib.get(show.inLibrary)) || now.byImdb.get(show.imdbId) || null;
+  const season = asked.season == null ? 1 : asked.season;
+  const number = asked.episode;
+  const here = d && d.inLibrary && number != null
+    ? (d.item.seasons || []).flatMap((se) => (se.episodes || []).map((e) => ({ ...e, season: e.season || se.number }))).find((e) => e.season === season && e.episode === number)
+    : null;
+  const named = d && d.eps && number != null ? d.eps.find((e) => e.s === season && e.e === number) : null;
+  const { person, ...rest } = r;
+  return { ...rest, episode: { key: show.key, season, episode: number, title: named ? named.title : null, play: here && here.id ? { id: here.id } : null } };
+};
+
 const search = async (q, opts = {}) => {
   const started = process.hrtime.bigint();
   const Q = parseQuery(q);
@@ -1249,6 +1276,11 @@ const search = async (q, opts = {}) => {
   if (!Q.len) return empty;
   const idx = ensureIndex();
   const allow = typeof opts.allow === "function" ? opts.allow : null;
+  const asked = opts.noEpisode ? null : opts.asked || episodeAsk().ask(Q.text); // (`asked`: media/spoken.js heard one)
+  if (asked) {
+    const r = await episodeSearch(asked, Q, idx, { ...opts, allow });
+    if (r) return { ...r, q: Q.text };
+  }
   const limit = Math.min(Math.max(parseInt(opts.limit, 10) || 60, 1), 80);
   const wantLive = !opts.localOnly && (opts.commit || Q.len >= LIVE_MIN);
   let pending = false;

@@ -322,6 +322,32 @@ test("a person is meant: their own films first, a title that only carries the na
   assert.equal((await local("tom hardy", { allow: () => false })).person, undefined);
 });
 
+test("an episode is named: the show first, at that episode, ready to play when it is here", async () => {
+  const bb = cat("show", "Breaking Bad", 2008, "tt0903747", ["Crime"]);
+  const docu = cat("movie", "The Road to El Camino: A Breaking Bad Movie", 2019, "tt9900020", ["Documentary"]);
+  const byName = (q) => ({ movies: [docu], shows: /^breaking bad$/i.test(q) ? [bb] : [] });
+  fixture({ live: async (q) => byName(q) });
+  for (const q of ["breaking bad s2e5", "breaking bad 2x05", "Breaking Bad S02 E05", "breaking bad season 2 episode 5", "s2e5 breaking bad"]) {
+    const r = await full(q);
+    assert.equal(top(r), "Breaking Bad 2008", q);
+    assert.deepEqual(r.episode, { key: "tt0903747", season: 2, episode: 5, title: null, play: null }, q);
+    assert.equal(r.q, q);
+  }
+  // not asked yet: nothing to show, and more is coming
+  const first = await engine.search("breaking bad s2e5", { wait: false });
+  assert.deepEqual([first.results.length, first.pending], [0, true]);
+
+  fixture();
+  assert.deepEqual((await local("sopranos s3e11")).episode, { key: "lib:L3", season: 3, episode: 11, title: "Pine Barrens", play: { id: "e3" } });
+  assert.deepEqual((await local("the sopranos season 2")).episode, { key: "lib:L3", season: 2, episode: null, title: null, play: null });
+  assert.equal((await local("the sopranos episode 5")).episode.season, 1);
+  // words that only look like an episode
+  assert.equal((await local("up season")).episode, undefined);
+  fixture({ seenTitles: () => [cat("movie", "Star Wars: Episode IV - A New Hope", 1977, "tt0076759")] });
+  const sw = await local("star wars episode 4");
+  assert.deepEqual([top(sw), sw.episode], ["Star Wars: Episode IV - A New Hope 1977", undefined], "the title is called that");
+});
+
 test("the synopsis is the last resort, and never under a real title match", async () => {
   fixture();
   const r = await local("heist dreams");
