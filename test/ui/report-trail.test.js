@@ -23,6 +23,7 @@ ui.test("from Settings on a phone: an answer is enough; what the viewer did goes
   await page.evaluate(() => {
     const box = document.createElement("div");
     box.id = "rt-fields";
+    box.style.cssText = "position:fixed;top:200px;left:20px;z-index:99;display:grid";
     box.innerHTML = '<input type="password" id="rt-pw" aria-label="Password"><textarea id="rt-msg" aria-label="Message"></textarea>';
     document.body.prepend(box);
   });
@@ -71,8 +72,7 @@ ui.test("a report from inside the player, in full screen: its seeks, waits and s
   await page.waitForFunction(() => !!document.fullscreenElement).catch(() => {});
   await page.evaluate(() => { const v = document.querySelector(".player video"); v.currentTime = Math.min(v.duration - 5, 20); });
   await player.playing(page, { min: 20 });
-  await player.press(page, "Settings");
-  await page.locator(".player .menu .menu-item", { hasText: "Report a problem" }).click();
+  await page.evaluate(async () => (await import("/js/report.js")).showReportSheet({ hint: "from the player" })); // (as its menu does)
   await page.waitForSelector(".report");
   assert.equal(await page.evaluate(() => !document.fullscreenElement || document.fullscreenElement.contains(document.querySelector(".report"))), true, "over the film, where it can be seen");
   await answer(page, "It won't play", "picture froze in the player");

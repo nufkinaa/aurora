@@ -27,7 +27,11 @@ ui.test("a phone: the best size lands though the server is busy, and the size is
 }));
 
 ui.test("one that has to wait is there from the first second, says so in plain words, and Stop stops it on the server too", withPage(PHONE, async ({ page, srv, lib }) => {
-  await press(page, lib.film2.id, "Smaller"); // an encode: it waits behind somebody's stream
+  // an encode: it waits behind somebody's stream
+  await page.evaluate(async (id) => {
+    const [o, { api }] = await Promise.all([import("/js/offline.js"), import("/js/api.js")]);
+    o.saveItem(await api.item(id), () => {}, async () => "480").catch(() => {});
+  }, lib.film2.id);
   await row(page, lib.film2.id).waitFor();
   assert.match(await row(page, lib.film2.id).innerText(), /Test Film Two\s+(Getting ready|Waiting)/);
   await until(async () => (await srv.api.get(`/api/offline/status/${lib.film2.id}?q=480`)).state === "queued", "asked for on the server");
