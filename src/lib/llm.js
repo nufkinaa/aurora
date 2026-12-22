@@ -1,47 +1,29 @@
-// The one door to the language model (OpenRouter), for everything that asks
-// one: the mood recommender (media/ai.js), the Hebrew subtitles
-// (media/subai.js), the healer's optional note (lib/healer-checks/ai.js) and
-// whatever comes next. It owns what every caller would otherwise get wrong
-// on its own:
+// The one door to the language model (OpenRouter): the mood recommender
+// (media/ai.js), the Hebrew subtitles (media/subai.js), the healer's note
+// (lib/healer-checks/ai.js). What it owns:
 //
-//   the model     config.AI_MODEL first, then config.AI_FALLBACKS in
-//                 OpenRouter's `models` list: a retired or failing model
-//                 falls through to the next one instead of killing the feature
-//                 (the answer says which model actually spoke).
-//   no sampling   no temperature / top_p / top_k, ever. Claude Haiku 5.5
-//                 answers a non-default value with a 400.
-//   no prefill    the last message is always the user's: an assistant
-//                 message at the end is a 400 on Haiku 5.5 too.
-//   thinking      OFF unless a caller asks for it (effort "none" -> OpenRouter's
-//                 `reasoning: { effort: "none" }`, Anthropic's thinking
-//                 disabled). Measured on nufurora 2026-11-29: at effort "low"
-//                 Haiku 5.5 still thought 750-4,000 tokens per mood search —
-//                 10-24 s a call, five answers cut off with every token spent
-//                 thinking — and the picks were no better for it. A caller
-//                 that wants thinking passes "low" / "medium" / "high"; it
-//                 shares max_tokens with the answer, so a reply cut off with
-//                 nothing usable is asked ONCE more with thinking off.
-//   caching       ask({ stable, variable }): `stable` is the part that rarely
-//                 changes — instructions, rules, examples, a person's taste,
-//                 a film's whole script — and goes FIRST, each piece ending in
-//                 a cache breakpoint (cache_control on that content part).
-//                 `variable` — the mood, the subtitle lines — goes last and is
-//                 never cached. Caching is a byte-exact prefix match and Haiku
-//                 5.5 caches nothing shorter than 512 tokens, so callers keep
-//                 the stable part frozen (no clock, no ids, sorted lists) and
-//                 large enough.
-//   structure     ask({ schema }): response_format json_schema, strict —
-//                 Haiku 5.5 supports structured outputs on OpenRouter, so the
-//                 reply parses. `json` is null when it did not anyway.
-//   time + cost   the timeout (through lib/upstream.js: its slot limit and
-//                 breaker), and one log line per call with the time, the
-//                 tokens (cached and written) and the cost — OpenRouter's own
-//                 figure when it sends one, the price table below otherwise.
+//   the model     config.AI_MODEL first, then config.AI_FALLBACKS in OpenRouter's
+//                 `models` list; the answer says which model actually spoke.
+//   no sampling   no temperature / top_p / top_k, ever: Claude Haiku 5.5 answers 400.
+//   no prefill    the last message is always the user's: an assistant message at the
+//                 end is a 400 too.
+//   thinking      OFF unless a caller passes effort "low" / "medium" / "high". Even at
+//                 "low" a mood search spent 750 to 4,000 tokens and 10 to 24 s
+//                 thinking, for picks no better. Thinking shares max_tokens with the
+//                 answer, so a reply cut off with nothing usable is asked ONCE more
+//                 with thinking off.
+//   caching       ask({ stable, variable }): `stable` (instructions, examples, a
+//                 person's taste, a film's script) goes FIRST, each piece ending in a
+//                 cache breakpoint; `variable` goes last and is never cached. Caching
+//                 is a byte-exact prefix match of at least 512 tokens: keep the stable
+//                 part frozen (no clock, no ids, sorted lists).
+//   structure     ask({ schema }): a strict json_schema; `json` is null when the reply
+//                 did not parse anyway.
+//   time + cost   the timeout (through lib/upstream.js) and one log line per call:
+//                 time, tokens (cached and written), cost.
 //
-// Also here: watch() — once a day, with a key only, OpenRouter's public model
-// list (no key needed to read it) is asked whether a model we use is about to
-// be retired (expiration_date) or has gone. The healer shows it (the "AI
-// model" check); nothing else depends on it.
+// watch(): once a day, with a key only, OpenRouter's public model list is asked
+// whether a model we use is about to be retired. The healer shows it.
 "use strict";
 
 const config = require("../config");
@@ -49,7 +31,7 @@ const config = require("../config");
 const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
 const MODELS_URL = "https://openrouter.ai/api/v1/models";
 
-// USD per million tokens, from OpenRouter's model list (2026-11-29).
+// USD per million tokens, from OpenRouter's model list.
 //   in / out      uncached input, output (thinking counts as output)
 //   read          input served from the cache (0.1x)
 //   write         input written to the 5-minute cache (1.25x); write1h: the hour (2x)
@@ -62,7 +44,7 @@ const PRICES = {
   // the fallback (config.js AI_FALLBACKS): another provider, so one outage
   // does not take out both
   "google/gemini-3.1-flash-lite": { in: 0.25, out: 1.5, read: 0.025, write: 0.083, write1h: 0.083 },
-  // the old default, for a config.json that still names it (until it is retired)
+  // for a config.json that still names it
   "google/gemini-2.5-flash": { in: 0.3, out: 2.5, read: 0.03, write: 0.083, write1h: 0.083 },
 };
 const DEFAULT_PRICE = PRICES["anthropic/claude-haiku-5.5"];
@@ -71,14 +53,11 @@ const priceOf = (model) => PRICES[model] || DEFAULT_PRICE;
 const EFFORTS = new Set(["none", "low", "medium", "high"]);
 const crypto = require("crypto");
 
-// OpenRouter routes a request to one of several hosts of the same model
-// (Anthropic, Bedrock, Vertex), and each keeps its OWN prompt cache. It
-// sticks a "conversation" to one host by hashing the first system message
-// and the first user message — and our first user message carries the
-// per-request part, so without a key every request looked new and landed
-// wherever (measured: subtitle batches never read each other's cache). The
-// key here is the stable part's own hash: the same instructions + the same
-// viewer / film go to the same host and find their cache there.
+// OpenRouter routes a request to one of several hosts of the same model, and each
+// keeps its OWN prompt cache. It sticks a "conversation" to one host by hashing the
+// first messages, which carry the per-request part here, so without a key every
+// request looks new and misses the cache. The key is the stable part's own hash: the
+// same instructions + the same viewer / film go to the same host.
 const sessionFor = (model, stable) => {
   const pieces = (Array.isArray(stable) ? stable : [stable]).filter((x) => typeof x === "string" && x);
   if (!pieces.length) return null;
@@ -98,13 +77,12 @@ const enabled = () => !!config.OPENROUTER_KEY;
 
 const breakpoint = (ttl) => (ttl === "1h" ? { type: "ephemeral", ttl: "1h" } : { type: "ephemeral" });
 
-// The messages for { stable, variable }. PURE (tests hold the bytes).
+// The messages for { stable, variable }. PURE.
 //   stable    string | string[]: the first piece is the system prompt; any
 //             more lead the user message. Empty pieces are skipped.
 //   cache     false: plain strings, no breakpoints (a prompt too short or
 //             too rare to be worth caching)
-// At most three breakpoints are placed (Anthropic allows four), one at the
-// end of each stable piece, in order.
+// At most three breakpoints (Anthropic allows four), one at the end of each stable piece.
 const messagesFor = ({ stable = [], variable = "", cache = true, ttl = "5m" } = {}) => {
   const pieces = (Array.isArray(stable) ? stable : [stable]).filter((s) => typeof s === "string" && s.length);
   const sys = pieces[0] || null;
@@ -295,9 +273,7 @@ const once = async (o = {}) => {
 };
 
 // ---------- is a model we use about to go? ----------
-// Once a day at most, with a key only (no key: no feature, no call). The
-// list is public and ~1 MB; it is read through lib/upstream.js like every
-// other call to openrouter.ai.
+// Once a day at most, with a key only. The list is public and ~1 MB.
 const WATCH_MS = 24 * 3600 * 1000;
 const WATCH_RETRY_MS = 3600 * 1000; // a failed read is tried again in an hour, not every round
 const WARN_DAYS = 14;

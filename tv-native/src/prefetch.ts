@@ -20,11 +20,13 @@
 import {api, HeroItem} from './api';
 import {registerProfileCache} from './profileScope';
 import {onMove, whenSettled} from './settle';
+import {warmStart} from './playback/ahead';
 import {refreshTuning} from './playback/tuning';
 
 let profileId: string | null = null;
 export const setPrefetchProfile = (id: string | null) => {
   profileId = id;
+  if (id) refreshTuning(); // (the first start of the evening knows it too)
 };
 
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -86,7 +88,9 @@ export const warmItem = (item: HeroItem | null) => {
     const kind = item.type === 'show' ? 'series' : 'movie';
     if (item.imdbId) api.discoverMeta(kind, item.imdbId).catch(() => {});
     if (item.id && !String(item.id).startsWith('torrent|') && item.source !== 'stream') {
-      api.item(item.showId && item.type !== 'show' ? item.showId : item.id, profileId || undefined).catch(() => {});
+      // (a film to go on with starts right from its card)
+      if (item.type === 'movie' && item.progress && profileId) warmStart(item.id, profileId, item.progress);
+      else api.item(item.showId && item.type !== 'show' ? item.showId : item.id, profileId || undefined).catch(() => {});
     }
   }, DWELL_MS);
 };

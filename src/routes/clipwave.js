@@ -1,7 +1,6 @@
-// The Clipwave Media Server API, v1 (2026-11-26) — what Clipwave (an app that
-// cuts short clips out of films and episodes) reads the library through.
-// The contract is docs/clipwave-api.md: search the library, read an item's
-// facts and subtitles, and pull only the parts of a file it needs.
+// The Clipwave Media Server API, v1: what Clipwave (an app that cuts short clips out
+// of films and episodes) reads the library through. The contract is
+// docs/clipwave-api.md.
 //
 //   GET /clipwave/v1/ping                          health + optional endpoints offered
 //   GET /clipwave/v1/search?q=&type=&limit=&offset=
@@ -14,14 +13,12 @@
 //   GET /clipwave/v1/items/:id/clip?start=&end=&audioTrack=   (capability "clip")
 //   GET /clipwave/v1/items/:id/audio?audioTrack=              (capability "audio")
 //
-// WHO: every request carries `Authorization: Bearer <key>`, a key the admin
-// made in the admin panel (lib/clipwavetokens.js). Nothing else opens it —
-// not a session, not the admin password — and a key opens nothing else.
-// /clipwave is outside the sign-in wall's paths (server.js GATED): this
-// router is its own wall.
+// WHO: every request carries `Authorization: Bearer <key>`, a key made in the admin
+// (lib/clipwavetokens.js). Nothing else opens it, not a session, not the admin
+// password, and a key opens nothing else. /clipwave is outside the sign-in wall's
+// paths (server.js GATED): this router is its own wall.
 //
-// READ ONLY: nothing here changes the library, a profile or a download.
-// (The torrent streaming pipeline is not part of this: library files only.)
+// READ ONLY, library files only: nothing here changes the library, a profile or a download.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -104,9 +101,8 @@ const creditsOf = (item) => {
   if (!imdbId) return { directors: [], studios: [] };
   try { return xrayLib().cachedCredits(item.type === "show" ? "series" : "movie", imdbId) || { directors: [], studios: [] }; } catch { return { directors: [], studios: [] }; }
 };
-// The first time an item's details are asked for, its credits are looked up
-// (X-Ray's sources, kept on disk for a month): waited for a few seconds at
-// most, so a slow source never holds the answer.
+// The first time an item's details are asked for, its credits are looked up (X-Ray's
+// sources, kept on disk for a month): waited for this long at most.
 const CREDITS_WAIT_MS = 4000;
 const creditsFresh = async (item) => {
   const have = creditsOf(item);
@@ -493,9 +489,9 @@ router.get(`${BASE}/items/:id/poster`, async (req, res) => {
 });
 
 // ---------- O1 / O2: ffmpeg cuts ----------
-// A few at a time (they are light — the video is copied, only the sound is
-// converted — but each reads a stretch of a file), below normal priority so
-// a cut never takes the CPU from somebody's film.
+// A few at a time, below normal priority, so a cut never takes the CPU from
+// somebody's film. They are light (the video is copied, only the sound is
+// converted), but each reads a stretch of a file.
 const MAX_JOBS = 3;
 let jobs = 0;
 const audioIndexOf = (req, meta) => {

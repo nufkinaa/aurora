@@ -1,9 +1,6 @@
-// A helper PROCESS for introdetect.js: decodes a stretch of an episode's
-// sound with ffmpeg and fingerprints it (introprint.js) — so neither the
-// decode's output nor a second of fingerprinting ever passes through the
-// server's event loop. It runs at the lowest CPU priority (the pool lowers
-// it, cpuwork.background.lower; ffmpeg inherits it), so on a busy machine it
-// gets only what nobody else wants.
+// A helper PROCESS for introdetect.js: decodes a stretch of an episode's sound with
+// ffmpeg and fingerprints it, so neither passes through the server's event loop. The
+// pool gives it the lowest CPU priority and ffmpeg inherits it.
 //   message { id, file, start, length, ffmpeg }  ->  { id, codes, valid, level } | { id, error }
 //   (codes / valid as Buffers of the typed arrays; null when nothing could be read)
 "use strict";

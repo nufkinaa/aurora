@@ -1,14 +1,7 @@
-// The SERVER'S side of a start, for the start-up line (2026-10-28).
-//
-// A start-up mark (public/js/startline.js) says, step by step from the press,
-// when the page saw each step — and where the browser lets it, what the server
-// said it spent (Server-Timing, read off Resource Timing). An iPhone's own
-// player (native HLS) fetches the film outside the page: nothing of its
-// requests reaches Resource Timing, and its "byte" step is the element's
-// first `progress` event. elia's report from an iPhone ("start-up 7.6 s,
-// mostly first frame") therefore could not say which side was slow. So the
-// server keeps, per device address and title, what IT did for the start —
-// on its own clock, from the first playlist request:
+// The SERVER'S side of a start, for the start-up line. The page's own mark
+// (public/js/startline.js) cannot see an iPhone's native player: its requests never
+// reach Resource Timing. So the server keeps, per device address and title, what IT
+// did for the start, on its own clock from the first playlist request:
 //   pl     ms the first playlist took to answer (the segment table)
 //   init   ms from that request until the fMP4 init went out
 //   k      the first media segment asked for, and `segAt` ms from the first
@@ -17,10 +10,9 @@
 //   top    the first media segment asked for was segment 0 of a film that
 //          began elsewhere (a resume): the native player's detour
 //   n      media segments served since; `slow` how many waited 1 s or more
-// plus the last few segments (`recent`: [k, wait ms, made, s ago]) — what a
-// "Loading too long" mid-play report wants to know.
-// Memory only, bounded; nothing about who beyond the address the stream
-// itself came from (the same address the play marks are kept by).
+// plus the last few segments (`recent`: [k, wait ms, made, s ago]) for a "Loading
+// too long" report. Memory only, bounded; no person, only the address the stream
+// itself came from.
 "use strict";
 
 const MAX = 200;
@@ -80,9 +72,9 @@ const segment = ({ ip, id, k, waitMs = 0, made = false, table = null, now = Date
   return t;
 };
 
-// What the server knows of this address's latest start of this title — or
-// null. `maxAgeMs`: only a trace that began this recently (a start-up mark
-// arrives seconds after the first frame; a report may come minutes later).
+// What the server knows of this address's latest start of this title, or null.
+// `maxAgeMs`: only a trace that began this recently (a start-up mark comes seconds
+// after the first frame, a report minutes later).
 const of = (ip, id, { maxAgeMs = 10 * 60 * 1000, now = Date.now() } = {}) => {
   const t = traces.get(keyOf(ip, id));
   if (!t || now - t.at > maxAgeMs) return null;

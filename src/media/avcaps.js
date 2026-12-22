@@ -1,19 +1,15 @@
-// WHAT A DEVICE CAN PLAY — its own report, read and kept (TV round
-// 2026-10-19, "direct play").
+// WHAT A DEVICE CAN PLAY: its own report, read and kept.
 //
-// The TV app (MediaCodecList, Display.HdrCapabilities, AudioCapabilities —
-// tv-native/src/avCaps.ts) and the website (MediaSource.isTypeSupported,
-// canPlayType, mediaCapabilities.decodingInfo — public/js/avcaps.js) each send
-// one report per launch: POST /api/caps. The report is read here into a
-// closed vocabulary (anything else is dropped, every number clamped), named by
-// a hash of what it says (the same device, the same answer, the same id — on
-// every launch and across restarts), and kept, a few hundred at most. The id
-// rides on the requests that ask how a title should play (/api/item?caps=,
-// /api/torrents/sources?caps=) and media/playpath.js decides from it.
+// The TV app (tv-native/src/avCaps.ts) and the website (public/js/avcaps.js) each
+// send one report per launch: POST /api/caps. It is read into a closed vocabulary
+// (anything else is dropped, every number clamped) and named by a hash of what it
+// says, so the same device gets the same id across restarts. The id rides on the
+// requests that ask how a title should play (?caps=) and media/playpath.js decides
+// from it.
 //
-// A cache, not state: a server that has forgotten a report (a cleared cache)
-// answers without a decision, the client plays by its own rules as before
-// and sends its report again at the next launch.
+// A cache, not state: a server that has forgotten a report answers without a
+// decision, and the client plays by its own rules until it reports again at its next
+// launch.
 "use strict";
 const crypto = require("crypto");
 const path = require("path");

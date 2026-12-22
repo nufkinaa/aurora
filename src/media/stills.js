@@ -1,6 +1,5 @@
-// Cinematic backdrops: grab a real frame from the video (~22% in, past any
-// intro) and cache it. Gives the hero and detail pages proper landscape art
-// instead of a blurred poster.
+// Backdrops: a real frame from the video (about 22% in, past any intro), cached.
+// Landscape art for the hero and the detail pages.
 const fs = require("fs");
 const path = require("path");
 const config = require("../config");
@@ -46,9 +45,9 @@ const generate = (videoPath, outFile) =>
       .then(resolve);
   });
 
-// A frame at (roughly) a given second — the resume prompt's "this is where
-// you stopped". Bucketed to 10s so a slowly-moving resume point doesn't
-// mint a new file every save; small (640px) because it's a thumbnail.
+// A frame at roughly a given second, for the resume prompt. Bucketed to 10 s so a
+// slowly moving resume point doesn't make a new file on every save; 640px, as it is
+// a thumbnail.
 const generateAt = (videoPath, seconds, outFile) =>
   new Promise((resolve) => {
     spawnerLib()
@@ -108,9 +107,9 @@ const getStill = (videoPath) => {
   fs.mkdirSync(STILL_DIR, { recursive: true });
   const promise = new Promise((resolve) => {
     queue.push(() =>
-      // A synchronous throw inside generate() (missing ffmpeg path, metadata
-      // error) would otherwise leave this promise pending forever AND keep the
-      // dead entry in `inflight`, hanging every future request for this video.
+      // A synchronous throw inside generate() would otherwise leave this promise pending
+      // forever and the dead entry in `inflight`, hanging every later request for this
+      // video.
       generate(videoPath, outFile)
         .catch(() => null)
         .then((r) => {
@@ -126,13 +125,11 @@ const getStill = (videoPath) => {
   return promise;
 };
 
-// Is this film's still already made? (Without making it.) The blur-up
-// placeholders (lib/blurup.js) ask before they fetch /img/still/: a list of
-// 1,261 films used to have every film's frame cut out of its video just so a
-// 150-byte placeholder could be made of it — about a thousand ffmpeg runs for
-// pictures nobody had opened. A still is made when a screen asks for it; its
-// placeholder after that. "Made" is remembered (a still is never deleted
-// while its file is unchanged); "not made" is asked again after a minute.
+// Is this film's still already made? (Without making it.) The blur-up placeholders
+// (lib/blurup.js) ask before they fetch /img/still/: otherwise a list of films has a
+// frame cut out of every video just for its placeholder. "Made" is remembered (a
+// still is never deleted while its file is unchanged); "not made" is asked again
+// after a minute.
 const MADE_MAX = 20000;
 const made = new Map(); // `${videoPath}|${mtime}` -> true
 const notYet = new Map(); // videoPath -> checkedAt

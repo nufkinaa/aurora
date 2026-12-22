@@ -1,48 +1,17 @@
-// "Problem with this copy? → Get another version" (elia, 2026-10-26: "weird
-// burned-in subtitles came up, and I could not download any other version,
-// and I could not delete the movie and download another version because
-// that would require me to use admin").
-//
-// A person — any grown-up profile, no admin — says what is wrong with the
-// copy in the library (one tap: burned-in subtitles, bad picture, bad sound,
-// wrong language, other), picks another source of the SAME title, and that
-// download REPLACES the copy:
-//
-//   * until the new file is complete, the old copy is untouched and plays;
-//   * once it is, the old file (and its sidecar subtitles) is removed and the
-//     new one put in its place under the old file's name — and under the old
-//     LIBRARY ID (media/idpins.js), so watch progress, My List, ratings, Up
-//     Next and every link to the title carry on as they were;
-//   * while somebody is playing the old copy, the swap waits (the new file
-//     sits finished beside it, hidden) and frees its download slot meanwhile;
-//   * Cancel at any point leaves everything as it was;
-//   * a failed download leaves the old copy where it is.
-//
-// The safety rules, all here:
-//   * only ever a REPLACEMENT: the old file is removed in the same step that
-//     puts a complete, size-checked new file in its place — a person can
-//     never delete a title this way;
-//   * the new source must be one the source list offers for THIS title (the
-//     server looks it up again; a client cannot slip another film in), and
-//     never the release that is being replaced;
-//   * kids profiles cannot; a profile must be named (and, with sign-in
-//     closed, be the session's own); torrents must be on;
-//   * one replacement at a time per title (per episode);
-//   * it is a person's download like any other: the disk gate, the queue and
-//     the per-account limit ("3 at once") apply unchanged.
-//
-// What the admin sees: every request in data/replacements.json (who, what,
-// why, from which release to which, how it ended) — the Inbox's "Replaced
-// copies", the person's sheet, the download row ("Another version ·
-// Burned-in subtitles"), and a line in "Problem reports" with the reason.
-// The reason is also remembered against the old release (media/badreleases.js),
-// so nothing automatic picks it again.
-//
-// "Wrong language" asks a different list (media/copylang.js): a copy naming the
-// same wrong language is not offered, one naming the language this person
-// wants comes first. And a try that ended (cancelled, failed, declined) is said
-// in plain words the next time the sheet opens (`last`, with who cancelled it),
-// and the source it tried goes to the foot of the list, never the star.
+// "Problem with this copy? → Get another version". A person (any grown-up profile,
+// no admin) says what is wrong with the library's copy and picks another source of
+// the SAME title, and that download REPLACES it:
+//   * until a complete, size-checked new file is there, the old copy is
+//     untouched and plays; Cancel or a failed download leaves it as it was;
+//   * the new file takes the old name and the old LIBRARY ID (media/idpins.js),
+//     so progress, My List and every link carry on;
+//   * while somebody is playing the old copy the swap waits, with the new file
+//     hidden beside it and its download slot freed;
+//   * the source must be one the server finds for THIS title, never the release
+//     being replaced; one replacement at a time per title.
+// Requests are kept in data/replacements.json, and the reason is remembered against
+// the old release (media/badreleases.js). "Wrong language" asks a different list
+// (media/copylang.js).
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -99,8 +68,8 @@ const insideRoots = (p) => roots().some((r) => {
 const qualityOf = (h) => (h >= 2000 ? "2160p" : h >= 1000 ? "1080p" : h >= 700 ? "720p" : h >= 460 ? "480p" : h > 0 ? "SD" : null);
 
 // ---------- what is being replaced ----------
-// A library id → the file, the title it is and the identity its sources are
-// looked up by. { error, code, status } when it cannot be replaced at all.
+// A library id → the file, the title it is and the identity its sources are looked
+// up by. { error, code, status } when it cannot be replaced at all.
 const subjectOf = (libraryId) => {
   const id = String(libraryId || "");
   const entry = id ? scanner.resolve(id) : null;
@@ -124,10 +93,8 @@ const titleKeyOf = (s) => {
   try { return dlraceLib().titleKey({ imdbId: s.imdbId, type: s.type, season: s.season, episode: s.episode }); } catch { return null; }
 };
 
-// The copy in the library now: the download that wrote this file, when one
-// did (its source and release name), and what the file itself says. A file no
-// download wrote still has a name, and one put here by hand often IS the
-// release's name.
+// The copy in the library now: the download that wrote this file, when one did, and
+// what the file itself says. A file put here by hand often has the release's name.
 const currentOf = (s) => {
   let job = null;
   try {
@@ -182,8 +149,7 @@ const liveJobFor = (libraryId) => {
 const ENDED = ["canceled", "failed", "declined"];
 const LAST_MS = 14 * 24 * 3600 * 1000; // after this it is old news: the sheet opens as usual
 const adminWord = () => String(config.ADMIN_NAME || "the admin").replace(/^the /, "The ");
-// Who took it back, in words (`canceledBy` is "self" or "admin"; a record from
-// before this field has neither).
+// Who took it back, in words (`canceledBy` is "self" or "admin"; an old record has neither).
 const whoCancelled = (e, viewer) => {
   if (e.canceledBy === "admin") return `${adminWord()} cancelled it`;
   if (e.canceledBy !== "self") return "It was cancelled";
@@ -274,11 +240,10 @@ const view = (libraryId, viewer, opts = {}) => {
   };
 };
 
-// GET …/sources: the title's sources in the usual order (★ BEST and all —
-// torrent.getSources ranks them, the history and the bad releases nudge
+// GET …/sources: the title's sources in the usual order (torrent.getSources ranks
 // them), the copy being replaced left out. `reason` "language" asks for the list
-// that reason needs (media/copylang.js); the source the last try was for goes to
-// the foot, marked, never the star.
+// that reason needs (media/copylang.js); the source the last try was for goes to the
+// foot, marked, never the star.
 const sources = async (libraryId, viewer, opts = {}) => {
   const s = subjectOf(libraryId);
   const no = refusal(viewer, s, opts);
@@ -297,8 +262,8 @@ const sources = async (libraryId, viewer, opts = {}) => {
     streams = out.streams;
     note = out.note;
   } else if (streams.some((x) => copylang.voiceOverOf(x))) {
-    // any other reason: a voice-over in a language this person does not watch
-    // in goes to the foot, never ★ (Haven S3E7, 2026-11-20)
+    // any other reason: a voice-over in a language this person does not watch in goes to
+    // the foot, never ★
     streams = copylang.sinkVoiceOver(streams, await wantedLangs(s, viewer));
   }
   const last = lastOf(s.libraryId, viewer);
@@ -309,11 +274,10 @@ const sources = async (libraryId, viewer, opts = {}) => {
     const mark = { status: last.status, label: TRIED[last.status] };
     streams = [...streams.filter((x) => !isTried(x)), ...streams.filter(isTried).map(({ recommended, ...x }) => ({ ...x, tried: mark }))];
   }
-  // (the ★ pick may have been the copy being replaced: it moves to the next
-  // good one — the same rule as torrent.js markBest: never a pre-release copy
-  // or a dub (media/releasekind.js), never a release reported bad here, a
-  // clean copy before one with burned-in subtitles; none at all when every
-  // copy left is a cinema recording)
+  // The ★ pick may have been the copy being replaced: it moves to the next good one,
+  // by torrent.js markBest's rule (no pre-release copy or dub, nothing reported bad
+  // here, a clean copy before burned-in subtitles; none at all when every copy left is
+  // a cinema recording).
   if (!streams.some((x) => x.recommended)) {
     const ok = (x) => require("./releasekind").pickable(x) && !x.badHere && !x.tried && x.langFit !== "other" && !x.voiceOver;
     const best = streams.find((x) => ok(x) && !x.hardsub) || streams.find(ok);
@@ -448,9 +412,9 @@ const onJob = (job) => {
 
 // ---------- THE SWAP ----------
 // Called by the queue (downloads.completeJob) with the new file complete and
-// size-checked at `tmp`, a hidden name in the old copy's folder. Resolves to
-// the path the new file now has — or null when the replacement was cancelled
-// meanwhile (the caller then removes `tmp` and nothing has changed).
+// size-checked at `tmp`, a hidden name in the old copy's folder. Resolves to the
+// path the new file now has, or null when the replacement was cancelled meanwhile
+// (the caller then removes `tmp` and nothing has changed).
 //   ctx: { tmp, ext, dir, base, stillWanted() → bool, waiting(on) , releaseSlot() }
 const land = async (job, ctx) => {
   const r = job.replaces;
@@ -476,9 +440,8 @@ const land = async (job, ctx) => {
       await sleep(seams.waitMs);
       continue;
     }
-    // Nothing to put in its place: the old copy is never removed for it (a
-    // hidden file swept or deleted while it waited — Haven S3E7, 2026-11-21:
-    // the old copy went first and the swap then failed on the missing file).
+    // Nothing to put in its place (a hidden file swept or deleted while it waited): the
+    // old copy must not be removed for it.
     if (!fs.existsSync(ctx.tmp)) throw new Error("the finished file went missing before it could take the old copy's place");
     try {
       libfiles.deleteVideoFile(old, roots(), subExts, vidExts);
@@ -513,8 +476,8 @@ const land = async (job, ctx) => {
   const natural = root ? scanner.makeId("video", path.relative(root, dest)) : null;
   if (natural !== r.libraryId) idpins.pin(dest, r.libraryId, old, seams.clock());
   else idpins.unpinId(r.libraryId);
-  // The jobs that wrote the old file are history about a file that is gone
-  // (the same rule as the admin's copy delete).
+  // The jobs that wrote the old file are history about a file that is gone (the same
+  // rule as the admin's copy delete).
   try {
     for (const j of downloadsLib().rawJobs()) {
       if (j.id !== job.id && j.status === "done" && j.destPath && samePath(j.destPath, old)) downloadsLib().remove(j.id);

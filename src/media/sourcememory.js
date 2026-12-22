@@ -1,13 +1,13 @@
-// What happened when a source was used HERE: per title, per torrent — did it
-// stall, lose a second-source race, fail its probe, or win. The download
-// queue reads it to avoid starting a race against a source that already let
-// this title down, and getSources' ranking reads it as a small nudge.
+// What happened when a source was used HERE, per title and torrent: it stalled, lost
+// a race, failed its probe, or won. The download queue does not race against a
+// source that let this title down, and getSources' ranking reads it as a small
+// nudge.
 //
 //   { "<imdbId>[:<season>:<episode>]": { "<infoHash>": { o: "stalled", at: 1760000000000 } } }
 //
-// Entries expire (dlrace.DEFAULTS.memoryDays): swarms recover, and a release
-// that had no seeders in its first hour is often the best one a week later.
-// The rules are in media/dlrace.js; this is only the file.
+// Entries expire (dlrace.DEFAULTS.memoryDays): a release with no seeders in its
+// first hour is often the best one a week later. The rules are in media/dlrace.js;
+// this is only the file.
 const path = require("path");
 const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");

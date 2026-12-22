@@ -7,20 +7,29 @@
 //   decide   the way it will play is chosen (armed)
 //   claim    an encode's claim was answered (it is awaited before the source)
 //   ask      the source was handed to ExoPlayer
-//   byte     ExoPlayer has opened it (onLoad: its first bytes are parsed)
-//   frame    the first frame (onReadyForDisplay)
-const STEPS = ['open', 'item', 'history', 'probe', 'mount', 'decide', 'claim', 'ask', 'byte', 'frame'] as const;
+//   byte     the player got its first byte
+//   tracks   it knows what is in the file
+//   sound    the sound output is there
+//   picture  its first picture is decoded (it stands still until enough is loaded)
+//   frame    it plays (onReadyForDisplay)
+// The last ones before `frame` come from the player itself (`native`), in the order they happened.
+const STEPS = ['open', 'item', 'history', 'probe', 'mount', 'decide', 'claim', 'ask'];
+const NATIVE = ['byte', 'tracks', 'sound', 'picture'];
 
 type Startup = {total: number; slow: string | null; slowMs: number; path: string | null; steps: [string, number][]};
 
-export const startupOf = (press: number, at: Partial<Record<string, number>>, path: string | null = null): Startup | null => {
+type Times = Partial<Record<string, number>>;
+
+export const startupOf = (press: number, at: Times, path: string | null = null, native: Times = {}): Startup | null => {
   if (!Number.isFinite(press)) return null;
+  // (0: it did not happen; before the source was handed over: of the start before this one)
+  const seen = NATIVE.filter(n => (native[n] || 0) >= (at.ask ?? press)).sort((a, b) => native[a]! - native[b]!);
   const steps: [string, number][] = [];
   let prev = 0;
   let slow: string | null = null;
   let slowMs = -1;
-  for (const name of STEPS) {
-    const t = at[name];
+  for (const name of [...STEPS, ...seen, 'frame']) {
+    const t = seen.includes(name) ? native[name] : at[name];
     if (typeof t !== 'number' || !Number.isFinite(t)) continue;
     const ms = Math.max(prev, Math.max(0, Math.round(t - press)));
     if (ms - prev > slowMs) {

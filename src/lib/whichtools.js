@@ -1,14 +1,8 @@
 // Where the helper programs live (ffmpeg, ffprobe, tesseract, aria2c, python):
-// the full path of each, the way config.js has always asked for it — `where
-// NAME.exe` on Windows, `command -v NAME` everywhere else — but asked ONCE for
-// all of them instead of once per program.
+// `where NAME.exe` on Windows, `command -v NAME` everywhere else, asked ONCE for all
+// of them. Each question is a blocking child process at boot, and five of them cost
+// 0.8-1.1 s on a two-core Windows box.
 //
-// Why: each question is a blocking child process at boot, before the server
-// listens. Five of them cost 0.8-1.1 s of a 5 s boot on a two-core box
-// (`where` goes through cmd.exe, and
-// starting a process on Windows is tens of milliseconds each). One process
-// answers the same five questions with the same program and the same rules,
-// so the answers cannot differ:
 //   Windows  `where a.exe b.exe …` prints the matches of each pattern in the
 //            order given, PATH order within a pattern; the first line of a
 //            pattern is what `where a.exe` alone prints first.
@@ -17,9 +11,8 @@ const cp = require("child_process");
 
 const isWindows = process.platform === "win32";
 
-// `where` output -> { name: first match | null }. A line belongs to the
-// name it ends with ("…\ffmpeg.exe"); lines that are not an .exe path (the
-// "INFO: Could not find…" notes go to stderr, but be strict anyway) are skipped.
+// `where` output -> { name: first match | null }. A line belongs to the name it ends
+// with ("…\ffmpeg.exe"); lines that are not an .exe path are skipped.
 const parseWhere = (text, names) => {
   const out = Object.fromEntries(names.map((n) => [n, null]));
   for (const raw of String(text || "").split(/\r?\n/)) {

@@ -1,29 +1,22 @@
-// A large cache on disk of which only a part is in memory.
-//
-// Title details, "More like this" rows, the recommender's title index: each
-// was a JsonStore — the whole file parsed and kept in memory, and written
-// whole (27 MB, 54 MB as the string V8 builds) every minute in which one
-// title changed. On the production server that was most of what memory did
-// (2026-12-22). A RowStore keeps each entry as a row of one SQLite file
-// (<folder>/cache.db): a change writes that row, a read that is not in memory
-// takes a few tens of microseconds, and what stays in memory is bounded by
-// BYTES, the least recently used going first.
+// A large cache on disk of which only a part is in memory (title details, "More like
+// this" rows, the recommender's title index). Each entry is a row of one SQLite file
+// (<folder>/cache.db): a change writes that row, a read that is not in memory takes
+// a few tens of microseconds, and memory is bounded by BYTES, the least recently
+// used going first. As a JsonStore such a file, 27 MB, was parsed, kept and written
+// whole for every title that changed.
 //
 //   const s = new RowStore("meta", { dir, max: 6000, keepBytes: 8 MB,
 //                                    note: (v) => ({ at: v.at }), legacy: { file, rows } })
 //   s.get(k)      the value, or undefined (memory first, then the disk; sync)
 //   s.set(k, v)   kept at once, on disk within SAVE_MS
-//   s.note(k)     what `note` said about it — in memory for every row, no read
+//   s.note(k)     what `note` said about it, in memory for every row, no read
 //   s.has / delete / size / keys() / each((v, k) => …) / rev / flush()
 //
 // A value handed out may be handed out again: treat it as read-only.
 //
-// For caches only — things the server can work out or ask for again. It is
-// not fsynced: after a power cut a damaged file is thrown away and refilled.
-// Anything a person would miss belongs in a JsonStore (lib/jsonstore.js).
-//
-// Without node:sqlite (Node before 22.13, or "sqlite": false in config.json)
-// every row is in memory and the whole is one JSON file, as before.
+// For caches only: it is not fsynced, and after a power cut a damaged file is thrown
+// away and refilled. Anything a person would miss belongs in a JsonStore. Without
+// node:sqlite every row is in memory and the whole is one JSON file.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -118,8 +111,8 @@ class RowStore {
     if (made && made.version !== this.version && !this.readOnly) this.d.q.clear.run(this.name);
     for (const r of this.d.q.list.all(this.name)) this.rows.set(r.k, { n: r.n, note: r.note == null ? null : JSON.parse(r.note) });
     if (this.readOnly) return;
-    // once: what the JSON file of an older build holds (and again when an
-    // older build has written it since)
+    // once: what the JSON file of an older build holds (and again when an older build
+    // has written it since)
     const mtime = legacy ? mtimeOf(legacy.file) : 0;
     if (mtime && (!made || mtime > made.at)) {
       const t0 = Date.now();

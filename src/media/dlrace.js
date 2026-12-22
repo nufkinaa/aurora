@@ -1,11 +1,7 @@
-// The second-source race ("hedged download"): every decision, as pure
-// functions over plain data. media/downloads.js does the I/O and calls these.
-//
-// What it is: when a download is slow because of its SOURCE, the next-best
-// source of the same resolution is started alongside it. Whichever finishes
-// first is kept, the other is cancelled. It is conservative on purpose — a
-// race that makes a download slower is a bug — so most of this file is
-// reasons NOT to race.
+// The second-source race: when a download is slow because of its SOURCE, the
+// next-best source of the same resolution is started alongside it; whichever
+// finishes first is kept. A race that makes a download slower is a bug, so most of
+// this file is reasons NOT to race.
 //
 //   slowReason         is this attempt slow?  (time remaining, not raw speed)
 //   shouldRace         …and is it the source's fault, and is now a safe moment?
@@ -16,7 +12,7 @@
 //   leader             whose progress the viewer's one card shows
 //   settleOnRestart    which attempt survives a server restart
 //
-// Nothing here knows about aria2, files or the clock: `now` is passed in.
+// Pure functions over plain data, `now` passed in; media/downloads.js does the I/O.
 
 const MIB = 1024 * 1024;
 
@@ -25,14 +21,12 @@ const MIB = 1024 * 1024;
 //   "downloadRace": false          switches the feature off
 const DEFAULTS = {
   // ---- 1. is it slow? ----
-  // No torrent details (the file list) this long after the start. A healthy
-  // swarm answers in seconds; the healer only steps in at 12 minutes.
+  // No torrent details (the file list) this long after the start: a healthy swarm answers in seconds.
   noMetaSec: 120,
   // Details arrived, but not one seeder or peer has connected.
   noPeersSec: 180,
-  // Speed says nothing in the first minutes (peers are still being found,
-  // the first pieces are the slowest). The projected finish is only judged
-  // this long after the start…
+  // Speed says nothing in the first minutes (peers are still being found). The
+  // projected finish is only judged this long after the start…
   slowGraceSec: 300,
   // …and once the smoothed speed has this much history behind it.
   settleSec: 90,
@@ -51,8 +45,8 @@ const DEFAULTS = {
   nearlyDoneEtaSec: 600,
 
   // ---- 2. it has to be the source's fault ----
-  // The admin's download cap: all downloads together at this share of it or
-  // more means the cap, not the source, sets the pace.
+  // All downloads together at this share of the admin's download cap or more: the cap,
+  // not the source, sets the pace.
   capNear: 0.8,
   // The line: all downloads together at this share of the best total seen
   // lately (a decaying high-water mark) means the line is full…
@@ -71,8 +65,8 @@ const DEFAULTS = {
   sizeBandHigh: 2.5,
 
   // ---- 5. the probe ----
-  // A challenger has this long to fetch the torrent's details AND connect to
-  // a real seeder (or move a byte). Otherwise it is cancelled and remembered.
+  // A challenger has this long to fetch the torrent's details AND connect to a real
+  // seeder (or move a byte). Otherwise it is cancelled and remembered.
   probeSec: 75,
 
   // ---- 8. early knockout ----
@@ -80,10 +74,9 @@ const DEFAULTS = {
   knockoutRatio: 1 / 3,
   // …for this long, and the slower one is cancelled.
   knockoutHoldSec: 120,
-  // And the reverse safeguard: after this long racing, if the two together
-  // are not at least gainMin times the original's speed from before the race
-  // — and the challenger would not beat the original left alone — the race
-  // added nothing but contention, and the challenger is stopped.
+  // And the reverse safeguard: after this long racing, if the two together are not at
+  // least gainMin times the original's speed from before the race, and the challenger
+  // would not beat the original left alone, the challenger is stopped.
   gainCheckSec: 180,
   gainMin: 1.3,
 
@@ -117,9 +110,9 @@ const resolveConfig = (raw) => {
 
 // ---------- speed and time ----------
 
-// One step of an exponentially weighted average over samples that do not
-// arrive on an exact beat: a sample `dtMs` after the last one moves the
-// average by 1 − e^(−dt/τ).
+// One step of an exponentially weighted average over samples that do not arrive on
+// an exact beat: a sample `dtMs` after the last one moves the average by 1 −
+// e^(−dt/τ).
 const ewma = (prev, sample, dtMs, tauMs) => {
   if (!(dtMs > 0) || !(tauMs > 0)) return sample;
   const a = 1 - Math.exp(-dtMs / tauMs);
@@ -196,10 +189,9 @@ const updatePeak = (prev, totalBps, now, cfg) => {
   return { bps: Math.max(bps, totalBps || 0), at: now };
 };
 
-// The line is the bottleneck: everything together is near the best the line
-// has done lately, and it is the OTHER downloads that are using it. A
-// download running alone is never line-bound by this rule — its own speed is
-// the whole total, which says nothing about the line.
+// The line is the bottleneck: everything together is near the best the line has done
+// lately, and it is the OTHER downloads that are using it. A download running alone
+// is never line-bound by this rule: its own speed is the whole total.
 const lineBound = ({ ownBps, totalBps, peakBps }, cfg) => {
   if (!(peakBps >= cfg.lineMinBps) || !(totalBps > 0)) return false;
   if (totalBps < peakBps * cfg.lineNear) return false;
@@ -213,9 +205,10 @@ const searchable = (job) =>
 
 // The verdict for one running job.
 //   a    the attempt (see slowReason) plus { searchable, challengersStarted, retryAt, racing }
-//   env  { torrentsOn, engineHealthy, watching, streamActive, capBps, totalBps, peakBps, racesRunning }
-// → { race, slow, blocked } — `slow` is why it is a candidate (null: it is
-//   not), `blocked` is { code, text } for the first rule that says no.
+//   env  { torrentsOn, engineHealthy, watching, streamActive, capBps, totalBps,
+//   peakBps, racesRunning }
+// → { race, slow, blocked }: `slow` is why it is a candidate (null: it is not),
+// `blocked` is { code, text } for the first rule that says no.
 const shouldRace = (a, env, cfg, now) => {
   const no = (slow, code, text) => ({ race: false, slow, blocked: code ? { code, text } : null });
   if (!cfg.enabled) return no(null, "off", "second-source races are switched off");
@@ -236,9 +229,8 @@ const shouldRace = (a, env, cfg, now) => {
   return { race: true, slow, blocked: null };
 };
 
-// Several jobs qualify and only one race may start: a request someone made
-// by hand comes before an automatic (smart / followed) download; the one
-// that started first comes first among equals.
+// Several jobs qualify and only one race may start: a request someone made by hand
+// comes before an automatic download; among equals, the one that started first.
 const pickJobToRace = (cands) =>
   (cands || []).slice().sort((x, y) => (x.smart ? 1 : 0) - (y.smart ? 1 : 0) || (x.startedAt || 0) - (y.startedAt || 0))[0] || null;
 
@@ -246,10 +238,10 @@ const pickJobToRace = (cands) =>
 // What is remembered per title: { [infoHash]: { o: outcome, at: ms } }.
 const OUTCOMES = ["stalled", "lost", "probe", "failed", "won"];
 const BAD_OUTCOMES = new Set(["stalled", "lost", "probe", "failed"]);
-// The nudge getSources' ranking gives a source with a history here — small
-// beside the quality tiers (100 / 70 / 62): it reorders near-equals, and a
-// source that let this title down can slip under a very well seeded one of
-// the next resolution — never the other way round for a healthy source.
+// The nudge getSources' ranking gives a source with a history here, small beside the
+// quality tiers (100 / 70 / 62): it reorders near-equals, and a source that let this
+// title down can slip under a very well seeded one of the next resolution, never the
+// other way round for a healthy source.
 const SCORE = { stalled: -15, probe: -20, failed: -20, lost: -8, won: 6 };
 
 const lc = (h) => String(h || "").toLowerCase();
@@ -312,8 +304,7 @@ const resolutionOf = (q) => {
 //   live     every source some OTHER live download is fetching:
 //            [{ infoHash, fileIdx, running }] (running: false = only queued)
 // → { source, warm, resolution } or { source: null, reason, exhausted }.
-//   `exhausted` means nothing at this resolution is usable — the "no healthy
-//   source at that quality" ending.
+//   `exhausted`: nothing at this resolution is usable.
 const chooseChallenger = ({ job, streams, history, live, cfg, now }) => {
   const list = streams || [];
   const own = lc(job.infoHash);
@@ -330,9 +321,8 @@ const chooseChallenger = ({ job, streams, history, live, cfg, now }) => {
     const hash = lc(s.infoHash);
     if (!/^[a-z0-9]{32,40}$/.test(hash) || hash === own) continue;   // a different torrent
     if (resolutionOf(s.quality) !== want) continue;                  // same resolution only
-    // Never a cinema recording or any other pre-release copy; never a dub
-    // unless the original was one; never burned-in subtitles unless the
-    // original had them. (A pack is a source like any other — elia 2026-10-18.)
+    // Never a pre-release copy; never a dub or burned-in subtitles unless the
+    // original had them. A pack is a source like any other.
     if (s.cam || s.prerelease || (s.dubbed && !(me && me.dubbed)) || (s.hardsub && !(me && me.hardsub))) { skipped.other++; continue; }
     if (bad.has(hash)) { skipped.history++; continue; }              // failed / stalled / lost here before
     if (!(s.sizeBytes > 0)) { skipped.size++; continue; }            // unknown size: the disk gate could not count it
@@ -355,15 +345,14 @@ const chooseChallenger = ({ job, streams, history, live, cfg, now }) => {
       reason: n ? `no healthy second source at ${want} (${bits})` : `there is no other source at ${want}`,
     };
   }
-  // A season pack that is ALREADY downloading for a sibling episode is nearly
-  // free: its details are in, its peers are connected, only one more file is
-  // selected. It goes first.
+  // A season pack ALREADY downloading for a sibling episode is nearly free: its
+  // details are in, its peers are connected. It goes first.
   const warm = ok.find((s) => liveHashes.has(lc(s.infoHash)));
   return { source: warm || ok[0], warm: !!warm, resolution: want };
 };
 
 // ---------- 5. the probe ----------
-// `ch`: { startedAt, metaAt, seededAt } — seededAt is the first moment a real
+// `ch`: { startedAt, metaAt, seededAt }, seededAt being the first moment a real
 // seeder was connected or a byte arrived. → "pass" | "fail" | "wait".
 const probeVerdict = (ch, now, cfg) => {
   if (ch.metaAt && ch.seededAt) return "pass";
@@ -373,7 +362,7 @@ const probeVerdict = (ch, now, cfg) => {
 // ---------- 8. early knockout ----------
 // Compared on time REMAINING, so the original is credited for what it has.
 //   prev  the last call's `state` ({ lead, since } or null)
-// → { state, drop } — drop is "main" | "ch" | null.
+// → { state, drop }: drop is "main" | "ch" | null.
 const knockout = ({ etaMain, etaCh, prev, now }, cfg) => {
   let lead = null;
   if (etaCh < etaMain * cfg.knockoutRatio) lead = "ch";
@@ -384,9 +373,9 @@ const knockout = ({ etaMain, etaCh, prev, now }, cfg) => {
   return { state: { lead, since }, drop: held ? (lead === "ch" ? "main" : "ch") : null };
 };
 
-// The race is not helping: the two together are no faster than the original
-// was alone, and the challenger will not even beat the original running
-// alone at its old speed. (A dead original — preRaceBps 0 — never trips it.)
+// The race is not helping: the two together are no faster than the original was
+// alone, and the challenger will not even beat the original at its old speed. (A
+// dead original, preRaceBps 0, never trips it.)
 const noGain = ({ preRaceBps, mainBps, chBps, racingMs, remainingMain, etaCh }, cfg) => {
   if (!(preRaceBps > 0) || racingMs / 1000 < cfg.gainCheckSec) return false;
   if ((mainBps || 0) + (chBps || 0) >= preRaceBps * cfg.gainMin) return false;
@@ -394,9 +383,9 @@ const noGain = ({ preRaceBps, mainBps, chBps, racingMs, remainingMain, etaCh }, 
 };
 
 // ---------- 6. one card ----------
-// Whose progress the viewer sees: the attempt with less time remaining. The
-// lead only changes hands on a clear difference, so the card does not flicker
-// between two percentages.
+// Whose progress the viewer sees: the attempt with less time remaining. The lead
+// only changes hands on a clear difference, so the card does not flicker between two
+// percentages.
 const leader = ({ etaMain, etaCh, fracMain, fracCh }, prev) => {
   const cur = prev === "ch" ? "ch" : "main";
   const other = cur === "ch" ? "main" : "ch";

@@ -1,31 +1,25 @@
-// "New Episodes": shows you follow that have just put out something you haven't
-// watched.
+// "New Episodes": shows you follow that have just put out something you haven't watched.
 //
-// Two decisions shape this row.
+// FOLLOWING is strict: My List, or rated 4/5 stars. Anything looser (whatever you
+// once pressed play on) fills the row with shows you bounced off and makes it a
+// second Continue Watching.
 //
-// What counts as FOLLOWING is deliberately strict — My List, or rated 4/5 stars.
-// The looser definitions (anything you have ever pressed play on, anything in the
-// library) turn this into a second Continue Watching: it fills with shows you
-// bounced off, and the row stops meaning "the thing you are waiting for".
-//
-// What counts as NEW is the episode's AIR DATE, not when it was downloaded. A
-// season that landed on disk in one go last night is not nine new episodes.
+// NEW is the episode's AIR DATE, not when it was downloaded: a season that landed on
+// disk last night is not nine new episodes.
 const discover = require("./discover");
 const scanner = require("./scanner");
 const { watchedIndex, watchedEpisodesFor } = require("./watched");
 
-// How far back an episode can have aired and still be "new". Long enough to
-// survive a fortnight away from the house, short enough that the row is about
-// what is airing now.
+// How long ago an episode can have aired and still be "new": it survives a fortnight
+// away from the house, and the row stays about what is airing now.
 const RECENT_DAYS = 45;
 const DAY_MS = 24 * 3600 * 1000;
 const CAP = 20;
 
 const IMDB_ID = /^tt\d+$/;
-// A rating is stored as id -> stars with no type beside it, so a 5-star film and
-// a 5-star show are the same shape. Asking Cinemeta for the series meta settles
-// it, but the answer for a film is a failed request — so remember those, or the
-// warm spends one request per rated film on every home load, forever.
+// A rating is stored as id -> stars with no type, so a 5-star film looks like a
+// show. Asking Cinemeta settles it, but for a film the answer is a failed request:
+// remembered here, or every Home load spends one per rated film.
 const notSeries = new Map();
 const NOT_SERIES_TTL = 24 * 3600 * 1000;
 const MAX_WARM = 12;
@@ -44,16 +38,12 @@ const followKeys = ({ watchlist = [], ratings = {} }) => {
   return [...keys].filter(Boolean);
 };
 
-// The downloaded copy of a show, if there is one.
+// The downloaded copy of a show, if there is one, matched by normalised title:
+// library items carry no IMDb id.
 //
-// Library items carry no IMDb id — the scanner reads filenames, not catalogues —
-// so a normalised title is the only link between the two sides. That is already
-// how discover.js decides a catalogue entry is "in library", so this reuses the
-// same idiom rather than inventing a second one.
-//
-// It matters twice here: the card should open the local copy, and an episode
-// watched from disk is recorded against the LIBRARY id, so without this the row
-// would keep advertising the episode you watched last night.
+// An episode watched from disk is recorded against the LIBRARY id; without this the
+// row would keep advertising the episode you watched last night. The card also opens
+// the local copy.
 const libraryShow = (title) => {
   if (!title) return null;
   const want = discover.normalize(title);
@@ -76,10 +66,9 @@ const cardFor = (meta) => {
 
 // One follow key -> a show card, or null if it is not a show we can resolve.
 //
-// The catalogue only holds what Home happens to have loaded, and a downloaded
-// show is deliberately filtered OUT of the streamable lists — so the show most
-// likely to be followed is the one least likely to be in there. Falling back to
-// the cached series meta is what makes the row work for downloaded shows at all.
+// The catalogue only holds what Home has loaded, and downloaded shows are filtered
+// OUT of the streamable lists: falling back to the cached series meta is what makes
+// the row work for them.
 const resolveShow = (key, catalogue) => {
   const known = catalogue && catalogue.get(key);
   if (known && known.type !== "show") return null;
@@ -103,10 +92,9 @@ const followedShows = ({ watchlist = [], ratings = {}, catalogue }) => {
   return shows;
 };
 
-// Episodes of one show that aired recently and have not been watched.
-//
-// Reads the cached Cinemeta meta only — a show whose meta isn't warm yet simply
-// contributes nothing this time round, which is what keeps Home off the network.
+// Episodes of one show that aired recently and have not been watched. Reads the
+// cached Cinemeta meta only, which keeps Home off the network: a show whose meta
+// isn't warm yet contributes nothing this time.
 const freshEpisodes = (show, watched, now) => {
   const meta = discover.metaCached("series", show.imdbId);
   if (!meta || !meta.seasons) return [];

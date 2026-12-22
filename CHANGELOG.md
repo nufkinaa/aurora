@@ -20,6 +20,7 @@ file's git history.
 - **Finds you again**: a film left for more than a day starts 20 seconds earlier; a film's end time is on its page ("ends 22:41"); what you have watched is one list you can clean.
 - **Downloads** that found nothing keep looking for 14 days and say so; what nobody watched for 60 days is offered for removal, never taken.
 - **Faster.** On a slow phone with a 3 TB library, against 1.15.55: Movies opens in 0.43 s (3.4 s), a scroll runs at 99 frames a second (32), a page takes 10 MB (23). On the TV the film is loaded while the screen changes to 24 frames, which was the longest wait at a start.
+- **The right film.** A folder's name alone was a guess: "Avatar Movie" on disk was shown as James Cameron's Avatar, and is Avatar Aang. A film that is clearly longer or shorter than the one it was taken for is now looked up again, and the one as long as the file wins. The large picture behind a title is full HD and no longer has the film's name printed in it a second time.
 - The x on Continue Watching cards is gone: take a title off from its menu.
 - Gone with the old look: 24 routes, the Aurora Browser page, the old stylesheets, and every setting that asked something Aurora can decide by itself.
 

@@ -1,10 +1,8 @@
-// The recommender's one door to TMDB: paced, retried once, counted.
+// The recommender's one door to TMDB: paced, retried once, counted (stats()).
 //
-// Everything the title index learns from outside comes through here, so the
-// request cost of "wider knowledge" is a number that can be read (stats())
-// and bounded (the callers pass budgets), not a guess. Pacing is global: at
-// most one request every GAP_MS however many callers are waiting — a first
-// index build is a couple of thousand calls and must not look like a burst.
+// Pacing is global: at most one request every GAP_MS however many callers are
+// waiting. A first index build is a couple of thousand calls and must not look like
+// a burst.
 const config = require("../../config");
 
 const TMDB = "https://api.themoviedb.org/3";
@@ -21,9 +19,8 @@ const slot = async () => {
   if (at > now) await new Promise((r) => setTimeout(r, at - now));
 };
 
-// `fetchImpl` is injectable so tests never touch the network.
-// The default goes through lib/upstream.js (timeout, TMDB's fair share and
-// breaker); this module's own one retry below stays the only retry.
+// Injectable so tests never touch the network. lib/upstream.js brings the timeout,
+// TMDB's fair share and the breaker; the only retry is this module's own, below.
 const defaultFetch = (url, init) => require("../../lib/upstream").fetch(url, { ...init, retries: 0 });
 let fetchImpl = defaultFetch;
 const setFetch = (fn) => { fetchImpl = fn || defaultFetch; };

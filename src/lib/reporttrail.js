@@ -1,15 +1,12 @@
-// What a problem report carries besides the words:
-// the viewer's last steps (`trail`), facts about the device and app (`env`),
-// the player's state (`player`) and the last request timings (`reqs`) — as the
-// client sent them, cleaned here — and what only the server knows (`srv`),
-// read from what it already keeps.
+// What a problem report carries besides the words: the viewer's last steps
+// (`trail`), facts about the device and app (`env`), the player's state (`player`),
+// the last request timings (`reqs`), all as the client sent them, and what only the
+// server knows (`srv`).
 //
-// Every client field is validated as if it came from someone hostile: known
-// entry kinds only, short flat values (no objects inside), every string one
-// line, no markup brackets, capped in count, length and total size. A client
-// from before this (no trail) is a report like any other; a field this server
-// does not know is dropped. Other profiles' names are taken out of the trail
-// here too, whatever the client did.
+// Every client field is validated as if it came from someone hostile: known entry
+// kinds only, short flat values, every string one line, no markup brackets, capped
+// in count, length and total size. Unknown fields are dropped. Other profiles' names
+// are taken out of the trail here too, whatever the client did.
 "use strict";
 
 const KINDS = new Set(["nav", "tap", "key", "sheet", "toast", "err", "req", "search", "play", "net", "app", "feat"]);
@@ -95,8 +92,7 @@ const cleanReqs = (arr) => {
 };
 
 // ---------- what only the server knows ----------
-// Read-only, from the stores the server already keeps; each part on its own
-// (a part that fails is left out). Nothing here touches the playback pipeline.
+// Read-only, from the stores the server already keeps; a part that fails is left out.
 const safe = (fn) => { try { const v = fn(); return v == null || (Array.isArray(v) && !v.length) ? undefined : v; } catch { return undefined; } };
 const devLine = (d) => (d && typeof d === "object" ? [d.device, d.browser, d.os].filter(Boolean).join(" · ") : d ? String(d) : "");
 const INACTIVE = new Set(["done", "canceled", "cancelled", "declined", "dismissed"]);

@@ -34,9 +34,9 @@ const opt = (name) => {
 };
 const flag = (name) => argv.includes(`--${name}`);
 
-// An argument this script does not know must never start a second Aurora:
-// `keeper.js --help` once did exactly that, beside the running server, and
-// its crash loop raised a real alert. Unknown: say what exists, and leave.
+// An unknown argument must never start a second Aurora beside the running one (its
+// crash loop would raise a real alert): say what exists, and leave. The text is this
+// file's own header, lines 2 to 23.
 {
   const VALUE = new Set(["--host", "--script", "--data", "--node-arg", "--set"]);
   const BARE = new Set(["--quiet", "--no-alert", "--status", "--stop", "--restart"]);
@@ -102,9 +102,8 @@ for (let i = 0; i < argv.length; i++) {
   if (m && m[1] in DEFAULTS) cfg[m[1]] = Number(m[2]);
 }
 
-// A notification when the keeper gives up, through the server's own channels
-// (ntfy / Telegram in config.json). Loaded only at that moment and fenced: a
-// broken config must not take the keeper down with the server.
+// The alert when the keeper gives up, through the server's own channels. Loaded only
+// at that moment and fenced: a broken config must not take the keeper down too.
 const alert = flag("no-alert")
   ? null
   : (title, message) => {

@@ -40,9 +40,8 @@ const processQueue = () => {
   queued.delete(job.videoPath);
   running = job.videoPath;
 
-  // Background work (cpuwork.js): it waits while somebody's stream is being
-  // encoded, and runs at the lowest priority (its tesseract and ffmpeg
-  // children inherit that).
+  // Background work: it waits while somebody's stream is being encoded, and its
+  // tesseract and ffmpeg children inherit the lowest priority.
   require("./cpuwork").background.gate("ocr", { label: job.displayName }).then((place) => runJob(job, place));
 };
 
@@ -57,9 +56,8 @@ const runJob = (job, place) => {
   require("../lib/children").track(proc, "ocr");
   place.attach(proc);
 
-  // (only its end is ever read — the last 300 characters go in the log and
-  // the failure record — so only the end is kept: twenty minutes of an OCR
-  // run's progress lines used to pile up here)
+  // Only the end: the log and the failure record show the last 300 characters, and a
+  // run prints progress lines for twenty minutes.
   let output = "";
   const keep = (d) => { output = (output + d.toString()).slice(-8000); };
   proc.stdout.on("data", keep);

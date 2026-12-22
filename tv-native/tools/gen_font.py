@@ -1,12 +1,31 @@
-# The apps' cuts of the site's typeface: three weights, both alphabets' halves in one file, lines as tall as Android's own font
+# Aurora's letters. "Aurora Text" is Mona Sans (npm @fontsource-variable/mona-sans, SIL OFL: its name
+# is reserved, so a changed copy carries its own) with one change: figures of equal width keep the
+# plain zero. The original swaps in a slashed one, and a small clock looks struck out.
+#   python gen_font.py web <the package's files> <repo>/public/fonts       the website's two halves
+#   python gen_font.py apps <repo>/public/fonts <repo>/tv-native/android/app/src/main/res/font
+#                              three weights, both halves in one file, lines as tall as Android's own
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 from fontTools import merge
 import os,sys
-P=sys.argv[1]; OUT=sys.argv[2]; os.makedirs(OUT,exist_ok=True)
+KIND,P,OUT=sys.argv[1:4]; P=os.path.join(P,''); os.makedirs(OUT,exist_ok=True)
+def plain_zero(f):
+    for fr in f['GSUB'].table.FeatureList.FeatureRecord if 'GSUB' in f else ():
+        if fr.FeatureTag=='tnum':
+            for li in fr.Feature.LookupListIndex:
+                for st in f['GSUB'].table.LookupList.Lookup[li].SubTable: getattr(st,'ExtSubTable',st).mapping.pop('zero',None)
+if KIND=='web':
+    import glob
+    for n in ('latin','latin-ext'):
+        f=TTFont(glob.glob(os.path.join(P,f'mona-sans-{n}*wght-normal.woff2'))[0] if not os.path.exists(P+f'mona-sans-{n}.woff2') else P+f'mona-sans-{n}.woff2')
+        plain_zero(f)
+        for r in f['name'].names:
+            if r.nameID in (1,3,4,6,16,25): r.string=str(r).replace('Mona Sans','Aurora Text').replace('MonaSans','AuroraText')
+        out=os.path.join(OUT,f'aurora-text-{n}.woff2'); f.flavor='woff2'; f.save(out); print(out,os.path.getsize(out),sorted({str(r) for r in f['name'].names if r.nameID in (1,4,6)}))
+    sys.exit()
 for name,w in (('regular',450),('semibold',600),('bold',700)):
     parts=[]
-    for n in ('mona-sans-latin','mona-sans-latin-ext'):
+    for n in ('aurora-text-latin','aurora-text-latin-ext'):
         f=TTFont(P+n+'.woff2'); f=instancer.instantiateVariableFont(f,{'wght':w}); f.flavor=None
         for t in ('GSUB',) if n.endswith('ext') else (): 
             if t in f: del f[t]

@@ -273,6 +273,3 @@ export const wantsFrameRate = (pref: 'auto' | 'off' | undefined, fps: number | n
  *  blink is 1–3 s; a screen that never says it switched does not hold the
  *  film for longer than this). */
 export const FRAME_RATE_WAIT_MS = 5000;
-/** After the screen says it switched: this long more before the film starts,
- *  so the first second of picture is not lost to a screen still resyncing. */
-export const FRAME_RATE_SETTLE_MS = 1200;

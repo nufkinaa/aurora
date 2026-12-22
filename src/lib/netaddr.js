@@ -8,13 +8,10 @@ const isPrivate = (a) =>
   isLoopback(a) || a.startsWith("10.") || a.startsWith("192.168.") || /^172\.(1[6-9]|2\d|3[01])\./.test(a) ||
   /^f[cd]/i.test(a) || /^fe80:/i.test(a);
 
-// The client's address. X-Forwarded-For is believed only from a TRUSTED
-// proxy — this machine itself by default (nginx / Caddy on the same box, the
-// nufurora.com layout); a proxy elsewhere (a Docker bridge, another host) is
-// named in config.json: "trustProxy": ["172.17.0.1"] (exact addresses, or
-// "10.0.0.0/8"-style IPv4 ranges). The header is read from the right: hops
-// added by trusted proxies are skipped, the first one that is not is the
-// client — so a client cannot pick its own address by sending the header.
+// The client's address. X-Forwarded-For is believed only from a TRUSTED proxy: this
+// machine itself, or one named in config.json, "trustProxy": ["172.17.0.1"] (exact
+// addresses or "10.0.0.0/8"-style IPv4 ranges). The header is read from the right,
+// skipping trusted hops, so a client cannot pick its own address by sending it.
 const ipv4 = (a) => { const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(a); return m ? ((+m[1] << 24) >>> 0) + (+m[2] << 16) + (+m[3] << 8) + +m[4] : null; };
 let trustCache = { raw: undefined, list: null };
 const trusted = () => {

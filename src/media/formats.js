@@ -1,16 +1,13 @@
-// The picture and sound formats a release name says it carries, as the badges
-// every source row shows (elia, 2026-12-09: "badges for sources that have dolby
-// atmos dolby vision ... dts ... hdr10+ and hdr10"). One reader, on the server,
-// so the website, the TV and the phone all say the same thing.
+// The picture and sound formats a release name says it carries, as the badges on
+// every source row. One reader, on the server, so the website, the TV and the phone
+// say the same thing.
 //
 // Picture first, then sound, most important first in each:
 //   picture: Dolby Vision, and next to it the HDR layer the file also carries
-//            (HDR10+, HDR10 or HLG) — a Dolby Vision file with HDR10 under it
-//            plays on any HDR TV, so both are worth saying.
-//   sound:   one badge — Dolby Atmos, DTS:X, DTS-HD MA, DTS-HD, TrueHD, DTS,
+//            (HDR10+, HDR10 or HLG): with one, it plays on any HDR TV.
+//   sound:   one badge: Dolby Atmos, DTS:X, DTS-HD MA, DTS-HD, TrueHD, DTS,
 //            Dolby Digital+ or Dolby Digital.
-// Text only, never a logo. Only the name is read: a name that does not say it
-// gets no badge (no guessing).
+// Text only, never a logo. A name that does not say it gets no badge.
 
 // Separators in release names are dots, dashes, underscores, spaces and
 // brackets; "word" edges below treat all of them as edges.

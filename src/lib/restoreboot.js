@@ -1,7 +1,7 @@
-// A restore asked for on the admin page (lib/drivecopies.js restore) is put
-// in place HERE, at the very start of the next run, before any store has read
-// its file — so no running server can save its memory over the restored data.
-// server.js calls applyPendingSync() right after the config is read.
+// A restore asked for on the admin page (lib/drivecopies.js) is put in place HERE,
+// at the very start of the next run, before any store has read its file, so no
+// running server can save its memory over the restored data. server.js calls
+// applyPendingSync() right after the config is read.
 //
 //   data/restore-pending.json   what to restore (written by the admin's restore)
 //   data/.restore-pending/<copy> the copy itself, fetched from its drive and checked
@@ -9,20 +9,17 @@
 //
 // The steps, each before the next:
 //   1. the copy is checked again (every file against its manifest)
-//   2. the data as it is now is copied ASIDE: data/before-restore-<time>/
-//      (every file a backup holds), and a snapshot of it is made in the
-//      backups folder, so "undo" is one more restore from the same card
-//   3. restore-last.json says "applying" and the request is removed (a crash
-//      from here on can never restore twice)
-//   4. each data file of the copy is written over its live one, atomically;
-//      the last-good copies of those stores are removed (they hold the state
-//      being replaced); a journal the copy does not have is removed (it would
-//      be laid over the restored profiles)
+//   2. the data as it is now is copied ASIDE to data/before-restore-<time>/, and
+//      snapshotted into the backups folder, so "undo" is one more restore
+//   3. restore-last.json says "applying" and the request is removed (a crash from here
+//      on can never restore twice)
+//   4. each data file of the copy is written over its live one, atomically; the last-good
+//      copies of those stores are removed (they hold the replaced state), and so is a
+//      journal the copy does not have (it would be laid over the restored profiles)
 //   5. restore-last.json says "done"
-// A failure in 4 puts the aside copy back. A run that died in 4 (the file
-// still says "applying") is put back the same way at the next start.
-// config.json and .env are never touched. A request older than 30 minutes is
-// not carried out (the restart it was for did not happen).
+// A failure in 4 puts the aside copy back; a run that died in 4 is put back the same
+// way at the next start. config.json and .env are never touched. A request older
+// than 30 minutes is not carried out (the restart it was for did not happen).
 "use strict";
 const fs = require("fs");
 const path = require("path");

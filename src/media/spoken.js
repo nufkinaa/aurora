@@ -1,34 +1,20 @@
-// SPOKEN SEARCH: what a microphone heard, made into what the search reads.
+// SPOKEN SEARCH: what a microphone heard, made into what the search reads
+// (/api/search?v=2&voice=1). The one place that tidies the words, so the website and
+// the apps never read a sentence two ways:
+//   "search for the movie Inception"            the command and the kind: Inception
+//   "play Breaking Bad season two episode three"  Breaking Bad (season 2, episode 3)
+//   "Ocean's 11" / "oceans eleven"              either spelling may be the title's
+//   "nineteen eighty four"                      a year: 1984
+//   "תחפש את הסדרה פאודה עונה שנייה"             Hebrew: the same rules
 //
-// The website (Web Speech API) and the TV app (Android's speech recognition)
-// both send the words they heard to /api/search?v=2&voice=1 — the same search
-// as typing. This file is the one place that tidies them, so the two clients
-// can never read the same sentence two ways.
-//
-// What a recogniser hands over is a sentence, not a query:
-//   "search for the movie Inception"          the command and the kind: Inception
-//   "hey Aurora, play Breaking Bad season two episode three"
-//                                              Breaking Bad (season 2, episode 3)
-//   "Ocean's 11" / "oceans eleven"             numbers: either spelling may be
-//                                              the title's, both are tried
-//   "nineteen eighty four", "twenty twenty one" years: 1984, 2021
-//   "תחפש את הסדרה פאודה עונה שנייה"            Hebrew: the same rules
-//
-// normalize(text) is PURE (test/spoken.test.js runs it as it is):
-//   → { heard, q, candidates: [{ q, via }], season, episode, hebrew }
+// normalize(text) is PURE → { heard, q, candidates: [{ q, via }], season, episode, hebrew }
 //   q            the query to search: the title, numbers as digits
 //   candidates   the spellings worth asking, best first ("digits", "words",
-//                "as-said" — the whole sentence, for a title that starts with
+//                "as-said": the whole sentence, for a title that starts with
 //                a command word: "Show Me a Hero", "Play It Again, Sam")
-//   season / episode   what was said about one ("season two episode three");
-//                null when nothing was
-//
-// search(text, opts) asks the engine for each candidate (side by side) and
-// keeps the answer whose first card matches best; ties go to the earlier
-// spelling. A Hebrew title the library and the catalogues do not know (they
-// are in English) is looked up once on the Hebrew Wikipedia, whose page links
-// to the English one — "הארי פוטר" → "Harry Potter", "פאודה" → "Fauda" — and
-// the English name is searched too (on a budget; remembered for a day).
+// search(text, opts) asks the engine for each candidate and keeps the answer whose
+// first card matches best. A Hebrew title nobody here knows is looked up once on the
+// Hebrew Wikipedia, whose page links to the English one.
 "use strict";
 
 const HEB = /[א-ת]/;
@@ -54,9 +40,9 @@ const enWords = (n) => {
   return null;
 };
 
-// Hebrew, both genders, and the ordinals ("עונה שנייה"). Read as numbers only
-// after a word that wants one (season, episode, part): "שבע" is also "full",
-// "שני" is also "Monday".
+// Hebrew, both genders, and the ordinals ("עונה שנייה"). Read as numbers only after
+// a word that wants one (season, episode, part): "שבע" is also "full", "שני" is also
+// "Monday".
 const HE_NUM = {
   "אחת": 1, "אחד": 1, "ראשון": 1, "ראשונה": 1,
   "שתיים": 2, "שתים": 2, "שניים": 2, "שנים": 2, "שתי": 2, "שני": 2, "שנייה": 2, "שניה": 2,
@@ -294,13 +280,11 @@ const normalize = (input) => {
 };
 
 // ---------- the Hebrew name of an English title ----------
-// One call: Wikipedia's search on the Hebrew site, each page's link to the
-// English one. "(film)", "(2010 film)", "(TV series)" are Wikipedia's, not
-// the title's. The page taken: the one named exactly what was said ("הארי
-// פוטר ואבן החכמים (סרט)" for "הארי פוטר ואבן החכמים"), else the search's
-// first — never a later one (for "פאודה" the third is its lead actor).
-// (lllimit=max: with a generator the limit counts across ALL the pages —
-// lllimit=1 gave one page its link and left the rest without.)
+// One call: Wikipedia's search on the Hebrew site, each page's link to the English
+// one. "(film)", "(2010 film)", "(TV series)" are Wikipedia's, not the title's. The
+// page taken is the one named exactly what was said, else the search's first, never
+// a later one (for "פאודה" the third is its lead actor). lllimit=max: with a
+// generator the limit counts across ALL the pages.
 const lazy = require("../lib/lazy");
 const upstreamLib = lazy(require, "../lib/upstream");
 const UA = { "User-Agent": "Aurora/1.0 (personal media server)" };
@@ -339,17 +323,14 @@ const englishTitle = async (q) => {
 
 // ---------- search ----------
 const STRONG = 900; // the first card's title starts with what was said, or is it
-// Hebrew is placed from here: its official Hebrew name starts a title (900),
-// or a whole English title sounds like it (870, media/hebrew.js) — the same
-// line the typed search draws before it asks Wikipedia (media/search.js)
+// Hebrew is placed from here: a whole English title sounds like it (media/hebrew.js).
+// The same line the typed search draws before it asks Wikipedia (media/search.js).
 const HE_STRONG = 870;
 const topTier = (r) => (r && r.results && r.results[0] && r.results[0].match ? r.results[0].match.tier || 0 : 0);
-// The better answer: its first card matches better. Two exact names: the
-// spoken numbers over the digits, the longer one ("show me a hero" over "a
-// hero"). Otherwise the earlier spelling.
-// And the sentence as it was said, when a title really starts with it
-// ("Star Wars episode 1", "Show Me a Hero"): the words that were cut were
-// the title's.
+// The better answer: its first card matches better. Two exact names: the spoken
+// numbers over the digits, the longer one ("show me a hero" over "a hero"), and the
+// sentence as it was said when a title really starts with it ("Star Wars episode
+// 1"): the words that were cut were the title's. Otherwise the earlier spelling.
 const better = (t, best) => {
   const a = topTier(t.r);
   const b = topTier(best.r);
@@ -377,9 +358,9 @@ const search = async (text, opts = {}) => {
   let best = tries[0];
   for (const t of tries) if (better(t, best)) best = t;
 
-  // Hebrew the search does not know: its English name, from Wikipedia
-  // (without `wait`: a candidate the catalogue has not answered yet may still
-  // win, so the waiting call is owed)
+  // Hebrew the search does not know: its English name, from Wikipedia. Without `wait`,
+  // a candidate the catalogue has not answered yet may still win, so the waiting call
+  // is owed.
   let pending = tries.some((t) => t.r.pending);
   if (n.hebrew && topTier(best.r) < HE_STRONG) {
     const cached = englishTitleCached(n.q);

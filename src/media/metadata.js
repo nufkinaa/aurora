@@ -20,9 +20,7 @@ const BROWSER_AUDIO_CODECS = new Set([
   "aac", "mp3", "opus", "vorbis", "flac", "pcm_s16le", "pcm_s24le",
 ]);
 
-// Bump when the probe result shape changes so old cache entries re-probe
-// 6: stream dispositions (forced / hearing impaired / commentary — the track
-//    names), the file's start time and the video frame rate (subtitle timing)
+// Bump when the probe result shape changes so old cache entries re-probe (the whole library, at once).
 const PROBE_VERSION = 6;
 
 // What ffprobe is asked, and the empty answer a file that cannot be read gets.
@@ -52,9 +50,9 @@ const frameRate = (r) => {
   const f = +m[1] / +m[2];
   return f > 1 && f < 300 ? Math.round(f * 1000) / 1000 : 0;
 };
-// A stream's title. MP4s name every track in handler_name, which is nearly
-// always boilerplate ("SoundHandler", "SubtitleHandler", "Core Media Text")
-// and only sometimes a real name ("English SDH") — the boilerplate is dropped.
+// A stream's title. MP4s name every track in handler_name, which is nearly always
+// boilerplate ("SoundHandler", "Core Media Text"), dropped here, and only sometimes
+// a real name ("English SDH").
 const HANDLER_BOILERPLATE = /^(?:sound|video|subtitle|text|timed ?text|closed caption|hint|gpac|apple|mainconcept|isomedia|core media|l-smash)\b.*(?:handler|media|text|caption)?$|handler$/i;
 const titleOf = (s) => {
   if (s.tags?.title) return s.tags.title;
@@ -67,9 +65,9 @@ const titleOf = (s) => {
 const fillFromProbe = (result, out) => {
   const data = JSON.parse(out);
   result.duration = parseFloat(data.format?.duration) || 0;
-  // Where the file's clock begins. Nearly always 0 (or a few ms either way);
-  // a cut from a TV capture can start seconds in, and the offset copy jobs
-  // (-copyts) carry that into the player's clock — see routes/stream.js.
+  // Where the file's clock begins. Nearly always 0, but a cut from a TV capture can
+  // start seconds in, and the offset copy jobs (-copyts) carry that into the player's
+  // clock (routes/stream.js).
   result.start = parseFloat(data.format?.start_time) || 0;
 
   let subIdx = 0;
@@ -77,13 +75,11 @@ const fillFromProbe = (result, out) => {
     if (s.codec_type === "video" && !result.video) {
       result.width = s.width || 0;
       result.height = s.height || 0;
-      // Video codec + bit depth: HEVC/AV1/10-bit play on TVs but not on most
-      // phones/desktops. Decodability is decided client-side (canPlayType) —
-      // the same file direct-plays on one device and transcodes on another.
+      // HEVC/AV1/10-bit play on TVs but not on most phones/desktops: the same file
+      // direct-plays on one device and transcodes on another.
       const depth = /(\d+)(?:le|be)$/.exec(s.pix_fmt || "");
-      // HDR flavour, for the format badges: Dolby Vision rides as side
-      // data (a DOVI configuration record), HDR10 / HLG as the transfer
-      // characteristic. Text for the UI, never a logo.
+      // HDR flavour, for the format badges: Dolby Vision rides as side data (a DOVI
+      // configuration record), HDR10 / HLG as the transfer characteristic.
       const side = (s.side_data_list || []).map((d) => String(d.side_data_type || "").toLowerCase());
       const dv = side.some((t) => t.includes("dovi") || t.includes("dolby vision"));
       const transfer = String(s.color_transfer || "").toLowerCase();
@@ -96,13 +92,10 @@ const fillFromProbe = (result, out) => {
         // drifts, and providers say which rate theirs was timed for
         fps: frameRate(s.avg_frame_rate) || frameRate(s.r_frame_rate) || null,
       };
-      // What a device's decoder has to be able to do (media/playpath.js —
-      // direct play by the device's own report, TV round 2026-10-19): the
-      // profile ("Main 10", "High"), the level, and a Dolby Vision file's
-      // profile and fallback layer (1 = HDR10, 4 = HLG, 2 = SDR, 0 = none).
-      // Asked of files probed from now on, WITHOUT a new PROBE_VERSION (that
-      // would re-probe the whole library at once): an older record simply
-      // has none of them, and the decision reads the bit depth instead.
+      // What a device's decoder has to be able to do (media/playpath.js): the profile
+      // ("Main 10", "High"), the level, and a Dolby Vision file's profile and fallback
+      // layer (1 = HDR10, 4 = HLG, 2 = SDR, 0 = none). Added WITHOUT a new PROBE_VERSION,
+      // so older records have none of them and the decision reads the bit depth instead.
       if (s.profile) result.video.profile = String(s.profile);
       if (Number.isFinite(s.level) && s.level > 0) result.video.level = s.level;
       const dvRec = (s.side_data_list || []).find((d) => d && d.dv_profile != null);
@@ -169,12 +162,9 @@ const probe = (videoPath) => {
   return result;
 };
 
-// The same probe without holding the event loop: ffprobe runs as a child the
-// server WAITS for instead of one it blocks on. The library enricher uses
-// this one — a blocking probe froze every request, picture and video segment
-// for the length of each ffprobe run (160 ms a file on a two-core box, 300 new
-// files = 48 s of freezes). Same question, same
-// answer, same cache entry; a file is still probed one at a time.
+// The same probe, answer and cache entry without holding the event loop: a blocking
+// ffprobe is 160 ms a file on a two-core box, 48 s of freezes for 300 new files.
+// Files are still probed one at a time.
 const probeAsync = async (videoPath) => {
   if (!config.ffmpegAvailable) return null;
 
@@ -210,11 +200,9 @@ const probeAsync = async (videoPath) => {
 
 const getCached = (videoPath) => store.data[videoPath] || null;
 
-// True when the file has no up-to-date probe result (used by the enricher).
-// `mtime`: the file's date as the caller knows it (the library walk) — a file
-// REPLACED under the same name (a better copy downloaded over it) has a new
-// date, and its old probe (length, tracks, codecs) is no answer for it. It
-// used to be kept for ever: only the probe version was compared.
+// True when the file has no up-to-date probe result (used by the enricher). `mtime`:
+// the file's date as the library walk knows it. A file REPLACED under the same name
+// has a new date, and its old probe is no answer for it.
 const needsProbe = (videoPath, mtime = null) => {
   const entry = store.data[videoPath];
   if (!entry || entry.v !== PROBE_VERSION) return true;

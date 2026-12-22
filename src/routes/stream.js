@@ -19,7 +19,7 @@ const stillsLib = lazy(require, "../media/stills");
 // before it deletes anything.
 const inuse = require("../lib/inuse");
 router.use(["/stream/video/:id", "/stream/hls/:id", "/stream/transcode/:id", "/stream/download/:id", "/stream/prepared/:id"], (req, res, next) => {
-  inuse.touch(req.params.id);
+  if (req.query.warm !== "1") inuse.touch(req.params.id); // (&warm=1: read ahead of a start; nobody is watching yet)
   next();
 });
 
@@ -272,37 +272,51 @@ const extImgInflight = new Map(); // url -> promise (a row of 20 cards must fetc
 const extImgFails = new Map(); // url -> failedAt
 const EXT_FAIL_TTL = 5 * 60 * 1000;
 const EXT_WAIT_MS = 4000;
+const extImgBytes = async (url) => {
+  // Redirects are validated hop-by-hop against the same allow-list — an
+  // open redirect on a CDN must not turn this into a fetch of anything.
+  let target = url;
+  let res = null;
+  for (let hop = 0; hop < 3; hop++) {
+    // (Wikimedia refuses requests with no descriptive User-Agent)
+    // (lib/upstream.js: timeout over the whole picture, a fair share per
+    // picture host, its breaker, the size cap while reading)
+    res = await require("../lib/upstream").fetch(target, { timeoutMs: 15000, maxBytes: MAX_EXT_IMAGE_BYTES, redirect: "manual", headers: { "User-Agent": "Aurora/1.6 (personal media server)" } });
+    if (res.status < 300 || res.status >= 400) break;
+    const loc = new URL(res.headers.get("location") || "", target).href;
+    if (!extAllowed(loc)) throw new Error("redirect off allow-list");
+    target = loc;
+    res = null;
+  }
+  if (!res || !res.ok) throw new Error(`upstream ${res ? res.status : "redirect loop"}`);
+  const len = parseInt(res.headers.get("content-length") || "0", 10);
+  if (len > MAX_EXT_IMAGE_BYTES) throw new Error("image too large");
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length > MAX_EXT_IMAGE_BYTES) throw new Error("image too large");
+  if (buf.length < MIN_IMAGE_BYTES || !magicOk(buf)) throw new Error("not an image");
+  return buf;
+};
+const keepExtImage = async (file, buf) => {
+  const tmp = `${file}.tmp`;
+  // (not blocking: this is on the way to answering the request)
+  await fs.promises.writeFile(tmp, buf);
+  await fs.promises.rename(tmp, file);
+  try { require("../lib/imgcheck").forget(file); } catch {}
+  if (++extImgWrites % 100 === 0) extImgSweep();
+};
+// The picture behind a title, when a better one is known (media/backdrop.js). Whoever asked waits
+// a little for it; a later one takes the first one's place on disk.
+const backdrops = lazy(require, "../media/backdrop");
+const BETTER_WAIT_MS = 1500;
 const fetchExtImage = (url, file) => {
   let p = extImgInflight.get(url);
   if (p) return p;
   p = (async () => {
-    // Redirects are validated hop-by-hop against the same allow-list — an
-    // open redirect on a CDN must not turn this into a fetch of anything.
-    let target = url;
-    let res = null;
-    for (let hop = 0; hop < 3; hop++) {
-      // (Wikimedia refuses requests with no descriptive User-Agent)
-      // (lib/upstream.js: timeout over the whole picture, a fair share per
-      // picture host, its breaker, the size cap while reading)
-      res = await require("../lib/upstream").fetch(target, { timeoutMs: 15000, maxBytes: MAX_EXT_IMAGE_BYTES, redirect: "manual", headers: { "User-Agent": "Aurora/1.6 (personal media server)" } });
-      if (res.status < 300 || res.status >= 400) break;
-      const loc = new URL(res.headers.get("location") || "", target).href;
-      if (!extAllowed(loc)) throw new Error("redirect off allow-list");
-      target = loc;
-      res = null;
-    }
-    if (!res || !res.ok) throw new Error(`upstream ${res ? res.status : "redirect loop"}`);
-    const len = parseInt(res.headers.get("content-length") || "0", 10);
-    if (len > MAX_EXT_IMAGE_BYTES) throw new Error("image too large");
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length > MAX_EXT_IMAGE_BYTES) throw new Error("image too large");
-    if (buf.length < MIN_IMAGE_BYTES || !magicOk(buf)) throw new Error("not an image");
-    const tmp = `${file}.tmp`;
-    // (not blocking: this is on the way to answering the request)
-    await fs.promises.writeFile(tmp, buf);
-    await fs.promises.rename(tmp, file);
-    try { require("../lib/imgcheck").forget(file); } catch {}
-    if (++extImgWrites % 100 === 0) extImgSweep();
+    const buf = await extImgBytes(url);
+    const better = backdrops().isOne(url) ? backdrops().betterThan(url, buf).then((u) => u && extImgBytes(u)).catch(() => null) : null;
+    const now = better && await Promise.race([better, new Promise((r) => setTimeout(r, BETTER_WAIT_MS))]);
+    await keepExtImage(file, now || buf);
+    if (better && now === undefined) better.then((b) => b && keepExtImage(file, b)).catch(() => {});
     return file;
   })();
   p.startedAt = Date.now();
@@ -360,7 +374,8 @@ const sendArt = async (res, file, width, blur) => {
 router.get("/img/ext", async (req, res) => {
   const url = String(req.query.u || "");
   if (!extAllowed(url)) return res.status(403).send("host not allowed");
-  const file = path.join(EXT_IMG_DIR, crypto.createHash("md5").update(url).digest("hex") + ".img");
+  // (+ "#2": the small backgrounds kept before 1.16 are fetched again)
+  const file = path.join(EXT_IMG_DIR, crypto.createHash("md5").update(backdrops().isOne(url) ? url + "#2" : url).digest("hex") + ".img");
   try {
     if (!validImageFile(file)) {
       const failedAt = extImgFails.get(url) || 0;

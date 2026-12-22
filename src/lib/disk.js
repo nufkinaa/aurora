@@ -1,6 +1,5 @@
-// Free-space lookup for a folder. Shared by the admin disk panel and the
-// download queue, which auto-approves requests while the library volume still
-// has room and only falls back to asking an admin when it doesn't.
+// Free space of a folder, for the admin's disk panel and the download queue (which
+// asks an admin only when the volume runs short).
 const fs = require("fs");
 
 const shape = (s) => ({
@@ -10,10 +9,9 @@ const shape = (s) => ({
   freePct: s.blocks > 0 ? (s.bavail / s.blocks) * 100 : null,
 });
 
-// A folder on a NETWORK drive is never asked here: a statfs on a hung NFS
-// mount waits for ever (in the thread pool, or on the event loop for the
-// Sync form). Its numbers come from lib/drives' last check, made in a child
-// process with a deadline — null while it is not answering.
+// A folder on a NETWORK drive is never asked here: a statfs on a hung NFS mount
+// waits for ever. Its numbers come from lib/drives' last check, made in a child
+// process with a deadline; null while it is not answering.
 const fromDrives = (dir) => {
   try { return require("./drives").spaceOf(dir); } catch { return undefined; }
 };
@@ -42,15 +40,11 @@ const spaceSync = (dir) => {
   }
 };
 
-// Free bytes for the stream routes' "disk nearly full" guards, kept fresh
-// OFF the event loop (2026-10-26). Those guards ran a statfsSync on every
-// playlist request; "a sub-millisecond syscall" is true of a quiet disk, but
-// on this house PC's system disk under an evening's start (a nearly full QLC
-// NVMe busy writing stream segments) one call waited 12–22 s with every
-// request in the house behind it. Now: the first
-// ask for a folder is answered as before (once per process), after that the
-// last known value, refreshed in the background when older than maxAgeMs. A
-// guard that refuses under 2 GB free cannot be fooled by a few seconds' age.
+// Free bytes for the stream routes' "disk nearly full" guards, kept fresh OFF the
+// event loop: under heavy writes one statfsSync waited 12 to 22 s with every request
+// behind it. The first ask for a folder is answered synchronously; after that the
+// last known value, refreshed in the background when older than maxAgeMs. A guard at
+// 2 GB can live with a few seconds' age.
 const free = new Map(); // dir -> { bytes, at, refreshing }
 const freeBytesCached = (dir, maxAgeMs = 5000, now = Date.now()) => {
   const hit = free.get(dir);

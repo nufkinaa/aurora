@@ -1,9 +1,7 @@
-// Home's everyday remarks: nothing special is known, only the part of the
-// day.
+// Home's everyday remarks: nothing special is known, only the part of the day.
 //
-// A line's id is its kind's code + its place in the list (1-based), so:
-// NEVER reorder or delete a line — to retire one, put `null` in its place
-// (the picker skips it and the ids after it stay what they were).
+// A line's id is its kind's code + its place in the list (1-based), so NEVER reorder
+// or delete a line: to retire one, put `null` in its place.
 "use strict";
 
 module.exports = {
