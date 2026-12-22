@@ -40,7 +40,7 @@ export const openPerson = (who, { inPlayer = false } = {}) => {
   const story = el("button", { type: "button", class: "person-story focusable", "data-ui": "person.story", "aria-expanded": "false", onclick: () => story.setAttribute("aria-expanded", String(story.classList.toggle("open"))) });
   const films = el("div", { class: "grid" }, ...placeholders(10));
   const dlg = openDialog({
-    title: who.name, sub: who.role || "\u00a0", label: who.name, size: "l", cls: "person", wrapCls: "person-wrap", closeUi: "person.close", body: [story, films],
+    title: who.name, sub: who.role || "\u00a0", label: who.name, size: "l", cls: "person", wrapCls: "person-wrap", closeUi: "person.close", body: [story, films], // data-ui
     onClose: () => { clearTimeout(timer); window.removeEventListener("hashchange", away); if (open === dlg) open = null; },
   });
   open = dlg;

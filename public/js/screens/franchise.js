@@ -48,7 +48,7 @@ export const renderFranchise = async (root, params = {}) => {
     }, o.label)));
     const parts = (pg.entries || []).map(asItem);
     const up = parts.find((x) => x.part.state === "started") || parts.find((x) => x.part.state !== "watched" && !x.part.optional);
-    next.replaceChildren(...(up ? [leadOf(up, { small: [up.part.state === "started" ? "You started this one" : "Next for you", up.part.position ? `Part ${up.part.position}` : null].filter(Boolean).join(" \u00b7 "), label: "Next for you", ui: "franchise.next" })] : []));
+    next.replaceChildren(...(up ? [leadOf(up, { small: [up.part.state === "started" ? "You started this one" : "Next for you", up.part.position ? `Part ${up.part.position}` : null].filter(Boolean).join(" \u00b7 "), label: "Next for you", place: "franchise" })] : []));
     if (grid) grid.stop();
     grid = titleGrid({ make: (x, i) => {
       const n = card(x, { tick: true, words: lineOf, eager: i < 12 });

@@ -10,16 +10,21 @@ import { pageHref } from "./finds.js";
 import { playNow } from "./playnow.js";
 
 const LEAD_W = 640;
+const UI = { // what its controls are called, by where it stands
+  search: { play: "search.best.play", list: "search.best.mylist", more: "search.best.more", open: "search.best.open" }, // data-ui
+  franchise: { play: "franchise.next.play", list: "franchise.next.mylist", more: "franchise.next.more", open: "franchise.next.open" }, // data-ui
+};
 // episode: { season, episode, title } it is about. small: a line over the name.
-// ui: the start of its controls' names. onLeave: something of it was pressed.
-export const leadOf = (item, { episode = null, small = null, label = "Best match", ui = "search.best", onLeave = () => {} } = {}) => {
+// place: where it stands (UI, above). onLeave: something of it was pressed.
+export const leadOf = (item, { episode = null, small = null, label = "Best match", place = "search", onLeave = () => {} } = {}) => {
+  const ui = UI[place];
   const phone = viewWidth() <= 760;
   const show = item.type === "show";
   const page = pageHref(item, episode);
   const open = () => { onLeave(item); navigate(page); };
   const art = phone ? item.cover || item.poster || backupPosterUrl(item) : landscapeOf(item) || item.cover || item.poster;
-  const play = playButton("Play", () => { onLeave(item); playNow(item, { episode, button: play }); }, { "data-ui": `${ui}.play` });
-  const list = canList(item) && el("button", { type: "button", class: "btn btn-icon focusable", "data-ui": `${ui}.mylist`, onclick: () => setInMyList(item, !inMyList(item)) });
+  const play = playButton("Play", () => { onLeave(item); playNow(item, { episode, button: play }); }, { "data-ui": ui.play });
+  const list = canList(item) && el("button", { type: "button", class: "btn btn-icon focusable", "data-ui": ui.list, onclick: () => setInMyList(item, !inMyList(item)) });
   const paintList = () => {
     if (!list) return;
     const on = inMyList(item);
@@ -29,7 +34,7 @@ export const leadOf = (item, { episode = null, small = null, label = "Best match
     list.title = list.getAttribute("aria-label");
   };
   paintList();
-  const more = moreButton(null, { "data-ui": `${ui}.more` });
+  const more = moreButton(null, { "data-ui": ui.more });
   more.onclick = (e) => openCardMenu(more, item, {}, { keys: e.detail === 0 });
   const facts = [
     item.rating ? el("span", { class: "score", html: `${icons.star}<span>${item.rating}</span>` }) : null,
@@ -39,7 +44,7 @@ export const leadOf = (item, { episode = null, small = null, label = "Best match
   ].filter(Boolean);
   const story = item.synopsis || item.overview;
   const node = el("section", { class: `find-best${phone ? " slim" : ""}`, "aria-label": label },
-    el("a", { class: "find-art focusable", href: page, "data-ui": `${ui}.open`, "aria-label": item.title, onclick: () => onLeave(item) },
+    el("a", { class: "find-art focusable", href: page, "data-ui": ui.open, "aria-label": item.title, onclick: () => onLeave(item) },
       art ? posterImg(art, item.title, "card-poster", "card-fallback", { w: phone ? 240 : LEAD_W, eager: true, backup: item.cover || backupPosterUrl(item) }) : el("div", { class: "card-fallback" }, item.title)),
     el("div", { class: "find-say" },
       small ? el("div", { class: "find-small" }, small) : null,
