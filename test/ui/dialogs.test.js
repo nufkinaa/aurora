@@ -41,7 +41,7 @@ ui.test("a question that deletes: Enter, the X and a press outside all say no; o
 ui.test("a question over a dialog: Escape closes only the question, and the typing goes on where it was", async ({ page, goto, signIn, freshProfile }) => {
   await signIn(await freshProfile());
   await goto("#/");
-  await page.evaluate(() => document.dispatchEvent(new Event("aurora-report")));
+  await page.evaluate(async () => { (await import("/js/report.js")).showReportSheet(); });
   const field = page.locator(".report-doing");
   await field.fill("It stopped");
   await page.evaluate(async () => { (await import("/js/ui.js")).confirmSheet({ title: "Remove it?", text: "A question.", ok: "Remove", cancel: "Keep it", danger: true }); });
