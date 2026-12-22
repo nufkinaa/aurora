@@ -1,13 +1,14 @@
 // Who is watching: the faces, and the password of the one you press, in its place. The person who
 // used this device last stands first and larger. The page is js/door.js.
 import { el, icons, reducedMotion } from "../ui.js";
-import { api, setAuthToken } from "../api.js";
+import { api, setAuthToken, trustEarly } from "../api.js";
 import { state, setProfile, loadProfiles, recentProfileIds } from "../state.js";
 import { doorPage, faceOf, ask, question, quiet, keepSwitch, whyNot, cap } from "../door.js";
 import { rememberProfile, savedToken, keepHere, setKeep } from "../store.js";
 import { showClaim } from "../claim.js";
 import { showLoginScreen } from "./login.js";
 import { showResetWall } from "../resetwall.js";
+import { bringToken } from "../session.js";
 import { profilePicked } from "../telemetry.js"; // [analytics]
 
 // From this many faces on, a field to find one
@@ -83,6 +84,7 @@ export const showProfileGate = (onChosen, { dismissable = false, pick = null } =
     state.user = (meta && meta.user) || null; // (an unlock may keep this device signed in)
     profilePicked(); // [analytics] a face accepted -> Home usable
     await setProfile(p, token);
+    bringToken();
     onChosen(p);
   };
   // Where sign-ins are being set up: a name to sign in with, once. Back: nothing is kept.
@@ -195,12 +197,11 @@ export const showProfileGate = (onChosen, { dismissable = false, pick = null } =
         if (meta) await enterNamed(p, meta.token || null, meta);
         return;
       }
-      // Kept signed in here, or this tab still holds the unlock: nothing to type.
+      // Kept signed in here, or this tab still holds the unlock: nothing to type, and for
+      // somebody signed in nothing to wait for (session.js bringToken).
       if (kept && kept.profileId === p.id) {
-        try {
-          const r = await api.sessionProfileToken();
-          if (r.token && r.profileId === p.id) return await enterNamed(p, r.token, { user: kept });
-        } catch {}
+        trustEarly();
+        return await enterNamed(p, savedToken(p.id), { user: kept });
       }
       const tok = savedToken(p.id);
       if (tok) {

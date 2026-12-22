@@ -4,9 +4,9 @@
 // boot path already knows where a tab without a sign-in belongs (the sign-in
 // screen when the server requires one, the profile wall otherwise).
 import { toast } from "./ui.js";
-import { api } from "./api.js";
+import { api, setAuthToken } from "./api.js";
 import { state } from "./state.js";
-import { ls } from "./store.js";
+import { ls, rememberProfile } from "./store.js";
 
 let leaving = false;
 export const backToSignIn = (message) => {
@@ -17,6 +17,23 @@ export const backToSignIn = (message) => {
   ls.drop("aurora-early");
   toast(message);
   setTimeout(() => location.reload(), 1500);
+};
+
+// Signed in as the profile that has just been opened: the cookie let them in at once, and the
+// unlock token (the phone remote carries it) follows here (main.js, screens/profiles.js). Faces may
+// have stood open for hours: a sign-in that has ended meanwhile, or is another person's by now,
+// is found out here.
+export const bringToken = async () => {
+  const p = state.profile;
+  if (!p || state.token || !p.hasPassword || !state.user || state.user.profileId !== p.id) return;
+  let r = {};
+  try { r = await api.sessionProfileToken(); }
+  catch (e) { if (!e || e.status !== 401 || e.signinRequired || e.signedOut) return; }
+  if (state.token || !state.profile || state.profile.id !== p.id) return;
+  if (r.profileId !== p.id) return backToSignIn("Your sign-in ended. Sign in again.");
+  state.token = r.token;
+  setAuthToken(r.token);
+  rememberProfile(p.id, r.token);
 };
 
 // main.js sets this once the app is up. Before that, boot is the one

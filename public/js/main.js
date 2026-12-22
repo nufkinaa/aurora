@@ -15,9 +15,9 @@ import { askNews } from "./news.js";
 import { watchDownloads } from "./arrivals.js";
 import { route, startRouter, navigate } from "./router.js";
 import { state, loadProfiles, setProfile, refreshPersonPrefs, isKids } from "./state.js";
-import { api, setAuthToken, forgetWarm } from "./api.js";
+import { api, setAuthToken, forgetWarm, trustEarly } from "./api.js";
 import { connect, reconnect, onMessage } from "./ws.js";
-import { appRunning, onSigninRequired, onSignedOut } from "./session.js";
+import { appRunning, bringToken, onSigninRequired, onSignedOut } from "./session.js";
 import { showResetWall, resetWallUp } from "./resetwall.js";
 import { renderHome } from "./screens/home.js";
 import { showProfileGate } from "./screens/profiles.js";
@@ -498,10 +498,18 @@ const boot = async () => {
 
   // Enter a profile without the gate when we safely can: password-free ones
   // freely, protected ones if this browser session still holds a valid
-  // unlock token (survives reloads, not a browser restart) — or, new with
-  // sign-in, if the SIGNED-IN account is this profile: the session was
-  // minted by the same password, so it converts to an unlock token.
+  // unlock token (survives reloads, not a browser restart) — or at once if the
+  // SIGNED-IN account is this profile.
   const enterProtectedWithToken = async (p, afterReset = false) => {
+    // Signed in as this very profile: the cookie opens everything of it, so nothing is waited for.
+    // The unlock token follows by itself.
+    if (state.user && state.user.profileId === p.id) {
+      trustEarly();
+      await setProfile(p, savedToken(p.id));
+      bringToken();
+      await claimGateThenStart(p);
+      return true;
+    }
     const tok = savedToken(p.id);
     if (tok) {
       setAuthToken(tok);
@@ -531,16 +539,6 @@ const boot = async () => {
         setAuthToken(null);
         return enterProtectedWithToken(p, true);
       }
-    }
-    if (state.user && state.user.profileId === p.id) {
-      try {
-        const r = await api.sessionProfileToken();
-        if (r.token && r.profileId === p.id) {
-          await setProfile(p, r.token);
-          await claimGateThenStart(p);
-          return true;
-        }
-      } catch {}
     }
     return false;
   };

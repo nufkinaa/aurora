@@ -88,7 +88,7 @@ const reportedAboutBoot = (page) => page.evaluate(async () => {
   return [...tel._state.book.seen].filter((s) => /\/api\/(me|server-info|profiles|home)/.test(s));
 });
 
-ui.test("sign-in required, a signed-in visitor comes back: straight to Home, every boot question asked once — from the page — and none refused", {
+ui.test("sign-in required, a signed-in visitor comes back: straight to Home, every boot question asked once — from the page, with the cookie alone — and none refused; the next day too", {
   allow: [WALL_401],
 }, async ({ page, goto, api, profiles }) => {
   const p = profiles.regular;
@@ -99,24 +99,28 @@ ui.test("sign-in required, a signed-in visitor comes back: straight to Home, eve
     await signInWith(page, p.username, p.password);
     await waitForScreen(page);
     assert.equal(await page.evaluate(() => localStorage.getItem("aurora-authmode")), "closed");
-    assert.equal(await page.evaluate(() => localStorage.getItem("aurora-early")), "token");
+    assert.equal(await page.evaluate(() => localStorage.getItem("aurora-early")), "session");
 
-    r.mark();
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await waitForScreen(page);
-    await page.waitForSelector("#app .screen :is(h1, h2, .card)");
-    await inside(page, "Regular");
-    for (const q of ["me", "info", "profiles", "state", "home"]) assert.equal(r.early(q), 1, `${q}: asked from the page`);
-    // boot took each of those answers instead of asking again (the history is
-    // read a second time by design: once to prove the unlock token, once on entry)
-    for (const q of ["me", "profiles", "home"]) assert.equal(r.late(q), 0, `${q}: asked a second time`);
-    assert.ok(r.late("state") <= 1);
-    assert.ok(r.of("me")[0].token && r.of("state")[0].token && r.of("home")[0].token, "asked with the tab's unlock token, as boot asks");
-    assert.deepEqual(r.log.refused, [], "nothing was refused");
-    const seen = await r.seen();
-    assert.deepEqual(seen.surfaces, ["screen"], "no sign-in screen, no profile wall on the way in");
-    assert.deepEqual(seen.toasts, []);
-    assert.deepEqual(await reportedAboutBoot(page), []);
+    for (const day of ["the same tab", "the next day"]) {
+      // (opened again: the tab, and the unlock it held, are gone — the sign-in is not)
+      if (day === "the next day") await page.evaluate(() => sessionStorage.clear());
+      r.mark();
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await waitForScreen(page);
+      await page.waitForSelector("#app .screen :is(h1, h2, .card)");
+      await inside(page, "Regular");
+      for (const q of ["me", "info", "profiles", "state", "home"]) assert.equal(r.early(q), 1, `${day}: ${q} is asked from the page`);
+      // boot took each of those answers instead of asking again
+      for (const q of ["me", "profiles", "state", "home"]) assert.equal(r.late(q), 0, `${day}: ${q} asked a second time`);
+      for (const q of ["state", "home"]) assert.equal(r.of(q)[0].token, false, `${day}: ${q} needs nothing but the cookie`);
+      assert.deepEqual(r.log.refused, [], `${day}: nothing was refused`);
+      const seen = await r.seen();
+      assert.deepEqual(seen.surfaces, ["screen"], `${day}: no sign-in screen, no profile wall on the way in`);
+      assert.deepEqual(seen.toasts, []);
+      assert.deepEqual(await reportedAboutBoot(page), []);
+      // the unlock token (the phone remote carries it) comes by itself, after the door
+      await page.waitForFunction((id) => sessionStorage.getItem(`aurora-token-${id}`), p.id);
+    }
   } finally {
     await setMode(api, "open");
   }
@@ -168,6 +172,43 @@ ui.test("sign-in required, the session ran out while the device was away: the si
     await answer(page, "password", p.password);
     await waitForScreen(page);
     await inside(page, "Lapsed");
+  } finally {
+    await setMode(api, "open");
+  }
+});
+
+ui.test("faces that stood open: the one who is signed in walks in with nothing to type; a sign-in that ended meanwhile is said, and the password is asked", {
+  allow: [/Failed to load resource.*40[13]/],
+}, async ({ page, context, goto, api, srv, profiles }) => {
+  const p = profiles.regular;
+  const faces = async () => {
+    await page.evaluate(() => import("/js/face.js").then((m) => m.switchProfile()));
+    await face(page, "Regular").waitFor();
+    await page.evaluate(() => sessionStorage.clear());
+  };
+  await setMode(api, "closed");
+  try {
+    await goto("#/", { wait: false });
+    await signInWith(page, p.username, p.password);
+    await waitForScreen(page);
+    await setMode(api, "transition");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await waitForScreen(page);
+
+    await faces();
+    await face(page, "Regular").click();
+    await inside(page, "Regular");
+    await page.waitForFunction((id) => sessionStorage.getItem(`aurora-token-${id}`), p.id);
+
+    await faces();
+    const cookie = (await context.cookies(srv.url)).map((c) => `${c.name}=${c.value}`).join("; ");
+    assert.equal((await api.call("POST", "/api/auth/logout", {}, { cookie })).status, 200);
+    await face(page, "Regular").click();
+    await page.locator("#toasts", { hasText: "Your sign-in ended" }).waitFor();
+    await face(page, "Regular").click(); // (the page has loaded again)
+    await title(page, "Regular");
+    await answer(page, "password", p.password);
+    await inside(page, "Regular");
   } finally {
     await setMode(api, "open");
   }
