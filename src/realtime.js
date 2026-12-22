@@ -246,7 +246,12 @@ const party = require("./lib/party");
 const tellParties = () => broadcastEach((c, ws) => ({ type: "party_list", parties: party.list(c.profileId || ws.profileId || null) }));
 // Asked in: a word in their open apps, else on their phone.
 const askIn = (client, to) => {
-  const r = party.invite(client, to);
+  const from = (client.ws && client.ws.profileId) || client.profileId;
+  if (!from || !Array.isArray(to) || !to.length) return {};
+  const at = party.of(client);
+  const title = at && require("./routes/household")._internals.titleFrom(at.item);
+  const hh = require("./media/household").instance();
+  const r = party.invite(client, to.filter((id) => hh.askState(from, id, title) === "ok"));
   if (r.error || !r.fresh.length) return r;
   const by = client.profile || "Someone";
   for (const id of r.fresh) {

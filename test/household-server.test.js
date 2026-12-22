@@ -8,6 +8,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { skip } = require("./support/media");
+const until = require("./support/until");
 
 
 test("household recommendations, end to end", { skip, timeout: 240000 }, async (t) => {
@@ -199,6 +200,44 @@ test("household recommendations, end to end", { skip, timeout: 240000 }, async (
       assert.equal(after.unseen, 0);
       const home = await api.get(`/api/home?profile=${avi.id}`);
       assert.equal(home.rows.find((r) => r.id === "household").sub, undefined);
+    });
+
+    await t.test("watching together: the people asked in hear of it at once, nobody else sees it, an 18+ film asks no kid", async () => {
+      const WebSocket = require("ws");
+      const open = (p) => new Promise((ok, no) => {
+        const ws = new WebSocket(srv.url.replace(/^http/, "ws"));
+        const got = [];
+        ws.on("message", (m) => got.push(JSON.parse(m)));
+        ws.on("error", no);
+        ws.on("open", () => { ws.send(JSON.stringify({ type: "hello", profile: p.name, profileId: p.id })); ok({ ws, got, say: (m) => ws.send(JSON.stringify(m)), of: (type) => got.filter((m) => m.type === type) }); });
+      });
+      await api.post(`/api/profiles/${avi.id}/household/settings`, { on: true, muted: [] });
+      await api.post(`/api/profiles/${ben.id}/household/settings`, { on: true, muted: [dana.id] }, benH);
+      const list = (await api.get(`/api/profiles/${dana.id}/recommend/people?key=lib:${film2.id}&type=movie&together=1`)).people;
+      assert.equal(list.find((p) => p.id === noa.id).state, "kids");
+      assert.equal(list.find((p) => p.id === ben.id).state, "ok", "a muted sender never knows");
+      const [d, a, b, n, x] = await Promise.all([dana, avi, ben, noa, lock].map(open));
+      try {
+        d.say({ type: "party_create", item: { id: film2.id, title: film2.title, type: "movie" }, to: [avi.id, ben.id, noa.id] });
+        await until(() => d.of("party_created").length && a.of("party_invite").length);
+        const code = d.of("party_created")[0].party.code;
+        assert.equal(a.of("party_invite")[0].by, "Dana");
+        assert.equal(a.of("party_invite")[0].party.code, code);
+        await until(() => a.of("party_list").length && x.of("party_list").length);
+        assert.deepEqual(a.of("party_list").at(-1).parties.map((p) => p.code), [code]);
+        for (const [who, c] of [["muted", b], ["kid", n], ["not asked", x]]) {
+          assert.equal(c.of("party_invite").length, 0, who);
+          assert.deepEqual(c.of("party_list").at(-1).parties, [], who);
+        }
+        assert.equal((await api.get(`/api/party?profile=${avi.id}`)).parties.length, 1);
+        assert.equal((await api.get("/api/party")).parties.length, 0);
+        // …and one more while it runs
+        d.say({ type: "party_ask", to: [lock.id, eve ? eve.id : "none"] });
+        d.say({ type: "party_leave" });
+        await until(() => a.of("party_list").at(-1).parties.length === 0);
+      } finally {
+        for (const c of [d, a, b, n, x]) c.ws.close();
+      }
     });
   } finally {
     await srv.stop();

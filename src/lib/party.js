@@ -251,6 +251,9 @@ const join = (client, code, send, { device } = {}) => {
   return { party: publicParty(p, key) };
 };
 
+// The party this socket is in, as it is kept (its `item`).
+const of = (client) => (partyOf(client) || {}).p || null;
+
 const partyOf = (client) => {
   const code = byClient.get(client.id);
   const p = code && parties.get(code);
@@ -443,6 +446,6 @@ const configure = (o = {}) => {
 };
 
 module.exports = {
-  create, invite, join, leave, drop, setItem, setState, setBuffering, react, get, list, configure,
+  create, of, invite, join, leave, drop, setItem, setState, setBuffering, react, get, list, configure,
   _internals: { parties, byClient, keyOfClient, sanitizeItem, publicParty, memberKey, opts },
 };

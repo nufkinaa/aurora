@@ -9,6 +9,7 @@
 //   GET  /api/profiles/:id/recommend/people?key=tt…|lib:…&type=movie|show
 //        -> { people: [{ id, name, avatar, avatarImage, color, kids, state, line, waitMin, note?, might? }],
 //             noteMax, perPerson, perHour }
+//        &together=1: who can be asked in to watch it (state ok | off | kids)
 //   POST /api/profiles/:id/recommend { to: [ids], title: { id } | { imdbId, type, title, … }, note }
 //        -> { sent: [{ to, name, updated }], refused: [{ to, name, reason, line, waitMin? }], line }
 //   GET  /api/profiles/:id/household?from=<id>&slim=1
@@ -119,6 +120,7 @@ const recCard = (g, slim) => {
 
 router.get("/api/profiles/:id/recommend/people", gate, async (req, res) => {
   const title = titleFromKey(req.query.key, req.query.type);
+  if (req.query.together) return res.json({ people: hh().askable(req.params.id, title) }); // (who can be asked in to watch it)
   const people = hh().peopleFor(req.params.id, title);
   // Who might love it (a guess from what they watch; what they said about a title is never told)
   if (title && title.imdbId) {

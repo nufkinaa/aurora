@@ -360,3 +360,19 @@ test("a damaged store is read as empty, never thrown on", () => {
   assert.deepEqual(hh.forRecipient("avi").items, []);
   assert.equal(hh.send("dana", ["avi"], T(1), "").sent.length, 1);
 });
+
+test("asking somebody in to watch: not who takes nothing, not above an age, and a muted sender never knows", () => {
+  const { hh } = rig();
+  const st = (to, t = T(1)) => hh.askState("dana", to, t);
+  assert.equal(st("avi"), "ok");
+  for (const nobody of ["dana", "lock", "nobody"]) assert.equal(st(nobody), "unknown");
+  assert.equal(st("noa", { imdbId: "tt1000001", title: "Fine" }), "ok");
+  assert.equal(st("noa", { imdbId: "tt1000002", title: "Old" }), "kids");
+  assert.equal(st("noa", null), "kids", "what it is is not known");
+  hh.setSettings("avi", { muted: ["dana"] });
+  assert.equal(st("avi"), "muted");
+  assert.equal(hh.askable("dana", T(1)).find((p) => p.id === "avi").state, "ok");
+  hh.setSettings("avi", { muted: [], on: false });
+  assert.equal(st("avi"), "off");
+  assert.equal(hh.askable("dana", T(1)).find((p) => p.id === "avi").line, "Not taking invitations");
+});
