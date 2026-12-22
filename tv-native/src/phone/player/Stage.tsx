@@ -8,6 +8,7 @@ import {canLower, tryLoading} from '../../playback/parts/asks';
 import {nameOf} from '../../playback/parts/label';
 import {swarmNow} from '../../playback/parts/swarm';
 import {NO_FILE, Session} from '../../playback/session';
+import {onMessage} from '../../realtime';
 import AuroraHeroArt from '../../specs/AuroraHeroArtNativeComponent';
 import {colors, size, type} from '../theme';
 import Btn from '../ui/Btn';
@@ -57,6 +58,10 @@ export default function Stage({p, place}: {p: Session; place: Place}) {
   }, []);
   const wrong = loadErr ? loadErr.title : error;
   const again = loadErr ? loadErr.retry !== false : error !== NO_FILE;
+  // No answer at all: the line is to blame, and when it is back the film starts without being asked.
+  const noLine = !!loadErr && again && /^(Cannot reach server|No server configured)?$/.test(loadErr.detail || '');
+  useEffect(() => (noLine ? onMessage('welcome', () => tryLoading(p)) : undefined), [p, noLine]);
+  const detail = noLine ? 'It starts by itself when the connection is back' : loadErr?.detail;
   const swarm = p.isTorrent && !wrong ? swarmNow(p) : null;
   const words =
     slow === 'big'
@@ -103,7 +108,7 @@ export default function Stage({p, place}: {p: Session; place: Place}) {
       {wrong ? (
         <View style={[s.say, {paddingHorizontal: place.side}]} accessibilityLiveRegion="polite">
           <Text style={[type.sheet, s.middle]}>{wrong}</Text>
-          {loadErr?.detail ? <Text style={[type.body, s.middle, s.detail]}>{loadErr.detail}</Text> : null}
+          {detail ? <Text style={[type.body, s.middle, s.detail]}>{detail}</Text> : null}
           <View style={s.acts}>
             {again ? <Btn primary uiId="player.retry" label="Try again" onPress={() => tryLoading(p)} /> : null}
             <Btn quiet={again} uiId="player.back" label="Back" onPress={p.leave} />

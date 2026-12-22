@@ -161,7 +161,8 @@ export const usePhoneShell = (p: Session) => {
     // (`duration`: the film's shape is known with it)
     const tall = pictured || duration ? Math.min(height, width * (p.shape.h / p.shape.w)) : 0;
     const whole = !wide && fit === 'fit' && tall > 0;
-    const size = Math.round(CUE_PX[style.subSize] * WORDS);
+    // (upright the largest would leave two words to a line)
+    const size = Math.round(Math.min(CUE_PX[style.subSize] * WORDS, width / 13));
     const under = (height + tall) / 2 + 10;
     if (whole && style.subPos !== 'raised' && under < height - place.deck - (card ? CARD_TALL : 0) - 80) return {top: under, right: 0, sizePx: size};
     const bottom = whole ? Math.max(over, (height - tall) / 2 + 8) : cueBottomFor(style.subPos, over, height);

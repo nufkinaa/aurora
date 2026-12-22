@@ -46,7 +46,7 @@ jest.mock('../../src/phone/offline/store', () => ({
   noteOfflinePlayed: () => {},
   flushOfflineProgress: () => {},
 }));
-import {back, drawn, episode, film, last, mockServer, mockVideo, nav, next, open, render, report, said, start, wait} from './player-rig';
+import {back, drawn, episode, film, last, mockServer, mockVideo, nav, next, open, render, report, said, start, told, wait} from './player-rig';
 import * as line from '../../src/realtime';
 import {OfflinePlayerView} from '../../src/phone/screens/OfflinePlayer';
 
@@ -336,6 +336,17 @@ test('a last word of the source before counts for nothing once another is on its
 test('one that cannot be opened says so, with something to do about it', async () => {
   await open({id: 'x', title: 'Lost'}, {}, () => Promise.reject(new Error('gone')));
   expect(words()).toEqual(expect.arrayContaining(['Try again', 'Back']));
+});
+
+test('no line at the start: it says so, and starts by itself when the line is back', async () => {
+  let line_ = false;
+  await open(film, {}, () => (line_ ? Promise.resolve(film) : Promise.reject(new Error('Cannot reach server'))));
+  expect(said()).toContain('It starts by itself when the connection is back');
+  line_ = true;
+  await told('welcome', {});
+  await start();
+  expect(said()).not.toContain('Aurora gets no answer');
+  expect(words()).toContain('Pause');
 });
 
 // ---- a copy on the phone
