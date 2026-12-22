@@ -3,7 +3,7 @@
 import { el, icons, fmtClock } from "../ui.js";
 import { track } from "../usage.js";
 import { dataMode } from "../net.js";
-import { canOfferReplace, openReplaceSheet } from "../replaceCopy.js";
+import { canOfferReplace, openReplaceSheet, WRONG } from "../replaceCopy.js";
 import { reportContext, showReportSheet } from "../report.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
@@ -59,13 +59,14 @@ export const addGear = (player) => {
       : !isTorrent && item.id ? `#/movie/${encodeURIComponent(item.id)}?versions=1` : null;
   player.toVersions = () => player.goPage(versionsAt);
 
+  // What is wrong, said once: a better one is looked for at that press.
   const wrongLines = () => [
     heading("What is wrong?"),
-    !isTorrent && !item._offline && item.id && canOfferReplace()
-      ? choice({ words: "The picture, the sound or the subtitles", small: "Aurora finds another version", icon: icons.versions, ui: "player.replace", run: act(() => openReplaceSheet({ libraryId: item.id, title: name, onAll: player.toVersions })) }) : null,
+    ...(!isTorrent && !item._offline && item.id && canOfferReplace()
+      ? WRONG.map((w) => choice({ words: w.label, ui: "player.replace", run: act(() => openReplaceSheet({ libraryId: item.id, title: name, onAll: player.toVersions, why: w.id })) })) : []),
     player.activeIntro && player.activeIntro()
-      ? choice({ words: "Skip intro is at the wrong place", icon: icons.next, ui: "player.report", run: act(wrongPlace) }) : null,
-    choice({ words: "Something else", icon: icons.report, ui: "player.report", run: act(() => showReportSheet({ hint: "from the player" })) }),
+      ? choice({ words: "Skip intro is at the wrong place", ui: "player.report", run: act(wrongPlace) }) : null,
+    choice({ words: "Something else", ui: "player.report", run: act(() => showReportSheet({ hint: "from the player" })) }),
   ];
 
   player.panels.gear = {

@@ -274,6 +274,13 @@ const suite = (opts = {}) => {
       if (!wrappedPromo) await context.addInitScript(() => { try { localStorage.setItem("aurora.wrappedPromo.hidden.all", "1"); } catch {} });
       const page = await context.newPage();
       page.setDefaultTimeout(15000);
+      // Something that closes takes its own history entry back (public/js/back.js), a moment
+      // later. No person presses reload within that moment; a test does, and the step calls it off.
+      const reload = page.reload.bind(page);
+      page.reload = async (o) => {
+        await page.waitForFunction(() => !(history.state && history.state.over), null, { timeout: 1000 }).catch(() => {});
+        return reload(o);
+      };
       const watched = watch(page, srv.url, allow);
 
       const h = {

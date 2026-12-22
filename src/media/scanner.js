@@ -111,6 +111,11 @@ const idForPath = (absPath) => byPath.get(absPath) || null;
 // (absolute paths, as the last scan saw them). Only movies with more than one.
 let siblingVideos = new Map();
 const otherVideosOf = (movieId) => siblingVideos.get(movieId) || [];
+// Those other files as playable items: movie id -> [what is the file's own],
+// and a copy's id -> its movie's. findById puts the two together, so a second
+// version of a film can be named, asked about and played like the first one.
+let filmCopies = new Map();
+let filmOfCopy = new Map();
 
 // (One collator for every comparison: a.localeCompare(b, undefined, options)
 // is defined as exactly this compare, minus setting the collator up per call.)
@@ -666,6 +671,34 @@ const isCopyName = (fileName) => {
 };
 const copyLastCompare = (a, b) => (isCopyName(a) ? 1 : 0) - (isCopyName(b) ? 1 : 0) || naturalCompare(a, b);
 
+// What belongs to one FILE of a film (the rest belongs to the film).
+const filmFile = (root, dir, videoFile) => {
+  const videoAbs = path.join(dir, videoFile);
+  const videoRel = relTo(root, videoAbs);
+  const id = register("video", videoAbs, videoRel);
+  const stat = statSafe(videoAbs);
+  const meta = metadata.getCached(videoAbs);
+  return {
+    id,
+    videoUrl: `/stream/video/${id}`,
+    hlsUrl: `/stream/hls/${id}/index.m3u8`,
+    transcodeBase: `/stream/transcode/${id}`,
+    downloadUrl: `/stream/download/${id}`,
+    // Container matters independently of codec: iOS hardware-decodes HEVC
+    // but cannot demux MKV at all — the client needs both to decide.
+    container: path.extname(videoFile).slice(1).toLowerCase(),
+    duration: meta ? meta.duration : 0,
+    width: meta ? meta.width : 0,
+    height: meta ? meta.height : 0,
+    video: (meta && meta.video) || null,
+    audio: (meta && meta.audioStreams && meta.audioStreams[0]) || null,
+    audioTracks: audioTracksOf(meta),
+    sizeBytes: stat ? stat.size : 0,
+    addedAt: stat ? stat.mtimeMs : 0,
+    subtitles: buildSubtitleTracks(videoAbs, videoRel, videoFile, dir, [], id),
+  };
+};
+
 const scanMovies = () => {
   const movies = [];
   for (const root of config.LIBRARIES.movies) {
@@ -679,15 +712,18 @@ const scanMovies = () => {
         .sort(copyLastCompare);
       if (videos.length === 0) continue;
 
-      const videoFile = videos[0];
-      const videoAbs = path.join(dir, videoFile);
-      const videoRel = relTo(root, videoAbs);
-      const id = register("video", videoAbs, videoRel);
+      const file = filmFile(root, dir, videos[0]);
+      const id = file.id;
       // A second video in a movie's folder (a 720p beside the 1080p, two
-      // releases) is not indexed — the first one is the film — but the admin
-      // is shown it as another copy (media/copies.js).
-      if (videos.length > 1) siblingVideos.set(id, videos.slice(1).map((v) => path.join(dir, v)));
-      const stat = statSafe(videoAbs);
+      // releases) is no film of its own — the first one is the film — but it
+      // is a version of it that can be chosen (media/versions.js), and the
+      // admin is shown it as another copy (media/copies.js).
+      const others = videos.slice(1).map((v) => filmFile(root, dir, v));
+      if (others.length) {
+        siblingVideos.set(id, videos.slice(1).map((v) => path.join(dir, v)));
+        filmCopies.set(id, others);
+        for (const o of others) filmOfCopy.set(o.id, id);
+      }
       const cover = findCover(dir);
       const coverId = cover
         ? register(
@@ -696,7 +732,6 @@ const scanMovies = () => {
             relTo(root, path.join(dir, cover)),
           )
         : null;
-      const meta = metadata.getCached(videoAbs);
 
       const title = cleanTitle(entry.name);
       const web = online.get("movie", title);
@@ -720,25 +755,9 @@ const scanMovies = () => {
         rating: (web && web.rating) || null,
         certificate: (web && web.certificate) || null,
         backdrop: `/img/still/${id}`,
-        videoUrl: `/stream/video/${id}`,
-        hlsUrl: `/stream/hls/${id}/index.m3u8`,
-        transcodeBase: `/stream/transcode/${id}`,
-        downloadUrl: `/stream/download/${id}`,
-        // Container matters independently of codec: iOS hardware-decodes HEVC
-        // but cannot demux MKV at all — the client needs both to decide.
-        container: path.extname(videoFile).slice(1).toLowerCase(),
-        duration: meta ? meta.duration : 0,
-        width: meta ? meta.width : 0,
-        height: meta ? meta.height : 0,
-        video: (meta && meta.video) || null,
-        audio:
-          meta && meta.audioStreams && meta.audioStreams[0]
-            ? meta.audioStreams[0]
-            : null,
-        audioTracks: audioTracksOf(meta),
-        sizeBytes: stat ? stat.size : 0,
-        addedAt: stat ? stat.mtimeMs : 0,
-        subtitles: buildSubtitleTracks(videoAbs, videoRel, videoFile, dir, [], id),
+        ...file,
+        // (their ids: a version added or gone is a change of the library)
+        ...(others.length ? { copies: others.map((o) => o.id) } : {}),
       });
     }
   }
@@ -1015,10 +1034,12 @@ const walkOpts = (skipUnchanged) => ({
 // subtitle is not one of this title's"; its stream 404) until a later build
 // got through. Now a failed build changes nothing.
 const build = (snap) => {
-  const was = { registry, byPath, siblingVideos };
+  const was = { registry, byPath, siblingVideos, filmCopies, filmOfCopy };
   registry = new Map();
   byPath = new Map();
   siblingVideos = new Map();
+  filmCopies = new Map();
+  filmOfCopy = new Map();
   const lookup = snapLookup(snap);
   building = { snap, lists: new Map(), names: new Map(), lookup };
   try { pinsNow = idpins.active(lookup); } catch { pinsNow = null; }
@@ -1029,7 +1050,7 @@ const build = (snap) => {
       return { movies, shows };
     });
   } catch (e) {
-    ({ registry, byPath, siblingVideos } = was);
+    ({ registry, byPath, siblingVideos, filmCopies, filmOfCopy } = was);
     throw e;
   } finally {
     building = null;
@@ -1272,7 +1293,7 @@ const allVideoPaths = () => {
   const paths = [];
   for (const m of index.movies) {
     const entry = registry.get(m.id);
-    if (entry) paths.push(entry.path);
+    if (entry) paths.push(entry.path, ...otherVideosOf(m.id));
   }
   for (const s of index.shows) {
     for (const season of s.seasons) {
@@ -1443,9 +1464,17 @@ const lookupMap = () => {
   return map;
 };
 
+// The film copies a movie has besides its own file: [{ id, height, … }].
+const filmCopiesOf = (movieId) => filmCopies.get(movieId) || [];
+
 const findById = (id) => {
   const hit = lookupMap().get(id);
-  if (!hit) return null;
+  if (!hit) {
+    // another version of a film: the film, with this file in it
+    const film = filmOfCopy.has(id) ? lookupMap().get(filmOfCopy.get(id)) : null;
+    const file = film && filmCopiesOf(film.item.id).find((f) => f.id === id);
+    return file ? { ...film.item, ...file, copyOf: film.item.id } : null;
+  }
   if (hit.item) return hit.item;
   // an episode: a fresh object every time, as before (callers add to it)
   const s = hit.show;
@@ -1512,6 +1541,7 @@ module.exports = {
   ownIdOf,
   idForPath,
   otherVideosOf,
+  filmCopiesOf,
   findById,
   allItems,
   bitmapOnlyVideos,

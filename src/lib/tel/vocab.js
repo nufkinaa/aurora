@@ -124,12 +124,14 @@ const SEGMENTS = new Set((
   "drives use new-downloads test keep-fast stop-using tune preview revert " + // storage drives (/api/admin/drives, …/use, …/new-downloads, …/test, …/keep-fast, …/stop-using, …/tune, …/tune/preview, …/tune/revert — lib/drives)
   "overnight prepared " + // the overnight preparation (/api/admin/overnight, …/settings, …/run, /stream/prepared/:id — media/overnight.js)
   "uploads chunk retry " +
+  "watch-history " + // what a person has watched, one line or all of it off (/api/profiles/:id/watch-history)
+  "version " + // the file a person plays a title with (/api/profiles/:id/version — media/versions.js)
   "restore " + // a copy of the household's data on every drive (/api/admin/backups/drives, …/settings, …/run, …/summary, …/restore — lib/drivecopies.js)
   "franchises next order " + // franchise order (/api/franchises/for/:id, /api/franchises/next/:id, /api/franchises/:id, …/:id/order — routes/franchises.js)
   "calendar save " + // the Calendar (/api/profiles/:id/calendar, …/calendar/save — media/calendar.js)
   "reset request code check complete reset-requests reset-code app-start app-finish " + // sign-in round: password reset, the phone's Google (routes/auth.js) // admin "Add your own file" (/api/admin/uploads, …/link, …/:id/chunk, …/cancel, …/retry, …/dismiss)
   ".m3u8 .ts .m4s .mp4 .mkv .webm .vtt .srt .jpg .jpeg .png .webp .avif .svg .gif .ico .js .css .json .html .txt .apk .woff2 .webmanifest " +
-  "?a ?blur ?caps ?from ?key ?category ?code ?days ?duration ?episode ?error ?fmt ?force ?genre ?head ?hevc ?imdbid ?intent ?itemid ?k ?kb ?keys ?limit ?order ?page ?profile ?pw " +
+  "?a ?blur ?caps ?exact ?from ?key ?category ?code ?days ?duration ?episode ?error ?fmt ?force ?genre ?head ?hevc ?imdbid ?intent ?itemid ?k ?kb ?keys ?limit ?order ?page ?profile ?pw " +
   "?n ?part ?offset ?queued ?q ?season ?seek ?seg ?slim ?state ?t ?title ?tmdbid ?type ?u ?url ?v ?vtag ?w ?h ?y ?year ?r"
 ).split(/\s+/));
 // the query keys whose (small, numeric) value is kept: a size, not content

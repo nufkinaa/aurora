@@ -294,9 +294,10 @@ export const api = {
   // An AirPlay link for the stream an Apple TV should play (public/js/airplay.js,
   // src/routes/airplay.js) -> { url, expiresAt, needed }
   airplayLink: (path, profileId) => post("/api/airplay/link", { path, ...(profileId ? { profile: profileId } : {}) }),
+  // What a list shows and sorts by, of everything here (a title's page asks for the title itself).
   // `profileId` is in the address because the service worker keeps answers by URL: offline, a
   // child must never get the list a grown-up loaded here.
-  library: (profileId) => json(profileId ? `/api/library?profile=${encodeURIComponent(profileId)}` : "/api/library"),
+  library: (profileId) => json(`/api/library?slim=1${profileId ? `&profile=${encodeURIComponent(profileId)}` : ""}`),
   // One Home request in flight per profile, shared by the screen, its refresh and the prefetch
   // (after the history writes on their way, see above).
   home: (profileId) => {
@@ -319,8 +320,12 @@ export const api = {
     const profile = ls.get("aurora-profile") || "";
     // ?caps=: how the file plays in THIS browser comes back with it (`play`)
     const caps = capsIdNow ? `${profile ? "&" : "?"}caps=${capsIdNow}` : "";
-    return warmed(`/api/item/${encodeURIComponent(id)}${profile ? `?profile=${encodeURIComponent(profile)}` : ""}${caps}`, 60 * 1000, { low });
+    // (a party watches one and the same file: the version you chose for yourself waits)
+    const same = /[?&]party=/.test(globalThis.location?.hash || "") ? `${profile || caps ? "&" : "?"}exact=1` : "";
+    return warmed(`/api/item/${encodeURIComponent(id)}${profile ? `?profile=${encodeURIComponent(profile)}` : ""}${caps}${same}`, 60 * 1000, { low });
   },
+  // This copy is the one Play uses for its title, from now on and everywhere.
+  chooseVersion: (profileId, itemId) => post(`/api/profiles/${encodeURIComponent(profileId)}/version`, { itemId }),
   // what this browser can play (avcaps.js) → { id }
   reportCaps: (report) => post("/api/caps", report),
   search: (q) => json(`/api/search?q=${encodeURIComponent(q)}`),

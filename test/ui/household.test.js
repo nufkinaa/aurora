@@ -1,17 +1,9 @@
-// Household recommendations on the website (desktop and phone, both looks):
-// Recommend from a title page → the faces → a note → Send, the kid greyed,
-// the limit said in the sheet; the recipient's Home row ("From Dana"), + to
-// My List, the peek sheet's note and Not for me (Undo), the title page's
-// "Recommended by"; "Show all recommended" only past 15 → the page and its
-// filter; "You sent" with what became of each; the toast when one arrives;
-// Settings → Recommendations (mute, off); a film's credits card.
-// The rules are pinned in test/household.test.js and test/household-server.test.js.
+// Recommendations between the people of a house, where they meet the rest of
+// the website: one person muted, the switches in Settings, the toast when one
+// arrives, and the end of a film. (The Share sheet: title.test.js. The page with what you got
+// and what you sent: people.test.js. The rules: test/household.test.js.)
 const assert = require("node:assert/strict");
-const { suite, PHONE, DESKTOP, assertNoHorizontalOverflow, certificatesSeed, player, shot } = require("./helpers");
-const { pressAction } = require("./title-actions");
-// an async check is asked from the test's side (support/poll.js says why)
-const { pollPage } = require("./support/poll");
-
+const { suite, PHONE, DESKTOP, player, certificatesSeed, shot } = require("./helpers");
 
 const ui = suite({
   server: { seed: { "cache/certificates.json": certificatesSeed({ film1: 0, film2: 18, show: 7 }) } },
@@ -30,123 +22,6 @@ const cat = (i) => ({ imdbId: `tt${8100000 + i}`, type: i % 2 ? "movie" : "show"
 const send = (api, from, to, title, note = "") => api.post(`/api/profiles/${from.id}/recommend`, { to: [].concat(to).map((p) => p.id), title, note });
 const toastSays = (page, re) => page.waitForFunction((src) => [...document.querySelectorAll("#toasts .toast")].some((t) => new RegExp(src).test(t.innerText.replace(/\s+/g, " "))), re.source, { timeout: 15000 });
 const HH_ROW = '#app section.row[data-row-id="household"]';
-const rowCards = (page) => page.evaluate((sel) => [...document.querySelectorAll(`${sel} .row-scroller > .card`)].map((c) => c.getAttribute("aria-label")), HH_ROW);
-
-ui.test("Recommend on a title page — faces, a note, Send; the kid greyed; the limit said", { viewport: DESKTOP }, async ({ page, goto, signIn, api, lib }) => {
-  const dana = await person(api, "Dana");
-  const avi = await person(api, "Avi");
-  const noa = await person(api, "Noa", { kids: { maxAge: 7 } });
-  await signIn(dana);
-  await goto(`#/movie/${lib.film2.id}`);
-  await pressAction(page, '[data-ui="detail.recommend"]'); // (behind More on a wide screen)
-  await page.waitForSelector(".rec-sheet .rec-person");
-  const sheet = page.locator(".rec-sheet");
-  assert.match(await sheet.innerText(), /Recommend “Test Film Two”/);
-  assert.match(await sheet.innerText(), /Pick who should see it/);
-  // the kid is greyed with why (Test Film Two is 18+); Send waits for a pick
-  const kid = page.locator(".rec-person", { hasText: noa.name });
-  assert.equal(await kid.getAttribute("aria-disabled"), "true");
-  assert.match(await kid.innerText(), new RegExp(`Not for ${noa.name}'s age`));
-  const sendBtn = page.locator('.rec-sheet [data-ui="recommend.send"]');
-  assert.equal(await sendBtn.isDisabled(), true);
-  assert.equal((await sendBtn.innerText()).trim(), "Send");
-  await page.locator(".rec-person", { hasText: avi.name }).click();
-  await kid.click({ force: true });
-  assert.equal(await kid.getAttribute("aria-pressed"), "false", "a greyed face can't be picked");
-  assert.equal((await sendBtn.innerText()).trim(), "Send to 1");
-  await page.locator(".rec-note").fill("The second half is wild — stay till the end");
-  assert.equal((await page.locator(".rec-count").innerText()).trim(), `${Array.from("The second half is wild — stay till the end").length}/140`);
-  await assertNoHorizontalOverflow(page, "the Recommend sheet");
-  await shot(page, "desktop-1-recommend-sheet");
-  await sendBtn.click();
-  await toastSays(page, new RegExp(`Recommended to ${avi.name}`));
-  await page.waitForSelector(".rec-sheet", { state: "detached" });
-  await shot(page, "desktop-2-sent-toast");
-  // stored for Avi, with the note
-  const got = await api.get(`/api/profiles/${avi.id}/household`);
-  assert.equal(got.items[0].id, lib.film2.id);
-  assert.equal(got.items[0].hh.note, "The second half is wild — stay till the end");
-
-  // three more to Avi this hour: the fifth is refused — the sheet says until when
-  for (const i of [1, 2, 3]) await send(api, dana, avi, cat(400 + i + n));
-  await goto(`#/movie/${lib.film1.id}`);
-  await pressAction(page, '[data-ui="detail.recommend"]');
-  await page.waitForSelector(".rec-sheet .rec-person");
-  const a = page.locator(".rec-person", { hasText: avi.name });
-  assert.equal(await a.getAttribute("aria-disabled"), "true");
-  assert.match(await a.innerText(), /More in \d+ min/);
-  await shot(page, "desktop-3-limit-greyed");
-  // Back closes it. (The pointer still rests where Recommend was pressed; when the note field arrives under it, the
-  // hover gives that field the focus (focus.js), and the first Back leaves the field, as in every text field.)
-  if (await page.evaluate(() => !!document.activeElement && document.activeElement.classList.contains("rec-note"))) await page.keyboard.press("Escape");
-  await page.keyboard.press("Escape");
-  await page.waitForSelector(".rec-sheet", { state: "detached" });
-});
-
-ui.test("the recipient's row — From…, + to My List, the peek's note, Not for me and Undo, the title page's line", { viewport: PHONE }, async ({ page, goto, signIn, api, lib }) => {
-  const dana = await person(api, "Dana");
-  const ben = await person(api, "Ben");
-  const avi = await person(api, "Avi");
-  await send(api, dana, avi, { id: lib.film1.id }, "Short, sweet and very odd");
-  await send(api, ben, avi, { id: lib.film1.id });
-  const c = cat(500 + n);
-  await send(api, ben, avi, c);
-  await signIn(avi);
-  await goto("#/");
-  await page.waitForSelector(HH_ROW);
-  const labels = await rowCards(page);
-  assert.match(labels[0], new RegExp(`^Test Film One.*From ${ben.name} and ${dana.name}`), "two people: first, newest first");
-  assert.match(labels[1], new RegExp(`^${c.title}.*From ${ben.name}`));
-  // no Show all for 2
-  assert.equal(await page.locator(`${HH_ROW} .hh-all`).count(), 0);
-  await page.evaluate((sel) => document.querySelector(sel).scrollIntoView({ block: "center" }), HH_ROW);
-  await shot(page, "phone-4-home-row");
-
-  // + on the catalogue card: on My List, the card says so
-  const second = page.locator(`${HH_ROW} .row-scroller > .card`).nth(1);
-  await second.locator('[data-ui="card.hh.add"]').click();
-  await toastSays(page, /Added to My List/);
-  await page.waitForFunction((sel) => document.querySelectorAll(`${sel} .row-scroller > .card`)[1].classList.contains("hh-added"), HH_ROW);
-  const list = await api.get(`/api/profiles/${avi.id}/watchlist`);
-  assert.ok(list.items.some((i) => i.imdbId === c.imdbId), "the title is on Avi's list");
-  await shot(page, "phone-5-added");
-
-  // hold (right-click) the first: who, the note, Add to My List, Recommend, Not for me
-  await page.locator(`${HH_ROW} .row-scroller > .card`).first().click({ button: "right" });
-  await page.waitForSelector(".peek .peek-hh");
-  const peek = await page.locator(".peek").innerText();
-  assert.match(peek, new RegExp(`From ${ben.name} and ${dana.name}`));
-  assert.match(peek, new RegExp(`“Short, sweet and very odd” — ${dana.name}`));
-  assert.match(peek, /Add to My List/);
-  assert.match(peek, /Recommend/);
-  await shot(page, "phone-6-peek");
-  await page.locator('.peek [data-ui="peek.hh.dismiss"]').click();
-  await toastSays(page, /Hidden from your recommendations/);
-  await page.waitForFunction((sel) => ![...document.querySelectorAll(`${sel} .row-scroller > .card`)].some((x) => /^Test Film One/.test(x.getAttribute("aria-label"))), HH_ROW);
-  assert.ok(!(await api.get(`/api/profiles/${avi.id}/household`)).items.some((i) => i.id === lib.film1.id));
-  await shot(page, "phone-7-not-for-me");
-  await page.locator("#toasts .toast", { hasText: "Hidden from your recommendations" }).locator(".toast-act").click();
-  await pollPage(page, async (u) => (await (await fetch(u)).json()).items.some((i) => /^Test Film One$/.test(i.title)), `/api/profiles/${avi.id}/household`);
-  await page.waitForFunction((sel) => [...document.querySelectorAll(`${sel} .row-scroller > .card`)].some((x) => /^Test Film One/.test(x.getAttribute("aria-label"))), HH_ROW);
-
-  // the title page: who, the note, Not for me
-  await goto(`#/movie/${lib.film1.id}`);
-  await page.waitForSelector("#app .rec-banner:not(.hidden)");
-  const banner = await page.locator("#app .rec-banner").innerText();
-  assert.match(banner, new RegExp(`Recommended by ${ben.name} and ${dana.name}`));
-  assert.match(banner, /“Short, sweet and very odd”/);
-  assert.match(banner, /Not for me/);
-  await assertNoHorizontalOverflow(page, "the title page with its line");
-  await page.locator("#app .rec-banner").scrollIntoViewIfNeeded();
-  await page.evaluate(() => { for (const t of document.querySelectorAll("#toasts .toast")) t.remove(); });
-  await shot(page, "phone-8-title-banner");
-});
-
-// The design (2026-10-28, elia: "on mobile the Add to List button does not
-// look that great — make sure it really looks good"): the + owns the
-// card's top-right corner with a finger-sized press area, nothing on the
-// card overlaps, who-recommended takes up to two lines, Hebrew keeps its
-// own direction; a picker with many people keeps its title and Send on
 
 ui.test("a recommendation's own menu: No more from Avi, taken back with Undo; the next one from Avi does not come", { viewport: PHONE }, async ({ page, goto, signIn, api, lib }) => {
   const dana = await person(api, "Dana");
@@ -183,24 +58,6 @@ ui.test("Settings: recommendations off and on again, and somebody muted is heard
   await page.locator('[data-ui="settings.link"]', { hasText: "People you muted" }).click();
   await page.locator(".modal", { hasText: avi.name }).locator('[data-ui="settings.hh.mute"]').click();
   await until(async () => !(await settings()).people.find((p) => p.id === avi.id).muted);
-});
-
-ui.test("You sent — what became of each", { viewport: DESKTOP }, async ({ page, goto, signIn, api, lib }) => {
-  const dana = await person(api, "Dana");
-  const avi = await person(api, "Avi");
-  const ben = await person(api, "Ben");
-  const eve = await person(api, "Eve");
-  await send(api, dana, [avi, ben, eve], { id: lib.film1.id }, "Tiny and great");
-  await api.post(`/api/profiles/${avi.id}/watchlist`, { itemId: lib.film1.id });
-  await api.setProgress(ben, lib.film1.id, 59, 60);
-  await signIn(dana);
-  await goto("#/household/sent");
-  const label = await page.locator("#app .card", { hasText: "Test Film One" }).first().getAttribute("aria-label");
-  assert.match(label, new RegExp(`${avi.name} has it in their list`));
-  assert.match(label, new RegExp(`${ben.name} has watched it`));
-  assert.match(label, new RegExp(`${eve.name} has not looked yet`));
-  await assertNoHorizontalOverflow(page, "You sent");
-  await shot(page, "desktop-13-you-sent");
 });
 
 ui.test("something arrives — a toast with Show, and the row takes it in", { viewport: PHONE }, async ({ page, goto, signIn, api }) => {

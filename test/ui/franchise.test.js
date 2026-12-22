@@ -82,10 +82,8 @@ for (const [tag, viewport] of SIZES) {
     await goto(`#/movie/${lib.film1.id}`);
     const line = lineOf(page);
     await line.waitFor();
-    assert.equal((await line.locator(".franchise-line-text").innerText()).trim(), "Part of the Test Saga · 1 of 3");
-    assert.match(await line.locator(".franchise-line-go").innerText(), /Watch in order/);
+    assert.equal((await line.innerText()).trim(), "First of three. After this: Test Film Two");
     await assertNoHorizontalOverflow(page, "the title page");
-    if (process.env.FR_SHOTS) await page.evaluate(() => { const n = document.querySelector(".franchise-line"); n.scrollIntoView({ block: "center" }); });
     await shot(page, `${tag.replace(/ /g, "-")}-1-title-line`);
     await line.click();
     await page.waitForFunction(() => location.hash === "#/franchise/test-saga");
@@ -122,7 +120,7 @@ ui.test("the order switch is the person's: kept on the server, the title page's 
   assert.equal((await api.get(`/api/franchises/test-saga?profile=${other.id}`)).order, "release", "somebody else's order is theirs");
   await goto(`#/movie/${lib.film1.id}`);
   await lineOf(page).waitFor();
-  assert.equal((await lineOf(page).locator(".franchise-line-text").innerText()).trim(), "Part of the Test Saga · 2 of 3");
+  assert.equal((await lineOf(page).innerText()).trim(), "Second of three. Before this: Test Film Two");
   await page.reload();
   await page.waitForFunction(() => document.querySelector("#app .screen"));
   await goto("#/franchise/test-saga");
@@ -130,9 +128,8 @@ ui.test("the order switch is the person's: kept on the server, the title page's 
   assert.equal(await page.locator('[data-ui="franchise.order"][aria-pressed="true"]').innerText(), "Story order");
   // a title in no franchise has no line
   await goto(`#/show/${lib.show.id}`);
-  await page.waitForTimeout(600);
-  assert.equal((await lineOf(page).count()), 1, "the show is in the saga (optional)");
-  assert.equal((await lineOf(page).locator(".franchise-line-text").innerText()).trim(), "Part of the Test Saga", "an optional entry has no number");
+  await lineOf(page).waitFor();
+  assert.equal((await lineOf(page).innerText()).trim(), "Part of the Test Saga", "an optional entry has no number");
 });
 
 ui.test("watched shows on the franchise page, and Home offers the next one", async ({ page, goto, signIn, freshProfile, api, lib }) => {

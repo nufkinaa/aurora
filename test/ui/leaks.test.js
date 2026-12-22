@@ -45,7 +45,7 @@ ui.test("title pages, Search and the grids: after five visits each, none of the 
   for (const hash of routes) await goto(hash);
   await goto("#/downloads");
   // (and the screens the app warms in the background once it is idle — the player brings the watch party's handlers)
-  await page.evaluate(() => Promise.all(["player", "discover-detail", "search", "browse", "preferences"].map((s) => import(`/js/screens/${s}.js`))));
+  await page.evaluate(() => Promise.all(["player", "title", "search", "browse", "preferences"].map((s) => import(`/js/screens/${s}.js`))));
   // (the same settle as before the count below: sampled at once, the screens
   // just left were sometimes still letting go — untilLeave 5 → 2 — and the
   // count AFTER came out lower than this one, a failure with nothing leaked)

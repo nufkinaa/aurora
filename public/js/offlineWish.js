@@ -12,7 +12,7 @@
 // The device is the one "Play on TV" knows (remote.js deviceId()).
 import { api } from "./api.js";
 import { state } from "./state.js";
-import { el, icons, toast } from "./ui.js";
+import { toast } from "./ui.js";
 import * as offline from "./offline.js";
 import { deviceId, deviceName } from "./remote.js";
 import { pickOfflineQuality } from "./offlinePicker.js";
@@ -195,36 +195,4 @@ export const onWishMessage = (msg) => {
   if (!mine(w)) return;
   upsert(w);
   if (w.state === "ready") syncWishes().catch(() => {});
-};
-
-// ---------- the button ----------
-// "Download when it's ready", for a title on its way to the server. It follows this device's
-// wishes; another press takes it back. ep: the bare icon of an episode's row.
-export const wishButton = (target, label, { ep = false, onLeave = null } = {}) => {
-  if (!offline.available() || !target || !target.imdbId) return null;
-  const word = ep ? null : el("span", {});
-  const btn = el("button", { type: "button", "data-ui": ep ? "detail.episode.wish" : "detail.offline.wish", class: `${ep ? "icon-btn" : "btn"} focusable` }, el("span", { class: "dev-mark", html: icons.downloadDevice }), word);
-  const now = () => { const w = wishFor(target); return w && w.state !== "failed" ? w : null; };
-  const paint = () => {
-    const on = !!now();
-    const say = on ? "Downloads when it's ready" : "Download when it's ready";
-    btn.classList.toggle("on", on);
-    btn.setAttribute("aria-pressed", on ? "true" : "false");
-    btn.setAttribute("aria-label", ep ? `${label}: ${say}` : say);
-    if (word) word.textContent = say;
-  };
-  btn.onclick = async () => {
-    const w = now();
-    btn.disabled = true;
-    try {
-      if (w) await removeWish(w.id);
-      else await askWish(target);
-    } catch { toast("That didn't work. Try again."); }
-    btn.disabled = false;
-    paint();
-  };
-  paint();
-  const off = onWishes(paint);
-  if (onLeave) onLeave(off);
-  return btn;
 };

@@ -104,6 +104,43 @@ ui.test("a film that will not come: its line says so, and Stop clears it here an
   } finally { await context.close().catch(() => {}); }
 });
 
+ui.test("Download on a film that is not here yet asks for it and brings it onto the device when it lands; pressed again it can be taken back", async ({ srv, freshProfile }) => {
+  // (the film's facts and its sources are answered in the page, and what it asks for is caught: no network here)
+  const FILM = "tt9810009";
+  const profile = await freshProfile();
+  const { context, page, errors, go } = await openPage(ui, srv, profile, PHONE, { workers: "block" });
+  try {
+    const asked = [];
+    await page.route(`**/api/discover/meta/movie/${FILM}`, (route) =>
+      route.fulfill({ json: { imdbId: FILM, type: "movie", title: "Plane Film", year: 2025, runtime: "100 min", synopsis: "For the flight.", genres: ["Drama"], cast: [], trailers: [] } }));
+    const best = {
+      infoHash: "e".repeat(40), fileIdx: 0, filename: "Plane.Film.2025.1080p.WEB-DL.mkv", release: "Plane.Film.2025.1080p.WEB-DL", provider: "test", quality: "1080p", qualityLabel: "1080p", tags: [], cam: false,
+      prerelease: null, hardsub: false, badge: null, warning: null, dubbed: false, seeders: 40, sizeString: "2.0 GB", sizeBytes: 2e9, languages: ["EN"], pack: false, recommended: true,
+    };
+    await page.route(/\/api\/torrents\/sources\?/, (route) => route.fulfill({ json: { imdbId: FILM, streams: [best], best } }));
+    await page.route(/\/api\/downloads(\?|$)/, (route) => {
+      if (route.request().method() !== "POST") return route.fulfill({ json: [] });
+      const b = route.request().postDataJSON();
+      asked.push(b);
+      return route.fulfill({ json: { job: { id: "abcabcabcabc", status: "approved", progress: 0, infoHash: b.infoHash, fileIdx: 0, imdbId: b.imdbId, title: b.title, type: "movie", mine: true } } });
+    });
+    await go(`#/discover/movie/${FILM}`, '[data-ui="detail.offline"]:not([disabled])');
+    const tool = page.locator('[data-ui="detail.offline"]');
+    await tool.click();
+    await page.locator('[data-ui="download.size"]', { hasText: /^Good/ }).click();
+    await until(async () => (await wishesOf(srv, profile)).length === 1, "the wish on the server");
+    const [w] = await wishesOf(srv, profile);
+    assert.deepEqual([w.imdbId, w.quality], [FILM, "720"]);
+    await until(async () => asked.length === 1, "the film asked for");
+    assert.equal(asked[0].imdbId, FILM);
+    await tool.filter({ hasText: "When ready" }).waitFor();
+    await tool.click();
+    await page.locator("#toasts .toast-act", { hasText: "Undo" }).click();
+    await until(async () => (await wishesOf(srv, profile)).length === 0, "the wish taken back");
+    assert.deepEqual(errors, []);
+  } finally { await context.close().catch(() => {}); }
+});
+
 // (made on the phone app, or before this page: they go on working, and can be stopped)
 ui.test("every new episode of a show: each one that lands downloads by itself, another season's too, until it is stopped", async ({ srv, freshProfile }) => {
   const profile = await freshProfile();
