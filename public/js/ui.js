@@ -467,22 +467,17 @@ export const posterImg = (src, title, cls = "card-poster", fallbackCls = "card-f
     if (img.complete && img.naturalWidth > 0) reveal();
     ahead();
   }
-  let retried = false;
+  // The spare picture at once, then the first one again a moment later, then the words
+  // (in a span of their own: a tile can clamp them — personSheet).
+  const spare = backup && backup !== src ? backup : null;
+  let step = 0;
   img.onerror = () => {
-    if (!retried && navigator.onLine !== false) {
-      retried = true;
-      setTimeout(() => {
-        if (img.isConnected)
-          img.src = src + (src.includes("?") ? "&" : "?") + "r=" + Date.now();
-      }, 1500);
+    step++;
+    if (step === 1 && spare) { img.dataset.backup = "1"; img.src = spare; return; }
+    if (step <= (spare ? 2 : 1) && navigator.onLine !== false) {
+      setTimeout(() => { if (img.isConnected) img.src = src + (src.includes("?") ? "&" : "?") + "r=" + Date.now(); }, 1500);
       return;
     }
-    if (backup && backup !== src && !img.dataset.backup) {
-      img.dataset.backup = "1";
-      img.src = backup;
-      return;
-    }
-    // (the words in a span of their own: a tile can clamp them — personSheet)
     img.replaceWith(el("div", { class: fallbackCls }, el("span", {}, title || "")));
   };
   return img;
