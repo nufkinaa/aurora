@@ -91,7 +91,7 @@ const SEGMENTS = new Set((
   "actions admin ai alerts analytics api approve aria2-limits auth auth-mode auto avatar-image avatars backups ban broadcast cancel catalog changelog " +
   "claim claimable collection css decline describe device discover dismiss download downloads email embedded enter exit ext " +
   "fetch file follow for force-reset frame genres google google-check healer health healthz hls home imdb-for img intro item jit keep key kick " +
-  "kids kids-pin library link lock login logout logs mark me meta netprobe next-episode offline options overview party password pending people " +
+  "kids kids-pin library link lock loved login logout logs mark me meta netprobe next-episode offline options overview party password pending people " +
   "perf-mark person ping play-mark poll popular poster preferences prepare probe profile-requests profile-token profiles progress proxy push " +
   "rating recommend reject remark report reports requests rescan restart run runs search searches seen segments server server-info sessions settings signin " +
   "signout-everywhere signup similar sources start state status still stream sub subtitle subtitles suggest summary taste telemetry titles today torrent " +
