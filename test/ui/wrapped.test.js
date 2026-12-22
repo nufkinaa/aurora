@@ -41,7 +41,9 @@ ui.test("the answer carries what the story draws: the week, the day, the nights,
   assert.equal(w.latestStart.h, 3);
 });
 
-ui.test("the place on the board: this person's own place and distances — no name, no one else's hours; none for kids or under an hour", async ({ api, profiles }) => {
+ui.test("the place on the board: this person's own place and distances — no name, no one else's hours; none for kids or under an hour; a child's year names nothing above their age", async ({ api, profiles }) => {
+  const child = await api.get(`/api/profiles/${profiles.kids.id}/wrapped`);
+  assert.ok(child.topTitles.length === 5 && !/Blood Orchard/.test(JSON.stringify(child)), "a film for grown-ups is no part of a child's year");
   const w = await api.get(`/api/profiles/${profiles.rich.id}/wrapped`);
   assert.deepEqual(Object.keys(w.rank).sort(), ["aheadSec", "behindSec", "of", "rank"]);
   assert.deepEqual({ rank: w.rank.rank, of: w.rank.of }, { rank: 2, of: 4 });

@@ -12,6 +12,8 @@ type Props = {
   text?: string | null;
   action?: Act;
   other?: Act;
+  /** in the horizon's place */
+  picture?: React.ReactNode;
   /** one part of a page, not all of it: no horizon, less room */
   small?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -31,11 +33,11 @@ const Arc = ({w}: {w: number}) => (
   </Svg>
 );
 
-export default function Empty({title, text, action, other, small, style}: Props) {
+export default function Empty({title, text, action, other, picture, small, style}: Props) {
   const {width, height} = useWindowDimensions();
   return (
     <View style={[s.root, {marginVertical: small ? 24 : height * 0.09}, style]}>
-      {small ? null : <Arc w={Math.min(340, width * 0.78)} />}
+      {picture || small ? picture : <Arc w={Math.min(340, width * 0.78)} />}
       {title ? (
         <Text style={[type.sheet, s.center]} accessibilityRole="header">
           {title}

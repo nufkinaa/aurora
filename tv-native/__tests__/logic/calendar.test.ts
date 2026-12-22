@@ -1,136 +1,124 @@
-// The Calendar's shared half (src/calendar.ts): the screen's words and the
-// helpers the TV's and the phone's screens lay the server's calendar out with,
-// and the two requests it makes.
+// The calendar's month: its weeks, the day it opens on, what is listed under it (src/calendar.ts).
 const mockRequest = jest.fn();
-const mockPost = jest.fn();
-jest.mock('../../src/api', () => ({
-  apiRequest: (...a: unknown[]) => mockRequest(...a),
-  apiPost: (...a: unknown[]) => mockPost(...a),
-}));
+jest.mock('../../src/api', () => ({apiRequest: (...a: unknown[]) => mockRequest(...a)}));
 
-import {
-  afterSave,
-  canPlay,
-  dayHeading,
-  deviceLocale,
-  emptyLine,
-  entryLabel,
-  firstTab,
-  loadCalendar,
-  saveFromCalendar,
-  tabLabel,
-  withEntry,
-} from '../../src/calendar';
-import type {Calendar, CalendarDay, CalendarEntry} from '../../src/calendar';
+import {canPlay, cellLabel, cellOf, deviceLocale, firstPick, fromDay, hasGrid, loadCalendar, monthOpens, monthPick, monthWeeks} from '../../src/calendar';
+import type {Calendar, CalendarEntry, CalendarGrid} from '../../src/calendar';
 
-const entry = (over: Partial<CalendarEntry> = {}): CalendarEntry => ({
-  key: 'tt1:2:5',
+const entry = (key: string, day: string, over: Partial<CalendarEntry> = {}): CalendarEntry => ({
+  key,
   kind: 'episode',
   type: 'show',
-  imdbId: 'tt1',
-  title: 'The Show',
-  year: 2024,
-  poster: '/art/p.jpg',
-  day: '2026-11-09',
-  at: 0,
+  imdbId: key.split(':')[0],
+  title: `Show ${key}`,
+  year: 2025,
+  poster: null,
+  day,
+  at: Date.parse(`${day}T00:00:00Z`),
   what: 'New episode',
-  detail: 'S2 E5 · The Long Night',
-  why: 'In My List · Following',
-  out: true,
+  detail: null,
+  why: 'In My List',
+  out: day <= '2026-11-09',
   state: 'none',
   badge: null,
   canSave: true,
-  save: {imdbId: 'tt1', type: 'show', season: 2, episode: 5},
+  save: {imdbId: key.split(':')[0], type: 'show', season: 1, episode: 1},
   play: null,
-  item: {id: 'disc:tt1', imdbId: 'tt1', type: 'show', title: 'The Show'} as never,
+  item: {id: `disc:${key}`} as never,
   ...over,
 });
-const day = (items: CalendarEntry[], over: Partial<CalendarDay> = {}): CalendarDay => ({day: '2026-11-09', label: 'Today', date: '9 Nov', items, ...over});
-const cal = (over: Partial<Calendar> = {}): Calendar => ({
-  tz: 'Europe/London',
-  locale: 'en-GB',
-  today: '2026-11-09',
-  upcoming: [],
-  recent: [],
-  counts: {upcoming: 0, recent: 0, titles: 0},
-  pending: 0,
-  empty: {noTitles: 'Add titles to My List to see them here.', upcoming: 'Nothing coming up.', recent: 'Nothing out lately.', pending: null},
-  ...over,
+const cal = (items: CalendarEntry[]): Calendar & {grid: CalendarGrid} => {
+  const byDay: Record<string, {label: string; date: string | null; items: CalendarEntry[]}> = {};
+  for (let t = Date.parse('2026-09-25T00:00:00Z'); t <= Date.parse('2027-02-14T00:00:00Z'); t += 86400000) {
+    const d = new Date(t).toISOString().slice(0, 10);
+    byDay[d] = {label: d === '2026-11-09' ? 'Today' : d, date: d === '2026-11-09' ? '9 Nov' : null, items: []};
+  }
+  for (const e of items) byDay[e.day].items.push(e);
+  const m = (key: string, last: string) => ({key, month: key, year: '2026', label: key, first: `${key}-01`, last, count: 0, line: null});
+  return {
+    tz: 'Asia/Jerusalem',
+    locale: 'he-IL',
+    today: '2026-11-09',
+    upcoming: [],
+    recent: [],
+    counts: {upcoming: 0, recent: 0, titles: items.length},
+    pending: 0,
+    empty: {noTitles: 'none', upcoming: 'u', recent: 'r', pending: null, month: 'm', day: 'd'},
+    grid: {v: 1, from: '2026-09-25', to: '2027-02-14', weekStart: 0, weekdays: [], months: [m('2026-10', '2026-10-31'), m('2026-11', '2026-11-30'), m('2026-12', '2026-12-31'), m('2027-01', '2027-01-31')], byDay},
+  };
+};
+
+test('monthWeeks: as many weeks as the month needs, from the first day of the week', () => {
+  // November 2026 starts on a Sunday: a Sunday-first week fits it in five, Monday-first needs six
+  const sun = monthWeeks('2026-11', 0);
+  expect(sun).toHaveLength(5);
+  expect(sun[0][0]).toBe('2026-11-01');
+  expect(sun[4][6]).toBe('2026-12-05');
+  const mon = monthWeeks('2026-11', 1);
+  expect(mon).toHaveLength(6);
+  expect(mon[0][0]).toBe('2026-10-26');
+  expect(mon[0][6]).toBe('2026-11-01'); // the 1st on the week's last day
+  expect(mon[5][6]).toBe('2026-12-06');
+  // February 2026: Sunday the 1st, 28 days — exactly four Sunday-first weeks
+  expect(monthWeeks('2026-02', 0)).toHaveLength(4);
+  // a Saturday-first week (Egypt): August 2026 starts on a Saturday
+  expect(monthWeeks('2026-08', 6)[0][0]).toBe('2026-08-01');
+  for (const w of monthWeeks('2026-08', 6)) expect(w).toHaveLength(7);
 });
 
-beforeEach(() => {
-  mockRequest.mockReset();
-  mockPost.mockReset();
+test('firstPick: today when it has something, else the next day that does, else today', () => {
+  expect(firstPick(cal([entry('a:1:1', '2026-11-09'), entry('b:1:1', '2026-11-11')]))).toBe('2026-11-09');
+  expect(firstPick(cal([entry('a:1:1', '2026-11-02'), entry('b:1:1', '2026-11-11')]))).toBe('2026-11-11');
+  expect(firstPick(cal([entry('b:1:1', '2026-12-20')]))).toBe('2026-12-20'); // a later month
+  expect(firstPick(cal([entry('a:1:1', '2026-11-02')]))).toBe('2026-11-09');
+  expect(firstPick(null)).toBeNull();
 });
 
-test('tabLabel: the count only when there is one', () => {
-  const c = cal({counts: {upcoming: 12, recent: 0, titles: 4}});
-  expect(tabLabel(c, 'upcoming')).toBe('Coming up · 12');
-  expect(tabLabel(c, 'recent')).toBe('Recently out');
-  expect(tabLabel(null, 'upcoming')).toBe('Coming up');
+test('monthPick: today in today’s month, else the same day of the month (the 31st: the month’s last)', () => {
+  const g = cal([]).grid;
+  expect(monthPick(g, '2026-10-31', '2026-11', '2026-11-09')).toBe('2026-11-09');
+  expect(monthPick(g, '2026-12-31', '2026-10', '2026-11-09')).toBe('2026-10-31');
+  expect(monthPick(g, '2027-01-31', '2026-12', '2026-11-09')).toBe('2026-12-31');
+  expect(monthPick(g, '2026-10-31', '2026-12', '2026-11-09')).toBe('2026-12-31');
+  expect(monthPick({...g, months: g.months.map(m => (m.key === '2026-12' ? {...m, last: '2026-12-30'} : m))}, '2026-10-31', '2026-12', '2026-11-09')).toBe('2026-12-30');
 });
 
-test('dayHeading: the label and the date, or the label alone', () => {
-  expect(dayHeading(day([]))).toBe('Today · 9 Nov');
-  expect(dayHeading(day([], {label: 'Wednesday', date: '12 Nov'}))).toBe('Wednesday · 12 Nov');
-  expect(dayHeading(day([], {label: 'Fri 28 Nov', date: null}))).toBe('Fri 28 Nov');
+test('cellOf and cellLabel: what a day is and what it says to talk-back', () => {
+  const c = cal([entry('a:1:1', '2026-11-09', {title: 'Night Harbour'}), entry('b:2:1', '2026-11-09', {title: 'Low Orbit', what: 'Season 2 premiere'})]);
+  const today = cellOf(c.grid, '2026-11-09', '2026-11', c.today);
+  expect([today.n, today.inMonth, today.past, today.today, today.items.length]).toEqual([9, true, false, true, 2]);
+  expect(cellLabel(c, today)).toBe('Today, 9 Nov: Night Harbour, New episode; Low Orbit, Season 2 premiere');
+  const other = cellOf(c.grid, '2026-10-31', '2026-11', c.today);
+  expect([other.inMonth, other.past, other.items]).toEqual([false, true, []]);
+  expect(cellLabel(c, other)).toBe('2026-10-31');
 });
 
-test('emptyLine: nothing while loading or when the tab has days; no titles at all; an empty tab', () => {
-  expect(emptyLine(null, 'upcoming')).toBeNull();
-  const none = cal();
-  expect(emptyLine(none, 'upcoming')).toBe('Add titles to My List to see them here.');
-  expect(emptyLine(none, 'recent')).toBe('Add titles to My List to see them here.');
-  const some = cal({upcoming: [day([entry()])], counts: {upcoming: 1, recent: 0, titles: 3}});
-  expect(emptyLine(some, 'upcoming')).toBeNull();
-  expect(emptyLine(some, 'recent')).toBe('Nothing out lately.');
+test('hasGrid: only an answer with months to draw', () => {
+  expect(hasGrid(cal([]))).toBe(true);
+  expect(hasGrid({...cal([]), grid: undefined})).toBe(false);
+  expect(hasGrid({...cal([]), grid: {...cal([]).grid, months: []}})).toBe(false);
+  expect(hasGrid(null)).toBe(false);
 });
 
-test('firstTab: Coming up, unless only Recently out has anything', () => {
-  expect(firstTab(null)).toBe('upcoming');
-  expect(firstTab(cal())).toBe('upcoming');
-  expect(firstTab(cal({recent: [day([entry()])]}))).toBe('recent');
-  expect(firstTab(cal({upcoming: [day([entry()])], recent: [day([entry()])]}))).toBe('upcoming');
+test('another month opens on its first day with something, this one on today', () => {
+  const g = cal([entry('a:1:1', '2026-12-20'), entry('b:1:1', '2026-12-04'), entry('c:1:1', '2026-11-03')]).grid;
+  expect(monthOpens(g, '2026-11-09', '2026-12', '2026-11-09')).toBe('2026-12-04');
+  expect(monthOpens(g, '2026-12-04', '2026-11', '2026-11-09')).toBe('2026-11-09');
+  expect(monthOpens(g, '2026-12-04', '2026-10', '2026-11-09')).toBe('2026-10-04');
 });
 
-test('entryLabel: title, what, detail and badge, the missing ones left out', () => {
-  expect(entryLabel(entry({badge: 'On the server'}))).toBe('The Show, New episode, S2 E5 · The Long Night, On the server');
-  expect(entryLabel(entry({detail: null, what: 'In cinemas', title: 'Film'}))).toBe('Film, In cinemas');
+test('under the month: the chosen day, also an empty one, and the days after it until eight titles', () => {
+  const days = (g: CalendarGrid, d: string) => fromDay(g, d).map(x => [x.key, x.items.length]);
+  const many = (d: string, n: number) => Array.from({length: n}, (_, i) => entry(`${d}${i}:1:1`, d));
+  const g = cal([...many('2026-11-11', 5), ...many('2026-11-14', 6), ...many('2026-11-20', 1)]).grid;
+  expect(days(g, '2026-11-09')).toEqual([['2026-11-09', 0], ['2026-11-11', 5], ['2026-11-14', 6]]);
+  expect(days(g, '2026-11-20')).toEqual([['2026-11-20', 1]]);
 });
 
-test('canPlay: only with something to play the server has (all of the day, or some)', () => {
+test('Play: only when the server has some of it', () => {
   const play = {id: 'ep1', showId: 's1', season: 2, episode: 5};
-  expect(canPlay(entry({play, state: 'have'}))).toBe(true);
-  expect(canPlay(entry({play, state: 'partial'}))).toBe(true);
-  expect(canPlay(entry({play, state: 'saving'}))).toBe(false);
-  expect(canPlay(entry({play: null, state: 'have'}))).toBe(false);
-});
-
-test('afterSave: the new badge and no second Save — have, saving, waiting; a refusal or nothing changes nothing', () => {
-  const e = entry();
-  expect(afterSave(e, {ok: true, state: 'have', line: 'x'})).toMatchObject({state: 'have', badge: 'On the server', canSave: false});
-  expect(afterSave(e, {ok: true, state: 'saving', line: 'x'})).toMatchObject({state: 'saving', badge: 'Saving', canSave: false});
-  expect(afterSave(e, {ok: true, line: 'x'})).toMatchObject({state: 'saving', badge: 'Saving', canSave: false});
-  expect(afterSave(e, {ok: true, state: 'waiting', line: 'x'})).toMatchObject({state: 'waiting', badge: 'Waiting for approval', canSave: false});
-  expect(afterSave(e, {ok: false, why: 'none', line: 'No copy found.'})).toBe(e);
-  expect(afterSave(e, null)).toBe(e);
-});
-
-test('withEntry: only the one key changes — the other entries and days stay the same objects', () => {
-  const a = entry({key: 'a'});
-  const b = entry({key: 'b'});
-  const c = entry({key: 'c'});
-  const d1 = day([a, b]);
-  const d2 = day([c], {day: '2026-11-10', label: 'Tomorrow', date: '10 Nov'});
-  const r1 = day([entry({key: 'r'})], {day: '2026-11-08', label: 'Yesterday'});
-  const before = cal({upcoming: [d1, d2], recent: [r1]});
-  const after = withEntry(before, 'b', e => ({...e, badge: 'Saving'}));
-  expect(after).not.toBe(before);
-  expect(after.upcoming[0].items[1].badge).toBe('Saving');
-  expect(after.upcoming[0].items[0]).toBe(a);
-  expect(after.upcoming[1]).toBe(d2);
-  expect(after.recent[0]).toBe(r1);
-  expect(before.upcoming[0].items[1].badge).toBeNull();
+  const is = (o: Partial<CalendarEntry>) => canPlay(entry('a', '2026-11-09', o));
+  expect([is({play, state: 'have'}), is({play, state: 'partial'}), is({play, state: 'saving'}), is({play: null, state: 'have'})]).toEqual([true, true, false, false]);
 });
 
 test('deviceLocale: the device’s, or en-GB when Intl has none', () => {
@@ -146,15 +134,10 @@ test('deviceLocale: the device’s, or en-GB when Intl has none', () => {
   spy.mockRestore();
 });
 
-test('loadCalendar asks the profile’s calendar with the locale; saveFromCalendar posts the entry’s save', async () => {
-  mockRequest.mockResolvedValue(cal());
-  await loadCalendar('p 1', 'en-US', null);
-  expect(mockRequest).toHaveBeenCalledWith('/api/profiles/p%201/calendar?grid=1&locale=en-US');
-  // the device's zone: its days and its today on the month grid
+test('it is asked for in the words and the zone of the device', async () => {
+  mockRequest.mockResolvedValue(cal([]));
   await loadCalendar('p 1', 'en-US', 'Asia/Jerusalem');
   expect(mockRequest).toHaveBeenLastCalledWith('/api/profiles/p%201/calendar?grid=1&locale=en-US&tz=Asia%2FJerusalem');
-  mockPost.mockResolvedValue({ok: true, state: 'saving', line: 'Saving it.'});
-  const e = entry();
-  await expect(saveFromCalendar('p1', e)).resolves.toEqual({ok: true, state: 'saving', line: 'Saving it.'});
-  expect(mockPost).toHaveBeenCalledWith('/api/profiles/p1/calendar/save', {imdbId: 'tt1', type: 'show', season: 2, episode: 5});
+  await loadCalendar('p 1', 'en-US', null, false);
+  expect(mockRequest).toHaveBeenLastCalledWith('/api/profiles/p%201/calendar?locale=en-US');
 });

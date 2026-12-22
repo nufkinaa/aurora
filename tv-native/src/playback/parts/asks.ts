@@ -62,8 +62,7 @@ export const useOthers = (p: Session): {another: boolean; versions: string | nul
     versions: me?.kids || off ? null : own || show,
   };
 };
-/** Out of the film to its title: the phone to the list of versions, a television to the title's own page,
- *  which then opens the versions or presses its Play (`how`). */
+/** Out of the film to its title's page, which then opens the versions or presses its Play (`how`). */
 export const toTitle = (p: Session, to: {imdbId: string; season?: number | null; episode?: number | null}, how: 'versions' | 'play' | 'look') => {
   const it = p.s.item;
   const title = isEpisode(p) ? it?.showTitle || nameOf(p) : nameOf(p);
@@ -72,10 +71,6 @@ export const toTitle = (p: Session, to: {imdbId: string; season?: number | null;
   const year = p.stream?.year ?? it?.year ?? null;
   const cover = p.stream?.cover ?? it?.cover ?? null;
   const show = season != null && episode != null;
-  if (PHONE) {
-    p.navigation.replace('Sources', {type: show ? 'series' : 'movie', imdbId: to.imdbId, title, season, episode, year, poster: cover});
-    return;
-  }
   p.navigation.replace('Detail', {
     item: {id: to.imdbId, imdbId: to.imdbId, source: 'stream', type: show ? 'show' : 'movie', title, year: year || undefined, cover, season, episode},
     save: how === 'play',

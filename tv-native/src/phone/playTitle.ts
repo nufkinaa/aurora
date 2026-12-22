@@ -8,5 +8,5 @@ export const playTitle = <R extends keyof RootStackParamList>(nav: NativeStackNa
   if (!canNavigate(nav as never)) return;
   const copy = item.type !== 'movie' ? null : item.inLibrary || (item.source !== 'stream' ? item.id : null);
   if (copy) nav.push('Player', {id: copy, title: item.title});
-  else nav.push('Detail', {item, play: true, save: true});
+  else nav.push('Detail', {item, save: true});
 };

@@ -1,7 +1,7 @@
 // One line that wants a word with you: somebody is watching, your year is ready.
 import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
-import {IconBtn} from './Btn';
+import Btn, {IconBtn} from './Btn';
 import Icon, {IconName} from './Icon';
 import Tap from './Tap';
 import {colors, space, type} from '../theme';
@@ -23,7 +23,18 @@ export default function Note({icon, text, action, onPress, uiId, onHide, uiIdHid
   );
 }
 
+/** Something did not come, said where it would have stood. */
+export const Trouble = ({text, onAgain, uiId, left}: {text: string; onAgain: () => void; uiId?: string; left?: boolean}) => (
+  <View style={[s.trouble, left && s.left]}>
+    <Text style={[type.body, s.said]}>{text}</Text>
+    <Btn small label="Try again" uiId={uiId} onPress={onAgain} />
+  </View>
+);
+
 const s = StyleSheet.create({
+  trouble: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 16, paddingHorizontal: space.page, paddingVertical: 14},
+  left: {justifyContent: 'flex-start'},
+  said: {flexShrink: 1},
   note: {flexDirection: 'row', alignItems: 'center', marginHorizontal: space.page, marginBottom: 30, borderBottomWidth: 1, borderBottomColor: colors.line},
   go: {flex: 1, minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12},
   words: {flex: 1},

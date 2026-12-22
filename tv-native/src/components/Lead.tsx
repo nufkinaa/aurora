@@ -1,14 +1,14 @@
 // One title, large: what it is, and Play. The best match of a search.
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {Image, StyleSheet, Text, View} from 'react-native';
 import Btn from './Btn';
 import Icon from './Icon';
-import {api, artSrc, HeroItem, ImgSource, LIST_ADDED, SearchEpisode} from '../api';
+import {api, artSrc, HeroItem, ImgSource, SearchEpisode} from '../api';
 import {imdbOf} from '../leadWords';
-import {listable, onListChanged, onMyList, sameTitle, setMyList} from '../myList';
+import {listable} from '../myList';
 import {openPeek} from '../overlay';
 import theme from '../theme';
-import {showToast} from '../toast';
+import {useListed} from '../useListed';
 
 const {colors, fontSize, radius, spacing} = theme;
 const PIC_W = 300;
@@ -37,29 +37,7 @@ export default function Lead({
   const [bad, setBad] = useState(0);
   const art = artSrc(pictures[bad], PIC_W).src;
 
-  const [listed, setListed] = useState(false);
-  useEffect(() => {
-    if (!listable(item)) return;
-    let live = true;
-    onMyList(profileId, item).then(on => live && setListed(on), () => {});
-    const off = onListChanged((i, on) => sameTitle(i, item) && setListed(on));
-    return () => {
-      live = false;
-      off();
-    };
-  }, [profileId, item]);
-  const busy = useRef(false);
-  const list = async () => {
-    if (busy.current) return;
-    busy.current = true;
-    try {
-      await setMyList(profileId, item, !listed);
-      showToast(listed ? 'Removed from My List' : LIST_ADDED);
-    } catch {
-      showToast('That did not work. Try again.');
-    }
-    busy.current = false;
-  };
+  const {listed, toggle} = useListed(profileId, item);
 
   const own = item.synopsis || (item as {overview?: string}).overview || '';
   const [story, setStory] = useState('');
@@ -104,7 +82,7 @@ export default function Lead({
         ) : null}
         <View style={styles.acts}>
           <Btn uiId="search.best.play" ref={playRef} primary icon="play" label="Play" edgeLeft onPress={onPlay} />
-          {listable(item) ? <Btn uiId="search.best.mylist" label="" icon={listed ? 'check' : 'plus'} onPress={list} /> : null}
+          {listable(item) ? <Btn uiId="search.best.mylist" label="" icon={listed ? 'check' : 'plus'} onPress={toggle} /> : null}
           <Btn uiId="search.best.more" label="" icon="more" onPress={() => openPeek(item)} />
         </View>
       </View>

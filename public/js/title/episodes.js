@@ -65,7 +65,7 @@ export const episodeList = (ctx) => {
     openMenu(dots, [
       state.profile && aired.length && { icon: icons.eye, label: all ? "Mark the season as not watched" : "Mark the season as watched", do: () => markWatched(t, aired, !all, ctx.changed, `${seasonName(s.number)}: ${all ? "not watched" : "watched"}`), ui: "detail.watched" }, // data-ui
       offline.available() && { icon: icons.downloadDevice, label: "Download episodes", sub: "To watch without internet", do: () => ctx.chooseEpisodes(s), ui: "detail.offline.choose" }, // data-ui
-      files.length > 0 && !matchMedia("(pointer: coarse)").matches && { icon: icons.computer, label: "Save the files to this computer", do: () => showDownloadPicker({ title: `${t.title}, ${seasonName(s.number)}`, keys: [t.lib.id, t.imdbId].filter(Boolean), files: files.map((f) => ({ videoUrl: f.downloadUrl, sizeBytes: f.sizeBytes, subtitles: f.subtitles || [] })) }), ui: "detail.download.device" }, // data-ui
+      files.length > 0 && !matchMedia("(pointer: coarse)").matches && { icon: icons.computer, label: "Save the files to this computer", do: () => showDownloadPicker({ title: `${t.title}, ${seasonName(s.number)}`, files: files.map((f) => ({ videoUrl: f.downloadUrl, sizeBytes: f.sizeBytes, subtitles: f.subtitles || [] })) }), ui: "detail.download.device" }, // data-ui
     ], { label: seasonName(s.number), title: seasonName(s.number), keys: e.detail === 0 });
   };
 

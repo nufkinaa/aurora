@@ -1,64 +1,27 @@
-// FRANCHISE ORDER on the TV and the phone — the rules, and nothing else (pure:
-// no React, no network). The server decides what a franchise is, its order,
-// what is next and every sentence it prints (src/media/franchises — the same
-// answers for the website); this file decides what the screens do with them:
-//
-//   · the franchise page (screens/Franchise.tsx, phone/screens/Franchise.tsx):
-//     one action per entry — Play (a film the server holds), Open (a show it
-//     holds), Save & watch (a film it does not: its title page, which presses
-//     its own Save & watch once — `save`), Choose episode (a show it does not);
-//   · the title page's `save` (navigation.tsx Detail.save): the person's own
-//     press carried over from the franchise page — pressed once, for a film
-//     not on the server, when the best source is known; never anything else;
-//   · the end of a film: the next one is offered, and starts by itself only
-//     when the server holds it and the person wants that.
+// A franchise's order: what the page of it, the title page and the end of a film make of the server's
+// answer (src/media/franchises: what belongs to it, the order, what is next, every sentence). Pure.
+// At the end of a film the next one is offered; it starts by itself only when it is here and the person wants that.
 import type {FranchiseEntry, FranchiseNext, HeroItem} from './api';
 import {countdownFor, creditsFound, upNextWindow} from './playerRules';
-import {AUTO_PLAY_GIVE_UP_MS} from './playBest';
 
 /** The words — the website's, exactly. */
 export const FR_WORDS = {
-  action: 'Watch in order',
   optional: 'Optional',
-  series: 'Series',
   watched: 'Watched',
   started: 'Started',
-  play: 'Play',
   open: 'Open',
   save: 'Save & watch',
   choose: 'Choose episode',
   playNow: 'Play now',
   dismiss: 'Dismiss',
-  row: 'Continue the franchise',
   loadError: "Couldn't load this franchise right now.",
 } as const;
-
-// The analytics ids (server: src/lib/tel/controls-vocab.js) are written where the
-// controls are, as literals (the contract test reads them there): detail.franchise,
-// franchise.order / .entry / .play / .save, player.franchise.play / .save / .open / .dismiss.
 
 const IMDB = /^tt\d{4,12}$/;
 /** Whether an id is one the franchise routes take (anything else is not asked). */
 export const isImdbId = (id: string | null | undefined): id is string => !!id && IMDB.test(id);
 
-// ------------------------------------------------------- the franchise page
-type EntryActionKind = 'play' | 'open' | 'save' | 'choose';
-type EntryAction = {kind: EntryActionKind; label: string};
-/** The one action an entry offers (the website's). */
-export const entryAction = (e: Pick<FranchiseEntry, 'type' | 'onServer'>): EntryAction => {
-  const show = e.type === 'show';
-  if (e.onServer) return show ? {kind: 'open', label: FR_WORDS.open} : {kind: 'play', label: FR_WORDS.play};
-  return show ? {kind: 'choose', label: FR_WORDS.choose} : {kind: 'save', label: FR_WORDS.save};
-};
-
-/** The small tags beside an entry's title: "Optional", "Series". */
-export const entryTags = (e: Pick<FranchiseEntry, 'optional' | 'type'>): string[] => {
-  const out: string[] = [];
-  if (e.optional) out.push(FR_WORDS.optional);
-  if (e.type === 'show') out.push(FR_WORDS.series);
-  return out;
-};
-
+// ---- the franchise page ----
 /** "Watched" / "Started" / nothing. */
 export const entryStateWord = (e: Pick<FranchiseEntry, 'state'>): string | null =>
   e.state === 'watched' ? FR_WORDS.watched : e.state === 'started' ? FR_WORDS.started : null;
@@ -67,11 +30,7 @@ export const entryStateWord = (e: Pick<FranchiseEntry, 'state'>): string | null 
 export const entryNumber = (e: Pick<FranchiseEntry, 'position'>): string | null =>
   e.position != null && e.position > 0 ? String(e.position) : null;
 
-/** The entry's picture, as the website draws it (franchise.js: cover || poster):
- *  the household's own cover when the server holds the title, else the
- *  catalogue poster. (Poster first showed the catalogue's picture for a film on
- *  the server — not the website's — and nothing at all when the server could
- *  not fetch it, Mi TV 2026-11-09.) */
+/** The entry's picture: the household's own cover when the title is here, else the catalogue's poster. */
 export const entryArt = (e: Pick<FranchiseEntry, 'cover' | 'poster'>): string | null => e.cover || e.poster || null;
 
 /** The entry as a card the title page opens: the library's copy when the
@@ -93,39 +52,7 @@ export const firstFocusIndex = (entries: Pick<FranchiseEntry, 'state' | 'optiona
 /** The order chips: only when there is a choice. */
 export const showOrderSwitch = (orders: {id: string}[] | null | undefined) => (orders || []).length > 1;
 
-// ------------------------------------------- the title page's `save` param
-export type AutoSaveFacts = {
-  /** the page was opened with `save: true` */
-  save: boolean;
-  /** what the page is: a film is the only thing it is ever pressed for */
-  type: 'movie' | 'show' | undefined;
-  /** the admin's torrents switch has been read, and its answer */
-  torrentsKnown: boolean;
-  torrentsOff: boolean;
-  /** whether the film is on disk has been settled, and the answer */
-  libraryKnown: boolean;
-  owned: boolean;
-  /** the first read of the downloads list landed, and whether one of this film is on its way */
-  jobsKnown: boolean;
-  onItsWay: boolean;
-  /** is there a best source: null not known yet, false none (CAMs only, nothing) */
-  best: boolean | null;
-  /** ms since the page opened */
-  elapsed: number;
-};
-/** 'press' Save & watch now, 'wait', or 'drop' (leave the page as it is). */
-export const autoSaveStep = (f: AutoSaveFacts): 'press' | 'wait' | 'drop' => {
-  if (!f.save || f.type !== 'movie') return 'drop';
-  if (f.torrentsKnown && f.torrentsOff) return 'drop';
-  if (f.libraryKnown && f.owned) return 'drop'; // on the server: nothing to save
-  if (f.jobsKnown && f.onItsWay) return 'drop'; // already coming: never asked twice
-  if (f.best === false) return 'drop'; // no copy to pick: the page says why, Save & watch focused
-  const ready = f.torrentsKnown && f.libraryKnown && f.jobsKnown && f.best === true;
-  if (ready) return 'press';
-  return f.elapsed >= AUTO_PLAY_GIVE_UP_MS ? 'drop' : 'wait';
-};
-
-// ------------------------------------------------------- the end of a film
+// ---- the end of a film ----
 /** The end card's line: "Thor · 3 of 34". */
 export const nextLine = (n: Pick<FranchiseNext, 'position' | 'total'> & {entry: Pick<FranchiseEntry, 'title'>}) =>
   `${n.entry.title} · ${n.position} of ${n.total}`;
@@ -150,7 +77,7 @@ export type FranchiseEndPlan = {
   /** seconds to count down from; null = nothing starts by itself */
   countdown: number | null;
 };
-/** What the end card is (the rules at the top of this file). */
+/** What the end card is. */
 export const planFranchiseEnd = (o: {
   next: FranchiseNext;
   autoplayPref: boolean;

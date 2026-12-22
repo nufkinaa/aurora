@@ -57,7 +57,7 @@ export const addBar = (p: Session) => {
       () => {
         const s = p.s;
         // never over a standing picture, a panel, an offer, or while the marker is moved
-        if (p.gone || s.panel || s.paused || s.upNext || s.series || p.scrub.open) return;
+        if (p.gone || s.panel || s.paused || (!PHONE && (s.upNext || s.series)) || p.scrub.open) return;
         p.set({controls: false});
       },
       !PHONE && p.zone === 'row' ? HIDE_ROW_MS : HIDE_MS,

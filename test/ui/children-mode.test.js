@@ -10,7 +10,7 @@
 //   - "Forgot the passcode?": the account's password turns it off.
 // Ratings: Test Film One all ages, Test Show 7+, Test Film Two 18+.
 const assert = require("node:assert/strict");
-const { suite, signIn, waitForScreen, certificatesSeed, assertNoHorizontalOverflow } = require("./helpers");
+const { suite, signIn, waitForScreen, player, certificatesSeed, assertNoHorizontalOverflow } = require("./helpers");
 
 const ui = suite({
   server: { seed: { "cache/certificates.json": certificatesSeed({ film1: 0, show: 7, film2: 18 }) } },
@@ -112,6 +112,36 @@ ui.test("turned on over an open Home: nothing for grown-ups is painted meanwhile
   await sheet(page).locator('[data-ui="child.off"]').click();
   await film.waitFor();
   assert.equal(await page.locator("#app .empty").count(), 0, "a page with titles does not say it has none");
+});
+
+ui.test("a film for grown-ups that plays stops at once, one for all goes on; a wall with nothing that fits asks for a few pages and says so", { allow: [REFUSED] }, async ({ page, goto, signIn: enter, freshProfile, api, srv, lib }) => {
+  const mum = await freshProfile();
+  await enter(mum);
+  await goto("#/list");
+  const other = await pageFor(srv, mum);
+  try {
+    let pages = 0;
+    await page.route(/\/api\/catalog\?/, (route) => { pages++; return route.fulfill({ json: { items: [], hasMore: true } }); });
+    for (const [film, stays] of [[lib.film1, true], [lib.film2, false]]) {
+      await other.page.goto(`${srv.url}/#/play/${film.id}`, { waitUntil: "domcontentloaded" });
+      await player.playing(other.page, { id: film.id, min: 0.3 });
+      await api.post(`/api/profiles/${mum.id}/child-mode`, { maxAge: 7, newPasscode: "1357" });
+      if (stays) {
+        await told(other.page, /Children mode is on/);
+        await other.page.waitForTimeout(700);
+        assert.equal(await other.page.locator(".player video").count(), 1, "one for all ages goes on");
+        await api.post(`/api/profiles/${mum.id}/child-mode/off`, { passcode: "1357" });
+        await told(other.page, /Children mode is off/);
+      } else await other.page.waitForSelector(".player", { state: "detached", timeout: 8000 });
+    }
+    await told(page, /Children mode is on/);
+    await goto("#/shows");
+    await page.waitForFunction(() => !document.querySelector("#app .browse .skeleton"));
+    await page.waitForTimeout(800);
+    assert.ok(pages <= 8, `the wall asked for ${pages} pages`);
+  } finally {
+    await other.context.close();
+  }
 });
 
 ui.test("live on every device of the account — and only that account", { allow: [REFUSED] }, async ({ page, goto, signIn: enter, freshProfile, srv, profiles }) => {

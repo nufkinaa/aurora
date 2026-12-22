@@ -77,6 +77,19 @@ class PhoneActivity : ReactActivity() {
     PhoneModule.onPipChanged(inPip)
   }
 
+  /**
+   * Off the screen altogether: the phone locked, another app in front, the small window closed. The
+   * last of these comes with no further onPause, so whatever plays (it stops on the host's pause) is
+   * told here; without it a closed window went on talking.
+   */
+  override fun onStop() {
+    super.onStop()
+    try {
+      reactHost?.currentReactContext?.onHostPause()
+    } catch (_: Throwable) {}
+    PhoneModule.onAway()
+  }
+
   override fun onDestroy() {
     PhoneModule.detach(this)
     super.onDestroy()

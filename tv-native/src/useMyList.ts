@@ -1,0 +1,133 @@
+// My List as its page shows it: what was saved, how far each is, and the days of "Coming up". Kept for
+// this visit, so the page is there at once and read again behind it.
+import {useCallback, useEffect, useRef, useState} from 'react';
+import {api, HeroItem, ProfileState} from './api';
+import {Calendar, loadComingUp} from './calendar';
+import {onHouseholdChanged} from './householdLive';
+import {finishedOf, freshShows, ListView, ordered} from './listOrder';
+import {onListChanged, sameTitle, setMyList} from './myList';
+import {registerProfileCache} from './profileScope';
+
+// The first look waits this long for the days; later ones are there the next time.
+const CALENDAR_WAIT = 2000;
+const CALENDAR_KEPT = 10 * 60 * 1000;
+
+export type MyListData = {items: HeroItem[]; state: ProfileState | null; cal: Calendar | null; calAt: number};
+const PLAIN: ListView = {sort: 'added', kind: null};
+let kept: MyListData | null = null;
+let view = PLAIN;
+// Taken off a moment ago, and where each stood: an Undo puts it back there.
+let lost: {item: HeroItem; at: number}[] = [];
+registerProfileCache('useMyList', () => {
+  kept = null;
+  view = PLAIN;
+  lost = [];
+});
+
+/** `live`: somebody looks at it. */
+export function useMyList(profileId: string, live: boolean) {
+  const [data, setData] = useState(kept);
+  const [failed, setFailed] = useState(false);
+  const [pick, setPick] = useState(view);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const show = useCallback((d: MyListData) => {
+    kept = d;
+    if (alive.current) setData(d);
+  }, []);
+  const read = useCallback(async () => {
+    setFailed(false);
+    const old = kept && Date.now() - kept.calAt < CALENDAR_KEPT ? kept.cal : null;
+    const days = old ? Promise.resolve(old) : loadComingUp(profileId).catch(() => null);
+    // (too late for this look: kept for the next one, nothing on screen moves)
+    if (!old) days.then(cal => cal && kept && (kept = {...kept, cal, calAt: Date.now()}));
+    try {
+      const [list, state, now] = await Promise.all([
+        api.watchlist(profileId),
+        api.state(profileId).catch(() => null),
+        kept ? null : Promise.race([days, new Promise<null>(r => setTimeout(() => r(null), CALENDAR_WAIT))]),
+      ]);
+      const was = kept || {cal: now, calAt: now ? Date.now() : 0};
+      show({items: list.items || [], state, cal: was.cal, calAt: was.calAt});
+    } catch {
+      if (alive.current && !kept) setFailed(true);
+    }
+  }, [profileId, show]);
+  // on every return: a title's page may have changed the list, or watched some of it
+  useEffect(() => {
+    if (live) read();
+  }, [live, read]);
+  useEffect(() => onHouseholdChanged(read), [read]);
+
+  const drop = useCallback(
+    (gone: HeroItem[]) => {
+      if (!kept) return;
+      const is = (x: HeroItem) => gone.some(i => sameTitle(x, i));
+      const out = kept.items.flatMap((item, at) => (is(item) ? [{item, at}] : []));
+      if (!out.length) return;
+      lost.push(...out);
+      show({...kept, items: kept.items.filter(x => !is(x))});
+    },
+    [show],
+  );
+  const back = useCallback(
+    (i: HeroItem) => {
+      if (!kept || kept.items.some(x => sameTitle(x, i))) return true;
+      const n = lost.findIndex(l => sameTitle(l.item, i));
+      if (n < 0) return false;
+      const [l] = lost.splice(n, 1);
+      const items = [...kept.items];
+      items.splice(l.at, 0, l.item);
+      show({...kept, items});
+      return true;
+    },
+    [show],
+  );
+  useEffect(() => onListChanged((i, on) => (on ? back(i as HeroItem) || read() : drop([i as HeroItem]))), [read, drop, back]);
+
+  /** Several at once, gone from the page before the server has answered. */
+  const takeOff = useCallback(
+    async (items: HeroItem[]) => {
+      drop(items);
+      const done = await Promise.all(items.map(i => setMyList(profileId, i, false).then(() => true, () => false)));
+      const failedOnes = items.filter((_, n) => !done[n]);
+      failedOnes.forEach(back);
+      return !failedOnes.length;
+    },
+    [profileId, drop, back],
+  );
+  // (the first of them stood first: back in that order, each finds its place)
+  const putBack = useCallback(
+    async (items: HeroItem[]) => {
+      const sorted = [...items].sort((a, b) => place(a) - place(b));
+      sorted.forEach(back);
+      // (the server puts what is added on top: the last goes first)
+      for (const i of sorted.reverse()) await setMyList(profileId, i, true);
+    },
+    [profileId, back],
+  );
+  const setView = useCallback((patch: Partial<ListView>) => setPick((view = {...view, ...patch})), []);
+  return {data, failed, read, view: pick, setView, takeOff, putBack};
+}
+const place = (i: HeroItem) => lost.find(l => sameTitle(l.item, i))?.at ?? 0;
+
+type Seen = HeroItem & {newEpisode?: boolean; newEpisodeCount?: number};
+/** The two lots of the page: what there is to watch, and what is watched. A film says how far it is, a
+ *  show how many episodes are new. */
+export function lotsOf(d: MyListData, by: ListView) {
+  const fresh = freshShows(d.cal, d.state);
+  const {next, seen} = ordered(d.items, by, fresh, finishedOf(d.state));
+  const progress = d.state?.progress || {};
+  const said = (i: HeroItem): Seen => {
+    const news = i.type === 'show' && i.imdbId ? fresh.get(i.imdbId) : null;
+    if (news) return {...i, newEpisode: true, newEpisodeCount: news.count};
+    const p = i.type !== 'show' && progress[i.id];
+    return p && !p.finished ? {...i, progress: p} : i;
+  };
+  return {next: next.map(said), seen};
+}

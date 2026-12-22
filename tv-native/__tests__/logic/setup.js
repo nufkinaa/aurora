@@ -5,3 +5,6 @@ console.error = (...args) => {
   error(...args);
 };
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+// React Native has frames, Node has not.
+globalThis.requestAnimationFrame = fn => setTimeout(() => fn(Date.now()), 16);
+globalThis.cancelAnimationFrame = id => clearTimeout(id);

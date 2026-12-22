@@ -52,7 +52,7 @@ export const renderTitle = async (root, { source, type, address }) => {
     if (file) return navigate(`#/play/${encodeURIComponent(file.id)}${restart ? "?restart=1" : ""}`);
     return get(ep);
   };
-  const versionsOf = (ep, all) => openVersions(t, ep, { all, onChange: changed, onGet: got });
+  const versionsOf = (ep, all, onPick) => openVersions(t, ep, { all, onPick, onChange: changed, onGet: got });
   const get = async (ep, { quiet = false } = {}) => {
     if (!t.canGet) return toast(`${t.isShow ? "That episode" : t.title} isn't on this server`);
     if (asking) return;
@@ -250,7 +250,7 @@ export const renderTitle = async (root, { source, type, address }) => {
     if (t.isShow && t.late && !(want && ep && ep.local)) return; // (the catalogue may know better: asked again when it is in)
     history.replaceState({ ...(history.state || {}), asked: true }, "");
     if (t.isShow && !ep) return;
-    if (press === "versions") { if (t.canGet || copiesOf(t, ep).length > 1) versionsOf(ep); } else if (!waiting) play(ep);
+    if (press === "versions") { if (t.canGet || copiesOf(t, ep).length > 1) versionsOf(ep, false, play); } else if (!waiting) play(ep);
   };
   const wanted = () => want && t.seasons.flatMap((s) => s.episodes).find((e) => e.season === want.season && e.episode === want.episode);
   const back = leftAt.get(here);

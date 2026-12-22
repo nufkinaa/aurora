@@ -19,6 +19,15 @@ test("the title that was typed stands large, the rest under it", async () => {
   assert.equal(viewOf({ results: [it("x", 200, { match: { tier: 200, kind: "synopsis" } })] }).lead, null, "a word in a story is not the title that was meant");
 });
 
+test("while the catalogue is asked, only what is called that stands under the title; the rest comes after it", async () => {
+  const { viewOf, added } = await load();
+  const weak = [it("destroyer", 700), it("coda", 360)];
+  const first = viewOf({ pending: true, results: [it("troy", 1000), it("troy2", 900), ...weak] });
+  assert.deepEqual([first.lead.key, keys(first.list)], ["troy", ["troy2"]]);
+  assert.deepEqual(keys(added(first, viewOf({ results: [it("troy", 1000), it("fall", 900), it("troy2", 900), ...weak] })).list), ["fall", "destroyer", "coda"]);
+  assert.deepEqual(keys(viewOf({ pending: true, results: weak }).list), ["coda"], "nothing is called that: what there is");
+});
+
 test("a person stands first with their titles; what only carries the name comes after", async () => {
   const { viewOf } = await load();
   const v = viewOf({ person: { name: "Tom Hanks", first: true, count: 2 }, results: [it("gump", 420), it("castaway", 420), it("docu", 820)] });
@@ -55,6 +64,8 @@ test("what nobody knows comes after what people know, and only a little of it; a
   const odd = Array.from({ length: 12 }, (_, i) => it(`odd${i}`, 900));
   const v = viewOf({ results: [it("dune", 1000), ...odd, it("dune2", 900, { rating: 8.4 })] });
   assert.deepEqual([keys(v.list).slice(0, 2), v.list.length], [["dune2", "odd0"], 8]);
+  // …but not in front of what is called that: an episode with the word in its name
+  assert.deepEqual(keys(viewOf({ results: [it("silo", 1000), it("silo2019", 900), it("chicago", 420, { rating: 8 })] }).list), ["silo2019", "chicago"]);
   const e = viewOf({ episode: { season: 2, episode: 5 }, results: [it("bb", 1000, { type: "show" }), it("wolf", 900)] });
   assert.deepEqual([e.lead.key, e.episode.season, e.list.length], ["bb", 2, 0]);
 });

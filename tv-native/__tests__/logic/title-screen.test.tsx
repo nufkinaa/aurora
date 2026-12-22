@@ -31,7 +31,18 @@ jest.mock('../../src/telemetry', () => ({titleShown: () => {}, uiHit: () => {}, 
 jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
 jest.mock('../../src/trailers', () => ({prepareTrailer: async () => {}}));
 jest.mock('../../src/usage', () => ({track: () => {}, trackError: () => {}}));
-jest.mock('../../src/settle', () => ({...jest.requireActual('../../src/settle'), whenSettled: (fn: () => void) => (fn(), () => {})}));
+const mockRest: {held: Set<() => void> | null} = {held: null}; // set: nothing runs until the test says the remote rests
+jest.mock('../../src/settle', () => ({
+  ...jest.requireActual('../../src/settle'),
+  whenSettled: (fn: () => void) => (mockRest.held ? mockRest.held.add(fn) : fn(), () => void mockRest.held?.delete(fn)),
+}));
+const mockWarm = jest.fn(async (id: string, _who: string, _saved: unknown, bytes?: boolean) => (bytes ? `film:${id}` : null));
+const mockDrop = jest.fn();
+jest.mock('../../src/playback/ahead', () => ({
+  ...jest.requireActual('../../src/playback/ahead'),
+  warmStart: (...a: Parameters<typeof mockWarm>) => mockWarm(...a),
+  dropAhead: (url: string) => mockDrop(url),
+}));
 jest.mock('../../src/myList', () => ({onMyList: async () => false, setMyList: async () => {}}));
 jest.mock('../../src/navSection', () => ({useMe: () => ({id: 'p1', follows: []}), patchMe: () => {}}));
 jest.mock('../../src/focus', () => ({
@@ -57,6 +68,7 @@ jest.mock('../../src/toast', () => ({showToast: (...a: unknown[]) => mockToast(.
 import {api} from '../../src/api';
 import {closeOverlay, useOverlay} from '../../src/overlay';
 import Detail from '../../src/screens/Detail';
+import {useTitle} from '../../src/title/useTitle';
 
 const DAY = 86400e3;
 const GB = 1e9;
@@ -73,6 +85,9 @@ beforeEach(() => {
   nav.push.mockClear();
   nav.goBack.mockClear();
   mockToast.mockClear();
+  mockRest.held = null;
+  mockWarm.mockClear();
+  mockDrop.mockClear();
   mockSocket.hear = {};
   calls.chose = [];
   calls.asked = [];
@@ -153,7 +168,9 @@ const words = () =>
     .filter(Boolean);
 const pressable = (what: string) =>
   tree.root.findAll(
-    n => (n.type as unknown) === 'Focusable' && (n.props.uiId === what || n.props.accessibilityLabel === what || n.findAll(x => (x.type as unknown) === 'Text' && x.children.join('') === what).length > 0),
+    n =>
+      (n.type as unknown) === 'Focusable' &&
+      (n.props.uiId === what || n.props.accessibilityLabel === what || n.findAll(x => (x.type as unknown) === 'Text' && x.children.join('') === what).length > 0),
   );
 const press = async (what: string, index = 0) => {
   const at = pressable(what)[index];
@@ -187,6 +204,27 @@ describe('a film with three copies', () => {
     await flush(300);
     await press('detail.play');
     expect(nav.push).toHaveBeenLastCalledWith('Player', expect.objectContaining({id: 'small'}));
+  });
+});
+
+describe('a head start', () => {
+  const rests = async (focused: boolean) => {
+    mockRest.held = new Set();
+    server.item = () => ({...version('best', 2160), type: 'movie', title: 'The Film', imdbId: 'tt1', duration: 6000, versions: []});
+    await open({id: 'best', type: 'movie', title: 'The Film'});
+    await act(async () => pressable('detail.play')[0].props.onFocusChange(focused));
+    await act(async () => [...mockRest.held!].forEach(fn => fn()));
+  };
+  test("Play in focus: the film's first bytes are asked for, and dropped on leaving", async () => {
+    await rests(true);
+    expect(mockWarm.mock.calls.map(c => [c[0], c[1], c[3]])).toEqual([['best', 'p1', true]]);
+    expect(mockDrop).not.toHaveBeenCalled();
+    await act(async () => tree.unmount());
+    expect(mockDrop.mock.calls).toEqual([['film:best']]);
+  });
+  test('the remote is elsewhere: only the questions, no bytes', async () => {
+    await rests(false);
+    expect(mockWarm.mock.calls.map(c => c[3])).toEqual([false]);
   });
 });
 
@@ -282,4 +320,31 @@ test('closed to this profile: no Play, no way in, only the way home', async () =
   expect(pressable('detail.play')).toHaveLength(0);
   await press('Go to Home');
   expect(nav.popToTop).toHaveBeenCalled();
+});
+
+test('no answer at all: the page is never taken for a finished one, and asked again it has everything, also how far one was', async () => {
+  const card = {id: 'tt1', type: 'movie', title: 'The Film', imdbId: 'tt1', source: 'discover'} as never;
+  let page: ReturnType<typeof useTitle>;
+  let finished = false;
+  const Probe = () => {
+    page = useTitle(card, 'p1', true, () => {});
+    finished = finished || (page.ready && !page.cut && !page.gone);
+    return null;
+  };
+  const lost = async () => {
+    throw new TypeError('Network request failed');
+  };
+  Object.assign(api, {discoverMeta: lost, state: lost});
+  await act(async () => {
+    tree = TestRenderer.create(<Probe />);
+  });
+  await flush();
+  await act(async () => page!.retry());
+  await flush();
+  expect([page!.cut, finished]).toEqual([true, false]);
+  server.state = {progress: {tt1: {position: 600, duration: 6000, finished: false}}};
+  Object.assign(api, {discoverMeta: async () => server.meta, state: async () => server.state});
+  await act(async () => page!.retry());
+  await flush();
+  expect([page!.cut, page!.gone, page!.ready, page!.t.story, page!.state]).toEqual([false, null, true, 'A story.', server.state]);
 });

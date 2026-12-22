@@ -17,10 +17,14 @@ export const isSure = (r) => !!r && (!!r.episode || !!(r.person && r.person.firs
 // A sentence is a question for the recommender; a title, a name, an episode is not.
 export const isSentence = (q, r) => q.trim().split(/\s+/).length >= 4 && !isSure(r) && !(byName(((r && r.results) || [])[0]) && tierOf(r.results[0]) >= PART);
 
-// Titles people know first, in the order they came; a few of the others after them.
+// Titles people know first, in the order they came; a few of the others after them. Both among
+// what is called that, and only then what has the words somewhere (an episode's name, a role).
 const knownFirst = (list) => {
   const known = (it) => !!it.rating || !!it.inLibrary || tierOf(it) >= 1000;
-  return [...list.filter(known), ...list.filter((it) => !known(it)).slice(0, OBSCURE)].slice(0, LIST);
+  const good = (it) => tierOf(it) >= PART;
+  const odd = new Set(list.filter((it) => !known(it)).slice(OBSCURE));
+  const order = (it) => (good(it) ? 0 : 2) + (known(it) ? 0 : 1);
+  return list.filter((it) => !odd.has(it)).sort((a, b) => order(a) - order(b)).slice(0, LIST);
 };
 
 // answer -> { lead, episode, person, theirs, list }
@@ -35,6 +39,9 @@ export const viewOf = (r, { sentence = false } = {}) => {
   // (in a sentence, a title that shares a word or two is noise)
   if (sentence) rest = rest.filter((it) => tierOf(it) >= PART);
   const lead = !theirs.length && (r.episode || (byName(rest[0]) && tierOf(rest[0]) >= PLACED)) ? rest.shift() || null : null;
+  // (the title itself is there and the catalogue is still asked: what only has those letters
+  // somewhere in it waits, or it would stand in front of the others that are called that)
+  if (r.pending && tierOf(lead) >= SURE) rest = rest.filter((it) => tierOf(it) >= PART);
   return { lead, episode: (lead && r.episode) || null, person: theirs.length ? person : null, theirs, list: r.episode ? [] : knownFirst(rest) }; // (an episode was asked for: that one)
 };
 

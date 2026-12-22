@@ -162,4 +162,50 @@ ui.test("a series taken off comes back on the same visit once it is watched agai
   await rowIs(page, (ls) => ls.length === 2 && ls.some((l) => /S1 E3/.test(l)), "red before: the series stayed filtered out for the whole visit");
 });
 
+ui.test("Resume starts a film like an episode, the big one and its card; an episode up next, and a mark, can be taken back", async ({ page, api, lib, signIn, freshProfile, goto }) => {
+  const p = await freshProfile();
+  await save(api, p, lib.e1.id, 45, 45);
+  await save(api, p, lib.film2.id, 20, 60);
+  await save(api, p, lib.film1.id, 20, 60);
+  await signIn(p);
+  await goto("#/");
+  const undo = page.locator("#toasts button", { hasText: "Undo" });
+  const all = (ls) => ls.length === 3 && /Test Film One/.test(ls[0]) && /Test Film Two/.test(ls[1]) && /S1 E2/.test(ls[2]);
+  await rowIs(page, all, "both films and the episode after the one that was finished");
+  // one press, and the film runs (it opened the film's page)
+  await page.click(PLAY);
+  await player.playing(page, { id: lib.film1.id, min: 10 });
+  await page.goBack();
+  await page.locator(CARDS, { hasText: "Test Film Two" }).click();
+  await player.playing(page, { id: lib.film2.id, min: 10 });
+  await page.goBack();
+  await page.locator(PLAY).waitFor();
+  // an "up next" card goes with a way back
+  await takeOff(page, page.locator(CARDS, { hasText: "S1 E2" }));
+  await rowIs(page, (ls) => !ls.some((l) => /S1 E2/.test(l)), "the episode up next is off");
+  await undo.click();
+  await rowIs(page, (ls) => ls.some((l) => /S1 E2/.test(l)), "and back");
+  assert.ok((await serverRow(api, p)).some((x) => x.id === lib.e2.id), "the server has it back too");
+  // marked as watched from the big one's menu: Home moves on at once, and back
+  await page.click('[data-ui="home.hero.more"]');
+  await page.locator(".menu-line", { hasText: "Mark as watched" }).click();
+  await rowIs(page, (ls) => ls.length === 2, "the film that was marked is gone");
+  await page.locator("#toasts button", { hasText: "Undo" }).last().click();
+  await rowIs(page, (ls) => ls.length === 3, "and back again");
+});
+
+ui.test("the second title they begin puts the first one in Also watching at once", async ({ page, api, lib, signIn, freshProfile, goto }) => {
+  const p = await freshProfile();
+  await save(api, p, lib.film1.id, 20, 60);
+  await signIn(p);
+  await goto("#/");
+  await rowIs(page, (ls) => ls.length === 1 && /Test Film One/.test(ls[0]), "one title, the big one");
+  await page.evaluate((id) => { location.hash = `#/play/${id}`; }, lib.film2.id);
+  await player.playing(page, { id: lib.film2.id, min: 0.3 });
+  await page.evaluate(() => { document.querySelector(".player video").currentTime = 25; });
+  await player.playing(page, { id: lib.film2.id, min: 25.5 });
+  await page.goBack();
+  await rowIs(page, (ls) => ls.length === 2 && /Test Film Two/.test(ls[0]) && /Test Film One/.test(ls[1]), "red before: the first one was gone until the next visit");
+});
+
 ui.run({ concurrency: 1 });

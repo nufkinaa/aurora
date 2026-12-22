@@ -195,7 +195,7 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
               {looked.map(r => (
                 <Line key={r} edgeLeft icon="clock" label={r} uiId="search.recent.pick" onPress={() => send(r)} />
               ))}
-              <Line edgeLeft icon="close" label="Forget these" uiId="search.recent.forget" onPress={forget} />
+              <Line edgeLeft icon="close" label="Forget these" uiId="search.recent.forget" onPress={() => forget()} />
             </View>
           ) : null}
           <View style={styles.column}>

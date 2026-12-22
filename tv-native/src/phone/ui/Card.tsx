@@ -9,6 +9,7 @@ import Track from './Track';
 import {HeroItem} from '../../api';
 import {lengthWords} from '../../when';
 import {phoneNative} from '../native';
+import {useRests} from '../offline/reach';
 import {colors, radius, ramp, size, type} from '../theme';
 
 const NEW_FOR = 7 * 24 * 3600 * 1000;
@@ -51,22 +52,29 @@ type Props = {
   wide?: boolean;
   /** a line under the name of a poster; without it a poster has no words */
   words?: string | null;
+  /** a poster with words has a "…" too */
+  more?: boolean;
+  /** choosing several: is it chosen (left out: nobody is choosing) */
+  picked?: boolean;
   onPress: (i: HeroItem) => void;
   onMenu?: (i: HeroItem) => void;
 };
 
-function Card({item, width, wide, words, onPress, onMenu}: Props) {
+function Card({item, width, wide, words, more, picked, onPress, onMenu}: Props) {
   const land = wide || isEpisode(item);
   const w = cardWords(item);
   const lit = w.share !== null && w.share >= 0.05; // (less than that is a speck, not a place)
   const fact = words !== undefined ? words : w.fact;
-  const menu = onMenu && (() => onMenu(item));
+  const choosing = picked !== undefined;
+  const rests = useRests(item);
+  const menu = onMenu && !choosing ? () => onMenu(item) : undefined;
   return (
     <Tap
       uiId="card.open"
       give={0.975}
       hitSlop={0}
-      accessibilityRole="button"
+      accessibilityRole={choosing ? 'checkbox' : 'button'}
+      accessibilityState={choosing ? {checked: picked} : undefined}
       accessibilityLabel={[w.name, fact, w.mark].filter(Boolean).join(', ')}
       accessibilityActions={menu ? MENU : undefined}
       onAccessibilityAction={menu}
@@ -79,23 +87,29 @@ function Card({item, width, wide, words, onPress, onMenu}: Props) {
         })
       }
       delayLongPress={420}
-      style={{width}}>
-      <View style={[s.pic, {height: Math.round(land ? (width * 9) / 16 : width * 1.5)}]}>
+      style={[{width}, rests && s.rests]}>
+      <View style={[s.pic, {height: Math.round(land ? (width * 9) / 16 : width * 1.5)}, picked && s.small]}>
         <Pic from={land ? wideArt(item) : posterArt(item)} width={width} name={w.name} radius={radius.picture} />
         <View style={[s.rim, lit && s.foot]} pointerEvents="none" />
-        {w.mark ? <Mark text={w.mark} /> : null}
+        {w.mark ? <Mark text={land ? w.mark : w.mark.replace(MANY, '')} /> : null}
         {lit ? <Track share={w.share!} style={s.track} /> : null}
+        {picked ? <View style={s.shade} pointerEvents="none" /> : null}
+        {choosing ? (
+          <View style={[s.pick, picked && s.picked]} pointerEvents="none">
+            {picked ? <Icon name="check" size={17} color={colors.onPrimary} /> : null}
+          </View>
+        ) : null}
       </View>
       {land || words !== undefined ? (
         <View style={[s.words, land && !!menu && s.room]}>
-          <Text style={type.name} numberOfLines={1}>
+          <Text style={[type.name, more && s.tight]} numberOfLines={land || more ? 1 : 2}>
             {w.name}
           </Text>
-          <Text style={[type.small, s.fact]} numberOfLines={1}>
-            {fact || ' '}
+          <Text style={[type.small, s.fact, more && s.beside]} numberOfLines={land ? 1 : more ? 3 : 2}>
+            {(more ? fact?.replace(' · ', '\n') : fact) || ' '}
           </Text>
-          {land && menu ? (
-            <Tap uiId="card.more" flat onPress={menu} hitSlop={2} importantForAccessibility="no" style={s.more}>
+          {menu && (land || more) ? (
+            <Tap uiId="card.more" flat onPress={menu} hitSlop={2} importantForAccessibility="no" style={[s.more, !land && s.low]}>
               <Icon name="more" size={20} color={colors.textFaint} />
             </Tap>
           ) : null}
@@ -106,6 +120,7 @@ function Card({item, width, wide, words, onPress, onMenu}: Props) {
 }
 export default memo(Card);
 
+const MANY = / episodes$/; // ("2 new": a poster has no room for the rest)
 const MENU = [{name: 'longpress', label: 'More about it'}];
 
 /** How wide cards are in a window: three posters and a piece of the fourth on a phone. */
@@ -119,9 +134,17 @@ const s = StyleSheet.create({
   rim: {...StyleSheet.absoluteFill, borderRadius: radius.picture, borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)'},
   foot: {experimental_backgroundImage: ramp.cardFoot},
   track: {position: 'absolute', left: 12, right: 12, bottom: 11},
-  mark: {position: 'absolute', left: 9, bottom: 9, maxWidth: '86%', height: 26, paddingHorizontal: 9, borderRadius: radius.mark, justifyContent: 'center', backgroundColor: 'rgba(9,8,18,0.82)'},
+  mark: {position: 'absolute', left: 8, bottom: 8, maxWidth: '88%', height: 26, paddingHorizontal: 8, borderRadius: radius.mark, justifyContent: 'center', backgroundColor: 'rgba(9,8,18,0.82)'},
+  small: {transform: [{scale: 0.94}]},
+  shade: {...StyleSheet.absoluteFill, borderRadius: radius.picture, backgroundColor: 'rgba(7,7,13,0.5)'},
+  pick: {position: 'absolute', top: 8, right: 8, width: 27, height: 27, borderRadius: 14, borderWidth: 2, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(9,8,18,0.5)'},
+  picked: {backgroundColor: colors.primary},
   words: {marginTop: 10},
   room: {paddingRight: 34},
   fact: {marginTop: -1},
+  tight: {fontSize: 15.2},
+  beside: {minHeight: 34, paddingRight: 28, fontSize: 13.2, lineHeight: 17},
+  rests: {opacity: 0.4},
   more: {position: 'absolute', right: -8, top: -6, width: size.tap, height: size.tap, alignItems: 'center', justifyContent: 'center', borderRadius: 12},
+  low: {top: undefined, bottom: -9, right: -14},
 });

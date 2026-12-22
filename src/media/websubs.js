@@ -477,16 +477,7 @@ const writeSidecars = async (tracks, videoPath, opts = {}) => {
 };
 
 // SRT (or anything close to it) as WebVTT, for the browser player.
-const toVtt = (text) => {
-  if (text.startsWith("WEBVTT")) return text;
-  return (
-    "WEBVTT\n\n" +
-    text
-      .replace(/\r\n/g, "\n")
-      .replace(/\r/g, "\n")
-      .replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, "$1.$2")
-  );
-};
+const toVtt = (text) => (text.startsWith("WEBVTT") ? text : require("./subtitles").srtToVtt(text));
 
 module.exports = {
   list, rank, fetchSrt, toVtt, writeSidecars, LANGS, PER_LANG, releaseScore,

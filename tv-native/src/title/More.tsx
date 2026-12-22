@@ -4,35 +4,16 @@ import React from 'react';
 import {StyleSheet, Text} from 'react-native';
 import Line from '../components/Line';
 import Sheet, {Group, Say} from '../components/Sheet';
-import {api, Stream} from '../api';
 import {afterFocusLeaves} from '../focus';
 import {WORDS as HH} from '../householdRecs';
-import {patchMe, useMe} from '../navSection';
 import {closeOverlay, openPanel, openRecommend, openReplace, openTrailer} from '../overlay';
 import {replaceOffered} from '../replaceLogic';
 import {showToast} from '../toast';
-import {track} from '../usage';
 import theme from '../theme';
-import {airedOf, asCard, copiesOf, Ep, epCode, epName, fileOf, isWatched, LIKED, likedOf, Place, progressOf, SeasonOf} from './data';
-import {FAILED, look, useTitle} from './useTitle';
+import {airedOf, asCard, copiesOf, Ep, epCode, epName, fileOf, isWatched, LIKED, progressOf, upTo} from './data';
+import type {TitlePage} from './usePage';
 import {openVersions} from './Versions';
 
-/** A title's page, as its panels and shelves use it. */
-export type TitlePage = ReturnType<typeof useTitle> & {
-  profileId: string;
-  place: Place;
-  /** The season its episodes show. */
-  season: SeasonOf | null;
-  /** Plays it, or gets it first. */
-  play: (ep: Ep | null, restart?: boolean) => void;
-  playFile: (id: string, ep: Ep | null, restart?: boolean) => void;
-  /** Straight from those who share it, keeping nothing. */
-  stream: (ep: Ep | null, s: Stream, all: Stream[]) => void;
-  /** Asks the server for this copy. */
-  fetch: (ep: Ep | null, s: Stream) => void;
-  /** Somebody recommended it to this person: takes it off their list. */
-  notForMe: (() => void) | null;
-};
 type Lines = (React.ReactElement | false | null | undefined)[];
 
 // This panel gives focus back first, so whatever opens next returns there too.
@@ -51,40 +32,14 @@ const seasonName = (n: number) => (n ? `season ${n}` : 'the specials');
 
 export const openMore = (page: TitlePage) => openPanel(<More page={page} />);
 function More({page}: {page: TitlePage}) {
-  const {t, state, place, season, profileId, canGet, kids} = page;
-  const follows = !!useMe(profileId)?.follows?.includes(t.imdbId || '');
+  const {t, state, place, season, canGet, kids, follows, liked, rate} = page;
   const {ep} = place;
   const file = fileOf(t, ep);
   const seen = !t.isShow && isWatched(t, state, null);
   const copies = copiesOf(t, ep).length;
   const at = ep ? epCode(ep) : null;
-  const key = t.imdbId || t.lib?.id || '';
-  const liked = likedOf(state?.ratings?.[key] || state?.ratings?.[t.lib?.id || '']);
   const aired = season ? airedOf(season) : [];
   const all = aired.length > 0 && aired.every(e => isWatched(t, state, e));
-
-  const rate = (stars: number) =>
-    api.rate(profileId, key, stars).then(
-      () => {
-        page.readState();
-        showToast(likedOf(stars)!.said);
-      },
-      () => showToast(FAILED),
-    );
-  const follow = () =>
-    api.follow(profileId, t.imdbId!, !follows, t.name).then(
-      r => {
-        patchMe(profileId, {follows: r.follows || []});
-        showToast(follows ? 'No more new episodes by themselves' : 'New episodes come by themselves');
-        track('feat', {f: follows ? 'unfollow' : 'follow'});
-      },
-      e => showToast((e as Error)?.message || FAILED),
-    );
-  const straight = async () => {
-    const found = await look(t, ep);
-    if (found.best) page.stream(ep, found.best, found.streams);
-    else openVersions(page, ep, true);
-  };
 
   return (
     <Sheet title={t.name} onClose={closeOverlay}>
@@ -107,19 +62,19 @@ function More({page}: {page: TitlePage}) {
           />
         ),
         place.resume && <Line key="restart" icon="refresh" label="Start from the beginning" uiId="detail.restart" onPress={now(() => page.play(ep, true))} />,
-        t.isShow && canGet && <Line key="follow" icon="day" label="Get new episodes by itself" value={follows ? 'On' : 'Off'} uiId="detail.follow" onPress={now(follow)} />,
-        !!key && <Line key="recommend" icon="send" label="Recommend to someone" uiId="detail.recommend" onPress={then(() => openRecommend(asCard(t), t.imdbId))} />,
+        t.isShow && canGet && <Line key="follow" icon="day" label="Get new episodes by itself" value={follows ? 'On' : 'Off'} uiId="detail.follow" onPress={now(page.follow)} />,
+        !!rate && <Line key="recommend" icon="send" label="Recommend to someone" uiId="detail.recommend" onPress={then(() => openRecommend(asCard(t), t.imdbId))} />,
         page.notForMe && <Line key="not" icon="close" label={HH.notForMe} uiId="detail.hh.dismiss" onPress={now(page.notForMe)} />,
         !!file && canReplace(page, file.id) && (
           <Line key="wrong" icon="warning" label="Something wrong with this one?" value={at} uiId="detail.replace" onPress={then(() => openReplace({libraryId: file.id, title: at ? `${t.name}, ${at}` : t.name}))} />
         ),
-        !file && canGet && !kids && (!t.isShow || !!ep) && <Line key="stream" icon="play" label="Play without waiting" sub="It may stop now and then" uiId="detail.source.play" onPress={now(straight)} />,
+        !file && canGet && !kids && (!t.isShow || !!ep) && <Line key="stream" icon="play" label="Play without waiting" sub="It may stop now and then" uiId="detail.source.play" onPress={now(() => page.straight(ep))} />,
       ])}
-      {(place.done || seen) && key ? (
+      {(place.done || seen) && rate ? (
         <>
           <Group>How was it?</Group>
           {LIKED.map(l => (
-            <Line key={l.label} label={l.label} on={l === liked} uiId="detail.rate" onPress={now(() => rate(l.stars))} />
+            <Line key={l.label} label={l.label} on={l === liked} uiId="detail.rate" onPress={now(() => rate(l.stars).then(ok => ok && showToast(l.said)))} />
           ))}
         </>
       ) : null}
@@ -129,10 +84,9 @@ function More({page}: {page: TitlePage}) {
 
 export const openEpisode = (page: TitlePage, ep: Ep) => openPanel(<EpisodeMenu page={page} ep={ep} />);
 function EpisodeMenu({page, ep}: {page: TitlePage; ep: Ep}) {
-  const {t, state, season} = page;
+  const {t, state} = page;
   const seen = isWatched(t, state, ep);
   const p = seen ? null : progressOf(t, state, ep);
-  const upTo = [...t.seasons.filter(s => s.number > 0 && s.number < ep.season).flatMap(airedOf), ...(season ? airedOf(season).filter(e => e.episode <= ep.episode) : [])];
   const file = ep.local;
   const name = `${t.name}, ${epCode(ep)}`;
   return (
@@ -147,7 +101,7 @@ function EpisodeMenu({page, ep}: {page: TitlePage; ep: Ep}) {
       {first([
         <Line key="seen" icon={seen ? 'close' : 'check'} label={seen ? 'Mark as not watched' : 'Mark as watched'} uiId="detail.episode.watched" onPress={now(() => page.mark([ep], !seen))} />,
         ep.season > 0 && ep.episode > 1 && (
-          <Line key="upto" icon="check" label="Watched up to here" uiId="detail.season.watched" onPress={now(() => page.mark(upTo, true, `Watched up to ${epCode(ep)}`))} />
+          <Line key="upto" icon="check" label="Watched up to here" uiId="detail.season.watched" onPress={now(() => page.mark(upTo(t, ep), true, `Watched up to ${epCode(ep)}`))} />
         ),
         !!p && p.position > 10 && <Line key="restart" icon="refresh" label="Start from the beginning" uiId="detail.restart" onPress={now(() => page.play(ep, true))} />,
         ((page.canGet && !page.kids) || ep.files.length > 1) && (

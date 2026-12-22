@@ -15,8 +15,6 @@ export const WORDS = {
   tabForYou: 'For you',
   tabSent: 'You sent',
   everyone: 'Everyone',
-  emptyForYou: 'Nothing recommended to you yet. When someone in your household recommends a film or a show, it shows up here.',
-  emptySent: "You haven't recommended anything yet. Press Recommend on any film or show.",
   recommend: 'Recommend',
   pickerLine: 'Pick who should see it',
   notePlaceholder: 'Add a note',
@@ -54,8 +52,6 @@ export const noteLineShown = (note: string, by: string): string => ltr(`“${iso
 /** notesOf as drawn. */
 export const notesShown = (from: {name: string; note?: string | null}[]): string[] =>
   from.filter(f => f.note && String(f.note).trim()).map(f => noteLineShown(String(f.note).trim(), f.name));
-/** "<name> · <word>" (a mute chip, a You sent status) as drawn. */
-export const nameWord = (name: string, word: string): string => ltr(`${iso(name)} · ${word}`);
 // ---------- right-to-left names in a left-to-right app ----------
 // Android sets a line's direction from its FIRST strong letter: "נועם recommended Dune" became a
 // right-to-left line, its English words drawn on the wrong side of the name ("recommended Dune
@@ -63,6 +59,8 @@ export const nameWord = (name: string, word: string): string => ltr(`${iso(name)
 // note or a title are given an invisible left-to-right mark first, and each name / note is
 // fenced off with marks so its own letters still run right to left. The WORDS stay exactly the table's — the
 // marks are not letters (a test strips them and compares).
+/** Does it read from the right? (its first letter says) */
+export const fromRight = (s: string): boolean => /^[^A-Za-z\u00c0-\u024f\u0400-\u04ff\u0590-\u08ff]*[\u0590-\u08ff]/.test(s);
 const LRM = '‎';
 /** A line that reads left to right whatever its first word is. */
 export const ltr = (s: string): string => (s ? LRM + s : s);
@@ -196,24 +194,6 @@ export const offeredNote = (people: PickPerson[] | null | undefined): string => 
   const mine = (people || []).find(p => p.state === 'sent' && p.note);
   return mine && mine.note ? mine.note : '';
 };
-
-// ---------- the sender's list ----------
-const STATUS_WORDS: Record<string, string> = {
-  sent: 'Sent',
-  seen: 'Seen',
-  added: 'In their list',
-  watching: 'Watching',
-  watched: 'Watched',
-};
-export const statusWord = (s: string): string => STATUS_WORDS[s] || STATUS_WORDS.sent;
-/** One line per title: "Dana · Seen   Avi · Watched". */
-export const sentLine = (to: {name: string; status: string}[]): string => to.map(t => `${t.name} · ${statusWord(t.status)}`).join('   ');
-
-// ---------- the filter of the Show all page ----------
-export const filterOptions = (people: {id: string; name: string}[] | null | undefined): {id: string; label: string}[] => [
-  {id: '', label: WORDS.everyone},
-  ...(people || []).map(p => ({id: p.id, label: p.name})),
-];
 
 // ---------- a title: its key and what a send carries ----------
 export type TitleLike = {

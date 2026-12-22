@@ -1,15 +1,8 @@
-// "Your TVs" — the phone app as the CONTROLLER (the website's public/js/
-// remote.js, controller half; the protocol is the server's, src/lib/devices.js):
-//
-//   remote_subscribe   on every socket open: who this is, which device the
-//                      remote screen watches (its position then ticks every second)
-//   remote_devices     the profile's (and, when the admin allows, the household's) TVs
-//   device_state       a watched TV's state
-//   remote_command     a key, play/pause/seek/skip/next, a track, the volume,
-//                      play_item ("Play on TV") — each answered by remote_ack
-//
-// The phone is never a TARGET (it is the remote; SessionWiring leaves the TV
-// side off on a phone).
+// "Your TVs": the phone's side of the talk with them, through the server (its half: src/lib/devices.js).
+//   remote_subscribe   who this is, and which TV its remote looks at (that one tells every second)
+//   remote_devices     the TVs that are on: this person's, and the house's when the admin allows it
+//   device_state       how the one looked at is
+//   remote_command     a key, a place, a track, the volume, a title to play; answered by remote_ack
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {useEffect, useState} from 'react';
 import {getActiveProfile, getToken} from '../../api';
@@ -18,7 +11,7 @@ import {peekMe} from '../../navSection';
 import {showToast} from '../../toast';
 import type {RemoteState} from '../../remote/protocol';
 import {registerProfileCache} from '../../profileScope';
-import {playOnResult, playOnTitle} from '../../remote/playOnWords'; // [play-on-tv] the website's words
+import {playOnResult, playOnTitle} from '../../remote/playOnWords';
 
 export type Device = {
   deviceId: string;
@@ -27,7 +20,7 @@ export type Device = {
   form?: string;
   model?: string;
   mine?: boolean;
-  /** [play-on-tv] a TV on its profile wall: nobody's yet, titles only */
+  /** it asks who is watching: nobody's yet, it only takes titles */
   wall?: boolean;
   profile?: {id: string; name: string} | null;
   caps?: {navigate?: boolean; volume?: boolean; playItem?: boolean; tracks?: boolean};
@@ -108,14 +101,13 @@ const watchDevice = (id: string | null) => {
   subscribe();
 };
 
-/** -> {ok, error, message}; never rejects */
 export const command = (deviceId: string, cmd: string, args: Record<string, unknown> = {}): Promise<Ack> =>
   new Promise(resolve => {
-    if (!isOpen()) return resolve({ok: false, error: 'offline', message: 'Not connected to the server — trying again'});
+    if (!isOpen()) return resolve({ok: false, error: 'offline', message: 'No connection to Aurora right now'});
     const id = `c${(++seq).toString(36)}`;
     const timer = setTimeout(() => {
       waiting.delete(id);
-      resolve({ok: false, error: 'timeout', message: 'No answer — is it still on?'});
+      resolve({ok: false, error: 'timeout', message: 'No answer. Is it still on?'});
     }, 8000);
     waiting.set(id, {resolve, timer});
     send({type: 'remote_command', id, deviceId, cmd, args});
@@ -133,12 +125,12 @@ export function useDevices(): Device[] {
   }, []);
   return l;
 }
+/** How that TV is, every second; null until it has said so. */
 export function useDeviceState(id: string | null): RemoteState | null {
-  const [s, setS] = useState<RemoteState | null>(id ? devices.find(x => x.deviceId === id)?.state || null : null);
+  const [told, setTold] = useState<{id: string; state: RemoteState} | null>(null);
   useEffect(() => {
     if (!id) return;
-    setS(devices.find(x => x.deviceId === id)?.state || null);
-    const fn = (dev: string, st: RemoteState) => dev === id && setS({...st});
+    const fn = (dev: string, state: RemoteState) => dev === id && setTold({id, state: {...state}});
     stateSubs.add(fn);
     watchDevice(id);
     return () => {
@@ -146,7 +138,7 @@ export function useDeviceState(id: string | null): RemoteState | null {
       watchDevice(null);
     };
   }, [id]);
-  return s;
+  return told && told.id === id ? told.state : null;
 }
 
 /** A TV of yours that plays something now. */
@@ -171,7 +163,7 @@ export function usePlayingTv(): Device | null {
   return tv;
 }
 
-/** What a library item / episode is on the wire (website remote.js wireItem). */
+/** A title as a TV is told it. */
 export const wireItem = (it: {id: string; title?: string; showTitle?: string | null; showId?: string | null; season?: number | null; episode?: number | null; type?: string | null; imdbId?: string | null; cover?: string | null; poster?: string | null; duration?: number | null}) => ({
   id: it.id,
   title: it.title || '',
@@ -185,8 +177,7 @@ export const wireItem = (it: {id: string; title?: string; showTitle?: string | n
   duration: it.duration || null,
 });
 
-/** "Play on TV": the command, the remembered subtitle and audio languages of the person
- *  (or the ones the phone's player has on, when it sends what it plays). */
+/** "Play on TV", with the subtitles and the sound the person likes, or those the phone has on now. */
 export async function playOn(
   device: Device,
   item: Parameters<typeof wireItem>[0],
@@ -201,8 +192,6 @@ export async function playOn(
     subLang: o.subLang !== undefined ? o.subLang : sub === 'off' || /^[a-z]{2,3}$/.test(String(sub || '')) ? sub : null,
     audioLang: o.audioLang !== undefined ? o.audioLang : /^[a-z]{2,3}$/.test(String(prefs.audioLang || '')) ? prefs.audioLang : null,
   });
-  // [play-on-tv] playing / "Enter your PIN on Living room TV to play Arrival" / "<TV> didn't answer"
-  const asks = res.ok && (res.status === 'needs-pin' || res.status === 'needs-password');
-  showToast(playOnResult(res, device.name, playOnTitle(item)), !res.ok ? '⚠️' : asks ? '🔒' : '📺');
+  showToast(playOnResult(res, device.name, playOnTitle(item)));
   return res;
 }

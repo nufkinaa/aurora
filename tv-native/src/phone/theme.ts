@@ -33,6 +33,8 @@ export const colors = {
   // panels: a sheet, a toast
   panel: '#151425',
   toast: '#1b1930',
+  // a field that stays while the page scrolls behind it
+  over: 'rgba(38,34,62,0.96)',
   // the page behind a sheet
   scrim: 'rgba(4,4,9,0.62)',
 };
@@ -44,6 +46,8 @@ export const ramp = {
   top: 'linear-gradient(180deg, rgba(7,7,13,0.78), rgba(7,7,13,0.46) 58%, rgba(7,7,13,0))',
   // behind the clock, while the bar is away
   clock: 'linear-gradient(180deg, rgba(7,7,13,0.94), rgba(7,7,13,0.80) 62%, rgba(7,7,13,0))',
+  // a title's page: many words over its picture
+  deep: 'linear-gradient(0deg, rgba(7,7,13,0.94) 6%, rgba(7,7,13,0.74) 34%, rgba(7,7,13,0.48) 52%, rgba(7,7,13,0) 80%)',
   // under words that stand beside a picture
   beside: 'linear-gradient(90deg, rgba(7,7,13,0.82), rgba(7,7,13,0.46) 34%, rgba(7,7,13,0) 64%)',
   // the lower part of a card, under its track

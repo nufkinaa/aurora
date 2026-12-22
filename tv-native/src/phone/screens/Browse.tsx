@@ -1,336 +1,157 @@
-// Movies / Shows on the phone — the website's browse page: the categories as a
-// row of chips (All · Trending · New · Top rated · For you · Downloaded), the
-// genre and Unwatched beside them, and a grid of posters that pages in as you
-// scroll. The categories, what "All" and "For you" mean and what an empty grid
-// says are the TV's (screens/Browse.tsx, browseCopy.ts), which are the site's.
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View} from 'react-native';
+// Movies and Shows: two words that change places, the genres as a line of words, then posters. What
+// comes next and in which order: ../../useBrowse.ts and browse.ts.
+import React, {useCallback, useEffect, useRef, useState} from 'react';
+import {StyleSheet, View} from 'react-native';
 import {useRoute, RouteProp} from '@react-navigation/native';
-import {api, HeroItem, ProfileState} from '../../api';
+import {api, HeroItem} from '../../api';
 import {useApp} from '../../AppContext';
-import {useMe} from '../../navSection';
-import {openItem} from '../../openItem';
-import {watchStateFor} from '../../watchState';
-import {emptyGridLine} from '../../browseCopy';
-import {byTitle, CATEGORIES, norm} from '../../listRules';
+import {ADDED, byAdded, hereOnly, Kind, Order, PLAIN, sameView, saysOf, View as Wanted} from '../../browse';
 import type {RootStackParamList} from '../../navigation';
+import {openItem} from '../../openItem';
+import {openPeek} from '../../overlay';
+import {useBrowse} from '../../useBrowse';
 import {usePNav} from '../nav';
-import Grid from '../ui/Grid';
-import {ChipButton, GlassButton, PickerChip} from '../old/Buttons';
-import SearchBox from '../old/SearchBox';
-import {showToast} from '../../toast';
-import PageHead, {BackBar, useSolidBar} from '../old/PageHead';
-import TopBar from '../old/TopBar';
-import Sheet from '../old/Sheet';
-import ListRow from '../old/Row';
-import Icon from '../ui/Icon';
-import Empty from '../ui/Empty';
 import {onReselect} from '../tabs';
-import {colors, GUTTER} from '../old/theme';
+import {IconBtn} from '../ui/Btn';
+import Empty from '../ui/Empty';
+import Grid, {BoneGrid, GridList} from '../ui/Grid';
+import Head from '../ui/Head';
+import Menu from '../ui/Menu';
+import {Trouble} from '../ui/Note';
+import Top, {useTop} from '../ui/Top';
+import Words from '../ui/Words';
+import {colors, space} from '../theme';
 
-function BrowseScreen({kind, pushed}: {kind: 'movie' | 'show'; pushed?: boolean}) {
-  const bar = useSolidBar();
-  const navigation = usePNav();
+const NAME: Record<Kind, string> = {movie: 'Movies', show: 'Shows'};
+const ORDERS: {id: Order; label: string}[] = [
+  {id: 'popular', label: 'Popular'},
+  {id: 'added', label: 'Recently added'},
+  {id: 'new', label: 'Newest'},
+  {id: 'top', label: 'Top rated'},
+];
+
+export default function Browse() {
+  const route = useRoute<RouteProp<RootStackParamList, 'Browse'>>();
+  const [kind, setKind] = useState<Kind>(route.params?.kind === 'show' ? 'show' : 'movie');
+  return <Page key={kind} kind={kind} onOther={setKind} />;
+}
+
+function Page({kind, onOther}: {kind: Kind; onOther: (k: Kind) => void}) {
+  const nav = usePNav();
   const {profileId} = useApp();
-  const me = useMe(profileId);
-  const kidsAge = me?.kids?.maxAge ?? null;
-  const [category, setCategory] = useState('all');
-  const [genre, setGenre] = useState('');
-  const [unwatched, setUnwatched] = useState(false);
+  const top = useTop();
+  const list = useRef<GridList>(null);
+  const {shown, open, next} = useBrowse(kind, profileId);
+  const {view, items, state} = shown;
   const [genres, setGenres] = useState<string[]>([]);
-  const [genreSheet, setGenreSheet] = useState(false);
-  const [lib, setLib] = useState<HeroItem[] | null>(null);
-  const [fetched, setFetched] = useState<HeroItem[]>([]);
-  const [page, setPage] = useState(-1);
-  const [hasMore, setHasMore] = useState(true);
-  const [loading, setLoading] = useState(false);
-  const [err, setErr] = useState(false);
-  const [tryN, setTryN] = useState(0);
-  const [state, setState] = useState<ProfileState | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
-  const [queryText, setQueryText] = useState('');
-  const [query, setQuery] = useState('');
-  const [found, setFound] = useState<HeroItem[]>([]);
-  const [searching, setSearching] = useState(false);
-  const qTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const qId = useRef(0);
-  const runQuery = useCallback(
-    (q: string) => {
-      if (qTimer.current) clearTimeout(qTimer.current);
-      setQuery(q);
-      setFound([]);
-      if (!q) {
-        setSearching(false);
-        return;
-      }
-      const id = ++qId.current;
-      setSearching(true);
-      api
-        .discoverSearch(q)
-        .then(d => id === qId.current && setFound((kind === 'show' ? d.shows : d.movies) || []))
-        .catch(() => {})
-        .finally(() => id === qId.current && setSearching(false));
-    },
-    [kind],
-  );
-  const onQuery = (t: string) => {
-    setQueryText(t);
-    if (qTimer.current) clearTimeout(qTimer.current);
-    if (!t.trim()) return runQuery('');
-    qTimer.current = setTimeout(() => runQuery(t.trim()), 300);
-  };
-  const reqId = useRef(0);
-  const cache = useRef(new Map<string, {items: HeroItem[]; page: number; hasMore: boolean}>());
-  const listRef = useRef<any>(null);
-  const cat = CATEGORIES.find(c => c.id === category) || CATEGORIES[0];
-  const key = `${kind}|${category}|${genre}`;
-
   useEffect(() => {
     let on = true;
-    api
-      .library()
-      .then(l => on && setLib((kind === 'show' ? l.shows : l.movies).map(i => ({...i, source: 'downloaded' as const}))))
-      .catch(() => on && setLib(l => l || []));
-    api
-      .catalogGenres(kind)
-      .then(g => on && setGenres(g.genres || []))
-      .catch(() => {});
-    api
-      .state(profileId)
-      .then(st => on && setState(st))
-      .catch(() => {});
+    api.catalogGenres(kind).then(r => on && setGenres(r.genres || []), () => {});
     return () => {
       on = false;
     };
-  }, [kind, profileId, tryN]);
+  }, [kind]);
+  useEffect(() => onReselect(t => t === 'browse' && list.current?.scrollToOffset({offset: 0, animated: true})), []);
 
+  // Another genre or order starts at its top, once its posters are here.
+  const seen = useRef(view);
   useEffect(() => {
-    if (cat.local) {
-      ++reqId.current;
-      setFetched([]);
-      setHasMore(false);
-      setLoading(false);
-      return;
-    }
-    const id = ++reqId.current;
-    const hit = cache.current.get(key);
-    if (hit) {
-      setFetched(hit.items);
-      setPage(hit.page);
-      setHasMore(hit.hasMore);
-      return;
-    }
-    setFetched([]);
-    setPage(-1);
-    setHasMore(true);
-    setLoading(true);
-    setErr(false);
-    api
-      .catalog({type: kind, category: cat.catalog || 'trending', genre: genre || null, page: 0})
-      .then(r => {
-        if (id !== reqId.current) return;
-        const list = r.items || [];
-        cache.current.set(key, {items: list, page: 0, hasMore: !!r.hasMore});
-        setFetched(list);
-        setPage(0);
-        setHasMore(!!r.hasMore);
-      })
-      .catch(() => id === reqId.current && setErr(true))
-      .finally(() => id === reqId.current && setLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, tryN]);
+    if (state === 'first' || sameView(seen.current, view)) return;
+    seen.current = view;
+    list.current?.scrollToOffset({offset: 0, animated: false});
+  }, [state, view]);
 
-  const more = useCallback(() => {
-    if (loading || !hasMore || page < 0 || cat.local) return;
-    const id = reqId.current;
-    setLoading(true);
-    api
-      .catalog({type: kind, category: cat.catalog || 'trending', genre: genre || null, page: page + 1})
-      .then(r => {
-        if (id !== reqId.current) return;
-        setFetched(f => {
-          const seen = new Set(f.map(i => i.imdbId || i.id));
-          const next = [...f, ...(r.items || []).filter(i => !seen.has(i.imdbId || i.id))];
-          cache.current.set(key, {items: next, page: page + 1, hasMore: !!r.hasMore});
-          return next;
-        });
-        setPage(page + 1);
-        setHasMore(!!r.hasMore);
-      })
-      .catch(() => {})
-      .finally(() => id === reqId.current && setLoading(false));
-  }, [loading, hasMore, page, cat, kind, genre, key]);
-
-  const marks = useMemo(() => watchStateFor(state), [state]);
-  const liked = useMemo(() => {
-    const picked = ((me?.prefs as {likedGenres?: string[]} | undefined)?.likedGenres || []).slice(0, 6);
-    if (picked.length) return picked;
-    const tally = new Map<string, number>();
-    for (const i of lib || []) for (const g of i.genres || []) tally.set(g, (tally.get(g) || 0) + 1);
-    return [...tally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([g]) => g);
-  }, [me, lib]);
-  // sorted once per library: a filter keeps the order
-  const sorted = useMemo(() => [...(lib || [])].sort(byTitle), [lib]);
-  const libTitles = useMemo(() => new Set((lib || []).map(i => norm(i.title))), [lib]);
-  const items = useMemo(() => {
-    if (query) {
-      // the site's in-page search: what is on the server by that name at once, then the catalogue's
-      const qn = norm(query);
-      const local = sorted.filter(i => norm(i.title).includes(qn));
-      const stream = found.filter(m => m.imdbId && !libTitles.has(norm(m.title))).map(i => ({...i, source: 'stream' as const}));
-      return [...local, ...stream];
-    }
-    let local: HeroItem[] = [];
-    if (cat.local || cat.withLocal) {
-      local = sorted;
-      if (genre) local = local.filter(i => (i.genres || []).includes(genre));
-      if (unwatched) local = local.filter(i => !marks(i).finished);
-    }
-    if (cat.local) return local;
-    let stream = fetched.filter(m => m.imdbId && !libTitles.has(norm(m.title)));
-    if (unwatched) stream = stream.filter(m => !marks(m).finished);
-    let tagged = stream.map(i => ({...i, source: 'stream' as const}));
-    if (cat.taste && liked.length && !genre) {
-      const set = new Set(liked);
-      tagged = [...tagged.filter(i => (i.genres || []).some(g => set.has(g))), ...tagged.filter(i => !(i.genres || []).some(g => set.has(g)))];
-    }
-    return [...local, ...tagged];
-  }, [cat, fetched, genre, libTitles, marks, sorted, unwatched, liked, query, found]);
-
-  useEffect(
-    () =>
-      pushed
-        ? () => {}
-        : onReselect(t => t === 'browse' && listRef.current?.scrollToOffset?.({offset: 0, animated: true})),
-    [kind, pushed],
-  );
-
-  const open = useCallback((it: HeroItem) => openItem(navigation, it), [navigation]);
-  // 🎲 Surprise me (the site's surprise.js): anything on the page, something not started first
-  const surprise = () => {
-    const pool = items.length ? items : lib || [];
-    if (!pool.length) return showToast('Nothing to roll for yet', '🎲');
-    const fresh = pool.filter(i => {
-      const m = marks(i);
-      return !m.finished && !m.started;
-    });
-    const from = fresh.length ? fresh : pool;
-    open(from[Math.floor(Math.random() * from.length)]);
-  };
-  const title = kind === 'show' ? 'Shows' : 'Movies';
-  const owned = (lib || []).length;
-  const empty = emptyGridLine({kind, category, genre, unwatched, kidsAge});
-  // the site's count line (browse.js paintCount)
-  const streamable = items.length - (cat.local || cat.withLocal ? items.filter(i => i.source === 'downloaded').length : 0);
-  const countLine = query
-    ? searching && !items.length
-      ? 'Searching…'
-      : `${items.length} result${items.length === 1 ? '' : 's'}`
-    : cat.local
-      ? `${items.length} downloaded`
-      : `${cat.withLocal && owned ? `${owned} downloaded · ` : ''}${streamable} to stream${hasMore && !err ? ' · more available' : ''}`;
+  const press = useCallback((i: HeroItem) => openItem(nav, i), [nav]);
+  const menu = useCallback((i: HeroItem) => openPeek(i), []);
+  const other: Kind = kind === 'show' ? 'movie' : 'show';
+  const what = NAME[kind].toLowerCase();
+  const plain = sameView(view, PLAIN);
   const header = (
-    <View>
-      <PageHead
-        title={title}
-        sub={lib === null && !items.length ? null : countLine}
-        right={<GlassButton uiId="browse.surprise" label="Surprise me" emoji="🎲" onPress={surprise} small style={s.surprise} />}
+    <Head
+      title={NAME[kind]}
+      beside={{title: NAME[other], first: kind === 'show', uiId: other === 'show' ? 'nav.shows' : 'nav.movies', onPress: () => onOther(other)}}
+      right={<SortAndFilter view={view} onChange={open} />}>
+      <Words
+        words={[{key: '', label: 'All'}, {key: ADDED, label: 'Recently added'}, ...genres.map(g => ({key: g, label: g}))]}
+        value={view.word}
+        onChange={word => open({...view, word, order: view.order === 'added' ? 'popular' : view.order})}
+        uiId="browse.genre.pick"
+        style={s.genres}
       />
-      <View style={s.searchWrap}>
-        <SearchBox
-          value={queryText}
-          onChangeText={onQuery}
-          onSubmitEditing={() => runQuery(queryText.trim())}
-          onClear={() => onQuery('')}
-          uiIdClear="browse.filter.clear"
-          placeholder={`Search ${title.toLowerCase()}…`}
-          accessibilityLabel={`Search ${title}`}
-        />
-      </View>
-      {query ? null : (
-        <>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.cats}>
-            {CATEGORIES.map(c => (
-              <ChipButton uiId="browse.category.pick" key={c.id} label={c.label} big active={category === c.id} onPress={() => setCategory(c.id)} />
-            ))}
-          </ScrollView>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tools}>
-            <PickerChip uiId="phone.browse.genre" label="Genre" value={genre || 'All'} onPress={() => setGenreSheet(true)} />
-            <ChipButton uiId="browse.unwatched" label="Unwatched" active={unwatched} onPress={() => setUnwatched(u => !u)} />
-          </ScrollView>
-        </>
-      )}
-    </View>
+    </Head>
   );
   return (
     <View style={s.root}>
       <Grid
-        onScroll={bar.onScroll}
-        listRef={listRef}
+        listRef={list}
         items={items}
-        onPress={open}
+        dim={state === 'first' && items.length > 0}
+        onPress={press}
+        onMenu={menu}
+        onScroll={top.onScroll}
+        onEndReached={state === 'ready' ? next : undefined}
         header={header}
-        onEndReached={more}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => {
-              setRefreshing(true);
-              cache.current.clear();
-              setTryN(n => n + 1);
-              setTimeout(() => setRefreshing(false), 800);
-            }}
-            tintColor={colors.text}
-            colors={[colors.accentStrong]}
-            progressBackgroundColor="#1b1d36"
-          />
-        }
-        footer={loading ? <ActivityIndicator color={colors.text} style={{margin: 24}} /> : null}
         empty={
-          loading || lib === null ? null : err ? (
-            <Empty small title="Couldn't load this list" action={{label: 'Try again', uiId: 'browse.retry', onPress: () => setTryN(n => n + 1)}} />
+          state === 'first' ? (
+            <BoneGrid />
+          ) : state === 'failed' ? null : plain ? (
+            <Empty title="Nothing here yet" text={`${NAME[kind]} appear here as soon as they are in the library.`} />
           ) : (
-            <Empty small text={empty.message} />
+            <Empty
+              title="Nothing fits that"
+              text={view.word && view.word !== ADDED ? `No ${view.word.toLowerCase()} ${what} here with these filters.` : `No ${what} left with these filters.`}
+              action={{label: `Show all ${what}`, uiId: 'browse.filter.clear', onPress: () => open(PLAIN)}}
+            />
           )
         }
+        footer={
+          state === 'more' ? (
+            <BoneGrid rows={1} />
+          ) : state === 'failed' ? (
+            <Trouble text={items.length ? 'The rest could not be loaded.' : 'This page could not be loaded.'} uiId="browse.retry" onAgain={next} />
+          ) : null
+        }
       />
-      {pushed ? <BackBar solid={bar.solid} title={title} /> : <TopBar solid={bar.solid} />}
-      <Sheet visible={genreSheet} onClose={() => setGenreSheet(false)} title="Genre">
-        <ListRow
-          title="All genres"
-          right={!genre ? <Icon name="check" size={22} color={colors.accent} /> : null}
-          onPress={() => {
-            setGenre('');
-            setGenreSheet(false);
-          }}
-        />
-        {genres.map(g => (
-          <ListRow
-            key={g}
-            title={g}
-            right={genre === g ? <Icon name="check" size={22} color={colors.accent} /> : null}
-            onPress={() => {
-              setGenre(g);
-              setGenreSheet(false);
-            }}
-          />
-        ))}
-      </Sheet>
+      <Top bar={top} title={NAME[kind]} />
     </View>
   );
 }
 
-/** The pushed route ("Show all" from somewhere, a link). */
-export default function Browse() {
-  const route = useRoute<RouteProp<RootStackParamList, 'Browse'>>();
-  return <BrowseScreen kind={route.params?.kind || 'movie'} pushed />;
+function SortAndFilter({view, onChange}: {view: Wanted; onChange: (v: Wanted) => void}) {
+  const [up, setUp] = useState(false);
+  const set = saysOf(view);
+  const here = hereOnly(view);
+  const added = byAdded(view);
+  const pick = (id: Order) => () => {
+    const genre = view.word === ADDED ? '' : view.word;
+    onChange(id === 'added' && !genre ? {...view, word: ADDED, order: 'popular'} : {...view, word: genre, order: id});
+  };
+  return (
+    <>
+      <IconBtn icon="sort" says={set ? `Sort and filter: ${set}` : 'Sort and filter'} uiId="browse.sort.open" color={set ? colors.accent : colors.text} onPress={() => setUp(true)} style={s.sort} />
+      <Menu
+        visible={up}
+        title="Sort and filter"
+        onClose={() => setUp(false)}
+        lines={[
+          ...ORDERS.map(o => ({label: o.label, chosen: o.id === 'added' ? added : !added && o.id === view.order, uiId: 'browse.option.pick', onPress: pick(o.id)})),
+          '-',
+          {label: 'Not watched yet', chosen: view.unseen, uiId: 'browse.unwatched', onPress: () => onChange({...view, unseen: !view.unseen})},
+          {
+            label: 'On this server',
+            chosen: here,
+            uiId: 'browse.here',
+            onPress: () => onChange(here ? {...view, word: view.word === ADDED ? '' : view.word, order: view.order === 'added' ? 'popular' : view.order, here: false} : {...view, here: true}),
+          },
+        ]}
+      />
+    </>
+  );
 }
 
 const s = StyleSheet.create({
   root: {flex: 1},
-  // .search-wrap 6 16 4 · .cat-row 8 16, 8 apart · .filter-bar.tools 6 16 8, 4 apart
-  searchWrap: {paddingHorizontal: GUTTER, paddingTop: 6, paddingBottom: 4},
-  cats: {paddingHorizontal: GUTTER, paddingVertical: 8, gap: 8},
-  tools: {paddingHorizontal: GUTTER, paddingTop: 6, paddingBottom: 0, gap: 8},
-  surprise: {marginLeft: 'auto', marginTop: 3},
+  // (it runs to both sides of the screen)
+  genres: {marginHorizontal: -space.page, marginTop: 6},
+  sort: {marginRight: -11},
 });

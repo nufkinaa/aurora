@@ -114,3 +114,25 @@ export const sameAudio = (tag, liked) => {
   const b = audioPick(liked);
   return !!a && !!b && a !== "und" && a === b;
 };
+
+const OURS = { he: "Hebrew", en: "English", ru: "Russian" };
+const wordFor = (code) => {
+  try { return new Intl.DisplayNames(["en"], { type: "language" }).of(code) || null; } catch { return null; }
+};
+// The subtitles of a title, by language: [{ code, name, ours, at: [indexes, the best one first] }]
+export const byLanguage = (tracks) => {
+  const groups = new Map();
+  (tracks || []).forEach((t, i) => {
+    const tag = String(t.lang || t.language || "").trim().toLowerCase().split(/[-_]/)[0];
+    const code = langOf(t) || (/^[a-z]{2,3}$/.test(tag) && tag !== "und" ? tag : "");
+    const word = OURS[code] || (code && wordFor(code)) || null;
+    const name = word && word !== code ? word : t.label || `Subtitles ${i + 1}`;
+    if (!groups.has(name)) groups.set(name, { code, name, ours: !!OURS[code], at: [] });
+    groups.get(name).at.push(i);
+  });
+  for (const g of groups.values()) {
+    const best = bestTrackIndex(tracks, g.code);
+    g.at.sort((a, b) => (b === best) - (a === best) || trackRank(tracks[a]) - trackRank(tracks[b]) || a - b);
+  }
+  return [...groups.values()];
+};

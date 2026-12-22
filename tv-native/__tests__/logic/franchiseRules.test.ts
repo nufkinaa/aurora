@@ -1,27 +1,19 @@
-// Franchise order on the TV and the phone (src/franchiseRules.ts): the action
-// each entry of the franchise page offers, the title page's `save` press, and
-// the end card of a film — when it counts down, which buttons, its words, and
-// when it is asked for, shown and taken back.
+// Franchise order on the TV and the phone (src/franchiseRules.ts): an entry of its page, and the end card
+// of a film: when it counts down, which buttons, its words, when it is asked for, shown and taken back.
 import {
-  autoSaveStep,
-  AutoSaveFacts,
   endWindow,
-  entryAction,
   entryArt,
   entryItem,
   entryNumber,
   entryStateWord,
-  entryTags,
   firstFocusIndex,
   franchiseEndStep,
-  FR_WORDS,
   isImdbId,
   nextLine,
   planFranchiseEnd,
   readFranchiseNext,
   showOrderSwitch,
 } from '../../src/franchiseRules';
-import {AUTO_PLAY_GIVE_UP_MS} from '../../src/playBest';
 import type {FranchiseEntry, FranchiseNext} from '../../src/api';
 
 declare const __dirname: string;
@@ -50,18 +42,8 @@ const next = (o: Partial<FranchiseEntry> = {}): FranchiseNext => ({
 const end = (n: FranchiseNext, o: Partial<{autoplayPref: boolean; guest: boolean; asleep: boolean}> = {}) =>
   planFranchiseEnd({next: n, autoplayPref: true, guest: false, asleep: false, ...o});
 
-describe('the franchise page: one action per entry', () => {
-  test('on the server: Play for a film, Open for a show', () => {
-    expect(entryAction(entry({onServer: {id: 'lib1', type: 'movie'}}))).toEqual({kind: 'play', label: 'Play'});
-    expect(entryAction(entry({type: 'show', onServer: {id: 'lib2', type: 'show'}}))).toEqual({kind: 'open', label: 'Open'});
-  });
-  test('not on the server: Save & watch for a film, Choose episode for a show', () => {
-    expect(entryAction(entry())).toEqual({kind: 'save', label: 'Save & watch'});
-    expect(entryAction(entry({type: 'show'}))).toEqual({kind: 'choose', label: 'Choose episode'});
-  });
-  test('tags, state words and the number', () => {
-    expect(entryTags(entry())).toEqual([]);
-    expect(entryTags(entry({optional: true, type: 'show'}))).toEqual(['Optional', 'Series']);
+describe('the franchise page', () => {
+  test('state words and the number', () => {
     expect(entryStateWord(entry({state: 'watched'}))).toBe('Watched');
     expect(entryStateWord(entry({state: 'started'}))).toBe('Started');
     expect(entryStateWord(entry({state: null}))).toBeNull();
@@ -94,35 +76,10 @@ describe('the franchise page: one action per entry', () => {
     expect(showOrderSwitch([{id: 'release'}, {id: 'story'}])).toBe(true);
     expect(showOrderSwitch(null)).toBe(false);
   });
-  test('the website words', () => {
-    expect(FR_WORDS.action).toBe('Watch in order');
-    expect(FR_WORDS.row).toBe('Continue the franchise');
-    expect(FR_WORDS.loadError).toBe("Couldn't load this franchise right now.");
+  test('only an IMDb id is asked about', () => {
     expect(isImdbId('tt0800369')).toBe(true);
     expect(isImdbId('lib-123')).toBe(false);
     expect(isImdbId(null)).toBe(false);
-  });
-});
-
-describe('the title page presses Save & watch once (`save`)', () => {
-  const ready: AutoSaveFacts = {save: true, type: 'movie', torrentsKnown: true, torrentsOff: false, libraryKnown: true, owned: false, jobsKnown: true, onItsWay: false, best: true, elapsed: 1000};
-  test('presses once everything is known and there is a best source', () => {
-    expect(autoSaveStep(ready)).toBe('press');
-  });
-  test('waits while anything is unknown, then gives up', () => {
-    expect(autoSaveStep({...ready, best: null})).toBe('wait');
-    expect(autoSaveStep({...ready, jobsKnown: false})).toBe('wait');
-    expect(autoSaveStep({...ready, libraryKnown: false})).toBe('wait');
-    expect(autoSaveStep({...ready, torrentsKnown: false})).toBe('wait');
-    expect(autoSaveStep({...ready, best: null, elapsed: AUTO_PLAY_GIVE_UP_MS})).toBe('drop');
-  });
-  test('never for anything else: no param, a show, on disk, on its way, no best source, torrents off', () => {
-    expect(autoSaveStep({...ready, save: false})).toBe('drop');
-    expect(autoSaveStep({...ready, type: 'show'})).toBe('drop');
-    expect(autoSaveStep({...ready, owned: true})).toBe('drop');
-    expect(autoSaveStep({...ready, onItsWay: true})).toBe('drop');
-    expect(autoSaveStep({...ready, best: false})).toBe('drop');
-    expect(autoSaveStep({...ready, torrentsOff: true})).toBe('drop');
   });
 });
 

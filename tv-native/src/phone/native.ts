@@ -15,6 +15,7 @@ type Native = {
   setBrightness(v: number): void;
   getBrightness(): Promise<number>;
   setOrientation(mode: 'auto' | 'landscape' | 'portrait'): void;
+  watchTurns?(on: boolean): void;
   getVolume(): Promise<number>;
   setVolume(v: number): void;
   haptic(kind: 'tick' | 'long' | 'confirm'): void;
@@ -73,8 +74,20 @@ export const phoneNative = {
     N?.shareView ? N.shareView(tag, width, fileName, title, text).catch(() => false) : false,
 };
 
-/** Picture-in-picture came or went (the player hides its chrome inside the window). */
-export const onPipChange = (fn: (inPip: boolean) => void) => {
-  const sub = DeviceEventEmitter.addListener('AuroraPip', (e: {inPip?: boolean}) => fn(!!e?.inPip));
+const hears = <T,>(name: string, fn: (e: T) => void) => {
+  const sub = DeviceEventEmitter.addListener(name, fn as never);
   return () => sub.remove();
+};
+/** The small window came or went. */
+export const onPipChange = (fn: (inPip: boolean) => void) => hears<{inPip?: boolean}>('AuroraPip', e => fn(!!e?.inPip));
+/** The app is off the screen: locked, behind another one, its small window closed. */
+export const onAway = (fn: () => void) => hears('AuroraAway', fn);
+/** The phone was turned in the hand (`wide`: on its side), while its own rotation lock is off. */
+export const onTurn = (fn: (wide: boolean) => void) => {
+  const off = hears<{wide?: boolean}>('AuroraTurn', e => fn(!!e?.wide));
+  N?.watchTurns?.(true);
+  return () => {
+    off();
+    N?.watchTurns?.(false);
+  };
 };
