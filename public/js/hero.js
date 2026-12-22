@@ -4,6 +4,7 @@ import { el, icons, keysAt, artUrl, pictureWait } from "./ui.js";
 import { horizon } from "./horizon.js";
 import { ls } from "./store.js";
 import { land } from "./land.js";
+import { starsBeside } from "./sky.js";
 
 const imdbOf = (item) => {
   const m = /tt\d+/.exec(String(item.imdbId || "")) || /tt\d+/.exec(String(item.seriesKey || ""));
@@ -21,7 +22,7 @@ const picturesFor = (item, wide) => {
 
 // How wide the picture has to be to fill its place, on this screen (css/n/hero.css: beside the words in a wide window).
 const widthFor = (at) => {
-  const w = (at.clientWidth || innerWidth) * (innerWidth >= 1000 ? 0.74 : 1);
+  const w = (at.clientWidth || innerWidth) * (innerWidth >= 1000 ? 0.78 : 1);
   const h = at.clientHeight || innerHeight * 0.74;
   return Math.min(1920, Math.ceil(Math.max(w, (h * 16) / 9) / 80) * 80);
 };
@@ -96,7 +97,8 @@ const aim = (img) => {
 
 // spec: { item, small, big, facts: [nodes], story, actions: [nodes], p, sun, dim }
 export const hero = (first, { tag = "h1", cls = "" } = {}) => {
-  const art = el("div", { class: "hero-art over-horizon" });
+  const stars = starsBeside();
+  const art = el("div", { class: "hero-art over-horizon" }, stars);
   const say = el("div", { class: "hero-say" });
   const node = el("section", { class: `hero ${cls}`.trim() }, art, say);
   let line = null;
@@ -109,7 +111,7 @@ export const hero = (first, { tag = "h1", cls = "" } = {}) => {
     const img = el("img", { class: "hero-img", alt: "", decoding: "async" });
     img.fetchPriority = "high";
     newest = img;
-    const alone = () => { for (const old of [...art.children]) if (old !== img) { old.classList.remove("in"); setTimeout(() => old.remove(), 700); } };
+    const alone = () => { for (const old of [...art.children]) if (old !== img && old !== stars) { old.classList.remove("in"); setTimeout(() => old.remove(), 700); } };
     const next = () => {
       const src = tries.shift();
       if (!src) { if (img === newest) alone(); return img.remove(); } // (no picture is better than another title's)

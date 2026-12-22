@@ -37,6 +37,37 @@ const draw = (canvas, w, h) => {
   }
 };
 
+// The stars beside a page's large picture (js/hero.js, css/n/hero.css: .hero-stars). They
+// lie under it, so they come out where it fades; the stylesheet thins them behind the words.
+export const starsBeside = () => {
+  const node = document.createElement("div");
+  node.className = "hero-stars";
+  if (!matchMedia("(min-width: 1000px)").matches) return node; // (the picture fills the page there)
+  const w = Math.min(1600, Math.round(innerWidth * 0.6));
+  const h = 760;
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const canvas = Object.assign(document.createElement("canvas"), { width: w * dpr, height: h * dpr });
+  const g = canvas.getContext("2d");
+  const rnd = seeded(29);
+  g.scale(dpr, dpr);
+  for (let i = Math.round((w * h) / 4600); i > 0; i--) {
+    const bright = rnd() ** 4;
+    g.fillStyle = `rgba(${TINT[(rnd() * TINT.length) | 0]},${(0.22 + 0.68 * bright).toFixed(2)})`;
+    g.beginPath();
+    g.arc(rnd() * w, rnd() * h, 0.45 + 0.85 * bright, 0, 7);
+    g.fill();
+  }
+  node.append(canvas);
+  if (document.documentElement.dataset.fx !== "low") {
+    for (let i = 0; i < 7; i++) {
+      const b = document.createElement("b");
+      b.style.cssText = `left:${(4 + rnd() * 46).toFixed(1)}%;top:${(14 + rnd() * 40).toFixed(1)}%;animation-delay:-${(rnd() * 12).toFixed(1)}s;animation-duration:${(5 + rnd() * 6).toFixed(1)}s`;
+      node.append(b);
+    }
+  }
+  return node;
+};
+
 let sky = null;
 let size = "";
 const paint = () => {

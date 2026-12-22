@@ -297,6 +297,8 @@ ui.test("the large picture belongs to the title on the page: another title a mom
   await page.evaluate(() => window._set(3));
   await page.waitForTimeout(1500);
   assert.equal(await pictures(), "");
+  // (the stars beside it are the same ones all the time: a new title does not move the sky)
+  assert.equal(await page.evaluate(() => window._h.node.querySelectorAll(".hero-stars canvas").length), 1);
 });
 
 // Nobody touches Home: its first screen goes on to titles picked for the person, and back; the first press

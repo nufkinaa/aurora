@@ -2,9 +2,9 @@
 .sky { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: linear-gradient(200deg, #0d0a1f, #07070d 45%, #060b0c); }
 .sky > * { position: absolute; left: 0; top: 0; width: 100%; height: calc(100% + 140px); }
 .sky-far { background: url(/css/n/night-wide.webp) 50% 0 / cover; }
-.sky b { width: 3px; height: 3px; margin: -1.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 6px 1px rgba(214, 208, 255, .5); animation: breathe 7s ease-in-out infinite alternate; }
+.sky b, .hero-stars b { position: absolute; width: 3px; height: 3px; margin: -1.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 6px 1px rgba(214, 208, 255, .5); animation: breathe 7s ease-in-out infinite alternate; }
 @keyframes breathe { from { opacity: .1; } to { opacity: .95; } }
-html.film .sky, html.asleep .sky b { display: none; }
+html.film .sky, html.asleep :is(.sky, .hero-stars) b { display: none; }
 @media (max-width: 760px) { .sky-far { background-image: url(/css/n/night-tall.webp); opacity: .8; } }
 /* the stars fall behind a little as you scroll: the browser does it by itself, or not at all */
 @supports (animation-timeline: scroll()) {
