@@ -1,30 +1,34 @@
 // Where Home's column rests for each shelf, and what is on screen there.
 import {columnTargets, layoutOf, NO_TARGET, restOffset, visibleBetween} from '../../src/homeLayout';
 
-// The 960×540 canvas: hero 66% of the height, the focused shelf rests at 27, a safe inset below.
+// The 960×540 canvas: the first screen's 356, Continue Watching under it, then poster shelves.
 const HERO = 356;
 const VIEW = 540;
 const PAGE_Y = 27;
-const POSTER = 247;
-const heights = Array.from({length: 11}, () => POSTER);
+const WIDE = 190;
+const POSTER = 257;
+const heights = [WIDE, ...Array.from({length: 10}, () => POSTER)];
 const L = layoutOf(HERO, heights, VIEW);
-const COL_H = HERO + 11 * POSTER + 27;
-const rest = (f: number) => restOffset(f < 0 ? undefined : L.tops[f], COL_H, VIEW, PAGE_Y);
+const COL_H = HERO + WIDE + 10 * POSTER + 27;
+const rest = (f: number) => (f < 0 ? 0 : restOffset(f, L, COL_H, PAGE_Y)!);
 
-test('the focused shelf rests at the top inset, clamped to the end of the column', () => {
-  expect(rest(-1)).toBe(0);
-  expect(rest(0)).toBe(HERO - PAGE_Y);
-  expect(rest(3)).toBe(HERO + 3 * POSTER - PAGE_Y);
+test('the first shelf stays under the title it drives; a taller one goes up just enough to show whole', () => {
+  expect(rest(0)).toBe(0);
+  expect(restOffset(0, layoutOf(HERO, [POSTER], VIEW), 2000, PAGE_Y)).toBe(HERO + POSTER - 27 + 19 - VIEW);
+});
+
+test('the others rest at the top inset, clamped to the end of the column', () => {
+  expect(rest(1)).toBe(HERO + WIDE - PAGE_Y);
   expect(rest(9)).toBe(L.tops[9] - PAGE_Y);
   expect(rest(10)).toBe(COL_H - VIEW);
   expect(rest(10)).toBeLessThan(L.tops[10] - PAGE_Y);
 });
 
-test("what shows at rest: the shelf above (its cards' feet), the focused one, the next, the heading after", () => {
-  expect(visibleBetween(rest(5), rest(5), L)).toEqual({from: 4, to: 7});
+test("what shows at rest: the shelf above (its cards' feet), the focused one and the next, no cut heading", () => {
+  expect(visibleBetween(rest(5), rest(5), L)).toEqual({from: 4, to: 6});
   expect(visibleBetween(0, 0, L)).toEqual({from: 0, to: 0});
   // travelling: everything the slide passes
-  expect(visibleBetween(rest(5), rest(2), L)).toEqual({from: 1, to: 7});
+  expect(visibleBetween(rest(5), rest(2), L)).toEqual({from: 1, to: 6});
 });
 
 test('an empty shelf draws nothing', () => {
@@ -33,9 +37,9 @@ test('an empty shelf draws nothing', () => {
 });
 
 test("the native column's targets: the same resting places as offsets, a hole for a shelf not measured", () => {
-  const holed: number[] = [400];
-  holed[2] = 900;
-  expect(columnTargets(holed, 3000, 540, 27)).toEqual([-373, NO_TARGET, -873]);
-  // the hero band's own zero is not a "not measured"
-  expect(columnTargets([10], 3000, 540, 27)).toEqual([0]);
+  const tops: number[] = [356];
+  tops[2] = 900;
+  expect(columnTargets({tops, h: [WIDE, POSTER, POSTER], viewportH: VIEW}, 3000, PAGE_Y)).toEqual([0, NO_TARGET, -873]);
+  // the first shelf's height is not known yet
+  expect(columnTargets({tops: [356], h: [], viewportH: VIEW}, 3000, PAGE_Y)).toEqual([NO_TARGET]);
 });

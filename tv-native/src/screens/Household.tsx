@@ -253,7 +253,7 @@ export default function Household({route, navigation}: NativeStackScreenProps<Ro
             ))}
           </View>
         ) : list.length === 0 ? (
-          <Empty glyph="💌" message={tab === 'forYou' ? WORDS.emptyForYou : WORDS.emptySent} actionLabel="Back" onAction={() => navigation.goBack()} />
+          <Empty message={tab === 'forYou' ? WORDS.emptyForYou : WORDS.emptySent} actionLabel="Back" onAction={() => navigation.goBack()} />
         ) : tab === 'forYou' ? (
           <FlatList
             data={items || []}

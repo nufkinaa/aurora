@@ -17,29 +17,29 @@ class AuroraHeroArtManager : ReactViewManager() {
   @ReactProp(name = "link")
   fun setLink(view: ReactViewGroup, v: String?) { a(view).linkProp = v ?: "" }
 
-  @ReactProp(name = "restUri")
-  fun setRestUri(view: ReactViewGroup, v: String?) { a(view).restUri = v ?: "" }
+  @ReactProp(name = "uri")
+  fun setUri(view: ReactViewGroup, v: String?) { a(view).uri = v ?: "" }
 
-  @ReactProp(name = "restHeadersJson")
-  fun setRestHeadersJson(view: ReactViewGroup, v: String?) { a(view).restHeadersJson = v ?: "" }
+  @ReactProp(name = "headersJson")
+  fun setHeadersJson(view: ReactViewGroup, v: String?) { a(view).headersJson = v ?: "" }
 
-  @ReactProp(name = "restBlur", defaultFloat = 0f)
-  fun setRestBlur(view: ReactViewGroup, v: Float) { a(view).restBlur = v }
+  @ReactProp(name = "fallbackUri")
+  fun setFallbackUri(view: ReactViewGroup, v: String?) { a(view).fallbackUri = v ?: "" }
 
-  @ReactProp(name = "scrolledUri")
-  fun setScrolledUri(view: ReactViewGroup, v: String?) { a(view).scrolledUri = v ?: "" }
+  @ReactProp(name = "fallbackHeadersJson")
+  fun setFallbackHeadersJson(view: ReactViewGroup, v: String?) { a(view).fallbackHeadersJson = v ?: "" }
 
-  @ReactProp(name = "scrolledHeadersJson")
-  fun setScrolledHeadersJson(view: ReactViewGroup, v: String?) { a(view).scrolledHeadersJson = v ?: "" }
+  @ReactProp(name = "fallbackBlur", defaultFloat = 0f)
+  fun setFallbackBlur(view: ReactViewGroup, v: Float) { a(view).fallbackBlur = v }
 
-  @ReactProp(name = "scrolledBlur", defaultFloat = 0f)
-  fun setScrolledBlur(view: ReactViewGroup, v: Float) { a(view).scrolledBlur = v }
+  @ReactProp(name = "progress", defaultDouble = 0.0)
+  fun setProgress(view: ReactViewGroup, v: Double) { a(view).progress = v }
 
-  @ReactProp(name = "restDim", defaultDouble = 0.0)
-  fun setRestDim(view: ReactViewGroup, v: Double) { a(view).restDim = v }
+  @ReactProp(name = "power", defaultDouble = 1.0)
+  fun setPower(view: ReactViewGroup, v: Double) { a(view).power = v }
 
-  @ReactProp(name = "scrolledDim", defaultDouble = 0.0)
-  fun setScrolledDim(view: ReactViewGroup, v: Double) { a(view).scrolledDim = v }
+  @ReactProp(name = "bend", defaultDouble = 0.0)
+  fun setBend(view: ReactViewGroup, v: Double) { a(view).bend = v }
 
   @ReactProp(name = "fadeOutAt", defaultDouble = 0.0)
   fun setFadeOutAt(view: ReactViewGroup, v: Double) { a(view).fadeOutAt = v }

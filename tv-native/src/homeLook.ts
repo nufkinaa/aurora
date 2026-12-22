@@ -1,13 +1,7 @@
-// What the viewer can see on Home, in the terms the merge speaks
-// (homeMerge.ts Look): which shelves are on screen and which of their cards,
-// how many shelves lie above the viewport, the focused card, the billboard.
-//
-// Derived from the numbers Home already keeps — the column's offset, the
-// measured layout (homeLayout.ts), where focus was last on each shelf — and
-// from the cards Row keeps MOUNTED around that place (rowWindow.ts), which is
-// a little more than what is on screen: holding a card the viewer could not
-// quite see is the safe side to err on. Pure, so it is tested
-// (__tests__/logic/home-merge.test.ts).
+// What the viewer can see on Home, in the terms the merge speaks (homeMerge.ts Look): which shelves
+// are on screen and which of their cards, how many lie above, the focused card. Derived from the
+// numbers Home already keeps and from the cards Row keeps MOUNTED there (rowWindow.ts), a little more
+// than what shows: holding a card the viewer could not quite see is the safe side to err on. Pure.
 import type {Look} from './homeMerge';
 import {Layout, visibleBetween} from './homeLayout';
 import {restWindow, rowWindow, RowGeom} from './rowWindow';
@@ -19,13 +13,10 @@ export type LookInput = {
   rest: number;
   /** Where focus was last on each shelf, by row id. */
   lastCard: Map<string, number>;
-  /** The shelf that holds focus (-1: the billboard's buttons). */
+  /** The shelf that holds focus (-1: the buttons above). */
   focusRow: number;
   focusKey: string | null;
   geomOf: (rowId: string) => RowGeom;
-  heroH: number;
-  heroCount: number;
-  heroIdx: number;
 };
 
 export function lookOf(a: LookInput): Look {
@@ -49,8 +40,5 @@ export function lookOf(a: LookInput): Look {
     // the shelves before the first one on screen lie wholly above it
     above: vis ? vis.from : a.rest > 0 ? a.rows.length : 0,
     focus,
-    // the billboard's art fades out by 0.9 of its height (Home.tsx ART_GONE_AT)
-    heroVisible: a.rest < a.heroH * 0.9,
-    heroIndex: a.heroIdx % Math.max(1, a.heroCount),
   };
 }

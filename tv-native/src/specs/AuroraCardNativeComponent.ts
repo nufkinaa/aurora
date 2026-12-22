@@ -1,7 +1,6 @@
-// The card's drawn layers (AuroraCardView.kt), twice per card inside its Focusable: the ART layer
-// (blur-up, picture, tile, shade, words) and the FOCUS layer (brighten, focus shade, ✕) as the
-// Focusable's overlay. Addresses arrive resolved from api.ts; native loads what it is handed with
-// the request React Native's own <Image> would make, so the caches are shared.
+// A card's face (AuroraCardView.kt): blur-up, picture or titled tile, shade, words, bar. Addresses
+// arrive resolved from api.ts; native loads what it is handed with the request React Native's own
+// <Image> would make, so the caches are shared.
 import {codegenNativeCommands, codegenNativeComponent} from 'react-native';
 import type {CodegenTypes as CT, HostComponent, ViewProps} from 'react-native';
 import type * as React from 'react';
@@ -36,34 +35,15 @@ export interface NativeProps extends ViewProps {
   backupHeadersJson?: string;
   // The 16-px placeholder (blur.ts), only when this run has not drawn `uri` yet.
   blurUri?: string;
-  // 'none' | 'poster' | 'frame', drawn over the picture.
-  shade?: CT.WithDefault<string, 'none'>;
-  // The white @0.055 wash (the focus layer).
-  brighten?: CT.WithDefault<boolean, false>;
   // No picture at all: draw the titled tile.
   tile?: CT.WithDefault<boolean, false>;
-  // The words, pills and bar: src/cardDecor.ts's JSON of Card.tsx's styles, the same on every card.
-  // Absent on a card that has none of them.
-  decor?: string;
-  // '' | 'label' (t1) | 'labelEp' (show, episode) | 'labelMeta' (title, two lines) | 'frame' (t1, t3)
-  // | 'frameEp' (t1, t2, t3)
-  textMode?: CT.WithDefault<string, ''>;
-  t1?: string;
-  t2?: string;
-  t3?: string;
-  // the label sits higher over a progress bar (labelRaised)
-  raised?: CT.WithDefault<boolean, false>;
-  tagNew?: CT.WithDefault<boolean, false>;
-  // '' | 'film' | 'series'
-  tagKind?: CT.WithDefault<string, ''>;
-  // 0..100, −1 = no bar
+  // Two lines over the picture's foot.
+  title?: string;
+  sub?: string;
+  // How far through, 0 to 100; -1 = no bar.
   pct?: CT.WithDefault<CT.Int32, -1>;
-  // the frame card's bar (progressFrame)
-  frameBar?: CT.WithDefault<boolean, false>;
-  // the tile's title, drawn when the tile shows
+  // The tile's title, drawn when the tile shows.
   tileTitle?: string;
-  // the ✕ (the focus layer of a removable card)
-  xGlyph?: CT.WithDefault<boolean, false>;
   onImageLoaded?: CT.DirectEventHandler<ImageLoadedEvent>;
   onImageFailed?: CT.DirectEventHandler<ImageFailedEvent>;
   onImageRetry?: CT.DirectEventHandler<ImageRetryEvent>;

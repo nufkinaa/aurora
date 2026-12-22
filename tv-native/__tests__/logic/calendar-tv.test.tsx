@@ -304,7 +304,6 @@ test('no titles at all: the server’s line, and a way to find some', async () =
   await mount();
   const empty = r.root.findByType('Empty' as never);
   expect(empty.props.message).toBe('Add titles to My List to see them here.');
-  expect(empty.props.glyph).toBe('🗓️');
   await act(async () => empty.props.onAction());
   expect(mockGoSection).toHaveBeenCalledWith(nav, 'calendar', 'movies');
 });

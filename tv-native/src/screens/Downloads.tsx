@@ -348,7 +348,6 @@ export default function Downloads({navigation}: NativeStackScreenProps<RootStack
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {jobs !== null && mine.length === 0 && others.length === 0 ? (
           <Empty
-            glyph="⬇"
             message="Nothing yet. Press SAVE next to any source on a title's page and it lands here."
             actionLabel="Back"
             onAction={() => canNavigate(navigation) && navigation.goBack()}

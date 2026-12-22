@@ -813,7 +813,6 @@ export default function Browse({
           // 2026-10-18). Focus stays on the pick; BACK / LEFT closes the panel.
           <View style={[styles.emptyArea, panel && styles.emptyBesidePanel]}>
             <Empty
-              glyph="🍿"
               {...emptyGridLine({kind, category, genre, unwatched, kidsAge})}
               onAction={openPanel}
               claimFocus={!panel}

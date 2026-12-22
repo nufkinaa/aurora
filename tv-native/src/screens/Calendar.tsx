@@ -433,11 +433,11 @@ export default function Calendar({navigation}: NativeStackScreenProps<RootStackP
           </View>
         ) : empty ? (
           cal.counts.titles && cal[other].length ? (
-            <Empty glyph="🗓️" message={empty} actionLabel={tabLabel(cal, other)} claimFocus={!tabbed.current} onAction={() => switchTab(other)} />
+            <Empty message={empty} actionLabel={tabLabel(cal, other)} claimFocus={!tabbed.current} onAction={() => switchTab(other)} />
           ) : cal.counts.titles ? (
-            <Empty glyph="🗓️" message={empty} actionLabel="Back" claimFocus={!tabbed.current} onAction={() => navigation.goBack()} />
+            <Empty message={empty} actionLabel="Back" claimFocus={!tabbed.current} onAction={() => navigation.goBack()} />
           ) : (
-            <Empty glyph="🗓️" message={empty} actionLabel="Browse Movies" claimFocus={!tabbed.current} onAction={() => goSection(navigation, 'calendar', 'movies')} />
+            <Empty message={empty} actionLabel="Browse Movies" claimFocus={!tabbed.current} onAction={() => goSection(navigation, 'calendar', 'movies')} />
           )
         ) : (
           <FlatList

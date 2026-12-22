@@ -6,7 +6,7 @@ import {View, StyleSheet} from 'react-native';
 import {DefaultTheme, NavigationContainer} from '@react-navigation/native';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import Home from './screens/Home';
-import Ambient from './components/Ambient';
+import Night from './components/Night';
 import Overlays from './components/Overlays';
 import {HeroItem, TorrentPlayItem} from './api';
 import {navRef} from './rootNav';
@@ -154,7 +154,7 @@ export default function AppNavigator() {
   useEffect(() => wireVoiceKey(), []);
   return (
     <View style={styles.root}>
-      <Ambient />
+      <Night />
       <NavigationContainer
         ref={navRef}
         theme={navTheme}
@@ -219,7 +219,7 @@ export default function AppNavigator() {
 }
 
 const styles = StyleSheet.create({
-  // No page colour here: Ambient (below everything) paints it until its
+  // No page colour here: Night (below everything) paints it until its
   // opaque canvas has drawn, and nothing after that — a full-screen fill
   // under an opaque picture was one more layer of overdraw on every frame.
   root: {flex: 1},

@@ -9,12 +9,9 @@ export const WIDE_H = 99;
 // The AI page's results grid: six per row, still readable from the sofa.
 export const COMPACT_W = 116;
 export const COMPACT_H = 174;
-// Continue Watching.
-export const FRAME_W = 224;
-export const FRAME_H = 140;
-
-// A cover-fitted 16:9 picture on the 16:10 frame card is height-bound: this is how wide it is drawn.
-export const FRAME_ART_W = Math.ceil((FRAME_H * 16) / 9);
+// Continue Watching: a frame of the film, 16:9.
+export const FRAME_W = 212;
+export const FRAME_H = 119;
 
 export type CardShape = {wide?: boolean; frame?: boolean; compact?: boolean};
 export type CardArt = {
@@ -46,9 +43,7 @@ export function cardArt(item: HeroItem, {wide, frame, compact}: CardShape = {}):
     : (frame && !isEpisode && item.backdrop) || item.cover || item.poster;
   // At the size it is drawn, when the server can size it (not a frame, not a host it does not proxy).
   const artDp = frame
-    ? (!isEpisode && item.backdrop) || isEpisode
-      ? FRAME_ART_W
-      : FRAME_W
+    ? FRAME_W
     : landscape
     ? WIDE_W
     : compact

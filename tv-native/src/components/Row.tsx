@@ -17,6 +17,7 @@ import {HeroItem} from '../api';
 import {defer} from '../motion';
 import {aheadOf, heldWindow, nextRun, restWindow, rowWindow, runMargins, visibleRange, Dir, Margins, MARGINS, MARGINS_LOW, Run, RowGeom, SETTLE_MS} from '../rowWindow';
 import {prefetchable} from '../cardArt';
+import {ROW_GAP} from '../homeLayout';
 import {artIdle, limits} from '../artPrefetch';
 import {isLowRam} from '../perfTier';
 import {assignSlots, outside} from '../shelfPool';
@@ -67,7 +68,6 @@ function Row({
   onSelect,
   onItemFocus,
   rowIndex,
-  showKind,
   wide,
   onRemove,
   caption,
@@ -85,9 +85,6 @@ function Row({
   // in it — then re-renders whenever the caller does.
   onItemFocus?: (item: HeroItem, rowIndex: number) => void;
   rowIndex?: number;
-  // Passed straight to Card — the FILM / SERIES corner tag, for rows that mix
-  // the two.
-  showKind?: boolean;
   // Continue Watching draws landscape cards; every other shelf uses posters.
   wide?: boolean;
   // Continue Watching only — draws the ✕ and binds long-press OK to removal.
@@ -345,7 +342,6 @@ function Row({
                   onFocus={focusCard}
                   wide={wide}
                   frame={wide}
-                  showKind={showKind}
                   onRemove={onRemove ? removeCard : undefined}
                   caption={caption}
                   // Nothing sits to the left of card 0, so LEFT from it belongs
@@ -368,15 +364,15 @@ function Row({
 export default React.memo(Row);
 
 const styles = StyleSheet.create({
-  // 11dp above the heading — the first term of 02-home §3.4's 247dp shelf pitch
-  // (11 + 30 heading + 7 + 5 + 186 card + 8).
-  row: {marginTop: 8},
+  // Two poster shelves fill the screen exactly when one rests at the page's inset: heading 24, 7 + 5 to
+  // the cards, 186, 8, and this gap make 257 (homeLayout.ts EST_*).
+  row: {marginBottom: ROW_GAP},
   title: {
     color: colors.text,
     fontSize: fontSize.row,
-    fontWeight: '800',
-    // 7dp — the gap between a shelf heading and its cards in 02-home §3.4's
-    // pitch (11 + 30 heading + 7 + 5 + 186 card + 8 = 247dp).
+    lineHeight: 24,
+    fontWeight: '700',
+    letterSpacing: -0.3,
     marginBottom: 7,
     paddingLeft: spacing.contentLeft,
     paddingRight: spacing.pageX,

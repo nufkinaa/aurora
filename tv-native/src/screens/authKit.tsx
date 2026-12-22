@@ -30,7 +30,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import Svg, {Path} from 'react-native-svg';
-import Ambient from '../components/Ambient';
+import Night from '../components/Night';
 import Focusable from '../components/Focusable';
 import {useCanvasScale} from '../canvas';
 import {liftFor} from '../authLift';
@@ -180,7 +180,7 @@ export function AuthShell({children, top, width = 840}: {children: React.ReactNo
   }, [place, moveTo]);
   return (
     <View style={s.root}>
-      <Ambient />
+      <Night />
       <View style={s.calm} pointerEvents="none" />
       <LiftContext.Provider value={lift}>
         <ScrollView

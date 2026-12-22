@@ -410,7 +410,6 @@ export default function Search({
         onPress={openDetail}
         onFocus={onCardFocus}
         edgeLeft={index % cols === 0}
-        showKind={kinds}
       />
     ),
     [openDetail, cols, onCardFocus, kinds],
@@ -436,7 +435,6 @@ export default function Search({
                 onPress={openDetail}
                 onFocus={onCardFocus}
                 edgeLeft={c === 0}
-                showKind
               />
             ))}
           </View>

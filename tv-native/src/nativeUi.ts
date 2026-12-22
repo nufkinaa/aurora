@@ -1,21 +1,18 @@
 // The small native module beside the native views (android/.../ui/AuroraUiPackage.kt). Without it (the
-// logic tests) the build is 0 and a decor stays the JSON it was.
+// logic tests) the build is 0.
 import {NativeModules, processColor} from 'react-native';
 import theme from './theme';
 
 const native = NativeModules.AuroraUi as
-  | {getConstants: () => {versionCode: number}; setCardDecor: (json: string) => string; setTheme: (json: string) => boolean}
+  | {getConstants: () => {versionCode: number}; setTheme: (json: string) => boolean}
   | undefined;
 
 /** The APK's versionCode, for reports and the perf events. */
 export const versionCode: number = native?.getConstants().versionCode ?? 0;
 
-/** Hands Card.tsx's styles to the native card once; what a card then carries as `decor`. */
-export const registerCardDecor = (json: string): string => native?.setCardDecor(json) ?? json;
-
 // The theme, for the views drawn in Kotlin (UiTheme.kt reads these keys).
 if (native) {
-  const {motion, focus, nav, card, radius} = theme;
+  const {colors, motion, focus, nav, card, radius, track} = theme;
   native.setTheme(
     JSON.stringify({
       ease: motion.ease,
@@ -25,7 +22,9 @@ if (native) {
       slideBounciness: motion.slide.bounciness,
       slideSpeed: motion.slide.speed,
       slideMs: motion.med,
-      heroFadeMs: motion.heroFade,
+      horizonMs: motion.horizon,
+      track: track.colors.map(c => processColor(c)),
+      trackStops: track.stops,
       railOpen: nav.railOpen,
       railFeather: nav.feather,
       railBody: processColor(nav.body),
@@ -33,7 +32,8 @@ if (native) {
       railHueA: processColor(nav.hues[0]),
       railHueB: processColor(nav.hues[1]),
       cardRadius: radius.m,
-      cardBrighten: processColor(card.brighten),
+      ink: processColor(colors.text),
+      inkDim: processColor(colors.textDim),
       cardTileFrom: processColor(card.tile[0]),
       cardTileTo: processColor(card.tile[1]),
     }),

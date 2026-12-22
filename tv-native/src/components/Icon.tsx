@@ -1,12 +1,5 @@
-// The site's icon set, ported path-for-path.
-//
-// These are the exact `d` strings from public/js/ui.js — same 24x24 viewBox,
-// same geometry — so the TV app draws the identical glyphs rather than the text
-// approximations it used before ("«", "VOL", "1x"). Those were chosen when there
-// was no vector renderer here; react-native-svg removes that constraint, and
-// copying the site's paths is both more faithful and less work than redrawing.
-//
-// `fill="currentColor"` on the web becomes the `color` prop.
+// The app's icons, 24 x 24. The filled ones are the player's and the cards'; the drawn ones (one
+// line, round ends) are the rail's and the website bar's (public/index.html).
 import React from 'react';
 import Svg, {Path, Rect, Text as SvgText, G} from 'react-native-svg';
 import theme from '../theme';
@@ -43,7 +36,17 @@ export type IconName =
   | 'clock'
   | 'refresh'
   | 'warning'
-  | 'send';
+  | 'send'
+  | 'home'
+  | 'find'
+  | 'reel'
+  | 'tv'
+  | 'list'
+  | 'day'
+  | 'sliders'
+  | 'more'
+  | 'star'
+  | 'arrow';
 
 type Props = {name: IconName; size?: number; color?: string};
 
@@ -55,8 +58,35 @@ export default function Icon({name, size = 24, color = colors.white}: Props) {
   );
 }
 
+const line = (d: string, color: string, extra?: React.ReactNode) => (
+  <G fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+    <Path d={d} />
+    {extra}
+  </G>
+);
+
 function glyph(name: IconName, color: string) {
   switch (name) {
+    case 'home':
+      return line('M10.7 3.6a2 2 0 0 1 2.6 0l6.5 5.6a2 2 0 0 1 .7 1.5V18a2.3 2.3 0 0 1-2.3 2.3H5.8A2.3 2.3 0 0 1 3.5 18v-7.3a2 2 0 0 1 .7-1.5z', color);
+    case 'find':
+      return line('M17.5 11a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0zM16 16l4.5 4.5', color);
+    case 'reel':
+      return line('M5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-11A2.5 2.5 0 0 1 5.5 4zM8 4v16M16 4v16M3 12h18', color);
+    case 'tv':
+      return line('M5.5 7.5h13A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5V10a2.5 2.5 0 0 1 2.5-2.5zM8 3.5l4 4 4-4', color);
+    case 'list':
+      return line('M6.5 4h11a1 1 0 0 1 1 1v15.2L12 15.6l-6.5 4.6V5a1 1 0 0 1 1-1z', color);
+    case 'day':
+      return line('M5.5 5h13A2.5 2.5 0 0 1 21 7.5v10a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-10A2.5 2.5 0 0 1 5.5 5zM3 10h18M8 3v4M16 3v4', color);
+    case 'sliders':
+      return line('M4 7.5h9M19 7.5h1M4 16.5h1M11 16.5h9', color, <Path d="M18.4 7.5a2.4 2.4 0 1 1-4.8 0 2.4 2.4 0 0 1 4.8 0zM10.4 16.5a2.4 2.4 0 1 1-4.8 0 2.4 2.4 0 0 1 4.8 0z" />);
+    case 'more':
+      return <Path d="M6.9 12a1.9 1.9 0 1 1-3.8 0 1.9 1.9 0 0 1 3.8 0zM13.9 12a1.9 1.9 0 1 1-3.8 0 1.9 1.9 0 0 1 3.8 0zM20.9 12a1.9 1.9 0 1 1-3.8 0 1.9 1.9 0 0 1 3.8 0z" />;
+    case 'star':
+      return <Path d="M12 2.6l2.8 6 6.5.8-4.8 4.5 1.3 6.5L12 17.2l-5.8 3.2 1.3-6.5L2.7 9.4l6.5-.8z" />;
+    case 'arrow':
+      return line('M9 5l7 7-7 7', color);
     case 'play':
       return (
         <Path d="M8 5.14v13.72c0 .8.87 1.3 1.56.88l10.98-6.86a1.03 1.03 0 0 0 0-1.76L9.56 4.26A1.03 1.03 0 0 0 8 5.14z" />

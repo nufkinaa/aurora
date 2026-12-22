@@ -176,8 +176,8 @@ const DEVICE: Record<string, Record<string, string>> = {
   'components/Focusable.tsx': {rings: 'which elements can light a ring (the phone)', litRing: 'the one lit ring'},
   'components/NavRail.tsx': {railLinks: 'an id counter (the native rail’s link)'},
   'components/Row.tsx': {pinShelf: 'which mounted shelf last held focus (shelfPin.ts) — a view’s identity, let go when that shelf unmounts'},
-  'components/Card.tsx': {DECOR: 'Card.tsx’s own styles as JSON, the same for everyone'},
-  'screens/Home.tsx': {columnLinks: 'an id counter (the native column’s link)'},
+  'components/HomeHero.tsx': {logos: 'the titles’ drawn names and their sizes, the same for everyone'},
+  'screens/Home.tsx': {columnLinks: 'an id counter (the native column’s link)', NO_ROWS: 'an empty list'},
   'errors.ts': {ring: 'the last errors of this run, for a report', playing: 'set and cleared by the player while it is mounted'},
   'focus.ts': {
     held: 'focus engine',

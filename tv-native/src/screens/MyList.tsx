@@ -209,7 +209,6 @@ export default function MyList({
           // Deviation 4 (§6.2): the site's `.empty` has no focusable element,
           // which on a remote is a dead screen.
           <Empty
-            glyph="🍿"
             message="My List is empty. Hit + on anything that catches your eye."
             actionLabel="Browse Movies"
             onAction={() => goSection(navigation, 'list', 'movies')}
@@ -270,7 +269,6 @@ export default function MyList({
 
             {shown.length === 0 ? (
               <Empty
-                glyph="🍿"
                 message="Nothing matches. Try fewer filters?"
                 actionLabel="Clear filters"
                 onAction={() => {

@@ -1,0 +1,255 @@
+// Home's answer and how it gets on screen: the box's copy in the first frame, the server's merged in
+// without moving what the viewer looks at (homeMerge.ts), read again when something changed.
+import {useCallback, useEffect, useRef, useState} from 'react';
+import {AppState} from 'react-native';
+import {api, audienceOf, getBaseUrl, historyGeneration, Home, HeroItem, keptHomeText} from './api';
+import {noteShown, onHouseholdChanged} from './householdLive';
+import {locksFor, Look, mergeHome, Mode, visibleMoves} from './homeMerge';
+import {syncHomeScreen} from './homeScreen';
+import {expectedAudience, markLaunch, Primed, primedSnapshot, saveSnapshot, snapshotHome, usable, whenSnapshot} from './homeSnapshot';
+import {onMessage, setHomeOnScreen} from './realtime';
+import {whenSettled} from './settle';
+import {showToast} from './toast';
+
+const CONTINUE = 'continue';
+// No press for this long with the new answer only partly on screen: the shelves on screen take it.
+const IDLE_APPLY_MS = 5000;
+// After focus lands somewhere new, once the slide has ended: the shelves that left the screen take it.
+const VIEW_SETTLE_MS = 700;
+// Home shown again this soon after a read, with nothing played since: not read again.
+const FRESH_MS = 15000;
+
+// The box's copy, when it may be painted: this profile's, this server's, at most a day old, and
+// filtered for the audience the profile has now.
+type Snap = {home: Home; audience: string; at: number};
+function snapshotFor(profileId: string, got: Primed | undefined): Snap | null {
+  if (!got || !got.rec) return null;
+  const audience = expectedAudience(profileId, audienceOf(profileId), got.lock);
+  if (!usable(got.rec, {server: getBaseUrl(), profileId, audience, now: Date.now()})) return null;
+  const home = snapshotHome<Home>(got.rec);
+  return home ? {home: shelves(home), audience: got.rec.audience, at: got.rec.at} : null;
+}
+
+// (the server's picks for a billboard: Home has none, its first shelf leads)
+const shelves = (h: Home): Home => ({...h, hero: []});
+const without = (h: Home, id: string): Home => ({
+  ...h,
+  rows: h.rows.map(r => (r.id === CONTINUE ? {...r, items: r.items.filter(i => i.id !== id)} : r)),
+});
+const withBack = (h: Home, item: HeroItem, at: number): Home => ({
+  ...h,
+  rows: h.rows.map(r => {
+    if (r.id !== CONTINUE || r.items.some(i => i.id === item.id)) return r;
+    const items = r.items.slice();
+    items.splice(Math.max(0, Math.min(at, items.length)), 0, item);
+    return {...r, items};
+  }),
+});
+
+/** `look`: what the viewer can see now (homeLook.ts). */
+export function useHome(profileId: string, live: boolean, look: React.RefObject<() => Look>) {
+  const first = useRef<Snap | null | undefined>(undefined);
+  if (first.current === undefined) first.current = snapshotFor(profileId, primedSnapshot(profileId));
+  const [data, setData] = useState<Home | null>(first.current ? first.current.home : null);
+  const dataRef = useRef(data);
+  const [error, setError] = useState('');
+  // Bumped to read again.
+  const [tick, setTick] = useState(0);
+  const put = useCallback((h: Home) => {
+    dataRef.current = h;
+    setData(h);
+  }, []);
+
+  // The newest answer, and whether part of it still waits for a natural moment. `shownAud`: whom what
+  // is on screen was filtered for.
+  const fresh = useRef<Home | null>(null);
+  const pending = useRef(false);
+  const shownAud = useRef<string | null>(first.current ? first.current.audience : null);
+  const liveRef = useRef(live);
+  liveRef.current = live;
+
+  // ---- merging ----------------------------------------------------------------------------------------
+  const waits = useRef<{idle?: () => void; view?: () => void}>({}).current;
+  useEffect(
+    () => () => {
+      waits.idle?.();
+      waits.view?.();
+    },
+    [waits],
+  );
+  const apply = useCallback(
+    (mode: Mode) => {
+      const h = fresh.current;
+      const prev = dataRef.current;
+      if (!h || !prev) return;
+      const seen = look.current!();
+      const r = mergeHome(prev, h, locksFor(mode, seen, prev.rows));
+      pending.current = r.pending;
+      const next = r.home || h;
+      if (next !== prev) {
+        // (adb logcat -s ReactNativeJS | grep "\[home\] fresh") moved = cards on screen that changed
+        // place or title: 0 in "quiet", always
+        console.log(`[home] fresh ${mode}: moved=${visibleMoves(prev, next, seen)} pending=${r.pending ? 'yes' : 'no'} held=${r.held}`);
+        put(next);
+      }
+      if (!r.pending) {
+        waits.idle?.();
+        waits.idle = undefined;
+      } else if (liveRef.current && !waits.idle) {
+        waits.idle = whenSettled(() => {
+          waits.idle = undefined;
+          if (liveRef.current && pending.current) apply('idle');
+        }, IDLE_APPLY_MS);
+      }
+    },
+    [look, put, waits],
+  );
+  /** Focus landed on another shelf. */
+  const viewMoved = useCallback(() => {
+    if (!pending.current || waits.view) return;
+    waits.view = whenSettled(() => {
+      waits.view = undefined;
+      if (liveRef.current && pending.current) apply('quiet');
+    }, VIEW_SETTLE_MS);
+  }, [apply, waits]);
+  // Nobody looks at Home: the new answer goes in but for the shelf that holds focus.
+  useEffect(() => {
+    if (!live && pending.current) apply('away');
+  }, [live, apply]);
+
+  const savedText = useRef<string | null>(null);
+  const take = useCallback(
+    (answer: Home) => {
+      const h = shelves(answer);
+      fresh.current = h;
+      const aud = audienceOf(profileId) || null;
+      const prev = dataRef.current;
+      const firstAnswer = !savedText.current;
+      if (!prev || (shownAud.current && aud && aud !== shownAud.current)) {
+        // Nothing on screen yet, or it was filtered for someone else (children mode went on): whole.
+        if (prev) console.log(`[home] shown for ${shownAud.current}, answered for ${aud}: taken whole`);
+        pending.current = false;
+        put(h);
+      } else apply('quiet');
+      shownAud.current = aud;
+      if (firstAnswer) markLaunch('fresh', `merged=${prev ? 'yes' : 'no'} pending=${pending.current ? 'yes' : 'no'}`);
+      const text = keptHomeText(profileId, answer);
+      const server = getBaseUrl();
+      if (text && server && text !== savedText.current) {
+        savedText.current = text;
+        const rec = {v: 1 as const, at: Date.now(), server, profileId, audience: aud || 'all', chars: text.length, text};
+        setTimeout(() => saveSnapshot(rec), 4000); // (never in the launch's busiest moment)
+      }
+    },
+    [apply, profileId, put],
+  );
+
+  // ---- reading ------------------------------------------------------------------------------------------
+  const readAt = useRef(0);
+  const readGen = useRef(-1);
+  const again = useCallback(() => {
+    readAt.current = 0;
+    if (liveRef.current) setTick(n => n + 1);
+  }, []);
+  useEffect(() => {
+    if (!live) return;
+    if (dataRef.current && Date.now() - readAt.current < FRESH_MS && readGen.current === historyGeneration()) return;
+    let on = true;
+    readAt.current = Date.now();
+    readGen.current = historyGeneration();
+    api
+      .home(profileId)
+      .then(h => {
+        if (!on) return;
+        take(h);
+        noteShown(h.rows.find(r => r.id === 'household')?.items as never); // no toast for what the row shows
+        syncHomeScreen(h.rows, profileId);
+      })
+      .catch(e => on && !dataRef.current && setError(String(e?.message || e)));
+    return () => {
+      on = false;
+    };
+  }, [profileId, live, tick, take]);
+  useEffect(() => {
+    setHomeOnScreen(live);
+    return () => setHomeOnScreen(false);
+  }, [live]);
+  useEffect(() => {
+    const offs = [onMessage('library_updated', again), onHouseholdChanged(again)];
+    return () => offs.forEach(off => off());
+  }, [again]);
+
+  /** The launcher's rows follow what was watched or removed here. */
+  const tellLauncher = useCallback(() => {
+    api
+      .home(profileId)
+      .then(h => syncHomeScreen(h.rows, profileId))
+      .catch(() => {});
+  }, [profileId]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', st => {
+      if (st === 'active') again(); // somebody may have watched on a phone meanwhile
+      else if (pending.current) apply('away');
+      if (st === 'background') tellLauncher(); // (waits for the player's last save, api.ts readHome)
+    });
+    return () => sub.remove();
+  }, [again, apply, tellLauncher]);
+
+  // The box's copy had not been read when Home mounted: drawn when it arrives, unless the server was faster.
+  useEffect(() => {
+    if (dataRef.current) return;
+    let on = true;
+    whenSnapshot(profileId).then(got => {
+      const snap = on && !dataRef.current ? snapshotFor(profileId, got) : null;
+      if (!snap) return;
+      first.current = snap;
+      shownAud.current = snap.audience;
+      put(snap.home);
+    });
+    return () => {
+      on = false;
+    };
+  }, [profileId, put]);
+  useEffect(() => {
+    if (!data) return;
+    const snap = first.current;
+    markLaunch('paint', snap && data === snap.home ? `src=snapshot age=${Math.round((Date.now() - snap.at) / 60000)}min` : 'src=network');
+  }, [data]);
+
+  // ---- off Continue Watching -------------------------------------------------------------------------------
+  // Gone at once here, and put back when the server did not take it. The next episode of a show
+  // ("up next") goes by its show: its own id has no saved place to clear.
+  const remove = useCallback(
+    (item: HeroItem) => {
+      if (!item.id || !dataRef.current) return;
+      const at = dataRef.current.rows.find(r => r.id === CONTINUE)?.items.findIndex(i => i.id === item.id) ?? 0;
+      if (fresh.current) fresh.current = without(fresh.current, item.id);
+      put(without(dataRef.current, item.id));
+      const call = item.upNext && item.showId ? api.dismissUpNext(profileId, item.showId, item.id) : api.clearProgress(profileId, item.id);
+      call.then(
+        () => {
+          showToast('Removed from Continue Watching', '\u2713');
+          readAt.current = 0;
+          tellLauncher();
+        },
+        () => {
+          showToast('That did not work. It is back in Continue Watching.');
+          if (fresh.current) fresh.current = withBack(fresh.current, item, at);
+          if (dataRef.current) put(withBack(dataRef.current, item, at));
+        },
+      );
+    },
+    [profileId, put, tellLauncher],
+  );
+
+  /** From nothing: the loading state, then the server's answer. */
+  const retry = useCallback(() => {
+    setError('');
+    dataRef.current = null;
+    setData(null);
+    readAt.current = 0;
+    setTick(n => n + 1);
+  }, []);
+
+  return {data, error, retry, remove, viewMoved};
+}

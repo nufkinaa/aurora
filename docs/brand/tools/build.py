@@ -227,9 +227,8 @@ def svg_shot(name, svg, w=1024, h=1024):
 DENSITIES = [("mdpi", 48, 108), ("hdpi", 72, 162), ("xhdpi", 96, 216), ("xxhdpi", 144, 324), ("xxxhdpi", 192, 432)]
 
 # The TV rail's mark, pre-rendered at the exact pixel size each screen density draws it (React Native picks
-# the @Nx file): closed rail 28dp, open rail 36dp (elia, 2026-10-09: "a bit smaller"); @2x is a 1080p panel,
-# @4x a 4K one. No runtime rescaling.
-TV_MARKS = (("logo-mark", 28), ("logo-mark-open", 36))
+# the @Nx file; @2x is a 1080p panel, @4x a 4K one). No runtime rescaling.
+TV_MARKS = (("logo-mark", 28),)
 TV_SCALES = ((1, ""), (2, "@2x"), (3, "@3x"), (4, "@4x"))
 
 # Every bitmap `install` writes (and nothing else). The sizes are fixed and checked after writing.

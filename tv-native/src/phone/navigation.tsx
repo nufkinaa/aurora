@@ -96,7 +96,7 @@ const navTheme = {...DefaultTheme, dark: true, colors: {...DefaultTheme.colors, 
 
 
 // Once the sky is on screen the window's own background is a full-screen fill
-// under an opaque picture: let it go (the TV's Ambient does the same), and put
+// under an opaque picture: let it go (the TV's Night does the same), and put
 // it back when the navigator leaves (the wall, sign-in).
 const dropFill = () => requestAnimationFrame(dropWindowBackground);
 

@@ -7,10 +7,12 @@
 export const COL_TOP_ID = 'aurora-col-top';
 export const colRowId = (index: number): string => `aurora-col-row-${index}`;
 
-/** Shelf heights nobody has measured yet: Row's pitch for a poster shelf and
- *  for Continue Watching. */
-export const EST_SHELF_H = 247;
-export const EST_WIDE_H = 201;
+/** Shelf heights nobody has measured yet: a poster shelf's, and Continue Watching's. */
+export const EST_SHELF_H = 257;
+export const EST_WIDE_H = 190;
+/** What a shelf's height ends in: the air before the next one (Row.tsx), of which some always shows. */
+export const ROW_GAP = 27;
+const AIR = 19;
 
 export type Layout = {
   /** Each shelf's top inside the column, dp. */
@@ -31,20 +33,26 @@ export function layoutOf(top: number, heights: number[], viewportH: number): Lay
   return {tops, h: heights, viewportH};
 }
 
-/** How far the column has travelled, at rest, with the shelf at `y` focused:
- *  its heading `pageY` from the top, clamped to the end of the column.
- *  `y` undefined: the hero band, or a shelf not laid out yet. */
-export function restOffset(y: number | undefined, colH: number, viewportH: number, pageY: number): number {
-  if (y == null) return 0;
-  return Math.min(Math.max(0, y - pageY), Math.max(0, colH - viewportH));
+/** How far the column has travelled, at rest, with shelf `i` focused. The first one stays under the
+ *  title it drives (HomeHero.tsx): the column goes up only as far as it takes to show the whole shelf.
+ *  The others rest with their heading `pageY` from the top, clamped to the end of the column.
+ *  Null: not laid out yet. */
+export function restOffset(i: number, L: Layout, colH: number, pageY: number): number | null {
+  const y = L.tops[i];
+  if (y == null || L.h[i] == null) return null;
+  const to = i === 0 ? y + L.h[0] - ROW_GAP + AIR - L.viewportH : Math.min(y - pageY, colH - L.viewportH);
+  return Math.max(0, to);
 }
 
 /** In `columnTargets`: "not measured yet". Any value above 0; a real target never is. */
 export const NO_TARGET = 1;
 
 /** The native column's `targets`: the resting translateY of every shelf. */
-export const columnTargets = (rowY: ReadonlyArray<number | undefined>, colH: number, viewportH: number, pageY: number): number[] =>
-  Array.from(rowY, y => (y == null ? NO_TARGET : 0 - restOffset(y, colH, viewportH, pageY)));
+export const columnTargets = (L: Layout, colH: number, pageY: number): number[] =>
+  Array.from(L.tops, (_, i) => {
+    const r = restOffset(i, L, colH, pageY);
+    return r == null ? NO_TARGET : 0 - r;
+  });
 
 /** The shelves any part of which is in the viewport while the column travels
  *  between `a` and `b`. Null: none. */

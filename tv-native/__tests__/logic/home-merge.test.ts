@@ -108,27 +108,26 @@ test('Home shape: the unchanged parts are the same objects (React.memo holds)', 
 import {lookOf} from '../../src/homeLook';
 import {layoutOf, restOffset} from '../../src/homeLayout';
 
-// The Mi TV's canvas: 960×540 dp, the hero 66% of it, poster shelves 247 dp,
-// Continue Watching 201 dp (homeLayout.ts EST_*), Row's geometry (Row.tsx shelfGeom).
+// The Mi TV's canvas: 960×540 dp, the first screen 356, poster shelves 257, Continue Watching 190
+// (homeLayout.ts EST_*), Row's geometry (Row.tsx shelfGeom).
 const W = 960;
 const H = 540;
-const HERO_H = Math.round(H * 0.66);
-const geomOf = (id: string) => ({step: (id === 'continue' ? 224 : 124) + 14, cardW: id === 'continue' ? 224 : 124, contentLeft: 84, viewportW: W, lead: 1});
-const heights = (rows: {id: string; items: unknown[]}[]) => rows.map(r => (r.items.length ? (r.id === 'continue' ? 201 : 247) : 0));
-const lookAt = (home: m.MergeHome, focusRow: number, lastCard = new Map<string, number>(), focusKey: string | null = null, heroIdx = 0) => {
+const HERO_H = 356;
+const geomOf = (id: string) => ({step: (id === 'continue' ? 212 : 124) + 14, cardW: id === 'continue' ? 212 : 124, contentLeft: 84, viewportW: W, lead: 1});
+const heights = (rows: {id: string; items: unknown[]}[]) => rows.map(r => (r.items.length ? (r.id === 'continue' ? 190 : 257) : 0));
+const lookAt = (home: m.MergeHome, focusRow: number, lastCard = new Map<string, number>(), focusKey: string | null = null) => {
   const hs = heights(home.rows);
   const L = layoutOf(HERO_H, hs, H);
-  const rest = focusRow < 0 ? 0 : restOffset(L.tops[focusRow], HERO_H + hs.reduce<number>((a, b) => a + b, 0) + 24, H, 27);
-  return lookOf({rows: home.rows, layout: L, rest, lastCard, focusRow, focusKey, geomOf, heroH: HERO_H, heroCount: home.hero.length, heroIdx});
+  const rest = focusRow < 0 ? 0 : restOffset(focusRow, L, HERO_H + hs.reduce<number>((a, b) => a + b, 0) + 24, 27)!;
+  return lookOf({rows: home.rows, layout: L, rest, lastCard, focusRow, focusKey, geomOf});
 };
 const card = (id: string, v = 1) => ({id, title: id, v});
 const shelf = (id: string, ids: string[]) => ({id, title: id, items: ids.map(x => card(x))});
 const many = (prefix: string, n: number) => Array.from({length: n}, (_, i) => `${prefix}${i}`);
 
-test('the TV at the top of Home: the billboard and the first shelf are on screen, nothing above', () => {
+test('the TV at the top of Home: only the first shelf is on screen, nothing above', () => {
   const home = {hero: [card('h1'), card('h2')], rows: [shelf('continue', many('c', 6)), shelf('recs', many('r', 20)), shelf('new', many('n', 20))]};
   const look = lookAt(home, -1);
-  expect(look.heroVisible).toBe(true);
   expect(look.above).toBe(0);
   expect(look.focus).toBeNull();
   expect(look.rows!.map(r => r.id)).toEqual(['continue']);
@@ -141,7 +140,6 @@ test('the TV deep in Home: the focused shelf at the top, the ones above counted,
   const home = {hero: [card('h1')], rows};
   const last = new Map([['s3', 9]]);
   const look = lookAt(home, 4, last, 's3x9');
-  expect(look.heroVisible).toBe(false);
   // the focused shelf rests 27 dp below the top: the foot of the one above
   // still shows there, so it counts as on screen (straddling the top)
   expect(look.rows!.map(x => x.id).slice(0, 2)).toEqual(['s2', 's3']);
@@ -155,19 +153,17 @@ test('the TV deep in Home: the focused shelf at the top, the ones above counted,
 test('a launch, played through: the box’s copy paints, the server re-ranks everything, nothing on screen moves until the viewer is idle or away', () => {
   // the box's copy (yesterday's answer)
   const kept = {
-    hero: [card('h1'), card('h2'), card('h3')],
+    hero: [],
     rows: [shelf('continue', many('c', 5)), shelf('recs', many('r', 20)), shelf('new', many('n', 20)), shelf('genre', many('g', 20))],
   };
   // today's: Continue Watching reordered after a film elsewhere, a new shelf
-  // on top, the recommendations re-ranked, one title gone, progress moved,
-  // a new billboard draw
+  // on top, the recommendations re-ranked, one title gone, progress moved
   const fresh: m.MergeHome = JSON.parse(JSON.stringify(kept));
   fresh.rows[0].items.reverse();
   fresh.rows[0].items[0].v = 2;
   fresh.rows[1].items.sort(() => 0.5 - Math.random());
   fresh.rows[1].items = fresh.rows[1].items.filter(x => x.id !== 'r2');
   fresh.rows.unshift(shelf('party', ['p1', 'p2']));
-  fresh.hero = [card('h9'), card('h2'), card('h8')];
 
   // 1. the answer lands while the viewer looks at the top of Home
   let shown: m.MergeHome = kept;
@@ -179,7 +175,6 @@ test('a launch, played through: the box’s copy paints, the server re-ranks eve
   // only Continue Watching shows under the billboard: the new party shelf
   // goes straight under it, still below the screen's edge
   expect(r.home!.rows[1].id).toBe('party');
-  expect(r.home!.hero.map(x => x.id)).toEqual(['h1', 'h2', 'h3']);
   shown = r.home!;
 
   // 2. the viewer goes down two shelves (focus on recs, card 4): the view
@@ -190,8 +185,6 @@ test('a launch, played through: the box’s copy paints, the server re-ranks eve
   const focused = shown.rows[ri].items[4].id;
   r = m.mergeHome(shown, fresh, m.locksFor('quiet', look, shown.rows));
   expect(m.visibleMoves(shown, r.home, look)).toBe(0);
-  // the billboard is off screen now: it takes the new list, the slide on show pinned
-  expect(r.home!.hero[r.heroIndex].id).toBe('h1');
   shown = r.home!;
 
   // 3. five seconds without a press: the shelves on screen update in place
@@ -200,21 +193,12 @@ test('a launch, played through: the box’s copy paints, the server re-ranks eve
   for (let i = 0; i <= ri; i++) expect(r.home!.rows[i].id).toBe(shown.rows[i].id); // no shelf moved
   shown = r.home!;
 
-  // 4. the viewer opens a title from the billboard (focus up there): Home is
+  // 4. the viewer opens the title on the first screen (focus up there): Home is
   //    away, and it becomes today's answer — the party shelf on top
   look = lookAt(shown, -1);
   r = m.mergeHome(shown, fresh, m.locksFor('away', look, shown.rows));
   expect(r.home!.rows.map(x => x.id)).toEqual(['party', 'continue', 'recs', 'new', 'genre']);
   expect(r.home!.rows[2].items.some(x => x.id === 'r2')).toBe(false);
   expect(r.home!.rows[1].items[0]).toEqual(card('c4', 2));
-  // the slide on show (h1, which today's draw dropped) is still held where it
-  // is; once the billboard has turned to the next slide, it goes too
-  expect(r.home!.hero[r.heroIndex].id).toBe('h1');
-  expect(r.pending).toBe(true);
-  shown = r.home!;
-  const turned = lookAt(shown, -1, new Map(), null, r.heroIndex + 1);
-  r = m.mergeHome(shown, fresh, m.locksFor('away', turned, shown.rows));
-  // h1 is gone; the slide now on show stays where it is, the rest are today's
-  expect(r.home!.hero.map(x => x.id).sort()).toEqual(['h2', 'h8', 'h9']);
-  expect(r.home!.hero[r.heroIndex].id).toBe(shown.hero[turned.heroIndex!].id);
+  expect(r.pending).toBe(false);
 });
