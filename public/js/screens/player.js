@@ -178,8 +178,11 @@ export const renderPlayer = async (root, { id }) => {
         : item.showId ? `#/show/${encodeURIComponent(item.showId)}`
           : item.id && !player.isTorrent ? `#/movie/${encodeURIComponent(item.id)}` : "#/";
     if (!origin) return location.replace(page);
+    // (a history with nothing behind it does not move: then the page itself. Any move ends the
+    // wait: the same film may be open again by then)
+    const stuck = setTimeout(() => location.replace(page), 600);
+    window.addEventListener("hashchange", () => clearTimeout(stuck), { once: true });
     history.back();
-    setTimeout(() => { if (location.hash === entryHash) location.replace(page); }, 600);
   };
   // Nobody watches this here any more: the server stops making it and the encoder is free. A
   // beacon, so it leaves with a tab that closes too.

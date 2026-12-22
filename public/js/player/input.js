@@ -88,7 +88,8 @@ export const addInput = (player) => {
   let last = null;
   overlay.addEventListener("pointermove", (e) => {
     const at = `${e.screenX},${e.screenY}`;
-    if (last !== null && at !== last) { noteInput(); if (e.pointerType !== "touch") showControls(); }
+    if (at !== last && e.pointerType !== "touch") showControls();
+    if (last !== null && at !== last) noteInput();
     last = at;
   }, { passive: true });
   const alive = player.onAnyInput = () => noteInput();

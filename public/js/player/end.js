@@ -121,7 +121,7 @@ export const addEnd = (player) => {
       poster(e.poster),
       el("div", { class: "end-next-words" }, el("small", {}, `${next.position} of ${next.total} in the series`), el("h2", { dir: "auto" }, e.title),
         el("button", { type: "button", "data-ui": act.kind === "play" ? "player.franchise.play" : "player.franchise.open", class: "btn btn-primary focusable", onclick: () => { player.noteInput(); playNext(false); } },
-          act.kind === "play" ? "Play now" : "Open it", said),
+          act.kind === "play" ? "Play" : "Open it", said),
         count ? el("button", { type: "button", "data-ui": "player.franchise.dismiss", class: "btn quiet focusable", onclick: () => { player.noteInput(); clearInterval(timer); count = 0; paint(); } }, "Not now") : null));
   };
   const threeAlike = () => el("div", { class: "end-like" }, el("h2", {}, "More like it"),
@@ -157,7 +157,7 @@ export const addEnd = (player) => {
     const e = next.entry;
     player.nextCard({
       kicker: `Next in the series, ${next.position} of ${next.total}`, title: e.title, go: () => playNext(false),
-      going: entryAction(e).kind === "play" ? "Play now" : "Open it", goUi: entryAction(e).kind === "play" ? "player.franchise.play" : "player.franchise.open",
+      going: entryAction(e).kind === "play" ? "Play" : "Open it", goUi: entryAction(e).kind === "play" ? "player.franchise.play" : "player.franchise.open",
       stayUi: "player.franchise.dismiss",
     });
   };

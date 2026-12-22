@@ -292,7 +292,7 @@ const suite = (opts = {}) => {
               currentTime: v.currentTime, duration: v.duration, paused: v.paused, ended: v.ended, seeking: v.seeking,
               readyState: v.readyState, networkState: v.networkState, playbackRate: v.playbackRate, buffered,
               error: v.error ? `${v.error.code} ${v.error.message}` : null, src: v.currentSrc,
-              clock: (document.querySelector(".player .scrub-row > span") || {}).textContent,
+              clock: (document.querySelector(".player .track-time") || {}).textContent,
               spinner: !!document.querySelector(".player > .spinner:not(.hidden)"),
               card: (document.querySelector(".player .player-error") || {}).innerText || null,
               pill: (document.querySelector(".player .quality-pill") || {}).innerText || null,
@@ -426,7 +426,17 @@ const quietFor = async (page, problems, ms) => {
 // ---------- the player ----------
 // Everything here goes through what a viewer has: the controls by their
 // aria-labels, the clock printed beside the timeline, the <video> element.
-const CTRL = (label) => `.player .pbtn[aria-label="${label}"]`;
+// (the play button says what a press does: Play or Pause)
+const CTRL = (label) => (label === "Play/Pause" ? ".player .player-keys .big" : `.player .pbtn[aria-label="${label}"]`);
+// What can be chosen in the player, and the panel it is in.
+const CHOICES = {
+  Subtitles: ["Subtitles and sound", '[aria-label="Subtitles"] [role=menuitemradio]'],
+  Sound: ["Subtitles and sound", '[aria-label="Sound"] [role=menuitemradio]'],
+  Quality: ["Settings", '[aria-label="Quality"] [role=radio]'],
+  Speed: ["Settings", '[aria-label="Speed"] [role=radio]'],
+  Settings: ["Settings", ".menu-line"],
+  Episodes: ["Episodes", ".ep-line"],
+};
 const player = {
   ctrl: CTRL,
   // The marks the player posts to the server's [play] log (/api/play-mark):
@@ -511,13 +521,13 @@ const player = {
   // left of the timeline. On a repackaged stream the media element's own
   // clock can restart from zero after a seek; this one never does.
   clock: (page) => page.evaluate(() => {
-    const el = document.querySelector(".player .scrub-row > span");
+    const el = document.querySelector(".player .track-time");
     const parts = el ? el.textContent.trim().split(":").map(Number) : [];
     return parts.length && parts.every((n) => Number.isFinite(n)) ? parts.reduce((a, n) => a * 60 + n, 0) : null;
   }),
   waitClock: (page, min, max, timeout = 15000) =>
     page.waitForFunction(({ min, max }) => {
-      const el = document.querySelector(".player .scrub-row > span");
+      const el = document.querySelector(".player .track-time");
       if (!el) return false;
       const t = el.textContent.trim().split(":").map(Number).reduce((a, n) => a * 60 + n, 0);
       return t >= min && t <= max;
@@ -531,30 +541,29 @@ const player = {
     const vw = (page.viewportSize() || { width: 1280 }).width;
     const x = vw > 540 ? wakeX : Math.round(vw / 2) + (wakeX === 500 ? -10 : 10);
     await page.mouse.move(x, 250);
-    await page.waitForFunction(() => { const p = document.querySelector(".player"); return !!p && !p.classList.contains("controls-hidden"); });
+    await page.waitForFunction(() => { const p = document.querySelector(".player"); return !!p && !p.classList.contains("quiet") && !p.classList.contains("waiting"); });
   },
   press: async (page, label) => {
     await player.wake(page);
     await page.click(CTRL(label));
   },
-  // Open one of the three menus (Subtitles / Speed / Settings); -> its items' text
-  // (the subtitle-look rows and the two sound switches, which every Subtitles /
-  // Settings menu has since 2026-10-19, are left out unless `all`: the tests
-  // that read a menu's tracks and qualities read just those —
-  // player-options.test.js reads the others)
-  menu: async (page, label, { all = false } = {}) => {
-    if (await page.locator(".player .menu").count()) { await page.keyboard.press("Escape"); await page.waitForSelector(".player .menu", { state: "detached" }); }
-    await player.press(page, label);
-    await page.waitForSelector(".player .menu .menu-item");
-    return page.evaluate((all) => [...document.querySelectorAll(".player .menu .menu-item")].filter((b) => all || !(b.hasAttribute("data-style") || b.hasAttribute("data-fx"))).map((b) => ({
-      text: (b.childNodes[0].textContent || "").trim() || b.textContent.trim(),
-      tag: (b.querySelector(".tag") || {}).textContent || "",
-      active: b.classList.contains("active"),
-    })), all);
+  // Open the panel that has these choices (CHOICES); -> [{ text, small, active }]
+  menu: async (page, what) => {
+    const [button, lines] = CHOICES[what];
+    if (!(await page.locator(`.player .player-panel[aria-label="${button}"]:not(.leaving)`).count())) await player.press(page, button);
+    await page.waitForSelector(`.player .player-panel:not(.leaving) :is(${lines})`);
+    return page.evaluate((lines) => [...document.querySelectorAll(`.player .player-panel:not(.leaving) :is(${lines})`)].map((b) => {
+      const words = b.querySelector(".menu-words") || b;
+      return { text: words.childNodes[0].textContent.trim(), small: (words.querySelector("small") || {}).textContent || "", active: b.getAttribute("aria-checked") === "true" };
+    }), lines);
   },
-  pick: async (page, label, itemText) => {
-    await player.menu(page, label);
-    await page.locator(".player .menu .menu-item").filter({ hasText: itemText }).first().click();
+  pick: async (page, what, text) => {
+    await player.menu(page, what);
+    await page.locator(`.player .player-panel:not(.leaving) :is(${CHOICES[what][1]})`).filter({ hasText: text }).first().click();
+  },
+  closePanel: async (page) => {
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".player .player-panel", { state: "detached" });
   },
   // Click the timeline at a fraction of its width.
   scrubTo: async (page, fraction) => {

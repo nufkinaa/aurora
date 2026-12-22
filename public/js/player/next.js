@@ -71,7 +71,7 @@ export const addNext = (player) => {
   player.upNextShown = false;
   player.nextAtEnd = null; // the film ends before the count does: it goes on to this one then
   let counting = null;
-  player.nextCard = ({ kicker, title, art = null, scene = false, count = 0, go, going = "Play now", goUi = "player.upnext.play", icon = icons.play, stay = "Watch the credits", stayUi = "player.upnext.dismiss", onStay = null, big = false }) => {
+  player.nextCard = ({ kicker, title, art = null, scene = false, count = 0, go, going = "Play", goUi = "player.upnext.play", icon = icons.play, stay = "Watch the credits", stayUi = "player.upnext.dismiss", onStay = null, big = false }) => {
     player.dismissUpNext();
     const said = el("span", { class: "card-count", role: "timer" });
     const light = el("i");
@@ -134,7 +134,7 @@ export const addNext = (player) => {
       art: !next._stream && next.id && !next._savedCopy && !next._localFile ? `/img/still/${encodeURIComponent(next.id)}` : null,
       scene: player.creditsScene,
       count: auto ? (player.creditsStart ? COUNT_KNOWN_S : COUNT_GUESS_S) : 0,
-      go, going: next._stream ? "Choose a version" : "Play now",
+      go, going: next._stream ? "Choose a version" : "Play",
     });
     player.nextAtEnd = auto ? next : null;
   };
