@@ -70,7 +70,7 @@ export function Clock({s, receivedAt, style}: {s: GroupSession; receivedAt: () =
 
 const styles = StyleSheet.create({
   seats: {flexDirection: 'row', flexWrap: 'wrap', gap: 10},
-  seatsSmall: {flexWrap: 'nowrap', gap: 6},
+  seatsSmall: {flex: 1, flexWrap: 'nowrap', gap: 6, overflow: 'hidden'},
   centre: {justifyContent: 'center'},
   atEdge: {marginLeft: -13}, // (a seat is wider than its face: the first face stands on the line of the words)
   seat: {alignItems: 'center'},

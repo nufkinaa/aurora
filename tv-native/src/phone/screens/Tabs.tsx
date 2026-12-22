@@ -39,7 +39,7 @@ export default function Tabs() {
         const C = SCREENS[t]();
         const on = t === tab;
         return (
-          <View key={t} style={[StyleSheet.absoluteFill, !on && s.hidden]} pointerEvents={on ? 'auto' : 'none'} importantForAccessibility={on ? 'auto' : 'no-hide-descendants'} accessibilityElementsHidden={!on}>
+          <View key={t} collapsable={false} style={[StyleSheet.absoluteFill, !on && s.hidden]} pointerEvents={on ? 'auto' : 'none'} importantForAccessibility={on ? 'auto' : 'no-hide-descendants'} accessibilityElementsHidden={!on}>
             <Freeze freeze={!on}>
               <C />
             </Freeze>

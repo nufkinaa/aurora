@@ -8,7 +8,6 @@ import {loadMe, useMe} from '../../navSection';
 import {openActions, openChildMode, openPanel} from '../../overlay';
 import {showToast} from '../../toast';
 import {forgetLast} from '../auth/state';
-import {resetTabs} from '../tabs';
 import Bone from '../ui/Bone';
 import Empty from '../ui/Empty';
 import Face from '../ui/Face';
@@ -59,10 +58,7 @@ export default function Account({prefs, save, kid, profileId}: Shared) {
       />
     ) : null;
   const child = kid !== null;
-  const leave = () => {
-    resetTabs();
-    switchProfile();
-  };
+  const leave = () => switchProfile();
   const remove = () =>
     openActions({
       title: `Delete ${me.name}?`,

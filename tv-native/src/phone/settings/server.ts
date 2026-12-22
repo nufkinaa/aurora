@@ -10,7 +10,6 @@ import {saveAuthSession, saveProfile} from '../../storage';
 import {showToast} from '../../toast';
 import {forgetLast} from '../auth/state';
 import {phoneNative} from '../native';
-import {resetTabs} from '../tabs';
 import {photoAnswer, SessionRow} from './rules';
 
 const of = (id: string, rest = '') => `/api/profiles/${encodeURIComponent(id)}${rest}`;
@@ -87,7 +86,6 @@ export const signOut = async (switchProfile: () => void) => {
   setSession(null);
   await saveAuthSession(null);
   await forgetLast();
-  resetTabs();
   switchProfile();
 };
 export const deleteProfile = (id: string) => apiRequest(of(id), {method: 'DELETE'});

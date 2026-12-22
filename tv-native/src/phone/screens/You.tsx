@@ -4,16 +4,18 @@ import {Animated, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {useApp} from '../../AppContext';
 import {api, getAuthMode, Profile} from '../../api';
 import {useMe, useNewUnseen} from '../../navSection';
-import {openChildMode} from '../../overlay';
+import {openChildMode, openPanel} from '../../overlay';
 import {fetchRemark} from '../../remark';
 import {loadRecentProfiles} from '../../storage';
 import {setNextFace} from '../auth/state';
 import {pushPhone} from '../nav';
+import FaceSheet from '../settings/FaceSheet';
 import {signOut, useUser} from '../settings/server';
-import {resetTabs, useVisits} from '../tabs';
+import {useVisits} from '../tabs';
 import {useDockSpace} from '../ui/Dock';
 import Face from '../ui/Face';
 import Line from '../ui/Line';
+import Tap from '../ui/Tap';
 import Top, {useBarBottom, useTop} from '../ui/Top';
 import {colors, EASE, motion, space, type} from '../theme';
 
@@ -66,18 +68,17 @@ export default function You() {
   const others = useOthers(profileId, !!me && !kids && !closed, visit);
   const leave = (to: string | null) => {
     setNextFace(to);
-    resetTabs();
     switchProfile();
   };
   return (
     <View style={s.root}>
       <ScrollView onScroll={top.onScroll} scrollEventThrottle={32} contentContainerStyle={{paddingTop: useBarBottom() + 14, paddingBottom: useDockSpace(), paddingHorizontal: space.page}}>
-        <View style={s.head}>
+        <Tap flat hitSlop={0} uiId="settings.face" accessibilityRole="button" accessibilityLabel={`${me?.name || 'You'}, change your name and face`} onPress={() => me && openPanel(<FaceSheet me={me} />)} style={s.head}>
           <Face who={me} size={64} alive />
-          <Text style={[type.page, s.name]} numberOfLines={2} accessibilityRole="header">
+          <Text style={[type.page, s.name]} numberOfLines={2}>
             {me?.name || 'You'}
           </Text>
-        </View>
+        </Tap>
         {news ? <Line icon="new" label="What's new" uiId="you.new" right={<View style={s.dot} />} onPress={() => pushPhone('WhatsNew')} /> : null}
         <Line icon="gear" label="Settings" uiId="you.settings" onPress={() => pushPhone('Settings')} />
         <Line icon="child" label={kids ? 'Leave Children mode' : 'Children mode'} uiId="child.open" onPress={openChildMode} style={s.apart} />

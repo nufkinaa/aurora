@@ -20,10 +20,6 @@ export const setTab = (t: Tab) => {
   for (const fn of [...subs]) fn(t);
 };
 export const tabNow = () => current;
-export const resetTabs = () => {
-  current = 'home';
-  for (const fn of [...subs]) fn(current);
-};
 export const onReselect = (fn: (t: Tab) => void) => {
   reselect.add(fn);
   return () => {
@@ -58,7 +54,8 @@ export const useVisits = (mine: Tab) => {
   return n;
 };
 
-// the next profile starts on Home
+// The next profile starts on Home. (Nobody is told: the tabs go away with whoever leaves, and a tab that
+// changed in the same frame closed the app, 2026-12-23: its views moved while their page was going.)
 registerProfileCache('phone/tabs', () => {
   current = 'home';
 });

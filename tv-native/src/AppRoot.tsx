@@ -679,6 +679,10 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     ui.onLeaveProfile?.();
     clearProfileCaches();
     await clearProfile();
+    // Two frames, so that whatever those lines changed on the page is drawn before the page goes. A view
+    // that moves to another parent in the frame its screen is taken away closes the whole app
+    // ("The specified child already has a parent", the phone's Switch profile, 2026-12-23).
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     // Deliberately NOT setToken(null) here: the navigator is still mounted at
     // this point, and the Player's unmount cleanup saves the current playback
     // position — clearing the api token first made that final save go out

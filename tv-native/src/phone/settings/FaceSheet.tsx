@@ -14,7 +14,7 @@ import {closeOverlay} from '../../overlay';
 import {saveFace} from '../../faceSave';
 import {pickPhoto, said} from './server';
 
-const FACE = 50;
+const GAP = 11;
 const COLOURS = [['#e05f2c', 'Orange'], ['#8b7bff', 'Violet'], ['#2c9fe0', 'Blue'], ['#38b26c', 'Green'], ['#d94f8a', 'Pink'], ['#e0b52c', 'Yellow'], ['#7a5cd6', 'Purple'], ['#4ec3c9', 'Teal']];
 
 export default function FaceSheet({me}: {me: Profile}) {
@@ -28,6 +28,10 @@ export default function FaceSheet({me}: {me: Profile}) {
   // (a character brings the colour it was drawn for, until one is chosen here)
   const [ownColour, setOwnColour] = useState(false);
   const mine = photo ? null : characterOf(avatar);
+  // (whole rows from edge to edge, six of them on a phone)
+  const [wide, setWide] = useState(0);
+  const across = Math.max(5, Math.floor((wide + GAP) / (46 + GAP)));
+  const face = Math.floor((wide - GAP * (across - 1)) / across);
   const pick = async () => {
     setBusy('photo');
     setBad('');
@@ -69,8 +73,8 @@ export default function FaceSheet({me}: {me: Profile}) {
           ))}
         </View>
       )}
-      <View style={s.faces} accessibilityRole="radiogroup" accessibilityLabel="Face">
-        {FACES.filter(f => !(f.grown && me.kids)).map(f => (
+      <View style={s.faces} onLayout={e => setWide(e.nativeEvent.layout.width)} accessibilityRole="radiogroup" accessibilityLabel="Face">
+        {FACES.filter(f => wide > 0 && !(f.grown && me.kids)).map(f => (
           <Tap
             key={f.id}
             hitSlop={0}
@@ -82,8 +86,8 @@ export default function FaceSheet({me}: {me: Profile}) {
               if (!ownColour) setColor(f.colour);
               setPhoto(null);
             }}
-            style={[s.face, f === mine && s.ring]}>
-            <Face who={{avatar: f.id, color: f === mine ? color : f.colour}} size={FACE} />
+            style={[{borderRadius: face / 3.6}, f === mine && s.ring]}>
+            <Face who={{avatar: f.id, color: f === mine ? color : f.colour}} size={face} />
           </Tap>
         ))}
       </View>
@@ -104,8 +108,7 @@ const s = StyleSheet.create({
   top: {flexDirection: 'row', alignItems: 'center', gap: 20, marginTop: 10, marginBottom: 22},
   side: {flex: 1, gap: 10},
   photo: {flexDirection: 'row', flexWrap: 'wrap', gap: 6},
-  faces: {flexDirection: 'row', flexWrap: 'wrap', gap: 11, marginHorizontal: 5},
-  face: {borderRadius: FACE / 3.6},
+  faces: {flexDirection: 'row', flexWrap: 'wrap', gap: GAP, marginHorizontal: 5},
   colours: {flexDirection: 'row', gap: 10, marginBottom: 24, marginHorizontal: 5},
   colour: {flex: 1, maxWidth: 36, aspectRatio: 1, borderRadius: radius.small},
   ring: {outlineWidth: 2, outlineColor: colors.text, outlineOffset: 3},
