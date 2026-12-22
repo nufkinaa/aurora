@@ -12,7 +12,7 @@ import {connect} from '../../realtime';
 import {showToast} from '../../toast';
 import {useAdmin, useDownloadActions, useMyDownloads} from '../../useMyDownloads';
 import {pushPhone, usePNav} from '../nav';
-import {chooseQuality} from '../offline/choose';
+import {choose} from '../offline/choose';
 import {code, coverOf, HereItem, hereOf} from '../offline/hereRules';
 import {hereGroup, menuHere, openHere, useFree, watchedOf} from '../offline/Here';
 import {copyLines} from '../offline/lines';
@@ -194,7 +194,7 @@ const wordsOf = (i: HeroItem) => (i as ReadyItem | HereItem).mark;
 const bring = async (id: string, profileId: string) => {
   try {
     const item = await api.item(id, profileId);
-    await saveOffline(saveItemOf(item), chooseQuality());
+    await saveOffline(saveItemOf(item), choose);
   } catch {
     showToast("That didn't work. Try again.");
   }

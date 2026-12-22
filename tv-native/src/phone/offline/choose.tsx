@@ -62,5 +62,3 @@ export const choose: Chooser = async o => {
   );
   return sound === null ? null : {size, sound};
 };
-/** (its name is not asked about: the question is the same for every title) */
-export const chooseQuality = (_name?: string): Chooser => choose;

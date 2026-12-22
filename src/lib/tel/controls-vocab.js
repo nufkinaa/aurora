@@ -53,39 +53,41 @@ module.exports = {
   // detail
   "detail.download.cancel": "wtp",
   "detail.download.device": "w",
-  "detail.episode.download": "w",
+  "detail.episode.download": "wp",
   "detail.episode.offline": "wp",
   "detail.episode.wish": "wp", // offline wish: an episode on its way, saved to this phone when it lands
   "detail.episode.play": "wtp",
-  "detail.episode.replace": "wt",
-  "detail.episode.watched": "wt",
+  "detail.episode.replace": "wtp",
+  "detail.episode.watched": "wtp",
   "detail.follow": "wtp",
   "detail.franchise": "wtp", // "Part of … · 12 of 34 — Watch in order" (franchise order, 2026-11-09)
   "detail.hh.dismiss": "wtp", // "Not for me" on a recommended title
-  "detail.more": "wt", // a title's More: the menu with the rest of its actions
+  "detail.more": "wtp", // a title's More: the menu with the rest of its actions
   "detail.mylist": "wtp",
-  "detail.offline": "w",
+  "detail.offline": "wp",
   "detail.offline.choose": "wp", // a show's "Choose episodes" (offlineChoose.js / phone offline/ChooseSheet.tsx)
   "detail.offline.wish": "p", // offline wish: "This device too" beside a download on its way
-  "detail.party": "w", // Watch together (a title's More)
+  "detail.party": "wp", // Watch together (a title's More)
   "detail.play": "wtp",
   "detail.replace": "wtp",
-  "detail.playontv": "w", // [phone-remote]
-  "detail.rate": "wt", // How was it?: Loved it, It was good, Not for me
+  "detail.playontv": "wp", // [phone-remote]
+  "detail.rate": "wtp", // How was it?: Loved it, It was good, Not for me
   "detail.recommend": "wtp",
   "detail.restart": "wtp",
   "detail.retry": "w", // a title that did not open: Try again
   "detail.rollagain": "w",
   "detail.save": "w",
-  "detail.season.open": "wt",
+  "detail.season.open": "wtp",
   "detail.season.pick": "wtp",
   "detail.season.watched": "wtp",
   "detail.source.download": "wtp",
-  "detail.source.pick": "t",
+  "detail.source.pick": "tp",
   "detail.source.play": "wtp",
   "detail.sources": "wtp",
-  "detail.sources.fold": "wt",
+  "detail.sources.fold": "wtp",
   "detail.sources.more": "w",
+  "detail.sources.retry": "p",
+  "detail.synopsis.more": "p",
   "detail.trailer": "wtp",
   "detail.trailer.close": "w",
   "detail.trailer.pick": "w",
@@ -119,7 +121,7 @@ module.exports = {
   "downloads.save": "wp", // what came: onto this device
   "downloads.trip": "wp", // "Fill up for a trip"
   "downloads.trip.go": "wp", // a length was chosen
-  "report.answer": "w",
+  "report.answer": "wp",
   // one copy on this device, or on its way to it
   "download.again": "wp",
   "download.line": "w",
@@ -133,15 +135,15 @@ module.exports = {
   "download.unwish": "wp", // not wanted any more, before it was there
   "downloads.row": "t",
   // franchise (the franchise page, #/franchise/:id)
-  "franchise.entry": "tp",
+  "franchise.entry": "t",
   "franchise.order": "wtp",
-  "franchise.next.more": "w", // the next part, large
-  "franchise.next.mylist": "w",
-  "franchise.next.open": "w",
-  "franchise.next.play": "w",
-  "franchise.retry": "w",
-  "franchise.play": "tp",
-  "franchise.save": "tp",
+  "franchise.next.more": "wp", // the next part, large
+  "franchise.next.mylist": "wp",
+  "franchise.next.open": "wp",
+  "franchise.next.play": "wp",
+  "franchise.retry": "wp",
+  "franchise.play": "t",
+  "franchise.save": "t",
   // home
   "home.hero.details": "wtp",
   "home.hero.more": "wtp", // the menu of the title on top
@@ -270,8 +272,6 @@ module.exports = {
   // household (the "Show all recommended" page)
   "household.tab": "wtp",
   "household.retry": "wp",
-  // rating
-  "rating.star": "p",
   // remote (the phone as a remote, #/remote) [phone-remote]; "p": the phone app's remote is the same screen (2026-11-11)
   "remote.audio": "wp",
   "remote.back": "wp",
@@ -296,24 +296,20 @@ module.exports = {
   "remote.view": "wp",
   "remote.volume": "wp",
   // recommend (the Recommend sheet)
-  "recommend.close": "wp",
-  "recommend.link": "w", // Copy link
-  "recommend.person": "wt",
+  "recommend.close": "w",
+  "recommend.app": "p", // Send with another app
+  "recommend.clear": "p",
+  "recommend.link": "wp", // Copy link
+  "recommend.person": "wtp",
   "recommend.send": "wtp",
   // report
-  "report.peek": "tp", // "See what will be sent"
+  "report.peek": "t", // "See what will be sent"
   "report.send": "wtp",
   // replace ("Problem with this copy? → Get another version")
   "replace.cancel": "wtp",
-  "replace.cancel.ask": "p", // Cancel on "on its way": the next sheet asks (the site asks with its shared confirm sheet)
-  "replace.early": "p", // "Download it anyway" on a pre-release copy (the site asks with its shared confirm sheet)
-  "replace.next": "p", // the last try ended: Pick another version
   "replace.other": "wp", // the last try ended: Something else is wrong
   // "Other": a few words first, then the question (Jesse's report, 2026-11-08)
-  "replace.other.another": "p", // Yes — pick another version
-  "replace.other.next": "p", // the words are in: Next
   "replace.other.send": "wtp", // No — just send it (a report, nothing downloads)
-  "replace.other.voice": "p", // Say it: the microphone
   "replace.pick": "wp",
   "replace.reason": "wtp",
   // row
@@ -471,13 +467,9 @@ module.exports = {
   "you.signout": "wp",
   "you.switch": "wp",
   // phone — the Android phone app's own controls (tv-native/src/phone)
-  "phone.detail.episodes": "p", // a show's page: All episodes
-  "phone.detail.playon": "p", // a title's page: Play on TV
-  "phone.detail.share": "p", // a title's page: Share
   "phone.edit.avatar": "p", // Edit profile: an emoji of the avatar picker
   "phone.edit.color": "p", // Edit profile: a colour of the colour picker
   "phone.edit.removepw": "p", // Edit profile: Remove password
-  "phone.episode.more": "p", // a show's episode card: its round corner button (the choices)
   "phone.pair.approve": "p", // Sign in a TV: Yes — sign it in
   "phone.pair.cancel": "p", // Sign in a TV: Cancel (the code field)
   "phone.pair.continue": "p", // Sign in a TV: Continue (the code field)
@@ -494,7 +486,6 @@ module.exports = {
   "phone.remote.pair": "p", // Your TVs: Sign in a TV
   "phone.request.leave": "p", // Request access: Cancel / Back to sign in
   "phone.request.send": "p", // Request access: Send my request
-  "phone.save.film": "p", // a film's page: save on this phone
   "phone.settings.editprofile": "p", // Settings: Edit profile & password
   "phone.settings.pair": "p", // Settings: Sign in a TV
   "phone.settings.photo": "p", // Settings: Upload a photo / Change photo

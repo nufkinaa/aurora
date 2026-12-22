@@ -55,7 +55,6 @@ export type PhoneStackParamList = RootStackParamList & {
 const SCREENS = {
   Detail: () => require('./screens/Detail').default,
   Player: () => require('./screens/Player').default,
-  Sources: () => require('./screens/Sources').default,
   Settings: () => require('./screens/Settings').default,
   Downloads: () => require('./screens/Downloads').default,
   Household: () => require('./screens/Household').default,
@@ -77,7 +76,7 @@ const SCREENS = {
 
 // evaluated one at a time after Home has had its first seconds (the TV's warmScreens)
 function warm() {
-  const todo = [SCREENS.Detail, SCREENS.Player, SCREENS.Sources, SCREENS.Settings];
+  const todo = [SCREENS.Detail, SCREENS.Player, SCREENS.Settings];
   let i = 0;
   let t: ReturnType<typeof setTimeout> | null = setTimeout(function next() {
     t = null;
@@ -149,7 +148,6 @@ export default function PhoneNavigator() {
           }}>
           <Stack.Screen name="Home" component={Tabs} />
           <Stack.Screen name="Detail" getComponent={SCREENS.Detail} />
-          <Stack.Screen name="Sources" getComponent={SCREENS.Sources} />
           <Stack.Screen name="Settings" getComponent={SCREENS.Settings} />
           <Stack.Screen name="Downloads" getComponent={SCREENS.Downloads} />
           <Stack.Screen name="Household" getComponent={SCREENS.Household} />

@@ -383,7 +383,7 @@ export type ProfileState = {
   // The genres this profile said it likes; Home's server-side ranking uses them
   // and the Settings screen edits them.
   likedGenres?: string[];
-  // Your rating, 1–5, by IMDb id or library id (the website's stars; phone/ui/StarRating.tsx).
+  // Your rating, 1–5, by IMDb id or library id.
   ratings?: Record<string, number>;
 };
 

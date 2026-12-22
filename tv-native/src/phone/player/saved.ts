@@ -81,7 +81,7 @@ export const useSaved = (p: Session, copy: Saved) => {
       videoUrl: file(copy.file!),
     } as Item;
     p.set({item, duration: p.dur});
-    p.addSubs(copy.subs.map((t, i) => ({label: t.label || `Subtitles ${i + 1}`, lang: t.lang, url: file(t.file)})));
+    p.addSubs(copy.subs.flatMap((t, i) => (t.file ? [{label: t.label || `Subtitles ${i + 1}`, lang: t.lang, url: file(t.file)}] : [])));
     askRate(p);
     placed(p, (!p.restart && resumePoint(left, copy.duration)) || 0);
   }, [p, copy]);

@@ -1,7 +1,4 @@
-// "Has it really come out, and is this a good copy?" — the TV side. Pure: no
-// React, no network, so __tests__/logic/release-words.test.ts holds it to the
-// website's words (public/js/releaseWords.js EARLY_CONFIRM,
-// screens/discover-detail.js releaseNote) to the letter.
+// "Has it really come out, and is this a good copy?", on the TV and the phone. Pure.
 //
 // The server reads every release name (src/media/releasekind.js) and sends,
 // per source: `cam` (any copy made before the film is out at home — CAM, TS,
@@ -38,16 +35,6 @@ export const pickable = (s: SourceLike | null | undefined): boolean => !!s && !i
 /** The row's warning badge ("CAM", "TS", "HC", "BURNED-IN SUBS"), or null. */
 export const sourceBadge = (s: SourceLike): string | null =>
   isEarly(s) || s.hardsub ? s.badge || (isEarly(s) ? 'Cam' : null) : null;
-
-/** Asked before a pre-release copy is downloaded or played — the site's words. */
-export const EARLY_CONFIRM = {
-  title: 'This is not the real release',
-  text: (s: SourceLike) =>
-    `${s.warning || 'A cinema recording'}. Picture and sound are usually poor — a good copy normally follows once the film is out to stream or buy.`,
-  download: 'Download it anyway',
-  play: 'Play it anyway',
-  cancel: 'Cancel',
-};
 
 /** The title page's line, when there is one worth saying (not "good"). */
 export const heroRelease = (r: ReleaseStatus | null | undefined): ReleaseStatus | null =>

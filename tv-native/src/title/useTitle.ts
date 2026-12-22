@@ -1,7 +1,7 @@
 // What a title's page knows, and how it keeps up: the copy that is here, the catalogue's half, how far this
 // person is, and what is on its way.
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {api, DiscoverMeta, forgetMemo, HeroItem, Item, MyDownload, ProfileState, Progress, Stream} from '../api';
+import {api, DiscoverMeta, forgetMemo, HeroItem, Item, MarkEntry, MyDownload, ProfileState, Progress, Stream} from '../api';
 import {adminWord} from '../authFlow';
 import {libMatch, resolveImdb, SLOW_READ_MS} from '../detailLogic';
 import {shareOf, whenWords} from '../downloadsPage';
@@ -43,6 +43,7 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
   const [late, setLate] = useState(false);
   const [imdbId, setImdbId] = useState<string | null>(imdbOf(card) || (/^tt\d/.test(String(card.id)) ? card.id : null));
   const [gone, setGone] = useState<Gone | null>(null);
+  const [cut, setCut] = useState(false);
   const [state, setState] = useState<ProfileState | null>(null);
   const [stateKnown, setStateKnown] = useState(false);
   const [torrentsOff, setTorrentsOff] = useState<boolean | null>(null);
@@ -69,6 +70,7 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
       } catch (e) {
         // (a copy that has gone: the title's page stays, as one that is not here)
         const err = e as Refused;
+        if (on && !err.status) setCut(true);
         if (id && (err.status !== 404 || !imdb)) {
           if (on) setGone(goneOf(err));
           return;
@@ -102,13 +104,14 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
       (e: Refused) => {
         if (!on) return;
         if (goneOf(e).why === 'closed') setGone(goneOf(e));
+        if (!e.status) setCut(true);
         setAsked(true);
       },
     );
     return () => {
       on = false;
     };
-  }, [imdbId, kind]);
+  }, [imdbId, kind, tries]);
 
   const t = useMemo(() => buildTitle(first.current.card, lib, meta, imdbId), [lib, meta, imdbId]);
   const now = useRef(t);
@@ -148,13 +151,16 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
           setState(s);
           setStateKnown(true);
         },
-        () => setStateKnown(true),
+        (e: Refused) => {
+          if (!e?.status) setCut(true);
+          setStateKnown(true);
+        },
       ),
     [profileId],
   );
   useEffect(() => {
     if (live) readState();
-  }, [live, readState]);
+  }, [live, readState, tries]);
 
   // ---- what is on its way --------------------------------------------------------------------------------------
   const [jobs, setJobs] = useState<MyDownload[]>([]);
@@ -220,21 +226,24 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
   }, [waitsForYes]);
 
   // ---- marked by hand ------------------------------------------------------------------------------------------
-  const mark = async (eps: (Ep | null)[], on: boolean, said = on ? 'Marked as watched' : 'Marked as not watched') => {
-    const list = eps.filter(ep => isWatched(t, state, ep) !== on);
-    const entries = list.map(ep => {
-      const key = `${profileId}|${watchId(t, ep)}`;
-      const p = progressOf(t, state, ep);
-      if (on && p && !p.finished) before.set(key, p);
-      return markOf(t, ep, on, on ? null : before.get(key));
-    });
+  const send = async (entries: MarkEntry[], then: () => void) => {
     try {
       for (let i = 0; i < entries.length; i += MARKS_AT_ONCE) await api.markWatched(profileId, entries.slice(i, i + MARKS_AT_ONCE));
-      if (entries.length) showToast(said);
+      if (entries.length) then();
     } catch {
       showToast(FAILED);
     }
     readState();
+  };
+  const mark = (eps: (Ep | null)[], on: boolean, said = on ? 'Marked as watched' : 'Marked as not watched') => {
+    const list = eps.filter(ep => isWatched(t, state, ep) !== on);
+    const keyOf = (ep: Ep | null) => `${profileId}|${watchId(t, ep)}`;
+    for (const ep of on ? list : []) {
+      const p = progressOf(t, state, ep);
+      if (p && !p.finished) before.set(keyOf(ep), p);
+    }
+    const as = (v: boolean) => list.map(ep => markOf(t, ep, v, v ? null : before.get(keyOf(ep))));
+    return send(as(on), () => showToast(said, undefined, 5200, {label: 'Undo', onPress: () => send(as(!on), () => {})}));
   };
 
   return {
@@ -243,6 +252,8 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
     jobs,
     admin,
     gone,
+    /** The server did not answer: what is missing may only be late. */
+    cut,
     kids,
     torrentsOff: torrentsOff === true,
     /** Something that is not here can be fetched. */
@@ -254,8 +265,10 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
     jobsKnown: jobsKnown || !imdbId,
     retry: useCallback(() => {
       setGone(null);
+      setCut(false);
+      if (!meta) setAsked(false);
       setTries(n => n + 1);
-    }, []),
+    }, [meta]),
     reread,
     readState,
     addJob,

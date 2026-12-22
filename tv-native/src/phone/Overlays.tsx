@@ -62,17 +62,17 @@ function Panels() {
     case 'panel':
       return o.panel;
     case 'xray':
-      return <XraySheet query={o.query} title={o.title} onClose={after(o.onClose)} />;
+      return <XraySheet query={o.query} title={o.title} onDone={o.onClose} />;
     case 'replace':
       return <ReplaceSheet libraryId={o.libraryId} title={o.title} context={o.context} onClose={after(o.onClose)} />;
     case 'recommend':
-      return <RecommendSheet title={o.title} imdbId={o.imdbId || null} onClose={closeOverlay} />;
+      return <RecommendSheet title={o.title} imdbId={o.imdbId} />;
     case 'join':
-      return <JoinPartySheet onClose={closeOverlay} />;
+      return <JoinPartySheet />;
     case 'childMode':
       return <ChildModeSheet onClose={closeOverlay} />;
     case 'report':
-      return <ReportSheet hint={o.hint} onClose={closeOverlay} />;
+      return <ReportSheet hint={o.hint} />;
     default:
       return null;
   }
