@@ -346,7 +346,7 @@ const styles = StyleSheet.create({
   week: {flexDirection: 'row', gap: GAP_X, marginBottom: GAP_Y},
   weekday: {width: CELL_W, height: 19, paddingLeft: 6, color: colors.textFaint, fontSize: 14, lineHeight: 19, fontWeight: '600'},
   cell: {width: CELL_W, height: CELL_H, borderRadius: 10},
-  chosen: {backgroundColor: 'rgba(226,222,255,0.12)'},
+  chosen: {backgroundColor: colors.line},
   num: {position: 'absolute', left: -2, top: -1, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center'},
   today: {backgroundColor: colors.accent},
   numText: {color: colors.text, fontSize: 14, lineHeight: 18, fontWeight: '700'},

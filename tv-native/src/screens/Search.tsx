@@ -13,6 +13,7 @@ import Lead, {LEAD_H} from '../components/Lead';
 import Line from '../components/Line';
 import NavRail from '../components/NavRail';
 import {PersonSheet} from '../components/People';
+import Skeleton from '../components/Skeleton';
 import {Empty, ErrorState} from '../components/States';
 import {api, HeroItem, SearchPerson} from '../api';
 import {useApp} from '../AppContext';
@@ -27,7 +28,7 @@ import {useRouteShown} from '../useRouteShown';
 import {canAsk, useSearch} from '../useSearch';
 import {useSearchVoice} from '../useSearchVoice';
 
-const {colors, fontSize, spacing} = theme;
+const {colors, fontSize, radius, spacing} = theme;
 const FIELD_H = 27 + 54 + 18;
 const VOICE_H = 220;
 const PERSON_H = 106;
@@ -205,8 +206,8 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
         </View>
       ) : phase === 'waiting' ? (
         <View style={styles.ghost}>
-          <View style={styles.ghostPic} />
-          <View style={styles.ghostName} />
+          <Skeleton width={300} height={169} round={radius.l} />
+          <Skeleton width={260} height={28} round={radius.s} />
         </View>
       ) : finds?.lead ? (
         <Lead key={finds.lead.key || finds.lead.id} item={finds.lead} episode={finds.episode} profileId={profileId} dim={phase === 'stale'} playRef={best} onPlay={play} />
@@ -311,9 +312,7 @@ const styles = StyleSheet.create({
   says: {flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 38},
   level: {width: 14, height: 14, borderRadius: 7, backgroundColor: colors.accent},
   small: {color: colors.textDim, fontSize: 16, lineHeight: 22, fontWeight: '600'},
-  ghost: {height: LEAD_H, flexDirection: 'row', gap: 26, paddingLeft: spacing.contentLeft, paddingTop: 12},
-  ghostPic: {width: 300, height: 169, borderRadius: 20, backgroundColor: 'rgba(226,222,255,0.055)'},
-  ghostName: {width: 260, height: 28, borderRadius: 8, marginTop: 12, backgroundColor: 'rgba(226,222,255,0.055)'},
+  ghost: {height: LEAD_H, flexDirection: 'row', gap: 26, paddingLeft: spacing.contentLeft, paddingTop: 16},
   person: {height: PERSON_H, paddingLeft: spacing.contentLeft - 8},
   who: {alignSelf: 'flex-start', height: 88, justifyContent: 'center', borderRadius: 44, paddingLeft: 92, paddingRight: 28},
   face: {position: 'absolute', left: spacing.contentLeft, top: 8},

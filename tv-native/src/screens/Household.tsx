@@ -9,6 +9,7 @@ import Card, {FRAME_H, FRAME_W} from '../components/Card';
 import Face from '../components/Face';
 import NavRail from '../components/NavRail';
 import PageHead from '../components/Page';
+import Skeleton from '../components/Skeleton';
 import {Empty, ErrorState} from '../components/States';
 import Words from '../components/Words';
 import {api, HeroItem, HouseholdPerson, HouseholdSentCard} from '../api';
@@ -25,7 +26,7 @@ import theme from '../theme';
 import {track} from '../usage';
 import {useRouteShown} from '../useRouteShown';
 
-const {colors, fontSize, radius, spacing} = theme;
+const {colors, fontSize, spacing} = theme;
 const HEAD_H = 73 + 48 + 14;
 const GAP = 24;
 const LINE_H = FRAME_H + GAP;
@@ -190,7 +191,7 @@ export default function Household({route, navigation}: NativeStackScreenProps<Ro
     <>
       {[0, 1, 2].map(i => (
         <View key={i} style={styles.told}>
-          <View style={styles.ghost} />
+          <Skeleton width={FRAME_W} height={FRAME_H} />
         </View>
       ))}
     </>
@@ -230,5 +231,4 @@ const styles = StyleSheet.create({
   who: {flexDirection: 'row', alignItems: 'center', gap: 6},
   line: {flexShrink: 1, color: colors.textDim, fontSize: 16, lineHeight: 22, fontWeight: '600'},
   note: {color: colors.text, fontSize: 17, lineHeight: 23, fontWeight: '500'},
-  ghost: {width: FRAME_W, height: FRAME_H, borderRadius: radius.m, backgroundColor: 'rgba(226,222,255,0.055)'},
 });
