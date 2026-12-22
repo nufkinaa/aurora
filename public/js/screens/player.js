@@ -6716,7 +6716,10 @@ export const renderPlayer = async (root, { id }) => {
   // offset copy): the proof that it decodes the file's video as it is (see
   // the "error" listener below).
   let copyPlayed = 0;
-  let wholePlayed = 0; // …and of an encode on the whole film's playlist (wholeAt)
+  // …and of what is played as it comes: the file itself, an encode on the whole film's playlist
+  const streamPlayed = {};
+  const streamKind = () => (!usingTranscode ? "file" : jitMode && currentV === "h264" ? `whole ${capH || 0}` : "other");
+  const played = () => (usingTranscode && currentV === "copy" ? copyPlayed : streamPlayed[streamKind()] || 0);
   let copyLastT = null;
   // Where the film was last seen MOVING, in content time. After a native
   // stream errors, the element's own clock is not to be trusted: a reload
@@ -6727,9 +6730,9 @@ export const renderPlayer = async (root, { id }) => {
     if (copyLastT != null && usingTranscode && currentV === "copy" && !video.paused && !onAir()) {
       const d = t - copyLastT;
       if (d > 0 && d < 2) copyPlayed += d;
-    } else if (copyLastT != null && nativeHlsOnly && jitMode && currentV === "h264" && !video.paused && !onAir()) {
+    } else if (copyLastT != null && !video.paused && !onAir()) {
       const d = t - copyLastT;
-      if (d > 0 && d < 2) wholePlayed += d;
+      if (d > 0 && d < 2) streamPlayed[streamKind()] = (streamPlayed[streamKind()] || 0) + d;
     }
     if (copyLastT != null && !video.paused && !video.seeking && t > 0.5) {
       const d = t - copyLastT;
@@ -6755,7 +6758,7 @@ export const renderPlayer = async (root, { id }) => {
     nativeRetries.push(now);
     const mediaPos = Math.max(0, backTo() - (usingTranscode ? clockBase : 0));
     const n = nativeRetries.length;
-    mark("media-error", { did: "again", n, at: Math.round(effTime()), played: Math.round(copyPlayed) });
+    mark("media-error", { did: "again", n, at: Math.round(effTime()), played: Math.round(played()) });
     spinner.classList.remove("hidden");
     const gen = hlsGen;
     setTimeout(() => {
@@ -6842,20 +6845,13 @@ export const renderPlayer = async (root, { id }) => {
     if (air && air.recover()) return;
     // a file from this device: no server to convert it — say why, once
     if (item._local) return void localRefused("file");
-    // A decode/format error on a direct torrent stream → try the transcode
-    // before giving up.
-    if (canFallback && !switchedToTranscode) {
-      fallbackToTranscode();
-      return;
-    }
-    // A copy can be refused by the device: then the h264 encode, from here, is the one thing
-    // every device decodes.
-    //
-    // ...but not a copy it has played for half a minute: on an iPhone the element's error is
-    // also how a dropped connection or a server restart ends. That stream again first, here, a
-    // few times.
-    const onWhole = nativeHlsOnly && jitMode && currentV === "h264"; // (an encode on the whole film's playlist: the same way back)
-    if (nativeHlsOnly && usingTranscode && ((currentV === "copy" && copyPlayed >= 30) || (onWhole && wholePlayed >= 30))) {
+    // A stream this device has played for half a minute is not one it refuses: the error is a
+    // dropped connection or a server restart (the only way an iPhone's player has to say so,
+    // and any browser's for a plain file). That stream again first, here, a few times. A
+    // picture that cannot be decoded is not such a case.
+    const onWhole = nativeHlsOnly && jitMode && currentV === "h264"; // (an encode on the whole film's playlist)
+    const again = usingTranscode ? nativeHlsOnly && (currentV === "copy" || onWhole) : !isTorrent && !(video.error && video.error.code === 3);
+    if (again && played() >= 30) {
       if (nativeAgain()) return;
       // Still failing after a minute, but this device has played this copy: the server or the
       // line is away, and an encode would not help. Say so, keep trying, let the viewer try
@@ -6863,25 +6859,33 @@ export const renderPlayer = async (root, { id }) => {
       const src = video.getAttribute("src");
       const pos = backTo();
       spinner.classList.add("hidden");
-      mark("media-error", { did: "card", at: Math.round(pos), played: Math.round(onWhole ? wholePlayed : copyPlayed) });
-      const again = () => {
+      mark("media-error", { did: "card", at: Math.round(pos), played: Math.round(played()) });
+      const retry = () => {
         if (exited || onAir() || !src) return;
         nativeRetries.length = 0;
         repoint(airSrc(src), { mediaPos: Math.max(0, pos - (usingTranscode ? clockBase : 0)), play: true });
       };
-      showErrorCard("The stream stopped answering. Aurora keeps trying in the background — or try again now.", again);
+      showErrorCard("The stream stopped answering. Aurora keeps trying in the background — or try again now.", retry);
       clearTimeout(nativeBeat);
-      nativeBeat = setTimeout(again, 30000);
+      nativeBeat = setTimeout(retry, 30000);
+      return;
+    }
+    // A decode/format error on a file played as it is → try the transcode
+    // before giving up.
+    if (canFallback && !switchedToTranscode) {
+      fallbackToTranscode();
       return;
     }
     // an encode on the whole film's playlist that will not start here: the
     // offset job, as before there was one
     if (onWhole && !wholeRefused.has(capH || 0)) {
       wholeRefused.add(capH || 0);
-      mark("media-error", { did: "offset", played: Math.round(wholePlayed) });
+      mark("media-error", { did: "offset", played: Math.round(played()) });
       startTranscodeAt(backTo(), "h264", { fallbackToZero: true });
       return;
     }
+    // A copy can be refused by the device: then the h264 encode, from here, is the one thing
+    // every device decodes.
     if (usingTranscode && currentV === "copy" && !switchedToTranscode) {
       switchedToTranscode = true;
       copyRefused = true; // remember: no later "upgrade" may ping-pong back to copy
@@ -6891,6 +6895,7 @@ export const renderPlayer = async (root, { id }) => {
       startTranscodeAt(backTo(), "h264", { fallbackToZero: true });
       return;
     }
+    mark("media-error", { did: "card", why: `code${(video.error && video.error.code) || 0}`, at: Math.round(backTo()), played: Math.round(played()) });
     showErrorCard(
       "This device couldn't play the file as it is. Trying again re-encodes it into a format every device plays.",
       () => {
