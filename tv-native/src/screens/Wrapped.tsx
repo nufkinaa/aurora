@@ -1,97 +1,50 @@
-// Aurora Wrapped — the profile's year as a story, for the remote, in the
-// Aurora Play look.
+// Aurora Wrapped: a person's year, one page at a time, over the light of their own day. The sun on the
+// planet's edge is how far the show has got; when it arrives the next page comes.
 //
-//   RIGHT        the next chapter
-//   LEFT         the chapter before (on the first one: nothing)
-//   OK           hold the story / go on (2026-12: it was "next"; RIGHT is next).
-//                Under calm there is no clock to hold: OK is "next" there.
-//   PLAY/PAUSE   hold the story / go on, too
-//   BACK         leaves, in one press (the system's own)
+// RIGHT is the next page, LEFT the one before, OK (or play/pause) holds the show and lets it go on, BACK
+// leaves. Calm (a weak box, or "remove animations"): no clock, every page whole at once, OK is the next.
 //
-// One chapter at a time fills the screen; the row at the top has a segment
-// per chapter and the current one fills over the chapter's time, then the
-// story moves on by itself — never past the finale. The finale has two real
-// keys, "Watch again" and "Done".
+// While pages turn, one thing can hold the focus: a view the size of the screen that traps every direction,
+// so LEFT and RIGHT arrive here and move nothing. The last page has two real buttons instead.
 //
-// WHO DOES WHAT. play/wrappedRules.ts decides which chapters a year has and
-// what the numbers mean (the website's rules); play/wrapped/story.ts turns
-// them into words and says when each piece of a chapter arrives (its beats);
-// play/wrapped/Chapters.tsx draws a chapter at a beat. This file keeps the
-// clock, the remote and the focus — nothing else.
+// The clock is timers, never the end of an animation: one per piece, one for the next page, and one
+// native-driven value for the sun. Holding cancels the timers and remembers how far the page was.
 //
-// THE CLOCK is timers, never the end of an animation: one timer per beat, one
-// for the move to the next chapter, and ONE native-driven value for the
-// segment that fills. Holding the story cancels the timers, stops the value
-// where it is and remembers how far the chapter was; going on plays the rest.
-// Nothing runs while another screen is in front, and nothing after unmount.
-//
-// THE REMOTE. While a chapter is on, exactly one thing can hold focus: a
-// focusable the size of the screen, with no ring, in a guide that traps all
-// four directions — so no press moves native focus and LEFT / RIGHT arrive
-// here as "back" / "next". OK is that focusable's own press (the one path
-// for OK): it holds the story, or lets it go on. On the finale it gives way to the two keys, and LEFT / RIGHT are
-// the platform's again: they only move between the keys.
-//
-// CALM (a weak box, or "Remove animations"): no clock at all. Every chapter
-// is complete and still, the row shows whole segments, there is no burst,
-// and the story moves only when a key says so.
-//
-// An account in Children mode (or an old kids profile) gets kind words instead
-// of the roast: "The highlights". Whether it is in Children mode is asked
-// together with the numbers, and the story does not start before
-// both have answered; a profile that cannot be read gets the kind words.
+// Whose year it is is asked together with the numbers, and nothing is said before both are here: a child
+// gets the kind words, and so does a profile that cannot be read.
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, Animated, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
+import {Animated, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
+import Btn from '../components/Btn';
 import Focusable from '../components/Focusable';
-import {ErrorState} from '../components/States';
+import {Empty, ErrorState} from '../components/States';
 import {apiRequest} from '../api';
 import {useApp} from '../AppContext';
-import {useRouteShown} from '../useRouteShown';
+import {limitOf} from '../childMode';
 import {noteOwnFocusMove, pressMovedFocus, useFocusFallback, useTVKeys} from '../focus';
 import {loadMe} from '../navSection';
-import {limitOf} from '../childMode';
-import {uiHit} from '../telemetry'; // [analytics]
 import {RootStackParamList} from '../navigation';
-import {useTvMetrics} from '../theme';
-import {LINEAR, tween, useCalm, useInFront, useTimers} from '../play/anim';
-import Burst from '../play/Burst';
-import PlayKey from '../play/PlayKey';
-import Room from '../play/Room';
-import Sky from '../play/Sky';
-import {Star} from '../play/Star';
-import {PLAY} from '../play/tokens';
-import {MOOD} from '../play/wrappedRules';
+import {EASE, LINEAR, tween, useCalm, useInFront, useTimers, useValue} from '../play/anim';
+import YearPage, {Come, Standing} from '../play/wrapped/Pages';
+import Stage from '../play/wrapped/Stage';
+import {storyOf} from '../play/wrapped/story';
 import type {WrappedStats} from '../play/wrappedRules';
-import ChapterView, {FRAME, rankCentre, typeCardCentre} from '../play/wrapped/Chapters';
-import {ProgressRow, ty, useShow} from '../play/wrapped/parts';
-import {ALL, BURST_BEAT, chapterName, planOf, RANK_BEAT, storyOf} from '../play/wrapped/story';
+import {uiHit} from '../telemetry'; // [analytics]
+import theme, {useTvMetrics} from '../theme';
+import {useRouteShown} from '../useRouteShown';
 
-type Load =
-  | {status: 'loading'}
-  | {status: 'failed'}
-  | {status: 'ok'; stats: WrappedStats | null; name: string; kids: boolean};
+const {colors, fontSize, spacing} = theme;
+// every piece of a page is there
+const ALL = 99;
+// the sun walks to where the page begins, then runs with it
+const WALK = 420;
 
+type Load = {status: 'loading'} | {status: 'failed'} | {status: 'ok'; stats: WrappedStats | null; name: string; kids: boolean};
 type FocusNode = {requestTVFocus?: () => void} | null;
-
-// One chapter's page: comes in once, when it is mounted (the screen gives
-// every chapter of every run its own key). It covers the whole screen and
-// keeps the gutters as padding, so nothing a chapter draws past its own box
-// is cut while the page is still coming in.
-function Page({calm, children}: {calm: boolean; children: React.ReactNode}) {
-  const v = useShow(true, {ms: 300, calm});
-  return (
-    <Animated.View
-      pointerEvents="box-none"
-      style={[st.pageBox, {opacity: v, transform: [{translateY: v.interpolate({inputRange: [0, 1], outputRange: [10, 0]})}]}]}>
-      {children}
-    </Animated.View>
-  );
-}
 
 export default function Wrapped({navigation}: NativeStackScreenProps<RootStackParamList, 'Wrapped'>) {
   const {profileId} = useApp();
-  const {width, height} = useTvMetrics();
+  const {width, height, safeBottom} = useTvMetrics();
   const calm = useCalm();
   const inFront = useInFront(navigation as never);
   const timers = useTimers();
@@ -100,151 +53,115 @@ export default function Wrapped({navigation}: NativeStackScreenProps<RootStackPa
   const [load, setLoad] = useState<Load>({status: 'loading'});
   const [at, setAt] = useState({idx: 0, beat: 0});
   const [held, setHeld] = useState(false);
-  const [run, setRun] = useState(0); // a "Watch again" is a new run
-  const [fire, setFire] = useState(0); // the burst: once per run
-  const fired = useRef(false);
-  const [spark, setSpark] = useState(0); // the small one: a place on the podium, once per run
-  const sparked = useRef(false);
-  const ask = useRef(0);
-  const ask1 = useCallback(() => {
-    const id = ++ask.current;
+  const [run, setRun] = useState(0); // "Play again" is a new run
+  const asked = useRef(0);
+  const ask = useCallback(() => {
+    const id = ++asked.current;
     setLoad({status: 'loading'});
     Promise.all([apiRequest<WrappedStats>(`/api/profiles/${encodeURIComponent(profileId)}/wrapped`), loadMe(profileId)])
       .then(([stats, me]) => {
-        if (ask.current !== id) return;
-        fired.current = false;
-        sparked.current = false;
+        if (asked.current !== id) return;
         setHeld(false);
         setAt({idx: 0, beat: 0});
-        // (a profile that could not be read is told the kind words: a roast must never reach a child)
-        setLoad({status: 'ok', stats: stats || null, name: (me && me.name) || '', kids: me ? limitOf(me) !== null : true});
+        setLoad({status: 'ok', stats: stats || null, name: me?.name || '', kids: me ? limitOf(me) !== null : true});
       })
       .catch(() => {
-        if (ask.current === id) setLoad({status: 'failed'});
+        if (asked.current === id) setLoad({status: 'failed'});
       });
   }, [profileId]);
   useEffect(() => {
-    ask1();
-    const asks = ask; // (the counter itself, not a node: it is meant to be read late)
+    ask();
+    const count = asked; // (the counter, not a node: read late on purpose)
     return () => {
-      asks.current++; // an answer that comes after the screen has gone is dropped
+      count.current++; // an answer that comes after the screen has gone is dropped
     };
-  }, [ask1]);
+  }, [ask]);
   useRouteShown(load.status !== 'loading');
 
-  const story = useMemo(
-    () => (load.status === 'ok' && load.stats && !load.stats.empty ? storyOf(load.stats, load.name, load.kids) : null),
-    [load],
-  );
-  const count = story ? story.chapters.length : 0;
+  const story = useMemo(() => (load.status === 'ok' && load.stats && !load.stats.empty ? storyOf(load.stats, load.name, load.kids) : null), [load]);
+  const pages = story ? story.pages : [];
+  const count = pages.length;
   const last = count - 1;
   const idx = Math.max(0, Math.min(at.idx, last));
-  const chapter = story ? story.chapters[idx] : null;
-  const onFinale = chapter === 'finale';
-  const plan = useMemo(() => (story && chapter ? planOf(chapter, story) : null), [story, chapter]);
-  // which thing owns the focus: the page (also while loading), the finale's keys, the empty page's key, the error's
-  const mode = load.status === 'failed' ? 'error' : load.status === 'loading' ? 'page' : !story ? 'empty' : onFinale ? 'finale' : 'page';
+  const page = story ? pages[idx] : null;
+  const ending = !!page && idx === last;
+  // which thing owns the focus: the whole screen (also while loading), the last page's buttons, a state's own
+  const mode = load.status === 'failed' ? 'failed' : load.status === 'ok' && !story ? 'empty' : ending ? 'ending' : 'page';
 
-  // the row's segments: one value each, made once and kept
-  const segs = useRef<Animated.Value[]>([]).current;
-  while (segs.length < count) segs.push(new Animated.Value(0));
-
-  // ---------- moving through the story ----------
+  // ---------- turning pages ----------
   const where = useRef({idx: 0, last: 0});
   where.current = {idx, last};
-  const next = useCallback(() => {
-    if (where.current.idx >= where.current.last) return;
+  const go = useCallback((to: number) => {
+    if (to < 0 || to > where.current.last) return;
     setHeld(false);
-    setAt(a => ({idx: Math.min(where.current.last, a.idx + 1), beat: 0}));
+    setAt({idx: to, beat: 0});
   }, []);
-  const prev = useCallback(() => {
-    if (where.current.idx <= 0) return;
-    setHeld(false);
-    setAt(a => ({idx: Math.max(0, a.idx - 1), beat: 0}));
-  }, []);
+  const next = useCallback(() => go(where.current.idx + 1), [go]);
   const again = useCallback(() => {
-    fired.current = false;
-    sparked.current = false;
-    setHeld(false);
     setRun(r => r + 1);
-    setAt({idx: 0, beat: 0});
-  }, []);
-  const done = useCallback(() => navigation.goBack(), [navigation]);
+    go(0);
+  }, [go]);
 
   // ---------- the clock ----------
-  const running = !!story && !!plan && plan.ms > 0 && inFront && !held && !calm;
+  const sun = useValue(0);
+  const running = !!page && page.ms > 0 && inFront && !held && !calm;
   const clock = useRef({key: '', elapsed: 0});
   useEffect(() => {
-    if (!story || !plan || !chapter) return;
+    if (!page) return;
     const key = `${run}:${idx}`;
     if (clock.current.key !== key) clock.current = {key, elapsed: 0};
-    for (let i = 0; i < count; i++) {
-      if (i !== idx) segs[i].setValue(i < idx ? 1 : 0);
+    const from = idx / count;
+    const to = page.ms ? (idx + 1) / count : 1;
+    if (calm) return sun.setValue(to);
+    if (!page.ms) {
+      const rise = tween(sun, 1, 1400);
+      rise.start();
+      return () => rise.stop();
     }
-    const seg = segs[idx];
-    // no clock under calm, none on the finale: a whole segment
-    if (calm || plan.ms <= 0) {
-      seg.setValue(1);
-      return;
-    }
-    const elapsed = Math.min(plan.ms, clock.current.elapsed);
-    seg.setValue(elapsed / plan.ms);
     if (!running) return;
+    const elapsed = Math.min(page.ms, clock.current.elapsed);
     const started = Date.now();
-    const offs: (() => void)[] = [];
-    plan.beats.forEach((t, k) => {
-      const beat = k + 1;
-      offs.push(
-        timers.after(Math.max(0, t - elapsed), () => {
-          // the one reward: when the viewer-type card has turned, once per run
-          if (chapter === 'type' && beat === BURST_BEAT && !fired.current) {
-            fired.current = true;
-            setFire(n => n + 1);
-          }
-          // a place in the top three lands with a few sparks (a small burst)
-          if (chapter === 'rank' && beat === RANK_BEAT && !sparked.current && story.rank && story.rank.place.podium) {
-            sparked.current = true;
-            setSpark(n => n + 1);
-          }
-          setAt(a => (a.idx === idx && a.beat < beat ? {idx, beat} : a));
-        }),
-      );
-    });
-    offs.push(timers.after(Math.max(0, plan.ms - elapsed), next));
-    const fill = tween(seg, 1, Math.max(1, plan.ms - elapsed), {easing: LINEAR});
-    fill.start();
+    const offs = page.beats.map((ms, k) =>
+      timers.after(Math.max(0, ms - elapsed), () => setAt(a => (a.idx === idx && a.beat <= k ? {idx, beat: k + 1} : a))),
+    );
+    offs.push(timers.after(page.ms - elapsed, next));
+    const left = Math.max(1, page.ms - elapsed);
+    const walk = elapsed
+      ? tween(sun, to, left, {easing: LINEAR})
+      : Animated.sequence([tween(sun, from, WALK, {easing: EASE}), tween(sun, to, left - WALK, {easing: LINEAR})]);
+    walk.start();
     return () => {
       if (clock.current.key === key) clock.current.elapsed += Date.now() - started;
       for (const off of offs) off();
-      seg.stopAnimation();
+      walk.stop();
     };
-  }, [story, plan, chapter, running, calm, idx, run, count, segs, timers, next]);
+  }, [page, running, calm, idx, count, run, sun, timers, next]);
 
   // ---------- focus ----------
-  // One ref for whatever owns the focus now: the page while a chapter is on,
-  // "Done" on the finale and on the empty page. When the owner changes, the
-  // new one is asked to take it (announced, so it is not read as a key's move).
-  const focusRef = useRef<FocusNode>(null);
-  useFocusFallback(focusRef as never);
-  const firstMode = useRef(true);
+  // One ref for whatever owns the focus now. When the owner changes the new one is asked to take it
+  // (announced, so it is not read as a key's move). The states' own buttons take it themselves.
+  const owner = useRef<FocusNode>(null);
+  useFocusFallback(owner as never);
+  const first = useRef(true);
   useEffect(() => {
-    if (firstMode.current) {
-      firstMode.current = false; // the first owner is mounted with the focus
+    if (first.current) {
+      first.current = false; // the first owner is mounted with the focus
       return;
     }
-    if (mode === 'error') return; // (the error state's own key takes it)
-    noteOwnFocusMove();
+    if (mode === 'failed' || mode === 'empty') return;
     return timers.after(0, () => {
-      const node = focusRef.current;
-      if (node?.requestTVFocus) {
-        noteOwnFocusMove();
-        node.requestTVFocus();
-      }
+      if (!owner.current?.requestTVFocus) return;
+      noteOwnFocusMove();
+      owner.current.requestTVFocus();
     });
   }, [mode, run, timers]);
 
   // ---------- the remote ----------
-  // (OK is not here: it is the page's own press. UP and DOWN do nothing. BACK is the system's.)
+  // (OK is not here: it is the page's own press.)
+  const hold = useCallback(() => {
+    if (calm) next();
+    else setHeld(h => !h);
+  }, [calm, next]);
   useTVKeys(
     useCallback(
       (evt: {eventType: string}) => {
@@ -258,7 +175,7 @@ export default function Wrapped({navigation}: NativeStackScreenProps<RootStackPa
           case 'left':
             if (where.current.idx > 0) {
               uiHit('story.prev'); // [analytics]
-              prev();
+              go(where.current.idx - 1);
             }
             break;
           case 'playPause':
@@ -275,148 +192,85 @@ export default function Wrapped({navigation}: NativeStackScreenProps<RootStackPa
             break;
         }
       },
-      [next, prev, calm],
+      [next, go, calm],
     ),
     {deaf: mode !== 'page' || !story},
   );
 
-  // ---------- the page ----------
+  if (mode === 'failed') {
+    return (
+      <View style={st.center}>
+        <ErrorState
+          message="Can't reach Aurora"
+          detail="Check your connection."
+          edgeLeft={false}
+          onAction={() => {
+            uiHit('wrapped.retry'); // [analytics] (the state's own key is "state.action")
+            ask();
+          }}
+        />
+      </View>
+    );
+  }
+  if (mode === 'empty') {
+    return (
+      <View style={st.center} testID="wrapped.empty">
+        <Empty message="Your sky is still dark" detail="Watch a few things, and your year shows up here." actionLabel="Back" edgeLeft={false} onAction={navigation.goBack} />
+      </View>
+    );
+  }
+
   const beat = calm ? ALL : at.beat;
-  const boxW = width - FRAME.x * 2;
-  const boxH = height - FRAME.top - FRAME.bottom;
-  const centre = typeCardCentre(width, height);
-  const placeAt = rankCentre(width, height);
-  // OK: hold / go on. With no clock (calm) there is nothing to hold: it is "next".
-  const ok = useCallback(() => {
-    if (calm) return next();
-    setHeld(h => !h);
-  }, [calm, next]);
-  const name = story && chapter ? chapterName(chapter, story) : '';
-
-  const keys = onFinale ? (
-    <>
-      <PlayKey uiId="wrapped.replay" label="Watch again" kind="glass" glyph="↺" onPress={again} />
-      <PlayKey uiId="wrapped.done" ref={focusRef} label="Done" kind="aurora" hasTVPreferredFocus onPress={done} />
-    </>
-  ) : null;
-
+  const shown = story && page ? {page, beat, calm, story, width, height} : null;
+  const told = held ? 'Paused. OK to go on.' : idx === 0 && page && beat >= page.beats.length ? (calm ? 'Right for the next page' : 'Right for the next page, OK to pause') : '';
   return (
     <View style={st.root}>
-      <Room on={inFront} calm={calm} />
-      {story && chapter ? <Sky mood={MOOD[chapter] || 'green'} pan={count > 1 ? idx / (count - 1) : 0} calm={calm} width={width} height={height} /> : null}
-
+      <Stage at={sun} light={page ? page.light : 0} byHour={story?.byHour} calm={calm} width={width} height={height}>
+        {shown && (shown.page.id === 'top' || shown.page.id === 'podium') ? <Standing key={`${run}:${idx}`} {...shown} /> : null}
+      </Stage>
       {mode === 'page' ? (
         <TVFocusGuideView trapFocusUp trapFocusDown trapFocusLeft trapFocusRight style={StyleSheet.absoluteFill}>
           <Focusable
-            ref={focusRef as never}
+            ref={owner as never}
             uiId={story ? (calm ? 'story.next' : 'story.pause') : undefined}
             ring="none"
             noScale
             hasTVPreferredFocus
-            accessibilityLabel={story ? `${name}. Chapter ${idx + 1} of ${count}. Right: next. Left: back.${calm ? ' OK: next.' : held ? ' OK: go on.' : ' OK: pause.'}` : 'Your Aurora Wrapped'}
-            onPress={story ? ok : next}
+            accessibilityLabel={page ? `${idx + 1} of ${count}. ${page.say}` : 'Your year in Aurora'}
+            onPress={story ? hold : next}
             style={StyleSheet.absoluteFill}>
             {null}
           </Focusable>
         </TVFocusGuideView>
       ) : null}
-
-      {load.status === 'loading' ? (
-        <View style={st.center} pointerEvents="none">
-          <ActivityIndicator color={PLAY.ink} />
-        </View>
+      {shown ? (
+        <Come key={`${run}:${idx}`} on calm={calm} style={st.page}>
+          <YearPage {...shown} />
+        </Come>
       ) : null}
-
-      {load.status === 'failed' ? (
-        <View style={st.center}>
-          <ErrorState
-            message="Couldn't load your Wrapped."
-            detail="Check that Aurora is on, then try again."
-            actionLabel="Try again"
-            edgeLeft={false}
-            onAction={() => {
-              uiHit('wrapped.retry'); // [analytics] (the state's own key is "state.action")
-              ask1();
-            }}
-          />
-        </View>
-      ) : null}
-
-      {mode === 'empty' ? (
-        <View style={st.center} testID="wrapped.empty">
-          <Star size={30} color={PLAY.green} />
-          <Text style={[ty.title, ty.center, st.emptyTitle]} numberOfLines={2}>
-            Your sky is just getting started
+      {told ? (
+        <Come key={told} on calm={calm} style={[st.foot, {bottom: safeBottom}]}>
+          <Text style={[st.told, held && st.paused]} testID={held ? 'wrapped.paused' : undefined}>
+            {told}
           </Text>
-          <Text style={[ty.line, ty.center, st.emptyLine]} numberOfLines={2}>
-            Watch a few things, and your year will be told here.
-          </Text>
-          <View style={st.emptyKey}>
-            <PlayKey uiId="wrapped.done" ref={focusRef} label="Done" kind="aurora" hasTVPreferredFocus onPress={done} />
-          </View>
-        </View>
+        </Come>
       ) : null}
-
-      {story && chapter ? (
-        <>
-          <Page key={`${run}:${idx}`} calm={calm}>
-            <ChapterView chapter={chapter} beat={beat} calm={calm} story={story} width={boxW} height={boxH} keys={keys} />
-          </Page>
-          <View style={st.progress} pointerEvents="none">
-            <ProgressRow values={segs} count={count} width={boxW} label={`Chapter ${idx + 1} of ${count}`} />
-          </View>
-          {held && !onFinale && !calm ? (
-            <View style={st.paused} pointerEvents="none" testID="wrapped.paused">
-              <View style={st.pauseBars}>
-                <View style={st.pauseBar} />
-                <View style={st.pauseBar} />
-              </View>
-              <Text style={st.pausedText} numberOfLines={1}>
-                Paused
-              </Text>
-            </View>
-          ) : null}
-          <Burst fire={fire} x={centre.x} y={centre.y} calm={calm} />
-          <Burst fire={spark} x={placeAt.x} y={placeAt.y} calm={calm} count={8} reach={360} seed={23} />
-        </>
+      {ending ? (
+        <View style={[st.foot, {bottom: safeBottom}]}>
+          <Btn uiId="wrapped.done" ref={owner} label="Done" primary hasTVPreferredFocus onPress={navigation.goBack} />
+          <Btn uiId="wrapped.replay" label="Play again" onPress={again} />
+        </View>
       ) : null}
     </View>
   );
 }
 
 const st = StyleSheet.create({
-  root: {flex: 1, backgroundColor: PLAY.night0},
-  center: {position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', paddingHorizontal: FRAME.x},
-  pageBox: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    right: 0,
-    bottom: 0,
-    paddingLeft: FRAME.x,
-    paddingRight: FRAME.x,
-    paddingTop: FRAME.top,
-    paddingBottom: FRAME.bottom,
-  },
-  progress: {position: 'absolute', left: FRAME.x, top: 27},
-  paused: {
-    position: 'absolute',
-    right: FRAME.x,
-    top: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 9,
-    paddingVertical: 5,
-    paddingHorizontal: 14,
-    borderRadius: 999,
-    backgroundColor: PLAY.pill,
-    borderWidth: 1,
-    borderColor: PLAY.line,
-  },
-  pauseBars: {flexDirection: 'row', gap: 4},
-  pauseBar: {width: 4, height: 14, borderRadius: 1.5, backgroundColor: PLAY.ink},
-  pausedText: {color: PLAY.ink, fontSize: 15, lineHeight: 21, fontWeight: '800', includeFontPadding: false},
-  emptyTitle: {marginTop: 14},
-  emptyLine: {marginTop: 8, maxWidth: 620},
-  emptyKey: {marginTop: 24},
+  root: {flex: 1},
+  center: {flex: 1, justifyContent: 'center'},
+  // (all of the screen: nothing a piece draws past its box is cut while the page comes in)
+  page: {...StyleSheet.absoluteFill, pointerEvents: 'box-none'},
+  foot: {position: 'absolute', left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: spacing.md},
+  told: {color: colors.textFaint, fontSize: fontSize.body, lineHeight: 22},
+  paused: {color: colors.text, fontWeight: '600'},
 });
