@@ -17,20 +17,23 @@ const of = (id: string, rest = '') => `/api/profiles/${encodeURIComponent(id)}${
 export const said = (e: unknown, words = "Couldn't save that. Try again.") => (e instanceof ApiError && e.message && !/^\d{3} \//.test(e.message) ? e.message : words);
 
 // ---- who is signed in ----
-let known: SigninUser | null = null;
+let known: SigninUser | null | undefined;
 registerProfileCache('phone/settings-user', () => {
-  known = null;
+  known = undefined;
 });
-/** The sign-in this phone holds, if it is this profile's: its username, its email, its Google. */
+/** The sign-in this phone holds, if it is this profile's: its username, its email, its Google. Null: there
+ *  is none. Undefined: not known, and `waiting` as long as the server is asked. */
 export function useUser(profileId: string) {
   const [user, setUser] = useState(known);
+  const [waiting, setWaiting] = useState(known === undefined && !!getSession());
   const ask = useCallback(async () => {
     if (!getSession()) return setUser((known = null));
     const u = (await api.me().catch(() => null))?.user;
     if (u !== undefined) setUser((known = u && u.profileId === profileId ? u : null));
+    setWaiting(false);
   }, [profileId]);
   useFocusEffect(useCallback(() => void ask(), [ask]));
-  return {user, ask};
+  return {user, waiting, ask};
 }
 /** This profile as the server has it now, each time the page is in front. */
 export const useFreshMe = (profileId: string) => useFocusEffect(useCallback(() => void loadMe(profileId, 0), [profileId]));
