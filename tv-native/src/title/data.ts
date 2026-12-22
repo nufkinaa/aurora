@@ -127,6 +127,7 @@ export function progressOf(t: Title, s: ProfileState | null, ep: Ep | null): Pro
   if (!own || !other) return own || other || null;
   return (other.updatedAt || 0) > (own.updatedAt || 0) ? other : own;
 }
+const isBegun = (p?: Progress | null) => !!p && !p.finished && p.position > 10 && p.duration > 0;
 export const isWatched = (t: Title, s: ProfileState | null, ep: Ep | null) => !!progressOf(t, s, ep)?.finished;
 
 export type Place = {
@@ -180,7 +181,7 @@ export function placeIn(t: Title, s: ProfileState | null, want: At | null = null
     }
   } else done = isWatched(t, s, null);
   const p = done || (t.isShow && !ep) ? null : progressOf(t, s, ep);
-  const resume = !!p && !p.finished && p.position > 10 && p.duration > 0;
+  const resume = isBegun(p);
   return {
     ep,
     done,
@@ -212,6 +213,8 @@ export const LIKED: {stars: number; label: string; said: string}[] = [
 // (stars were given one by one before: any number of them reads as one of the three)
 export const likedOf = (stars = 0) => (stars >= 5 ? LIKED[0] : stars >= 3 ? LIKED[1] : stars > 0 ? LIKED[2] : null);
 
+/** The one button, until the page knows: the card it came from may say that it was begun. */
+export const firstWord = (card: HeroItem) => (isBegun(card.progress) ? 'Resume' : 'Play');
 /** The one button. */
 export const playWord = (t: Title, place: Place, asked: boolean): string => {
   if (place.done) return 'Watch again';

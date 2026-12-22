@@ -35,7 +35,7 @@ import {whenSettled} from '../settle';
 import {titleShown} from '../telemetry';
 import theme, {EASE, onPicture, useTvMetrics} from '../theme';
 import {People, useBelow} from '../title/Below';
-import {airedOf, asCard, At, copiesOf, Ep, epCode, episodesOf, factsOf, fileOf, findEp, isWatched, likedOf, placeIn, playWord, progressOf} from '../title/data';
+import {airedOf, asCard, At, copiesOf, Ep, epCode, episodesOf, factsOf, fileOf, findEp, firstWord, isWatched, likedOf, placeIn, playWord, progressOf} from '../title/data';
 import Episodes from '../title/Episodes';
 import {jobOf, waited, wishOf} from '../title/get';
 import {openMore, TitlePage} from '../title/More';
@@ -484,7 +484,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
                   ref={first as never}
                   primary
                   icon={waiting || nothing ? undefined : 'play'}
-                  label={waiting ? 'Keep browsing' : nothing || (ready ? playWord(t, place, !!asked) : 'Play')}
+                  label={waiting ? 'Keep browsing' : nothing || (ready ? playWord(t, place, !!asked) : firstWord(card))}
                   busy={asking || eager}
                   dim={!!nothing}
                   hasTVPreferredFocus
