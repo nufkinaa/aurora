@@ -1702,6 +1702,7 @@ export const api = {
   // a 450 KB payload that this device had to pull over wifi and parse on launch.
   home: (profileId: string) =>
     readHome(`/api/home?slim=1&profile=${encodeURIComponent(profileId)}`),
+  /** Everything about everything that is here: the phone's. A television asks `shelf`. */
   library: (fresh = false) => memo('library', 60000, readLibrary, fresh),
   shelf: (kind: 'movie' | 'show', fresh = false) => memo(`library:${kind}`, 60000, () => readShelf(kind), fresh),
   setPreferences: (profileId: string, likedGenres: string[]) =>

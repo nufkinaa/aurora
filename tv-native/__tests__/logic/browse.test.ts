@@ -72,3 +72,12 @@ test('ten thousand titles: the order is made in well under a frame budget of a p
   expect(page).toBeLessThan(5);
   expect(rows).toBeLessThan(20);
 });
+
+declare const __dirname: string;
+test('only the phone asks for everything about everything (3 MB on a big server); a television asks for one kind, in short', () => {
+  const fs = require('fs');
+  const files = (dir: string): string[] =>
+    fs.readdirSync(dir, {withFileTypes: true}).flatMap((f: {name: string; isDirectory(): boolean}) => (f.isDirectory() ? (f.name === 'phone' ? [] : files(`${dir}/${f.name}`)) : /\.tsx?$/.test(f.name) ? [`${dir}/${f.name}`] : []));
+  const src = `${__dirname}/../../src`;
+  expect(files(src).filter(f => /\bapi\s*\.library\(|\bpeekLibraryItem\(/.test(fs.readFileSync(f, 'utf8')))).toEqual([]);
+});

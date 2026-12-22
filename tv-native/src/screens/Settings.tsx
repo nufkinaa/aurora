@@ -246,10 +246,10 @@ export default function Settings({
   // current selection from the profile's own state.
   useEffect(() => {
     let live = true;
-    Promise.all([api.library(), api.state(profileId)])
-      .then(([lib, st]) => {
+    Promise.all([api.shelf('movie'), api.shelf('show'), api.state(profileId)])
+      .then(([films, shows, st]) => {
         if (!live) return;
-        const all = [...lib.movies, ...lib.shows].flatMap(i => i.genres || []);
+        const all = [...films, ...shows].flatMap(i => i.genres || []);
         // One chip per genre, however the sources spell it (preferences.js
         // genreKey): "Sci-Fi", "Science Fiction" and "Science-Fiction" were
         // three chips. The chip's label is the first spelling (Sci-Fi for
