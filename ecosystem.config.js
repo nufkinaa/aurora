@@ -1,8 +1,11 @@
-// pm2's process definition, for hosts that run Aurora under pm2:
-//   pm2 start ecosystem.config.js && pm2 save
-// Aurora's own keeper (scripts/keeper.js, docs/operations.md) is the better
-// supervisor where nothing is installed yet: it also restarts a server that
-// hangs. Never run both: two servers would fight over the port.
+// pm2 process definition: keeps Aurora alive across crashes and (via
+// pm2-windows-startup + pm2 save) brings it back automatically after login.
+//
+// The recommended supervisor is now Aurora's own keeper (scripts/keeper.js,
+// docs/operations.md): unlike pm2 it also restarts a server that HANGS, and it
+// needs nothing installed. This file is kept for hosts already on pm2 — the
+// server recognises pm2 as its supervisor and the Restart buttons work there.
+// Do not run both: two servers would fight over the port.
 module.exports = {
   apps: [
     {
@@ -18,9 +21,11 @@ module.exports = {
       // would restart-loop the instant it booted. It reads ~160 MB streaming.
       max_memory_restart: "1500M",
       kill_timeout: 8000, // let jsonstore flush on SIGINT before force-kill
-      // libuv's threadpool serves all file I/O, DNS and async crypto, four at a
-      // time by default. 16 leaves room when a network drive stops answering.
-      // Read once at start, so it has to be set here.
+      // libuv's threadpool serves ALL file I/O (every streaming read), DNS and
+      // async crypto. It defaults to 4 threads regardless of machine size, so
+      // on this box a few concurrent streams plus a password hash queued behind
+      // each other. 8 leaves ample room for ffmpeg and node.
+      // Read once at startup, hence here rather than in code.
       env: { NODE_ENV: "production", UV_THREADPOOL_SIZE: "16" },
     },
   ],
