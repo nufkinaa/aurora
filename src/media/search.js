@@ -1,84 +1,56 @@
-// ONE search for the website and the TV app.
-//
-// What was wrong before (measured on the real library, 2026-10-10):
-// the website glued three lists end to end — every library hit, then the
-// cached catalogue, then the live catalogue with ALL films ahead of ALL
-// series — so the title you typed exactly sat wherever its SOURCE put it: a
-// series you named in full came after a dozen films that merely contained
-// the word, and a library film with one matching word came before all of
-// them. The TV did a substring filter of its own and never asked the server.
-//
-// Here every title — library, cached catalogue, live catalogue — is one
-// document, scored by HOW WELL IT MATCHES, in one list:
+// ONE search for the website and the apps. Every title (library, cached catalogue,
+// live catalogue) is one document, scored by HOW WELL IT MATCHES, in one list:
 //
 //   tier  what matched                                   example ("dune")
-//   1000  the title, exactly — case, accents, punctuation, a leading
-//         the/a/an, spacing ("walle"), numerals ("part 2", "se7en") and an
-//         optional year ("dune 2021") aside               Dune
-//    900  the title starts with the query                 Dune: Part Two, Dunkirk ("dun")
+//   1000  the title, exactly: case, accents, punctuation, a leading the/a/an,
+//         spacing ("walle"), numerals ("part 2", "se7en") and an optional
+//         year ("dune 2021") aside                       Dune
+//    900  the title starts with the query                Dune: Part Two, Dunkirk ("dun")
 //    890  one slip away from a title in the library, or from the catalogue's
-//         own first answer for these letters              "tory" → Troy
+//         own first answer for these letters             "tory" → Troy
 //    820  the query is a run of whole words inside the title    Children of Dune
 //    800  every query word is a whole word of the title, any order
 //    760  every query word starts a word of the title    "thursday club"
-//    650… the right name, the wrong year ("dune 1984" → Dune 2021: tier − 250)
 //    700  the title contains the query mid-word (3+ letters)
 //    650  a typo of the whole title (Damerau-Levenshtein 1; 2 from 8 letters)
 //    600  every query word is a typo of / is inside a title word
 //    580  a typo in a title you are still typing ("incpet")
-//    520  an episode is called exactly that          500 starts with / 480 contains the words
-//    420  a cast or crew name, exactly               400 part of the name / 380 a typo of it
+//    520  an episode is called exactly that     500 starts with / 480 contains the words
+//    420  a cast or crew name, exactly          400 part of the name / 380 a typo of it
 //    360  a character's name
 //    200  every query word is in the synopsis or the genres
+//   the right name with the wrong year ("dune 1984" → Dune 2021): tier − 250
+// An alternate title scores like the title when it is exact, 20 lower otherwise.
 //
-// An alternate title (the catalogue's name for a library folder called
-// "Avatar Movie") scores like the title when it is exact, 20 lower otherwise.
-//
-// HEBREW (2026-11-09). A title's official Hebrew name (TMDB he-IL, kept by
-// media/hetitles.js) is one of those alternate titles: "שובר שורות" is
-// Breaking Bad at 1000, "הארי פוטר" starts eight films' names at 900. A
-// query in Hebrew letters is also compared with the English titles by SOUND
-// (media/hebrew.js — "פרנדס" is Friends):
+// HEBREW. A title's official Hebrew name (media/hetitles.js) is one of those
+// alternate titles. A query in Hebrew letters is also compared with the English
+// titles by SOUND (media/hebrew.js):
 //    870  the whole title, sound for sound            "בריקינג בד" → Breaking Bad
-//    850  the start of the title                       "ספייד" → Spider-Man
-//    780  a later word of the title                    "פוטר" → Harry Potter
+//    850  the start of the title                      "ספייד" → Spider-Man
+//    780  a later word of the title                   "פוטר" → Harry Potter
 //    640 / 600  the whole title / its start, with a slip
 //   (60 less when one side starts with a vowel and the other does not)
-// The other keyboard layout ("vtrh puyr" = "הארי פוטר", "ןמאקרדאקךךשר" =
-// "interstellar") is read only when the query as typed found nothing as
-// close as a typo, 50 under the same title typed right. A committed Hebrew
-// search that still places nothing at 870 asks the Hebrew Wikipedia for the
-// English name, as voice search does (media/spoken.js).
 //
-// Inside a tier, in order: the year you typed, the library before the
-// catalogue, popularity (the trending position plus half the catalogue's own
-// place for this query), the literal spelling, the shorter title, the newer
-// one. Nothing from a lower tier can pass a higher one, whatever its
-// popularity.
+// Inside a tier, in order: the year you typed, the library before the catalogue,
+// popularity, the literal spelling, the shorter title, the newer one. Nothing from a
+// lower tier passes a higher one.
 //
-// WHILE TYPING (the search was not committed with Enter / a pick) a half-typed
-// word is often a real title nobody means: "reach" is two obscure films
-// called Reach, and the household owns Reacher. So inside "starts with", in
-// this order:
+// WHILE TYPING (not committed with Enter / a pick; suggestions always are) a
+// half-typed word is often a real title nobody means: "reach" is two obscure films,
+// and the household owns Reacher. So inside "starts with", in this order:
 //   1. NOTABLE titles that start with the letters (the library's first)
-//   2. a notable title one slip away ("tory" → Troy): any whole-title typo
-//      of a library or trending title, swapped neighbours for the rest
-//   3. an exact name that is NOT notable (it is moved down from 1000 to here)
+//   2. a notable title one slip away ("tory" → Troy)
+//   3. an exact name that is NOT notable (moved down from 1000 to here)
 //   4. everything else that starts with the letters
-// A notable exact name ("It", "Up", "Dune") still leads at 1000, and so does
-// any exact name with its year typed. Committed, exact is strictly first.
-// NOTABLE = in the library, or in the trending cache, or in the well-known
-// set (media/wellknown.js: the catalogue's 3,000 most popular films and
-// 2,000 most popular series), or 1,000+ TMDB votes in the recommender's
-// title index. Suggestions are always "while typing".
+// A notable exact name ("It", "Up", "Dune") still leads at 1000, and so does any
+// exact name with its year typed. NOTABLE = in the library, in the trending cache,
+// in the well-known set (media/wellknown.js), or 1,000+ TMDB votes in the
+// recommender's title index.
 //
-// When the title was named exactly, typo and synopsis matches are dropped: a
-// page of near-misses under the title you named is noise. What follows the
-// matches instead is a RELATED tail, kept apart in the answer so a client
-// can put a divider there: the top match's franchise and "more like this"
-// row, its cast's other titles and its genre neighbours — or, when the
-// query is a person or a genre, their titles. No tail when nothing matched
-// with confidence.
+// When the title was named exactly, typo and synopsis matches are dropped. What
+// follows instead is a RELATED tail, kept apart in the answer: the top match's
+// franchise, "more like this", its cast's other titles and its genre neighbours, or
+// a person's or a genre's titles. No tail when nothing matched with confidence.
 const path = require("path");
 const config = require("../config");
 const scanner = require("./scanner");
@@ -103,9 +75,9 @@ const ARTICLES = new Set(["the", "a", "an"]);
 const ROMAN = { ii: "2", iii: "3", iv: "4", vi: "6", vii: "7", viii: "8", ix: "9" };
 const NUMWORD = { one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7", eight: "8", nine: "9", ten: "10" };
 const LEET = { 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "v" };
-// "ii" → 2, "two" → 2, "se7en" → seven → 7: applied to the query AND the
-// title, so either spelling finds either. A digit only reads as a letter
-// INSIDE a word (r2d2, 3d and 10th stay as they are).
+// "ii" → 2, "two" → 2, "se7en" → seven → 7: applied to the query AND the title, so
+// either spelling finds either. A digit only reads as a letter INSIDE a word (r2d2,
+// 3d and 10th stay as they are).
 const canonWord = (w) => {
   if (ROMAN[w]) return ROMAN[w];
   const x = /^[a-z]+\d[a-z]+$/.test(w) ? w.replace(/\d/, (d) => LEET[d] || d) : w;
@@ -116,8 +88,8 @@ const canonWord = (w) => {
 //   q squashed (no spaces), aq squashed without the article
 //   m which letters it has (a bit each), am the same without the article,
 //   wm the same per word, d its digits
-// The masks answer "can this even be a typo of that?" without the edit
-// distance: an edit adds at most one letter the other side does not have.
+// The masks answer "can this even be a typo of that?" without the edit distance: an
+// edit adds at most one letter the other side does not have.
 const maskOf = (str) => {
   let m = 0;
   for (let i = 0; i < str.length; i++) {
@@ -134,9 +106,9 @@ const bits = (x) => {
   x = (x & 0x33333333) + ((x >>> 2) & 0x33333333);
   return (((x + (x >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
 };
-// The Hebrew article is a letter, not a word: "הסנדק" is "the Godfather".
-// Set aside like "the" — but not when a vowel letter follows the ה: that is
-// an h ("הארי" is Harry, not "the Arry").
+// The Hebrew article is a letter, not a word: "הסנדק" is "the Godfather". Set aside
+// like "the", but not when a vowel letter follows the ה: that is an h ("הארי" is
+// Harry, not "the Arry").
 const HE_ARTICLE = /^ה[^אועי]/;
 const mkView = (words) => {
   let aw = words.length > 1 && ARTICLES.has(words[0]) ? words.slice(1) : words;
@@ -148,9 +120,9 @@ const mkView = (words) => {
   const aq = same ? q : aw.join("");
   return { s, w: words, a: same ? s : aw.join(" "), q, aq, m, am: same ? m : maskOf(aq), wm: words.map(maskOf), d: q.replace(/\D+/g, ""), slips: -1 };
 };
-// "se7" is the start of Se7en / Seven: the digit read as its letter, with the
-// word left a word (canonWord goes on to "7", which only a finished word can
-// match). Compared without typo tolerance, like the numeral spellings.
+// "se7" is the start of Se7en / Seven: the digit read as its letter, with the word
+// left a word (canonWord goes on to "7", which only a finished word can match).
+// Compared without typo tolerance.
 const leetWord = (w) => (/^[a-z]{2,}\d[a-z]*$/.test(w) ? w.replace(/\d/, (d) => LEET[d] || d) : w);
 const scriptOf = (n) => {
   const he = /[א-ת]/.test(n);
@@ -191,9 +163,8 @@ const slipsOf = (q) => {
   return q.slips;
 };
 
-// Damerau-Levenshtein "is the distance ≤ max?" — the same answer as
-// searchindex.js's editWithin (swapped letters count once), without
-// allocating: this runs for every title on every keystroke.
+// Damerau-Levenshtein "is the distance ≤ max?": the same answer as searchindex.js's
+// editWithin, without allocating: this runs for every title on every keystroke.
 const ROWS = [new Int16Array(96), new Int16Array(96), new Int16Array(96)];
 const editWithin = (a, b, max) => {
   if (a === b) return true;
@@ -225,10 +196,10 @@ const editWithin = (a, b, max) => {
   }
   return prev[lb] <= max;
 };
-// Does ONE query word land on a word of the title? Starts it, is inside it
-// (4+ letters), or is a typo of it — with searchindex.js's limits: a digit
-// word only as a prefix ("2016" must not reach 2019), three letters only
-// with two neighbours swapped ("teh"), one edit from four letters, two from eight.
+// Does ONE query word land on a word of the title? Starts it, is inside it (4+
+// letters), or is a typo of it, with searchindex.js's limits: a digit word only as a
+// prefix ("2016" must not reach 2019), three letters only with two neighbours
+// swapped ("teh"), one edit from four letters, two from eight.
 const wordHits = (qw, qm, t) => {
   const n = qw.length;
   const digits = /^\d+$/.test(qw);
@@ -249,24 +220,24 @@ const wordHits = (qw, qm, t) => {
 // `fuzzy: false` stops at the exact tiers (episode and character names).
 const tierView = (q, t, fuzzy = true) => {
   if (!q.s || !t.s) return 0;
-  // Most titles are told apart here, before any string is compared: letters
-  // the query has (its article aside) that the title does not — any at all
-  // rules out every tier but a typo, and a typo allows only so many.
+  // Most titles are told apart here, before any string is compared: letters the query
+  // has (its article aside) that the title does not. Any at all rules out every tier
+  // but a typo, and a typo allows only so many.
   const lacks = q.am & ~t.m;
   if (lacks && (!fuzzy || bits(lacks) > slipsOf(q))) return 0;
   if (q.s === t.s || q.a === t.a || (q.q.length >= 3 && q.q === t.q)) return 1000;
-  // (the TITLE's article never counts: "sopr" → The Sopranos. The QUERY's is
-  // only set aside once three letters follow it — "the o" is the start of
-  // "The Office", not of everything beginning with O)
+  // (the TITLE's article never counts: "sopr" → The Sopranos. The QUERY's is only set
+  // aside once three letters follow it: "the o" is the start of "The Office", not of
+  // everything beginning with O)
   if (t.s.startsWith(q.s) || t.a.startsWith(q.s) || (q.aq.length >= 3 && (t.a.startsWith(q.a) || t.aq.startsWith(q.aq))) ||
     (q.q.length >= 3 && (t.q.startsWith(q.q) || t.aq.startsWith(q.q)))) return 900;
   const L = q.q.length;
   if (L < 2) return 0; // one letter: what starts with it, nothing looser
   return tierInside(q, t, fuzzy, L);
 };
-// Asked of every title on every keystroke, ~15,000 times: tierView above ends
-// nine calls in ten without allocating anything (a closure here would cost
-// each of those calls a context — it was a fifth of all the server's garbage).
+// Asked of every title on every keystroke, ~15,000 times: tierView above ends nine
+// calls in ten without allocating anything, and a closure here would cost each of
+// them a context.
 const hasWords = (text, words) => {
   for (let i = text.indexOf(words); i >= 0; i = text.indexOf(words, i + 1)) {
     if ((i === 0 || text.charCodeAt(i - 1) === 32) && (i + words.length === text.length || text.charCodeAt(i + words.length) === 32)) return true;
@@ -338,14 +309,11 @@ const parseQuery = (q) => {
   };
 };
 
-// The same keys typed on the other keyboard layout: Hebrew typed with the
-// keyboard on English ("vtrh puyr" = "הארי פוטר"), English typed with it on
-// Hebrew ("ןמאקרדאקךךשר" = "interstellar"). Asked only when the query as
-// typed matched nothing as well as a typo of a whole title (rank / suggest);
-// only a strong match counts (a title or its Hebrew name exactly or from its
-// start, a whole title by its sounds — LAYOUT_MIN), scored LAYOUT_COST under
-// what the same letters typed right would score. ("shreck" is a typo of
-// Shrek, not the start of "Dark Wolf" in Hebrew keys.)
+// The same keys typed on the other keyboard layout ("vtrh puyr" = "הארי פוטר",
+// "ןמאקרדאקךךשר" = "interstellar"). Asked only when the query as typed matched
+// nothing as well as a typo of a whole title; only a strong match counts
+// (LAYOUT_MIN: "shreck" is a typo of Shrek, not the start of "Dark Wolf" in Hebrew
+// keys), scored LAYOUT_COST under what the same letters typed right would score.
 const LAYOUT_COST = 50;
 const LAYOUT_BELOW = 650;
 const LAYOUT_MIN = 850;
@@ -389,10 +357,9 @@ const titleScore = (Q, tf, year) => {
   return TS;
 };
 
-// Every letter in any name of a title. Most titles are ruled out on this one
-// number, before their names are looked at one by one (3 TB of library is
-// ~10,000 titles here, on every key pressed). Asked only once the index is
-// built: the names no longer change then.
+// Every letter in any name of a title. Most titles are ruled out on this one number,
+// before their names are looked at one by one. Asked only once the index is built:
+// the names don't change after that.
 const lettersOf = (d) => {
   if (d.letters === undefined) {
     let m = 0;
@@ -461,11 +428,10 @@ const soundScore = (Q, d, strong = false) => {
   return best;
 };
 
-// An episode's name, as little of it as there can be (a library of tens of
-// thousands of them): the name, what it is compared as, its letters. The rest
-// of what tierView reads is made for the few a query could be the start of,
-// or have a whole word of.
-// (each name once; "Episode 3" is not a name)
+// An episode's name, as little of it as there can be (a library has tens of
+// thousands): the name, what it is compared as, its letters. The rest of what
+// tierView reads is made for the few a query could be the start of, or have a whole
+// word of. "Episode 3" is not a name.
 const episodeNames = (list) => {
   const out = [];
   const have = new Set();
@@ -705,9 +671,9 @@ let src = {
   // what the title pages already fetched, by id:
   // [{ imdbId, title, cast: [name], director: [name], genres, synopsis, roles: [{name, role}], episodes: [{s, e, title}] }]
   facts: () => [...pageFacts(), ...castFacts()],
-  // the catalogue's most popular titles, kept on disk (media/wellknown.js)
-  // (on a low-power machine the 2,000 best known of them: lib/power.js —
-  // films and series in the proportion the list has; the file is untouched)
+  // the catalogue's most popular titles, kept on disk (media/wellknown.js); on a
+  // low-power machine the 2,000 best known of them (lib/power.js), films and series in
+  // the proportion the list has
   knownTitles: () => {
     const all = wellknownLib().all();
     let low = false;
@@ -749,9 +715,8 @@ let src = {
   remember: (items) => rememberSeen(items),
 };
 
-// What a title page's metadata says that the index reads, kept while that
-// entry stays as it is (the entries themselves are on disk: discover.js).
-// Episode names come ready to compare; "Episode 3" is not a name.
+// What a title page's metadata says that the index reads, kept while that entry
+// stays as it is (the entries themselves are on disk: discover.js).
 const factCache = new Map(); // key -> { at, facts }
 const pageFacts = () => {
   const out = [];
@@ -810,8 +775,7 @@ const rememberSeen = (items) => {
 };
 
 // ---------- the index ----------
-// A title's official Hebrew name joins its other names (`he`: compared as
-// letters, never by sound).
+// A title's official Hebrew name joins its other names (`he`: compared as letters, never by sound).
 const withHebrew = (d) => {
   if (!d || !d.imdbId) return d;
   let he = null;
@@ -978,12 +942,10 @@ const learnedStamp = () => {
   try { return src.learned ? src.learned() : String(Date.now()); } catch { return ""; }
 };
 // Rebuilt at once on a scan (a title that just landed must be found). The
-// once-a-minute refresh (a trending refresh, titles and people learnt from
-// searches since) and a new well-known set are built AFTER the request that
-// noticed, never in it: with ~5,000 titles a build is tens of milliseconds
-// (and only when something was learnt since).
-// NOT rebuilt for every title the live catalogue names: that would be a
-// rebuild per keystroke, and the search that brought them already has them.
+// once-a-minute refresh and a new well-known set are built AFTER the request that
+// noticed, never in it: a build is tens of milliseconds.
+// NOT rebuilt for every title the live catalogue names: that would be a rebuild per
+// keystroke, and the search that brought them already has them.
 let rebuilding = false;
 const ensureIndex = () => {
   if (!index || index.stamp !== src.stamp()) return build();
@@ -1003,12 +965,11 @@ const warm = () => {
 };
 
 // ---------- ranking ----------
-// The live catalogue's answer for THIS query, as documents: a twin of a
-// title already indexed lends it its name and its place in the catalogue's
-// order; anything new becomes a document for this one query.
-// Popularity is what the index knows (the library, the trending position,
-// earlier searches) PLUS half the catalogue's place for this query: the
-// catalogue's order alone is not popularity while a word is half typed
+// The live catalogue's answer for THIS query, as documents: a twin of a title
+// already indexed lends it its name and its place in the catalogue's order; anything
+// new becomes a document for this one query.
+// Popularity is what the index knows PLUS half the catalogue's place for this query:
+// the catalogue's order alone is not popularity while a word is half typed
 // ("interste" → "Interstellar Ella" ahead of Interstellar).
 const withLive = (idx, live) => {
   const extra = [];
@@ -1043,11 +1004,11 @@ const withLive = (idx, live) => {
   return { extra, pops, akas };
 };
 
-// The other keyboard layout (layoutOf): when nothing matched the query as
-// typed better than LAYOUT_BELOW, the documents are scored once more with
-// the keys read the other way, LAYOUT_COST lower, and a document keeps the
-// better of its two scores. `make(LQ, d, match)` makes a candidate.
-// Only the matches LAYOUT_MIN lets through, without trying the looser tiers.
+// The other keyboard layout (layoutOf): when nothing matched the query as typed
+// better than LAYOUT_BELOW, the documents are scored once more with the keys read
+// the other way, LAYOUT_COST lower, and a document keeps the better of its two
+// scores. `make(LQ, d, match)` makes a candidate. Only the matches LAYOUT_MIN lets
+// through, without trying the looser tiers.
 const strongScore = (Q, d) => {
   if (!canName(Q, d, true)) return null;
   let best = null;
@@ -1159,9 +1120,9 @@ const resultCard = (c) => {
 
 // ---------- the related tail ----------
 const RELATED_MAX = 18;
-// Is the top match something to build a "More like …" on? An exact title
-// always; a looser match only when it is nearly alone (typing "incep" with
-// one film left is a decision, typing "th" with forty is not).
+// Is the top match something to build a "More like …" on? An exact title always; a
+// looser match only when it is nearly alone (typing "incep" with one film left is a
+// decision, typing "th" with forty is not).
 const anchorOf = (ranked) => {
   const top = ranked[0];
   if (!top || (top.kind !== "title" && top.kind !== "aka")) return null;
@@ -1301,10 +1262,10 @@ const tmdbPerson = async (name) => {
   return p;
 };
 
-// Who the words name, when they name a person of the index: the closest name,
-// then the one with the most titles. `first`: the person is what was meant,
-// not a film — unless a title people know says it better ("Rocky" is a film,
-// "World War II with Tom Hanks" is no answer to "tom hanks").
+// Who the words name, when they name a person of the index: the closest name, then
+// the one with the most titles. `first`: the person is what was meant, not a film,
+// unless a title people know says it better ("Rocky" is a film, "World War II with
+// Tom Hanks" is no answer to "tom hanks").
 const known = (d) => d.inLibrary || d.notable;
 const personMeant = (Q, idx, title) => {
   let best = null;
@@ -1331,9 +1292,9 @@ const personDocs = (idx, who, entry) => {
 // ---------- the search ----------
 const spokenLib = lazy(require, "./spoken");
 const episodeAsk = lazy(require, "./episodeask");
-// Hebrew that matched this well is placed: a title's official Hebrew name
-// (900+), or the whole English title by its sounds (media/hebrew.js) —
-// below it the Hebrew Wikipedia is asked for the English name (search below)
+// Hebrew that matched this well is placed: a title's official Hebrew name (900+), or
+// the whole English title by its sounds. Below it the Hebrew Wikipedia is asked for
+// the English name (search below).
 const HE_STRONG = heb.TIERS.SOUND_WHOLE;
 const LIVE_MIN = 3; // while typing; a committed search asks at any length
 const LIVE_BUDGET = 6000;
@@ -1358,14 +1319,14 @@ const within = (p, ms) => Promise.race([p, new Promise((r) => { const t = setTim
 // search(q, opts) → {
 //   q, results: [card], related: [card + why], relatedLabel, relatedKind,
 //   anchor, pending, catalogFailed, tookMs }
-// opts.wait: also wait (on a budget) for the live catalogue and for a related
-// row that has to be fetched. Without it the answer is what is in memory
-// right now, and `pending` says a second call with wait would add to it.
+// opts.wait: also wait (on a budget) for the live catalogue and for a related row
+// that has to be fetched. Without it the answer is what is in memory right now, and
+// `pending` says a second call with wait would add to it.
 //
-// The words name an episode ("breaking bad s2e5"): the answer for the show's
-// name, the show first, with `episode` { key, season, episode, title, play }.
-// Null when a title is really called that ("Star Wars: Episode IV"), or no
-// show answers to the name.
+// The words name an episode ("breaking bad s2e5"): the answer for the show's name,
+// the show first, with `episode` { key, season, episode, title, play }. Null when a
+// title is really called that ("Star Wars: Episode IV"), or no show answers to the
+// name.
 const episodeSearch = async (asked, Q, idx, opts) => {
   const whole = opts.asked ? null : rank(Q, idx, { allow: opts.allow || null, limit: 1 })[0];
   if (whole && (whole.kind === "title" || whole.kind === "aka") && whole.tier >= 900) return null;
@@ -1405,9 +1366,9 @@ const search = async (q, opts = {}) => {
   let catalogFailed = false;
   let waited = 0;
 
-  // What the live catalogue is asked: the words (it finds nothing for
-  // "WALL·E", everything for "WALL E"), and — when a year was typed — the
-  // name without it too (it does not understand "her 2013").
+  // What the live catalogue is asked: the words (it finds nothing for "WALL·E",
+  // everything for "WALL E"), and, when a year was typed, the name without it too (it
+  // does not understand "her 2013").
   const asks = [liveText(Q.text)];
   if (Q.baseText) asks.push(Q.baseText);
   // "WALL·E", "wall-e": the catalogue knows it as one word
@@ -1443,11 +1404,9 @@ const search = async (q, opts = {}) => {
     waited += Date.now() - t0;
     const ok = (got || []).filter(Boolean);
     // An answer made while the catalogue failed or was too slow for the page
-    // (media/discover.js marks it `degraded`) is NOT "the catalogue has
-    // nothing": it is a failure, said as one, so the screen offers to try
-    // again instead of "No results" — the late answer is kept upstream and
-    // the next ask finds it (2026-10-26, "La Cocina": not found, then found
-    // after leaving Search and coming back).
+    // (`degraded`, media/discover.js) is NOT "the catalogue has nothing": it is a
+    // failure, said as one, so the screen offers to try again instead of "No results".
+    // The late answer is kept upstream and the next ask finds it.
     if (ok.length < lives.length || ok.some((x) => x.degraded)) catalogFailed = true;
     if (ok.length) live = { movies: mergeRanked(ok.map((x) => x.movies || [])), shows: mergeRanked(ok.map((x) => x.shows || [])) };
   }
@@ -1523,12 +1482,10 @@ const search = async (q, opts = {}) => {
     related = { label: `With ${person.name}`, kind: "person", items: person.items.filter((x) => !exclude.includes(x.key)).slice(0, RELATED_MAX) };
   }
 
-  // Hebrew the index could not place — no official Hebrew name, no English
-  // title that sounds like it: its English name from the Hebrew Wikipedia
-  // (the lookup voice search makes, media/spoken.js: one call on a budget,
-  // remembered for a day), searched in its place when that finds better.
-  // A committed search only (Enter, a recent) — never per keystroke — and
-  // asked in the waiting call.
+  // Hebrew the index could not place: its English name from the Hebrew Wikipedia
+  // (media/spoken.js: one call on a budget, remembered for a day), searched in its
+  // place when that finds better. A committed search only (Enter, a recent), never per
+  // keystroke, and asked in the waiting call.
   const top = ranked[0] ? ranked[0].tier : 0;
   if (opts.commit && !opts.noHebrewFallback && Q.snd && top < HE_STRONG) {
     let sp = null;
@@ -1572,8 +1529,8 @@ const search = async (q, opts = {}) => {
 };
 
 // ---------- suggestions ----------
-// Which characters of the title the query matched: [[start, end), …] in the
-// title as it is printed. Empty for a typo match — nothing to underline.
+// Which characters of the title the query matched: [[start, end), …] in the title as
+// it is printed. Empty for a typo match: nothing to underline.
 const highlight = (display, Q) => {
   const chars = [];
   const at = [];
@@ -1613,10 +1570,10 @@ const highlight = (display, Q) => {
 //   { kind: "title", id?, imdbId?, type, title, year, cover, inLibrary, hl },
 //   { kind: "person", name, count, hl },
 //   { kind: "genre", name, hl } ]
-// Titles that start with what was typed come first (library, then
-// catalogue), then people and a genre, then looser and typo'd titles. The
-// order inside a tier does not depend on the query, so the first row stays
-// where it is while it still matches as well as anything else.
+// Titles that start with what was typed come first (library, then catalogue), then
+// people and a genre, then looser and typo'd titles. The order inside a tier does
+// not depend on the query, so the first row stays where it is while it still matches
+// as well as anything else.
 const SUGGEST_MAX = 8;
 const suggest = (q, opts = {}) => {
   const Q = parseQuery(q);
@@ -1717,8 +1674,8 @@ const suggest = (q, opts = {}) => {
   return out.slice(0, limit);
 };
 
-// The old answer of /api/search (clients from before this file): the library
-// items that matched, and the cached catalogue's matches — now in ranked order.
+// The old answer of /api/search, for older clients: the library items that matched,
+// and the cached catalogue's matches, in ranked order.
 const legacy = (q, { allow = null } = {}) => {
   const Q = parseQuery(q);
   if (!Q.len) return { results: [], catalog: [] };
@@ -1739,9 +1696,9 @@ const stats = () => {
   return { docs: idx.docs.length, library: idx.byLib.size, people: idx.people.size, genres: idx.genres.size, hebrew, buildMs: idx.buildMs };
 };
 
-// The titles whose official Hebrew names are worth knowing (media/hetitles.js
-// asks TMDB for them a round at a time), most wanted first: the library, the
-// trending titles, then the rest by popularity.
+// The titles whose official Hebrew names are worth knowing (media/hetitles.js asks
+// TMDB for them a round at a time), most wanted first: the library, the trending
+// titles, then the rest by popularity.
 const hebrewWants = () => {
   const idx = ensureIndex();
   const rankOf = (d) => (d.inLibrary ? 2 : d.trending ? 1 : 0);
