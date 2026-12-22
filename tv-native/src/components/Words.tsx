@@ -1,6 +1,6 @@
 // A row of plain words to choose one from: the parts of a page, a list's genres, the seasons of a show.
 // The chosen one is bright; the focused one white, as every button.
-import React, {useCallback, useEffect, useRef} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {ScrollView, StyleSheet, Text, View} from 'react-native';
 import Focusable from './Focusable';
 import theme from '../theme';
@@ -42,6 +42,8 @@ export default function Words({
   const boxes = useRef(new Map<string, {x: number; width: number}>()).current;
   const width = useRef(0);
   const held = useRef(false);
+  // The start fades only when words are gone there: the first word is never dimmed.
+  const [moved, setMoved] = useState(false);
   // The chosen word is in view before anybody goes there (season 20 of 23).
   const show = useCallback(() => {
     const box = boxes.get(on);
@@ -54,7 +56,9 @@ export default function Words({
       ref={row}
       horizontal
       showsHorizontalScrollIndicator={false}
-      fadingEdgeLength={FADE}
+      fadingEdgeLength={{start: moved ? FADE : 0, end: FADE}}
+      onScroll={e => setMoved(e.nativeEvent.contentOffset.x > 1)}
+      scrollEventThrottle={16}
       onLayout={e => {
         width.current = e.nativeEvent.layout.width;
         show();
@@ -101,7 +105,7 @@ export default function Words({
 
 const PAD = 13; // (what a word's white reaches past it, its border included)
 const BEFORE = 7; // the row's own room before that
-const FADE = 36; // the words fade out at both ends, and one with the focus stands clear of that
+const FADE = 36; // how far the words fade out where there are more; one with the focus stands clear of it
 const ONE_BEFORE = 90; // about one word, so that it is seen that there are more before it
 const styles = StyleSheet.create({
   scroll: {flexGrow: 0},
