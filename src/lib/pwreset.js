@@ -1,29 +1,25 @@
-// Self-service password reset (auth-round, 2026-10-31) — elia: "a lot of
-// users forget their password so let's make it easy and clear to reset it by
-// themselves". Aurora sends no email by default, so a person proves who they
-// are another way, and every way ends in the same place: a RESET TOKEN that
-// sets a new password once (routes/auth.js /api/auth/reset/complete).
+// Self-service password reset. Aurora sends no email by default, so a person proves
+// who they are another way, and every way ends in a RESET TOKEN that sets a new
+// password once (routes/auth.js /api/auth/reset/complete).
 //
 //   Google      verified with Google, for a profile linked to that account;
-//   the admin   the person asks, the admin approves in People: the waiting
-//               device continues by itself (its ticket turns into a token),
-//               and the admin is shown a one-time CODE to read out as well;
-//   a code      the admin can also make a code without being asked;
-//   email       a link by email, when the server is set up to send one
-//               (lib/mailer.js — off unless configured).
+//   the admin   the person asks, the admin approves in People: the waiting device
+//               continues by itself (its ticket turns into a token), and the admin is
+//               shown a one-time CODE to read out as well;
+//   a code      the admin can also make one without being asked;
+//   email       a link, when the server can send one (lib/mailer.js).
 //
-// THE SECRETS. Tokens, tickets and codes are random, short-lived and single
-// use, and only their sha256 is kept (data/password-resets.json): a copy of
-// the file opens nothing. A code is 8 characters from an alphabet without
-// look-alikes, hashed with the profile id; five wrong tries burn it.
+// THE SECRETS. Tokens, tickets and codes are random, short-lived and single use, and
+// only their sha256 is kept (data/password-resets.json). A code is 8 characters from
+// an alphabet without look-alikes, hashed with the profile id; five wrong tries burn
+// it.
 //
-// NO ENUMERATION. Asking for a reset answers the same whether the username
-// exists or not: a request for nobody is kept like any other (so its ticket
-// answers "pending" until it lapses) but never shown to the admin.
+// NO ENUMERATION. Asking answers the same whether the username exists or not: a
+// request for nobody is kept like any other (its ticket answers "pending" until it
+// lapses) but never shown to the admin.
 //
-// Kids profiles are left out of every self-service way (a child may not
-// change the profile's password — lib/kids.js): their requests are treated as
-// requests for nobody; a grown-up uses the admin's "Set password".
+// A child may not change the profile's password: requests for a kids profile are
+// treated as requests for nobody; a grown-up uses the admin's "Set password".
 "use strict";
 const path = require("path");
 const crypto = require("crypto");
@@ -126,8 +122,8 @@ const redeemCode = (profileId, code) => {
 };
 
 // ---------- asking the admin ----------
-// profileId null = a request for nobody (unknown name, a kids or locked
-// profile): kept so its ticket answers like any other, never shown.
+// profileId null = a request for nobody (unknown name, a kids or locked profile):
+// kept so its ticket answers like any other, never shown.
 const request = ({ profileId, note, ip, device }) => {
   prune();
   const ticket = secret();

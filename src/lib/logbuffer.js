@@ -1,14 +1,9 @@
-// In-memory ring buffer of the server's own console output, so the admin panel
-// can show the log without anyone SSHing in to tail pm2's files.
+// In-memory ring buffer of the server's own console output, for the admin panel.
+// Captured in-process because pm2's files split by STREAM, not by level:
+// console.warn and console.error land in the same one.
 //
-// Why capture in-process instead of reading pm2's log files: pm2 splits by
-// STREAM, not by level — console.warn and console.error both land in
-// aurora-error.log, and telling them apart afterwards would be pattern-matching
-// guesswork. Patching console keeps the real level, which is the whole point of
-// a "warnings vs errors" filter.
-//
-// Requiring this module installs the patch. It must be required before anything
-// that logs at boot, i.e. first thing in server.js.
+// Requiring this module installs the patch, so it must be required before anything
+// that logs: first thing in server.js.
 const { inspect } = require("util");
 
 const MAX = 1500; // ~1500 lines is a few hundred KB and covers a long session
@@ -27,9 +22,8 @@ const fmt = (args) => {
       if (typeof a === "string") parts.push(a);
       else if (a instanceof Error) parts.push(a.stack || `${a.name}: ${a.message}`);
       else if (a === null || a === undefined || typeof a !== "object") parts.push(String(a));
-      // util.inspect is what console itself uses: it handles circular refs
-      // (real here — webtorrent objects, express req) and depth-limits instead
-      // of throwing the way JSON.stringify does.
+      // What console itself uses: it handles circular refs (webtorrent objects, express
+      // req) and limits depth, where JSON.stringify throws.
       else parts.push(inspect(a, { depth: 2, breakLength: Infinity, colors: false }));
     } catch {
       parts.push(Object.prototype.toString.call(a));
@@ -73,10 +67,8 @@ const install = () => {
   }
 };
 
-// `sinceId` lets the UI poll for just what's new instead of refetching the lot.
-// The subsystem a line belongs to: the "[torrent]" / "[download]" / "[perf]"
-// prefix every module already writes, lower-cased, or "other". Cheap enough
-// to derive on read; nothing has to remember to set it.
+// The subsystem a line belongs to: the "[torrent]" / "[download]" prefix every
+// module writes, lower-cased, or "other".
 const TAG_RE = /^\s*\[([a-z0-9 _.-]{1,20})\]/i;
 const tagOf = (msg) => {
   const m = TAG_RE.exec(msg);

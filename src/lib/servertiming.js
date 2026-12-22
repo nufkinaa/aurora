@@ -1,18 +1,15 @@
-// Server-Timing: how long the server itself took over an answer.
-//
-// "The film takes long to start" has three possible owners — this server,
-// the line, the player — and from outside they look the same. Every /api and
-// /stream answer now carries the standard Server-Timing header:
+// Server-Timing: how long the server itself took over an answer. "The film takes
+// long to start" can be this server, the line or the player, and from outside they
+// look the same.
 //
 //   Server-Timing: app;dur=412.3, table;dur=3.1, probe;dur=96.0, seg;dur=310.2;desc="made"
 //
 //   app    from the request reaching Express to the first header going out
 //   …      steps a route chose to name (res.timing(name, ms[, desc]))
 //
-// Browsers show it in DevTools (Network → Timing) and hand it to the page
-// (PerformanceResourceTiming.serverTiming); tools/ttff reads it to split a
-// request's wait into server and network. Durations only — nothing about
-// what was asked or by whom.
+// Browsers show it in their tools and hand it to the page
+// (PerformanceResourceTiming.serverTiming); tools/ttff reads it. Durations only,
+// nothing about what was asked or by whom.
 "use strict";
 
 const clean = (s) => String(s).replace(/[^\w.-]/g, "").slice(0, 24);

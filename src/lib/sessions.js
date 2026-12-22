@@ -1,11 +1,9 @@
-// Server-side sessions (prompt 10). Maps a session to its PROFILE (account = profile). One table, two transports: an HttpOnly
-// cookie for browsers and a bearer header (X-Session) for the TV app.
-// The design:
-//   - the session id is 32 random bytes; only its sha256 is STORED, so a
-//     leaked sessions.json cannot be replayed;
-//   - sliding expiry with cheap persistence (lastSeenAt written at most
-//     every few minutes, piggybacking the JsonStore debounce);
-//   - survives restarts (the old in-memory token map logged everyone out).
+// Server-side sessions. A session belongs to a PROFILE (account = profile). Two
+// transports: an HttpOnly cookie for browsers and a header (X-Session) for the TV
+// app.
+//   - the session id is 32 random bytes; only its sha256 is STORED, so a leaked
+//     sessions.json cannot be replayed;
+//   - sliding expiry; lastSeenAt is written at most every few minutes.
 const crypto = require("crypto");
 const path = require("path");
 const config = require("../config");
@@ -13,21 +11,20 @@ const { JsonStore } = require("./jsonstore");
 
 const store = new JsonStore(path.join(config.DATA_DIR, "sessions.json"), {});
 
-const TTL_MS = 90 * 24 * 3600 * 1000; // sliding 90 days — household devices
-// "Keep me signed in on this device" switched off: this visit only. The cookie
-// goes with the browser (authz.setSessionCookie); this is for a browser that
-// brings its cookies back, or is never closed.
+const TTL_MS = 90 * 24 * 3600 * 1000; // sliding 90 days: household devices
+// "Keep me signed in on this device" switched off: this visit only. The cookie goes
+// with the browser (authz.setSessionCookie); this is for a browser that brings its
+// cookies back, or is never closed.
 const VISIT_MS = 12 * 3600 * 1000;
 const lifeOf = (row) => (row.visit ? VISIT_MS : TTL_MS);
 const TOUCH_EVERY_MS = 5 * 60 * 1000;
 
 const hash = (sid) => crypto.createHash("sha256").update(sid).digest("hex");
 
-// `kind` (auth-round): "web" | "phone" | "tv" — what asked for it (authz.appKind).
-// `via`: how the person proved who they are — "password", "google", "claim",
-// "reset", "pair" (a TV handed a phone's sign-in), "unlock". Both decide whether
-// this session may later change the password WITHOUT the old one
-// (authz.trustedForReset); neither is ever shown as a secret.
+// `kind`: "web" | "phone" | "tv", what asked for it (authz.appKind).
+// `via`: how the person proved who they are: "password", "google", "claim", "reset",
+// "pair" (a TV handed a phone's sign-in), "unlock". Both decide whether this session
+// may later change the password WITHOUT the old one (authz.trustedForReset).
 // `visit`: see VISIT_MS. `unnamed`: the profile had no username yet (authz.sessionFor).
 const create = (profileId, { device = null, ip = null, kind = null, via = null, visit = false, unnamed = false } = {}) => {
   const sid = crypto.randomBytes(32).toString("hex");
@@ -79,10 +76,9 @@ const revoke = (sidOrKey) => {
   return existed;
 };
 
-// Sessions the ADMIN ended (People → Kick, Reset password), remembered for a
-// while by their stored key (the sha256 — never a usable id). See
-// profiles.tokenEnded for why: outside sign-in mode "closed" a dead session
-// is otherwise indistinguishable from no session at all. RAM only.
+// Sessions the ADMIN ended (Kick, Reset password), remembered for a while by their
+// stored key (the sha256, never a usable id): outside sign-in mode "closed" a dead
+// session looks like no session at all (see profiles.tokenEnded). RAM only.
 const ended = new Map(); // key -> when
 const ENDED_TTL = 30 * 24 * 3600 * 1000;
 const ENDED_MAX = 2000;

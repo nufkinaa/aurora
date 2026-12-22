@@ -1,75 +1,49 @@
-// SQLite under the JSON stores (lib/jsonstore.js): the stores that grow, or
-// are rewritten while people watch, keep their rows in one database file per
-// data folder (<folder>/aurora.db) instead of one JSON file each. Callers see
-// no difference: a store is still `store.data` in memory, `save()`, `flush()`.
-// Only what changed since the last write goes to the disk.
+// SQLite under the JSON stores (lib/jsonstore.js): the stores named in SQLITE_STORES
+// keep their rows in one database per data folder (<folder>/aurora.db). Callers see
+// no difference: `store.data` in memory, `save()`, `flush()`. Only what changed goes
+// to the disk.
 //
-// WHICH STORES. jsonstore.js SQLITE_STORES, by file name (like CRITICAL).
-// Everything else stays a JSON file.
+// THE ENGINE. Node's built-in `node:sqlite` (Node 22.13+). Without it, or with
+// "sqlite": false in config.json or AURORA_SQLITE=0, every store is a JSON file.
+// WAL, synchronous=NORMAL: a commit does no fsync, and a power cut can lose the last
+// seconds, never the file's integrity.
 //
-// THE ENGINE. Node's built-in `node:sqlite` (Node 22.13+, no flag). Without
-// it (an older Node, or switched off: "sqlite": false in config.json, or
-// AURORA_SQLITE=0) every store is a JSON file, exactly as before.
-// Settings: WAL, synchronous=NORMAL (a commit is a write into the WAL, no
-// fsync; a power cut can lose the last seconds, never the file's integrity),
-// a busy timeout, and an explicit schema_version table.
-//
-// ROWS. A store's data is split into rows by its layout (LAYOUTS below):
+// ROWS. A store's data is split by its layout (LAYOUTS below):
 //   ""          the top level is the collection (an array, or a map by key)
 //   ["a", "b"]  data.a and data.b are collections; the rest is one "head" row
-// A map row is keyed by its key. An array row is keyed by the identity of its
-// element (a WeakMap: the same object keeps its key while the array is
-// unshifted, spliced, filtered or trimmed), so a new viewing session at the
-// front of 8,000 is ONE insert, not 8,000 rewrites. An array that holds
-// anything but objects is keyed by index. Order is kept exactly (a `pos`
-// column; see positions()). After every write, rebuilding the rows gives
-// exactly JSON.parse(JSON.stringify(store.data)).
+// A map row is keyed by its key, an array row by the identity of its element (a
+// WeakMap: the same object keeps its key while the array is spliced or trimmed), so
+// a new viewing session at the front of 8,000 is ONE insert. An array that holds
+// anything but objects is keyed by index. Order is kept exactly (`pos`; see
+// positions()). After every write, rebuilding the rows gives exactly
+// JSON.parse(JSON.stringify(store.data)).
 //
-// WRITES. On the event loop, one transaction per store write (the store's
-// debounce batches the changes): no fsync, typically well under a
-// millisecond. The WAL is checkpointed (the part that does fsync) by a
-// worker thread with its own connection, every few seconds while something
-// changed, so a slow disk never holds the loop. Reads never touch SQLite:
-// the store is in memory; it is read once at boot.
+// WRITES. On the event loop, one transaction per store write, typically under a
+// millisecond. A worker thread checkpoints the WAL (the part that fsyncs), so a slow
+// disk never holds the loop. SQLite is read once, at boot.
 //
-// THE SWITCH (once per store, on the first start of a build that has this):
-//   1. the store is loaded from its JSON file exactly as before — with every
-//      recovery (last-good copy, backup, safe mode) that implies;
-//   2. inside ONE transaction its rows are written, read back, rebuilt and
-//      compared: row count, and the md5 of the content both ways. Only if
-//      they match is the transaction committed;
-//   3. then the JSON file is renamed <name>.migrated-<date>-<time> (kept,
-//      never deleted).
-// If any step fails the store stays a JSON file, as before, and says so in
-// the log. A kill at any moment is safe: before the commit nothing happened;
-// after it, the next start finds the JSON file it was made from (same md5)
-// and only finishes the rename.
+// THE SWITCH from a JSON file, once per store:
+//   1. the store is loaded from its JSON file, with every recovery that implies;
+//   2. inside ONE transaction its rows are written, read back, rebuilt and compared (row
+//      count, md5 of the content); only a match is committed;
+//   3. the JSON file is renamed <name>.migrated-<date>-<time> (kept, never deleted).
+// If a step fails the store stays a JSON file. A kill at any moment is safe: after
+// the commit, the next start finds the JSON file it was made from (same md5) and
+// only finishes the rename.
 //
-// A JSON FILE THAT COMES BACK. When a store is in SQLite and its JSON file
-// appears again (an export for a downgrade, an older build ran, a backup was
-// restored, the SQLite write failed and the store fell back to JSON):
-//   - written AFTER the last SQLite write: it is the newer truth, and is
-//     imported (the same verified transaction); the SQLite content it
+// A JSON FILE THAT COMES BACK (an export for a downgrade, an older build ran, a restore):
+//   - written AFTER the last SQLite write: it is the newer truth and is imported; what it
 //     replaces is kept as <name>.sqlite-before-<time>.json when it differs;
-//   - older than the last SQLite write: SQLite stays the truth and the file is
-//     set aside as <name>.conflict-<time> (kept), said in the log.
+//   - older: SQLite stays the truth and the file is set aside as <name>.conflict-<time>.
 //
-// GOING BACK. `node scripts/sqlite-export.js` (server stopped) writes every
-// SQLite store back as its JSON file; any older build then reads them. Or set
-// "sqlite": false in config.json: the next start hands every store back to
-// its JSON file by itself. Turning it on again imports them again.
+// GOING BACK. scripts/sqlite-export.js (server stopped) writes every store back as
+// its JSON file; "sqlite": false does it at the next start. Turning it on again
+// imports them again.
 //
-// BACKUPS (lib/backup.js). A snapshot holds, for every store in SQLite, its
-// content as data/<name>.json (exactly what the file would have held), taken
-// from ONE consistent `VACUUM INTO` copy of the database, plus that copy as
-// sqlite/aurora.db. So the drill, the restore, and the boot's "restore a
-// damaged store from the newest backup" work unchanged.
-//
-// LAST-GOOD COPIES. Stores in SQLite keep their <name>.good1 / .good2 JSON
-// copies (at most every ten minutes, written off the loop), which serve the
-// boot's recovery if the database is ever damaged — and an older build
-// started without the export (it restores from .good1, at most ten minutes
-// behind, and says so).
+// BACKUPS (lib/backup.js) hold each store as data/<name>.json, taken from ONE
+// consistent `VACUUM INTO` copy, plus that copy. LAST-GOOD COPIES stay JSON
+// (<name>.good1 / .good2): they serve the boot's recovery when the database is
+// damaged.
 "use strict";
 const fs = require("fs");
 const os = require("os");
@@ -118,8 +92,8 @@ const switchedOff = () => {
   } catch {}
   return null;
 };
-// node:sqlite says "ExperimentalWarning: SQLite is an experimental feature"
-// once per process: not something the owner can act on, so not printed.
+// node:sqlite prints an ExperimentalWarning once per process: nobody can act on it,
+// so it is not printed.
 const quietRequire = () => {
   const emit = process.emitWarning;
   process.emitWarning = function (w, ...rest) {
@@ -144,23 +118,21 @@ const loadEngine = () => {
 let sqliteVersion = null;
 
 // ------------------------------------------------------------- the codec
-// Pure functions: data <-> { head, rows }. `state` carries what the last
-// write left on disk, so a write can be just the difference:
-//   { ids: Map(coll -> WeakMap(obj -> key)), rows: Map(coll -> Map(key -> { p: print, n: length, pos })),
+// Pure functions: data <-> { head, rows }. `state` carries what the last write left
+// on disk, so a write can be just the difference:
+//   { ids: Map(coll -> WeakMap(obj -> key)), rows: Map(coll -> Map(key -> { p:
+//   print, n: length, pos })),
 //     head, nextKey, count, bytes }
-// A row's text is not kept, only its print: kept, every store was in memory
-// twice, the second time as text (17 MB for the subtitle timings alone).
+// Only a row's print is kept, not its text: every store would be in memory twice.
 const ck = (coll, k) => `${coll}\u0001${k}`;
 const print = typeof crypto.hash === "function"
   ? (v) => (v.length < 24 ? v : crypto.hash("md5", v, "latin1"))
   : (v) => (v.length < 24 ? v : crypto.createHash("md5").update(v).digest("latin1"));
 const newState = () => ({ ids: new Map(), rows: new Map(), head: null, nextKey: 1, count: 0, bytes: 0 });
 
-// Positions that keep the order exactly while moving as few rows as
-// possible: rows whose old position still fits the order keep it; the
-// others (new, or moved) get a position between their neighbours. Prepending
-// to the front, appending, deleting, trimming and moving one row each touch
-// only those rows. Returns { pos: number[], renumbered }.
+// Positions that keep the order exactly while moving as few rows as possible: rows
+// whose old position still fits keep it, the others (new, or moved) get one between
+// their neighbours. Returns { pos: number[], renumbered }.
 const positions = (known) => {
   const n = known.length;
   const keep = new Array(n).fill(false);
@@ -192,9 +164,9 @@ const positions = (known) => {
 };
 
 // What `data` is as rows, against `state`: { head, nextKey, count, ops, changed }
-// with ops = { up: [{ coll, k, pos, v }], move: [{ coll, k, pos }], del: [{ coll, k }], headChanged }.
-// `fresh`: as a whole new copy (migration, import): every row is in `up`.
-// Nothing in `state` changes here except the identity keys of new elements.
+// with ops = { up: [{ coll, k, pos, v }], move: [{ coll, k, pos }], del: [{ coll, k
+// }], headChanged }. `fresh`: as a whole new copy, every row in `up`. Nothing in
+// `state` changes here except the identity keys of new elements.
 const plan = (data, colls, state, { fresh = false } = {}) => {
   const kinds = {};
   let headObj = null;
@@ -276,16 +248,16 @@ const plan = (data, colls, state, { fresh = false } = {}) => {
       for (const k of old.keys()) if (!here.has(k)) del.push({ coll, k });
     }
   }
-  // a collection that is gone (or no longer an array or a map): all its rows
+  // a collection that is gone (or not an array or a map now): all its rows
   if (!fresh) for (const [coll, old] of state.rows) if (!live.has(coll)) for (const k of old.keys()) del.push({ coll, k });
   const head = JSON.stringify({ v: 1, kinds, order, h: headObj });
   const headChanged = fresh || head !== state.head;
   return { head, nextKey, count, ops: { up, move, del, headChanged }, changed: headChanged || up.length > 0 || move.length > 0 || del.length > 0 };
 };
 
-// The same for a store that is one map, when the caller knows which of its
-// keys changed (store.save({ keys })): the other rows are not looked at, so a
-// save costs what changed and not what there is. A new key goes to the end.
+// The same for a store that is one map, when the caller knows which of its keys
+// changed (store.save({ keys })): a save then costs what changed, not what there is.
+// A new key goes to the end.
 const planKeys = (data, keys, state) => {
   const old = state.rows.get("") || new Map();
   const up = [];
@@ -410,9 +382,9 @@ class Db {
     const existed = fs.existsSync(this.file);
     if (!existed && !create) { this.problem = "no database yet"; return null; }
     try {
-      // Damage (not a database, malformed, a failed quick_check) is set
-      // aside; anything else — locked for a moment by a scanner, say — is
-      // asked again for up to two seconds and is never taken for damage.
+      // Damage (not a database, malformed, a failed quick_check) is set aside; anything
+      // else (locked for a moment by a scanner) is asked again for up to two seconds and
+      // never taken for damage.
       let bad = null;
       for (let i = 0; ; i++) {
         try {
@@ -478,9 +450,9 @@ class Db {
     }
   }
 
-  // A damaged database is never written over: it is moved aside, with its
-  // WAL, and a new one is started. The stores it held come back through the
-  // boot's recovery (last-good copies, the newest backup).
+  // A damaged database is never written over: it is moved aside with its WAL, and a
+  // new one is started. Its stores come back through the boot's recovery (last-good
+  // copies, the newest backup).
   _setAside(problem) {
     try { this.db.close(); } catch {}
     this.db = null;
@@ -701,10 +673,10 @@ class Backend {
     return r.ok ? JSON.stringify(r.data) : null;
   }
 
-  // The whole store replaced by `data`, verified before it is committed:
-  // row count, and the content read back and compared (md5 both ways).
-  // `data` must be the object the store will hold (its array elements are
-  // registered for identity). Returns { ok, rows, ms } or { ok: false, problem }.
+  // The whole store replaced by `data`, verified before it is committed: row count,
+  // and the content read back and compared. `data` must be the object the store will
+  // hold (its array elements are registered for identity). Returns { ok, rows, ms } or
+  // { ok: false, problem }.
   replaceAll(data, { from = null, sourceText = null } = {}) {
     if (this.db.readOnly) return { ok: false, problem: "the database is read-only here" };
     const t0 = process.hrtime.bigint();
@@ -744,15 +716,14 @@ class Backend {
     return { ok: true, rows: rowsIn.length, ms: Number(process.hrtime.bigint() - t0) / 1e6, md5: want };
   }
 
-  // One write: only the difference. Returns "written" | "unchanged"; throws
-  // when the database refused it (memory is untouched then, and the next
-  // write carries the same difference again).
+  // One write: only the difference. Returns "written" | "unchanged"; throws when the
+  // database refused it (memory is untouched, and the next write carries the same
+  // difference again).
   //
-  // Another process may have written the same store since (two tools on a
-  // folder no server owns): then the difference against what THIS process
-  // last wrote would be wrong, so the store is written whole instead — the
-  // last writer wins, as with a JSON file, and the rows are always whole.
-  // `keys`: only these keys of the map changed (planKeys).
+  // Another process may have written the same store since (two tools on a folder no
+  // server owns): the difference would be wrong, so the store is written whole, and
+  // the last writer wins as with a JSON file. `keys`: only these keys of the map
+  // changed (planKeys).
   write(data, keys = null) {
     const few = keys && isObject(data) && this.colls[0] === "" && this.state.head && JSON.parse(this.state.head).kinds[""] === "object";
     let p = few ? planKeys(data, keys, this.state) : plan(data, this.colls, this.state);
@@ -839,9 +810,9 @@ const exportFromFile = (file) => {
 };
 
 let snapSeq = 0;
-// A consistent copy of `dir`'s database (VACUUM INTO): through the worker
-// when this process has the database open (off the loop), else directly.
-// Resolves the copy's path (a temp file the caller removes).
+// A consistent copy of `dir`'s database (VACUUM INTO), through the worker when this
+// process has it open, else directly. Resolves the copy's path (a temp file the
+// caller removes).
 const snapshotTo = async (dir, to) => {
   const abs = path.resolve(dir);
   const file = path.join(abs, DB_NAME);
@@ -864,11 +835,10 @@ const snapshotTo = async (dir, to) => {
   return target;
 };
 
-// For lib/backup.js: what a snapshot of `dataDir` holds for the stores in
-// SQLite. [{ as, data: Buffer, mtime }] — data/<name>.json for every store
-// whose truth is the database (a JSON file beside it that is newer is the
-// truth instead: backup.js copies that file as it is), and the database
-// copy itself as sqlite/aurora.db. Empty when there is no database.
+// For lib/backup.js: what a snapshot of `dataDir` holds for the stores in SQLite. [{
+// as, data: Buffer, mtime }]: data/<name>.json for every store whose truth is the
+// database (backup.js copies a newer JSON file as it is), and the copy itself as
+// sqlite/aurora.db. Empty when there is no database.
 const backupEntries = async (dataDir) => {
   const abs = path.resolve(dataDir);
   if (!fs.existsSync(path.join(abs, DB_NAME)) || !loadEngine()) return [];

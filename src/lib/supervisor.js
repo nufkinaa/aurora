@@ -1,20 +1,13 @@
-// Who brings the server back when it stops — and how the server talks to it.
+// Who brings the server back when it stops, and how the server talks to it:
 //
-// The server is one process. Three things can restart it:
-//
-//   the keeper   scripts/keeper.js (src/lib/keeper.js): Aurora's own small
-//                supervisor. It starts server.js as a child, restarts it when
-//                it dies or hangs, backs off when it keeps dying, and writes
-//                what happened to data/keeper-state.json. A Scheduled Task
-//                (Windows) or a systemd unit (Linux) starts the keeper at
-//                boot — docs/operations.md has the steps.
-//   pm2          the older arrangement (ecosystem.config.js). Still works.
+//   the keeper   scripts/keeper.js (lib/keeper.js), started at boot by a Scheduled
+//                Task or a systemd unit; docs/operations.md has the steps.
+//   pm2          ecosystem.config.js.
 //   systemd      running `node server.js` straight from a unit with Restart=.
 //
-// Bare `node server.js` is NOT supervised: a crash or a hang then lasts until
-// somebody notices. Everything that used to say "under pm2" asks info() here.
+// Bare `node server.js` is NOT supervised: a crash lasts until somebody notices.
 //
-// THE EXIT CODES are the contract between the server and its supervisor:
+// THE EXIT CODES are the contract:
 //
 //   0   stopped on request (a signal, the keeper asking)
 //   1   fatal (could not bind its port, …)            → a crash: back-off
@@ -22,8 +15,7 @@
 //   75  "restart me now" (the admin's Restart button,  → restart at once, never
 //       Update and restart)                              counted as a crash
 //
-// pm2 and systemd restart on any of them; the keeper reads them (keeper.js
-// classify()).
+// pm2 and systemd restart on any of them; the keeper reads them (keeper.js classify()).
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -134,9 +126,9 @@ const NOT_SUPERVISED =
   "Aurora is not running under a supervisor, so nothing would start it again. Nothing was stopped. " +
   "Start it through the keeper (start-aurora.cmd, or the steps in docs/operations.md) and this button restarts it; until then restart it by hand.";
 
-// "Restart now": a clean shutdown, then exit with the code the supervisor
-// reads as "start me again at once". Refused — plainly — when nothing would
-// bring the server back. `deps` is for tests.
+// "Restart now": a clean shutdown, then the exit code the supervisor reads as "start
+// me again at once". Refused when nothing would bring the server back. `deps` is for
+// tests.
 const requestRestart = (reason, deps = {}) => {
   const by = detect(deps.env || process.env);
   if (!by) return { ok: false, error: NOT_SUPERVISED };

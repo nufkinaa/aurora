@@ -1,7 +1,6 @@
-// Admin push notifications (download requests / completions / failures).
-// Fire-and-forget: never blocks or fails the calling flow.
+// Notifications to the admin. Fire-and-forget: never blocks or fails the calling flow.
 //
-// Configure in config.json:
+// config.json:
 //   "notifications": {
 //     "ntfy":     { "topic": "aurora-xxxx" },                    // ntfy.sh (no signup:
 //                     install the ntfy app / open ntfy.sh, subscribe to the topic)
@@ -19,9 +18,9 @@ const channels = () => {
   return out;
 };
 
-// What became of the last sends, per channel — so "alerts are not reaching
-// anyone" is itself something the healer can see (its "Alert delivery" check).
-// Memory only; the healer keeps the last known answer across restarts.
+// What became of the last sends, per channel, so the healer can see that alerts
+// reach nobody (its "Alert delivery" check). Memory only; the healer keeps the last
+// known answer across restarts.
 const outcome = {}; // channel -> { lastOkAt, lastFailAt, lastError, failsInARow, sent }
 const noteOutcome = (channel, ok, error) => {
   const o = outcome[channel] || (outcome[channel] = { lastOkAt: 0, lastFailAt: 0, lastError: null, failsInARow: 0, sent: 0 });

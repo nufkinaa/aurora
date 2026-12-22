@@ -1,24 +1,18 @@
-// Kids profiles: the age-rating gate (2026-10-08).
+// The kids gate: a limited profile (`kids: { maxAge }`) only ever gets titles whose
+// age rating is KNOWN and at or under that age. Everything here is pure, the lookups
+// injected; the wiring to the real stores is in routes/api.js.
 //
-// A profile marked `kids: { maxAge }` only ever gets titles whose age rating
-// is KNOWN and at or under that age. Everything here is pure — the rating
-// arithmetic, the list filters, the request gate with its lookups injected —
-// so test/kids.test.js pins it without a server, a scanner or the network.
-// The wiring to the real stores lives in routes/api.js.
-//
-// THE CHOICE THAT MATTERS: a title with NO known rating is HIDDEN from a kids
-// profile. "Unknown" is not "fine": an unrated title is as likely to be a
-// horror film nobody certified as a cartoon. The price is that a catalogue
-// title stays out of a kids profile until its rating has been looked up once
-// (routes/api.js asks for those in the background, never on a hot route).
+// THE CHOICE THAT MATTERS: a title with NO known rating is HIDDEN. An unrated title
+// is as likely to be a horror film nobody certified as a cartoon. The price: a
+// catalogue title stays out until its rating has been looked up once (in the
+// background, never on a hot route).
 
-// The limits a profile can be given. They line up with what
-// media/certification.js produces: FSK/Kijkwijzer numbers (0, 6, 12, 16, 18),
-// BBFC (U, PG, 12, 15, 18) and the US letters translated to ages.
-//   0  — only titles rated for everyone
-//   7  — adds 6+ / 7+ (FSK 6, TV-Y7)
-//   12 — adds PG (read as 8), 9+, 10+, 12+
-//   16 — adds 13+ … 16+ (PG-13, TV-14, BBFC 15, FSK 16)
+// The limits a profile can be given, matching what media/certification.js produces
+// (FSK/Kijkwijzer numbers, BBFC, the US letters as ages).
+//   0   only titles rated for everyone
+//   7   adds 6+ / 7+ (FSK 6, TV-Y7)
+//   12  adds PG (read as 8), 9+, 10+, 12+
+//   16  adds 13+ … 16+ (PG-13, TV-14, BBFC 15, FSK 16)
 // 17+ / 18+ never fit a kids profile.
 const AGES = [0, 7, 12, 16];
 
@@ -27,14 +21,14 @@ const AGES = [0, 7, 12, 16];
 const ALL_AGES = new Set(["ALL", "AL", "U", "UC", "G", "TV-G", "TV-Y"]);
 // Ratings with an official age that the string doesn't print.
 const NAMED = { R: 17, "TV-MA": 17 };
-// "Parental guidance" carries no number anywhere. The BBFC's own wording is
-// that a PG film "should not unsettle a child aged around eight or older",
-// so it reads as 8: out of the 0 and 7 limits, inside 12.
+// "Parental guidance" carries no number. The BBFC says a PG film "should not
+// unsettle a child aged around eight or older", so it reads as 8: out of the 0 and 7
+// limits, inside 12.
 const GUIDANCE = { PG: 8, "TV-PG": 8 };
 
-// An age label ("12+", "ALL", "PG") or a raw certification ("12A", "PG-13",
-// "TV-Y7", "FSK 16") -> the youngest age it is rated for, or null when it
-// says nothing we can stand on ("NR", "", a word we don't know).
+// An age label ("12+", "ALL", "PG") or a raw certification ("12A", "PG-13", "TV-Y7",
+// "FSK 16") -> the youngest age it is rated for, or null when it says nothing we can
+// stand on ("NR", "", an unknown word).
 const ageOf = (label) => {
   if (typeof label === "number") return Number.isFinite(label) && label >= 0 ? Math.floor(label) : null;
   const raw = String(label == null ? "" : label).trim().toUpperCase();
@@ -49,20 +43,15 @@ const ageOf = (label) => {
 // The household PIN: 4 to 6 digits, as a string (a number would lose "0042").
 const validPin = (pin) => typeof pin === "string" && /^\d{4,6}$/.test(pin);
 
-// Where an item's rating comes from when it doesn't carry one itself.
-// Library items never do (media/online.js stores `certificate: null` for all
-// three of its sources), so they are looked up by IMDb id in the cached
-// catalogue ratings; an episode asks about its show. Every dep is a plain
-// synchronous cache read — nothing here may touch the network.
+// Where a rating comes from when the item carries none (library items never do): by
+// IMDb id in the cached catalogue ratings; an episode asks about its show. Every dep
+// is a synchronous cache read, never the network.
 //
-// THE STRICTEST RATING WINS (2026-10-08). A label ("12+") is ONE country's
-// verdict, and the one the badge prefers — Germany's — is lenient: FSK 12
-// covers Oppenheimer and The Shawshank Redemption. So whenever the title's
-// IMDb id is known and `strict(imdbId)` has a number for it (the oldest age
-// across every board media/certification.js trusts), THAT is the answer, even
-// over a label the item carries itself. A label only decides while the strict
-// age hasn't been worked out yet — so nothing vanishes on the day this ships,
-// and nothing lenient lasts longer than the background refresh takes.
+// THE STRICTEST RATING WINS. A label ("12+") is ONE country's verdict, and the one
+// the badge prefers, Germany's, is lenient: FSK 12 covers Oppenheimer. So
+// `strict(imdbId)`, the oldest age across every trusted board, is the answer
+// whenever it is known, even over the item's own label. The label decides only until
+// the strict age has been worked out.
 // Returns a number (strict age) or a label; ageOf() reads both.
 const makeCertOf = ({ findById = null, imdbIdFor = null, cached = null, strict = null } = {}) => (item) => {
   if (!item || typeof item !== "object") return null;
@@ -73,7 +62,7 @@ const makeCertOf = ({ findById = null, imdbIdFor = null, cached = null, strict =
   let title = item;
   if (item.showId && findById) title = findById(item.showId) || item;
   const own = (trustOwn && item.certificate) || (title !== item && title.certificate) || null;
-  // (no strict lookup wired — the pure helpers and old callers: label first, id never asked)
+  // no strict lookup wired (the pure helpers): the label first, the id never asked
   if (own && !strict) return own;
   const tt = (v) => (typeof v === "string" && /^tt\d{4,12}$/.test(v) ? v : null);
   const imdbId =
@@ -100,35 +89,30 @@ const allowed = (item, maxAge, certOf = ownCert) => {
 };
 
 // ---------- what the PIN promises, said plainly ----------
-// Shown wherever the PIN is set (the admin's People tab, the kids setup in
-// the app). One sentence, and it must stay TRUE: in sign-in mode "open" and
-// "transition" the lock on a browser is a cookie, so a private window starts
-// outside any kids profile, and a request that names no profile is not
-// filtered. Only "closed" — where the session is the person — shuts that.
+// Shown wherever the PIN is set, and it must stay TRUE: in sign-in mode "open" and
+// "transition" the lock on a browser is a cookie, so a private window starts outside
+// any kids profile, and a request that names no profile is not filtered. Only
+// "closed" shuts that.
 const scopeNote = (closed) =>
   closed
     ? "Sign-in is required on this server, so a kids profile stays a kids profile on every device."
     : "The PIN guards the profile wall (site and TV app). It is not a guarantee: unless sign-in mode is “closed”, a private window or cleared cookies start outside any kids profile, and a hand-typed address is not filtered.";
 
 // ---------- the device lock ----------
-// Entering a kids profile in a browser sets this cookie; it rides every
-// request that browser makes — the <video> and <img> ones too, which carry no
-// profile of their own — and only the household PIN takes it off again.
-// The value is "<profileId>.<set-at ms>". It is not signed on purpose: the
-// only thing a forged one can do is restrict the forger.
+// Entering a kids profile in a browser sets this cookie. It rides every request, the
+// <video> and <img> ones too, which name no profile; only the household PIN takes it
+// off. "<profileId>.<set-at ms>", not signed on purpose: a forged one can only
+// restrict the forger.
 const COOKIE = "aurora_kid";
 // The TV app has no browser around it: nothing guarantees a cookie rides its
 // video and artwork requests. It names its profile on every request instead.
 const PROFILE_HEADER = "x-profile";
 
-// ...and the mark the PIN leaves behind when it lifts the lock (2026-10-08):
-// "this browser LEFT that kids profile". Without it, a browser whose sign-in
-// session is the kids profile's stayed a kids browser after the PIN — the
-// grown-up's profile, entered next, was filtered and refused like the child's
-// (the session still named the kids profile on every request, and <video>
-// requests name nothing else). Same shape as the lock, same reasoning for
-// leaving it unsigned: forging one frees nothing a private window doesn't.
-// Entering the kids profile again takes it off.
+// The mark the PIN leaves when it lifts the lock: "this browser LEFT that kids
+// profile". Without it a browser whose sign-in session is the kids profile's stays a
+// kids browser after the PIN, and filters the grown-up who enters next. Unsigned
+// too: forging one frees nothing a private window doesn't. Entering the kids profile
+// again takes it off.
 const OUT_COOKIE = "aurora_kid_out";
 
 const readMark = (req, name) => {
@@ -162,33 +146,27 @@ const lockCookie = (profileId, { secure = false, at = Date.now() } = {}) =>
   ].join("; ");
 const clearCookie = () => `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
 
-// Is this request being made as a kids profile — and which one?
+// Is this request being made as a kids profile, and which one?
 //   { profile, maxAge, source } or null.
 //
 // deps: closed() -> bool, session(req) -> { profileId, createdAt } | null,
 //       tokenProfile(token) -> profileId | null, kidsOf(profileId) -> {maxAge} | null,
 //       sinceOf(profileId) -> ms children mode began (optional)
 //
-//  - sign-in "closed": the session IS the person; nothing else is consulted
-//    (a kids cookie left by whoever used the browser before must not follow
-//    the next person who signs in).
-//  - otherwise the device lock comes first. It is void once somebody has
-//    signed in on this browser AFTER it was set, as a profile that is not a
-//    kids one: that took a password a child doesn't have, and it is what
-//    keeps a stale lock from trapping a grown-up.
-//  - then whatever profile the request itself names: its session, its unlock
-//    token, the X-Profile header, `profile=` in the query or body,
-//    /api/profiles/:id in the path.
-//    A request that names no profile stays unfiltered, as before kids
-//    profiles existed — that is every old caller.
+//  - sign-in "closed": the session IS the person; nothing else is consulted (a cookie
+//    left by whoever used the browser before must not follow the next person).
+//  - otherwise the device lock comes first. It is void once somebody has signed in on
+//    this browser AFTER it was set, as a profile that is not a kids one: that took a
+//    password a child doesn't have.
+//  - then whatever profile the request itself names: its session, its unlock token, the
+//    X-Profile header, `profile=` in the query or body, /api/profiles/:id in the path.
+//    A request that names no profile is not filtered.
 //
 // NAMING a kids profile is enough; nothing has to prove it. A name can only
-// restrict, so it is believed from anyone — which is what makes this fail
-// CLOSED: the TV app says who it is on every request, video and artwork
-// included (X-Profile; it has no cookie jar to rely on), and a kids profile
-// stays a kids profile when its unlock token has died with a server restart
-// (deps.tokenProfile also answers for a DEAD token that was issued to a kids
-// profile — profiles.kidsTokenProfile).
+// restrict, so it is believed from anyone, which makes this fail CLOSED: the TV app
+// names its profile on every request (it has no cookie jar), and a kids profile
+// stays one when its unlock token has died with a restart (deps.tokenProfile also
+// answers for a DEAD token issued to a kids profile).
 const resolveKids = (req, deps) => {
   const kidsOf = (id) => {
     const k = id && typeof id === "string" ? deps.kidsOf(id) : null;
@@ -203,23 +181,18 @@ const resolveKids = (req, deps) => {
   if (lock) {
     const k = kidsOf(lock.profile);
     const outranked = sess && !kidsOf(sess.profileId) && (sess.createdAt || 0) > lock.at;
-    // (children mode, 2026-11-11: a lock set before the account's children
-    // mode began is from an EARLIER stretch of it, already ended — the device
-    // may be on another account by now, and must not be pulled back in. The
-    // devices of the account are locked afresh when it goes on: the one that
-    // turned it on at once, the others when the socket or an answer's
-    // X-Aurora-Kids tells them. A kids profile carried over by the migration
-    // began at 0, so its devices' locks stand.)
+    // A lock set before the account's children mode began is from an EARLIER stretch of
+    // it: the device may be on another account by now, and must not be pulled back in.
+    // The account's devices are locked afresh when the mode goes on. (A kids profile
+    // carried over from before children mode began at 0, so its devices' locks stand.)
     const stale = deps.sinceOf ? lock.at < (deps.sinceOf(lock.profile) || 0) : false;
     if (k && !outranked && !stale) return { profile: lock.profile, maxAge: k.maxAge, source: "lock" };
   }
   const named = [];
-  // The session names its profile — unless the PIN took this browser out of
-  // that very profile after the session began (see OUT_COOKIE). A sign-in
-  // made after that counts again.
+  // The session names its profile, unless the PIN took this browser out of that very
+  // profile after the session began (OUT_COOKIE). A later sign-in counts again.
   const out = readRelease(req);
-  // (children mode: a mark older than the account's children mode is from
-  // before it and frees nothing — turning children mode on starts afresh)
+  // a mark older than the account's children mode frees nothing: turning the mode on starts afresh
   const leftIt = sess && out && out.profile === sess.profileId && out.at >= (sess.createdAt || 0) &&
     out.at >= (deps.sinceOf ? deps.sinceOf(sess.profileId) || 0 : 0);
   if (sess && !leftIt) named.push(sess.profileId);
@@ -241,9 +214,9 @@ const resolveKids = (req, deps) => {
 };
 
 // ---------- the gate ----------
-// One middleware in front of every router that serves titles. For a request
-// made as a kids profile it (a) filters each list on its way out and
-// (b) refuses direct access to a title over the limit with 403.
+// One middleware in front of every router that serves titles. For a request made as
+// a kids profile it (a) filters each list on its way out and (b) refuses direct
+// access to a title over the limit with 403.
 //
 // deps (all synchronous, all cache reads):
 //   kidsFor(req)                 -> { profile, maxAge, source } | null
@@ -292,11 +265,9 @@ const createGate = (deps) => {
     if (!kid) return next();
     req.kids = kid;
     const max = kid.maxAge;
-    // Said on the answer, too: whom it was filtered for. A device that keeps
-    // Home's last answer to paint the next launch from (the TV's
-    // homeSnapshot.ts) must never paint a grown-up's shelves for a profile
-    // that has become a kids one since — it reads this on the profile's first
-    // answers and on Home's own. No header = not filtered.
+    // The answer says whom it was filtered for: a device that paints the next launch
+    // from Home's last answer (the TV's homeSnapshot.ts) must never paint a grown-up's
+    // shelves for a profile that has become a kids one since. No header = not filtered.
     try { res.setHeader("X-Aurora-Kids", String(max)); } catch {}
     const method = String(req.method || "GET").toUpperCase();
 
@@ -350,16 +321,13 @@ const createGate = (deps) => {
       let id = prof[1];
       try { id = decodeURIComponent(id); } catch {}
       const rest = prof[2] || "";
-      // This device is locked to a kids profile: every other profile's data
-      // (and its unlock) is out of reach until the PIN lifts the lock.
+      // This device is locked to a kids profile: every other profile's data (and its
+      // unlock) is out of reach until the PIN lifts the lock.
       //
-      // One thing passes: the UNLOCK of another kids profile that is at least
-      // as strict. Moving there takes no PIN (POST /api/kids/enter moves the
-      // lock — it can only restrict), and that profile's own password has to
-      // be checkable BEFORE the lock moves: otherwise a child who gives up at
-      // the password would be left locked to a profile they are not in. The
-      // unlock still checks the password, and that profile's data stays out
-      // of reach until the lock has moved to it.
+      // One thing passes: the UNLOCK of another kids profile that is at least as strict.
+      // Moving there takes no PIN, and that profile's password has to be checkable BEFORE
+      // the lock moves, or a child who gives up at the password would be locked to a
+      // profile they are not in. Its data stays out of reach until the lock has moved.
       if (kid.source === "lock" && id !== kid.profile) {
         const other = deps.kidsOf ? deps.kidsOf(id) : null;
         const hop = method === "POST" && rest === "/unlock" &&
@@ -368,10 +336,9 @@ const createGate = (deps) => {
         return deny("Children mode is on on this device — the passcode switches it.", { kidsLocked: true });
       }
       if (id === kid.profile) {
-        // What a child must not do to the profile: put a password on it (and
-        // lock the family out), repoint its sign-in, or delete it. The admin's
-        // People tab still does all three. (Children mode, 2026-11-11: nor
-        // sign the account out everywhere.)
+        // What a child must not do to the profile: put a password on it, repoint its
+        // sign-in, delete it, or sign the account out everywhere. The admin's People tab
+        // still can.
         if ((method === "DELETE" && rest === "") || (method === "POST" && /^\/(password|email|signout-everywhere)$/.test(rest))) {
           return deny("Children mode is on — that can't be changed now.");
         }
@@ -409,9 +376,8 @@ const createGate = (deps) => {
       if (p === "/api/popular" || p === "/api/catalog" || p.startsWith("/api/discover/similar/")) return fields("items");
       if (p === "/api/search") return fields("results", "catalog", "related");
       if (p === "/api/search/suggest" && String((req.query || {}).v || "") === "2") {
-        // v2 rows are titles, people and genres. Titles are judged; a person
-        // or a genre is only listed by the engine when it has a title this
-        // profile may see (it was handed req.kidsAllows).
+        // v2 rows are titles, people and genres. Titles are judged here; the engine only
+        // lists a person or a genre with a title this profile may see (req.kidsAllows).
         return rewrite((body) => ({
           ...body,
           suggestions: Array.isArray(body.suggestions)
@@ -420,9 +386,8 @@ const createGate = (deps) => {
         }));
       }
       if (p === "/api/search/suggest") {
-        // Scarce matches are padded with "More like <the best match>" — and
-        // that heading NAMED the best match even when it had just been
-        // filtered out. A heading may only name a title that is still there.
+        // Scarce matches are padded with "More like <the best match>": that heading may only
+        // name a title that is still there after the filter.
         return rewrite((body) => {
           const kept = keep(body.suggestions);
           if (!Array.isArray(kept)) return body;
@@ -437,9 +402,8 @@ const createGate = (deps) => {
           };
         });
       }
-      // The household's wish list names every title anyone asked for. A kids
-      // profile sees the ones it may see (judged by title — a request carries
-      // no id) and the ones it asked for itself: it typed those.
+      // The household's wish list names every title anyone asked for. A kids profile sees
+      // the ones it may see (judged by title: a request carries no id) and its own.
       if (p === "/api/requests") {
         const mine = deps.nameOf ? String(deps.nameOf(kid.profile) || "").slice(0, 24) : "";
         return rewrite((body) => {
@@ -466,9 +430,8 @@ const createGate = (deps) => {
           return out;
         });
       }
-      // Franchise order (routes/franchises.js): the franchise page lists only
-      // what this profile may see (its count and summary say "of what is
-      // shown"), and the end card never offers a title it may not see.
+      // Franchise order: the page lists only what this profile may see (its count and
+      // summary say "of what is shown"), and the end card never offers a title it may not.
       if (p.startsWith("/api/franchises/next/")) {
         return rewrite((body) => ({ ...body, next: body && body.next && body.next.entry && ok(body.next.entry) ? body.next : null }));
       }
@@ -481,9 +444,8 @@ const createGate = (deps) => {
         return rewrite((body) => (ok(body) ? body : { __deny: "That one isn't available in Children mode." }));
       }
       if (p === "/api/ai/status") return res.json({ enabled: false });
-      // X-Ray is a title's cast and scene notes: asked by IMDb id (the site)
-      // or by library id (the TV). It was left open — a kids profile could
-      // read an 18+ film's by its id (found 2026-10-08).
+      // X-Ray is a title's cast and scene notes, asked by IMDb id (the site) or by library
+      // id (the TV): both are judged, or a child could read an 18+ film's.
       if (p === "/api/xray") {
         const q = req.query || {};
         if (q.itemId) {
@@ -537,9 +499,9 @@ const createGate = (deps) => {
 
     // ----- library files: playing, transcoding, downloading, saving offline -----
     const fileM =
-      // (embedded: a subtitle track read out of the film's own file — its dialogue)
-      // (airplay: the AirPlay master and subtitle playlists of a title — routes/stream.js)
-      // (prepared: the copy made overnight for a device that can't play the file — media/prepared.js)
+      // embedded: a subtitle track out of the film's own file. airplay: a title's AirPlay
+      // playlists. prepared: the copy made overnight for a device that can't play the
+      // file.
       /^\/stream\/(?:video|download|hls|transcode|embedded|airplay|prepared)\/([^/]+)/.exec(p) ||
       /^\/offline\/file\/([^/]+)/.exec(p) ||
       /^\/img\/(?:still|frame|scrub)\/([^/]+)/.exec(p) ||
@@ -553,12 +515,10 @@ const createGate = (deps) => {
     }
 
     // ----- posters and covers -----
-    // A poster is the title's name in a picture. Gated wherever the path can
-    // be tied to a title without work: a backup poster is asked for BY IMDb
-    // id; a library cover belongs to the item(s) that list it; a catalogue
-    // poster fetched through /img/ext comes from an address with the IMDb id
-    // in it (metahub's do). Anything that can't be tied to a title — an /img/ext
-    // address with no id in it, a picture nothing lists — is served as before.
+    // A poster is the title's name in a picture. Gated wherever the path can be tied to
+    // a title without work: a backup poster is asked for BY IMDb id, a library cover
+    // belongs to the item(s) that list it, a catalogue poster's address through /img/ext
+    // can carry the IMDb id. Anything else is served.
     if (p.startsWith("/img/") && method === "GET") {
       const tt = (s) => { const m = /(?:^|[\/=])(tt\d{4,12})(?:[\/.?&]|$)/.exec(String(s || "")); return m ? m[1] : null; };
       let imdbId = null;

@@ -1,18 +1,13 @@
-// Error and warning reports from people's devices, kept as numbers.
+// Error and warning reports from people's devices, kept as numbers
+// (docs/analytics.md). The apps send them with their usage stats, only when the
+// profile has those on. Every report is scrubbed again here, reduced to a
+// FINGERPRINT (lib/tel/scrub.js) and counted: how often, on how many devices, since
+// when, in which versions, on which screen, under which sign-in mode. Nothing a
+// person typed, watched or is called is kept.
 //
-// The site and the TV app each keep a small book of what went wrong in a
-// session — an uncaught error, a refused request, forty pictures that would
-// not load — and send it with their usage stats (only when the profile has
-// those on). Here every report is scrubbed again, reduced to a FINGERPRINT
-// (lib/tel/scrub.js) and counted: how often, on how many devices, since
-// when, in which app versions, on which boxes, on which screen, under which
-// sign-in mode. Nothing a person typed, watched or is called is kept — see
-// docs/analytics.md.
-//
-// Bounded: 300 fingerprints (the stalest goes first), 30 days of per-day
-// counts, 48 hours of per-hour counts, 40 device ids a day per fingerprint,
-// a dozen versions / models / screens each. One JSON file, rewritten at most
-// twice a minute.
+// Bounded: 300 fingerprints (the stalest goes first), 30 days of per-day counts, 48
+// hours of per-hour counts, 40 device ids a day per fingerprint, a dozen versions /
+// models / screens each. One JSON file, rewritten at most twice a minute.
 "use strict";
 const fs = require("fs");
 const crypto = require("crypto");
@@ -48,9 +43,8 @@ const bumpFacet = (obj, key, n = 1) => {
   obj[key] = (obj[key] || 0) + n;
 };
 
-// The install id never reaches the disk as it was sent: it is hashed with a
-// salt this server made up, and only six characters are kept — enough to
-// count "three different devices", useless for anything else.
+// The install id is never stored as it was sent: hashed with a salt this server made
+// up, and only six characters kept, enough to count "three different devices".
 const anon = (iid) => crypto.createHash("sha256").update(`${state.salt}|${iid}`).digest("hex").slice(0, 6);
 
 // One report from a client → the clean record, or null. `env` is the batch's
@@ -60,11 +54,9 @@ const clean = (r, env, now = Date.now()) => {
   const kind = ERROR_KINDS.has(r.k) ? r.k : null;
   if (!kind) return null;
   const level = r.l === "warn" ? "warn" : "error";
-  // A refused request or a picture that would not load is said by its SHAPE,
-  // and the sentence is built here: "GET /img/:id?w=256 → 401". The address
-  // goes through urlPattern (dictionary words, ":id" and sizes only), the
-  // method and the status are checked — nothing of the client's own wording
-  // is kept for these two kinds.
+  // A refused request or a picture that would not load is said by its SHAPE, built
+  // here: "GET /img/:id?w=256 → 401". The address goes through urlPattern, the method
+  // and status are checked; nothing of the client's own wording is kept.
   let msg;
   const status = r.c && Number.isInteger(r.c.status) && r.c.status >= 0 && r.c.status < 1000 ? r.c.status : null;
   if (kind === "http" || kind === "img") {
@@ -173,9 +165,9 @@ const devicesOf = (f, sinceDay = "") => {
 };
 const countSince = (f, sinceDay) => Object.entries(f.days).reduce((s, [d, v]) => s + (d >= sinceDay ? v.n : 0), 0);
 
-// The last hour against the fingerprint's own usual hour: the mean of the
-// hours before it in what is kept (48 h), with the days' counts standing in
-// once those have rolled off. Null when it is too young to have a usual.
+// The last hour against the fingerprint's own usual hour: the mean of the hours
+// before it (48 h kept), with the days' counts standing in once those have rolled
+// off. Null when it is too young to have a usual.
 const spikeOf = (f, now = Date.now()) => {
   const cur = (f.hours[hourOf(now)] || 0) + (f.hours[hourOf(now - HOUR)] || 0) * ((HOUR - (now % HOUR)) / HOUR);
   const ageH = Math.min(7 * 24, (now - f.first) / HOUR);
@@ -310,9 +302,8 @@ const touch = (soon = false) => {
   saveTimer = setTimeout(saveSoon, soon ? 1000 : SAVE_EVERY_MS);
   saveTimer.unref?.();
 };
-// The timer's write goes off the loop (lib/jsonstore.js FileWriter: temp
-// file + rename, tried again while a scanner holds the file, one at a time);
-// saveNow — shutdown — writes at once, overtaking one under way.
+// The timer's write goes off the loop (lib/jsonstore.js FileWriter); saveNow, on
+// shutdown, writes at once, overtaking one under way.
 let writer = null;
 const writerFor = () => (writer && writer.file === file ? writer : (writer = new (require("../jsonstore").FileWriter)(file, { durable: false })));
 const saveSoon = () => {

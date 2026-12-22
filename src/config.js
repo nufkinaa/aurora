@@ -268,9 +268,9 @@ module.exports = {
   TORRENT_UPLOAD_KBPS: userConfig.torrentUploadKBps != null && Number.isFinite(Number(userConfig.torrentUploadKBps)) ? Number(userConfig.torrentUploadKBps) : -1,
   JIT_CACHE_GB: Number(userConfig.jitCacheGB) > 0 ? Number(userConfig.jitCacheGB) : 0,
   // ---- staying healthy ----
-  // Per-client rate limits (lib/ratelimit.js): "log" (default: count what would be
-  // refused, refuse nothing), "enforce", "off", or { "mode", "groups": { name: { rate,
-  // burst, mode } } }.
+  // Per-client rate limits (lib/ratelimit.js): "enforce" (the default), "log" (count
+  // what would be refused, refuse nothing), "off", or { "mode", "groups": { name: {
+  // rate, burst, mode } } }.
   RATE_LIMITS: userConfig.rateLimits,
   // Outside providers (lib/upstream.js): per-host overrides,
   // { "hosts": { "api.themoviedb.org": { "concurrency": 4, "timeoutMs": 8000 } } }.
