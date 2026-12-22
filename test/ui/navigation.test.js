@@ -40,6 +40,7 @@ const ROUTES = (lib) => ({
   // none in reach the page must say so, with a way on; not hang or throw.
   "/discover/:type/:id": { hash: "#/discover/movie/tt0000001", selector: ".screen.title-page .empty .btn" },
   "/preferences": { hash: "#/preferences", text: "Settings" },
+  "/settings": { hash: "#/settings", lands: "#/preferences", text: "Settings" },
   "/you": { hash: "#/you", text: "Settings" },
   "/preferences/:group": { hash: "#/preferences/devices", text: "Devices" },
   "/wrapped": { hash: "#/wrapped", selector: ".screen.wrapped" }, // (an empty year, or the show)
