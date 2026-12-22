@@ -24,11 +24,14 @@ export const addEvents = (p: Session) => {
     }
     p.loadedUri = p.s.uri;
     // Played as it is on this TV's own word, and nothing here took its sound: the player would play it
-    // silent instead of failing. The server's copy, whose sound is made to fit, from the same second.
-    const lie = silentLie(d.audioTracks as {selected?: boolean}[] | undefined, p.decision, p.facts.audioCodec);
+    // silent, or in another language, instead of failing. The server's copy, whose sound is made to fit,
+    // from the same second. The same where the player sees other tracks in the file than the server did.
+    const heard = d.audioTracks as {selected?: boolean}[] | undefined;
+    const others = !p.s.onServer && !!p.heard && !!heard?.length && heard.length !== p.heard.of && p.heard.track > 0;
+    const lie = others ? null : silentLie(heard, p.decision, p.facts.audioCodec, p.s.track);
     const base = p.s.item?.transcodeBase;
-    if (lie && base && !p.s.onServer) {
-      console.log('[av] the sound did not play here:', JSON.stringify(lie));
+    if ((lie || others) && base && !p.s.onServer) {
+      console.log('[av] the sound did not play here:', JSON.stringify(lie || {tracks: heard?.length}));
       noteLie(lie);
       p.decision = null;
       const at = p.resumeAt > 0 ? p.resumeAt : p.startAt ? p.startAt.ms / 1000 : p.cur;
@@ -37,6 +40,7 @@ export const addEvents = (p: Session) => {
       p.mark('decision', {mode: 'copy', why: 'silent'});
       return p.startStream(base, at, 'copy');
     }
+    if (p.madeDolby() && heard?.length && !heard.some(t => t.selected) && p.noDolby(p.clockBase)) return;
     // A stream still being made only knows what it has so far: the title's own length is the honest one.
     p.localDur = d.duration || 0;
     p.dur = Math.max(p.clockBase + p.localDur, p.s.item?.duration || 0);

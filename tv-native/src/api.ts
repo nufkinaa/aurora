@@ -421,6 +421,10 @@ type AudioTrack = {
   codec?: string | null;
   channels?: number;
   original?: boolean;
+  /** the film with somebody talking over it, or its music alone */
+  side?: boolean;
+  /** "Dolby Atmos 5.1" */
+  sound?: string;
 };
 type VideoInfo = { codec?: string; bitDepth?: number; hdr?: string | null; fps?: number | null; profile?: string };
 

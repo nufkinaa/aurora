@@ -6,7 +6,7 @@ import {delayWords, LangLine, langLines} from '../../playback/langLines';
 import {trackOn} from '../../playback/parts/subtitles';
 import {resyncMode, undoable} from '../../playback/resync';
 import type {Session, Track} from '../../playback/session';
-import {audioName} from '../../playback/subTracks';
+import {audioFull, audioName, audioSub} from '../../playback/subTracks';
 import {readStyle, SUB_STYLE_CHOICES, SUB_STYLE_LABELS, SubStyle} from '../../subStyle';
 import {colors, type} from '../theme';
 import Words from '../ui/Words';
@@ -98,7 +98,7 @@ function Sound({p, fxWhy}: {p: Session; fxWhy: string | null}) {
       {dubs.length > 1 ? (
         <>
           {dubs.map(t => (
-            <Pick key={t.index} choice uiId="player.audio.pick" label={audioName(t)} sub={t.original ? 'Original' : null} on={audioIdx === t.index} onPress={() => audioIdx !== t.index && p.switchAudio(t.index, audioName(t))} />
+            <Pick key={t.index} choice uiId="player.audio.pick" label={audioName(t)} sub={audioSub(t, dubs)} on={audioIdx === t.index} onPress={() => audioIdx !== t.index && p.switchAudio(t.index, audioFull(t, dubs))} />
           ))}
           {fxWhy ? null : <Rule />}
         </>

@@ -3,6 +3,8 @@
 // line is measured from the player's own buffer: how fast its edge moves, times the film's rate.
 
 export const SURROUND_EXTRA_KBPS = 288;
+/** …and as Dolby Digital. */
+const DOLBY_EXTRA_KBPS = 448;
 /** A film's rate when it is not known (kbit/s): a typical 1080p file. */
 const UNKNOWN_FILM_KBPS = 5000;
 /** The buffer the player fills to before it pauses loading, less a margin (s). */
@@ -11,10 +13,10 @@ const FULL_AHEAD_S = 45;
 const MIN_SPAN_S = 3;
 const MAX_SPAN_S = 20;
 
-export const roomForSurround = (lineKbps: number | null, filmKbps: number | null): boolean => {
+export const roomForSurround = (lineKbps: number | null, filmKbps: number | null, dolby = false): boolean => {
   if (lineKbps == null || !isFinite(lineKbps)) return true;
   const film = filmKbps && filmKbps > 0 ? filmKbps : UNKNOWN_FILM_KBPS;
-  return lineKbps >= 2 * (film + SURROUND_EXTRA_KBPS);
+  return lineKbps >= 2 * (film + (dolby ? DOLBY_EXTRA_KBPS : SURROUND_EXTRA_KBPS));
 };
 
 /** kbit/s; 0 = unknown. */

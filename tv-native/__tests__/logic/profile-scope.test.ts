@@ -283,6 +283,10 @@ const DEVICE: Record<string, Record<string, string>> = {
   'av.ts': {
     capsId: 'the id of this box’s capability report',
     multichannel: 'whether this box’s sound output takes more than two channels (the box’s own hardware)',
+    dolby: 'whether it takes Dolby Digital as it is (the box’s own hardware)',
+    said: 'what this box last said it can play (its own hardware)',
+    looking: 'the box is being asked again right now',
+    watching: 'the screen and the sound output are watched (once per launch)',
     line: 'the line this box last measured (its network, not a person’s)',
     reportedFor: 'the server the report went to this run',
     reporting: 'the report on its way',

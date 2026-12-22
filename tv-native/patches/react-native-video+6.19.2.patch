@@ -1,5 +1,59 @@
+diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/AuroraTrackSelector.java b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/AuroraTrackSelector.java
+new file mode 100644
+index 0000000..fe17f6b
+--- /dev/null
++++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/AuroraTrackSelector.java
+@@ -0,0 +1,48 @@
++package com.brentvatne.exoplayer;
++
++import android.content.Context;
++import android.util.Pair;
++
++import androidx.media3.common.C;
++import androidx.media3.exoplayer.ExoPlaybackException;
++import androidx.media3.exoplayer.RendererCapabilities;
++import androidx.media3.exoplayer.source.TrackGroupArray;
++import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
++import androidx.media3.exoplayer.trackselection.ExoTrackSelection;
++
++/**
++ * Aurora: the film's sound track by its place in the file, from the first moment and not only once
++ * the film is ready (an override made then is heard: the first words in another language). The
++ * library's own rule stands when no track is named, there is no such track, or nothing here plays it.
++ */
++public class AuroraTrackSelector extends DefaultTrackSelector {
++    private volatile int wantedAudio = C.INDEX_UNSET;
++
++    public AuroraTrackSelector(Context context, ExoTrackSelection.Factory factory) {
++        super(context, factory);
++    }
++
++    public void setWantedAudio(int index) {
++        if (index == wantedAudio) return;
++        wantedAudio = index;
++        invalidate();
++    }
++
++    @Override
++    protected Pair<ExoTrackSelection.Definition, Integer> selectAudioTrack(
++            MappedTrackInfo info, int[][][] support, int[] mixedSupport, Parameters params) throws ExoPlaybackException {
++        int left = wantedAudio;
++        for (int r = 0; left >= 0 && r < info.getRendererCount(); r++) {
++            if (info.getRendererType(r) != C.TRACK_TYPE_AUDIO) continue;
++            TrackGroupArray groups = info.getTrackGroups(r);
++            if (left >= groups.length) {
++                left -= groups.length;
++                continue;
++            }
++            int can = RendererCapabilities.getFormatSupport(support[r][left][0]);
++            if (can != C.FORMAT_HANDLED && can != C.FORMAT_EXCEEDS_CAPABILITIES) break;
++            return Pair.create(new ExoTrackSelection.Definition(groups.get(left), 0), r);
++        }
++        return super.selectAudioTrack(info, support, mixedSupport, params);
++    }
++}
 diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/DataSourceUtil.kt b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/DataSourceUtil.kt
-index 96a7887d..19ee7382 100644
+index 96a7887..1abca76 100644
 --- a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/DataSourceUtil.kt
 +++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/DataSourceUtil.kt
 @@ -17,6 +17,14 @@ import okhttp3.Call
@@ -82,7 +136,7 @@ index 96a7887d..19ee7382 100644
          if (requestHeaders != null) {
              okHttpDataSourceFactory.setDefaultRequestProperties(requestHeaders)
 diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ExoPlayerView.kt b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ExoPlayerView.kt
-index bb945fe7..af9f09e9 100644
+index bb945fe..41fc4a2 100644
 --- a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ExoPlayerView.kt
 +++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ExoPlayerView.kt
 @@ -214,8 +214,19 @@ class ExoPlayerView @JvmOverloads constructor(context: Context, attrs: Attribute
@@ -108,7 +162,7 @@ index bb945fe7..af9f09e9 100644
          // Disable/enable scrubbing based on seekable
          val timeBar = playerView.findViewById<DefaultTimeBar?>(androidx.media3.ui.R.id.exo_progress)
 diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
-index e16ac96d..74bde70a 100644
+index e16ac96..c0e3a0a 100644
 --- a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
 +++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
 @@ -285,8 +285,17 @@ public class ReactExoplayerView extends FrameLayout implements
@@ -317,7 +371,18 @@ index e16ac96d..74bde70a 100644
              return super.shouldContinueLoading(playbackPositionUs, bufferedDurationUs, playbackSpeed);
          }
      }
-@@ -730,8 +865,28 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -714,7 +849,9 @@ public class ReactExoplayerView extends FrameLayout implements
+ 
+     private void initializePlayerCore(ReactExoplayerView self) {
+         ExoTrackSelection.Factory videoTrackSelectionFactory = new AdaptiveTrackSelection.Factory();
+-        self.trackSelector = new DefaultTrackSelector(getContext(), videoTrackSelectionFactory);
++        AuroraTrackSelector selector = new AuroraTrackSelector(getContext(), videoTrackSelectionFactory);
++        selector.setWantedAudio(auroraWantedAudio());
++        self.trackSelector = selector;
+         self.trackSelector.setParameters(trackSelector.buildUponParameters()
+                 .setMaxVideoBitrate(maxBitRate == 0 ? Integer.MAX_VALUE : maxBitRate));
+ 
+@@ -730,8 +867,28 @@ public class ReactExoplayerView extends FrameLayout implements
              this.bandwidthMeter = config.getBandwidthMeter();
          }
  
@@ -347,7 +412,7 @@ index e16ac96d..74bde70a 100644
                          .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
                          .setEnableDecoderFallback(true)
                          .forceEnableMediaCodecAsynchronousQueueing();
-@@ -878,6 +1033,13 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -878,6 +1035,13 @@ public class ReactExoplayerView extends FrameLayout implements
          }
  
          boolean haveResumePosition = resumeWindow != C.INDEX_UNSET;
@@ -361,7 +426,24 @@ index e16ac96d..74bde70a 100644
          if (haveResumePosition) {
              player.seekTo(resumeWindow, resumePosition);
              player.setMediaSource(mediaSource, false);
-@@ -2584,7 +2746,21 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2435,9 +2599,16 @@ public class ReactExoplayerView extends FrameLayout implements
+         if (!loadVideoStarted) setSelectedTrack(C.TRACK_TYPE_VIDEO, videoTrackType, videoTrackValue);
+     }
+ 
++    // Aurora: the track named by its place in the file (AuroraTrackSelector)
++    private int auroraWantedAudio() {
++        return "index".equals(audioTrackType) ? ReactBridgeUtils.safeParseInt(audioTrackValue, C.INDEX_UNSET) : C.INDEX_UNSET;
++    }
++
+     public void setSelectedAudioTrack(String type, String value) {
+         audioTrackType = type;
+         audioTrackValue = value;
++        if (trackSelector instanceof AuroraTrackSelector) ((AuroraTrackSelector) trackSelector).setWantedAudio(auroraWantedAudio());
++        if (type == null || "index".equals(type)) return;
+ 
+         if (!controls && player != null && trackSelector != null) {
+             setSelectedTrack(C.TRACK_TYPE_AUDIO, audioTrackType, audioTrackValue);
+@@ -2584,7 +2755,21 @@ public class ReactExoplayerView extends FrameLayout implements
      }
  
      public void seekTo(long positionMs) {
@@ -384,7 +466,7 @@ index e16ac96d..74bde70a 100644
          }
      }
 diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/react/VideoManagerModule.kt b/node_modules/react-native-video/android/src/main/java/com/brentvatne/react/VideoManagerModule.kt
-index 15031e79..fdf1b70e 100644
+index 15031e7..fdf1b70 100644
 --- a/node_modules/react-native-video/android/src/main/java/com/brentvatne/react/VideoManagerModule.kt
 +++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/react/VideoManagerModule.kt
 @@ -44,10 +44,11 @@ class VideoManagerModule(reactContext: ReactApplicationContext?) : ReactContextB

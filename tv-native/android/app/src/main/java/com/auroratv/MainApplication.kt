@@ -5,6 +5,7 @@ import android.content.ComponentCallbacks2
 import com.auroratv.ahead.HeadStart
 import com.auroratv.audio.AudioFx
 import com.auroratv.audio.AudioFxPackage
+import com.auroratv.av.BaseLayer
 import com.auroratv.phone.PhonePackage
 import com.auroratv.ui.AuroraUiPackage
 import com.auroratv.ui.UiTheme
@@ -71,9 +72,11 @@ class MainApplication : Application(), ReactApplication {
 
   override fun onCreate() {
     super.onCreate()
-    // react-native-video hands every ExoPlayer to these (night mode and dialogue boost; the head start)
+    // react-native-video asks these about every film (night mode and dialogue boost; the head start;
+    // Dolby Vision in two layers)
     AudioFx.install()
     HeadStart.install()
+    BaseLayer(this).install()
     loadReactNative(this)
     ReactFontManager.getInstance().addCustomFont("Aurora", UiTheme.letters(this)) // src/typeface.ts
   }

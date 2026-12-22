@@ -1,7 +1,8 @@
-// The server's own stream of a film (a copy, or an encode): its address, asking for one, starting it at
-// a second. A stream only holds what was made since its start, so a far jump makes a new one there.
+// What plays: the film's own file, or the server's stream of it (a copy, or an encode): its address,
+// asking for one, starting it at a second. A stream only holds what was made since its start, so a far jump makes a new one there.
 import {assetUrl, mediaHeaders} from '../../api';
-import {currentCapsId, lastLineKbps, outputsMultichannel} from '../../av';
+import {currentCapsId, lastLineKbps, outputsDolby, outputsMultichannel} from '../../av';
+import {profileFor} from '../../avCaps';
 import {audioPick} from '../../lang';
 import {rememberPick} from '../../navSection';
 import {personNow} from '../../personSync';
@@ -11,6 +12,7 @@ import {track} from '../../usage';
 import {Clock, clockBaseFor, clockFromHeaders} from '../clock';
 import {roomForSurround, streamKbpsOf} from '../lineRoom';
 import {Session, sleep} from '../session';
+import {tuning} from '../tuning';
 import {wayOf} from '../way';
 
 const ASK_MS = 45000;
@@ -18,14 +20,46 @@ const ASK_MS = 45000;
 export const addStream = (p: Session) => {
   p.streamBase = () => p.s.item?.transcodeBase || p.stream?.transcodeBase || null;
 
-  // `caps` is what this box can play, so the film's own sound is kept wherever it can be. `snd=mc`: the
+  // The server had this device's own word that it plays this: what an error then says about the device.
+  p.believe = play => {
+    const v = p.s.item?.video;
+    p.decision = play;
+    p.facts = {videoCodec: v?.codec || null, videoProfile: profileFor(v?.codec, v?.bitDepth), audioCodec: play?.form || p.s.item?.audio?.codec || null};
+  };
+
+  // The file itself, or one the server made for boxes like this one overnight. When the tuning asks for
+  // it the source is opened AT the place, so the first read is where the film goes on.
+  p.playFile = (url, at, heard) => {
+    ++p.gen; // (whatever a stream before it still waits for is over)
+    ++p.probeToken;
+    p.offset = p.clockBase = p.localDur = 0;
+    p.loadedUri = null;
+    p.heard = heard;
+    p.resumeAt = at;
+    if (at > 0 && tuning().resumeAtSource) {
+      p.startAt = {uri: url, ms: Math.round(at * 1000)};
+      p.resumeAt = 0;
+      p.cur = p.buf = p.clockCur = at;
+      p.clockAt = Date.now();
+      p.set({current: at});
+    }
+    p.set({onServer: false, track: heard ? heard.track : null, uri: url});
+  };
+
+  // `caps` is what this box can play, so the film's own sound is kept wherever it can be. `snd`: the
   // film's 5.1 stays 5.1, when this box puts it out, the person did not ask for stereo and the line has
-  // room for it (on a thin line 5.1 stalled where stereo did not).
+  // room for it (on a thin line 5.1 stalled where stereo did not). As Dolby Digital where the TV takes
+  // that; but then nothing here can bring the voices forward in it.
+  const channels = (v: string) => {
+    if (!outputsMultichannel() || personNow()?.surround === 'stereo') return '';
+    const {nightMode, dialogueBoost} = p.s.prefs;
+    const dd = outputsDolby() && !nightMode && !dialogueBoost;
+    return roomForSurround(lastLineKbps(), streamKbpsOf(v, p.s.item), dd) ? (dd ? '&snd=dd' : '&snd=mc') : '';
+  };
   p.streamUrl = (base, sec, v) => {
     const caps = currentCapsId();
-    const surround = outputsMultichannel() && personNow()?.surround !== 'stereo' && roomForSurround(lastLineKbps(), streamKbpsOf(v, p.s.item));
     const dub = p.s.audioIdx;
-    return `${assetUrl(base)}/${Math.max(0, Math.floor(sec || 0))}/index.m3u8?v=${v}${dub > 0 ? `&a=${dub}` : ''}${caps ? `&caps=${caps}` : ''}${surround ? '&snd=mc' : ''}`;
+    return `${assetUrl(base)}/${Math.max(0, Math.floor(sec || 0))}/index.m3u8?v=${v}${dub > 0 ? `&a=${dub}` : ''}${caps ? `&caps=${caps}` : ''}${channels(v)}`;
   };
 
   // `&seek=1` tells the server that a person chose this place: only that may end the stream made for the
@@ -96,7 +130,7 @@ export const addStream = (p: Session) => {
     p.resumeAt = 0; // it begins there: no seek on top
     p.cur = p.buf = p.clockCur = sec;
     p.clockAt = Date.now();
-    p.set({onServer: true, current: sec, buffering: true});
+    p.set({onServer: true, track: null, current: sec, buffering: true});
     const url = p.streamUrl(base, sec, v);
     const g = ++p.gen;
     const askFirst = claimIt && claimFirst(v, p.everPlayed);
@@ -164,8 +198,9 @@ export const addStream = (p: Session) => {
     return way.kind === 'prepared' ? way.prep.kind : way.kind === 'server' ? way.v : 'copy';
   };
 
-  // Another dub: the same second again with that track in it. Its language goes with the person to the
-  // next title; a track that names none changes nothing there.
+  // Another dub: in the film's own file it is there already, and heard at once; else the same second again
+  // with that track in it. Its language goes with the person to the next title; a track that names none
+  // changes nothing there.
   let before: number | null = null; // what is heard while another one is on its way
   let asks = 0;
   p.switchAudio = (idx, label) => {
@@ -181,6 +216,16 @@ export const addStream = (p: Session) => {
     const lang = audioPick((p.s.item?.audioTracks || []).find(t => t.index === idx)?.language);
     if (lang) rememberPick(p.profileId, 'audioLang', lang);
     const at = p.s.seekPreview ?? p.cur;
+    const way = p.s.item && !p.switched && (p.s.onServer ? p.codec === 'copy' : p.loaded) ? wayOf(p.s.item, idx) : null;
+    if (way?.kind === 'direct' && way.told && way.heard) {
+      before = null;
+      const own = !p.s.onServer && !!p.decision; // (the file is what plays)
+      p.believe(way.play);
+      p.heard = way.heard;
+      if (own) p.set({track: way.heard.track});
+      else p.playFile(way.url, at, way.heard);
+      return;
+    }
     p.startStreamAt(base, at, p.formFor(idx), {fallbackToZero: at < 5}).then(ok => {
       if (p.gone || mine !== asks) return; // (one chosen after it goes on asking)
       const was = before!;

@@ -15,7 +15,7 @@
 // The server answers each title with `play` (src/media/playpath.js):
 //   direct     the file as it is — no ffmpeg; the sound passed through or
 //              decoded here
-//   remux      the picture copied, the sound made AAC stereo
+//   remux      the picture copied, the sound made one this box takes
 //   transcode  the picture re-encoded to H.264
 // armPlan / streamPlan read that answer for the player.
 
@@ -129,6 +129,17 @@ const SURROUND_BITSTREAMS = ['ac3', 'eac3', 'eac3-joc', 'dts', 'dtshd', 'truehd'
 export const takesMultichannel = (a: {passthrough?: string[]; maxChannels?: number} | null | undefined): boolean =>
   !!a && ((typeof a.maxChannels === 'number' && a.maxChannels > 2) || (a.passthrough || []).some(x => SURROUND_BITSTREAMS.includes(x)));
 
+/** Does the TV or the soundbar take Dolby Digital as it is? Then a sound the server has to make anew
+ *  comes as that (`&snd=dd`): many of them play decoded 5.1 as stereo. */
+export const takesDolby = (a: {passthrough?: string[]} | null | undefined): boolean => !!a && (a.passthrough || []).includes('ac3');
+
+/** What a report says about playing: the screen's present rate, which every film changes, is left out. */
+export const saysOf = (r: CapsReport): string => JSON.stringify([r.video, r.hdr, r.dv, r.audio, r.display?.modes || []]);
+/** Something this box could do a moment ago is missing: a screen or a soundbar that is just coming up
+ *  says less than it can. */
+export const saysLess = (was: CapsReport, now: CapsReport): boolean =>
+  was.hdr.some(x => !now.hdr.includes(x)) || was.audio.passthrough.some(x => !now.audio.passthrough.includes(x));
+
 // ------------------------------------------------------------ the decision
 export type Play = {
   v?: number;
@@ -140,7 +151,8 @@ export type Play = {
   container?: boolean;
   fps?: number;
   why?: string[];
-  tracks?: {index: number; audio: string}[];
+  /** every sound track; `best`: the one to play in its place here (same language, better sound) */
+  tracks?: {index: number; audio: string; form?: string; best?: number}[];
   guessed?: boolean;
 };
 
@@ -151,20 +163,29 @@ export const readPlay = (x: unknown): Play | null => {
   return p.mode === 'direct' || p.mode === 'remux' || p.mode === 'transcode' ? p : null;
 };
 
-/** How a library title starts, by the server's decision: the file itself, the
- *  copy (`copy`), or the encode (`h264`). null = no decision to go by — the
- *  player's own rule stands (Player.tsx arming). A chosen dub other than the
- *  first track always goes through the copy (only the server maps another
- *  track in), whatever the decision. */
+/** The decision for one of the file's sound tracks (the server's word is about the first), or null when
+ *  it says nothing about that track. */
+export const playOf = (play: Play | null, audioIdx: number): Play | null => {
+  if (!play) return null;
+  const t = (play.tracks || []).find(x => x.index === audioIdx);
+  if (!t) return audioIdx > 0 ? null : play;
+  const asItIs = !!play.decodes && !!play.container && t.audio !== 'convert';
+  return {...play, mode: asItIs ? 'direct' : play.mode === 'transcode' ? 'transcode' : 'remux', audio: t.audio as Play['audio'], form: t.form};
+};
+/** The track to start on where `audioIdx` is the person's: the best sound of the same language. */
+export const bestTrack = (play: Play | null, audioIdx: number): number => play?.tracks?.find(t => t.index === audioIdx)?.best ?? audioIdx;
+
+/** How a library title starts, by the server's decision: the file itself, the copy (`copy`), or the
+ *  encode (`h264`). null = no decision to go by: the player's own rule stands (playback/way.ts). */
 export const armPlan = (
   play: Play | null,
   o: {audioIdx: number; hasVideoUrl: boolean; hasBase: boolean},
 ): 'direct' | 'copy' | 'h264' | null => {
   if (!play || !o.hasBase) return null;
   if (!o.hasVideoUrl) return 'h264';
-  if (play.mode === 'transcode') return 'h264';
-  if (o.audioIdx > 0) return 'copy';
-  return play.mode === 'direct' ? 'direct' : 'copy';
+  const own = playOf(play, o.audioIdx);
+  if (!own) return play.mode === 'transcode' ? 'h264' : 'copy';
+  return own.mode === 'direct' ? 'direct' : own.mode === 'transcode' ? 'h264' : 'copy';
 };
 
 // ------------------------------------------------------------ made overnight
@@ -173,7 +194,7 @@ export const armPlan = (
  *  file itself would be converted live — a copy with the sound made AAC, or
  *  a 1080p H.264. The website's rule, to the letter (public/js/screens/
  *  player.js preparedFor). */
-export type Prepared = {url: string; kind: 'copy' | 'h264'; audioIndex?: number; height?: number; sizeBytes?: number; why?: string};
+export type Prepared = {url: string; kind: 'copy' | 'h264'; audioIndex?: number; height?: number; sizeBytes?: number; play?: unknown; why?: string};
 
 /** The prepared file to open in place of the title's own, or null: only one
  *  the server sent (a /stream/prepared/ address of a known kind), and only
@@ -234,18 +255,23 @@ export const lieFrom = (
   return null;
 };
 
+/** The Dolby Digital the server made for this box (`snd=dd`) was not taken. */
+export const dolbyRefused = (err: {detail?: string; code?: string}): boolean => AUDIO_SINK.test(String(err.detail || '')) || SINK_CODES.includes(String(err.code || ''));
+
 /** A direct start whose sound NO renderer took: ExoPlayer does not fail on a
  *  track it cannot play — it plays the picture without it (the track is left
  *  unselected). When the server's decision said this box passes the track
  *  through or decodes it, that was a lie: what it was, or null when the sound
- *  is fine (some track selected, no tracks at all, or no decision). */
+ *  is fine (some track selected, no tracks at all, or no decision). `wanted`: the track that was asked
+ *  for by its place; another one in its stead is no better than none. */
 export const silentLie = (
   tracks: {selected?: boolean}[] | null | undefined,
   play: Play | null,
   audioCodec: string | null | undefined,
+  wanted: number | null = null,
 ): Lies | null => {
   if (!play || play.mode !== 'direct' || !Array.isArray(tracks) || !tracks.length) return null;
-  if (tracks.some(t => t && t.selected)) return null;
+  if (wanted != null && tracks[wanted] ? tracks[wanted].selected : tracks.some(t => t && t.selected)) return null;
   if (play.audio === 'passthrough' && play.form) return {passthrough: [play.form]};
   if (play.audio === 'decode' && audioCodec) return {decode: [audioCodec]};
   return null;

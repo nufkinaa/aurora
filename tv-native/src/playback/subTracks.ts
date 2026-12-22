@@ -69,7 +69,7 @@ export const audioTitleExtra = (title: unknown, lang: string, tag?: unknown): st
   return t;
 };
 
-type AudioLike = {index: number; language?: string | null; title?: string | null; label?: string | null};
+type AudioLike = {index: number; language?: string | null; title?: string | null; label?: string | null; original?: boolean; side?: boolean; sound?: string};
 
 export const audioLabel = (t: AudioLike): string => {
   const lang = langName(t.language);
@@ -81,6 +81,14 @@ export const audioLabel = (t: AudioLike): string => {
 export const audioName = (t: AudioLike): string => {
   const l = typeof t.label === 'string' ? t.label.trim() : '';
   return l || audioLabel(t);
+};
+/** Beside its name: whether it is the film's own language, where there are others, and how good it is. */
+export const audioSub = (t: AudioLike, all: AudioLike[]): string | null =>
+  t.side ? null : [t.original && all.some(x => !x.original) ? 'Original' : '', t.sound || ''].filter(Boolean).join(' · ') || null;
+/** Its name where nothing stands beside it: told from the others of that name by its sound. */
+export const audioFull = (t: AudioLike, all: AudioLike[]): string => {
+  const name = audioName(t);
+  return t.sound && all.some(x => x.index !== t.index && audioName(x) === name) ? `${name} · ${t.sound}` : name;
 };
 
 type SubLike = {

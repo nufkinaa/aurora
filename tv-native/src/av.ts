@@ -4,7 +4,8 @@
 //
 //   reportCaps()        once per launch per server: what this box can play
 //                       (getCapabilities → buildReport) → POST /api/caps → the
-//                       id the title reads carry (?caps=, api.ts capsQuery)
+//                       id the title reads carry (?caps=, api.ts itemPath);
+//                       and again when the screen or the sound output changed
 //   matchFrameRate(fps) the screen to the film's frame rate before the film
 //                       starts (a non-seamless mode switch: the HDMI blink),
 //                       resolved once the screen has settled
@@ -17,15 +18,16 @@
 //   noteLie(lie)        a capability that turned out false: kept, and the
 //                       report sent again without it
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {NativeModules} from 'react-native';
+import {AppState, DeviceEventEmitter, NativeModules} from 'react-native';
 import {isPhone} from './formFactor';
-import {buildReport, FRAME_RATE_WAIT_MS, Lies, mergeLies, NativeAv, takesMultichannel} from './avCaps';
+import {buildReport, FRAME_RATE_WAIT_MS, Lies, mergeLies, NativeAv, saysLess, saysOf, takesDolby, takesMultichannel} from './avCaps';
 
 type AvNative = {
   getCapabilities: () => Promise<NativeAv>;
   matchFrameRate: (fps: number, waitMs: number, settleMs: number) => Promise<FrameRateResult>;
   restoreFrameRate: (delayMs: number) => void;
   setPassthrough: (on: boolean) => void;
+  watchOutputs?: () => void;
   setPlayerTuning?: (fastStartMs: number, fastStartRatioPct: number, bodyTimeoutMs: number, realBuffer: boolean, bufferCap: boolean) => void;
 };
 type FrameRateResult = {switched: boolean; reason?: string; fromHz?: number; toHz?: number; ms?: number; soundMs?: number; timedOut?: boolean};
@@ -50,12 +52,16 @@ export const currentCapsId = (): string | null => capsId;
 // (avCaps.ts takesMultichannel)? From this launch's report, else the last
 // launch's answer; false until either is known (stereo, as always).
 let multichannel: boolean | null = null;
+let dolby = false; // …and Dolby Digital as it is
 AsyncStorage.getItem(MC_KEY)
   .then(v => {
-    if (multichannel == null && (v === '1' || v === '0')) multichannel = v === '1';
+    if (multichannel != null || !v) return;
+    multichannel = v !== '0';
+    dolby = v === 'dolby';
   })
   .catch(() => {});
 export const outputsMultichannel = (): boolean => multichannel === true;
+export const outputsDolby = (): boolean => dolby;
 
 // [round 3] The line this TV last measured (kbit/s; playback/lineRoom.ts reads
 // it from the player's buffer), kept for the next launch. A week old is
@@ -97,8 +103,43 @@ const loadLies = async (): Promise<Lies> => {
   }
 };
 
+const LESS_AGAIN_MS = 5000;
+const read = async (n: AvNative) => {
+  const [caps, lies] = await Promise.all([n.getCapabilities(), loadLies()]);
+  return buildReport(caps, lies, isPhone() ? 'phone' : 'tv');
+};
+let said: Awaited<ReturnType<typeof read>> | null = null;
+
+// The screen or the sound output is another one than when it was asked, or only now awake: a box that
+// starts before its TV can do nothing, by its own word, and every HDR film came to it made anew.
+let looking = false;
+const lookAgain = async () => {
+  const n = native();
+  if (!n || !said || !lastPost || !reportedFor || looking) return;
+  looking = true;
+  try {
+    let now = await read(n);
+    if (saysLess(said, now)) {
+      await new Promise<void>(r => setTimeout(r, LESS_AGAIN_MS));
+      now = await read(n);
+    }
+    if (saysOf(now) !== saysOf(said)) await reportCaps(lastPost, reportedFor, true);
+  } catch {
+  } finally {
+    looking = false;
+  }
+};
+let watching = false;
+const watchOutputs = (n: AvNative) => {
+  if (watching || !n.watchOutputs) return;
+  watching = true;
+  n.watchOutputs();
+  DeviceEventEmitter.addListener('AuroraAvOutputs', lookAgain);
+  AppState.addEventListener('change', s => s === 'active' && lookAgain());
+};
+
 /** Say what this box can play, to the server at `serverKey` (once per launch
- *  per server; `force` sends it again — after a lie). */
+ *  per server; `force` sends it again — after a lie, or another screen). */
 export const reportCaps = (post: (r: unknown) => Promise<{id?: string}>, serverKey: string, force = false): Promise<string | null> => {
   const n = native();
   if (!n) return Promise.resolve(null);
@@ -107,10 +148,11 @@ export const reportCaps = (post: (r: unknown) => Promise<{id?: string}>, serverK
   reportedFor = serverKey;
   reporting = (async () => {
     try {
-      const [caps, lies] = await Promise.all([n.getCapabilities(), loadLies()]);
-      const report = buildReport(caps, lies, isPhone() ? 'phone' : 'tv');
+      const report = (said = await read(n));
       multichannel = takesMultichannel(report.audio);
-      AsyncStorage.setItem(MC_KEY, multichannel ? '1' : '0').catch(() => {});
+      dolby = takesDolby(report.audio);
+      AsyncStorage.setItem(MC_KEY, dolby ? 'dolby' : multichannel ? '1' : '0').catch(() => {});
+      watchOutputs(n);
       const res = await post(report);
       if (res && typeof res.id === 'string' && /^[0-9a-f]{16}$/.test(res.id)) {
         capsId = res.id;
@@ -131,6 +173,7 @@ export const reportCaps = (post: (r: unknown) => Promise<{id?: string}>, serverK
  *  the report sent again without it (the next title already plays by it). */
 export const noteLie = async (lie: Lies | null) => {
   if (!lie) return;
+  if (lie.passthrough?.includes('ac3')) dolby = false; // (at once: the next address is made now)
   try {
     const next = mergeLies(await loadLies(), lie);
     await AsyncStorage.setItem(LIES_KEY, JSON.stringify({at: Date.now(), lies: next}));

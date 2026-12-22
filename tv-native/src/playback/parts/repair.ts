@@ -5,7 +5,7 @@
 import {useEffect} from 'react';
 import type {VideoRef} from 'react-native-video';
 import {noteLie} from '../../av';
-import {lieFrom} from '../../avCaps';
+import {dolbyRefused, lieFrom} from '../../avCaps';
 import {party} from '../../party';
 import {fallbackFrom} from '../../startline';
 import {playerError} from '../../telemetry';
@@ -226,6 +226,18 @@ export const addRepair = (p: Session) => {
     });
   };
 
+  // The server made this film's sound Dolby Digital for this TV, and the TV does not take it after all:
+  // the same place again without it.
+  p.madeDolby = () => p.s.onServer && !!p.s.uri?.includes('&snd=dd');
+  p.noDolby = from => {
+    const base = p.streamBase();
+    if (!base) return false;
+    noteLie({passthrough: ['ac3']});
+    p.mark('decision', {mode: p.codec, why: 'no dolby'});
+    p.startStream(base, from, p.codec);
+    return true;
+  };
+
   p.failed = (e?: PlayerErr) => {
     const detail = `${e?.error?.errorString || ''} ${e?.error?.errorException || ''}`;
     const code = e?.error?.errorCode;
@@ -240,6 +252,7 @@ export const addRepair = (p: Session) => {
       p.claimHeld = p.gen;
       return p.set({buffering: true});
     }
+    if (p.madeDolby() && !p.everPlayed && dolbyRefused({detail, code}) && p.noDolby(p.offset)) return;
     if (p.everPlayed && !p.isTorrent) return playedAndFailed(detail.trim());
     if (p.s.onServer && base && (p.everPlayed || /PlaylistStuck|playlist|Source error/i.test(detail))) return streamAgain(base);
     if (p.everPlayed) {

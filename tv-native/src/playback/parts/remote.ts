@@ -5,7 +5,7 @@ import {langOf} from '../../lang';
 import {notifyRemote, registerRemotePlayer} from '../../remote/player';
 import type {NowState} from '../../remote/protocol';
 import type {Session} from '../session';
-import {audioName} from '../subTracks';
+import {audioFull} from '../subTracks';
 import {episodeOf, seasonOf} from './label';
 import {trackOn} from './subtitles';
 
@@ -38,7 +38,7 @@ const now = (p: Session): NowState | null => {
     nextLabel: next ? next.label : null,
     subs: tracks.map(t => ({id: t.key, label: t.label, lang: t.lang || langOf(t) || null})),
     sub: subKey,
-    audios: dubs.map(t => ({id: String(t.index), label: audioName(t), lang: t.language || null})),
+    audios: dubs.map(t => ({id: String(t.index), label: audioFull(t, dubs), lang: t.language || null})),
     audio: dubs.length ? String(audioIdx) : null,
     subDelay: on ? p.s.delays[on.url] || 0 : 0,
   };
@@ -82,7 +82,7 @@ export const useRemote = (p: Session) => {
       },
       setAudio: key => {
         const t = (p.s.item?.audioTracks || []).find(x => String(x.index) === key);
-        if (t) touched(() => p.switchAudio(t.index, audioName(t)));
+        if (t) touched(() => p.switchAudio(t.index, audioFull(t, p.s.item?.audioTracks || [])));
         return !!t;
       },
       subDelay: () => now(p)?.subDelay ?? 0,

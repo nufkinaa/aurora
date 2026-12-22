@@ -1,29 +1,40 @@
 // How a library file plays here: as it is, as the copy made overnight, or through the server.
 import {assetUrl, Item} from '../api';
-import {armPlan, Play, Prepared, preparedFor, readPlay} from '../avCaps';
+import {armPlan, bestTrack, Play, playOf, Prepared, preparedFor, readPlay} from '../avCaps';
 import {sameAudio} from '../lang';
 import {profilePick} from '../navSection';
 
+/** Which of a file's sound tracks is played, by its place, and how many there should be. Null: the only one. */
+export type Heard = {track: number; of: number} | null;
 type Way =
-  | {kind: 'prepared'; url: string; prep: Prepared}
+  | {kind: 'prepared'; url: string; prep: Prepared; heard: Heard}
   | {kind: 'server'; v: 'copy' | 'h264'; play: Play | null; told: boolean}
-  | {kind: 'direct'; url: string; play: Play | null; told: boolean};
+  | {kind: 'direct'; url: string; play: Play | null; told: boolean; heard: Heard};
 
-// The dub it starts in: the language this person chose last time, else the film's own. Compared as
-// languages: "he" of one file is "heb" of the next.
+// The dub it starts in: the language this person chose last time, else the film's own; never the makers
+// talking over it. Compared as languages: "he" of one file is "heb" of the next. And of that language the
+// best sound this device gives: a film often begins with its plainest.
 export const dubFor = (profileId: string, item: Item): number => {
   const list = item.audioTracks || [];
   const liked = profilePick(profileId, 'audioLang');
-  const pick = (liked && list.find(t => sameAudio(t.language, liked))) || list.find(t => t.original);
-  return pick && pick.index > 0 ? pick.index : 0;
+  const film = list.filter(t => !t.side);
+  const pick = (liked && film.find(t => sameAudio(t.language, liked))) || list.find(t => t.original);
+  return bestTrack(readPlay(item.play), pick && pick.index > 0 ? pick.index : 0);
 };
 
-// The server knows what this box plays and passes through (av.ts): where it says "as it is", a Dolby or
-// DTS track goes out untouched. Without its word (`told`: false), a sound the scanner calls unplayable,
+const heardOf = (track: number, of: number): Heard => (of > 1 ? {track, of} : null);
+
+// The server knows what this box plays and passes through (av.ts): where it says "as it is", the file
+// itself is played, whichever of its sounds is heard, and a Dolby or DTS track goes out untouched. Without
+// its word (`told`: false), a sound the scanner calls unplayable,
 // another dub or a missing file mean the copy.
 export const wayOf = (it: Item, dub: number): Way => {
   const prep = preparedFor(it.prepared, dub);
-  if (prep) return {kind: 'prepared', url: assetUrl(prep.url) as string, prep};
+  if (prep) {
+    // (the film's own channels lie beside the stereo in it)
+    const own = readPlay(prep.play);
+    return {kind: 'prepared', url: assetUrl(prep.url) as string, prep, heard: heardOf(bestTrack(own, 0), own?.tracks?.length || 0)};
+  }
   const base = it.transcodeBase;
   const play = readPlay(it.play);
   const plan = armPlan(play, {audioIdx: dub, hasVideoUrl: !!it.videoUrl, hasBase: !!base});
@@ -31,5 +42,5 @@ export const wayOf = (it: Item, dub: number): Way => {
   if (!plan && base && ((it.audio && it.audio.compatible === false) || !it.videoUrl || dub > 0)) {
     return {kind: 'server', v: it.videoUrl ? 'copy' : 'h264', play, told: false};
   }
-  return {kind: 'direct', url: assetUrl(it.videoUrl) as string, play, told: plan === 'direct'};
+  return {kind: 'direct', url: assetUrl(it.videoUrl) as string, play: playOf(play, dub), told: plan === 'direct', heard: heardOf(dub, it.audioTracks?.length || 0)};
 };

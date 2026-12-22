@@ -3,7 +3,7 @@
 // caught lying about), how the player reads the server's decision, which
 // failures count as a lie, and when the screen is asked for the film's
 // frame rate. Plus the two person-level settings it brings.
-import {armPlan, buildReport, lieFrom, mergeLies, NativeAv, profileFor, readPlay, silentLie, streamPlan, wantsFrameRate} from '../../src/avCaps';
+import {armPlan, bestTrack, buildReport, lieFrom, mergeLies, NativeAv, Play, playOf, profileFor, readPlay, saysLess, saysOf, silentLie, streamPlan, takesDolby, wantsFrameRate} from '../../src/avCaps';
 import {streamPlayItem} from '../../src/playBest';
 import {PERSON_DEFAULTS, readPerson} from '../../src/personPrefs';
 
@@ -151,5 +151,46 @@ describe('the two settings follow the person', () => {
     expect(PERSON_DEFAULTS.surround).toBe('auto');
     expect(readPerson({matchFrameRate: 'off', surround: 'stereo'})).toEqual({matchFrameRate: 'off', surround: 'stereo'});
     expect(readPerson({matchFrameRate: true, surround: 'dolby'})).toEqual({});
+  });
+});
+
+describe('every sound track of the file', () => {
+  const tracks = [
+    {index: 0, audio: 'convert', best: 1},
+    {index: 1, audio: 'passthrough', form: 'ac3'},
+    {index: 2, audio: 'decode', form: 'aac'},
+  ];
+  const film: Play = {mode: 'remux', audio: 'convert', decodes: true, container: true, tracks};
+  const o = {hasVideoUrl: true, hasBase: true};
+  test('the file itself, whichever of them is heard, where this box takes that one', () => {
+    expect(playOf(film, 1)).toMatchObject({mode: 'direct', audio: 'passthrough', form: 'ac3'});
+    expect(armPlan(film, {...o, audioIdx: 1})).toBe('direct');
+    expect(armPlan(film, {...o, audioIdx: 2})).toBe('direct');
+    expect(armPlan(film, {...o, audioIdx: 0})).toBe('copy');
+    expect(armPlan(film, {...o, audioIdx: 7})).toBe('copy');
+    expect(playOf(film, 7)).toBeNull();
+  });
+  test('never the file where its picture or its container does not play', () => {
+    expect(armPlan({...film, container: false}, {...o, audioIdx: 1})).toBe('copy');
+    expect(armPlan({...film, mode: 'transcode', decodes: false}, {...o, audioIdx: 1})).toBe('h264');
+  });
+  test('the best sound of that language', () => {
+    expect([bestTrack(film, 0), bestTrack(film, 2), bestTrack(null, 3)]).toEqual([1, 2, 3]);
+  });
+  test('another one plays than was asked for: as bad as none', () => {
+    const play = playOf(film, 1);
+    expect(silentLie([{selected: true}, {selected: false}], play, 'ac3', 1)).toEqual({passthrough: ['ac3']});
+    expect(silentLie([{selected: false}, {selected: true}], play, 'ac3', 1)).toBeNull();
+  });
+});
+
+describe('another screen, another soundbar', () => {
+  const asleep = buildReport({...MITV, hdr: [], passthrough: []});
+  const awake = buildReport(MITV);
+  test('says less while it is coming up, more when it is awake; the present rate says nothing', () => {
+    expect([saysLess(awake, asleep), saysLess(asleep, awake)]).toEqual([true, false]);
+    expect(saysOf(asleep)).not.toBe(saysOf(awake));
+    expect(saysOf(buildReport({...MITV, display: {...MITV.display, hz: 24}}))).toBe(saysOf(awake));
+    expect([takesDolby(awake.audio), takesDolby(asleep.audio)]).toEqual([true, false]);
   });
 });

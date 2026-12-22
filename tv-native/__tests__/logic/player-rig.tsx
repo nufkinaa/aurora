@@ -90,7 +90,7 @@ jest.mock('react-native-video', () => {
       return null;
     },
     BufferingStrategyType: {DEFAULT: 'Default', DEPENDING_ON_MEMORY: 'DependingOnMemory'},
-    SelectedTrackType: {DISABLED: 'disabled'},
+    SelectedTrackType: {DISABLED: 'disabled', INDEX: 'index'},
     ViewType: {SURFACE: 1},
   };
 });

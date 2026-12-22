@@ -25,6 +25,7 @@ import {StopKind, watchNew} from './recovery';
 import {scrubClosed, ScrubSession, Settle} from './scrubAccel';
 import type {ScrubPics} from './ScrubThumb';
 import type {Track as SubTrack} from './subTracks';
+import type {Heard} from './way';
 
 export const PHONE = isPhone();
 // what the play marks call this app
@@ -66,6 +67,7 @@ export type Shown = {
   rate: number;
   panel: Panel | null;
   audioIdx: number;
+  track: number | null; // which of the file's sounds the native player plays; null: its only one
   subs: SubtitleTrack[];
   tracks: Track[];
   subKey: string | null; // null: off
@@ -176,6 +178,7 @@ const moving = (lastTouch: number) => ({
   resumed: 0,
   facts: {} as {videoCodec?: string | null; videoProfile?: string | null; audioCodec?: string | null},
   audioChosen: false,
+  heard: null as Heard,
   fill: null as Fill,
   armedAt: 0,
   keys: null as number[] | null,
@@ -236,6 +239,8 @@ type Does = {
   // the source
   streamBase: () => string | null;
   streamUrl: (base: string, sec: number, v: VCodec) => string;
+  believe: (play: Play | null) => void;
+  playFile: (url: string, at: number, heard: Heard) => void;
   startStream: (base: string, sec: number, v: VCodec, claim?: boolean, clock?: Clock | null) => void;
   startStreamAt: (base: string, target: number, v: VCodec, o?: {fallbackToZero?: boolean}) => Promise<boolean>;
   fetchRegion: (sec: number) => Promise<void>;
@@ -269,6 +274,8 @@ type Does = {
   lower: (v?: VCodec) => void;
   keepWaiting: () => void;
   failed: (e?: {error?: {errorString?: string; errorException?: string; errorCode?: string}}) => void;
+  madeDolby: () => boolean;
+  noDolby: (from: number) => boolean;
   cameBack: () => void;
   stopRepairs: () => void;
   onLoad: (d: OnLoadData) => void;
@@ -333,6 +340,7 @@ const first = (gateOpen: boolean): Shown => ({
   rate: 1,
   panel: null,
   audioIdx: 0,
+  track: null,
   subs: [],
   tracks: [],
   subKey: null,

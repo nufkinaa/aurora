@@ -2,7 +2,7 @@
 // draws around them. What it does is in parts/, each file one thing, over one shared session.
 import React from 'react';
 import {StyleSheet, View} from 'react-native';
-import Video, {BufferingStrategyType} from 'react-native-video';
+import Video, {BufferingStrategyType, SelectedTrackType} from 'react-native-video';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {useApp} from '../AppContext';
 import type {RootStackParamList} from '../navigation';
@@ -62,6 +62,7 @@ export function Film({p, source, shell}: Of & {source: React.ComponentProps<type
       resizeMode={shell ? shell.resizeMode : 'contain'}
       progressUpdateInterval={1000}
       selectedTextTrack={NO_NATIVE_TEXT}
+      selectedAudioTrack={s.track != null ? {type: SelectedTrackType.INDEX, value: s.track} : undefined}
       showNotificationControls={PHONE}
       onLoad={p.onLoad}
       onReadyForDisplay={() => {

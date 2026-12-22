@@ -2,6 +2,9 @@ package com.auroratv
 
 import android.content.Context
 import android.hardware.display.DisplayManager
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.media.MediaCodecList
 import android.os.Build
 import android.os.Handler
@@ -20,6 +23,7 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.WritableMap
+import com.facebook.react.modules.core.DeviceEventManagerModule
 import java.util.concurrent.FutureTask
 import kotlin.concurrent.thread
 
@@ -35,6 +39,9 @@ import kotlin.concurrent.thread
  *    bitstreams the TV / soundbar takes as they are — asked of media3's own
  *    AudioCapabilities, so the answer IS the one ExoPlayer acts on when it
  *    decides to pass a track through; and the screen's modes.
+ *  - watchOutputs(): "AuroraAvOutputs" once the screen or the sound output has
+ *    changed and been quiet for a moment (a TV that woke up after its box, a
+ *    soundbar switched on): the capabilities are worth reading again.
  *  - matchFrameRate(fps, waitMs, settleMs): the screen to the mode that shows
  *    the film without judder (ModePick.kt), by the activity window's
  *    preferredDisplayModeId. WHY THAT AND NOT Surface.setFrameRate: on Android
@@ -170,6 +177,43 @@ class AvModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
     }
     return out
   }
+
+  // A box often starts before its screen has said what it is; asked then, it can do nothing. The blink
+  // of our own frame-rate change passes within the quiet.
+  private var watching = false
+  private val changed = Runnable {
+    try {
+      ctx.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java).emit("AuroraAvOutputs", null)
+    } catch (_: Throwable) {}
+  }
+
+  @ReactMethod
+  fun watchOutputs() {
+    main.post {
+      if (watching) return@post
+      watching = true
+      val since = SystemClock.uptimeMillis()
+      val later = {
+        main.removeCallbacks(changed)
+        main.postDelayed(changed, OUTPUTS_QUIET_MS)
+      }
+      try {
+        (ctx.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).registerDisplayListener(object : DisplayManager.DisplayListener {
+          override fun onDisplayAdded(displayId: Int) { later() }
+          override fun onDisplayRemoved(displayId: Int) { later() }
+          override fun onDisplayChanged(displayId: Int) { later() }
+        }, main)
+        (ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager).registerAudioDeviceCallback(object : AudioDeviceCallback() {
+          // (on registering it is told of the ones that are there: nothing new)
+          override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) { if (SystemClock.uptimeMillis() - since > 1000) later() }
+          override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) { later() }
+        }, main)
+      } catch (_: Throwable) {}
+    }
+  }
+
+  @ReactMethod fun addListener(name: String) {}
+  @ReactMethod fun removeListeners(count: Double) {}
 
   /** What the TV or the soundbar takes as it is, and in how many channels: ExoPlayer's own answer
    *  (DefaultAudioSink asks exactly this). */
@@ -313,5 +357,6 @@ class AvModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
     /** Read by react-native-video's audio sink (the patch): "0" = plain stereo PCM only. */
     const val PASSTHROUGH_PROP = "aurora.audio.passthrough"
     private const val SOUND_WAIT_MS = 2000L
+    private const val OUTPUTS_QUIET_MS = 3000L
   }
 }

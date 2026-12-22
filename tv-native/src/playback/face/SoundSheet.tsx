@@ -11,7 +11,7 @@ import {delayWords, LangLine, langLines} from '../langLines';
 import {trackOn} from '../parts/subtitles';
 import {resyncMode, undoable} from '../resync';
 import type {Session, Track} from '../session';
-import {audioName} from '../subTracks';
+import {audioFull, audioName, audioSub} from '../subTracks';
 
 const {colors, fontSize} = theme;
 const STEP_S = 0.5;
@@ -96,9 +96,9 @@ export default function SoundSheet({p, fxWhy}: {p: Session; fxWhy: string | null
               key={t.index}
               uiId="player.audio.pick"
               label={audioName(t)}
-              sub={t.original ? 'Original' : null}
+              sub={audioSub(t, dubs)}
               on={audioIdx === t.index}
-              onPress={() => audioIdx !== t.index && p.switchAudio(t.index, audioName(t))}
+              onPress={() => audioIdx !== t.index && p.switchAudio(t.index, audioFull(t, dubs))}
             />
           ))
         : null}

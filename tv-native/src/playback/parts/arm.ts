@@ -3,7 +3,7 @@
 import {useEffect} from 'react';
 import {assetUrl} from '../../api';
 import {matchFrameRate, restoreFrameRate, setPassthrough, setPlayerTuning} from '../../av';
-import {profileFor, readPlay, wantsFrameRate} from '../../avCaps';
+import {readPlay, wantsFrameRate} from '../../avCaps';
 import {clearImageMemory} from '../../perfTier';
 import {personNow} from '../../personSync';
 import {audioForLang} from '../../remote/playItem';
@@ -32,19 +32,6 @@ const arm = (p: Session) => {
   if (!p.audioChosen) pickDub(p);
   const dub = p.s.audioIdx;
 
-  // The file itself, or one the server made for boxes like this one overnight. When the tuning asks for
-  // it the source is opened AT the place, so the first read is where the film goes on.
-  const direct = (url: string) => {
-    if (at > 0 && tuning().resumeAtSource) {
-      p.startAt = {uri: url, ms: Math.round(at * 1000)};
-      p.resumeAt = 0;
-      p.cur = p.buf = p.clockCur = at;
-      p.clockAt = Date.now();
-      p.set({current: at});
-    }
-    p.set({uri: url});
-  };
-
   if (p.stream) {
     // (its sound or picture is one this box is known not to take: the copy at once)
     if (p.stream.needsTranscode && base) {
@@ -59,19 +46,17 @@ const arm = (p: Session) => {
     if (way.kind === 'prepared') {
       p.decision = null; // (nothing is learnt about the title's own file from this one)
       p.mark('decision', {mode: 'prepared', kind: way.prep.kind});
-      direct(way.url);
+      p.playFile(way.url, at, way.heard);
     } else if (way.kind === 'server') {
       // (the place is in its start, and not a seek after it)
       if (way.told) p.mark('decision', {mode: way.v, audio: way.play?.audio || null});
       p.startStream(base as string, at, way.v);
     } else {
       if (way.told) {
-        const vc = it.video?.codec || null;
-        p.decision = way.play;
-        p.facts = {videoCodec: vc, videoProfile: profileFor(vc, it.video?.bitDepth), audioCodec: way.play?.form || it.audio?.codec || null};
+        p.believe(way.play);
         p.mark('decision', {mode: 'direct', audio: way.play?.audio || null, form: way.play?.form || null});
       }
-      direct(way.url);
+      p.playFile(way.url, at, way.heard);
     }
   }
   p.startMs.armed = Date.now() - p.openedAt;
