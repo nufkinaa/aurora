@@ -77,6 +77,7 @@ const DEVICE: Record<string, Record<string, string>> = {
   'phone/arrivals.ts': {subs: 'listeners (the dock)'},
   'phone/old/theme.ts': {E_WORDS: 'a constant (goes with the old names)'},
   'phone/ui/Bone.tsx': {shown: 'how many waiting shapes are on the screen', loop: 'the one breath they all share'},
+  'phone/ui/foot.ts': {standing: 'what stands above the dock on this phone', subs: 'listeners'},
   'phone/ui/Hero.tsx': {drawn: 'where the ink is in a drawn name, by its picture address'},
   'phone/tabs.ts': {subs: 'listeners (the tab bar, the tab host)', reselect: 'listeners (a tab scrolls to its top)'},
   'phone/offline/store.ts': {
@@ -104,8 +105,6 @@ const DEVICE: Record<string, Record<string, string>> = {
     timer: 'a timer (the look at the line)',
     subs: 'listeners',
     here: "the app's one handler (store.ts: is this title on this phone)",
-    shown: 'whether the No connection line is on screen',
-    shownSubs: 'listeners (the toasts)',
   },
   'phone/offline/smartNext.ts': {checking: 'a flag: a look is running (it reads the active profile when it runs)'},
   'phone/navigation.tsx': {lastPlayKey: 'the player screen last looked at (a route key, once per screen)'},

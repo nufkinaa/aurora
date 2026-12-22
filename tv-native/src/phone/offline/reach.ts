@@ -50,22 +50,3 @@ export const knowHere = (fn: typeof here) => {
   here = fn;
 };
 export const useRests = (i: HeroItem): boolean => useSyncExternalStore(watch, () => away !== null && !here(i));
-
-// ---- the line is on show: a toast stands above it ----
-/** Its height, and what is under and over it. */
-export const PILL_LIFT = 58;
-let shown = false;
-const shownSubs = new Set<() => void>();
-export const setPillShown = (on: boolean) => {
-  if (on === shown) return;
-  shown = on;
-  for (const fn of [...shownSubs]) fn();
-};
-export const usePillShown = () =>
-  useSyncExternalStore(
-    fn => {
-      shownSubs.add(fn);
-      return () => shownSubs.delete(fn);
-    },
-    () => shown,
-  );

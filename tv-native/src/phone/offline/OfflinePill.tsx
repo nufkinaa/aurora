@@ -7,9 +7,10 @@ import {useMe} from '../../navSection';
 import {pushPhone} from '../nav';
 import {useTab} from '../tabs';
 import {useDockHeight} from '../ui/Dock';
+import {useStands} from '../ui/foot';
 import Tap from '../ui/Tap';
 import {colors, edge, FIXED, motion, radius, size, type} from '../theme';
-import {awayWords, setPillShown, useAway} from './reach';
+import {awayWords, useAway} from './reach';
 
 const HIDDEN = ['Player', 'OfflinePlayer', 'Remote', 'Downloads'];
 
@@ -23,9 +24,8 @@ export default function OfflinePill({route}: {route: string}) {
   useEffect(() => {
     if (shown) Animated.timing(up, {toValue: 1, duration: motion.screen, useNativeDriver: true}).start();
     else up.setValue(0);
-    setPillShown(shown);
-    return () => setPillShown(false);
   }, [shown, up]);
+  useStands('line', shown ? size.tap + 14 : 0);
   if (!shown) return null;
   return (
     <View pointerEvents="box-none" style={[s.wrap, {bottom: dock + 14}]}>

@@ -15,7 +15,7 @@ import {phoneNative} from '../native';
 import {usePNav} from '../nav';
 import {onReselect, useTab} from '../tabs';
 import Btn, {IconBtn} from '../ui/Btn';
-import {useDockHeight} from '../ui/Dock';
+import {useDockSpace} from '../ui/Dock';
 import Empty from '../ui/Empty';
 import Grid, {BoneGrid, Group, GridList} from '../ui/Grid';
 import Head from '../ui/Head';
@@ -35,7 +35,7 @@ export default function MyList() {
   const tab = useTab();
   const {data, failed, read, view, setView, takeOff, putBack} = useMyList(profileId, focused && (tab === 'list' || nav.canGoBack()));
   const top = useTop();
-  const dock = useDockHeight();
+  const dock = useDockSpace();
   const list = useRef<GridList>(null);
   useEffect(() => onReselect(t => t === 'list' && list.current?.scrollToOffset({offset: 0, animated: true})), []);
 
@@ -109,6 +109,7 @@ export default function MyList() {
         onMenu={menu}
         picked={editing ? picked : undefined}
         onScroll={top.onScroll}
+        bottom={chosen?.size ? dock + size.button : dock}
         header={
           <>
             <Head
@@ -131,7 +132,7 @@ export default function MyList() {
       />
       <Top bar={top} title="My List" />
       {chosen?.size ? (
-        <View style={[s.bar, {bottom: dock + 16}]} pointerEvents="box-none">
+        <View style={[s.bar, {bottom: dock - 8}]} pointerEvents="box-none">
           <Btn danger icon="trash" label={chosen.size > 1 ? `Remove ${chosen.size}` : 'Remove'} uiId="mylist.remove" onPress={() => remove([...chosen])} style={s.remove} />
         </View>
       ) : null}

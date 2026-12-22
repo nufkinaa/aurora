@@ -4,8 +4,6 @@ import {Animated, Linking, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {closeOverlay, useOverlay} from '../overlay';
 import {dropToast, useToasts} from '../toast';
-import {PILL_LIFT, usePillShown} from './offline/reach';
-import {TV_BAR} from './remote/TvBar';
 import ChildModeSheet from './sheets/ChildModeSheet';
 import RecommendSheet from './sheets/RecommendSheet';
 import ReplaceSheet from './sheets/ReplaceSheet';
@@ -14,17 +12,18 @@ import TitleMenu from './sheets/TitleMenu';
 import UpdateSheet from './sheets/UpdateSheet';
 import XraySheet from './sheets/XraySheet';
 import {useDockHeight} from './ui/Dock';
+import {useAboveDock} from './ui/foot';
 import Menu from './ui/Menu';
 import Tap from './ui/Tap';
 import {colors, EASE, edge, motion, radius, size, type} from './theme';
 
-/** `film`: a player is on show (no dock under the toasts). `tvBar`: the bar of a playing TV is. */
-export default function PhoneOverlays({film, tvBar}: {film: boolean; tvBar: boolean}) {
+/** `film`: a player is on show (no dock under the toasts). */
+export default function PhoneOverlays({film}: {film: boolean}) {
   return (
     <>
       <Panels />
       <UpdateSheet />
-      <Toasts film={film} tvBar={tvBar} />
+      <Toasts film={film} />
     </>
   );
 }
@@ -83,14 +82,13 @@ const after = (then?: () => void) => () => {
   then?.();
 };
 
-function Toasts({film, tvBar}: {film: boolean; tvBar: boolean}) {
+function Toasts({film}: {film: boolean}) {
   const list = useToasts();
   const insets = useSafeAreaInsets();
   const dock = useDockHeight();
-  // (above what already stands there: the line that says there is no connection, the bar of a TV)
-  const lift = (usePillShown() ? PILL_LIFT : 0) + (tvBar ? TV_BAR : 0);
+  const above = useAboveDock();
   return (
-    <View pointerEvents="box-none" style={[s.toasts, {bottom: film ? insets.bottom + 24 : dock + 24 + lift}]}>
+    <View pointerEvents="box-none" style={[s.toasts, {bottom: film ? insets.bottom + 24 : dock + 24 + above}]}>
       {list.map(t => (
         <Toast key={t.id} {...t} />
       ))}

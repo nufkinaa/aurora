@@ -74,7 +74,7 @@ export default function OfflineHome({onRetry, fallback}: {onRetry: () => void; f
           </>
         }
       />
-      <PhoneOverlays film tvBar={false} />
+      <PhoneOverlays film />
     </View>
   );
 }

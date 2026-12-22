@@ -169,7 +169,7 @@ export default function PhoneNavigator() {
       {NO_DOCK.includes(route) ? null : <Dock routes={routes} />}
       {tv ? <TvBar tv={tv} /> : null}
       <OfflinePill route={route} />
-      <PhoneOverlays film={film} tvBar={!!tv} />
+      <PhoneOverlays film={film} />
     </View>
   );
 }
