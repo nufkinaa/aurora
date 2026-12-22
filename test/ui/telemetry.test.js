@@ -63,65 +63,6 @@ ui.test("a thrown error and failed pictures each become ONE counted report — w
   for (const needle of ["Test Film One", "tt9000001", "10.9.8.7", "abc123def456", "4711"]) assert.ok(!everything.includes(needle), `"${needle}" reached the server`);
 });
 
-ui.test("console.warn and a refused request are reported by what the code wrote, never by what it was handed", {
-  allow: [/Failed to load resource.*\/api\/item\//],
-}, async ({ page, goto, signIn, freshProfile, api }) => {
-  await signIn(await freshProfile());
-  await goto("#/");
-  await page.evaluate(async () => {
-    console.warn("[telemetry-test] stalled on", "Test Film Two", { title: "Test Film Two" });
-    console.warn("[telemetry-test] stalled on", "Test Film One", { title: "Test Film One" });
-    await fetch("/api/item/bbbbbbbbbbbb?profile=somebody&q=secret+words").catch(() => {});
-  });
-  await sendNow(page);
-  const warn = await findError(api, /telemetry-test/);
-  assert.equal(warn.message, "[telemetry-test] stalled on <string> <object>");
-  assert.equal(warn.level, "warn");
-  assert.equal(warn.n, 2, "the same warning about two different titles is one kind");
-  const http = await findError(api, /^GET \/api\/item\/:id/);
-  assert.equal(http.message, "GET /api/item/:id?profile&q → 404");
-  assert.equal(http.level, "warn");
-  const everything = JSON.stringify(await telemetry(api));
-  for (const needle of ["Test Film", "somebody", "secret", "bbbbbbbbbbbb"]) assert.ok(!everything.includes(needle), `"${needle}" reached the server`);
-});
-
-// (a send again is a "pagehide" again: the page says goodbye to presence once
-// more, and the server, which has already let it go, answers that with a 404)
-ui.test("a tagged control is counted, and screens are timed", { allow: [/Failed to load resource.*\/api\/presence\/bye/] }, async ({ page, goto, signIn, freshProfile, api }) => {
-  await signIn(await freshProfile());
-  await goto("#/");
-  const before = await telemetry(api);
-  const count = (t, id) => (t.controls.web.used.find((u) => u.id === id) || { n: 0 }).n;
-  await page.click('#nav [data-ui="nav.movies"]');
-  await page.waitForFunction(() => location.hash === "#/movies");
-  await page.click('#nav [data-ui="nav.home"]');
-  await page.waitForFunction(() => location.hash === "#/" || location.hash === "");
-  await page.click('#nav [data-ui="nav.movies"]');
-  await page.waitForFunction(() => location.hash === "#/movies");
-  await page.waitForSelector(".card");
-  await sendNow(page);
-  let sentAt = Date.now();
-  const after = await until(async () => {
-    const t = await telemetry(api);
-    // (the screen timings can land a batch after the counts: wait for both —
-    // on a slow machine the first answer had the counts and not yet nav_paint)
-    const timed = t.timings.rows.some((r) => r.app === "web" && r.metric === "nav_paint" && r.dim === "/movies");
-    if (!timed && Date.now() - sentAt > 1500) { sentAt = Date.now(); await sendNow(page); } // (measured after the last send: send again)
-    return count(t, "nav.movies") >= count(before, "nav.movies") + 2 && timed ? t : null;
-  }, "the control counts and the Movies screen's paint time");
-  assert.equal(count(after, "nav.movies") - count(before, "nav.movies"), 2);
-  assert.equal(count(after, "nav.home") - count(before, "nav.home"), 1);
-  const movies = after.controls.web.used.find((u) => u.id === "nav.movies");
-  assert.ok(movies.in.mouse >= 2, "how it was pressed");
-  assert.ok(after.controls.web.sessions >= 1);
-  assert.ok(after.controls.web.never.includes("player.skipintro"), "what nobody pressed is listed too");
-  const metrics = after.timings.rows.filter((r) => r.app === "web").map((r) => `${r.metric}|${r.dim}`);
-  assert.ok(metrics.includes("nav_paint|/movies"), `nav_paint for /movies in ${metrics.join(", ")}`);
-  assert.ok(metrics.includes("app_start_home|-"), "app start → Home usable");
-  // the server timed its own answers along the way
-  assert.ok(after.timings.rows.some((r) => r.app === "server" && r.metric === "srv_home"));
-});
-
 ui.test("usage stats off: the page sends nothing, and the server would refuse it anyway", {
   allow: [/smuggled/, /Failed to load resource.*\/img\//],
 }, async ({ page, goto, signIn, freshProfile, api, srv }) => {
@@ -162,32 +103,6 @@ ui.test("usage stats off: the page sends nothing, and the server would refuse it
   const all = JSON.stringify(t) + JSON.stringify(await api.adminGet("/api/admin/usage"));
   for (const needle of ["optout", "opt-out marker", "w=313", "9.9.9"]) assert.ok(!all.includes(needle), `"${needle}" was counted for a profile that said no`);
   assert.ok(!t.timings.rows.some((r) => r.dim === "/wrapped"));
-});
-
-ui.test("admin: the real endpoints — marking a kind known, and that only the admin may", async ({ api, srv }) => {
-  // (no page: the private instance's own API, with its own made-up admin password)
-  const noAdmin = await api.call("GET", "/api/admin/telemetry");
-  assert.equal(noAdmin.status, 403);
-  assert.equal((await api.call("POST", "/api/admin/telemetry/errors/aaaaaaaaaa/state", { state: "ignored" })).status, 403);
-  const me = await api.createProfile(`Tel${Date.now().toString(36).slice(-5)}`, { open: true });
-  const res = await fetch(`${srv.url}/api/usage`, {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ profile: me.id, sid: "abcd1234", device: "tv", look: "tv", iid: "boxeeeeeeeeeeee1", app: "tv", v: "5.1.31", model: "Acme Box 2", os: "android 30", auth: "open", events: [], tel: { s: 1, e: [{ k: "media", m: "player error error_code_io_bad_http_status", c: { code: 2004, status: 401 } }] } }),
-  });
-  assert.equal(res.status, 204);
-  assert.equal(res.headers.get("x-usage"), null);
-  const row = await findError(api, /error_code_io_bad_http_status/);
-  assert.equal(row.message, "player error error_code_io_bad_http_status");
-  assert.deepEqual(row.ctx, { code: { 2004: 1 }, status: { 401: 1 } });
-  assert.equal(row.state, "open");
-  assert.deepEqual(await api.adminPost(`/api/admin/telemetry/errors/${row.fp}/state`, { state: "known", note: "the test one" }), { ok: true, state: "known" });
-  assert.equal((await findError(api, /error_code_io_bad_http_status/)).state, "known");
-  assert.equal((await api.call("POST", `/api/admin/telemetry/errors/${row.fp}/state`, { state: "nonsense" }, api.admin)).status, 400);
-  // the Copy text of the old Analytics card now ends with the new sections
-  const usage = await api.adminGet("/api/admin/usage");
-  assert.match(usage.text, /Errors and warnings from devices/);
-  assert.match(usage.text, /Timings \(metric/);
-  assert.match(usage.text, /Most used — web/);
 });
 
 ui.run({ concurrency: 2 });

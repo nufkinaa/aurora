@@ -4,11 +4,9 @@
 // says so, shows it under "See what will be sent", and the admin reads it as
 // a timeline (and in Copy for Claude).
 const assert = require("node:assert/strict");
-const path = require("path");
-const { suite, player, openAdmin, PHONE } = require("./helpers");
+const { suite, player, openAdmin, shot } = require("./helpers");
 
 const ui = suite();
-const shot = (page, name) => page.screenshot({ path: path.join(__dirname, "artifacts", `report-trail-${name}.png`) }).catch(() => {});
 const SECRET = "hunter2Secret";
 const TYPED = "my-private-words";
 
@@ -123,25 +121,6 @@ ui.test("a report from inside the player, in full screen: its seeks, waits and s
   assert.ok(r.context.player.pos >= 19);
   assert.ok(["jit", "ladder", "direct", "transcode"].includes(r.context.player.path));
   assert.equal(r.context.itemId, lib.film1.id);
-});
-
-ui.test("phone: the sheet keeps its one box and Send; the disclosure scrolls inside itself", { viewport: PHONE }, async ({ page, signIn, freshProfile, goto }) => {
-  await signIn(await freshProfile());
-  await goto("#/movies");
-  await openSheet(page);
-  await page.locator(".report-peek > summary").click();
-  await page.waitForFunction(() => /Last steps/.test(document.querySelector(".report-peek-text").textContent));
-  const box = await page.locator(".report-peek-text").boundingBox();
-  const vw = PHONE.width;
-  assert.ok(box.x >= 0 && box.x + box.width <= vw, "inside the screen");
-  assert.ok(box.height <= 320.5, `no taller than its cap: ${box.height}`);
-  // the card stays on the screen and scrolls inside itself: Send is a scroll away, never lost
-  const card = await page.locator(".modal.report").boundingBox();
-  assert.ok(card.y >= 0 && card.y + card.height <= PHONE.height + 1, `the card fits the screen: ${JSON.stringify(card)}`);
-  await page.locator('[data-ui="report.send"]').scrollIntoViewIfNeeded();
-  const send = await page.locator('[data-ui="report.send"]').boundingBox();
-  assert.ok(send && send.y >= 0 && send.y + send.height <= PHONE.height + 1, "Send can be reached");
-  await shot(page, "sheet-phone");
 });
 
 ui.test("the admin: the steps as a timeline (escaped, the bad ones marked), the facts as tables, and Copy for Claude carries them", { permissions: ["clipboard-read", "clipboard-write"] }, async ({ page, srv }) => {

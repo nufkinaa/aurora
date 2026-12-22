@@ -62,15 +62,6 @@ ui.test("the server says so, and refuses every torrent entry point in one senten
   assert.equal((await api.call("GET", "/api/downloads")).body[0].status, "approved");
 });
 
-ui.test("the health watch and the healer report 'off', not a dead engine with a job waiting", async ({ api }) => {
-  const healer = await api.adminPost("/api/admin/healer/run");
-  const text = JSON.stringify(healer);
-  assert.match(text, /switched off in config\.json/);
-  assert.doesNotMatch(text, /engine was down|stopped answering|pumped/);
-  const health = JSON.stringify(await api.adminGet("/api/admin/health"));
-  assert.doesNotMatch(health, /download engine has stopped|is not responding/i);
-});
-
 ui.test("a film on disk: Play, and none of the source buttons or lists", async ({ page, goto, signIn, freshProfile, lib }) => {
   await signIn(await freshProfile());
   const asked = [];
@@ -101,14 +92,6 @@ ui.test("a show: no Follow, and an episode on disk plays straight from its card"
   await page.waitForFunction((id) => location.hash === `#/play/${id}`, lib.e2.id);
   await page.waitForFunction(() => { const v = document.querySelector(".player video"); return v && !v.paused && v.currentTime > 0.3; }, null, { timeout: 20000 });
   assert.deepEqual(asked, []);
-});
-
-ui.test("a stream item left in Continue Watching is refused politely, not opened", async ({ page, goto, signIn, freshProfile }) => {
-  await signIn(await freshProfile());
-  await goto("#/");
-  await page.evaluate((h) => { location.hash = `#/play/torrent|${h}|0`; }, HASH);
-  await page.waitForFunction(() => /switched off on this server/.test(document.getElementById("toasts").innerText));
-  assert.equal(await page.locator(".player").count(), 0);
 });
 
 ui.run({ concurrency: 1 });

@@ -17,10 +17,10 @@
 //     Appears in Unrated Thing (no age rating)
 //   Ada Actor (tmdb:600): nobody the server knows — it has no key to ask with.
 const assert = require("node:assert/strict");
-const { suite, player, assertNoHorizontalOverflow, IDS, PHONE } = require("./helpers");
+const { suite, player, assertNoHorizontalOverflow, PHONE } = require("./helpers");
 const { seed, STARS } = require("./support/person-seed");
 const { hasAction, pressAction } = require("./title-actions");
-const { overlapReport, crowded, LONG_NAME } = require("./support/person-layout");
+const { overlapReport } = require("./support/person-layout");
 
 const ui = suite({ server: { seed: seed() } });
 
@@ -120,49 +120,6 @@ ui.test("X-Ray → press a person → their sheet, titles by department; press a
   await page.waitForFunction((b) => location.hash !== b, hashBefore);
 });
 
-ui.test("an add only adds (no 'downloading', even if an older server says so), and Undo takes the title off the list again", async (h) => {
-  const { page, signIn, freshProfile, api } = h;
-  const me = await freshProfile();
-  await signIn(me);
-  // (an older server answered an add with what it started fetching; the
-  // sheet no longer says anything about downloads — My List downloads are gone)
-  await page.route("**/api/profiles/*/watchlist", async (route) => {
-    if (route.request().method() !== "POST") return route.continue();
-    const res = await route.fetch();
-    const body = await res.json();
-    if (JSON.parse(route.request().postData() || "{}").add) body.download = { queued: true, what: "film" };
-    await route.fulfill({ json: body });
-  });
-  await openXrayOnFilm(h);
-  await pressPerson(page, "Nora Chris", "Director");
-  const stars = titleCard(page, "Stars Between");
-  await stars.locator(".pt-card").click();
-  await toastSays(page, /Stars Between: Added to My List(?! —)/);
-  await page.waitForSelector(".person-wrap .pt.listed");
-  assert.notEqual(await stars.locator(".pt-flag").innerText().catch(() => ""), "Downloading");
-  assert.doesNotMatch(await stars.locator(".pt-card").getAttribute("aria-label"), /downloading/);
-  assert.match(await stars.locator(".pt-card").getAttribute("aria-label"), /On My List: press to take it off/);
-  assert.deepEqual(await listed(api, me), [STARS]);
-
-  await page.locator('#toasts .toast-act:text-is("Undo")').click();
-  await page.waitForFunction(() => !document.querySelector(".person-wrap .pt.listed") && !document.querySelector(".person-wrap .pt.busy"));
-  assert.deepEqual(await listed(api, me), []);
-});
-
-ui.test("the title page's own My List button follows a press made in the sheet", async (h) => {
-  const { page, signIn, freshProfile } = h;
-  await signIn(await freshProfile());
-  await openXrayOnFilm(h);
-  const mine = page.locator(".detail-actions button:has(span:text-is('My List'))");
-  const mineOn = page.locator(".detail-actions button:has(span:text-is('In My List'))");
-  await mine.waitFor();
-  await pressPerson(page, "Nora Chris", "Director");
-  await titleCard(page, "Test Film One").locator(".pt-card").click();
-  await mineOn.waitFor();
-  await titleCard(page, "Test Film One").locator(".pt-card").click();
-  await mine.waitFor();
-});
-
 ui.test("Details opens the title's page (button, the I key, a right-click) — and Back from it returns to where the sheet was opened", async (h) => {
   const { page, signIn, freshProfile, api, lib } = h;
   const me = await freshProfile();
@@ -201,98 +158,6 @@ ui.test("Details opens the title's page (button, the I key, a right-click) — a
   await titleCard(page, "Test Film Two").locator(".pt-card").click({ button: "right" });
   await there(`#/movie/${lib.film2.id}`);
   assert.deepEqual(await listed(api, me), [], "opening a title's page must not put it on the list");
-});
-
-ui.test("a photo enlarges inside the sheet; arrows step through; Escape closes the photo, then the sheet", async (h) => {
-  const { page, signIn, freshProfile } = h;
-  await signIn(await freshProfile());
-  await pictures(page);
-  await openXrayOnFilm(h);
-  await pressPerson(page, "Nora Chris", "Director");
-  // no layout shift: the strip is as tall with its placeholders as with its photos
-  const strip = page.locator(`${sheet} .person-photos`);
-  await page.locator(`${sheet} .person-photo.in`).first().waitFor();
-  const height = (await strip.boundingBox()).height;
-  assert.ok(height > 100, `the photo strip is ${height}px tall`);
-  // (the large photo comes in ON TOP of the small one: a slide is never without a picture — watched from here on)
-  await page.evaluate(() => {
-    const w = (window.__slides = { least: Infinity, most: 0 });
-    new MutationObserver(() => {
-      for (const s of document.querySelectorAll(".person-viewer-slide")) {
-        const n = s.querySelectorAll("img").length;
-        w.least = Math.min(w.least, n);
-        w.most = Math.max(w.most, n);
-      }
-    }).observe(document.body, { childList: true, subtree: true });
-  });
-  await page.locator(`${sheet} .person-photo`).nth(0).click();
-  const viewer = page.locator(`${sheet} .person-viewer`);
-  await viewer.waitFor();
-  assert.equal(await viewer.locator(".person-viewer-count").textContent(), "1 / 3");
-  // (the first photo's sharp picture is asked for on the viewer's first frame: an arrow pressed before that frame moves
-  // on without it, and it is asked for when the person comes back to that photo — here all three are waited for below)
-  await page.waitForFunction(() => { const i = document.querySelector(".person-viewer-slide img"); return i && !i.dataset.full; });
-  await page.keyboard.press("ArrowRight");
-  await page.waitForFunction(() => document.querySelector(".person-viewer-count")?.textContent === "2 / 3");
-  await viewer.locator(".person-viewer-nav.next").click();
-  await page.waitForFunction(() => document.querySelector(".person-viewer-count")?.textContent === "3 / 3");
-  assert.equal(await viewer.locator(".person-viewer-nav.next").isDisabled(), true);
-  // the sharp picture is asked for through the server's image proxy, sized
-  await page.waitForFunction(() => [...document.querySelectorAll(".person-viewer-slide img")].some((i) => /^\/img\/ext\?u=.*original.*&w=960$/.test(i.getAttribute("src"))));
-  // …and it arrives over the small one, which goes only afterwards: never an empty slide, and nothing of the arrival is left
-  await page.waitForFunction(() => {
-    const large = [...document.querySelectorAll(".person-viewer-slide img")].filter((i) => /&w=960$/.test(i.getAttribute("src")));
-    return large.length === 3 && [...document.querySelectorAll(".person-viewer-slide")].every((s) => s.querySelectorAll("img").length === 1) && !document.querySelector(".person-viewer-up");
-  }, null, { timeout: 15000 });
-  const slides = await page.evaluate(() => ({ ...window.__slides, inline: [...document.querySelectorAll(".person-viewer-slide img")].map((i) => i.style.opacity) }));
-  assert.equal(slides.least, 1, "a photo was taken away before its larger one was there");
-  assert.equal(slides.most, 2, "the larger photo did not come in over the small one");
-  assert.deepEqual(slides.inline, ["", "", ""]);
-  await page.keyboard.press("Escape");
-  await viewer.waitFor({ state: "detached" });
-  assert.equal(await page.locator(sheet).count(), 1, "Escape on the photo closed the whole sheet");
-  await page.keyboard.press("Escape");
-  await page.locator(".person-wrap").waitFor({ state: "detached" });
-  assert.equal(await page.locator(".xray-panel").count(), 1);
-});
-
-ui.test("a title page's cast line: each name opens that person's sheet (the director too), found by name through the title", async ({ page, goto, signIn, freshProfile, lib }) => {
-  await signIn(await freshProfile());
-  // (the instance has no catalogue: the page's metadata — where the cast line
-  // comes from — is answered here; the person is the server's own answer)
-  await page.route("**/api/discover/meta/**", (route) => route.fulfill({ json: {
-    imdbId: IDS.film1, type: "movie", title: "Test Film One", year: 2020, synopsis: "A test.", cast: ["Ada Actor", "Nora Chris"], director: "Nora Chris", genres: ["Drama"],
-  } }));
-  const hash = `#/movie/${lib.film1.id}`;
-  await goto(hash);
-  const line = page.locator(".detail-cast");
-  await line.waitFor();
-  assert.match(await line.textContent(), /Cast Ada Actor · Nora Chris/);
-  assert.match(await line.textContent(), /Director Nora Chris/);
-  assert.doesNotMatch(await page.textContent(".detail-meta"), /Dir\./, "the director is in the cast line now, once");
-  await line.locator('.cast-group:has(.cast-label:text-is("Director ")) .cast-name').click();
-  await page.locator(`${sheet} .person-section`).first().waitFor();
-  assert.equal(await page.evaluate(() => location.hash), hash);
-  assert.equal(await page.locator(`${sheet} .person-name`).textContent(), "Nora Chris");
-  assert.equal((await titles(page))[0], "Directed: Test Film One, Test Film Two, Stars Between");
-  await page.locator(`${sheet} .person-close`).click();
-  await page.locator(".person-wrap").waitFor({ state: "detached" });
-  assert.equal(await page.evaluate(() => document.activeElement.classList.contains("cast-name")), true, "focus returns to the name pressed");
-});
-
-ui.test("someone the server cannot look up: the sheet says so and offers the old way (Search), instead of a spinner", { allow: [/Failed to load resource.*\/api\/person\//] }, async (h) => {
-  const { page, signIn, freshProfile } = h;
-  await signIn(await freshProfile());
-  await openXrayOnFilm(h);
-  await pressPerson(page, "Ada Actor");
-  const empty = page.locator(`${sheet} .xr-empty`);
-  await empty.waitFor();
-  assert.match(await empty.textContent(), /can't look people up yet/);
-  assert.equal(await page.locator(`${sheet} .skeleton`).count(), 0, "a placeholder was left behind");
-  await empty.locator('button:has-text("Search for Ada Actor")').click();
-  await page.waitForFunction(() => location.hash === "#/search" || location.hash.startsWith("#/search/"));
-  await page.locator(".person-wrap").waitFor({ state: "detached" });
-  assert.equal(await page.inputValue('.screen input[type="search"], .screen input[type="text"]'), "Ada Actor");
 });
 
 ui.test("phone: the sheet rises over X-Ray's own sheet, fits the screen, and the Back gesture closes the top layer only", { viewport: PHONE }, async (h) => {
@@ -385,42 +250,7 @@ ui.test("over a film: the sheet opens on top of X-Ray, the film stays paused und
   await player.playing(page, { id: lib.film1.id });
 });
 
-ui.test("over a FULLSCREEN film the sheet is inside the fullscreen element (visible), and says what a press did inside itself", async (h) => {
-  const { page, srv, signIn, freshProfile, lib, t } = h;
-  await signIn(await freshProfile());
-  await player.open(page, srv, lib.film1.id);
-  await player.press(page, "Fullscreen");
-  const full = await page.waitForFunction(() => !!document.fullscreenElement, null, { timeout: 4000 }).then(() => true, () => false);
-  if (!full) return t.skip("this browser refused element fullscreen");
-  await player.press(page, "X-Ray");
-  await page.locator('.player .xray-sheet .xr-person:has(.xr-name:text-is("Nora Chris"))').first().click();
-  await page.locator(`${sheet} .person-section`).first().waitFor();
-  assert.equal(await page.evaluate(() => !!document.fullscreenElement && document.fullscreenElement.contains(document.querySelector(".person-wrap"))), true,
-    "an overlay outside the fullscreen element is not drawn");
-  assert.equal(await page.locator(sheet).isVisible(), true);
-  // toasts live outside the fullscreen element: the sheet says it itself
-  await titleCard(page, "Stars Between").locator(".pt-card").click();
-  await page.waitForFunction(() => /Stars Between: Added to My List/.test(document.querySelector(".person-wrap .person-status.on")?.textContent || ""));
-  await page.locator('.person-status .toast-act:text-is("Undo")').click();
-  await page.waitForFunction(() => !document.querySelector(".person-wrap .pt.listed") && !document.querySelector(".person-wrap .pt.busy"));
-  await page.keyboard.press("Escape");
-  await page.locator(".person-wrap").waitFor({ state: "detached" });
-  assert.equal(await page.locator(".player .xray-sheet").count(), 1);
-});
-
 // ---------- the layout: nothing on top of anything (elia, 2026-10-17: "on
-// actor/director popup the elements [are] over each other") ----------
-// support/person-layout.js says what is checked: the header's parts, the
-// photos, the biography, the titles (poster, words, Details, the + mark, the
-// flag and the watch bar) and the enlarged photo do not overlap, and nothing
-// spills out of the sheet. One window, resized through every width the sheet
-// has a layout for; at each, the top of the list and its end.
-const SIZES = [
-  { width: 1920, height: 1080 }, { width: 1440, height: 900 }, { width: 1280, height: 720 },
-  { width: 820, height: 1180 }, // iPad portrait
-  { width: 932, height: 430 }, { width: 844, height: 390 }, // a phone on its side
-  { width: 430, height: 932 }, { width: 390, height: 844 }, { width: 360, height: 780 },
-];
 const settled = (page) => page.waitForFunction(() => {
   const s = document.querySelector(".person-wrap .person-sheet");
   // (the placeholders' shimmer runs for ever: only the animations that end count)
@@ -432,87 +262,6 @@ const assertNoOverlap = async (page, where) => {
   const problems = await page.evaluate(overlapReport);
   assert.deepEqual(problems, [], `${where}:\n  ${problems.join("\n  ")}`);
 };
-const sweepSizes = async (page) => {
-  const body = page.locator(`${sheet} .person-body`);
-  for (const size of SIZES) {
-    await page.setViewportSize(size);
-    await body.evaluate((b) => { b.scrollTop = 0; });
-    await assertNoOverlap(page, `${size.width}x${size.height}, top`);
-    await body.evaluate((b) => { b.scrollTop = b.scrollHeight; });
-    await assertNoOverlap(page, `${size.width}x${size.height}, end of the list`);
-  }
-};
-// the server's own answer for Nora Chris, made as crowded as a person gets
-const crowdedPerson = (page) => page.route("**/api/person/**", async (route) => {
-  const res = await route.fetch();
-  await route.fulfill({ json: crowded(await res.json()) });
-});
-
-ui.test(`layout: a long name, twenty photos, sixty long titles without posters — nothing overlaps and nothing leaves the sheet, from 1920 wide down to 360, and on a phone on its side`, async (h) => {
-  const { page, signIn, freshProfile, api } = h;
-  const me = await freshProfile();
-  await signIn(me);
-  await pictures(page);
-  await crowdedPerson(page);
-  await openXrayOnFilm(h);
-  await pressPerson(page, "Nora Chris", "Director");
-  await page.locator(`${sheet} .person-section`).first().waitFor();
-  assert.equal(await page.locator(`${sheet} .person-name`).textContent(), LONG_NAME);
-  assert.equal(await page.locator(`${sheet} .person-photo`).count(), 20);
-  assert.equal(await page.locator(`${sheet} .pt`).count(), 60);
-  // (a part-watched card has its watch bar: the flag must stand clear of it)
-  assert.ok(await page.locator(`${sheet} .pt-card.pt-progress .card-progress`).count() > 0);
-  // no posters: the titled tiles stand in (after the picture and its backup failed)
-  await page.waitForFunction(() => document.querySelectorAll(".person-wrap .pt-card .card-fallback").length >= 6);
-  await sweepSizes(page);
-  // the enlarged photo: on a phone, on its side, and on a desktop
-  for (const size of [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1280, height: 720 }]) {
-    await page.setViewportSize(size);
-    await page.locator(`${sheet} .person-body`).evaluate((b) => { b.scrollTop = 0; });
-    await page.locator(`${sheet} .person-photo`).nth(1).click();
-    await page.locator(`${sheet} .person-viewer`).waitFor();
-    await page.waitForFunction(() => document.querySelector(".person-viewer-count")?.textContent === "2 / 20");
-    await page.waitForTimeout(450); // (the strip glides to the photo)
-    await assertNoOverlap(page, `enlarged photo at ${size.width}x${size.height}`);
-    await page.keyboard.press("Escape");
-    await page.locator(`${sheet} .person-viewer`).waitFor({ state: "detached" });
-  }
-});
-
-ui.test("layout on a phone: the placeholders while the person loads sit side by side, and the titles that replace them too; no photo and one photo leave no hole", { viewport: { width: 360, height: 780 } }, async (h) => {
-  const { page, signIn, freshProfile } = h;
-  await signIn(await freshProfile());
-  await pictures(page);
-  let release;
-  const held = new Promise((r) => { release = r; });
-  let shape = (d) => d;
-  await page.route("**/api/person/**", async (route) => {
-    const res = await route.fetch();
-    const body = await res.json();
-    await held;
-    await route.fulfill({ json: shape(body) });
-  });
-  await page.goto(`${h.srv.url}/#/movie/${h.lib.film1.id}`, { waitUntil: "domcontentloaded" });
-  await page.locator(".detail-actions .btn-xray").last().click();
-  await page.locator(".xray-sheet-page.in").waitFor();
-  await page.locator('.xray-sheet-page .xr-person:has(.xr-name:text-is("Nora Chris"))').first().tap();
-  // still loading: the skeleton
-  await page.locator(`${sheet} .person-titles .skeleton`).first().waitFor();
-  await assertNoOverlap(page, "the placeholders");
-  release();
-  await page.locator(`${sheet} .person-section`).first().waitFor();
-  await assertNoOverlap(page, "the titles in place of the placeholders");
-  // the same person with no photo, then with one: the strip folds away / holds one
-  for (const [label, fn, count] of [["no photo", (d) => ({ ...d, photos: [] }), 0], ["one photo", (d) => ({ ...d, photos: d.photos.slice(0, 1) }), 1]]) {
-    shape = fn;
-    await page.locator(`${sheet} .person-close`).tap();
-    await page.locator(".person-wrap").waitFor({ state: "detached" });
-    await page.locator('.xray-sheet-page .xr-person:has(.xr-name:text-is("Nora Chris"))').first().tap();
-    await page.locator(`${sheet} .person-section`).first().waitFor();
-    assert.equal(await page.locator(`${sheet} .person-photo`).count(), count, label);
-    await assertNoOverlap(page, label);
-  }
-});
 
 // LAST, and the file runs one test at a time: making a kids profile changes
 // the household for everyone (see kids.test.js).

@@ -27,8 +27,9 @@
 //      a second time and the card is S1 E2, not the one after the last
 //      episode of a year ago (elia, 2026-12-22: "the latest episode of a show
 //      you watched and not the newest episode you watched some time ago").
-//   3b. A peek is not watching: an episode opened for under two minutes does
-//      not take the card from the one really being watched.
+//   3b. A peek is not watching: an episode opened for under two minutes (and
+//      not a quarter of it: a cartoon can be five minutes long) does not take
+//      the card from the one really being watched.
 //   4. The ✕: an up-next card is hidden per (show, next episode) as before
 //      (upNextDismissed); any other card's ✕ hides the whole series until
 //      something of it is watched again (`hidden`, written by clearProgress) —
@@ -42,6 +43,7 @@ const { titleKey: norm } = require("../lib/util");
 const MAX_ITEMS = 12;
 const STARTED_S = 10;
 const PEEK_S = 120;
+const PEEK_PART = 0.25;
 const DAY = 86400e3;
 const AGAIN_MS = 14 * DAY; // seen this long before the episode just finished: a second round
 const FETCH_MS = 30 * DAY; // a next episode that is not here is offered this long
@@ -286,7 +288,7 @@ const pick = (entries, deps, { max = MAX_ITEMS, now = Date.now() } = {}) => {
   const known = new Map();
   const look = (id, prog) => { if (!known.has(id)) known.set(id, resolve(id, prog, deps)); return known.get(id); };
   const started = (prog) => !!prog && prog.updatedAt > 0 && (prog.finished || (prog.position || 0) > STARTED_S);
-  const peek = (prog) => !prog.finished && (prog.position || 0) < PEEK_S;
+  const peek = (prog) => !prog.finished && (prog.position || 0) < Math.min(PEEK_S, prog.duration > 0 ? prog.duration * PEEK_PART : PEEK_S);
   // Something of this series that was really watched, further down the list?
   const watchedBefore = (from, ser) => {
     const mine = seriesSet();

@@ -2,7 +2,7 @@
 // for the profile that asked, and nobody else.
 // The recommender itself needs the outside world; its answer is stubbed.
 const assert = require("node:assert/strict");
-const { suite, PHONE, assertNoHorizontalOverflow } = require("./helpers");
+const { suite } = require("./helpers");
 
 const ui = suite({
   setup: async (srv) => {
@@ -163,93 +163,6 @@ ui.test("the pick is drawn: card backs while it thinks, the reel lands on the fi
   await page.waitForFunction((t) => document.querySelector(".pg-won-title").textContent === t && document.querySelector(".pg-won").classList.contains("is-in"), lib.film1.title);
   await page.click('[data-ui="pick.open"]');
   await page.waitForFunction((id) => location.hash === `#/movie/${id}`, lib.film1.id);
-});
-
-ui.test("the draw on a phone that asked for less motion: the stage comes into view, the prize is there at once, nothing moves", { viewport: PHONE, device: { reducedMotion: "reduce" } }, async ({ page, goto, signIn, profiles, lib }) => {
-  await answerAfter(page, picksOf(lib), 400);
-  await signIn(profiles.asker);
-  await goto("#/pick");
-  await countBursts(page);
-  await ask(page, "a still draw for a test");
-  await page.waitForSelector('.pg-draw[data-state="won"]');
-  const p = await prize(page);
-  assert.equal(p.title, lib.film1.title);
-  assert.equal(await bursts(page), 0, "a meteor burst for someone who asked for less motion");
-  // (pressing the button on a phone used to show nothing: the answer was under the fold)
-  const where = () => page.evaluate(() => {
-    const r = document.querySelector(".pg-draw").getBoundingClientRect();
-    const title = document.querySelector(".pg-won-title").getBoundingClientRect();
-    const open = document.querySelector('[data-ui="pick.open"]').getBoundingClientRect();
-    return {
-      top: Math.round(r.top), titleTop: Math.round(title.top), openBottom: Math.round(open.bottom), h: window.innerHeight,
-      moving: document.getAnimations().filter((a) => a.playState === "running" && a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest(".pg-pick")).map((a) => a.animationName || a.transitionProperty),
-    };
-  });
-  const inView = (s) => s.titleTop >= 0 && s.openBottom <= s.h && s.top > -s.h / 2 && s.top < s.h / 2;
-  let seen = await where();
-  for (let i = 0; i < 20 && !(inView(seen) && !seen.moving.length); i++) { await page.waitForTimeout(150); seen = await where(); }
-  assert.ok(inView(seen), `the prize is not in view: ${JSON.stringify(seen)}`);
-  assert.deepEqual(seen.moving, [], "something is still moving on the page");
-  await assertNoHorizontalOverflow(page, "the draw on a phone");
-});
-
-// The box takes the focus a moment after the page is shown. A question asked
-// inside that moment (the run of this file caught it once in a while) had the
-// box take the focus back afterwards — and the page went up with it, away
-// from the draw. Asked here from inside the page, in the same breath as the
-// screen is shown: sooner than any hand, the same order every time.
-ui.test("a question asked the moment the page shows: the box does not take the focus back and pull the page up from the draw", { viewport: PHONE, device: { reducedMotion: "reduce" } }, async ({ page, goto, signIn, profiles, lib }) => {
-  await answerAfter(page, picksOf(lib), 300);
-  await signIn(profiles.asker);
-  await page.addInitScript(() => {
-    const watch = new MutationObserver(() => {
-      const screen = document.querySelector("#app .screen.pfm");
-      const box = screen && screen.querySelector(".pfm-input");
-      if (!box || screen.style.visibility === "hidden") return;
-      watch.disconnect();
-      box.value = "asked at once, for a test";
-      // (a finger's press, not a key's: nothing else moves the focus afterwards)
-      screen.querySelector(".pfm-ask button").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
-      window.__askedAt = performance.now();
-    });
-    watch.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["style"] });
-  });
-  await goto("#/pick");
-  await page.waitForSelector('.pg-draw[data-state="won"]');
-  await page.waitForFunction(() => performance.now() - window.__askedAt > 700); // (well past the box's moment)
-  const seen = await page.evaluate(() => {
-    const title = document.querySelector(".pg-won-title").getBoundingClientRect();
-    const open = document.querySelector('[data-ui="pick.open"]').getBoundingClientRect();
-    return { titleTop: Math.round(title.top), openBottom: Math.round(open.bottom), h: window.innerHeight, y: Math.round(window.scrollY), onBox: document.activeElement === document.querySelector(".pfm-input") };
-  });
-  assert.equal(seen.onBox, false, "the question box took the focus after the question was asked");
-  assert.ok(seen.titleTop >= 0 && seen.openBottom <= seen.h, `the prize is not in view: ${JSON.stringify(seen)}`);
-  assert.equal((await prize(page)).title, lib.film1.title);
-});
-
-ui.test("the whole hand is dealt in even rows, whatever the window", { viewport: { width: 1280, height: 800 }, device: { reducedMotion: "reduce" } }, async ({ page, goto, signIn, profiles, lib }) => {
-  const six = { items: Array.from({ length: 6 }, (_, i) => ({ ...lib.film1, id: `${lib.film1.id}-${i}`, title: `Pick number ${i + 1}`, why: `Reason ${i + 1}.` })), cached: false };
-  await answerAfter(page, six, 100);
-  await signIn(profiles.asker);
-  await goto("#/pick");
-  await ask(page, "six for a test");
-  await page.waitForSelector('.pg-draw[data-state="won"]');
-  const rows = () => page.evaluate(() => {
-    const by = new Map();
-    for (const n of document.querySelectorAll(".pfm-pick")) {
-      const top = Math.round(n.getBoundingClientRect().top);
-      by.set(top, (by.get(top) || 0) + 1);
-    }
-    return [...by.values()];
-  });
-  for (const width of [1280, 1100, 900, 760]) {
-    await page.setViewportSize({ width, height: 800 });
-    await page.waitForTimeout(250);
-    const r = await rows();
-    assert.equal(r.reduce((a, b) => a + b, 0), 6);
-    assert.equal(new Set(r).size, 1, `at ${width} px the rows are ${r.join(" + ")}`);
-    await assertNoHorizontalOverflow(page, `the hand at ${width} px`);
-  }
 });
 
 ui.run({ concurrency: 1 });

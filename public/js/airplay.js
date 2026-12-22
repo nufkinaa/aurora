@@ -144,13 +144,11 @@ const STEPS_RESET_MS = 10 * 60 * 1000;
 const LOCAL_RETRY_MS = 60 * 1000;
 // Giving the element another address makes Safari let go of the TV and take it
 // again: "not wireless", then "wireless", with nobody having touched AirPlay.
-// Read as an ending, that put the phone's stream back — another new address —
-// and so on round, up to ten times a second: on production 8 of the 10 people's
-// sessions that used AirPlay went round 16 to 526 times (October to December
-// 2026), and the film never got to play. So for this long after a change of
-// ours the state is not acted on, only looked at once it has settled. (The
-// receiver's stream plays on the phone too, so a real ending in that time costs
-// nothing but the wait.)
+// Read as an ending, that put the phone's stream back (another new address)
+// and so on round: most people's AirPlay went round tens or hundreds of times
+// and the film never got to play. So for this long after a change of ours an
+// ending is not believed, only looked at again once it has settled. The TV's
+// stream plays on the phone too, so a real ending costs nothing but the wait.
 const SETTLE_MS = 10 * 1000;
 
 // The controller. link(path) -> Promise<{ url, expiresAt, needed }> (api.airplayLink). hooks
@@ -499,9 +497,10 @@ export const createAirplay = ({ video, item, link, hooks = {}, env = {} }) => {
     clearTimeout(settling);
     settling = null;
     if (destroyed) return;
+    if (video.webkitCurrentPlaybackTargetIsWireless) return void enter();
+    // "it ended", right after our own change of address: asked again once that has settled
     const left = switchedAt + settleMs - now();
-    if (left > 0) { settling = setTimeout(onWireless, left); return; } // our own change (SETTLE_MS)
-    if (video.webkitCurrentPlaybackTargetIsWireless) enter();
+    if (left > 0) settling = setTimeout(onWireless, left);
     else leave();
   };
   const onTime = () => {

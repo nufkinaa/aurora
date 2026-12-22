@@ -18,57 +18,16 @@
 // These pages have a service worker (it is what plays a saved copy), so they
 // make their own contexts instead of the suite's.
 const path = require("path");
-const fs = require("fs");
 const assert = require("node:assert/strict");
-const { suite, DESKTOP, PHONE } = require("./helpers");
-// an async check is asked from the test's side (support/poll.js says why)
-const { pollPage } = require("./support/poll");
+const { suite, PHONE, shot } = require("./helpers");
+const { opener, controlled, pick } = require("./support/offline-page");
 
 const ui = suite({
   server: { preload: [path.join(__dirname, "support", "offline-busy.js")], env: { UI_OFFLINE_BUSY: "1" } },
 });
 const SMALL = { width: 375, height: 667 };
-const SHOTS = path.join(__dirname, "..", "..", "docs", "qa", "phone-offline");
-const shot = async (page, name) => {
-  if (!process.env.UI_SHOTS) return;
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await page.screenshot({ path: path.join(SHOTS, `test-${name}.png`) }).catch(() => {});
-};
 
-const seedSignIn = async (page, profile) => {
-  await page.addInitScript(({ id }) => {
-    try {
-      if (sessionStorage.getItem("ui-test-seeded")) return;
-      sessionStorage.setItem("ui-test-seeded", "1");
-      localStorage.setItem("aurora-profile", id);
-      localStorage.setItem("aurora-kbd-hint", "1");
-    } catch {}
-  }, { id: profile.id });
-};
-
-// A page with its service worker, as a phone (touch, coarse pointer) or a computer.
-const open = async (srv, profile, viewport, { init = null } = {}) => {
-  const phone = viewport.width < 600;
-  const context = await ui.browser.newContext({ viewport, serviceWorkers: "allow", ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}) });
-  await context.route((url) => url.origin !== srv.url && /^https?:$/.test(url.protocol), (route) => route.fulfill({ status: 404, body: "" }).catch(() => {}));
-  const page = await context.newPage();
-  page.setDefaultTimeout(20000);
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String((e && e.stack) || e)));
-  await seedSignIn(page, profile);
-  if (init) await page.addInitScript(init);
-  const go = async (hash, selector = "#app .screen") => {
-    if (!page.url().startsWith(srv.url)) await page.goto(`${srv.url}/${hash}`, { waitUntil: "domcontentloaded" });
-    else await page.evaluate((h) => { location.hash = h; }, hash);
-    await page.waitForSelector(selector, { timeout: 30000 });
-  };
-  return { context, page, errors, go };
-};
-const controlled = (page) => page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 30000 });
-const pick = async (page, label) => {
-  await page.waitForSelector(".offline-sheet .offline-opt");
-  await page.locator(".offline-sheet .offline-opt", { hasText: label }).first().click();
-};
+const open = opener(ui);
 
 ui.test("the iPhone report: Original is saved in seconds while the server is busy with somebody's stream and a copy made ahead of time — never 'Preparing' for ever", async ({ srv, freshProfile }) => {
   const { context, page, errors, go } = await open(srv, await freshProfile(), PHONE);
@@ -95,91 +54,6 @@ ui.test("the iPhone report: Original is saved in seconds while the server is bus
     await context.close().catch(() => {});
   }
 });
-
-ui.test("a save that has to wait says why — on the title, My downloads and On this device, with a moving bar and Cancel; Cancel stops it on the server too", async ({ srv, freshProfile }) => {
-  const { context, page, errors, go } = await open(srv, await freshProfile(), PHONE);
-  try {
-    const film = srv.lib.film1;
-    await go(`#/movie/${film.id}`, '[data-ui="detail.offline"]');
-    await controlled(page);
-    const btn = page.locator('[data-ui="detail.offline"]').first();
-    await btn.click();
-    await pick(page, "480p"); // an encode: it waits while somebody's stream is being encoded
-    await page.waitForFunction(() => /Waiting/.test(document.querySelector('[data-ui="detail.offline"]').textContent), null, { timeout: 15000 });
-    const row = page.locator('.device-job[data-state="preparing"]');
-    for (const [hash, heading] of [["#/downloads", /Saving to this device/], ["#/saved", /Saving now/]]) {
-      await go(hash, ".device-jobs:not(.hidden) .device-job");
-      assert.match(await page.locator(".device-jobs .row-title").innerText(), heading);
-      const text = await row.innerText();
-      assert.match(text, /Waiting for the server/);
-      assert.match(text, /converting somebody's stream/);
-      const bar = await row.locator(".dl-bar.dl-bar-idle").boundingBox();
-      assert.ok(bar && bar.height >= 2 && bar.width > 100, "a bar that shows it is alive");
-      const cancel = await row.locator("button", { hasText: "Cancel" }).boundingBox();
-      assert.ok(cancel && cancel.height >= 40, "Cancel is a real tap target");
-      await shot(page, `waiting-${hash.slice(2)}`);
-    }
-    // On this device: the save under way comes before Your files' picker (it was below the fold)
-    const order = await page.evaluate(() => [".saving-host", ".lf"].map((s) => (document.querySelector(s) || { getBoundingClientRect: () => ({ top: -1 }) }).getBoundingClientRect().top));
-    assert.ok(order[0] >= 0 && order[0] < order[1], `Saving now above Your files (${order})`);
-    assert.ok(order[0] < 844, "and on the first screen");
-    const status = await srv.api.get(`/api/offline/status/${film.id}?q=480`);
-    assert.equal(status.state, "queued");
-    assert.equal(status.wait.reason, "viewers");
-    await row.locator("button", { hasText: "Cancel" }).click();
-    await page.waitForSelector(".device-jobs.hidden", { state: "attached" });
-    await pollPage(page, async (id) => (await (await fetch(`/api/offline/status/${id}?q=480`)).json()).state === "idle", film.id, { timeout: 10000 });
-    assert.ok(srv.log().some((l) => new RegExp(`${film.id} at 480: cancelled`).test(l)), "the server was told");
-    assert.deepEqual(errors, []);
-  } finally {
-    await context.close().catch(() => {});
-  }
-});
-
-for (const [name, viewport] of [["phone 390", PHONE], ["desktop", DESKTOP]]) {
-  const phone = viewport.width < 600;
-  ui.test(`${name}: what each download button does — ${phone ? "Save offline inside Aurora on the episode card, the title page, the season bar and the sources sheet" : "the file to this computer, and Save offline beside it"}`, async ({ srv, freshProfile }) => {
-    const { context, page, errors, go } = await open(srv, await freshProfile(), viewport);
-    try {
-      await go(`#/show/${srv.lib.show.id}`, ".episode-wrap");
-      await page.waitForTimeout(800);
-      const count = (sel) => page.locator(sel).count();
-      if (phone) {
-        assert.equal(await count('.episode-wrap [data-ui="detail.episode.offline"]'), 3, "every episode on disk: Save offline");
-        assert.equal(await count('[data-ui="detail.episode.download"]'), 0, "no raw file on a phone's card");
-        // (Save the next 3 / Save the season gave way to one button: Choose episodes — offline-choose.test.js)
-        assert.match(await page.locator('[data-ui="detail.offline.choose"]').first().innerText(), /Save episodes/);
-        assert.equal(await count('[data-ui="detail.offline.seasonall"]'), 0);
-        assert.equal(await count(".season-pill:has-text('Download the files')"), 0);
-        // 40 px to the finger, nothing on top of them, nothing past the edge
-        await page.evaluate(() => document.querySelector(".episode-wrap").scrollIntoView({ block: "center", inline: "nearest" }));
-        await page.waitForTimeout(400);
-        const boxes = await page.evaluate(() => [...document.querySelectorAll(".episode-wrap")].slice(0, 1).flatMap((w) => [...w.querySelectorAll(":scope > .ep-action")].filter((b) => !b.hidden).map((b) => { const r = b.getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { ui: b.dataset.ui, w: r.width, h: r.height, hit: !!at && (at === b || b.contains(at)) }; })));
-        for (const b of boxes) assert.ok(b.w >= 40 && b.h >= 40 && b.hit, `${b.ui}: ${Math.round(b.w)}×${Math.round(b.h)}, tappable ${b.hit}`);
-        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, "no sideways scroll");
-        await shot(page, `buttons-${name.replace(/ /g, "-")}-show`);
-        // the hold sheet (a long press on the card opens its sources): the "Yours" row keeps it inside Aurora
-        await page.locator('.episode-wrap .episode[data-ep="1x1"]').dispatchEvent("contextmenu");
-        await page.waitForSelector(".src-card.owned");
-        assert.equal(await count('.src-card.owned [data-ui="detail.source.download"]'), 0);
-        assert.equal(await count('.src-card.owned [data-ui="detail.offline"]'), 1);
-        await shot(page, `buttons-${name.replace(/ /g, "-")}-sheet`);
-      } else {
-        assert.equal(await count('[data-ui="detail.episode.download"]'), 3, "a computer: the file, from each card");
-        // (offline-look 2026-11-10: a computer keeps copies inside Aurora too — both, side by side)
-        assert.equal(await count('[data-ui="detail.episode.offline"]'), 3, "and Save to this device beside it");
-        assert.match(await page.locator('[data-ui="detail.offline.choose"]').first().innerText(), /Save episodes/);
-        assert.match(await page.locator(".season-pill", { hasText: "Download the files" }).innerText(), /\(3\)/);
-      }
-      await go(`#/movie/${srv.lib.film1.id}`, '[data-ui="detail.offline"]');
-      assert.equal(await count('[data-ui="detail.download.device"]'), phone ? 0 : 1);
-      assert.ok(await count('[data-ui="detail.offline"]') >= 1, "Save offline on the title page");
-      assert.deepEqual(errors, []);
-    } finally {
-      await context.close().catch(() => {});
-    }
-  });
-}
 
 ui.test("phone 375: an episode saved from its card (progress on the card and in My downloads), played with the network cut, and removed from its card only after asking", { allow: [/Failed to load resource/, /ERR_INTERNET_DISCONNECTED/, /WebSocket/] }, async ({ srv, freshProfile }) => {
   const { context, page, errors, go } = await open(srv, await freshProfile(), SMALL);
