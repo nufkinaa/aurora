@@ -753,7 +753,7 @@ class JsonStore {
     if (this.kind === "critical") {
       const rec = { at: Date.now(), store: this.name, problem: live.problem, from: null, source: "none", sourceAt: null, damagedAt: damagedAt || null, lostMs: null, keptAs: keptAs ? path.basename(keptAs) : null, safeMode: true, announced: false, acknowledged: false };
       this.safeMode = { since: rec.at, problem: live.problem, keptAs: rec.keptAs };
-      console.error(`Corrupt store ${file} — backed up to ${keptAs || "(nothing to keep: it was " + live.problem + ")"}, and NO good copy exists (no last-good copy, no backup). SAFE MODE: ${this.name} runs on defaults in memory and is NOT written until the admin decides (admin page → Server → Data safety).`);
+      console.error(`Corrupt store ${file} — backed up to ${keptAs || "(nothing to keep: it was " + live.problem + ")"}, and NO good copy exists (no last-good copy, no backup). SAFE MODE: ${this.name} runs on defaults in memory and is NOT written until the admin decides (admin page → Server → Checks).`);
       this.recovered = rec;
       recordRecovery(dir, rec);
       return fallbackValue();
@@ -1187,7 +1187,7 @@ const recoverySentence = (r) => {
   const lost = r.lostMs != null ? ` Changes made in the ${fmtSpan(r.lostMs)} before the damage are lost.` : "";
   const kept = r.keptAs ? ` The damaged file is kept as ${r.keptAs}.` : "";
   if (r.safeMode) {
-    return `${r.store} could not be read (${r.problem}) and no good copy exists — no last-good copy and no backup. Aurora is running in SAFE MODE for it: it shows its defaults and saves nothing to that file, so the damaged file cannot be replaced by an empty one.${kept} Decide on the admin page (Server → Data safety): put a good file back and restart, or start it fresh.`;
+    return `${r.store} could not be read (${r.problem}) and no good copy exists — no last-good copy and no backup. Aurora is running in SAFE MODE for it: it shows its defaults and saves nothing to that file, so the damaged file cannot be replaced by an empty one.${kept} Decide on the admin page (Server → Checks): put back a backup, or start it empty.`;
   }
   if (r.source === "defaults") return `${r.store} could not be read (${r.problem}) and no good copy existed, so it started empty.${kept}`;
   return `${r.store} could not be read (${r.problem}) and was restored from ${r.from}.${lost}${kept}`;

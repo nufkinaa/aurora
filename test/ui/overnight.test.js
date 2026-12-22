@@ -5,7 +5,7 @@
 // plays that copy as a file — no live repackaging, no encoder.
 const path = require("path");
 const assert = require("node:assert/strict");
-const { suite, goto, signIn } = require("./helpers");
+const { suite, openAdmin, goto, signIn, PHONE } = require("./helpers");
 
 // The instance's overnight clock reads noon at boot (support/overnight-clock.js),
 // outside the default 02:00–07:00 quiet hours whatever the wall clock says.
@@ -17,6 +17,23 @@ const ui = suite({
     preload: [path.join(__dirname, "support", "overnight-clock.js")],
     env: { UI_OVERNIGHT_CLOCK: "12:00" },
   },
+});
+
+ui.test("admin: the night's rules are saved as they are changed", { viewport: PHONE }, async ({ page, srv }) => {
+  const kept = () => srv.api.adminGet("/api/admin/overnight").then((x) => x.settings);
+  const until = async (want) => { const end = Date.now() + 5000; for (;;) { const now = await kept(); if (Object.entries(want).every(([k, v]) => now[k] === v)) return; if (Date.now() > end) assert.deepEqual(now, want); await new Promise((r) => setTimeout(r, 100)); } };
+  await openAdmin(page, srv, "library/rules");
+  await page.selectOption("[data-change=budgetPct]", "20");
+  await until({ budgetPct: 20 });
+  await page.fill("[data-change=from]", "01:30");
+  await until({ from: "01:30", to: "07:00", budgetPct: 20 });
+  await page.selectOption("[data-change=aheadEpisodes]", "1");
+  await until({ aheadEpisodes: 1 });
+  await page.click("[data-do=night]");
+  await until({ on: false });
+  await page.waitForSelector("[data-change=from]", { state: "detached" });
+  // (back to the defaults for the other tests)
+  await srv.api.adminPost("/api/admin/overnight/settings", { on: true, from: "02:00", to: "07:00", budgetPct: 10, aheadEpisodes: 2 });
 });
 
 ui.test("the real thing: Run now prepares a copy for this Chrome, and the next start plays it as a file — no live repackaging", async ({ page, srv, api, lib, freshProfile }) => {

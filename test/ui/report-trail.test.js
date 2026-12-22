@@ -5,7 +5,7 @@
 // a timeline (and in Copy for Claude).
 const assert = require("node:assert/strict");
 const path = require("path");
-const { suite, player } = require("./helpers");
+const { suite, player, openAdmin } = require("./helpers");
 
 const ui = suite();
 const shot = (page, name) => page.screenshot({ path: path.join(__dirname, "artifacts", `report-trail-${name}.png`) }).catch(() => {});
@@ -123,6 +123,61 @@ ui.test("a report from inside the player, in full screen: its seeks, waits and s
   assert.ok(r.context.player.pos >= 19);
   assert.ok(["jit", "ladder", "direct", "transcode"].includes(r.context.player.path));
   assert.equal(r.context.itemId, lib.film1.id);
+});
+
+ui.test("the admin: the steps as a timeline (escaped, the bad ones marked), the facts as tables, and Copy for Claude carries them", { permissions: ["clipboard-read", "clipboard-write"] }, async ({ page, srv }) => {
+  // a hostile client's report, straight to the server
+  const res = await fetch(`${srv.url}/api/reports`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      text: "trail for the admin",
+      profile: "nobody",
+      context: {
+        route: "#/movie/abc",
+        trail: [
+          { t: 64000, k: "nav", s: "/movie/:id", id: "abc" },
+          { t: 60000, k: "tap", ui: "detail.play" },
+          { t: 50000, k: "toast", m: "<img src=x onerror=window.__pwned=1>" },
+          { t: 40000, k: "req", m: "GET", p: "/api/item/abc", s: 500, ms: 3100 },
+          { t: 30000, k: "play", e: "stall", ms: 4200, at: 612 },
+          { t: 1000, k: "tap", ui: "report.send" },
+          { t: 500, k: "bogus", m: "dropped" },
+        ],
+        env: { app: "web", v: "1.15.27", screen: "1920×1080 @1x", tz: "Asia/Jerusalem" },
+        player: { id: "abc", pos: 612, path: "jit", ahead: 0 },
+        reqs: [{ t: 40000, m: "GET", p: "/api/item/abc", s: 500, ms: 3100 }],
+      },
+    }),
+  });
+  assert.equal(res.status, 200);
+  await openAdmin(page, srv, "reports");
+  await page.locator(".rows a", { hasText: "trail for the admin" }).click();
+  await page.locator("summary", { hasText: "What they did just before" }).click();
+  const steps = page.locator(".steps li");
+  await steps.first().waitFor();
+  const lines = await steps.allInnerTexts();
+  assert.deepEqual(lines.map((l) => l.replace(/\s+/g, " ").trim().replace(/^(−\d+:\d\d) ?/, "$1 ")), [
+    "−1:04 opened /movie/:id (abc)",
+    "−1:00 pressed detail.play",
+    "−0:50 was shown: “‹img src=x onerror=window.__pwned=1›”",
+    "−0:40 GET /api/item/abc → 500 in 3.1 s",
+    "−0:30 stalled 4.2 s at 10:12",
+    "−0:01 pressed report.send",
+  ]);
+  assert.equal(await page.evaluate(() => window.__pwned), undefined, "no markup ran");
+  await page.locator("summary", { hasText: "The player" }).click();
+  await page.locator("summary", { hasText: "Their device" }).click();
+  const all = await page.locator(".screen").innerText();
+  assert.match(all, /position\s+10:12/i);
+  assert.match(all, /Asia\/Jerusalem/);
+  // Copy for Claude: the whole report as text
+  await page.click("[data-do=claude]");
+  await page.waitForSelector(".toast");
+  const text = (await page.evaluate(() => navigator.clipboard.readText())).split("\r").join("");
+  assert.match(text, /trail for the admin/);
+  assert.match(text, /−0:40  !! GET \/api\/item\/abc → 500 in 3\.1 s/);
+  assert.match(text, /What the server knew then:|Everything else it carried:/);
 });
 
 ui.run({ concurrency: 1 });

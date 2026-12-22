@@ -34,7 +34,7 @@
 //           skipped and tried again every 30 minutes; a full drive is skipped
 //           with a note; neither is an alarm. A drive whose copy has FAILED
 //           for 3 days raises a health warning.
-//   RESTORE Admin → Actions → Backups → "Copies on every drive": pick a
+//   RESTORE Admin → Server → Backups → "Put one back": pick a
 //           copy, see what it holds and when it was made, type RESTORE. The
 //           copy is fetched and checked, staged in data/.restore-pending, and
 //           the server restarts through its supervisor (the keeper, pm2,

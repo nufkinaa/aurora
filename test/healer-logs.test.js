@@ -162,7 +162,7 @@ test("the errors check: names the known problem, says what to press, and tries t
     { t: NOW - 1 * MIN, level: "info", msg: "[play] 0a1b2c3d4e5f +120ms mount" },
   ]);
   const asked = [];
-  const r = await logs.checkErrors(f.ctx({ repair: (name, o) => { asked.push([name, o.subject]); return { ran: true, state: "ran", sentence: "ran “Tidy stream leftovers” (1 of 4 today)", press: { action: "sweep-streams", label: "Server → Actions → Tidy stream leftovers" } }; } }));
+  const r = await logs.checkErrors(f.ctx({ repair: (name, o) => { asked.push([name, o.subject]); return { ran: true, state: "ran", sentence: "ran “Tidy stream leftovers” (1 of 4 today)", press: { action: "sweep-streams", label: "Tidy stream leftovers" } }; } }));
   assert.equal(r.status, "fail");
   assert.match(r.summary, /1 error, 1 warning in the last 15 min · 2 known problems/, "the routine line is not counted as a problem");
   const full = r.findings.find((x) => x.title === "A drive is full");
@@ -173,12 +173,12 @@ test("the errors check: names the known problem, says what to press, and tries t
   assert.deepEqual(asked, [["sweep-streams", "disk-full"]]);
   const al = r.findings.find((x) => x.title === "Alerts are not being delivered");
   assert.equal(al.press.action, "notify-test", "a person is pointed at the test alert — it is never sent from here");
-  assert.match(al.press.label, /^Server → Actions → Send a test alert$/);
+  assert.match(al.press.label, /^Send a test alert$/);
 });
 
 test("the errors check: when the repair has hit its limit the finding says so and names the button", async () => {
   const f = fresh([{ t: NOW - MIN, msg: "[download] pump failed: ENOSPC: no space left on device" }]);
-  const r = await logs.checkErrors(f.ctx({ repair: () => ({ ran: false, state: "limit", tried: 4, sentence: "tried 4 times today, needs you — Server → Actions → Tidy stream leftovers", press: { action: "sweep-streams", label: "Server → Actions → Tidy stream leftovers" } }) }));
+  const r = await logs.checkErrors(f.ctx({ repair: () => ({ ran: false, state: "limit", tried: 4, sentence: "tried 4 times today, needs you — Tidy stream leftovers", press: { action: "sweep-streams", label: "Tidy stream leftovers" } }) }));
   assert.match(r.findings[0].did, /tried 4 times today, needs you/);
   assert.equal(r.findings[0].press.action, "sweep-streams");
 });
@@ -189,7 +189,7 @@ test("the errors check: counted problems (no log line) are findings too; a quiet
   const r = await logs.checkErrors(f.ctx({ byKey }));
   assert.equal(r.status, "warn");
   assert.match(r.findings[0].text, /203\.0\.113\.9 was refused 12 times/);
-  assert.match(r.findings[0].setting, /Ban/);
+  assert.match(r.findings[0].setting, /Blocked addresses/);
   const g = fresh([{ t: NOW - MIN, level: "warn", msg: "[xray] odd thing one" }]);
   const quiet = await logs.checkErrors(g.ctx());
   assert.equal(quiet.status, "ok");
