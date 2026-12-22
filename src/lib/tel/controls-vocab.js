@@ -40,6 +40,13 @@ module.exports = {
   "card.open": "wtp",
   "card.remove": "w",
   "card.hh.add": "w", // household recommendations: the "+" on a recommended card
+  "menu.details": "t", // the menu of a card (hold OK)
+  "menu.dismiss": "t", // Not for me
+  "menu.mylist": "t",
+  "menu.play": "t",
+  "menu.recommend": "t",
+  "menu.remove": "t",
+  "menu.watched": "t",
   // detail
   "detail.download.cancel": "wtp",
   "detail.download.device": "w",
@@ -102,11 +109,12 @@ module.exports = {
   "franchise.save": "wtp",
   // home
   "home.hero.details": "wtp",
-  "home.hero.mute": "wt",
+  "home.hero.more": "t", // the menu of the title on top
+  "home.hero.mute": "w",
   "home.hero.party": "t",
   "home.hero.pick": "w",
   "home.hero.play": "wtp",
-  "home.retry": "wtp",
+  "home.retry": "wp",
   "home.hh.all": "wt", // "Show all recommended"
   "home.wrapped": "wtp", // the Wrapped season shortcut on Home: gone at 2027-01-01 Israel time (public/js/wrappedPromo.js, tv-native src/wrappedSeason.ts)
   "home.wrapped.hide": "w",
@@ -173,11 +181,11 @@ module.exports = {
   "party.join": "tp",
   // peek
   "peek.close": "w",
-  "peek.hh.dismiss": "wt",
-  "peek.recommend": "wt",
-  "peek.details": "wt",
-  "peek.mylist": "wt",
-  "peek.play": "wt",
+  "peek.hh.dismiss": "w",
+  "peek.recommend": "w",
+  "peek.details": "w",
+  "peek.mylist": "w",
+  "peek.play": "w",
   "peek.playontv": "w", // [phone-remote]
   "peek.remove": "w",
   // pick
@@ -188,9 +196,6 @@ module.exports = {
   "pick.option": "wtp",
   "pick.retry": "t",
   "pick.unfold": "t",
-  // picker
-  "picker.open": "t",
-  "picker.pick": "t",
   // player
   "player.airplay": "w",
   "player.audio.dialogue": "wtp",
@@ -278,7 +283,7 @@ module.exports = {
   "remote.view": "wp",
   "remote.volume": "wp",
   // recommend (the Recommend sheet)
-  "recommend.close": "wtp",
+  "recommend.close": "wp",
   "recommend.person": "wt",
   "recommend.send": "wtp",
   // report
@@ -286,17 +291,17 @@ module.exports = {
   "report.send": "wtp",
   // replace ("Problem with this copy? → Get another version")
   "replace.cancel": "wtp",
-  "replace.cancel.ask": "tp", // Cancel on "on its way": the next sheet asks (the site asks with its shared confirm sheet)
-  "replace.early": "tp", // "Download it anyway" on a pre-release copy (the site asks with its shared confirm sheet)
-  "replace.next": "wtp", // the last try ended: Pick another version
-  "replace.other": "wtp", // the last try ended: Something else is wrong
+  "replace.cancel.ask": "p", // Cancel on "on its way": the next sheet asks (the site asks with its shared confirm sheet)
+  "replace.early": "p", // "Download it anyway" on a pre-release copy (the site asks with its shared confirm sheet)
+  "replace.next": "wp", // the last try ended: Pick another version
+  "replace.other": "wp", // the last try ended: Something else is wrong
   // "Other": a few words first, then the question (Jesse's report, 2026-11-08)
-  "replace.other.another": "wtp", // Yes — pick another version
-  "replace.other.next": "wtp", // the words are in: Next
+  "replace.other.another": "wp", // Yes — pick another version
+  "replace.other.next": "wp", // the words are in: Next
   "replace.other.note": "w", // the field (the TV's and the phone's is a TextInput, not tagged)
   "replace.other.send": "wtp", // No — just send it (a report, nothing downloads)
-  "replace.other.voice": "tp", // Say it: the microphone
-  "replace.pick": "wtp",
+  "replace.other.voice": "p", // Say it: the microphone
+  "replace.pick": "wp",
   "replace.reason": "wtp",
   // row
   "row.arrow": "w",
