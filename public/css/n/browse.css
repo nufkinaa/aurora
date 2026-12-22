@@ -8,8 +8,8 @@
 .genres-more[hidden] { display: none; } .genres-more { flex: none; width: 40px; height: 44px; display: grid; place-items: center; color: var(--ink-3); } .genres-more:hover { color: #fff; } .genres-more svg { width: 20px; height: 20px; }
 @media (hover: none) { .genres-more { display: none; } }
 .btn.tune { padding: 0 8px; margin-inline-end: -8px; } .tune-icon svg { width: 20px; height: 20px; } .tune.set { color: var(--ink); } .tune.set .tune-icon { color: var(--violet); }
-.grids .grid { padding-bottom: 0; } .grids .grid + .grid { margin-top: 26px; }
-.grids.long .grid { content-visibility: auto; padding-block: 8px; margin-block: -8px; } .grids.long .grid + .grid { margin-top: 18px; } /* (the 8 px: a focus ring at the edge is not cut) */
+.grids .grid { padding-block: 8px; margin-block: -8px; } .grids .grid + .grid { margin-top: 18px; } /* (the 8 px: a focus ring at the edge is not cut) */
+.grids.long .grid { content-visibility: auto; }
 .grids.stale { opacity: .34; transition: opacity 120ms; pointer-events: none; }
 .grid-end { min-height: 40px; } .grids:empty + .grid-end { min-height: 0; }
 .grid-note { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 10px var(--x) 50px; color: var(--ink-2); }
@@ -18,7 +18,7 @@
 @media (hover: hover) { .card:hover .quick { opacity: 1; } }
 
 @media (max-width: 760px) {
-  .grids .grid + .grid { margin-top: 11px; } .grids.long .grid + .grid { margin-top: 3px; }
+  .grids .grid + .grid { margin-top: 3px; }
   .browse-head { grid-template-columns: 1fr auto; min-height: calc(var(--bar-h) + 62px); row-gap: 6px; padding-top: calc(var(--bar-h) + 6px); padding-bottom: 10px; }
   .browse-kinds .other { display: block; padding: 7px 0; margin: -7px 0; }
   .genre-box { grid-row: 2; grid-column: 1 / -1; margin: 0 calc(-1 * var(--x)); padding: 0; } .genres { padding: 0 var(--x); scroll-padding: var(--x); }

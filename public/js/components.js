@@ -70,7 +70,7 @@ export const card = (item, { wide = false, eager = false, onRemove = null, remov
   const still = episode ? item.still || item.backdrop || landscapeOf(item) || item.cover : landscape ? landscapeOf(item) || item.backdrop || item.cover : item.cover || item.poster || backupPosterUrl(item);
   const node = el("button", {
     type: "button", "data-ui": "card.open",
-    class: `card focusable${landscape ? " wide" : ""}${share !== null && share >= 0.05 ? " has-track" : ""}`,
+    class: `card focusable${landscape ? " wide" : words ? " told" : ""}${share !== null && share >= 0.05 ? " has-track" : ""}`,
     "aria-label": [name, words ? words(item) : fact, mark].filter(Boolean).join(", "),
     title: item.why || null, // a suggestion says why it is here
     onclick: () => openItem(item),

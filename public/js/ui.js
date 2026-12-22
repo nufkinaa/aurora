@@ -92,7 +92,7 @@ const iosTick = () => {
 const canVibrate = () => { try { return typeof navigator.vibrate === "function"; } catch { return false; } };
 export const haptic = (ms = 12) => {
   try {
-    if (canVibrate()) return void navigator.vibrate(ms);
+    if (canVibrate()) return void (navigator.userActivation?.hasBeenActive !== false && navigator.vibrate(ms)); // (before the first touch a browser refuses, aloud)
   } catch {}
   try { iosTick(); } catch {}
 };
