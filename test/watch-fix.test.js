@@ -1,11 +1,7 @@
 // The one-off repair of watch time recorded the old way (src/lib/watchfix.js,
-// scripts/fix-watch-time.js, and the startup run in src/telemetry.js).
+// run once at startup by src/telemetry.js).
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("fs");
-const os = require("os");
-const path = require("path");
-const { execFileSync } = require("child_process");
 const watchfix = require("../src/lib/watchfix");
 
 const at = (h) => new Date(Date.parse("2026-10-20T08:00:00.000Z") + h * 3600 * 1000).toISOString();
@@ -49,26 +45,4 @@ test("applying keeps the value before, and a second run changes nothing", () => 
   assert.equal(watchfix.plan(list).changes.length, 0);
   assert.equal(watchfix.apply(list), 0);
   assert.equal(JSON.stringify(list), snapshot);
-});
-
-test("the script: a dry run writes nothing; --apply backs the file up first; a second --apply has nothing to do", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-wtfix-"));
-  try {
-    const file = path.join(dir, "watch-sessions.json");
-    fs.writeFileSync(file, JSON.stringify(fixtures()));
-    const before = fs.readFileSync(file, "utf-8");
-    const script = path.join(__dirname, "..", "scripts", "fix-watch-time.js");
-    const dry = execFileSync(process.execPath, [script, "--file", file], { encoding: "utf-8" });
-    assert.match(dry, /Dry run/);
-    assert.match(dry, /7 would change/);
-    assert.equal(fs.readFileSync(file, "utf-8"), before);
-    const out = execFileSync(process.execPath, [script, "--file", file, "--apply"], { encoding: "utf-8" });
-    assert.match(out, /Written/);
-    const backups = fs.readdirSync(dir).filter((f) => f.includes("before-watch-fix"));
-    assert.equal(backups.length, 1);
-    assert.equal(fs.readFileSync(path.join(dir, backups[0]), "utf-8"), before);
-    assert.equal(JSON.parse(fs.readFileSync(file, "utf-8"))[0].watchedSec, 2640);
-    const again = execFileSync(process.execPath, [script, "--file", file, "--apply"], { encoding: "utf-8" });
-    assert.match(again, /Nothing to change/);
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

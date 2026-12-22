@@ -7,9 +7,9 @@
 //       [--looks glass,legacy] [--cpu 4,6] [--nets none,fast3g]
 //       [--runs 3] [--instance <state file>] [--only load,gestures]
 //
-// Against a private instance only (tools/mobile-perf/instance.js — the UI
+// Against a private instance only (instance.js — the UI
 // tests' throwaway server with 400 made-up titles and made-up pictures): a
-// running one from --instance / tools/mobile-perf/.cache/instance.json, else
+// running one from --instance / .cache/instance.json, else
 // one started and stopped here. The machine's own Chrome (playwright-core,
 // channel "chrome"), headless, nothing leaving the machine.
 //
@@ -51,7 +51,7 @@
 const path = require("path");
 const { execFileSync } = require("child_process");
 const { OUT, argv, list, DEVICES, launch, newContext, throttle, prime, clearCaches, sleep, spread, writeJson } = require("./lib");
-const { getInstance } = require("../mobile-perf/instance");
+const { getInstance } = require("./instance");
 
 const WATCH = () => {
   const w = (window.__wp = { frames: [], long: [], events: [], lcp: null, on: false, media: {} });

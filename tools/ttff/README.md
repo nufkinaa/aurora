@@ -5,10 +5,6 @@ on a private instance of **this working tree**, through a shaped line, in the
 Chrome already on this machine. Nothing of the owner's is touched — not the
 live server, not its library, not its data.
 
-The findings, the tables and every change that came out of them are in
-[`docs/qa/ttff/REPORT.md`](../../docs/qa/ttff/REPORT.md). This page is how to
-run it again.
-
 ```
 node tools/ttff/media.js                      # once: the test library (≈ 5 GB, 8 minutes)
 node tools/ttff/run.js --label mine           # the four corners × 7 titles × cold/warm/resume × 5 runs
@@ -18,7 +14,7 @@ node tools/ttff/report.js mine --waterfall HL-LB:mkv-ac3:cold
 node tools/ttff/report.js --matrix baseline mine --lines HL-LB,LL-LB   # a line per title x mode, a column per line
 ```
 
-Needs: Node 20+, `npm install`, Chrome or Edge, `ffmpeg` + `ffprobe` on `PATH`
+Needs: Node 22, `npm ci`, Chrome or Edge, `ffmpeg` + `ffprobe` on `PATH`
 with libx264, libx265, aac, ac3 and eac3.
 
 ## What is measured

@@ -99,7 +99,7 @@ const credit = (st, bank, r, nowMs) => {
 };
 
 // The cap a STORED session's watch time is held to by the one-off repair
-// (scripts/fix-watch-time.js): the old accounting recorded wall time, so a
+// (watchfix.js): the old accounting recorded wall time, so a
 // session is held to what it could have played — its wall span, and the
 // media's length (+10 %) when that is known, else FIX_NO_DUR_SEC.
 const FIX_SESSION_FACTOR = 1.1;

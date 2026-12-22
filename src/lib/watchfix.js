@@ -15,8 +15,7 @@
 // kept on the record (`watchedSecRaw`), and the repair always starts from it,
 // so running it twice changes nothing the second time (idempotent).
 //
-// plan() is pure (test/watch-fix.test.js); scripts/fix-watch-time.js runs it
-// by hand (a dry run unless --apply); telemetry.js runs it once at startup
+// plan() is pure (test/watch-fix.test.js); telemetry.js runs it once at startup
 // (VERSION in data/watch-time-fix.json), after a backup of the file.
 "use strict";
 

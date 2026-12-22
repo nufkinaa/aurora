@@ -52,7 +52,6 @@ const apiRouter = require("../src/routes/api");
 const profilesRouter = require("../src/routes/profiles");
 const adminRouter = require("../src/routes/admin");
 const { fails } = authRouter._internals;
-const { undo } = require("../scripts/children-mode-undo");
 
 // ---------- a stub Google: the device flow, one account at a time ----------
 const G = { device: null, tokens: new Map() };
@@ -460,7 +459,7 @@ test("an account in children mode with no passcode (an old kids profile in a hou
 
 // ---------- the migration ----------
 
-test("migration: every kids profile becomes children mode at its old age, its passcode the household PIN; backed up, logged, once; undo restores it", async () => {
+test("migration: every kids profile becomes children mode at its old age, its passcode the household PIN; backed up, logged, once", async () => {
   reset("open");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cm-"));
   await profiles.setKidsPin("4321");
@@ -498,14 +497,6 @@ test("migration: every kids profile becomes children mode at its old age, its pa
   // an account that chose its own passcode no longer leans on the PIN
   for (const id of ["small", "big", "teen"]) await profiles.setChildPass(id, "1111");
   assert.equal(profiles.householdPinNeeded(), false);
-  // undo (rolling back to a server from before children mode): kids profiles again, at the age they have now
-  profiles.setChildMode("big", 7);       // made stricter since: undo keeps it stricter
-  profiles.setChildMode("small", null);  // a grown-up turned it off since: stays off
-  const said = undo(data);
-  assert.equal(said.length, 3);
-  assert.deepEqual([raw("big").kids, raw("teen").kids, raw("small").kids], [{ maxAge: 7 }, { maxAge: 16 }, undefined]);
-  assert.equal(raw("big").childMode, undefined);
-  assert.equal(data.migrations.childMode, undefined);
   reset("open");
 });
 

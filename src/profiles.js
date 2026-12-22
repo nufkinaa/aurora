@@ -551,8 +551,7 @@ const householdPinNeeded = () =>
 // copy of the household PIN's hash (the same digits open it — nothing opens
 // up for a child). The whole of profiles.json is copied aside first
 // (`profiles.pre-children-mode-<ms>.json`, kept, never deleted by Aurora),
-// and `migrations.childMode` records each run. scripts/children-mode-undo.js
-// turns a run back. Returns how many profiles it changed; with nothing left
+// and `migrations.childMode` records each run. Returns how many profiles it changed; with nothing left
 // to change it does nothing at all — so it runs once. Pure but for the
 // backup file.
 const migrateChildMode = (data, { dir = config.DATA_DIR, now = Date.now(), log = console.log } = {}) => {
