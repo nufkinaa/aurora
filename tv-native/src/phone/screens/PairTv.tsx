@@ -2,7 +2,7 @@
 // and one press signs that TV in as you. The TV gets the sign-in this phone holds, so a phone that holds
 // none for this profile signs in first, on the same page.
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {Linking} from 'react-native';
+import {Keyboard, Linking} from 'react-native';
 import {useRoute} from '@react-navigation/native';
 import {api, ApiError, getBaseUrl, getSession, setSession} from '../../api';
 import {useApp} from '../../AppContext';
@@ -69,6 +69,7 @@ export default function PairTv() {
       }
       setSession(r.session);
       await saveAuthSession(r.session);
+      Keyboard.dismiss();
       if (live.current) setStep('confirm');
     } catch (e) {
       return refusalWords(e instanceof ApiError ? e : null, 'signin').words;

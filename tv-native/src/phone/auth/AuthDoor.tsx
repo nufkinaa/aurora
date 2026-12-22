@@ -2,7 +2,7 @@
 // a profile, a forgotten password, Google. The website's (screens/login.js), one question at a time.
 // Google's answer and an emailed reset link arrive as links (links.ts), also into an app that was closed.
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {AppState, StyleSheet, TextInput, View} from 'react-native';
+import {AppState, Keyboard, StyleSheet, TextInput, View} from 'react-native';
 import Svg, {Path} from 'react-native-svg';
 import {api, ApiError, GoogleOutcome, Profile, ResetOptions} from '../../api';
 import {adminWord, googleNext, refusalWords, WORDS} from '../../authFlow';
@@ -73,6 +73,7 @@ export default function AuthDoor({onSignedIn, start = 'signin', profile = null, 
   }, []);
 
   const go = useCallback((to: Step, say = '') => {
+    if (to.v === 'moment' || to.v === 'google' || to.v === 'name') Keyboard.dismiss(); // (no field that asks for it)
     setWrong(say);
     setStep(to);
   }, []);
@@ -238,7 +239,11 @@ export default function AuthDoor({onSignedIn, start = 'signin', profile = null, 
           wrong={wrong}
           onGoogle={ways?.google && way ? () => google('reset') : null}
           onToken={(token, name) => go({v: 'new', token, name})}
-          onExit={start === 'forgot' && onLeave ? onLeave : () => go(as ? {v: 'password'} : {v: 'name'})}
+          onExit={() => {
+            Keyboard.dismiss();
+            if (start === 'forgot' && onLeave) onLeave();
+            else go(as ? {v: 'password'} : {v: 'name'});
+          }}
         />
       );
     case 'google':

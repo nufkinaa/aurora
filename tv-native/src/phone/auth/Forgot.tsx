@@ -1,7 +1,7 @@
 // A forgotten password: an emailed link where the server can send one, else a message to the admin; Google,
 // or a code from the admin. Every way ends in choosing a new one here, which signs this phone in.
 import React, {useEffect, useRef, useState} from 'react';
-import {ActivityIndicator, AppState} from 'react-native';
+import {ActivityIndicator, AppState, Keyboard} from 'react-native';
 import {api, ApiError, Profile, ResetOptions, SigninResult} from '../../api';
 import {cap, normalizeCode, refusalWords, RESET_POLL_MS, resetStatusNext, WORDS} from '../../authFlow';
 import {passwordProblem} from '../../passRules';
@@ -32,6 +32,7 @@ export default function Forgot({admin, ways, profile, as, wrong: wrongFirst = ''
   const [busy, setBusy] = useState(false);
   const at = step?.v || (ways ? (ways.email ? 'mail' : 'admin') : null);
   const go = (to: Step | null) => {
+    if (to && to.v !== 'who' && to.v !== 'code') Keyboard.dismiss(); // (the page it opens has no field)
     setWrong('');
     setStep(to);
   };

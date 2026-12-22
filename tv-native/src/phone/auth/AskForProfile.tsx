@@ -1,6 +1,7 @@
 // Asking for a profile: a name, a way to sign in, a password, a word to the admin. One question at a time;
 // a refusal goes back to the question it is about.
 import React, {useRef, useState} from 'react';
+import {Keyboard} from 'react-native';
 import {api, ApiError, getAuthMode} from '../../api';
 import {cap, refusalWords} from '../../authFlow';
 import {passwordProblem} from '../../passRules';
@@ -38,6 +39,7 @@ export default function AskForProfile({admin, google, googleButton, wrong: wrong
     want.note = note.trim();
     try {
       await api.signup({name: want.name, username: want.username, email: google ? '' : want.email, password: want.password, note: want.note, pollId: google?.pollId});
+      Keyboard.dismiss();
       go('sent');
     } catch (e) {
       const err = e instanceof ApiError ? e : null;

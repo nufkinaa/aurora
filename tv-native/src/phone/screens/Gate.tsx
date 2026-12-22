@@ -1,7 +1,7 @@
 // Who is watching: the faces, and the password of the one you press, in its place. Whoever used this phone
 // last stands first and larger. What a press does and what every answer means is profileWall.ts, the TV's.
 import React, {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
-import {Animated, ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
+import {Animated, Keyboard, ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import {Profile} from '../../api';
 import {WORDS} from '../../authFlow';
 import {OnChosen, useProfileWall} from '../../profileWall';
@@ -85,6 +85,7 @@ export default function Gate({onChosen, notice}: {onChosen: OnChosen; notice: st
   const [pressed, setPressed] = useState('');
   useEffect(() => (over ? undefined : onAuthLink(link => setOver({start: 'signin', link}))), [over]);
   const faces = useCallback(() => {
+    Keyboard.dismiss(); // (there is no field among the faces; left alone it would stay up over them)
     setPinFor(null);
     setPwFor(null);
     setPin('');
@@ -110,7 +111,7 @@ export default function Gate({onChosen, notice}: {onChosen: OnChosen; notice: st
   }, [only, onTile]);
 
   const newHere = {label: 'New here? Ask for a profile', uiId: 'profile.add', onPress: () => setOver({start: 'signup'})};
-  if (over) return <AuthDoor start={over.start} profile={over.profile} link={over.link} onLeave={() => setOver(null)} onSignedIn={onChosen} />;
+  if (over) return <AuthDoor start={over.start} profile={over.profile} link={over.link} onLeave={() => (Keyboard.dismiss(), setOver(null))} onSignedIn={onChosen} />;
 
   if (pinFor) {
     const leaving = pinFor.mode === 'exit';
@@ -158,7 +159,7 @@ export default function Gate({onChosen, notice}: {onChosen: OnChosen; notice: st
             if (!v) return WORDS.noPassword;
             await w.choose(pwFor, v);
           }}>
-          <Links links={[{label: 'Forgot your password?', uiId: 'profile.forgot', onPress: () => setOver({start: 'forgot', profile: pwFor})}, !only && {label: 'Someone else', onPress: faces}]} />
+          <Links links={[{label: 'Forgot your password?', uiId: 'profile.forgot', onPress: () => (Keyboard.dismiss(), setOver({start: 'forgot', profile: pwFor}))}, !only && {label: 'Someone else', onPress: faces}]} />
         </Ask>
       </Door>
     );
