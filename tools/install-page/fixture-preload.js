@@ -1,9 +1,8 @@
 // Preloaded (node -r) into the screenshot instance, after the UI tests' own
 // fence (test/ui/support/server-preload.js: no outbound network at all). It
 // answers the two outside services Home is built from with the invented
-// catalogue (catalogue.js) and the pictures painted for it (paint.py), exactly the
-// way tools/webperf/fixture-preload.js does — but every title gets its
-// OWN poster and backdrop, with its own name on it.
+// catalogue (catalogue.js) and the pictures painted for it (paint.py):
+// every title has its own poster and backdrop, with its name on it.
 //
 //   IP_ART_DIR     the folder paint.py wrote
 //   IP_CATALOGUE   this folder's catalogue.js

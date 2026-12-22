@@ -26,7 +26,7 @@ test("the scrub: a headline naming a profile or a library title is dropped whole
     "Asked for by dor.",
     "Door handles are fine.", // (a word, not the name)
     "Zev's report from a Chromecast is answered.",
-    "A measuring kit ships in tools/webperf.",
+    "A measuring kit ships in tools/backend-perf.",
   ], w);
   assert.deepEqual(kept, ["Subtitles no longer hold the picture.", "Door handles are fine."]);
 });

@@ -1,7 +1,6 @@
 // The invented catalogue behind the /install page's screenshots: films and
 // series with made-up names, synopses and people, in the shape Cinemeta
-// answers in (the same module shape as tools/webperf/catalogue.js, so
-// that harness's way of answering the server's lookups works with it).
+// answers in.
 // Nothing here is a real title. Deterministic.
 "use strict";
 
