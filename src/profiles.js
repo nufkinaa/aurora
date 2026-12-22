@@ -1540,6 +1540,46 @@ const setRating = (profileId, itemId, stars) => {
 
 const getRatings = (profileId) => stateFor(profileId).ratings;
 
+// The one question at the end of a film or a season: "Loved it / It was good /
+// Not for me". The answer is kept as stars, so everything that reads a rating
+// understands it. A title is asked about ONCE, on whichever screen gets there
+// first, and never when it already has stars.
+const VERDICT_STARS = { loved: 5, good: 4, notforme: 1 };
+const ASKED_MAX = 2000;
+// What was playing (an episode, a stream, a file) -> the title it belongs to:
+// every id its stars may be kept under, the one they are WRITTEN under first
+// (the library's own id when we have the title — what its page reads).
+const titleIdsOf = (profileId, itemId) => {
+  const identity = identityLib();
+  const tt = (v) => (/^tt\d{4,12}/.exec(String(v || "")) || [null])[0];
+  let lib = scanner.findById(itemId);
+  if (lib && lib.showId) lib = scanner.findById(lib.showId);
+  const imdbId = tt(itemId) || tt(titleKeyOf(itemId, stateFor(profileId).streamItems[itemId])) || (lib && identity.imdbIdFor(lib)) || null;
+  if (!lib && imdbId) lib = identity.findLibraryFor({ imdbId });
+  return [...new Set([lib && lib.id, imdbId].filter(Boolean))];
+};
+// May this title be asked about now? A yes counts as asked.
+const askVerdict = (profileId, itemId) => {
+  const state = stateFor(profileId);
+  const ids = titleIdsOf(profileId, itemId);
+  const asked = state.verdictAsked || {};
+  if (!ids.length || kidsOf(profileId) || ids.some((id) => state.ratings[id] || asked[id])) return false;
+  const kept = Object.entries(asked).sort((a, b) => a[1] - b[1]).slice(-(ASKED_MAX - 1));
+  state.verdictAsked = Object.fromEntries([...kept, [ids[ids.length - 1], Date.now()]]);
+  store.save();
+  return true;
+};
+// The answer (null takes it back). -> { itemId, stars } or null
+const setVerdict = (profileId, itemId, verdict) => {
+  const ids = titleIdsOf(profileId, itemId);
+  if (!ids.length || (verdict !== null && !Object.hasOwn(VERDICT_STARS, verdict))) return null;
+  const { ratings } = stateFor(profileId);
+  for (const id of ids) delete ratings[id];
+  const stars = verdict === null ? 0 : VERDICT_STARS[verdict];
+  setRating(profileId, ids[0], stars);
+  return { itemId: ids[0], stars };
+};
+
 const setLikedGenres = (profileId, genres) => {
   bumpSignals(profileId);
   const state = stateFor(profileId);
@@ -2078,6 +2118,8 @@ module.exports = {
   nextEpisode,
   setRating,
   getRatings,
+  askVerdict,
+  setVerdict,
   setLikedGenres,
   getLikedGenres,
   // sign-in identity (prompt 10: account = profile)
