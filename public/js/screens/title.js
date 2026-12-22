@@ -25,10 +25,14 @@ const leftAt = new Map(); // address -> { y, to }: a title opened from this page
 const within = (p, ms) => Promise.race([p.catch(() => null), new Promise((r) => setTimeout(r, ms, undefined))]);
 const bone = (w, h, more = "") => el("span", { class: "skeleton", "aria-hidden": "true", style: `display:block;width:${w};height:${h};${more}` });
 
-// want: { season, episode } from the address. save: a list's own Play brought
-// the person here for a film that is not here yet (?save=1).
-export const renderTitle = async (root, { source, type, id, want = null, save = false }) => {
-  const address = location.hash;
+// The address: a title's id, and maybe the episode to open at (?s=2&e=5) or a
+// list's own Play carried over, for a film that is not here yet (?save=1).
+export const renderTitle = async (root, { source, type, address }) => {
+  const [id, query = ""] = String(address).split("?");
+  const asked = new URLSearchParams(query);
+  const want = +asked.get("e") > 0 ? { season: +asked.get("s"), episode: +asked.get("e") } : null;
+  const save = asked.get("save") === "1";
+  const here = location.hash;
   const screen = el("div", { class: "screen title-page" });
   root.append(screen);
   let t = null;
@@ -71,14 +75,14 @@ export const renderTitle = async (root, { source, type, id, want = null, save = 
   };
   const stopWaiting = () => { waiting = null; state.waitingFor = null; top.node.querySelector(".waiting-sky")?.remove(); screen.classList.remove("waiting"); };
   const landed = async (job) => {
-    const here = waiting && waiting.job.id === job.id ? waiting : null;
+    const mine = waiting && waiting.job.id === job.id ? waiting : null;
     forgetWarm("/api/item/");
     await readLib(t);
     if (!screen.isConnected) return;
-    if (here) {
+    if (mine) {
       stopWaiting();
-      const ep = here.ep && t.seasons.flatMap((s) => s.episodes).find((e) => e.season === here.ep.season && e.episode === here.ep.episode);
-      const file = here.ep ? ep && ep.local : t.lib;
+      const ep = mine.ep && t.seasons.flatMap((s) => s.episodes).find((e) => e.season === mine.ep.season && e.episode === mine.ep.episode);
+      const file = mine.ep ? ep && ep.local : t.lib;
       // It starts by itself, for who is still looking at it
       if (file && document.visibilityState === "visible" && !document.querySelector(".ui-overlay:not(.leaving)")) return navigate(`#/play/${encodeURIComponent(file.id)}`);
     }
@@ -198,7 +202,7 @@ export const renderTitle = async (root, { source, type, id, want = null, save = 
     screen.append(emptyState({
       title: kids ? "This one is for grown-ups" : "It isn't here any more",
       text: kids ? err.message : "Somebody took it off the server, or the address is wrong.",
-      action: { label: "Go to Home", ui: "home.retry", onclick: () => navigate("#/") },
+      action: { label: "Go to Home", ui: "home.retry", onclick: () => navigate("#/") }, // data-ui
     }));
     return;
   }
@@ -228,7 +232,7 @@ export const renderTitle = async (root, { source, type, id, want = null, save = 
   under.append(similarRow(t));
 
   const wanted = () => want && t.seasons.flatMap((s) => s.episodes).find((e) => e.season === want.season && e.episode === want.episode);
-  const back = leftAt.get(address);
+  const back = leftAt.get(here);
   if (back && back.to === cameFrom()) untilLeave(restoreScrollY(back.y));
   else if (wanted()) list.reveal(wanted());
 
@@ -276,5 +280,5 @@ export const renderTitle = async (root, { source, type, id, want = null, save = 
     changed();
   }));
   untilLeave(onMessage("download_removed", ({ id: gone }) => { downloads.delete(gone); if (waiting && waiting.job.id === gone) { stopWaiting(); changed(); } }));
-  untilLeave(() => { leftAt.set(address, { y: scrollY || 0, to: location.hash }); state.waitingFor = null; });
+  untilLeave(() => { leftAt.set(here, { y: scrollY || 0, to: location.hash }); state.waitingFor = null; });
 };

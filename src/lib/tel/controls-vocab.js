@@ -37,7 +37,6 @@ module.exports = {
   // card
   "card.open": "wtp",
   "card.remove": "w",
-  "card.hh.add": "w", // household recommendations: the "+" on a recommended card
   // detail
   "detail.download.cancel": "wtp",
   "detail.download.device": "w",
@@ -46,7 +45,6 @@ module.exports = {
   "detail.episode.wish": "wp", // offline wish: an episode on its way, saved to this phone when it lands
   "detail.episode.play": "wtp",
   "detail.episode.replace": "wt",
-  "detail.episode.playontv": "w", // [phone-remote]
   "detail.episode.watched": "w",
   "detail.follow": "wtp",
   "detail.franchise": "wtp", // "Part of … · 12 of 34 — Watch in order" (franchise order, 2026-11-09)
@@ -56,16 +54,18 @@ module.exports = {
   "detail.offline": "w",
   "detail.offline.choose": "wp", // a show's "Choose episodes" (offlineChoose.js / phone offline/ChooseSheet.tsx)
   "detail.offline.wish": "wp", // offline wish: "This device too" beside a download on its way
+  "detail.party": "w", // Watch together (a title's More)
   "detail.play": "wtp",
   "detail.replace": "wtp",
   "detail.playontv": "w", // [phone-remote]
+  "detail.rate": "w", // Rate: Loved it, It was good, Not for me
   "detail.recommend": "wtp",
   "detail.restart": "wtp",
   "detail.rollagain": "w",
   "detail.save": "w",
   "detail.season.open": "w",
-  "detail.season.pick": "tp",
-  "detail.season.watched": "tp",
+  "detail.season.pick": "wtp",
+  "detail.season.watched": "wtp",
   "detail.similar": "t",
   "detail.source.download": "wtp",
   "detail.source.pick": "t",
@@ -73,8 +73,6 @@ module.exports = {
   "detail.sources": "wtp",
   "detail.sources.fold": "w",
   "detail.sources.more": "w",
-  "detail.sources.retry": "w",
-  "detail.synopsis.more": "w",
   "detail.trailer": "wtp",
   "detail.trailer.close": "w",
   "detail.trailer.pick": "w",
@@ -248,7 +246,7 @@ module.exports = {
   "household.filter": "wt",
   "household.tab": "wt",
   // rating
-  "rating.star": "wp",
+  "rating.star": "p",
   // remote (the phone as a remote, #/remote) [phone-remote]; "p": the phone app's remote is the same screen (2026-11-11)
   "remote.audio": "wp",
   "remote.back": "wp",
@@ -275,6 +273,7 @@ module.exports = {
   "remote.volume": "wp",
   // recommend (the Recommend sheet)
   "recommend.close": "wtp",
+  "recommend.link": "w", // Copy link
   "recommend.person": "wt",
   "recommend.send": "wtp",
   // report
@@ -284,12 +283,11 @@ module.exports = {
   "replace.cancel": "wtp",
   "replace.cancel.ask": "tp", // Cancel on "on its way": the next sheet asks (the site asks with its shared confirm sheet)
   "replace.early": "tp", // "Download it anyway" on a pre-release copy (the site asks with its shared confirm sheet)
-  "replace.next": "wtp", // the last try ended: Pick another version
-  "replace.other": "wtp", // the last try ended: Something else is wrong
+  "replace.next": "tp", // the last try ended: Pick another version
+  "replace.other": "tp", // the last try ended: Something else is wrong
   // "Other": a few words first, then the question (Jesse's report, 2026-11-08)
-  "replace.other.another": "wtp", // Yes — pick another version
-  "replace.other.next": "wtp", // the words are in: Next
-  "replace.other.note": "w", // the field (the TV's and the phone's is a TextInput, not tagged)
+  "replace.other.another": "tp", // Yes — pick another version
+  "replace.other.next": "tp", // the words are in: Next
   "replace.other.send": "wtp", // No — just send it (a report, nothing downloads)
   "replace.other.voice": "tp", // Say it: the microphone
   "replace.pick": "wtp",

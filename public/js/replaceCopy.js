@@ -24,16 +24,6 @@ const WRONG = [
 // Who may: a grown-up, on a server that can fetch.
 export const canOfferReplace = () => !!(state.profile && !state.profile.kids && state.torrents !== false);
 
-// It ended without you (it failed, or the admin took it back): said wherever you are.
-export const replaceEndedLine = (job) => {
-  if (!job || !job.replaces || !job.mine) return null;
-  const name = job.title || "That title";
-  if (job.status === "error") return `${name}: the other copy didn't come through. Yours stays.`;
-  if (job.status === "declined") return `${name}: ${state.adminName} said no to another copy. Yours stays.`;
-  if (job.status === "canceled" && job.canceledBy === "admin") return `${name}: ${state.adminName} stopped the other copy. Yours stays.`;
-  return null;
-};
-
 const fits = (s, why) => !isEarly(s) && !s.badHere && !s.tried && !s.dubbed && !s.voiceOver && s.langFit !== "other" && !(why === "burned" && s.hardsub);
 
 export const openReplaceSheet = ({ libraryId, title = "", onAll = null } = {}) => {
@@ -53,7 +43,7 @@ export const openReplaceSheet = ({ libraryId, title = "", onAll = null } = {}) =
     d.set({ title: "Another one is on its way", sub: title || null, body: [word, bar], actions: [
       r.mine && button("Stop it", async () => {
         try { await api.replaceCancel(libraryId, who); d.close(); toast("Stopped. Yours stays."); } catch (err) { toast((err && err.message) || "That didn't work. Try again."); }
-      }, "replace.cancel"),
+      }, "replace.cancel"), // data-ui
       button("Close", () => d.close(), null, true),
     ] });
     stop = onMessage("download_update", ({ job }) => {
@@ -69,8 +59,8 @@ export const openReplaceSheet = ({ libraryId, title = "", onAll = null } = {}) =
       button(`Tell ${state.adminName}`, async () => {
         try { await api.report(`Problem with this copy: ${why.label}`, await context(), state.profile ? state.profile.name : null); toast("Sent. Thank you."); } catch { toast("That didn't work. Try again."); }
         d.close();
-      }, "replace.other.send"),
-      onAll ? button("See all files", () => { d.close(); onAll(); }, "replace.pick") : button("Close", () => d.close()),
+      }, "replace.other.send"), // data-ui
+      onAll ? button("See all files", () => { d.close(); onAll(); }, "replace.pick") : button("Close", () => d.close()), // data-ui
     ],
   });
   const pick = async (why) => {

@@ -78,14 +78,9 @@ const firstScreen = new Promise((resolve) => {
 // function still reaches current.cleanup; they're all warmed right after
 // boot (see the idle callback at the bottom) so a real click never waits
 // on the network.
-// A title's page. `?s=2&e=5` opens it at that episode; `?save=1` presses Play
-// once for a film that is not here yet.
-const titlePage = (source, kind = null) => (root, p) => {
-  const [id, q = ""] = String(p.id).split("?");
-  const qs = new URLSearchParams(q);
-  const [season, episode] = [qs.get("s"), qs.get("e")].map((v) => (v === null ? NaN : +v));
-  return import("./screens/title.js").then((m) => m.renderTitle(root, { source, type: kind || p.type, id, want: season >= 0 && episode > 0 ? { season, episode } : null, save: qs.get("save") === "1" }));
-};
+// (a title's page: its address may name an episode, `?s=2&e=5`)
+const titlePage = (root, opts) =>
+  import("./screens/title.js").then((m) => m.renderTitle(root, opts));
 // A page that is still on its way (the screen's code, then its first data)
 // shows its outline instead of an empty dark page (2026-10-07): a heading bar
 // and a grid of cards, shimmering. Gone the moment the screen has painted.
@@ -123,8 +118,8 @@ route("/search/:q", (root, p) => import("./screens/search.js").then((m) => {
 }));
 // One detail page for everything — a title looks the same whether it is on
 // disk, streamable, or both (see screens/title.js).
-route("/movie/:id", titlePage("library", "movie"));
-route("/show/:id", titlePage("library", "show"));
+route("/movie/:id", (root, p) => titlePage(root, { source: "library", type: "movie", address: p.id }));
+route("/show/:id", (root, p) => titlePage(root, { source: "library", type: "show", address: p.id }));
 route("/play/:id", (root, p) => import("./screens/player.js").then((m) => m.renderPlayer(root, p)));
 route("/downloads", (root, p) => import("./screens/downloads.js").then((m) => m.renderDownloads(root, p)));
 // Join a watch party by code: look the party up, hand its item to the
@@ -142,7 +137,7 @@ route("/party/:code", async (root, p) => {
   if (String(party.item.id).startsWith("torrent|")) state.pendingItems[party.item.id] = party.item;
   navigate(`#/play/${encodeURIComponent(party.item.id)}?party=${code}`);
 });
-route("/discover/:type/:id", titlePage("discover"));
+route("/discover/:type/:id", (root, p) => titlePage(root, { source: "discover", type: p.type, address: p.id }));
 route("/preferences", (root, p) => import("./screens/preferences.js").then((m) => m.renderPreferences(root, p)));
 route("/you", lazy("./screens/you.js", "renderYou"));
 route("/wrapped", lazy("./screens/wrapped.js", "renderWrapped"));

@@ -41,14 +41,14 @@ export const episodeList = (ctx) => {
     const mark = (eps, on, line) => markWatched(t, eps, on, ctx.changed, line);
     const head = el("div", { class: "ep-head" }, el("b", { dir: "auto" }, nameIn(ep)), ep.overview ? el("p", { dir: "auto" }, ep.overview) : null);
     openMenu(anchor, [
-      p && !seen && p.position > 10 && { icon: icons.replay, label: "Start from the beginning", do: () => ctx.play(ep, { restart: true }), ui: "detail.restart" },
-      state.profile && { icon: icons.eye, label: seen ? "Mark as not watched" : "Mark as watched", do: () => mark([ep], !seen), ui: "detail.episode.watched" },
-      state.profile && ep.season > 0 && ep.episode > 1 && { icon: icons.check, label: "Watched up to here", do: () => mark([...earlier, ...aired], true, `Watched up to S${ep.season} E${ep.episode}`), ui: "detail.season.watched" },
+      p && !seen && p.position > 10 && { icon: icons.replay, label: "Start from the beginning", do: () => ctx.play(ep, { restart: true }), ui: "detail.restart" }, // data-ui
+      state.profile && { icon: icons.eye, label: seen ? "Mark as not watched" : "Mark as watched", do: () => mark([ep], !seen), ui: "detail.episode.watched" }, // data-ui
+      state.profile && ep.season > 0 && ep.episode > 1 && { icon: icons.check, label: "Watched up to here", do: () => mark([...earlier, ...aired], true, `Watched up to S${ep.season} E${ep.episode}`), ui: "detail.season.watched" }, // data-ui
       "-",
-      offline.available() && (here || t.canGet) && { icon: icons.downloadDevice, label: s && s.on ? s.word : "Download", sub: "Onto this device", do: async () => { if (here) return save(asEpisode(t, ep), nameOf(t, ep)); if (await saveLater(t, ep)) ctx.get(ep, { quiet: true }); }, ui: "detail.episode.offline" },
+      offline.available() && (here || t.canGet) && { icon: icons.downloadDevice, label: s && s.on ? s.word : "Download", sub: "Onto this device", do: async () => { if (here) return save(asEpisode(t, ep), nameOf(t, ep)); if (await saveLater(t, ep)) ctx.get(ep, { quiet: true }); }, ui: "detail.episode.offline" }, // data-ui
       here && ctx.onTv(asEpisode(t, ep), p && !seen ? p.position : 0),
-      (t.canGet || copiesOf(t, ep).length > 1) && { icon: icons.versions, label: "Versions", note: ep.files.length > 1 ? String(ep.files.length) : null, do: () => openVersions(t, ep, { onChange: ctx.changed, onGet: ctx.got }), ui: "detail.episode.download" },
-      here && canOfferReplace() && { icon: icons.warn, label: COPY_PROBLEM, do: () => openReplaceSheet({ libraryId: ep.local.id, title: nameOf(t, ep), onAll: () => openVersions(t, ep, { all: true, onChange: ctx.changed, onGet: ctx.got }) }), ui: "detail.episode.replace" },
+      (t.canGet || copiesOf(t, ep).length > 1) && { icon: icons.versions, label: "Versions", note: ep.files.length > 1 ? String(ep.files.length) : null, do: () => openVersions(t, ep, { onChange: ctx.changed, onGet: ctx.got }), ui: "detail.episode.download" }, // data-ui
+      here && canOfferReplace() && { icon: icons.warn, label: COPY_PROBLEM, do: () => openReplaceSheet({ libraryId: ep.local.id, title: nameOf(t, ep), onAll: () => openVersions(t, ep, { all: true, onChange: ctx.changed, onGet: ctx.got }) }), ui: "detail.episode.replace" }, // data-ui
     ], { label: ep.title || `Episode ${ep.episode}`, head, at: where, keys });
   };
   dots.onclick = (e) => {
@@ -57,9 +57,9 @@ export const episodeList = (ctx) => {
     const all = aired.length > 0 && aired.every((ep) => isWatched(t, ep));
     const files = s.episodes.filter((ep) => ep.local && ep.local.downloadUrl).map((ep) => ep.local);
     openMenu(dots, [
-      state.profile && aired.length && { icon: icons.eye, label: all ? "Mark the season as not watched" : "Mark the season as watched", do: () => markWatched(t, aired, !all, ctx.changed, `${seasonName(s.number)}: ${all ? "not watched" : "watched"}`), ui: "detail.watched" },
-      offline.available() && { icon: icons.downloadDevice, label: "Download episodes", sub: "Onto this device", do: () => ctx.chooseEpisodes(s), ui: "detail.offline.choose" },
-      files.length > 0 && !matchMedia("(pointer: coarse)").matches && { icon: icons.computer, label: "Save the files to this computer", do: () => showDownloadPicker({ title: `${t.title}, ${seasonName(s.number)}`, keys: [t.lib.id, t.imdbId].filter(Boolean), files: files.map((f) => ({ videoUrl: f.downloadUrl, sizeBytes: f.sizeBytes, subtitles: f.subtitles || [] })) }), ui: "detail.download.device" },
+      state.profile && aired.length && { icon: icons.eye, label: all ? "Mark the season as not watched" : "Mark the season as watched", do: () => markWatched(t, aired, !all, ctx.changed, `${seasonName(s.number)}: ${all ? "not watched" : "watched"}`), ui: "detail.watched" }, // data-ui
+      offline.available() && { icon: icons.downloadDevice, label: "Download episodes", sub: "Onto this device", do: () => ctx.chooseEpisodes(s), ui: "detail.offline.choose" }, // data-ui
+      files.length > 0 && !matchMedia("(pointer: coarse)").matches && { icon: icons.computer, label: "Save the files to this computer", do: () => showDownloadPicker({ title: `${t.title}, ${seasonName(s.number)}`, keys: [t.lib.id, t.imdbId].filter(Boolean), files: files.map((f) => ({ videoUrl: f.downloadUrl, sizeBytes: f.sizeBytes, subtitles: f.subtitles || [] })) }), ui: "detail.download.device" }, // data-ui
     ], { label: seasonName(s.number), title: seasonName(s.number), keys: e.detail === 0 });
   };
 
