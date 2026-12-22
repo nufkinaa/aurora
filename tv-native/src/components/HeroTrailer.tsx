@@ -13,6 +13,7 @@ import {imdbOf} from '../leadWords';
 import {isLite, readsAloud} from '../perfTier';
 import {personNow} from '../personSync';
 import {registerProfileCache} from '../profileScope';
+import {whenSettled} from '../settle';
 import theme from '../theme';
 import {prepareTrailer, ResolvedTrailer} from '../trailers';
 import {track} from '../usage';
@@ -84,7 +85,9 @@ export function useQuietTrailer(film: Film, rules: Rules) {
     }
     const last = {...f, on: false, muted: true};
     film.set(last);
-    setTimeout(() => {
+    film.handle.current?.cmd('pause');
+    // (it stands under the picture by then; to let go of a player costs frames, so not during a walk)
+    whenSettled(() => {
       if (film.get() === last) film.set(null);
     }, theme.motion.horizon + 80);
   }).current;
