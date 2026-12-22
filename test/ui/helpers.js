@@ -89,12 +89,11 @@ const makeApi = (srv) => {
     // ...or see it all the way through: request, approve, optionally drop the
     // password again (open: true), optionally make it a kids profile.
     //   -> { id, name, password }
-    createProfile: async (name, { password = "pass-" + name.toLowerCase(), open = false, kids = null, seenNotice = true } = {}) => {
+    createProfile: async (name, { password = "pass-" + name.toLowerCase(), open = false, kids = null } = {}) => {
       const { request } = await api.requestProfile(name, password);
       const p = await api.adminPost(`/api/admin/profile-requests/${request.id}/approve`);
       const profile = { id: p.id, name, password };
       const headers = await api.as(profile);
-      if (seenNotice) await ok("PUT", `/api/profiles/${p.id}`, { lookNoticeSeen: true }, headers);
       if (open) {
         await ok("POST", `/api/profiles/${p.id}/password`, { newPassword: "", currentPassword: password }, headers);
         profile.password = "";

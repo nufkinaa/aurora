@@ -109,10 +109,9 @@ export const card = (item, { wide = false, onRemove = null, showKind = false, ea
       : null;
   // (a household recommendation not looked at yet is new too)
   const isNew = ((item.addedAt && Date.now() - item.addedAt < NEW_WINDOW_MS) || (item.hh && item.hh.unseen)) && !prog;
-  // Glass look only: how much is left, under the label of a card mid-way.
-  const glass = document.documentElement.dataset.look === "glass";
+  // how much is left, under the label of a card mid-way
   const left =
-    glass && prog && pct !== null && prog.duration > 0
+    prog && pct !== null && prog.duration > 0
       ? `${Math.max(1, Math.round((prog.duration - prog.position) / 60))} min left`
       : null;
 

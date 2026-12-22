@@ -5124,7 +5124,6 @@
       $("#usage-stats").innerHTML = [
         [String(s.events || 0), "events", s.since ? `since ${new Date(s.since).toLocaleDateString()}` : ""],
         [devs(s.devices) || "–", "devices", "events per device class"],
-        [devs(s.looks) || "–", "looks", ""],
         [devs(s.apps) || "–", "apps", "events per app: the site, the TV app, the phone app"],
         [String(today.profiles || 0), "profiles today", today.sessions ? `${today.sessions} tabs` : ""],
         // how good the line to this server is, as each device measured it

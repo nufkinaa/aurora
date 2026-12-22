@@ -110,7 +110,6 @@ const shot = async (page, name) => {
   await page.waitForTimeout(700); // (a screen fades in: the picture after it)
   return page.screenshot({ path: path.join(ARTIFACTS, `local-play-${name}.png`) }).catch(() => {});
 };
-const setLook = (api, profile, look) => api.call("PUT", `/api/profiles/${profile.id}`, { look });
 
 // Every request the page makes to the server, for the "nothing is uploaded" checks.
 const recordRequests = (page, srv) => {
@@ -201,14 +200,11 @@ const thumbsDrawn = (page) => page.evaluate(() => [...document.querySelectorAll(
 }));
 
 // ---------- many files at once ----------
-for (const [name, viewport, look] of [["desktop", DESKTOP, "glass"], ["desktop-legacy", DESKTOP, "legacy"], ["phone", PHONE, "glass"], ["phone-legacy", PHONE, "legacy"]]) {
+for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
   ui.test(`${name}: three videos and four subtitles in one pick become a library — paired by name and episode, cleaned titles, the episodes in order, thumbnails, attach by hand, remove, add more without doubles, Next episode in the player`, { viewport }, async ({ page, srv, api, signIn, freshProfile }) => {
     const profile = await freshProfile();
-    if (look === "legacy") await setLook(api, profile, "legacy");
-    await signIn(profile);
     const reqs = recordRequests(page, srv);
     await goto(page, srv, "#/saved");
-    assert.equal(await page.evaluate(() => document.documentElement.dataset.look || "legacy"), look);
     // the empty page: a header, the big drop zone that is a button, the sections
     assert.match(await page.textContent(".browse-head h1"), /On this device/);
     const drop = page.locator(".lf-drop");

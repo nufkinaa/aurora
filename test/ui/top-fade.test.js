@@ -60,7 +60,6 @@ const pixel = async (page, x, y) => {
 ui.test("desktop: no fade at the top of a page, a fade over the page and under the islands once scrolled, never taking a click", { viewport: WIDE }, async ({ page, goto, signIn, freshProfile }) => {
   await signIn(await freshProfile());
   await goto("#/");
-  assert.equal(await page.evaluate(() => document.documentElement.dataset.look), "glass");
   await longPage(page);
 
   // at the top: there, but fully clear
@@ -200,18 +199,6 @@ ui.test("phone: no fade on a play screen (Pick together's room), back on the nex
   await goto("#/");
   await page.waitForFunction(() => !document.querySelector("#app .play-surface"));
   for (const w of ["::after", "::before"]) assert.equal((await fade(page, w)).content, '""', `Home ${w}`);
-});
-
-ui.test("desktop: the legacy look keeps its own solid bar, no fade", { viewport: WIDE }, async ({ page, goto, signIn, freshProfile, api }) => {
-  const profile = await freshProfile();
-  await api.call("PUT", `/api/profiles/${profile.id}`, { look: "legacy" });
-  await signIn(profile);
-  await goto("#/");
-  await page.waitForFunction(() => document.documentElement.dataset.look !== "glass");
-  await longPage(page);
-  await page.evaluate(() => scrollTo(0, 300));
-  await page.waitForFunction(() => document.getElementById("nav").classList.contains("solid"));
-  for (const w of ["::after", "::before"]) assert.equal((await fade(page, w)).content, "none", `legacy ${w}`);
 });
 
 ui.run({ concurrency: 1 });

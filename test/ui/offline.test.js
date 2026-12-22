@@ -48,8 +48,7 @@ const seedSignIn = async (page, profile) => {
 };
 
 // A page with its service worker, as a phone (touch, coarse pointer) or a computer.
-const open = async (srv, profile, viewport, { look = "glass", init = null } = {}) => {
-  if (look !== "glass") await srv.api.ok("PUT", `/api/profiles/${profile.id}`, { look }, await srv.api.as(profile));
+const open = async (srv, profile, viewport, { init = null } = {}) => {
   const phone = viewport.width < 600;
   const context = await ui.browser.newContext({ viewport, serviceWorkers: "allow", ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}) });
   await context.route((url) => url.origin !== srv.url && /^https?:$/.test(url.protocol), (route) => route.fulfill({ status: 404, body: "" }).catch(() => {}));
@@ -138,10 +137,10 @@ ui.test("a save that has to wait says why — on the title, My downloads and On 
   }
 });
 
-for (const [name, viewport, look] of [["phone 390 glass", PHONE, "glass"], ["phone 375 classic", SMALL, "legacy"], ["desktop", DESKTOP, "glass"]]) {
+for (const [name, viewport] of [["phone 390", PHONE], ["desktop", DESKTOP]]) {
   const phone = viewport.width < 600;
   ui.test(`${name}: what each download button does — ${phone ? "Save offline inside Aurora on the episode card, the title page, the season bar and the sources sheet" : "the file to this computer, and Save offline beside it"}`, async ({ srv, freshProfile }) => {
-    const { context, page, errors, go } = await open(srv, await freshProfile(), viewport, { look });
+    const { context, page, errors, go } = await open(srv, await freshProfile(), viewport);
     try {
       await go(`#/show/${srv.lib.show.id}`, ".episode-wrap");
       await page.waitForTimeout(800);

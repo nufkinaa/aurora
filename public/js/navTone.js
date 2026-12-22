@@ -313,8 +313,7 @@ export const startNavTone = () => {
     try { measureNow(); } finally { pass = null; }
   };
   const measureNow = () => {
-    const glass = document.documentElement.dataset.look === "glass";
-    const off = !glass || !!document.querySelector(".player");
+    const off = !!document.querySelector(".player");
     for (const b of nav.querySelectorAll(TARGETS)) {
       if (off) { if (b.dataset.tone) delete b.dataset.tone; continue; }
       const r = b.getBoundingClientRect();
@@ -346,7 +345,6 @@ export const startNavTone = () => {
   document.addEventListener("scroll", onScroll, { passive: true, capture: true });
   window.addEventListener("resize", onScroll);
   window.addEventListener("hashchange", onRoute);
-  window.addEventListener("aurora-look", onRoute);
   document.addEventListener("load", onLoad, true);
   // Home's billboard changes its picture on a timer, rows slide sideways under
   // the phone's tab bar: a slow heartbeat catches what no event announces
@@ -359,7 +357,6 @@ export const startNavTone = () => {
     document.removeEventListener("scroll", onScroll, { capture: true });
     window.removeEventListener("resize", onScroll);
     window.removeEventListener("hashchange", onRoute);
-    window.removeEventListener("aurora-look", onRoute);
     document.removeEventListener("load", onLoad, true);
   };
 };

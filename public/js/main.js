@@ -25,7 +25,6 @@ import { showShortcutsOverlay } from "./screens/shortcuts.js";
 import { showReportSheet } from "./report.js";
 import { replaceEndedLine } from "./replaceCopy.js";
 import { readyText } from "./readyNotice.js";
-import { initAurora } from "./aurora.js";
 import { initScreensaver } from "./screensaver.js";
 import { initPrefetch } from "./prefetch.js";
 import { track } from "./usage.js";
@@ -200,46 +199,24 @@ paintNavSolid();
 // land in state.profile and this keeps the nav honest without a plumbing
 // event. It's two DOM writes; free.
 window.addEventListener("hashchange", () => setTimeout(paintProfileChip, 0));
-initAurora($("#nav-aurora")); // the aurora in the nav's empty stretch
 
-// The glass look's sky: the sign-in aurora, slowed, behind every page. Started
-// when the look is glass and torn down when it isn't — the classic look never
-// pays for a full-viewport canvas it doesn't show.
-// It starts once the browser is idle, not during boot: on a throttled phone
-// the painter was the single biggest main-thread cost of the first seconds
-// (Lighthouse: ~1.2s of a 2.4s total), holding back the first paint of the
-// door it sits behind. The canvas fades in (CSS .on) instead of popping.
-{
-  let stopSky = null;
-  const syncSky = () => {
-    const glass = document.documentElement.dataset.look === "glass";
-    if (glass && !stopSky) {
-      import("./aurora-sky.js").then((m) => {
-        if (document.documentElement.dataset.look !== "glass" || stopSky) return;
-        const canvas = $("#glass-sky");
-        // (offMain: a computer paints this sky in a worker — it used to stand
-        // still for as long as the page was scrolled; see aurora-sky.js)
-        stopSky = m.initAuroraSky(canvas, { pace: 0.95, offMain: true });
-        canvas.classList.add("on"); // the CSS fade covers the first frame's arrival
-      });
-    } else if (!glass && stopSky) {
-      stopSky();
-      stopSky = null;
-      $("#glass-sky").classList.remove("on");
-    }
-  };
-  (window.requestIdleCallback || ((fn) => setTimeout(fn, 900)))(syncSky, { timeout: 2500 });
-  window.addEventListener("aurora-look", syncSky);
-}
+// The sky behind every page. It starts once the browser is idle: on a slow
+// phone the painter was the biggest main-thread cost of the first seconds.
+// The canvas fades in (CSS .on) instead of popping.
+(window.requestIdleCallback || ((fn) => setTimeout(fn, 900)))(() => {
+  import("./aurora-sky.js").then((m) => {
+    const canvas = $("#glass-sky");
+    // (offMain: a computer paints it in a worker, so it moves while the page scrolls)
+    m.initAuroraSky(canvas, { pace: 0.95, offMain: true });
+    canvas.classList.add("on");
+  }).catch(() => {});
+}, { timeout: 2500 });
 // each nav button's text follows the brightness behind it (navTone.js)
 (window.requestIdleCallback || ((fn) => setTimeout(fn, 700)))(() => {
   import("./navTone.js").then((m) => m.startNavTone()).catch(() => {});
 }, { timeout: 2000 });
 initScreensaver(); // idle-on-home backdrop slideshow (any input wakes)
 initPrefetch(); // the next screen's data, fetched while this one is read
-// Real glass: the lens at the rim of the chrome (Chromium only; everything
-// else of the look is plain CSS). Its own small file, after the first paint.
-import("./glasslens.js").then((m) => m.initGlassLens()).catch(() => {});
 // The connection (net.js): one usage event per tab once it is known, another
 // when it changes — so the admin can see how many sessions are on a thin
 // line. NOT a toast: lighter pictures are not worth interrupting anyone for
@@ -596,41 +573,6 @@ onMessage("library_updated", () => forgetWarm("/api/catalog"));
       paint();
     });
   }).catch(() => {});
-}
-
-// First entry after the redesign: one small note, once per profile (the
-// flag rides the profile, so every device sees it exactly once), saying the
-// look can be switched under Preferences. Nothing else is asked of them.
-{
-  const showLookNotice = () => {
-    const p = state.profile;
-    if (!p || p.lookNoticeSeen || document.querySelector(".look-new-dialog")) return;
-    const seen = () => {
-      p.lookNoticeSeen = true;
-      const save = (left) =>
-        api.updateProfile(p.id, { lookNoticeSeen: true }).catch(() => {
-          if (left > 0) setTimeout(() => save(left - 1), 4000); // quietly, a few times
-        });
-      save(3);
-    };
-    // (the one dialog layout, ui.js openDialog: any way out counts as seen)
-    const d = openDialog({
-      title: "Aurora has a new look",
-      icon: el("span", { class: "look-notice-glyph" }),
-      size: "s",
-      cls: "look-new-dialog",
-      body: [el("p", { class: "modal-text" },
-        "Glass over a living sky and a cleaner player. ",
-        "The Legacy look is still here — switch between the two any time under Settings → Appearance → Look.")],
-      actions: [
-        el("button", { type: "button", class: "btn focusable", onclick: () => { d.close(); navigate("#/preferences"); } }, "Open Preferences"),
-        el("button", { type: "button", class: "btn btn-primary focusable", onclick: () => d.close() }, "Got it"),
-      ],
-      onClose: seen,
-    });
-  };
-  // after the profile is in and the first screen has painted
-  window.addEventListener("aurora-profile", () => setTimeout(showLookNotice, 900));
 }
 
 // Web Push follows the profile: this browser has ONE subscription, and it was

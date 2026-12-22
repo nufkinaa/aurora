@@ -332,7 +332,7 @@ import("./api.js").then(({ api }) => api.version && api.version()).then((c) => {
 let ua = null;
 const facts = () => {
   ua = ua || uaClass(navigator.userAgent);
-  const flags = [`look:${document.documentElement.dataset.look || "legacy"}`];
+  const flags = [];
   if (window.matchMedia && matchMedia("(display-mode: standalone)").matches) flags.push("installed");
   if (navigator.serviceWorker && navigator.serviceWorker.controller) flags.push("sw");
   return { iid, app: "web", v: version || "?", model: ua.browser, os: ua.os, auth: state.authMode || "open", flags };

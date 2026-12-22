@@ -1,5 +1,5 @@
 // Settings: every section renders, switches flip and stay flipped across
-// navigation and a reload, the look changes, the notifications switch copes
+// navigation and a reload, the theme changes, the notifications switch copes
 // with a browser that says no.
 const assert = require("node:assert/strict");
 const { suite, waitForScreen, PHONE, assertNoHorizontalOverflow } = require("./helpers");
@@ -191,25 +191,21 @@ ui.test("Subtitle language cycles, and is saved on the profile", async ({ page, 
   assert.equal((await api.profile(me.id)).prefs.subLang, "he");
 });
 
-ui.test("the look can be switched to Legacy and back; it is on the page at once and on the profile", async ({ page, goto, signIn, freshProfile, api }) => {
+ui.test("the theme and the accent are on the page at once, on the profile, and there after a reload", async ({ page, goto, signIn, freshProfile, api }) => {
   const me = await freshProfile();
   await signIn(me);
   await goto("#/preferences");
-  assert.equal(await page.evaluate(() => document.documentElement.dataset.look), "glass");
-  const pick = (name) => page.locator("#app .look-pick", { hasText: name });
-
-  await pick("Legacy").click();
-  await page.waitForFunction(() => !document.documentElement.dataset.look);
-  await page.waitForFunction(() => /\bon\b/.test([...document.querySelectorAll("#app .look-pick")].find((b) => /Legacy/.test(b.textContent)).className));
-  assert.equal((await api.profile(me.id)).look, "legacy");
-  // the choice is there before the stylesheets on the next cold load
+  await page.click('#app [data-ui="settings.theme"]:has-text("OLED")');
+  await page.waitForFunction(() => document.documentElement.dataset.theme === "oled");
+  await page.click('#app [data-ui="settings.accent"][title="#3ddc97"]');
+  await page.waitForFunction(() => document.documentElement.style.getPropertyValue("--accent") === "#3ddc97");
+  const saved = await api.profile(me.id);
+  assert.deepEqual([saved.theme, saved.accent], ["oled", "#3ddc97"]);
   await page.reload();
   await waitForScreen(page);
-  assert.equal(await page.evaluate(() => document.documentElement.dataset.look), undefined);
-
-  await pick("Glass").click();
-  await page.waitForFunction(() => document.documentElement.dataset.look === "glass");
-  assert.equal((await api.profile(me.id)).look, "glass");
+  assert.deepEqual(await page.evaluate(() => [document.documentElement.dataset.theme, document.documentElement.style.getPropertyValue("--accent")]), ["oled", "#3ddc97"]);
+  await page.click('#app [data-ui="settings.theme"]:has-text("Aurora")');
+  await page.waitForFunction(() => !document.documentElement.dataset.theme);
 });
 
 ui.test("the notifications switch, in a browser that refuses: a toast, the switch stays off, nothing throws", async ({ page, goto, signIn, freshProfile }) => {

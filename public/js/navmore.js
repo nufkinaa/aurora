@@ -277,12 +277,11 @@ export const initMore = () => {
   window.addEventListener("hashchange", () => setTimeout(paintTab, 0));
   const news = document.getElementById("nav-new");
   if (news && typeof MutationObserver !== "undefined") new MutationObserver(paintTab).observe(news, { attributes: true, attributeFilter: ["class"] });
-  // a turn, a zoom, the look switched: fit again (once per frame at most)
+  // a turn, a zoom: fit again (once per frame at most)
   let queued = false;
   const refit = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; fitBar(); }); };
   window.addEventListener("resize", refit, { passive: true });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(refit).catch(() => {});
-  if (typeof MutationObserver !== "undefined") new MutationObserver(refit).observe(document.documentElement, { attributes: true, attributeFilter: ["data-look"] });
 };
 
 // (for tests: the open menu, if any)

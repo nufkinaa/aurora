@@ -13,10 +13,7 @@
       try {
         const t = localStorage.getItem("aurora-theme");
         if (t === "oled" || t === "warm") document.documentElement.dataset.theme = t;
-        document.documentElement.dataset.look = localStorage.getItem("aurora-look") === "legacy" ? "legacy" : "glass";
-      } catch {
-        document.documentElement.dataset.look = "glass";
-      }
+      } catch {}
     })();
   </script>
   <link rel="stylesheet" href="/css/tokens.css" />

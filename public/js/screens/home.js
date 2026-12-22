@@ -128,7 +128,6 @@ const restoreRowScroll = (section, x) => {
 
 export const renderHome = async (root) => {
   const screen = el("div", { class: "screen" });
-  const glass = () => document.documentElement.dataset.look === "glass";
   root.append(screen);
   const cleanups = [];
 
@@ -206,16 +205,6 @@ export const renderHome = async (root) => {
     let front = 0;
     let trailer = null; // the billboard's trailer player, built with the slab below
     const info = el("div", { class: "hero-info" });
-    const heroPoster = el("img", {
-      class: "hero-poster",
-      alt: "",
-      decoding: "async",
-      // Above the fold and the page's visual anchor — beat the lazy cards.
-      fetchpriority: "high",
-      // A failed poster hides rather than showing a broken-image glyph over
-      // the billboard; the next rotation's src assignment un-hides it.
-      onerror: function () { this.style.visibility = "hidden"; },
-    });
     // Dots are real buttons now, so they're tappable on a phone (a bare 8px
     // span is not a touch target). `go` is defined below — only called on tap.
     // Tonight's picks (glass look): the billboard's titles as rows you can
@@ -294,27 +283,11 @@ export const renderHome = async (root) => {
         front = 1 - front;
       }
 
-      // The glass look hides the poster card (display:none still downloads
-      // an <img>'s src) — only the classic look pays for it.
-      if (!glass()) {
-        const setPoster = () => {
-          heroPoster.src = artUrl(item.cover, 240);
-          heroPoster.style.visibility = "visible";
-        };
-        // (a screen up to 900px wide hides the card — screens.css — so on the
-        // first slide its picture waits for the ones on screen: ui.js)
-        if (dir !== 0) setPoster();
-        else if (matchMedia("(max-width: 900px)").matches) afterPictures(() => { if (idx === i) setPoster(); });
-        else { setPoster(); pictureWait(heroPoster); }
-      }
-      // Slide the text + poster in from the direction of travel.
+      // Slide the text in from the direction of travel.
       if (dir !== 0) {
-        const cls = dir > 0 ? "slide-next" : "slide-prev";
-        for (const node of [info, heroPoster]) {
-          node.classList.remove("slide-next", "slide-prev");
-          void node.offsetWidth;
-          node.classList.add(cls);
-        }
+        info.classList.remove("slide-next", "slide-prev");
+        void info.offsetWidth;
+        info.classList.add(dir > 0 ? "slide-next" : "slide-prev");
       }
       [...dots.querySelectorAll("span")].forEach((d, j) => d.classList.toggle("on", j === i));
       [...picks.querySelectorAll(".hero-pick")].forEach((d, j) => d.classList.toggle("on", j === i));
@@ -406,7 +379,7 @@ export const renderHome = async (root) => {
       layers[0],
       layers[1],
       el("div", { class: "hero-fade" }),
-      el("div", { class: "hero-inner" }, info, heroPoster),
+      el("div", { class: "hero-inner" }, info),
       dots,
       picks
     );
@@ -564,7 +537,7 @@ export const renderHome = async (root) => {
     const onGreetScroll = () => { if (!greetFrame) greetFrame = requestAnimationFrame(fadeGreet); };
     const placeGreet = () => {
       onGreetScroll();
-      const onSlab = !!heroSlab && glass() && upright.matches;
+      const onSlab = !!heroSlab && upright.matches;
       if (onSlab && greet.parentNode !== heroSlab) heroSlab.insertBefore(greet, heroSlab.querySelector(".hero-dots"));
       else if (!onSlab && heroSlab && greet.parentNode === heroSlab) heroSlab.after(greet);
       if (heroSlab) heroSlab.classList.toggle("greeted", onSlab);

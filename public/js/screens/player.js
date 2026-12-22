@@ -3603,15 +3603,7 @@ export const renderPlayer = async (root, { id }) => {
   // Up next, Skip intro, the resume card) positions against this in CSS
   // instead of against a fixed offset tuned for the one-row desktop dock.
   const dockEl = overlay.querySelector(".player-bottom");
-  // (…and on the page as --player-dock-h, for what is not inside the player:
-  // the toasts, which in the classic look sat ON the dock — an Undo toast
-  // took the taps meant for Next episode or Settings. Read only while a
-  // player is on the page — body:has(.player) — so it is never cleared.)
-  const paintDockH = () => {
-    const h = `${dockEl.offsetHeight || 0}px`;
-    overlay.style.setProperty("--dock-h", h);
-    if (dockEl.offsetHeight) document.documentElement.style.setProperty("--player-dock-h", h);
-  };
+  const paintDockH = () => overlay.style.setProperty("--dock-h", `${dockEl.offsetHeight || 0}px`);
   const dockRO = window.ResizeObserver ? new ResizeObserver(paintDockH) : null;
   if (dockRO) dockRO.observe(dockEl);
   else window.addEventListener("resize", paintDockH);
@@ -3864,21 +3856,13 @@ export const renderPlayer = async (root, { id }) => {
   // 2.4s of nothing moving and the chrome steps aside; any motion — mouse,
   // finger, wheel, key, remote — brings it straight back.
   const CONTROLS_IDLE_MS = 2400;
-  // (The glass's lens on a paused film rests after ten seconds of nothing
-  // moving — glass.css "Real glass": the page behind the player still draws
-  // frames, and the lens would be worked out again for each. Any motion
-  // brings it back with the controls.)
-  const GLASS_REST_MS = 10000;
-  let glassRestTimer = 0;
   const showControls = () => {
     // (the player has been closed: its last `pause` arrives after the clean-up —
     // new timers here would hold the closed player and its <video> for ten seconds)
     if (exited) return;
-    overlay.classList.remove("controls-hidden", "hide-cursor", "glass-rest");
+    overlay.classList.remove("controls-hidden", "hide-cursor");
     clearTimeout(controlsTimer);
     controlsTimer = setTimeout(hideControls, CONTROLS_IDLE_MS);
-    clearTimeout(glassRestTimer);
-    glassRestTimer = setTimeout(() => { if (video.paused) overlay.classList.add("glass-rest"); }, GLASS_REST_MS);
     liftCues(true);
   };
   const hideControls = () => {
@@ -8429,7 +8413,6 @@ export const renderPlayer = async (root, { id }) => {
     clearTimeout(seekDebounce);
     clearTimeout(hlsRecoverTimer);
     clearTimeout(controlsTimer);
-    clearTimeout(glassRestTimer);
     clearTimeout(franchiseAsk); // (a timer holds the whole player until it fires)
     clearInterval(filmEndTimer);
     franchiseAtEnd = null;

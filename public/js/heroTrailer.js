@@ -62,7 +62,6 @@ const loadYt = () => {
 // Why a device sits this out — checked at every arm, so a setting change
 // or going offline takes effect on the next pick.
 export const heroTrailersWanted = () => {
-  if (document.documentElement.dataset.look !== "glass") return false;
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
   if (navigator.connection && navigator.connection.saveData) return false;
   if (lite()) return false; // a slow line: the trailer would starve the page

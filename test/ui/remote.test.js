@@ -20,7 +20,6 @@ const shot = async (page, name) => {
   await page.waitForTimeout(650); // (sheets and the art fade in)
   await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }).catch(() => {});
 };
-const setLook = (api, profile, look) => api.call("PUT", `/api/profiles/${profile.id}`, { look });
 const until = async (what, fn, ms = 10000) => {
   const t0 = Date.now();
   for (;;) {
@@ -62,155 +61,150 @@ const tapAt = async (page, sel) => {
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 3);
 };
 
-for (const look of ["glass", "legacy"]) {
-  ui.test(`phone (${look}): Play on TV from a title page, then the whole remote — pause, ±10/±30, scrub, subtitles and their timing, audio, touchpad swipes and taps, D-pad buttons, Back, volume, mute, Stop, Continue watching`, { viewport: PHONE }, async ({ page, srv, api, lib, signIn, freshProfile }) => {
-    const profile = await freshProfile();
-    if (look === "legacy") await setLook(api, profile, "legacy");
-    await api.setProgress(profile, lib.film1.id, 20, 60);
-    const tv = new SimTV({ url: srv.url, profile, name: "Living room TV" });
-    await tv.start();
-    try {
-      await signIn(profile);
-      await goto(page, srv, `#/movie/${lib.film2.id}`, ".rm-playon:not([hidden])");
-      assert.equal(await page.evaluate(() => document.documentElement.dataset.look || "legacy"), look);
-      // (the button is named for the TV; a phone's title-page tile says "Play on TV" on one line — tap-targets.test.js)
-      assert.equal(await page.locator(".rm-playon").getAttribute("aria-label"), "Play on Living room TV");
-      assert.match(await page.locator(".rm-playon").innerText(), /^Play on (Living room )?TV$/);
-      await shot(page, `phone-${look}-title-page`);
-      // the nav's Remote button is there while a TV is on
-      assert.equal(await page.locator("#nav-remote").isVisible(), true);
+ui.test(`phone: Play on TV from a title page, then the whole remote — pause, ±10/±30, scrub, subtitles and their timing, audio, touchpad swipes and taps, D-pad buttons, Back, volume, mute, Stop, Continue watching`, { viewport: PHONE }, async ({ page, srv, api, lib, signIn, freshProfile }) => {
+  const profile = await freshProfile();
+  const tv = new SimTV({ url: srv.url, profile, name: "Living room TV" });
+  await tv.start();
+  try {
+    await signIn(profile);
+    await goto(page, srv, `#/movie/${lib.film2.id}`, ".rm-playon:not([hidden])");
+    // (the button is named for the TV; a phone's title-page tile says "Play on TV" on one line — tap-targets.test.js)
+    assert.equal(await page.locator(".rm-playon").getAttribute("aria-label"), "Play on Living room TV");
+    assert.match(await page.locator(".rm-playon").innerText(), /^Play on (Living room )?TV$/);
+    await shot(page, `phone-title-page`);
+    // the nav's Remote button is there while a TV is on
+    assert.equal(await page.locator("#nav-remote").isVisible(), true);
 
-      await page.locator(".rm-playon").click();
-      await confirmOn(page, "Living room TV", "Test Film Two");
-      await until("the TV to be told", () => lastCmd(tv, "play_item"));
-      const play = lastCmd(tv, "play_item");
-      assert.equal(play.args.item.id, lib.film2.id);
-      assert.equal(play.first, true);
-      assert.match(tv.toasts[0], new RegExp(`^Controlled from ${profile.name}'s phone$`));
-      await page.waitForSelector('.remote-screen[data-state="playing"]');
-      assert.match(page.url(), new RegExp(`#/remote/${tv.deviceId}$`));
-      assert.equal(await page.locator(".rm-playing .rm-title").innerText(), "Test Film Two");
-      assert.match(await page.locator(".rm-eyebrow").innerText(), /playing on living room tv/i);
-      assert.match(await page.locator(".rm-pick-name").innerText(), /Living room TV/);
-      await until("a tick a second while watched", () => tv.watched);
-      await shot(page, `phone-${look}-now-playing`);
+    await page.locator(".rm-playon").click();
+    await confirmOn(page, "Living room TV", "Test Film Two");
+    await until("the TV to be told", () => lastCmd(tv, "play_item"));
+    const play = lastCmd(tv, "play_item");
+    assert.equal(play.args.item.id, lib.film2.id);
+    assert.equal(play.first, true);
+    assert.match(tv.toasts[0], new RegExp(`^Controlled from ${profile.name}'s phone$`));
+    await page.waitForSelector('.remote-screen[data-state="playing"]');
+    assert.match(page.url(), new RegExp(`#/remote/${tv.deviceId}$`));
+    assert.equal(await page.locator(".rm-playing .rm-title").innerText(), "Test Film Two");
+    assert.match(await page.locator(".rm-eyebrow").innerText(), /playing on living room tv/i);
+    assert.match(await page.locator(".rm-pick-name").innerText(), /Living room TV/);
+    await until("a tick a second while watched", () => tv.watched);
+    await shot(page, `phone-now-playing`);
 
-      // pause / play
-      await page.locator(".rm-play").click();
-      await until("the TV to pause", () => tv.now && tv.now.paused);
-      await until("the button to say Play", async () => (await page.locator(".rm-play").getAttribute("aria-label")) === "Play");
-      await page.locator(".rm-play").click();
-      await until("the TV to play again", () => tv.now && !tv.now.paused);
+    // pause / play
+    await page.locator(".rm-play").click();
+    await until("the TV to pause", () => tv.now && tv.now.paused);
+    await until("the button to say Play", async () => (await page.locator(".rm-play").getAttribute("aria-label")) === "Play");
+    await page.locator(".rm-play").click();
+    await until("the TV to play again", () => tv.now && !tv.now.paused);
 
-      // ±30 / ±10
-      const before = tv.position();
-      await page.getByRole("button", { name: "Forward 30 seconds" }).click();
-      await until("+30 to land", () => lastCmd(tv, "skip") && lastCmd(tv, "skip").args.by === 30);
-      assert.ok(Math.abs(tv.position() - Math.min(tv.now.item.duration, before + 30)) < 3, `+30 from ${before}: ${tv.position()}`);
-      await page.getByRole("button", { name: "Back 10 seconds" }).click();
-      await until("-10", () => lastCmd(tv, "skip") && lastCmd(tv, "skip").args.by === -10);
+    // ±30 / ±10
+    const before = tv.position();
+    await page.getByRole("button", { name: "Forward 30 seconds" }).click();
+    await until("+30 to land", () => lastCmd(tv, "skip") && lastCmd(tv, "skip").args.by === 30);
+    assert.ok(Math.abs(tv.position() - Math.min(tv.now.item.duration, before + 30)) < 3, `+30 from ${before}: ${tv.position()}`);
+    await page.getByRole("button", { name: "Back 10 seconds" }).click();
+    await until("-10", () => lastCmd(tv, "skip") && lastCmd(tv, "skip").args.by === -10);
 
-      // scrub: the thumb let go at a third of the film is one seek there
-      await page.locator(".rm-scrub-input").evaluate((n) => {
-        n.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-        n.value = "333";
-        n.dispatchEvent(new Event("input", { bubbles: true }));
-        n.dispatchEvent(new Event("change", { bubbles: true }));
-      });
-      await until("the seek", () => lastCmd(tv, "seek"));
-      const dur = tv.now.item.duration;
-      assert.ok(Math.abs(lastCmd(tv, "seek").args.to - dur * 0.333) < 1, `seek to ${lastCmd(tv, "seek").args.to} of ${dur}`);
-      assert.equal(tv.log.filter((l) => l.cmd === "seek").length, 1, "one seek for one scrub");
-      // the time on the phone follows
-      await until("the phone's clock near the seek", async () => {
-        const t = await page.locator(".rm-times .rm-time").first().innerText();
-        const [m, s] = t.split(":").map(Number);
-        return Math.abs(m * 60 + s - dur * 0.333) < 4;
-      });
+    // scrub: the thumb let go at a third of the film is one seek there
+    await page.locator(".rm-scrub-input").evaluate((n) => {
+      n.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      n.value = "333";
+      n.dispatchEvent(new Event("input", { bubbles: true }));
+      n.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await until("the seek", () => lastCmd(tv, "seek"));
+    const dur = tv.now.item.duration;
+    assert.ok(Math.abs(lastCmd(tv, "seek").args.to - dur * 0.333) < 1, `seek to ${lastCmd(tv, "seek").args.to} of ${dur}`);
+    assert.equal(tv.log.filter((l) => l.cmd === "seek").length, 1, "one seek for one scrub");
+    // the time on the phone follows
+    await until("the phone's clock near the seek", async () => {
+      const t = await page.locator(".rm-times .rm-time").first().innerText();
+      const [m, s] = t.split(":").map(Number);
+      return Math.abs(m * 60 + s - dur * 0.333) < 4;
+    });
 
-      // subtitles: a track, then its timing
-      await page.getByRole("button", { name: "Subtitles", exact: true }).click();
-      await page.waitForSelector(".rm-sheet-wrap.on .rm-sheet-row");
-      await shot(page, `phone-${look}-subtitles-sheet`);
-      const subs = tv.state().now.subs;
-      assert.ok(subs.length >= 1, "the film has subtitle tracks");
-      await page.locator(".rm-sheet-wrap.on .rm-sheet-row", { hasText: subs[0].label }).first().click();
-      await until("the TV's subtitles on", () => tv.now.sub === subs[0].id);
-      await until("the chip lit", async () => (await page.locator(".rm-chip.on", { hasText: "Subtitles" }).count()) === 1);
-      await page.getByRole("button", { name: "Subtitles", exact: true }).click();
-      await page.getByRole("button", { name: "Subtitles later" }).click();
-      await until("the delay on the TV", () => tv.now.subDelay === 0.5);
-      await page.keyboard.press("Escape");
-      await page.waitForSelector(".rm-sheet-wrap", { state: "detached" });
+    // subtitles: a track, then its timing
+    await page.getByRole("button", { name: "Subtitles", exact: true }).click();
+    await page.waitForSelector(".rm-sheet-wrap.on .rm-sheet-row");
+    await shot(page, `phone-subtitles-sheet`);
+    const subs = tv.state().now.subs;
+    assert.ok(subs.length >= 1, "the film has subtitle tracks");
+    await page.locator(".rm-sheet-wrap.on .rm-sheet-row", { hasText: subs[0].label }).first().click();
+    await until("the TV's subtitles on", () => tv.now.sub === subs[0].id);
+    await until("the chip lit", async () => (await page.locator(".rm-chip.on", { hasText: "Subtitles" }).count()) === 1);
+    await page.getByRole("button", { name: "Subtitles", exact: true }).click();
+    await page.getByRole("button", { name: "Subtitles later" }).click();
+    await until("the delay on the TV", () => tv.now.subDelay === 0.5);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".rm-sheet-wrap", { state: "detached" });
 
-      // audio: Film Two carries two dubs
-      const audios = tv.state().now.audios;
-      assert.equal(audios.length, 2);
-      await page.getByRole("button", { name: "Audio", exact: true }).click();
-      await page.locator(".rm-sheet-wrap.on .rm-sheet-row", { hasText: audios[1].label }).first().click();
-      await until("the TV's dub", () => tv.now.audio === audios[1].id);
+    // audio: Film Two carries two dubs
+    const audios = tv.state().now.audios;
+    assert.equal(audios.length, 2);
+    await page.getByRole("button", { name: "Audio", exact: true }).click();
+    await page.locator(".rm-sheet-wrap.on .rm-sheet-row", { hasText: audios[1].label }).first().click();
+    await until("the TV's dub", () => tv.now.audio === audios[1].id);
 
-      // the pad: a swipe is an arrow, a tap is OK — a real finger
-      await page.getByRole("tab", { name: "Touchpad" }).click();
-      await page.waitForSelector(".rm-touch", { state: "visible" });
-      await shot(page, `phone-${look}-touchpad`);
-      tv.keys.length = 0;
-      await swipe(page, ".rm-touch", 160, 0);
-      await until("right", () => tv.keys.includes("right"));
-      await swipe(page, ".rm-touch", 0, -60);
-      await until("up", () => tv.keys.includes("up"));
-      await tapAt(page, ".rm-touch");
-      await until("ok", () => tv.keys.includes("ok"));
-      // a long swipe keeps stepping
-      const n0 = tv.keys.length;
-      await swipe(page, ".rm-touch", 0, 300);
-      await until("several downs", () => tv.keys.slice(n0).filter((k) => k === "down").length >= 2);
-      // the buttons
-      await page.getByRole("tab", { name: "Buttons" }).click();
-      await shot(page, `phone-${look}-dpad-buttons`);
-      tv.keys.length = 0;
-      for (const name of ["Left", "Down", "OK", "Back"]) await page.getByRole("button", { name, exact: true }).click();
-      await until("the four keys", () => tv.keys.length === 4);
-      assert.deepEqual(tv.keys, ["left", "down", "ok", "back"]);
-      await page.getByRole("tab", { name: "Swipe" }).click(); // (remembered on this device)
+    // the pad: a swipe is an arrow, a tap is OK — a real finger
+    await page.getByRole("tab", { name: "Touchpad" }).click();
+    await page.waitForSelector(".rm-touch", { state: "visible" });
+    await shot(page, `phone-touchpad`);
+    tv.keys.length = 0;
+    await swipe(page, ".rm-touch", 160, 0);
+    await until("right", () => tv.keys.includes("right"));
+    await swipe(page, ".rm-touch", 0, -60);
+    await until("up", () => tv.keys.includes("up"));
+    await tapAt(page, ".rm-touch");
+    await until("ok", () => tv.keys.includes("ok"));
+    // a long swipe keeps stepping
+    const n0 = tv.keys.length;
+    await swipe(page, ".rm-touch", 0, 300);
+    await until("several downs", () => tv.keys.slice(n0).filter((k) => k === "down").length >= 2);
+    // the buttons
+    await page.getByRole("tab", { name: "Buttons" }).click();
+    await shot(page, `phone-dpad-buttons`);
+    tv.keys.length = 0;
+    for (const name of ["Left", "Down", "OK", "Back"]) await page.getByRole("button", { name, exact: true }).click();
+    await until("the four keys", () => tv.keys.length === 4);
+    assert.deepEqual(tv.keys, ["left", "down", "ok", "back"]);
+    await page.getByRole("tab", { name: "Swipe" }).click(); // (remembered on this device)
 
-      // volume and mute (the TV's own)
-      await page.getByRole("button", { name: "Volume up" }).click();
-      await until("louder", () => Math.abs(tv.volume.level - 0.6) < 0.01);
-      await page.getByRole("button", { name: "Mute", exact: true }).click();
-      await until("muted", () => tv.volume.muted === true);
-      await until("the button says Unmute", async () => (await page.getByRole("button", { name: "Unmute", exact: true }).count()) === 1);
-      await page.getByRole("button", { name: "Unmute", exact: true }).click();
-      await until("unmuted", () => tv.volume.muted === false);
+    // volume and mute (the TV's own)
+    await page.getByRole("button", { name: "Volume up" }).click();
+    await until("louder", () => Math.abs(tv.volume.level - 0.6) < 0.01);
+    await page.getByRole("button", { name: "Mute", exact: true }).click();
+    await until("muted", () => tv.volume.muted === true);
+    await until("the button says Unmute", async () => (await page.getByRole("button", { name: "Unmute", exact: true }).count()) === 1);
+    await page.getByRole("button", { name: "Unmute", exact: true }).click();
+    await until("unmuted", () => tv.volume.muted === false);
 
-      // Stop: nothing playing — the profile's Continue Watching, played there with a tap
-      await page.getByRole("tab", { name: "Now playing" }).click();
-      await page.getByRole("button", { name: "Stop", exact: true }).click();
-      await until("the TV back home", () => tv.now === null);
-      await page.waitForSelector('.remote-screen[data-state="idle"] .rm-cw-card');
-      assert.match(await page.locator(".rm-idle .rm-title").innerText(), /Nothing playing on Living room TV/);
-      await shot(page, `phone-${look}-nothing-playing`);
-      tv.log.length = 0;
-      await page.locator(".rm-cw-card").first().click();
-      await until("Continue watching played on the TV", () => lastCmd(tv, "play_item"));
-      assert.equal(lastCmd(tv, "play_item").args.item.id, lib.film1.id);
-      assert.ok(Math.abs(lastCmd(tv, "play_item").args.position - 20) < 0.5, "from where it was left");
-      await page.waitForSelector('.remote-screen[data-state="playing"]');
+    // Stop: nothing playing — the profile's Continue Watching, played there with a tap
+    await page.getByRole("tab", { name: "Now playing" }).click();
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await until("the TV back home", () => tv.now === null);
+    await page.waitForSelector('.remote-screen[data-state="idle"] .rm-cw-card');
+    assert.match(await page.locator(".rm-idle .rm-title").innerText(), /Nothing playing on Living room TV/);
+    await shot(page, `phone-nothing-playing`);
+    tv.log.length = 0;
+    await page.locator(".rm-cw-card").first().click();
+    await until("Continue watching played on the TV", () => lastCmd(tv, "play_item"));
+    assert.equal(lastCmd(tv, "play_item").args.item.id, lib.film1.id);
+    assert.ok(Math.abs(lastCmd(tv, "play_item").args.position - 20) < 0.5, "from where it was left");
+    await page.waitForSelector('.remote-screen[data-state="playing"]');
 
-      // nothing ran into anything: every command was answered ok
-      const errs = await page.locator("#toasts .toast").allInnerTexts();
-      assert.ok(!errs.some((t) => /didn't|couldn't|Nothing is playing/i.test(t)), errs.join(" | "));
-      // and the page is no wider than the phone
-      const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: innerWidth }));
-      assert.ok(m.sw <= m.iw + 1);
-      // leaving: the TV is told nobody watches any more
-      await page.getByRole("button", { name: "Close the remote" }).click();
-      await until("not watched", () => !tv.watched);
-    } finally {
-      await tv.stop();
-    }
-  });
-}
+    // nothing ran into anything: every command was answered ok
+    const errs = await page.locator("#toasts .toast").allInnerTexts();
+    assert.ok(!errs.some((t) => /didn't|couldn't|Nothing is playing/i.test(t)), errs.join(" | "));
+    // and the page is no wider than the phone
+    const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: innerWidth }));
+    assert.ok(m.sw <= m.iw + 1);
+    // leaving: the TV is told nobody watches any more
+    await page.getByRole("button", { name: "Close the remote" }).click();
+    await until("not watched", () => !tv.watched);
+  } finally {
+    await tv.stop();
+  }
+});
 
 ui.test("phone: an episode plays on the TV from the show's page, Next episode moves the TV on; a landscape phone shows both halves", { viewport: PHONE }, async ({ page, srv, lib, signIn, freshProfile }) => {
   const profile = await freshProfile();
