@@ -3,6 +3,7 @@
 import { api } from "../api.js";
 import { track } from "../usage.js";
 import { netTier, dataMode, slowNoteDue, slowNoteShown, slowNoteDismissed } from "../net.js";
+import { sndParam } from "../sound.js";
 import { FILM_PEAK_RATIO } from "../playstart.js";
 import { preparedFor, lineKbps, resumePoint, jitUrlFor, ladderMixedOk, streamBeatsFile, copyBeatsFile } from "./start.js";
 import { preflight } from "./hls.js";
@@ -31,7 +32,7 @@ export const addBegin = (player) => {
   const wholeRefused = player.wholeRefused = new Set(); // the heights this file has no such playlist for (0: the full encode)
   const noSuchHeight = () => player.capH > 0 && !!item.video && item.video.height > 0 && item.video.height <= player.capH; // (no 480p of a film 360 lines high)
   const nativeWhole = (v) => nativeHlsOnly && !isTorrent && !!item.id && !item._local && !item._offline && !noSuchHeight() && !wholeRefused.has(player.capH || 0) && (v === "h264" || player.capH > 0);
-  const wholeUrl = () => `/stream/transcode/${item.id}/jit/index.m3u8?v=h264${player.capH ? `-${player.capH}` : ""}&seg=fmp4${player.audioIdx > 0 ? `&a=${player.audioIdx}` : ""}`;
+  const wholeUrl = () => `/stream/transcode/${item.id}/jit/index.m3u8?v=h264${player.capH ? `-${player.capH}` : ""}&seg=fmp4${player.audioIdx > 0 ? `&a=${player.audioIdx}` : ""}${sndParam(item, player.audioIdx, lineKbps()) ? "&snd=mc" : ""}`;
   // The piece of that playlist that holds `sec`, once the server has made it
   // (HEAD: nothing is downloaded twice on what may be a thin line).
   const wholePiece = async (text, url, sec, ms) => {
