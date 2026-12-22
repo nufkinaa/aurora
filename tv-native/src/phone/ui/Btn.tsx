@@ -142,6 +142,7 @@ const s = StyleSheet.create({
   icon: {width: size.iconButton, height: size.iconButton, borderRadius: radius.picture, alignItems: 'center', justifyContent: 'center'},
   tool: {minWidth: 74, paddingVertical: 7, paddingHorizontal: 6, alignItems: 'center', gap: 6, borderRadius: radius.picture},
   toolIcon: {width: 23, height: 23},
-  toolWord: {textAlign: 'center'},
+  // (into the edges: "Download" is wider than a fifth of a small phone)
+  toolWord: {textAlign: 'center', marginHorizontal: -6},
   stack: {gap: 10},
 });

@@ -12,14 +12,17 @@ export default function Words<T extends string | number>({words, value, onChange
   const wide = useRef(0);
   const pressed = useRef(false); // (it glides after a press only; a page opens with it in place)
   const at = useRef(new Map<T, {x: number; w: number}>()).current;
-  const centre = useCallback(
-    (animated: boolean) => {
+  const frame = useRef(0);
+  // (a frame later: words that have just come must stand on the screen first, or there is nowhere to scroll to)
+  const centre = useCallback(() => {
+    cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(() => {
       const p = at.get(value);
-      if (p && wide.current) row.current?.scrollTo({x: Math.max(0, p.x + p.w / 2 - wide.current / 2), animated});
-    },
-    [at, value],
-  );
-  useEffect(() => centre(pressed.current), [centre]);
+      if (p && wide.current) row.current?.scrollTo({x: Math.max(0, p.x + p.w / 2 - wide.current / 2), animated: pressed.current});
+    });
+  }, [at, value]);
+  useEffect(centre, [centre]);
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
   return (
     <ScrollView
       ref={row}
@@ -29,9 +32,9 @@ export default function Words<T extends string | number>({words, value, onChange
       contentContainerStyle={s.row}
       onLayout={e => {
         wide.current = e.nativeEvent.layout.width;
-        centre(false);
+        centre();
       }}
-      onContentSizeChange={() => centre(pressed.current)}
+      onContentSizeChange={centre}
       accessibilityRole="tablist"
       keyboardShouldPersistTaps="handled">
       {words.map(w => {
@@ -50,7 +53,7 @@ export default function Words<T extends string | number>({words, value, onChange
             }}
             onLayout={e => {
               at.set(w.key, {x: e.nativeEvent.layout.x, w: e.nativeEvent.layout.width});
-              if (on) centre(pressed.current);
+              if (on) centre();
             }}
             style={s.tab}>
             <Text style={[s.word, on && s.on]} maxFontSizeMultiplier={FIXED}>

@@ -76,5 +76,5 @@ export default function Tools({page, listed, onList}: Props) {
 const s = StyleSheet.create({
   row: {alignSelf: 'stretch', flexDirection: 'row', marginTop: 12},
   level: {marginTop: 0},
-  tool: {flex: 1, minWidth: 0, paddingHorizontal: 2},
+  tool: {flex: 1, minWidth: 0, paddingHorizontal: 0},
 });
