@@ -279,6 +279,7 @@ test("a variant found once is answered without a filesystem call for the trust w
 // variant is not made in time gets the nearest size already made, or the
 // original, at once — marked shed — and the variant is still made, once.
 test("a variant not made in time: the original (or the nearest size) at once, shed; made in the background for next time", { skip: !config.FFMPEG }, async () => {
+  await probeLanded(); // (the answer changes the name a variant gets)
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-ivwait-"));
   try {
     const src = path.join(dir, "poster.jpg");
