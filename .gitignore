@@ -1,26 +1,24 @@
-# Secrets & machine-specific config — never commit these
+# Secrets and machine settings
 .env
 config.json
-
-# Runtime state (caches, JSON stores, aria2 session)
-data/
-
-# Dependencies
-node_modules/
-
-# Old/backup APK builds (the published build public/aurora-tv.apk IS tracked)
-public/aurora-tv-webview-backup.apk
-dist/
-
-# Signing keys
 *.keystore
 !tv-native/android/app/debug.keystore
 
-# Legacy WebView TV app build output
-tv-app/build/
+# Made at run time
+data/
+node_modules/
+.aurora-owner.json
+*.log
 
-# Internal working notes & screenshots (not part of the public project)
+# Old builds (public/aurora-tv.apk and aurora-phone.apk ARE tracked)
+public/aurora-tv-webview-backup.apk
+dist/
+tv-app/
+
+# Private working notes and pictures
 .shots/
+docs/agent-briefs/
+docs/qa/
 docs/TV-APP-HANDOFF.md
 docs/TV-APP-PLAN.md
 docs/dev-plan/
@@ -31,18 +29,10 @@ tv-native/RULES.md
 tv-native/TASKS.md
 tv-native/SPEC/
 tv-native/docs-shots/
-tv-native/.shots/
 
-# Browser tests (npm run test:ui): failure screenshots/logs, and the generated test library
+# What the tests and the measuring tools make
 test/ui/artifacts/
 test/ui/.cache/
-
-# Time-to-first-frame harness (tools/ttff): generated media and raw run results
-tools/ttff/.media/
-tools/ttff/.runs/
-.aurora-owner.json
-tools/stall-rig/.runs/
-tools/dl-rig/.runs/
-
-# /install page screenshots (tools/install-page): painted art, the made library, raw shots
-tools/install-page/.cache/
+tools/*/.cache/
+tools/*/.media/
+tools/*/.runs/

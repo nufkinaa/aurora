@@ -1,97 +1,46 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+# The Android apps
 
-# Getting Started
+One React Native project ([react-native-tvos](https://github.com/react-native-tvos/react-native-tvos), ExoPlayer) that builds two apps:
 
-> **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
+| App | Starts in | Its screens | Package |
+|---|---|---|---|
+| Android TV | `index.js` | `src/screens/`, `src/components/` | `com.auroratv` |
+| Android phone | `index.phone.js` | `src/phone/` | `com.aurora.phone` |
 
-## Step 1: Start Metro
+They share the API client (`src/api.ts`), the player (`src/playback/`) and the rules in `src/`. Native code is in `android/app/src/main/java`. Android 7 or newer.
 
-First, you will need to run **Metro**, the JavaScript build tool for React Native.
+## Set up
 
-To start the Metro dev server, run the following command from the root of your React Native project:
-
-```sh
-# Using npm
-npm start
-
-# OR using Yarn
-yarn start
-```
-
-## Step 2: Build and run your app
-
-With Metro running, open a new terminal window/pane from the root of your React Native project, and use one of the following commands to build and run your Android or iOS app:
-
-### Android
+You need Node 22, a JDK 17 or newer (`JAVA_HOME`) and the Android SDK (compile SDK 36).
 
 ```sh
-# Using npm
-npm run android
-
-# OR using Yarn
-yarn android
+cd tv-native
+npm ci --legacy-peer-deps      # also applies patches/
+npm test                       # logic tests, no device needed
+npx tsc --noEmit -p .
 ```
 
-### iOS
+## Point it at your server
 
-For iOS, remember to install CocoaPods dependencies (this only needs to be run on first clone or after updating native deps).
+The server's address is built in; the app never asks. It is the list `SERVER_CANDIDATES` in `src/api.ts`, tried in order:
 
-The first time you create a new project, run the Ruby bundler to install CocoaPods itself:
-
-```sh
-bundle install
+```ts
+export const SERVER_CANDIDATES = [
+  'https://aurora.example.com',
+  'http://192.168.1.50:4000',
+];
 ```
 
-Then, and every time you update your native dependencies, run:
+## Build
 
-```sh
-bundle exec pod install
-```
+1. Once: make a signing key and copy `android/keystore.properties.example` to `android/keystore.properties`. Keep the key: Android only updates an app signed with the same one.
+2. TV: `build-apk.bat` builds the APK and copies it to `public/aurora-tv.apk`, where the server offers it at `/download`. On macOS or Linux: `cd android && ./gradlew assembleRelease`, then copy `app/build/outputs/apk/release/app-release.apk` yourself.
+3. Phone: `cd android && ./gradlew assembleRelease -Paurora=phone`, then copy `app/build/outputs/apk/release/aurora-phone-release.apk` to `public/aurora-phone.apk` (served at `/download/phone`).
 
-For more information, please visit [CocoaPods Getting Started guide](https://guides.cocoapods.org/using/getting-started.html).
+Raise `versionCode` and `versionName` in `android/app/build.gradle` for every build you install, and the matching version in `src/update.ts`. TVs and phones are offered the version the server reads out of the published APK. `tools/release.js` in the repository's root does all of this for a real release.
 
-```sh
-# Using npm
-npm run ios
+`bash tools/build-phone-qa.sh` makes a phone test build that can only reach a private server on this computer (through `adb reverse tcp:4000 tcp:4000`).
 
-# OR using Yarn
-yarn ios
-```
+## Pictures
 
-If everything is set up correctly, you should see your new app running in the Android Emulator, iOS Simulator, or your connected device.
-
-This is one way to run your app — you can also build it directly from Android Studio or Xcode.
-
-## Step 3: Modify your app
-
-Now that you have successfully run the app, let's make changes!
-
-Open `App.tsx` in your text editor of choice and make some changes. When you save, your app will automatically update and reflect these changes — this is powered by [Fast Refresh](https://reactnative.dev/docs/fast-refresh).
-
-When you want to forcefully reload, for example to reset the state of your app, you can perform a full reload:
-
-- **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Dev Menu**, accessed via <kbd>Ctrl</kbd> + <kbd>M</kbd> (Windows/Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (macOS).
-- **iOS**: Press <kbd>R</kbd> in iOS Simulator.
-
-## Congratulations! :tada:
-
-You've successfully run and modified your React Native App. :partying_face:
-
-### Now what?
-
-- If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
-- If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
-
-# Troubleshooting
-
-If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
-
-# Learn More
-
-To learn more about React Native, take a look at the following resources:
-
-- [React Native Website](https://reactnative.dev) - learn more about React Native.
-- [Getting Started](https://reactnative.dev/docs/environment-setup) - an **overview** of React Native and how setup your environment.
-- [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
-- [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
-- [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+Gradients and glows are drawn once into small PNGs, because weak TV boxes redraw soft shapes on every frame. The scripts in `tools/` make them: `gen_ambient.py`, `gen_side_scrim.py`, `gen-gradients.js` (page background and shades), `gen_play_kit.py`, `gen_phone_play.py` (the game screens), `gen_phone_sky.py` (the phone's sky). The logo comes from `docs/brand/`.

@@ -1,16 +1,12 @@
-# Windows batch files MUST keep CRLF. cmd.exe mis-parses an LF-only .bat —
-# it drops the first characters of lines, producing errors like
-# "'tlocal' is not recognized as an internal or external command" from
-# `setlocal`. This bit the TV build script once already.
+# Windows batch files must keep CRLF: cmd.exe drops the first characters of
+# lines in an LF-only file.
 *.bat text eol=crlf
 *.cmd text eol=crlf
-# A systemd unit copied from a Windows checkout to a Linux box must not carry CRs.
+# Shell scripts, systemd units and the root helpers run in bash or on Linux,
+# where a CR at the end of a line breaks them.
+*.sh text eol=lf
 *.service text eol=lf
-# The TV bench scripts run in Git Bash / on the box: a CR at a line end breaks them.
-tools/tv-bench/*.sh text eol=lf
-# The auto-updater runs with bash on the Linux server: no CRs there either.
-scripts/nufurora/*.sh text eol=lf
-scripts/nufurora/*.example text eol=lf
 *.timer text eol=lf
-# The root mount helper runs on Linux (and in Git Bash for its test): a CR at a line end breaks it.
-scripts/nufurora/aurora-mount-helper text eol=lf
+gradlew text eol=lf
+scripts/nufurora/*.example text eol=lf
+scripts/nufurora/*-helper text eol=lf
