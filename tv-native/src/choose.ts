@@ -1,8 +1,9 @@
-// Help me choose: which three. Pure (the website's twin is public/js/screens/choose.js).
+// Help me choose: which title comes next. Pure (the website's twin is public/js/screens/choose.js).
 import type {HeroItem, HomeRow} from './api';
-import {lengthWords} from './when';
 
-export type Choice = {it: HeroItem; why: string};
+/** `why`: a real reason, or nothing. */
+export type Choice = {it: HeroItem; why: string | null};
+export type Kind = '' | 'movie' | 'show';
 export const choiceKey = (it: HeroItem) => it.imdbId || it.id;
 
 const SKIP = new Set(['continue', 'upcoming', 'new-episodes', 'household', 'movies', 'shows']);
@@ -23,38 +24,30 @@ export const heaps = (rows: HomeRow[]): Choice[][] => {
       if ((it.season != null && it.type !== 'show') || it.cta || !(it.cover || it.poster) || it.progress?.finished || had.has(choiceKey(it))) continue;
       had.add(choiceKey(it));
       const hereNow = it.source !== 'stream' || !!it.inLibrary;
-      const one = {it, why: it.why || why || (hereNow ? 'Here, and you have not seen it' : (it.genres || []).slice(0, 2).join(' and ') || 'Something new')};
-      (row.id === 'stretch' || trending ? other : hereNow ? here : fits).push(one);
+      (row.id === 'stretch' || trending ? other : hereNow ? here : fits).push({it, why: it.why || why});
     }
   }
   return [fits, here, other];
 };
 
-const shuffled = <T>(list: T[], random: () => number): T[] => {
-  const a = [...list];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
+// Twice from what fits, once from what is here, once from what is different.
+const TURN = [0, 1, 0, 2];
+const fitsKind = (c: Choice, kind: Kind) => !kind || c.it.type === kind;
+const pick = (all: Choice[][], seen: Set<string>, kind: Kind, random: () => number): Choice | null => {
+  const left = all.map(h => h.filter(c => !seen.has(choiceKey(c.it)) && fitsKind(c, kind)));
+  for (let i = 0; i < TURN.length; i++) {
+    const heap = left[TURN[(seen.size + i) % TURN.length]].slice(0, 6); // (the best of a heap first, never in the same order)
+    if (heap.length) return heap[Math.floor(random() * heap.length)];
   }
-  return a;
+  return null;
 };
-
-/** Three to choose from: one of each heap, an empty heap filled from the others. `seen` grows with them;
- *  nothing comes twice until everything was shown. */
-export const deal = (all: Choice[][], seen: Set<string>, random: () => number = Math.random): Choice[] => {
-  const left = all.map(h => h.filter(c => !seen.has(choiceKey(c.it))));
-  // (the best of a heap come first in the first hands, then further down)
-  const hand = left.map(h => shuffled(h.slice(0, 8), random)[0]).filter(Boolean);
-  for (const c of shuffled(left.flat(), random)) {
-    if (hand.length >= 3) break;
-    if (!hand.includes(c)) hand.push(c);
+/** The next one. `seen` grows with it; nothing comes twice until everything was shown. `now`: the one on screen. */
+export const nextChoice = (all: Choice[][], seen: Set<string>, kind: Kind, now: Choice | null = null, random: () => number = Math.random): Choice | null => {
+  let c = pick(all, seen, kind, random);
+  if (!c && seen.size) {
+    for (const x of all.flat()) if (fitsKind(x, kind) && x !== now) seen.delete(choiceKey(x.it));
+    c = pick(all, seen, kind, random);
   }
-  if (hand.length < 3 && seen.size) {
-    seen.clear();
-    return deal(all, seen, random);
-  }
-  for (const c of hand) seen.add(choiceKey(c.it));
-  return shuffled(hand, random);
+  if (c) seen.add(choiceKey(c.it));
+  return c;
 };
-
-export const factsOf = (it: HeroItem): string => [it.type === 'show' ? 'Show' : 'Film', it.year, it.duration ? lengthWords(it.duration) : null].filter(Boolean).join(', ');

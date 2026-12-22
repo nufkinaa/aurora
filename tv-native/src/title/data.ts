@@ -2,7 +2,7 @@
 // Pure (the website's js/title/data.js).
 import type {Copy, DiscoverMeta, Episode, HeroItem, Item, MarkEntry, Progress, ProfileState} from '../api';
 import {fmtAirDate, resBadge, resolveAirStates, unescapeHtml} from '../detailLogic';
-import {lengthWords} from '../leadWords';
+import {lengthWords} from '../when';
 import {runtimeToSeconds} from '../playBest';
 
 export type Ep = {

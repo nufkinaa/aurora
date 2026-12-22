@@ -26,8 +26,12 @@ module.exports = {
   "child.on": "wtp", // Turn on
   "child.open": "wtp", // the line that opens it (menu, More, Settings)
   // choose (Help me choose)
-  "choose.again": "t", // Three others
+  "choose.again": "t", // Help me choose: Not this
+  "choose.back": "t", // the one before it
+  "choose.kind": "t", // anything, a film, a show
+  "choose.more": "t",
   "choose.open": "t",
+  "choose.play": "t",
   "choose.together": "t", // Choose with others
   // calendar (the Calendar screen: public/js/screens/calendar.js, tv-native screens/Calendar.tsx, phone/screens/Calendar.tsx)
   "calendar.day": "wtp", // a day of the month grid

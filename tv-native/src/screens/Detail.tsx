@@ -7,6 +7,7 @@ import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Btn from '../components/Btn';
 import {ALL_IN_ORDER} from '../components/Card';
 import Column, {ColumnApi} from '../components/Column';
+import Ends from '../components/Ends';
 import {GAP, HeroPicture, Name, styles as hero} from '../components/HomeHero';
 import Icon from '../components/Icon';
 import NavRail from '../components/NavRail';
@@ -448,6 +449,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
                     {f}
                   </Text>
                 ))}
+                {place.resume || (!t.isShow && t.length && !place.done && !line) ? <Ends seconds={place.resume ? place.minutes * 60 : t.length} style={styles.fact} /> : null}
               </View>
               {/* (its room is kept until it is known: the name does not jump) */}
               <Animated.View style={[!ready && styles.storyRoom, {opacity: come}]}>
