@@ -53,6 +53,7 @@ export type Shown = {
   loadTry: number;
   slow: null | 'slow' | 'big'; // no picture yet after a while
   stop: StopKind | null; // the film stopped and did not come back
+  placed: boolean; // where it starts is known
   rateReady: boolean; // the screen has the film's frame rate, or is not asked for it
   gateOpen: boolean; // a stream has bytes to give
   pictured: boolean; // the first picture is on
@@ -116,6 +117,12 @@ type Facts = {
 // Where focus is, as each control says it.
 type Zone = 'scrub' | 'row' | 'skip' | 'note' | null;
 
+const signal = () => {
+  let rateIsDone = () => {};
+  const rateDone = new Promise<void>(r => (rateIsDone = r));
+  return {rateDone, rateIsDone};
+};
+
 const moving = (lastTouch: number) => ({
   video: {current: null} as RefObject<VideoRef | null>,
   gone: false,
@@ -162,6 +169,7 @@ const moving = (lastTouch: number) => ({
   // the server's word on how this file plays here, and the file's facts
   decision: null as Play | null,
   rateAsked: false,
+  ...signal(), // the same as `rateReady`, to wait for
   armed: false,
   from: 0, // where it was resumed, until that is said
   resumed: 0,
@@ -309,6 +317,7 @@ const first = (gateOpen: boolean): Shown => ({
   loadTry: 0,
   slow: null,
   stop: null,
+  placed: false,
   rateReady: false,
   gateOpen,
   pictured: false,

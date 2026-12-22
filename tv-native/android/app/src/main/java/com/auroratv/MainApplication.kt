@@ -2,6 +2,7 @@ package com.auroratv
 
 import android.app.Application
 import android.content.ComponentCallbacks2
+import com.auroratv.ahead.HeadStart
 import com.auroratv.audio.AudioFx
 import com.auroratv.audio.AudioFxPackage
 import com.auroratv.phone.PhonePackage
@@ -69,8 +70,9 @@ class MainApplication : Application(), ReactApplication {
 
   override fun onCreate() {
     super.onCreate()
-    // react-native-video hands every ExoPlayer to this plugin (night mode, dialogue boost)
+    // react-native-video hands every ExoPlayer to these (night mode and dialogue boost; the head start)
     AudioFx.install()
+    HeadStart.install()
     loadReactNative(this)
     ReactFontManager.getInstance().addCustomFont("Aurora", UiTheme.letters(this)) // src/typeface.ts
   }
@@ -88,6 +90,7 @@ class MainApplication : Application(), ReactApplication {
               MemoryTrimType.OnSystemMemoryCriticallyLowWhileAppInForeground
           else -> null
         } ?: return
+    HeadStart.drop("memory")
     for (t in trimRegistry.trimmables) {
       try {
         t.trim(type)

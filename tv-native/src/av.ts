@@ -19,7 +19,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {NativeModules} from 'react-native';
 import {isPhone} from './formFactor';
-import {buildReport, FRAME_RATE_SETTLE_MS, FRAME_RATE_WAIT_MS, Lies, mergeLies, NativeAv, takesMultichannel} from './avCaps';
+import {buildReport, FRAME_RATE_WAIT_MS, Lies, mergeLies, NativeAv, takesMultichannel} from './avCaps';
 
 type AvNative = {
   getCapabilities: () => Promise<NativeAv>;
@@ -28,7 +28,7 @@ type AvNative = {
   setPassthrough: (on: boolean) => void;
   setPlayerTuning?: (fastStartMs: number, fastStartRatioPct: number, bodyTimeoutMs: number, realBuffer: boolean, bufferCap: boolean) => void;
 };
-type FrameRateResult = {switched: boolean; reason?: string; fromHz?: number; toHz?: number; ms?: number; timedOut?: boolean};
+type FrameRateResult = {switched: boolean; reason?: string; fromHz?: number; toHz?: number; ms?: number; soundMs?: number; timedOut?: boolean};
 
 const native = (): AvNative | null => (NativeModules as {AuroraAv?: AvNative}).AuroraAv || null;
 
@@ -143,7 +143,7 @@ export const noteLie = async (lie: Lies | null) => {
 /** The screen to the film's frame rate. Never throws: an answer of "not
  *  switched" (no matching mode, already right, no native side) is as good as
  *  any for the caller, which starts the film either way. */
-export const matchFrameRate = async (fps: number): Promise<FrameRateResult> => {
+export const matchFrameRate = async (fps: number, settleMs: number): Promise<FrameRateResult> => {
   const n = native();
   if (!n || typeof n.matchFrameRate !== 'function') return {switched: false, reason: 'no native side'};
   try {
@@ -151,9 +151,9 @@ export const matchFrameRate = async (fps: number): Promise<FrameRateResult> => {
     // wait is bounded already, this bounds the bridge as well)
     let timer: ReturnType<typeof setTimeout> | null = null;
     const late = new Promise<FrameRateResult>(resolve => {
-      timer = setTimeout(() => resolve({switched: false, reason: 'no answer'}), FRAME_RATE_WAIT_MS + FRAME_RATE_SETTLE_MS + 2000);
+      timer = setTimeout(() => resolve({switched: false, reason: 'no answer'}), FRAME_RATE_WAIT_MS + settleMs + 4000);
     });
-    const r = await Promise.race([n.matchFrameRate(fps, FRAME_RATE_WAIT_MS, FRAME_RATE_SETTLE_MS), late]);
+    const r = await Promise.race([n.matchFrameRate(fps, FRAME_RATE_WAIT_MS, settleMs), late]);
     if (timer) clearTimeout(timer);
     return r;
   } catch (e) {

@@ -1,0 +1,90 @@
+// A start: the screen's rate and the film's first bytes are asked for at once, and the player gets the film
+// only when the screen has settled (src/playback/parts/load.ts, arm.ts; ahead.ts).
+import {act} from 'react-test-renderer';
+import {close, film, mockServer, mockVideo, open, wait} from './player-rig';
+
+const {NativeModules} = jest.requireMock('react-native') as {NativeModules: Record<string, unknown>};
+const MB = 1048576;
+const reads = {size: 3000 * MB, head: 4000, index: [2999 * MB, 2999 * MB + 9000], rate: MB, near: [590, 595, 600].map(t => [t, t * MB])};
+const direct = {...film, play: {mode: 'direct', fps: 23.976}};
+const saved = {progress: {f1: {position: 600, duration: 6000}}};
+
+let settled: () => void;
+const begin = jest.fn();
+const drop = jest.fn();
+const match = jest.fn(() => new Promise(r => (settled = () => r({switched: true, ms: 600}))));
+beforeEach(() => {
+  begin.mockClear();
+  drop.mockClear();
+  match.mockClear();
+  NativeModules.AuroraAhead = {begin, drop, start: async () => null};
+  NativeModules.AuroraAv = {matchFrameRate: match, restoreFrameRate: () => {}, setPassthrough: () => {}};
+  mockServer.tvTuning = {headStart: true, resumeAtSource: true, rateSettleMs: 900};
+  mockServer.start = {v: 1, reads};
+  mockVideo.props = {};
+});
+afterEach(() => {
+  delete NativeModules.AuroraAhead;
+  delete NativeModules.AuroraAv;
+});
+const settles = async () => {
+  await act(async () => settled());
+  await wait(50);
+};
+const source = () => mockVideo.props.source as {uri: string; startPosition?: number} | undefined;
+
+test('the first bytes set out while the screen changes; the player waits for the screen', async () => {
+  await open(direct);
+  expect(match).toHaveBeenCalledWith(23.976, 5000, 900);
+  expect(begin.mock.calls[0][0]).toMatchObject({url: 'http://srv/stream/file/f1', size: reads.size, skipped: null});
+  await wait(3000);
+  expect(source()).toBeUndefined();
+  await settles();
+  expect(source()).toMatchObject({uri: 'http://srv/stream/file/f1'});
+});
+
+test('a resume: from the last known place at once, from where it really is when the history has come', async () => {
+  let history: (v: unknown) => void = () => {};
+  mockServer.stateKept = saved;
+  mockServer.stateIfFresh = null;
+  mockServer.state = () => new Promise(r => (history = r));
+  await open(direct);
+  expect(match).toHaveBeenCalledTimes(1);
+  expect(begin.mock.calls[0][0].parts[1][0]).toBe(595 * MB); // (596, on the whole picture before it)
+  await settles();
+  expect(source()).toBeUndefined();
+  await act(async () => history({progress: {f1: {position: 605, duration: 6000}}}));
+  await wait(50);
+  expect(source()).toMatchObject({startPosition: 600000});
+  expect(begin.mock.calls.pop()![0].parts[1][0]).toBe(600 * MB);
+});
+
+test('without the bytes known in time the film starts as it is', async () => {
+  mockServer.start = () => new Promise(() => {});
+  match.mockImplementationOnce(() => Promise.resolve({switched: false}) as never);
+  await open(direct);
+  await wait(500);
+  expect(source()).toMatchObject({uri: 'http://srv/stream/file/f1'});
+  expect(begin).not.toHaveBeenCalled();
+});
+
+test('nothing is asked for ahead of a film the server copies, nor when it is switched off', async () => {
+  await open({...film, play: {mode: 'remux', fps: 23.976}});
+  await settles();
+  expect(begin).not.toHaveBeenCalled();
+  await close();
+  mockServer.tvTuning = {headStart: false, resumeAtSource: true};
+  mockServer.state = saved;
+  await act(async () => jest.advanceTimersByTime(61000));
+  await open(direct);
+  await settles();
+  expect(begin).not.toHaveBeenCalled();
+  expect(source()).toMatchObject({startPosition: 595000}); // (still on a whole picture)
+});
+
+test('left before it plays: what was held of it goes', async () => {
+  await open(direct);
+  await close();
+  expect(drop).toHaveBeenCalledWith('http://srv/stream/file/f1');
+  await open(direct); // (for the rig, which closes one)
+});

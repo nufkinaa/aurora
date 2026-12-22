@@ -14,6 +14,7 @@ import {trailPath} from '../../trailCore';
 import {track} from '../../usage';
 import {playStateOf} from '../../watchClock';
 import {APP_ID, PHONE, Session} from '../session';
+import {startSeen} from '../ahead';
 import {tuning} from '../tuning';
 import {sayFrom} from './arm';
 
@@ -87,8 +88,13 @@ export const addReport = (p: Session) => {
     track('play', {kind: p.isTorrent ? 'stream' : 'library', path: p.s.onServer ? `hls-${v}` : 'direct', ms});
     p.steps.frame = Date.now();
     const path = !p.s.onServer ? 'direct' : v === 'copy' ? 'copy' : 'encode';
-    p.startup = startupOf(p.openedAt, {open: p.openedAt, ...p.steps}, path);
-    if (p.startup) p.mark('start-up', {app: APP_ID, total: p.startup.total, slow: p.startup.slow, path, steps: stepsText(p.startup)});
+    startSeen().then(seen => {
+      const {servedKb = 0, leadMs = 0, ...native} = seen || {};
+      p.startup = startupOf(p.openedAt, {open: p.openedAt, ...p.steps}, path, native);
+      if (!p.startup) return;
+      const {total, slow} = p.startup;
+      p.mark('start-up', {app: APP_ID, total, slow, path, steps: stepsText(p.startup), ...(servedKb ? {ahead: servedKb, lead: leadMs} : {})});
+    });
     sayFrom(p);
   };
 };
