@@ -45,7 +45,7 @@ button.line:hover b, a.line:hover b { color: #fff; }
 /* Panels: a menu beside its button, a dialog in the middle, a sheet on a phone */
 .panel, .modal { background: var(--glass); -webkit-backdrop-filter: blur(34px) saturate(1.6) brightness(.6); backdrop-filter: blur(34px) saturate(1.6) brightness(.6); box-shadow: var(--glass-edge), var(--lift); border-radius: var(--r-panel); corner-shape: squircle; }
 [data-fx="low"] .panel, [data-fx="low"] .modal { -webkit-backdrop-filter: none; backdrop-filter: none; }
-.menu-wrap { position: fixed; z-index: 60; inset: 0; }
+.menu-wrap { position: fixed; z-index: 75; inset: 0; }
 .menu { position: absolute; min-width: 252px; max-width: min(360px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; scrollbar-width: none; padding: 8px; transform-origin: var(--from, 100% 0); animation: menu-in 200ms var(--ease); }
 @keyframes menu-in { from { opacity: 0; transform: scale(.96); } }
 .menu-wrap.leaving { pointer-events: none; } .menu-wrap.leaving .menu { opacity: 0; transform: scale(.98); transition: 140ms; }
@@ -60,7 +60,7 @@ button.line:hover b, a.line:hover b { color: #fff; }
   .menu-wrap.leaving { opacity: 0; transition: opacity 180ms; } .menu-wrap.leaving .menu { opacity: 1; transform: translateY(100%); transition: transform 180ms; }
   .menu-line { min-height: 54px; font-size: 1.04rem; }
 }
-.modal-backdrop { position: fixed; z-index: 70; inset: 0; display: grid; place-items: center; padding: 24px; background: rgba(4, 4, 9, .62); animation: fade-in 200ms; }
+.modal-backdrop { position: fixed; z-index: 70; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr); place-items: center; padding: 24px; background: rgba(4, 4, 9, .62); animation: fade-in 200ms; }
 @keyframes fade-in { from { opacity: 0; } }
 .modal { width: 100%; max-width: 560px; max-height: min(760px, 100%); display: flex; flex-direction: column; animation: modal-in var(--t-in) var(--ease); }
 @keyframes modal-in { from { opacity: 0; transform: translateY(18px) scale(.985); } }
@@ -77,7 +77,7 @@ button.line:hover b, a.line:hover b { color: #fff; }
   .modal { max-width: none; max-height: calc(100dvh - var(--safe-t) - 28px); border-radius: var(--r-panel) var(--r-panel) 0 0; padding-bottom: var(--safe-b); animation-name: sheet-in; }
   @keyframes sheet-in { from { transform: translateY(100%); } }
   .modal-backdrop.leaving .modal { transform: translateY(100%); }
-  .modal-grab { display: block; width: 38px; height: 5px; margin: 9px auto 0; border-radius: 3px; background: rgba(226, 222, 255, .28); }
+  .modal-grab { display: block; flex: none; width: 38px; height: 5px; margin: 9px auto 0; border-radius: 3px; background: rgba(226, 222, 255, .28); }
   .modal-head { padding: 14px 12px 8px 20px; } .modal-body { padding: 6px 20px 20px; }
   .modal-foot { flex-direction: column-reverse; padding: 10px 20px 20px; } .modal-foot .btn { width: 100%; min-height: 52px; }
 }
