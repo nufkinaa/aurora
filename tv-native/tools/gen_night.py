@@ -103,9 +103,10 @@ foot = .70 * smooth((hv - .46) / .54)
 shade = 1 - (1 - side) * (1 - foot)
 save('aurora_hero_scrim.png', np.concatenate([np.broadcast_to(BG, (*shade.shape, 3)), dither(shade * 255)[..., None]], -1), 'RGBA', DRAWABLE)
 
-# ---- the shade a card's words and bar lie on, stretched over the card
+# ---- the shade a card's words and bar lie on, stretched over the card (dark enough where they stand that
+# a poster's own letters do not read through them)
 cy = (np.arange(256) + .5) / 256
-card = np.broadcast_to(dither(255 * .86 * smooth((cy - .42) / .50))[:, None], (256, 8)) * (cy > .42)[:, None]
+card = np.broadcast_to(dither(255 * .93 * smooth((cy - .42) / .45))[:, None], (256, 8)) * (cy > .42)[:, None]
 save('aurora_card_shade.png', np.concatenate([np.broadcast_to(BG, (256, 8, 3)), card[..., None]], -1), 'RGBA', DRAWABLE)
 
 # ---- the bare arc of an empty screen
