@@ -16,12 +16,13 @@ import type {StripApi} from '../components/Strip';
 import {api, HeroItem, LIST_ADDED, MyDownload, Stream} from '../api';
 import {useApp} from '../AppContext';
 import {fmtAirDate} from '../detailLogic';
+import {failedWords, shareOf, whenWords} from '../downloadsPage';
 import {afterFocusLeaves, pressMovedFocus, requestRailOpen, useFocusFallback, useIsLive, useTVKeys} from '../focus';
 import {colRowId, COL_TOP_ID, columnTargets, Layout, restOffset} from '../homeLayout';
 import {householdChanged} from '../householdLive';
 import {bannerLine, ltr, notesShown, titleKey, WORDS as HH} from '../householdRecs';
 import {RootStackParamList} from '../navigation';
-import {canNavigate} from '../navLock';
+import {canNavigate, navWait} from '../navLock';
 import {onMyList, setMyList} from '../myList';
 import {openItem} from '../openItem';
 import {openActions, overlayOpen} from '../overlay';
@@ -32,9 +33,9 @@ import {whenSettled} from '../settle';
 import {titleShown} from '../telemetry';
 import theme, {EASE, useTvMetrics} from '../theme';
 import {People, useBelow} from '../title/Below';
-import {airedOf, asCard, At, copiesOf, Ep, epCode, epName, episodesOf, factsOf, fileOf, findEp, isWatched, likedOf, placeIn, playWord} from '../title/data';
+import {airedOf, asCard, At, copiesOf, Ep, epCode, episodesOf, factsOf, fileOf, findEp, isWatched, likedOf, placeIn, playWord} from '../title/data';
 import Episodes from '../title/Episodes';
-import {jobOf, readyWords, shareOf, waited, wishOf} from '../title/get';
+import {jobOf, waited, wishOf} from '../title/get';
 import {openMore, TitlePage} from '../title/More';
 import {FAILED, look, useTitle} from '../title/useTitle';
 import {EARLY_WORDS, openVersions} from '../title/Versions';
@@ -65,7 +66,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
     if (w?.id !== j.id) return;
     if (j.status === 'done') return setWait({...w, landed: true});
     setWait(null);
-    if (j.status === 'declined') showToast(`${know.admin || 'Whoever runs Aurora'} said no to this one`);
+    if (j.status === 'declined') showToast(failedWords(j, know.admin));
     if (j.status !== 'error') return;
     if (!live || overlayOpen()) return showToast("That one didn't come through");
     const pick = () => openVersions(now.current, findEp(now.current.t, w.at));
@@ -76,7 +77,8 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
 
   // ---- where this person is ----------------------------------------------------------------------------------
   // (the episode its card named, until it has been seen)
-  const named = findEp(t, card.type === 'show' && card.season != null && card.episode != null ? {season: card.season, episode: card.episode} : null);
+  const at = card.type === 'show' && card.season != null && card.episode != null ? {season: card.season, episode: card.episode} : null;
+  const named = findEp(t, at);
   const asked = named && !isWatched(t, state, named) ? named : null;
   const place = useMemo(() => placeIn(t, state, asked), [t, state, asked]);
   const [picked, setPicked] = useState<number | null>(null);
@@ -88,7 +90,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
   const playRef = useRef<{requestTVFocus?: () => void} | null>(null);
   useFocusFallback(playRef as never);
   const [asking, setAsking] = useState(false);
-  const [eager, setEager] = useState(false); // pressed before the page knew what Play means
+  const [eager, setEager] = useState(!!save); // Play was pressed before the page knew what it means
   const busy = useRef(false);
   const ask = (on: boolean) => {
     busy.current = on;
@@ -111,7 +113,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
     const job = r.job as MyDownload | undefined;
     if (!job) return showToast(r.error || (r.alreadyAvailable ? 'That one is here already' : FAILED));
     know.addJob(job);
-    if (another) showToast(`Another one is on its way. ${readyWords(job, know.admin)}.`);
+    if (another) showToast(`Another one is on its way. ${whenWords(job, know.admin)}.`);
     else waitFor(ep, job);
   };
   const get = async (ep: Ep | null) => {
@@ -219,20 +221,24 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
   // ---- waiting for one ------------------------------------------------------------------------------------------------
   const job = (wait && jobs.find(j => j.id === wait.id)) || null;
   const waiting = !!job || !!wait?.landed;
+  // What was pressed: on a list, the episode it named (and never another in its place).
+  const aim = save && at ? named : place.ep;
+  const can = ready && (!!fileOf(t, aim) || know.jobsKnown) && (!save || !at || !!named || know.whole);
   useEffect(() => {
-    if (!eager || !sure) return;
-    setEager(false);
-    now.current.play(place.ep);
-  }, [eager, sure, place]);
+    if (!eager || !can) return;
+    const soon = setTimeout(() => {
+      setEager(false);
+      now.current.play(aim);
+    }, navWait());
+    return () => clearTimeout(soon);
+  }, [eager, can, aim]);
   // One on its way already as the page opens: it waits for it at once.
   const opened = useRef(false);
   useEffect(() => {
     if (opened.current || !sure) return;
     opened.current = true;
-    if (file) return;
-    const going = jobOf(t, jobs, place.ep);
+    const going = !file && !save && jobOf(t, jobs, place.ep);
     if (going) setWait({at: place.ep, id: going.id, since: 0});
-    else if (save && !t.isShow && canGet) get(null);
   });
   // It starts by itself, for who is still looking at the page.
   useEffect(() => {
@@ -392,11 +398,11 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
   const waitEp = waiting ? findEp(t, wait!.at) : null;
   const note = notesShown(from)[0] || bannerLine(from);
   const small = waiting
-    ? waitEp && `${epCode(waitEp)}, ${epName(waitEp)}`
+    ? waitEp && [epCode(waitEp), waitEp.name].filter(Boolean).join(', ')
     : t.lib?.unavailable?.message || (asking ? 'Looking for a good copy' : null) || (place.done ? likedOf(state?.ratings?.[t.imdbId || ''] || state?.ratings?.[t.lib?.id || ''])?.said || "You've watched it" : null) || line || (note ? ltr(note) : null);
   const nothing = ready && (t.isShow && !episodesOf(t).length ? 'No episodes yet' : !file && !canGet ? 'Not on this server' : null);
   const facts = factsOf(t);
-  const share = waiting ? Math.max(0.02, job ? shareOf(job) : 0.98) : place.share;
+  const share = waiting ? Math.max(0.02, job ? shareOf(job) || 0 : 0.98) : place.share;
   return (
     <View style={styles.root}>
       <HeroPicture item={face} link={link} share={share} power={place.done && !waiting ? 0.45 : 1} />
@@ -418,7 +424,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
             </Text>
           ) : null}
           {waiting ? (
-            <Text style={hero.big}>{job ? readyWords(job, know.admin) : 'Almost ready'}</Text>
+            <Text style={hero.big}>{job ? whenWords(job, know.admin) : 'Almost ready'}</Text>
           ) : (
             <>
               <View style={styles.facts}>

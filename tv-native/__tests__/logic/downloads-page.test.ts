@@ -20,8 +20,13 @@ test('when it is there, never more exact than anybody knows', () => {
     'Ready in a day or more',
   ]);
   expect(whenWords(job('a', {status: 'pending'}), 'Dana')).toBe('Waiting for Dana to say yes');
+  expect(whenWords(job('a', {status: 'pending'}))).toBe('Waiting for the admin to say yes');
   expect(whenWords(job('a'))).toBe('Looking for a good copy');
-  expect([shareOf(job('a', {status: 'pending', progress: 0.3})), shareOf(job('a', {progress: 0.3})), shareOf(job('a', {phase: 'copying'}))]).toEqual([null, 0.3, 1]);
+});
+
+test('its line of light: none while it waits, and never full before it is there', () => {
+  const share = (over: object) => shareOf(job('a', over));
+  expect([share({status: 'pending', progress: 0.3}), share({progress: 0.3}), share({progress: 1}), share({progress: 1, phase: 'copying'})]).toEqual([null, 0.3, 0.97, 0.98]);
 });
 
 test('on its way: what is being fetched, then what waits its turn, then what waits for a yes; only yours', () => {

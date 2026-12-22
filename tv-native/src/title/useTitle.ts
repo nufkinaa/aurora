@@ -2,14 +2,16 @@
 // person is, and what is on its way.
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {api, DiscoverMeta, forgetMemo, HeroItem, Item, MyDownload, ProfileState, Progress, Stream} from '../api';
+import {adminWord} from '../authFlow';
 import {libMatch, resolveImdb, SLOW_READ_MS} from '../detailLogic';
+import {shareOf, whenWords} from '../downloadsPage';
 import {imdbOf} from '../leadWords';
 import {useMe} from '../navSection';
 import {isOpen, onMessage} from '../realtime';
 import type {ReleaseStatus} from '../releaseWords';
 import {showToast} from '../toast';
 import {buildTitle, Ep, isWatched, markOf, progressOf, Title, watchId} from './data';
-import {alive, bestOf, isLive, readyWords, shareOf} from './get';
+import {alive, bestOf, isLive} from './get';
 
 export const FAILED = "That didn't work. Try again.";
 // What is here waits this long for the catalogue's half, no longer.
@@ -29,8 +31,7 @@ const libraryIdOf = (c: HeroItem): string | null =>
   c.source === 'stream' ? c.inLibrary || (c.away && c.showId) || null : /^(tt\d|torrent\||stream\|)/.test(String(c.id)) || !c.id ? c.inLibrary || null : c.id;
 
 const findHere = async (kind: 'movie' | 'show', name: string, year: number | null | undefined, imdbId: string | null, fresh = false) => {
-  const l = await api.library(fresh);
-  const pool = (kind === 'show' ? l.shows : l.movies) || [];
+  const pool = await api.shelf(kind, fresh);
   return (imdbId && pool.find(i => i.imdbId === imdbId)) || libMatch(pool, name, year) || null;
 };
 
@@ -158,14 +159,14 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
   // ---- what is on its way --------------------------------------------------------------------------------------
   const [jobs, setJobs] = useState<MyDownload[]>([]);
   const [jobsKnown, setJobsKnown] = useState(false);
-  const [admin, setAdmin] = useState<string | null>(null);
+  const [admin, setAdmin] = useState(adminWord());
   const jobsNow = useRef(jobs);
   const ended = useRef(onEnded);
   ended.current = onEnded;
   const keep = useCallback((next: MyDownload[]) => {
     const was = jobsNow.current;
     // (the server says how far every second: only what the page can show draws it again)
-    const same = was.length === next.length && next.every((j, i) => j.id === was[i].id && readyWords(j) === readyWords(was[i]) && Math.abs(shareOf(j) - shareOf(was[i])) < 0.005);
+    const same = was.length === next.length && next.every((j, i) => j.id === was[i].id && whenWords(j) === whenWords(was[i]) && Math.abs((shareOf(j) || 0) - (shareOf(was[i]) || 0)) < 0.005);
     jobsNow.current = next;
     if (!same) setJobs(next);
   }, []);
@@ -215,7 +216,7 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
   }, [live, imdbId, profileId, keep, rereadSoon]);
   const waitsForYes = jobs.some(j => j.status === 'pending');
   useEffect(() => {
-    if (waitsForYes) api.serverInfo().then(i => setAdmin(i.adminName || null), () => {});
+    if (waitsForYes) api.serverInfo().then(i => setAdmin(adminWord(i.adminName)), () => {});
   }, [waitsForYes]);
 
   // ---- marked by hand ------------------------------------------------------------------------------------------
@@ -246,6 +247,8 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
     torrentsOff: torrentsOff === true,
     /** Something that is not here can be fetched. */
     canGet: torrentsOff !== true && !!imdbId,
+    /** The catalogue has said its half, or never will. */
+    whole: asked,
     /** Everything Play needs to mean the right thing. */
     ready: known && stateKnown && torrentsOff !== null && (asked || (late && !!lib)),
     jobsKnown: jobsKnown || !imdbId,

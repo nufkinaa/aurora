@@ -99,8 +99,8 @@ export type RootStackParamList = {
   Calendar: undefined;
   // Children mode (childMode.ts): turn it on, change who is watching, leave it
   ChildMode: undefined;
-  // A show with `season` and `episode` opens at that episode. `save`: a film that is not here is asked
-  // for at once. `play` (the phone): the page presses its own Play once.
+  // A show with `season` and `episode` opens at that episode. `save`: Play was pressed on a list, for that
+  // episode or for the film; the page carries it out. `play` (the phone): it presses its own Play once.
   Detail: {item: HeroItem; play?: boolean; save?: boolean};
   // [franchise] a franchise's titles in order (Watch in order)
   Franchise: {id: string; name?: string};

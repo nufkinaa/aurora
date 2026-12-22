@@ -10,10 +10,11 @@ import {styles as shelf} from '../components/Row';
 import Strip, {CardProps, StripApi} from '../components/Strip';
 import Words from '../components/Words';
 import {artPath, artPx, imgSrc} from '../api';
+import {shareOf, whenWords} from '../downloadsPage';
 import AuroraCard from '../specs/AuroraCardNativeComponent';
 import theme from '../theme';
 import {Ep, epCards, EpCard, foldAt, Title} from './data';
-import {jobOf, readyWords, shareOf} from './get';
+import {jobOf} from './get';
 import {openEpisode, TitlePage} from './More';
 
 const {cardAura, colors, radius, spacing} = theme;
@@ -110,7 +111,7 @@ export default function Episodes({
     if (!season) return [];
     const coming = (ep: Ep) => {
       const job = jobOf(t, jobs, ep);
-      return job && {words: readyWords(job, admin), share: shareOf(job)};
+      return job && {words: whenWords(job, admin), share: shareOf(job) || 0};
     };
     const all = epCards(t, state, season, coming, canGet);
     return fold ? [{fold: true, from: all[0].ep.episode, to: all[fold - 1].ep.episode, seen: all.slice(0, fold).every(c => c.seen)}, ...all.slice(fold)] : all;

@@ -1,8 +1,7 @@
-// Getting a copy (src/title/get.ts): which one is taken without asking, the few plain ones offered, and an
-// honest word on how long it takes.
+// Getting a copy (src/title/get.ts): which one is taken without asking, and the few plain ones offered.
 import type {Copy, HeroItem, MyDownload, Stream} from '../../src/api';
 import {buildTitle} from '../../src/title/data';
-import {alive, bestOf, choiceWords, fileWords, jobOf, plainChoices, readyWords, shareOf, wishOf} from '../../src/title/get';
+import {alive, bestOf, choiceWords, fileWords, jobOf, plainChoices, wishOf} from '../../src/title/get';
 
 const GB = 1e9;
 const s = (id: string, quality: string, size: number, more: object = {}) => ({infoHash: id, fileIdx: 0, quality, sizeBytes: size * GB, seeders: 50, ...more}) as unknown as Stream;
@@ -51,28 +50,12 @@ describe('the plain ones', () => {
   });
 });
 
-describe('one on its way', () => {
-  test('how long, never more exact than it is', () => {
-    expect(readyWords(job({status: 'pending'}), 'Elia')).toBe('Waiting for Elia to say yes');
-    expect(readyWords(job({status: 'pending'}))).toBe('Waiting for a yes');
-    expect(readyWords(job({status: 'approved'}))).toBe('Next in line');
-    expect(readyWords(job({phase: 'finding', etaSec: 90}))).toBe('Getting it ready');
-    expect(readyWords(job({etaSec: 20}))).toBe('Ready in less than a minute');
-    expect(readyWords(job({etaSec: 290}))).toBe('Ready in about 5 minutes');
-    expect(readyWords(job({downloadSpeed: 1e6, sizeBytes: GB, progress: 0.5}))).toBe('Ready in about 9 minutes');
-    expect(readyWords(job({phase: 'copying', etaSec: 0}))).toBe('Almost ready');
-  });
-  test('the light on the horizon is never full before it is here', () => {
-    expect(shareOf(job({progress: 1}))).toBe(0.97);
-    expect(shareOf(job({progress: 1, phase: 'copying'}))).toBe(0.98);
-  });
-  test('it belongs to the film, or to that very episode; another version of what is here is not it', () => {
-    const e2 = job({id: 'e2', season: 1, episode: 2});
-    expect(jobOf(show, [e2], {season: 1, episode: 2})).toBe(e2);
-    expect(jobOf(show, [e2], {season: 1, episode: 3})).toBeNull();
-    expect(jobOf(film, [job({replaces: 'f1'})], null)).toBeNull();
-    expect(jobOf(film, [job({status: 'done'})], null)).toBeNull();
-  });
+test('one on its way belongs to the film, or to that very episode; another version of what is here is not it', () => {
+  const e2 = job({id: 'e2', season: 1, episode: 2});
+  expect(jobOf(show, [e2], {season: 1, episode: 2})).toBe(e2);
+  expect(jobOf(show, [e2], {season: 1, episode: 3})).toBeNull();
+  expect(jobOf(film, [job({replaces: 'f1'})], null)).toBeNull();
+  expect(jobOf(film, [job({status: 'done'})], null)).toBeNull();
 });
 
 test('what is asked of the server names the title and the episode; `another` only for one more copy', () => {

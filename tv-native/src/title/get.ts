@@ -1,8 +1,7 @@
-// Getting a copy: which one fits best, a few plain ones to choose from, and an honest word on how long it
-// takes. Pure (the website's js/title/get.js and versions.js).
+// Getting a copy: which one fits best, and a few plain ones to choose from. Pure (the website's
+// js/title/get.js and versions.js). What is said while it is on its way: downloadsPage.ts.
 import type {Copy, MyDownload, Stream} from '../api';
 import {fmtBytes} from '../downloadsWords';
-import {lengthWords} from '../leadWords';
 import {isEarly, sourceBadge} from '../releaseWords';
 import type {At, Ep, Title} from './data';
 
@@ -11,22 +10,6 @@ export const isLive = (j: MyDownload) => ['pending', 'approved', 'downloading'].
 const sameThing = (t: Title, j: MyDownload, ep: At | null) =>
   !!t.imdbId && j.imdbId === t.imdbId && (ep ? j.season === ep.season && j.episode === ep.episode : !j.season);
 export const jobOf = (t: Title, jobs: MyDownload[], ep: At | null): MyDownload | null => jobs.find(j => isLive(j) && !j.replaces && sameThing(t, j, ep)) || null;
-
-// never more exact than it is
-const about = (sec: number) => {
-  if (sec < 50) return 'less than a minute';
-  const min = Math.round(sec / 60);
-  return min < 60 ? `about ${min} minute${min === 1 ? '' : 's'}` : `about ${lengthWords(Math.round(min / 10) * 600)}`;
-};
-export const readyWords = (j: MyDownload, admin?: string | null): string => {
-  if (j.status === 'pending') return admin ? `Waiting for ${admin} to say yes` : 'Waiting for a yes';
-  if (j.status === 'approved') return 'Next in line';
-  if (j.phase === 'copying') return 'Almost ready';
-  const speed = j.downloadSpeed || 0;
-  const left = j.etaSec || (speed > 50e3 && j.sizeBytes ? (j.sizeBytes * (1 - (j.progress || 0))) / speed : 0);
-  return left > 0 && j.phase !== 'finding' && j.phase !== 'starting' ? `Ready in ${about(left + 15)}` : 'Getting it ready';
-};
-export const shareOf = (j: MyDownload) => (j.phase === 'copying' ? 0.98 : Math.max(0, Math.min(0.97, j.progress || 0)));
 
 // The one the open title page waits for: it starts by itself, so nothing else says it is ready.
 export const waited: {id: string | null} = {id: null};

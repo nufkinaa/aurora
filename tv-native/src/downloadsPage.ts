@@ -1,5 +1,5 @@
-// What stands on the Downloads page, and what it says: the website's page (js/screens/downloads.js),
-// the same words. Pure.
+// What stands on the Downloads page, and what is said about one on its way wherever it is seen (the title's
+// page too): the website's words (js/screens/downloads.js). Pure.
 import type {HeroItem, MyDownload, ProfileState} from './api';
 
 const DAY = 86400e3;
@@ -8,6 +8,7 @@ const READY_FOR = 30 * DAY;
 const ms = (iso?: string | null) => Date.parse(iso || '') || 0;
 export const jobName = (j: MyDownload) => (j.label || j.title || '').replace(/ — another version$/, '');
 
+// never more exact than it is
 const about = (secs: number) => {
   if (secs < 50) return 'in a moment';
   const m = Math.max(1, Math.round(secs / 60));
@@ -27,7 +28,8 @@ export const whenWords = (j: MyDownload, admin = 'the admin'): string => {
   if (typeof j.etaSec === 'number' && Number.isFinite(j.etaSec)) return `Ready ${about(j.etaSec)}`;
   return (j.progress || 0) > 0 ? 'Getting it' : 'Looking for a good copy';
 };
-export const shareOf = (j: MyDownload) => (j.status !== 'downloading' ? null : j.phase === 'copying' ? 1 : j.progress || null);
+/** Never full before it is there. */
+export const shareOf = (j: MyDownload) => (j.status !== 'downloading' ? null : j.phase === 'copying' ? 0.98 : Math.min(0.97, j.progress || 0) || null);
 export const failedWords = (j: MyDownload, admin = 'the admin'): string => {
   const Admin = admin.charAt(0).toUpperCase() + admin.slice(1);
   const name = jobName(j);
