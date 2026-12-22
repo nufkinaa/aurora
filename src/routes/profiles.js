@@ -1128,7 +1128,9 @@ router.get("/api/profiles/:id/calendar", gate, (req, res) => {
     const r = cal.forProfile(req.params.id, { locale, tz, grid: req.query.grid === "1" });
     res.set("Cache-Control", "no-cache");
     const E = cal.EMPTY;
-    res.json({ ...r, empty: { noTitles: E.noTitles, upcoming: E.upcoming, recent: E.recent, month: E.month, day: E.day, pending: r.pending ? E.pending(r.pending) : null } });
+    // the line under the days: dates still being looked up, or that nothing more is on its way
+    const pending = r.pending ? E.pending(r.pending) : r.counts.titles && !r.counts.upcoming ? E.upcoming : null;
+    res.json({ ...r, empty: { noTitles: E.noTitles, upcoming: E.upcoming, recent: E.recent, month: E.month, day: E.day, pending } });
   } catch (e) {
     console.warn("[calendar] could not build:", e && e.message);
     res.status(500).json({ error: "Couldn't put the calendar together right now." });
