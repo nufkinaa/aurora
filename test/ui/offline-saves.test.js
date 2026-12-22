@@ -439,7 +439,7 @@ ui.test("no connection, calmly: one line that leads to Downloads; what is not he
     // (the page itself says there is no connection: the line gives way)
     await until(async () => !(await line.isVisible()), "the line gives way on Downloads");
     await to(page, `#/play/${away}`);
-    await until(() => page.evaluate(() => /isn't on this device — it plays when the connection is back/.test(document.getElementById("toasts").innerText)), "the calm line");
+    await until(() => page.evaluate(() => /No connection, and this one isn't on this device/.test(document.getElementById("toasts").innerText)), "the calm line");
     await until(() => page.evaluate(() => !/^#\/play\//.test(location.hash)), "back out of the player");
     assert.equal(await page.locator(".player").count(), 0);
 

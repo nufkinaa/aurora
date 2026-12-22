@@ -4,7 +4,7 @@
 //   Ready to watch   what the server fetched for you; it leaves when it is watched
 //   On this device   the offline copies: a poster plays, its menu removes (with Undo)
 // "Fill up for a trip" is offlinePack.js. With no server the same page holds what is here.
-import { el, icons, posterImg, fmtBytes, toast, emptyState, openDialog } from "../ui.js";
+import { el, icons, posterImg, fmtBytes, fmtDuration, toast, emptyState, openDialog } from "../ui.js";
 import { navigate, untilLeave } from "../router.js";
 import { api } from "../api.js";
 import { state, viewer, downloads, myDownloads, readyToWatch, progressFor } from "../state.js";
@@ -30,7 +30,7 @@ const ms = (iso) => Date.parse(iso) || 0;
 const byAt = (a, b) => ms(a.at) - ms(b.at);
 
 // ---------- words ----------
-const left = (secs) => (secs < 60 ? "Less than a minute left" : secs < 3600 ? `${Math.round(secs / 60)} min left` : `${Math.floor(secs / 3600)} h ${Math.round((secs % 3600) / 60)} min left`);
+const left = (secs) => (secs < 60 ? "Less than a minute left" : `${fmtDuration(secs)} left`);
 const size = (b) => (b >= 1e10 ? `${Math.round(b / 1e9)} GB` : fmtBytes(b));
 const nameOfJob = (j) => (j.label || j.title || "").replace(/ — another version$/, "");
 const savingWords = (j) => (j.state === "saving" && j.eta > 0 ? left(j.eta) : j.state === "saving" ? "Coming onto this device" : j.state === "failed" ? failWords(j.error) : words(j.state, j.pct, j.why));
