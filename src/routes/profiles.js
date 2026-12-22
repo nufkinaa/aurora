@@ -639,6 +639,19 @@ router.post("/api/profiles/:id/rating", gate, (req, res) => {
   res.json({ ratings });
 });
 
+// The question at the end of a film or a season. itemId: whatever was playing
+// (a film, an episode, a stream) or the title itself.
+//   { itemId, ask: true }                                  -> { ask } true at most once per title: show it now
+//   { itemId, verdict: "loved" | "good" | "notforme" | null } -> { itemId, stars, ratings } (null = undo)
+router.post("/api/profiles/:id/verdict", gate, (req, res) => {
+  const { itemId, ask, verdict } = req.body || {};
+  if (badItemId(itemId)) return res.status(400).json({ error: "itemId required" });
+  if (ask === true) return res.json({ ask: profiles.askVerdict(req.params.id, itemId) });
+  const done = verdict === undefined ? null : profiles.setVerdict(req.params.id, itemId, verdict);
+  if (!done) return res.status(400).json({ error: "a title Aurora knows, and loved, good, notforme or null" });
+  res.json({ ...done, ratings: profiles.getRatings(req.params.id) });
+});
+
 // Liked genres for recommendations.
 router.post("/api/profiles/:id/preferences", gate, (req, res) => {
   const { likedGenres } = req.body || {};

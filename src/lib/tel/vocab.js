@@ -110,6 +110,7 @@ const SEGMENTS = new Set((
   "js screens vendor ws " +
   "household sent " + // recommendations between the people of the household (/api/profiles/:id/household, …/sent, /recommend/people)
   "deck answer " + // the taste picker (/api/profiles/:id/taste/deck, /taste/answer)
+  "verdict " + // the question at the end of a film or a season (/api/profiles/:id/verdict)
   "group join role vote add finish extend pick again choose leave end tutorial vibe ask " + // "What do we watch tonight?" (…/:code/ai, …/vibe, …/ask: "Let Aurora pick") (/api/profiles/:id/group, …/join, …/:code/start, …/vote, …/search — routes/group.js)
   "metrics " + // /api/admin/metrics (lib/metrics.js)
   "remote " + // /api/admin/remote (lib/devices.js: phone as a remote, Play on TV)
