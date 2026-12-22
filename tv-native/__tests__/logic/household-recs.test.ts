@@ -216,10 +216,10 @@ describe('the arrival toast', () => {
     title,
     hh: {key: title, unseen, from: from.map(([name, at]) => ({id: name, name, at}))},
   });
-  test('one new: "Dana recommended Dune"; several: "N new recommendations from your household"', () => {
+  test('one new: "Dana recommended Dune"; several: "N new recommendations for you"', () => {
     const items = [card('Dune', [['Dana', 200]]), card('Heat', [['Avi', 50]])];
     expect(arrivalToast(items, 100)).toBe('Dana recommended Dune');
-    expect(arrivalToast([...items, card('Arrival', [['Noa', 300]])], 100)).toBe('2 new recommendations from your household');
+    expect(arrivalToast([...items, card('Arrival', [['Noa', 300]])], 100)).toBe('2 new recommendations for you');
   });
   test('the newest sender of the new one is named', () => {
     expect(arrivalToast([card('Dune', [['Avi', 300], ['Dana', 50]])], 100)).toBe('Avi recommended Dune');
@@ -360,5 +360,19 @@ describe('the picker for a household of sixty', () => {
     expect(near.map((p: {id: string}) => p.id)).toEqual(['p51', 'p50', 'p49', 'p48', 'p47', 'p46', 'p45', 'p44']);
     expect(rest).toHaveLength(52);
     expect(rest[0].id).toBe('p00');
+  });
+  test('who might love it stands between them, the surest first, at most five, nobody twice', () => {
+    const people = Array.from({length: 20}, (_, i) => ({...person(`p${String(i).padStart(2, '0')}`), ...(i > 11 ? {might: (20 - i) / 100} : {})}));
+    const {near, might, rest} = pickerOrder(people, new Map([['p19', 1]]));
+    expect(near.map((p: {id: string}) => p.id)).toEqual(['p19']);
+    expect(might.map((p: {id: string}) => p.id)).toEqual(['p18', 'p17', 'p16', 'p15', 'p14']);
+    expect(rest).toHaveLength(14);
+    expect(pickerOrder(people.slice(13), new Map()).might).toEqual([]);
+  });
+  test('what they loved is one line', () => {
+    const {lovedToast} = require('../../src/householdRecs');
+    expect(lovedToast([])).toBe('');
+    expect(lovedToast([{line: 'Dana loved Arrival'}])).toBe('Dana loved Arrival');
+    expect(lovedToast([{line: 'Dana loved Arrival'}, {line: 'x'}, {line: 'y'}])).toBe('Dana loved Arrival, and 2 more');
   });
 });
