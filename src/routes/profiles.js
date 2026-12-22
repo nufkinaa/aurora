@@ -120,20 +120,12 @@ router.post("/api/profiles/:id/unlock", async (req, res) => {
   // the transition seamless: by the time the admin closes the wall, every
   // device that kept using the app is already signed in. (Claimed implies a
   // password exists, so this never fires for open profiles; the extra fields
-  // are additive — old clients and the TV ignore them.)
-  let signin = {};
+  // are additive — old clients and the TV ignore them.) The website says
+  // whether the device may keep it: `keep`, authz.wallSession.
+  let signin = null;
   try {
     const raw = profiles.list().find((x) => x.id === req.params.id);
-    if (raw && profiles.isClaimed(raw) && raw.passwordHash) {
-      const sessions = sessionsLib();
-      // the cookie being replaced dies with its replacement — otherwise every
-      // wall unlock leaves a zombie row in the Preferences device list
-      const old = require("../lib/authz").readCookie(req);
-      if (old) sessions.revoke(old);
-      const sid = sessions.create(raw.id, { ...whoIs(req), kind: require("../lib/authz").appKind(req), via: "unlock" });
-      require("../lib/authz").setSessionCookie(req, res, sid);
-      signin = { session: sid, user: profiles.signinPub(raw) };
-    }
+    if (raw) signin = authz.wallSession(req, res, raw, { ...whoIs(req), via: "unlock" });
   } catch {}
   res.json({ ...result, awayDays, ...signin });
 });
@@ -180,7 +172,15 @@ router.post("/api/profiles/:id/password", gate, async (req, res) => {
   if (result.error) {
     return res.status(result.error === "not found" ? 404 : result.code ? 400 : 401).json(result);
   }
-  res.json(due ? { ...result, ...require("../lib/resetgate").finish(req, res, id) } : result);
+  if (due) return res.json({ ...result, ...require("../lib/resetgate").finish(req, res, id) });
+  // Every other BROWSER that was kept signed in asks for the new password (the
+  // apps keep their own sign-in, as before); this device goes on, with a new
+  // unlock in place of the one the change ended.
+  const me = authz.sessionFor(req);
+  sessionsLib().revokeAllExcept(id, me && me.profile.id === id ? me.sessionKey : null, { web: true });
+  const { clientId } = req.body || {}; // (a page that does not say which it is would put itself out)
+  if (clientId) require("../lib/resetgate").tellSignedOut(id, clientId, { web: true });
+  res.json({ ...result, ...(newPassword ? { token: profiles.issueToken(id) } : {}) });
 });
 
 // Asking for a profile does NOT create one — anyone who can reach the gate can
@@ -1221,35 +1221,12 @@ router.post("/api/profiles/:id/signout-everywhere", gate, async (req, res) => {
     ended++;
   }
   profiles.revokeTokensFor(id);
-  // Tell this profile's OTHER open sockets, so a tab or a TV that just lost
-  // its sign-in goes to the sign-in screen now instead of failing on its next
-  // request. Only sockets that are on this profile hear it (by the session
-  // they connected with, or the profile they said hello as) — it used to go
-  // to every socket of every profile. The socket of the device that asked is
-  // left out: it names itself with the `clientId` its welcome message gave it.
-  // A client that hears it checks with the server before acting, so a tab
-  // that still holds a live session (another tab of the asking browser) stays.
-  const except = String((req.body || {}).clientId || "");
-  let told = 0;
-  try { told = tellSignedOut(id, except); } catch {}
+  const told = require("../lib/resetgate").tellSignedOut(id, (req.body || {}).clientId);
   res.json({ ok: true, ended, told, token: profiles.issueToken(id) });
 });
 
-const tellSignedOut = (profileId, exceptClientId = "") => {
-  let told = 0;
-  const msg = JSON.stringify({ type: "profile_signed_out", profileId });
-  for (const c of realtime.clients.values()) {
-    const ws = c.ws;
-    if (!ws || ws.readyState !== 1 /* OPEN */) continue;
-    if (exceptClientId && c.id === exceptClientId) continue;
-    if (c.profileId !== profileId && ws.profileId !== profileId && ws.restricted !== profileId) continue;
-    try { ws.send(msg); told++; } catch {}
-  }
-  return told;
-};
-
 // Test-only: the PIN attempt limiter (test/kids.test.js).
-router._internals = { pinAttempt, kidsPinGuard, markEntry, tellSignedOut, gate }; // (gate: routes/household.js guards its routes the same way)
+router._internals = { pinAttempt, kidsPinGuard, markEntry, gate }; // (gate: routes/household.js guards its routes the same way)
 
 // ---------- "save it to this device too" before the server has it (2026-11-10) ----------
 // A device's standing request for a title still on its way to the library

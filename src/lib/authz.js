@@ -30,13 +30,19 @@ const readCookie = (req) => {
 // Secure is added automatically on HTTPS origins (nufurora.com behind a valid
 // cert); on the LAN's plain HTTP it can't be — that's the honest ceiling of
 // this deployment, per findings/auth.md §4.
-const setSessionCookie = (req, res, sid) => {
+// "Keep me signed in on this device": the website says it with every sign-in
+// as `keep`. true, or not said (the apps): 90 days from the last use. false:
+// this visit only, and the cookie goes with the browser.
+const keepSaid = (req) => (req.body && typeof req.body.keep === "boolean" ? req.body.keep : null);
+const visitOnly = (req) => keepSaid(req) === false;
+
+const setSessionCookie = (req, res, sid, { visit = visitOnly(req) } = {}) => {
   const attrs = [
     `${COOKIE}=${sid}`,
     "Path=/",
     "HttpOnly",
     "SameSite=Lax",
-    `Max-Age=${90 * 24 * 3600}`,
+    ...(visit ? [] : [`Max-Age=${90 * 24 * 3600}`]),
   ];
   if (isHttps(req)) attrs.push("Secure");
   res.setHeader("Set-Cookie", attrs.join("; "));
@@ -62,11 +68,42 @@ const sessionFor = (req) => {
   if (!row) return null;
   const p = profiles.list().find((x) => x.id === row.profileId);
   if (!p || p.locked) return null; // a locked profile's sessions are dead air
+  // kept on this device before it had a username: no way in once the server is closed
+  if (row.unnamed && !profiles.isClaimed(p) && authmodeLib().get() === "closed") return null;
   return {
     profile: p, user: profiles.signinPub(p), sessionKey: row.key,
     // (auth-round) how and where this session began — trustedForReset reads them
     kind: row.kind || null, via: row.via || null, createdAt: row.createdAt || 0, device: row.device || null,
   };
+};
+
+// What a password proved at the wall leaves on this device besides the tab's
+// unlock token: a sign-in session, or nothing.
+//   keep true   a session for 90 days, whether the profile has a username or not
+//   keep false  none where faces are picked freely (every new tab asks again);
+//               one for this visit where the server is closed (it needs one)
+//   not said    a session when the profile has a sign-in of its own (the apps)
+// Never for an unnamed profile in Children mode: nothing of a child's is kept
+// that was not kept before. -> { session, user } or null
+const wallSession = (req, res, p, { via, ...about } = {}) => {
+  const keep = keepSaid(req);
+  const closed = authmodeLib().get() === "closed";
+  const old = readCookie(req);
+  const row = old ? sessions.get(old) : null;
+  if (keep === false && !closed) {
+    if (row && row.profileId === p.id) { sessions.revoke(old); clearSessionCookie(req, res); }
+    return null;
+  }
+  if (!p.passwordHash) return null;
+  const named = profiles.isClaimed(p);
+  if (!named && !(keep === true && !closed && !profiles.kidsOf(p.id))) return null;
+  // the cookie being replaced dies with its replacement — otherwise every
+  // unlock leaves a dead row in the list of signed-in devices
+  if (old) sessions.revoke(old);
+  const visit = keep === false || (keep === null && !!row && !!row.visit);
+  const sid = sessions.create(p.id, { ...about, kind: appKind(req), via, visit, unnamed: !named });
+  setSessionCookie(req, res, sid, { visit });
+  return { session: sid, user: profiles.signinPub(p) };
 };
 
 // What asked (auth-round): the apps say so in X-Aurora-App; a browser is a
@@ -119,6 +156,7 @@ module.exports = {
   COOKIE,
   isHttps,
   readCookie,
+  keepSaid, visitOnly, wallSession,
   setSessionCookie,
   clearSessionCookie,
   sessionFor,

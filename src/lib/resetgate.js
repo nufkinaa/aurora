@@ -235,27 +235,33 @@ const finish = (req, res, id) => {
   sessions.revokeAllFor(id);
   const raw = profiles.list().find((x) => x.id === id);
   const out = { token: profiles.issueToken(id), passwordReset: "done" };
-  if (raw && profiles.isClaimed(raw)) {
-    const sid = sessions.create(id, {
-      ip: realtime.clientIp(req),
-      device: realtime.parseDevice(req.headers["user-agent"] || ""),
-    });
-    authz.setSessionCookie(req, res, sid);
-    out.session = sid; // the TV stores this and sends it as X-Session
-    out.user = profiles.signinPub(raw);
-  }
-  try {
-    const except = String((req.body || {}).clientId || "");
-    const msg = JSON.stringify({ type: "profile_signed_out", profileId: id });
-    for (const c of realtime.clientsOfProfile(raw || { id })) {
-      if (except && c.id === except) continue;
-      try { c.ws.send(msg); } catch {}
-    }
-  } catch {}
+  // (`session`: the TV stores this and sends it as X-Session)
+  if (raw) Object.assign(out, authz.wallSession(req, res, raw, {
+    ip: realtime.clientIp(req),
+    device: realtime.parseDevice(req.headers["user-agent"] || ""),
+  }) || {});
+  tellSignedOut(id, (req.body || {}).clientId);
   return out;
 };
 
+// The profile's other open screens hear that sign-ins of theirs have ended, so
+// one that lost its own goes to the door now instead of failing on its next
+// request. A client that hears it asks the server before it acts, so a tab
+// that is still in stays. `except`: the client that asked. `web`: browsers only.
+const tellSignedOut = (id, except = "", { web = false } = {}) => {
+  let told = 0;
+  try {
+    const realtime = require("../realtime");
+    const msg = JSON.stringify({ type: "profile_signed_out", profileId: id });
+    for (const c of realtime.clientsOfProfile(profiles.list().find((x) => x.id === id) || { id })) {
+      if ((except && c.id === String(except)) || (web && c.app !== "web")) continue;
+      try { c.ws.send(msg); told++; } catch {}
+    }
+  } catch {}
+  return told;
+};
+
 module.exports = {
-  middleware, restrictedProfile, signedOut, allowedWhileRestricted, signingInAgain, refusal, finish,
+  middleware, restrictedProfile, signedOut, allowedWhileRestricted, signingInAgain, refusal, finish, tellSignedOut,
   RESET_REFUSAL,
 };
