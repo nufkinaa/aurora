@@ -38,6 +38,7 @@ import Shelf from '../ui/Shelf';
 import Tap from '../ui/Tap';
 import Top, {useBarBottom, useTop} from '../ui/Top';
 
+const AGAIN_MS = 5000;
 const STORY_LINES = 4;
 const STORY_LONG = 190; // (about as much as those lines hold)
 
@@ -51,7 +52,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
   const dock = useDockSpace();
   const toTop = () => list.current?.scrollToOffset({offset: 0, animated: true});
   const {page, setSeason, from, listed, list: setList, line, waiting, act} = usePage(route.params, navigation, live, {versions: openVersions, onWait: toTop, brief: true});
-  const {t, state, jobs, admin, gone, ready, whole, season, place, canGet, retry} = page;
+  const {t, state, jobs, admin, gone, cut, ready, whole, season, place, canGet, retry} = page;
   const around = useAround(t, ready, page.profileId);
   const now = useRef(page);
   now.current = page;
@@ -60,13 +61,20 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
   const away = useNoConnection();
   const saved = useOffline();
   const seen = useRef(false);
-  if (ready && !away && !gone) seen.current = true;
-  const rests = away && !t.lib && !seen.current;
+  if (ready && !away && !cut && !gone) seen.current = true;
+  const rested = useRef(false); // (it goes on resting while it asks again)
+  const rests = !t.lib && !seen.current && (away || cut || (rested.current && !ready && !gone));
+  rested.current = rests;
   const wasAway = useRef(away);
   useEffect(() => {
     if (wasAway.current && !away && !seen.current) retry();
     wasAway.current = away;
   }, [away, retry]);
+  useEffect(() => {
+    if (!cut || away || !live) return;
+    const again = setTimeout(retry, AGAIN_MS);
+    return () => clearTimeout(again);
+  }, [cut, away, live, retry]);
 
   // ---- the episodes ------------------------------------------------------------------------------------------------
   const [open, setOpen] = useState<number | null>(null); // the season whose fold is open

@@ -43,6 +43,7 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
   const [late, setLate] = useState(false);
   const [imdbId, setImdbId] = useState<string | null>(imdbOf(card) || (/^tt\d/.test(String(card.id)) ? card.id : null));
   const [gone, setGone] = useState<Gone | null>(null);
+  const [cut, setCut] = useState(false);
   const [state, setState] = useState<ProfileState | null>(null);
   const [stateKnown, setStateKnown] = useState(false);
   const [torrentsOff, setTorrentsOff] = useState<boolean | null>(null);
@@ -69,6 +70,7 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
       } catch (e) {
         // (a copy that has gone: the title's page stays, as one that is not here)
         const err = e as Refused;
+        if (on && !err.status) setCut(true);
         if (id && (err.status !== 404 || !imdb)) {
           if (on) setGone(goneOf(err));
           return;
@@ -102,13 +104,14 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
       (e: Refused) => {
         if (!on) return;
         if (goneOf(e).why === 'closed') setGone(goneOf(e));
+        if (!e.status) setCut(true);
         setAsked(true);
       },
     );
     return () => {
       on = false;
     };
-  }, [imdbId, kind]);
+  }, [imdbId, kind, tries]);
 
   const t = useMemo(() => buildTitle(first.current.card, lib, meta, imdbId), [lib, meta, imdbId]);
   const now = useRef(t);
@@ -246,6 +249,8 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
     jobs,
     admin,
     gone,
+    /** The server did not answer: what is missing may only be late. */
+    cut,
     kids,
     torrentsOff: torrentsOff === true,
     /** Something that is not here can be fetched. */
@@ -257,6 +262,7 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
     jobsKnown: jobsKnown || !imdbId,
     retry: useCallback(() => {
       setGone(null);
+      setCut(false);
       setTries(n => n + 1);
     }, []),
     reread,

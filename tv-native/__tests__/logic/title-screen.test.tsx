@@ -57,6 +57,7 @@ jest.mock('../../src/toast', () => ({showToast: (...a: unknown[]) => mockToast(.
 import {api} from '../../src/api';
 import {closeOverlay, useOverlay} from '../../src/overlay';
 import Detail from '../../src/screens/Detail';
+import {useTitle} from '../../src/title/useTitle';
 
 const DAY = 86400e3;
 const GB = 1e9;
@@ -282,4 +283,25 @@ test('closed to this profile: no Play, no way in, only the way home', async () =
   expect(pressable('detail.play')).toHaveLength(0);
   await press('Go to Home');
   expect(nav.popToTop).toHaveBeenCalled();
+});
+
+test('no answer at all: the page knows it was cut off, and asked again it has everything', async () => {
+  const card = {id: 'f1', type: 'movie', title: 'The Film', imdbId: 'tt1'} as never;
+  let page: ReturnType<typeof useTitle>;
+  const Probe = () => ((page = useTitle(card, 'p1', true, () => {})), null);
+  const lost = () => {
+    throw new TypeError('Network request failed');
+  };
+  server.item = lost;
+  Object.assign(api, {discoverMeta: async () => lost()});
+  await act(async () => {
+    tree = TestRenderer.create(<Probe />);
+  });
+  await flush();
+  expect([page!.cut, page!.ready]).toEqual([true, false]);
+  server.item = () => ({id: 'f1', type: 'movie', title: 'The Film', imdbId: 'tt1', duration: 6000});
+  Object.assign(api, {discoverMeta: async () => server.meta});
+  await act(async () => page!.retry());
+  await flush();
+  expect([page!.cut, page!.gone, page!.ready, page!.t.story]).toEqual([false, null, true, 'A story.']);
 });
