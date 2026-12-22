@@ -799,7 +799,6 @@ const requestProfile = async ({ name, color, avatar, password, realName, note, i
 };
 
 const pendingList = () => store.data.pending.map(pendingPub);
-const pendingCount = () => store.data.pending.length;
 
 // Promote a request into a real profile, password hash and all. Idempotency
 // matters: two clicks on Approve must not create two profiles, so the request is
@@ -1455,8 +1454,7 @@ const titleRows = (profileId, wantEpisodes) => {
 };
 
 // One title's shared history row as stored ("tt123" / "tt123:1:4"), marks
-// and all — My List downloads asks "has anyone watched this since …?"
-// (media/mylistdl.js). Null when this profile has no history of it.
+// and all. Null when this profile has no history of it.
 const getTitleRow = (profileId, key) => {
   ensureTitles();
   return stateFor(profileId).titles[key] || null;
@@ -2019,7 +2017,6 @@ module.exports = {
   setPassword,
   requestProfile,
   pendingList,
-  pendingCount,
   approveRequest,
   rejectRequest,
   recordAccess,

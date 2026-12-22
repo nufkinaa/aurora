@@ -295,7 +295,7 @@ const ACTIONS = [
     kind: "task", healer: true, // only when a library folder has just come back
     run: async () => {
       const scanner = require("../media/scanner");
-      scanner.scan();
+      await scanner.scanAsync({ force: true, full: true });
       scanner.enrich();
       require("../realtime").libraryUpdated();
       const n = scanner.allItems().length;

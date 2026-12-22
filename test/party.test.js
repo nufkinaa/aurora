@@ -2,6 +2,7 @@
 // send() — no sockets.
 const test = require("node:test");
 const assert = require("node:assert");
+const until = require("./support/until");
 
 const party = require("../src/lib/party");
 const { parties, byClient, keyOfClient } = party._internals;
@@ -146,15 +147,14 @@ test("a host away past the grace hands the party to the next member; a guest awa
   party.join(mkd("g", "Dana", "pd"), p.code, send, { device: "b" });
   party.join(mkd("k", "Kim", "pk"), p.code, send, { device: "c" });
   party.drop(mkd("h", "Elia", "pe"), send);
-  await new Promise((r) => setTimeout(r, 80));
+  await until(() => party.get(p.code).host.name === "Dana", "handed over");
   const now = party.get(p.code);
   assert.ok(now, "handed over, not ended");
   assert.equal(now.host.name, "Dana");
   assert.equal(now.members.length, 2);
   assert.ok(log.some((m) => m.id === "g" && m.type === "party_update" && m.data.host === "Dana" && m.data.party.you === m.data.party.host.id));
   party.drop(mkd("k", "Kim", "pk"), send);
-  await new Promise((r) => setTimeout(r, 80));
-  assert.equal(party.get(p.code).members.length, 1);
+  await until(() => party.get(p.code).members.length === 1, "Kim is out");
   // explicit End party from the (new) host ends it
   party.leave(mkd("g", "Dana", "pd"), send);
   assert.equal(party.get(p.code), null);
@@ -260,8 +260,7 @@ test("a waiting member who goes away is not waited for; nor one who takes too lo
   assert.ok(log.some((m) => m.data.kind === "resume"), "away: the others go on");
   party.setBuffering(mkd("k", "Kim", "pk"), { buffering: true, position: 12 }, send);
   log.length = 0;
-  await new Promise((r) => setTimeout(r, 90));
-  const gave = log.find((m) => m.data.kind === "resume");
+  const gave = await until(() => log.find((m) => m.data.kind === "resume"), "the others go on");
   assert.ok(gave && gave.data.gaveUp && gave.data.gaveUp[0] === "Kim", "gave up on Kim, and says so");
   party.configure({ startLeadMs: 400, waitGiveUpMs: 20000 });
 });

@@ -10,7 +10,7 @@ import {api, FranchiseLine} from './api';
 import {isImdbId} from './franchiseRules';
 
 /** How long after the page mounts the first ask waits. */
-export const FRANCHISE_ASK_AFTER_MS = 900;
+const FRANCHISE_ASK_AFTER_MS = 900;
 
 export function useFranchiseFor(imdbId: string | null | undefined, type: 'movie' | 'series', profileId: string | null | undefined): FranchiseLine | null {
   const [fr, setFr] = useState<FranchiseLine | null>(null);

@@ -7,6 +7,7 @@ const assert = require("node:assert/strict");
 const net = require("net");
 const http = require("http");
 const { createServer, settings } = require("../src/lib/httplimits");
+const until = require("./support/until");
 
 const start = async (handler, cfg) => {
   const server = createServer(handler, cfg);
@@ -73,8 +74,7 @@ test("an idle keep-alive connection outlives the header limit and is reused", as
     await new Promise((r) => setTimeout(r, 5000)); // idle past both limits
     assert.equal(closed, false);
     s.write("GET /second HTTP/1.1\r\nHost: x\r\n\r\n");
-    await new Promise((r) => setTimeout(r, 300));
-    assert.match(got, /ok \/second/);
+    await until(() => /ok \/second/.test(got), "the second answer");
     s.destroy();
   } finally { server.close(); }
 });

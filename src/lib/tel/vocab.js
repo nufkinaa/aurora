@@ -94,7 +94,7 @@ const SEGMENTS = new Set((
   "kids kids-pin library link lock log login logout logs mark me meta mylist netprobe next-episode offline options overview party password pending pending-counts people " +
   "perf-mark person ping play-mark poll popular poster preferences prepare probe profile-access profile-requests profile-token profiles progress proxy pull push " +
   "rating recommend reject remark remove report reports requests rescan restart run runs search searches seen segments server server-info sessions settings signin " +
-  "signout-everywhere signup similar sources start state stats status still stream sub subtitle subtitles suggest summary taste telemetry timeseries today torrent " +
+  "signout-everywhere signup similar sources start state stats status still stream sub subtitle subtitles suggest summary taste telemetry timeseries titles today torrent " +
   "torrents trailer transcode tree tv-app unban unlock update update-check upnext-dismiss usage video watch-history watchlist web web-callback web-finish " +
   "web-start websub wrapped xray errors alert-rules " +
   "clipwave tokens net apply undo http2 http3 " + // the Clipwave API and the admin's keys for it (routes/clipwave.js, docs/clipwave-api.md)
@@ -106,6 +106,7 @@ const SEGMENTS = new Set((
   "air airplay " + // AirPlay links (/air/:token/stream/…, /api/airplay/link, /stream/airplay/:id/…)
   "told " + // a report marked fixed, told to who sent it (/api/profiles/:id/reports/told)
   "stores accept ack drill encoding calibrate " +
+  "titles " + // /api/admin/titles[/:id] (routes/admin-overview.js)
   "copies delete " + // /api/admin/library/copies, …/copies/delete (media/copies.js)
   "freeup " + // admin "Free up space": /api/admin/library/freeup, …/freeup/delete (media/freespace.js)
   "replace replacements " + // "Get another version" (/api/replace/:id, …/sources, …/cancel, /api/admin/replacements)

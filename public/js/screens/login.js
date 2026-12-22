@@ -1,4 +1,4 @@
-// The sign-in screens, one glass panel for every step (docs/auth-round.md):
+// The sign-in screens, one glass panel for every step:
 // 
 //   Sign in · Request access     (a switch at the top of the panel)
 //   Request access with Google   (still needs a password)

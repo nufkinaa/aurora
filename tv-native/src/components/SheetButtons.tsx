@@ -32,7 +32,7 @@ export const SHEET_BTN_GAP = 12;
 // The danger ink and fill: one red for every "this ends / removes something".
 export const DANGER_TEXT = '#ff8f8f';
 export const DANGER_FILL = 'rgba(255,92,92,0.16)';
-export const DANGER_EDGE = 'rgba(255,128,128,0.30)';
+const DANGER_EDGE = 'rgba(255,128,128,0.30)';
 
 type BtnRef = React.Ref<unknown>;
 
@@ -123,16 +123,6 @@ export function SheetGhost({
     </Focusable>
   );
 }
-
-// The row the pair sits in. `spread`: the white key at the left under a text
-// field, the other pushed to the far right (so DOWN from the field lands on
-// the white key).
-export const sheetActions = StyleSheet.create({
-  row: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SHEET_BTN_GAP, marginTop: theme.spacing.lg},
-  spread: {justifyContent: 'space-between'},
-  // in a Sheet footer: its top padding (and hairline) is the gap already
-  foot: {marginTop: 0},
-});
 
 const styles = StyleSheet.create({
   // 40 of box + Focusable's 3dp ring reserve on each side = SHEET_BTN_H.

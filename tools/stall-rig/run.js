@@ -60,6 +60,10 @@ const VERBOSE = !!arg("verbose", false);
 // --restarts 8,20: the server is restarted (cleanly, by its keeper — a deploy,
 // an admin's Restart, the watchdog) at these minutes; implies running under the keeper
 const RESTARTS = String(arg("restarts", "")).split(",").filter(Boolean).map(Number);
+// --away <seconds>: every client comes through a small front (as nginx stands
+// before a public server) that answers 502 from each restart on, for this
+// long, and cuts what was being streamed; 0: the plain restart, no front
+const AWAY_S = Number(arg("away", 0));
 const CLIENTS = String(arg("clients", "knives:web,arrival:web")).split(",").map((s) => {
   const [a, line] = s.split("@");
   const [key, flavour = "web"] = a.split(":");
@@ -165,6 +169,40 @@ const PROBE = () => {
   }, 250);
 };
 
+// nginx, as far as a viewer can tell: passes everything on, 502 while the
+// server is away.
+const startFront = (to) => new Promise((resolve) => {
+  const http = require("http");
+  const net = require("net");
+  let awayUntil = 0;
+  const cut = new Set();
+  const away = () => Date.now() < awayUntil;
+  const front = http.createServer((req, res) => {
+    const bad = () => { if (res.headersSent) res.destroy(); else { res.writeHead(502, { "Content-Type": "text/html" }); res.end("<h1>502 Bad Gateway</h1>"); } };
+    if (away()) return bad();
+    const up = http.request({ host: "127.0.0.1", port: to, method: req.method, path: req.url, headers: req.headers }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); r.on("error", bad); });
+    up.on("error", bad);
+    res.on("close", () => { cut.delete(up); up.destroy(); });
+    cut.add(up);
+    req.pipe(up);
+  });
+  front.on("upgrade", (req, sock, head) => {
+    if (away()) return sock.end("HTTP/1.1 502 Bad Gateway\r\n\r\n");
+    const up = net.connect(to, "127.0.0.1", () => {
+      up.write(`${req.method} ${req.url} HTTP/1.1\r\n${Object.entries(req.headers).map(([k, v]) => `${k}: ${v}`).join("\r\n")}\r\n\r\n`);
+      up.write(head);
+      sock.pipe(up).pipe(sock);
+    });
+    cut.add(up);
+    for (const x of [up, sock]) { x.on("error", () => { up.destroy(); sock.destroy(); }); x.on("close", () => { cut.delete(up); up.destroy(); sock.destroy(); }); }
+  });
+  front.listen(0, "127.0.0.1", () => resolve({
+    port: front.address().port,
+    away: (ms) => { awayUntil = Date.now() + ms; for (const x of [...cut]) x.destroy(); },
+    close: async () => { front.closeAllConnections(); front.close(); },
+  }));
+});
+
 const run = async () => {
   const preload = CPUS > 0 ? [affinityPreload(CPUS)] : [];
   // --tree <name>: the app from a frozen snapshot (node tools/ttff/snapshot.js <name> [<rev>]) — a "before"
@@ -248,13 +286,15 @@ const run = async () => {
   };
   const proxies = [];
   const results = [];
+  const front = AWAY_S > 0 ? await startFront(srv.port) : null;
+  if (front) proxies.push(front);
   const clients = await Promise.all(CLIENTS.map(async (c, i) => {
     const title = titles[c.key];
     if (!title) throw new Error(`no title "${c.key}" in the library (have ${Object.keys(titles).join(", ")})`);
-    let base = srv.url;
+    let base = front ? `http://127.0.0.1:${front.port}` : srv.url;
     if (c.line) {
       const cond = ttff.CONDITIONS[c.line];
-      const p = await ttff.throttle.start({ listen: 0, host: "127.0.0.1", to: srv.port, quiet: true, handshake: true, slowstart: true, ...cond });
+      const p = await ttff.throttle.start({ listen: 0, host: "127.0.0.1", to: front ? front.port : srv.port, quiet: true, handshake: true, slowstart: true, ...cond });
       proxies.push(p);
       base = `http://127.0.0.1:${p.port}`;
     }
@@ -376,6 +416,7 @@ const run = async () => {
   const until = Date.now() + MINUTES * 60000;
   const restartTimers = RESTARTS.map((m) => setTimeout(() => {
     console.log(`${stamp()} RESTART: asking the keeper to restart the server`);
+    if (front) front.away(AWAY_S * 1000);
     const r = spawnSync(process.execPath, [path.join(__dirname, "..", "..", "scripts", "keeper.js"), "--restart", "--data", srv.dataDir], { encoding: "utf8", windowsHide: true, timeout: 60000 });
     console.log(`${stamp()} RESTART: ${String(r.stdout || r.stderr).trim().slice(0, 200)}`);
   }, m * 60000));

@@ -106,8 +106,7 @@ export const SEEK_HOLD_FETCH_S = 4;
 // 
 // A seek is held only while the picture AT ITS TARGET comes soon: the target is `offset`
 // seconds into its segment and everything before it must arrive first, within
-// SEEK_HOLD_PICTURE_S. offset < 0: a refill, no bound. Measured:
-// docs/qa/streaming-round-3/web.md.
+// SEEK_HOLD_PICTURE_S. offset < 0: a refill, no bound (measured).
 export const SEEK_HOLD_PICTURE_S = 1.5;
 export const seekHold = ({ seeking = false, cur = -1, pick = -1, levels = [], est = 0, cap = -1, fragSec = 0, mixed = false, offset = -1 } = {}) => {
   if (!seeking || !(cur >= 0) || !(pick >= 0) || pick >= cur) return pick;

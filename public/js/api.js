@@ -617,7 +617,6 @@ export const api = {
     const q = ["grid=1", locale ? `locale=${encodeURIComponent(locale)}` : "", tz ? `tz=${encodeURIComponent(tz)}` : ""].filter(Boolean).join("&");
     return json(`/api/profiles/${encodeURIComponent(id)}/calendar?${q}`);
   },
-  calendarSave: (id, save) => post(`/api/profiles/${encodeURIComponent(id)}/calendar/save`, save),
   household: (id, from = null) =>
     json(`/api/profiles/${encodeURIComponent(id)}/household${from ? `?from=${encodeURIComponent(from)}` : ""}`),
   householdFor: (id, key) => json(`/api/profiles/${encodeURIComponent(id)}/household/for?key=${encodeURIComponent(key)}`),

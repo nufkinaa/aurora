@@ -18,12 +18,18 @@ const remember = (page, selector) => page.evaluate((sel) => {
 }, selector);
 // (what a screen was still waiting for when it was left — a picture on its
 // way, an idle callback, a timer of a second or two — holds it a moment
-// longer: those are given time to run out before the count)
-const collect = async (cdp) => {
-  for (let i = 0; i < 4; i++) { await new Promise((r) => setTimeout(r, 1200)); await cdp.send("HeapProfiler.collectGarbage"); }
+// longer: they are given time to run out)
+// -> the routes whose left screens are still alive after that (empty: none)
+const alive = async (page, cdp) => {
+  let left = [];
+  for (const end = Date.now() + 30000; Date.now() < end;) {
+    await cdp.send("HeapProfiler.collectGarbage");
+    if (!(left = await leftAlive(page)).length) break;
+    await page.waitForTimeout(500);
+  }
+  return left;
 };
-// -> the routes whose left screens are still alive (empty: none)
-const alive = (page) => page.evaluate(() => (window.__left || []).filter((r) => { const el = r.ref.deref(); return el && !el.isConnected; }).map((r) => r.at));
+const leftAlive = (page) => page.evaluate(() => (window.__left || []).filter((r) => { const el = r.ref.deref(); return el && !el.isConnected; }).map((r) => r.at));
 const hung = (page) => page.evaluate(async () => {
   const ws = await import("/js/ws.js");
   const router = await import("/js/router.js");
@@ -49,18 +55,17 @@ ui.test("title pages, Search and the grids: after five visits each, none of the 
     for (const hash of routes) {
       await goto(hash);
       if (hash === "#/search") {
-        await page.locator('.screen input[type="search"]').fill("Test");
+        await page.locator("#find").fill("Test");
         // (a locator, not waitForSelector: that hands back a handle, and a handle the test holds keeps the card — and its screen — alive)
-        await page.locator("#app .screen > .grid .card").first().waitFor();
+        await page.locator("#app .find-best .btn-primary").waitFor();
       }
       await remember(page, "#app .screen");
     }
   }
   await goto("#/downloads");
   await page.waitForTimeout(500);
-  await collect(cdp);
   assert.equal(await page.evaluate(() => window.__left.length), 25);
-  assert.deepEqual(await alive(page), [], "screens that were left are still alive");
+  assert.deepEqual(await alive(page, cdp), [], "screens that were left are still alive");
   // and what they had hung on the socket and on the page is gone with them
   // (nothing GREW: a count lower than the first one is a listener of the
   // first count that has since let go — the downloads screen's own
@@ -88,8 +93,7 @@ ui.test("the player: after four films, none of the players that were left is sti
   }
   await goto("#/downloads");
   await page.evaluate(() => { window.__uiRun = null; }); // (the helpers' own note of the last <video> they watched)
-  await collect(cdp);
-  assert.deepEqual(await alive(page), [], "players that were left are still alive");
+  assert.deepEqual(await alive(page, cdp), [], "players that were left are still alive");
 });
 
 ui.run({ concurrency: 1 });

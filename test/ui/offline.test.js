@@ -6,7 +6,7 @@
 // iPhone once said "Preparing on the server" for ever.
 const path = require("path");
 const { suite, DESKTOP, PHONE, assertNoHorizontalOverflow } = require("./helpers");
-const { open, until, press, save, saved, all, plays, row, card, menu, assert } = require("./support/saving");
+const { open, until, press, save, saved, all, job, parts, plays, row, card, menu, assert } = require("./support/saving");
 
 const ui = suite({ server: { preload: [path.join(__dirname, "support", "offline-busy.js")], env: { UI_OFFLINE_BUSY: "1" } } });
 const CUT = [/Failed to load resource/, /ERR_INTERNET_DISCONNECTED/, /WebSocket/, /net::ERR/];
@@ -147,5 +147,72 @@ ui.test("Children mode on the same device sees only its own: not on the page, no
     assert.ok(await saved(a.page, srv.lib.film1.id));
   } finally { await a.context.close().catch(() => {}); }
 });
+
+// ---------- interrupted ----------
+// (128 KB a part: the film is twenty of them)
+const SMALL = { "aurora-offline-part-bytes": "131072" };
+
+ui.test("a reload in the middle: it carries on by itself from what is already here, and the copy plays and seeks with the network cut", { allow: CUT }, withPage(PHONE, async ({ page, context, lib }) => {
+  const asked = [];
+  let reloaded = false;
+  let release;
+  const held = new Promise((r) => { release = r; });
+  await context.route("**/stream/video/**", async (route) => {
+    asked.push({ part: Number((/bytes=(\d+)/.exec(route.request().headers().range) || [])[1]) / 131072, reloaded });
+    if (!reloaded && asked.length > 6) { await held; return route.abort("connectionreset").catch(() => {}); }
+    route.continue().catch(() => {});
+  });
+  await press(page, lib.film1.id);
+  await until(async () => (await parts(page)) === 6, "six parts in");
+  reloaded = true;
+  await page.reload({ waitUntil: "domcontentloaded" });
+  release();
+  await card(page, "Test Film One").waitFor({ timeout: 60000 });
+  assert.equal(await parts(page), 20, "every part, once");
+  assert.deepEqual(asked.filter((x) => x.reloaded && x.part < 6), [], "nothing already here is fetched again");
+  await context.setOffline(true);
+  await card(page, "Test Film One").click();
+  await plays(page);
+  const at = await page.evaluate(async () => {
+    const v = document.querySelector(".player video");
+    await new Promise((r) => { v.addEventListener("seeked", r, { once: true }); v.currentTime = v.duration - 3; });
+    return v.currentTime;
+  });
+  assert.ok(at > 50, `far ahead (${at})`);
+  await context.setOffline(false);
+}, { device: SMALL }));
+
+ui.test("as Safari keeps it: the line drops in the middle, the page says it waits, and it carries on by itself", { allow: CUT }, withPage(DESKTOP, async ({ page, context, lib }) => {
+  let down = false;
+  let seen = 0;
+  await context.route("**/stream/video/**", (route) => {
+    if (++seen === 5) down = true;
+    if (down) return route.abort("connectionreset").catch(() => {});
+    route.continue().catch(() => {});
+  });
+  await press(page, lib.film1.id);
+  await row(page, lib.film1.id).filter({ hasText: "Waiting for the connection" }).waitFor();
+  down = false;
+  await card(page, "Test Film One").waitFor({ timeout: 60000 });
+  assert.equal((await saved(page, lib.film1.id)).store, "cache");
+}, { device: { ...SMALL, "aurora-offline-opfs": "0" } }));
+
+// ---------- keep the next episode with me ----------
+ui.test("an episode of mine watched to the end: the next one downloads by itself, once, and nothing is taken away", withPage(PHONE, async ({ page, lib }) => {
+  const engine = (what) => page.evaluate(async (w) => { const o = await import("/js/offline.js"); return w === "on" ? o.smartNext.set(true) : o.smartNext.check(); }, what);
+  await save(page, lib.e1.id);
+  await engine("on");
+  await page.evaluate((x) => { location.hash = `#/play/${x}?offline=1`; }, lib.e1.id);
+  await plays(page);
+  await page.evaluate(() => { const v = document.querySelector(".player video"); v.currentTime = v.duration - 1.5; });
+  await page.waitForFunction(() => { const v = document.querySelector(".player video"); return !v || v.ended || v.currentTime >= v.duration - 0.6; });
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => { location.hash = "#/downloads"; });
+  await until(async () => (await all(page)).includes(lib.e2.id), "episode 2 is here");
+  assert.equal((await saved(page, lib.e2.id)).quality, "original", "the same size as the one watched");
+  await engine("check");
+  assert.equal(await job(page), null, "not started again");
+  assert.ok((await all(page)).includes(lib.e1.id), "episode 1 stays");
+}));
 
 ui.run({ concurrency: 2 });

@@ -6,15 +6,14 @@ module.exports = {
   // actions
   "actions.pick": "tp",
   // browse
-  "browse.category.pick": "wtp",
-  "browse.chip.pick": "w",
+  "browse.category.pick": "tp",
   "browse.filter.clear": "wp",
-  "browse.genre.open": "w",
-  "browse.loadmore": "w",
   "browse.option.pick": "w",
-  "browse.retry": "tp",
+  "browse.genre.pick": "w", // a word over Movies and Shows
+  "browse.here": "w", // only what is on this server
+  "browse.retry": "wtp",
   "browse.sort.open": "w",
-  "browse.surprise": "wtp",
+  "browse.surprise": "tp",
   "browse.unwatched": "wtp",
   // children mode (the account's own switch: public/js/childmode.js, tv-native src/childMode.ts + its sheets — docs/children-mode.md)
   "child.age": "wtp", // an age chip (Who is watching?)
@@ -26,18 +25,41 @@ module.exports = {
   // calendar (the Calendar screen: public/js/screens/calendar.js, tv-native screens/Calendar.tsx, phone/screens/Calendar.tsx)
   "calendar.day": "wtp", // a day of the month grid
   "calendar.month": "wtp", // the previous / next month arrows
-  "calendar.next": "wtp", // the Next up line
+  "calendar.next": "tp", // the Next up line
   "calendar.open": "wtp",
   "calendar.play": "wtp",
   "calendar.retry": "wtp",
-  "calendar.save": "wtp",
-  "calendar.tab": "wtp",
+  "calendar.save": "tp",
+  "calendar.tab": "tp",
   "calendar.today": "wtp", // back to today
-  "calendar.view": "wtp", // the Month / List switch
+  "calendar.view": "tp", // the Month / List switch
   // card
   "card.open": "wtp",
-  "card.remove": "w",
-  "card.hh.add": "w", // household recommendations: the "+" on a recommended card
+  "card.more": "w", // the dots under a wide card
+  "card.quicklist": "w", // a mouse on a poster: on or off My List
+  "choose.again": "w", // Help me choose: Three others
+  "choose.open": "w",
+  "choose.play": "w",
+  "choose.retry": "w",
+  "choose.together": "w", // Choose with others
+  "menu.details": "w", // the menu of a card (its dots, a hold, a right-click)
+  "menu.dismiss": "w", // Not for me
+  "menu.mylist": "w",
+  "menu.play": "w",
+  "menu.playontv": "w",
+  "menu.recommend": "w",
+  "menu.remove": "w",
+  "menu.watched": "w",
+  "mylist.browse": "w", // an empty list: Find something
+  "mylist.calendar": "w", // Coming up: the calendar
+  "mylist.edit": "w", // a phone: choose several
+  "mylist.remove": "w",
+  "mylist.retry": "w",
+  "mylist.watched": "w", // the fold of finished ones
+  "person.close": "w", // somebody from a film (public/js/personSheet.js)
+  "person.retry": "w",
+  "person.search": "w",
+  "person.story": "w",
   // detail
   "detail.download.cancel": "wtp",
   "detail.download.device": "w",
@@ -92,16 +114,23 @@ module.exports = {
   "downloads.retry": "w",
   "downloads.row": "tp",
   // franchise (the franchise page, #/franchise/:id)
-  "franchise.entry": "wtp",
+  "franchise.entry": "tp",
   "franchise.order": "wtp",
-  "franchise.play": "wtp",
-  "franchise.save": "wtp",
+  "franchise.next.more": "w", // the next part, large
+  "franchise.next.mylist": "w",
+  "franchise.next.open": "w",
+  "franchise.next.play": "w",
+  "franchise.retry": "w",
+  "franchise.play": "tp",
+  "franchise.save": "tp",
   // home
   "home.hero.details": "wtp",
   "home.hero.mute": "wt",
   "home.hero.party": "t",
-  "home.hero.pick": "w",
   "home.hero.play": "wtp",
+  "home.hero.more": "w", // the menu of the title on top
+  "home.party": "w", // Also watching
+  "home.choose": "w", // Help me choose, at the end of Home
   "home.retry": "wtp",
   "home.hh.all": "wt", // "Show all recommended"
   "home.wrapped": "wtp", // the Wrapped season shortcut on Home: gone at 2027-01-01 Israel time (public/js/wrappedPromo.js, tv-native src/wrappedSeason.ts)
@@ -110,43 +139,43 @@ module.exports = {
   // mylist
   "mylist.filter": "tp",
   // nav
-  "nav.ai": "wt",
-  "nav.calendar": "wt", // the Calendar: the website's nav, the TV's rail (phones: More)
+  "nav.ai": "t",
+  "nav.calendar": "t", // the Calendar: the website's nav, the TV's rail (phones: More)
   "nav.downloads": "w",
-  "nav.getapps": "w", // the profile menu's "Get the apps" (/install)
   "nav.home": "wtp",
   "nav.movies": "wtp",
   "nav.mylist": "wtp",
-  "nav.more": "wp", // the More of the phone website's tab bar (js/navmore.js) and of the phone app
-  "nav.new": "w",
+  "nav.more": "p", // the More of the phone website's tab bar (js/navmore.js) and of the phone app
   "nav.profile": "wtp",
   "nav.remote": "wp", // [phone-remote] (phone: the top bar's TV button while a TV is on)
-  "nav.saved": "w",
   "nav.search": "wtp",
-  "nav.settings": "wtp",
+  "nav.settings": "tp",
   "nav.shows": "wtp",
+  "nav.you": "w", // your face in the bar
+  "you.group": "w",
+  "you.remote": "w",
   // more (the menu behind the tab bar's More: the phone website's side menu, js/navmore.js, and the phone app's More sheet, the same lines)
-  "more.apps": "wp",
-  "more.calendar": "wp",
-  "more.children": "wp",
-  "more.downloads": "wp",
-  "more.home": "wp",
-  "more.household": "wp",
-  "more.list": "wp",
-  "more.movies": "wp",
-  "more.new": "wp",
-  "more.pair": "wp",
-  "more.party": "wp",
-  "more.pick": "wp",
-  "more.profile": "wp",
-  "more.remote": "wp",
-  "more.report": "wp",
-  "more.saved": "wp",
-  "more.search": "wp",
-  "more.settings": "wp",
-  "more.shows": "wp",
-  "more.taste": "wp",
-  "more.wrapped": "wp",
+  "more.apps": "p",
+  "more.calendar": "p",
+  "more.children": "p",
+  "more.downloads": "p",
+  "more.home": "p",
+  "more.household": "p",
+  "more.list": "p",
+  "more.movies": "p",
+  "more.new": "p",
+  "more.pair": "p",
+  "more.party": "p",
+  "more.pick": "p",
+  "more.profile": "p",
+  "more.remote": "p",
+  "more.report": "p",
+  "more.saved": "p",
+  "more.search": "p",
+  "more.settings": "p",
+  "more.shows": "p",
+  "more.taste": "p",
+  "more.wrapped": "p",
   // newpassword
   "newpassword.signout": "tp",
   "newpassword.submit": "tp",
@@ -176,11 +205,11 @@ module.exports = {
   "peek.playontv": "w", // [phone-remote]
   "peek.remove": "w",
   // pick
-  "pick.another": "wtp",
-  "pick.example": "wtp",
-  "pick.go": "wtp",
-  "pick.open": "wtp",
-  "pick.option": "wtp",
+  "pick.another": "tp",
+  "pick.example": "tp",
+  "pick.go": "tp",
+  "pick.open": "tp",
+  "pick.option": "tp",
   "pick.retry": "t",
   "pick.unfold": "t",
   // picker
@@ -244,10 +273,11 @@ module.exports = {
   "profile.save": "wp",
   "profile.unlock": "wtp",
   // household (the "Show all recommended" page)
-  "household.filter": "wt",
+  "household.filter": "t",
   "household.tab": "wt",
+  "household.retry": "w",
   // rating
-  "rating.star": "wp",
+  "rating.star": "p",
   // remote (the phone as a remote, #/remote) [phone-remote]; "p": the phone app's remote is the same screen (2026-11-11)
   "remote.audio": "wp",
   "remote.back": "wp",
@@ -315,9 +345,17 @@ module.exports = {
   "saved.wish.dismiss": "p",
   // search
   "search.clear": "wp",
+  "search.best.more": "w", // the title that was meant, large
+  "search.best.mylist": "w",
+  "search.best.open": "w",
+  "search.best.play": "w",
+  "search.choose": "w",
+  "search.example": "w", // a sentence to try
+  "search.person.open": "w",
+  "search.recent.forget": "w",
   "search.recent.pick": "wtp",
   "search.retry": "wtp",
-  "search.suggestion.pick": "wtp",
+  "search.suggestion.pick": "tp",
   "search.voice": "wtp",
   "search.voice.lang": "wtp",
   // settings
@@ -421,7 +459,7 @@ module.exports = {
   "settings.whatsnew": "t",
   // taste (the swipe picker, #/taste)
   // "What do we watch tonight?" (screens/group.js, TV and phone GroupPick.tsx)
-  "group.open": "wtp",
+  "group.open": "tp",
   "group.start": "wtp",
   "group.join": "wtp",
   "group.option": "wtp",

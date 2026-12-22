@@ -292,7 +292,7 @@ const checkNewErrors = async (ctx = {}) => {
     summary: shown.length
       ? `${plural(shown.length, "new kind")} of error in the last day · ${plural(all.length, "kind")} on record`
       : `no new kind of error · ${plural(all.length, "kind")} seen before and only counted`,
-    detail: shown.length ? "Each is reported once, the first time it repeats; after that it is only counted. Server → Logs has the full lines." : null,
+    detail: shown.length ? "Each is reported once, the first time it repeats; after that it is only counted. Server → What the server wrote has the full lines." : null,
     findings,
   };
 };
@@ -325,7 +325,7 @@ const checkOffenders = async (ctx = {}) => {
       level: "warn", title: o.name,
       text: `“${o.name}” has failed ${o.n} times. When one file fails again and again the file is usually the problem, not the server.`,
       evidence: o.doing,
-      setting: "Replace the file with another copy (Downloads → request it again, or copy a good one into the library).",
+      setting: "Replace the file with another copy (ask for it again in Aurora, or add a good one: Library → Add a film or an episode).",
       press: pressFor("jit-forget-changed"),
     })),
   };
@@ -342,7 +342,7 @@ const checkErrorTrend = async (ctx = {}) => {
   if (!s.spike) return { status: "ok", summary };
   return {
     status: "warn", summary,
-    findings: [{ level: "warn", title: "More errors than usual", text: `The log has ${s.count} warnings and errors this hour; ${s.usual} is usual. Something changed in the last hour — the “Errors in the log” line above says what kind.`, evidence: `${s.count} now against ${s.usual} (${s.basis})`, setting: "Server → Logs, filtered to warnings." }],
+    findings: [{ level: "warn", title: "More errors than usual", text: `The log has ${s.count} warnings and errors this hour; ${s.usual} is usual. Something changed in the last hour — the “Errors in the log” line above says what kind.`, evidence: `${s.count} now against ${s.usual} (${s.basis})`, setting: "Server → What the server wrote, with warnings." }],
   };
 };
 

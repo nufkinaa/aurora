@@ -15,7 +15,7 @@
 //
 //   node tools/recs-eval/bench.js [--rows] [--kids 7]
 //
-// Needs data/cache/recs-titles.json (build-index.js). Makes no network calls:
+// Needs data/cache/cache.db (build-index.js). Makes no network calls:
 // the private copy has no TMDB key and fetch is refused.
 const fs = require("fs");
 const os = require("os");
@@ -32,7 +32,7 @@ const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > -1 
   fs.copyFileSync(path.join(REPO, "package.json"), path.join(root, "package.json"));
   fs.symlinkSync(path.join(REPO, "node_modules"), path.join(root, "node_modules"), "junction");
   fs.mkdirSync(path.join(root, "data", "cache"), { recursive: true });
-  for (const f of ["recs-titles.json", "discover.json", "availability.json", "certificates.json"]) {
+  for (const f of ["cache.db", "cache.db-wal", "recs-lists.json", "discover.json", "availability.json", "certificates.json"]) {
     const from = path.join(REPO, "data", "cache", f);
     if (fs.existsSync(from)) fs.copyFileSync(from, path.join(root, "data", "cache", f));
   }
@@ -71,7 +71,7 @@ const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > -1 
   if (global.gc) global.gc();
   const mem1 = process.memoryUsage();
   const mb = (x) => (x / 1048576).toFixed(1);
-  console.log(`index: ${n} titles; read from disk ${loadMs.toFixed(0)} ms (${mb(fs.statSync(path.join(root, "data", "cache", "recs-titles.json")).size)} MB file); vectors built in ${buildMs.toFixed(0)} ms`);
+  console.log(`index: ${n} titles; read from disk ${loadMs.toFixed(0)} ms (${mb(fs.statSync(path.join(root, "data", "cache", "cache.db")).size)} MB file); vectors built in ${buildMs.toFixed(0)} ms`);
   console.log(`memory: heap ${mb(mem0.heapUsed)} -> ${mb(mem1.heapUsed)} MB (+${mb(mem1.heapUsed - mem0.heapUsed)}), rss ${mb(mem0.rss)} -> ${mb(mem1.rss)} MB`);
 
   // synthetic profiles from the personas

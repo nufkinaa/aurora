@@ -60,7 +60,7 @@ export const trackChannels = (item, audioIdx = 0) => {
 // ...and only on a line with room for it. 5.1 is 288 kbit/s more than stereo, which tips a
 // stream onto a lighter, encoded rung when the line is close to the film's own rate. So the
 // line this device last measured must carry the film and the extra sound SURROUND_LINE_RATIO
-// times over (2 was too little: docs/qa/streaming-round-3/web.md). No line measured yet: the
+// times over (2 was too little). No line measured yet: the
 // film's own channels.
 export const SURROUND_LINE_RATIO = 2.5;
 export const SURROUND_EXTRA_KBPS = 288;

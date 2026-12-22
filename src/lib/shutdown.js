@@ -11,7 +11,9 @@
 //      reconnect with a random delay instead of all at once,
 //   3. stops accepting connections and lets the answers in flight finish,
 //      for a few seconds at most (a film being streamed cannot "finish"; its
-//      player asks again with a Range and carries on),
+//      player asks again with a Range and carries on — so once only films are
+//      left there is nothing to wait for, and every second away is one less in
+//      a viewer's buffer),
 //   4. runs the registered hooks (the download engine's tidy stop, …) and
 //      ends the helper processes it owns (ffmpeg, OCR): none is left behind,
 //   5. flushes the stores again, for anything saved meanwhile, and exits with
@@ -33,6 +35,18 @@ const state = {
   server: null,
   hooks: [], // [{ name, fn }]
   steps: [], // what was done, for the log and the tests
+};
+const open = new Set(); // answers not finished yet (the middleware below)
+const LONG_BYTES = 32 * 1048576;
+// An answer that will not end within the grace period: a whole film, an event stream.
+const endless = (res) => {
+  if (!res.headersSent) return false;
+  const type = String(res.getHeader("content-type") || "");
+  const bytes = res.getHeader("content-length");
+  return /event-stream/.test(type) || (bytes == null ? /^video\//.test(type) : Number(bytes) > LONG_BYTES);
+};
+const onlyFilmsLeft = async () => {
+  while (![...open].every(endless)) await new Promise((r) => setTimeout(r, 50));
 };
 
 const stopping = () => state.stopping;
@@ -117,7 +131,8 @@ const run = async (o = {}) => {
     }),
   );
   const wait = (ms) => new Promise((r) => setTimeout(r, ms).unref()); // (the hard deadline above keeps the process up)
-  await Promise.race([Promise.all([closed, hooks]), wait(graceMs)]);
+  // (closed: with a server whose requests do not pass the middleware, or none)
+  await Promise.race([Promise.all([open.size ? Promise.race([closed, onlyFilmsLeft()]) : closed, hooks]), wait(graceMs)]);
   try {
     if (server && typeof server.closeAllConnections === "function") server.closeAllConnections();
   } catch {}
@@ -171,6 +186,8 @@ const install = ({ server } = {}) => {
 // Express middleware: while stopping, answers say "this connection is over"
 // so a keep-alive client opens its next one against the new process.
 const middleware = (req, res, next) => {
+  open.add(res);
+  res.once("close", () => open.delete(res));
   if (state.stopping) res.setHeader("Connection", "close");
   next();
 };
@@ -181,6 +198,7 @@ const _reset = () => {
   state.hooks = [];
   state.steps = [];
   state.server = null;
+  open.clear();
 };
 
 module.exports = { install, run, register, stopping, middleware, _internals: { state, _reset } };

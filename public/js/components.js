@@ -40,14 +40,18 @@ export const placeIn = (item) => {
 export const minutesLeft = (p) => Math.max(1, Math.round((p.duration - p.position) / 60));
 
 const NEW_MS = 7 * 24 * 3600 * 1000;
-const landscapeOf = (item) => {
+export const landscapeOf = (item) => {
   const id = /tt\d+/.exec(`${item.imdbId || ""} ${item.seriesKey || ""}`);
   return id ? `https://images.metahub.space/background/medium/${id[0]}/img` : null;
 };
 
+const isHere = (item) => !!item.inLibrary || (!!item.id && item.source !== "stream" && !/^(torrent\||disc:)/.test(String(item.id)));
+
 // eager: in its row's first screenful, so its picture is asked for at once.
 // onRemove(item, node): the row it sits in can let it go (its menu says so).
-export const card = (item, { wide = false, eager = false, onRemove = null, removeLabel } = {}) => {
+// tick: a green tick on what is on the server (where both kinds are mixed).
+// words(item): the line under a poster's name; without it a poster has no words.
+export const card = (item, { wide = false, eager = false, onRemove = null, removeLabel, tick = false, words = null } = {}) => {
   const episode = !!item.showId && item.type !== "show";
   const landscape = wide || episode;
   const p = placeIn(item);
@@ -64,12 +68,13 @@ export const card = (item, { wide = false, eager = false, onRemove = null, remov
     : waiting > 1 ? `${waiting} new episodes`
     : waiting ? "New episode"
     : isNew ? "New" : null;
+  const here = tick && !mark && share === null && isHere(item);
 
   const still = episode ? item.still || item.backdrop || landscapeOf(item) || item.cover : landscape ? landscapeOf(item) || item.backdrop || item.cover : item.cover || item.poster || backupPosterUrl(item);
   const node = el("button", {
     type: "button", "data-ui": "card.open",
     class: `card focusable${landscape ? " wide" : ""}${share !== null ? " has-track" : ""}`,
-    "aria-label": [name, fact, mark].filter(Boolean).join(", "),
+    "aria-label": [name, words ? words(item) : fact, mark || (here ? "on the server" : null)].filter(Boolean).join(", "),
     title: item.why || null, // a suggestion says why it is here
     onclick: () => openItem(item),
   },
@@ -77,12 +82,15 @@ export const card = (item, { wide = false, eager = false, onRemove = null, remov
       still
         ? posterImg(still, name, "card-poster", "card-fallback", { w: landscape ? 380 : 200, eager, backup: landscape ? artUrl(item.backdrop || item.cover || null, 380) : backupPosterUrl(item) })
         : el("div", { class: "card-fallback" }, name),
-      mark ? el("span", { class: "mark", "aria-hidden": "true" }, mark) : null,
+      mark ? el("span", { class: "mark", "aria-hidden": "true" }, mark) : here ? el("span", { class: "mark", "aria-hidden": "true", html: icons.check }) : null,
       share !== null ? el("div", { class: "track", style: `--p:${share.toFixed(4)}` }, el("i")) : null),
     landscape ? el("div", { class: "card-words", "aria-hidden": "true" },
       el("div", { class: "card-name", dir: "auto" }, name),
       el("div", { class: "card-meta" }, fact || "\u00a0"),
-      el("span", { class: "card-more", role: "button", "data-ui": "card.more", html: icons.more })) : null);
+      el("span", { class: "card-more", role: "button", "data-ui": "card.more", html: icons.more }))
+      : words ? el("div", { class: "card-words plain", "aria-hidden": "true" },
+        el("div", { class: "card-name", dir: "auto" }, name),
+        el("div", { class: "card-meta", dir: "auto" }, words(item) || "\u00a0")) : null);
   node._item = item; // the title this card draws (patchShelf, Home's merge)
 
   const parentShelf = () => node.parentNode;

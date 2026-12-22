@@ -69,13 +69,13 @@ test("a critical health alert needs you, with its sentence and the fix", () => {
   assert.equal(s.state, "needs-you");
   assert.equal(s.headline, "1 thing needs you");
   assert.equal(s.reason, "Download engine: The download engine has stopped and 3 downloads are waiting.");
-  assert.deepEqual(s.fix, { label: "Restart Aurora", kind: "restart" });
+  assert.deepEqual(s.fix, { label: "Restart", kind: "restart" });
   assert.equal(s.areas.find((a) => a.id === "downloads").level, "bad");
 });
 
 test("a healer fail where people watch needs you (and names its button); its health twin is not counted twice", () => {
   const s = decide(calm({
-    healer: [{ id: "library", name: "Library folders and files", status: "fail", summary: "1 folder away", findings: [{ level: "fail", text: "The shows folder cannot be read.", press: { action: "rescan", label: "Server → Actions → Rescan the library" } }] }],
+    healer: [{ id: "library", name: "Library folders and files", status: "fail", summary: "1 folder away", findings: [{ level: "fail", text: "The shows folder cannot be read.", press: { action: "rescan", label: "Rescan the library" } }] }],
   }));
   assert.equal(s.state, "needs-you");
   assert.equal(s.needs[0].title, "Library folders and files");
@@ -88,7 +88,7 @@ test("a healer fail where people watch needs you (and names its button); its hea
   }));
   assert.equal(both.needs.length, 1);
   assert.equal(both.headline, "1 thing needs you");
-  assert.deepEqual(both.needs[0].fix, { label: "Free up space", kind: "tab", tab: "downloads", more: "d-disk" });
+  assert.deepEqual(both.needs[0].fix, { label: "Make room", kind: "open", to: "library/room" });
   assert.ok(both.minor.some((m) => m.id === "healer:disk"));
 });
 

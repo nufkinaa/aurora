@@ -22,12 +22,12 @@
 
 export const SURROUND_EXTRA_KBPS = 288;
 /** A film's rate when it is not known (kbit/s): a typical 1080p file. */
-export const UNKNOWN_FILM_KBPS = 5000;
+const UNKNOWN_FILM_KBPS = 5000;
 /** The buffer the player fills to before it pauses loading (BUFFER_CONFIG.minBufferMs, s), less a margin. */
-export const FULL_AHEAD_S = 45;
+const FULL_AHEAD_S = 45;
 /** A measurement window: at least this long (s), at most this long. */
-export const MIN_SPAN_S = 3;
-export const MAX_SPAN_S = 20;
+const MIN_SPAN_S = 3;
+const MAX_SPAN_S = 20;
 
 /** Is there room for 5.1 on this line? `lineKbps` null = never measured. */
 export const roomForSurround = (lineKbps: number | null, filmKbps: number | null): boolean => {

@@ -19,12 +19,7 @@ export const colors = {
   // a row / a card in the page: the dark slab (SLAB, below - the website's --g-fill-slab; it was a
   // white veil at 7 %, which read as a grey fade over the sky) and the edge light
   glass: 'rgba(10,10,14,0.67)',
-  glassStrong: 'rgba(255,255,255,0.12)',
   glassEdge: 'rgba(255,255,255,0.14)',
-  glassTop: 'rgba(255,255,255,0.38)', // --g-edge: inset 0 1px 0 rgba(255,255,255,.38)
-  glassDark: 'rgba(10,12,22,0.8)', // menus and the search suggestions
-  // the tab bar's pill on the tab you are on (.nav-item.active)
-  tabPill: 'rgba(255,255,255,0.14)',
   kicker: 'rgba(255,255,255,0.10)',
   kickerFilm: '#f0c67e',
   kickerSeries: '#7fd1e8',
@@ -33,7 +28,6 @@ export const colors = {
   scrim: 'rgba(5,6,12,0.55)',
   // .chip / .cat-pill / .picker-btn off, and the lit one
   chip: 'rgba(255,255,255,0.07)',
-  chipEdge: 'rgba(255,255,255,0.10)',
   chipOn: 'rgba(255,255,255,0.16)',
 };
 
@@ -89,20 +83,6 @@ export const E_EDGE_THICK = {
   borderColor: 'rgba(176,164,255,0.26)',
   boxShadow: '0 0 0 1px rgba(0,0,0,0.4)',
 } as const;
-/** Small round things (the action circles, the player's buttons): fainter still. */
-export const E_EDGE_THIN = {
-  borderWidth: 1,
-  borderColor: 'rgba(176,164,255,0.2)',
-  boxShadow: '0 0 0 1px rgba(0,0,0,0.3)',
-} as const;
-/** The edge with the depth under it (--g-edge + --g-shadow), for what floats (the tab bar, the round
- *  buttons): drawn around the shape only (RN clips it out under the body), unlike Android's
- *  elevation, which darkens a see-through body from below. */
-export const E_EDGE_FLOAT = {
-  borderWidth: 1,
-  borderColor: 'rgba(176,164,255,0.26)',
-  boxShadow: '0 0 0 1px rgba(0,0,0,0.38), 0 6px 18px rgba(0,0,0,0.3), 0 1px 3px rgba(0,0,0,0.3)',
-} as const;
 /** The chosen tab / a lit control: Aurora's violet capsule with its own line (4.8:1 over white). */
 export const E_WELL = {
   backgroundColor: 'rgba(120,104,240,0.2)',
@@ -140,25 +120,25 @@ export const E_WELL = {
    from what is known at the first layout — nothing per frame, nothing that
    arrives a frame late. Inset shadows need Android 10+; an older phone shows
    the rim, the glint, the outside line and the depth, without the pool. */
-export const RG = {
+const RG = {
   /** Aurora's own two: the violet-magenta of its accent and the mint of its sky */
   warm: '232,121,249',
   cool: '94,234,212',
   pool: '168,150,255',
 } as const;
 /** The bezel's glow, the dark under the top edge, the light gathered along the foot (--rg-rim, less its hairline: the ring carries it). */
-export const RG_RIM =
+const RG_RIM =
   'inset 0 0 7px 0 rgba(255,255,255,0.07), inset 0 3px 4px -2px rgba(0,0,0,0.42), inset 0 -1px 0 0 rgba(168,150,255,0.18), inset 0 -7px 9px -7px rgba(168,150,255,0.45)';
 /** The depth under what floats (--ge-shadow): a tight contact shadow, the soft one, violet light let through below. */
-export const RG_DEPTH = '0 1px 1.5px rgba(0,0,0,0.5), 0 10px 24px rgba(0,0,0,0.3), 0 8px 16px -8px rgba(168,150,255,0.22)';
+const RG_DEPTH = '0 1px 1.5px rgba(0,0,0,0.5), 0 10px 24px rgba(0,0,0,0.3), 0 8px 16px -8px rgba(168,150,255,0.22)';
 /** The still colour split (--rg-split): sideways only — violet inside the left end, mint inside the right, their other halves outside, swapped. */
-export const RG_SPLIT =
+const RG_SPLIT =
   'inset 1px 0 0 0 rgba(232,121,249,0.36), inset -1px 0 0 0 rgba(94,234,212,0.36), -1px 0 0 0 rgba(94,234,212,0.22), 1px 0 0 0 rgba(232,121,249,0.22)';
 /** The same, calmer (--rg-split-calm): where many sit side by side (a title's action circles). */
-export const RG_SPLIT_CALM =
+const RG_SPLIT_CALM =
   'inset 1px 0 0 0 rgba(232,121,249,0.3), inset -1px 0 0 0 rgba(94,234,212,0.3), -1px 0 0 0 rgba(94,234,212,0.18), 1px 0 0 0 rgba(232,121,249,0.18)';
 /** A small round button (--rg-split-s): the inside crescents stronger — there is little else on it. */
-export const RG_SPLIT_S =
+const RG_SPLIT_S =
   'inset 1px 0 0 0 rgba(232,121,249,0.5), inset -1px 0 0 0 rgba(94,234,212,0.5), -1px 0 0 0 rgba(94,234,212,0.22), 1px 0 0 0 rgba(232,121,249,0.22)';
 /** The convex body (--rg-body), laid over the pane's own colour: a shade under the top edge, a little violet light from below the foot. No light from the top.
  *  (The website's shade is centred above the pane, at 50% -20%. Android drops a negative centre and paints the shade in the pane's middle — seen on the
@@ -166,7 +146,7 @@ export const RG_SPLIT_S =
 export const RG_BODY =
   'radial-gradient(ellipse 70% 38% at 50% 0%, rgba(0,0,0,0.2) 0%, rgba(0,0,0,0) 100%), radial-gradient(ellipse 120% 60% at 50% 118%, rgba(168,150,255,0.16) 0%, rgba(168,150,255,0) 60%)';
 /** The tab bar's body (.nav-items' own --rg-body): it gathers a little more light along its foot. */
-export const RG_BODY_BAR =
+const RG_BODY_BAR =
   'radial-gradient(ellipse 70% 38% at 50% 0%, rgba(0,0,0,0.2) 0%, rgba(0,0,0,0) 100%), radial-gradient(ellipse 120% 60% at 50% 118%, rgba(168,150,255,0.22) 0%, rgba(168,150,255,0) 60%)';
 /** Real glass's edge (--ge-edge) and body: the split, the rim, the dark hairline outside. No border: GlassRim draws the ring. */
 export const RG_EDGE = {
@@ -263,8 +243,8 @@ export const E_WORDS = {
 /** The rim's dim top (RG_FRESNEL's first stop) as a border colour: the top side, and all round where nothing else is lit. */
 export const RG_HAIR = 'rgba(255,255,255,0.05)';
 /** The split and the lit foot as plain colours (the border sides of anything that comes many to a screen): RG_SPLIT's inside halves, RG_FRESNEL's foot. */
-export const RG_SPLIT_L = 'rgba(232,121,249,0.36)';
-export const RG_SPLIT_R = 'rgba(94,234,212,0.36)';
+const RG_SPLIT_L = 'rgba(232,121,249,0.36)';
+const RG_SPLIT_R = 'rgba(94,234,212,0.36)';
 export const RG_FOOT = 'rgba(190,180,255,0.45)';
 /** One colour on all four sides of an edge: how a chosen / owned state recolours a pane that wears RG_LINES. */
 export const edgeAll = (c: string) => ({borderTopColor: c, borderLeftColor: c, borderRightColor: c, borderBottomColor: c}) as const;
@@ -398,20 +378,19 @@ export const TAB_WORD = {
    token for a row, a card, a group and a panel; the look's lines stay its edge. */
 export const SLAB = 'rgba(10,10,14,0.67)';
 
-export const space = {xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32};
+const space = {xs: 4, sm: 8, md: 12, lg: 16, xl: 24};
 // the page gutter (`--page-x` = 16px at 411)
 export const GUTTER = 16;
 
 export const radius = {s: 8, m: 12, l: 16, xl: 20, hero: 24, pill: 999};
 
-export const font = {
+const font = {
   hero: 33.6, // .hero-title
   title: 34.5, // .detail-title
   h1: 24, // .browse-head h1 ("Movies", "My List", "Settings")
   row: 17.6, // .row-title
   body: 15.68, // .detail-synopsis, .greet-sub
   small: 13.76, // cast lines, "More"
-  tiny: 11.2, // the action row's words, the kicker
 };
 
 // Cards (.card.poster 114 x 171, .card.wide 254 x 158.8, 9 px apart in a row)
@@ -424,7 +403,7 @@ export const SHELF_GAP = 9;
 
 // Hit targets: Android's 48dp minimum (the site's are 40–44; the app keeps a
 // 48 dp touch area with hitSlop where the drawn control is smaller).
-export const TAP = 48;
+const TAP = 48;
 // The floating tab bar (.nav-items: 12 from the sides, 10 from the bottom). 59 tall, as the site
 // (was 53; elia 2026-11-10: "just a tiny bit taller" — the pill, 47, grows with it)
 export const TAB_H = 59;

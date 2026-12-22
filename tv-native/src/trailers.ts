@@ -15,7 +15,7 @@ import {api} from './api';
 import {registerProfileCache} from './profileScope';
 import {track} from './usage';
 
-export type TrailerSource = 'apple' | 'youtube';
+type TrailerSource = 'apple' | 'youtube';
 export type ResolvedTrailer = {
   uri: string;
   // react-native-video's source.type: tells ExoPlayer the format outright
@@ -44,7 +44,7 @@ const appleFailed = new Set<string>(); // Apple playlists that would not play, t
 const typeOf = (kind: NativeResolved['kind']): ResolvedTrailer['type'] =>
   kind === 'hls' ? 'm3u8' : kind === 'dash' ? 'mpd' : 'mp4';
 
-export const reportTrailerFailure = (o: {
+const reportTrailerFailure = (o: {
   imdbId?: string | null;
   source: TrailerSource;
   stage: 'resolve' | 'play';
@@ -79,7 +79,7 @@ const why = (e: unknown) => {
 // when the server has none of its own or cannot be asked. `maxYoutube` caps how
 // many keys are tried (each can take up to 15 s); `skip` are keys the caller
 // already saw fail this visit. `title`/`year` are carried for the log only.
-export async function resolveTrailer(o: {
+async function resolveTrailer(o: {
   imdbId?: string | null;
   type: 'movie' | 'show';
   title?: string;

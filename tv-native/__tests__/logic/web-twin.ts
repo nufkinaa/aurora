@@ -12,9 +12,10 @@ const path = require('path');
 export const loadWeb = (rel: string, stubs: Record<string, unknown> = {}): Record<string, any> => {
   const file = path.join(__dirname, '../../../public/js', rel);
   let src: string = fs.readFileSync(file, 'utf8');
+  // (every name at the top of the file, exported or not: what the site keeps to itself is held to as well)
   const names: string[] = [];
   src = src.replace(/^import\s*\{([^}]*)\}\s*from\s*["'][^"']+["'];?\s*$/gm, (_m, list: string) => `const {${list}} = __stubs;`);
-  src = src.replace(/^export\s+(const|let|function|class)\s+([A-Za-z_$][\w$]*)/gm, (_m, kind: string, name: string) => {
+  src = src.replace(/^(?:export\s+)?(const|let|function|class)\s+([A-Za-z_$][\w$]*)/gm, (_m, kind: string, name: string) => {
     names.push(name);
     return `${kind} ${name}`;
   });

@@ -24,23 +24,12 @@ import type {Stream, TorrentPlayItem} from './api';
 import {readPlay, streamPlan} from './avCaps';
 import {pickable} from './releaseWords';
 
-/** What a job needs to say for Play to play it (api.ts DownloadJob / MyDownload). */
-export type JobLike = {
-  status: string;
-  infoHash: string;
-  fileIdx: number;
-  imdbId?: string | null;
-  season?: number | null;
-  episode?: number | null;
-  quality?: string;
-  release?: string | null; // the release's name (the server's job.release: the name its source was listed under)
-};
 
 // The tags that mean "this device will not play it as-is" (the browser
 // client's, screens/discover-detail.js): the remux is chosen up front instead
 // of after ExoPlayer walks into a passthrough AudioTrack failure.
-export const VIDEO_TRANSCODE_TAGS = ['H.265', 'AV1'];
-export const AUDIO_TRANSCODE_TAGS = ['DTS', 'DTS-HD', 'TrueHD', 'Atmos', 'DD+'];
+const VIDEO_TRANSCODE_TAGS = ['H.265', 'AV1'];
+const AUDIO_TRANSCODE_TAGS = ['DTS', 'DTS-HD', 'TrueHD', 'Atmos', 'DD+'];
 
 /** Cinemeta runtime ("152 min", "1h 52min", 152) -> seconds; 0 unknown. */
 export const runtimeToSeconds = (runtime?: string | number | null): number => {
@@ -80,7 +69,7 @@ export const fallbackSources = (streams: Stream[] | null | undefined, chosen: Pi
     .slice(0, n);
 
 /** What the title is, for the play item. */
-export type PlayCtx = {
+type PlayCtx = {
   type: 'movie' | 'series';
   imdbId: string;
   title: string;
@@ -129,33 +118,6 @@ export const streamPlayItem = (
   };
 };
 
-const LIVE = ['pending', 'approved', 'downloading'];
-/** The download already on its way for this film / episode, if any — Play on
- *  it plays what it is fetching. */
-export const runningJobFor = <J extends JobLike>(
-  jobs: J[],
-  imdbId: string,
-  season?: number | null,
-  episode?: number | null,
-): J | null =>
-  jobs.find(
-    j =>
-      j.imdbId === imdbId &&
-      LIVE.includes(j.status) &&
-      !!j.infoHash &&
-      (season && episode ? j.season === season && j.episode === episode : !j.season && !j.episode),
-  ) || null;
-
-/** The source a running job is fetching, from the list when it is there (its
- *  tags decide the remux), else from the job itself. */
-export const jobSource = (job: JobLike, streams: Stream[] | null | undefined) =>
-  (streams || []).find(s => s.infoHash === job.infoHash && s.fileIdx === job.fileIdx) || {
-    infoHash: job.infoHash,
-    fileIdx: job.fileIdx,
-    quality: job.quality || '',
-    tags: null,
-    ...(job.release ? {release: job.release} : {}),
-  };
 
 /** What Play on a title page does (TV screens/Detail.tsx, phone
  *  phone/screens/Detail.tsx — the website's title page does the same):
@@ -168,7 +130,7 @@ export const jobSource = (job: JobLike, streams: Stream[] | null | undefined) =>
  *                something not on disk: nothing starts by itself — the page
  *                is left with Save & watch focused, so nobody downloads
  *                anything without knowing it. */
-export type PlayPress = 'play' | 'onItsWay' | 'save' | 'leave';
+type PlayPress = 'play' | 'onItsWay' | 'save' | 'leave';
 export const playPress = (o: {owned: boolean; onItsWay: boolean; auto?: boolean}): PlayPress =>
   o.owned ? 'play' : o.auto ? 'leave' : o.onItsWay ? 'onItsWay' : 'save';
 
@@ -181,7 +143,7 @@ export const SAVE_WATCH = 'Save & watch';
 // the same choice a person's press would — never earlier (a guess would
 // stream a film that is on disk, or download what is already on its way).
 export const AUTO_PLAY_GIVE_UP_MS = 12000;
-export type AutoPlayFacts = {
+type AutoPlayFacts = {
   /** the admin's torrents switch has been read */
   torrentsKnown: boolean;
   /** whether the title is on disk has been settled (library read or matched) */

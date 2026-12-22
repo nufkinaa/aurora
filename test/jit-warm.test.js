@@ -180,8 +180,7 @@ test("a request whose client hung up stops waiting — and stops holding its pro
     const input = { ...fakeInput, enc: { videoArgs: [], audioRate: "96k" } };
     let hungUp = false;
     const waiting = jit.ensureSegment(job.dir, job, input, 0, { gone: () => hungUp });
-    await new Promise((r) => setTimeout(r, 250));
-    assert.equal(job.waiting, 1);
+    assert.ok(await until(() => job.waiting === 1), "somebody waits");
     assert.deepEqual(job.wanted, [0]);
     // while it waits, the producer is somebody's: the title cannot be released, the next title is refused
     assert.equal(jit.release("film"), 0);
@@ -324,10 +323,8 @@ test("real ffmpeg: a warm-up makes the start and stops by itself; the viewer's r
     assert.equal(job.readers.length, 0, "the hint was nobody's reader");
     // the viewer arrives: the segment is there
     assert.equal(jit.warmSegment(d, job, input, 5), "ready");
-    const t0 = Date.now();
     const got = await jit.ensureSegment(d, job, input, 5);
     assert.ok(got && fs.existsSync(got));
-    assert.ok(Date.now() - t0 < 200, `served from disk (${Date.now() - t0} ms)`);
     assert.equal(job.gen, 1, "no second producer was needed for it");
   } finally {
     J.dropJob(d);

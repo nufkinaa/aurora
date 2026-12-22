@@ -55,7 +55,7 @@ function Face({m, size}: {m: GroupMember; size: number}) {
 // carries a small gold star; away is dimmed; while the deck is out, how far
 // through it they are (a ribbon) and a tick when done. A seat pops in only
 // the first time that person is seen (`fresh`).
-export function Seat({
+function Seat({
   m,
   size,
   fresh,

@@ -167,9 +167,14 @@ test("the invalidation matrix: each kind of change ends exactly the kept answers
   S("media/recs")._internals.state.gen++;
   assert.deepEqual(await state(), { ann: false, bob: false, nobody: false, library: true }, "the recommender rebuilt its index");
 
+  const rated = { imdbId: "tt9100003", type: "movie", title: "Grown Film 3", year: 2012, certificate: "PG" };
   await prime();
-  S("media/discover").noteCertificate && S("media/discover")._internals.certStore.save();
-  assert.deepEqual(await state(), { ann: false, bob: false, nobody: false, library: false }, "the catalogue / age-rating caches were written");
+  S("media/discover").noteCertificate(rated);
+  assert.deepEqual(await state(), { ann: false, bob: false, nobody: false, library: false }, "an age rating was learnt");
+
+  await prime();
+  S("media/discover").noteCertificate(rated);
+  assert.deepEqual(await state(), ALL_KEPT, "the same rating learnt again");
 
   // ---- somebody else watching moves nothing of mine (the common case, every 5 s)
   await prime();

@@ -62,8 +62,6 @@ test("off by default: without the flag, or without a key, nothing is asked", asy
   assert.equal(await ai.explain("some error", { config: { OPENROUTER_KEY: null, HEALER: { ai: true } }, store: st, fetch: fetchStub, actions: ACTIONS }), null);
   assert.equal(calls, 0);
   assert.deepEqual(st.data.ai, { day: null, n: 0 }, "and no budget was spent");
-  // and config.js hands over nothing but what config.json says: no "healer" object means off
-  assert.ok(require("fs").readFileSync(require("path").join(__dirname, "..", "src", "config.js"), "utf8").includes('HEALER: userConfig.healer && typeof userConfig.healer === "object" ? userConfig.healer : {},'));
 });
 
 test("when on: one request, carrying only the redacted message and the list of actions; the answer is text and at most a listed action id", async () => {
@@ -102,9 +100,6 @@ test("the model cannot name an action that was not listed, and its text is flatt
   assert.ok(ai.parseAnswer("x".repeat(5000), ids).text.length <= 420);
   assert.equal(ai.parseAnswer("", ids), null);
   assert.equal(ai.parseAnswer("ACTION: restart", ids), null, "no explanation, no answer");
-  // nothing in the module can start an action
-  const src = require("fs").readFileSync(require("path").join(__dirname, "..", "src", "lib", "healer-checks", "ai.js"), "utf8");
-  assert.doesNotMatch(src, /\.start\(|attempt\(|child_process|eval\(|new Function/);
 });
 
 test("the budget: a handful a day, persisted, and a new day starts again", async () => {

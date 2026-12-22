@@ -18,8 +18,8 @@
 //      never as "No results" (2026-10-26: "La Cocina" said "not found" until
 //      Search was left and opened again).
 
-export const RETRY_AFTER_MS = 1500; // the pause before the one retry
-export const STILL_AFTER_MS = 3000; // "Searching the catalogue…" → "Still searching…"
+const RETRY_AFTER_MS = 1500; // the pause before the one retry
+const STILL_AFTER_MS = 3000; // "Searching the catalogue…" → "Still searching…"
 
 export const SEARCH_TEXT = {
   searching: 'Searching…',
@@ -33,7 +33,7 @@ export const SEARCH_TEXT = {
 export const noResultsText = (q: string) => `No results for “${q}”`;
 export const shortText = (q: string) => `Nothing in the library for “${q}”.`;
 
-export type FlowAnswer = {
+type FlowAnswer = {
   results?: Array<{key?: string}>;
   related?: unknown[];
   pending?: boolean;
