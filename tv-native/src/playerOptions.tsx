@@ -100,18 +100,4 @@ const styles = StyleSheet.create({
     textShadowOffset: {width: 0, height: 2},
     textShadowRadius: 8,
   },
-  preview: {
-    height: 150,
-    borderRadius: 10,
-    overflow: 'hidden',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    paddingBottom: 14,
-    backgroundColor: '#7aa7c7',
-  },
-  previewCompact: {height: 96, paddingBottom: 8},
-  previewRaised: {justifyContent: 'center', paddingBottom: 0},
-  // a bright frame behind the sample (subtitles have to survive one)
-  sky: {position: 'absolute', left: 0, right: 0, bottom: 0, top: '35%', backgroundColor: '#d9c8a0', opacity: 0.55},
-  sun: {position: 'absolute', left: '42%', top: '20%', width: '30%', height: '70%', borderRadius: 999, backgroundColor: '#f4efe4', opacity: 0.8},
 });
