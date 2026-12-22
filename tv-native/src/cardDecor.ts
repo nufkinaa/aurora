@@ -1,13 +1,7 @@
-// What the native single-view card draws besides its picture (render switch `cardtext`):
-// the words, the NEW and kind pills, the
-// progress bar, the tile's title and the ✕ — Card.tsx's own StyleSheet entries, flattened
-// and PROCESSED THE WAY REACT NATIVE PROCESSES THEM FOR ITS VIEWS (processColor,
-// processBoxShadow, processBackgroundImage), so the Kotlin side (ui/card/CardDecor.kt)
-// never holds a style value of its own. Built once per launch; the JSON is the card's
-// `decor` prop, the same string on every card (AuroraCardView.kt parses it once).
-//
-// Pure — the processors are handed in — so the logic tests check the shape
-// (__tests__/logic/card-decor.test.ts) without React Native.
+// What the native card draws besides its picture (the words, pills, progress bar, tile title, ✕):
+// Card.tsx's own styles, flattened and processed the way React Native processes them for its views,
+// so CardDecor.kt never holds a style value of its own. The processors are handed in to keep this
+// pure (card-decor.test.tsx).
 
 export type Processors = {
   color: (c: unknown) => number | null | undefined;
@@ -88,7 +82,6 @@ export function buildDecor(
     labelRaised: boxOf(st('label', 'labelRaised'), p),
     labelText: textOf(st('labelText'), p),
     labelSub: textOf(st('labelSub'), p),
-    // [household] the "From …" lines of a recommended card (Card.tsx labelMeta)
     labelMeta: textOf(st('labelMeta'), p),
     frameLabel: boxOf(st('frameLabel'), p),
     frameTitle: textOf(st('frameTitle'), p),

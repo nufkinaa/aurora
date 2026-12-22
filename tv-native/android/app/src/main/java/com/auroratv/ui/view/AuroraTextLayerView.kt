@@ -8,27 +8,11 @@ import android.widget.TextView
 import com.facebook.react.views.view.ReactViewGroup
 
 /**
- * render switch `herotext` (AuroraRender.kt):
- * Home's billboard words in one hardware layer while they are drawn whole.
+ * "AuroraTextLayer": the billboard's words in one hardware layer. Their blurred shadows would
+ * otherwise be blurred again on every frame the words are on screen.
  *
- * WHY. The lockup's four Texts carry blurred text shadows (kicker r 6, title r 16, facts and
- * synopsis r 8). Text with a shadow layer is re-blurred by the RenderThread on every frame the
- * words are on screen — and the hero is on screen, still, under every Home frame while the
- * shelves move below it and while a trailer plays behind it.
- *
- * WHAT. A hardware layer holds the words while the layer would be drawn 1:1 and opaque: this
- * view's and every ancestor's alpha is 1 and scale is 1 (checked before each frame,
- * ViewTreeObserver.OnPreDrawListener; a dozen parents, no allocation). Then they are rendered
- * once per change of text and composited as a quad. The moment that stops being true — the
- * slide's crossfade (`swap` animates the lockup's opacity), the app canvas scaled for another
- * panel (src/canvas.tsx) — the layer is dropped and every frame is drawn exactly as without
- * the switch (no group-opacity difference mid-fade, no stretched layer). Nothing can be drawn
- * outside this view: TextView clips each Text's shadow to its own box, and the four boxes lie
- * inside this column.
- *
- * React Native resets the layer type at the end of every props transaction
- * (BaseViewManager.onAfterUpdateTransaction), the cardlayer lesson; the manager calls [sync]
- * after it, and [sync] compares the REAL layer type.
+ * Only while the layer would be drawn 1:1 and opaque (every ancestor's alpha and scale is 1, asked
+ * before each frame): mid-fade, or on a scaled panel, the words are drawn as they are.
  */
 class AuroraTextLayerView(context: Context) : ReactViewGroup(context) {
 
@@ -51,8 +35,9 @@ class AuroraTextLayerView(context: Context) : ReactViewGroup(context) {
     if (layerType != LAYER_TYPE_NONE) setLayerType(LAYER_TYPE_NONE, null)
   }
 
+  /** The manager calls it after every props transaction: React Native resets the layer type there. */
   fun sync() {
-    val want = ON && isAttachedToWindow && drawnWhole()
+    val want = isAttachedToWindow && drawnWhole()
     if (want != (layerType == LAYER_TYPE_HARDWARE)) setLayerType(if (want) LAYER_TYPE_HARDWARE else LAYER_TYPE_NONE, null)
   }
 
@@ -67,17 +52,9 @@ class AuroraTextLayerView(context: Context) : ReactViewGroup(context) {
   }
 
   /**
-   * THE FAINT BOX BEHIND THE TITLE. A TextView clips its own drawing to its text box
-   * (TextView.onDraw → clipRect, the horizontal padding excluded), widened only by the
-   * TextView's OWN shadow layer; React Native draws `textShadow*` through a span
-   * (ShadowStyleSpan), which TextView does not know about — so the title's 16 dp shadow
-   * was cut off at the edges of the text box, a faintly darker rectangle behind the words,
-   * plain on a scaled canvas (Mi TV at density 160, 2026-10-18) and there, fainter, at 1:1.
-   * Each Text in here is given a TRANSPARENT shadow layer of [SHADOW_ROOM_DP]: it draws
-   * nothing (Skia skips a fully transparent paint) and widens the clip to hold the span's
-   * shadow (the Texts are also overflow 'visible' — RN's Text clips to its box by default).
-   * The JS side gives this view the same room around the words (Home.tsx HeroWords,
-   * padding with an equal negative margin), so the hardware layer does not cut it either.
+   * A TextView clips to its text box, widened by its OWN shadow only; React Native draws
+   * `textShadow` through a span the TextView does not know of, and the cut edge shows as a faint box
+   * behind the words. A transparent shadow of [SHADOW_ROOM_DP] widens the clip and draws nothing.
    */
   override fun onViewAdded(child: View) {
     super.onViewAdded(child)
@@ -92,8 +69,7 @@ class AuroraTextLayerView(context: Context) : ReactViewGroup(context) {
   }
 
   companion object {
-    /** In step with Home.tsx HERO_SHADOW_ROOM (the title's shadow: radius 16, offset 2). */
+    /** In step with Home.tsx HERO_SHADOW_ROOM. */
     const val SHADOW_ROOM_DP = 20f
-    private val ON = com.auroratv.ui.AuroraRender.on("herotext")
   }
 }

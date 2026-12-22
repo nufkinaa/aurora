@@ -1,7 +1,6 @@
 // The phone Home's remark (src/phone/useRemark.ts, over src/remark.ts) — the website's greeting
 // block: a line at once, the server's in its place when it comes, a kids profile only ever
-// shows the server's warm line; and Wrapped's intervention (wrappedWords.ts interventionFor):
-// the server's roasts as sent, the rules when there are none, kind words for a kids profile.
+// shows the server's warm line.
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 
@@ -11,7 +10,6 @@ jest.mock('../../src/profileScope', () => ({registerProfileCache: () => {}}));
 
 import {firstLine, RemarkState, useRemark, wanted} from '../../src/phone/useRemark';
 import {LOCAL_LINES, _resetRemarks} from '../../src/remark';
-import {interventionFor, roastsFor, Wrapped} from '../../src/phone/wrappedWords';
 
 beforeEach(() => {
   _resetRemarks();
@@ -103,26 +101,5 @@ describe('the hook', () => {
     await flush();
     expect(out.r!.text).toBe('');
     expect(mockApi).not.toHaveBeenCalled();
-  });
-});
-
-describe("Wrapped's intervention", () => {
-  const w: Wrapped = {
-    since: '2026-01-01', totalSec: 40 * 3600, plays: 30, distinctTitles: 9, topTitles: [{name: 'Dark', sec: 20 * 3600}],
-    topWeekday: 5, byDevice: [], biggestDay: null, bestStreak: 4, lateNightSessions: 0, latestFinish: null,
-    longestSession: null, activeDays: 12, topGenres: [], started: 10, finished: 2,
-  };
-  it("uses the server's roasts as sent, four at most, empty ones dropped", () => {
-    expect(interventionFor({...w, roasts: ['One.', ' ', 'Two.', 'Three.', 'Four.', 'Five.']}, 'Ann')).toEqual(['One.', 'Two.', 'Three.', 'Four.']);
-  });
-  it('falls back to the rules when the server sends none', () => {
-    expect(interventionFor(w, 'Ann')).toEqual(roastsFor(w, 'Ann'));
-    expect(interventionFor({...w, roasts: []}, 'Ann')).toEqual(roastsFor(w, 'Ann'));
-  });
-  it('never roasts a kids profile', () => {
-    const k = interventionFor({...w, roasts: ['Sting.']}, 'Kid', {kids: true});
-    expect(k).not.toContain('Sting.');
-    expect(k[0]).toBe('Your favourite was “Dark”. Great pick, Kid!');
-    for (const l of roastsFor(w, 'Kid')) expect(k).not.toContain(l);
   });
 });

@@ -18,13 +18,7 @@
 //                    resume point (the source's startPosition) instead of at
 //                    0:00 and then sought: one seek, and the bytes of the
 //                    film's first seconds, saved on every resume.
-//
-// The same answer carries the RENDERING switches (`tvRender`, config.json's
-// "tvRender", chosen per TV model by the server — src/lib/tvtuning.js), handed to
-// render.ts, which keeps them for the next launch.
 import {api} from '../api';
-import {applyServerRender} from '../render';
-import {deviceInfo} from '../perfTier';
 import {setPlayerTuning} from '../av';
 
 export type Tuning = {
@@ -128,12 +122,10 @@ export const refreshTuning = (): void => {
   if (Date.now() - asked < 60000) return;
   asked = Date.now();
   api
-    .tvTuning(deviceInfo()?.model)
+    .tvTuning()
     .then(raw => {
       current = applyTuning(raw);
       setPlayerTuning(current);
-      // (an answer without the section switches every rendering switch off again)
-      applyServerRender(raw && typeof raw === 'object' ? (raw as Record<string, unknown>).tvRender : null);
     })
     .catch(() => {
       // an older server (404), or no line: what we have stands

@@ -1,5 +1,5 @@
 // [household] Household recommendations on the TV (src/householdRecs.ts,
-// src/householdLive.ts): the words are the server's to the letter
+// src/householdLive.ts): the lines are the server's to the letter
 // (src/media/household.js `names` / `fromLine` / `cleanNote`), the picker's rules, the key of a title
 // and what a send carries, the Show all tile, and the arrival toast — said
 // once per arrival.
@@ -36,7 +36,6 @@ import {
   withShowAll,
   NOTE_MAX,
   ROW_MAX,
-  WORDS,
   PickPerson,
 } from '../../src/householdRecs';
 
