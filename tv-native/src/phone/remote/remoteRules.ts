@@ -133,9 +133,9 @@ export const howItWorks = (household: boolean) =>
 // A swipe is an arrow (a drag past 28 dp; along the way every further 70 dp is another), a tap
 // is OK (no move, let go within 600 ms). Pure: the screen feeds it the finger and does what it
 // returns.
-export const SWIPE_START = 28;
-export const SWIPE_STEP = 70;
-export const TAP_MS = 600;
+const SWIPE_START = 28;
+const SWIPE_STEP = 70;
+const TAP_MS = 600;
 export type Dir = 'up' | 'down' | 'left' | 'right';
 export type Swipe = {x: number; y: number; t: number; moved: boolean; dir: Dir | null; ox: number; oy: number};
 

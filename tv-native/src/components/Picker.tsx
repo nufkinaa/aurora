@@ -13,7 +13,7 @@ import theme, {useTvMetrics} from '../theme';
 
 const {colors, radius} = theme;
 
-export type Option = {label: string; value: string};
+type Option = {label: string; value: string};
 
 export default function Picker({
   label,

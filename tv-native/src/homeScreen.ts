@@ -156,12 +156,6 @@ const configure = (profileId: string) => {
     });
 };
 
-/** Runs the background job's work now and reports what it did (a test hook:
- *  `require('./src/homeScreen').refreshHomeScreenNow()` from the dev menu, or
- *  watch `adb logcat -s AuroraHomeScreen` when the system runs the job). */
-export const refreshHomeScreenNow = (): Promise<string> =>
-  native?.refreshNow ? native.refreshNow() : Promise.resolve('no native module');
-
 /** Publish this profile's rows to the launcher. Cheap to call: it only writes
  *  when a list has actually changed. */
 export function syncHomeScreen(rows: HomeRow[] | undefined, profileId?: string) {

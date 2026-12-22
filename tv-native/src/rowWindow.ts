@@ -50,7 +50,7 @@ export function runMargins(m: Margins, n: number): Margins {
 }
 
 /** How far the shelf has slid, at rest, with card `f` focused. */
-export const slideFor = (f: number, g: RowGeom) => Math.max(0, f - g.lead) * g.step;
+const slideFor = (f: number, g: RowGeom) => Math.max(0, f - g.lead) * g.step;
 
 /** The cards any part of which is inside the viewport at rest, focus on `f`
  *  — inclusive indices, clamped to the shelf. */
@@ -90,7 +90,7 @@ export function aheadOf(win: {from: number; to: number}, dir: Dir, n: number, co
 // nothing mounted is let go (the window only grows) until the remote has been still for SETTLE_MS.
 // HELD_MAX bounds it: the cards furthest behind go first.
 export const SETTLE_MS = 700;
-export const HELD_MAX = 30;
+const HELD_MAX = 30;
 export function heldWindow(
   prev: {from: number; to: number},
   next: {from: number; to: number},

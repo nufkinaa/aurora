@@ -89,5 +89,3 @@ export function stopWallTarget() {
   }
 }
 
-/** Test-only. */
-export const _wallOn = () => !!wall;

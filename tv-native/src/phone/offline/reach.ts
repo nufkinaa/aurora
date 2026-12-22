@@ -6,8 +6,8 @@ import {useEffect, useState} from 'react';
 import {NativeModules} from 'react-native';
 import {isOpen} from '../../realtime';
 
-export const NO_LINK_AFTER_MS = 4000;
-export type Away = 'line' | 'server' | null;
+const NO_LINK_AFTER_MS = 4000;
+type Away = 'line' | 'server' | null;
 
 /** Pure: given when the socket was last seen open (or when we started looking) and now — out of reach? */
 export const noLink = (lastOpenAt: number, startedAt: number, now: number, open: boolean) =>

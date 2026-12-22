@@ -15,7 +15,7 @@ const rand = (seed: number) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 
-export type Meteor = {
+type Meteor = {
   angle: number;
   speed: number;
   tail: number;

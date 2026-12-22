@@ -13,9 +13,9 @@ import {langName} from '../playback/subTracks';
 import type {PlayItemArgs} from './protocol';
 
 /** What the player is told by a remote that opened it (navigation.tsx Player `remote`). */
-export type RemoteStart = {position?: number; subLang?: string | null; audioLang?: string | null};
+type RemoteStart = {position?: number; subLang?: string | null; audioLang?: string | null};
 
-export type PlayerParams = {
+type PlayerParams = {
   id: string;
   title: string;
   epTitle?: string;

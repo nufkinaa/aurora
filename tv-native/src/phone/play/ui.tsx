@@ -24,14 +24,12 @@ import {GLOW_SRC, Star} from '../../play/Star';
 import {PLAY} from '../../play/tokens';
 import {RG_BODY, RG_LINES} from '../theme';
 
-export const ROOM_SRC = require('../assets/play-room.png');
+const ROOM_SRC = require('../assets/play-room.png');
 
 // the website's fills (play.css --play-aurora / --play-goldfill / .play-card)
 export const AURORA = 'linear-gradient(90deg, #5cf5b8 0%, #3ad3e6 45%, #a083ff 100%)';
 export const GOLDFILL = 'linear-gradient(135deg, #fff2c2 0%, #ffd166 38%, #f0a23a 100%)';
-export const CARD_FILL = 'linear-gradient(180deg, rgba(255,255,255,0.085) 0%, rgba(255,255,255,0.025) 100%)';
-export const ROSE_KEY = 'linear-gradient(180deg, #ff9fd9 0%, #ff6fbf 100%)';
-export const GREEN_KEY = 'linear-gradient(180deg, #7ff8c8 0%, #3fe3a3 100%)';
+const CARD_FILL = 'linear-gradient(180deg, rgba(255,255,255,0.085) 0%, rgba(255,255,255,0.025) 100%)';
 
 // ---------- the room ----------
 const SPOTS: [number, number, number][] = [
@@ -129,7 +127,7 @@ export function PlayCard({children, style}: {children?: React.ReactNode; style?:
 }
 
 // ---------- keys ----------
-export type KeyKind = 'aurora' | 'gold' | 'glass' | 'quiet';
+type KeyKind = 'aurora' | 'gold' | 'glass' | 'quiet';
 
 /** A press that squishes (90 ms) and springs back (420 ms) — the website's .play-press. */
 export const usePress = (calm = false) => {

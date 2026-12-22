@@ -6,9 +6,9 @@ import type {CodegenTypes as CT, ColorValue, HostComponent, ViewProps} from 'rea
 import type * as React from 'react';
 
 export type FocusChangeEvent = Readonly<{focused: boolean; edgeLeft: boolean; edgeRight: boolean}>;
-export type PressEvent = Readonly<{}>;
+type PressEvent = Readonly<{}>;
 
-export interface NativeProps extends ViewProps {
+interface NativeProps extends ViewProps {
   // 'white' | 'violet' | 'none'
   ringKind?: CT.WithDefault<string, 'white'>;
   ringWidth?: CT.WithDefault<CT.Double, 3>;

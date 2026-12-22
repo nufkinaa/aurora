@@ -31,7 +31,7 @@ const push = (name: string, params?: object) => {
   navRef.dispatch(StackActions.push(name, params));
 };
 
-export async function openLink(l: PhoneLink) {
+async function openLink(l: PhoneLink) {
   if (!navRef.isReady()) return;
   switch (l.kind) {
     case 'item': {
@@ -111,8 +111,6 @@ const authArrived = (url: string) => {
     authPendingAt = now;
   }
 };
-/** Is a Google hand-off waiting for a sign-in screen? */
-export const pendingAuthLink = () => authPending;
 /** The sign-in screens listen while they are up; a waiting hand-off is delivered at once. */
 export function onAuthLink(fn: (url: string) => void): () => void {
   authListener = fn;
@@ -164,9 +162,6 @@ const askInitial = () => {
 try {
   askInitial();
 } catch {}
-
-/** For the tests and the wall: is a link waiting for a profile? */
-export const pendingLink = () => pending;
 
 /** PhoneNavigator mounts this once. */
 export function useLinks() {

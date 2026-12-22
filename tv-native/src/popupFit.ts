@@ -13,16 +13,16 @@
 //
 // The TV safe area: a set may crop up to 5% of each edge (overscan), so
 // nothing that must be read is drawn there.
-export const SAFE_FRACTION = 0.05;
+const SAFE_FRACTION = 0.05;
 export const safeInset = (winH: number) => Math.round(winH * SAFE_FRACTION);
 
 // The player's menus stand on the transport bar: `bottom` dp from the foot.
 export const MENU_BOTTOM = 124;
 // …and never take more than this much of the screen, so the title line above
 // stays readable (the 62% the menu style always had).
-export const MENU_SHARE = 0.62;
+const MENU_SHARE = 0.62;
 // A ceiling that leaves at least three rows, whatever the screen.
-export const MENU_MIN = 140;
+const MENU_MIN = 140;
 
 /** The tallest a player menu may be, in dp, on a screen `winH` dp tall. */
 export const menuMaxHeight = (winH: number, bottom: number = MENU_BOTTOM): number =>

@@ -11,17 +11,17 @@
 // A drag is read as sideways or up-down by its first DECIDE_PX of travel, and
 // keeps that meaning until the finger lifts (a scrub that wanders vertically
 // is still a scrub).
-export const DECIDE_PX = 14;
+const DECIDE_PX = 14;
 export const DOUBLE_TAP_MS = 260;
 export const TAP_SLOP_PX = 10;
 /** A full-width sideways drag moves this many seconds (scaled down for short films). */
 export const SEEK_SPAN_S = 240;
 /** A drag of this share of the screen's height moves brightness / volume end to end. */
-export const LEVEL_SPAN = 0.7;
-export const PINCH_FILL = 1.12;
-export const PINCH_FIT = 0.9;
+const LEVEL_SPAN = 0.7;
+const PINCH_FILL = 1.12;
+const PINCH_FIT = 0.9;
 
-export type Zone = 'left' | 'middle' | 'right';
+type Zone = 'left' | 'middle' | 'right';
 export type DragKind = 'seek' | 'brightness' | 'volume';
 
 export const zoneOf = (x: number, width: number): Zone => (x < width / 3 ? 'left' : x > (width * 2) / 3 ? 'right' : 'middle');

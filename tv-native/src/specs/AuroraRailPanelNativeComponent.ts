@@ -7,7 +7,7 @@ import type {CodegenTypes as CT, HostComponent, ViewProps} from 'react-native';
 
 export type SlideEndEvent = Readonly<{open: boolean}>;
 
-export interface NativeProps extends ViewProps {
+interface NativeProps extends ViewProps {
   // 'strip' | 'panel'. Fixed for the life of the view.
   part?: CT.WithDefault<string, 'strip'>;
   // The same string on the strip and the panel of one NavRail.

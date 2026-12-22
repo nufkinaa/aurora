@@ -19,10 +19,10 @@ import {trail} from '../trail'; // [report trail]
 import {Star} from './Star';
 import {PLAY} from './tokens';
 
-export const RIBBON_SRC = require('../assets/play-ribbon.png');
-export const GOLD_SRC = require('../assets/play-gold.png');
+const RIBBON_SRC = require('../assets/play-ribbon.png');
+const GOLD_SRC = require('../assets/play-gold.png');
 
-export type KeyKind = 'aurora' | 'gold' | 'glass';
+type KeyKind = 'aurora' | 'gold' | 'glass';
 
 export default function PlayKey({
   label,

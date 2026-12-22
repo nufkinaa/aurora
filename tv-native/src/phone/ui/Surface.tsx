@@ -13,8 +13,6 @@ const OnPaneCtx = createContext(false);
 export function OnPane({children}: {children?: React.ReactNode}) {
   return <OnPaneCtx.Provider value={true}>{children}</OnPaneCtx.Provider>;
 }
-/** True inside a pane. */
-export const useOnPane = () => useContext(OnPaneCtx);
 /** The body of a glass control here: the page's or the pane's. `on`: said by the caller. */
 export const useCtlFill = (on?: boolean) => {
   const pane = useContext(OnPaneCtx);

@@ -3,7 +3,7 @@
 // that draw it subscribe (<Live>), and the 6000-line Player renders as before.
 import React, {ReactNode, useSyncExternalStore} from 'react';
 
-export type LiveValue<T> = {
+type LiveValue<T> = {
   get: () => T;
   set: (v: T) => void;
   subscribe: (fn: () => void) => () => void;
@@ -28,7 +28,7 @@ export function liveValue<T>(init: T): LiveValue<T> {
   };
 }
 
-export function useLive<T>(lv: LiveValue<T>): T {
+function useLive<T>(lv: LiveValue<T>): T {
   return useSyncExternalStore(lv.subscribe, lv.get, lv.get);
 }
 

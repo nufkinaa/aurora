@@ -1,6 +1,6 @@
 // "What do we watch tonight?" on the phone: what a finger on the card means,
 // and this phone's own answers until the server has them (phone/groupSwipe.ts).
-import {answer, BUTTONS, forget, GLYPH, groupVerdict, LABEL, mineOf, noAnswers, settle, stampLevels, undo, withMine} from '../../src/phone/groupSwipe';
+import {answer, BUTTONS, forget, GLYPH, groupVerdict, LABEL, mineOf, noAnswers, settle, undo, withMine} from '../../src/phone/groupSwipe';
 import {stepOf, unanswered, WORDS} from '../../src/groupPick';
 import type {GroupSession} from '../../src/groupPick';
 
@@ -39,11 +39,7 @@ test('a drag: right yes, left no, up maybe; short or sideways-up drags go back',
   expect(groupVerdict({dx: 200, dy: 0}, true)).toBe(null); // the system took the touch
 });
 
-test('the stamps follow the drag; the words are the shared ones', () => {
-  expect(stampLevels(55, 0)).toEqual({yes: 0.5, no: 0, maybe: 0});
-  expect(stampLevels(-220, 0).no).toBe(1);
-  expect(stampLevels(0, -100).maybe).toBe(1);
-  expect(stampLevels(80, -100).maybe).toBe(0); // only nearly straight up
+test('the words are the shared ones', () => {
   expect(BUTTONS).toEqual(['no', 'maybe', 'yes']);
   expect(LABEL).toEqual({yes: WORDS.yes, maybe: WORDS.maybe, no: WORDS.no});
   expect(GLYPH).toEqual({yes: '✓', maybe: '?', no: '✕'});

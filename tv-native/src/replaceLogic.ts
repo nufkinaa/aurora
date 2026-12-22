@@ -8,7 +8,7 @@
 import {isEarly, pickable, sourceBadge} from './releaseWords';
 import {voiceActive, voiceMessage, VoiceState} from './voiceLogic';
 
-export type ReplaceReason = {id: string; label: string};
+type ReplaceReason = {id: string; label: string};
 
 /** The five reasons, as the server lists them (badreleases.REASONS) — used
  *  until the server's own list has arrived, so the sheet opens on them at once. */
@@ -96,7 +96,7 @@ export const copyReport = (o: {reasonLabel?: string | null; note: string}): stri
   `Problem with this copy: ${o.reasonLabel || 'Other'} — ${String(o.note || '').replace(/\s+/g, ' ').trim()}\nNo other version asked for — the copy stays.`;
 
 /** A replacement on its way, as GET /api/replace/:id says (publicOf). */
-export type ReplacementLike = {
+type ReplacementLike = {
   status?: string | null;
   phase?: string | null;
   progress?: number | null;
@@ -138,7 +138,7 @@ export const replaceWho = (r: ReplacementLike | null | undefined): {cancel: bool
 
 /** How the last try for this copy ended (src/media/replace.js lastOf): `line` is
  *  the server's sentence, printed as it is on all three clients. */
-export type LastTry = {
+type LastTry = {
   status: string;
   reason?: string | null;
   reasonLabel?: string | null;
@@ -147,7 +147,7 @@ export type LastTry = {
   line: string;
 };
 
-export type ReplaceView = {
+type ReplaceView = {
   can?: boolean;
   why?: string | null;
   code?: string | null;
@@ -200,7 +200,7 @@ const fmtSize = (b?: number | null): string | null => {
   return gb >= 1 ? `${gb.toFixed(1)} GB` : `${Math.round(b / 1024 ** 2)} MB`;
 };
 
-export type ReplaceStreamLike = {
+type ReplaceStreamLike = {
   quality?: string | null;
   qualityLabel?: string | null;
   sizeString?: string | null;
