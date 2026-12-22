@@ -7,7 +7,7 @@ import type {TitleLike} from './householdRecs';
 import type {UpdateInfo} from './update';
 import {trail} from './trail'; // [report trail]
 
-export type Overlay =
+type Overlay =
   | {kind: 'peek'; item: HeroItem; onRemove?: (item: HeroItem) => void}
   | {kind: 'report'; hint?: string}
   | {kind: 'join'}
@@ -36,7 +36,7 @@ const set = (o: Overlay) => {
   for (const fn of subs) fn(o);
 };
 
-export const openOverlay = (o: Exclude<Overlay, null>) => {
+const openOverlay = (o: Exclude<Overlay, null>) => {
   if (current) return; // one at a time
   set(o);
 };

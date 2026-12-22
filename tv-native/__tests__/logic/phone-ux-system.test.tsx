@@ -22,7 +22,7 @@ jest.mock('../../src/trail', () => ({trail: jest.fn()}));
 
 import {StyleSheet} from 'react-native';
 import {BTN, colors, CTL, CTL_ON, DISABLED, E, SLAB, TAB_WORD} from '../../src/phone/theme';
-import {ChipButton, GlassButton, PickerChip, PrimaryButton, QuietButton} from '../../src/phone/ui/Buttons';
+import {ChipButton, GlassButton, PickerChip, PrimaryButton} from '../../src/phone/ui/Buttons';
 import {OnPane} from '../../src/phone/ui/Surface';
 import WordTabs from '../../src/phone/ui/WordTabs';
 import {SheetButtons} from '../../src/phone/ui/Sheet';
@@ -100,7 +100,7 @@ describe('the shared buttons (ui/Buttons.tsx)', () => {
     expect(press(r).props.android_ripple.borderless).toBe(false);
   });
   test('disabled: 40 %, not pressable, and said to a screen reader', () => {
-    for (const B of [PrimaryButton, GlassButton, ChipButton, QuietButton]) {
+    for (const B of [PrimaryButton, GlassButton, ChipButton]) {
       const r = render(<B label="Go" disabled />);
       expect(styleOf(r).opacity).toBe(0.4);
       expect(press(r).props.disabled).toBe(true);
@@ -158,16 +158,11 @@ describe('the shared buttons (ui/Buttons.tsx)', () => {
     expect(flat(words(r)[0].props.style).color).toBe(colors.danger);
     expect(styleOf(r).backgroundColor).toBe(CTL.page);
   });
-  test('a quiet word has a 44 dp press and no body', () => {
-    const r = render(<QuietButton label="Not now" />);
-    expect(styleOf(r).minHeight).toBe(44);
-    expect(styleOf(r).backgroundColor).toBeUndefined();
-  });
   test("a sheet's buttons are stacked, 8 apart, each as wide as the sheet", () => {
     const r = render(
       <SheetButtons>
         <PrimaryButton label="Join" />
-        <QuietButton label="Cancel" />
+        <GlassButton label="Cancel" />
       </SheetButtons>,
     );
     const box = flat(r.root.findAllByType('View' as never)[0].props.style);

@@ -135,7 +135,7 @@ const summarize = (list, now = Date.now(), sinceMs = 24 * 3600 * 1000) => {
 // (public/js/startline.js) and the TV app (tv-native/src/startline.ts): the
 // moments after the press on Play at which each step was done. Kept apart
 // from the plays above (a torrent's start has no mount mark, a saved copy's
-// none of the others), bounded like them. The admin's App health → Slow
+// none of the others), bounded like them. The admin's How well it plays → Slow
 // starts reads them: how long starts take by path, and for the slow ones,
 // WHICH STEP took the time.
 const STEPS = ["open", "item", "history", "probe", "mount", "decide", "claim", "ask", "byte", "frame"];

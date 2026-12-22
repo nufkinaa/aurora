@@ -35,7 +35,7 @@ const LIGHT_RING = focus.borderWidth + 1;
 const TOKEN_SHADOW = '0 10px 24px rgba(0,0,0,0.5)';
 
 // Ring colour, per the two tokens above.
-export type FocusRing = 'white' | 'violet' | 'none';
+type FocusRing = 'white' | 'violet' | 'none';
 const RING_COLOR: Record<FocusRing, string> = {
   white: colors.focusRing,
   violet: colors.accent,

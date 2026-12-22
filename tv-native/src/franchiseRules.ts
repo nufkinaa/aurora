@@ -44,8 +44,8 @@ const IMDB = /^tt\d{4,12}$/;
 export const isImdbId = (id: string | null | undefined): id is string => !!id && IMDB.test(id);
 
 // ------------------------------------------------------- the franchise page
-export type EntryActionKind = 'play' | 'open' | 'save' | 'choose';
-export type EntryAction = {kind: EntryActionKind; label: string};
+type EntryActionKind = 'play' | 'open' | 'save' | 'choose';
+type EntryAction = {kind: EntryActionKind; label: string};
 /** The one action an entry offers (the website's). */
 export const entryAction = (e: Pick<FranchiseEntry, 'type' | 'onServer'>): EntryAction => {
   const show = e.type === 'show';
@@ -182,7 +182,7 @@ export const planFranchiseEnd = (o: {
 export const endWindow = (duration: number, creditsStart: number | null) =>
   creditsStart != null && creditsStart > 0 && creditsStart < duration - 5 ? duration - creditsStart : upNextWindow(duration);
 /** Ask the server this long before the window opens (s), so the card is ready on time. */
-export const ASK_AHEAD_S = 60;
+const ASK_AHEAD_S = 60;
 /** 'ask' (once: fetch the next), 'show', 'retract' (seeked back out of it by
  *  more than 15 s: the card goes, armed again) or 'hold'. */
 export const franchiseEndStep = (o: {content: number; duration: number; creditsStart: number | null; asked: boolean; shown: boolean; paused: boolean}): 'ask' | 'show' | 'retract' | 'hold' => {

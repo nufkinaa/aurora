@@ -36,8 +36,8 @@ function Screen({seen}: {tick: number; seen: (item: HeroItem, row: number) => vo
   );
 }
 
+let r!: TestRenderer.ReactTestRenderer;
 const mount = (seen: (item: HeroItem, row: number) => void) => {
-  let r!: TestRenderer.ReactTestRenderer;
   act(() => {
     r = TestRenderer.create(<Screen tick={0} seen={seen} />);
   });
@@ -47,10 +47,11 @@ const mount = (seen: (item: HeroItem, row: number) => void) => {
 beforeEach(() => {
   mockSeen.renders = 0;
 });
+afterEach(() => act(() => r.unmount())); // (a row has a timer that would run after the tests)
 
 test('one stable onItemFocus + rowIndex: a screen re-render renders no card', () => {
   const seen = jest.fn();
-  const r = mount(seen);
+  mount(seen);
   expect(mockSeen.renders).toBe(12);
   for (let t = 1; t <= 5; t++) act(() => r.update(<Screen tick={t} seen={seen} />));
   expect(mockSeen.renders).toBe(12);

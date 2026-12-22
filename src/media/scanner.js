@@ -243,7 +243,7 @@ const seasonFromFolder = (relDir) => {
 // date of every video, extra and subtitle first (in a worker thread for the
 // ten-minute rescan, media/scanworker.js), and the build below takes them
 // from that snapshot. `building` is the snapshot being built from.
-let building = null; // { snap, lists: Map<dir, entries> }
+let building = null; // { snap, lists: Map<dir, entries>, names: Map<dir, mediaNames> }
 const readDir = (dir) => {
   if (isDownRoot(dir)) return [];
   try {
@@ -359,6 +359,23 @@ const externalSubtitleLabel = (subFile, videoFile) => {
   return languageName(label) || label;
 };
 
+// The subtitle and video files of a folder with their names less the ending. A season's folder is
+// asked for once per episode: worked out once per build.
+const mediaNames = (dir) => {
+  const kept = building && building.names.get(dir);
+  if (kept) return kept;
+  const made = { subs: [], videos: [] };
+  for (const e of listDir(dir)) {
+    if (!e.isFile()) continue;
+    const ext = path.extname(e.name);
+    const low = ext.toLowerCase();
+    const into = config.SUBTITLE_EXTENSIONS.includes(low) ? made.subs : config.VIDEO_EXTENSIONS.includes(low) ? made.videos : null;
+    if (into) into.push({ name: e.name, base: path.basename(e.name, ext) });
+  }
+  if (building) building.names.set(dir, made);
+  return made;
+};
+
 // Find subtitle files for a video. Subs named after a different video in the
 // folder are excluded; a folder-wide fallback applies only to single-video
 // folders (movies). extraDirs contribute name-matched subs only.
@@ -368,36 +385,16 @@ const findSubtitleFiles = (dir, videoFile, extraDirs = []) => {
   const videoBase = path.basename(videoFile, path.extname(videoFile));
 
   const collect = (folder, matchedOnly) => {
-    const entries = listDir(folder).filter((e) => e.isFile());
-    const subs = entries
-      .map((e) => e.name)
-      .filter((f) => hasExt(f, config.SUBTITLE_EXTENSIONS));
-    const otherVideos = entries
-      .map((e) => e.name)
-      .filter((f) => hasExt(f, config.VIDEO_EXTENSIONS) && f !== videoFile)
-      .map((f) => path.basename(f, path.extname(f)));
-
-    const matched = subs.filter((f) =>
-      subtitleBelongsTo(path.basename(f, path.extname(f)), videoBase),
-    );
-
-    let result;
-    if (matched.length > 0) result = matched;
-    else if (!matchedOnly && otherVideos.length === 0) result = subs;
-    else result = [];
-
-    result.sort(
-      (a, b) =>
-        (path.basename(a, path.extname(a)) === videoBase ? 0 : 1) -
-          (path.basename(b, path.extname(b)) === videoBase ? 0 : 1) ||
-        naturalCompare(a, b),
-    );
-
+    const { subs, videos } = mediaNames(folder);
+    if (!subs.length) return;
+    let result = subs.filter((f) => subtitleBelongsTo(f.base, videoBase));
+    if (!result.length && !matchedOnly && !videos.some((v) => v.name !== videoFile)) result = [...subs];
+    result.sort((a, b) => (a.base === videoBase ? 0 : 1) - (b.base === videoBase ? 0 : 1) || naturalCompare(a.name, b.name));
     for (const f of result) {
-      const abs = path.join(folder, f);
+      const abs = path.join(folder, f.name);
       if (!seen.has(abs)) {
         seen.add(abs);
-        found.push({ dir: folder, file: f });
+        found.push({ dir: folder, file: f.name });
       }
     }
   };
@@ -970,14 +967,13 @@ const mergeDuplicateShows = (shows) => {
 
 // ---------- scan: walk, then build ----------
 //
-// scan()       walks on THIS thread and builds: for a caller that needs the
-//              index to show a change right now (a download landed, a file
-//              was deleted, the admin's Rescan, the tests).
-// scanAsync()  walks in a worker thread (media/scanworker.js) and builds
-//              when the walk is back: the ten-minute rescan and the
-//              background passes' "the library learned something". The
-//              event loop is never held for the disk. Concurrent calls share
-//              one run (and ask for one more after it when they came late).
+// scan(paths)  looks at the title folders of `paths` on THIS thread and builds: for a caller that
+//              needs the index to show a change right now (a download landed, a file was deleted).
+//              Without paths it walks the whole library here, which holds the server for a second
+//              at 10,000 files: only for the tests and as the way out when the worker fails.
+// scanAsync()  walks in a worker thread (media/scanworker.js) and builds when the walk is back: the
+//              ten-minute rescan, the admin's Rescan and the background passes. Concurrent calls
+//              share one run (and ask for one more after it when they came late).
 //
 // An UNCHANGED rescan keeps the index: when nothing the index is built from
 // moved — the walk's digest, the probe cache, the subtitle-language and
@@ -1028,17 +1024,6 @@ const walkOpts = (skipUnchanged) => ({
   statExts: [...STAT_EXTS()],
   skipUnchanged,
 });
-// A scan on the main thread (somebody is waiting for it) reads no more than
-// scans always read: the listings and the size and date of every video and
-// extra — not the folders' dates, nor the subtitles' (the subtitle passes
-// date the few they look at when they look).
-const syncWalkOpts = () => ({
-  movies: upRoots(config.LIBRARIES.movies),
-  shows: upRoots(config.LIBRARIES.shows),
-  statExts: [...config.VIDEO_EXTENSIONS, ...config.EXTRA_EXTENSIONS].map((e) => e.toLowerCase()),
-  dateFolders: false,
-});
-
 // The build: the index from a snapshot, no filesystem call (statsnap: the
 // subtitle passes' dates come from it too). -> { movies, shows }
 // The id maps are built NEW and put in place only when the build finished:
@@ -1056,7 +1041,7 @@ const build = (snap) => {
   filmCopies = new Map();
   filmOfCopy = new Map();
   const lookup = snapLookup(snap);
-  building = { snap, lists: new Map(), lookup };
+  building = { snap, lists: new Map(), names: new Map(), lookup };
   try { pinsNow = idpins.active(lookup); } catch { pinsNow = null; }
   try {
     return statsnap.within(lookup, () => {
@@ -1133,9 +1118,12 @@ const pruneProbes = (snap) => {
   return n;
 };
 
-const scan = () => {
+const scan = (paths) => {
   syncScans++;
-  return apply(keepDownRoots(scanwalk.walk(syncWalkOpts()), downRoots()));
+  const folders = paths && [].concat(paths).filter(Boolean);
+  const opts = walkOpts(false);
+  const snap = (folders && folders.length && lastSnap && lastSnap.sums && scanwalk.patch(lastSnap, { ...opts, folders })) || scanwalk.walk(opts);
+  return apply(keepDownRoots(snap, downRoots()));
 };
 
 let asyncRun = null;
@@ -1194,7 +1182,7 @@ const scanAsync = ({ force = false, full = false } = {}) => {
 // is listening — no folder is read, a restart serves the library it had at
 // once — and the first worker walk (server.js, after listen) brings it up to
 // date. With nothing saved, library requests wait for that walk (libraryReady).
-const SAVED_V = 1;
+const SAVED_V = 2;
 const savedFile = () => path.join(config.CACHE_DIR, "library-walk.json");
 let savedHash = null;
 let saving = false;
@@ -1214,7 +1202,7 @@ const saveWalk = (snap) => {
   const roots = { movies: config.LIBRARIES.movies, shows: config.LIBRARIES.shows };
   let text;
   try {
-    text = JSON.stringify({ v: SAVED_V, roots, dirs: snap.dirs, dirAt: snap.dirAt, files: snap.files, hash: snap.hash });
+    text = JSON.stringify({ v: SAVED_V, roots, dirs: snap.dirs, dirAt: snap.dirAt, files: snap.files, sums: snap.sums, hash: snap.hash });
   } catch { done(); return; }
   // a temp name of this process's own: another process of the same checkout
   // (a tool, a test file) saving at the same moment never writes into it
@@ -1234,11 +1222,11 @@ const saveWalk = (snap) => {
 const readSavedWalk = () => {
   try {
     const d = JSON.parse(fs.readFileSync(savedFile(), "utf8"));
-    if (!d || d.v !== SAVED_V || !d.dirs || !d.files || !d.dirAt) return null;
+    if (!d || d.v !== SAVED_V || !d.dirs || !d.files || !d.dirAt || !d.sums) return null;
     const same = (a, b) => JSON.stringify(a || []) === JSON.stringify(b || []);
     if (!same(d.roots && d.roots.movies, config.LIBRARIES.movies) || !same(d.roots && d.roots.shows, config.LIBRARIES.shows)) return null;
     savedHash = d.hash;
-    return { dirs: d.dirs, dirAt: d.dirAt, files: d.files, hash: d.hash, calls: { readdir: 0, stat: 0 }, reused: 0, saved: true };
+    return { dirs: d.dirs, dirAt: d.dirAt, files: d.files, sums: d.sums, hash: d.hash, calls: { readdir: 0, stat: 0 }, reused: 0, saved: true };
   } catch {
     return null;
   }

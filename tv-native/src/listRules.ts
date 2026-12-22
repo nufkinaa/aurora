@@ -11,7 +11,7 @@ export const byTitle = (a: HeroItem, b: HeroItem) =>
 /** A title as two sources agree on it. */
 export const norm = (s?: string) => (s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
-export type Category = {
+type Category = {
   id: string;
   label: string;
   /** The catalogue behind it. */
@@ -33,7 +33,7 @@ export const CATEGORIES: Category[] = [
 ];
 
 // No `cmp`: the server's own order, newest addition first.
-export type Sort = {id: string; label: string; cmp?: (m: (i: HeroItem) => Marks) => (a: HeroItem, b: HeroItem) => number};
+type Sort = {id: string; label: string; cmp?: (m: (i: HeroItem) => Marks) => (a: HeroItem, b: HeroItem) => number};
 export const SORTS: Sort[] = [
   {id: 'listed', label: 'Recently listed'},
   {id: 'title', label: 'A – Z', cmp: () => byTitle},

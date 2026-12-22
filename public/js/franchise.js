@@ -11,9 +11,9 @@ export const entryHref = (e) =>
 
 // The one action an entry offers, by what the server holds:
 //   on the server: a film → Play, a show → Open
-//   not on it:     a film → Save & watch (its title page, which presses its
-//                  own Save & watch once — the person's press, carried over;
-//                  never anything by itself), a show → Choose episode
+//   not on it:     a film → Play (its title page, which presses its own Play
+//                  once — the person's press, carried over; never anything by
+//                  itself), a show → Choose episode
 export const entryAction = (e) => {
   if (e.onServer) {
     return e.type === "show"
@@ -22,5 +22,5 @@ export const entryAction = (e) => {
   }
   return e.type === "show"
     ? { kind: "choose", label: "Choose episode", href: entryHref(e) }
-    : { kind: "save", label: "Save & watch", href: `#/discover/movie/${encodeURIComponent(e.imdbId)}?save=1` };
+    : { kind: "save", label: "Play", href: `#/discover/movie/${encodeURIComponent(e.imdbId)}?save=1` };
 };

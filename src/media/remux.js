@@ -286,30 +286,8 @@ const touch = (id, mtime, vcodec, ss, fmt, audio = 0, viewer = null, file = null
 // playlist, the files and ffmpeg's state are exactly where they were) and
 // resumed when the reader is AHEAD_MIN segments from the end of what is
 // made. If the OS will not pause it, it runs on, as before.
-// (An encode's segments are about 2 s at 24 fps and 3.84 s at 25: a playlist
-// that never ends keeps ffmpeg on -hls_init_time's cut. So 50 is two to three
-// minutes of film, and 20 about one.)
-const AHEAD_MAX = 50;
-const AHEAD_MIN = 20;
-// ---------- an Apple player's playlist never stands still ----------
-// A job's playlist has no end while ffmpeg runs, so an iPhone re-reads it as
-// one does a live stream's — and Apple's player takes such a playlist that
-// stops growing for a stream that has died: it asks for no more pieces, plays
-// out what it holds, and the picture stops for good with minutes of finished
-// film on the server's disk. A paused encoder IS a playlist that stops
-// growing, for the ~30 segments between AHEAD_MAX and AHEAD_MIN: on production
-// an iPhone froze every two to five minutes of a converted film, each time
-// with its encoder paused (18 of 18 freezes, 2026-12-22).
-// So what an Apple player is SHOWN is a little less than what is made: the
-// newest EDGE_HOLD segments past its reading are on the list, the rest is a
-// reserve, and one more is let out for every segment's length that goes by —
-// the list keeps growing at the film's own speed while the encoder sleeps.
-// The pause and the resume are counted from what is shown, so the encoder is
-// awake again well before the reserve is used up. Other players (hls.js,
-// ExoPlayer) do not mind a playlist that stands still and get all of it.
-const EDGE_HOLD = 12; // (under AHEAD_MIN: AHEAD_MIN - EDGE_HOLD segments are left in reserve when the encoder wakes)
-const EDGE_MAX_SEC = 600; // a film left on pause: shown (and so made) this far ahead of its reader, no further
-const EDGE_FRESH_MS = 30 * 1000; // a player that has not asked for this long no longer counts
+const AHEAD_MAX = 50; // ~5 minutes of a copy (6 s segments), ~2 of an encode (a keyframe every 48 frames)
+const AHEAD_MIN = 20; // 2 minutes
 const PAUSE_RETRY_MS = 60 * 1000;
 const RESUME_RETRY_MS = 5 * 1000;
 const procpause = require("../lib/procpause");
@@ -321,60 +299,14 @@ const madeCount = async (dir) => {
     return n;
   } catch { return 0; }
 };
-// Is this an Apple player? (Its HLS requests say AppleCoreMedia, or the
-// browser's own name on an iPhone / iPad / Mac Safari.)
-const isApplePlayer = (ua) => /AppleCoreMedia|\b(iPhone|iPad|iPod)\b|Apple ?TV/i.test(String(ua || "")) || (/Macintosh/.test(String(ua || "")) && /Version\/[\d.]+ .*Safari\//.test(String(ua || "")));
-// Where the reader would be if the list were its reading: EDGE_HOLD behind the
-// newest segment shown. -1 when no Apple player is asking.
-const shownFrom = (job, now) => (job.edge && now - job.edge.askedAt < EDGE_FRESH_MS ? job.edge.n - 1 - EDGE_HOLD : -1);
-// How many of the `durs.length` segments made are shown now. Never fewer than before.
-const shownCount = (job, durs, now) => {
-  const read = job.readSeg >= 0 ? job.readSeg : 0;
-  const was = job.edge || null;
-  let n = Math.max(was ? was.n : 0, read + 1 + EDGE_HOLD);
-  let at = was ? was.at : now;
-  if (was && n === was.n) {
-    // one more for every segment's length gone by (several, if nobody asked for a while)
-    let aheadSec = 0;
-    for (let i = read + 1; i < n && i < durs.length; i++) aheadSec += durs[i];
-    while (n < durs.length && now - at >= durs[n - 1] * 1000 && aheadSec < EDGE_MAX_SEC) {
-      at += durs[n - 1] * 1000;
-      aheadSec += durs[n];
-      n++;
-    }
-  } else at = now;
-  n = Math.min(n, durs.length);
-  if (was && n < was.n) n = was.n;
-  job.edge = { n, at: n === (was && was.n) ? was.at : at, askedAt: now };
-  return n;
-};
-// The playlist an Apple player is given: `text` as ffmpeg wrote it, without
-// the reserve. A job that is done (or not ours) is given whole.
-const steadyPlaylist = (dir, text, now = Date.now()) => {
-  const job = jobs.get(dir);
-  if (!job || !job.proc || job.done || /#EXT-X-ENDLIST/.test(text)) return text;
-  const lines = text.split("\n");
-  const durs = [];
-  const ends = []; // the line after each segment's own
-  let d = null;
-  lines.forEach((l, i) => {
-    const m = /^#EXTINF:([\d.]+)/.exec(l);
-    if (m) d = parseFloat(m[1]) || 0;
-    else if (d != null && l.trim() && l[0] !== "#") { durs.push(d); ends.push(i + 1); d = null; }
-  });
-  if (!durs.length) return text;
-  const n = shownCount(job, durs, now);
-  if (job.paused && durs.length - n < AHEAD_MIN - EDGE_HOLD) pace(job).catch(() => {});
-  return n >= durs.length ? text : `${lines.slice(0, ends[n - 1]).join("\n")}\n`;
-};
 const pace = async (job) => {
   if (!job.proc || job.done || job.pacing) return;
   job.pacing = true;
   try {
     const made = await madeCount(job.dir);
-    const now = Date.now();
-    const read = Math.max(job.readSeg >= 0 ? job.readSeg : 0, shownFrom(job, now));
+    const read = job.readSeg >= 0 ? job.readSeg : 0;
     const ahead = made - 1 - read;
+    const now = Date.now();
     // well ahead of its reader: the lowest CPU priority until the reader is
     // near again (lib/leadprio.js — Windows), so others' first segments come first
     if (!job.paused) { try { require("../lib/leadprio").step(job, job.proc && job.proc.pid, ahead); } catch {} }
@@ -408,11 +340,6 @@ setInterval(() => {
 // The same for the playlist route, which knows the job by the dir ensure()
 // answered with.
 const noteViewer = (dir, viewer) => goodbye.note(jobs.get(dir), viewer);
-// Which run of the job this is (its start time): the same folder can be made a
-// second time — after a restart of the server, or an idle stop — and then
-// begins again at its first segment. The player compares it (X-Aurora-Job).
-// null: nothing is being made here (a finished film's folder is complete).
-const jobStamp = (dir) => { const j = jobs.get(dir); return j && !j.done ? j.startedAt || null : null; };
 
 // A viewer LEFT this file (the TV's player closed, or went on to the next
 // episode — api.playBye): its offset jobs that nobody else is in stop now,
@@ -507,7 +434,7 @@ const ensure = (videoPath, id, opts = {}) => {
   return tonemap.sourceFacts(`${videoPath}:${mtime}`, videoPath).then((f) => ensureJob(videoPath, id, opts, f));
 };
 
-const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt = null, vtag = false, audio = 0, snd = null } = {}, hdrFacts = null) => {
+const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt = null, vtag = false, audio = 0, snd = null, viewer = null } = {}, hdrFacts = null) => {
   audio = Math.max(0, Math.min(31, parseInt(audio, 10) || 0));
   const sound = soundOf(videoPath, audio, snd);
   let mtime = 0;
@@ -550,8 +477,8 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
   // seek failed and playback restarted with an empty buffer (diagnosed on the
   // torrent side; identical structure here). A job with no playlist yet has no
   // viewer, so it can go immediately and free its slot.
-  // Two devices transcoding the SAME file at once would fight over this — an
-  // acceptable trade for seeks that always work.
+  // Only the viewer's own: a job somebody else is watching the same film from
+  // goes on (two devices in one film used to stop each other's stream).
   // ONLY a deliberate move by the viewer (`seek`) retires another offset — a
   // background playlist poll that re-creates a died job would otherwise kill the
   // seek in flight (diagnosed on the torrent side; identical structure here).
@@ -559,7 +486,7 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
   const victims = [];
   if (seek) {
     for (const [d, j] of jobs) {
-      if (d === dir || !j.proc) continue;
+      if (d === dir || !j.proc || (viewer && goodbye.othersIn(j, viewer))) continue;
       const base = path.basename(d);
       if (base !== samePrefix && !base.startsWith(`${samePrefix}-`)) continue;
       if (fs.existsSync(path.join(d, "index.m3u8"))) victims.push([d, j]);
@@ -825,6 +752,7 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
     } catch {}
   }
 
+  goodbye.note(job, viewer);
   jobs.set(dir, job);
   return job.ready;
 };
@@ -958,4 +886,4 @@ const sweepStale = async (maxAgeMs = 24 * 3600 * 1000) => {
   }
   return freed;
 };
-module.exports = { AHEAD_MAX, AHEAD_MIN, EDGE_HOLD, pace, isApplePlayer, steadyPlaylist, ensure, touch, soundOf, noteViewer, jobStamp, release, filePath, dirName, effectiveVcodec, vcodecFromQuery, bootSweep, liveCount, helpers, encodeLoad, sweepIdle, sweepStale, HLS_ROOT, _internals: { CAPS, capOf, isHeavy, validDir, videoArgsFor, scaleFor, maybeHdr, jobs, aheadOf, noteFetch, readEnds, failed, failedHere, noteFailed, FAIL_LIMIT, FAIL_MS } };
+module.exports = { AHEAD_MAX, AHEAD_MIN, pace, ensure, touch, soundOf, noteViewer, release, filePath, dirName, effectiveVcodec, vcodecFromQuery, bootSweep, liveCount, helpers, encodeLoad, sweepIdle, sweepStale, HLS_ROOT, _internals: { CAPS, capOf, isHeavy, validDir, videoArgsFor, scaleFor, maybeHdr, jobs, aheadOf, noteFetch, readEnds, failed, failedHere, noteFailed, FAIL_LIMIT, FAIL_MS } };

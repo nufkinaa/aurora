@@ -1,4 +1,4 @@
-// Media for the subtitle timing rig (tools/subs-rig/run.js and
+// Media for the subtitle timing rig (tools/subs-rig and
 // test/ui/subtitles.test.js): films whose every frame carries its own
 // timestamp, and subtitles whose every cue says when it belongs.
 //

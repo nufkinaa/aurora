@@ -757,3 +757,34 @@ test("status: which stores are in SQLite, their rows, the database", { skip }, (
     rm(dir);
   }
 });
+
+test("save({ keys }): only the rows named are written, and a save without them still catches everything", { skip }, () => {
+  const dir = tmp();
+  try {
+    let s = open(path.join(dir, "sub-langs.json"), {});
+    for (let i = 0; i < 40; i++) s.data[`f${i}`] = { lang: "en", i };
+    s.save();
+    s.flush();
+    s.data.f1.lang = "he";
+    s.data.fresh = { lang: "fr" };
+    delete s.data.f2;
+    s.save({ keys: ["f1", "fresh"] });
+    s.save({ keys: ["f2"] });
+    s.flush();
+    assert.deepEqual(s._sql.lastOps, { up: 2, move: 0, del: 1, whole: false });
+    const expect = JSON.stringify(s.data);
+    s = reopen(s, {});
+    assert.equal(JSON.stringify(s.data), expect);
+    s.data.f5.lang = "de"; // …and one not named, in the same write as a named one
+    s.data.f6.lang = "es";
+    s.save({ keys: ["f5"] });
+    s.save();
+    s.flush();
+    const both = JSON.stringify(s.data);
+    s = reopen(s, {});
+    assert.equal(JSON.stringify(s.data), both);
+    forget(s);
+  } finally {
+    rm(dir);
+  }
+});

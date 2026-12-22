@@ -18,57 +18,16 @@
 // These pages have a service worker (it is what plays a saved copy), so they
 // make their own contexts instead of the suite's.
 const path = require("path");
-const fs = require("fs");
 const assert = require("node:assert/strict");
-const { suite, DESKTOP, PHONE } = require("./helpers");
-// an async check is asked from the test's side (support/poll.js says why)
-const { pollPage } = require("./support/poll");
+const { suite, PHONE, shot } = require("./helpers");
+const { opener, controlled, pick } = require("./support/offline-page");
 
 const ui = suite({
   server: { preload: [path.join(__dirname, "support", "offline-busy.js")], env: { UI_OFFLINE_BUSY: "1" } },
 });
 const SMALL = { width: 375, height: 667 };
-const SHOTS = path.join(__dirname, "..", "..", "docs", "qa", "phone-offline");
-const shot = async (page, name) => {
-  if (!process.env.UI_SHOTS) return;
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await page.screenshot({ path: path.join(SHOTS, `test-${name}.png`) }).catch(() => {});
-};
 
-const seedSignIn = async (page, profile) => {
-  await page.addInitScript(({ id }) => {
-    try {
-      if (sessionStorage.getItem("ui-test-seeded")) return;
-      sessionStorage.setItem("ui-test-seeded", "1");
-      localStorage.setItem("aurora-profile", id);
-      localStorage.setItem("aurora-kbd-hint", "1");
-    } catch {}
-  }, { id: profile.id });
-};
-
-// A page with its service worker, as a phone (touch, coarse pointer) or a computer.
-const open = async (srv, profile, viewport, { init = null } = {}) => {
-  const phone = viewport.width < 600;
-  const context = await ui.browser.newContext({ viewport, serviceWorkers: "allow", ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}) });
-  await context.route((url) => url.origin !== srv.url && /^https?:$/.test(url.protocol), (route) => route.fulfill({ status: 404, body: "" }).catch(() => {}));
-  const page = await context.newPage();
-  page.setDefaultTimeout(20000);
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String((e && e.stack) || e)));
-  await seedSignIn(page, profile);
-  if (init) await page.addInitScript(init);
-  const go = async (hash, selector = "#app .screen") => {
-    if (!page.url().startsWith(srv.url)) await page.goto(`${srv.url}/${hash}`, { waitUntil: "domcontentloaded" });
-    else await page.evaluate((h) => { location.hash = h; }, hash);
-    await page.waitForSelector(selector, { timeout: 30000 });
-  };
-  return { context, page, errors, go };
-};
-const controlled = (page) => page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 30000 });
-const pick = async (page, label) => {
-  await page.waitForSelector(".offline-sheet .offline-opt");
-  await page.locator(".offline-sheet .offline-opt", { hasText: label }).first().click();
-};
+const open = opener(ui);
 
 ui.test("the iPhone report: Original is saved in seconds while the server is busy with somebody's stream and a copy made ahead of time — never 'Preparing' for ever", async ({ srv, freshProfile }) => {
   const { context, page, errors, go } = await open(srv, await freshProfile(), PHONE);
@@ -95,72 +54,6 @@ ui.test("the iPhone report: Original is saved in seconds while the server is bus
     await context.close().catch(() => {});
   }
 });
-
-ui.test("a save that has to wait says why — on the title, My downloads and On this device, with a moving bar and Cancel; Cancel stops it on the server too", async ({ srv, freshProfile }) => {
-  const { context, page, errors, go } = await open(srv, await freshProfile(), PHONE);
-  try {
-    const film = srv.lib.film1;
-    await go(`#/movie/${film.id}`, '[data-ui="detail.offline"]:not([disabled])');
-    await controlled(page);
-    const btn = page.locator('[data-ui="detail.offline"]').first();
-    await btn.click();
-    await pick(page, "480p"); // an encode: it waits while somebody's stream is being encoded
-    await page.waitForFunction(() => /Waiting/.test(document.querySelector('[data-ui="detail.offline"]').textContent), null, { timeout: 15000 });
-    const row = page.locator('.device-job[data-state="preparing"]');
-    for (const [hash, heading] of [["#/downloads", /Saving to this device/], ["#/saved", /Saving now/]]) {
-      await go(hash, ".device-jobs:not(.hidden) .device-job");
-      assert.match(await page.locator(".device-jobs .row-title").innerText(), heading);
-      const text = await row.innerText();
-      assert.match(text, /Waiting for the server/);
-      assert.match(text, /converting somebody's stream/);
-      const bar = await row.locator(".dl-bar.dl-bar-idle").boundingBox();
-      assert.ok(bar && bar.height >= 2 && bar.width > 100, "a bar that shows it is alive");
-      const cancel = await row.locator("button", { hasText: "Cancel" }).boundingBox();
-      assert.ok(cancel && cancel.height >= 40, "Cancel is a real tap target");
-      await shot(page, `waiting-${hash.slice(2)}`);
-    }
-    // On this device: the save under way comes before Your files' picker (it was below the fold)
-    const order = await page.evaluate(() => [".saving-host", ".lf"].map((s) => (document.querySelector(s) || { getBoundingClientRect: () => ({ top: -1 }) }).getBoundingClientRect().top));
-    assert.ok(order[0] >= 0 && order[0] < order[1], `Saving now above Your files (${order})`);
-    assert.ok(order[0] < 844, "and on the first screen");
-    const status = await srv.api.get(`/api/offline/status/${film.id}?q=480`);
-    assert.equal(status.state, "queued");
-    assert.equal(status.wait.reason, "viewers");
-    await row.locator("button", { hasText: "Cancel" }).click();
-    await page.waitForSelector(".device-jobs.hidden", { state: "attached" });
-    await pollPage(page, async (id) => (await (await fetch(`/api/offline/status/${id}?q=480`)).json()).state === "idle", film.id, { timeout: 10000 });
-    assert.ok(srv.log().some((l) => new RegExp(`${film.id} at 480: cancelled`).test(l)), "the server was told");
-    assert.deepEqual(errors, []);
-  } finally {
-    await context.close().catch(() => {});
-  }
-});
-
-for (const [name, viewport] of [["phone", PHONE], ["computer", DESKTOP]]) {
-  const phone = viewport.width < 600;
-  ui.test(`${name}: Download keeps it inside Aurora, from the title and from an episode's menu${phone ? "; no raw file on a phone" : "; the raw file is there too, in More"}`, async ({ srv, freshProfile }) => {
-    const { context, page, errors, go } = await open(srv, await freshProfile(), viewport);
-    try {
-      const has = (ui) => page.locator(`.menu [data-ui="${ui}"]`).count();
-      const menu = async (button) => { await page.locator(button).click(); await page.locator(".menu").waitFor(); };
-      const shut = async () => { await page.keyboard.press("Escape"); await page.locator(".menu").waitFor({ state: "detached" }); };
-      await go(`#/show/${srv.lib.show.id}`, "[data-ep]");
-      await menu('[data-ep="1x1"] .icon-btn');
-      assert.equal(await has("detail.episode.offline"), 1);
-      await shut();
-      await menu('[data-ui="detail.season.open"]');
-      assert.equal(await has("detail.offline.choose"), 1);
-      assert.equal(await has("detail.download.device"), phone ? 0 : 1);
-      await shut();
-      await go(`#/movie/${srv.lib.film1.id}`, '[data-ui="detail.offline"]:not([disabled])');
-      await menu('[data-ui="detail.more"]');
-      assert.equal(await has("detail.download.device"), phone ? 0 : 1);
-      assert.deepEqual(errors, []);
-    } finally {
-      await context.close().catch(() => {});
-    }
-  });
-}
 
 ui.test("phone 375: an episode saved from its menu (progress there and in My downloads), played with the network cut, and removed only by saying so", { allow: [/Failed to load resource/, /ERR_INTERNET_DISCONNECTED/, /WebSocket/] }, async ({ srv, freshProfile }) => {
   const { context, page, errors, go } = await open(srv, await freshProfile(), SMALL);

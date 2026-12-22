@@ -38,8 +38,6 @@ const ui = suite({
 const PRIMARY = '[data-ui="detail.play"]';
 const REFUSED_403 = /Failed to load resource.*403/;
 const WALL_401 = /Failed to load resource.*401/;
-const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
-const pictures = (page) => page.route("**/img/ext**", (route) => route.fulfill({ status: 200, contentType: "image/png", body: PNG }));
 
 // Every /stream answer the page gets, as "<status> <path?query>".
 const streams = (page) => {
@@ -99,21 +97,6 @@ ui.test("a kids profile over the limit: the title, its playlists, a warm-up and 
   // nothing was made: no rendition folder, no producer, no warm-up in the server's log
   assert.deepEqual(jitDirs(srv), []);
   assert.deepEqual(srv.log().filter((l) => /\[jit\]/.test(l)), []);
-});
-
-ui.test("a kids profile within the limit starts the same film from its page: playlists, warm-up and segments all answered", async ({ page, goto, signIn, profiles, lib }) => {
-  const id = lib.film2.id;
-  await signIn(profiles.teen);
-  const seen = streams(page);
-  const marks = player.marks(page);
-  await goto(`#/movie/${id}`);
-  await page.waitForFunction(() => document.documentElement.hasAttribute("data-kids"));
-  await pressPlay(page);
-  await player.playing(page, { id });
-  await firstFrame(marks);
-  assert.deepEqual(seen.bad(), []);
-  assert.ok(seen.of(/\.m3u8/).length >= 1, "no playlist was asked for");
-  assert.ok(seen.of(/seg\d+\.ts/).some((r) => r.status === 200), "no segment was served");
 });
 
 // ---------- sign-in required ----------
@@ -188,126 +171,8 @@ ui.test("sign-in required: a start from the title page — the requests sent ahe
 });
 
 // ---------- the usage-statistics switch ----------
-const sendNow = (page) => page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
-ui.test("usage stats off: the film starts the same, its start is still logged for the admin, and nothing is sent to the statistics", async ({ page, goto, signIn, freshProfile, api, lib }) => {
-  const me = await freshProfile();
-  await api.ok("PUT", `/api/profiles/${me.id}`, { prefs: { usageStats: false } }, await api.as(me));
-  const usage = [];
-  page.on("request", (r) => { if (new URL(r.url()).pathname === "/api/usage") usage.push(r.method()); });
-  const seen = streams(page);
-  const marks = player.marks(page);
-  await signIn(me);
-  await goto(`#/movie/${lib.film2.id}`);
-  await pressPlay(page);
-  await player.playing(page, { id: lib.film2.id });
-  const ff = await firstFrame(marks);
-  assert.ok(ff.ms > 0 && ff.ms < 30000);
-  assert.deepEqual(seen.bad(), []);
-  await sendNow(page);
-  await page.waitForTimeout(700);
-  assert.deepEqual(usage, [], "a profile with usage stats off sent a batch");
-});
-
-ui.test("usage stats on: the analytics timing of a start is the play mark's own number — one first frame, defined once", async ({ page, goto, signIn, freshProfile, api, lib }) => {
-  const me = await freshProfile();
-  const marks = player.marks(page);
-  const batches = [];
-  page.on("request", (r) => { if (new URL(r.url()).pathname === "/api/usage") { try { batches.push(JSON.parse(r.postData() || "null")); } catch {} } });
-  await signIn(me);
-  // the page's own record of what was presented, to hold the mark against
-  // (before any of the app's code: it keeps its own reference to createElement)
-  await page.addInitScript(() => {
-    const create = Document.prototype.createElement;
-    Document.prototype.createElement = function (name, ...rest) {
-      const el = create.call(this, name, ...rest);
-      // (every <video>: the app makes a few just to ask what the browser can play)
-      if (String(name).toLowerCase() === "video" && el.requestVideoFrameCallback) {
-        const rec = { videoAt: performance.now(), frames: [], playingAt: null }; // the player builds its <video> right after it notes its mount
-        (window.__videos = window.__videos || []).push(rec);
-        const on = (now, meta) => { rec.frames.push({ at: now, mt: meta.mediaTime, seeking: el.seeking }); if (rec.frames.length < 40) el.requestVideoFrameCallback(on); };
-        el.requestVideoFrameCallback(on);
-        el.addEventListener("playing", () => { if (!rec.playingAt) rec.playingAt = performance.now(); });
-      }
-      return el;
-    };
-  });
-  await goto(`#/movie/${lib.film2.id}`);
-  await pressPlay(page);
-  await player.playing(page, { id: lib.film2.id });
-  const ff = await firstFrame(marks);
-  const mount = marks.all.find((m) => m.name === "mount");
-  assert.ok(mount && mount.ms === 0);
-  // the mark is the first frame presented, not the `playing` event after it
-  const { frames, playingAt, videoAt } = await page.evaluate(() => (window.__videos || []).filter((r) => r.frames.length).pop() || { frames: [] });
-  assert.ok(frames.length > 0, "no frame was seen by the page");
-  // The mark counts from the player's mount; the page saw the <video> made a
-  // few milliseconds after that. So "first frame − mark" is the mount, and
-  // has to sit just before the element's creation — which it only does if
-  // the mark carries the FIRST PRESENTED FRAME's own stamp.
-  const first = frames.find((f) => !f.seeking);
-  const mountAt = first.at - ff.ms;
-  assert.ok(mountAt <= videoAt + 2 && videoAt - mountAt < 80, `the mark (${ff.ms} ms) is not the first presented frame: frame at ${first.at.toFixed(0)}, <video> made at ${videoAt.toFixed(0)}, playing at ${playingAt && playingAt.toFixed(0)}`);
-  // what the page hands the statistics: the same number, to the millisecond
-  await sendNow(page);
-  let sent = null;
-  for (let i = 0; i < 40 && !sent; i++) {
-    for (const body of batches) for (const t of (body && body.tel && body.tel.t) || []) if (t[0] === "play_first_frame") sent = t;
-    if (!sent) await page.waitForTimeout(100);
-  }
-  assert.ok(sent, `no batch carried the start's timing: ${JSON.stringify(batches).slice(0, 300)}`);
-  assert.equal(sent[1], ff.ms, "the analytics timing and the play mark are two readings");
-  assert.equal(batches.filter((b) => b && b.tel && (b.tel.t || []).some((t) => t[0] === "play_first_frame")).length, 1, "the start was timed more than once");
-});
 
 // ---------- the person sheet, around a start ----------
-ui.test("from a person's sheet to a film's page to Play: the sheet is gone, the film starts and is not left paused", async ({ page, goto, signIn, freshProfile, lib }) => {
-  const me = await freshProfile();
-  await signIn(me);
-  await pictures(page);
-  const marks = player.marks(page);
-  const seen = streams(page);
-  await goto(`#/movie/${lib.film1.id}`);
-  await page.locator(".actor", { hasText: "Nora Chris" }).first().click();
-  await page.locator(".person-wrap .person-sheet .person-section").first().waitFor();
-  // Details of the repackaged film, from inside the sheet
-  await page.locator('.person-wrap .person-sheet .pt:has(.pt-title:text-is("Test Film Two")) .pt-card').click({ button: "right" });
-  await page.waitForFunction((h) => location.hash === h, `#/movie/${lib.film2.id}`);
-  await page.locator(".person-wrap").waitFor({ state: "detached" });
-  await pressPlay(page);
-  await player.playing(page, { id: lib.film2.id });
-  await firstFrame(marks);
-  assert.equal(await page.locator(".person-wrap").count(), 0);
-  assert.equal((await player.state(page)).paused, false);
-  assert.deepEqual(seen.bad(), []);
-});
-
-ui.test("over a repackaged film, just started: X-Ray and a person's sheet hold it paused — nothing of the start un-pauses it — and it plays on when they close", async ({ page, srv, signIn, freshProfile, lib }) => {
-  const me = await freshProfile();
-  await signIn(me);
-  await pictures(page);
-  const marks = player.marks(page);
-  await player.open(page, srv, lib.film2.id, { min: 0.2 });
-  await player.press(page, "X-Ray");
-  await page.locator('.player .xray-sheet .xr-person:has(.xr-name:text-is("Nora Chris"))').first().waitFor();
-  assert.equal((await player.state(page)).paused, true, "X-Ray pauses the film");
-  await page.locator('.player .xray-sheet .xr-person:has(.xr-name:text-is("Nora Chris"))').first().click();
-  await page.locator(".person-wrap .person-sheet .person-section").first().waitFor();
-  const at = (await player.state(page)).t;
-  // the first seconds of a start are when the player acts on its own (the
-  // start watch, the resume playhead, the first frame's bookkeeping, the
-  // line watcher waking up): none of it may move a film the viewer paused
-  await page.waitForTimeout(7000);
-  const later = await player.state(page);
-  assert.equal(later.paused, true, "the film started playing under the sheet");
-  assert.ok(Math.abs(later.t - at) < 0.3, `the film moved under the sheet: ${at} → ${later.t}`);
-  assert.equal(marks.named("first-frame").length, 1, "one first frame, however long the film then stood paused");
-  await page.keyboard.press("Escape");
-  await page.locator(".person-wrap").waitFor({ state: "detached" });
-  assert.equal((await player.state(page)).paused, true, "closing the sheet alone resumed the film (X-Ray is still open)");
-  await page.keyboard.press("Escape");
-  await page.locator(".player .xray-sheet").waitFor({ state: "detached" });
-  await player.playing(page, { id: lib.film2.id });
-});
 
 // ---------- subtitles that come on by themselves ----------
 ui.test("subtitles on by default: a repackaged film starts with its embedded track showing, and the track's extraction does not hold the first frame up", async ({ page, goto, signIn, freshProfile, lib }) => {

@@ -35,7 +35,7 @@ import theme from '../theme';
 
 const {colors, nav, spacing} = theme;
 
-// `.nav-logo .logo-mark` — a conic gradient, so it is baked (tools/gen_logo.py).
+// `.nav-logo .logo-mark` — a conic gradient, so it is baked.
 // Two files per density (@1x-@4x), each rendered at exactly the pixels the
 // rail draws - 28dp closed, 36dp open - so the TV never rescales the mark.
 const LOGO = require('../assets/logo-mark.png');

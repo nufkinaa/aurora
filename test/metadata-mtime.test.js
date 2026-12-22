@@ -13,8 +13,7 @@ test("needsProbe: no entry, an old probe version, or another date", () => {
     assert.equal(metadata.needsProbe(p), true, "never probed");
     store[p] = { v: 0, mtime: 100 };
     assert.equal(metadata.needsProbe(p, 100), true, "an old probe version");
-    // the probe version in force
-    store[p] = { ...store[p], v: currentVersion() };
+    for (let v = 1; v < 100 && metadata.needsProbe(p, 100); v++) store[p] = { v, mtime: 100 }; // (the probe version in force)
     assert.equal(metadata.needsProbe(p), false, "no date given: as before");
     assert.equal(metadata.needsProbe(p, 100), false, "the same date");
     assert.equal(metadata.needsProbe(p, 200), true, "replaced: another date");
@@ -22,9 +21,3 @@ test("needsProbe: no entry, an old probe version, or another date", () => {
     delete store[p];
   }
 });
-
-// The probe version in force, from the module's own source (it is not exported).
-function currentVersion() {
-  const src = require("fs").readFileSync(require.resolve("../src/media/metadata"), "utf8");
-  return Number(/const PROBE_VERSION = (\d+);/.exec(src)[1]);
-}

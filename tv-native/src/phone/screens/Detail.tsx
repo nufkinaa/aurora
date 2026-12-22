@@ -33,7 +33,6 @@ import {
   LIST_ADDED,
   MarkEntry,
   Progress,
-  Stream,
   StreamRef,
 } from '../../api';
 import {useApp} from '../../AppContext';

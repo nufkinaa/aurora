@@ -72,6 +72,10 @@ const findNext = (from, dir) => {
   const entries = collect();
   const fromRect = from.getBoundingClientRect();
   const fromC = center(fromRect);
+  // (the bar stays on screen while the page scrolls under it: for the arrows it
+  // lies above the page's top, so Up goes through what is hidden above first)
+  const bar = document.querySelector(".bar");
+  const above = bar && !bar.contains(from) ? window.scrollY || 0 : 0;
 
   let best = null;
   let bestScore = Infinity;
@@ -79,6 +83,7 @@ const findNext = (from, dir) => {
   for (const { node, rect } of entries) {
     if (node === from) continue;
     const c = center(rect);
+    if (above && bar.contains(node)) c.y -= above;
     const dx = c.x - fromC.x;
     const dy = c.y - fromC.y;
 
@@ -126,7 +131,7 @@ const moveFocus = (dir) => {
     // into the billboard - snap fully to the top instead. Detail pages'
     // action buttons (Play / Stream / My List) live inside .detail-hero and
     // need the same treatment, or the hero creeps up leaving a gap.
-    if (target.closest(".hero, .nav, .detail-hero")) {
+    if (target.closest(".hero, .bar, .detail-hero")) {
       // body is the real scroll container (body{overflow:auto} in standards
       // mode) — window.scrollTo alone is a silent no-op here.
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -241,8 +246,14 @@ document.addEventListener(
 // a mouse used to leave a white ring on every button it passed over and on
 // the one it pressed). A browser that does not know the option ignores it.
 const touchOnly = () => matchMedia("(hover: none)").matches;
+// A page that changes under a mouse at rest also says "mouseover": that is not
+// the mouse arriving. (Results drawn under it took the focus out of the search
+// field, and the next space pressed a poster.) A real one is at a new place:
+// its "mousemove" comes after it.
+let rest = null;
+document.addEventListener("mousemove", (e) => { rest = [e.screenX, e.screenY]; }, { passive: true });
 document.addEventListener("mouseover", (e) => {
-  if (touchOnly()) return;
+  if (touchOnly() || (rest && rest[0] === e.screenX && rest[1] === e.screenY)) return;
   const target = e.target.closest && e.target.closest(".focusable");
   if (target && currentScope().contains(target) && document.activeElement !== target) {
     target.focus({ preventScroll: true, focusVisible: false });

@@ -20,7 +20,6 @@ import {householdChanged} from '../householdLive'; // [household]
 import {openItem} from '../openItem';
 import {resolvePartyRoute} from '../party';
 import {pushScreen, rootNav} from '../rootNav';
-import {dismissUpdate} from '../storage';
 import {showToast, useToasts} from '../toast';
 import {
   APP_VERSION,
@@ -514,7 +513,6 @@ function UpdateSheet({info}: {info: UpdateInfo}) {
 
   const later = () => {
     if (stage === 'downloading') cancelDownload();
-    dismissUpdate(info.version);
     closeOverlay();
   };
   const pct = prog.total > 0 ? Math.min(100, Math.round((prog.received / prog.total) * 100)) : null;

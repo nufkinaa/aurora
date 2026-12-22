@@ -243,7 +243,6 @@ export const setPersonOverlay = (values: PersonPrefs | null, ready?: Promise<unk
   if (ready) personReady = ready.catch(() => {});
   else if (!values) personReady = Promise.resolve();
 };
-export const personOverlay = () => person;
 
 export async function loadPrefs(): Promise<Prefs> {
   await personReady;
@@ -305,12 +304,6 @@ export async function ignoreIntro(key: string) {
     await AsyncStorage.setItem(INTRO_IGNORE_KEY, JSON.stringify(list));
   } catch {}
 }
-
-// The update version the viewer said "Later" to — asked again on the next run.
-let updateDismissed: string | null = null;
-export const dismissUpdate = (v: string) => {
-  updateDismissed = v;
-};
 
 // ---------- [phone-remote] this TV as a device the phone can control (remote/identity.ts) ----------
 // The id is made once and kept for as long as the app is installed (the

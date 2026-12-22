@@ -51,7 +51,6 @@ const rng = (seed) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 
-const DAY = 86400000;
 // local midnight `daysAgo` days before today, plus `hour` (may pass 24)
 const at = (daysAgo, hour, minute = 0) => {
   const d = new Date();

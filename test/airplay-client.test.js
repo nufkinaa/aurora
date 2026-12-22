@@ -117,7 +117,7 @@ const fakeVideo = () => {
 };
 const fire = (v, type, extra = {}) => v.dispatchEvent(Object.assign(new Event(type), extra));
 const tick = () => new Promise((r) => setTimeout(r, 0));
-// (settleMs 0: Safari's own events are acted on at once — the wait after a
+// (settleMs 0: an ending is acted on at once — the wait after a
 // change of address of ours has its own test, at the end)
 const env = (o = {}) => ({ win: { location: { origin: "https://tv.example", hostname: "tv.example" }, localStorage: { getItem: () => null } }, settleMs: 0, ...o });
 
@@ -659,7 +659,8 @@ test("the address changes for the TV and Safari lets go of it for a moment: that
 });
 
 test("AirPlay ended moments after it began: the phone's stream comes back once things have settled", async (t) => {
-  const { air, video, log } = await harness({ envOverride: env({ settleMs: 80 }) });
+  let clock = 0;
+  const { air, video, log } = await harness({ envOverride: env({ settleMs: 20, now: () => clock }) });
   t.after(() => air.destroy());
   video.src = "blob:https://tv.example/x";
   fire(video, "webkitplaybacktargetavailabilitychanged", { availability: "available" });
@@ -670,8 +671,27 @@ test("AirPlay ended moments after it began: the phone's stream comes back once t
   video.webkitCurrentPlaybackTargetIsWireless = false;
   fire(video, "webkitcurrentplaybacktargetiswirelesschanged");
   assert.ok(air.active(), "not yet: this may be our own change of address");
-  await wait(200);
+  clock = 20;
+  await wait(100);
   assert.equal(air.active(), false);
   assert.equal(log.filter((l) => l[0] === "back").length, 1);
   air.destroy();
+});
+
+test("AirPlay taken up again right after it ended: acted on at once, not after the wait", async (t) => {
+  let clock = 1e6;
+  const { air, video } = await harness({ envOverride: env({ settleMs: 10000, now: () => clock }) });
+  t.after(() => air.destroy());
+  const say = async (on) => { video.webkitCurrentPlaybackTargetIsWireless = on; fire(video, "webkitcurrentplaybacktargetiswirelesschanged"); for (let i = 0; i < 5; i++) await tick(); };
+  video.src = "blob:https://tv.example/x";
+  fire(video, "webkitplaybacktargetavailabilitychanged", { availability: "available" });
+  await tick(); await tick();
+  await say(true);
+  assert.ok(air.active(), "on the TV");
+  clock += 60000;
+  await say(false);
+  assert.equal(air.active(), false, "ended: the phone's stream again (an address of ours, just changed)");
+  clock += 500;
+  await say(true);
+  assert.ok(air.active(), "on the TV again");
 });

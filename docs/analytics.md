@@ -2,7 +2,7 @@
 
 What the website, the TV app and the phone app tell the server about how they are used and what goes wrong on them; what is never told; how long it is kept; how a person switches it off; and how to add to it. The lists themselves (timings, error kinds, controls) are code: `src/lib/tel/vocab.js` and `src/lib/tel/controls-vocab.js`; `test/tel-contract.test.js` checks that the clients only use what is on them.
 
-Everything here goes to **this household's own server** and nowhere else. It is read on the admin page: **Insights → Analytics** (screens, features, plays) and **Insights → App health** (errors, timings, most used).
+Everything here goes to **this household's own server** and nowhere else. It is read on the admin page: **Activity** (who watched what, when, on what), **Activity → How well it plays** (starts, errors on devices) and **Activity → What people use** (controls).
 
 ## The switch
 
@@ -151,17 +151,17 @@ The healer's check "Errors on people's devices" (`src/lib/healer-checks/clients.
 - a **new** kind (first seen in the last day, not marked known or ignored) shows up on **2 devices** or **20 times** within **30 minutes**; or
 - an existing kind is **spiking**: at least **5×** its own usual hour (its mean over the last week) and at least **20** in the hour.
 
-One alert carries everything that qualified since the last one; at most one per **30 minutes** and **6 a day**; a kind is announced as new once, and as spiking at most every six hours; what had to wait goes with the next alert. The numbers are for a household of five to thirty devices: two devices with the same brand-new error inside half an hour is a release that broke something; one device repeating itself twenty times is a loop. Change them in the admin (App health → Alert rules — kept in `data/settings.json` as `clientErrorAlerts`) or in `config.json`:
+One alert carries everything that qualified since the last one; at most one per **30 minutes** and **6 a day**; a kind is announced as new once, and as spiking at most every six hours; what had to wait goes with the next alert. The numbers are for a household of five to thirty devices: two devices with the same brand-new error inside half an hour is a release that broke something; one device repeating itself twenty times is a loop. Change them in `config.json`:
 
 ```json
 { "healer": { "clientErrors": { "alert": true, "newDevices": 2, "newCount": 20, "windowMin": 30, "spikeFactor": 5, "spikeMin": 20, "cooldownMin": 30, "maxPerDay": 6 } } }
 ```
 
-"Mark as known" keeps a kind in the lists and stops it being announced as new; "Ignore" keeps counting it but takes it out of the lists and the alerts. A few kinds are born ignored (`BENIGN` in `src/lib/tel/vocab.js`): the browser's "ResizeObserver loop" notice, "Script error." from another origin, aborted requests, refused autoplay, a cut-short page cross-fade, React Native's development notices, and a 401 / 403 / 429 answer to a password, PIN or code (somebody's slip, not a fault — still counted, and visible under Ignored, where a sign-in that broke for everyone would show as a very large number).
+"I know about it" keeps a kind in the lists and stops it being announced as new; "Hide it" keeps counting it but takes it out of the lists and the alerts. A few kinds are born ignored (`BENIGN` in `src/lib/tel/vocab.js`): the browser's "ResizeObserver loop" notice, "Script error." from another origin, aborted requests, refused autoplay, a cut-short page cross-fade, React Native's development notices, and a 401 / 403 / 429 answer to a password, PIN or code (somebody's slip, not a fault — still counted, and visible under Hidden, where a sign-in that broke for everyone would show as a very large number).
 
 ## Watch time and presence
 
-Kept apart from the usage stats (`src/lib/watchtime.js`, `data/watch-sessions.json`), and shown in the admin under Home → Activity and Insights.
+Kept apart from the usage stats (`src/lib/watchtime.js`, `data/watch-sessions.json`), and shown in the admin under Activity.
 
 - **Watch time is media that really played**, times the server's clock allows: each report adds at most what the clock let through since the last one, never more than 60 seconds, and a session never counts more than twice the title's length plus five minutes. A paused player, a sleeping laptop and a device with a wrong clock add nothing.
 - **A session ends** after 45 seconds without a report, after 30 minutes on pause, or when the player closes; its end is the last moment something played.

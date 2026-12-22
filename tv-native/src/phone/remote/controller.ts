@@ -45,7 +45,7 @@ let seq = 0;
 const waiting = new Map<string, {resolve: (r: Ack) => void; timer: ReturnType<typeof setTimeout>}>();
 const listSubs = new Set<(d: Device[]) => void>();
 const stateSubs = new Set<(id: string, s: RemoteState) => void>();
-export type Ack = {ok: boolean; error: string | null; message: string | null; status?: string | null};
+type Ack = {ok: boolean; error: string | null; message: string | null; status?: string | null};
 
 AsyncStorage.getItem(ID_KEY)
   .then(v => {
@@ -69,7 +69,7 @@ const emit = () => {
   for (const fn of [...listSubs]) fn(devices);
 };
 
-export function subscribe() {
+function subscribe() {
   const profileId = getActiveProfile();
   if (!isOpen() || !profileId || !remoteId) return;
   send({type: 'remote_subscribe', profileId, token: getToken() || undefined, watch: watchId, ownDeviceId: null, remoteId, label: 'Android phone'});
@@ -102,7 +102,7 @@ onMessage('remote_ack', d => {
 export const getDevices = () => devices;
 export const devicesHeard = () => heard;
 export const householdOn = () => household;
-export const watchDevice = (id: string | null) => {
+const watchDevice = (id: string | null) => {
   if (watchId === id) return;
   watchId = id;
   subscribe();

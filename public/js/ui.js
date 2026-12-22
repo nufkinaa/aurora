@@ -585,10 +585,10 @@ export const keptScrollFor = (hash) => {
 
 export const fmtDuration = (seconds) => {
   if (!seconds || seconds <= 0) return "";
-  const min = Math.max(1, Math.round(seconds / 60));
-  const h = Math.floor(min / 60);
-  const m = min % 60;
-  return h > 0 ? (m ? `${h}h ${m}m` : `${h}h`) : `${m} min`;
+  const all = Math.max(1, Math.round(seconds / 60));
+  const h = Math.floor(all / 60);
+  const m = all % 60;
+  return h ? (m ? `${h}h ${m}m` : `${h}h`) : `${m} min`;
 };
 
 export const fmtClock = (seconds) => {
@@ -968,9 +968,10 @@ export const openDialog = ({
     m.pushScope(wrap);
     land(pick());
     // (what opened it may still be settling its own focus — the wall lands on
-    // a tile a moment later: the dialog keeps the focus it chose)
+    // a tile a moment later: the dialog keeps the focus it chose, unless another
+    // one has opened over it)
     setTimeout(() => {
-      if (closed || wrap.contains(document.activeElement)) return;
+      if (closed || dialogStack[dialogStack.length - 1] !== me || wrap.contains(document.activeElement)) return;
       land(pick());
     }, 80);
   }).catch(() => {});

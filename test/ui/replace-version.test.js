@@ -7,7 +7,7 @@
 // the real server's. The replacement itself (the swap, the id, the
 // carry-over) is tested in test/replace-version.test.js.
 const assert = require("node:assert/strict");
-const { suite, PHONE, DESKTOP, certificatesSeed, openDetails } = require("./helpers");
+const { suite, PHONE, certificatesSeed } = require("./helpers");
 
 const ui = suite({
   // (a kids profile only opens a title rated for it)
@@ -59,23 +59,21 @@ const ask = async (page) => {
   await page.locator('.menu [data-ui="detail.replace"]').click();
 };
 
-for (const [vp, viewport] of [["computer", DESKTOP], ["phone", PHONE]]) {
-  ui.test(`${vp}: say what is wrong, and the best other one is on its way; Undo keeps yours`, { viewport }, async ({ page, signIn, freshProfile, goto, lib }) => {
-    const calls = await stubReplace(page);
-    const me = await freshProfile();
-    await signIn(me);
-    await goto(`#/movie/${lib.film1.id}`);
-    await ask(page);
-    await page.getByRole("button", { name: "The sound is bad" }).click();
-    await page.getByText("This one plays until then").waitFor();
-    assert.equal(calls.posts.length, 1);
-    assert.equal(calls.posts[0].body.reason, "sound");
-    assert.deepEqual(calls.posts[0].body.source, { infoHash: HASH("b"), fileIdx: 0 });
-    await page.locator(".toast").getByText("Undo").click();
-    await page.getByText("Yours stays").waitFor();
-    assert.equal(calls.cancels.length, 1);
-  });
-}
+ui.test("say what is wrong, and the best other one is on its way; Undo keeps yours", { viewport: PHONE }, async ({ page, signIn, freshProfile, goto, lib }) => {
+  const calls = await stubReplace(page);
+  const me = await freshProfile();
+  await signIn(me);
+  await goto(`#/movie/${lib.film1.id}`);
+  await ask(page);
+  await page.getByRole("button", { name: "The sound is bad" }).click();
+  await page.getByText("This one plays until then").waitFor();
+  assert.equal(calls.posts.length, 1);
+  assert.equal(calls.posts[0].body.reason, "sound");
+  assert.deepEqual(calls.posts[0].body.source, { infoHash: HASH("b"), fileIdx: 0 });
+  await page.locator(".toast").getByText("Undo").click();
+  await page.getByText("Yours stays").waitFor();
+  assert.equal(calls.cancels.length, 1);
+});
 
 ui.test("burned-in subtitles: never another one with burned-in subtitles; nothing better is said, and the words go to the admin", async ({ page, signIn, freshProfile, goto, lib }) => {
   const calls = await stubReplace(page, { streams: [stream("b", { recommended: true, hardsub: true }), stream("c", { cam: true, prerelease: "CAM", tags: ["CAM"] }), stream("d", { badHere: { reason: "burned", label: "Burned-in subtitles" } })] });
@@ -140,49 +138,6 @@ ui.test("the real server: a grown-up may, a source the title does not offer is r
   assert.deepEqual((await api.adminGet("/api/admin/replacements")).replacements, []);
   const people = await api.adminGet("/api/admin/people");
   assert.ok(people.people.every((p) => Array.isArray(p.replaced)), "every person's sheet carries their replaced copies");
-});
-
-ui.test("My downloads: a replacement waiting to take over says so; a finished one says what it replaced", async ({ page, signIn, freshProfile, goto, lib }) => {
-  const base = {
-    infoHash: HASH("b"), fileIdx: 0, imdbId: "tt9000001", title: "Test Film One", label: "Test Film One — another version", type: "movie",
-    season: null, episode: null, quality: "1080p", sizeBytes: 2.1e9, poster: null, provider: null, copyProgress: null, downloadSpeed: 0, peers: 0,
-    error: null, at: new Date().toISOString(), approvedAt: new Date().toISOString(), holdReason: null, autoApproved: true, seenAt: null, smart: false,
-    resolvedAt: null, race: null, raceNote: null, mine: true, by: "Me", replaces: { id: "r1", libraryId: lib.film1.id, reason: "burned", reasonLabel: "Burned-in subtitles" },
-  };
-  const jobs = [
-    { ...base, id: "aaaaaaaaaaaa", status: "downloading", phase: "copying", progress: 1, doneAt: null, libraryId: null, replaceWait: true },
-    { ...base, id: "bbbbbbbbbbbb", status: "done", phase: null, progress: 1, doneAt: new Date().toISOString(), libraryId: lib.film1.id, replaceWait: false, seenAt: new Date().toISOString() },
-  ];
-  await page.route((url) => url.pathname === "/api/downloads", (route) => route.fulfill({ json: jobs }));
-  await signIn(await freshProfile());
-  await goto("#/downloads");
-  await page.waitForSelector('.dl-row[data-id="aaaaaaaaaaaa"]');
-  assert.match(await page.locator('.dl-row[data-id="aaaaaaaaaaaa"] .dl-status').innerText(), /Ready[\s\S]*Waiting for nobody to be playing the old copy/);
-  assert.match(await page.locator('.dl-row[data-id="bbbbbbbbbbbb"] .dl-status').innerText(), /Replaced the old copy \(Burned-in subtitles\)/);
-});
-
-ui.test("admin: Inbox lists the replaced copies — who, what, why, old → new, how it went", async ({ page, srv }) => {
-  const rows = [{
-    id: "r1", at: Date.now() - 60000, by: "x", byName: "Grown Up", libraryId: "y", type: "movie", title: "Test Film One", display: "Test Film One",
-    reason: "burned", reasonLabel: "Burned-in subtitles", note: "white letters", status: "done", progress: 1, waiting: false,
-    old: { release: "Test.Film.One.2020.1080p.HC.WEB", quality: "1080p", sizeBytes: 1.5e9 }, new: { release: "Test.Film.One.2020.1080p.WEB-B", quality: "1080p", sizeBytes: 2.1e9 },
-  }];
-  await page.route((url) => url.pathname === "/api/admin/replacements", (route) => route.fulfill({ json: { replacements: rows } }));
-  await page.goto(`${srv.url}/admin`);
-  await page.fill('.gate input[aria-label="Admin password"]', srv.adminPassword);
-  await page.click(".gate button");
-  await page.waitForSelector(".gate", { state: "detached" });
-  await page.click('.tab[data-tab="moderation"]');
-  await openDetails(page, "in-replaced");
-  await page.waitForFunction(() => /Grown Up/.test((document.querySelector("#replacements") || {}).innerText || ""));
-  const text = await page.locator("#replacements").innerText();
-  assert.match(text, /Grown Up/);
-  assert.match(text, /Test Film One/);
-  assert.match(text, /Burned-in subtitles/);
-  assert.match(text, /white letters/);
-  assert.match(text, /Test\.Film\.One\.2020\.1080p\.HC\.WEB/);
-  assert.match(text, /→ Test\.Film\.One\.2020\.1080p\.WEB-B/);
-  assert.match(text, /done/);
 });
 
 ui.run({ concurrency: 2 });

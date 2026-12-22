@@ -3,7 +3,7 @@
 // so CardDecor.kt never holds a style value of its own. The processors are handed in to keep this
 // pure (card-decor.test.tsx).
 
-export type Processors = {
+type Processors = {
   color: (c: unknown) => number | null | undefined;
   boxShadow: (s: unknown) => unknown;
   backgroundImage: (s: unknown) => unknown;

@@ -244,12 +244,20 @@ const masterText = (rungs, query, fmt) => {
 // For jit's producer, in place of "-c:v copy". `vf`: the whole filter chain
 // when the source is HDR and gets tone-mapped (tonemap.js), else null and the
 // rendition's own scale is used.
+//
+// ONE_HEADER_X264: what "ultrafast" needs added to write superfast's header.
+// In fMP4 one init segment serves the whole film, whichever producer made the
+// piece — this machine may fall behind (presetNow) between two of them, and
+// jit makes the piece somebody waits for at ultrafast (fastArgs).
+const ONE_HEADER_X264 = "8x8dct=1:bframes=3:b-adapt=0:b-pyramid=normal:cabac=1:weightp=1:weightb=1";
 const encVideoArgs = (rung, { vf = null, fmt = null } = {}) => {
   const r = rateFor(rung.name, rung.h);
+  const preset = require("./encbudget").presetNow(); // superfast; ultrafast while this machine is behind real time
   return [
     "-c:v", "libx264",
     // the same picture the single-rendition encode makes (remux.js)
-    "-preset", require("./encbudget").presetNow() /* superfast; ultrafast while this machine is behind real time */,
+    "-preset", preset,
+    ...(fmt === "fmp4" && preset === "ultrafast" ? ["-x264-params", ONE_HEADER_X264] : []),
     "-crf", "18",
     "-pix_fmt", "yuv420p",
     "-profile:v", "high",
@@ -549,6 +557,11 @@ const master = async (entry, { key, input, http = false, query = {}, jit, sound 
 // request): `base` is the copy's input ({ url, extra }), the rest is added.
 // Resolves null when the rendition cannot be described (the probe failed) —
 // the caller answers 404.
+// Is there such a rendition of this file at all? (No 480p of a film that is
+// 360 lines high.) The playlist route asks, so it never lists pieces the
+// segment route then refuses.
+const hasRendition = async (key, input, name) =>
+  name === "copy" || describe({ facts: await probe(key, input), top: name === "h264" ? "h264" : "copy", lower: true, anyRate: true }).some((r) => r.name === name);
 const encInput = async (base, { key, name, top, fmt, audio, http = false, jit, label = "", need = false, hw = false, why = "", sound = null }) => {
   const f = await probe(key, base.url, { http });
   const rung = describe({ facts: f, top: name === "h264" ? "h264" : top || "copy", lower: true, anyRate: true }).find((r) => r.name === name);
@@ -628,6 +641,8 @@ const audioFromQuery = (a) => Math.max(0, Math.min(31, parseInt(a, 10) || 0));
 
 module.exports = {
   master,
+  hasRendition,
+  ONE_HEADER_X264,
   encInput,
   describe,
   masterText,

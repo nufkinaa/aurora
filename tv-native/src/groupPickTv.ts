@@ -7,7 +7,7 @@ import type {GroupCard, GroupMember, GroupOptions, GroupSession, GroupSettings, 
 import {WORDS, currentPick, hasNextPick, limitLabel, playsHere, secondsLeft, stepOf, timeLeft} from './groupPick';
 
 // ---------- which view ----------
-export type TvView = 'loading' | 'failed' | 'tutorial' | 'start' | 'lobby' | 'swipe' | 'waiting' | 'result' | 'nomatch' | 'vibe' | 'vibed' | 'thinking' | 'ai' | 'chosen' | 'ended';
+type TvView = 'loading' | 'failed' | 'tutorial' | 'start' | 'lobby' | 'swipe' | 'waiting' | 'result' | 'nomatch' | 'vibe' | 'vibed' | 'thinking' | 'ai' | 'chosen' | 'ended';
 export const viewOf = (o: {
   options: GroupOptions | null;
   optionsFailed: boolean;
@@ -89,19 +89,6 @@ export const countdown = (s: Pick<GroupSession, 'deadline' | 'now' | 'limitSec'>
   return {text: timeLeft(s, sinceMs), frac: s.deadline ? Math.max(0, Math.min(1, left / whole)) : 0, left};
 };
 
-// ---------- the people ----------
-/** The small words on a person's chip. */
-export const badgesOf = (m: GroupMember, phase: GroupSession['phase']): string[] => {
-  const out: string[] = [];
-  if (m.host) out.push(WORDS.hostBadge);
-  if (m.role === 'screen') out.push(WORDS.screenBadge);
-  if (m.away) out.push(WORDS.awayBadge);
-  if (phase === 'swiping' && m.role === 'voter' && m.done) out.push(WORDS.doneBadge);
-  return out;
-};
-/** While swiping: "Done", or how far a person is ("4 of 20"). */
-export const personProgress = (m: GroupMember, deckLength: number): string =>
-  m.done ? WORDS.doneBadge : deckLength ? `${Math.min(m.answered, deckLength)} of ${deckLength}` : '';
 /** "Let Aurora pick": a voting seat as the seats draw it — its ribbon full and
  *  "Done" once its vibe is in (a seat's vibe is one answer of one). */
 export const vibeSeat = (m: GroupMember): GroupMember => ({...m, done: !!m.vibed, answered: m.vibed ? 1 : 0});
@@ -127,9 +114,9 @@ export const pickCount = (s: GroupSession): string => {
 
 // ---------- Play ----------
 /** groupPickApi.playTarget's answer, turned into the screen the TV opens. */
-export type PlayTarget = {kind: 'library'; id: string; type: 'movie' | 'show'} | {kind: 'discover'; imdbId: string; type: 'movie' | 'show'} | null;
-export type DetailItem = {id: string; type: 'movie' | 'show'; title: string; year?: number; cover?: string | null; poster?: string | null; backdrop?: string | null; genres?: string[]; imdbId?: string; source: 'stream' | 'downloaded'};
-export type PlayRoute = {screen: 'Player'; params: {id: string; title: string}} | {screen: 'Detail'; params: {item: DetailItem}} | null;
+type PlayTarget = {kind: 'library'; id: string; type: 'movie' | 'show'} | {kind: 'discover'; imdbId: string; type: 'movie' | 'show'} | null;
+type DetailItem = {id: string; type: 'movie' | 'show'; title: string; year?: number; cover?: string | null; poster?: string | null; backdrop?: string | null; genres?: string[]; imdbId?: string; source: 'stream' | 'downloaded'};
+type PlayRoute = {screen: 'Player'; params: {id: string; title: string}} | {screen: 'Detail'; params: {item: DetailItem}} | null;
 export const routeFor = (target: PlayTarget, card: GroupCard): PlayRoute => {
   if (!target) return null;
   // a library film: straight into the player (the player fetches /api/item)

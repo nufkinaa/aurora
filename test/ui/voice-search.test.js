@@ -4,23 +4,17 @@
 // they are said, the final words run the same server search as typing
 // (/api/search?voice=1 — the server tidies "search for the movie …"), the
 // person's language is the one listened in and the switch changes it for them
-// everywhere, and refusals and silences are said in words. Desktop and phone,
-// both looks.
-//
-// VOICE_SHOTS=<folder> keeps a screenshot of each look/size while listening
-// and after the answer (for a person to look at).
+// everywhere, and refusals and silences are said in words.
 const assert = require("node:assert/strict");
-const fs = require("fs");
-const path = require("path");
 const { suite, PHONE, DESKTOP } = require("./helpers");
 // an async check is asked from the test's side (support/poll.js says why)
 const { pollPage } = require("./support/poll");
 
 const ui = suite();
-const BOX = '.screen input[type="search"]';
-const MIC = "#app .search-box .search-mic";
+const BOX = "#find:visible, #find-own:visible"; // the bar's field; a phone's is on the screen
+const MIC = ".search-mic";
 const PANEL = "#app .voice-panel";
-const SHOTS = process.env.VOICE_SHOTS || "";
+const fieldIs = (page, text) => page.waitForFunction((t) => [...document.querySelectorAll("#find, #find-own")].some((f) => f.offsetParent && f.value === t), text);
 
 // The fake: every recogniser the page makes is kept on window.__voice, and the
 // test says what it "hears".
@@ -70,18 +64,11 @@ const last = (page) => page.evaluate(() => {
 });
 const hear = (page, how, text) => page.evaluate(([how, text]) => window.__voice.last[how](text), [how, text]);
 const listening = (page) => page.waitForFunction((sel) => document.querySelector(sel)?.classList.contains("listening"), MIC);
-const resultsAre = (page, want) =>
-  page.waitForFunction((w) => JSON.stringify([...document.querySelectorAll("#app .screen > .grid .card")].map((c) => (c.getAttribute("aria-label") || "").split(",")[0])) === JSON.stringify(w), want);
+const best = (page, title) => page.waitForFunction((t) => (document.querySelector(".find-body:not(.stale) .find-best .find-title") || {}).textContent === t, title);
 const panelText = (page) => page.evaluate((sel) => {
   const p = document.querySelector(sel);
   return p && !p.classList.contains("hidden") ? p.querySelector(".voice-text").textContent : null;
 }, PANEL);
-const shot = async (page, name) => {
-  if (!SHOTS) return;
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
-};
-
 for (const viewport of [DESKTOP, PHONE]) {
   const where = `${viewport === PHONE ? "phone" : "desktop"}`;
   ui.test(`(${where}) the mic: words as they are said, then the search — the sentence tidied by the server`, { viewport }, async ({ page, goto, signIn, freshProfile, api }) => {
@@ -93,7 +80,7 @@ for (const viewport of [DESKTOP, PHONE]) {
     // the mic sits in the field, inside the box, and nothing is wider than the screen
     const mic = page.locator(MIC);
     await mic.waitFor();
-    const [boxRect, micRect] = await Promise.all([page.locator("#app .search-box").boundingBox(), mic.boundingBox()]);
+    const [boxRect, micRect] = await Promise.all([page.locator(".find:visible, .find-field:visible").boundingBox(), mic.boundingBox()]);
     assert.ok(micRect.x >= boxRect.x && micRect.x + micRect.width <= boxRect.x + boxRect.width + 1, "the mic is outside the field");
     assert.ok(micRect.width >= 36 && micRect.height >= 36, `the mic is too small to press: ${micRect.width}x${micRect.height}`);
     assert.equal(await mic.getAttribute("aria-label"), "Search by voice");
@@ -109,19 +96,18 @@ for (const viewport of [DESKTOP, PHONE]) {
 
     // the words, as they come, in the field
     await hear(page, "partial", "search for the");
-    await page.waitForFunction((b) => document.querySelector(b).value === "search for the", BOX);
+    await fieldIs(page, "search for the");
     await hear(page, "partial", "search for the movie test film");
-    await page.waitForFunction((b) => document.querySelector(b).value === "search for the movie test film", BOX);
+    await fieldIs(page, "search for the movie test film");
     assert.equal(await page.locator(BOX).evaluate((n) => n.classList.contains("voice-interim")), true);
     assert.equal(await panelText(page), "Listening in English", "while words are coming, they are the message; the line says the language");
-    await shot(page, `listening-${viewport === PHONE ? "phone" : "desktop"}`);
 
     // the final words: the server's search, and its tidied words in the field
     const asked = page.waitForRequest((req) => /\/api\/search\?v=2&q=search%20for%20the%20movie%20test%20film%20one&commit=1&voice=1/.test(req.url()));
     await hear(page, "final", "search for the movie test film one");
     await asked;
-    await resultsAre(page, ["Test Film One"]);
-    await page.waitForFunction((b) => document.querySelector(b).value === "test film one", BOX);
+    await best(page, "Test Film One");
+    await fieldIs(page, "test film one");
     assert.equal(await mic.evaluate((n) => n.classList.contains("listening")), false);
     assert.equal(await page.locator(PANEL).evaluate((n) => n.classList.contains("hidden")), true);
     assert.equal(await page.locator(BOX).evaluate((n) => n.classList.contains("voice-interim")), false);
@@ -130,7 +116,6 @@ for (const viewport of [DESKTOP, PHONE]) {
       const r = await fetch(`/api/profiles/${id}/searches`).then((x) => x.json()).catch(() => null);
       return r && r.items && r.items[0] === "test film one";
     }, me.id);
-    await shot(page, `answered-${viewport === PHONE ? "phone" : "desktop"}`);
   });
 }
 
@@ -150,12 +135,12 @@ ui.test("a season and an episode find the show; numbers said as words are digits
   await page.click(MIC);
   await listening(page);
   await hear(page, "final", "play test show season one episode two");
-  await resultsAre(page, ["Test Show"]);
-  assert.equal(await page.inputValue(BOX), "test show");
+  await best(page, "Test Show");
+  assert.equal(await page.locator(BOX).inputValue(), "test show");
   await page.click(MIC);
   await listening(page);
   await hear(page, "final", "test film two");
-  await resultsAre(page, ["Test Film Two"]);
+  await best(page, "Test Film Two");
 });
 
 ui.test("the language: the person's, else the browser's; the switch changes it for them everywhere", async ({ page, goto, signIn, freshProfile, api }) => {
@@ -230,7 +215,7 @@ ui.test("refused, blocked, silence: said in words; Escape stops listening and pu
   await listening(page);
   await hear(page, "partial", "test show");
   await hear(page, "fail", "no-speech");
-  await resultsAre(page, ["Test Show"]);
+  await best(page, "Test Show");
 
   // Escape while listening: back to what was typed, nothing searched
   await page.locator(BOX).fill("dune");
@@ -239,7 +224,7 @@ ui.test("refused, blocked, silence: said in words; Escape stops listening and pu
   await hear(page, "partial", "something else");
   await page.locator(BOX).press("Escape");
   await page.waitForFunction((sel) => !document.querySelector(sel).classList.contains("listening"), MIC);
-  assert.equal(await page.inputValue(BOX), "dune");
+  assert.equal(await page.locator(BOX).inputValue(), "dune");
   assert.equal((await last(page)).aborted, true);
   assert.equal(await page.locator(PANEL).evaluate((n) => n.classList.contains("hidden")), true);
 
@@ -248,7 +233,7 @@ ui.test("refused, blocked, silence: said in words; Escape stops listening and pu
   await listening(page);
   await hear(page, "partial", "test film one");
   await page.click(MIC);
-  await resultsAre(page, ["Test Film One"]);
+  await best(page, "Test Film One");
 
   // typing takes over from the microphone
   await page.click(MIC);

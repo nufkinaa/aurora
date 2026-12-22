@@ -20,7 +20,7 @@
 // answer when nothing changed), so React.memo(Row) / React.memo(Card) hold.
 
 export type MergeItem = {id?: string; imdbId?: string; title?: string; seriesKey?: string} & Record<string, unknown>;
-export type MergeRow<T extends MergeItem = MergeItem> = {id: string; title?: string; items: T[]} & Record<string, unknown>;
+type MergeRow<T extends MergeItem = MergeItem> = {id: string; title?: string; items: T[]} & Record<string, unknown>;
 export type MergeHome<T extends MergeItem = MergeItem> = {hero: T[]; rows: MergeRow<T>[]} & Record<string, unknown>;
 
 export type Look = {
@@ -33,7 +33,7 @@ export type Look = {
   heroIndex?: number;
 };
 export type Mode = 'quiet' | 'idle' | 'away';
-export type Locks = {
+type Locks = {
   keepRows: number;
   cards: Record<string, {keep: number; floor: number}>;
   focus: {rowId: string; key: string; index: number} | null;
@@ -84,7 +84,7 @@ const sameList = <T,>(a: T[], b: T[]) => a.length === b.length && a.every((x, i)
  *   lock.floor  the shelf is at least this long (held cards fill it) — "idle"
  *   lock.pin    {key, index}: this card stays at `index` (rule 3)
  */
-export function mergeItems<T extends MergeItem>(
+function mergeItems<T extends MergeItem>(
   shownIn: T[] | null | undefined,
   freshIn: T[] | null | undefined,
   lock: {keep?: number; floor?: number; pin?: {key: string; index: number} | null} = {},
@@ -154,7 +154,7 @@ export function mergeItems<T extends MergeItem>(
 /** A live shelf's cards (homeMerge.js rule 6): the new answer's, in its order,
  *  unchanged cards as the same objects, the focused one at its index while
  *  the answer still has it, nothing held. */
-export function mergeLive<T extends MergeItem>(
+function mergeLive<T extends MergeItem>(
   shownIn: T[] | null | undefined,
   freshIn: T[] | null | undefined,
   pin: {key: string; index: number} | null = null,
@@ -211,7 +211,7 @@ export function locksFor(mode: Mode, look: Look = {}, rows: {id: string}[] = [])
 }
 
 /** Do two answers show the same thing (same order, same data)? */
-export function sameHome(a: MergeHome | null | undefined, b: MergeHome | null | undefined): boolean {
+function sameHome(a: MergeHome | null | undefined, b: MergeHome | null | undefined): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
   const ha = a.hero || [];

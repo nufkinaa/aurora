@@ -74,7 +74,7 @@ router.get("/api/admin/usage", adminOnly, (req, res) => {
 ${tel.text()}` });
 });
 
-// Error reports, timings and control counts — the admin's "App health" page.
+// Error reports, timings and control counts — the admin's Activity.
 // ?app= &version= &model= &level= narrow the errors; ?device= &net= the timings.
 router.get("/api/admin/telemetry", adminOnly, (req, res) => {
   const pick = (v, re) => (typeof v === "string" && re.test(v) ? v : "");

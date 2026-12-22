@@ -1,5 +1,5 @@
 // Real watch time (2026-11-04, elia: "71 hours for one 40 min episode only 1
-// person has seen"). docs/watch-time.md has the research and the whole story.
+// person has seen").
 //
 // What used to happen: every player reports "Watching <title>" every 5 s,
 // PAUSED OR NOT, and a session's watch time was the wall clock from its first

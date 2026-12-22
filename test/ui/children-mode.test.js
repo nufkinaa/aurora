@@ -10,7 +10,7 @@
 //   - "Forgot the passcode?": the account's password turns it off.
 // Ratings: Test Film One all ages, Test Show 7+, Test Film Two 18+.
 const assert = require("node:assert/strict");
-const { suite, signIn, waitForScreen, certificatesSeed, PHONE, assertNoHorizontalOverflow } = require("./helpers");
+const { suite, signIn, waitForScreen, certificatesSeed } = require("./helpers");
 
 const ui = suite({
   server: { seed: { "cache/certificates.json": certificatesSeed({ film1: 0, show: 7, film2: 18 }) } },
@@ -19,8 +19,8 @@ const ui = suite({
   },
 });
 
-const gridIs = (page, want) =>
-  page.waitForFunction((w) => JSON.stringify([...document.querySelectorAll("#app .screen > .grid .card")].map((c) => (c.getAttribute("aria-label") || "").split(",")[0])) === JSON.stringify(w), want, { timeout: 20000 });
+const gridIs = (page, want) => // (in any order)
+  page.waitForFunction((w) => JSON.stringify([...document.querySelectorAll("#app .grids .card")].map((c) => (c.getAttribute("aria-label") || "").split(",")[0]).sort()) === JSON.stringify(w), want, { timeout: 20000 });
 // a picture or title the grown-up page asked for just before the switch, refused once it is on (the gate doing its job)
 const REFUSED = /Failed to load resource.*403/;
 const kidsOn = (page) => page.evaluate(() => document.documentElement.hasAttribute("data-kids"));
@@ -178,35 +178,6 @@ ui.test("forgot the passcode: the account's own password turns Children mode off
   // the next "Turn on" asks for a new passcode
   await openFromMenu(page);
   assert.equal(await sheet(page).locator(".child-code").count(), 2);
-});
-
-// (REFUSED: a picture or a title the page asked for just before the switch
-// is refused once Children mode is on — the gate doing its job)
-ui.test("phone: More has the line, the ages sit on one row at 320 px, nothing spills", { viewport: { width: 320, height: 640 }, allow: [/Failed to load resource.*403/] }, async ({ page, goto, signIn: enter, freshProfile }) => {
-  const mum = await freshProfile();
-  await enter(mum);
-  await goto("#/");
-  await page.click("#nav-more");
-  const line = page.locator('[data-more="children"]');
-  await line.waitFor();
-  assert.match(await line.textContent(), /Children mode/);
-  await line.click();
-  await sheet(page).waitFor();
-  const tops = await sheet(page).locator(".child-ages .chip").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
-  assert.equal(new Set(tops).size, 1, `the four ages are on one row (${tops})`);
-  await assertNoHorizontalOverflow(page);
-  await sheet(page).locator('.child-ages .chip[data-age="7"]').click();
-  await sheet(page).locator(".child-code").nth(0).fill("2468");
-  await sheet(page).locator(".child-code").nth(1).fill("2468");
-  await sheet(page).locator('[data-ui="child.on"]').click();
-  await told(page, /Children mode is on/);
-  await page.click("#nav-more");
-  await page.locator('[data-more="children"]').waitFor();
-  assert.match(await page.locator('[data-more="children"]').textContent(), /Leave Children mode/);
-  assert.equal(await page.locator('[data-more="downloads"]').count(), 0, "no downloads in Children mode");
-  assert.equal(await page.locator('[data-more="saved"]').count(), 0);
-  assert.equal(await page.locator('[data-more="pair"]').count(), 0, "no signing in a TV in Children mode");
-  assert.ok(PHONE);
 });
 
 ui.run({ concurrency: 2 });

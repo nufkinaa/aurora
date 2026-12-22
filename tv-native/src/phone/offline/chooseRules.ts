@@ -11,10 +11,10 @@ export const CHOOSE_SIZES = [
   {quality: '720', label: '720p'},
   {quality: '480', label: '480p'},
 ];
-export const PRETICK = 3;
+const PRETICK = 3;
 
 /** Where one episode stands on this device. ready: on the server · later: not yet — a wish. */
-export type Standing = 'saved' | 'saving' | 'wished' | 'ready' | 'later';
+type Standing = 'saved' | 'saving' | 'wished' | 'ready' | 'later';
 export type ChooseEp = {
   season: number;
   episode: number;

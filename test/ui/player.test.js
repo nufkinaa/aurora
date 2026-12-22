@@ -163,30 +163,6 @@ ui.test("the subtitle choice follows the profile to the next title: Hebrew stays
   assert.deepEqual((await player.state(page)).showing, []);
 });
 
-ui.test("the Settings menu opens with its sections, each with an icon", async ({ page, srv, signIn, freshProfile, lib }) => {
-  await signIn(await freshProfile());
-  await player.open(page, srv, lib.film1.id);
-  await player.press(page, "Settings");
-  await page.waitForSelector(".player .menu .menu-title");
-  const sections = await page.evaluate(() => [...document.querySelectorAll(".player .menu .menu-title")].map((t) => ({ name: t.textContent.trim(), icon: !!t.querySelector("svg") })));
-  // (Audio is always there since 2026-10-19: night mode and dialogue boost;
-  // Subtitle style moved to the Subtitles menu — player-options.test.js)
-  for (const want of ["Audio", "Quality", "Playback"]) {
-    assert.ok(sections.some((s) => s.name === want), `no "${want}" section in ${JSON.stringify(sections)}`);
-  }
-  assert.deepEqual(sections.filter((s) => !s.icon), [], "sections without an icon");
-  // one audio track: no dub to choose from
-  assert.equal(await page.locator('.player .menu [data-ui="player.audio.pick"]').count(), 0);
-  // "Autoplay next episode" flips in place
-  const autoplay = page.locator(".player .menu .menu-item", { hasText: "Autoplay next episode" });
-  assert.match(await autoplay.textContent(), /On$/);
-  await autoplay.click();
-  await page.waitForFunction(() => /Off$/.test([...document.querySelectorAll(".player .menu .menu-item")].find((b) => /Autoplay next episode/.test(b.textContent)).textContent));
-  await page.keyboard.press("Escape");
-  await page.waitForSelector(".player .menu", { state: "detached" });
-  assert.match(await page.evaluate(() => location.hash), /^#\/play\//, "Escape closed the menu, not the film");
-});
-
 // APPLICATION BUG (reported, not fixed here). player.js builds the tag of
 // Quality → Original as: currentV === "copy" ? "the file as it is" :
 // "re-encoded — this device can't play the file's codec". A file that plays

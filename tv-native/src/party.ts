@@ -30,7 +30,7 @@ AsyncStorage.getItem(DEVICE_KEY)
 let clockOffset: number | null = null;
 let samples: (ClockSample & {at: number})[] = [];
 export const serverNow = () => Date.now() + (clockOffset || 0);
-export const clockKnown = () => clockOffset != null;
+const clockKnown = () => clockOffset != null;
 const syncClock = () => {
   for (let i = 0; i < 5; i++) setTimeout(() => send({type: 'party_ping', t0: Date.now()}), i * 250);
 };

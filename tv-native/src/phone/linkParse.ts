@@ -25,7 +25,7 @@
 //   (aurora-phone://<same hash path> works too: aurora-phone://movie/<id>, aurora-phone://pair/<CODE>)
 import {codeOk, tidyCode} from '../groupPick';
 
-export type LinkItem = {id: string; title: string; type?: 'movie' | 'show'; imdbId?: string; source?: 'stream' | 'downloaded'} & Record<string, unknown>;
+type LinkItem = {id: string; title: string; type?: 'movie' | 'show'; imdbId?: string; source?: 'stream' | 'downloaded'} & Record<string, unknown>;
 export type PhoneLink =
   | {kind: 'item'; action: 'play' | 'detail'; item: LinkItem}
   | {kind: 'party'; code: string}
