@@ -39,6 +39,11 @@ describe('the episode Play means', () => {
     const p = placeIn(four, state({e1: seen(NOW), e2: seen(NOW - 90 * DAY), e3: seen(NOW - 90 * DAY), e4: seen(NOW - 90 * DAY)}));
     expect(p.ep!.episode).toBe(2);
   });
+  test('one only looked into does not take the place of the one really being watched; with no other it counts', () => {
+    expect(placeIn(four, state({e2: at(900, NOW - DAY), e3: at(60, NOW)})).ep!.episode).toBe(2);
+    expect(placeIn(four, state({e2: at(900, NOW - DAY), e3: at(4, NOW)})).ep!.episode).toBe(2);
+    expect(placeIn(four, state({e3: at(60, NOW)})).ep!.episode).toBe(3);
+  });
   test('all of it seen: Watch again, from the first', () => {
     const p = placeIn(four, state(Object.fromEntries([1, 2, 3, 4].map(n => [`e${n}`, seen(NOW + n)]))));
     expect(p).toMatchObject({done: true, share: 1});

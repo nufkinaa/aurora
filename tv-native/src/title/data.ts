@@ -141,6 +141,8 @@ export type Place = {
 };
 // seen this long before the one just finished: it was another round
 const AGAIN_MS = 14 * 86400e3;
+/** Opened for a moment is not watching it (the server's src/media/continuerow.js has the same two rules). */
+const peeked = (p: Progress) => !p.finished && p.position < Math.min(120, p.duration > 0 ? p.duration / 4 : 120);
 
 /** What Play means here: the film, or the episode this person is at (`want`: the one the card named). */
 export function placeIn(t: Title, s: ProfileState | null, want: At | null = null): Place {
@@ -152,11 +154,13 @@ export function placeIn(t: Title, s: ProfileState | null, want: At | null = null
       const all = t.seasons.filter(x => x.number > 0).flatMap(airedOf);
       const when = (p: Progress | null) => p?.updatedAt || 0;
       // The one touched last; of those ticked in one go, the furthest.
-      let last: {e: Ep; p: Progress} | null = null;
-      for (const e of all) {
+      const seen = all.flatMap(e => {
         const p = progressOf(t, s, e);
-        if (p && when(p) >= (last ? when(last.p) - 2000 : 0)) last = {e, p};
-      }
+        return p && (p.finished || p.position > 10) ? [{e, p}] : [];
+      });
+      const watched = seen.filter(x => !peeked(x.p));
+      let last: {e: Ep; p: Progress} | null = null;
+      for (const x of watched.length ? watched : seen) if (when(x.p) >= (last ? when(last.p) - 2000 : 0)) last = x;
       if (!last) ep = all[0] || null;
       else if (!last.p.finished) ep = last.e;
       else {
