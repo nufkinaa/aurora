@@ -15,6 +15,7 @@ import {
 } from "../remote.js";
 import { PLAY_ON } from "../playOnWords.js";
 import { ls } from "../store.js";
+import { land } from "../land.js";
 
 const LAST_KEY = "aurora-remote-last";
 const buzz = (ms = 8) => { try { navigator.vibrate?.(ms); } catch {} };
@@ -335,7 +336,7 @@ export const renderRemote = async (root, params = {}) => {
   settle();
   setView("now");
   paint();
-  if (!matchMedia("(pointer: coarse)").matches) setTimeout(() => (screen.dataset.state === "playing" ? playBtn : where).focus({ preventScroll: true }), 60);
+  if (!matchMedia("(pointer: coarse)").matches) setTimeout(() => land(screen.dataset.state === "playing" ? playBtn : where), 60);
 
   const onBack = (e) => { e.preventDefault(); leave(); };
   document.addEventListener("ui-back", onBack);

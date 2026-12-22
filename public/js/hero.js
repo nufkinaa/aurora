@@ -3,6 +3,7 @@
 import { el, icons, artUrl, pictureWait } from "./ui.js";
 import { horizon } from "./horizon.js";
 import { ls } from "./store.js";
+import { land } from "./land.js";
 
 const imdbOf = (item) => {
   const m = /tt\d+/.exec(String(item.imdbId || "")) || /tt\d+/.exec(String(item.seriesKey || ""));
@@ -117,23 +118,27 @@ export const hero = (first, { tag = "h1", cls = "" } = {}) => {
   const node = el("section", { class: `hero ${cls}`.trim() }, art, say);
   let line = null;
   let shown = null;
+  let newest = null; // the picture asked for last: only that one may take the others away
 
   const paintArt = (item, swap) => {
     const { w, wide } = sizesFor(node.isConnected ? node : box());
     const tries = picturesFor(item, wide);
     const img = el("img", { class: "hero-img", alt: "", decoding: "async" });
     img.fetchPriority = "high";
+    newest = img;
+    const alone = () => { for (const old of [...art.children]) if (old !== img) { old.classList.remove("in"); setTimeout(() => old.remove(), 700); } };
     const next = () => {
       const src = tries.shift();
-      if (!src) return img.remove();
+      if (!src) { if (img === newest) alone(); return img.remove(); } // (no picture is better than another title's)
       img.classList.toggle("soft", !tries.length && src === (item.cover || item.poster));
       img.src = artUrl(src, w);
     };
     img.addEventListener("error", next);
     img.addEventListener("load", () => {
+      if (img !== newest) return img.remove();
       aim(img);
       img.classList.add("in");
-      for (const old of [...art.children]) if (old !== img) { old.classList.remove("in"); setTimeout(() => old.remove(), 700); }
+      alone();
     });
     art.append(img);
     next();
@@ -159,7 +164,7 @@ export const hero = (first, { tag = "h1", cls = "" } = {}) => {
       el("div", { class: "hero-do" }, spec.actions),
       spec.after || null,
     ].filter(Boolean));
-    if (at >= 0) say.querySelectorAll(".hero-do > *")[at]?.focus({ preventScroll: true });
+    if (at >= 0) land(say.querySelectorAll(".hero-do > *")[at]);
     const now = horizon(spec.p || 0, { sun: spec.sun, dim: spec.dim });
     if (line) line.replaceWith(now); else node.append(now);
     line = now;

@@ -12,6 +12,7 @@ import { track } from "../usage.js";
 import { attachMenu, warmMyList } from "../cardmenu.js";
 import { monthWeeks, cellOf, monthInfo, monthKeys, firstPick, monthOf, monthPick, addDays } from "../calgrid.js";
 import { playNow } from "../playnow.js";
+import { land } from "../land.js";
 
 const AFTER = 8; // titles listed from the chosen day on
 let kept = {}; // back from a title: the same month, day and place
@@ -128,7 +129,7 @@ export const renderCalendar = async (root) => {
     const first = side.querySelector(".cal-title");
     if (!first) return;
     if (viewWidth() < 1100) side.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
-    first.focus({ preventScroll: true });
+    land(first);
   };
 
   const pickDay = (key, focus = false) => {

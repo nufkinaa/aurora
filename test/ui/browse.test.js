@@ -91,6 +91,22 @@ ui.test("Back from a title lands on the same genre and the same place", async ({
   assert.equal(await page.textContent(".genres .on"), "Comedy");
 });
 
+ui.test("phone: far down a long page, Back lands on the poster you left", { viewport: PHONE }, async ({ page, goto, signIn, freshProfile }) => {
+  await catalogue(page, (q) => ({ items: Array.from({ length: 60 }, (_, i) => film(+q.page * 60 + i)), hasMore: +q.page < 5 }));
+  await signIn(await freshProfile());
+  await goto("#/movies");
+  await page.waitForFunction(() => { scrollTo(0, document.documentElement.scrollHeight); return document.querySelectorAll(".grids .card").length > 260; }, null, { polling: 100 });
+  const top = () => page.evaluate(() => Math.round(document.querySelector('.grids .card[aria-label^="Popular 200"]').getBoundingClientRect().top));
+  await page.evaluate(() => scrollBy(0, document.querySelector('.grids .card[aria-label^="Popular 200"]').getBoundingClientRect().top - 200));
+  await page.waitForTimeout(300);
+  const was = await top();
+  await page.click(card("Popular 200"));
+  await page.waitForFunction(() => location.hash.startsWith("#/discover/"));
+  await page.goBack();
+  await page.waitForSelector(card("Popular 200"));
+  await page.waitForFunction((w) => Math.abs(document.querySelector('.grids .card[aria-label^="Popular 200"]').getBoundingClientRect().top - w) < 12, was);
+});
+
 ui.test("My List: a title leaves the page at once, Undo puts it back where it was, and the server knows both", async ({ page, goto, signIn, freshProfile, api, lib }) => {
   const me = await freshProfile();
   await save(api, me, [lib.film2.id, lib.film1.id, lib.show.id]); // latest added first

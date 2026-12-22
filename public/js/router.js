@@ -1,6 +1,6 @@
 // Hash router. Routes render into #app; overlays (player) stack on top so
 // Back works naturally on TVs.
-import { $$ } from "./ui.js";
+import { $$, emptyState } from "./ui.js";
 import { goTo } from "./back.js";
 import { leavePlace, backToPlace } from "./place.js";
 
@@ -99,6 +99,22 @@ const leave = () => {
 };
 export const _leaving = leaving; // (read-only, for tests)
 
+// The code of a page did not come (a bad line): asked for once more, and if that
+// was not enough the page says so.
+const LOST = /dynamically imported module|Importing a module script failed/i;
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const open = async (r, host, params) => {
+  try { return await r.render(host, params); } catch (err) { if (!LOST.test(err && err.message)) throw err; }
+  await pause(900);
+  if (!host.isConnected) return null;
+  try { return await r.render(host, params); } catch (err) {
+    if (LOST.test(err && err.message) && host.isConnected) {
+      host.replaceChildren(emptyState({ title: "This page didn't open", text: "The connection dropped on the way.", action: { label: "Try again", onclick: () => location.reload() } }));
+    }
+    throw err;
+  }
+};
+
 const render = async () => {
   const hash = location.hash || "#/";
   const path = hash.replace(/^#/, "");
@@ -131,7 +147,7 @@ const render = async () => {
     host.className = "route-host";
     host.style.display = "contents";
     appRoot.append(host);
-    const drawn = r.render(host, params);
+    const drawn = open(r, host, params);
     untilLeave(backToPlace(host, hash));
     const cleanup = await drawn;
     if (my !== renderSeq) {

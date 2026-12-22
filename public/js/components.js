@@ -9,6 +9,7 @@ import { attachRowArrows } from "./rowArrows.js";
 import { attachMenu, openCardMenu } from "./cardmenu.js";
 import { warmTitle } from "./prefetch.js";
 import { warmFirst, warmAllowed, warmScrolling } from "./warm.js";
+import { land } from "./land.js";
 
 export const openItem = (item) => {
   // A made-up card (a party to join) knows where it goes.
@@ -270,7 +271,7 @@ export const patchShelf = (section, items, { title = null, sub = null } = {}) =>
     if (node) {
       next.classList.add("card-swap");
       node.replaceWith(next);
-      if (focused) next.focus({ preventScroll: true });
+      if (focused) land(next);
     } else scroller.append(next);
   }
   for (let i = nodes.length - 1; i >= upTo; i--) {
@@ -278,7 +279,7 @@ export const patchShelf = (section, items, { title = null, sub = null } = {}) =>
     // (a live shelf's focused card that is gone: focus to the one before it)
     const refocus = live && active && nodes[i].contains(active);
     nodes[i].remove();
-    if (refocus && scroller.lastElementChild) scroller.lastElementChild.focus({ preventScroll: true });
+    if (refocus && scroller.lastElementChild) land(scroller.lastElementChild);
   }
   scroller._rowItems = items;
   if (title != null) {

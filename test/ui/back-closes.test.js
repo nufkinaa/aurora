@@ -2,7 +2,7 @@
 // (public/js/back.js): a dialog, a menu, a dialog opened from a menu's line,
 // and a page opened from inside a sheet comes back to where the sheet was.
 const assert = require("node:assert/strict");
-const { suite, DESKTOP } = require("./helpers");
+const { suite, DESKTOP, PHONE } = require("./helpers");
 const ui = suite();
 
 const settle = (page) => page.waitForTimeout(260);
@@ -106,3 +106,26 @@ ui.test("a page opened the moment a sheet closes stays open, and Back from it le
 });
 
 ui.run({ concurrency: 2 });
+
+ui.test("phone: a sheet is pulled down to put it away; a small pull lets it go back", { viewport: PHONE }, async ({ page, goto, signIn, freshProfile }) => {
+  await signIn(await freshProfile());
+  await goto("#/");
+  await dialog(page, "Pull me");
+  await settle(page);
+  const cdp = await page.context().newCDPSession(page);
+  const pull = async (far) => {
+    const b = await page.locator(".modal").boundingBox();
+    const x = b.x + b.width / 3, y = b.y + 24;
+    const at = (dy) => [{ x, y: y + dy }];
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+    for (let dy = 0; dy <= far; dy += 10) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(dy) }); await page.waitForTimeout(24); }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+  await pull(50);
+  await page.waitForTimeout(400);
+  assert.equal(await open(page), 1);
+  assert.equal(await page.evaluate(() => document.querySelector(".modal").style.transform), "");
+  await pull(160);
+  await page.waitForFunction(() => !document.querySelector(".ui-overlay"));
+  assert.equal(await page.evaluate(() => location.hash || "#/"), "#/");
+});

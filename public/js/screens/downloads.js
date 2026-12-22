@@ -21,6 +21,7 @@ import { whenWords, shareOf } from "../onway.js";
 import { yourFilesSection } from "../localview.js";
 import { sinceWords } from "../settings/lines.js";
 import { timeLeft } from "../components.js";
+import { land } from "../land.js";
 
 const DAY = 86400e3;
 const FAILED_FOR = 7 * DAY; // a failed one is forgotten
@@ -248,8 +249,8 @@ export const renderDownloads = async (root) => {
       const it = r.it;
       const name = `S${it.season} E${it.episode}`;
       const small = el("small", {});
-      const x = el("button", { type: "button", class: "icon-btn focusable", "aria-label": `Remove ${name}`, "data-ui": "saved.remove", html: icons.close, onclick: () => { removeCopies([it.id]); undo.focus({ preventScroll: true }); } });
-      const undo = el("button", { type: "button", class: "btn small quiet focusable", hidden: true, onclick: () => { keepCopies([it.id]); x.focus({ preventScroll: true }); } }, "Undo");
+      const x = el("button", { type: "button", class: "icon-btn focusable", "aria-label": `Remove ${name}`, "data-ui": "saved.remove", html: icons.close, onclick: () => { removeCopies([it.id]); land(undo); } });
+      const undo = el("button", { type: "button", class: "btn small quiet focusable", hidden: true, onclick: () => { keepCopies([it.id]); land(x); } }, "Undo");
       const n = el("div", { class: "line pair" }, el("button", { type: "button", class: "line-go-main focusable", "data-ui": "saved.play", onclick: () => { dlg.close("ok"); play(it); } }, el("b", { dir: "auto" }, `${name}${it.title && it.title !== it.showTitle ? ` · ${it.title}` : ""}`), small), undo, x);
       n._set = (now) => { small.textContent = now.out ? "Removed" : facts(now); n.toggleAttribute("data-out", !!now.out); undo.hidden = !now.out; x.hidden = !!now.out; };
       return n;

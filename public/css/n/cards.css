@@ -23,9 +23,9 @@
 /* arrows at the ends of a row, for a mouse (js/rowArrows.js) */
 .row { position: relative; } .row-nav { position: absolute; z-index: 3; top: calc(var(--row-nav-y, 50%) - 70px); height: 140px; width: calc(var(--x) - 4px); display: none; place-items: center; color: #fff; opacity: 0; pointer-events: none; transition: opacity 160ms, transform 160ms; } .row-nav svg { width: 30px; height: 30px; filter: drop-shadow(0 2px 8px #000); } .row-nav.prev { left: 0; } .row-nav.next { right: 0; }
 @media (hover: hover) and (min-width: 861px) { .row-nav { display: grid; } .row.can-prev:hover .prev, .row.can-next:hover .next { opacity: .78; pointer-events: auto; } .row-nav:hover { opacity: 1 !important; transform: scale(1.12); } }
-.row-all { margin-inline-start: 14px; font-size: .95rem; font-weight: 600; letter-spacing: 0; color: var(--ink-3); } .row-all:hover { color: var(--ink); }
+.row-all { margin-inline-start: 14px; font-size: .95rem; font-weight: 600; letter-spacing: 0; color: var(--ink-3); } @media (hover: hover) { .row-all:hover { color: var(--ink); } }
 /* a landscape card's own menu, at the end of its words */
-.card-words { position: relative; padding-inline-end: 34px; } .card-more { position: absolute; right: -8px; top: -4px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; color: var(--ink-3); } .card-more svg { width: 20px; height: 20px; } .card-more:hover { color: #fff; background: var(--fill); }
+.card-words { position: relative; padding-inline-end: 34px; } .card-more { position: absolute; right: -8px; top: -4px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; color: var(--ink-3); } .card-more svg { width: 20px; height: 20px; } @media (hover: hover) { .card-more:hover { color: #fff; background: var(--fill); } }
 @media (max-width: 1000px) { .grid { grid-template-columns: repeat(auto-fill, minmax(146px, 1fr)); } }
 @media (max-width: 760px) {
   .row { margin-bottom: 28px; } .row-title { font-size: 1.18rem; margin-bottom: 6px; } .row-scroller { gap: 11px; padding-top: 6px; }
