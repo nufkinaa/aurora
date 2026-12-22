@@ -81,17 +81,6 @@ def smooth(t):
     return t * t * (3 - 2 * t)
 
 
-# ---- the shelves' left fade -------------------------------------------------
-# Over a row's first `contentLeft` dp, so a card slid past the edge melts instead of ending in
-# a cut. 64x64, not 64x1: the Mi TV drew one-pixel-high ramps as nothing at all. A shade
-# warmer than --bg so it sits in the ambient.
-FADE = (13, 14, 24)
-rowfade = Image.new('RGBA', (64, 64))
-rowfade.putdata([(FADE[0], FADE[1], FADE[2], round(255 * (1 - smooth(x / 63)))) for _ in range(64) for x in range(64)])
-path = os.path.join(ASSETS, 'row-fade.png')
-rowfade.save(path, optimize=True)
-print('row-fade.png baked')
-
 # ---- the rail's moving hue --------------------------------------------------
 # One soft white disc the nav rail tints and drifts (a texture under a transform is free).
 G = 96
@@ -107,7 +96,7 @@ glow.save(path, optimize=True)
 print('aurora_glow.png baked')
 
 # ---- the card shades ---------------------------------------------------------
-# Vertical strips stretched over the card. 8 wide, not 1 (see row-fade).
+# Vertical strips stretched over the card. 8 wide, not 1: the Mi TV drew one-pixel ramps as nothing at all.
 SHADE = (5, 6, 12)  # #05060c
 SHADE_H = 256
 

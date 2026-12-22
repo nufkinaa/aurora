@@ -2,7 +2,7 @@
 // (AuroraRowView.kt), so it slides in the same frame as the ring. Cards are placed by their index and sit
 // in recycled slots; those that can be on screen are mounted, and a few more the way focus travels.
 import React, {useCallback, useImperativeHandle, useMemo, useRef, useState} from 'react';
-import {Image, TVFocusGuideView, useWindowDimensions, View} from 'react-native';
+import {TVFocusGuideView, useWindowDimensions, View} from 'react-native';
 import {styles} from './Row';
 import {defer} from '../motion';
 import {isLowRam} from '../perfTier';
@@ -11,7 +11,6 @@ import {assignSlots, outside} from '../shelfPool';
 import AuroraRow from '../specs/AuroraRowNativeComponent';
 import theme from '../theme';
 
-const ROW_FADE = require('../assets/row-fade.png');
 const LEAD = 1; // cards left of the focused one once the strip has slid
 type Focus = {requestTVFocus?: () => void};
 export type StripApi = {focus: () => void};
@@ -120,9 +119,6 @@ export default function Strip<T>({
           ),
         )}
       </AuroraRow>
-      <View style={styles.fade} pointerEvents="none">
-        <Image source={ROW_FADE} style={styles.fadeImg} resizeMode="stretch" fadeDuration={0} />
-      </View>
     </TVFocusGuideView>
   );
 }

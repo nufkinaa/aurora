@@ -16,6 +16,14 @@ class RowMathTest {
     assertEquals(0.0, RowMath.slideTarget(3, 136.0, 1, 0), 0.0) // all of it fits
   }
 
+  @Test fun aCardThatHasPassedMelts() {
+    assertEquals(1f, RowMath.passed(84.0, 84.0, 136.0), 0f)
+    assertEquals(1f, RowMath.passed(900.0, 84.0, 136.0), 0f)
+    assertEquals(0.5f, RowMath.passed(84.0 - 0.4 * 136.0, 84.0, 136.0), 0.01f)
+    assertEquals(0f, RowMath.passed(84.0 - 136.0, 84.0, 136.0), 0f)
+    assertEquals(1f, RowMath.passed(0.0, 84.0, 0.0), 0f) // no geometry yet
+  }
+
   @Test fun aSlotKnowsItsCardByItsLeftEdge() {
     assertEquals(0, RowMath.indexOfLeft(84.0, 84.0, 136.0, 20))
     assertEquals(7, RowMath.indexOfLeft(84.0 + 7 * 136.0 + 1.5, 84.0, 136.0, 20)) // a dp or so off

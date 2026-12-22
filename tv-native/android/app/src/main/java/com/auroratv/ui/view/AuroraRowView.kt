@@ -52,7 +52,23 @@ class AuroraRowView(context: Context) : ReactViewGroup(context) {
 
   private fun apply() {
     translationX = PixelUtil.toPixelFromDIP(value.toFloat())
+    melt()
     cull.moved()
+  }
+
+  /** The cards that have slid past the row's start, under the menu, melt away. */
+  private fun melt() {
+    for (i in 0 until childCount) {
+      val c = getChildAt(i)
+      val a = RowMath.passed(PixelUtil.toDIPFromPixel(c.left.toFloat()) + value, contentLeft, step)
+      if (c.alpha != a) c.alpha = a
+    }
+  }
+
+  // (React Native hands the slot to something else)
+  override fun onViewRemoved(child: View) {
+    super.onViewRemoved(child)
+    child.alpha = 1f
   }
 
   // ---- drawing: only the cards on screen, from left to right ----------------------------------
@@ -61,6 +77,7 @@ class AuroraRowView(context: Context) : ReactViewGroup(context) {
   private val order = PaintOrder()
 
   override fun dispatchDraw(canvas: Canvas) {
+    melt() // (a slot may stand for another card by now)
     order.begin(childCount) { getChildAt(it).left }
     cull.beginDraw()
     super.dispatchDraw(canvas)

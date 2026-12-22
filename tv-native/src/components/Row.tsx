@@ -11,7 +11,7 @@
 // press. The cards sit in recycled SLOTS (shelfPool.ts), so a step hands a
 // mounted card a new title instead of building one.
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {View, Text, Image, StyleSheet, TVFocusGuideView, useWindowDimensions} from 'react-native';
+import {View, Text, StyleSheet, TVFocusGuideView, useWindowDimensions} from 'react-native';
 import Card, {CARD_W, CARD_H, FRAME_W, FRAME_H} from './Card';
 import {HeroItem} from '../api';
 import {cardFocused} from '../holdHint';
@@ -25,11 +25,6 @@ import {assignSlots, outside} from '../shelfPool';
 import {pinFocused, Pin} from '../shelfPin';
 import AuroraRow from '../specs/AuroraRowNativeComponent';
 import theme from '../theme';
-
-// The page colour melting to clear over the row's left margin, so a card that
-// has slid past the edge fades out instead of ending in a cut. A baked PNG: a
-// gradient style did not draw on the Mi TV.
-const ROW_FADE = require('../assets/row-fade.png');
 
 const {colors, fontSize, spacing, CLEARANCE, CANCEL} = theme;
 
@@ -356,9 +351,6 @@ function Row({
             );
           })}
         </AuroraRow>
-        <View style={styles.fade} pointerEvents="none">
-          <Image source={ROW_FADE} style={styles.fadeImg} resizeMode="stretch" fadeDuration={0} />
-        </View>
       </TVFocusGuideView>
     </View>
   );
@@ -400,9 +392,5 @@ export const styles = StyleSheet.create({
   // it is set from the tallest thing a slot can hold. `alignSelf: flex-start`
   // stops the track stretching to the row's full width.
   track: {alignSelf: 'flex-start'},
-  // Over the cards, under the rail, whose icons stand on plain ground. It is clear where the ring of a
-  // focused first card begins, and no taller than the cards: above them the horizon's light goes on.
-  fade: {position: 'absolute', left: 0, top: CLEARANCE.above - 6, bottom: CLEARANCE.below - 6, width: spacing.contentLeft - 10},
-  fadeImg: {position: 'absolute', left: 0, top: 0, width: spacing.contentLeft - 10, height: '100%'},
   slot: {position: 'absolute', top: 0},
 });
