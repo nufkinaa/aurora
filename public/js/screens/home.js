@@ -186,6 +186,7 @@ export const renderHome = async (root) => {
   const cleanups = [];
   const pid = state.profile?.id;
   const kids = !!state.profile?.kids;
+  const madeFor = kidsTag(pid);
 
   // The page's own outline while the first answer is on its way.
   const outline = () => el("div", { "aria-hidden": "true" },
@@ -233,15 +234,19 @@ export const renderHome = async (root) => {
     warmTitle(spec.item);
   };
   paintTop(data);
-  if (!top && !data.rows.some((r) => (r.items || []).length)) {
-    screen.append(emptyState({
+  const under = el("div", {});
+  screen.append(under);
+  // Nothing at all to show: the page says so, for as long as that is true.
+  let nothing = null;
+  const paintNothing = (home) => {
+    under.className = top ? "under-hero" : "no-hero";
+    if (top || home.rows.some((r) => (r.items || []).length)) { nothing?.remove(); nothing = null; }
+    else if (!nothing) under.before(nothing = emptyState({
       title: kids ? "Nothing for this age yet" : "Nothing here yet",
       text: kids ? "Titles that fit appear here by themselves." : "Films and shows appear here as soon as they are in the library.",
     }));
-  }
-
-  const under = el("div", { class: top ? "under-hero" : "no-hero" });
-  screen.append(under);
+  };
+  paintNothing(data);
 
   // Someone is watching together right now: one line, one press to join.
   const parties = el("div", { class: "notes" });
@@ -452,6 +457,7 @@ export const renderHome = async (root) => {
     if (hold && shown.pick && fresh.pick) fresh.pick = shown.pick;
     if (!screen.isConnected) return;
     paintTop(fresh);
+    paintNothing(fresh);
     shown = { ...shown, lead: fresh.lead, pick: fresh.pick, heroKept: fresh.heroKept };
     applyFresh("quiet");
   };
@@ -523,6 +529,8 @@ export const renderHome = async (root) => {
     for (const t of ACTIVITY) document.removeEventListener(t, onActivity, { capture: true });
     clearTimeout(idleTimer);
     clearTimeout(viewTimer);
+    // (Children mode went on or off: what stood here was for somebody else)
+    if (kidsTag(pid) !== madeFor) return;
     // leaving Home ("away"): what comes back is the new answer, around the
     // place the viewer left (the shelves above it and the one they were in)
     if (fresh && pending && shown) {
