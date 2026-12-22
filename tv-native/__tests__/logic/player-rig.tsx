@@ -12,9 +12,10 @@ jest.mock('react-native', () => {
   const stub = jest.requireActual('./rn-stub.js');
   return {
     ...stub,
-    Animated: {...stub.Animated, multiply: (a: unknown) => a},
+    Animated: {...stub.Animated, multiply: (a: unknown) => a, add: (a: unknown) => a},
     ScrollView: 'ScrollView',
-    PanResponder: {create: () => ({panHandlers: {}})},
+    PanResponder: {create: (panHandlers: object) => ({panHandlers})},
+    AccessibilityInfo: {...stub.AccessibilityInfo, isScreenReaderEnabled: () => Promise.resolve(false)},
     Share: {share: () => Promise.resolve()},
     ActivityIndicator: 'ActivityIndicator',
     BackHandler: {
@@ -100,7 +101,7 @@ jest.mock('../../src/api', () => ({
   ...jest.requireActual('../../src/api'),
   imgSrc: (u: string | null) => (u ? {uri: u} : null),
   mediaHeaders: () => ({}),
-  assetUrl: (u: string | null) => (u ? `http://srv${u}` : null),
+  assetUrl: (u: string | null) => (u ? (/^file:/.test(u) ? u : `http://srv${u}`) : null),
   api: new Proxy(
     {},
     {
@@ -168,12 +169,16 @@ export const wait = async (ms: number) => {
   for (let left = ms; left > 0; left -= 250) await act(async () => void jest.advanceTimersByTime(Math.min(250, left)));
 };
 export const settle = () => wait(60);
-export const open = async (item: Props, params: Props = {}, answer?: unknown) => {
-  mockServer.item = answer || ((id: string) => (id === 's1' ? show : {...item, id}));
+export const render = async (screen: React.ReactElement) => {
   await act(async () => {
-    tree = TestRenderer.create(<Player route={{params: {id: item.id, title: item.showTitle || item.title, ...params}} as never} navigation={nav as never} />);
+    tree = TestRenderer.create(screen);
   });
   await wait(500);
+};
+export const drawn = () => tree.root;
+export const open = async (item: Props, params: Props = {}, answer?: unknown) => {
+  mockServer.item = answer || ((id: string) => (id === 's1' ? show : {...item, id}));
+  await render(<Player route={{params: {id: item.id, title: item.showTitle || item.title, ...params}} as never} navigation={nav as never} />);
 };
 export const report = async (t: number, ahead = 30) => {
   await act(async () => mockVideo.props.onProgress({currentTime: t, playableDuration: t + ahead, seekableDuration: 0}));

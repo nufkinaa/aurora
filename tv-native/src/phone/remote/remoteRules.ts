@@ -4,13 +4,6 @@ import {PLAY_ON} from '../../remote/playOnWords';
 import type {NowState} from '../../remote/protocol';
 import type {Device} from './controller';
 
-/** Where the film is now: the TV's last word, moved on by the time since. Never past the end. */
-export const livePos = (v: {position: number; at: number; paused: boolean; buffering?: boolean; duration: number}, now: number) => {
-  if (v.paused || v.buffering) return v.position;
-  const p = v.position + Math.max(0, now - v.at) / 1000;
-  return v.duration ? Math.min(v.duration, p) : p;
-};
-
 /** `by` seconds from `pos`, inside the film. */
 export const skipTo = (pos: number, by: number, duration: number) => Math.max(0, Math.min(duration || Infinity, pos + by));
 

@@ -1,43 +1,63 @@
 // The phone app's pure rules: what a finger means
 // on the player, what a link opens, how a save to the phone is picked and
 // described.
-import {decideDrag, deltaLabel, levelAfter, pinchVerdict, seekTarget, zoneOf, SEEK_SPAN_S} from '../../src/phone/player/gestures';
+import {crossed, decideDrag, levelAfter, makeTaps, pinchVerdict, seekTarget, SEEK_SPAN_S, sideOf} from '../../src/phone/player/gestures';
 import {parsePhoneLink, shareLink} from '../../src/phone/linkParse';
 import {defaultSound, fromNative, fromSaver, jobLook, markOf, markWords, nextSaved, noRoomText, pickOption, roomFor, sizeText, soundLabel} from '../../src/phone/offline/rules';
 import {isWeakPhone} from '../../src/phone/lowEnd';
 import {progressLine, shouldOffer, SNOOZE_MS} from '../../src/phone/update/rules';
 
-describe('player gestures', () => {
-  test('a drag says what it is only past a few px, sideways first', () => {
-    expect(decideDrag(5, 3, 100, 400)).toBeNull();
-    expect(decideDrag(30, 10, 100, 400)).toBe('seek');
-    expect(decideDrag(-30, 29, 100, 400)).toBe('seek');
-    expect(decideDrag(4, -40, 100, 400)).toBe('brightness'); // left half
-    expect(decideDrag(4, -40, 300, 400)).toBe('volume'); // right half
+describe('a finger on the film', () => {
+  const screen = {width: 800, height: 400};
+  test('a drag says what it is once it has gone a little way, and sideways wins', () => {
+    expect(decideDrag(5, 3, {x: 100, y: 200}, screen)).toBeNull();
+    expect(decideDrag(30, 10, {x: 100, y: 200}, screen)).toBe('seek');
+    expect(decideDrag(-30, 29, {x: 100, y: 200}, screen)).toBe('seek');
+    expect(decideDrag(4, -40, {x: 100, y: 200}, screen)).toBe('light');
+    expect(decideDrag(4, -40, {x: 700, y: 200}, screen)).toBe('sound');
   });
-  test('a full-width scrub moves SEEK_SPAN_S, less for a short film, clamped', () => {
+  test('a pull from the top or the foot of the screen is the system’s', () => {
+    expect(decideDrag(0, 40, {x: 100, y: 6}, screen)).toBeNull();
+    expect(decideDrag(0, -40, {x: 700, y: 396}, screen)).toBeNull();
+  });
+  test('a screen’s width is SEEK_SPAN_S, half the film for a short one, and never past its ends', () => {
     expect(seekTarget(600, 400, 400, 7200)).toBe(600 + SEEK_SPAN_S);
-    expect(seekTarget(30, 400, 400, 60)).toBe(59); // span 30 for a 60 s film, end-1
+    expect(seekTarget(0, 400, 400, 200)).toBe(100);
+    expect(seekTarget(30, 400, 400, 60)).toBe(59);
     expect(seekTarget(10, -400, 400, 7200)).toBe(0);
   });
-  test('levels: up is more, clamped to 0..1', () => {
+  test('levels: up is more, from nothing to all of it', () => {
     expect(levelAfter(0.5, -70, 200)).toBeCloseTo(1);
     expect(levelAfter(0.5, 70, 200)).toBeCloseTo(0);
     expect(levelAfter(0.5, 0, 200)).toBe(0.5);
   });
-  test('pinch: spread fills, close fits, in between nothing', () => {
+  test('two fingers: apart fills, together fits, in between nothing', () => {
     expect(pinchVerdict(100, 120)).toBe('fill');
     expect(pinchVerdict(100, 85)).toBe('fit');
     expect(pinchVerdict(100, 102)).toBeNull();
     expect(pinchVerdict(0, 300)).toBeNull();
   });
-  test('zones and the scrub label', () => {
-    expect(zoneOf(10, 300)).toBe('left');
-    expect(zoneOf(150, 300)).toBe('middle');
-    expect(zoneOf(290, 300)).toBe('right');
-    expect(deltaLabel(80)).toBe('+1:20');
-    expect(deltaLabel(-45)).toBe('−0:45');
-    expect(deltaLabel(3725)).toBe('+1:02:05');
+  test('the sides are a third each', () => {
+    expect(sideOf(10, 300)).toBe(-1);
+    expect(sideOf(150, 300)).toBe(0);
+    expect(sideOf(290, 300)).toBe(1);
+  });
+  test('a place of the film is felt as the marker passes it, either way', () => {
+    expect(crossed([30, 90], 20, 31)).toBe(true);
+    expect(crossed([30, 90], 31, 20)).toBe(true);
+    expect(crossed([30, 90], 31, 80)).toBe(false);
+  });
+  test('taps: a lone one shows at once and hides late; two are a jump, and each quick one after them another', () => {
+    const t = makeTaps();
+    expect(t.tap(1, 1000, true)).toEqual({now: 'show'});
+    expect(t.tap(1, 1200, true)).toEqual({now: {jump: 1}});
+    expect(t.tap(1, 1700, false)).toEqual({now: {jump: 1}});
+    // (the other side, or too late: a new beginning)
+    expect(t.tap(-1, 1800, false)).toEqual({later: 'hide'});
+    expect(t.tap(-1, 1900, false)).toEqual({now: {jump: -1}});
+    expect(t.tap(-1, 4000, false)).toEqual({later: 'hide'});
+    expect(t.tap(0, 9000, false)).toEqual({later: 'hide'});
+    expect(t.tap(0, 9100, false)).toEqual({now: 'fill'});
   });
 });
 

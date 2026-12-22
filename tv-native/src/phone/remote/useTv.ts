@@ -5,7 +5,8 @@ import type {RemoteState} from '../../remote/protocol';
 import {showToast} from '../../toast';
 import {phoneNative} from '../native';
 import {command, Device} from './controller';
-import {livePos, skipTo} from './remoteRules';
+import {livePosition} from './playOnTv';
+import {skipTo} from './remoteRules';
 
 const SEEK_HOLDS_MS = 3000;
 const SKIP_HOLDS_MS = 2500;
@@ -40,7 +41,7 @@ export function useTv(d: Device | null, state: RemoteState | null) {
       if (!live.current.gone) draw(n => n + 1);
     };
     const buzz = () => phoneNative.haptic('tick');
-    const at = () => livePos(v, Date.now());
+    const at = () => livePosition(v, v.at);
     const cmd = async (what: string, args: Record<string, unknown> = {}) => {
       const to = live.current.d;
       if (!to) return {ok: false};

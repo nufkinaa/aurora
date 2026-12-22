@@ -1,8 +1,4 @@
-// [play-on-tv] "Play on TV" in the phone's player (PhoneChrome's top bar):
-// there only while a TV is on. It hands the TV what this player plays — the
-// title, this second, these subtitles and this audio (the player's own remote
-// state, remote/player.ts) — and once the TV has it, this player pauses and
-// the remote for that TV comes up.
+// "Play on TV" in the player, there only while a TV is on: what plays here goes on there.
 import React from 'react';
 import {activePlayer} from '../../remote/player';
 import {PLAY_ON} from '../../remote/playOnWords';

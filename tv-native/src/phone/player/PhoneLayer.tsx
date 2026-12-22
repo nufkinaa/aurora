@@ -73,7 +73,7 @@ export default function PhoneLayer({p, shell, fxWhy, gear}: Props) {
           </Panel>
         )}
       />
-      {said && !locked ? <News key={s.note?.n || 'timing'} p={p} place={place} high={low || !!Card} /> : null}
+      {said && !locked ? <News key={s.note?.n || 'timing'} p={p} place={place} high={low || place.wide || !!Card} /> : null}
       {locked && shell.asks ? <Unlock shell={shell} /> : null}
     </View>
   );

@@ -70,6 +70,8 @@ export const addEvents = (p: Session) => {
 
   let path = '';
   p.onProgress = (d: OnProgressData) => {
+    // (a last word of the source before this one: it would be counted from the new one's beginning)
+    if (PHONE && !p.loadedUri) return;
     const now = Date.now();
     const at = toContent(p.clockBase, d.currentTime);
     const step = at - p.lastStep;

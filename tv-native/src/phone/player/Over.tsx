@@ -25,11 +25,11 @@ export const Skip = ({p, place}: {p: Session; place: Place}) => (
 );
 
 /** One line, with at most one thing to do about it. */
-export function News({p, place, high}: {p: Session; place: Place; /** the foot of the screen is taken */ high: boolean}) {
+export function News({p, place, high}: {p: Session; place: Place; /** the foot of the screen is taken: by the subtitles, a card, a panel */ high: boolean}) {
   const {note, skip, timing} = p.s;
   const text = note?.text || (note ? '' : timing?.text || '');
   const act = note?.act;
-  const at = high ? {top: place.top + KEY + 8} : {bottom: place.deck + (skip && !place.wide ? 60 : 0)};
+  const at = high ? {top: place.top + KEY + 8} : {bottom: place.deck + (skip ? 60 : 0)};
   return (
     <Arrive from={high ? -10 : 10} style={[GLASS, s.news, {left: place.side, maxWidth: Math.min(560, place.width - 2 * place.side)}, at]}>
       {text ? (
