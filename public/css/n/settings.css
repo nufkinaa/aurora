@@ -11,7 +11,7 @@
 .set-part > h3 { font-size: .95rem; font-weight: 620; letter-spacing: 0; color: var(--ink-3); }
 .set .line { padding: 13px 0; } .set .line:last-child { border-bottom-color: transparent; } .set-part > div > .line:last-child, .set-under > .line:last-child { border-bottom-color: var(--line); } .set-part > :last-child > .line:last-child { border-bottom-color: transparent; }
 .line-words { overflow-wrap: anywhere; }
-.line .val { flex: none; max-width: 46%; text-align: end; } .line-go { flex: none; display: block; margin-inline-end: -4px; color: var(--ink-3); } [dir="rtl"] .line-go { transform: scaleX(-1); }
+.line .val { flex: none; max-width: 56%; text-align: end; } .val > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .line-go { flex: none; display: block; margin-inline-end: -4px; color: var(--ink-3); } [dir="rtl"] .line-go { transform: scaleX(-1); }
 .line .val.done { color: var(--green); } .line.danger b { color: var(--red); }
 .line[aria-expanded="true"] .val { color: #fff; }
 .set .line .btn.small { flex: none; margin-inline-end: -12px; }
