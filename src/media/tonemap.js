@@ -509,6 +509,7 @@ const mapping = async (file, scale, from, o) => {
   if (v && !v.hdr) return { vf: scale };
   const { mtimeMs } = await fs.promises.stat(file);
   const f = await colourFacts(`${file}:${Math.floor(mtimeMs)}`, file, o);
+  if (!f && v && v.hdr) return { vf: null, early: enabled() && (await probeSupport()).ok }; // (it could not be looked at just now)
   if (!f || !isHdr(f)) return { vf: v && v.hdr ? null : scale };
   if (f.veto) return { vf: null };
   // (its own answer, not the one a stream of the same film goes by)

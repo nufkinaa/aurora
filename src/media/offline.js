@@ -149,6 +149,8 @@ const originalOf = (srcPath, caps = {}, audio = 0) => {
   if (play.mode === "direct" && (!web || keeps)) return { mode: "direct", track, sound: "", play };
   if (playpath.decide({ ...facts, container: "mp4", audio: [] }, device).mode !== "direct") return null;
   const t = facts.audio.find((x) => x.index === track);
+  // (Dolby Vision that is nothing without its own decoder says so no longer in a copied MP4)
+  if (web && playpath.ownDecoderOnly(facts.video)) return null;
   if (web) return { mode: "remux", track, sound: forWeb(t) };
   const heard = play.tracks.find((x) => x.index === track);
   return { mode: "remux", track, sound: !t || (heard && heard.audio !== "convert" && SOUND_IN_MP4.has(t.codec)) ? "own" : "full" };

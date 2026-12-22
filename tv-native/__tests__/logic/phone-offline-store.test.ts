@@ -100,10 +100,11 @@ test('half of it is here and the server now makes another file: that half goes, 
   done = false;
   let url = '/offline/file/f5?q=original';
   let refused = false;
+  let trouble = false;
   Object.assign(api, {
     item: async () => ({...film, id: 'f5'}),
     offlineOptions: async () => ({options: [...(refused ? [] : [{quality: 'original', sizeBytes: 100}]), {quality: '1080', sizeBytes: 50}], audio: []}),
-    offlinePrepare: async (_id: string, q: string) => (refused && q === 'original' ? {state: 'error', error: 'not here'} : {state: 'ready', url: q === 'original' ? url : '/offline/file/f5?q=1080', sizeBytes: 100}),
+    offlinePrepare: async (_id: string, q: string) => (trouble || (refused && q === 'original') ? {state: 'error', error: 'not here'} : {state: 'ready', url: q === 'original' ? url : '/offline/file/f5?q=1080', sizeBytes: 100}),
   });
   const here = () => store.offlineFor('f5')!;
   const again = async () => {
@@ -120,6 +121,14 @@ test('half of it is here and the server now makes another file: that half goes, 
   await again();
   expect(gone).toEqual([file]);
   expect(here()).toMatchObject({state: 'saving', from: `${url}|100`});
+  // the server has some trouble of its own: what is here stays
+  trouble = true;
+  await again();
+  expect(gone).toEqual([]);
+  expect(here()).toMatchObject({state: 'failed', quality: 'original', file});
+  trouble = false;
+  await store.resumeOffline('f5');
+  await later(30);
   // no longer given to this phone at all: the best that is
   refused = true;
   await again();

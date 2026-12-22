@@ -278,6 +278,26 @@ test("one picture of a film does not wait for its curves, nor is it kept without
   });
 });
 
+test("a season's pictures at once: its films are read one after another", async () => {
+  const children = [];
+  const spawn = io.spawn;
+  io.spawn = () => { const c = fakeReader(TEN); children.push(c); return c; };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  try {
+    await silent(async () => {
+      for (const f of [filmFile(), filmFile(), filmFile()]) await dv5.curvesHere(f);
+      for (let n = 1; n <= 3; n++) {
+        for (let i = 0; i < 200 && children.length < n; i++) await wait(10);
+        await wait(20);
+        assert.equal(children.length, n);
+        children[n - 1].send(0, 10);
+        children[n - 1].emit("close", 0);
+      }
+      await wait(50);
+    });
+  } finally { io.spawn = spawn; }
+});
+
 test("RPUs one picture late (an old mkvmerge) are put back where they belong", async () => {
   const child = fakeReader(TEN, { shifted: true });
   const film = await withReader(child, () => {

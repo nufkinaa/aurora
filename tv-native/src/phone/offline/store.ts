@@ -419,13 +419,13 @@ const inTurn = (id: string, profileId: string) => {
     return it?.state === 'queued' && it.bare ? drive(it) : undefined;
   });
 };
-/** Its turn has come: what the file is like. */
-async function fill(it: Saved): Promise<Saved> {
+/** Its turn has come: what the file is like. Null: it was taken off meanwhile. */
+async function fill(it: Saved): Promise<Saved | null> {
   const [item, got] = await Promise.all([api.item(it.id, it.profileId), lookAt(it.id)]);
   const spoken = it.speaks ? got.sounds.findIndex(t => !t.commentary && sameLang(t.language, it.speaks)) : -1;
   const audio = spoken >= 0 ? spoken : defaultSound(got.sounds, languages().heard, item.originalLanguage);
   put(it, {...copyAt(got, it.quality as OfflineQuality, audio), subs: subsOf(item as SaveItem), duration: item.duration || it.duration, bare: false});
-  return getFor(it.id, it.profileId)!;
+  return getFor(it.id, it.profileId);
 }
 
 /** What is here of it is no use for what comes now, and goes. True: it is whole already, and has landed. */
@@ -455,17 +455,23 @@ async function drive(first: Saved, quiet = false): Promise<SaveResult> {
   const halt = () => (driving.delete(k), 'stopped' as const);
   try {
     put(it, {state: 'preparing', error: null, why: null});
-    if (it.bare) it = await fill(it);
+    if (it.bare) {
+      const known = await fill(it);
+      if (!known) return halt();
+      it = known;
+    }
     const says = await phoneSays();
     let st = await api.offlinePrepare(it.id, it.quality, says, it.audio || 0);
-    if (st.state === 'error' && it.quality === 'original') {
-      // (begun when this phone was still given it: now the best that it is given)
+    if (st.state === 'error' && it.quality === 'original' && !(await lookAt(it.id)).options.some(o => o.quality === 'original')) {
+      // begun when this phone was still given it: now the best that it is given (any other trouble
+      // leaves what is here where it is, for Try again)
       if (await letHalfGo(it)) return 'started';
       const {audio} = it;
-      await fill(it);
+      const next = await fill(it);
+      if (!next) return halt();
+      it = {...next, audio};
       put(it, {audio});
-      it = getFor(it.id, it.profileId)!;
-      if (it.quality !== 'original') st = await api.offlinePrepare(it.id, it.quality, says, audio || 0);
+      st = await api.offlinePrepare(it.id, it.quality, says, audio || 0);
     }
     let misses = 0;
     while (st.state === 'queued' || st.state === 'working') {
@@ -481,11 +487,12 @@ async function drive(first: Saved, quiet = false): Promise<SaveResult> {
     if (!alive()) return halt();
     if (st.state !== 'ready' || !st.url) throw new Error(st.error || 'the server could not make it');
     const size = st.sizeBytes || it.sizeBytes || 0;
-    // The rest of another file does not fit onto what is here; and an original begun before `from` was
-    // noted may be another by now.
+    // The rest of another file does not fit onto what is here. (One begun before `from` was noted is
+    // known by its size.)
     const from = `${st.url}|${size}`;
-    if (it.file && (it.from ? it.from !== from : it.quality === 'original') && (await letHalfGo(it))) return 'started';
+    if (it.file && (it.from ? it.from !== from : it.sizeBytes !== size) && (await letHalfGo(it))) return 'started';
     if (!roomFor(size * (1 - (getFor(it.id, it.profileId)?.pct || 0)), await freeSpace())) throw new Error('no room');
+    if (!alive()) return halt();
     // (each profile its own file: a child's copy and a grown-up's are never one)
     const key = `${it.profileId}-${it.id}-${it.quality}${it.audio ? `-a${it.audio}` : ''}`;
     const r = await N!.save(key, getBaseUrl() + st.url, mediaHeaders(), `${fileName(it)}.${st.whole?.ext || 'mp4'}`, copyName(it), prefs.wifiOnly && !it.mobile);

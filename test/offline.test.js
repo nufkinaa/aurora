@@ -138,6 +138,7 @@ test("a picture the device cannot show has no original; Dolby Vision 5 is never 
     assert.equal(originalOf(f, { hevc: true }), null);
     on(PHONE, () => assert.equal(originalOf(f, { id: "x" }), null));
     on({ ...PHONE, hdr: ["hdr10", "dv"], dv: [5, 8] }, () => assert.equal(originalOf(f, { id: "x" }).mode, "direct"));
+    on({ ...PHONE, client: "web", hdr: ["hdr10", "dv"], dv: [5, 8] }, () => assert.equal(originalOf(f, { id: "x" }), null, "Safari on a screen with Dolby Vision"));
   });
 });
 

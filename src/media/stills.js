@@ -53,6 +53,8 @@ const shoot = async (videoPath, at, scale, quality, name, keepAs) => {
   const outFile = early ? soonOf(keepAs) : keepAs;
   if (early && (await fresh(outFile))) return outFile;
   const r = await spawnerLib().run(config.FFMPEG, ["-v", "error", "-ss", String(at), "-i", videoPath, "-frames:v", "1", "-vf", vf || scale, "-q:v", quality, "-y", outFile], { timeoutMs: 30000, maxBuffer: 64 * 1024, name, lower: true });
+  // (its colours were what failed: this film's pictures are cut without them from here on)
+  if (r.code !== 0 && vf && vf !== scale && require("./tonemap").vetoFile(videoPath, r.stderr)) return shoot(videoPath, at, scale, quality, name, keepAs);
   if (r.code !== 0 || !(await fs.promises.access(outFile).then(() => true, () => false))) return null;
   if (!early) fs.promises.rm(soonOf(keepAs), { force: true }).catch(() => {});
   return outFile;

@@ -382,7 +382,13 @@ const optValue = (p) => quoted(slashed(p).replace(/[\\':]/g, "\\$&"));
 const argValue = (p) => quoted(slashed(p));
 
 let parts = 0;
-const writeFilm = async (dir, cuts, peak) => {
+// One after another. A film read twice side by side (for a stream, and when it was quiet) is
+// written once: an encode may be opening those tables already. `again`: the part of a film read
+// so far, which a later start replaces.
+let writing = Promise.resolve();
+const writeFilm = (...a) => (writing = writing.catch(() => {}).then(() => writeTables(...a)));
+const writeTables = async (dir, cuts, peak, { again = false } = {}) => {
+  if (!again && (await readFilm(dir))) return;
   const part = `${dir}-${++parts}.part`;
   await fs.promises.rm(part, { recursive: true, force: true });
   await fs.promises.mkdir(part, { recursive: true });
@@ -421,6 +427,15 @@ const keyOf = (file, st) => crypto.createHash("md5").update(`${file}|${Math.floo
 const films = new Map(); // key -> { done: promise, seen, quiet, early: promise } being read
 const failed = new Map(); // key -> when reading it failed (not for every segment again)
 const RETRY_MS = 5 * 60 * 1000;
+// Quiet reads go one after another: an episode list asks for a whole season's pictures at once,
+// and the disk is the one people are watching from.
+let line = Promise.resolve();
+const myTurn = () => {
+  const before = line;
+  let done;
+  line = new Promise((r) => { done = r; });
+  return before.then(() => done);
+};
 
 /** The curves that are here already, for something that is not worth reading a film for now: `early`
  *  when there are none yet (they are then read when it is quiet). */
@@ -453,19 +468,17 @@ const curvesOf = async (file, { waitMs = 0, quiet = false } = {}) => {
     const own = job;
     films.set(key, own);
     own.done = (async () => {
-      const place = quiet ? await cpuworkLib().background.gate("light", { label: `${path.basename(file)} (Dolby Vision curves)` }) : null;
-      const at = Date.now();
+      const next = quiet ? await myTurn() : null;
+      let place = null;
       try {
+        if (quiet) place = await cpuworkLib().background.gate("light", { label: `${path.basename(file)} (Dolby Vision curves)` });
+        const at = Date.now();
         const meanwhile = quiet && (await readFilm(dir));
         if (meanwhile) return await answer(meanwhile, dir);
         const got = await readCurves(file, own.seen, { onChild: (c) => { require("../lib/children").track(c, "dv5"); if (place) place.attach(c); } });
         if (!got.ok && got.retry) throw new Error(got.why);
         const cuts = got.ok ? own.seen.cuts : [];
         const peak = own.seen.peak || DEFAULT_PEAK;
-        // (read twice side by side, for a stream and by the sweep: whoever is second leaves the
-        // tables an encode may be opening alone)
-        const theirs = await readFilm(dir);
-        if (theirs) return await answer(theirs, dir);
         if (cuts.length) await writeFilm(dir, cuts, peak);
         else {
           await fs.promises.mkdir(dir, { recursive: true });
@@ -475,6 +488,7 @@ const curvesOf = async (file, { waitMs = 0, quiet = false } = {}) => {
         return await answer((await readFilm(dir)) || { cuts: 0 }, dir);
       } finally {
         if (place) place.release();
+        if (next) next();
         if (films.get(key) === own) films.delete(key);
       }
     })();
@@ -491,7 +505,7 @@ const curvesOf = async (file, { waitMs = 0, quiet = false } = {}) => {
       const cuts = job.seen.cuts.slice();
       if (!cuts.length) return { ...(await plain()), early: true };
       const peak = job.seen.peak || DEFAULT_PEAK;
-      await writeFilm(`${dir}-early`, cuts, peak);
+      await writeFilm(`${dir}-early`, cuts, peak, { again: true });
       console.log(`[dv5] ${path.basename(file)}: started with the curves of its first ${Math.round(job.seen.until())} s; the rest is still being read`);
       return { ...filmAt(`${dir}-early`, { cuts: cuts.length, peak }), early: true };
     })();
