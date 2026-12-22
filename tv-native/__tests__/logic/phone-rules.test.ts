@@ -196,8 +196,8 @@ describe('the phone app’s update offer (phone/update/rules.ts)', () => {
     expect(shouldOffer(null, null, now)).toBe(false);
   });
   test('the progress line', () => {
-    expect(progressLine(0, 0)).toBe('Downloading…');
-    expect(progressLine(21 * 1024 ** 2, 42 * 1024 ** 2)).toBe('Downloading… 50% of 42.0 MB');
-    expect(progressLine(5 * 1024 ** 2, 0)).toBe('Downloading… 5.0 MB');
+    expect(progressLine(0, 0)).toBe('One moment');
+    expect(progressLine(21 * 1024 ** 2, 42 * 1024 ** 2)).toBe('50% of 42.0 MB');
+    expect(progressLine(5 * 1024 ** 2, 0)).toBe('5.0 MB');
   });
 });

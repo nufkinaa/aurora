@@ -35,7 +35,8 @@ export function useBack(back?: (() => void) | null) {
 const Room = createContext({short: false, tiny: false});
 export const useRoom = () => useContext(Room);
 
-const useKeys = () => {
+/** The keyboard's height, 0 while it is away. */
+export const useKeys = () => {
   const [keys, setKeys] = useState(() => Keyboard.metrics()?.height || 0);
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', e => setKeys(e.endCoordinates?.height || 0));

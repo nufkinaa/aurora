@@ -35,6 +35,8 @@ export const childModeChanged = (c: ChildChange) => {
     } catch {}
   });
 };
+/** While this device is the one asking, it follows the answer to it, not the socket's word of the same change. */
+export const own = {asking: false};
 /** What a server answer (a profile) says the limit is. */
 export const limitOf = (p: {kids?: {maxAge: number} | null; childMode?: {maxAge: number} | null} | null | undefined) => {
   const k = (p && (p.childMode || p.kids)) || null;

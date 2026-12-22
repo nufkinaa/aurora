@@ -1,9 +1,6 @@
-// The phone's update, the pure part (tested in __tests__/logic/phone-update.test.ts and
-// phone-rules.test.ts). The server announces the published phone build at
-// /phone-version.json — read out of public/aurora-phone.apk itself, with its size and
-// SHA-256 — and the app decides here whether to offer it, what each step says, and what
-// each failure means in plain words. Android's own installer asks the person to confirm:
-// the phone never installs anything by itself. "Later" holds that version back for a day.
+// The phone's update, the rules: the server says which build it has (/phone-version.json, read out of the
+// file itself), and here is decided whether to offer it, what each step says and what a failure means.
+// Android asks the person to confirm; nothing installs by itself. Later holds a version back for a day.
 
 export const SNOOZE_MS = 24 * 3600 * 1000;
 /** The first look after start-up waits this long (Home first, then the question). */
@@ -71,13 +68,13 @@ export const hasRoom = (size: number | null | undefined, free: number | null | u
 
 const mb = (b: number) => `${(b / 1024 ** 2).toFixed(b >= 100 * 1024 ** 2 ? 0 : 1)} MB`;
 export const spaceLine = (size: number, free: number) =>
-  `There isn't room on this phone for the update: it needs about ${mb(roomNeeded(size))} free, and ${mb(Math.max(0, free))} is. Free some space (Settings → Storage), then try again.`;
+  `There isn't room for it: it needs about ${mb(roomNeeded(size))} free, and ${mb(Math.max(0, free))} is. Make some room, then try again.`;
 
 /** The progress line under the bar while the new build comes down. */
 export const progressLine = (received: number, total: number): string => {
-  if (!total || total <= 0) return received > 0 ? `Downloading… ${mb(received)}` : 'Downloading…';
+  if (!total || total <= 0) return received > 0 ? mb(received) : 'One moment';
   const pct = Math.max(0, Math.min(100, Math.floor((received / total) * 100)));
-  return `Downloading… ${pct}% of ${mb(total)}`;
+  return `${pct}% of ${mb(total)}`;
 };
 
 // Android's DownloadManager: its states and its reasons (DownloadManager.PAUSED_* / ERROR_*).
@@ -89,11 +86,11 @@ const PAUSED_QUEUED_FOR_WIFI = 3;
 /** The line while it comes down: progress, or why it waits. */
 export function dmLine(s: DmStatus, sizeHint = 0): string {
   const total = s.total && s.total > 0 ? s.total : sizeHint;
-  if (s.status === 'pending') return 'Starting the download…';
+  if (s.status === 'pending') return 'One moment';
   if (s.status === 'paused') {
-    if (s.reason === PAUSED_WAITING_FOR_NETWORK || s.reason === PAUSED_QUEUED_FOR_WIFI) return 'Waiting for a connection — it carries on by itself.';
-    if (s.reason === PAUSED_WAITING_TO_RETRY) return "The server didn't answer — trying again in a moment.";
-    return 'Paused — it carries on by itself.';
+    if (s.reason === PAUSED_WAITING_FOR_NETWORK || s.reason === PAUSED_QUEUED_FOR_WIFI) return 'Waiting for a connection. It goes on by itself.';
+    if (s.reason === PAUSED_WAITING_TO_RETRY) return "The server didn't answer. It tries again in a moment.";
+    return 'Paused. It goes on by itself.';
   }
   return progressLine(s.bytes || 0, total);
 }
@@ -104,27 +101,28 @@ export const dmFraction = (s: DmStatus, sizeHint = 0) => {
   return total > 0 ? Math.max(0, Math.min(1, (s.bytes || 0) / total)) : 0;
 };
 
+const NO_ROOM = "There isn't enough free space on this phone. Make some room, then try again.";
 /** A download that stopped for good, in plain words. */
 export function dmFailure(reason: number | undefined): string {
   switch (reason) {
     case 1006: // ERROR_INSUFFICIENT_SPACE
-      return "There isn't enough free space on this phone for the update. Free some space, then try again.";
+      return NO_ROOM;
     case 1007: // ERROR_DEVICE_NOT_FOUND
       return "This phone's storage isn't available right now.";
     case 1001: // ERROR_FILE_ERROR
     case 1009: // ERROR_FILE_ALREADY_EXISTS
-      return "The update couldn't be saved on this phone — try again.";
+      return "The update couldn't be saved on this phone. Try again.";
     case 1008: // ERROR_CANNOT_RESUME
     case 1004: // ERROR_HTTP_DATA_ERROR
-      return 'The download broke off — try again.';
+      return 'The download broke off. Try again.';
     case 1002: // ERROR_UNHANDLED_HTTP_CODE
     case 1005: // ERROR_TOO_MANY_REDIRECTS
-      return "The server didn't hand the update over — try again in a while.";
+      return "The server didn't hand it over. Try again in a while.";
     case 404:
-      return 'The update is no longer on the server — it may have just been replaced. Try again.';
+      return 'It is no longer on the server: a newer one may have just come. Try again.';
     default:
-      if (reason && reason >= 400 && reason < 600) return `The server answered ${reason} — try again in a while.`;
-      return 'The download stopped — try again.';
+      if (reason && reason >= 400 && reason < 600) return `The server answered ${reason}. Try again in a while.`;
+      return 'The download stopped. Try again.';
   }
 }
 
@@ -143,7 +141,7 @@ export function verifyFailure(reason: string | undefined): string {
     case 'signer':
       return "That file wasn't signed by Aurora, so it was not installed.";
     default:
-      return "The update couldn't be checked — try again.";
+      return "The update couldn't be checked. Try again.";
   }
 }
 
@@ -154,11 +152,11 @@ export const retryable = (reason: string | undefined) => reason === 'size' || re
 /** Android's installer said no. */
 export function installFailure(status: string, message?: string | null): string {
   if (status === 'aborted') return "The update wasn't installed. It's ready whenever you are.";
-  if (status === 'storage') return "There isn't enough free space on this phone to install the update. Free some space, then try again.";
+  if (status === 'storage') return NO_ROOM;
   const m = String(message || '').trim();
   if (/INCOMPATIBLE|SIGNATURE|conflict/i.test(m)) return "Android refused the update: it doesn't match the Aurora on this phone.";
   if (/DOWNGRADE|version/i.test(m)) return 'Android refused the update: it is not newer than this one.';
-  return m ? `Android didn't install it (${m.slice(0, 120)}).` : "Android didn't install it — try again.";
+  return m ? `Android didn't install it (${m.slice(0, 120)}).` : "Android didn't install it. Try again.";
 }
 
 /** After an update: this run is a newer version than the last one — say what's new, once. */

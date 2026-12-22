@@ -6,8 +6,9 @@ import {StyleSheet, Text, View} from 'react-native';
 import {api, ApiError, ChildModeView, Profile} from '../../api';
 import {useApp} from '../../AppContext';
 import {adminWord, refusalWords} from '../../authFlow';
-import {AGES, ageWords, childModeChanged, keepsLine, limitOf, validCode} from '../../childMode';
+import {AGES, ageWords, childModeChanged, keepsLine, limitOf, own, validCode} from '../../childMode';
 import {showToast} from '../../toast';
+import {useKeys} from '../auth/Door';
 import Bone from '../ui/Bone';
 import Btn, {Stack} from '../ui/Btn';
 import Field from '../ui/Field';
@@ -77,14 +78,17 @@ function useAsk() {
   const close = useCloseSheet();
   const [busy, setBusy] = useState(false);
   const [bad, setBad] = useState('');
+  useEffect(() => () => void (own.asking = false), []);
   const ask = async (request: Promise<{profile: Profile}>, note?: string) => {
     if (busy) return;
     setBusy(true);
     setBad('');
+    own.asking = true;
     try {
       const r = await request;
       close(() => childModeChanged({profileId, kids: limitOf(r.profile), note}));
     } catch (e) {
+      own.asking = false;
       setBad(refusalWords(e instanceof ApiError ? e : null, 'newPassword').words);
       setBusy(false);
       return false;
@@ -118,6 +122,7 @@ const CODE = {keyboardType: 'number-pad', maxLength: 6, importantForAutofill: 'n
 
 function TurnOn({first}: {first: boolean}) {
   const {profileId, ask, busy, bad, setBad} = useAsk();
+  const typing = useKeys() > 0;
   const [age, setAge] = useState(7);
   const [code, setCode] = useState('');
   const go = () => {
@@ -127,11 +132,14 @@ function TurnOn({first}: {first: boolean}) {
   return (
     <>
       <Ages now={age} onPick={setAge} />
-      <View style={s.list}>
-        <Sees>{keepsLine(age)}</Sees>
-        <Sees>Search and Home show nothing else.</Sees>
-        <Sees>No downloads, and nobody switches to another person.</Sees>
-      </View>
+      {/* (while the passcode is typed its button has to fit over the keyboard) */}
+      {typing ? null : (
+        <View style={s.list}>
+          <Sees>{keepsLine(age)}</Sees>
+          <Sees>Search and Home show nothing else.</Sees>
+          <Sees>No downloads, and nobody switches to another person.</Sees>
+        </View>
+      )}
       {first ? (
         // (chosen once and in plain sight, so it is typed once)
         <View style={s.first}>
