@@ -401,8 +401,8 @@ export const styles = StyleSheet.create({
   // stops the track stretching to the row's full width.
   track: {alignSelf: 'flex-start'},
   // Over the cards, under the rail, whose icons stand on plain ground. It is clear where the ring of a
-  // focused first card begins.
-  fade: {position: 'absolute', left: 0, top: 0, bottom: 0, width: spacing.contentLeft - 10},
+  // focused first card begins, and no taller than the cards: above them the horizon's light goes on.
+  fade: {position: 'absolute', left: 0, top: CLEARANCE.above - 6, bottom: CLEARANCE.below - 6, width: spacing.contentLeft - 10},
   fadeImg: {position: 'absolute', left: 0, top: 0, width: spacing.contentLeft - 10, height: '100%'},
   slot: {position: 'absolute', top: 0},
 });

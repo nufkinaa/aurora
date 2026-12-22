@@ -61,6 +61,9 @@ export const addSeek = (p: Session) => {
     const loose = p.looseSeek && !party.current;
     p.looseSeek = false;
     console.log(`[player] seek ${p.cur.toFixed(1)} -> ${target.toFixed(1)}`);
+    // (stopped, being made again, or not loaded yet: the place it was to come to is this one now)
+    if (p.heldAt > 0) p.heldAt = target;
+    if (p.resumeAt > 0) p.resumeAt = target;
     // the picture over the bar goes, the marker stays, and the old place's reports do not pull it back
     const m = p.marker.get();
     if (m && m.thumb) p.marker.set({t: m.t, thumb: false});

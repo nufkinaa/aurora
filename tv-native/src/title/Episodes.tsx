@@ -2,7 +2,7 @@
 // the one in focus. It opens at the episode Play stands for; those before it are one card. OK plays, a
 // held OK opens the rest.
 import React, {useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
-import {StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
+import {StyleSheet, Text, View} from 'react-native';
 import {FRAME_H, FRAME_W, LYING_SCALE} from '../cardArt';
 import Focusable from '../components/Focusable';
 import {Lead, makeLead} from '../components/HomeHero';
@@ -156,27 +156,21 @@ export default function Episodes({
     [number],
   );
 
-  const [chosen, setChosen] = useState<unknown>(null);
-  const toChosen = useMemo(() => (chosen ? [chosen as never] : []), [chosen]);
   if (!season) return null;
   return (
     <View style={styles.block}>
       {t.seasons.length > 1 ? (
-        // (focus comes to the chosen season, not to the nearest one)
-        <TVFocusGuideView destinations={toChosen}>
-          <Words
-            uiId="detail.season.pick"
-            words={t.seasons.map(s => ({id: String(s.number), label: s.number ? `Season ${s.number}` : 'Specials'}))}
-            on={String(number)}
-            onPick={id => {
-              setOpen(null); // (an opened fold takes focus as it appears: not from the words)
-              onSeason(+id);
-            }}
-            inset={spacing.contentLeft}
-            chosenRef={setChosen}
-            onFocusChange={f => f && onFocus()}
-          />
-        </TVFocusGuideView>
+        <Words
+          uiId="detail.season.pick"
+          words={t.seasons.map(s => ({id: String(s.number), label: s.number ? `Season ${s.number}` : 'Specials'}))}
+          on={String(number)}
+          onPick={id => {
+            setOpen(null); // (an opened fold takes focus as it appears: not from the words)
+            onSeason(+id);
+          }}
+          inset={spacing.contentLeft}
+          onFocusChange={f => f && onFocus()}
+        />
       ) : (
         <Text style={shelf.title}>Episodes</Text>
       )}

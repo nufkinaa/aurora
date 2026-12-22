@@ -16,10 +16,12 @@ const START_OVER_MS = 6000;
 // The dub it starts in: what the phone asked for, else this person's.
 const pickDub = (p: Session) => {
   const item = p.s.item!;
-  const asked = p.remote?.audioLang ? audioForLang(item.audioTracks || [], p.remote.audioLang) : null;
+  const {audioIdx, audioLang} = p.remote || {};
+  const list = item.audioTracks || [];
+  const asked = audioIdx != null ? list.find(t => t.index === audioIdx) : audioLang ? audioForLang(list, audioLang) : null;
   if (asked) p.audioChosen = true;
   const idx = asked ? asked.index : dubFor(p.profileId, item);
-  if ((item.audioTracks || []).length > 1) console.log(`[prefs] audio: track ${idx}${asked ? ' (asked for)' : ''}`);
+  if (list.length > 1) console.log(`[prefs] audio: track ${idx}${asked ? ' (asked for)' : ''}`);
   if (asked || idx > 0) p.set({audioIdx: idx});
 };
 
@@ -82,7 +84,8 @@ export const sayFrom = (p: Session) => {
   const at = p.from;
   p.from = 0;
   p.resumed = at;
-  if (at > 0) p.tell(`From ${fmt(at)}`, {label: 'Start over', uiId: 'player.startover', run: () => p.seekTo(0)}, START_OVER_MS);
+  // (a player made anew for the same film goes on; nobody has come back to it)
+  if (at > 0 && p.remote?.audioIdx == null) p.tell(`From ${fmt(at)}`, {label: 'Start over', uiId: 'player.startover', run: () => p.seekTo(0)}, START_OVER_MS);
 };
 
 const armWhenReady = (p: Session) => {

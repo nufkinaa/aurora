@@ -1,7 +1,8 @@
 // A row of plain words to choose one from: the parts of a page, a list's genres, the seasons of a show.
-// The chosen one is bright; the focused one white, as every button.
-import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {ScrollView, StyleSheet, Text, View} from 'react-native';
+// The chosen one is bright; the focused one white, as every button. Focus comes in at the chosen word, and
+// at the ends of the row a press goes nowhere.
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {ScrollView, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
 import Focusable from './Focusable';
 import theme from '../theme';
 
@@ -18,7 +19,6 @@ export default function Words({
   edgeLeft = true,
   inset = 0,
   uiId,
-  chosenRef,
   onFocusChange,
 }: {
   words: Word[];
@@ -32,8 +32,6 @@ export default function Words({
   // Where the first word stands from the left of the screen.
   inset?: number;
   uiId?: string; // [analytics]
-  // The chosen word's node (UP from a grid goes there).
-  chosenRef?: React.Ref<unknown>;
   onFocusChange?: (focused: boolean) => void;
 }) {
   // The words end a little before the first one's place: they never slide over the rail.
@@ -51,55 +49,59 @@ export default function Words({
     row.current?.scrollTo({x: box.x + box.width > width.current - FADE ? box.x - FADE - ONE_BEFORE : 0, animated: false});
   }, [boxes, on]);
   useEffect(show, [show]);
+  const [chosenNode, setChosenNode] = useState<unknown>(null);
+  const comesTo = useMemo(() => (chosenNode ? [chosenNode as never] : []), [chosenNode]);
   return (
-    <ScrollView
-      ref={row}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      fadingEdgeLength={{start: moved ? FADE : 0, end: FADE}}
-      onScroll={e => setMoved(e.nativeEvent.contentOffset.x > 1)}
-      scrollEventThrottle={16}
-      onLayout={e => {
-        width.current = e.nativeEvent.layout.width;
-        show();
-      }}
-      onContentSizeChange={show}
-      contentContainerStyle={[styles.row, {paddingLeft: inset - PAD - cut, paddingRight: theme.spacing.pageX}]}
-      style={[styles.scroll, {marginLeft: cut}]}>
-      {words.map((w, i) => {
-        const chosen = w.id === on;
-        return (
-          <View
-            key={w.id}
-            onLayout={e => {
-              boxes.set(w.id, e.nativeEvent.layout);
-              if (chosen) show();
-            }}>
-            <Focusable
-              ref={chosen ? (chosenRef as never) : undefined}
-              noScale
-              edgeLeft={edgeLeft && i === 0}
-              hasTVPreferredFocus={claimFocus && chosen}
-              uiId={uiId}
-              accessibilityLabel={chosen ? `${w.label}, chosen` : w.label}
-              onFocusChange={f => {
-                held.current = f;
-                onFocusChange?.(f);
-                if (f && pickOnFocus && !chosen) onPick(w.id);
-              }}
-              onPress={() => !chosen && onPick(w.id)}
-              style={styles.word}
-              invert={ink => (
-                <View style={styles.in}>
-                  <Text style={[styles.text, chosen && styles.chosen, {color: ink === colors.bg || chosen ? ink : colors.textDim}]}>{w.label}</Text>
-                  {w.count ? <Text style={[styles.count, {color: ink === colors.bg ? '#4b4960' : colors.textFaint}]}>{w.count}</Text> : null}
-                </View>
-              )}
-            />
-          </View>
-        );
-      })}
-    </ScrollView>
+    <TVFocusGuideView trapFocusRight trapFocusLeft={!edgeLeft} destinations={comesTo} style={styles.scroll}>
+      <ScrollView
+        ref={row}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        fadingEdgeLength={{start: moved ? FADE : 0, end: FADE}}
+        onScroll={e => setMoved(e.nativeEvent.contentOffset.x > 1)}
+        scrollEventThrottle={16}
+        onLayout={e => {
+          width.current = e.nativeEvent.layout.width;
+          show();
+        }}
+        onContentSizeChange={show}
+        contentContainerStyle={[styles.row, {paddingLeft: inset - PAD - cut, paddingRight: theme.spacing.pageX}]}
+        style={[styles.scroll, {marginLeft: cut}]}>
+        {words.map((w, i) => {
+          const chosen = w.id === on;
+          return (
+            <View
+              key={w.id}
+              onLayout={e => {
+                boxes.set(w.id, e.nativeEvent.layout);
+                if (chosen) show();
+              }}>
+              <Focusable
+                ref={chosen ? (setChosenNode as never) : undefined}
+                noScale
+                edgeLeft={edgeLeft && i === 0}
+                hasTVPreferredFocus={claimFocus && chosen}
+                uiId={uiId}
+                accessibilityLabel={chosen ? `${w.label}, chosen` : w.label}
+                onFocusChange={f => {
+                  held.current = f;
+                  onFocusChange?.(f);
+                  if (f && pickOnFocus && !chosen) onPick(w.id);
+                }}
+                onPress={() => !chosen && onPick(w.id)}
+                style={styles.word}
+                invert={ink => (
+                  <View style={styles.in}>
+                    <Text style={[styles.text, chosen && styles.chosen, {color: ink === colors.bg || chosen ? ink : colors.textDim}]}>{w.label}</Text>
+                    {w.count ? <Text style={[styles.count, {color: ink === colors.bg ? '#4b4960' : colors.textFaint}]}>{w.count}</Text> : null}
+                  </View>
+                )}
+              />
+            </View>
+          );
+        })}
+      </ScrollView>
+    </TVFocusGuideView>
   );
 }
 

@@ -116,22 +116,22 @@ export const tellWrongIntro = (p: Session) => {
 /** Plays in a lighter picture; whether there is one. */
 export const isLight = (p: Session) => p.s.onServer && p.codec.startsWith('h264-');
 export const canLower = (p: Session) => !p.isTorrent && !!p.s.item?.transcodeBase && !isLight(p);
+/** What a player made anew for the same film takes over. */
+const keptBy = ({s}: Session) => ({sleepAt: s.sleep ? s.sleep.at ?? ('end' as const) : undefined, rate: s.rate});
 /** Back to the best there is: a player made anew at the same second, because how a file plays best here,
  *  its sound above all, is the server's decision and is taken at the start. */
 export const playBest = (p: Session) => {
   if (!canNavigate(p.navigation)) return;
   p.save();
   p.keepParty = true;
-  const dub = (p.s.item?.audioTracks || []).find(t => t.index === p.s.audioIdx);
-  const {sleep} = p.s;
   p.navigation.replace('Player', {
     // (a party's player opens the very file it is given)
     id: party.current ? fileOf(p) : p.id,
     title: p.title,
     epTitle: p.epTitle,
     party: party.current?.code,
-    sleepAt: sleep ? sleep.at ?? 'end' : undefined,
-    remote: {position: p.cur, audioLang: dub?.language || undefined, subKey: p.subHand ? trackOn(p)?.key || 'off' : undefined},
+    ...keptBy(p),
+    remote: {position: p.cur, audioIdx: p.s.audioIdx, subKey: p.subHand ? trackOn(p)?.key || 'off' : undefined},
   });
 };
 
@@ -143,5 +143,5 @@ export const tryLoading = (p: Session) => {
   track('feat', {f: 'player_retry'});
   p.keepParty = true;
   const code = party.current?.code;
-  p.navigation.replace('Player', {id: code ? fileOf(p) : p.id, title: p.title, epTitle: p.epTitle, stream: p.stream, party: code || p.partyCode});
+  p.navigation.replace('Player', {id: code ? fileOf(p) : p.id, title: p.title, epTitle: p.epTitle, stream: p.stream, party: code || p.partyCode, ...keptBy(p)});
 };

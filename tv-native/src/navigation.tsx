@@ -119,11 +119,11 @@ export type RootStackParamList = {
   // `epTitle` is the episode's real name from the page that launched it (the
   // library record may only know "Episode 1").
   // `lastTouch`: when the remote was last touched, carried over by a film that started by itself ("Still
-  // watching?", playerRules.ts). `sleepAt`: when it is to stop, chosen in the film before.
+  // watching?", playerRules.ts). `sleepAt`: when it is to stop, chosen in the film before; `rate`: its speed.
   // [phone-remote] `remote`: opened by "Play on TV" — where to start (`position`, s) and the
   // remote's subtitle / audio language ('off' | a code; absent = the TV's own default);
   // remote/playItem.ts makes it, Player.tsx applies it. [/phone-remote]
-  Player: {id: string; title: string; epTitle?: string; stream?: TorrentPlayItem; restart?: boolean; party?: string; lastTouch?: number; sleepAt?: number | 'end'; remote?: {position?: number; subLang?: string | null; subKey?: string | null; audioLang?: string | null}};
+  Player: {id: string; title: string; epTitle?: string; stream?: TorrentPlayItem; restart?: boolean; party?: string; lastTouch?: number; sleepAt?: number | 'end'; rate?: number; remote?: {position?: number; subLang?: string | null; subKey?: string | null; audioLang?: string | null; audioIdx?: number}};
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
