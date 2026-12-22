@@ -176,7 +176,6 @@ function Account({prefs, save, kid, navigation}: Shared) {
         value={kid === null ? 'Off' : ageWords(kid)}
         onPress={() => navigation.navigate('ChildMode')}
       />
-      <Row uiId="settings.wrapped" label="Your year in Aurora" sub="Your hours, your number one, and what kind of viewer you are." onPress={() => navigation.push('Wrapped')} />
       {kid === null ? (
         <>
           <Switch uiId="settings.usagestats" label="Help improve Aurora" sub="Shares which buttons you use. Never what you watch, search or type." on={prefs.usageStats} set={usageStats => save({usageStats})} />
@@ -219,9 +218,11 @@ function Watching({prefs, save, kid, navigation, people}: Shared & {people: Retu
       <Group>What you like</Group>
       <Row uiId="settings.taste" label="Pick a few you loved" sub="Home learns from them." onPress={() => navigation.push('Taste')} />
       <Row uiId="settings.history" label="What you've watched" onPress={() => navigation.push('Watched')} />
+      <Row uiId="settings.wrapped" label="Your year in Aurora" sub="Your hours, your number one, and what kind of viewer you are." onPress={() => navigation.push('Wrapped')} />
       {house && kid === null ? (
         <>
           <Switch uiId="settings.hh.toggle" label="Let people recommend to you" sub="Films and shows from the others here, on your Home." on={house.on} set={people.recommend} />
+          <Row uiId="settings.hh.sent" label="What you recommended" sub="And what came of it." onPress={() => navigation.push('Household', {tab: 'sent'})} />
           {hadMuted && house.on ? (
             <Row
               uiId="settings.hh.mute"

@@ -1,7 +1,6 @@
 // Every icon of the phone app, the website's drawings (public/js/icons.js): 24 by 24, a 1.9 line with
 // round ends, filled only where it is a shape by nature. `on`: you are here, the shape is filled.
 import React from 'react';
-import {I18nManager, View} from 'react-native';
 import Svg, {Circle, G, Path, Rect, Text as SvgText} from 'react-native-svg';
 import {FAMILY} from '../../typeface';
 
@@ -89,9 +88,6 @@ const SOLID = {
 
 export type IconName = keyof typeof LINES | keyof typeof SOLID;
 
-// pointing left is "back" only where one reads from the left
-const MIRRORED = new Set<string>(['back', 'chevronLeft', 'chevronRight', 'recommend', 'out']);
-
 const draw = (p: Part, i: number, color: string) => {
   if (p === TEN)
     return (
@@ -106,16 +102,13 @@ const draw = (p: Part, i: number, color: string) => {
 function Icon({name, size = 24, color = '#fff', on}: {name: IconName; size?: number; color?: string; on?: boolean}) {
   const line = (LINES as Record<string, readonly Part[]>)[name];
   const parts = line || (SOLID as Record<string, readonly Part[]>)[name];
-  const drawn = (
+  return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       <G fill={!line || on ? color : 'none'} stroke={line ? color : 'none'} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
         {parts.map((p, i) => draw(p, i, color))}
       </G>
     </Svg>
   );
-  return I18nManager.isRTL && MIRRORED.has(name) ? <View style={FLIP}>{drawn}</View> : drawn;
 }
 
 export default React.memo(Icon);
-
-const FLIP = {transform: [{scaleX: -1}]};

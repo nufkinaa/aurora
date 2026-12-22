@@ -6,6 +6,7 @@ import {act} from 'react-test-renderer';
 
 const mockHeard: Record<string, ((v?: unknown) => void)[]> = {};
 const mockNative: [string, ...unknown[]][] = [];
+const mockInPip = {on: false};
 jest.mock('../../src/phone/native', () => {
   const hears = (name: string) => (fn: () => void) => {
     (mockHeard[name] ||= []).push(fn);
@@ -19,7 +20,7 @@ jest.mock('../../src/phone/native', () => {
     onPipChange: hears('pip'),
     onTurn: hears('turn'),
     onAway: hears('away'),
-    phoneNative: Object.fromEntries(['setPip', 'setKeepAwake', 'setImmersive', 'setBrightness', 'getBrightness', 'setOrientation', 'getVolume', 'setVolume', 'haptic'].map(n => [n, says(n)])),
+    phoneNative: Object.assign({isInPip: async () => mockInPip.on}, Object.fromEntries(['setPip', 'setKeepAwake', 'setImmersive', 'setBrightness', 'getBrightness', 'setOrientation', 'getVolume', 'setVolume', 'haptic'].map(n => [n, says(n)]))),
   };
 });
 jest.mock('../../src/formFactor', () => ({isPhone: () => true, appId: () => 'phone', markPhone: () => {}}));
@@ -47,6 +48,7 @@ jest.mock('../../src/phone/offline/store', () => ({
   flushOfflineProgress: () => {},
 }));
 import {back, drawn, episode, film, last, mockServer, mockVideo, nav, next, open, render, report, said, start, told, wait} from './player-rig';
+import {party} from '../../src/party';
 import * as line from '../../src/realtime';
 import {OfflinePlayerView} from '../../src/phone/screens/OfflinePlayer';
 
@@ -241,6 +243,34 @@ test('the phone turned, and turned by hand', async () => {
   expect(nav.setOptions).toHaveBeenLastCalledWith({orientation: 'portrait'});
   await hear('turn', true);
   expect(nav.setOptions).toHaveBeenLastCalledWith({orientation: 'landscape'});
+});
+
+test('put away while watching together: back in front it goes to where the others are, and on with them', async () => {
+  await open(film);
+  await start();
+  party.role = 'host';
+  party.current = {code: 'ABCD', members: [{id: 'a'}, {id: 'b'}], state: {playing: true, position: 1200, at: Date.now()}} as never;
+  await hear('away');
+  expect(film_().paused).toBe(true);
+  // (what the others do meanwhile sets nothing going in a pocket)
+  const seeks = mockVideo.seeks.length;
+  await wait(20000);
+  expect(mockVideo.seeks).toHaveLength(seeks);
+  await front();
+  await wait(100);
+  expect(sought()).toBeGreaterThan(1215);
+  expect(sought()).toBeLessThan(1230);
+  party.current = null;
+  party.role = null;
+});
+
+test('the next episode begins in the small window its film was in', async () => {
+  mockInPip.on = true;
+  await open(episode);
+  await start();
+  await wait(50);
+  expect(words()).toEqual([]);
+  mockInPip.on = false;
 });
 
 test('headphones pulled out pause it; a call pauses it and gives it back; put away it waits', async () => {

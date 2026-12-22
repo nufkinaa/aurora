@@ -118,6 +118,7 @@ export const devices = () => {
     thisPart(),
     part("Help",
       !installed() && goLine({ label: "Get the apps", note: "For your TV, phone and computer.", to: "/install", ui: "settings.apps" }),
+      goLine({ label: "What's new", to: "#/new", ui: "settings.whatsnew" }),
       goLine({ label: "Report a problem", ui: "you.report", do: () => showReportSheet() })),
     !kid && state.user && later(part("Signed in as you"), signedIn()),
   ];

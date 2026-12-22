@@ -17,7 +17,9 @@ export default function Watching({prefs, save, kid, profileId}: Shared) {
       <Part title="What you like">
         <Go uiId="settings.taste" label="Pick a few you loved" sub="Home learns from them." onPress={() => pushPhone('Taste')} />
         <Go uiId="settings.history" label="What you've watched" onPress={() => pushPhone('Settings', {page: 'watched'})} />
+        <Go uiId="settings.wrapped" label="Your year in Aurora" sub="Your hours, your number one, and what kind of viewer you are." onPress={() => pushPhone('Wrapped')} />
         {house && kid === null ? <Toggle uiId="settings.hh.toggle" label="Let people recommend to you" sub="Films and shows from the others here, on your Home." on={house.on} set={recommend} /> : null}
+        {house && kid === null ? <Go uiId="settings.hh.sent" label="What you recommended" sub="And what came of it." onPress={() => pushPhone('Household', {tab: 'sent'})} /> : null}
         {house?.on && muted.length ? (
           <Go
             uiId="settings.hh.mute"

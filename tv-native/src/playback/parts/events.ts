@@ -2,7 +2,7 @@
 import type {OnLoadData, OnProgressData} from 'react-native-video';
 import {noteLie, noteLineKbps} from '../../av';
 import {silentLie} from '../../avCaps';
-import {party, PartyStateMsg, serverNow} from '../../party';
+import {party, PartyStateMsg} from '../../party';
 import {phoneNative} from '../../phone/native';
 import {seekResumed, seeking} from '../../telemetry';
 import {trail} from '../../trail';
@@ -12,6 +12,7 @@ import {settleHolds} from '../scrubAccel';
 import {PHONE, Session} from '../session';
 import {tuning} from '../tuning';
 import {nextTick} from './next';
+import {landing} from './together';
 
 const MAX_RECOVERIES = 4;
 const RECOVERY_WINDOW_MS = 30000;
@@ -50,10 +51,7 @@ export const addEvents = (p: Session) => {
     if (p.pendingLand) {
       // the party as it is NOW: the answer to the joining is seconds old by the time the film has loaded
       const now = party.current;
-      const waiting = now?.waiting || [];
-      const land: PartyStateMsg = now?.state
-        ? {...now.state, now: serverNow(), kind: waiting.length ? 'wait' : 'sync', waiting, rejoined: true}
-        : p.pendingLand;
+      const land: PartyStateMsg = now?.state ? landing(now) : p.pendingLand;
       p.pendingLand = null;
       p.resumeAt = p.from = 0; // their place, not the saved one
       setTimeout(() => !p.gone && p.applyParty(land, false), 50);

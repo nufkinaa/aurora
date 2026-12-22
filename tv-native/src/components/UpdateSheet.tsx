@@ -103,6 +103,7 @@ export function UpdateSheet({info}: {info: UpdateInfo}) {
       setStage('installing');
       await installUpdate(path.current);
     } catch (e) {
+      path.current = null; // (what came may be damaged: Try again fetches it again)
       if (/cancelled/i.test((e as Error)?.message || '')) return closeOverlay();
       failed(e, "The update didn't arrive.");
     }

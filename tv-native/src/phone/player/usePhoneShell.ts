@@ -61,9 +61,20 @@ export const usePhoneShell = (p: Session) => {
       }),
       // Off the screen altogether: the phone locked, another app, the small window closed. It stands
       // where it was until someone presses play: nothing starts by itself in a pocket or on a bus.
-      onAway(() => p.set({paused: true, controls: true})),
+      onAway(() => {
+        p.away = true;
+        p.set({paused: true, controls: true});
+      }),
     ];
-    const front = AppState.addEventListener('change', to => to === 'active' && (backAt.current = Date.now()));
+    const front = AppState.addEventListener('change', to => {
+      if (to !== 'active') return;
+      backAt.current = Date.now();
+      if (!p.away) return;
+      p.away = false;
+      p.catchUp();
+    });
+    // (the next episode begins in the small window its film was in)
+    phoneNative.isInPip().then(on => on && !p.gone && setInPip(true));
     return () => {
       front.remove();
       for (const stop of off) stop();

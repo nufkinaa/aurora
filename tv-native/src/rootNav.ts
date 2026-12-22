@@ -16,9 +16,15 @@ export const setRootIdentity = (profileId: string | null, profileName: string | 
 };
 registerProfileCache('rootNav', () => setRootIdentity(null, null));
 
+// A film started from outside a screen (an invitation, a link, a notification) takes the place of the one
+// that is on: two of them would both follow a watch party, and Back would start the first again.
+export const openOver = (name: string, params?: object) => {
+  if (!navRef.isReady()) return;
+  const over = name === 'Player' && navRef.getCurrentRoute()?.name === 'Player';
+  navRef.dispatch(over ? StackActions.replace(name, params) : StackActions.push(name, params));
+};
 export const pushScreen = <R extends keyof RootStackParamList>(name: R, params: RootStackParamList[R]) => {
-  if (!navRef.isReady() || !navReady()) return;
-  navRef.dispatch(StackActions.push(name as string, params as object));
+  if (navReady()) openOver(name as string, params as object);
 };
 
 // A navigation-shaped object for openItem() from outside a screen.
@@ -27,7 +33,7 @@ export const rootNav = () => ({
   profileName: who.profileName,
   nav: {
     isFocused: () => navRef.isReady(),
-    push: (name: string, params: object) => navRef.isReady() && navRef.dispatch(StackActions.push(name, params)),
+    push: openOver,
   } as never,
 });
 

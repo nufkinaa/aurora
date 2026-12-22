@@ -256,8 +256,8 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
     cut,
     kids,
     torrentsOff: torrentsOff === true,
-    /** Something that is not here can be fetched. */
-    canGet: torrentsOff !== true && !!imdbId,
+    /** Something that is not here can be fetched (Children mode has no downloads). */
+    canGet: torrentsOff !== true && !!imdbId && !kids,
     /** The catalogue has said its half, or never will. */
     whole: asked,
     /** Everything Play needs to mean the right thing. */

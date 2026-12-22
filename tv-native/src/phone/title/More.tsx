@@ -147,7 +147,8 @@ function SeasonMenu({page, season}: {page: TitlePage; season: SeasonOf}) {
           uiId: 'detail.season.watched',
           onPress: () => page.mark(aired, !all, `${name}: ${all ? 'not watched' : 'watched'}`),
         },
-        canDownload() && {
+        canDownload() &&
+          !page.kids && {
           icon: 'downloadDevice',
           label: 'Download episodes',
           sub: 'To watch without internet',
@@ -169,7 +170,7 @@ function EpisodeMenu({page, ep}: {page: TitlePage; ep: Ep}) {
   const seen = isWatched(t, state, ep);
   const copy = copyOf(useOffline(), t, ep);
   const wish = ep.local ? null : wishFor(t, ep);
-  const device: MenuLines = !canDownload()
+  const device: MenuLines = !canDownload() || page.kids
     ? []
     : copy
     ? copyLines(copy).filter(Boolean).map((l, i) => l && l !== '-' && {...l, ...(i ? null : {sub: shortly(copy) === 'Downloaded' ? 'From this device' : shortly(copy)})})

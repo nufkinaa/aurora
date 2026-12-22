@@ -15,7 +15,7 @@ import type {HeroItem} from '../api';
 import {useApp} from '../AppContext';
 import type {CalendarEntry} from '../calendar';
 import {afterFocusLeaves, useIsLive} from '../focus';
-import {LIST_KINDS, LIST_SORTS, ListView, saysOfList, soonDays, SORT_FROM} from '../listOrder';
+import {LIST_KINDS, LIST_SORTS, ListView, saysOfList, soonDays, sorts} from '../listOrder';
 import {canNavigate} from '../navLock';
 import {goSection} from '../navSection';
 import {RootStackParamList} from '../navigation';
@@ -58,7 +58,9 @@ export default function MyList({navigation}: NativeStackScreenProps<RootStackPar
   };
 
   const total = data?.items.length ?? 0;
-  const sortable = total >= SORT_FROM;
+  const sortable = sorts(total, pick);
+  // (nothing in the next days: the calendar still has its way in)
+  const bare = !!data && !days.length;
   const empty = failed ? (
     <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." onAction={read} />
   ) : !data ? (
@@ -76,7 +78,8 @@ export default function MyList({navigation}: NativeStackScreenProps<RootStackPar
         head={
           <>
             <PageHead title="My List" fact={saysOfList(pick)}>
-              {sortable ? <Btn uiId="browse.sort.open" small label="" icon="sliders" edgeLeft onPress={openPanel} /> : null}
+              {bare ? <Btn uiId="mylist.calendar" small label="Calendar" icon="calendar" edgeLeft onPress={openCalendar} /> : null}
+              {sortable ? <Btn uiId="browse.sort.open" small label="" icon="sliders" edgeLeft={!bare} onPress={openPanel} /> : null}
             </PageHead>
             <View style={styles.air} />
             {days.length ? <Soon days={days} onOpen={openEntry} onCalendar={openCalendar} /> : null}

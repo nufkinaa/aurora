@@ -213,15 +213,10 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
                   }}
                   onPress={act.press}
                 />
-                {waiting ? (
-                  waiting.stop ? <Btn key="stop" uiId="detail.download.cancel" label="Stop" onFocusChange={onHero} onPress={waiting.stop} /> : null
-                ) : (
-                  <>
-                    {season ? <Btn key="episodes" uiId="detail.season.open" label="Episodes" onFocusChange={onHero} onPress={() => strip.current?.focus()} /> : null}
-                    <Btn key="list" uiId="detail.mylist" label="" icon={listed ? 'check' : 'plus'} onFocusChange={onHero} onPress={() => list(!listed)} />
-                    <Btn key="more" uiId="detail.more" label="" icon="more" onFocusChange={onHero} onPress={() => openMore(page)} />
-                  </>
-                )}
+                {waiting?.stop ? <Btn key="stop" uiId="detail.download.cancel" label="Stop" onFocusChange={onHero} onPress={waiting.stop} /> : null}
+                {!waiting && season ? <Btn key="episodes" uiId="detail.season.open" label="Episodes" onFocusChange={onHero} onPress={() => strip.current?.focus()} /> : null}
+                <Btn key="list" uiId="detail.mylist" label="" icon={listed ? 'check' : 'plus'} onFocusChange={onHero} onPress={() => list(!listed)} />
+                <Btn key="more" uiId="detail.more" label="" icon="more" onFocusChange={onHero} onPress={() => openMore(page)} />
               </>
             )}
           </Acts>

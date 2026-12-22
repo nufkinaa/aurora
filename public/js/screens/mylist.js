@@ -112,6 +112,7 @@ export const renderMyList = async (root) => {
     return [...sorted.filter((i) => i.newEpisode).sort((a, b) => (a._day < b._day ? 1 : -1)), ...sorted.filter((i) => !i.newEpisode)];
   };
 
+  let soon = null; // the "Coming up" row
   const picking = new Set();
   let edit = false;
   const make = (item, i) => {
@@ -135,7 +136,7 @@ export const renderMyList = async (root) => {
   const paintEmpty = () => {
     const none = !all.length;
     head.hidden = false;
-    tools.hidden = none;
+    tools.hidden = none && !!soon;
     grid.say(grid.items.length ? null : none
       ? emptyState({ title: "Nothing saved yet", text: "Add what you want to watch, and it waits for you here.", action: { label: "Find something", href: "#/movies", ui: "mylist.browse" } })
       : st.kind && !seen.items.length ? emptyState({ compact: true, text: st.kind === "show" ? "No shows on your list." : "No movies on your list." })
@@ -245,12 +246,15 @@ export const renderMyList = async (root) => {
     sortBtn.setAttribute("aria-label", on.length ? `Sort and filter: ${on.join(", ")}` : "Sort and filter");
     sortBtn.replaceChildren(el("span", { class: "tune-icon", html: icons.sort, "aria-hidden": "true" }), el("span", { class: "tune-words" }, on.join(", ") || "Sort and filter"));
     editBtn.textContent = edit ? "Done" : "Edit";
-    tools.replaceChildren(...[all.length >= SORT_FROM && !edit ? sortBtn : null, all.length ? editBtn : null].filter(Boolean));
+    tools.replaceChildren(...[soon || edit ? null : calendarBtn, (all.length >= SORT_FROM || st.kind || st.sort !== "added") && !edit ? sortBtn : null, all.length ? editBtn : null].filter(Boolean));
   };
+
+  // (nothing in the next days: the calendar still has its way in)
+  const calendarBtn = el("a", { class: "icon-btn focusable", href: "#/calendar", "data-ui": "mylist.calendar", "aria-label": "Calendar", title: "Calendar", html: icons.calendar });
 
   // ---------- on the page ----------
   if (!root.isConnected) { grid.stop(); seen.stop(); removeEventListener("aurora-mylist", onList); removeEventListener("aurora-watched", onWatched); return; }
-  let soon = cal ? soonRow(cal) : null;
+  soon = cal ? soonRow(cal) : null;
   body.replaceChildren(...[soon, grid.node, fold, bar].filter(Boolean));
   lay({ upTo: st.made });
   if (cal === undefined) calendar.then((late) => { // (a slow answer: only while nobody has begun to look)
@@ -259,7 +263,7 @@ export const renderMyList = async (root) => {
     fresh = freshEpisodes(late);
     for (const i of [...grid.items]) { const n = withNews(i); if (n !== i) { all[all.indexOf(i)] = n; grid.swap(i, n); } }
     soon = soonRow(late);
-    if (soon) body.prepend(soon);
+    if (soon) { body.prepend(soon); paintTools(); }
   });
   const stopScroll = restoreScrollY(st.y);
 

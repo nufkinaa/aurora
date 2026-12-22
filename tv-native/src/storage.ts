@@ -40,9 +40,19 @@ export async function loadKidsLock(): Promise<KidsLock | null> {
     return null;
   }
 }
-export const saveKidsLock = (lock: KidsLock) =>
-  AsyncStorage.setItem(KEYS.kidsLock, JSON.stringify(lock)).catch(() => {});
-export const clearKidsLock = () => AsyncStorage.removeItem(KEYS.kidsLock).catch(() => {});
+const lockSubs = new Set<(lock: KidsLock | null) => void>();
+export const onKidsLock = (fn: (lock: KidsLock | null) => void) => {
+  lockSubs.add(fn);
+  return () => void lockSubs.delete(fn);
+};
+export const saveKidsLock = (lock: KidsLock) => {
+  lockSubs.forEach(fn => fn(lock));
+  return AsyncStorage.setItem(KEYS.kidsLock, JSON.stringify(lock)).catch(() => {});
+};
+export const clearKidsLock = () => {
+  lockSubs.forEach(fn => fn(null));
+  return AsyncStorage.removeItem(KEYS.kidsLock).catch(() => {});
+};
 
 // Which profiles THIS TV has actually been used with, most recent first. A
 // household can have 50+ profiles and a remote can only step one tile at a time,

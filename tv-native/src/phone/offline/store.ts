@@ -7,6 +7,7 @@ import {AppState, NativeModules, Platform} from 'react-native';
 import {api, ApiError, artSrc, getActiveProfile, getBaseUrl, HeroItem, mediaHeaders, SaveDevice, WholeFile} from '../../api';
 import {currentCapsId} from '../../av';
 import {askWithDownload} from '../../homeScreen';
+import {KidsLock, loadKidsLock, onKidsLock} from '../../storage';
 import {showToast} from '../../toast';
 import {PHONE_APP_VERSION} from '../../update';
 import {knowHere} from './reach';
@@ -41,6 +42,8 @@ export type Saved = {
   /** its poster, on this phone too: without a line there is no other */
   coverFile?: string | null;
   duration: number;
+  /** from what age it is, as the server said (null: nobody says) */
+  age?: number | null;
   quality: string;
   /** the file's n-th sound this copy carries (0 = the first) */
   audio?: number;
@@ -137,9 +140,18 @@ const put = (it: {id: string; profileId: string}, fields: Partial<Saved>) => {
 const getFor = (id: string, profileId: string) => items.find(x => x.id === id && x.profileId === profileId) || null;
 const get = (id: string) => offlineForProfile(getActiveProfile()).find(x => x.id === id) || null;
 
+// Children mode, also with no server to ask: of one's own copies, those that fit the age.
+let child: KidsLock | null = null;
+onKidsLock(lock => {
+  child = lock;
+  show();
+});
+const forChild = (x: Saved) => typeof x.age === 'number' && x.age <= child!.maxAge;
+
 const ready = (async () => {
   try {
-    const [raw, p] = await Promise.all([AsyncStorage.getItem(KEY), AsyncStorage.getItem(PREFS_KEY)]);
+    const [raw, p, lock] = await Promise.all([AsyncStorage.getItem(KEY), AsyncStorage.getItem(PREFS_KEY), loadKidsLock()]);
+    child = lock;
     const list = raw ? (JSON.parse(raw) as Saved[]) : [];
     items = Array.isArray(list) ? list : [];
     if (p) prefs = {...prefs, ...(JSON.parse(p) as Partial<OfflinePrefs>)};
@@ -168,7 +180,8 @@ export const onOfflinePrefs = (fn: (p: OfflinePrefs) => void) => {
 export const listVolumes = async (): Promise<Volume[]> => (await N?.volumes().catch(() => [])) || [];
 
 /** One profile's copies on this phone. */
-export const offlineForProfile = (profileId: string | null) => items.filter(x => x.profileId === profileId && !removing.has(rk(x)));
+export const offlineForProfile = (profileId: string | null) =>
+  items.filter(x => x.profileId === profileId && !removing.has(rk(x)) && (child?.id !== profileId || forChild(x)));
 export const listOffline = () => offlineForProfile(getActiveProfile());
 export const offlineFor = (id: string): Saved | null => get(id);
 /** Is it on this phone: the film, the episode, some of the show? */
@@ -309,7 +322,7 @@ export const setLanguages = (fn: typeof languages) => {
 const lookAt = async (id: string) => {
   const r = await api.offlineOptions(id, await phoneSays());
   if (!r.options?.length) throw new Error('nothing to make of it');
-  return {options: r.options as Option[], sounds: r.audio && r.audio.length > 1 ? r.audio : []};
+  return {options: r.options as Option[], sounds: r.audio && r.audio.length > 1 ? r.audio : [], age: r.age ?? null};
 };
 /** Asked only when the film also speaks the language they read in, and they never chose what they hear. */
 const openSounds = (sounds: Sound[], at: number) => {
@@ -333,10 +346,10 @@ async function decide({options, sounds}: Got, item: Pick<SaveItem, 'originalLang
       } else if (times === 1) throw new Error('no room');
     }
   }
-  return said && {size: said.size, speaks: said.sound === null ? null : sounds[said.sound].language || null, ...copyAt({options, sounds}, said.size, said.sound ?? usual)};
+  return said && {size: said.size, speaks: said.sound === null ? null : sounds[said.sound].language || null, ...copyAt({options}, said.size, said.sound ?? usual)};
 }
 /** The copy a size and a sound come to. */
-const copyAt = ({options}: Got, size: OfflineQuality, audio: number) => {
+const copyAt = ({options}: Pick<Got, 'options'>, size: OfflineQuality, audio: number) => {
   const opt = pickOption(options, size) || options[0];
   return {quality: opt.quality, sizeBytes: opt.sizeBytes || 0, audio};
 };
@@ -378,10 +391,11 @@ export async function saveOffline(item: SaveItem, choose: Chooser, o: SaveOpts =
   if (was?.state === 'paused') return void resumeOffline(item.id), 'started';
   if (was && was.state !== 'failed') return 'already';
   try {
-    const pick = await decide(await lookAt(item.id), item, choose, o);
+    const got = await lookAt(item.id);
+    const pick = await decide(got, item, choose, o);
     if (!pick) return 'stopped';
     const {quality, sizeBytes, audio} = pick;
-    const entry = entryOf(item, profileId, {quality, sizeBytes, audio, kept: o.kept || null});
+    const entry = entryOf(item, profileId, {quality, sizeBytes, audio, age: got.age, kept: o.kept || null});
     add([entry]);
     return drive(entry);
   } catch (e) {
@@ -424,7 +438,7 @@ async function fill(it: Saved): Promise<Saved | null> {
   const [item, got] = await Promise.all([api.item(it.id, it.profileId), lookAt(it.id)]);
   const spoken = it.speaks ? got.sounds.findIndex(t => !t.commentary && sameLang(t.language, it.speaks)) : -1;
   const audio = spoken >= 0 ? spoken : defaultSound(got.sounds, languages().heard, item.originalLanguage);
-  put(it, {...copyAt(got, it.quality as OfflineQuality, audio), subs: subsOf(item as SaveItem), duration: item.duration || it.duration, bare: false});
+  put(it, {...copyAt(got, it.quality as OfflineQuality, audio), subs: subsOf(item as SaveItem), duration: item.duration || it.duration, age: got.age, bare: false});
   return getFor(it.id, it.profileId);
 }
 

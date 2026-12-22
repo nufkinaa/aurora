@@ -43,6 +43,10 @@ file's git history.
 - On the TV a button gives under OK, in the same frame.
 - The phone says "Troy is ready to watch" while Aurora is closed too. It only did so while it was open.
 - **In the player on the TV and the phone**: another language goes on from the same second (it could go back to the beginning when the server was busy); a lighter picture keeps its 5.1; "Skip intro is at the wrong place" also takes that button away from the episode; watching together, everybody gets the file of the one who leads; back into a film that had just ended from the phone, and it plays.
+- **Children mode downloads nothing**, and what lands is announced to a child only when it fits their age. Copies saved on a phone or computer are shown to a child by the same rule, also with no server; one nobody knows an age of stays hidden until the grown-up is back.
+- **Watching together, back from another app**: the phone goes to where the others are by now, instead of taking them back to where it stopped. A film alone stays paused until you press Play.
+- On Android Chrome a film saved onto the phone waits for Wi-Fi unless you say otherwise.
+- Asking for a profile of your own is done on a phone or a computer; the TV shows a code to sign in with.
 - The last way to sign in cannot be taken off an account by accident.
 - Fixed: somebody who asked for a profile with only an email could not sign in after the yes. A picture size Windows held for a moment was counted as broken for ten minutes.
 - Gone with the old look: 24 routes, the Aurora Browser page, the old stylesheets, and every setting that asked something Aurora can decide by itself.

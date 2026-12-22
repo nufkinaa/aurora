@@ -3,7 +3,7 @@
 import React, {useEffect, useState} from 'react';
 import {api, HeroItem, LIST_ADDED} from '../../api';
 import {resumePoint} from '../../episodeRules';
-import {householdChanged} from '../../householdLive';
+import {hear, householdChanged} from '../../householdLive';
 import {fromLine, titleKey} from '../../householdRecs';
 import {listable, onMyList, setMyList} from '../../myList';
 import {closeOverlay, openRecommend, Peek} from '../../overlay';
@@ -22,13 +22,6 @@ const isEpisode = (i: HeroItem) => !!i.showId && i.type !== 'show';
 const isStream = (i: HeroItem) => String(i.id || '').startsWith('torrent|');
 /** The player can take it as it is: an episode or a film that is here, or a stream chosen once. */
 const canPlay = (i: HeroItem) => !!i.id && (isEpisode(i) || isStream(i) || (i.type === 'movie' && i.source !== 'stream'));
-
-/** Tell a person's recommendations to stop, or start again; they are not told. */
-async function hear(profileId: string, who: string, on: boolean) {
-  const muted = ((await api.householdSettings(profileId)).people || []).filter(p => p.muted && p.id !== who).map(p => p.id);
-  await api.setHouseholdSettings(profileId, {muted: on ? muted : [...muted, who]});
-  householdChanged();
-}
 
 export default function TitleMenu({item, onRemove, removeLabel = 'Remove from this row', lead}: {item: HeroItem; onRemove?: (i: HeroItem) => void} & Peek) {
   const {profileId, nav} = rootNav();

@@ -179,6 +179,12 @@ describe('what the server says about the audience (api.ts)', () => {
     expect(audienceOf('adult1')).toBe('all');
     expect(audienceOf('someone')).toBeUndefined();
   });
+  test('known from the sign-in itself, before anything else is asked; an older server leaves it open', async () => {
+    const me = (user: object) => ({status: 200, body: JSON.stringify({authMode: 'closed', user})});
+    queue(me({profileId: 'signed1', kids: {maxAge: 7}}), me({profileId: 'signed2', kids: null}), me({profileId: 'signed3'}));
+    for (let i = 0; i < 3; i++) await api.me();
+    expect([audienceOf('signed1'), audienceOf('signed2'), audienceOf('signed3')]).toEqual(['kids:7', 'all', undefined]);
+  });
   test('Home’s own answer, as the active profile, and the text it came in', async () => {
     setActiveProfile('k2');
     queue({status: 200, body: answer('Kids'), headers: {'X-Aurora-Kids': '12'}});

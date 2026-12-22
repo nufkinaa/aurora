@@ -1,11 +1,11 @@
 // My List: what comes out next, then what was saved. A show with a new episode leads; what was watched to
 // the end lies folded at the foot (../../useMyList.ts). "Edit" picks several.
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {BackHandler, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {useIsFocused} from '@react-navigation/native';
 import type {HeroItem} from '../../api';
 import {useApp} from '../../AppContext';
-import {LIST_KINDS, LIST_SORTS, ListView, saysOfList, SoonDay, soonDays, soonWhat, SORT_FROM} from '../../listOrder';
+import {LIST_KINDS, LIST_SORTS, ListView, saysOfList, SoonDay, soonDays, soonWhat, sorts} from '../../listOrder';
 import {canNavigate} from '../../navLock';
 import {openItem} from '../../openItem';
 import {openPeek} from '../../overlay';
@@ -46,14 +46,15 @@ export default function MyList() {
   // ---- choosing several ----
   const [chosen, setChosen] = useState<Set<HeroItem> | null>(null);
   const editing = !!chosen;
-  useEffect(() => {
-    if (!editing) return;
+  // (a layout effect: a tab put away is frozen, and Back would stay with it)
+  useLayoutEffect(() => {
+    if (!editing || !focused) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       setChosen(null);
       return true;
     });
     return () => sub.remove();
-  }, [editing]);
+  }, [editing, focused]);
   const picked = useCallback((i: HeroItem) => !!chosen?.has(i), [chosen]);
 
   const remove = useCallback(
@@ -88,6 +89,7 @@ export default function MyList() {
     ],
     [next, seen, open],
   );
+  const calendar = () => canNavigate(nav as never) && nav.push('Calendar', undefined);
   const find = () => canNavigate(nav as never) && nav.push('Browse', {kind: 'movie'});
   const nothing = failed ? (
     <Empty title="Can't reach Aurora" text="Check your connection, or give it a moment." action={{label: 'Try again', uiId: 'mylist.retry', onPress: read}} />
@@ -115,16 +117,17 @@ export default function MyList() {
             <Head
               title="My List"
               right={
-                total ? (
+                data ? (
                   <View style={s.tools}>
-                    {total >= SORT_FROM && !editing ? <SortAndFilter view={view} onChange={setView} /> : null}
-                    <Btn quiet small label={editing ? 'Done' : 'Edit'} uiId="mylist.edit" onPress={() => setChosen(editing ? null : new Set())} style={s.edit} />
+                    {!days.length && !editing ? <IconBtn icon="calendar" says="Calendar" uiId="mylist.calendar" onPress={calendar} /> : null}
+                    {sorts(total, view) && !editing ? <SortAndFilter view={view} onChange={setView} /> : null}
+                    {total ? <Btn quiet small label={editing ? 'Done' : 'Edit'} uiId="mylist.edit" onPress={() => setChosen(editing ? null : new Set())} style={s.edit} /> : null}
                   </View>
                 ) : null
               }
             />
             {days.length && !editing ? (
-              <Soon days={days} onOpen={i => openItem(nav, i)} onCalendar={() => canNavigate(nav as never) && nav.push('Calendar', undefined)} />
+              <Soon days={days} onOpen={i => openItem(nav, i)} onCalendar={calendar} />
             ) : null}
             {nothing}
           </>

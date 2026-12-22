@@ -178,12 +178,23 @@ const makeSync = (p: Session) => {
   return {apply, stop, stopStart};
 };
 
+/** The party as it is now, for a screen that lands on it. */
+export const landing = (now: NonNullable<typeof party.current>): PartyStateMsg => {
+  const waiting = now.waiting || [];
+  return {...now.state!, now: serverNow(), kind: waiting.length ? 'wait' : 'sync', waiting, rejoined: true};
+};
+
 const syncs = new WeakMap<Session, ReturnType<typeof makeSync>>();
 
 export const addTogether = (p: Session) => {
   const sync = makeSync(p);
   syncs.set(p, sync);
   p.applyParty = sync.apply;
+  // Back from another app, or from a page that lay over the film: to where the others are by now. (A Play
+  // from where this one stood would take everybody back there.)
+  p.catchUp = () => {
+    if (party.current?.state?.playing && p.loaded && !p.pendingLand && !p.gone) sync.apply(landing(party.current), false);
+  };
 
   p.partyItem = (): PartyItem => {
     const it = p.s.item;
@@ -220,9 +231,10 @@ export const useTogether = (p: Session) => {
   const sync = syncs.get(p)!;
   useEffect(() => {
     const offs = [
-      // (nothing to move before the film has loaded: it lands on what they are doing by then)
+      // (nothing to move before the film has loaded: it lands on what they are doing by then; nor while
+      // it is out of sight: it catches up when it is back)
       onPartyState(st => {
-        if (!p.pendingLand) sync.apply(st, true);
+        if (!p.pendingLand && !p.away && p.navigation.isFocused()) sync.apply(st, true);
       }),
       onPartyUpdate(one => p.set({party: {...one}, waiting: one.waiting || []})),
       onPartyReact(({emoji, by}) => {
@@ -272,8 +284,7 @@ export const useTogether = (p: Session) => {
         if (!live) return;
         p.set({party: one});
         p.tell(one.host ? `You are watching with ${one.host.name}` : 'You are watching together');
-        const waiting = one.waiting || [];
-        const land: PartyStateMsg = {...one.state, now: one.now, kind: waiting.length ? 'wait' : 'sync', waiting, rejoined: true};
+        const land: PartyStateMsg = {...landing(one), now: one.now};
         if (p.loaded) sync.apply(land, false);
         else p.pendingLand = land;
       } catch (e) {

@@ -47,7 +47,7 @@ module.exports = {
   "menu.play": "wtp",
   "menu.playontv": "wp",
   "menu.recommend": "wtp",
-  "menu.mute": "wp", // on a recommendation: "No more from Dana"
+  "menu.mute": "wtp", // on a recommendation: "No more from Dana"
   "menu.remove": "wtp",
   "menu.watched": "wtp",
   "mylist.browse": "wp", // an empty list: Find something
@@ -98,7 +98,7 @@ module.exports = {
   // downloads
   "downloads.another": "t",
   "downloads.all": "wtp", // the rest of a long list
-  "settings.apps": "w",
+  "settings.apps": "wp",
   "settings.back": "w",
   "downloads.cancel": "wtp",
   "downloads.offline.wish": "wp", // a download on its way: "This device too"
@@ -192,7 +192,7 @@ module.exports = {
   "player.party.share": "wp", // (the phone build only: PHONE in the shared Player.tsx)
   "player.party.start": "wtp",
   "player.party.tapjoin": "w",
-  "player.pip": "w",
+  "player.pip": "wp",
   "player.playpause": "wp",
   "player.playontv": "w", // [phone-remote]
   "player.quality.pick": "wtp",
@@ -351,6 +351,7 @@ module.exports = {
   "settings.next": "w",
   "settings.notify": "w",
   "settings.pair": "w",
+  "settings.hh.sent": "wtp", // What you recommended, and what came of it
   "settings.hh.mute": "wtp", // Recommendations: Mute / Muted
   "settings.hh.toggle": "tp", // Recommendations from the household (the site's is settings.toggle)
   "settings.link": "wp",
@@ -373,7 +374,7 @@ module.exports = {
   "settings.tidy": "wtp", // Tidy up after me
   "settings.tv": "w",
   "settings.tvauto": "wtp", // Automatic for this TV: the switches show only when it is off
-  "settings.wrapped": "t", // Settings: Your Aurora Wrapped
+  "settings.wrapped": "wtp", // Settings: Your year in Aurora
   "settings.subs.auto": "tp",
   "settings.subs.bg": "tp",
   "settings.subs.color": "tp",
@@ -386,7 +387,7 @@ module.exports = {
   "settings.usagestats": "t",
   "settings.usage": "wp",
   "settings.wifi": "wp",
-  "settings.whatsnew": "t",
+  "settings.whatsnew": "wtp",
   // taste (the swipe picker, #/taste)
   // "What do we watch tonight?" (screens/group.js, TV and phone GroupPick.tsx)
   "group.join": "wtp",

@@ -2139,14 +2139,19 @@ export const api = {
   // Is the stored session alive? user === null means no/dead session.
   // With a must-reset credential: `user: null, passwordResetRequired: true`
   // and `resetProfile` — who has to pick the new password.
-  me: () =>
-    request<{
+  // `user.kids`: whom this account's answers are filtered for, known before anything else is asked (Home
+  // is drawn from last evening's answer at once: homeSnapshot.ts). Older servers do not say.
+  me: async () => {
+    const r = await request<{
       authMode: string;
-      user: (SigninUser & {mustReset?: boolean}) | null;
+      user: (SigninUser & {mustReset?: boolean; kids?: {maxAge: number} | null}) | null;
       mustReset?: boolean;
       passwordResetRequired?: boolean;
       resetProfile?: {id: string; name: string; avatar?: string | null; color?: string | null} | null;
-    }>('/api/me'),
+    }>('/api/me');
+    if (r.user?.profileId && r.user.kids !== undefined) audiences.set(r.user.profileId, r.user.kids ? `kids:${r.user.kids.maxAge}` : 'all');
+    return r;
+  },
   // Username OR email + the profile's password.
   login: (username: string, password: string) =>
     post<SigninResult>('/api/auth/login', { username, password }),
@@ -2304,7 +2309,7 @@ export const api = {
   // `a`: the file's n-th sound (0 = the first, as before) — one copy, one sound
   // (docs/downloads.md); `audio` lists them when there are several.
   offlineOptions: (id: string, d: SaveDevice) =>
-    request<{options: OfflineOption[]; audio?: OfflineSound[]; duration?: number; error?: string}>(`/api/offline/options/${encodeURIComponent(id)}?q=original${deviceQ(d)}`),
+    request<{options: OfflineOption[]; audio?: OfflineSound[]; duration?: number; age?: number | null; error?: string}>(`/api/offline/options/${encodeURIComponent(id)}?q=original${deviceQ(d)}`),
   offlinePrepare: (id: string, q: string, d: SaveDevice, a = 0) =>
     post<OfflineStatus>(`/api/offline/prepare/${encodeURIComponent(id)}?q=${encodeURIComponent(q)}${soundQ(a)}${deviceQ(d)}`, {}),
   offlineStatus: (id: string, q: string, d: SaveDevice, a = 0) =>

@@ -205,15 +205,17 @@ export default function NavRail({
   if (disabled) return null;
 
   const go = (key: NavSection | 'profile') => {
-    // On a server where everybody signs in, somebody else means this TV signs out: asked once.
-    if (key === 'profile' && !me?.kids && getAuthMode() === 'closed') {
+    // Somebody else: asked once, or one press too many leaves the profile. (On a server where everybody
+    // signs in, this TV signs out for it.)
+    if (key === 'profile' && !me?.kids) {
+      const signs = getAuthMode() === 'closed';
       close();
       afterFocusLeaves(() =>
         openActions({
           title: 'Somebody else?',
-          sub: 'This TV signs out first. Coming back takes the code or your password.',
+          sub: signs ? 'This TV signs out first. Coming back takes the code or your password.' : undefined,
           items: [
-            {label: 'Sign out', onPress: switchProfile},
+            {label: signs ? 'Sign out' : 'Choose who is watching', onPress: switchProfile},
             {label: `Stay as ${me?.name || 'you are'}`, onPress: () => {}},
           ],
         }),
@@ -226,8 +228,7 @@ export default function NavRail({
     instantClose();
     if (key !== 'profile') goSection(navigation as never, active, key);
     // (Children mode: nobody switches; leaving it, with the passcode, is the way back)
-    else if (me?.kids) (navigation as {navigate: (name: string) => void}).navigate('ChildMode');
-    else switchProfile();
+    else (navigation as {navigate: (name: string) => void}).navigate('ChildMode');
   };
 
   const face = {avatar: me?.avatar || '\u{1F37F}', image: me?.avatarImage || null, color: me?.color, kids: !!me?.kids};

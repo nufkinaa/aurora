@@ -6,6 +6,7 @@ import {useEffect, useState} from 'react';
 import type {HeroItem, XrayQuery} from './api';
 import type {TitleLike} from './householdRecs';
 import type {UpdateInfo} from './update';
+import {registerProfileCache} from './profileScope';
 import {trail} from './trail'; // [report trail]
 
 type Overlay =
@@ -51,6 +52,8 @@ const openOverlay = (o: Exclude<Overlay, null>) => {
   set(o);
 };
 export const closeOverlay = () => set(null);
+// (a panel is about its person: it goes with them)
+registerProfileCache('overlay', closeOverlay);
 export const overlayOpen = () => current !== null;
 /** Once: the panel that is up now, or is about to be, has gone. */
 export const whenClosed = (then: () => void) => {

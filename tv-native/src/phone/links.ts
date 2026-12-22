@@ -11,7 +11,7 @@
 import {useEffect} from 'react';
 import {Linking} from 'react-native';
 import {StackActions} from '@react-navigation/native';
-import {navRef} from '../rootNav';
+import {navRef, openOver} from '../rootNav';
 import {getBaseUrl} from '../api';
 import {resolvePartyRoute} from '../party';
 import {showToast} from '../toast';
@@ -26,10 +26,7 @@ export const linkHosts = (): string[] => {
   return out;
 };
 
-const push = (name: string, params?: object) => {
-  if (!navRef.isReady()) return;
-  navRef.dispatch(StackActions.push(name, params));
-};
+const push = openOver;
 
 async function openLink(l: PhoneLink) {
   if (!navRef.isReady()) return;

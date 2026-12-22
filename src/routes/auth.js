@@ -93,7 +93,9 @@ router.get("/api/me", (req, res) => {
     });
   }
   const s = sessionFor(req);
-  res.json({ authMode, user: s ? s.user : null });
+  // (`kids`: a TV draws last evening's Home before anything else is asked, and must know for whom)
+  const kids = s ? profiles.kidsOf(s.profile.id) : null;
+  res.json({ authMode, user: s ? { ...s.user, kids: kids ? { maxAge: kids.maxAge } : null } : null });
 });
 
 // Sign in with username OR email + the profile's password. The answer is all a

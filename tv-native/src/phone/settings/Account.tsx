@@ -4,12 +4,13 @@ import {StyleSheet, Text, View} from 'react-native';
 import {api, getAuthMode} from '../../api';
 import {useApp} from '../../AppContext';
 import {ageWords} from '../../childMode';
-import {useMe} from '../../navSection';
+import {loadMe, useMe} from '../../navSection';
 import {openActions, openChildMode, openPanel} from '../../overlay';
 import {showToast} from '../../toast';
 import {forgetLast} from '../auth/state';
 import {resetTabs} from '../tabs';
 import Bone from '../ui/Bone';
+import Empty from '../ui/Empty';
 import Face from '../ui/Face';
 import Line from '../ui/Line';
 import Tap from '../ui/Tap';
@@ -35,7 +36,28 @@ export default function Account({prefs, save, kid, profileId}: Shared) {
       mode === 'open' && api.profiles().then(all => all.length > 1, () => !!known?.others),
     ]).then(([google, others]) => setCan((known = {google, others})));
   }, [mode]);
-  if (!me) return null;
+  // (nothing at all is known of them: the server did not answer)
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (me) return;
+    const t = setTimeout(() => setLate(true), 1500);
+    return () => clearTimeout(t);
+  }, [me, late]);
+  if (!me)
+    return late ? (
+      <Empty
+        title="Can't reach Aurora"
+        text="Check your connection, or give it a moment."
+        action={{
+          label: 'Try again',
+          uiId: 'mylist.retry',
+          onPress: () => {
+            setLate(false);
+            loadMe(profileId, 0);
+          },
+        }}
+      />
+    ) : null;
   const child = kid !== null;
   const leave = () => {
     resetTabs();

@@ -8,7 +8,7 @@ import {api, artSrc, HeroItem, ImgSource, LIST_ADDED} from '../api';
 import {lyingPictures} from '../cardArt';
 import {afterFocusLeaves} from '../focus';
 import {holdKnown} from '../holdHint';
-import {householdChanged} from '../householdLive';
+import {hear, householdChanged} from '../householdLive';
 import {fromLine, ltr, noteLineShown, titleKey} from '../householdRecs';
 import {leadWords} from '../leadWords';
 import {listable, onMyList, setMyList} from '../myList';
@@ -101,6 +101,17 @@ export default function TitleMenu({item, onRemove}: {item: HeroItem; onRemove?: 
     }
   };
 
+  // (the TV's lines cannot be pressed: hearing from them again is in Settings, Watching)
+  const mute = async (who: {id: string; name: string}) => {
+    closeOverlay();
+    try {
+      await hear(profileId!, who.id, false);
+      showToast(`No more from ${who.name}`);
+    } catch {
+      showToast(FAILED);
+    }
+  };
+
   const mine = listed !== null && <Line key="l" icon={listed ? 'check' : 'plus'} label={listed ? 'Remove from My List' : 'Add to My List'} uiId="menu.mylist" onPress={list} />;
   const lines = [
     inList && mine,
@@ -111,6 +122,7 @@ export default function TitleMenu({item, onRemove}: {item: HeroItem; onRemove?: 
     !inList && mine,
     plays && seen !== null && <Line key="w" icon="xray" label={seen ? 'Mark as not watched' : 'Mark as watched'} uiId="menu.watched" onPress={watched} />,
     !!titleKey(item) && <Line key="r" icon="send" label="Recommend to someone" uiId="menu.recommend" onPress={then(() => openRecommend(item))} />,
+    ...(from?.from || []).slice(0, 3).map(f => !!f.id && <Line key={`m${f.id}`} icon="close" label={`No more from ${f.name}`} sub="They aren't told" uiId="menu.mute" onPress={() => mute(f)} />),
   ].filter(Boolean) as React.ReactElement[];
 
   return (

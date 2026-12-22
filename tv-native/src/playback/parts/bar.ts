@@ -106,5 +106,8 @@ export const useBar = (p: Session) => {
     if (!paused && p.s.controls) p.show();
   }, [p, paused]);
   // another screen on top of this one: nothing plays on unseen
-  useEffect(() => p.navigation.addListener('blur', () => p.set({paused: true})), [p]);
+  useEffect(() => {
+    const off = [p.navigation.addListener('blur', () => p.set({paused: true})), p.navigation.addListener('focus', p.catchUp)];
+    return () => off.forEach(stop => stop());
+  }, [p]);
 };

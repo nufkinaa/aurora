@@ -65,7 +65,7 @@
       android:allowBackup="false"
       android:theme="@style/PhoneTheme"
       android:usesCleartextTraffic="true"
-      android:supportsRtl="true"
+      android:supportsRtl="false"
       android:enableOnBackInvokedCallback="true">
       <!-- configChanges: a rotation, a fold, a split-screen resize or a window size change
            is handled by React Native's own layout (useWindowDimensions) — the activity is

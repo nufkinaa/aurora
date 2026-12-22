@@ -35,6 +35,7 @@ const recommendations = async () => {
   if (line) line.hidden = !s.on;
   return [
     switchLine({ label: "Let people recommend to you", note: "Films and shows from the others here, on your Home.", on: s.on, ui: "settings.recommend", set: async (on) => { await api.setHouseholdSettings(state.profile.id, { on }); if (line) line.hidden = !on; } }),
+    goLine({ label: "What you recommended", note: "And what came of it.", to: "#/household/sent", ui: "settings.hh.sent" }),
     line,
   ];
 };
@@ -43,7 +44,8 @@ export const watching = () => {
   const kid = !!state.profile.kids;
   const like = part("What you like",
     goLine({ label: "Pick a few you loved", note: "Home learns from them.", to: "#/taste", ui: "settings.taste" }),
-    goLine({ label: "What you've watched", to: "#/preferences/watched", ui: "settings.history" }));
+    goLine({ label: "What you've watched", to: "#/preferences/watched", ui: "settings.history" }),
+    goLine({ label: "Your year in Aurora", note: "Your hours, your number one, and what kind of viewer you are.", to: "#/wrapped", ui: "settings.wrapped" }));
   return [
     part(null,
       switchLine({ label: "Play the next episode by itself", note: "It starts a few seconds after the credits begin.", on: playerPrefs.get("autoplayNext", true), ui: "settings.next", set: (on) => { playerPrefs.set("autoplayNext", on); setPersonPref("autoplayNext", on); } }),

@@ -20,6 +20,9 @@ export const LIST_KINDS = [
 ] as const;
 /** A shorter list is seen at a glance. */
 export const SORT_FROM = 12;
+/** Is there anything to sort or filter with: a list seen at a glance needs neither, but what was chosen
+ *  while it was longer has to come off again. */
+export const sorts = (total: number, v: ListView) => total >= SORT_FROM || !!v.kind || v.sort !== 'added';
 
 export type ListView = {sort: string; kind: 'movie' | 'show' | null};
 export const saysOfList = (v: ListView) =>

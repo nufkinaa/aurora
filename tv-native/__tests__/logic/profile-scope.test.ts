@@ -29,6 +29,7 @@ const PROFILE: Record<string, string[]> = {
   'homeScreen.ts': ['lastNext', 'lastChannel', 'lastConfig', 'lastRows', 'lastProfile', 'lastJobs', 'personNotices'],
   // [household] whose pings this TV hears, and the newest recommendation it has shown them
   'householdLive.ts': ['profile', 'newest', 'asking'],
+  'overlay.ts': ['current'],
   'navSection.ts': ['cache', 'cacheAt', 'loading'],
   'party.ts': ['pending'],
   'personSync.ts': ['active', 'asking', 'entering'],
@@ -79,6 +80,7 @@ const DEVICE: Record<string, Record<string, string>> = {
   'phone/offline/store.ts': {
     items: 'the copies saved on this phone — each tagged with its profile, and a profile is shown only its own',
     subs: 'listeners',
+    child: 'the lock Children mode leaves on this phone (storage.ts): what is shown is filtered by it',
     prefs: 'this phone’s saving choices (quality, Wi-Fi only, where, keep the next episode ready)',
     ticker: 'a timer (DownloadManager progress)',
     hevc: 'what this phone decodes',
@@ -113,7 +115,6 @@ const DEVICE: Record<string, Record<string, string>> = {
     listSubs: 'listeners',
     stateSubs: 'listeners',
   },
-  'phone/ui/Icon.tsx': {MIRRORED: 'a constant (the icons that point along the line of reading)'},
   'phone/update/store.ts': {
     state: 'the update sheet (the phone app’s own build — the device’s, not a profile’s)',
     subs: 'listeners (the update sheet)',
@@ -217,7 +218,7 @@ const DEVICE: Record<string, Record<string, string>> = {
   'navLock.ts': {lastNav: 'a debounce stamp'},
   'navSection.ts': {newSeen: 'which release this TV has seen', newSubs: 'listeners', meSubs: 'listeners (who shows a profile record: told when it changes)'},
   'myList.ts': {changedFns: 'listeners'},
-  'overlay.ts': {current: 'the open sheet (unmounts with the navigator)', subs: 'listeners'},
+  'overlay.ts': {subs: 'listeners'},
   'playback/parts/source.ts': {tunedBuffers: 'buffer settings by the server’s tuning — one object per setting, the same for everybody'},
   'playback/parts/together.ts': {syncs: 'one entry for each open player, gone with it'},
   'playback/ScrubThumb.tsx': {warmed: 'scrub sheets already fetched ahead, by address — a picture is the box’s (the server gates the sheets)'},
@@ -275,6 +276,7 @@ const DEVICE: Record<string, Record<string, string>> = {
   // [/phone-remote]
   'settle.ts': {waiting: 'the at-rest clock', moveFns: 'the at-rest clock', lastMove: 'the at-rest clock', timer: 'the at-rest clock', timerDue: 'the at-rest clock'},
   'storage.ts': {
+    lockSubs: 'listeners',
     person: 'the active person’s settings: personSync.ts owns it and clears it (its own registration)',
     personReady: 'the same',
   },

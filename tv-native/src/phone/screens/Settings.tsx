@@ -31,7 +31,7 @@ const PAGES = {
 };
 export type SettingsPage = keyof typeof PAGES | 'watched';
 
-function Groups({prefs}: Shared) {
+function Groups({prefs, kid}: Shared) {
   const lang = LANGS.find(l => l.id === prefs.subLang)?.label || 'Language';
   const size = sizeChosen(offlinePrefs().quality)?.label;
   const lines: [keyof typeof PAGES, string][] = [
@@ -43,7 +43,7 @@ function Groups({prefs}: Shared) {
   ];
   return (
     <Part>
-      {lines.map(([page, sub]) => (
+      {lines.filter(([page]) => kid === null || page !== 'downloads').map(([page, sub]) => (
         <Go key={page} uiId="settings.group" label={PAGES[page].title} sub={sub} onPress={() => pushPhone('Settings', {page})} style={s.group} />
       ))}
     </Part>

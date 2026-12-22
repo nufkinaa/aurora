@@ -1,6 +1,7 @@
 // Settings, Devices: your TVs, help, this app's version, and where you are signed in.
 import React, {useState} from 'react';
-import {StyleSheet, View} from 'react-native';
+import {Linking, StyleSheet, View} from 'react-native';
+import {getBaseUrl} from '../../api';
 import {openActions, openReport} from '../../overlay';
 import {showToast} from '../../toast';
 import {sinceWords} from '../../when';
@@ -39,6 +40,7 @@ function Tvs({prefs, save}: Shared) {
         <Go key={d.deviceId} uiId="phone.settings.remote" label={d.name} sub={deviceLine(d).replace(/^Ready$/, 'On')} value="Remote" onPress={() => pushPhone('Remote', {deviceId: d.deviceId})} />
       ))}
       <Go uiId="phone.settings.pair" label="Sign in a TV" sub="Type the code the TV shows." onPress={() => pushPhone('PairTv', {code: null})} />
+      <Go uiId="settings.apps" label="Get Aurora for a TV" sub="How to put it there, step by step." onPress={() => Linking.openURL(`${getBaseUrl()}/install#tv`).catch(() => {})} />
       <Toggle
         uiId="settings.tvauto"
         label="Automatic picture and sound"
@@ -80,6 +82,7 @@ function Help() {
   };
   return (
     <Part title="Help">
+      <Go uiId="settings.whatsnew" label="What's new" onPress={() => pushPhone('WhatsNew')} />
       <Go uiId="settings.report" label="Report a problem" onPress={() => openReport()} />
       <Line uiId="settings.update" label={`Version ${mine}`} sub={asking ? 'Looking for a newer one' : newer ? `${newer} is ready.` : 'Look for a newer one'} value={newer && !asking ? 'Update' : null} onPress={look} />
     </Part>

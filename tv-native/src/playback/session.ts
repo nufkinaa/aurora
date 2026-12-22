@@ -215,6 +215,7 @@ const moving = (lastTouch: number) => ({
   keepParty: false,
   pendingLand: null as PartyStateMsg | null,
   partyStalled: false,
+  away: false, // the app is off the screen (a phone)
   // the start, step by step
   steps: {} as Record<string, number>,
   startMs: {meta: 0, armed: 0},
@@ -310,6 +311,7 @@ type Does = {
   noteBuffering: (on: boolean) => void;
   // together
   applyParty: (st: PartyStateMsg, announce: boolean) => void;
+  catchUp: () => void;
   partyItem: () => PartyItem;
   /** `to`: the people asked in. */
   startParty: (to?: string[]) => Promise<void>;

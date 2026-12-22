@@ -4,9 +4,11 @@ import React, {useState} from 'react';
 import {canLower, getAnother, isLight, playBest, tellTrouble, tellWrongIntro, toVersions, useOthers} from '../../playback/parts/asks';
 import type {Session} from '../../playback/session';
 import {withoutShow} from '../../playback/skipRules';
+import {useMe} from '../../navSection';
+import {phoneNative} from '../native';
 import {Heads, Pick, Row, Rule, useBack} from './Panel';
 
-const SPEEDS = [0.75, 1, 1.25, 1.5, 2].map(r => ({key: String(r), label: r === 1 ? 'Normal' : String(r)}));
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2].map(r => ({key: String(r), label: r === 1 ? 'Normal' : String(r)}));
 const PICTURES = [
   {key: 'best' as const, label: 'Best'},
   {key: 'less' as const, label: 'Less data'},
@@ -45,12 +47,17 @@ const Wrong = ({p, another}: {p: Session; another: boolean}) => (
 export default function GearPanel({p}: {p: Session}) {
   const {party: one, item, prefs} = p.s;
   const {another, versions} = useOthers(p);
+  const kids = !!useMe(p.profileId)?.kids;
   const [wrong, setWrong] = useState(false);
   useBack(wrong, () => setWrong(false));
   if (wrong) return <Wrong p={p} another={another} />;
   const light = isLight(p);
   const show = item?.showId;
   const skips = !!show && (prefs.skipShows || []).includes(show);
+  const small = () => {
+    p.close();
+    phoneNative.enterPip().then(on => on || p.tell("This phone has no small window for Aurora"));
+  };
   return (
     <>
       {light || canLower(p) ? <Row title="Quality" uiId="player.quality.pick" words={PICTURES} on={light ? 'less' : 'best'} onPick={id => (id === 'less' ? p.lower('h264-720') : playBest(p))} /> : null}
@@ -59,7 +66,8 @@ export default function GearPanel({p}: {p: Session}) {
       <Rule />
       {skips ? <Pick on uiId="player.skipintro.always" label="Skips the intros of this show" onPress={() => p.setPref('skipShows', withoutShow(prefs.skipShows, show))} /> : null}
       {versions && !one ? <Pick icon="versions" uiId="player.versions" label="Other versions" onPress={() => toVersions(p, versions)} /> : null}
-      <Pick icon="people" uiId="player.party" label="Watch together" sub={one ? 'You are watching together' : null} onPress={() => p.open('together')} />
+      <Pick icon="pip" uiId="player.pip" label="Small window" sub="Over your other apps" onPress={small} />
+      {kids && !one ? null : <Pick icon="people" uiId="player.party" label="Watch together" sub={one ? 'You are watching together' : null} onPress={() => p.open('together')} />}
       <Pick icon="warn" uiId="player.wrong" label="Something wrong with this one?" onPress={() => setWrong(true)} />
     </>
   );

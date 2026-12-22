@@ -110,3 +110,10 @@ registerProfileCache('householdLive', () => {
 
 /** for the tests */
 export const _householdLive = {check, state: () => ({profile, newest, asking})};
+
+/** Tell a person's recommendations to stop, or start again; they are not told. */
+export async function hear(profileId: string, who: string, on: boolean) {
+  const muted = ((await api.householdSettings(profileId)).people || []).filter(p => p.muted && p.id !== who).map(p => p.id);
+  await api.setHouseholdSettings(profileId, {muted: on ? muted : [...muted, who]});
+  householdChanged();
+}

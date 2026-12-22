@@ -136,3 +136,20 @@ test('half of it is here and the server now makes another file: that half goes, 
   expect(here()).toMatchObject({state: 'saving', quality: '1080', error: null});
   store.removeOffline('f5', null);
 });
+
+test('in Children mode only what fits the age is shown, and nothing nobody knows an age of', async () => {
+  const {saveKidsLock, clearKidsLock} = require('../../src/storage') as typeof import('../../src/storage');
+  const ages: Record<string, number | null> = {cartoon: 0, thriller: 16, unknown: null};
+  Object.assign(api, {offlineOptions: async (id: string) => ({options: [{quality: 'original', sizeBytes: 100}], audio: [], age: ages[id]})});
+  const had = store.listOffline().map(c => c.id);
+  for (const id of Object.keys(ages)) await store.saveOffline({...film, id}, best);
+  const here = () => store.listOffline().map(c => c.id).filter(id => !had.includes(id)).sort();
+  expect(here()).toEqual(['cartoon', 'thriller', 'unknown']);
+  await saveKidsLock({id: 'p1', maxAge: 7});
+  expect(here()).toEqual(['cartoon']);
+  expect(store.offlineFor('thriller')).toBeNull();
+  await saveKidsLock({id: 'p2', maxAge: 7}); // (somebody else's)
+  expect(here()).toHaveLength(3);
+  await clearKidsLock();
+  expect(here()).toHaveLength(3);
+});

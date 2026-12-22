@@ -20,7 +20,7 @@ import {openMore, openRate, RATE_ICONS} from './More';
 type Props = {page: TitlePage; listed: boolean; onList: () => void};
 
 export default function Tools({page, listed, onList}: Props) {
-  const {t, ready, liked, rate, canGet, place} = page;
+  const {t, ready, liked, rate, canGet, kids, place} = page;
   const card = asCard(t);
   const copy = copyOf(useOffline(), t, null);
   useWishes();
@@ -55,7 +55,7 @@ export default function Tools({page, listed, onList}: Props) {
   return (
     <View style={[s.row, beside && s.level]}>
       <Tool icon={listed ? 'check' : 'plus'} label="My List" on={listed} disabled={ready && !listable(card)} uiId="detail.mylist" onPress={press('list')} style={s.tool} />
-      {canDownload() ? (
+      {canDownload() && !kids ? (
         <Tool
           icon={isHere(copy) ? 'check' : 'download'}
           label={wished ? 'When ready' : t.isShow ? 'Download' : shortly(copy)}

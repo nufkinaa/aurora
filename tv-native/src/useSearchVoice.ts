@@ -1,6 +1,6 @@
 // The microphone on Search: its button, the remote's own key, and being opened by either. The words
 // are searched as they were heard; the server tidies them ("search for the film Inception").
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {BackHandler} from 'react-native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {RootStackParamList} from './navigation';
@@ -50,7 +50,8 @@ export function useSearchVoice(navigation: NativeStackNavigationProp<RootStackPa
 
   const on = voiceActive(state);
   const failed = state.phase === 'error';
-  useEffect(() => {
+  // (a layout effect: a tab of the phone put away is frozen, and Back would stay with it)
+  useLayoutEffect(() => {
     if (!on && !failed) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       stop();
