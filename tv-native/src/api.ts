@@ -18,6 +18,8 @@ import {currentCapsId} from './av';
 import {isPhone} from './formFactor';
 import {withSaveRetry} from './progressRetry';
 
+declare const __DEV__: boolean;
+
 let baseUrl = '';
 let token: string | null = null;
 
@@ -39,9 +41,14 @@ export const SERVER_CANDIDATES = [
   "http://10.0.0.1:4000",
 ];
 
+// A development bundle (Metro) reaches only this computer's test address, whatever the list says.
+const DEV_SERVER = 'http://127.0.0.1:4000';
+const devOnly = typeof __DEV__ !== 'undefined' && __DEV__;
+if (devOnly) SERVER_CANDIDATES.splice(0, SERVER_CANDIDATES.length, DEV_SERVER);
+
 export const setBaseUrl = (url: string) => {
   // normalize: no trailing slash
-  baseUrl = url.replace(/\/+$/, '');
+  baseUrl = devOnly && url ? DEV_SERVER : url.replace(/\/+$/, '');
 };
 export const getBaseUrl = () => baseUrl;
 export const setToken = (t: string | null) => {

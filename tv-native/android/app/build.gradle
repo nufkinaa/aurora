@@ -93,7 +93,10 @@ def auroraPhone = String.valueOf(project.findProperty('aurora') ?: 'tv') == 'pho
 // address — nufurora.com, the house server, any other host — so a QA variant
 // can never reach a real server (the 2026-10-28 slip: an early phone QA build
 // kept nufurora.com second and once fell through to it).
-def auroraQa = project.hasProperty('auroraQa')
+// A debug build carries no JavaScript: it asks Metro, and a development bundle keeps to
+// 127.0.0.1:4000 by itself (src/api.ts), so only builds with a bundle inside are checked.
+def auroraDebug = gradle.startParameter.taskNames.any { it.toLowerCase().contains('debug') }
+def auroraQa = project.hasProperty('auroraQa') && !auroraDebug
 if (auroraQa) {
     def qaGuard = tasks.register('auroraQaGuard') {
         def api = file('../../src/api.ts')

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A development build cannot open a connection to nufurora.com: no certificate is trusted for it. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">nufurora.com</domain>
+        <trust-anchors />
+    </domain-config>
+</network-security-config>
