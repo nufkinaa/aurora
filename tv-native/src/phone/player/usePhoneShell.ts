@@ -1,7 +1,7 @@
 // The phone round the film: which way it is held, the screen kept on, the small window, a call that comes
 // in, headphones pulled out, the lock. And where the subtitles stand on a screen of this shape.
 import {useEffect, useMemo, useRef, useState} from 'react';
-import {AppState, BackHandler} from 'react-native';
+import {AppState, BackHandler, Platform} from 'react-native';
 import {party} from '../../party';
 import type {Session} from '../../playback/session';
 import {CUE_PX, cueBottomFor, SubStyle} from '../../subStyle';
@@ -109,7 +109,8 @@ export const usePhoneShell = (p: Session) => {
   }, [width, height]);
 
   const {uri, paused, ended} = p.s;
-  useEffect(() => void phoneNative.setPip(!!uri && !paused && !ended, p.shape.w, p.shape.h), [p, uri, paused, ended]);
+  const small = !!uri && !paused && !ended;
+  useEffect(() => void phoneNative.setPip(small, p.shape.w, p.shape.h), [p, uri, small]);
 
   // What the player itself says: spread over the <Video>.
   const film = useMemo(() => {
@@ -179,7 +180,8 @@ export const usePhoneShell = (p: Session) => {
     ...now,
     place,
     drag,
-    film,
+    // (the player tells Android the same with every play and pause: it has to know it too)
+    film: {...film, enterPictureInPictureOnLeave: small && Number(Platform.Version) >= 31},
     words,
     inPip,
     asks: !!asks,

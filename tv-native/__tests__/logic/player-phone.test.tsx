@@ -248,11 +248,13 @@ test('headphones pulled out pause it; a call pauses it and gives it back; put aw
   await start();
   await act(async () => film_().onAudioBecomingNoisy());
   expect(film_().paused).toBe(true);
+  expect(film_().enterPictureInPictureOnLeave).toBe(false);
   // (nothing gives it back but a person)
   await act(async () => film_().onAudioFocusChanged({hasAudioFocus: true}));
   expect(film_().paused).toBe(true);
   await press('Play');
   await wait(1000);
+  expect(film_().enterPictureInPictureOnLeave).toBe(true);
   await act(async () => film_().onAudioFocusChanged({hasAudioFocus: false}));
   expect(film_().paused).toBe(true);
   await act(async () => film_().onAudioFocusChanged({hasAudioFocus: true}));
