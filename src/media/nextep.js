@@ -62,7 +62,7 @@ const asStream = (e, imdbId) => ({
 // findOwned  (season, episode) → a library episode or null, for a show whose
 //            copy is not `libFlat` (a streamed episode whose next one was
 //            downloaded meanwhile)
-// → { next: {kind:"library"|"stream", …} | null, why }
+// → { next: {kind:"library"|"stream", …} | null, why, soon? }   soon: the next one, not out yet
 const decide = ({ cur, libFlat = null, show = null, real = null, imdbId = null, findOwned = null, now = Date.now() }) => {
   const lib = Array.isArray(libFlat) ? libFlat : [];
   const i = cur && cur.id ? lib.findIndex((e) => e.id === cur.id) : lib.findIndex((e) => sameEp(e, cur));
@@ -86,7 +86,7 @@ const decide = ({ cur, libFlat = null, show = null, real = null, imdbId = null, 
   if (!want) return { next: null, why: "series-end" };
   const owned = lib.find((e) => sameEp(e, want)) || (findOwned ? findOwned(Number(want.season), Number(want.episode)) : null);
   if (owned && owned.id) return { next: asLibrary({ ...owned, title: owned.title || want.title }, show), why: "owned" };
-  if (want.released && new Date(want.released).getTime() > now) return { next: null, why: "not-aired" };
+  if (want.released && new Date(want.released).getTime() > now) return { next: null, why: "not-aired", soon: asStream(want, imdbId) };
   return { next: asStream(want, imdbId), why: "not-owned" };
 };
 

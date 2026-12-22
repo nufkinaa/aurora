@@ -796,7 +796,7 @@ router.get("/api/item/:id", (req, res) => {
   identity.ensureStamped(); // so the item carries its imdbId
   const item = scanner.findById(id);
   if (!item) return res.status(404).json({ error: "Not found" });
-  let out = withOriginalAudio(item);
+  let out = withOriginalAudio(profiles.realEpisodeName(item)); // ("Episode 5": its real name, when it is known)
   // A file that can be played (a film, an episode — not a show's page): what
   // is known about how it will start, and its start made ready (lib/playprep.js).
   if (out.videoUrl) {
