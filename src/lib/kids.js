@@ -337,9 +337,9 @@ const createGate = (deps) => {
       }
       if (id === kid.profile) {
         // What a child must not do to the profile: put a password on it, repoint its
-        // sign-in, delete it, or sign the account out everywhere. The admin's People tab
-        // still can.
-        if ((method === "DELETE" && rest === "") || (method === "POST" && /^\/(password|email|signout-everywhere)$/.test(rest))) {
+        // sign-in, delete it, sign the account out everywhere, or silence somebody for its
+        // parent. The admin's People tab still can.
+        if ((method === "DELETE" && rest === "") || (method === "POST" && /^\/(password|email|signout-everywhere|household\/settings)$/.test(rest))) {
           return deny("That can't be changed in Children mode.");
         }
         // (on a parent's account in Children mode these hold the parent's own titles)

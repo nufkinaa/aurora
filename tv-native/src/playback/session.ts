@@ -215,7 +215,8 @@ const moving = (lastTouch: number) => ({
   keepParty: false,
   pendingLand: null as PartyStateMsg | null,
   partyStalled: false,
-  away: false, // the app is off the screen (a phone)
+  away: false, // the app is off the screen
+  follow: null as (() => void) | null, // the others went on to another title meanwhile
   // the start, step by step
   steps: {} as Record<string, number>,
   startMs: {meta: 0, armed: 0},
@@ -311,7 +312,12 @@ type Does = {
   noteBuffering: (on: boolean) => void;
   // together
   applyParty: (st: PartyStateMsg, announce: boolean) => void;
+  /** Out of sight: the app put away, or a page over the film. */
+  unseen: () => boolean;
+  goAside: () => void;
   catchUp: () => void;
+  /** A frame is held and goes by itself in a moment. */
+  aboutToGo: () => boolean;
   partyItem: () => PartyItem;
   /** `to`: the people asked in. */
   startParty: (to?: string[]) => Promise<void>;

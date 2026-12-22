@@ -82,6 +82,8 @@ const hears = <T,>(name: string, fn: (e: T) => void) => {
 export const onPipChange = (fn: (inPip: boolean) => void) => hears<{inPip?: boolean}>('AuroraPip', e => fn(!!e?.inPip));
 /** The app is off the screen: locked, behind another one, its small window closed. */
 export const onAway = (fn: () => void) => hears('AuroraAway', fn);
+/** On the screen again: the app, or its small window when the phone wakes. */
+export const onSeen = (fn: () => void) => hears('AuroraSeen', fn);
 /** The phone was turned in the hand (`wide`: on its side), while its own rotation lock is off. */
 export const onTurn = (fn: (wide: boolean) => void) => {
   const off = hears<{wide?: boolean}>('AuroraTurn', e => fn(!!e?.wide));

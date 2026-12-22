@@ -6,6 +6,7 @@ import {resumePoint} from '../../episodeRules';
 import {hear, householdChanged} from '../../householdLive';
 import {fromLine, titleKey} from '../../householdRecs';
 import {listable, onMyList, setMyList} from '../../myList';
+import {useMe} from '../../navSection';
 import {closeOverlay, openRecommend, Peek} from '../../overlay';
 import {pushScreen, rootNav} from '../../rootNav';
 import {openItem} from '../../openItem';
@@ -26,6 +27,7 @@ const canPlay = (i: HeroItem) => !!i.id && (isEpisode(i) || isStream(i) || (i.ty
 export default function TitleMenu({item, onRemove, removeLabel = 'Remove from this row', lead}: {item: HeroItem; onRemove?: (i: HeroItem) => void} & Peek) {
   const {profileId, nav} = rootNav();
   const me = profileId!;
+  const kids = !!useMe(me)?.kids;
   const episode = isEpisode(item);
   const plays = canPlay(item);
   const here = plays && !isStream(item);
@@ -98,7 +100,7 @@ export default function TitleMenu({item, onRemove, removeLabel = 'Remove from th
             onPress: () => sendToTv(tvs, item, {position: resumePoint(p, p?.duration)}),
           },
         !!titleKey(item) && {icon: 'recommend', label: 'Recommend to someone', uiId: 'menu.recommend', onPress: () => openRecommend(item)},
-        ...(hh?.from || []).slice(0, 3).map((f): MenuLines[number] => !!f.id && {icon: 'volumeOff', label: `No more from ${f.name}`, sub: "They aren't told", uiId: 'menu.mute', onPress: () => mute(f)}),
+        ...((!kids && hh?.from) || []).slice(0, 3).map((f): MenuLines[number] => !!f.id && {icon: 'volumeOff', label: `No more from ${f.name}`, sub: "They aren't told", uiId: 'menu.mute', onPress: () => mute(f)}),
       ];
   return <Menu title={episode ? item.showTitle || item.title : item.title} onClose={closeOverlay} lines={lines} />;
 }

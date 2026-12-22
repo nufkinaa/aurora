@@ -2,7 +2,7 @@
 // loading, and the panel with the invitation.
 import { el, icons, fmtClock } from "../ui.js";
 import { state } from "../state.js";
-import { party, createParty, askMore, joinParty, leaveParty, sendPartyState, onPartyState, onPartyUpdate, onPartyEnded, onPartyItem, onPartyReact, serverNow, sendPartyBuffering, sendPartyReaction, partyInviteUrl, REACTIONS } from "../party.js";
+import { party, createParty, askMore, joinParty, leaveParty, sendPartyState, onPartyState, onPartyUpdate, onPartyEnded, onPartyItem, onPartyReact, serverNow, sayAside, backInParty, sendPartyBuffering, sendPartyReaction, partyInviteUrl, REACTIONS } from "../party.js";
 import { SYNC, targetOf, startsIn, decide, landTolerance, aheadOf, readyToGo, waitingWords } from "../partySync.js";
 import { track } from "../usage.js";
 import { askTogether, names } from "../recommend.js";
@@ -256,9 +256,19 @@ export const addTogether = (player) => {
     if (!inParty() || video.paused || party.role !== "host" || partyBuffering) return;
     if (video.seeking || video.readyState < 3 || player.pendingSeek != null) return;
     const st = party.current.state;
-    if (!st || !st.playing || startsIn(st, serverNow()) > 0) return;
+    // (a party that has not begun begins with it: made from the title's page, or on to the next episode)
+    if (!st || party.aside || (party.current.waiting || []).length || startsIn(st, serverNow()) > 0) return;
     sendPartyState(true, effTime(), "sync");
   }, 3000);
+  // Put away, a phone's browser stops the film by itself: this one stands aside until it is back.
+  const stopped = () => {
+    if (document.hidden && inParty() && party.current.state && party.current.state.playing && startsIn(party.current.state, serverNow()) === 0) sayAside(effTime());
+  };
+  const seen = () => { if (!document.hidden) backInParty(); };
+  video.addEventListener("pause", stopped);
+  video.addEventListener("playing", backInParty); // (set going again from the lock screen)
+  document.addEventListener("visibilitychange", seen);
+  player.unsubParty.push(() => { video.removeEventListener("pause", stopped); video.removeEventListener("playing", backInParty); document.removeEventListener("visibilitychange", seen); });
   let partyLastFix = 0;
   let partyNextAlign = Date.now() + SYNC.alignEveryMs;
   player.partyLandTimer = null;

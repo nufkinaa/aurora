@@ -575,7 +575,7 @@ const handleMessage = (client, data, ws) => {
     case "party_join": {
       if (!client.profileId && ws.profileId) client.profileId = ws.profileId;
       const may = mayOf(client.profileId);
-      const r = may && !party.get(data.code, may) ? { error: "no party with that code" } : party.join(client, data.code, sendTo, { device: data.device });
+      const r = may && !party.get(data.code, may) ? { error: "no party with that code" } : party.join(client, data.code, sendTo, { device: data.device, aside: !!(data.rejoin && data.aside) });
       // `rejoin`: the client's own reconnect, answered as such (its player
       // is not waiting on a create/join of its own)
       send(ws, JSON.stringify(r.error
@@ -599,6 +599,9 @@ const handleMessage = (client, data, ws) => {
       if (r.error) send(ws, JSON.stringify({ type: "party_error", message: r.error, lost: true }));
       break;
     }
+    case "party_aside": // this member's film is out of sight (a phone put away)
+      party.setAside(client, data, sendTo);
+      break;
     case "party_react":
       party.react(client, data, sendTo);
       break;

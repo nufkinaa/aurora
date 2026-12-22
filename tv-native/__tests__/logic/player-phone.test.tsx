@@ -20,6 +20,7 @@ jest.mock('../../src/phone/native', () => {
     onPipChange: hears('pip'),
     onTurn: hears('turn'),
     onAway: hears('away'),
+    onSeen: hears('seen'),
     phoneNative: Object.assign({isInPip: async () => mockInPip.on}, Object.fromEntries(['setPip', 'setKeepAwake', 'setImmersive', 'setBrightness', 'getBrightness', 'setOrientation', 'getVolume', 'setVolume', 'haptic'].map(n => [n, says(n)]))),
   };
 });
@@ -47,7 +48,7 @@ jest.mock('../../src/phone/offline/store', () => ({
   noteOfflinePlayed: () => {},
   flushOfflineProgress: () => {},
 }));
-import {back, drawn, episode, film, last, mockServer, mockVideo, nav, next, open, render, report, said, start, told, wait} from './player-rig';
+import {back, drawn, episode, film, last, mockSent, mockServer, mockVideo, nav, next, open, render, report, said, start, told, wait} from './player-rig';
 import {party} from '../../src/party';
 import * as line from '../../src/realtime';
 import {OfflinePlayerView} from '../../src/phone/screens/OfflinePlayer';
@@ -245,23 +246,68 @@ test('the phone turned, and turned by hand', async () => {
   expect(nav.setOptions).toHaveBeenLastCalledWith({orientation: 'landscape'});
 });
 
-test('put away while watching together: back in front it goes to where the others are, and on with them', async () => {
-  await open(film);
-  await start();
-  party.role = 'host';
-  party.current = {code: 'ABCD', members: [{id: 'a'}, {id: 'b'}], state: {playing: true, position: 1200, at: Date.now()}} as never;
-  await hear('away');
-  expect(film_().paused).toBe(true);
-  // (what the others do meanwhile sets nothing going in a pocket)
-  const seeks = mockVideo.seeks.length;
-  await wait(20000);
-  expect(mockVideo.seeks).toHaveLength(seeks);
-  await front();
-  await wait(100);
-  expect(sought()).toBeGreaterThan(1215);
-  expect(sought()).toBeLessThan(1230);
-  party.current = null;
-  party.role = null;
+describe('watching together', () => {
+  const answer = (state: object) =>
+    told('party_joined', {rejoin: true, party: {code: 'ABCD', you: 'a', host: {id: 'a', name: 'A'}, members: [{id: 'a'}, {id: 'b'}], state, now: Date.now()}});
+  const together = async () => {
+    await open(film);
+    await start();
+    party.role = 'host';
+    party.current = {code: 'ABCD', members: [{id: 'a'}, {id: 'b'}], state: {playing: true, position: 1200, at: Date.now()}} as never;
+    mockSent.length = 0;
+  };
+  afterEach(() => {
+    party.current = null;
+    party.role = null;
+    party.aside = false;
+  });
+  const words_ = (type: string) => mockSent.filter(m => m.type === type);
+
+  test('put away it stands aside; back in front it asks where the others are, and goes there', async () => {
+    await together();
+    await hear('away');
+    expect(film_().paused).toBe(true);
+    expect(words_('party_aside')).toHaveLength(1);
+    // (what the others do meanwhile sets nothing going in a pocket, and its own place is told to nobody)
+    const seeks = mockVideo.seeks.length;
+    await answer({playing: true, position: 1300, at: Date.now()});
+    await wait(9000);
+    expect(mockVideo.seeks).toHaveLength(seeks);
+    expect(film_().paused).toBe(true);
+    expect(words_('party_state')).toEqual([]);
+    await front();
+    expect(words_('party_join').pop()).toMatchObject({rejoin: true, aside: false});
+    await answer({playing: true, position: 1215, at: Date.now()});
+    expect(sought()).toBeGreaterThan(1215);
+    expect(sought()).toBeLessThan(1230);
+  });
+
+  test('they paused meanwhile: it stands where they stand', async () => {
+    await together();
+    await hear('away');
+    await front();
+    await answer({playing: false, position: 1800, at: Date.now()});
+    expect(sought()).toBeCloseTo(1800, 0);
+    expect(film_().paused).toBe(true);
+  });
+
+  test('they went on to the next episode meanwhile: along, once it is looked at', async () => {
+    await together();
+    party.role = 'guest';
+    nav.replace.mockClear();
+    await hear('away');
+    await told('party_item', {item: {id: 'e2', title: 'Two', showTitle: 'Silo', season: 1, episode: 2}, party: {...party.current, state: {playing: false, position: 0, at: Date.now()}}});
+    expect(nav.replace).not.toHaveBeenCalled();
+    await front();
+    expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({id: 'e2', party: 'ABCD'}));
+  });
+
+  test('the film of the one who leads begins the party', async () => {
+    await together();
+    (party.current as unknown as {state: object}).state = {playing: false, position: 0, at: Date.now()};
+    await wait(4000);
+    expect(words_('party_state')[0]).toMatchObject({playing: true, kind: 'sync'});
+  });
 });
 
 test('the next episode begins in the small window its film was in', async () => {

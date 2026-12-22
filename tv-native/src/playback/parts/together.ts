@@ -3,7 +3,9 @@
 // is moved and the film's speed is never touched: one quiet look every twenty minutes, and a screen far
 // off is moved at once. A screen whose film stalls says so, and the others wait. (Rules: partySync.ts.)
 import {useEffect} from 'react';
+import {AppState} from 'react-native';
 import {
+  backInParty,
   createParty,
   joinParty,
   leaveParty,
@@ -15,6 +17,7 @@ import {
   onPartyUpdate,
   party,
   PartyStateMsg,
+  sayAside,
   sendPartyBuffering,
   sendPartyState,
   serverNow,
@@ -23,7 +26,7 @@ import type {PartyItem} from '../../api';
 import {decide, landTolerance, startsIn, SYNC, SyncState, targetOf} from '../../partySync';
 import {isOpen as socketOpen} from '../../realtime';
 import {track} from '../../usage';
-import {fmt, Session} from '../session';
+import {fmt, PHONE, Session} from '../session';
 import {fileOf} from './label';
 import {sleepsAfter} from './sleeping';
 
@@ -47,6 +50,7 @@ const makeSync = (p: Session) => {
   };
   const stop = () => {
     stopStart();
+    holding = false;
     if (lookTimer) clearTimeout(lookTimer);
     lookTimer = null;
   };
@@ -175,7 +179,7 @@ const makeSync = (p: Session) => {
       else if (st.kind === 'seek') p.tell(`${st.by} went to ${fmt(st.position || 0)}`);
     }
   };
-  return {apply, stop, stopStart};
+  return {apply, stop, aboutToGo: () => !!startTimer};
 };
 
 /** The party as it is now, for a screen that lands on it. */
@@ -190,10 +194,20 @@ export const addTogether = (p: Session) => {
   const sync = makeSync(p);
   syncs.set(p, sync);
   p.applyParty = sync.apply;
-  // Back from another app, or from a page that lay over the film: to where the others are by now. (A Play
-  // from where this one stood would take everybody back there.)
+  p.aboutToGo = sync.aboutToGo;
+  p.unseen = () => p.away || !p.navigation.isFocused();
+  // Put away, or under another page: the others go on without this one; nothing sets it going there.
+  p.goAside = () => {
+    sync.stop();
+    if (!p.keepParty) sayAside(p.time());
+  };
+  // Back again: along to the title they went on to, or to where they are by now (the server knows).
   p.catchUp = () => {
-    if (party.current?.state?.playing && p.loaded && !p.pendingLand && !p.gone) sync.apply(landing(party.current), false);
+    if (p.gone || p.unseen()) return;
+    const {follow} = p;
+    p.follow = null;
+    if (follow) follow();
+    else backInParty();
   };
 
   p.partyItem = (): PartyItem => {
@@ -234,7 +248,7 @@ export const useTogether = (p: Session) => {
       // (nothing to move before the film has loaded: it lands on what they are doing by then; nor while
       // it is out of sight: it catches up when it is back)
       onPartyState(st => {
-        if (!p.pendingLand && !p.away && p.navigation.isFocused()) sync.apply(st, true);
+        if (!p.pendingLand && !p.unseen()) sync.apply(st, true);
       }),
       onPartyUpdate(one => p.set({party: {...one}, waiting: one.waiting || []})),
       onPartyReact(({emoji, by}) => {
@@ -245,22 +259,27 @@ export const useTogether = (p: Session) => {
       onPartyEnded(() => {
         sync.stop();
         p.partyStalled = false;
+        p.follow = null;
         p.set({party: null, waiting: [], ...(p.s.panel === 'together' ? {panel: null} : null)});
       }),
       // the one who leads went on to another title: along
       onPartyItem(({item: next, party: one}) => {
         if (!next || party.role === 'host' || String(next.id) === fileOf(p)) return;
         if (sleepsAfter(p)) return p.leave();
-        p.keepParty = true;
-        const episode = next.showTitle && next.season != null;
-        p.save();
-        p.navigation.replace('Player', {
-          id: String(next.id),
-          title: episode ? `${next.showTitle} · S${next.season} E${next.episode}` : String(next.title || p.title),
-          stream: String(next.id).startsWith('torrent|') ? (next as never) : undefined,
-          party: one.code,
-          sleepAt: p.s.sleep?.at || undefined,
-        });
+        const go = () => {
+          p.keepParty = true;
+          const episode = next.showTitle && next.season != null;
+          p.save();
+          p.navigation.replace('Player', {
+            id: String(next.id),
+            title: episode ? `${next.showTitle} · S${next.season} E${next.episode}` : String(next.title || p.title),
+            stream: String(next.id).startsWith('torrent|') ? (next as never) : undefined,
+            party: one.code,
+            sleepAt: p.s.sleep?.at || undefined,
+          });
+        };
+        if (p.unseen()) p.follow = go;
+        else go();
       }),
     ];
     return () => offs.forEach(off => off());
@@ -269,7 +288,11 @@ export const useTogether = (p: Session) => {
   useEffect(() => {
     const code = p.partyCode;
     if (!code) return;
-    if (party.current?.code === code) return p.set({party: party.current});
+    if (party.current?.code === code) {
+      p.set({party: party.current});
+      if (party.current.state?.playing) p.pendingLand = landing(party.current);
+      return backInParty();
+    }
     let live = true;
     let tries = 0;
     const join = async () => {
@@ -297,12 +320,25 @@ export const useTogether = (p: Session) => {
     };
   }, [p, sync]);
 
+  // A TV that goes to another app or its own home screen stands aside too. (A phone: usePhoneShell.ts,
+  // which knows a small window from an app put away.)
+  useEffect(() => {
+    if (PHONE) return;
+    const sub = AppState.addEventListener('change', to => {
+      p.away = to !== 'active';
+      if (p.away) p.goAside();
+      else p.catchUp();
+    });
+    return () => sub.remove();
+  }, [p]);
+
   // The leader's tick: where its film really is, every three seconds while it moves. It is the line that
-  // late ones land on, so never while this film waits or a seek is landing.
+  // late ones land on, so never while this film waits or a seek is landing. A party that has not begun
+  // begins with it (made from the title's page, or on to the next episode).
   useEffect(() => {
     const iv = setInterval(() => {
       const st = party.current?.state;
-      if (party.role !== 'host' || !st || !st.playing || p.s.paused || !p.s.uri || p.partyStalled) return;
+      if (party.role !== 'host' || !st || p.s.paused || !p.s.uri || !p.loaded || p.partyStalled || party.aside || party.current?.waiting?.length) return;
       if (p.s.buffering || p.pendingSeek != null || startsIn(st, serverNow()) > 0) return;
       sendPartyState(true, p.time(), 'sync');
     }, 3000);

@@ -11,6 +11,7 @@ export const party = {
   current: null, // the public party object, or null
   role: null, // "host" | "guest"
   me: null, // this member's id in the party (person + device)
+  aside: false, // its film stands, out of sight (sayAside)
 };
 
 // This device's id for parties: the server knows a member by person +
@@ -104,32 +105,49 @@ export const joinParty = async (code) => {
 // More people, while it runs.
 export const askMore = (to) => { if (party.current) send({ type: "party_ask", to }); };
 
+let back = false; // it is seen again, and waits for the server's word where the others are
+const out = () => {
+  party.current = null;
+  party.role = null;
+  party.me = null;
+  party.aside = back = false;
+};
 // `handover`: a host leaves the party running — the next member hosts.
 export const leaveParty = ({ handover = false } = {}) => {
   if (!party.current) return;
   send({ type: "party_leave", ...(handover ? { handover: true } : {}) });
-  party.current = null;
-  party.role = null;
-  party.me = null;
+  out();
 };
 
 // The socket came back (a blip, a phone unlocked, the reconnect after a
 // sign-in): take our place in the party again and land where it is now.
 let rejoining = false;
 const rejoin = () => {
-  if (!party.current || rejoining) return;
+  if (!party.current || rejoining || !state.ws || state.ws.readyState !== WebSocket.OPEN) return;
   rejoining = true;
   tellAvatar();
-  send({ type: "party_join", code: party.current.code, device: deviceId, rejoin: true });
+  send({ type: "party_join", code: party.current.code, device: deviceId, rejoin: true, ...(party.aside && !back ? { aside: true } : {}) });
   setTimeout(() => { rejoining = false; }, 4000);
   syncClock();
+};
+// The browser stopped the film with nobody looking (a phone put away): the others go on without it,
+// and it lands on them when it is back. (A Play from the old place would take everybody back there.)
+export const sayAside = (position) => {
+  if (!party.current || (party.aside && !back)) return;
+  party.aside = true;
+  back = false;
+  send({ type: "party_aside", position: Math.max(0, position || 0) });
+};
+export const backInParty = () => {
+  if (!party.current || !party.aside) return;
+  back = true; // (aside until the answer: its old place is told to nobody)
+  rejoining = false;
+  rejoin(); // (with no line yet, the line's coming back does it)
 };
 const endLocally = (reason) => {
   if (!party.current) return;
   const code = party.current.code;
-  party.current = null;
-  party.role = null;
-  party.me = null;
+  out();
   toast(reason || "The party ended");
   emit("ended", { code, reason });
 };
@@ -173,6 +191,7 @@ onMessage("party_joined", (data) => {
   party.current = p;
   party.role = roleOf(p);
   party.me = p.you || party.me;
+  if (back) party.aside = back = false;
   emit("update", p);
   // where the party is now (the player lands there)
   party.current.waiting = p.waiting || [];
@@ -219,9 +238,7 @@ onMessage("party_item", (data) => {
 });
 onMessage("party_ended", (data) => {
   if (!party.current || data.code !== party.current.code) return;
-  party.current = null;
-  party.role = null;
-  party.me = null;
+  out();
   toast(data.reason || "The party ended");
   emit("ended", data);
 });

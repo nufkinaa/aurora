@@ -4,6 +4,7 @@
 import {createNavigationContainerRef, StackActions} from '@react-navigation/native';
 import type {RootStackParamList} from './navigation';
 import {navReady} from './navLock';
+import {party} from './party';
 import {registerProfileCache} from './profileScope';
 
 export const navRef = createNavigationContainerRef<RootStackParamList>();
@@ -21,6 +22,12 @@ registerProfileCache('rootNav', () => setRootIdentity(null, null));
 export const openOver = (name: string, params?: object) => {
   if (!navRef.isReady()) return;
   const over = name === 'Player' && navRef.getCurrentRoute()?.name === 'Player';
+  // (the party this device is watching in already, by its own link: back to its film)
+  const code = (params as {party?: string} | undefined)?.party;
+  if (name === 'Player' && code && code === party.current?.code && navRef.getRootState()?.routes.some(r => r.name === 'Player')) {
+    if (!over) navRef.dispatch(StackActions.popTo('Player'));
+    return;
+  }
   navRef.dispatch(over ? StackActions.replace(name, params) : StackActions.push(name, params));
 };
 export const pushScreen = <R extends keyof RootStackParamList>(name: R, params: RootStackParamList[R]) => {

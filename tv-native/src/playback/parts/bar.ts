@@ -77,6 +77,8 @@ export const addBar = (p: Session) => {
   };
 
   p.toggle = () => {
+    // (held for a moment, to start with the others: it goes by itself)
+    if (party.current && p.aboutToGo()) return p.show();
     const paused = !p.s.paused;
     const at = p.time();
     // (the subtitles' clock stands, and goes on, exactly here)
@@ -107,7 +109,13 @@ export const useBar = (p: Session) => {
   }, [p, paused]);
   // another screen on top of this one: nothing plays on unseen
   useEffect(() => {
-    const off = [p.navigation.addListener('blur', () => p.set({paused: true})), p.navigation.addListener('focus', p.catchUp)];
+    const off = [
+      p.navigation.addListener('blur', () => {
+        p.set({paused: true});
+        p.goAside();
+      }),
+      p.navigation.addListener('focus', p.catchUp),
+    ];
     return () => off.forEach(stop => stop());
   }, [p]);
 };

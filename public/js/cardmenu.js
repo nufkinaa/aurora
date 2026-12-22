@@ -1,7 +1,7 @@
 // The menu of a title: hold a card, right-click it, or press its three dots.
 // What fits the row it is in comes first.
 import { icons, toast } from "./ui.js";
-import { state, progressFor, refreshProgress } from "./state.js";
+import { state, isChild, progressFor, refreshProgress } from "./state.js";
 import { api } from "./api.js";
 import { navigate } from "./router.js";
 import { openMenu } from "./menu.js";
@@ -66,7 +66,7 @@ const linesFor = (item, { onRemove = null, removeLabel = "Remove from this row",
       },
     },
     canRecommend(item) && { icon: icons.recommend, label: "Recommend to someone", do: () => openRecommend(item), ui: "menu.recommend" },
-    ...(item.hh ? item.hh.from || [] : []).filter((f) => f.id).slice(0, 3).map((f) => ({ icon: icons.volumeOff, label: `No more from ${f.name}`, sub: "They aren't told", do: () => muteFrom(item, f), ui: "menu.mute" })),
+    ...(item.hh && !isChild() ? item.hh.from || [] : []).filter((f) => f.id).slice(0, 3).map((f) => ({ icon: icons.volumeOff, label: `No more from ${f.name}`, sub: "They aren't told", do: () => muteFrom(item, f), ui: "menu.mute" })),
   ];
 };
 

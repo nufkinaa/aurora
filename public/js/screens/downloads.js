@@ -7,7 +7,7 @@
 import { el, icons, posterImg, backupPosterUrl, fmtBytes, fmtDuration, toast, emptyState, openDialog } from "../ui.js";
 import { navigate, untilLeave } from "../router.js";
 import { api } from "../api.js";
-import { state, viewer, downloads, myDownloads, readyToWatch, progressFor } from "../state.js";
+import { state, viewer, isChild, downloads, myDownloads, readyToWatch, progressFor } from "../state.js";
 import { onMessage } from "../ws.js";
 import { ls } from "../store.js";
 import { openMenu } from "../menu.js";
@@ -154,7 +154,7 @@ export const renderDownloads = async (root) => {
   screen.append(el("div", { class: "page-head" }, el("h1", { class: "page-title" }, "Downloads"), trip), body);
 
   // ---------- what the server fetches ----------
-  const serverRows = () => myDownloads().filter((j) => !j.smart && (["pending", "approved", "downloading"].includes(j.status) || (j.status === "done" && !j.libraryId))).sort((a, b) => (b.status === "downloading") - (a.status === "downloading") || byAt(a, b)).map((j) => ({
+  const serverRows = () => (isChild() ? [] : myDownloads()).filter((j) => !j.smart && (["pending", "approved", "downloading"].includes(j.status) || (j.status === "done" && !j.libraryId))).sort((a, b) => (b.status === "downloading") - (a.status === "downloading") || byAt(a, b)).map((j) => ({
     key: `s:${j.id}`, name: nameOfJob(j), cover: coverOf(j), note: whenWords(j), share: shareOf(j),
     lines: () => [
       can && j.imdbId && !wishes.wishFor(wanted(j)) && { icon: icons.downloadDevice, label: "Download when it's ready", sub: "Onto this device", do: () => wishes.askWish(wanted(j)).catch(() => toast("That didn't work. Try again.")), ui: "downloads.offline.wish" },
@@ -165,7 +165,7 @@ export const renderDownloads = async (root) => {
     const it = j.item || {};
     return { key: `d:${j.id}`, name: it.showTitle ? `${it.showTitle} S${it.season} E${it.episode}` : j.title || it.title, cover: it.cover || j.cover, note: savingWords(j), share: j.pct || 0, lines: () => linesOf(it.id ? it : { ...it, id: j.id }) };
   });
-  const wishRows = () => wishes.listWishes().filter((w) => !w.parentId && w.state !== "ready").map((w) => ({
+  const wishRows = () => (isChild() ? [] : wishes.listWishes()).filter((w) => !w.parentId && w.state !== "ready").map((w) => ({
     key: `w:${w.id}`, cover: coverOf(w), share: 0,
     name: w.showTitle ? (w.scope === "title" ? `${w.showTitle} S${w.season} E${w.episode}` : w.showTitle) : w.title || "",
     note: w.state === "failed" ? "It didn't download" : w.scope === "title" ? "Downloads when it's ready" : "New episodes download by themselves",

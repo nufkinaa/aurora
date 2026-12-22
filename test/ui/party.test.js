@@ -239,4 +239,40 @@ ui.test("three people watch together: land on join, calm while watching, every a
   }
 });
 
+
+ui.test("made on the title's page the party begins with the film; put away, it stands where it stood", { timeout: 90000 }, async ({ page, srv, signIn, freshProfile }) => {
+  const film = srv.lib.long;
+  const settle = (t) => new Promise((r) => setTimeout(r, t));
+  await signIn(await freshProfile());
+  await gotoOn(page, srv, `#/title/${film.id}`);
+  const code = await page.evaluate(async (it) => {
+    const { createParty, sendPartyState } = await import("/js/party.js");
+    const p = await createParty({ id: it.id, type: "movie", title: it.title });
+    sendPartyState(false, 0, "sync");
+    location.hash = `#/play/${encodeURIComponent(it.id)}?party=${p.code}`;
+    return p.code;
+  }, film);
+  await player.advancing(page);
+  const state = async () => (await srv.api.get(`/api/party/${code}`)).state;
+  const comes = async (what, ok) => { for (let i = 0; i < 40; i++) { if (ok(await state())) return; await settle(250); } assert.fail(`${what}: ${JSON.stringify(await state())}`); };
+  await comes("the party plays", (st) => st.playing);
+
+  // a phone's browser stops the film when it is put away, and says nothing else
+  const away = (hidden) => page.evaluate((h) => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => h });
+    if (h) document.querySelector(".player video").pause();
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+  const at = await page.evaluate(() => document.querySelector(".player video").currentTime);
+  await away(true);
+  await comes("nobody looks: it stands", (st) => !st.playing);
+  await settle(4000);
+  await away(false);
+  await settle(1500);
+  const now = await page.evaluate(() => { const v = document.querySelector(".player video"); return { t: v.currentTime, paused: v.paused }; });
+  assert.ok(now.paused && Math.abs(now.t - at) < 1, `it stands where it stood (${at} → ${JSON.stringify(now)})`);
+  await player.press(page, "Play/Pause");
+  await comes("Play sets the party going", (st) => st.playing);
+});
+
 ui.run();

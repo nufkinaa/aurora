@@ -14,6 +14,10 @@
 // instant START_LEAD_MS ahead. A play or a jump is a start together too. Nobody is
 // waited for longer than WAIT_GIVEUP_MS.
 //
+// A member whose film is out of sight (a phone put away, another page over the film)
+// says so (party_aside) and lands on the others when it is back. The film of a party
+// that nobody looks at stands: its place is where the last one stopped looking.
+//
 // On whose Home it shows: the people it was made for (`to`: profile ids, more with
 // invite()) and its members; everybody else needs the link or the code. No `to` (an
 // older app): everybody.
@@ -57,14 +61,16 @@ const memberOf = (client, key) => ({
   avatarImage: client.avatarImage || null,
   profileId: client.profileId || null,
   away: null, // { since, timer } while the socket is gone
+  aside: false, // connected, but their film is out of sight and stands
 });
+const isHere = (m) => !m.away && !m.aside;
 const publicMember = (m) => ({
   id: m.key,
   name: m.name,
   avatar: m.avatar,
   avatarImage: m.avatarImage,
   profileId: m.profileId,
-  away: !!m.away,
+  away: !isHere(m),
 });
 
 // What clients see. `now` is the server's clock as the message left, so a
@@ -142,7 +148,7 @@ const end = (p, send, reason) => {
 // The host is gone for good: the next member who is here takes over; with
 // nobody here, the party ends.
 const handOver = (p, send) => {
-  const next = [...p.members.values()].find((m) => m.key !== p.hostKey && !m.away) ||
+  const next = [...p.members.values()].find((m) => m.key !== p.hostKey && isHere(m)) ||
     [...p.members.values()].find((m) => m.key !== p.hostKey);
   if (!next) return false;
   p.hostKey = next.key;
@@ -150,11 +156,36 @@ const handOver = (p, send) => {
   return true;
 };
 
+// Nobody looks at the film any more: it stands, where the last one stopped looking.
+const standStill = (p, send, { position, at = Date.now() } = {}) => {
+  if ([...p.members.values()].some(isHere) || !(p.state.playing || p.hold)) return;
+  const there = p.hold ? p.hold.position : p.state.position + Math.max(0, at - p.state.at) / 1000;
+  clearWait(p);
+  p.fresh = false;
+  const now = Date.now();
+  p.state = { playing: false, position: Number.isFinite(position) ? Math.max(0, position) : there, at: now };
+  sendMembers(p, { type: "party_state", code: p.code, playing: false, position: p.state.position, at: now, now, kind: "pause", by: null }, send);
+};
+
+// A member's film went out of sight: the others go on without it.
+const setAside = (client, data, send) => {
+  const at = partyOf(client);
+  if (!at) return { error: "not in a party" };
+  const { p, key } = at;
+  const m = p.members.get(key);
+  if (m.aside) return { ok: true };
+  m.aside = true;
+  stopWaitingFor(p, key, send);
+  standStill(p, send, { position: Number(data.position) });
+  sendMembers(p, (o) => ({ type: "party_update", party: publicParty(p, o.key), away: m.name }), send, key);
+  return { ok: true };
+};
+
 // Remove one member (left on purpose, or away past the grace).
 const removeMember = (p, key, send, { ending = false } = {}) => {
   const who = p.members.get(key);
   if (!who) return;
-  clearAway(who);
+  if (who.away) clearTimeout(who.away.timer);
   if (who.clientId) unbindClient(who.clientId);
   p.members.delete(key);
   const name = who.name || "Someone";
@@ -168,6 +199,7 @@ const removeMember = (p, key, send, { ending = false } = {}) => {
     handOver(p, send);
   }
   sendMembers(p, (m) => ({ type: "party_update", party: publicParty(p, m.key), left: name }), send);
+  standStill(p, send, { at: who.away ? who.away.since : Date.now() });
 };
 
 const idList = (to) => [...new Set((Array.isArray(to) ? to : []).filter((x) => typeof x === "string" && x && x.length < 80))];
@@ -196,6 +228,7 @@ const create = (client, item, send, { device, to } = {}) => {
     item: clean,
     members: new Map([[key, memberOf(client, key)]]),
     state: { playing: false, position: 0, at: Date.now() },
+    fresh: true, // nobody has pressed anything yet: it begins when the host's film does
     buffering: new Map(), // key -> since: the members the party is waiting for
     hold: null, // { position, wasPlaying } while it waits
     giveUp: null,
@@ -208,7 +241,7 @@ const create = (client, item, send, { device, to } = {}) => {
   return { party: publicParty(p, key) };
 };
 
-const join = (client, code, send, { device } = {}) => {
+const join = (client, code, send, { device, aside = false } = {}) => {
   const p = parties.get(String(code || "").toUpperCase().trim());
   if (!p) return { error: "no party with that code" };
   const key = memberKey(client, device);
@@ -218,15 +251,16 @@ const join = (client, code, send, { device } = {}) => {
     // socket — they take their place again (host included)
     if (known.clientId && known.clientId !== client.id) unbindClient(known.clientId);
     if (byClient.get(client.id) && byClient.get(client.id) !== p.code) leave(client, send);
-    const wasAway = !!known.away;
+    const wasAway = !isHere(known);
     clearAway(known);
+    known.aside = !!aside;
     known.clientId = client.id;
     if (client.profile) known.name = client.profile;
     if (client.avatar) known.avatar = client.avatar;
     if (client.avatarImage) known.avatarImage = client.avatarImage;
     byClient.set(client.id, p.code);
     keyOfClient.set(client.id, key);
-    if (wasAway) sendMembers(p, (m) => ({ type: "party_update", party: publicParty(p, m.key), back: known.name }), send, key);
+    if (wasAway && isHere(known)) sendMembers(p, (m) => ({ type: "party_update", party: publicParty(p, m.key), back: known.name }), send, key);
     return { party: publicParty(p, key), rejoined: true };
   }
   if (p.members.size >= MAX_MEMBERS) return { error: "that party is full" };
@@ -295,6 +329,7 @@ const setItem = (client, item, send) => {
   if (!clean) return { error: "nothing to watch together" };
   p.item = clean;
   p.state = { playing: false, position: 0, at: Date.now() };
+  p.fresh = true;
   clearWait(p);
   sendMembers(p, (m) => ({ type: "party_item", code: p.code, item: clean, party: publicParty(p, m.key) }), send, key);
   return { party: publicParty(p, key) };
@@ -323,14 +358,21 @@ const setState = (client, data, send) => {
     // a tick from the host: not while the party holds for someone, nor
     // before a start together has started
     if (p.hold || (p.state.playing && p.state.at > now)) return { ok: true };
+    // Its film plays: the party begins (made from the title's page, or on to the next
+    // episode). Later such a tick has only crossed somebody's pause on the way.
+    const begins = playing && !p.state.playing;
+    if (begins && !p.fresh) return { ok: true };
+    if (playing) p.fresh = false;
     const sentAt = Number(data.at);
     const stamp = Number.isFinite(sentAt) && Math.abs(sentAt - now) < 3000 ? Math.min(sentAt, now) : now;
     p.state = { playing, position, at: stamp };
-    sendMembers(p, { type: "party_state", code: p.code, playing, position, at: stamp, now, kind, by }, send, key);
+    sendMembers(p, { type: "party_state", code: p.code, playing, position, at: stamp, now, ...(begins ? { kind: "play", by: null } : { kind, by }) }, send, key);
     return { ok: true };
   }
   // a person's own press: whatever the party was waiting for is over
   clearWait(p);
+  p.fresh = false;
+  if (who) who.aside = false; // (whoever presses is there)
   if (playing && kind === "play") {
     const sentAt = Number(data.at);
     const stamp = Number.isFinite(sentAt) && Math.abs(sentAt - now) < 3000 ? Math.min(sentAt, now) : now;
@@ -436,6 +478,6 @@ const configure = (o = {}) => {
 };
 
 module.exports = {
-  create, of, invite, join, leave, drop, setItem, setState, setBuffering, react, get, list, configure,
+  create, of, invite, join, leave, drop, setItem, setState, setBuffering, setAside, react, get, list, configure,
   _internals: { parties, byClient, keyOfClient, sanitizeItem, publicParty, memberKey, opts },
 };

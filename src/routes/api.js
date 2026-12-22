@@ -805,6 +805,7 @@ router.get("/api/item/:id", (req, res) => {
   const item = scanner.findById(id);
   if (!item) return res.status(404).json({ error: "Not found" });
   let out = withOriginalAudio(profiles.realEpisodeName(item)); // ("Episode 5": its real name, when it is known)
+  out.age = kids.ageOf(kidsCertOf(item)); // (kept with a copy saved on a device: Children mode, with no server to ask)
   if (several) out = { ...out, versions: several.ids.map(versions.brief).filter(Boolean) };
   else if (item.seasons) {
     const chosen = versions.chosenIn(item, who);

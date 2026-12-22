@@ -50,7 +50,7 @@ const serverSideOf = (ip, itemId) => {
 // recent plays and downloads for the admin.
 const profileIdOf = (req, ctx, profile) => {
   try {
-    const id = req ? require("../lib/authz").askerId(req, req.headers && req.headers["x-profile"]) : null;
+    const id = req ? require("../lib/authz").askerId(req, (req.headers && req.headers["x-profile"]) || (ctx && ctx.profileId)) : null;
     if (id && require("../profiles").exists(id)) return id;
   } catch {}
   try {

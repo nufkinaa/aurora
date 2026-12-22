@@ -5,7 +5,7 @@ import {AppState, BackHandler, Platform} from 'react-native';
 import {party} from '../../party';
 import type {Session} from '../../playback/session';
 import {CUE_PX, cueBottomFor, SubStyle} from '../../subStyle';
-import {onAway, onPipChange, onTurn, phoneNative} from '../native';
+import {onAway, onSeen, onPipChange, onTurn, phoneNative} from '../native';
 import {cardOf, cardWidth} from './Cards';
 import {makeDrag} from './drag';
 import {Held, heldNow, hold, letGo} from './held';
@@ -64,15 +64,18 @@ export const usePhoneShell = (p: Session) => {
       onAway(() => {
         p.away = true;
         p.set({paused: true, controls: true});
+        p.goAside();
       }),
+      // (the screen on again over the small window: the app itself does not come to the front for it)
+      onSeen(() => phoneNative.isInPip().then(on => on && !p.gone && back())),
     ];
-    const front = AppState.addEventListener('change', to => {
-      if (to !== 'active') return;
+    const back = () => {
       backAt.current = Date.now();
       if (!p.away) return;
       p.away = false;
       p.catchUp();
-    });
+    };
+    const front = AppState.addEventListener('change', to => to === 'active' && back());
     // (the next episode begins in the small window its film was in)
     phoneNative.isInPip().then(on => on && !p.gone && setInPip(true));
     return () => {

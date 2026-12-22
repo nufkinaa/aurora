@@ -90,6 +90,12 @@ class PhoneActivity : ReactActivity() {
     PhoneModule.onAway()
   }
 
+  /** On the screen again; for the small window, when the phone wakes, the only word there is. */
+  override fun onStart() {
+    super.onStart()
+    PhoneModule.onSeen()
+  }
+
   override fun onDestroy() {
     PhoneModule.detach(this)
     super.onDestroy()

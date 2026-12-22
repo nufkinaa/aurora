@@ -565,6 +565,13 @@ export async function carryOn() {
       } else drive(it, true);
     }
     tick();
+    // (copies from before ages were kept: Children mode hides what nobody knows an age of)
+    for (const it of listOffline())
+      if (it.age === undefined && it.state === 'done') {
+        const said = await api.item(it.id).catch(() => null);
+        if (!said) break;
+        if (said.age !== undefined) put(it, {age: said.age});
+      }
   } finally {
     carrying = false;
   }

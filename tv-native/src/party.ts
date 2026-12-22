@@ -8,10 +8,11 @@ import {showToast} from './toast';
 import {registerProfileCache} from './profileScope';
 import {bestClock, ClockSample, clockFrom} from './partySync';
 
-export const party: {current: Party | null; role: 'host' | 'guest' | null; me: string | null} = {
+export const party: {current: Party | null; role: 'host' | 'guest' | null; me: string | null; aside: boolean} = {
   current: null,
   role: null,
   me: null, // this member's id in the party (person + device)
+  aside: false, // its film stands, out of sight (sayAside)
 };
 
 // This TV's id for parties: the server knows a member by person + device,
@@ -111,21 +112,26 @@ export const joinParty = async (code: string) => {
 };
 // More people, while it runs.
 export const askMore = (to: string[]) => party.current && send({type: 'party_ask', to});
+let back = false; // it is seen again, and waits for the server's word where the others are
+const out = () => {
+  party.current = null;
+  party.role = null;
+  party.me = null;
+  party.aside = back = false;
+};
 // `handover`: a host leaves the party running — the next member hosts.
 export const leaveParty = ({handover = false}: {handover?: boolean} = {}) => {
   if (!party.current) return;
   send({type: 'party_leave', ...(handover ? {handover: true} : {})});
-  party.current = null;
-  party.role = null;
-  party.me = null;
+  out();
 };
 // The socket came back (Wi-Fi, the server restarting): take our place in the
 // party again and land where it is now.
 let rejoining = false;
 const rejoin = () => {
-  if (!party.current || rejoining) return;
+  if (!party.current || rejoining || !isOpen()) return;
   rejoining = true;
-  send({type: 'party_join', code: party.current.code, device: deviceId, rejoin: true});
+  send({type: 'party_join', code: party.current.code, device: deviceId, rejoin: true, aside: party.aside && !back});
   setTimeout(() => {
     rejoining = false;
   }, 4000);
@@ -134,11 +140,23 @@ const rejoin = () => {
 onSocketOpen(() => {
   if (party.current) setTimeout(rejoin, 50);
 });
+// The film is out of sight (the app put away, another page over the player): the others go on without
+// it, and it lands on them when it is back. (A Play from the old place would take everybody back there.)
+export const sayAside = (position: number) => {
+  if (!party.current || (party.aside && !back)) return;
+  party.aside = true;
+  back = false;
+  send({type: 'party_aside', position: Math.max(0, position || 0)});
+};
+export const backInParty = () => {
+  if (!party.current || !party.aside) return;
+  back = true; // (aside until the answer: its old place is told to nobody)
+  rejoining = false;
+  rejoin(); // (with no line yet, the line's coming back does it)
+};
 const endLocally = (reason: string) => {
   if (!party.current) return;
-  party.current = null;
-  party.role = null;
-  party.me = null;
+  out();
   showToast(reason);
   for (const fn of listeners.ended) fn({reason});
 };
@@ -156,6 +174,7 @@ export const sendPartyReaction = (emoji: string) => {
 // server's answer is dropped (profileScope.ts).
 registerProfileCache('party', () => {
   settle(false, 'left the profile');
+  back = false;
   leaveParty();
 });
 // Host only: the party moves to another title (Up next); guests follow.
@@ -181,6 +200,7 @@ onMessage('party_joined', d => {
   party.current = p;
   party.role = roleOf(p);
   party.me = p.you || party.me;
+  if (back) party.aside = back = false;
   for (const fn of listeners.update) fn(p);
   const waiting = p.waiting || [];
   const land = {...p.state, now: p.now, kind: waiting.length ? 'wait' : 'sync', waiting, rejoined: true} as PartyStateMsg;
@@ -229,9 +249,7 @@ onMessage('party_item', d => {
 });
 onMessage('party_ended', d => {
   if (!party.current || d.code !== party.current.code) return;
-  party.current = null;
-  party.role = null;
-  party.me = null;
+  out();
   showToast(String(d.reason || 'The party ended'));
   for (const fn of listeners.ended) fn({reason: d.reason as string | undefined});
 });

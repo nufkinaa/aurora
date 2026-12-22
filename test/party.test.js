@@ -331,3 +331,74 @@ test("the host can leave the party running: the next member hosts", () => {
   assert.equal(now.host.name, "Dana");
   assert.ok(log.some((m) => m.id === "g" && m.data.host === "Dana"));
 });
+
+test("a party begins when the host's film does: made on the title's page, and on the next episode", () => {
+  reset();
+  const { log, send } = sentTo();
+  const host = mk("h", "Elia"), guest = mk("g", "Dana");
+  const { party: p } = party.create(host, { id: "e1" }, send);
+  party.setState(host, { playing: false, position: 600, kind: "sync" }, send); // (where it will start)
+  assert.equal(party.join(guest, p.code, send).party.state.playing, false);
+  party.setState(host, { playing: true, position: 601, kind: "sync" }, send);
+  const begins = log.filter((x) => x.type === "party_state").pop();
+  assert.equal(begins.id, "g");
+  assert.deepEqual([begins.data.playing, begins.data.kind, begins.data.by], [true, "play", null], "everyone starts, and nobody is named for it");
+  party.setItem(host, { id: "e2" }, send);
+  assert.equal(party.get(p.code).state.playing, false);
+  party.setState(host, { playing: true, position: 2, kind: "sync" }, send);
+  assert.equal(party.get(p.code).state.playing, true);
+});
+
+test("the host's tick never undoes somebody's pause", () => {
+  reset();
+  const { log, send } = sentTo();
+  const host = mk("h", "Elia"), guest = mk("g", "Dana");
+  const { party: p } = party.create(host, { id: "e1" }, send);
+  party.join(guest, p.code, send);
+  party.setState(host, { playing: true, position: 10, kind: "sync" }, send);
+  party.setState(guest, { playing: false, position: 12, kind: "pause" }, send);
+  const said = log.length;
+  party.setState(host, { playing: true, position: 12.1, kind: "sync" }, send); // (sent before the pause arrived)
+  assert.equal(party.get(p.code).state.playing, false);
+  assert.equal(log.length, said);
+});
+
+test("a film out of sight stands aside: the others go on; with nobody looking it stands where the last one stopped", () => {
+  reset();
+  const { log, send } = sentTo();
+  const at = (ago) => { party._internals.parties.get(code).state.at -= ago * 1000; };
+  const host = mk("h", "Elia"), guest = mk("g", "Dana");
+  const code = party.create(host, { id: "e1" }, send, { device: "tv-1" }).party.code;
+  const state = () => party.get(code).state;
+  // alone, and put away: not a second further on when it is back
+  party.setState(host, { playing: true, position: 100, kind: "play" }, send);
+  at(5);
+  party.setAside(host, { position: 105 }, send);
+  assert.deepEqual([state().playing, state().position], [false, 105]);
+  assert.equal(party.join(host, code, send, { device: "tv-1" }).party.members[0].away, false);
+  // two: the one goes on
+  party.join(guest, code, send, { device: "phone-1" });
+  party.setState(host, { playing: true, position: 105, kind: "play" }, send);
+  party.setAside(host, { position: 110 }, send);
+  assert.equal(state().playing, true);
+  assert.equal(log.filter((x) => x.id === "g" && x.type === "party_update").pop().data.party.host.away, true, "the other one is told");
+  // …until it is put away too
+  at(60);
+  party.setAside(guest, { position: 165 }, send);
+  assert.deepEqual([state().playing, state().position], [false, 165]);
+  // a line that comes back in a pocket is not somebody looking
+  party.join(guest, code, send, { device: "phone-1", aside: true });
+  assert.equal(party.get(code).members.filter((m) => m.away).length, 2);
+  // and nobody waits for a film that stands aside
+  party.join(host, code, send, { device: "tv-1" });
+  party.join(guest, code, send, { device: "phone-1" });
+  party.setState(host, { playing: true, position: 165, kind: "play" }, send);
+  party.setBuffering(guest, { buffering: true, position: 166 }, send);
+  assert.equal(state().playing, false);
+  party.setAside(guest, { position: 166 }, send);
+  assert.equal(state().playing, true);
+  // the one who still looked leaves: it stands
+  party.leave(host, send, { handover: true });
+  assert.equal(state().playing, false);
+  assert.equal(party.get(code).host.name, "Dana");
+});

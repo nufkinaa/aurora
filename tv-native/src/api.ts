@@ -432,6 +432,8 @@ type VideoInfo = { codec?: string; bitDepth?: number; hdr?: string | null; fps?:
 export type Copy = Partial<Pick<Item, 'width' | 'height' | 'video' | 'audio' | 'duration' | 'sizeBytes'>> & {id: string; fileName?: string | null};
 
 export type Item = HeroItem & {
+  /** from what age it is (null: nobody says; older servers send nothing) */
+  age?: number | null;
   videoUrl?: string;
   // Set by the server when the title's file is on a storage drive that is not
   // answering (server lib/drives): `message` is the one sentence every app shows.

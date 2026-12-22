@@ -3,7 +3,7 @@
 // js/offline.js, which does the saving.
 import { icons, toast } from "./ui.js";
 import { playNext } from "./router.js";
-import { viewer } from "./state.js";
+import { isChild, viewer } from "./state.js";
 import * as offline from "./offline.js";
 import { ls } from "./store.js";
 
@@ -104,6 +104,7 @@ let note = null; // the last line said, and how many it speaks of
 const landed = (id, title) => {
   keepCover((copyHere(id) || {}).cover);
   if (hush.has(id) || (location.hash || "").startsWith(`#/play/${id}`)) return;
+  if (isChild() && !copyHere(id)) return; // (the parent's)
   const own = auto.delete(id);
   if (!location.hash.startsWith("#/downloads")) { // (there, its picture appears)
     const n = note && note.node.isConnected && !note.node.classList.contains("hide") ? note.n + 1 : 1;

@@ -133,7 +133,12 @@ const onUpdate = ({ job, caughtUp }) => {
 
 export const watchDownloads = () => {
   read();
-  addEventListener("aurora-profile", () => { paint(); read(); });
+  addEventListener("aurora-profile", (e) => {
+    paint();
+    // (Children mode went on or off: the same person, another list)
+    if (e.detail && e.detail.relist && pidNow() === readFor) catchUp();
+    else read();
+  });
   addEventListener("aurora-news", paint);
   addEventListener("hashchange", () => setTimeout(() => { read(); paint(); }, 0));
   let welcomes = 0;

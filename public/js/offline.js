@@ -1114,9 +1114,14 @@ export const backfillExtras = async () => {
   const serverUp = () => fetch("/api/ping", { cache: "no-store" }).then((r) => r.ok).catch(() => false);
   try {
     for (const it of await listSaved()) {
-      if (it.extrasAt) continue;
+      const ageless = it.age === undefined && !it._isTorrent; // (saved before ages were kept)
+      if (it.extrasAt && !ageless) continue;
       if (!(await serverUp())) break;
-      await patchSaved(it.id, await extrasFor(it));
+      const got = it.extrasAt ? {} : await extrasFor(it);
+      const said = ageless ? await api.item(it.id).catch(() => null) : null;
+      if (said && said.age !== undefined) got.age = said.age;
+      if (!Object.keys(got).length) continue;
+      await patchSaved(it.id, got);
       n++;
     }
   } catch {} finally {

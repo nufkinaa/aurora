@@ -714,6 +714,7 @@ export const addStream = (player) => {
     // still the one for an iPhone, a file with no index, a busy server
     const viaRebuild = () => {
       player.capH = h;
+      player.paintPanel();
       player.startTranscodeAt(at, "h264", { quiet: true, live: true }).then((ok) => {
         if (ok) return;
         player.capH = was;

@@ -54,7 +54,7 @@ export const addEvents = (p: Session) => {
       const land: PartyStateMsg = now?.state ? landing(now) : p.pendingLand;
       p.pendingLand = null;
       p.resumeAt = p.from = 0; // their place, not the saved one
-      setTimeout(() => !p.gone && p.applyParty(land, false), 50);
+      setTimeout(() => !p.gone && !p.unseen() && p.applyParty(land, false), 50);
     }
     if (p.resumeAt <= 0) return;
     const at = p.resumeAt;

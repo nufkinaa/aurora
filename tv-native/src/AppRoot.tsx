@@ -67,6 +67,7 @@ import {
   saveServerUrl,
   saveProfile,
   saveKidsLock,
+  loadKidsLock,
   clearKidsLock,
   clearProfile,
   loadMustReset,
@@ -489,6 +490,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       // another profile is taken off the request by the server itself)
       if (whose && whose !== pid) return;
       saveMustReset(pid);
+      closeOverlay();
       setReset({profileId: pid, typed: null});
       setStage('reset');
     };
@@ -610,8 +612,12 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       .profiles()
       .then(list => {
         if (live && profileRef.current === pid && kidsRef.current === undefined) {
-          const k = limitOf(list.find(p => p.id === pid));
+          const me = list.find(p => p.id === pid);
+          const k = limitOf(me);
           kidsRef.current = k ? k.maxAge : null;
+          // (it was switched on or off elsewhere while this app was closed: the lock kept here follows)
+          if (k) saveKidsLock({id: pid, maxAge: k.maxAge});
+          else if (me) loadKidsLock().then(lock => (lock?.id === pid ? clearKidsLock() : undefined));
         }
       })
       .catch(() => {});

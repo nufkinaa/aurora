@@ -36,7 +36,16 @@ export const navigate = (hash) => {
 export const playNext = (hash) => {
   if (!location.hash.startsWith("#/play/") || location.hash === hash) return navigate(hash);
   navAt = performance.now();
-  location.replace(hash);
+  // (what lies open over the film has an entry of its own: closed first, or that one would be replaced)
+  const clear = (left) => {
+    if (!left || !(history.state && history.state.over)) return location.replace(hash);
+    let gone = false;
+    const once = () => { if (!gone) { gone = true; clear(left - 1); } };
+    addEventListener("popstate", () => setTimeout(once, 0), { once: true });
+    setTimeout(once, 400);
+    history.back();
+  };
+  clear(4);
 };
 // When the screen now being drawn was asked for (performance.now()): a press
 // on Play is the moment the player's start-up is counted from (startline.js).

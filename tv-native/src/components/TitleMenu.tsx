@@ -12,6 +12,7 @@ import {hear, householdChanged} from '../householdLive';
 import {fromLine, ltr, noteLineShown, titleKey} from '../householdRecs';
 import {leadWords} from '../leadWords';
 import {listable, onMyList, setMyList} from '../myList';
+import {useMe} from '../navSection';
 import {openItem} from '../openItem';
 import {closeOverlay, openRecommend} from '../overlay';
 import {currentRouteName, pushScreen, rootNav} from '../rootNav';
@@ -25,6 +26,7 @@ const FAILED = 'That did not work. Try again.';
 
 export default function TitleMenu({item, onRemove}: {item: HeroItem; onRemove?: (item: HeroItem) => void}) {
   const {profileId, nav} = rootNav();
+  const kids = !!useMe(profileId!)?.kids;
   const episode = !!item.showId && item.type !== 'show';
   // a file that is here: the only thing that can be marked, and that plays without choosing
   const here = item.source !== 'stream' && !!item.id && !/^(torrent\||tt\d)/.test(String(item.id));
@@ -122,7 +124,7 @@ export default function TitleMenu({item, onRemove}: {item: HeroItem; onRemove?: 
     !inList && mine,
     plays && seen !== null && <Line key="w" icon="xray" label={seen ? 'Mark as not watched' : 'Mark as watched'} uiId="menu.watched" onPress={watched} />,
     !!titleKey(item) && <Line key="r" icon="send" label="Recommend to someone" uiId="menu.recommend" onPress={then(() => openRecommend(item))} />,
-    ...(from?.from || []).slice(0, 3).map(f => !!f.id && <Line key={`m${f.id}`} icon="close" label={`No more from ${f.name}`} sub="They aren't told" uiId="menu.mute" onPress={() => mute(f)} />),
+    ...((!kids && from?.from) || []).slice(0, 3).map(f => !!f.id && <Line key={`m${f.id}`} icon="close" label={`No more from ${f.name}`} sub="They aren't told" uiId="menu.mute" onPress={() => mute(f)} />),
   ].filter(Boolean) as React.ReactElement[];
 
   return (
