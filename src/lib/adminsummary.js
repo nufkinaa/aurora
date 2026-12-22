@@ -37,6 +37,12 @@ const RESTART = { label: "Restart", kind: "restart" };
 // a button that opens a screen of the admin page (public/admin/app.js, SCREENS)
 const go = (label, to) => ({ label, kind: "open", to });
 
+// what a health alert says as a headline (its own name is a topic: "Backups")
+const SAYS = {
+  tools: "ffmpeg is missing", downloader: "Downloads are not running", restarts: "Aurora keeps restarting", process: "Aurora is running out of breath",
+  "backup-stale": "The backups are old", "backup-failed": "A backup failed", "backup-drill": "The newest backup could not be put back", "backup-mirror": "The second backup copy failed", "drive-copies": "The copies on the other drives failed",
+};
+const saysOf = (c) => SAYS[c.id] || (String(c.id).startsWith("store:") ? "A data file is damaged" : c.name || c.id);
 // health.js check id -> area and fix
 const healthMeta = (id) => {
   if (id.startsWith("disk:")) return { area: "disk", fix: go("Make room", "library/room") };
@@ -68,7 +74,7 @@ const decide = (x = {}) => {
   for (const c of x.alerts || []) {
     if (c.level !== "critical" && c.level !== "warn") continue;
     const m = healthMeta(String(c.id || ""));
-    const item = { id: `health:${c.id}`, area: m.area, title: c.name || c.id, why: c.message || "", fix: m.fix };
+    const item = { id: `health:${c.id}`, area: m.area, title: saysOf(c), why: c.message || "", fix: m.fix };
     add(c.level === "critical" ? needs : minor, item);
   }
   // 2. the healer's last round
@@ -192,6 +198,12 @@ const decide = (x = {}) => {
     needs,
     minor,
     areas,
+    // the same as plain numbers, for the tiles on Home
+    numbers: {
+      disk: lowest ? { free: lowest.free, total: lowest.total } : null,
+      startMs: (pl && pl.ttff && pl.ttff.p50) || null,
+      converting: enc ? { now: enc.active || 0, most: enc.limit || null } : null,
+    },
   };
 };
 

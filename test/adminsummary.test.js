@@ -68,7 +68,7 @@ test("a critical health alert needs you, with its sentence and the fix", () => {
   const s = decide(calm({ alerts: [{ id: "downloader", name: "Download engine", level: "critical", message: "The download engine has stopped and 3 downloads are waiting." }] }));
   assert.equal(s.state, "needs-you");
   assert.equal(s.headline, "1 thing needs you");
-  assert.equal(s.reason, "Download engine: The download engine has stopped and 3 downloads are waiting.");
+  assert.equal(s.reason, "Downloads are not running: The download engine has stopped and 3 downloads are waiting.");
   assert.deepEqual(s.fix, { label: "Restart", kind: "restart" });
   assert.equal(s.areas.find((a) => a.id === "downloads").level, "bad");
 });

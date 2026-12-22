@@ -918,7 +918,7 @@ const drillNow = async () => {
     tellHealth((h) => h.clear("backup-drill", "A restore from the newest backup was tested and works again."));
   } else {
     console.error(`[backup] restore drill FAILED — ${r.error}`);
-    if (r.snapshot) tellHealth((h) => h.raise("backup-drill", "critical", `A test restore of the newest backup failed (${r.error}). The backups may not be usable — make a new one and test again (admin page → Actions).`, "Backups"));
+    if (r.snapshot) tellHealth((h) => h.raise("backup-drill", "critical", `A test restore of the newest backup failed (${r.error}). The backups may not be usable — make a new one and try it again (Admin, Server, Backups).`, "Backups"));
   }
   return r;
 };

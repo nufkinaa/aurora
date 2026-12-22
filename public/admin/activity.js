@@ -1,5 +1,26 @@
-// Activity: what people watch, how well it plays, and which buttons they use.
-import { h, nm, call, post, shared, copy, row, btn, section, words, toast, n, dur, ago, clockZone } from "/admin/core.js";
+// Activity: who is watching now and on which screens, what people watched, how well
+// it plays, and which buttons they use.
+import { h, nm, call, post, shared, copy, row, btn, section, numbers, words, toast, face, cover, n, dur, ago, clockZone } from "/admin/core.js";
+import { stamp, nowList, screenList, screenButtons, hearLive, liveNews, deviceKind, deviceName } from "/admin/live.js";
+import { tiles } from "/admin/places.js";
+
+// ---------- this second ----------
+const link = (people, name) => { const p = people.find((x) => x.name === name); return p ? `people/${p.id}` : null; };
+const nowView = ({ people, lately, ...d }, s) => {
+  const { counts: c, today } = d;
+  const last = s.ui.all ? lately : lately.slice(0, 8);
+  return h`<div class="two mix">
+    ${numbers([
+      { to: "activity", of: 3, ic: "play", value: c.watching, label: "watching", cls: c.watching ? "on" : "" },
+      { to: "activity", of: 3, ic: "pause", value: c.paused, label: "paused" },
+      { to: "activity", of: 3, ic: "apps", value: c.screens + c.away, label: c.screens + c.away === 1 ? "screen open" : "screens open", note: c.away ? `${c.away} in the background` : "" },
+      { to: "activity/time", of: 3, ic: "clock", value: today.watchSec >= 60 ? dur(today.watchSec) : "0 min", label: "watched today", note: today.people ? `by ${n(today.people, "person", "people")}` : "" },
+    ])}
+    <div data-k="now">
+      ${section("Watching now", nowList(d))}
+      ${lately.length ? section("Lately", h`<div class="rows">${last.map((x) => row({ k: x.id || `${x.startedAt}${x.profile}`, ic: deviceKind(x.device), to: x.profile ? link(people, x.profile) : null, name: nm(x.content), note: h`${nm(x.profile || "Somebody")}, ${x.device ? `${deviceName(x.device)}, ` : ""}${x.live ? "now" : ago(x.startedAt)}`, value: x.watchedSec ? dur(x.watchedSec) : "" }))}</div>${lately.length > last.length ? btn("all", `Show all ${lately.length}`, { cls: "more" }) : ""}`) : ""}
+    </div><div data-k="screens">${section("Also open", screenList(d, s))}${tiles("activity")}</div></div>`;
+};
 
 // ---------- a chart: one bar for each day or hour ----------
 // items: { name, value, said }. A mark under every `step`-th; the highest says its value.
@@ -28,28 +49,28 @@ const byHour = (a) => Array.from({ length: 24 }, (_, x) => ({ name: hourName(x),
 
 const share = (list, total) => h`<div class="shares">${list.map((x) => h`<div data-k="${x.name}"><b>${x.name}</b><i><i style="${`--v:${(x.part / (total || 1)).toFixed(3)}`}"></i></i><span class="val">${x.value}</span></div>`)}</div>`;
 
-const activityView = ({ a, people, lately }, s) => {
-  const id = (name) => { const p = people.find((x) => x.name === name); return p ? `people/${p.id}` : null; };
+// ---------- what people watched ----------
+const timeView = ({ a, people, titles }, s) => {
+  const id = (name) => link(people, name);
+  const who1 = (name) => people.find((p) => p.name === name);
+  const poster = (content) => cover((titles.find((x) => x.title === content.replace(/\s*·?\s*S\d+\s*E\d+.*$/i, "")) || {}).cover);
   const t = a.totals;
   const span = { 1: "in the last 24 hours", 7: "in 7 days", 30: "in 30 days" }[a.days];
   const { all = {} } = s.ui;
   const cut = (key, list, most) => ({ rows: all[key] ? list.slice(0, 60) : list.slice(0, most), more: !all[key] && list.length > most ? btn("all", list.length > 60 ? "Show more" : `Show all ${list.length}`, { id: key, cls: "more" }) : "" });
   const who = cut("who", a.byProfile, 6);
   const what = cut("what", a.topTitles, 8);
-  const last = cut("last", lately, 8);
   const devices = a.byDevice.filter((x) => x.watchSec).slice(0, 5);
   return h`<div data-k="span">${words("days", a.days, [[1, "24 hours"], [7, "7 days"], [30, "30 days"]])}</div>
     ${t.plays ? h`<div class="total" data-k="total"><p class="fact">${dur(t.watchSec)} watched</p><p class="still">${n(a.byProfile.length, "person", "people")}, ${n(t.plays, "play")} ${span}</p></div>
     ${a.days === 1 ? chart("Watched each hour", lastHours(a), 6, hm) : chart("Watched each day", byDay(a), a.days > 7 ? 7 : 1, hm)}
     <div class="two"><div>
-      ${section("Who watched", h`<div class="rows">${who.rows.map((p) => row({ k: p.name, to: id(p.name), name: nm(p.name), note: `${n(p.plays, "play")}, ${n(p.titles, "title")}`, value: dur(p.watchSec) }))}</div>${who.more}`)}
+      ${section("Who watched", h`<div class="rows">${who.rows.map((p) => row({ k: p.name, to: id(p.name), lead: face(who1(p.name) || p), name: nm(p.name), note: `${n(p.plays, "play")}, ${n(p.titles, "title")}`, value: dur(p.watchSec) }))}</div>${who.more}`)}
       ${a.days > 1 ? section("At what time", h`${chart("Watched by the hour of the day", byHour(a), 6, hm)}${quiet(a)}`) : ""}
       ${devices.length ? section("On what", share(devices.map((x) => ({ name: x.name === "Desktop" ? "Computer" : x.name, part: x.watchSec, value: `${Math.round((x.watchSec / t.watchSec) * 100)}%` })), t.watchSec)) : ""}
     </div><div>
-      ${section("What they watched", h`<div class="rows">${what.rows.map((x) => row({ k: x.content, name: nm(x.content), note: `${n(x.viewers, "person", "people")}, ${n(x.plays, "play")}${x.avgCompletion != null && x.avgCompletion < 0.35 && x.plays > 2 ? ", most stopped early" : ""}`, value: dur(x.watchSec) }))}</div>${what.more}`)}
-    </div></div>` : h`<div class="empty" data-k="none"><p>Nobody watched anything ${span}.</p></div>`}
-    ${lately.length ? section("Lately", h`<div class="rows">${last.rows.map((x) => row({ k: x.id || `${x.startedAt}${x.profile}`, to: x.profile ? id(x.profile) : null, name: nm(x.content), note: h`${nm(x.profile || "Somebody")}, ${x.device ? `${x.device.device}, ` : ""}${ago(x.startedAt)}`, value: x.watchedSec ? dur(x.watchedSec) : "" }))}</div>${last.more}`) : ""}
-    <section data-k="more"><div class="rows">${row({ to: "activity/play", name: "How well it plays", note: "How fast films start, and what goes wrong on people's devices" })}${row({ to: "activity/used", name: "What people use", note: "Which buttons get pressed, and which never" })}</div></section>`;
+      ${section("What they watched", h`<div class="rows">${what.rows.map((x) => row({ k: x.content, lead: poster(x.content), name: nm(x.content), note: `${n(x.viewers, "person", "people")}, ${n(x.plays, "play")}${x.avgCompletion != null && x.avgCompletion < 0.35 && x.plays > 2 ? ", most stopped early" : ""}`, value: dur(x.watchSec) }))}</div>${what.more}`)}
+    </div></div>` : h`<div class="empty" data-k="none"><p>Nobody watched anything ${span}.</p></div>`}`;
 };
 // When a restart bothers nobody: the longest run of hours with almost no watching.
 const quiet = (a) => {
@@ -111,10 +132,19 @@ const usedView = ({ controls }, s) => {
 
 export default {
   activity: {
-    title: "Activity", view: activityView, every: 60, news: ["watch_history_update"],
+    title: "Activity", view: nowView, every: 15, news: liveNews, heard: hearLive,
+    tick: (s) => { if (s.data.now.length) s.draw(); },
+    load: async () => {
+      const [d, p, lately] = await Promise.all([call("/api/admin/activity"), shared("/api/admin/people", 60000), call("/api/admin/sessions?limit=60")]);
+      return stamp({ ...d, people: p.people, lately });
+    },
+    on: { ...screenButtons, all: (_, s) => { s.ui.all = true; s.draw(); } },
+  },
+  time: {
+    title: "Watch time", up: "activity", view: timeView, every: 60, news: ["watch_history_update"],
     load: async (s) => {
-      const [a, p, lately] = await Promise.all([call(`/api/admin/analytics?days=${s.ui.days || 7}`), shared("/api/admin/people", 60000), call("/api/admin/sessions?limit=60")]);
-      return { a, people: p.people, lately };
+      const [a, { people }, { titles }] = await Promise.all([call(`/api/admin/analytics?days=${s.ui.days || 7}`), shared("/api/admin/people", 60000), shared("/api/admin/titles", 120000)]);
+      return { a, people, titles };
     },
     on: {
       days: (id, s) => { s.ui.days = +id; s.data.a.days = +id; return s.load(); },
@@ -122,7 +152,7 @@ export default {
     },
   },
   playing: {
-    title: "How well it plays", up: "activity", view: playingView, every: 60, load: () => call(FRESH),
+    title: "Playback problems", up: "activity", view: playingView, every: 60, load: () => call(FRESH),
     on: {
       mark: async (fp, s, el) => {
         const { to } = el.dataset;
@@ -134,7 +164,7 @@ export default {
     },
   },
   used: {
-    title: "What people use", up: "activity", view: usedView, load: () => call(FRESH),
+    title: "Most used buttons", up: "activity", view: usedView, load: () => call(FRESH),
     on: { app: (id, s) => { s.ui.app = id; s.ui.show = 25; s.draw(); }, more: (_, s) => { s.ui.show = (s.ui.show || 25) + 50; s.draw(); } },
   },
 };

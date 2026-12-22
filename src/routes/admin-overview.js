@@ -1,6 +1,7 @@
 // What the admin's screens open with:
 //   GET /api/admin/home        the whole first screen in one answer (the sign-in form
 //                              also checks the password with it)
+//   GET /api/admin/activity    who is watching and every open screen, this second
 //   GET /api/admin/titles      one short line per film and show
 //   GET /api/admin/titles/:id  one title: its files, and who watched it
 const path = require("path");
@@ -34,12 +35,16 @@ const openReports = () => require("./reports").open().map((r) => ({
   id: r.id, at: r.at, text: r.text, profile: r.profile || null, title: (r.context && r.context.title) || null,
 }));
 
+const UNDERWAY = new Set(["approved", "downloading"]);
 router.get("/api/admin/home", answer(async () => ({
   summary: await require("../lib/adminsummary").gather(),
   ...require("../lib/activity").gather(),
   reports: openReports(),
   requests: require("./requests").pending(),
+  jobs: require("../media/downloads").list().filter((j) => UNDERWAY.has(j.status)),
 })));
+// The live part alone, for the screen that shows who is watching.
+router.get("/api/admin/activity", answer(() => require("../lib/activity").gather()));
 
 // ---------- the library, one line per title ----------
 // "Is it safe to delete?", by library id: how many finished it, how many are
@@ -62,7 +67,7 @@ const light = () => {
   const marks = marksOf();
   const pins = require("../media/untouched")._internals.data().pins || {};
   const films = scanner.index.movies.map((m) => ({
-    id: m.id, kind: "movie", title: m.title, year: m.year || null, sizeBytes: m.sizeBytes || 0, addedAt: m.addedAt || 0,
+    id: m.id, kind: "movie", title: m.title, year: m.year || null, cover: m.cover || null, sizeBytes: m.sizeBytes || 0, addedAt: m.addedAt || 0,
     ...marks(m.id), keep: !!pins[m.id],
   }));
   const series = scanner.index.shows.map((s) => {
@@ -70,7 +75,7 @@ const light = () => {
     const seen = eps.map((e) => marks(e.id));
     const most = (list, k) => list.reduce((n, e) => Math.max(n, e[k] || 0), 0);
     return {
-      id: s.id, kind: "show", title: s.title, year: null, sizeBytes: sizeOf(eps),
+      id: s.id, kind: "show", title: s.title, year: null, cover: s.cover || null, sizeBytes: sizeOf(eps),
       addedAt: Math.max(s.addedAt || 0, most(eps, "addedAt")), episodes: eps.length, seasons: s.seasons.length,
       watched: most(seen, "watched"), midway: most(seen, "midway"), lastWatched: most(seen, "lastWatched"),
       playing: seen.some((e) => e.playing), keep: !!pins[s.id],
@@ -96,7 +101,7 @@ const watchersOf = (ids) => {
         last = { at: x.updatedAt || 0, episode: about, finished: !!x.finished, position: x.position || 0, duration: x.duration || 0 };
       }
     }
-    if (last) rows.push({ id: p.id, name: p.name, finished: done, last });
+    if (last) rows.push({ id: p.id, name: p.name, avatar: p.avatar || null, avatarImage: p.avatarImage || null, finished: done, last });
   }
   return rows.sort((a, b) => b.last.at - a.last.at);
 };

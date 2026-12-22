@@ -1,6 +1,7 @@
 // The things that take a while or stop everybody: restart, update, and the
 // server's other named jobs. Each shows itself in a panel until it is done.
 import { h, call, post, sheet, ask, btn, buttons, toast, forget, arc } from "/admin/core.js";
+import { busy } from "/admin/live.js";
 
 const nap = (t) => new Promise((r) => setTimeout(r, t));
 
@@ -34,9 +35,11 @@ const common = (screen, before) => ({
   again: ({ sheet: s }) => { waitFor(s, "Looking for Aurora", before); },
 });
 
+const cutsOff = (d) => (busy(d) ? `${busy(d)} Their film stops for a few seconds, then carries on.` : "Nobody is watching.");
 export const restart = async (screen) => {
-  if (!await ask({ title: "Restart Aurora?", text: "Anyone watching stops for a few seconds, then carries on.", yes: "Restart" })) return;
-  const before = await version(screen);
+  const { summary, ...d } = await call("/api/admin/home");
+  if (!await ask({ title: "Restart Aurora?", text: cutsOff(d), yes: "Restart" })) return;
+  const before = summary.version;
   try { await post("/api/admin/update/restart"); } catch (e) { if (e.status) { toast(e.message); return; } }
   const s = sheet(away, common(screen, before), { start: (x) => waitFor(x, "Restarting", before) });
   await s.done;
@@ -87,4 +90,4 @@ export const run = async (id, screen, { sure = null } = {}) => {
   forget();
   if (screen && screen.live) screen.load({ quiet: true });
 };
-export const update = (screen) => run("update-all", screen, { sure: { title: "Update Aurora now?", text: "It fetches the new version and restarts. Anyone watching stops for a few seconds, then carries on.", yes: "Update" } });
+export const update = async (screen) => run("update-all", screen, { sure: { title: "Update Aurora now?", text: `It fetches the new version and restarts. ${cutsOff(await call("/api/admin/home"))}`, yes: "Update" } });
