@@ -117,12 +117,7 @@ export const jobMark = (j: {status: string; progress?: number; id?: string; mine
   mine: !!j.mine,
   phase: j.phase || null,
 });
-// THE WEBSITE'S WORDS while a title downloads, word for word (its Save & watch
-// button, saveState in public/js/screens/discover-detail.js; the root test
-// test/download-words-parity.test.js holds the two together). The TV's and the
-// phone's Play button say these, and nothing under it while the download runs
-// (the website has no line there either: its button fills as it goes, as the
-// strip under the TV's and the phone's does).
+// The phone's Play button while a title downloads; nothing under it while the download runs.
 export const SAVE_WORDS = {
   pending: 'Waiting for approval',
   approved: 'Queued to download',
