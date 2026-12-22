@@ -56,7 +56,7 @@ export function useShare(title: TitleLike, imdbId: string | null | undefined, cl
       e => {
         if (!live) return;
         setPeople([]);
-        setError(String(e?.message || 'That did not load. Try again.'));
+        setError(String(e?.message || "That didn't load. Try again."));
       },
     );
     return () => {

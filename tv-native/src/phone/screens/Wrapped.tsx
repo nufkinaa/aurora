@@ -70,7 +70,7 @@ export default function Wrapped({navigation}: NativeStackScreenProps<PhoneStackP
     return (
       <View style={s.middle}>
         {status === 'failed' ? (
-          <Empty title="Can't reach Aurora" text="Check your connection." action={{label: 'Try again', uiId: 'wrapped.retry', onPress: ask}} />
+          <Empty title="Can't reach Aurora" text="Check your connection, or give it a moment." action={{label: 'Try again', uiId: 'wrapped.retry', onPress: ask}} />
         ) : (
           <Empty title="Your sky is still dark" text="Watch a few things, and your year shows up here." action={{label: 'Find something', onPress: () => setTab('home')}} />
         )}

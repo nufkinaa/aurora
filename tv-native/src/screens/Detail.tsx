@@ -130,7 +130,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
     return (
       <View style={styles.center}>
         {gone.why === 'failed' ? (
-          <ErrorState message="This page did not load" detail={gone.message} onAction={page.retry} />
+          <ErrorState message="Couldn't load this page" detail={gone.message} onAction={page.retry} />
         ) : gone.why === 'closed' ? (
           <Empty message={page.kids ? 'This one is for grown-ups' : 'Not for this profile'} detail={gone.message} actionLabel="Go to Home" onAction={home} />
         ) : (

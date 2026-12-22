@@ -322,7 +322,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
     return (
       <View style={styles.center}>
         {error ? (
-          <ErrorState message="Could not load Home" detail={error} onAction={retry} />
+          <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." onAction={retry} />
         ) : data ? (
           <Empty message={emptyLine.message} detail={emptyLine.detail} actionLabel="Try again" onAction={retry} />
         ) : (

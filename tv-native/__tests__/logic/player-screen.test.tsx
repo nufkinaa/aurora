@@ -458,7 +458,7 @@ describe('when it stops', () => {
 
   test('a title that cannot be opened says so, and Back is there', async () => {
     await open({id: 'x', title: 'Lost'}, {}, () => Promise.reject(new Error('gone')));
-    expect(said()).toContain('Aurora gets no answer');
+    expect(said()).toContain("Can't reach Aurora");
     expect(mockFocus.on?.id).toContain('Try again');
   });
 });

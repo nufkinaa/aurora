@@ -44,7 +44,7 @@ export const renderCalendar = async (root) => {
     cal = await api.calendar(state.profile.id, intl().locale || navigator.language || "en-GB", intl().timeZone || null);
   } catch {
     title.textContent = "Calendar";
-    body.replaceWith(emptyState({ title: "The calendar did not come", text: "The server didn't answer. Give it a moment.", action: { label: "Try again", ui: "calendar.retry", onclick: () => navigate("#/calendar") } }));
+    body.replaceWith(emptyState({ title: "Can't reach Aurora", text: "Check your connection, or give it a moment.", action: { label: "Try again", ui: "calendar.retry", onclick: () => navigate("#/calendar") } }));
     return;
   }
   if (!screen.isConnected) return;

@@ -194,7 +194,7 @@ export default function ProfileGate({onChosen, notice}: {
     <Door>
       {loadError && profiles === null ? (
         <View style={styles.middle}>
-          <ErrorState message="Aurora is out of reach" detail={loadError} edgeLeft={false} onAction={retry} />
+          <ErrorState message="Can't reach Aurora" detail={loadError} edgeLeft={false} onAction={retry} />
         </View>
       ) : (
         // (a list, not a scroll view: it brings the focused face into view by itself)

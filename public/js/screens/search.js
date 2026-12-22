@@ -245,7 +245,7 @@ export const renderSearch = async (root) => {
       tidy();
       shown = null;
       body.classList.remove("stale");
-      body.replaceChildren(emptyState({ title: "Aurora is out of reach", text: "The server may be starting again. Give it a moment.", action: { label: "Try again", ui: "search.retry", onclick: () => search(text, { committed: true, voice }) } }));
+      body.replaceChildren(emptyState({ title: "Can't reach Aurora", text: "Check your connection, or give it a moment.", action: { label: "Try again", ui: "search.retry", onclick: () => search(text, { committed: true, voice }) } }));
       return;
     }
     if (!painted) { first = done.answer; show(); }
@@ -255,9 +255,9 @@ export const renderSearch = async (root) => {
     const settle = (asked) => {
       if (!live() || !parts) return;
       const empty = !some && !asked;
-      parts.note.replaceChildren(...(done.failed && some ? ["There may be more: the film catalogue did not answer. ", again]
+      parts.note.replaceChildren(...(done.failed && some ? ["There may be more: the film catalogue didn't answer. ", again]
         : !empty ? []
-        : [done.failed ? emptyState({ title: "The catalogue did not answer", text: "Nothing on this server is called that.", action: { label: "Try again", ui: "search.retry", onclick: () => search(text, { committed: true, voice }) } })
+        : [done.failed ? emptyState({ title: "The film catalogue didn't answer", text: "Nothing on this server is called that.", action: { label: "Try again", ui: "search.retry", onclick: () => search(text, { committed: true, voice }) } })
           : done.note === "short" ? emptyState({ compact: true, text: "Keep typing, or press Enter to look further." })
           : emptyState({ title: noResultsText(q), text: "Check the spelling, or try fewer words.", action: { label: "Help me choose", href: "#/choose", ui: "search.choose", primary: false } })]));
     };

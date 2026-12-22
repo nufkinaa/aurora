@@ -74,8 +74,8 @@ export const openPerson = (who, { inPlayer = false } = {}) => {
       const unknown = err && (err.status === 404 || err.status === 503);
       const find = { label: "Search the name", ui: "person.search", onclick: () => { dlg.close(); navigate(`#/search/${encodeURIComponent(who.name)}`); } };
       return say(emptyState({
-        title: unknown ? "Nothing more is known here" : "That did not come",
-        text: unknown ? null : "The server didn't answer.",
+        title: unknown ? "Nothing more is known here" : "Can't reach Aurora",
+        text: unknown ? null : "Check your connection, or give it a moment.",
         action: unknown ? (inPlayer ? null : find) : { label: "Try again", ui: "person.retry", onclick: () => { films.replaceChildren(...placeholders(10)); load(); } },
       }));
     }

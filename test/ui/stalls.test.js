@@ -24,7 +24,7 @@ const reported = (page) => page.evaluate(async () => {
   return [...tel._state.book.seen];
 });
 
-ui.test("Home is accepted and never answered: the skeleton, then \"Aurora is out of reach\" with Try again at 45 s — and Try again works", async ({ page, goto, signIn, freshProfile }) => {
+ui.test("Home is accepted and never answered: the skeleton, then \"Can't reach Aurora\" with Try again at 45 s — and Try again works", async ({ page, goto, signIn, freshProfile }) => {
   await signIn(await freshProfile());
   await page.clock.install();
   const home = await hold(page, "**/api/home?*");
@@ -41,7 +41,7 @@ ui.test("Home is accepted and never answered: the skeleton, then \"Aurora is out
   await page.clock.fastForward(6000);
   const empty = page.locator("#app .empty");
   await empty.waitFor();
-  assert.match(await empty.textContent(), /Aurora is out of reach/);
+  assert.match(await empty.textContent(), /Can't reach Aurora/);
   assert.equal(await page.locator("#app .empty button", { hasText: "Try again" }).count(), 1);
   // the rest of the app is alive around it
   assert.equal(await page.getByRole("link", { name: "Movies" }).first().isVisible(), true);

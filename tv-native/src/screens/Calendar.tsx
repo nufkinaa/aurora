@@ -81,7 +81,7 @@ export default function Calendar({navigation}: NativeStackScreenProps<RootStackP
               onAction={() => goSection(navigation, 'list', 'shows')}
             />
           ) : failed ? (
-            <ErrorState message="The calendar did not come" detail="The server didn't answer. Give it a moment." onAction={read} />
+            <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." onAction={read} />
           ) : (
             <Waiting />
           )}

@@ -99,7 +99,7 @@ export default function Franchise({route, navigation}: NativeStackScreenProps<Ro
           ) : failed === 'gone' ? (
             <Empty title="This server does not know that one" action={{label: 'Search', uiId: 'nav.search', onPress: () => pushScreen('Search', undefined)}} />
           ) : failed ? (
-            <Empty title="The list did not come" text="The server didn't answer." action={{label: 'Try again', uiId: 'franchise.retry', onPress: () => setTries(n => n + 1)}} />
+            <Empty title="Can't reach Aurora" text="Check your connection, or give it a moment." action={{label: 'Try again', uiId: 'franchise.retry', onPress: () => setTries(n => n + 1)}} />
           ) : (
             <>
               <BoneLead />

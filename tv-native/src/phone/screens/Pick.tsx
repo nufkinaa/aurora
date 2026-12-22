@@ -66,7 +66,7 @@ export default function Pick() {
       {state ? (
         <View style={s.middle}>
           {state === 'failed' && !now ? (
-            <Empty title="Aurora is out of reach" text="The server may be starting again. Give it a moment." action={{label: 'Try again', uiId: 'choose.retry', onPress: choice.retry}} />
+            <Empty title="Can't reach Aurora" text="Check your connection, or give it a moment." action={{label: 'Try again', uiId: 'choose.retry', onPress: choice.retry}} />
           ) : (
             <Empty
               title={kind ? `No ${kind === 'show' ? 'show' : 'film'} to suggest yet` : 'Nothing to suggest yet'}

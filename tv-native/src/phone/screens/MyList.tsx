@@ -90,7 +90,7 @@ export default function MyList() {
   );
   const find = () => canNavigate(nav as never) && nav.push('Browse', {kind: 'movie'});
   const nothing = failed ? (
-    <Empty title="Your list did not come" text="The server didn't answer. Nothing is lost." action={{label: 'Try again', uiId: 'mylist.retry', onPress: read}} />
+    <Empty title="Can't reach Aurora" text="Check your connection, or give it a moment." action={{label: 'Try again', uiId: 'mylist.retry', onPress: read}} />
   ) : !data ? (
     <BoneGrid />
   ) : !total ? (

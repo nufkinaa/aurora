@@ -122,7 +122,7 @@ export const renderGroup = async (root, params = {}) => {
     if (!first) first = (await api.group.create(pid, { settings: { kind: "movie", mood: "any", length: "any", limitSec: 180 }, device, role: "voter", app: "web" })).session;
     options = await rules;
   } catch {
-    return failed("Can't reach Aurora", "Check your connection.");
+    return failed("Can't reach Aurora", "Check your connection, or give it a moment.");
   }
   if (!page.isConnected) return;
   sess.set(ROOM, first.code);

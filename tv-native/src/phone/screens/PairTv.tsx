@@ -142,7 +142,7 @@ export default function PairTv() {
     case 'offline':
       return (
         <Door back={leave}>
-          <Tell title="Can't reach Aurora" sub="Check your connection.">
+          <Tell title="Can't reach Aurora" sub="Check your connection, or give it a moment.">
             <Next label="Try again" uiId="phone.pair.retry" onPress={look} />
           </Tell>
         </Door>

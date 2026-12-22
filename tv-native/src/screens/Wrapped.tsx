@@ -104,7 +104,7 @@ export default function Wrapped({navigation}: NativeStackScreenProps<RootStackPa
       <View style={st.center}>
         <ErrorState
           message="Can't reach Aurora"
-          detail="Check your connection."
+          detail="Check your connection, or give it a moment."
           edgeLeft={false}
           onAction={() => {
             uiHit('wrapped.retry'); // [analytics] (the state's own key is "state.action")

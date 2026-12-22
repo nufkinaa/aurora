@@ -326,7 +326,7 @@ export const renderDownloads = async (root) => {
     const empty = known && read && !going.length && !dead.length && !done.length && !mine.length;
     nothing.hidden = !empty;
     if (empty) nothing.replaceChildren(state.downloadsFailed && net
-      ? emptyState({ title: "Couldn't load your downloads", text: "Aurora didn't answer. It tries again by itself." })
+      ? emptyState({ title: "Can't reach Aurora", text: "It tries again by itself." })
       : emptyState({
         title: "Nothing here yet",
         text: can ? "Download a film or an episode and it plays here, even without internet." : "What you ask Aurora to get shows up here.",

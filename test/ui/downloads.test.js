@@ -106,7 +106,7 @@ ui.test("a first read that fails is said, never shown as an empty page, and read
   await page.route((url) => url.pathname === "/api/downloads", (r) => (failing ? r.fulfill({ status: 503, json: { error: "restarting" } }) : r.fulfill({ json: [job("9", "Back Again Film")] })));
   await signIn(await freshProfile());
   await goto("#/downloads");
-  await page.waitForFunction(() => /Couldn't load your downloads/.test(document.querySelector(".empty")?.innerText || ""));
+  await page.waitForFunction(() => /Can't reach Aurora/.test(document.querySelector(".empty")?.innerText || ""));
   failing = false;
   await row(page, "9").waitFor({ timeout: 25000 });
   assert.equal(await page.locator(".empty").isVisible(), false);

@@ -148,7 +148,7 @@ export const useLoad = (p: Session) => {
         p.set({
           loadErr:
             !known || known.status === 0
-              ? {title: 'Aurora gets no answer', detail: known?.message}
+              ? {title: "Can't reach Aurora", detail: known?.message}
               : known.status === 403 || known.status === 404
                 ? {title: message || "This title can't be opened", retry: false}
                 : {title: "This title couldn't be loaded", detail: message},

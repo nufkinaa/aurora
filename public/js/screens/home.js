@@ -211,8 +211,8 @@ export const renderHome = async (root) => {
       rememberHome(pid, answer);
     } catch {
       screen.replaceChildren(emptyState({
-        title: "Aurora is out of reach",
-        text: "The server may be starting again. Give it a moment.",
+        title: "Can't reach Aurora",
+        text: "Check your connection, or give it a moment.",
         action: { label: "Try again", ui: "home.retry", onclick: () => navigate("#/") },
       }));
       return;

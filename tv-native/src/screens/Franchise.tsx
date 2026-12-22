@@ -111,7 +111,7 @@ export default function Franchise({route, navigation}: NativeStackScreenProps<Ro
           renderItem={render}
         />
       ) : failed ? (
-        <ErrorState message={FR_WORDS.loadError} onAction={() => setTries(n => n + 1)} />
+        <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." onAction={() => setTries(n => n + 1)} />
       ) : (
         <ActivityIndicator color={colors.text} style={styles.wait} />
       )}

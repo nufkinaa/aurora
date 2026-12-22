@@ -110,7 +110,7 @@ export default function Watched({navigation}: NativeStackScreenProps<RootStackPa
       </PageHead>
       {items === 'failed' ? (
         <View style={styles.middle}>
-          <ErrorState message="Couldn't load it" detail="Aurora didn't answer. Try again in a moment." onAction={load} />
+          <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." onAction={load} />
         </View>
       ) : items && !items.length ? (
         <View style={styles.middle}>

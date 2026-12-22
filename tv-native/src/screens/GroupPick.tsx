@@ -108,7 +108,7 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ro
 
   const page = () => {
     if (g.failed === 'closed') return <ErrorState message="That room is closed" detail="Ask for a new code, or start your own." actionLabel="Start one here" edgeLeft={false} onAction={() => g.begin()} />;
-    if (g.failed) return <ErrorState message="Can't reach Aurora" detail="Check your connection." edgeLeft={false} onAction={() => g.begin()} />;
+    if (g.failed) return <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." edgeLeft={false} onAction={() => g.begin()} />;
     if (step === 'closed') return <Empty message="This room is closed" detail={g.closedBecause} actionLabel="Start a new one" edgeLeft={false} onAction={() => g.begin()} />;
     if (step === 'lobby' || !s) {
       const guest = s ? !host : !!route.params?.code;

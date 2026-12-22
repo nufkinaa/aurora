@@ -19,7 +19,7 @@ export const addBegin = (player) => {
     remoteStart, canCap, fileKbps, transcodeUrl, startTranscode, fileDirectOk, backToFile,
     clockFromHeaders } = player;
   // (Try again opens the film afresh: every choice of the start is made anew)
-  player.noStart = () => player.showErrorCard("Aurora gets no answer. It keeps trying, and you can try now too.",
+  player.noStart = () => player.showErrorCard("Can't reach Aurora. It keeps trying, and you can try now too.",
     () => window.dispatchEvent(new HashChangeEvent("hashchange")), { title: "It doesn't start" });
   let probeToken = 0; // (which question about a new stream is the latest)
   // An encode on an iPhone comes as the whole film's playlist (jit: each piece made when it is
@@ -164,7 +164,7 @@ export const addBegin = (player) => {
         if (!isTorrent && target > 30) {
           player.busy(false);
           player.holdNext = false;
-          player.showErrorCard("Aurora gets no answer. Try again from the same spot.", () => { startTranscodeAt(target, v, { fallbackToZero: true }); });
+          player.showErrorCard("Can't reach Aurora. Try again from the same spot.", () => { startTranscodeAt(target, v, { fallbackToZero: true }); });
           return true;
         }
         startTranscode(0, v);

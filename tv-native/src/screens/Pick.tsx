@@ -58,7 +58,7 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
     return (
       <View style={styles.middle}>
         {state === 'failed' ? (
-          <ErrorState message="Aurora is out of reach" detail="The server may be starting again. Give it a moment." onAction={choice.retry} />
+          <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." onAction={choice.retry} />
         ) : (
           <Empty message="Nothing to suggest yet" detail="Watch or rate a few titles, and suggestions follow." actionLabel="Go to Home" onAction={() => navigation.navigate('Home')} />
         )}

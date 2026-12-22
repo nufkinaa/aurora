@@ -357,7 +357,7 @@ test('no line at the start: it says so, and starts by itself when the line is ba
   line_ = true;
   await told('welcome', {});
   await start();
-  expect(said()).not.toContain('Aurora gets no answer');
+  expect(said()).not.toContain("Can't reach Aurora");
   expect(words()).toContain('Pause');
 });
 

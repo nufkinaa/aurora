@@ -88,7 +88,7 @@ export default function Calendar() {
             action={{label: 'Find something', uiId: 'mylist.browse', onPress: () => canNavigate(nav as never) && nav.push('Browse', {kind: 'show'})}}
           />
         ) : failed ? (
-          <Empty title="The calendar did not come" text="The server didn't answer. Give it a moment." action={{label: 'Try again', uiId: 'calendar.retry', onPress: read}} />
+          <Empty title="Can't reach Aurora" text="Check your connection, or give it a moment." action={{label: 'Try again', uiId: 'calendar.retry', onPress: read}} />
         ) : (
           <Waiting />
         )}

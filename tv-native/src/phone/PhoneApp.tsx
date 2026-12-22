@@ -90,7 +90,7 @@ const PHONE_UI: RootUi = {
       <OfflineHome
         onRetry={onRetry}
         busy={busy}
-        fallback={<Notice title="Aurora is out of reach" detail="Neither nufurora.com nor the house server answers. Check your connection, then try again." onAction={onRetry} />}
+        fallback={<Notice title="Can't reach Aurora" detail="Neither nufurora.com nor the house server answers. Check your connection, then try again." onAction={onRetry} />}
       />
     );
   },

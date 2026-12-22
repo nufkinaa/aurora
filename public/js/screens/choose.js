@@ -161,7 +161,7 @@ export const renderChoose = async (root) => {
       all[2].push(...items.map((it) => ({ it: placed(it), why: "Many people are watching it now" })));
     }
   } catch {
-    if (!past.length) return void screen.replaceChildren(emptyState({ title: "Aurora is out of reach", text: "The server may be starting again. Give it a moment.", action: { label: "Try again", ui: "choose.retry", onclick: () => navigate("#/choose") } }));
+    if (!past.length) return void screen.replaceChildren(emptyState({ title: "Can't reach Aurora", text: "Check your connection, or give it a moment.", action: { label: "Try again", ui: "choose.retry", onclick: () => navigate("#/choose") } }));
     all = all || [[], [], []];
   }
   if (screen.isConnected) { if (!past.length) step(); else if (all.flat().length) { learn(past[past.length - 1].it); lookAhead(); } }

@@ -96,7 +96,7 @@ export default function Browse({route, navigation}: NativeStackScreenProps<RootS
   const empty = waiting ? (
     <GridWaiting />
   ) : failed ? (
-    <ErrorState message="This page could not be loaded" detail="The server didn't answer." onAction={next} />
+    <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." onAction={next} />
   ) : view.word || says ? (
     <Empty
       message="Nothing fits that"
@@ -120,7 +120,7 @@ export default function Browse({route, navigation}: NativeStackScreenProps<RootS
       </View>
     ) : failed ? (
       <View style={styles.foot}>
-        <Text style={styles.note}>The rest could not be loaded.</Text>
+        <Text style={styles.note}>The rest couldn't be loaded.</Text>
         <Btn uiId="browse.retry" small label="Try again" onPress={next} />
       </View>
     ) : null;

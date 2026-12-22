@@ -44,7 +44,7 @@ export const renderPair = async (root, params) => {
     try { info = await api.devicePairDescribe(code); }
     catch (e) {
       if (e && e.status === 429) return say("Slow down a little", TOO_MANY, button("Back to Aurora", home));
-      if (e && e.status !== 404) return say("Can't reach Aurora", "Check your connection.", button("Try again", show));
+      if (e && e.status !== 404) return say("Can't reach Aurora", "Check your connection, or give it a moment.", button("Try again", show));
     }
     if (!page.open) return;
     if (!info) return say("That code has ended", "A code lives five minutes. The TV has a new one by now.", button("Type the new code", () => navigate("#/pair")));

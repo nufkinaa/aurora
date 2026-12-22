@@ -93,7 +93,7 @@ function Body({data, titles, failed, name, onRetry}: {data: PersonData | null; t
     failed === 'unknown' ? (
       <Empty title="Nothing more is known here" action={{label: 'Search the name', uiId: 'person.search', onPress: () => close(() => pushScreen('Search', {q: name}))}} />
     ) : failed ? (
-      <Empty title="That did not come" text="The server didn't answer." action={{label: 'Try again', uiId: 'person.retry', onPress: onRetry}} />
+      <Empty title="Can't reach Aurora" text="Check your connection, or give it a moment." action={{label: 'Try again', uiId: 'person.retry', onPress: onRetry}} />
     ) : data ? (
       <Empty small text={data.kids ? 'Nothing of theirs is for you yet.' : 'No films or shows are known.'} />
     ) : (

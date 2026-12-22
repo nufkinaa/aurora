@@ -145,7 +145,7 @@ export default function Home() {
     return (
       <View style={s.root}>
         {error ? (
-          <Empty title="Aurora is out of reach" text="The server may be starting again. Give it a moment." action={{label: 'Try again', uiId: 'home.retry', onPress: retry}} style={{paddingTop: barBottom}} />
+          <Empty title="Can't reach Aurora" text="Check your connection, or give it a moment." action={{label: 'Try again', uiId: 'home.retry', onPress: retry}} style={{paddingTop: barBottom}} />
         ) : (
           <Outline />
         )}

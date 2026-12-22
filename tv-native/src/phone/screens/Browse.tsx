@@ -108,7 +108,7 @@ function Page({kind, onOther}: {kind: Kind; onOther: (k: Kind) => void}) {
           state === 'more' ? (
             <BoneGrid rows={1} />
           ) : state === 'failed' ? (
-            <Trouble text={items.length ? 'The rest could not be loaded.' : 'This page could not be loaded.'} uiId="browse.retry" onAgain={next} />
+            <Trouble text={items.length ? "The rest couldn't be loaded." : "This page couldn't be loaded."} uiId="browse.retry" onAgain={next} />
           ) : null
         }
       />

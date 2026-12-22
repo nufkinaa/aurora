@@ -66,7 +66,7 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ph
 
   const page = () => {
     if (g.failed === 'closed') return <Empty title="That room is closed" text="Ask for a new code, or start your own." action={{label: 'Start one here', onPress: () => g.begin()}} style={MIDDLE} />;
-    if (g.failed) return <Empty title="Can't reach Aurora" text="Check your connection." action={{label: 'Try again', onPress: () => g.begin()}} style={MIDDLE} />;
+    if (g.failed) return <Empty title="Can't reach Aurora" text="Check your connection, or give it a moment." action={{label: 'Try again', onPress: () => g.begin()}} style={MIDDLE} />;
     if (step === 'closed') return <Empty title="This room is closed" text={g.closedBecause} action={{label: 'Start a new one', onPress: () => g.begin()}} style={MIDDLE} />;
     if (step === 'lobby' || !s) return <Lobby g={g} s={s} guest={s ? !host : !!route.params?.code} colours={colours} onCode={() => setSheet('code')} onMore={() => more([add])} />;
     const people = <Seats s={s} colours={colours} />;

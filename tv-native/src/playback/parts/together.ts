@@ -261,7 +261,7 @@ export const useTogether = (p: Session) => {
       if (!live) return;
       if (!socketOpen()) {
         if (++tries < 12) setTimeout(join, 600);
-        else p.tell("Joining didn't work. Aurora gets no answer");
+        else p.tell("Joining didn't work. Can't reach Aurora");
         return;
       }
       try {

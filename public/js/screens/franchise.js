@@ -71,7 +71,7 @@ export const renderFranchise = async (root, params = {}) => {
       title.textContent = gone ? "Not here" : "In order";
       screen.lastChild.replaceWith(gone
         ? emptyState({ title: "This server does not know that one", action: { label: "Search", href: "#/search", ui: "nav.search" } })
-        : emptyState({ title: "The list did not come", text: "The server didn't answer.", action: { label: "Try again", ui: "franchise.retry", onclick: () => load() } }));
+        : emptyState({ title: "Can't reach Aurora", text: "Check your connection, or give it a moment.", action: { label: "Try again", ui: "franchise.retry", onclick: () => load() } }));
     }
   };
   await load();

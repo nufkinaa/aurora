@@ -60,7 +60,7 @@ export default function MyList({navigation}: NativeStackScreenProps<RootStackPar
   const total = data?.items.length ?? 0;
   const sortable = total >= SORT_FROM;
   const empty = failed ? (
-    <ErrorState message="Your list did not come" detail="The server didn't answer. Nothing is lost." onAction={read} />
+    <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." onAction={read} />
   ) : !data ? (
     <GridWaiting />
   ) : !total ? (
