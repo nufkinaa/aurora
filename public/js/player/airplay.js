@@ -116,7 +116,8 @@ export const addAirplay = (player) => {
       retarget: airRetarget,
       leave: airLeave,
       back: airBack,
-      toast: (text, _icon, action) => player.note(text, action ? { label: action.label, run: action.onClick } : {}),
+      // (longer with a way out: one looks at the TV first)
+      toast: (text, _icon, action) => player.note(text, action ? { label: action.label, run: action.onClick, ms: 10000 } : {}),
       track: (f) => track("feat", { f }),
       onAvailable: (on) => player.paintCast({ air: !!on }),
       onActive: (on) => player.paintCast({ onAir: !!on }),

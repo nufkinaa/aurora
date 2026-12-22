@@ -6,7 +6,7 @@ import { horizon, rise } from "../horizon.js";
 import { pushScope } from "../focus.js";
 import { track } from "../usage.js";
 import { reportError } from "../telemetry.js";
-import { trail } from "../trail.js";
+import { trail, trailToast } from "../trail.js";
 import { ls } from "../store.js";
 
 const HUB = "https://images.metahub.space";
@@ -107,6 +107,7 @@ export const addStage = (player) => {
   player.note = (text, { label = null, run = null, ui = null, ms = 4000 } = {}) => {
     clearTimeout(newsOff);
     if (player.exited && text) return;
+    if (text) trailToast(text); // [report trail] the words the viewer read
     news.replaceChildren(...[
       text ? el("span", {}, text) : null,
       text !== null && label ? el("button", { type: "button", "data-ui": ui, class: "note-act focusable", onclick: () => { player.note(null); run(); } }, label) : null,
