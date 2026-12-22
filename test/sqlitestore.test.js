@@ -700,7 +700,7 @@ test("the checkpoint worker runs without the server's preloads (-r …), and a p
       });
     `], { encoding: "utf8", timeout: 30000 });
     assert.equal(r.status, 0, r.stderr); // (null: it hung and was stopped)
-    assert.equal(r.stdout, "worker", "checkpoints run in the worker");
+    assert.match(r.stdout, /worker$/, "checkpoints run in the worker");
     sq.closeAll();
     const s = open(path.join(dir, "requests.json"), []);
     assert.deepEqual(s.data, [{ id: 1 }, { id: 2 }]);

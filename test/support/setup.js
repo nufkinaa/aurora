@@ -9,11 +9,16 @@
 //    them below or at the lowest one, and on a busy machine such a helper gets
 //    no turn at all: tests that wait for it then time out. A test about the
 //    priorities themselves calls realPriorities().
+//  - Work that only makes a real server better is done the quick way: password
+//    hashes (quick-scrypt.js), scripts and styles packed at brotli 4.
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
 const PREFIX = "aurora-test-";
+
+require("./quick-scrypt");
+process.env.AURORA_QUICK_PACK = "1";
 
 const real = os.setPriority;
 os.setPriority = () => {};
