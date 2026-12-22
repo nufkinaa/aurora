@@ -14,8 +14,8 @@ import { openFaceMenu } from "./face.js";
 import { askNews } from "./news.js";
 import { watchDownloads } from "./arrivals.js";
 import { route, startRouter, navigate } from "./router.js";
-import { state, loadProfiles, setProfile, refreshPersonPrefs, isKids } from "./state.js";
-import { api, setAuthToken, forgetWarm } from "./api.js";
+import { state, loadProfiles, setProfile, adoptToken, refreshPersonPrefs, isKids } from "./state.js";
+import { api, setAuthToken, forgetWarm, trustEarly } from "./api.js";
 import { connect, reconnect, onMessage } from "./ws.js";
 import { appRunning, onSigninRequired, onSignedOut } from "./session.js";
 import { showResetWall, resetWallUp } from "./resetwall.js";
@@ -485,10 +485,19 @@ const boot = async () => {
 
   // Enter a profile without the gate when we safely can: password-free ones
   // freely, protected ones if this browser session still holds a valid
-  // unlock token (survives reloads, not a browser restart) — or, new with
-  // sign-in, if the SIGNED-IN account is this profile: the session was
-  // minted by the same password, so it converts to an unlock token.
+  // unlock token (survives reloads, not a browser restart) — or at once if the
+  // SIGNED-IN account is this profile.
   const enterProtectedWithToken = async (p, afterReset = false) => {
+    // Signed in as this very profile: the cookie opens everything of it, so nothing is waited for.
+    // The unlock token (the socket and the phone remote carry it) follows by itself.
+    if (state.user && state.user.profileId === p.id) {
+      trustEarly();
+      const tok = savedToken(p.id);
+      await setProfile(p, tok);
+      start();
+      if (!tok) api.sessionProfileToken().then((r) => adoptToken(r.profileId, r.token)).catch(() => {});
+      return true;
+    }
     const tok = savedToken(p.id);
     if (tok) {
       setAuthToken(tok);
@@ -518,16 +527,6 @@ const boot = async () => {
         setAuthToken(null);
         return enterProtectedWithToken(p, true);
       }
-    }
-    if (state.user && state.user.profileId === p.id) {
-      try {
-        const r = await api.sessionProfileToken();
-        if (r.token && r.profileId === p.id) {
-          await setProfile(p, r.token);
-          start(); // signed in — nothing left to claim
-          return true;
-        }
-      } catch {}
     }
     return false;
   };

@@ -28,6 +28,10 @@ const withBlur = (options, headers) =>
 // A plain GET that matches one takes that answer, once, only while fresh, and only a 200: a
 // refusal or an old answer must never stand in for a real one.
 const EARLY_MAX_AGE_MS = 15000;
+// Signed in as the remembered profile (main.js, once "who am I" says so): what was asked with the
+// cookie alone is that profile's own answer, whatever unlock token the call carries by now.
+let earlyIsMine = false;
+export const trustEarly = () => { earlyIsMine = true; };
 const takeEarly = (url, options) => {
   try {
     const store = window.__auroraEarly;
@@ -41,7 +45,7 @@ const takeEarly = (url, options) => {
       if (names.length !== 1 || names[0] !== "X-Profile-Token") return null;
       token = options.headers["X-Profile-Token"] || "";
     }
-    const key = `${url}|${token}`;
+    const key = !store[`${url}|${token}`] && earlyIsMine ? `${url}|` : `${url}|${token}`;
     const hit = store[key];
     if (!hit) return null;
     delete store[key];

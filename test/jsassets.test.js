@@ -109,7 +109,7 @@ test("a changed file gets a new address, an unchanged one keeps its own", () => 
 test("the boot list is everything main.js needs before it can run", () => {
   const boot = jsassets.closure(PUBLIC, assetver.BOOT_ENTRIES);
   assert.equal(boot[0], "/js/main.js");
-  // the ones the hand-kept list had missed
+  // two a list kept by hand had missed, and the one boot asks for by itself
   for (const url of ["/js/net.js", "/js/blur.js", "/js/offline.js"]) assert.ok(boot.includes(url), url);
   // nothing that is for later
   for (const url of ["/js/screens/player.js", "/js/vendor/hls.min.js", "/js/screens/title.js"]) assert.ok(!boot.includes(url), url);
