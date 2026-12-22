@@ -48,10 +48,8 @@ export const STALL_MAX_REBUILDS = 2;
 export const STALL_BUDGET_MS = 5 * 60000;
 
 // The card's words — the website's, word for word.
-export const STOPPED_FILM = "The film stopped and didn't come back by itself. Try again from the same spot, or go back.";
-export const STOPPED_STREAM = "The stream stopped and didn't come back by itself. Try again from the same spot, or go back.";
 export type StopKind = 'film' | 'stream';
-export const stopWords = (k: StopKind) => (k === 'film' ? STOPPED_FILM : STOPPED_STREAM);
+export const STOPPED = "It didn't start again by itself. Try again from the same spot.";
 
 const prune = (list: number[], now: number, windowMs: number) => {
   while (list.length && now - list[0] > windowMs) list.shift();

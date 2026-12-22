@@ -167,26 +167,3 @@ export const cueTextAt = (cues: Cue[] | null | undefined, t: number): string => 
   return on.join('\n');
 };
 
-// ----------------------------------------------------------------- layout
-// Where the cue layer's bottom edge sits, in dp from the bottom of the screen.
-//   chrome hidden: CUE_BOTTOM_PLAIN, as it always was.
-//   chrome up:     clear of the transport — the top of the bottom bar (the
-//                  scrubber row is its first line) measured by onLayout, plus
-//                  a gap. Before the first measurement, the constant that
-//                  used to be the only answer.
-export const CUE_BOTTOM_PLAIN = 48;
-export const CUE_BOTTOM_LIFTED_FALLBACK = 150;
-export const CUE_GAP_ABOVE_CHROME = 14;
-
-/** `area`: the bottom bar's top edge, as distance from the screen's bottom
- *  (screen height − its y), or null when it has not been measured. */
-export const cueBottom = (controls: boolean, areaFromBottom: number | null, screenH?: number): number => {
-  if (!controls) return CUE_BOTTOM_PLAIN;
-  if (areaFromBottom == null || !Number.isFinite(areaFromBottom) || areaFromBottom <= 0) return CUE_BOTTOM_LIFTED_FALLBACK;
-  const lifted = Math.round(areaFromBottom + CUE_GAP_ABOVE_CHROME);
-  // never below the plain position, and never so high that a two-line cue
-  // would leave the top half of the picture (a mis-measure must not throw
-  // the subtitles off the screen)
-  const cap = screenH && screenH > 0 ? Math.round(screenH * 0.55) : Infinity;
-  return Math.max(CUE_BOTTOM_PLAIN, Math.min(lifted, cap));
-};

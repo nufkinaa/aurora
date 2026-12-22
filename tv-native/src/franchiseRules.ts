@@ -15,7 +15,7 @@
 //     person's "play the next" setting on, not a party guest and not past
 //     "Still watching?"; otherwise nothing starts by itself.
 import type {FranchiseEntry, FranchiseNext, HeroItem} from './api';
-import {STILL_WATCHING_AFTER, UPNEXT_COUNTDOWN_SEC, upNextWindow} from './playerRules';
+import {countdownFor, creditsFound, upNextWindow} from './playerRules';
 import {AUTO_PLAY_GIVE_UP_MS} from './playBest';
 
 /** The words — the website's, exactly. */
@@ -157,10 +157,8 @@ export type FranchiseEndPlan = {
 export const planFranchiseEnd = (o: {
   next: FranchiseNext;
   autoplayPref: boolean;
-  inParty: boolean;
   guest: boolean;
-  /** titles that started by themselves, in a row, up to and including this one */
-  autoRun: number;
+  asleep: boolean;
 }): FranchiseEndPlan => {
   const e = o.next.entry;
   const film = e.type !== 'show';
@@ -171,16 +169,13 @@ export const planFranchiseEnd = (o: {
       : {...base, primary: 'choose', primaryLabel: FR_WORDS.choose, countdown: null};
   }
   if (!e.onServer) return {...base, primary: 'save', primaryLabel: FR_WORDS.save, countdown: null};
-  const autoplay = o.autoplayPref && !(o.inParty && o.guest);
-  // "Still watching?": after three in a row started by themselves, the next waits to be asked for
-  const still = !o.inParty && o.autoRun >= STILL_WATCHING_AFTER;
-  return {...base, primary: 'play', primaryLabel: FR_WORDS.playNow, countdown: autoplay && !still ? UPNEXT_COUNTDOWN_SEC : null};
+  return {...base, primary: 'play', primaryLabel: FR_WORDS.playNow, countdown: o.autoplayPref && !o.guest && !o.asleep ? countdownFor(false) : null};
 };
 
 /** The window the card lives in — Up next's (playerRules.ts upNextState): the
  *  detected credits, else a runtime-scaled window before the end. */
 export const endWindow = (duration: number, creditsStart: number | null) =>
-  creditsStart != null && creditsStart > 0 && creditsStart < duration - 5 ? duration - creditsStart : upNextWindow(duration);
+  creditsFound(duration, creditsStart) ? duration - creditsStart : upNextWindow(duration);
 /** Ask the server this long before the window opens (s), so the card is ready on time. */
 const ASK_AHEAD_S = 60;
 /** 'ask' (once: fetch the next), 'show', 'retract' (seeked back out of it by

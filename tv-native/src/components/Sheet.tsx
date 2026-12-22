@@ -15,6 +15,7 @@ export default function Sheet({
   sub,
   head,
   width = 344,
+  overFilm,
   onClose,
   scrollRef,
   own,
@@ -28,6 +29,8 @@ export default function Sheet({
   head?: React.ReactNode;
   // Of the content, without the edges.
   width?: number;
+  // Beside a film that goes on playing: the page is not darkened.
+  overFilm?: boolean;
   onClose: () => void;
   scrollRef?: React.Ref<ScrollView>;
   // The children scroll by themselves (a long list that is drawn as it comes into view).
@@ -52,7 +55,7 @@ export default function Sheet({
   const w = Math.min(width, winW - 2 * spacing.pageX) + spacing.xl + spacing.pageX;
   return (
     <View style={styles.over}>
-      <Animated.View style={[styles.wash, {opacity: come}]} />
+      {overFilm ? null : <Animated.View style={[styles.wash, {opacity: come}]} />}
       <Animated.View
         style={[
           styles.panel,

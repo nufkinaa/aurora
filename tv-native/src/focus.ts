@@ -139,7 +139,7 @@ const PRESS_MS = 600;
 /** Every key event JS hears takes a ticket, once (the same event object goes
  *  to every mounted handler). Called by useTVKeys before its gates, so a key
  *  that a trap swallows still counts as "a key came after that focus move". */
-const noteKey = (evt: unknown) => {
+export const noteKey = (evt: unknown) => {
   if (evt === lastKeyEvt) return;
   lastKeyEvt = evt;
   prevKeySeq = keySeq;

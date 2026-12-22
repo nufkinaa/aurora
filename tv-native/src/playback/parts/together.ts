@@ -1,0 +1,351 @@
+// Watching together. Calm by design: land on the others when joining, then follow each act (a play, a
+// pause on the same frame, a jump that everyone lands on and starts from together). Between acts nobody
+// is moved and the film's speed is never touched: one quiet look every twenty minutes, and a screen far
+// off is moved at once. A screen whose film stalls says so, and the others wait. (Rules: partySync.ts.)
+import {useEffect} from 'react';
+import {
+  createParty,
+  joinParty,
+  leaveParty,
+  nextHost,
+  onPartyEnded,
+  onPartyItem,
+  onPartyReact,
+  onPartyState,
+  onPartyUpdate,
+  party,
+  PartyStateMsg,
+  sendPartyBuffering,
+  sendPartyState,
+  serverNow,
+} from '../../party';
+import type {PartyItem} from '../../api';
+import {decide, landTolerance, startsIn, SYNC, SyncState, targetOf} from '../../partySync';
+import {isOpen as socketOpen} from '../../realtime';
+import {track} from '../../usage';
+import {fmt, Session} from '../session';
+
+// How far ahead of the others a frame is held before it is set going: more than the slowest seek here.
+const HOLD_MS = 2000;
+const LAND_LOOK_MS = 2500;
+
+type Timer = ReturnType<typeof setTimeout> | null;
+
+const makeSync = (p: Session) => {
+  let startTimer: Timer = null;
+  let lookTimer: Timer = null;
+  let holding = false; // a held frame waits for the others' film
+  let timed = false; // the last landing was a timed start
+  // From "play" on a ready frame to the picture moving, on this TV: such a start goes this much early.
+  let startLag = 0.12;
+
+  const stopStart = () => {
+    if (startTimer) clearTimeout(startTimer);
+    startTimer = null;
+  };
+  const stop = () => {
+    stopStart();
+    if (lookTimer) clearTimeout(lookTimer);
+    lookTimer = null;
+  };
+  const heavy = () => p.s.onServer || p.isTorrent;
+  const settling = () => p.s.buffering || p.pendingSeek != null;
+
+  // A moment after landing: where is this screen really? Off by more than the landing allows: land
+  // again, twice at most. `line`: a start together's own instant, which is the measure for the one who
+  // leads (the party's state is by then where its own film is).
+  const look = (fixes: number, line: SyncState, delay = LAND_LOOK_MS, waits = 0) => {
+    if (lookTimer) clearTimeout(lookTimer);
+    lookTimer = setTimeout(() => {
+      lookTimer = null;
+      if (p.gone || !party.current || !p.s.uri) return;
+      const st = line && party.role === 'host' ? line : party.current.state;
+      if (!st || !st.playing || startsIn(st, serverNow()) > 0) return;
+      if (settling() || startTimer) {
+        if (waits < 8) look(fixes, line, 1500, waits + 1);
+        return;
+      }
+      if (p.s.paused) return;
+      const drift = p.time() - targetOf(st, serverNow());
+      console.log(`[party] landed ${drift >= 0 ? '+' : ''}${drift.toFixed(2)} s from the party (after ${fixes} correction${fixes === 1 ? '' : 's'})`);
+      // a small miss of a timed start teaches how long this TV takes; a big one is something else
+      if (timed && !heavy() && Math.abs(drift) < 0.4) startLag = Math.min(0.35, Math.max(0, startLag - drift));
+      timed = false;
+      if (Math.abs(drift) <= landTolerance(heavy()) || fixes >= 2) return;
+      if (heavy()) {
+        p.partyEcho = Date.now() + 1500;
+        p.seekNow(targetOf(st, serverNow()));
+        return;
+      }
+      holdAndGo(st);
+      look(fixes + 1, line, HOLD_MS + LAND_LOOK_MS);
+    }, delay);
+  };
+
+  // Landing on a film played as it is: hold a frame a little ahead of the others and set it going when
+  // their film gets there. A moving seek misses here, because how long a seek takes is all over the
+  // place, while a start from a held frame hardly varies. A frame that is not there in time is held
+  // again further on, three times at most, each hold longer.
+  const holdAndGo = (st: NonNullable<SyncState>, tries = 0) => {
+    const ahead = HOLD_MS * (tries + 1);
+    const aim = targetOf(st, serverNow()) + ahead / 1000;
+    stopStart();
+    holding = true;
+    p.partyEcho = Date.now() + ahead + 1500;
+    p.set({paused: true});
+    p.seekNow(aim);
+    startTimer = setTimeout(
+      () => {
+        startTimer = null;
+        holding = false;
+        if (p.gone || !party.current?.state?.playing) return;
+        const ready = !settling();
+        if (!ready && tries < 3) return holdAndGo(st, tries + 1);
+        timed = ready;
+        p.set({paused: false});
+      },
+      Math.max(0, (aim - targetOf(st, serverNow()) - startLag) * 1000),
+    );
+  };
+
+  const apply = (st: PartyStateMsg, announce: boolean) => {
+    const slow = heavy();
+    const now = p.time();
+    const target = targetOf(st, serverNow());
+    const tick = st.kind === 'sync' && !st.rejoined;
+    // The leader's tick moves nobody who is not far off, and nobody at all while a frame is held.
+    if (tick && holding) return;
+    const farOver = slow ? SYNC.farOverHeavy : SYNC.farOver;
+    if (tick && st.playing === !p.s.paused && Math.abs(now - target) <= farOver) return;
+    stopStart();
+    holding = false;
+    p.set({waiting: st.kind === 'wait' ? st.waiting || [] : []});
+    const lead = startsIn(st, serverNow());
+    if (st.playing && lead > 0) {
+      // A start together: on the frame now, moving when the clock gets there.
+      p.partyEcho = Date.now() + lead + 1500;
+      p.set({paused: true});
+      if (Math.abs(now - (st.position || 0)) > (slow ? 3 : 0.05) && p.s.uri) p.seekNow(st.position || 0);
+      const line = {playing: true, position: st.position || 0, at: st.at};
+      startTimer = setTimeout(
+        () => {
+          startTimer = null;
+          if (p.gone) return;
+          // the frame is not there yet: starting now would be late by however long it takes
+          if (!slow && settling() && party.current) {
+            holdAndGo(party.role === 'host' ? line : party.current.state || line);
+            look(1, line, HOLD_MS + LAND_LOOK_MS);
+            return;
+          }
+          timed = !slow && !p.s.buffering;
+          p.set({paused: false});
+        },
+        Math.max(0, lead - (slow ? 0 : startLag * 1000)),
+      );
+      look(0, line, lead + LAND_LOOK_MS);
+    } else {
+      p.partyEcho = Date.now() + 1500;
+      const allowed = st.rejoined
+        ? landTolerance(slow)
+        : st.kind === 'sync'
+          ? farOver
+          : slow
+            ? SYNC.alignOverHeavy
+            : st.playing
+              ? SYNC.alignOver
+              : 0.05;
+      const off = Math.abs(now - target) > allowed && !!p.s.uri;
+      // joining a film that plays, or a start together that came too late here
+      const late = st.kind === 'resume' || st.kind === 'seek';
+      if (off && (st.rejoined || late) && st.playing && !slow) {
+        holdAndGo(st);
+        look(1, late ? {playing: true, position: st.position || 0, at: st.at} : null, HOLD_MS + LAND_LOOK_MS);
+      } else {
+        if (off) p.seekNow(target + (st.playing && !slow ? SYNC.seekLead : 0));
+        if (st.rejoined && st.playing) look(0, null);
+        p.set({paused: !st.playing});
+      }
+    }
+    if (st.kind === 'resume' && st.gaveUp?.length) p.tell(`Going on without ${st.gaveUp.join(' and ')}. They will catch up`);
+    if (announce && st.by && !st.self) {
+      if (st.kind === 'pause') p.tell(`${st.by} paused`);
+      else if (st.kind === 'play') p.tell(`${st.by} pressed play`);
+      else if (st.kind === 'seek') p.tell(`${st.by} went to ${fmt(st.position || 0)}`);
+    }
+  };
+  return {apply, stop, stopStart};
+};
+
+const syncs = new WeakMap<Session, ReturnType<typeof makeSync>>();
+
+export const addTogether = (p: Session) => {
+  const sync = makeSync(p);
+  syncs.set(p, sync);
+  p.applyParty = sync.apply;
+
+  p.partyItem = (): PartyItem => {
+    const it = p.s.item;
+    if (p.stream) return {...p.streamCard(), id: p.stream.id, cover: p.stream.cover ?? null, backdrop: p.stream.backdrop ?? null} as PartyItem;
+    return {id: p.id, title: it?.title || p.title, showTitle: it?.showTitle, season: it?.season, episode: it?.episode, cover: it?.cover ?? null, type: it?.type};
+  };
+
+  p.startParty = async () => {
+    try {
+      p.set({party: await createParty(p.partyItem())});
+      track('feat', {f: 'party_start'});
+      sendPartyState(!p.s.paused, p.cur, 'sync'); // it begins where this film is
+    } catch (e) {
+      p.tell(`That didn't work. ${(e as Error).message}`);
+    }
+  };
+  p.endParty = () => {
+    const led = party.role === 'host' && (party.current?.members.length || 0) > 1;
+    leaveParty();
+    p.set({party: null});
+    p.tell(led ? 'You stopped watching together' : 'You are watching on your own again');
+    p.close();
+  };
+  p.handOver = () => {
+    const next = nextHost();
+    leaveParty({handover: true});
+    p.set({party: null});
+    p.tell(next ? `You are watching on your own. ${next.name} leads now` : 'You are watching on your own again');
+    p.close();
+  };
+};
+
+export const useTogether = (p: Session) => {
+  const sync = syncs.get(p)!;
+  useEffect(() => {
+    const offs = [
+      // (nothing to move before the film has loaded: it lands on what they are doing by then)
+      onPartyState(st => {
+        if (!p.pendingLand) sync.apply(st, true);
+      }),
+      onPartyUpdate(one => p.set({party: {...one}, waiting: one.waiting || []})),
+      onPartyReact(({emoji, by}) => {
+        const key = Date.now() + Math.random();
+        p.set({reactions: [...p.s.reactions.slice(-5), {key, emoji, by, left: 10 + Math.random() * 50}]});
+        setTimeout(() => p.set({reactions: p.s.reactions.filter(x => x.key !== key)}), 2600);
+      }),
+      onPartyEnded(() => {
+        sync.stop();
+        p.partyStalled = false;
+        p.set({party: null, waiting: [], ...(p.s.panel === 'together' ? {panel: null} : null)});
+      }),
+      // the one who leads went on to another title: along
+      onPartyItem(({item: next, party: one}) => {
+        if (!next || party.role === 'host' || String(next.id) === p.id) return;
+        p.keepParty = true;
+        const episode = next.showTitle && next.season != null;
+        p.save();
+        p.navigation.replace('Player', {
+          id: String(next.id),
+          title: episode ? `${next.showTitle} · S${next.season} E${next.episode}` : String(next.title || p.title),
+          stream: String(next.id).startsWith('torrent|') ? (next as never) : undefined,
+          party: one.code,
+          sleepAt: p.s.sleep?.at || undefined,
+        });
+      }),
+    ];
+    return () => offs.forEach(off => off());
+  }, [p, sync]);
+
+  useEffect(() => {
+    const code = p.partyCode;
+    if (!code) return;
+    if (party.current?.code === code) return p.set({party: party.current});
+    let live = true;
+    let tries = 0;
+    const join = async () => {
+      if (!live) return;
+      if (!socketOpen()) {
+        if (++tries < 12) setTimeout(join, 600);
+        else p.tell("Joining didn't work. Aurora gets no answer");
+        return;
+      }
+      try {
+        const one = await joinParty(code);
+        if (!live) return;
+        p.set({party: one});
+        p.tell(one.host ? `You are watching with ${one.host.name}` : 'You are watching together');
+        const waiting = one.waiting || [];
+        const land: PartyStateMsg = {...one.state, now: one.now, kind: waiting.length ? 'wait' : 'sync', waiting, rejoined: true};
+        if (p.loaded) sync.apply(land, false);
+        else p.pendingLand = land;
+      } catch (e) {
+        if (live) p.tell(`Joining didn't work. ${(e as Error).message}`);
+      }
+    };
+    join();
+    return () => {
+      live = false;
+    };
+  }, [p, sync]);
+
+  // The leader's tick: where its film really is, every three seconds while it moves. It is the line that
+  // late ones land on, so never while this film waits or a seek is landing.
+  useEffect(() => {
+    const iv = setInterval(() => {
+      const st = party.current?.state;
+      if (party.role !== 'host' || !st || !st.playing || p.s.paused || !p.s.uri || p.partyStalled) return;
+      if (p.s.buffering || p.pendingSeek != null || startsIn(st, serverNow()) > 0) return;
+      sendPartyState(true, p.time(), 'sync');
+    }, 3000);
+    return () => clearInterval(iv);
+  }, [p]);
+
+  // Each second: a stall while the others play is said, and its end; one who follows looks at the gap.
+  useEffect(() => {
+    let stalled = 0;
+    let fixedAt = 0;
+    let lookAt = Date.now() + SYNC.alignEveryMs;
+    const iv = setInterval(() => {
+      const st = party.current?.state;
+      if (!st || !p.s.uri || p.gone) {
+        p.partyStalled = false;
+        return;
+      }
+      const now = Date.now();
+      if (p.partyStalled) {
+        if (!p.s.buffering) {
+          p.partyStalled = false;
+          sendPartyBuffering(false, p.time());
+        }
+        return;
+      }
+      const moving = st.playing && startsIn(st, serverNow()) === 0;
+      if (!moving || p.s.paused || now < p.partyEcho) {
+        stalled = 0;
+        return;
+      }
+      stalled = p.s.buffering ? stalled + 1 : 0;
+      if (stalled >= SYNC.stallTicks) {
+        stalled = 0;
+        p.partyStalled = true;
+        sendPartyBuffering(true, p.time());
+        return;
+      }
+      if (party.role === 'host' || p.s.buffering) return;
+      const slow = p.s.onServer || p.isTorrent;
+      const due = now >= lookAt;
+      if (due) lookAt = now + SYNC.alignEveryMs;
+      if (decide(p.time() - targetOf(st, serverNow()), {heavy: slow, sinceFixMs: now - fixedAt, due}).act === 'seek') {
+        fixedAt = now;
+        p.partyEcho = now + 4000; // let it land before looking again
+        p.seekNow(targetOf(st, serverNow()) + (slow ? 0 : SYNC.seekLead));
+      }
+    }, SYNC.tickMs);
+    return () => clearInterval(iv);
+  }, [p]);
+
+  // Leaving the player leaves the others, unless the next player goes on with them. A leader who goes
+  // hands over, and nobody else's film stops.
+  useEffect(
+    () => () => {
+      sync.stop();
+      if (party.current && !p.keepParty) leaveParty({handover: party.role === 'host' && party.current.members.length > 1});
+    },
+    [p, sync],
+  );
+};

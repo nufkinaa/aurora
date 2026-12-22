@@ -65,6 +65,9 @@ export type PersonPrefs = {
   // [player-options]
   nightMode: boolean;
   dialogueBoost: boolean;
+  // skip the intro by itself: of every show, or of these (their ids, the newest first)
+  skipIntros: boolean;
+  skipShows: string[];
   // picture and sound (TV round 2026-10-19)
   matchFrameRate: MatchFrameRate;
   surround: Surround;
@@ -82,6 +85,8 @@ export const PERSON_DEFAULTS: PersonPrefs = {
   readyNotice: true,
   nightMode: false,
   dialogueBoost: false,
+  skipIntros: false,
+  skipShows: [],
   ...SUB_STYLE_DEFAULTS,
   matchFrameRate: 'auto',
   surround: 'auto',
@@ -102,6 +107,7 @@ const CLOSED: Partial<Record<PersonKey, readonly string[]>> = {
 const valid = (key: PersonKey, value: unknown): boolean => {
   const set = CLOSED[key];
   if (set) return set.includes(value as string);
+  if (key === 'skipShows') return Array.isArray(value) && value.every(x => typeof x === 'string');
   if ((SUB_STYLE_KEYS as string[]).includes(key)) return validStyle(key as SubStyleKey, value);
   return typeof value === 'boolean';
 };

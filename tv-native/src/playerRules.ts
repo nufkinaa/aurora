@@ -61,60 +61,35 @@ const DEAD_SOURCE_EMPTY_MS = 45000;
 export const deadSource = ({elapsedMs = 0, peers = 0, progress = 0, everPlayed = false}: {elapsedMs?: number; peers?: number; progress?: number; everPlayed?: boolean}) =>
   !everPlayed && !(progress > 0) && ((elapsedMs >= DEAD_SOURCE_PEERLESS_MS && !(peers > 0)) || elapsedMs >= DEAD_SOURCE_EMPTY_MS);
 
-export const UPNEXT_COUNTDOWN_SEC = 15;
-/** How many episodes in a row may start BY THEMSELVES (the countdown ran out,
- *  nobody touched the remote in between) before the next one waits to be
- *  asked for (player.js :86 STILL_WATCHING_AFTER). */
-export const STILL_WATCHING_AFTER = 3;
+/** The credits begin where the server found them (never in the last seconds, that is no find). */
+export const creditsFound = (duration: number, creditsStart: number | null): creditsStart is number =>
+  creditsStart != null && creditsStart > 0 && creditsStart < duration - 5;
+/** Seconds before the next one starts: short when the credits were found and nothing is cut off, longer
+ *  when their place is a guess. */
+export const countdownFor = (found: boolean) => (found ? 8 : 15);
+/** Nobody has touched the remote for this long, over however many films: ask before going on. Never when
+ *  watching together. */
+const AWAKE_MS = 2.5 * 3600 * 1000;
+export const asleep = (o: {lastTouch: number; now: number; together: boolean}) => !o.together && o.now - o.lastTouch > AWAKE_MS;
 
-type UpNextPlan = {
-  /** the ordinary card, or "Still watching?" */
-  card: 'upnext' | 'still';
-  /** seconds to count down from; null = nothing starts by itself */
-  countdown: number | null;
-  /** the main button: Play now / Choose episode / Keep watching */
-  primary: 'play' | 'choose' | 'keep';
-  /** the server heard a scene after the credits: the card says so ("A scene
-   *  follows the credits"); the countdown runs as for every other episode */
-  scene: boolean;
+/** The card for what comes next: "Still watching?", or an offer that starts by itself after `countdown`
+ *  seconds (null: it waits). Only something on the server's disk starts by itself, only when the person
+ *  wants that, and never for a guest: the one who leads moves everyone. */
+export const planUpNext = (o: {next: NextEp; autoplayPref: boolean; guest: boolean; asleep: boolean; found: boolean}): {still: boolean; countdown: number | null} => {
+  if (o.next.kind === 'stream' || !o.autoplayPref || o.guest) return {still: false, countdown: null};
+  return o.asleep ? {still: true, countdown: null} : {still: false, countdown: countdownFor(o.found)};
 };
 
-/** What the card is, by the website's rule (player.js showUpNext):
- *   - it starts by itself only where "play" is unambiguous — an episode ON
- *     DISK — and the person's "play the next episode" setting is on;
- *   - a party GUEST never advances on their own (the host's move carries the
- *     room), so no countdown for them;
- *   - an episode not on disk needs a source picked: offered, never started;
- *   - after three in a row started by themselves with nobody touching
- *     anything: "Still watching?", and nothing starts until someone answers.
- *     Never in a watch party (the room decides together). */
-export const planUpNext = (o: {
-  next: NextEp;
-  autoplayPref: boolean;
-  inParty: boolean;
-  guest: boolean;
-  /** episodes that started by themselves, in a row, up to and including this one */
-  autoRun: number;
-  /** the server heard a scene after the credits (/api/intro/auto credits.scene) */
-  scene?: boolean;
-}): UpNextPlan => {
-  // A scene after the credits no longer holds the countdown back (elia,
-  // 2026-11-09: "bring back the 15-second Next episode countdown when the
-  // credits are detected, on all clients"): the card counts down from the
-  // credits as for any episode, and says a scene follows; "Watch credits"
-  // stops it for whoever wants to see the scene.
-  const scene = !!o.scene;
-  if (o.next.kind === 'stream') return {card: 'upnext', countdown: null, primary: 'choose', scene};
-  const autoplay = o.autoplayPref && !(o.inParty && o.guest);
-  if (autoplay && !o.inParty && o.autoRun >= STILL_WATCHING_AFTER) return {card: 'still', countdown: null, primary: 'keep', scene};
-  return {card: 'upnext', countdown: autoplay ? UPNEXT_COUNTDOWN_SEC : null, primary: 'play', scene};
+/** None yet, but it is known when: "The next episode comes on Friday". */
+export const nextComes = (answer: unknown, now = Date.now()): string | null => {
+  const soon = (answer as {soon?: {released?: string | null} | null} | null)?.soon;
+  const at = soon?.released ? new Date(soon.released) : null;
+  if (!at || !(at.getTime() > now)) return null;
+  const near = at.getTime() - now < 7 * 86400000;
+  return `The next episode comes on ${near ? DAYS[at.getDay()] : `${at.getDate()} ${MONTHS[at.getMonth()]}`}`;
 };
-
-/** The run of self-started episodes the NEXT player inherits: one more when
- *  this one ended by the countdown, none when a person chose (Play now, the
- *  Next button, Keep watching) — and a party's episodes are never counted. */
-export const nextAutoRun = (o: {byCountdown: boolean; inParty: boolean; autoRun: number}): number =>
-  o.byCountdown && !o.inParty ? o.autoRun + 1 : 0;
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 /** When Up next is on (player.js maybeUpNext): from the detected credits, else
  *  a window near the end that scales with the runtime (a fixed 30 s missed the
@@ -123,7 +98,7 @@ export const nextAutoRun = (o: {byCountdown: boolean; inParty: boolean; autoRun:
 export const upNextWindow = (duration: number) => Math.max(30, Math.min(90, duration * 0.05));
 export const upNextState = (content: number, duration: number, creditsStart: number | null): 'show' | 'hold' | 'retract' => {
   if (!duration) return 'hold';
-  const win = creditsStart != null && creditsStart > 0 && creditsStart < duration - 5 ? duration - creditsStart : upNextWindow(duration);
+  const win = creditsFound(duration, creditsStart) ? duration - creditsStart : upNextWindow(duration);
   const remaining = duration - content;
   if (remaining <= win) return 'show';
   if (remaining > win + 15) return 'retract';
