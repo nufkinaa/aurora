@@ -226,7 +226,7 @@ export const addEnd = (player) => {
     answers = true;
     paint();
     if (!next && !alike.length) like().then((list) => { if (list.length && whole && !player.exited) { alike = list; paint(); } });
-    const first = whole.querySelector(".btn-primary, .btn, .end-title");
+    const first = whole.querySelector(".btn-primary") || whole.querySelector(".btn, .end-title");
     if (first && !whole.contains(document.activeElement)) first.focus({ preventScroll: true });
   };
   // (watched again from here: a press on play, or a jump back)
