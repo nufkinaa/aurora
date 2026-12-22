@@ -47,7 +47,7 @@ One `POST /api/usage` per batch, at most every 20 seconds while there is somethi
   "iid": "9f3c…", "app": "tv", "v": "5.1.31",    // random install id · web | tv · app version
   "model": "Xiaomi MiTV-MSSP3", "os": "android 30", // web: "chrome 141", "android"
   "net": "ok", "auth": "closed",                 // slow | ok | fast · open | transition | closed (the sign-in mode the client saw)
-  "flags": ["lite", "lowram"],                   // ≤ 6: installed, sw, lite, lowram, impl:…, exp:…
+  "flags": ["lite", "lowram"],                   // ≤ 6: look:glass, installed, sw, lite, lowram, impl:…, exp:…
   "events": [ { "n": "route", "t": 1760000000000, "p": { "r": "/movie/:id", "ms": 412 } } ],
   "tel": {
     "s": 1,                                      // this session's first batch
@@ -128,94 +128,7 @@ A control is tagged where it is built:
 - website: `"data-ui": "detail.play"` on the element (one delegated click listener reads it; nothing is ever guessed from a control's text). A control that is not a click on an element — a keyboard shortcut, a tap zone — calls `uiHit("player.seek.fwd")`.
 - TV: `uiId="detail.play"` on a `Focusable`, `Btn` or `Chip` (and the small wrappers that pass it through). Without it nothing happens.
 
-The vocabulary (`src/lib/tel/controls-vocab.js`) — 508 ids: 324 on the website, 256 on the TV, 168 on both. 362 on the phone app (letter `p`, the table after this one).
-
-| Area | Website only | TV app only | Both |
-|---|---|---|---|
-| actions | – | `actions.pick` | – |
-| browse | `browse.chip.pick` `browse.filter.clear` `browse.genre.open` `browse.loadmore` `browse.option.pick` `browse.sort.open` | `browse.retry` | `browse.category.pick` `browse.surprise` `browse.unwatched` |
-| card | `card.remove` `card.hh.add` | – | `card.open` |
-| child | `child.google` | – | `child.age` `child.forgot` `child.off` `child.on` `child.open` (Children mode: js/childmode.js, screens/ChildMode.tsx — docs/children-mode.md) |
-| detail | `detail.download.device` `detail.more` `detail.episode.download` `detail.episode.offline` `detail.episode.playontv` `detail.episode.watched` `detail.offline` `detail.offline.wish` `detail.episode.wish` `detail.playontv` `detail.rollagain` `detail.save` `detail.season.open` `detail.sources.fold` `detail.sources.more` `detail.sources.retry` `detail.synopsis.more` `detail.trailer.close` `detail.trailer.pick` | `detail.season.pick` `detail.season.watched` `detail.similar` `detail.source.pick` | `detail.download.cancel` `detail.episode.play` `detail.episode.replace` `detail.follow` `detail.mylist` `detail.play` `detail.replace` `detail.restart` `detail.source.download` `detail.source.play` `detail.sources` `detail.trailer` `detail.watched` `detail.xray` `detail.hh.dismiss` `detail.recommend` `detail.franchise` |
-| calendar | – | – | `calendar.day` `calendar.month` `calendar.next` `calendar.open` `calendar.play` `calendar.retry` `calendar.save` `calendar.tab` `calendar.today` `calendar.view` |
-| downloadpicker | `downloadpicker.confirm` | – | – |
-| downloads | `downloads.another` `downloads.cancel` `downloads.offline.save` `downloads.offline.wish` `downloads.open` `downloads.play` `downloads.remove` `downloads.retry` | `downloads.row` | – |
-| home | `home.hero.pick` `home.wrapped.hide` | `home.hero.party` `home.switchprofile` | `home.hero.details` `home.hero.mute` `home.hero.play` `home.retry` `home.hh.all` `home.wrapped` (the Wrapped season shortcut, until 2027-01-01) |
-| mylist | – | `mylist.filter` | – |
-| nav | `nav.downloads` `nav.getapps` `nav.more` `nav.new` `nav.remote` `nav.saved` | – | `nav.ai` `nav.calendar` `nav.home` `nav.movies` `nav.mylist` `nav.profile` `nav.search` `nav.settings` `nav.shows` |
-| more | `more.apps` `more.calendar` `more.children` `more.downloads` `more.home` `more.household` `more.list` `more.movies` `more.new` `more.pair` `more.party` `more.pick` `more.profile` `more.remote` `more.report` `more.saved` `more.search` `more.settings` `more.shows` `more.taste` `more.wrapped` | – | – |
-| newpassword | – | `newpassword.signout` `newpassword.submit` | – |
-| party | – | `party.join` | – |
-| peek | `peek.close` `peek.playontv` `peek.remove` | – | `peek.details` `peek.mylist` `peek.play` `peek.hh.dismiss` `peek.recommend` |
-| pick | – | `pick.retry` `pick.unfold` | `pick.another` `pick.example` `pick.go` `pick.open` `pick.option` |
-| picker | – | `picker.open` `picker.pick` | – |
-| player | `player.airplay` `player.fullscreen` `player.offline` `player.party.share` `player.party.tapjoin` `player.pip` `player.playontv` `player.quality.pick` `player.recommend` | `player.autoplay` `player.back` `player.slowstart.lower` `player.slowstart.wait` `player.stall.lower` `player.stall.retry` | `player.audio.dialogue` `player.audio.night` `player.audio.pick` `player.mute` `player.next` `player.party` `player.party.handover` `player.party.react` `player.party.start` `player.playpause` `player.replace` `player.retry` `player.scrub` `player.seek.back` `player.seek.fwd` `player.settings.open` `player.skipintro` `player.speed.open` `player.speed.pick` `player.startover` `player.stillwatching.done` `player.stillwatching.keep` `player.subtitles.open` `player.subtitles.pick` `player.subtitles.resync` `player.subtitles.style` `player.subtitles.undo` `player.upnext.dismiss` `player.upnext.play` `player.xray` `player.franchise.dismiss` `player.franchise.open` `player.franchise.play` `player.franchise.save` |
-| profile | `profile.add` `profile.gate.close` `profile.save` | `profile.pin.submit` | `profile.pick` `profile.unlock` |
-| household | – | – | `household.filter` `household.tab` |
-| group | – | – | `group.open` `group.start` `group.join` `group.option` `group.deal` `group.yes` `group.maybe` `group.no` `group.undo` `group.add` `group.extend` `group.finish` `group.play` `group.next` `group.again` `group.leave` `group.end` `group.howto` `group.tutorial.next` `group.tutorial.skip` `group.screen` `group.votehere` `group.ai` `group.vibe` `group.vibe.done` `group.vibe.any` `group.vibe.change` `group.ask` `group.swipe` |
-| franchise | – | – | `franchise.entry` `franchise.order` `franchise.play` `franchise.save` |
-| rating | `rating.star` | – | – |
-| remote | `remote.audio` `remote.back` `remote.close` `remote.continuehere` `remote.device.open` `remote.device.pick` `remote.dpad` `remote.home` `remote.more` `remote.mute` `remote.next` `remote.padmode` `remote.play` `remote.playpause` `remote.rename` `remote.seek` `remote.sheet.pick` `remote.skip` `remote.stop` `remote.subdelay` `remote.subtitles` `remote.view` `remote.volume` | – | – |
-| recommend | – | – | `recommend.close` `recommend.person` `recommend.send` |
-| replace | `replace.other.note` | `replace.cancel.ask` `replace.early` `replace.other.voice` | `replace.cancel` `replace.next` `replace.other` `replace.other.another` `replace.other.next` `replace.other.send` `replace.pick` `replace.reason` |
-| report | – | – | `report.peek` `report.send` |
-| row | `row.arrow` | – | – |
-| saved | `saved.clear.watched` `saved.next.save` `saved.offer.save` `saved.pack` `saved.pack.go` `saved.pack.length` `saved.pack.pick` `saved.play` `saved.play.next` `saved.remove` `saved.remove.show` `saved.rest.open` `saved.rest.play` `saved.rest.retry` `saved.smartnext` `saved.wish.cancel` `saved.wish.dismiss` | – | – |
-| search | `search.clear` | – | `search.recent.pick` `search.suggestion.pick` `search.voice` `search.voice.lang` `search.retry` |
-| settings | `settings.accent` `settings.done` `settings.link` `settings.rows.hide` `settings.theme` `settings.toggle` | `settings.audio.dialogue` `settings.audio.night` `settings.autoplay` `settings.av.fps` `settings.av.surround` `settings.downloads` `settings.genre` `settings.notices` `settings.party` `settings.ready` `settings.report` `settings.signout` `settings.taste` `settings.wrapped` `settings.subs.auto` `settings.subs.bg` `settings.subs.color` `settings.subs.lang` `settings.subs.opacity` `settings.subs.pos` `settings.subs.size` `settings.subs.weight` `settings.trailers` `settings.tvname` `settings.tvname.pick` `settings.update` `settings.usagestats` `settings.whatsnew` `settings.hh.sent` `settings.hh.toggle` | `settings.hh.mute` |
-| taste | `taste.back` `taste.edit` `taste.key` `taste.swipe` `taste.unnope` | – | `taste.done` `taste.love` `taste.more` `taste.nope` `taste.skip` `taste.undo` |
-| signin | `signin.getapps` | `signin.mode.google` `signin.submit` | – |
-| state | – | `state.action` | – |
-| story (the Aurora Play story frame, js/play/story.js: Wrapped; on the TV screens/Wrapped.tsx) | `story.close` `story.skip` | – | `story.next` `story.pause` `story.prev` |
-| update | – | `update.install` `update.later` `update.restart` `update.retry` | – |
-| whatsnew | – | `whatsnew.log` | `whatsnew.go` |
-| wrapped | `wrapped.all` `wrapped.browse` `wrapped.share` `wrapped.story` | `wrapped.done` | `wrapped.replay` `wrapped.retry` |
-| xray | `xray.more` | – | – |
-
-<!-- phone-controls -->
-
-**The Android phone app** (`"p"`; `tv-native/src/phone`, plus the player it shares with the TV, `tv-native/src/playback`). Tagged like the TV (`uiId="…"`, `uiHit(id, 'touch')`), counted under its own app — `app: "phone"` in the batch. A phone control that means the same as one on the TV or the site reuses that id; the ones only the phone has start with `phone.`.
-
-| Area | Phone app only | Shared with the TV and/or the site |
-|---|---|---|
-| phone | `phone.browse.genre` `phone.detail.episodes` `phone.detail.playon` `phone.detail.share` `phone.episode.more` `phone.home.remove` `phone.menu.calendar` `phone.menu.downloads` `phone.menu.party` `phone.menu.remote` `phone.menu.report` `phone.menu.settings` `phone.menu.switch` `phone.mylist.browse` `phone.peek.details` `phone.peek.recommend` `phone.player.fit` `phone.player.lock` `phone.player.pip` `phone.player.playontv` `phone.player.rotate` `phone.player.unlock` `phone.remote.device` `phone.save.film` `phone.settings.remote` `phone.settings.saved` `phone.settings.switch` `phone.settings.wrapped` `phone.taste.retry` `phone.wrapped.browse` `phone.wrapped.retry` `phone.edit.avatar` `phone.edit.color` `phone.edit.removepw` `phone.request.leave` `phone.request.send` `phone.settings.editprofile` `phone.settings.photo` `phone.settings.photoremove` `phone.update.allow` `phone.menu.apps` `phone.menu.whatsnew` `phone.pair.approve` `phone.pair.cancel` `phone.pair.continue` `phone.pair.done` `phone.pair.ignore` `phone.pair.retry` `phone.pair.signin` `phone.pair.type` `phone.remote.pair` `phone.settings.pair` `phone.settings.whatsnew` `phone.update.done` `phone.whatsnew.apps` `phone.whatsnew.older` `phone.whatsnew.retry` `phone.settings.saveto` | – |
-| more | – | `more.apps` `more.calendar` `more.children` `more.downloads` `more.home` `more.household` `more.list` `more.movies` `more.new` `more.pair` `more.party` `more.pick` `more.profile` `more.remote` `more.report` `more.saved` `more.search` `more.settings` `more.shows` `more.taste` `more.wrapped` (the More sheet = the website's menu behind More, docs/android-phone/NAV.md) |
-| remote | – | `remote.audio` `remote.back` `remote.close` `remote.continuehere` `remote.device.open` `remote.device.pick` `remote.dpad` `remote.home` `remote.more` `remote.mute` `remote.next` `remote.padmode` `remote.play` `remote.playpause` `remote.rename` `remote.seek` `remote.sheet.pick` `remote.skip` `remote.stop` `remote.subdelay` `remote.subtitles` `remote.view` `remote.volume` (the remote screen, the website's own ids — 2026-11-11) |
-| actions | – | `actions.pick` |
-| browse | – | `browse.category.pick` `browse.retry` `browse.unwatched` |
-| card | – | `card.open` |
-| child | – | `child.age` `child.forgot` `child.off` `child.on` `child.open` (Children mode's sheet, phone/sheets/ChildModeSheet.tsx) |
-| detail | – | `detail.follow` `detail.mylist` `detail.play` `detail.recommend` `detail.restart` `detail.season.pick` `detail.season.watched` `detail.sources` `detail.trailer` `detail.watched` `detail.xray` `detail.franchise` `detail.episode.offline` `detail.episode.wish` `detail.offline.wish` `detail.offline.choose` |
-| calendar | – | `calendar.day` `calendar.month` `calendar.next` `calendar.open` `calendar.play` `calendar.retry` `calendar.save` `calendar.tab` `calendar.today` `calendar.view` |
-| downloads | – | `downloads.row` `downloads.offline.save` `downloads.offline.wish` |
-| franchise | – | `franchise.entry` `franchise.order` `franchise.play` `franchise.save` |
-| home | – | `home.hero.details` `home.hero.play` `home.retry` `home.wrapped` |
-| mylist | – | `mylist.filter` |
-| nav | `nav.more` | `nav.home` `nav.movies` `nav.mylist` `nav.profile` `nav.remote` `nav.search` `nav.settings` `nav.shows` |
-| newpassword | – | `newpassword.signout` `newpassword.submit` |
-| offline (the size sheet, offline/SizeSheet.tsx) | `offline.always` `offline.notnow` `offline.scope.pick` `offline.size.pick` `offline.sound.pick` | `offline.choose.all` `offline.choose.cancel` `offline.choose.clear` `offline.choose.pick` `offline.choose.save` `offline.choose.season` `offline.choose.size` (Choose episodes, the website's too) |
-| party | – | `party.join` |
-| player | – | `player.audio.dialogue` `player.audio.night` `player.audio.pick` `player.autoplay` `player.back` `player.mute` `player.next` `player.party` `player.party.handover` `player.party.react` `player.party.start` `player.playpause` `player.replace` `player.retry` `player.scrub` `player.seek.back` `player.seek.fwd` `player.settings.open` `player.skipintro` `player.slowstart.lower` `player.slowstart.wait` `player.speed.open` `player.speed.pick` `player.stall.lower` `player.stall.retry` `player.startover` `player.stillwatching.done` `player.stillwatching.keep` `player.subtitles.open` `player.subtitles.pick` `player.subtitles.resync` `player.subtitles.style` `player.subtitles.undo` `player.upnext.dismiss` `player.upnext.play` `player.xray` `player.franchise.dismiss` `player.franchise.open` `player.franchise.play` `player.franchise.save` |
-| profile | – | `profile.pick` `profile.pin.submit` `profile.unlock` |
-| recommend | – | `recommend.close` `recommend.send` |
-| report | – | `report.peek` `report.send` |
-| saved (On this device, offline/Place.tsx) | `saved.job.cancel` `saved.job.dismiss` `saved.job.pause` `saved.job.resume` `saved.job.retry` | `saved.clear.watched` `saved.next.save` `saved.play` `saved.play.next` `saved.remove` `saved.remove.show` `saved.rest.open` `saved.rest.play` `saved.rest.retry` `saved.smartnext` `saved.wish.cancel` `saved.wish.dismiss` |
-| search | – | `search.recent.pick` `search.retry` `search.suggestion.pick` `search.voice` `search.voice.lang` |
-| settings | – | `settings.autoplay` `settings.downloads` `settings.genre` `settings.hh.mute` `settings.hh.sent` `settings.hh.toggle` `settings.party` `settings.ready` `settings.report` `settings.signout` `settings.subs.auto` `settings.subs.lang` `settings.update` `settings.usagestats` |
-| signin | `signin.mode.qr` `signin.mode.typed` | `signin.submit` |
-| toast | `toast.action` | – |
-| update | – | `update.install` `update.later` |
-
-<!-- /phone-controls -->
-
-**The sign-in round (auth-round, 2026-10-31).** The sign-in, request-access, reset and new-password screens on every app (docs/auth-round.md). `signin.request` and `phone.request.done` are gone (the Sign in · Request access switch replaced them); `signin.mode.qr` and `signin.mode.typed` are the phone's only now.
-
-| App | Controls |
-|---|---|
-| Website | `profile.forgot` `profile.forgotcurrent` `signin.forgot` `signin.reset.admin` `signin.reset.code` `signin.reset.email` `signin.reset.google` `signin.tab.request` `signin.tab.signin` |
-| TV app | `gsignup.submit` `profile.forgot` `request.google` `request.submit` `reset.admin.again` `reset.admin.back` `reset.admin.code` `reset.admin.send` `reset.admin.waitback` `reset.back` `reset.code.back` `reset.code.send` `reset.email.back` `reset.email.done` `reset.email.send` `reset.new.back` `reset.new.others` `reset.new.restart` `reset.new.save` `signin.forgot` `signin.google.back` `signin.google.retry` `signin.reveal` `signin.sent.back` `signin.tab.request` `signin.tab.signin` |
-| Phone app | `phone.auth.device.back` `phone.auth.device.retry` `phone.auth.forgot` `phone.auth.google` `phone.auth.google.signup` `phone.auth.reveal` `phone.auth.sent.done` `phone.auth.tab.request` `phone.auth.tab.signin` `phone.auth.wall` `phone.edit.forgotcurrent` `phone.edit.signoutothers` `phone.reset.admin` `phone.reset.admin.send` `phone.reset.back` `phone.reset.code` `phone.reset.code.send` `phone.reset.email` `phone.reset.email.done` `phone.reset.email.send` `phone.reset.google` `phone.reset.other` `phone.reset.restart` `phone.reset.save` `phone.reset.signoutothers` |
-
+The ids, and which app has which, are in `src/lib/tel/controls-vocab.js` (`w` the website, `t` the TV app, `p` the phone app). The phone reuses an id when the control means the same as on the TV or the site; the ones only it has start with `phone.`.
 
 ## What the server keeps (Retention)
 
