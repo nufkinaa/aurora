@@ -94,7 +94,7 @@ const nextFor = async (q, deps = {}) => {
       const meta = await discover.meta("series", imdbId);
       return (meta && meta.seasons) || null;
     } catch {
-      return null; // no catalogue right now: what the library has, as before
+      return null; // no catalogue right now: what the library has
     }
   };
 

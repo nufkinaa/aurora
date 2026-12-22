@@ -346,7 +346,7 @@ const extractEmbedded = (videoPath, trackIndex, res, { alone = false } = {}) => 
           fs.unlinkSync(tmpFile);
         } catch {}
         // one of the others could not be written as WebVTT (a mislabelled
-        // track): the asked one alone, as before — when nothing was sent yet
+        // track): the asked one alone, when nothing was sent yet
         if (sib.length && !sent && !res.headersSent) {
           finish(false);
           return extractEmbedded(videoPath, trackIndex, res, { alone: true });

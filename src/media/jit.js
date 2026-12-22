@@ -962,7 +962,7 @@ const advance = (dir, job, run) => {
     const { seg, members, drop } = step;
     const alias = step.alias || [];
     // bridged too often: this is not one damaged stretch, the index does not
-    // describe the file — declined as before
+    // describe the file
     if (alias.length && ++job.bridges > MAX_BRIDGES_PER_JOB) return failJob(dir, job, `the index disagrees with the file at more than ${MAX_BRIDGES_PER_JOB} places (last: ${step.damaged})`, true);
     // …and an ENCODED rendition is never bridged. Its keyframes follow what the decoder
     // calls one, which an HEVC film's open-GOP cue need not be, so bridging would cut

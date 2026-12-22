@@ -582,7 +582,7 @@ const useHw = async ({ key, dir, input, http = false, jit }) => {
 const dirName = (key, name, fmt, audio, soundTag = "") =>
   key + (name && name !== "copy" ? `-${name}` : "") + (fmt === "fmp4" ? "-f4" : "") + (audio > 0 ? `-a${audio}` : "") + (/^-s[3-6]$/.test(soundTag || "") ? soundTag : "");
 
-// What ?v= may name on a jit URL. Anything else is the copy, as before.
+// What ?v= may name on a jit URL. Anything else is the copy.
 const renditionFromQuery = (v) => (v === "h264" || CAPS[v] ? v : "copy");
 const audioFromQuery = (a) => Math.max(0, Math.min(31, parseInt(a, 10) || 0));
 

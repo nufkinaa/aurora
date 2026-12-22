@@ -230,7 +230,7 @@ const measureSupport = async () => {
   const text = await io.filters();
   const zscale = text !== null && /^\s*\S+\s+zscale\s/m.test(text);
   const tonemap = text !== null && /^\s*\S+\s+tonemap\s/m.test(text);
-  // (`unsure`: ffmpeg did not answer at all — reported as before, but never remembered)
+  // (`unsure`: ffmpeg did not answer at all: reported, never remembered)
   if (!zscale || !tonemap) return { ok: false, zscale, tonemap, mpps: 0, why: "filters missing", ...(text === null ? { unsure: true } : {}) };
   // Prove both chains run, and time the filter: the long run minus the
   // short one cancels process start-up. The HLG run is the short one.

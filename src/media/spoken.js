@@ -332,9 +332,8 @@ const englishTitle = async (q) => {
 
 // ---------- search ----------
 const STRONG = 900; // the first card's title starts with what was said, or is it
-// Hebrew is placed from here: its official Hebrew name starts a title (900),
-// or a whole English title sounds like it (870, media/hebrew.js) — the same
-// line the typed search draws before it asks Wikipedia (media/search.js)
+// Hebrew is placed from here: a whole English title sounds like it (media/hebrew.js).
+// The same line the typed search draws before it asks Wikipedia (media/search.js).
 const HE_STRONG = 870;
 const topTier = (r) => (r && r.results && r.results[0] && r.results[0].match ? r.results[0].match.tier || 0 : 0);
 // The better answer: its first card matches better. Two exact names: the spoken

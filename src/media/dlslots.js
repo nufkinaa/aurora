@@ -1,11 +1,12 @@
-// "Downloads at once": how many downloads the queue may run side by side, and who
-// goes first. Pure; media/downloads.js does the I/O.
+// "Downloads at once": how many downloads the queue may run side by side. Pure;
+// media/downloads.js does the I/O.
 //
 //   * The admin picks 1-6 (default 4) under Library → Download rules; stored in
 //     lib/settings.js, used without a restart.
 //   * HOLD WHILE PEOPLE WATCH: while anyone is watching, no more than
 //     WATCH_HOLD downloads are STARTED. Running ones are never stopped.
-//   * WHO GOES FIRST: plan() below.
+//   * WHO GOES FIRST is media/dlprio.js plan(). The plan() below is a simpler form of
+//     it that the running queue does not call.
 //
 // aria2's own concurrency limit must leave room for the setting plus a second-source
 // race (media/dlrace.js) plus the short "[METADATA]" downloads a magnet starts with.

@@ -94,9 +94,9 @@ const readTrack = (moov, trak) => {
   const stco = box("stco");
   const co64 = box("co64");
   if (!stts || !stsc || !stsz || !(stco || co64)) return null; // (stz2: compact sizes — not seen in the wild for video)
-  // The edit list: only "start here" is understood — an optional empty edit
-  // (a delay before the picture starts), then ONE edit that plays the track
-  // from a media time to its end. Anything else is another film.
+  // The edit list: only an optional empty edit (a delay before the picture starts),
+  // then ONE edit that plays the track from a media time to its end. Anything else is
+  // another film.
   let mediaStart = 0; // media time (track timescale) shown at presentation time `delay`
   let delay = 0; // seconds of empty edit before it
   const edts = child(moov, trak, "edts");

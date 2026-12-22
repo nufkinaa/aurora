@@ -18,7 +18,7 @@ const { RowStore } = require("../lib/rowstore");
 
 // "movie|tt123" -> { items, source, at } and "coll|movie|tt123" -> the franchise and
 // maker shelves: some 10 KB each, on disk as rows (lib/rowstore.js).
-const OLD_FILE = path.join(config.CACHE_DIR, "similar.json"); // both, before 2026-12-22
+const OLD_FILE = path.join(config.CACHE_DIR, "similar.json"); // where an older version kept both
 const rows = new RowStore("similar", { dir: config.CACHE_DIR, max: 5000, keepBytes: 3 * 1048576, legacy: { file: OLD_FILE, rows: (d) => d.rows } });
 // imdbId -> TMDB id. For good: an id does not change.
 const ids = new JsonStore(path.join(config.CACHE_DIR, "tmdb-ids.json"), {});
@@ -30,8 +30,7 @@ if (!Object.keys(ids.data).length) {
 }
 const ROW_TTL = 7 * 24 * 3600 * 1000;
 const MISS_TTL = 24 * 3600 * 1000; // an empty answer is retried the next day
-// The vibe build FAILED (TMDB timed out, say) and the genre fallback stood
-// in: that is a stopgap, not an answer — try again soon, not next week.
+// The vibe build FAILED and the genre fallback stood in: a stopgap, tried again soon.
 const FAIL_TTL = 30 * 60 * 1000;
 
 const TMDB = "https://api.themoviedb.org/3";

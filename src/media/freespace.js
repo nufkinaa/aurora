@@ -24,7 +24,7 @@ const DAY = 86400e3;
 const STARTED_SEC = 60;
 const DEFAULT_DAYS = 60;
 
-// "Dor", "Dor and jn", "Dor, jn and Niso", "A, B, C and 2 others"
+// "A", "A and B", "A, B and C", "A, B, C and 2 others"
 const names = (list) => {
   const n = list.length;
   if (n <= 1) return list[0] || "";

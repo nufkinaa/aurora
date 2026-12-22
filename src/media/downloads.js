@@ -1849,7 +1849,7 @@ const LIVE_STATUSES = ["pending", "approved", "downloading"];
 const sameHash = (a, b) => String(a || "").toLowerCase() === String(b || "").toLowerCase();
 const jobWants = (j, infoHash) =>
   sameHash(j.infoHash, infoHash) || (j.attempts || []).some((a) => sameHash(a.infoHash, infoHash)) ||
-  // a copy set aside with bytes worth resuming (downloads v2: switchSource)
+  // a copy set aside with bytes worth resuming (switchSource)
   (j.shelved || []).some((a) => sameHash(a.infoHash, infoHash));
 function purgeIfUnused(infoHash, exceptId) {
   if (!infoHash) return;
@@ -2507,8 +2507,7 @@ const switchSource = async (job, rec, { kind, why, lead }) => {
 // (fire and forget, never an unhandled rejection)
 const switchNow = (job, rec, opts) =>
   switchSource(job, rec, opts).catch((e) => console.error(`[download] ${job.id.slice(0, 6)} could not move to another copy:`, errText(e)));
-// The copy given up on is not the job's own any more: its bytes go (unless a
-// sibling still wants them).
+// The bytes of the copy given up on go, unless a sibling still wants them.
 const purgeAfterSwitch = (job, infoHash) => {
   const wanted = store.data.some((j) => j.id !== job.id && LIVE_STATUSES.includes(j.status) && jobWants(j, infoHash));
   if (!wanted && !(job.shelved || []).some((x) => sameHash(x.infoHash, infoHash)) && !sameHash(job.infoHash, infoHash)) aria2.purge(infoHash).catch(() => {});
@@ -2916,7 +2915,7 @@ const slots = () => {
     maxActive: s.maxActive, min: dlslots.MIN_ACTIVE, max: dlslots.MAX_ACTIVE,
     cap: s.cap, holding: s.holding, watching: s.watching, holdAt: dlslots.WATCH_HOLD,
     active: active.size,
-    // downloads v2: of those, the ones that count against the setting
+    // of those, the ones that count against the setting
     // (a stalled or slow-with-room one does not; a pack's episodes count once)
     counted: new Set([...active].filter(([, r]) => holdsSlot(r)).map(([id]) => keyOf(findJob(id)))).size,
     notCounted: [...active.values()].filter((r) => !holdsSlot(r)).length,

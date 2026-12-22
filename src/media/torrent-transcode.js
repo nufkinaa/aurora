@@ -210,7 +210,7 @@ const ensure = (file, absPath, infoHash, fileIdx, vcodec = "h264", ...rest) => {
     return ensureJob(null, file, absPath, infoHash, fileIdx, vcodec, ...rest);
   }
   // A job that is already there (every playlist refresh, every segment-side
-  // touch) needs no colours — it is reused as it is, synchronously as before.
+  // touch) needs no colours: it is reused as it is, synchronously.
   const [ss0, , fmt0, , audio0] = rest;
   const dir = jobDir(
     infoHash, fileIdx,
@@ -421,7 +421,7 @@ const ensureJob = (hdrFacts, file, absPath, infoHash, fileIdx, vcodec = "h264", 
       "-hls_init_time", "2",
       "-hls_playlist_type", "event",
       "-hls_flags", "independent_segments+temp_file",
-      // fMP4 segments when asked (Apple requires them for HEVC-in-HLS — S4)
+      // fMP4 segments when asked (Apple requires them for HEVC-in-HLS)
       ...(fmt === "fmp4"
         ? ["-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", "init.mp4", // (a bare name — see the playlist argument below)
            // HEVC in fMP4 must carry the hvc1 sample tag for Apple: ffmpeg defaults to

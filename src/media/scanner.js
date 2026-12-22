@@ -1295,7 +1295,7 @@ const enrich = () => {
       return;
     }
     const p = paths[i++];
-    // One file at a time, as before — but waited for, not blocked on
+    // One file at a time, waited for and not blocked on
     // (metadata.probeAsync): requests are answered while ffprobe runs.
     metadata
       .probeAsync(p)
@@ -1427,7 +1427,7 @@ const findById = (id) => {
     return file ? { ...film.item, ...file, copyOf: film.item.id } : null;
   }
   if (hit.item) return hit.item;
-  // an episode: a fresh object every time, as before (callers add to it)
+  // an episode: a fresh object every time (callers add to it)
   const s = hit.show;
   return { ...hit.ep, showId: s.id, showTitle: s.title, cover: s.cover };
 };

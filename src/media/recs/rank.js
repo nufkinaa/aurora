@@ -453,8 +453,7 @@ const buildRows = (model, cands, opts = {}) => {
     const share = Math.max(...gs.slice(0, 2).map((g) => model.genreShare[g] || 0));
     const nearSim = s.nearest.length ? s.nearest[0].sim : 0;
     if (share > 0.12 || nearSim > 0.22) continue; // that would be more of the same
-    // quality gets it in; the day's draw decides which — so the row is not
-    // the same ten classics for everybody
+    // quality gets it in; the day's draw decides which, or it is the same ten classics
     stretch.push({ ...s, score: 0.5 * s.quality + 0.5 * rand01(`${seed}|stretch`, s.id) });
   }
   stretch.sort((x, y) => y.score - x.score || (x.id < y.id ? -1 : 1));

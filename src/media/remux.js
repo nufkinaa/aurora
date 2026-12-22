@@ -375,8 +375,8 @@ const ensure = (videoPath, id, opts = {}) => {
   } catch {
     return ensureJob(videoPath, id, opts, null); // rejects "Video not found"
   }
-  // A job that is already there (every playlist refresh) needs no colours —
-  // it is reused as it is, synchronously as before.
+  // A job that is already there (every playlist refresh) needs no colours:
+  // it is reused as it is, synchronously.
   const dir = jobDir(
     id, mtime, opts.vcodec,
     Math.max(0, Math.floor(Number(opts.ss) || 0)),
@@ -556,8 +556,8 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
       "-hls_init_time", "2",
       "-hls_playlist_type", "event",
       "-hls_flags", "independent_segments+temp_file",
-      // fMP4 segments when asked (Apple requires them for HEVC-in-HLS — S4);
-      // TS otherwise, which hls.js's transmuxer prefers.
+      // fMP4 segments when asked (Apple requires them for HEVC-in-HLS); TS otherwise,
+      // which hls.js's transmuxer prefers.
       ...(fmt === "fmp4"
         ? ["-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", "init.mp4", // (a bare name — see the playlist argument below)
            // Apple requires the hvc1 sample tag for HEVC fMP4 (ffmpeg
