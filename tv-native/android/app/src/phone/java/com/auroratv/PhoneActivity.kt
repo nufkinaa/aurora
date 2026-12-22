@@ -1,8 +1,12 @@
 package com.auroratv
 
+import android.annotation.SuppressLint
+import android.app.PictureInPictureUiState
 import android.content.Intent
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
+import androidx.annotation.RequiresApi
 import com.auroratv.phone.NightDrawable
 import com.auroratv.phone.PhoneModule
 import com.auroratv.phone.PhoneUpdaterModule
@@ -23,7 +27,7 @@ import com.facebook.react.views.view.setEdgeToEdgeFeatureFlagOn
  *  - PICTURE-IN-PICTURE: while a film plays the player says so (PhoneModule.setPip) and leaving
  *    the app — Home, the gesture, the recents button — shrinks it into a window instead of
  *    stopping it. Android 12+ does it by itself (auto-enter, smooth); older versions from
- *    onUserLeaveHint.
+ *    onUserLeaveHint. The app goes on running in there (see small()).
  *  - Predictive back: android:enableOnBackInvokedCallback in the manifest; ReactActivity already
  *    takes Back through the OnBackPressedDispatcher.
  */
@@ -32,7 +36,26 @@ class PhoneActivity : ReactActivity() {
   override fun getMainComponentName(): String = "AuroraPhone"
 
   override fun createReactActivityDelegate(): ReactActivityDelegate =
-      DefaultReactActivityDelegate(this, mainComponentName, fabricEnabled)
+      object : DefaultReactActivityDelegate(this, mainComponentName, fabricEnabled) {
+        override fun onPause() {
+          if (!small()) super.onPause()
+        }
+      }
+
+  /**
+   * In the small window. Android calls an activity there paused, though it is on the screen, and
+   * React Native told of that pause draws nothing more and stops every timer: the next episode never
+   * came, a pause by the others in a party was not followed, the place was not kept. So it is told
+   * only when the window is really gone (onStop).
+   */
+  private fun small() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
+
+  /** Running again, for the small window (Android resumes nothing there). No change when it runs. */
+  private fun run() {
+    try {
+      reactHost?.onHostResume(this, this)
+    } catch (_: Throwable) {}
+  }
 
   /**
    * A clean slate, never Android's saved state — the same react-native-screens crash the TV's
@@ -72,32 +95,56 @@ class PhoneActivity : ReactActivity() {
     PhoneModule.onUserLeaveHint(this)
   }
 
+  /**
+   * Not handed on: the player's library would take its picture out of the page and hide the page, and
+   * the next film, made in the page, would never be seen. The page itself is only the film in there.
+   */
+  @SuppressLint("MissingSuperCall")
   override fun onPictureInPictureModeChanged(inPip: Boolean, newConfig: Configuration) {
-    super.onPictureInPictureModeChanged(inPip, newConfig)
+    if (inPip) run()
     PhoneModule.onPipChanged(inPip)
   }
 
+  /** On its way into the small window (Android 15+): the buttons are gone before it is small. */
+  @RequiresApi(35)
+  override fun onPictureInPictureUiStateChanged(state: PictureInPictureUiState) {
+    super.onPictureInPictureUiStateChanged(state)
+    if (state.isTransitioningToPip) PhoneModule.onPipChanged(true)
+  }
+
   /**
-   * Off the screen altogether: the phone locked, another app in front, the small window closed. The
-   * last of these comes with no further onPause, so whatever plays (it stops on the host's pause) is
-   * told here; without it a closed window went on talking.
+   * Off the screen altogether: the phone locked, another app in front, the small window closed. From
+   * the small window this is where React Native hears of it, and whatever plays with it (it stops on
+   * the host's pause). A phone locked over the small window still has one, and what plays does not stop
+   * by itself for that: the page is told first, and has a moment to stop it.
    */
   override fun onStop() {
     super.onStop()
-    try {
-      reactHost?.currentReactContext?.onHostPause()
-    } catch (_: Throwable) {}
     PhoneModule.onAway()
+    if (small()) window.decorView.postDelayed(rest, STOPS_MS) else rest.run()
+  }
+
+  private val rest = Runnable {
+    try {
+      reactHost?.onHostPause(this)
+    } catch (_: Throwable) {}
   }
 
   /** On the screen again; for the small window, when the phone wakes, the only word there is. */
   override fun onStart() {
     super.onStart()
+    window.decorView.removeCallbacks(rest)
+    if (small()) run()
     PhoneModule.onSeen()
   }
 
   override fun onDestroy() {
+    window.decorView.removeCallbacks(rest)
     PhoneModule.detach(this)
     super.onDestroy()
+  }
+
+  private companion object {
+    const val STOPS_MS = 600L
   }
 }

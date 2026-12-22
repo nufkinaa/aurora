@@ -28,7 +28,7 @@ const CODE_LEN = 4;
 const MAX_MEMBERS = 12;
 const MAX_ASKED = 30;
 const ITEM_MAX_JSON = 24 * 1024; // a torrent play-item is a few KB; this is generous
-const opts = { graceMs: 2 * 60 * 1000, startLeadMs: 400, waitGiveUpMs: 20 * 1000 };
+const opts = { graceMs: 2 * 60 * 1000, startLeadMs: 400, waitGiveUpMs: 20 * 1000, stallBackS: 6 };
 const REACTIONS = ["😂", "😮", "😍", "👏", "😱", "😢", "🔥", "👍"];
 const REACT_EVERY_MS = 400;
 
@@ -433,8 +433,9 @@ const setBuffering = (client, data, send) => {
       if (!p.state.playing) return { ok: true };
       const there = p.state.position + Math.max(0, now - p.state.at) / 1000;
       const mine = Number(data.position);
-      // hold where the slow member is (a little behind the others), never far back
-      const position = Number.isFinite(mine) ? Math.max(there - 10, Math.min(there, Math.max(0, mine))) : there;
+      // Hold where the slow member is, a little behind the others: it misses nothing. One further back
+      // than a stall explains (it has just joined) comes to them instead; they do not see it all again.
+      const position = Number.isFinite(mine) && mine >= there - opts.stallBackS ? Math.min(there, Math.max(0, mine)) : there;
       p.hold = { position, wasPlaying: true };
       p.state = { playing: false, position, at: now };
       clearTimeout(p.giveUp);

@@ -88,7 +88,7 @@ export function Film({p, source, shell}: Of & {source: React.ComponentProps<type
 export function Subtitles({p, shell}: Of) {
   const s = p.s;
   const {height} = useTvMetrics();
-  if (!s.uri || s.error || s.loadErr || s.ended || shell?.inPip) return null;
+  if (!s.uri || s.error || s.loadErr || s.ended) return null;
   const on = trackOn(p);
   const style = readStyle(s.prefs);
   const place = shell ? shell.words(style) : {bottom: cueBottomFor(style.subPos, face().cueRoom(p), height), ...face().cueBeside(p, CUE_PX[style.subSize])};

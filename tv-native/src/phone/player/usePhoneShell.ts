@@ -18,6 +18,8 @@ const BACK_MS = 3000;
 // a phone is held closer than a television
 const WORDS = 0.84;
 const CARD_TALL = 150;
+// in the small window: how many of these letters stand beside each other in its width
+const PIP_WORDS = 21;
 
 export const usePhoneShell = (p: Session) => {
   const [now, setNow] = useState(heldNow);
@@ -173,6 +175,7 @@ export const usePhoneShell = (p: Session) => {
   const {fit} = now;
   /** Where the subtitles stand and how large they are. Upright they are under the picture. */
   const words = (style: Pick<SubStyle, 'subSize' | 'subPos'>) => {
+    if (inPip) return {bottom: 4, right: 0, sizePx: Math.round(width / PIP_WORDS)};
     const card = !!cardOf(p);
     const over = controls ? place.deck + (wide ? 2 : 14) : place.foot + (wide ? 16 : 40);
     const right = !wide ? 0 : panel ? place.panel + place.side : card && controls ? cardWidth(place) + place.side : 0;

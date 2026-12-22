@@ -293,6 +293,19 @@ test("everyone waits for whoever buffers, and starts again together when all are
   assert.deepEqual(party.get(p.code).waiting, []);
 });
 
+test("one far behind (it has just joined) is waited for where the others are: nobody goes back for it", () => {
+  reset();
+  const { log, send } = sentTo();
+  three(send);
+  party.setState(mkd("h", "Elia", "pe"), { playing: true, position: 600, kind: "play" }, send);
+  log.length = 0;
+  party.setBuffering(mkd("g", "Dana", "pd"), { buffering: true, position: 588 }, send);
+  const wait = log.find((m) => m.data.kind === "wait").data;
+  assert.ok(wait.position >= 600 && wait.position < 601, `held at ${wait.position}`);
+  party.setBuffering(mkd("g", "Dana", "pd"), { buffering: false }, send);
+  assert.equal(log.find((m) => m.data.kind === "resume").data.position, wait.position);
+});
+
 test("a waiting member who goes away is not waited for; nor one who takes too long", async () => {
   reset();
   party.configure({ startLeadMs: 0, waitGiveUpMs: 40 });
