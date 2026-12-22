@@ -151,7 +151,7 @@ ui.test("Back and Forward walk the history; the Back key leaves a sub-page", asy
   await page.goBack();
   await page.waitForFunction(() => location.hash === "#/movies");
   await page.waitForSelector('.grid .card[aria-label^="Test Film One"]');
-  assert.equal(await page.locator("#nav a.active[data-route='#/movies']").count(), 1, "the nav marks the screen you came back to");
+  assert.equal(await page.locator('.bar a[href="#/movies"][aria-current="page"]').count(), 1, "the nav marks the screen you came back to");
 
   await page.goForward();
   await page.waitForFunction((id) => location.hash === `#/movie/${id}`, lib.film1.id);

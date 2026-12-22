@@ -34,11 +34,11 @@ const pw = () => /username claudeqa, password (\S+?)\)/.exec(fs.readFileSync("C:
 const SUITES = [
   { route: "downloads", sel: [".browse-head h1", ".browse-head .count", ".dl-summary", ".dl-section > .row-title"] },
   { route: "saved", sel: [".browse-head h1", ".browse-head .count", ".saved-section > .row-title, .saved-head .row-title", ".empty-title, .dev-empty-title", ".empty-text, .dev-empty-text", ".dev-empty-room, .empty-hint"] },
-  { route: "movies", sel: [".browse-head h1", ".browse-head .count"] },
-  { route: "shows", sel: [".browse-head h1", ".browse-head .count"] },
+  { route: "movies", sel: [".browse-head h1", ".genres button"] },
+  { route: "shows", sel: [".browse-head h1", ".genres button"] },
   { route: "list", sel: [".browse-head h1", ".empty-title", ".empty-text, .empty"] },
-  { route: "calendar", sel: [".browse-head h1", ".calg-month", ".calg-line"] },
-  { route: "household", sel: [".browse-head h1", ".browse-head .count", ".empty-title", ".empty-text, .empty"] },
+  { route: "calendar", sel: [".browse-head h1", ".cal-day", ".cal-title"] },
+  { route: "household", sel: [".browse-head h1", ".words button", ".empty-title", ".empty-text, .empty"] },
   { route: "", name: "home", scroll: 760, sel: [".greet-sub", ".row-title", ".row-title .row-sub"] },
   { route: "discover/movie/tt2543164", name: "movie", scroll: 520, sel: [".detail-cast .cast-label", ".detail-cast .cast-name"] },
 ];
