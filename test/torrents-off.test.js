@@ -101,8 +101,6 @@ test("off: torrent and download-creating routes answer 403 with the one message"
         ["GET", `/stream/torrent/hls/${HASH}/0/jit/master.m3u8`],
         ["GET", `/stream/torrent/hls/${HASH}/0/jit/index.m3u8`],
         ["GET", `/stream/torrent/hls/${HASH}/0/0/index.m3u8`],
-        ["GET", "/api/admin/torrents"],
-        ["POST", `/api/admin/torrents/${HASH}/remove`],
         ["POST", "/api/downloads"],
       ];
       for (const [method, url] of refused) {

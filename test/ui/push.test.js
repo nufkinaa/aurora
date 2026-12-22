@@ -7,7 +7,7 @@
 // the page only ever files or withdraws that endpoint (it never asks for a
 // test notification), and the private server cannot reach any other host.
 const assert = require("node:assert/strict");
-const { suite, waitForScreen } = require("./helpers");
+const { suite } = require("./helpers");
 
 const ui = suite({
   setup: async (srv) => {

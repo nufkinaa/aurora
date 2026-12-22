@@ -82,13 +82,14 @@ before(async () => {
   // been on Aurora since; Maya's last play was her film, 80 days ago, and she
   // has not been connected at all since
   const d = untouched._internals.data();
-  d.since = Date.now() - 200 * DAY;
-  d.plays[ids.played] = { at: Date.now() - 100 * DAY, by: "p-ann" };
-  d.plays[ids.awayLast] = { at: Date.now() - 80 * DAY, by: "p-maya" };
-  d.lastPlay["p-ann"] = { itemId: ids.played, key: null, at: Date.now() - 100 * DAY };
-  d.returns["p-ann"] = { watchAt: Date.now() - 100 * DAY, at: Date.now() - 99 * DAY };
-  d.lastPlay["p-maya"] = { itemId: ids.awayLast, key: null, at: Date.now() - 80 * DAY };
-  d.lastSeen["p-maya"] = Date.now() - 80 * DAY;
+  const now = Date.now(); // (once: "came back since that play" compares the two to the millisecond)
+  d.since = now - 200 * DAY;
+  d.plays[ids.played] = { at: now - 100 * DAY, by: "p-ann" };
+  d.plays[ids.awayLast] = { at: now - 80 * DAY, by: "p-maya" };
+  d.lastPlay["p-ann"] = { itemId: ids.played, key: null, at: now - 100 * DAY };
+  d.returns["p-ann"] = { watchAt: now - 100 * DAY, at: now - 99 * DAY };
+  d.lastPlay["p-maya"] = { itemId: ids.awayLast, key: null, at: now - 80 * DAY };
+  d.lastSeen["p-maya"] = now - 80 * DAY;
 });
 
 test("admin only", async () => {
@@ -123,12 +124,6 @@ test("the groups, with why — and listing never removes a file", async () => {
   assert.equal(d.untouched.days, 45);
   assert.deepEqual(d.untouched.settings, { untouchedDays: 45, untouchedUploads: false, untouchedKeepMyList: false });
   assert.equal(d.totals.all.count, d.idle.length + d.never.length + d.safe.length + d.duplicates.length);
-  // "Suggest what to delete" (On disk) offers them too
-  const s = await call("GET", "/api/admin/library/suggest?gb=1000");
-  assert.equal(s.status, 200);
-  assert.ok(s.body.items.some((x) => x.id === ids.never && x.reason === "never"));
-  assert.ok(s.body.items.some((x) => x.id === ids.played && x.reason === "untouched"));
-  assert.ok(!s.body.items.some((x) => x.id === ids.awayLast), "never the away person's last title");
 });
 
 test("Keep pin: pinned is never suggested, listed as Kept by you; a mover's busy file is held and its delete refused", async () => {

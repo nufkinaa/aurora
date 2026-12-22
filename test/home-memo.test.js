@@ -159,17 +159,22 @@ test("the invalidation matrix: each kind of change ends exactly the kept answers
   assert.deepEqual(await state(), { ann: false, bob: false, nobody: false, library: true }, "who the profiles are");
 
   await prime();
-  profiles.setKids("kid", { maxAge: 12 });
+  profiles.setChildMode("kid", 12);
   assert.equal((await state()).ann, false, "a kids limit changed");
-  profiles.setKids("kid", { maxAge: 7 });
+  profiles.setChildMode("kid", 7);
 
   await prime();
   S("media/recs")._internals.state.gen++;
   assert.deepEqual(await state(), { ann: false, bob: false, nobody: false, library: true }, "the recommender rebuilt its index");
 
+  const rated = { imdbId: "tt9100003", type: "movie", title: "Grown Film 3", year: 2012, certificate: "PG" };
   await prime();
-  S("media/discover").noteCertificate && S("media/discover")._internals.certStore.save();
-  assert.deepEqual(await state(), { ann: false, bob: false, nobody: false, library: false }, "the catalogue / age-rating caches were written");
+  S("media/discover").noteCertificate(rated);
+  assert.deepEqual(await state(), { ann: false, bob: false, nobody: false, library: false }, "an age rating was learnt");
+
+  await prime();
+  S("media/discover").noteCertificate(rated);
+  assert.deepEqual(await state(), ALL_KEPT, "the same rating learnt again");
 
   // ---- somebody else watching moves nothing of mine (the common case, every 5 s)
   await prime();
@@ -201,9 +206,9 @@ test("a kids profile never gets another profile's kept answer — and its own is
   assert.equal(annAgain.kept, true);
   assert.equal(annAgain.text, grown.text);
   // the kids limit is part of the key: a stricter limit is a different answer at once
-  profiles.setKids("kid", { maxAge: 12 });
+  profiles.setChildMode("kid", 12);
   assert.equal((await fromMemory(HOME("kid"))).kept, false);
-  profiles.setKids("kid", { maxAge: 7 });
+  profiles.setChildMode("kid", 7);
   // the library list too
   const libKid = await get("/api/library?profile=kid");
   const libAll = await get("/api/library");

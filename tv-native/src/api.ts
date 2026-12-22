@@ -1574,7 +1574,7 @@ export function imgSrc(pathOrUrl: string | null | undefined): ImgSource | null {
 // The server's ladder (imgvariant.js LADDER), kept in step: a request is
 // snapped UP to one of these, never down, so the picture always covers the
 // box it was asked for.
-export const ART_LADDER = [240, 256, 352, 360, 448, 480, 640, 800, 960, 1280];
+export const ART_LADDER = [256, 360, 480, 640, 800, 960, 1280, 1600, 1920];
 // Hosts the server proxies and caches (/img/ext — its allow-list).
 const PROXY_ART_HOSTS = new Set([
   'image.tmdb.org',

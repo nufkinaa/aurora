@@ -10,11 +10,10 @@
 //     slow, ONE retry, and the title filled in when it lands
 //   - a catalogue that stays down: "Couldn't reach the catalogue — try
 //     again" with a button, which finds it once the catalogue is back
-// Screenshots (real Chrome, desktop and phone) go to docs/qa/search-net/.
 const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
-const { suite, PHONE } = require("./helpers");
+const { suite, PHONE, shot } = require("./helpers");
 
 const ui = suite({
   server: {
@@ -26,15 +25,6 @@ const ui = suite({
   },
 });
 
-const SHOTS = path.join(__dirname, "..", "..", "docs", "qa", "search-net");
-const shot = async (page, name) => {
-  if (process.env.UI_SHOTS !== "1") return;
-  fs.mkdirSync(SHOTS, { recursive: true });
-  // (the posters on screen loaded and faded in)
-  await page.waitForFunction(() => [...document.querySelectorAll("#app .screen .card img")].every((i) => i.complete), null, { timeout: 5000 }).catch(() => {});
-  await page.waitForTimeout(700);
-  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
-};
 const BOX = '.screen input[type="search"]';
 const setCatalogue = (srv, c) => fs.writeFileSync(path.join(srv.root, "slow-catalogue.json"), JSON.stringify(c));
 const titles = (page) => page.evaluate(() => [...document.querySelectorAll("#app .screen > .grid .card")].map((c) => (c.getAttribute("aria-label") || "").split(",")[0]));
@@ -88,7 +78,6 @@ ui.test("a catalogue that stays down: 'Couldn't reach the catalogue — try agai
   assert.equal(await fail.locator(".empty-title").textContent(), "Couldn't reach the catalogue — try again");
   const retry = page.locator('#app .screen > .search-status [data-ui="search.retry"]');
   assert.equal(await retry.textContent(), "Try again");
-  await page.waitForTimeout(1200); // (the message fades in)
   await shot(page, "phone-catalogue-down");
   let words = await said(page);
   assert.ok(!words.some((t) => /No results/.test(t)), `a failure is never "No results" — said: ${JSON.stringify(words)}`);
@@ -120,7 +109,6 @@ ui.test("the library answers while the catalogue is down: its cards stay up, and
   // (a library_updated push re-runs the search on screen: the line comes back with it)
   await page.waitForTimeout(4000);
   await hint.waitFor({ timeout: 15000 });
-  await page.waitForTimeout(1200); // (the line fades in)
   await shot(page, "desktop-library-catalogue-down");
 });
 

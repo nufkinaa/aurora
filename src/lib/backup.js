@@ -55,9 +55,7 @@
 //   household-recs.json   what the household recommended to one another (media/household.js)
 //   intro-auto.json       detected intros/credits (hours of CPU to redo)
 //   imdb-map.json         title → IMDb id matches (tiny; saves re-asking)
-//   watch-history.json    the admin's "who watched what" log
 //   watch-sessions.json   viewing sessions (analytics)
-//   telemetry-hours.json  90 days of hourly load
 //   usage/*.jsonl         usage events
 //   avatars/*             profile pictures
 //   ../config.json, ../.env

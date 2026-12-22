@@ -1258,6 +1258,13 @@ const settle = (job, run) => {
 // speed here instead of 1.9x — most of the head start, without the seam.
 const FAST_PRESET = "ultrafast";
 const FAST_X264 = "8x8dct=1:bframes=3:b-adapt=0:b-pyramid=normal";
+// In fMP4 "says of itself" is not enough. The header stands ONCE, in the
+// init segment, for every piece of the film (in MPEG-TS each piece carries its
+// own), and it also holds the picture header: CAVLC or CABAC, weighted
+// prediction. A piece made with other settings than the init segment's cannot
+// be decoded at all — measured in Chrome's own HLS player: a seek into a
+// fast-made piece, "video decode error" three times of three. So there the
+// whole header is the ladder's, byte for byte (ladder.js ONE_HEADER_X264).
 const fastArgs = (args) => {
   const out = args.slice();
   const i = out.indexOf("-preset");
@@ -1265,7 +1272,7 @@ const fastArgs = (args) => {
   // time: the ladder's own producers make that same stream, nothing to add)
   if (i < 0 || out[i + 1] == null || out[i + 1] === FAST_PRESET) return out;
   out[i + 1] = FAST_PRESET;
-  out.splice(i + 2, 0, "-x264-params", FAST_X264);
+  out.splice(i + 2, 0, "-x264-params", out.includes("+global_header") ? require("./ladder").ONE_HEADER_X264 : FAST_X264);
   return out;
 };
 const handOver = (dir, job, run) => {

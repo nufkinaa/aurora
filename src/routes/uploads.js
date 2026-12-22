@@ -1,4 +1,4 @@
-// Admin → Downloads → "Add your own file" (media/uploads.js): uploads from
+// Admin → Library → "Add a film or an episode" (media/uploads.js): uploads from
 // the admin's device in chunks, and downloads from a Drive / Dropbox / direct
 // link. Admin only — every route below checks the admin password itself
 // (routes/admin.js guards /api/admin too; this does not lean on the order

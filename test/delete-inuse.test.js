@@ -8,7 +8,7 @@
 //     answer 409 with a sentence the admin page shows, and the file stays;
 //   * smart cleanup (media/smartclean.js) postpones: not cleaned while it is
 //     being read, cleaned on a later check once nobody is;
-//   * the library tree marks it, so "Suggest what to delete" greys it out (and its delete skips it).
+//   * the admin's list of titles and the title's own screen say it is playing.
 const { test, before } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
@@ -56,7 +56,7 @@ before(async () => {
   profiles = S("profiles");
   smartclean = S("media/smartclean");
 
-  base = await H.listen("routes/stream", "routes/admin");
+  base = await H.listen("routes/stream", "routes/admin", "routes/admin-overview");
 });
 
 const epIds = (title) => {
@@ -87,13 +87,12 @@ test("the per-file delete refuses an episode someone is playing (409, a sentence
   assert.equal(ok.status, 200, JSON.stringify(ok.body));
   assert.equal(fs.existsSync(e2), false);
 
-  // the tree says who is busy, for "Suggest what to delete"
-  const tree = await call("GET", "/api/admin/library/tree", { headers: admin });
-  const row = tree.body.shows.find((s) => s.title === "Busy Show").seasons[0].episodes.find((e) => e.id === id1);
-  assert.equal(row.streaming, true);
+  // the show's screen says which episode is playing
+  const { show } = epIds("Busy Show");
+  const episode = async () => (await call("GET", `/api/admin/titles/${show.id}`, { headers: admin })).body.list[0].episodes.find((e) => e.id === id1);
+  assert.equal((await episode()).playing, true);
 
   // the whole show's folder: refused while a file in it is played
-  const { show } = epIds("Busy Show");
   const folder = await call("DELETE", `/api/admin/library/show/${show.id}`, { headers: admin });
   assert.equal(folder.status, 409);
   assert.equal(folder.body.code, "streaming");
@@ -102,7 +101,7 @@ test("the per-file delete refuses an episode someone is playing (409, a sentence
 
   // they stopped (the stamp is older than the window): it goes
   stopPlaying(id1);
-  assert.equal((await call("GET", "/api/admin/library/tree", { headers: admin })).body.shows.find((s) => s.title === "Busy Show").seasons[0].episodes[0].streaming, false);
+  assert.equal((await episode()).playing, false);
   const later = await call("DELETE", `/api/admin/library/file/${id1}`, { headers: admin });
   assert.equal(later.status, 200, JSON.stringify(later.body));
   assert.equal(fs.existsSync(e1), false);
@@ -114,8 +113,8 @@ test("a film being saved for offline (/stream/download) counts as in use: its fo
   const id = scanner.idForPath(f);
   assert.ok(id);
   await play(id, "download");
-  const tree = await call("GET", "/api/admin/library/tree", { headers: admin });
-  assert.equal(tree.body.movies.find((m) => m.id === id).streaming, true);
+  const list = await call("GET", "/api/admin/titles", { headers: admin });
+  assert.equal(list.body.titles.find((m) => m.id === id).playing, true);
   const refused = await call("DELETE", `/api/admin/library/movie/${id}`, { headers: admin });
   assert.equal(refused.status, 409);
   assert.equal(refused.body.code, "streaming");

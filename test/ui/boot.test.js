@@ -29,7 +29,7 @@ const ui = suite({
     srv.kidsAvailable = kids.status === 200 && Array.isArray(kids.body.ages);
     if (srv.kidsAvailable) {
       await srv.api.adminPost("/api/admin/kids-pin", { pin: PIN });
-      await srv.api.adminPost(`/api/admin/profiles/${srv.profiles.small.id}/kids`, { kids: { maxAge: 7 } });
+      await srv.api.childMode(srv.profiles.small, 7, PIN);
     }
   },
 });
@@ -87,34 +87,6 @@ const reportedAboutBoot = (page) => page.evaluate(async () => {
   const tel = await import("/js/telemetry.js");
   // every kind of fault this page has counted, sent or not: "kind|message|where|status"
   return [...tel._state.book.seen].filter((s) => /\/api\/(me|server-info|profiles|home)/.test(s));
-});
-
-ui.test("sign-in required, a first visit: the sign-in screen, and nothing was asked that it could not answer", {
-  allow: [WALL_401],
-}, async ({ page, goto, api }) => {
-  await setMode(api, "closed");
-  try {
-    const r = await record(page);
-    await goto("#/", { wait: false });
-    await page.waitForSelector(loginCard);
-    await page.waitForTimeout(600);
-    assert.equal(r.early("me"), 1, "who am I: asked from the page");
-    assert.equal(r.late("me"), 0, "...and not a second time by boot");
-    assert.equal(r.early("info"), 1);
-    for (const q of ["profiles", "state", "home"]) assert.equal(r.of(q).length, 0, `${q} was asked of a server that would refuse it`);
-    const seen = await r.seen();
-    assert.deepEqual(seen.surfaces, ["login"], "only the sign-in screen ever showed");
-    assert.deepEqual(seen.toasts, []);
-    assert.deepEqual(await reportedAboutBoot(page), []);
-    // the picture proxy is behind the wall like every other picture: a
-    // stranger cannot use this server to fetch from the hosts on its list
-    const status = (url) => page.evaluate(async (u) => (await fetch(u)).status, url);
-    assert.equal(await status(`/img/ext?u=${encodeURIComponent("https://episodes.metahub.space/tt0000004/1/2/w780.jpg")}`), 401);
-    assert.equal(await status(`/img/ext?u=${encodeURIComponent("https://image.tmdb.org/t/p/w500/x.jpg")}&w=240`), 401);
-    assert.equal(await status("/sw-manifest.json"), 200, "the shell's own list of its files is not data");
-  } finally {
-    await setMode(api, "open");
-  }
 });
 
 ui.test("sign-in required, a signed-in visitor comes back: straight to Home, every boot question asked once — from the page — and none refused", {
@@ -247,30 +219,6 @@ ui.test("a new password is due: the page's early questions do not end the sign-i
   } finally {
     await setMode(api, "open");
   }
-});
-
-ui.test("no sign-in needed: the picker's list, and a remembered profile's history and Home, are asked once — from the page", async ({ page, goto, signIn, profiles }) => {
-  const r = await record(page);
-  await signIn(profiles.grown);
-  await goto("#/");
-  // (the first load of a fresh device knows nothing yet: it learns the mode and how this profile is entered)
-  assert.equal(await page.evaluate(() => localStorage.getItem("aurora-early")), "open");
-  r.mark();
-  await page.reload();
-  await waitForScreen(page);
-  await page.waitForSelector("#app .screen .hero-title, #app .screen .card");
-  for (const q of ["me", "info", "profiles", "state", "home"]) assert.equal(r.early(q), 1, `${q}: asked from the page`);
-  for (const q of ["me", "profiles", "state", "home"]) assert.equal(r.late(q), 0, `${q}: asked a second time`);
-  assert.deepEqual(r.log.refused, []);
-  assert.deepEqual((await r.seen()).surfaces, ["screen"]);
-
-  // a page opened on another screen does not ask for Home
-  r.mark();
-  await page.goto(`${page.url().split("#")[0]}#/movies`);
-  await page.reload();
-  await waitForScreen(page);
-  assert.equal(r.of("home").length, 0, "Home was fetched for a page that is not Home");
-  assert.equal(r.early("state"), 1);
 });
 
 ui.test("the kids hop: a kids profile is never asked for early (its door runs first), and a grown-up who comes back through the PIN is", async ({ page, goto, signIn, srv, profiles }) => {

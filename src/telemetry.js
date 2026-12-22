@@ -6,8 +6,7 @@
 // knows how far the viewer got.
 //
 // The sampler records a point every SAMPLE_MS (connected clients, watching
-// count, torrent bandwidth, memory) into a 24h in-memory ring, and rolls
-// finished hours into a persisted hourly history for the long-range charts.
+// count, memory) into a 24h in-memory ring: what the healer reads trends from.
 const path = require("path");
 const crypto = require("crypto");
 const config = require("./config");
@@ -16,7 +15,6 @@ const watchtime = require("./lib/watchtime");
 const { dayKey } = require("./lib/util");
 
 const sessions = new JsonStore(path.join(config.DATA_DIR, "watch-sessions.json"), []);
-const hourly = new JsonStore(path.join(config.DATA_DIR, "telemetry-hours.json"), {});
 
 const MAX_SESSIONS = 8000;
 // A live session is written when it starts, when it ends, on a seek, and
@@ -26,7 +24,6 @@ const MAX_SESSIONS = 8000;
 // loses at most this much of a live session's end time and position.
 const LIVE_WRITE_MS = 60 * 1000;
 const SEEK_SEC = 30; // a position this far off where playback would be is a seek
-const HOURLY_KEEP_DAYS = 90;
 const SAMPLE_MS = 30 * 1000;
 const RING_HOURS = 24;
 const RING_MAX = Math.ceil((RING_HOURS * 3600 * 1000) / SAMPLE_MS);
@@ -307,21 +304,8 @@ const addOfflinePlay = (x = {}) => {
 
 // ---------- time-series sampler ----------
 
-const ring = []; // [{t, clients, watching, downKBs, upKBs, peers, memMB}]
+const ring = []; // [{t, clients, watching, memMB}]
 let sampleTimer = null;
-
-const hourKey = (d = new Date()) => d.toISOString().slice(0, 13); // "2026-07-23T14"
-
-const pruneHourly = () => {
-  const cutoff = hourKey(new Date(Date.now() - HOURLY_KEEP_DAYS * 86400 * 1000));
-  for (const k of Object.keys(hourly.data)) {
-    if (k < cutoff) delete hourly.data[k];
-  }
-};
-
-let lastHour = null;
-const HOUR_GRACE_MS = 5 * 1000;
-const msToNextHour = (now = Date.now()) => 3600 * 1000 - (now % (3600 * 1000));
 
 const start = (getGauges) => {
   startSweep(); // (sessions whose player went quiet are closed by the server)
@@ -331,37 +315,13 @@ const start = (getGauges) => {
     try {
       g = getGauges() || {};
     } catch {}
-    const point = {
+    ring.push({
       t: Date.now(),
       clients: g.clients || 0,
       watching: g.watching || 0,
-      downKBs: Math.round((g.downloadSpeed || 0) / 1024),
-      upKBs: Math.round((g.uploadSpeed || 0) / 1024),
-      peers: g.peers || 0,
       memMB: Math.round(process.memoryUsage().rss / 1024 / 1024),
-    };
-    ring.push(point);
-    if (ring.length > RING_MAX) ring.shift();
-
-    // Roll into the persisted hourly history
-    const k = hourKey();
-    const h = hourly.data[k] || (hourly.data[k] = {
-      samples: 0, maxClients: 0, sumClients: 0, maxWatching: 0, sumWatching: 0, downKB: 0,
     });
-    h.samples++;
-    h.maxClients = Math.max(h.maxClients, point.clients);
-    h.sumClients += point.clients;
-    h.maxWatching = Math.max(h.maxWatching, point.watching);
-    h.sumWatching += point.watching;
-    h.downKB += Math.round((point.downKBs * SAMPLE_MS) / 1000);
-    pruneHourly();
-    // Written when an hour closes (the first sample of the next one) and at
-    // a graceful shutdown — not every 30 s: that kept the data disk awake
-    // (27.5 MB an hour on an idle server). The open hour lives in memory,
-    // where the admin page reads it; a hard kill loses at most that hour.
-    if (lastHour !== null && k !== lastHour) hourly.save();
-    else hourly.save({ within: msToNextHour() + HOUR_GRACE_MS });
-    lastHour = k;
+    if (ring.length > RING_MAX) ring.shift();
   };
   sample();
   sampleTimer = setInterval(sample, SAMPLE_MS);
@@ -678,7 +638,6 @@ const hoursBoard = (now = Date.now()) => {
 
 module.exports = {
   sessions,
-  hourly,
   ring,
   start,
   onWatch,
@@ -691,7 +650,6 @@ module.exports = {
   todayWatchSec,
   wrappedFor,
   hoursBoard,
-  SAMPLE_MS,
   LIVE_WRITE_MS,
-  _internals: { isSeek, msToNextHour, clock, banks, acct, liveByClient, pausedOut, tidyReport, BOARD_MS, boardReset: () => { board = null; } },
+  _internals: { isSeek, clock, banks, acct, liveByClient, pausedOut, tidyReport, BOARD_MS, boardReset: () => { board = null; } },
 };

@@ -137,7 +137,7 @@ const warm = async ({ watchlist, ratings, catalogue, now = Date.now() } = {}) =>
   for (const key of followKeys({ watchlist, ratings })) {
     if (spent >= MAX_WARM) break;
     if (!IMDB_ID.test(key)) continue;
-    if (discover.metaCached("series", key)) continue;
+    if (discover.metaAge("series", key) != null) continue;
     const known = catalogue && catalogue.get(key);
     if (known && known.type !== "show") continue;
     const marked = notSeries.get(key);

@@ -74,7 +74,7 @@ router.get("/api/admin/usage", adminOnly, (req, res) => {
 ${tel.text()}` });
 });
 
-// Error reports, timings and control counts — the admin's "App health" page.
+// Error reports, timings and control counts — the admin's Activity.
 // ?app= &version= &model= &level= narrow the errors; ?device= &net= the timings.
 router.get("/api/admin/telemetry", adminOnly, (req, res) => {
   const pick = (v, re) => (typeof v === "string" && re.test(v) ? v : "");
@@ -106,11 +106,6 @@ router.post("/api/admin/telemetry/errors/:fp/state", adminOnly, (req, res) => {
   const b = req.body || {};
   if (!tel.errors.setState(req.params.fp, b.state, b.note)) return res.status(400).json({ error: "state is open, known or ignored" });
   res.json({ ok: true, state: tel.errors.stateOf(req.params.fp) });
-});
-
-// The alert rules (lib/healer-checks/clients.js), kept in data/settings.json.
-router.post("/api/admin/telemetry/alert-rules", adminOnly, (req, res) => {
-  res.json({ ok: true, alertRules: tel.saveAlertSettings(req.body || {}) });
 });
 
 module.exports = router;

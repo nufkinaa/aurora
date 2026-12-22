@@ -28,35 +28,35 @@ test('the hosts every server proxies are sized, whatever the server says', async
 test('an older server (no imgHosts): the episode still is NOT sent through the proxy', async () => {
   serverSays({[FIRST]: {ok: true, authMode: 'open', imgBlur: true}});
   await resolveServer();
-  expect(artPath(STILL, 448)).toBeNull();
+  expect(artPath(STILL, 480)).toBeNull();
   expect(artSrc(STILL, 190)).toEqual({src: {uri: STILL}, sized: false});
 });
 
 test('a server that lists the host: the still is asked for at the drawn width', async () => {
   serverSays({[FIRST]: {ok: true, authMode: 'open', imgBlur: true, imgHosts: ['episodes.metahub.space']}});
   await resolveServer();
-  expect(artPath(STILL, 448)).toBe(`/img/ext?u=${encodeURIComponent(STILL)}&w=448`);
+  expect(artPath(STILL, 480)).toBe(`/img/ext?u=${encodeURIComponent(STILL)}&w=480`);
   const s = artSrc(STILL, 190);
   expect(s.sized).toBe(true);
-  expect(s.src?.uri).toBe(`http://tv.test/img/ext?u=${encodeURIComponent(STILL)}&w=448`);
+  expect(s.src?.uri).toBe(`http://tv.test/img/ext?u=${encodeURIComponent(STILL)}&w=480`);
 });
 
 test('a host the app does not know is never proxied because a server named it', async () => {
   serverSays({[FIRST]: {ok: true, imgHosts: ['evil.example', 'episodes.metahub.space', 7]}});
   await resolveServer();
   expect(artPath('https://evil.example/x.jpg', 448)).toBeNull();
-  expect(artPath(STILL, 448)).not.toBeNull();
+  expect(artPath(STILL, 480)).not.toBeNull();
 });
 
 test('the answer is the chosen server’s: the first address down, an older second one in use', async () => {
   // first a run on a new server at the first address…
   serverSays({[FIRST]: {ok: true, imgHosts: ['episodes.metahub.space']}});
   expect(await resolveServer()).toBe(FIRST);
-  expect(artPath(STILL, 448)).not.toBeNull();
+  expect(artPath(STILL, 480)).not.toBeNull();
   // …then one where only the (older) second one answers
   serverSays({[FIRST]: null, [SECOND]: {ok: true, authMode: 'closed'}});
   expect(await resolveServer()).toBe(SECOND);
-  expect(artPath(STILL, 448)).toBeNull();
+  expect(artPath(STILL, 480)).toBeNull();
 });
 
 test('http, another port, a look-alike host: never', async () => {
