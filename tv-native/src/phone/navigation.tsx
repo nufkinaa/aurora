@@ -19,6 +19,7 @@ import PhoneOverlays from './Overlays';
 import {useLinks} from './links';
 import {afterOfflinePlay} from './offline/lifecycle';
 import OfflinePill from './offline/OfflinePill';
+import {useAway} from './offline/reach';
 import {trailScreen} from '../trail'; // [report trail]
 import {colors, motion} from './theme';
 
@@ -101,7 +102,9 @@ export default function PhoneNavigator() {
   const route = routes[routes.length - 1];
   const film = FILM.includes(route);
   const playing = usePlayingTv();
-  const tv = NO_DOCK.includes(route) ? null : playing;
+  // (out of reach it would show an old picture of that TV, and its pause would do nothing)
+  const away = useAway();
+  const tv = away || NO_DOCK.includes(route) ? null : playing;
   const arrived = () => {
     const r = navRef.getCurrentRoute();
     if (!r) return null;
