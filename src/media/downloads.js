@@ -2830,7 +2830,7 @@ const finish = async (job, destPath) => {
   // carries the library id (the downloads page's Play button), then tell
   // everyone. (The scan also folds any history watched as a stream into the
   // new file's title — profiles.js.)
-  scanner.scan();
+  scanner.scan(destPath);
   broadcast(job);
   scanner.enrich();
   realtime.libraryUpdated();

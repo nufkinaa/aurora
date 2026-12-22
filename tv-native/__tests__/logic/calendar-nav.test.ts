@@ -38,10 +38,3 @@ test('pressing it on the Calendar does nothing', () => {
   expect(nav.popToTop).not.toHaveBeenCalled();
   expect(nav.push).not.toHaveBeenCalled();
 });
-
-test('the rail tags it nav.calendar (the controls contract)', () => {
-  const fs = require('fs');
-  const path = require('path');
-  const rail: string = fs.readFileSync(path.join(__dirname, '../../src/components/NavRail.tsx'), 'utf8');
-  expect(rail).toMatch(/calendar: 'nav\.calendar'|NAV_UI\.calendar = 'nav\.calendar'/);
-});

@@ -18,7 +18,7 @@
 //    the film moves on — not "this device refuses the copy" (the full encode
 //    for the rest of the film), and not a card waiting for the viewer.
 const assert = require("node:assert/strict");
-const { suite, player, warmJit, FILM_SECONDS } = require("./helpers");
+const { suite, player, warmJit } = require("./helpers");
 
 const ui = suite({
   setup: async (srv) => { await warmJit(srv, srv.lib.film2.id); },

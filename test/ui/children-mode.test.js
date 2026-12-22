@@ -19,8 +19,8 @@ const ui = suite({
   },
 });
 
-const gridIs = (page, want) =>
-  page.waitForFunction((w) => JSON.stringify([...document.querySelectorAll("#app .screen > .grid .card")].map((c) => (c.getAttribute("aria-label") || "").split(",")[0])) === JSON.stringify(w), want, { timeout: 20000 });
+const gridIs = (page, want) => // (in any order)
+  page.waitForFunction((w) => JSON.stringify([...document.querySelectorAll("#app .grids .card")].map((c) => (c.getAttribute("aria-label") || "").split(",")[0]).sort()) === JSON.stringify(w), want, { timeout: 20000 });
 // a picture or title the grown-up page asked for just before the switch, refused once it is on (the gate doing its job)
 const REFUSED = /Failed to load resource.*403/;
 const kidsOn = (page) => page.evaluate(() => document.documentElement.hasAttribute("data-kids"));

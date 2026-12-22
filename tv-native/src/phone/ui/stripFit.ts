@@ -6,7 +6,7 @@
 // fits, the buttons are sized (as close to their own width as can be) for the last one in
 // sight to be cut about in half: a strip that plainly runs on. When all fit, nothing changes.
 
-export type StripFit = {
+type StripFit = {
   /** the strip's width: the screen's (the strip runs edge to edge) */
   room: number;
   /** how many buttons */

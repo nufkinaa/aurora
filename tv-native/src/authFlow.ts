@@ -21,7 +21,7 @@ export type FieldName =
 export type FieldErrors = Partial<Record<FieldName, string>>;
 
 /** A sentence starting with a name: "the admin approves…" → "The admin approves…". */
-export const cap = (s: string): string => (s ? s[0].toUpperCase() + s.slice(1) : s);
+const cap = (s: string): string => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 export const WORDS = {
   signinTitle: 'Sign in',
@@ -49,7 +49,6 @@ export const WORDS = {
   sentLineGoogle: (admin: string, email: string) =>
     `${cap(admin)} will look at it soon. Once you're approved, sign in with Google, or with ${email || 'your email'} and your password.`,
   googleSignupTitle: 'Finish your request',
-  googleSignupWho: (email: string) => `Google: ${email}`,
   googleSignupLine: 'Set a password as well, so you can sign in on devices without Google.',
   setTitle: 'Set a password',
   setLine: 'Your profile signs in with Google only. Add a password so you can sign in anywhere.',
@@ -179,8 +178,8 @@ export const hasProblems = (e: FieldErrors) => Object.values(e).some(Boolean);
 
 /** What the server's refusal looks like to this module (api.ts ApiError). */
 export type RefusalLike = {status?: number; message?: string; code?: string; field?: string; retryAfter?: number};
-export type Where = 'signin' | 'request' | 'resetRequest' | 'resetCode' | 'resetComplete' | 'newPassword' | 'google';
-export type Refusal = {field: FieldName | null; words: string};
+type Where = 'signin' | 'request' | 'resetRequest' | 'resetCode' | 'resetComplete' | 'newPassword' | 'google';
+type Refusal = {field: FieldName | null; words: string};
 
 const FIELD_OF: Record<string, FieldName> = {
   identifier: 'identifier',
@@ -239,7 +238,7 @@ export function refusalWords(e: RefusalLike | null | undefined, where: Where, ad
 
 // ---- the reset steps --------------------------------------------------------
 
-export type ResetOptionsLike = {google?: boolean; email?: boolean; admin?: boolean};
+type ResetOptionsLike = {google?: boolean; email?: boolean; admin?: boolean};
 export type ResetWay = 'google' | 'admin' | 'code' | 'email';
 
 /** The ways the "Reset your password" step lists, in order. Ask the admin

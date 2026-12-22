@@ -44,7 +44,6 @@ const ROW_GAP = 8;
 const ROW_H = THUMB_H + ROW_PAD * 2 + 4;
 const LIST_FADE = 36;
 
-type Nav = NativeStackScreenProps<RootStackParamList, 'Franchise'>['navigation'];
 
 const EntryRow = React.memo(function FranchiseEntryRow({
   e,

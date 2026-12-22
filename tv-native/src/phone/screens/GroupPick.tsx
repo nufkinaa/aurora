@@ -117,7 +117,7 @@ const INFO_FADE = 'linear-gradient(to top, rgba(4,4,14,0.96) 0%, rgba(4,4,14,0.8
 const OUT = Easing.bezier(0.2, 0.7, 0.3, 1);
 
 /** The server's own words when it answered; a calm line when it could not be reached. */
-export const errText = (e: unknown): string => {
+const errText = (e: unknown): string => {
   const m = e instanceof ApiError && e.status > 0 ? String(e.message || '') : '';
   return m && !/^\d{3}\s\//.test(m) ? m : WORDS.noReach;
 };
@@ -271,7 +271,7 @@ function TallyRow({pick, calm}: {pick: GroupPickT; calm: boolean}) {
 // ---------- the first-time explanation ----------
 
 /** The four calm drawings (plain shapes): a TV with a code, phones, a card with ✓ ? ✕, a poster with a star. */
-export function TutorialArt({art}: {art: (typeof TUTORIAL)[number]['art']}) {
+function TutorialArt({art}: {art: (typeof TUTORIAL)[number]['art']}) {
   if (art === 'tv')
     return (
       <View style={s.art}>
@@ -1592,7 +1592,6 @@ const s = StyleSheet.create({
   actions: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 10, marginTop: 18},
   actionsTight: {flexDirection: 'row', marginTop: 10},
   footer: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginTop: 24},
-  endAll: {},
   // seats
   seats: {flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 10},
   seat: {alignItems: 'center'},
@@ -1641,7 +1640,6 @@ const s = StyleSheet.create({
   why: {color: PLAY.ink, fontSize: 14.5, fontWeight: '800'},
   tieLine: {color: PLAY.gold, fontSize: 14.5, fontWeight: '800', marginTop: 10, textAlign: 'center'},
   endedTitle: {marginTop: 10},
-  bigGlyph: {fontSize: 38, color: PLAY.green, marginBottom: 2},
   // the show
   show: {zIndex: 40, backgroundColor: PLAY.night0},
   showIn: {flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, gap: 22},

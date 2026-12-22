@@ -19,7 +19,7 @@
 import {NativeEventEmitter, NativeModules, PermissionsAndroid} from 'react-native';
 import {bcp47, VoiceEvent, VoiceLang, voiceActive, voiceReduce, VoiceState, VOICE_IDLE} from './voiceLogic';
 
-export type Availability = {
+type Availability = {
   recognizer: boolean;
   intent: boolean;
   services?: string[];

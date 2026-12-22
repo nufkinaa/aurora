@@ -3,7 +3,7 @@
 // "switch profile" calls switchProfile.
 import {createContext, useContext} from 'react';
 
-export type AppCtx = {
+type AppCtx = {
   profileId: string;
   switchProfile: () => void;
 };

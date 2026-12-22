@@ -11,7 +11,7 @@
 // page's socket; the catalogue, the sources and the stills are answered here.
 // Desktop and phone, both looks.
 const assert = require("node:assert/strict");
-const { suite, DESKTOP, PHONE, IDS } = require("./helpers");
+const { suite, PHONE, IDS } = require("./helpers");
 
 const ui = suite();
 
@@ -113,99 +113,97 @@ const where = (page) => page.evaluate(() => {
   return { y: Math.round(window.scrollY), x: Math.round(list.scrollLeft), ep: document.activeElement && document.activeElement.dataset.ep };
 });
 
-for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
-  ui.test(`${name}: download progress repaints the episode card in place — no rebuild, no picture reload, nothing moves; the landed episode turns into Play`, { viewport }, async ({ page, goto, signIn, freshProfile, api, lib }) => {
-    const me = await freshProfile();
-    const landed = await stage(page, lib, [job(5, 0.1), job(7, 0.2)]);
-    await signIn(me);
-    await goto(`#/show/${lib.show.id}`, { selector: '#app .screen .episode-list .episode[data-ep="1x10"]' });
-    await page.waitForFunction(() => window.__sockets.some((s) => s.readyState === 1));
-    // the two downloads are on their cards
-    await page.waitForFunction(() => ["1x5", "1x7"].every((k) => document.querySelector(`.episode-list .episode[data-ep="${k}"]`)?.classList.contains("dl")));
-    assert.equal(await words(page, "1x5"), " · Downloading 10%");
-    // the page has settled (late metadata, the library's own answer) before anything is counted
-    await settle(page);
-    const phoneRail = await page.evaluate(() => getComputedStyle(document.querySelector(".episode-list")).flexDirection === "row");
-    if (viewport === PHONE) assert.ok(phoneRail, "the phone has its episode rail");
+ui.test("download progress repaints the episode card in place — no rebuild, no picture reload, nothing moves; the landed episode turns into Play", { viewport: PHONE }, async ({ page, goto, signIn, freshProfile, api, lib }) => {
+  const me = await freshProfile();
+  const landed = await stage(page, lib, [job(5, 0.1), job(7, 0.2)]);
+  await signIn(me);
+  await goto(`#/show/${lib.show.id}`, { selector: '#app .screen .episode-list .episode[data-ep="1x10"]' });
+  await page.waitForFunction(() => window.__sockets.some((s) => s.readyState === 1));
+  // the two downloads are on their cards
+  await page.waitForFunction(() => ["1x5", "1x7"].every((k) => document.querySelector(`.episode-list .episode[data-ep="${k}"]`)?.classList.contains("dl")));
+  assert.equal(await words(page, "1x5"), " · Downloading 10%");
+  // the page has settled (late metadata, the library's own answer) before anything is counted
+  await settle(page);
+  const phoneRail = await page.evaluate(() => getComputedStyle(document.querySelector(".episode-list")).flexDirection === "row");
+  assert.ok(phoneRail, "the phone has its episode rail");
 
-    // somewhere down the page / along the rail, the focus on a card, as a person would be
-    await card(page, "1x6").evaluate((c) => c.scrollIntoView({ block: "center", inline: "center" }));
-    await card(page, "1x6").focus();
-    await settle(page);
-    const before = await where(page);
-    if (phoneRail) assert.ok(before.x > 0, "the rail did not scroll: the test would prove nothing about it");
-    else assert.ok(before.y > 0, "the page did not scroll: the test would prove nothing about it");
+  // somewhere down the page / along the rail, the focus on a card, as a person would be
+  await card(page, "1x6").evaluate((c) => c.scrollIntoView({ block: "center", inline: "center" }));
+  await card(page, "1x6").focus();
+  await settle(page);
+  const before = await where(page);
+  if (phoneRail) assert.ok(before.x > 0, "the rail did not scroll: the test would prove nothing about it");
+  else assert.ok(before.y > 0, "the page did not scroll: the test would prove nothing about it");
 
-    // ONE episode advancing, then SEVERAL
-    await watch(page);
-    for (let p = 11; p <= 20; p++) await send(page, job(5, p / 100));
-    await page.waitForFunction(() => /Downloading 20%/.test(document.querySelector('.episode-list .episode[data-ep="1x5"] .episode-dl').textContent));
-    for (let p = 21; p <= 30; p++) { await send(page, job(5, p / 100)); await send(page, job(7, (p + 10) / 100)); }
-    await page.waitForFunction(() => /Downloading 40%/.test(document.querySelector('.episode-list .episode[data-ep="1x7"] .episode-dl').textContent));
-    assert.equal(await words(page, "1x5"), " · Downloading 30%");
-    assert.equal(await width(page, "1x5"), 30);
-    assert.equal(await width(page, "1x7"), 40);
-    // a download started somewhere else (the TV, another tab) shows on its card the same way
-    await send(page, job(8, 0.05));
-    await page.waitForFunction(() => /Downloading 5%/.test(document.querySelector('.episode-list .episode[data-ep="1x8"] .episode-dl')?.textContent || ""));
-    assert.ok(await card(page, "1x8").evaluate((c) => c.classList.contains("dl")));
-    assert.equal(await width(page, "1x8"), 5);
-    let s = await seen(page);
-    assert.deepEqual(s, { removed: 0, added: 0, loads: 0, sameImgs: true, sameList: true }, "progress ticks rebuilt the episode list");
-    assert.deepEqual(await where(page), before, "the page, the rail or the focus moved");
+  // ONE episode advancing, then SEVERAL
+  await watch(page);
+  for (let p = 11; p <= 20; p++) await send(page, job(5, p / 100));
+  await page.waitForFunction(() => /Downloading 20%/.test(document.querySelector('.episode-list .episode[data-ep="1x5"] .episode-dl').textContent));
+  for (let p = 21; p <= 30; p++) { await send(page, job(5, p / 100)); await send(page, job(7, (p + 10) / 100)); }
+  await page.waitForFunction(() => /Downloading 40%/.test(document.querySelector('.episode-list .episode[data-ep="1x7"] .episode-dl').textContent));
+  assert.equal(await words(page, "1x5"), " · Downloading 30%");
+  assert.equal(await width(page, "1x5"), 30);
+  assert.equal(await width(page, "1x7"), 40);
+  // a download started somewhere else (the TV, another tab) shows on its card the same way
+  await send(page, job(8, 0.05));
+  await page.waitForFunction(() => /Downloading 5%/.test(document.querySelector('.episode-list .episode[data-ep="1x8"] .episode-dl')?.textContent || ""));
+  assert.ok(await card(page, "1x8").evaluate((c) => c.classList.contains("dl")));
+  assert.equal(await width(page, "1x8"), 5);
+  let s = await seen(page);
+  assert.deepEqual(s, { removed: 0, added: 0, loads: 0, sameImgs: true, sameList: true }, "progress ticks rebuilt the episode list");
+  assert.deepEqual(await where(page), before, "the page, the rail or the focus moved");
 
-    // the hold: an episode's sources open below — ticks leave the list (and the sources) be
-    await card(page, "1x5").dispatchEvent("contextmenu");
-    await page.locator(".sources-section .src-list > *").first().waitFor();
-    await page.waitForTimeout(300);
-    await watch(page);
-    const srcRows = await page.evaluate(() => { const r = [...document.querySelectorAll(".sources-section .src-list > *")]; r.forEach((n) => { n.__mark = 1; }); return r.length; });
-    for (let p = 31; p <= 40; p++) { await send(page, job(5, p / 100)); await send(page, job(7, (p + 10) / 100)); }
-    await page.waitForFunction(() => /Downloading 40%/.test(document.querySelector('.episode-list .episode[data-ep="1x5"] .episode-dl').textContent));
-    s = await seen(page);
-    assert.deepEqual(s, { removed: 0, added: 0, loads: 0, sameImgs: true, sameList: true }, "with the sources open, progress ticks rebuilt the episode list");
-    assert.ok(await page.evaluate((n) => { const r = [...document.querySelectorAll(".sources-section .src-list > *")]; return r.length === n && r.every((x) => x.__mark); }, srcRows), "the sources list was rebuilt by the ticks");
+  // the hold: an episode's sources open below — ticks leave the list (and the sources) be
+  await card(page, "1x5").dispatchEvent("contextmenu");
+  await page.locator(".sources-section .src-list > *").first().waitFor();
+  await page.waitForTimeout(300);
+  await watch(page);
+  const srcRows = await page.evaluate(() => { const r = [...document.querySelectorAll(".sources-section .src-list > *")]; r.forEach((n) => { n.__mark = 1; }); return r.length; });
+  for (let p = 31; p <= 40; p++) { await send(page, job(5, p / 100)); await send(page, job(7, (p + 10) / 100)); }
+  await page.waitForFunction(() => /Downloading 40%/.test(document.querySelector('.episode-list .episode[data-ep="1x5"] .episode-dl').textContent));
+  s = await seen(page);
+  assert.deepEqual(s, { removed: 0, added: 0, loads: 0, sameImgs: true, sameList: true }, "with the sources open, progress ticks rebuilt the episode list");
+  assert.ok(await page.evaluate((n) => { const r = [...document.querySelectorAll(".sources-section .src-list > *")]; return r.length === n && r.every((x) => x.__mark); }, srcRows), "the sources list was rebuilt by the ticks");
 
-    // ANOTHER SEASON while they download: the ticks are for cards not on screen
-    // — nothing at all happens to the list on screen (it was rebuilt every tick)
-    await page.evaluate(() => {
-      const pill = [...document.querySelectorAll(".season-pill")].find((p) => p.textContent.trim() === "Season 2");
-      pill.click();
-    });
-    await page.waitForFunction(() => document.querySelector('.episode-list .episode[data-ep="2x6"]') && !document.querySelector('.episode-list .episode[data-ep="1x1"]'));
-    await settle(page);
-    await card(page, "2x4").evaluate((c) => c.scrollIntoView({ block: "center", inline: "center" }));
-    await card(page, "2x4").focus();
-    await settle(page);
-    const onS2 = await where(page);
-    await watch(page);
-    for (let p = 41; p <= 60; p++) { await send(page, job(5, p / 100)); await send(page, job(7, (p + 10) / 100)); }
-    await page.waitForTimeout(500);
-    s = await seen(page);
-    assert.deepEqual(s, { removed: 0, added: 0, loads: 0, sameImgs: true, sameList: true }, "on another season, the downloads' ticks rebuilt the list on screen");
-    assert.deepEqual(await where(page), onS2, "on another season, the page, the rail or the focus moved");
-    // back to season 1: the cards say where the downloads are now
-    await page.evaluate(() => {
-      const pill = [...document.querySelectorAll(".season-pill")].find((p) => p.textContent.trim() === "Season 1");
-      pill.click();
-    });
-    await card(page, "1x5").locator(".episode-dl").waitFor({ state: "attached" });
-    assert.equal(await words(page, "1x5"), " · Downloading 60%");
-    assert.equal(await words(page, "1x7"), " · Downloading 70%");
-    assert.equal(await width(page, "1x7"), 70);
-
-    // it LANDS: the card is a Play card (on disk, plays the file), the bar is gone
-    assert.ok(!(await card(page, "1x5").evaluate((c) => c.classList.contains("owned"))));
-    landed.add(5);
-    await send(page, job(5, 1, { status: "done", phase: null, libraryId: lib.e3.id, doneAt: new Date().toISOString() }));
-    await page.waitForFunction(() => {
-      const c = document.querySelector('.episode-list .episode[data-ep="1x5"]');
-      return c && c.classList.contains("owned") && !c.classList.contains("dl") && !c.querySelector(".episode-dl") && /DOWNLOADED/.test(c.textContent);
-    }, null, { timeout: 10000 });
-    assert.equal(await words(page, "1x7"), " · Downloading 70%", "the other download lost its state");
-    await card(page, "1x5").click();
-    await page.waitForFunction((id) => location.hash === `#/play/${id}`, lib.e3.id);
+  // ANOTHER SEASON while they download: the ticks are for cards not on screen
+  // — nothing at all happens to the list on screen (it was rebuilt every tick)
+  await page.evaluate(() => {
+    const pill = [...document.querySelectorAll(".season-pill")].find((p) => p.textContent.trim() === "Season 2");
+    pill.click();
   });
-}
+  await page.waitForFunction(() => document.querySelector('.episode-list .episode[data-ep="2x6"]') && !document.querySelector('.episode-list .episode[data-ep="1x1"]'));
+  await settle(page);
+  await card(page, "2x4").evaluate((c) => c.scrollIntoView({ block: "center", inline: "center" }));
+  await card(page, "2x4").focus();
+  await settle(page);
+  const onS2 = await where(page);
+  await watch(page);
+  for (let p = 41; p <= 60; p++) { await send(page, job(5, p / 100)); await send(page, job(7, (p + 10) / 100)); }
+  await page.waitForTimeout(500);
+  s = await seen(page);
+  assert.deepEqual(s, { removed: 0, added: 0, loads: 0, sameImgs: true, sameList: true }, "on another season, the downloads' ticks rebuilt the list on screen");
+  assert.deepEqual(await where(page), onS2, "on another season, the page, the rail or the focus moved");
+  // back to season 1: the cards say where the downloads are now
+  await page.evaluate(() => {
+    const pill = [...document.querySelectorAll(".season-pill")].find((p) => p.textContent.trim() === "Season 1");
+    pill.click();
+  });
+  await card(page, "1x5").locator(".episode-dl").waitFor({ state: "attached" });
+  assert.equal(await words(page, "1x5"), " · Downloading 60%");
+  assert.equal(await words(page, "1x7"), " · Downloading 70%");
+  assert.equal(await width(page, "1x7"), 70);
+
+  // it LANDS: the card is a Play card (on disk, plays the file), the bar is gone
+  assert.ok(!(await card(page, "1x5").evaluate((c) => c.classList.contains("owned"))));
+  landed.add(5);
+  await send(page, job(5, 1, { status: "done", phase: null, libraryId: lib.e3.id, doneAt: new Date().toISOString() }));
+  await page.waitForFunction(() => {
+    const c = document.querySelector('.episode-list .episode[data-ep="1x5"]');
+    return c && c.classList.contains("owned") && !c.classList.contains("dl") && !c.querySelector(".episode-dl") && /DOWNLOADED/.test(c.textContent);
+  }, null, { timeout: 10000 });
+  assert.equal(await words(page, "1x7"), " · Downloading 70%", "the other download lost its state");
+  await card(page, "1x5").click();
+  await page.waitForFunction((id) => location.hash === `#/play/${id}`, lib.e3.id);
+});
 
 ui.run();

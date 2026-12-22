@@ -444,7 +444,7 @@ const checkUpdateLanded = () => {
 };
 
 // ---------- what goes into a batch (usage.ts calls these when it sends) ----------
-export type Tel = {s?: 1; e?: Report[]; t?: TimingRow[]; u?: ControlRow[]};
+type Tel = {s?: 1; e?: Report[]; t?: TimingRow[]; u?: ControlRow[]};
 export const telReady = () => ready;
 export const installId = () => iid;
 export const pending = () => book.size > 0 || timers.done.length > 0 || controls.any;

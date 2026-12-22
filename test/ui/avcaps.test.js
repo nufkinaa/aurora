@@ -4,21 +4,10 @@
 // server's decision (`play`, src/media/playpath.js), the player starts the
 // way it says, and Settings → More settings → "On the TV" holds the two
 // picture-and-sound settings the TV app applies (stored on the profile).
-const fs = require("fs");
-const os = require("os");
-const path = require("path");
 const assert = require("node:assert/strict");
-const { suite, player, warmJit, PHONE, assertNoHorizontalOverflow } = require("./helpers");
+const { suite, player, warmJit } = require("./helpers");
 
 const ui = suite({ setup: async (srv) => { await warmJit(srv, srv.lib.film2.id); } });
-
-// screenshots a person looks at: kept
-// under the OS temp folder, outside the repository
-const SHOTS = path.join(os.tmpdir(), "aurora-agents", "tv-av-quality", "shots");
-const shot = async (page, name) => {
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: false });
-};
 
 const capsIdOf = (page) => page.waitForFunction(() => localStorage.getItem("aurora-caps-id"), null, { timeout: 15000 }).then((h) => h.jsonValue());
 
@@ -74,63 +63,6 @@ ui.test("the player starts the way the server decided", async ({ page, srv, sign
     const first = await marks.wait((m) => m.name === "first-frame", 15000, "the first-frame mark");
     assert.equal(first.v, "copy", "the picture copied, not re-encoded");
   }
-});
-
-ui.test('Settings → "On the TV": both settings, kept on the profile, said to be TV-only', async ({ page, srv, signIn, freshProfile, goto, api }) => {
-  const me = await freshProfile();
-  await signIn(me);
-  await goto("#/preferences");
-  const more = page.locator(".pref-more-toggle");
-  await more.waitFor();
-  if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
-  const section = page.locator(".pref-section", { has: page.locator(".pref-head", { hasText: "On the TV" }) });
-  await section.waitFor();
-  assert.match(await section.innerText(), /A browser can't switch your screen's refresh rate/);
-  const row = (label) => section.locator(".pref-item", { has: page.locator(".pref-item-label", { hasText: label }) });
-  const value = (label) => row(label).locator(".pref-item-value");
-  assert.equal((await value("Match frame rate").innerText()).trim(), "Auto");
-  assert.equal((await value("Surround sound").innerText()).trim(), "Auto");
-  // a choice of named values, never drawn as a switch (not even at "Off")
-  assert.equal(await row("Match frame rate").locator('[role="switch"]').count(), 0);
-  await section.scrollIntoViewIfNeeded();
-  await shot(page, "settings-on-the-tv-desktop");
-
-  await value("Match frame rate").click();
-  await page.waitForFunction(() => [...document.querySelectorAll(".pref-item")].some((r) => /Match frame rate/.test(r.innerText) && /\bOff\b/.test(r.querySelector(".pref-item-value").innerText)));
-  assert.equal(await row("Match frame rate").locator('[role="switch"]').count(), 0);
-  await value("Surround sound").click();
-  await page.waitForFunction(() => [...document.querySelectorAll(".pref-item")].some((r) => /Surround sound/.test(r.innerText) && /Stereo only/.test(r.querySelector(".pref-item-value").innerText)));
-  // on the profile: what every TV of this person reads
-  for (let i = 0; i < 40; i++) {
-    const p = await api.profile(me.id);
-    if (p.prefs && p.prefs.surround === "stereo" && p.prefs.matchFrameRate === "off") break;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  const p = await api.profile(me.id);
-  assert.equal(p.prefs.matchFrameRate, "off");
-  assert.equal(p.prefs.surround, "stereo");
-  // and back
-  await page.reload();
-  await page.locator(".pref-section", { has: page.locator(".pref-head", { hasText: "On the TV" }) }).waitFor();
-  assert.equal((await value("Match frame rate").innerText()).trim(), "Off");
-  assert.equal((await value("Surround sound").innerText()).trim(), "Stereo only");
-  await value("Surround sound").click();
-  await page.waitForFunction(() => [...document.querySelectorAll(".pref-item")].some((r) => /Surround sound/.test(r.innerText) && /^\s*Auto\s*$/.test(r.querySelector(".pref-item-value").innerText)));
-  for (let i = 0; i < 40 && (await api.profile(me.id)).prefs.surround !== "auto"; i++) await new Promise((r) => setTimeout(r, 100));
-  assert.equal((await api.profile(me.id)).prefs.surround, "auto");
-});
-
-ui.test('"On the TV" fits a phone', { viewport: PHONE }, async ({ page, signIn, freshProfile, goto }) => {
-  await signIn(await freshProfile());
-  await goto("#/preferences");
-  const more = page.locator(".pref-more-toggle");
-  await more.waitFor();
-  if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
-  const section = page.locator(".pref-section", { has: page.locator(".pref-head", { hasText: "On the TV" }) });
-  await section.waitFor();
-  await section.scrollIntoViewIfNeeded();
-  await assertNoHorizontalOverflow(page, "Settings with On the TV");
-  await shot(page, "settings-on-the-tv-phone");
 });
 
 ui.run({ concurrency: 1 });

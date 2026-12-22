@@ -28,7 +28,7 @@ type AvNative = {
   setPassthrough: (on: boolean) => void;
   setPlayerTuning?: (fastStartMs: number, fastStartRatioPct: number, bodyTimeoutMs: number, realBuffer: boolean, bufferCap: boolean) => void;
 };
-export type FrameRateResult = {switched: boolean; reason?: string; fromHz?: number; toHz?: number; ms?: number; timedOut?: boolean};
+type FrameRateResult = {switched: boolean; reason?: string; fromHz?: number; toHz?: number; ms?: number; timedOut?: boolean};
 
 const native = (): AvNative | null => (NativeModules as {AuroraAv?: AvNative}).AuroraAv || null;
 

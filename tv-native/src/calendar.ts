@@ -13,7 +13,7 @@ import {apiPost, apiRequest} from './api';
 import type {HeroItem} from './api';
 
 export type CalendarTab = 'upcoming' | 'recent';
-export type CalendarState = 'have' | 'partial' | 'saving' | 'waiting' | 'none';
+type CalendarState = 'have' | 'partial' | 'saving' | 'waiting' | 'none';
 
 export type CalendarEntry = {
   key: string;
@@ -47,7 +47,7 @@ export type CalendarEntry = {
 };
 export type CalendarDay = {day: string; label: string; date: string | null; items: CalendarEntry[]};
 /** One day of the month grid: its heading ("Today" + "9 Nov", "Fri 28 Nov" + null) and its releases. */
-export type CalendarGridDay = {label: string; date: string | null; items: CalendarEntry[]};
+type CalendarGridDay = {label: string; date: string | null; items: CalendarEntry[]};
 export type CalendarMonth = {key: string; month: string; year: string; label: string; first: string; last: string; count: number; line: string | null};
 /** The month grid (server 1.15.27+): every day of the months a person can page through. */
 export type CalendarGrid = {
@@ -61,7 +61,7 @@ export type CalendarGrid = {
   months: CalendarMonth[];
   byDay: Record<string, CalendarGridDay>;
 };
-export type CalendarNext = {key: string; day: string; title: string; what: string; kind: CalendarEntry['kind']; when: string};
+type CalendarNext = {key: string; day: string; title: string; what: string; kind: CalendarEntry['kind']; when: string};
 export type Calendar = {
   tz: string;
   locale: string;
@@ -75,7 +75,7 @@ export type Calendar = {
   grid?: CalendarGrid;
   next?: CalendarNext | null;
 };
-export type CalendarSaveResult = {ok: boolean; state?: 'have' | 'saving' | 'waiting'; why?: string; line: string};
+type CalendarSaveResult = {ok: boolean; state?: 'have' | 'saving' | 'waiting'; why?: string; line: string};
 
 // ---- the screen's own words (the website's are the same) ----
 export const CALENDAR_TITLE = 'Calendar';
@@ -149,7 +149,7 @@ export const deviceLocale = (): string => {
 };
 
 /** The device's time zone (its days and its today on the month grid), or null. */
-export const deviceTimeZone = (): string | null => {
+const deviceTimeZone = (): string | null => {
   try {
     const z = Intl.DateTimeFormat().resolvedOptions().timeZone;
     return typeof z === 'string' && z ? z : null;

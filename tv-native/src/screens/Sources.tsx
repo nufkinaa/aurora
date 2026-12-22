@@ -146,7 +146,7 @@ const QUALITY_COLOR: Record<string, string> = {
 // a route. Detail now renders it in a panel beside the title (a whole page for
 // one list is a waste of a 960dp screen), and the screen below is a nine-line
 // wrapper that keeps the old route working for anything still pushing it.
-export type SourcesPanelProps = {
+type SourcesPanelProps = {
   type: 'movie' | 'series';
   imdbId: string;
   title: string;

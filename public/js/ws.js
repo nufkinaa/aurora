@@ -22,7 +22,7 @@ export const send = (data) => {
 export const reportActivity = (action, details = null, extra = null) =>
   send({ type: "activity", action, details, ...(extra || {}) });
 
-// Presence (docs/watch-time.md): a tiny message every BEAT_MS, answered by the server. The
+// Presence: a tiny message every BEAT_MS, answered by the server. The
 // server ends a client that promised a heartbeat (hello `hb`) and went silent for 2.5 of them;
 // this page closes a socket whose beat went unanswered for ANSWER_MS and connects again (a
 // laptop that woke up). Visibility is said when it changes, and a page that goes away says so

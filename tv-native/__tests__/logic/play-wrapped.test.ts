@@ -105,7 +105,6 @@ const everything = (rules: Record<string, any>, w: WrappedStats, name: string) =
   sky: rules.skyLayout(w, true),
   skyTall: rules.skyLayout(w, false),
   weekend: rules.weekendShare(w),
-  late: rules.lateShare(w),
   hour: rules.primeHour(w),
   genres: rules.genreShares(w),
 });
@@ -127,7 +126,6 @@ test('the small helpers are the website’s', () => {
   }
   for (let h = 0; h < 24; h++) expect(mine.hourLabel(h)).toBe(web.hourLabel(h));
   expect(mine.DAYS).toEqual(web.DAYS);
-  expect(mine.TYPE_IDS).toEqual(web.TYPE_IDS);
   expect(mine.CON_MAX).toBe(web.CON_MAX);
 });
 

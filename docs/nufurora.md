@@ -13,7 +13,7 @@ settings of the machine. General server matters are in
 | Settings | `config.json` and `.env` in the Aurora folder |
 
 It is used by real people all day. Check that nobody is watching (Admin →
-Activity) before a restart.
+Home) before a restart.
 
 ## A new version by hand
 
@@ -81,7 +81,7 @@ set-up problem. To try a failed release again, delete the `bad_target=` line fro
 
 ## Network for streaming
 
-Admin → Server → *Network for streaming*. On a long line that loses a little
+Admin → Server → Network. On a long line that loses a little
 data, Linux's usual way of sending (CUBIC) slows down after every loss; BBR keeps
 the line full. The section shows which is on, how much is sent twice (above about
 0.3 % BBR matters a lot), and whether this browser came over HTTP/2 or HTTP/3.

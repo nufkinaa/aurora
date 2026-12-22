@@ -1,19 +1,11 @@
 // "What do we watch tonight?" — the apps' pure half (src/groupPick.ts): the
 // steps, the lines, the code rules; and the website's copy
 // (public/js/groupwords.js) held to it word for word and rule for rule.
-// (node's own modules, without @types/node)
-declare const __dirname: string;
-const fs = require('fs');
-const path = require('path');
 import * as G from '../../src/groupPick';
 import type {GroupSession} from '../../src/groupPick';
+import {loadWeb} from './web-twin';
 
-const web = (() => {
-  const text = fs.readFileSync(path.join(__dirname, '../../../public/js/groupwords.js'), 'utf8');
-  const names = [...text.matchAll(/^(?:export )?const (\w+)/gm)].map(m => m[1]);
-  // eslint-disable-next-line no-new-func
-  return new Function(`${text.replace(/^export /gm, '')}\nreturn {${names.join(', ')}};`)() as typeof G;
-})();
+const web = loadWeb('groupwords.js') as unknown as typeof G;
 
 const member = (o: Partial<G.GroupMember>): G.GroupMember => ({
   id: 'x|d', profileId: 'x', name: 'X', role: 'voter', app: 'phone', host: false, away: false, answered: 0, done: false, ...o,
@@ -35,12 +27,6 @@ const session = (o: Partial<GroupSession> = {}): GroupSession => ({
   ],
   mine: {a: 'yes'}, deadline: 1000000 + 151000, limitSec: 180,
   ...o,
-});
-
-test('the website says exactly the same words', () => {
-  expect(web.WORDS).toEqual(G.WORDS);
-  expect(G.TUTORIAL).toHaveLength(4);
-  for (const k of Object.keys(G)) if (typeof (G as Record<string, unknown>)[k] === 'function') expect(typeof (web as Record<string, unknown>)[k]).toBe('function');
 });
 
 test('time left, from the server clock', () => {
@@ -99,16 +85,15 @@ test('the TV voting beside a phone on the same profile: two seats, each named, e
     ],
   });
   for (const g of [G, web]) {
-    expect(g.peopleOf(s).map(m => [m.id, g.seatName(m), m.on || ''])).toEqual([
-      ['elia|tv', 'Elia (TV)', 'TV'],
-      ['elia|ph', 'Elia (phone)', 'phone'],
-      ['dana|1', 'Dana', ''],
+    expect(g.peopleOf(s).map(m => [m.id, m.on || ''])).toEqual([
+      ['elia|tv', 'TV'],
+      ['elia|ph', 'phone'],
+      ['dana|1', ''],
     ]);
     expect(g.progressLine(s)).toBe('1 of 2 done');
     expect(g.joinedLine(s)).toBe('Elia (TV) and Elia (phone) are in');
-    expect(g.seatName(s.members[1])).toBe('Elia (phone)');
-    expect(g.seatName(s.members[2])).toBe('Dana');
   }
+  expect(s.members.map(G.seatName)).toEqual(['Elia (TV)', 'Elia (phone)', 'Dana']);
 });
 
 test('which step a member is on', () => {

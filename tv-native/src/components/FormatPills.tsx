@@ -12,7 +12,7 @@ const TOP = ['Dolby Vision', 'HDR10+', 'Dolby Atmos', 'DTS:X'];
 
 // The release tags the badges already say: the row's words drop them when
 // the list came with formats (an older server's list keeps them).
-export const FORMAT_TAGS = ['DV', 'HDR', 'Atmos', 'TrueHD', 'DTS-HD', 'DTS', 'DD+'];
+const FORMAT_TAGS = ['DV', 'HDR', 'Atmos', 'TrueHD', 'DTS-HD', 'DTS', 'DD+'];
 export const wordsTags = (tags: string[] | null | undefined, formats: string[] | null | undefined) =>
   (tags || []).filter(t => !Array.isArray(formats) || !FORMAT_TAGS.includes(t));
 

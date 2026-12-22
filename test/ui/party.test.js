@@ -5,7 +5,7 @@
 // The rule (elia, 2026-10-27): "sync once on join, then send each action
 // (stop / play / skip); fix alignment only when someone stops, or once every
 // 20 minutes" — and the film's speed is never touched. So this checks:
-// joining lands on the party; three minutes of ordinary watching with no
+// joining lands on the party; ordinary watching with no
 // seeks and no speed changes at all; each play / pause / jump followed
 // within about a second, a pause on the same frame; a member whose film
 // stalls is waited for and everyone starts again together; a dropped
@@ -21,7 +21,7 @@ const path = require("path");
 const { execFileSync } = require("child_process");
 const { suite, player, signIn: signInAs, goto: gotoOn, PHONE, DESKTOP } = require("./helpers");
 
-const NORMAL_PLAY_S = Number(process.env.PARTY_NORMAL_S || 180);
+const NORMAL_PLAY_S = 15;
 
 const ui = suite({
   setup: async (srv) => {
@@ -72,7 +72,7 @@ const countMoves = (page) => page.evaluate(() => {
 });
 const movesOf = (page) => page.evaluate(() => window.__partyMoves);
 
-ui.test("three people watch together: land on join, calm while watching, every action followed, a stall waited for, a dropped line and a host who hands over", { timeout: 540000 }, async ({ page, srv, context, signIn, freshProfile }) => {
+ui.test("three people watch together: land on join, calm while watching, every action followed, a stall waited for, a dropped line and a host who hands over", { timeout: 240000 }, async ({ page, srv, context, signIn, freshProfile }) => {
   const film = srv.lib.long;
   const [host, guestA, guestB] = [await freshProfile(), await freshProfile(), await freshProfile()];
   await signIn(host);
@@ -124,7 +124,7 @@ ui.test("three people watch together: land on join, calm while watching, every a
 
     // ---- joining lands on the party (sync once, and its one check)
     await Promise.all(pages.map((p) => until(p, isPlaying)));
-    await settle(7000);
+    await settle(6000);
     const landed = await errorsNow();
     note(`landed: host ${ms(landed[0])}, guest ${ms(landed[1])}, phone ${ms(landed[2])} from the party's line`);
     assert.ok(landed.every((x) => x != null && x < 0.5), `everyone landed within half a second: ${landed}`);

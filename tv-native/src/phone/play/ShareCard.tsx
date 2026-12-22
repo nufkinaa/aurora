@@ -20,8 +20,8 @@ import {artSrc} from '../ui/Cards';
 import * as S from './storyWords';
 import type {Ctx} from './storyWords';
 
-export const W = 1080;
-export const H = 1920;
+const W = 1080;
+const H = 1920;
 const X = 96;
 
 // a seeded sky (the website's paintStars: the same few hundred stars every time)
@@ -41,7 +41,7 @@ const starsOf = (n: number, seed: number) => {
 };
 
 /** The poster as a data address (or null), fetched with the session's headers. */
-export const posterData = async (poster: string | null | undefined): Promise<string | null> => {
+const posterData = async (poster: string | null | undefined): Promise<string | null> => {
   const {src} = artSrc(poster || null, 200);
   if (!src) return null;
   try {

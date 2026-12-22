@@ -23,7 +23,7 @@ export const seedOf = (text: string | null | undefined) => {
 export const MAX_STARS = 12;
 
 export type SkyPoint = {x: number; y: number; r: number};
-export type Sky = {points: SkyPoint[]; lines: [number, number][]};
+type Sky = {points: SkyPoint[]; lines: [number, number][]};
 
 // n stars (1..12) wandering left to right across the box, each joined to the
 // next, with one side branch from seven up.

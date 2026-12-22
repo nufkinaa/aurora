@@ -1,7 +1,6 @@
 // What "on this device" LOOKS like, in one place: one icon (deviceIcon), one mark for the state
 // of ONE title (mark / setMark: a mint disc when saved, a filling ring while saving, a ring
-// each for waiting, paused and failed), one set of names (words). Read-only over js/offline.js;
-// docs/offline-look.md lists the values for the phone app.
+// each for waiting, paused and failed), one set of names (words). Read-only over js/offline.js.
 // 
 // Cards are only asked about (state.cardMark) while this device holds a copy, a save or a wish.
 import { el, icons, toast, fmtBytes } from "./ui.js";

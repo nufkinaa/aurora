@@ -18,10 +18,10 @@ import {playOnTitle} from './playOnWords';
 
 export const PENDING_MS = 2 * 60 * 1000;
 
-export type PendingPlay = {profileId: string; args: PlayItemArgs; at: number};
+type PendingPlay = {profileId: string; args: PlayItemArgs; at: number};
 let pending: PendingPlay | null = null;
 
-export const setPendingPlay = (p: PendingPlay) => {
+const setPendingPlay = (p: PendingPlay) => {
   pending = p;
 };
 export const clearPendingPlay = () => {

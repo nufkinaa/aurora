@@ -31,19 +31,22 @@ const LANG = {
 const PER_FETCH = 2; // distinct files per language, plenty for one request
 const inflight = new Map(); // "<id>|<lang>" -> promise, so a double press is one fetch
 
-// A library walk is synchronous and not free; every request that lands in
-// the same 400 ms shares one, and no two ever run back to back.
+// Requests that land in the same 400 ms share one look at their folders.
 let scanTimer = null;
 let scanWaiters = [];
-const rescanSoon = () =>
+let scanPaths = [];
+const rescanSoon = (file) =>
   new Promise((resolve) => {
     scanWaiters.push(resolve);
+    scanPaths.push(file);
     if (scanTimer) return;
     scanTimer = setTimeout(() => {
       scanTimer = null;
       const waiters = scanWaiters;
       scanWaiters = [];
-      try { scanner.scan(); } catch {}
+      const paths = scanPaths;
+      scanPaths = [];
+      try { scanner.scan(paths); } catch {}
       for (const w of waiters) w();
     }, 400);
   });
@@ -75,7 +78,7 @@ const fetchFor = async (id, lang) => {
     facts: { fps: facts.video && facts.video.fps, duration: facts.duration },
   });
   if (!written.length) return { tracks: [] };
-  await rescanSoon(); // sidecars get their ids here — one walk for every caller in the same moment
+  await rescanSoon(entry.path); // (sidecars get their ids here)
   // the fresh files are lined up against the video's own text track, if it
   // has one, in the background (media/sublang.js) — the next load of the
   // track is served in time

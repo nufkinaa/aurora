@@ -194,7 +194,7 @@ def data_uri(svg):
 
 
 def mark_uri():
-    """The mark alone, cropped tight - the CSS `.logo-mark` background (site nav, admin, in-app browser)."""
+    """The mark alone, cropped tight - the CSS `.logo-mark` background (site nav, in-app browser)."""
     d, s = beam("mark"); x, y, side = MARK_BOX
     return data_uri(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{x} {y} {side} {side}"><defs>{d}</defs>{s}</svg>')
 
@@ -245,7 +245,7 @@ INSTALLED = (
 FAVICON_RE = re.compile(rb'(<link rel="icon" href=")data:image/svg\+xml,[^"]*(")')
 MARK_RE = re.compile(rb'url\("data:image/svg\+xml,[^"]*"\)(?=[^;{}]*;[ \t]*/\* brand:mark \*/)')
 URI_FILES = [(WEB / "index.html", FAVICON_RE), (WEB / "css/components.css", MARK_RE),
-             (WEB / "admin.html", MARK_RE), (WEB / "browser.html", MARK_RE)]
+             (WEB / "browser.html", MARK_RE)]
 
 
 def install():

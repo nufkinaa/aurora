@@ -21,7 +21,7 @@ export type ScrubIndex = {
   sheets: string[];
 };
 
-export type Tile = {
+type Tile = {
   /** which picture (0 … count-1) */
   i: number;
   /** which sheet it is on */

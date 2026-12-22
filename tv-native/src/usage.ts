@@ -69,8 +69,6 @@ export const setUsageEnabled = (on: boolean) => {
   if (!on) forget();
   else if (queue.length || tel.pending()) arm(); // what was held may go
 };
-/** Is the active profile sending usage stats? (null: not known yet) */
-export const usageAllowed = (): boolean | null => profileAllows;
 
 // What this box is, for the error reports: the model and Android level it
 // already knows (perfTier.ts — required lazily, it imports this file).

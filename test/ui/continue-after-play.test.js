@@ -11,7 +11,7 @@
 //     spot (the server's row), not "new" with no bar;
 //   - the ✕ and its Undo: the card comes back in its place, on the server too.
 const assert = require("node:assert/strict");
-const { suite, player, DESKTOP, PHONE } = require("./helpers");
+const { suite, player, DESKTOP } = require("./helpers");
 const { IDS } = require("../../scripts/ui-test-server");
 
 const ui = suite();
@@ -37,37 +37,35 @@ const rowIs = (page, test, what, timeout = 15000) =>
     throw new Error(`${what}: the row shows ${JSON.stringify(await labels(page))}`);
   });
 
-for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
-  ui.test(`${name}: an episode played to its end from its card — back on Home the series is one card, the next episode`, { viewport }, async ({ page, api, lib, signIn, freshProfile, goto }) => {
-    const p = await freshProfile();
-    await save(api, p, lib.film1.id, 20, 60);
-    await save(api, p, lib.e1.id, 20, 45);
-    await signIn(p);
-    await goto("#/");
-    await page.locator(CARDS).first().waitFor({ timeout: 20000 });
-    assert.match((await labels(page))[0], /S1 E1/);
-    await page.locator(CARDS).first().click();
-    await page.waitForSelector(".player video", { timeout: 20000 });
-    await player.playing(page, { min: 0.3 });
-    // to the end of the episode
-    await page.evaluate(() => { document.querySelector(".player video").currentTime = 43.5; });
-    await page.waitForFunction(() => { const v = document.querySelector(".player video"); return !v || v.ended || v.currentTime > 44.2; }, null, { timeout: 15000 });
-    await player.press(page, "Back");
-    await page.waitForSelector(".player", { state: "detached", timeout: 15000 });
-    if (!/^#\/?$/.test(await page.evaluate(() => location.hash))) await goto("#/");
-    await page.locator(CARDS).first().waitFor({ timeout: 20000 });
-    await rowIs(page, (ls) => ls.filter((l) => /Test Show/.test(l)).length === 1 && ls.some((l) => /S1 E2/.test(l)) && ls.length === 2, "one card for the series, E2");
-    // …and it stays that way once the viewer has been idle (the merge's "idle" moment)
-    await page.waitForTimeout(6000);
-    const seen = await labels(page);
-    assert.equal(seen.filter((l) => /Test Show/.test(l)).length, 1, JSON.stringify(seen));
-    assert.ok(!seen.some((l) => /S1 E1/.test(l)), `E1 still drawn: ${JSON.stringify(seen)}`);
-    const items = await serverRow(api, p);
-    assert.deepEqual(items.map((i) => i.id), [lib.e2.id, lib.film1.id]);
-    assert.equal(items[0].upNext, true);
-    assert.equal(items[0].seriesKey, `s:${IDS.show}`);
-  });
-}
+ui.test("an episode played to its end from its card — back on Home the series is one card, the next episode", { viewport: DESKTOP }, async ({ page, api, lib, signIn, freshProfile, goto }) => {
+  const p = await freshProfile();
+  await save(api, p, lib.film1.id, 20, 60);
+  await save(api, p, lib.e1.id, 20, 45);
+  await signIn(p);
+  await goto("#/");
+  await page.locator(CARDS).first().waitFor({ timeout: 20000 });
+  assert.match((await labels(page))[0], /S1 E1/);
+  await page.locator(CARDS).first().click();
+  await page.waitForSelector(".player video", { timeout: 20000 });
+  await player.playing(page, { min: 0.3 });
+  // to the end of the episode
+  await page.evaluate(() => { document.querySelector(".player video").currentTime = 43.5; });
+  await page.waitForFunction(() => { const v = document.querySelector(".player video"); return !v || v.ended || v.currentTime > 44.2; }, null, { timeout: 15000 });
+  await player.press(page, "Back");
+  await page.waitForSelector(".player", { state: "detached", timeout: 15000 });
+  if (!/^#\/?$/.test(await page.evaluate(() => location.hash))) await goto("#/");
+  await page.locator(CARDS).first().waitFor({ timeout: 20000 });
+  await rowIs(page, (ls) => ls.filter((l) => /Test Show/.test(l)).length === 1 && ls.some((l) => /S1 E2/.test(l)) && ls.length === 2, "one card for the series, E2");
+  // …and it stays that way once the viewer has been idle (the merge's "idle" moment)
+  await page.waitForTimeout(6000);
+  const seen = await labels(page);
+  assert.equal(seen.filter((l) => /Test Show/.test(l)).length, 1, JSON.stringify(seen));
+  assert.ok(!seen.some((l) => /S1 E1/.test(l)), `E1 still drawn: ${JSON.stringify(seen)}`);
+  const items = await serverRow(api, p);
+  assert.deepEqual(items.map((i) => i.id), [lib.e2.id, lib.film1.id]);
+  assert.equal(items[0].upNext, true);
+  assert.equal(items[0].seriesKey, `s:${IDS.show}`);
+});
 
 ui.test("a title opened and left at once keeps its resume point", async ({ page, api, lib, signIn, freshProfile, goto }) => {
   const p = await freshProfile();

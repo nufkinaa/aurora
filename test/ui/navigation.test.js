@@ -26,8 +26,8 @@ const ROUTES = (lib) => ({
   "/movies": { hash: "#/movies", text: "Movies" },
   "/shows": { hash: "#/shows", text: "Shows" },
   "/list": { hash: "#/list", text: "My List" },
-  "/search": { hash: "#/search", selector: '.screen input[type="search"]' },
-  "/search/:q": { hash: "#/search/Test%20Film", lands: "#/search", selector: '.screen input[type="search"]' },
+  "/search": { hash: "#/search", selector: ".screen.finding" },
+  "/search/:q": { hash: "#/search/Test%20Film", lands: "#/search", selector: ".screen.finding", text: "Test Film One" },
   "/movie/:id": { hash: `#/movie/${lib.film1.id}`, text: "Test Film One" },
   "/show/:id": { hash: `#/show/${lib.show.id}`, selector: ".screen .episode-list", text: "Test Show" },
   "/play/:id": { hash: `#/play/${lib.film1.id}`, selector: ".player video" },
@@ -35,7 +35,7 @@ const ROUTES = (lib) => ({
   "/downloads": { hash: "#/downloads", text: "My downloads" },
   "/saved": { hash: "#/saved", text: "On this device" },
   // no such party: a toast, and Home
-  "/party/:code": { hash: "#/party/ZZZZ", lands: "#/", toast: "No party with that code" },
+  "/party/:code": { hash: "#/party/ZZZZ", lands: "#/", toast: "That party has ended" },
   // A catalogue title needs the outside world for everything it shows. With
   // none in reach the page must say so and leave, not hang or throw.
   "/discover/:type/:id": { hash: "#/discover/movie/tt0000001", lands: null, toast: "Couldn't load that title" },
@@ -45,15 +45,18 @@ const ROUTES = (lib) => ({
   "/wrapped": { hash: "#/wrapped", selector: ".screen.wr", text: "AURORA WRAPPED" },
   "/taste": { hash: "#/taste", text: "What's your taste?" },
   "/taste/list": { hash: "#/taste/list", text: "What do you love?" },
-  "/pick": { hash: "#/pick" },
+  "/choose": { hash: "#/choose", text: "Help me choose" },
+  "/pick": { hash: "#/pick", lands: "#/choose" },
+  "/surprise": { hash: "#/surprise", lands: "#/choose" },
+  "/ai": { hash: "#/ai", lands: "#/search" },
   "/new": { hash: "#/new", text: "New in Aurora" },
   // household recommendations: the Show all page, and its "You sent" tab
-  "/household": { hash: "#/household", text: "Recommended by your household" },
+  "/household": { hash: "#/household", text: "From people you know" },
   "/household/sent": { hash: "#/household/sent", text: "You sent" },
   // a franchise in order (the curated list ships with the server)
-  "/franchise/:id": { hash: "#/franchise/toy-story", selector: ".screen .fr-entries", text: "Toy Story 2" },
+  "/franchise/:id": { hash: "#/franchise/toy-story", selector: ".screen .grids .card", text: "Toy Story 2" },
   // the Calendar: a profile with nothing in its list says how to fill it
-  "/calendar": { hash: "#/calendar", text: "Add films and shows to My List" },
+  "/calendar": { hash: "#/calendar", text: "Add shows and films to My List" },
   // a pairing code nobody issued
   "/pair/:code": { hash: "#/pair/ABCD12", text: "That code expired" },
   // {host}/link with no code: the field to type the TV's code into
@@ -139,7 +142,7 @@ ui.test("deep links open straight on their screen after a cold load", async ({ p
 ui.test("Back and Forward walk the history; the Back key leaves a sub-page", async ({ page, goto, signIn, profiles, lib }) => {
   await signIn(profiles.open);
   await goto("#/");
-  await page.click('#nav a[data-route="#/movies"]');
+  await page.click('.bar a[href="#/movies"]');
   await page.waitForSelector('.grid .card[aria-label^="Test Film One"]');
   await page.click('.grid .card[aria-label^="Test Film One"]');
   await page.waitForFunction((id) => location.hash === `#/movie/${id}`, lib.film1.id);
@@ -148,7 +151,7 @@ ui.test("Back and Forward walk the history; the Back key leaves a sub-page", asy
   await page.goBack();
   await page.waitForFunction(() => location.hash === "#/movies");
   await page.waitForSelector('.grid .card[aria-label^="Test Film One"]');
-  assert.equal(await page.locator("#nav a.active[data-route='#/movies']").count(), 1, "the nav marks the screen you came back to");
+  assert.equal(await page.locator('.bar a[href="#/movies"][aria-current="page"]').count(), 1, "the nav marks the screen you came back to");
 
   await page.goForward();
   await page.waitForFunction((id) => location.hash === `#/movie/${id}`, lib.film1.id);
@@ -171,20 +174,6 @@ ui.test("an unknown route and a malformed one both fall back to Home", async ({ 
   await page.waitForSelector(".screen .hero");
 });
 
-ui.test("the phone shell keeps the nav reachable and the page inside the screen", { viewport: PHONE }, async ({ page, goto, signIn, profiles }) => {
-  await signIn(profiles.open);
-  await goto("#/");
-  await assertNoHorizontalOverflow(page, "Home");
-  for (const route of ["#/movies", "#/shows", "#/list"]) {
-    const link = page.locator(`#nav a[data-route="${route}"]`);
-    await link.scrollIntoViewIfNeeded();
-    await link.click();
-    await page.waitForFunction((h) => location.hash === h, route);
-    await waitForScreen(page);
-    await assertNoHorizontalOverflow(page, route);
-  }
-});
-
 // Two renders at once (router.js): Back to Search while the title page is
 // still waiting for its data used to leave BOTH screens in #app — two
 // Search boxes, the late title page drawn under it. The title's own answer
@@ -199,16 +188,15 @@ ui.test("Back while a title page is still loading leaves one screen: the one Bac
   await page.waitForFunction(() => /^#\/movie\//.test(location.hash));
   await page.goBack();
   await page.waitForFunction(() => location.hash === "#/search");
-  await waitForScreen(page, { selector: '.screen input[type="search"]' });
+  await waitForScreen(page, { selector: ".screen.finding" });
   release(); // the title page's answer arrives after Search is up
   await page.waitForTimeout(1500);
   await page.unroute(`**/api/item/${lib.film1.id}*`);
-  assert.equal(await page.locator('.screen input[type="search"]').count(), 1, "one Search box");
   assert.equal(await page.locator("#app .screen").count(), 1, "one screen in #app");
   assert.equal(await page.locator("#app .detail-hero, #app .detail-head").count(), 0, "the late title page is not drawn");
   // and the Search that stayed works
-  await page.locator('.screen input[type="search"]').fill("test film");
-  await page.waitForSelector("#app .screen > .grid .card");
+  await page.locator("#find").fill("test film");
+  await page.waitForSelector("#app .find-best .btn-primary");
 });
 
 ui.run({ concurrency: 2 });
