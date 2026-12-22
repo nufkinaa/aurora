@@ -2,7 +2,7 @@
 // viewer did before goes along — never anything typed but a search that was run. The admin reads
 // it as a timeline (and in Copy for Claude), and whoever sent it hears when it is fixed.
 const assert = require("node:assert/strict");
-const { suite, player, openAdmin, shot } = require("./helpers");
+const { suite, player, openAdmin, shot, PHONE } = require("./helpers");
 
 const ui = suite();
 const SECRET = "hunter2Secret";
