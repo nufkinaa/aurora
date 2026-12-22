@@ -221,55 +221,73 @@ module.exports = {
   "player.airplay": "w",
   "player.audio.dialogue": "wtp",
   "player.audio.night": "wtp",
+  "player.audio.normal": "wt",
   "player.audio.pick": "wtp",
-  "player.autoplay": "tp",
-  "player.back": "tp",
+  "player.autoplay": "p",
+  "player.back": "wtp",
+  "player.end.like": "wt", // the end of a film or a season: one like it,
+  "player.end.rate": "wt", // "How was it?",
+  "player.end.tell": "wt", // and who would like it
+  "player.episodes.open": "wt",
+  "player.episodes.pick": "wt",
+  "player.episodes.season": "wt",
   "player.fullscreen": "w",
-  "player.mute": "wtp",
+  "player.mute": "w",
   "player.next": "wtp",
-  "player.offline": "w", // the settings menu's "Save to this device" row
   "party.ask.close": "w", // the people one asks in to watch together (public/js/recommend.js askTogether)
   "party.ask.link": "w", // start with nobody asked: a link
   "party.ask.person": "w",
   "party.ask.send": "w",
   "player.party": "wtp",
+  "player.party.ask": "w", // Ask somebody in
+  "player.party.end": "wtp",
   "player.party.handover": "wtp",
   "player.party.react": "wtp",
-  "player.party.share": "wtp", // (the phone build only: PHONE in the shared Player.tsx)
+  "player.party.share": "wp", // (the phone build only: PHONE in the shared Player.tsx)
   "player.party.start": "wtp",
   "player.party.tapjoin": "w",
   "player.pip": "w",
-  "player.playpause": "wtp",
+  "player.playpause": "wp",
   "player.playontv": "w", // [phone-remote]
-  "player.quality.pick": "w",
-  "player.recommend": "w", // a film's credits card
+  "player.quality.pick": "wt",
+  "player.offline": "w", // the gear's "Download": onto this device
   "player.replace": "wtp",
+  "player.report": "wtp",
   "player.retry": "wtp",
-  "player.scrub": "wtp",
-  "player.seek.back": "wtp",
-  "player.seek.fwd": "wtp",
+  "player.scrub": "wt",
+  "player.seek.back": "wp",
+  "player.seek.fwd": "wp",
   "player.settings.open": "wtp",
   "player.skipintro": "wtp",
+  "player.skipintro.always": "wt",
+  "player.skipintro.undo": "wtp",
   "player.slowstart.lower": "tp",
   "player.slowstart.wait": "tp",
-  "player.speed.open": "wtp",
+  "player.speed.open": "p",
   "player.speed.pick": "wtp",
   "player.stall.lower": "tp",
   "player.stall.retry": "tp",
   "player.startover": "wtp",
   "player.stillwatching.done": "wtp",
   "player.stillwatching.keep": "wtp",
+  "player.subtitles.another": "wt", // "Not in time?": the next one in that language
+  "player.subtitles.nudge": "wt",
   "player.subtitles.open": "wtp",
+  "player.subtitles.others": "wt",
   "player.subtitles.pick": "wtp",
   "player.subtitles.resync": "wtp",
   "player.subtitles.style": "wtp",
+  "player.subtitles.timing": "wt",
   "player.subtitles.undo": "wtp",
+  "player.undoseek": "wtp",
   "player.franchise.dismiss": "wtp", // the end card's next film in a franchise
   "player.franchise.open": "wtp", // …when it is a show: Open / Choose episode
   "player.franchise.play": "wtp",
-  "player.franchise.save": "wtp",
+  "player.franchise.save": "p",
   "player.upnext.dismiss": "wtp",
   "player.upnext.play": "wtp",
+  "player.versions": "wt", // Other versions: the title's page, at its versions
+  "player.wrong": "wt",
   "player.xray": "wtp",
   // profile
   "profile.add": "wp",
@@ -538,8 +556,6 @@ module.exports = {
   "wrapped.retry": "t",
   "wrapped.share": "wp", // Share / Save the picture (the summary card)
   "wrapped.story": "wp", // the page's Play the story
-  // xray
-  "xray.more": "w",
   // phone — the Android phone app's own controls (tv-native/src/phone)
   "phone.browse.genre": "p", // Browse: the genre chip
   "phone.detail.episodes": "p", // a show's page: All episodes

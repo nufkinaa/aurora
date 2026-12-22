@@ -3,7 +3,7 @@
 // arrives, and the end of a film. (The Share sheet: title.test.js. The page with what you got
 // and what you sent: people.test.js. The rules: test/household.test.js.)
 const assert = require("node:assert/strict");
-const { suite, PHONE, certificatesSeed, shot, signIn: signInAs, goto: gotoOn } = require("./helpers");
+const { suite, PHONE, DESKTOP, player, certificatesSeed, shot, signIn: signInAs, goto: gotoOn } = require("./helpers");
 
 const ui = suite({
   server: { seed: { "cache/certificates.json": certificatesSeed({ film1: 0, film2: 18, show: 7 }) } },
@@ -80,6 +80,25 @@ ui.test("something arrives — a toast with Show, and the row takes it in", { vi
   await page.evaluate(() => { window.__hashes = []; addEventListener("hashchange", () => window.__hashes.push(location.hash)); });
   await page.locator("#toasts .toast", { hasText: "recommended" }).locator(".toast-act").click();
   await page.waitForFunction((id) => window.__hashes.some((h) => h.includes(id)), c.imdbId);
+});
+
+ui.test("a film somebody loved: who would like it, and one press tells them", { viewport: DESKTOP }, async ({ page, signIn, api, lib, srv }) => {
+  const dana = await person(api, "Dana");
+  for (const n of ["Avi", "Ben", "Gil", "Zoe"]) await person(api, n);
+  await signIn(dana);
+  // (the server's guess: Zoe first)
+  await page.route("**/recommend/people*", async (r) => { const got = await (await r.fetch()).json(); for (const p of got.people) if (p.name.startsWith("Zoe")) p.might = 0.02; await r.fulfill({ json: got }); });
+  await player.open(page, srv, lib.film1.id);
+  await player.jump(page, 40); // the last half minute (the film is a minute long)
+  await page.locator(".player .end-words button", { hasText: "Loved it" }).click({ timeout: 20000 });
+  const faces = page.locator(".player .end-face");
+  await faces.first().waitFor();
+  assert.ok((await faces.count()) <= 3);
+  assert.match(await faces.first().textContent(), /Zoe/);
+  await shot(page, "desktop-15-who-would-like-it");
+  await faces.first().click();
+  await page.waitForFunction(() => /Sent/.test(document.querySelector(".player .end-face").textContent));
+  assert.ok(await page.locator(".player video").count(), "the player is still there");
 });
 
 ui.test("in a big household: who might love it stands above everyone; what they loved is said in one line", { viewport: PHONE }, async ({ page, goto, signIn, api, lib }) => {

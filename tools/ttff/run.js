@@ -65,7 +65,7 @@ const SETS = process.argv.map((a, i) => (a === "--set" ? process.argv[i + 1] : n
 const OUT_DIR = path.join(__dirname, ".runs");
 const OUT = path.join(OUT_DIR, `${LABEL}.jsonl`);
 
-const PRIMARY = ".detail-actions > .btn-primary";
+const PRIMARY = '#app [data-ui="detail.play"], .detail-actions > .btn-primary'; // (the title page's Play; the second is the old title page, for an old --tree)
 const NEXT_BTN = '.player .pbtn[aria-label="Next episode"]';
 
 const gotoHash = async (page, origin, hash, selector = "#app .screen", timeout = 60000) => {

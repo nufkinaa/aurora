@@ -157,7 +157,7 @@ const cueLayout = async (page) => {
     await cdp.detach().catch(() => {});
   }
 };
-const dockTop = (page) => page.evaluate(() => document.querySelector(".player .player-bottom").getBoundingClientRect().top);
+const dockTop = (page) => page.evaluate(() => document.querySelector(".player .track-row").getBoundingClientRect().top);
 
 // ---------- the screen's side ----------
 const card = (page, name) => page.locator(`.lf-card[data-key^="${name}|"]`);
@@ -290,15 +290,16 @@ for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
 
     // the player, with what needs a server left out
     assert.match(page.url(), /#\/play\/local-[a-z0-9]+\?local=1$/);
-    assert.equal((await page.textContent(".player .player-title")).trim(), "Holiday Film");
-    assert.equal((await page.textContent(".player .player-subtitle")).trim(), "2024");
-    assert.equal(await page.locator(".player .local-badge").count(), 1);
-    for (const gone of ["Watch together", "AirPlay", "X-Ray", "Next episode"]) assert.equal(await page.locator(`${player.ctrl(gone)}:not(.hidden)`).count(), 0, `${gone} is not offered for a local film`);
-    for (const there of ["Subtitles", "Settings", "Fullscreen", "Back 10 seconds", "Forward 10 seconds"]) assert.equal(await page.locator(player.ctrl(there)).count(), 1, `${there} is there`);
+    assert.equal((await page.textContent(".player .player-name")).trim(), "Holiday Film");
+    assert.equal((await page.textContent(".player .player-sub")).trim(), "On this device");
+    for (const gone of ["AirPlay", "Episodes", "Next episode"]) assert.equal(await page.locator(`${player.ctrl(gone)}:not(.hidden)`).count(), 0, `${gone} is not offered for a local film`);
+    await player.press(page, "Settings");
+    assert.doesNotMatch(await page.locator(".player .player-panel").innerText(), /together|wrong/i);
+    await player.closePanel(page);
     assert.match(await page.evaluate(() => document.querySelector(".player video").currentSrc), /^blob:/);
     if (name === "desktop") {
       await page.waitForTimeout(3000);
-      assert.equal(await page.locator("#toasts .toast", { hasText: "No sound" }).count(), 0);
+      assert.equal(await page.locator(".player .player-note", { hasText: "No sound" }).count(), 0);
     }
 
     // the first subtitle picked with it is on, Hebrew over English
@@ -308,11 +309,10 @@ for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
     assert.ok(s.cue.startsWith(`${RLM}מה שלומך היום?`), JSON.stringify(s.cue));
     assert.match(s.cue, /\nHow are you today\? \d+$/);
 
-    // the menu: every track by language and file, no Resync, the timing row
-    const items = await player.menu(page, "Subtitles");
-    const texts = items.map((i) => i.text);
-    assert.ok(!texts.some((t) => /Resync|Fix timing/.test(t)), `no Resync for a local file: ${texts.join(" | ")}`);
-    assert.deepEqual(texts.filter((t) => / · /.test(t)), ["Hebrew · Holiday.Film.2024.he.srt", "Hebrew · Holiday.Film.2024.heb.srt", "English · Holiday.Film.2024.en.ass"]);
+    // the panel: one line for a language, the other Hebrew file behind it, nothing that needs a server
+    assert.deepEqual((await player.menu(page, "Subtitles")).map((i) => [i.text, i.active]), [["Off", false], ["Hebrew", true], ["English", false]]);
+    await page.click('.player [data-ui="player.subtitles.timing"]');
+    assert.equal(await page.locator('.player [data-ui="player.subtitles.resync"]').count(), 0, "nothing here can match them to the sound");
     await shot(page, `${name}-subtitle-menu`);
 
     // the delay buttons move the cues
@@ -321,13 +321,13 @@ for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
       return [...t.cues].find((c) => /היום\? 6‏?\n/.test(c.text)).startTime;
     });
     assert.equal(await cueStart(), 10);
-    await page.click('.player .menu [aria-label="Subtitles later"]');
-    await page.click('.player .menu [aria-label="Subtitles later"]');
-    assert.equal((await page.textContent(".player .menu .sub-sync .tag")).trim(), "+1.0s");
+    await page.click('.player [aria-label="Subtitles later"]');
+    await page.click('.player [aria-label="Subtitles later"]');
+    assert.equal((await page.textContent(".player .timing-now")).trim(), "1.0 s later");
     assert.equal(await cueStart(), 11);
-    await page.click('.player .menu [aria-label="Reset subtitle timing"]');
+    for (let i = 0; i < 2; i++) await page.click('.player [aria-label="Subtitles earlier"]');
     assert.equal(await cueStart(), 10);
-    await page.keyboard.press("Escape");
+    await player.closePanel(page);
 
     // paused on a cue with the controls up: drawn ABOVE the dock, right to left
     await page.evaluate(() => { const v = document.querySelector(".player video"); v.pause(); v.currentTime = 6.5; });
@@ -346,10 +346,13 @@ for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
     await shot(page, `${name}-hebrew-cue`);
 
     // the Windows-1255 file reads as Hebrew, the .ass as English
-    await player.pick(page, "Subtitles", "Holiday.Film.2024.heb.srt");
+    await player.menu(page, "Subtitles");
+    await page.click('.player [data-ui="player.subtitles.timing"]');
+    await page.click('.player [data-ui="player.subtitles.another"]');
     await waitCue(page, "/בדיקה בעברית 4/.test(cue)");
-    await player.pick(page, "Subtitles", "Holiday.Film.2024.en.ass");
+    await player.pick(page, "Subtitles", "English");
     await waitCue(page, "cue === 'English ass 4'");
+    await player.closePanel(page);
 
     // the keys (desktop): Space plays and pauses, the arrows move 10 s
     if (name === "desktop") {
@@ -383,7 +386,7 @@ ui.test("a file this browser can't play says so on its card before Play — and 
   // and pressing play anyway: the sentence
   await playCard(page, "Not.A.Video.mp4");
   await page.waitForSelector(".player .player-error");
-  assert.equal((await page.textContent(".player .player-error h3")).trim(), "Can't play this file here");
+  assert.equal((await page.textContent(".player .player-error h2")).trim(), "This file can't play here");
   assert.match(await page.textContent(".player .player-error p"), /^This browser can't play this file\. A \.mp4 with H\.264 video and AAC sound plays in every browser/);
   assert.equal(await page.locator('.player .player-error [data-ui="player.retry"]').count(), 0, "no Try again: nothing would change");
   await shot(page, "desktop-unplayable");
@@ -397,7 +400,7 @@ ui.test("a file this browser can't play says so on its card before Play — and 
   // H.264 picture, AC-3 sound: the browser either plays it silently (a note says
   // why) or refuses the file (the card says why) — AC-3 named either way
   await playCard(page, "Dolby.Sound.mkv");
-  const said = page.locator("#toasts .toast", { hasText: "No sound" }).or(page.locator(".player .player-error p"));
+  const said = page.locator(".player .player-note", { hasText: "No sound" }).or(page.locator(".player .player-error p"));
   await said.first().waitFor({ timeout: 20000 });
   assert.match(await said.first().innerText(), /AC-3/);
 });

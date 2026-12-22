@@ -25,7 +25,8 @@ router.get("/api/next-episode", async (req, res) => {
       title: q.title,
       year: q.year,
     });
-    res.json(r);
+    // ("Episode 5" is only what the file is called: the real name, when it is known)
+    res.json(r && r.next && r.next.kind === "library" ? { ...r, next: require("../profiles").realEpisodeName(r.next) } : r);
     // The player asks this while an episode plays: a next episode that is
     // not on disk yet but IS in the download queue goes first now
     // ("watching now", media/dlprio.js).

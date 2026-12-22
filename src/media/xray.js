@@ -1,8 +1,7 @@
 // X-Ray: who is in this, who made it, and what people thought of it — for a
 // title, and for ONE EPISODE of a series.
 //
-// The title page's X-Ray view (public/js/xray.js) replaces everything under
-// the hero with this. The point of the per-episode half is the anthology:
+// The title page's people and the player's "Who is this?" come from here. The point of the per-episode half is the anthology:
 // Black Mirror or Modern Love has no cast of its own — every episode is a
 // different film with different people — so a series-level cast list is
 // either empty or wrong for the episode you are about to watch. Here the
