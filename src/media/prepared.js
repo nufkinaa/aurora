@@ -171,22 +171,6 @@ const argsFor = ({ src, tmp, kind, codec = null, audioIndex = 0, threads = 0, vf
     "-profile:v", "high", "-vf", vf || "scale=-2:'min(1080,ih)'", "-pix_fmt", "yuv420p", ...tail];
 };
 
-// The -vf of an h264 one: its scale, and for an HDR source the live encodes' tone
-// map (media/tonemap.js) without their real-time speed gate. null = it cannot be
-// made right here (HDR and no tone mapping): nothing is made.
-const vfFor = async ({ src, srcMtime, height, hdr }) => {
-  const scale = `scale=-2:${height}`;
-  if (!hdr) return scale;
-  const tm = require("./tonemap");
-  if (!tm.enabled()) return null;
-  const support = await tm.probeSupport().catch(() => null);
-  if (!support || !support.ok) return null;
-  const f = await tm.sourceFacts(`${src}:${srcMtime}`, src, { whole: true });
-  if (!f || !tm.isHdr(f)) return null;
-  const d = tm.decide({ ...f, scale, outHeight: height, available: support, force: true, from: 0 });
-  return d && d.vf ? d.vf : null;
-};
-
 const seams = { spawn: (cmd, args, opts) => spawn(cmd, args, opts), now: () => Date.now() };
 
 /**
@@ -205,7 +189,7 @@ const start = async (job, { threads = 0 } = {}) => {
   if (!out) return { error: `no ${job.kind} copy can be made of this file` };
   let vf = null;
   if (job.kind === "h264") {
-    vf = await vfFor({ src: src.path, srcMtime: src.mtime, height: out.height, hdr: !!(facts.video && facts.video.hdr) });
+    vf = await require("./tonemap").mapped(src.path, `scale=-2:${out.height}`, { whole: true }).catch(() => null);
     if (!vf) return { error: "the picture is HDR and this server cannot tone map it — a grey copy would be worse than the live encode" };
   }
   fs.mkdirSync(DIR, { recursive: true });
@@ -306,7 +290,6 @@ const start = async (job, { threads = 0 } = {}) => {
 };
 
 module.exports = {
-  vfFor,
   get DIR() { return DIR; }, list, usedBytes, ready, forItem, fileFor, remove, reconcile, freeBytes, start, sourceOf, keyOf,
-  _internals: { argsFor, vfFor, fileName, seams, theStore, setStore: (s) => { store = s; }, files, setDir: (d) => { DIR = d; store = null; } },
+  _internals: { argsFor, fileName, seams, theStore, setStore: (s) => { store = s; }, files, setDir: (d) => { DIR = d; store = null; } },
 };

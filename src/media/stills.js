@@ -17,6 +17,13 @@ const walkedMtime = (videoPath) => {
     return null;
   }
 };
+// What a film's still is kept under. (An HDR film's own word: those made before the colours
+// were mapped are grey, and are made again.)
+const keyOf = (videoPath, mtime) => {
+  const { video } = metadata.getCached(videoPath) || {};
+  return `${videoPath}|${mtime}${video && video.hdr ? "|sdr" : ""}`;
+};
+const fileOf = (key) => path.join(STILL_DIR, require("crypto").createHash("md5").update(key).digest("hex") + ".jpg");
 const inflight = new Map(); // file -> Promise<string|null>
 let active = 0;
 const queue = [];
@@ -32,29 +39,23 @@ const runNext = () => {
   });
 };
 
-const generate = (videoPath, outFile) =>
-  new Promise((resolve) => {
-    const meta = metadata.getCached(videoPath);
-    const duration = meta ? meta.duration : 0;
-    const seekTo = duration > 120 ? Math.floor(duration * 0.22) : Math.floor(duration / 2) || 10;
-
-    // (started from a worker thread: lib/spawner.js)
-    spawnerLib()
-      .run(config.FFMPEG, ["-v", "error", "-ss", String(seekTo), "-i", videoPath, "-frames:v", "1", "-vf", "scale=1280:-2", "-q:v", "3", "-y", outFile], { timeoutMs: 30000, maxBuffer: 64 * 1024, name: "still", lower: true })
-      .then((r) => (r.code === 0 ? fs.promises.access(outFile).then(() => outFile, () => null) : null))
-      .then(resolve);
-  });
+// (started from a worker thread: lib/spawner.js; an HDR film's colours are mapped, or its
+// pictures come out grey)
+const shoot = async (videoPath, at, scale, quality, name, outFile) => {
+  const vf = (await require("./tonemap").mapped(videoPath, scale, { from: at }).catch(() => null)) || scale;
+  const r = await spawnerLib().run(config.FFMPEG, ["-v", "error", "-ss", String(at), "-i", videoPath, "-frames:v", "1", "-vf", vf, "-q:v", quality, "-y", outFile], { timeoutMs: 30000, maxBuffer: 64 * 1024, name, lower: true });
+  return r.code === 0 ? fs.promises.access(outFile).then(() => outFile, () => null) : null;
+};
+const generate = (videoPath, outFile) => {
+  const meta = metadata.getCached(videoPath);
+  const duration = meta ? meta.duration : 0;
+  return shoot(videoPath, duration > 120 ? Math.floor(duration * 0.22) : Math.floor(duration / 2) || 10, "scale=1280:-2", "3", "still", outFile);
+};
 
 // A frame at roughly a given second, for the resume prompt. Bucketed to 10 s so a
 // slowly moving resume point doesn't make a new file on every save; 640px, as it is
 // a thumbnail.
-const generateAt = (videoPath, seconds, outFile) =>
-  new Promise((resolve) => {
-    spawnerLib()
-      .run(config.FFMPEG, ["-v", "error", "-ss", String(Math.max(0, Math.floor(seconds))), "-i", videoPath, "-frames:v", "1", "-vf", "scale=640:-2", "-q:v", "4", "-y", outFile], { timeoutMs: 30000, maxBuffer: 64 * 1024, name: "frame", lower: true })
-      .then((r) => (r.code === 0 ? fs.promises.access(outFile).then(() => outFile, () => null) : null))
-      .then(resolve);
-  });
+const generateAt = (videoPath, seconds, outFile) => shoot(videoPath, Math.max(0, Math.floor(seconds)), "scale=640:-2", "4", "frame", outFile);
 
 const getFrame = (videoPath, seconds) => {
   if (!config.ffmpegAvailable) return Promise.resolve(null);
@@ -65,9 +66,7 @@ const getFrame = (videoPath, seconds) => {
     return Promise.resolve(null);
   }
   const bucket = Math.max(0, Math.floor((Number(seconds) || 0) / 10) * 10);
-  const name =
-    require("crypto").createHash("md5").update(`${videoPath}|${mtime}|frame|${bucket}`).digest("hex") + ".jpg";
-  const outFile = path.join(STILL_DIR, name);
+  const outFile = fileOf(`${keyOf(videoPath, mtime)}|frame|${bucket}`);
   if (fs.existsSync(outFile)) return Promise.resolve(outFile);
   const key = `frame|${outFile}`;
   if (inflight.has(key)) return inflight.get(key);
@@ -97,10 +96,9 @@ const getStill = (videoPath) => {
     }
   }
 
-  const name =
-    require("crypto").createHash("md5").update(`${videoPath}|${mtime}`).digest("hex") + ".jpg";
-  const outFile = path.join(STILL_DIR, name);
-  if (made.has(`${videoPath}|${mtime}`) || fs.existsSync(outFile)) return Promise.resolve(outFile);
+  const key = keyOf(videoPath, mtime);
+  const outFile = fileOf(key);
+  if (made.has(key) || fs.existsSync(outFile)) return Promise.resolve(outFile);
 
   if (inflight.has(outFile)) return inflight.get(outFile);
 
@@ -131,7 +129,7 @@ const getStill = (videoPath) => {
 // still is never deleted while its file is unchanged); "not made" is asked again
 // after a minute.
 const MADE_MAX = 20000;
-const made = new Map(); // `${videoPath}|${mtime}` -> true
+const made = new Map(); // keyOf() -> true
 const notYet = new Map(); // videoPath -> checkedAt
 const NOT_YET_MS = 60 * 1000;
 const hasStill = (videoPath, now = Date.now()) => {
@@ -145,10 +143,9 @@ const hasStill = (videoPath, now = Date.now()) => {
       return false;
     }
   }
-  const key = `${videoPath}|${mtime}`;
+  const key = keyOf(videoPath, mtime);
   if (made.has(key)) return true;
-  const name = require("crypto").createHash("md5").update(`${videoPath}|${mtime}`).digest("hex") + ".jpg";
-  if (fs.existsSync(path.join(STILL_DIR, name))) {
+  if (fs.existsSync(fileOf(key))) {
     if (made.size >= MADE_MAX) made.clear();
     made.set(key, true);
     notYet.delete(videoPath);

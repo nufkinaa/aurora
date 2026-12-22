@@ -627,9 +627,11 @@ const markCustom = async (job, dest) => {
     let at = 10;
     try { const meta = await require("./metadata").probeAsync(dest); if (meta && meta.duration) at = Math.max(0, Math.floor(meta.duration * (meta.duration > 120 ? 0.2 : 0.4))); } catch {}
     const out = path.join(folder, "poster.jpg");
+    const scale = "scale=600:900:force_original_aspect_ratio=increase,crop=600:900";
+    const vf = (await require("./tonemap").mapped(dest, scale, { from: at }).catch(() => null)) || scale;
     const r = await require("../lib/spawner").run(config.FFMPEG, [
       "-v", "error", "-ss", String(at), "-i", dest, "-frames:v", "1",
-      "-vf", "scale=600:900:force_original_aspect_ratio=increase,crop=600:900", "-q:v", "3", "-y", out,
+      "-vf", vf, "-q:v", "3", "-y", out,
     ], { timeoutMs: 60000, maxBuffer: 64 * 1024, name: "poster" });
     if (r && r.code !== 0) await fs.promises.rm(out, { force: true }).catch(() => {});
   } catch {}

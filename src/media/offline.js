@@ -550,9 +550,9 @@ const isEncode = (v) => splitV(v).q !== "original";
 
 // An HDR film made smaller is made SDR, its colours mapped, or it comes out grey. Null: this
 // server cannot.
-const colours = async (e, q, meta) => {
+const colours = (e, q, meta) => {
   const height = 2 * Math.round(Math.min(Number(splitV(q).q), meta.height || Infinity) / 2);
-  return require("./prepared").vfFor({ src: e.path, srcMtime: mtimeOf(e.path), height, hdr: true }).catch(() => null);
+  return require("./tonemap").mapped(e.path, `scale=-2:${height}`, { whole: true }).catch(() => null);
 };
 
 const cpuwork = require("./cpuwork");

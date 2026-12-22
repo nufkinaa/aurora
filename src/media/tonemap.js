@@ -499,6 +499,19 @@ const colourFacts = (key, input, opts) => {
   return p;
 };
 
+// For pictures and copies nobody waits for in real time: `scale`, and for an HDR file its
+// colours mapped after it. Null: HDR, and it cannot be mapped here. `from`: where the job
+// starts in the file, in seconds; `whole`: it is worth reading all of a profile 5 film first.
+const mapped = async (file, scale, { from = 0, whole = false } = {}) => {
+  const v = (require("./metadata").getCached(file) || {}).video;
+  if (v && !v.hdr) return scale;
+  const { mtimeMs } = await fs.promises.stat(file);
+  const f = await sourceFacts(`${file}:${Math.floor(mtimeMs)}`, file, { whole });
+  if (f && !isHdr(f) && !(v && v.hdr)) return scale;
+  if (!f || !isHdr(f)) return v && v.hdr ? null : scale;
+  return decide({ ...f, scale, available: await probeSupport(), force: true, from }).vf;
+};
+
 // For a call site: the -vf for this job (starting with the job's own scale filter),
 // or null to leave the job exactly as it was. Logs what it did for an HDR source,
 // once per decision.
@@ -529,6 +542,7 @@ const veto = (f, stderr) => {
 };
 
 module.exports = {
+  mapped,
   veto,
   isHdr,
   hdrKind,
