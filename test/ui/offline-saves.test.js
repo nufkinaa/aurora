@@ -1,5 +1,5 @@
 // Watching with no connection: what is saved on this device (js/offline.js,
-// the worker that plays it, "On this device" in More).
+// the worker that plays it, the Downloads page).
 //   - A save survives what browsers and phones do to pages: it is made in parts,
 //     and after a reload, a closed tab or a dropped line it carries on from the
 //     first missing one. (The test films are small: 128 KB parts here, so a
@@ -49,7 +49,7 @@ ui.test("phone: a reload in the middle of a save — it carries on by itself fro
     });
     let reloaded = false;
     await page.locator('[data-ui="detail.offline"]').first().click();
-    await pick(page, "Original");
+    await pick(page, "Best");
     await until(async () => (await partCount(page)) >= 6, "six parts in");
     const before = await partCount(page);
     assert.equal(before, 6, `${before} parts in before the reload`);
@@ -105,14 +105,14 @@ ui.test("desktop, the cache (as Safari and Firefox save): the line drops in the 
       route.continue().catch(() => {});
     });
     await page.locator('[data-ui="detail.offline"]').first().click();
-    await pick(page, "Original");
-    await go("#/saved", '.device-job[data-state="retrying"]');
-    const row = page.locator('.device-job[data-state="retrying"]');
-    assert.match(await row.innerText(), /Waiting for the connection · \d+%[\s\S]*(trying again|carries on by itself)/);
-    assert.equal(await row.locator("button", { hasText: "Cancel" }).count(), 1);
+    await pick(page, "Best");
+    await go("#/downloads", ".downloads .dl-row");
+    const row = page.locator(".downloads .dl-row");
+    await until(async () => /Test Film One[\s\S]*Waiting for the connection/.test(await row.innerText()), "the line says what it waits for");
     down = false; // the line is back
     await until(async () => !!(await savedRecord(page, film.id)), "the save to carry on and finish", 60000);
-    await page.waitForSelector(".device-jobs.hidden", { state: "attached" });
+    await page.waitForSelector('.downloads .card[data-ui="saved.play"]');
+    assert.equal(await row.count(), 0);
     assert.equal(await partCount(page), 20);
     assert.equal((await savedRecord(page, film.id)).store, "cache");
     assert.deepEqual(errors, []);
@@ -131,7 +131,7 @@ ui.test("phone: minutes watched after a cold start with no server are kept for t
     await first.go(`#/movie/${film.id}`, '[data-ui="detail.offline"]');
     await controlled(first.page);
     await first.page.locator('[data-ui="detail.offline"]').first().click();
-    await pick(first.page, "Original");
+    await pick(first.page, "Best");
     await until(async () => !!(await savedRecord(first.page, film.id)), "saved");
     await first.page.waitForTimeout(800); // (the worker keeps the profiles and the history for an offline boot)
     await first.page.close();
@@ -155,9 +155,8 @@ ui.test("phone: minutes watched after a cold start with no server are kept for t
     // a kids profile on the same phone: none of the grown-up's copies
     const kid = await srv.api.createProfile(`K${Date.now().toString(36).slice(-5)}`, { open: true, kids: { maxAge: 7 } });
     const kidPage = await open(srv, kid, PHONE, { context, set: PARTS });
-    await kidPage.go("#/saved", ".saved-section");
-    await kidPage.page.waitForTimeout(800);
-    assert.equal(await kidPage.page.locator(".saved-section .dl-row").count(), 0, "the kids profile sees no grown-up's copy");
+    await kidPage.go("#/downloads", ".downloads .empty");
+    assert.equal(await kidPage.page.locator('.downloads [data-ui="saved.play"]').count(), 0, "the kids profile sees no grown-up's copy");
     await kidPage.go(`#/play/${film.id}?offline=1`, "#app .screen");
     await kidPage.page.waitForTimeout(1500);
     assert.ok(!/#\/play\//.test(kidPage.page.url()), "and cannot play it by its address");
@@ -179,7 +178,7 @@ ui.test("desktop: Pause keeps what is saved and waits — no carrying on by itse
     const held = new Promise((r) => { release = r; });
     await context.route("**/stream/video/**", async (route) => { if (++n > 5) await held; route.continue().catch(() => {}); });
     await page.locator('[data-ui="detail.offline"]').first().click();
-    await pick(page, "Original");
+    await pick(page, "Best");
     await until(async () => (await partCount(page)) >= 5, "five parts in");
     assert.equal(await page.evaluate(async (id) => (await import("/js/offline.js")).pauseJob(id), film.id), true);
     await until(async () => (await jobState(page)) === "paused", "paused");
@@ -219,8 +218,8 @@ for (const opfs of ["1", "0"]) {
       const usage = await page.evaluate(async () => (await navigator.storage.estimate()).usage || 0);
       await cdp.send("Storage.overrideQuotaForOrigin", { origin: srv.url, quotaSize: usage + 700 * 1024 });
       await page.locator('[data-ui="detail.offline"]').first().click();
-      await pick(page, "Original");
-      await page.locator("#toasts .toast", { hasText: /ran out of room/ }).first().waitFor({ timeout: 60000 });
+      await pick(page, "Best");
+      await page.locator("#toasts .toast", { hasText: /Not enough room on this device/ }).first().waitFor({ timeout: 60000 });
       await until(async () => (await jobState(page)) === "failed", "failed");
       assert.match(await page.evaluate(() => JSON.parse(localStorage.getItem("aurora-offline-jobs"))[0].error), /this device ran out of room for it — free some space, or pick a smaller size/);
       await until(async () => (await partCount(page)) === 0, "nothing half-saved left");
@@ -341,7 +340,7 @@ ui.test("in the player: Settings has Save to this device — one press, the size
     assert.match(await row.innerText(), /Save to this device[\s\S]*plays with no connection/);
     await row.click();
     // the menu steps aside for the size sheet
-    await pick(page, "Original");
+    await pick(page, "Best");
     await until(async () => (await savedIds(page)).includes(srv.lib.film2.id), "the film on the device");
     assert.equal(await page.locator('.player [data-ui="player.offline"]').count(), 0, "the menu closed on the press");
     await openSettings();
@@ -354,7 +353,8 @@ ui.test("in the player: Settings has Save to this device — one press, the size
   }
 });
 
-ui.test("a kids profile on the same device: the grown-up's copy is not on its place, not on a poster, not in its nav — and is still there for the grown-up afterwards", async ({ srv, freshProfile }) => {
+const COPY = '.downloads .card[data-ui="saved.play"]';
+ui.test("a kids profile on the same device: the grown-up's copy is not on its Downloads page — and is still there for the grown-up afterwards", async ({ srv, freshProfile }) => {
   const grown = await freshProfile();
   const kid = await freshProfile({ kids: { maxAge: 7 } });
   const { context, page, errors } = await open(srv, grown, DESKTOP, { hash: "#/saved" });
@@ -366,25 +366,17 @@ ui.test("a kids profile on the same device: the grown-up's copy is not on its pl
   };
   try {
     assert.ok(await save(page, srv.lib.film1.id));
-    await page.waitForSelector(".dev-row");
+    await page.waitForSelector(COPY);
     // the same browser, the child's profile
-    await as(kid, "#/saved");
-    await page.waitForSelector(".saved-section, .saved-empty", { timeout: 20000 });
-    await until(() => page.evaluate(() => !!document.querySelector(".saved-empty")), "the child's place is empty");
+    await as(kid, "#/downloads");
+    await page.waitForSelector(".downloads .empty", { timeout: 20000 });
     assert.deepEqual(await page.evaluate(async () => { const { state } = await import("/js/state.js"); return state.profile && { id: state.profile.id, kids: !!state.profile.kids }; }), { id: kid.id, kids: true }, "the page is the child's");
-    assert.equal(await page.locator(".dev-row, .dev-group").count(), 0, "none of the grown-up's copies");
-    const words = await page.locator(".saved-screen").innerText();
-    assert.doesNotMatch(words, /Test Film One/);
-    assert.doesNotMatch(words, /saved here/, "no count of somebody else's copies");
-    await page.evaluate(() => { location.hash = "#/movies"; });
-    await page.waitForSelector("#app .screen:not(.saved-screen)");
-    await page.waitForTimeout(1500); // (the marks come a moment after the cards)
-    assert.equal(await page.locator('#app .dev-mark[data-state="saved"]').count(), 0, "no mark on a poster");
-    assert.equal(await page.locator('#nav-saved .dev-mark[data-state="saved"], .nav-dev-ring[data-state="saved"]').count(), 0, "no mark in the nav");
+    assert.equal(await page.locator(COPY).count(), 0, "none of the grown-up's copies");
+    assert.doesNotMatch(await page.locator(".downloads").innerText(), /Test Film One|used/, "nor a word of them");
     // nothing was taken away: the grown-up still has it
-    await as(grown, "#/saved");
-    await page.waitForSelector(".dev-row", { timeout: 20000 });
-    assert.match(await page.locator(".dev-row").first().innerText(), /Test Film One/);
+    await as(grown, "#/downloads");
+    await page.waitForSelector(COPY, { timeout: 20000 });
+    assert.match(await page.locator(COPY).first().getAttribute("aria-label"), /Test Film One/);
     assert.deepEqual(await savedIds(page), [srv.lib.film1.id]);
     assert.deepEqual(errors, []);
   } finally {
@@ -394,23 +386,21 @@ ui.test("a kids profile on the same device: the grown-up's copy is not on its pl
 
 const to = (page, hash) => page.evaluate((h) => { location.hash = h; }, hash);
 
-ui.test("no connection, calmly: one line that leads to On this device; what is not here rests; a title page rests instead of failing; the copy plays; the line goes when the connection is back", async ({ srv, freshProfile }) => {
+ui.test("no connection, calmly: one line that leads to Downloads; what is not here rests; a title page rests instead of failing; the copy plays; the line goes when the connection is back", async ({ srv, freshProfile }) => {
   const profile = await freshProfile();
   const { context, page, errors } = await open(srv, profile, DESKTOP, { hash: "#/saved" });
   try {
     const here = srv.lib.film1.id, away = srv.lib.film2.id;
     assert.ok(await save(page, here));
     await to(page, "#/movies");
-    // (a card says its title — and, when it is here, "on this device" — in its name)
     const card = (title) => `#app .card[aria-label^="${title}"]`;
     await page.waitForSelector(card("Test Film Two"));
-    await until(() => page.evaluate(() => !!document.querySelector(".card .dev-mark")), "the mark on the saved film");
     assert.equal(await page.locator("#offline-banner").count(), 0);
 
     await context.setOffline(true);
     const line = page.locator("#offline-banner");
     await line.waitFor({ timeout: 30000 });
-    assert.match(await line.innerText(), /^No connection\s*On this device$/);
+    assert.match(await line.innerText(), /^No connection\s*Downloads$/);
     assert.equal(await line.getAttribute("role"), "status");
     assert.ok(await page.evaluate(() => document.documentElement.classList.contains("net-off")));
     // what is on the device stays bright, what is not rests
@@ -420,16 +410,14 @@ ui.test("no connection, calmly: one line that leads to On this device; what is n
 
     // a title that is not here: its page rests — no spinner, no raw words, no jump Home
     await to(page, `#/movie/${away}`);
-    const rest = page.locator(".rest-page");
+    const rest = page.locator("#app .empty.rest");
     await rest.waitFor();
-    assert.equal(await rest.getAttribute("data-here"), "0");
-    assert.match(await rest.innerText(), /No connection[\s\S]*Test Film Two[\s\S]*isn't on this device, so it waits for the connection/i);
-    assert.deepEqual(await rest.locator(".rest-actions button").evaluateAll((els) => els.map((e) => e.dataset.ui)), ["saved.rest.open", "saved.rest.retry"]);
+    assert.match(await rest.innerText(), /Test Film Two[\s\S]*isn't on this device, so it waits for the connection/i);
+    assert.deepEqual(await rest.locator("button").evaluateAll((els) => els.map((e) => e.dataset.ui)), ["saved.rest.open", "saved.rest.retry"]);
 
     // a title that IS here: its page opens as ever and says so…
     await to(page, `#/movie/${here}`);
-    await until(() => page.evaluate(() => /Test Film One[\s\S]*Saved on this device/.test(document.querySelector("#app").innerText)), "the saved film's page");
-    assert.equal(await page.locator(".rest-page").count(), 0);
+    await until(() => page.evaluate(() => /Test Film One/.test(document.querySelector("#app .screen")?.innerText || "") && !!document.querySelector('#app [data-ui="saved.rest.play"], #app .title-page [data-ui="detail.play"]')), "the saved film's page");
     // …and Play plays the copy on this device — not a player that waits for a server that is not there
     await to(page, `#/play/${here}`);
     await page.waitForFunction(() => { const v = document.querySelector(".player video"); return v && v.currentTime > 0.3; }, null, { timeout: 30000 });
@@ -441,16 +429,15 @@ ui.test("no connection, calmly: one line that leads to On this device; what is n
     await to(page, "#/movies");
     await page.waitForSelector(card("Test Film Two"));
     await page.reload({ waitUntil: "domcontentloaded" });
-    await until(() => page.evaluate(() => !!document.querySelector("#app .rest-page, #app .card")), "the shelf or a resting page — not a blank", 30000);
-    if (await rest.count()) assert.match(await rest.innerText(), /No connection[\s\S]*This page is resting[\s\S]*On this device[\s\S]*Try again/i);
+    await until(() => page.evaluate(() => !!document.querySelector("#app .rest, #app .card")), "the shelf or a resting page — not a blank", 30000);
+    if (await rest.count()) assert.match(await rest.innerText(), /No connection[\s\S]*waits for the connection[\s\S]*Try again/i);
     await line.waitFor({ timeout: 30000 });
 
     // the player asked for what is not here: one calm line, and back where you were
-    await to(page, "#/saved");
-    await page.waitForSelector(".saved-screen, .saved-section");
-    // (already there: the line's link has nowhere to lead, and gives way)
-    await until(async () => !(await line.locator("a").isVisible()), "the line's link gives way on the place itself");
-    assert.match(await line.innerText(), /^No connection$/);
+    await to(page, "#/downloads");
+    await page.waitForSelector(COPY);
+    // (the page itself says there is no connection: the line gives way)
+    await until(async () => !(await line.isVisible()), "the line gives way on Downloads");
     await to(page, `#/play/${away}`);
     await until(() => page.evaluate(() => /isn't on this device — it plays when the connection is back/.test(document.getElementById("toasts").innerText)), "the calm line");
     await until(() => page.evaluate(() => !/^#\/play\//.test(location.hash)), "back out of the player");

@@ -20,6 +20,7 @@ import { askCancelDownload } from "../dlcancel.js";
 import { whenWords, shareOf } from "../onway.js";
 import { yourFilesSection } from "../localview.js";
 import { sinceWords } from "../settings/lines.js";
+import { timeLeft } from "../components.js";
 
 const DAY = 86400e3;
 const FAILED_FOR = 7 * DAY; // a failed one is forgotten
@@ -205,7 +206,7 @@ export const renderDownloads = async (root) => {
     const q = queued.get(it.id);
     return q && (!p || (q.at || 0) >= (p.updatedAt || 0)) ? q.position : p && !p.finished ? p.position : 0;
   };
-  const facts = (it) => [it.done ? "Watched" : it.pos > 10 && it.duration > it.pos ? `${Math.max(1, Math.round((it.duration - it.pos) / 60))} min left` : null, it.sizeBytes ? fmtBytes(it.sizeBytes) : null].filter(Boolean).join(" · ");
+  const facts = (it) => [it.done ? "Watched" : it.pos > 10 && it.duration > it.pos ? timeLeft({ position: it.pos, duration: it.duration }) : null, it.sizeBytes ? fmtBytes(it.sizeBytes) : null].filter(Boolean).join(" · ");
   const play = (it) => navigate(`#/play/${it.id}?offline=1`);
   const copyCards = () => {
     const groups = new Map();

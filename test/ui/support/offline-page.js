@@ -49,11 +49,8 @@ const until = async (fn, what, ms = 60000) => {
   }
 };
 
-// the size sheet: one press on `label`
-const pick = async (page, label) => {
-  await page.waitForSelector(".offline-sheet .offline-opt");
-  await page.locator(".offline-sheet .offline-opt", { hasText: label }).first().click();
-};
+// "How big should downloads be?" (asked once on a device): one press on `label`
+const pick = (page, label) => page.locator('.pick-one [data-ui="download.size"]', { hasText: label }).first().click();
 // a copy on the device, the way a press makes it -> its quality
 const save = (page, id, quality = "original") => page.evaluate(async ({ id, quality }) => {
   const o = await import("/js/offline.js");
