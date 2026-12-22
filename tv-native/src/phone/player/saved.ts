@@ -55,7 +55,7 @@ export const addSaved = (copy: Saved, next: Saved | null) => (p: Session) => {
   };
   p.failed = e => {
     failed(e);
-    if (p.s.error) p.set({error: "This copy doesn't play. Save it again"});
+    if (p.s.error) p.set({error: "This copy doesn't play. Download it again"});
   };
 };
 

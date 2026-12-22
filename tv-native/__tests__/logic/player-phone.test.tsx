@@ -1,6 +1,7 @@
 // The phone's player over the same engine: what a finger does, what the phone itself does (turned, locked,
 // called, put away), what the film asks at its end, and a copy that plays with no server.
 import React from 'react';
+import {AppState} from 'react-native';
 import {act} from 'react-test-renderer';
 
 const mockHeard: Record<string, ((v?: unknown) => void)[]> = {};
@@ -50,6 +51,8 @@ import * as line from '../../src/realtime';
 import {OfflinePlayerView} from '../../src/phone/screens/OfflinePlayer';
 
 const hear = (name: string, v?: unknown) => act(async () => [...(mockHeard[name] || [])].forEach(fn => fn(v)));
+const appState = jest.spyOn(AppState, 'addEventListener');
+const front = () => act(async () => appState.mock.calls.forEach(([, fn]) => (fn as (to: string) => void)('active')));
 const film_ = () => mockVideo.props;
 const sought = () => mockVideo.seeks[mockVideo.seeks.length - 1];
 
@@ -229,6 +232,13 @@ test('headphones pulled out pause it; a call pauses it and gives it back; put aw
   await hear('away');
   expect(film_().paused).toBe(true);
   expect(words()).toContain('Play');
+  // back in front, the player starts by itself for a moment: that is nobody's press
+  await front();
+  await act(async () => film_().onPlaybackStateChanged({isPlaying: true}));
+  expect(film_().paused).toBe(true);
+  await wait(4000);
+  await act(async () => film_().onPlaybackStateChanged({isPlaying: true})); // the headphones' button
+  expect(film_().paused).toBe(false);
 });
 
 test('in the small window only the film is drawn', async () => {

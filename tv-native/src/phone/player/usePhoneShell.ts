@@ -15,6 +15,7 @@ const RELAYOUT_MS = 80;
 const UNLOCK_MS = 3500;
 const STANDS_MS = 1200;
 const JUST_MS = 600;
+const BACK_MS = 3000;
 // a phone is held closer than a television
 const WORDS = 0.84;
 const CARD_TALL = 150;
@@ -36,6 +37,7 @@ export const usePhoneShell = (p: Session) => {
   const [inPip, setInPip] = useState(false);
   const [asks, setAsks] = useState(0); // the button that opens the lock is on the screen
   const showUnlock = () => setAsks(Date.now());
+  const backAt = useRef(0); // when the app was last in front again
   useEffect(() => {
     if (!asks) return;
     const t = setTimeout(() => setAsks(0), UNLOCK_MS);
@@ -61,7 +63,9 @@ export const usePhoneShell = (p: Session) => {
       // where it was until someone presses play: nothing starts by itself in a pocket or on a bus.
       onAway(() => p.set({paused: true, controls: true})),
     ];
+    const front = AppState.addEventListener('change', to => to === 'active' && (backAt.current = Date.now()));
     return () => {
+      front.remove();
       for (const stop of off) stop();
       letGo(p);
       phoneNative.setPip(false);
@@ -130,8 +134,10 @@ export const usePhoneShell = (p: Session) => {
         look = null;
         if (isPlaying) {
           held = false;
-          // (a pause pressed a moment ago has not reached it yet)
-          if (p.s.paused && !party.current && p.s.pictured && Date.now() - (p.s.flash?.n || 0) > JUST_MS) p.set({paused: false});
+          // (a pause of a moment ago has not reached it yet; nor has the one of a screen that was off:
+          // the player goes on by itself for a moment when the app is in front again)
+          const t = Date.now();
+          if (p.s.paused && !party.current && p.s.pictured && t - (p.s.flash?.n || 0) > JUST_MS && t - backAt.current > BACK_MS) p.set({paused: false});
           return;
         }
         look = setTimeout(() => {
