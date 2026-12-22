@@ -32,6 +32,8 @@ export type CalendarEntry = {
   detail: string | null;
   season?: number;
   episode?: number;
+  /** each one that came out that day */
+  episodes?: {season: number; episode: number}[];
   /** "In My List · Following" */
   why: string;
   out: boolean;
@@ -259,11 +261,14 @@ export const loadCalendarView = async (): Promise<CalendarView> => {
 export const saveCalendarView = (v: CalendarView) => AsyncStorage.setItem(VIEW_KEY, v).catch(() => {});
 
 // ---- the two requests ----
-export const loadCalendar = (profileId: string, locale = deviceLocale(), tz = deviceTimeZone()) =>
+// `month` false: the days without the month's grid (My List's "Coming up").
+export const loadCalendar = (profileId: string, locale = deviceLocale(), tz = deviceTimeZone(), month = true) =>
   apiRequest<Calendar>(
     // (grid=1: the month's days and the next-up line — sent only when asked for)
-    `/api/profiles/${encodeURIComponent(profileId)}/calendar?grid=1&locale=${encodeURIComponent(locale)}${tz ? `&tz=${encodeURIComponent(tz)}` : ''}`,
+    `/api/profiles/${encodeURIComponent(profileId)}/calendar?${month ? 'grid=1&' : ''}locale=${encodeURIComponent(locale)}${tz ? `&tz=${encodeURIComponent(tz)}` : ''}`,
   );
+
+export const loadComingUp = (profileId: string) => loadCalendar(profileId, undefined, undefined, false);
 
 export const saveFromCalendar = (profileId: string, e: CalendarEntry) =>
   apiPost<CalendarSaveResult>(`/api/profiles/${encodeURIComponent(profileId)}/calendar/save`, e.save);

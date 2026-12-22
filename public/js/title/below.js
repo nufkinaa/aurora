@@ -13,7 +13,7 @@ import { asItem } from "./data.js";
 // "Second of three. Before this: Before Sunrise"
 const ORDER = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth"];
 const COUNT = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
-export const seriesWords = (at, total, before, after) => {
+const seriesWords = (at, total, before, after) => {
   const place = total <= 10 ? `${ORDER[at - 1]} of ${COUNT[total]}` : `Number ${at} of ${total}`;
   const next = before ? `Before this: ${before}` : after ? `After this: ${after}` : "";
   return [place, next].filter(Boolean).join(". ");

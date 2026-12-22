@@ -639,7 +639,7 @@ const partsHere = async (id) => {
 // and Background Fetch stay in the cache, and the worker reads either. localStorage
 // "aurora-offline-opfs": "0" never, "1" always.
 const OPFS_DIR = "aurora-offline";
-export const opfsUsed = () => {
+const opfsUsed = () => {
   try {
     const k = ls.get("aurora-offline-opfs");
     if (k === "0") return false;
@@ -1047,7 +1047,7 @@ const waitForLine = (ms, signal) => new Promise((resolve) => {
 //   introMark  the household's hand-marked intro
 //   xray       cast, crew and ratings (text only)
 // Best effort. `extrasAt` says it was tried, so backfill does not ask forever.
-export const extrasFor = async (item) => {
+const extrasFor = async (item) => {
   const out = {};
   const show = !!item.showId;
   if (show) {

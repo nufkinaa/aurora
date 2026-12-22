@@ -1,0 +1,143 @@
+// What the native player says: loaded, the place it is at once a second, the first picture, the end.
+import type {OnLoadData, OnProgressData} from 'react-native-video';
+import {noteLie, noteLineKbps} from '../../av';
+import {silentLie} from '../../avCaps';
+import {party, PartyStateMsg, serverNow} from '../../party';
+import {phoneNative} from '../../phone/native';
+import {seekResumed, seeking} from '../../telemetry';
+import {trail} from '../../trail';
+import {toContent, toMedia} from '../clock';
+import {filmKbpsOf, fillStep} from '../lineRoom';
+import {settleHolds} from '../scrubAccel';
+import {PHONE, Session} from '../session';
+import {tuning} from '../tuning';
+import {nextTick} from './next';
+
+const MAX_RECOVERIES = 4;
+const RECOVERY_WINDOW_MS = 30000;
+
+export const addEvents = (p: Session) => {
+  p.onLoad = (d: OnLoadData) => {
+    if (PHONE && d.naturalSize && d.naturalSize.width > 0 && d.naturalSize.height > 0) {
+      p.shape = {w: d.naturalSize.width, h: d.naturalSize.height};
+      phoneNative.setPip(!p.s.paused, p.shape.w, p.shape.h);
+    }
+    if (!p.steps.byte) p.steps.byte = Date.now();
+    p.loadedUri = p.s.uri;
+    // Played as it is on this TV's own word, and nothing here took its sound: the player would play it
+    // silent instead of failing. The server's copy, whose sound is made to fit, from the same second.
+    const lie = silentLie(d.audioTracks as {selected?: boolean}[] | undefined, p.decision, p.facts.audioCodec);
+    const base = p.s.item?.transcodeBase;
+    if (lie && base && !p.s.onServer) {
+      console.log('[av] the sound did not play here:', JSON.stringify(lie));
+      noteLie(lie);
+      p.decision = null;
+      const at = p.resumeAt > 0 ? p.resumeAt : p.startAt ? p.startAt.ms / 1000 : p.cur;
+      p.resumeAt = 0;
+      p.switched = true;
+      p.mark('decision', {mode: 'copy', why: 'silent'});
+      return p.startStream(base, at, 'copy');
+    }
+    // A stream still being made only knows what it has so far: the title's own length is the honest one.
+    p.localDur = d.duration || 0;
+    p.dur = Math.max(p.clockBase + p.localDur, p.s.item?.duration || 0);
+    p.loaded = true;
+    p.set({duration: p.dur, buffering: false, seekPreview: null});
+    if (p.pendingLand) {
+      // the party as it is NOW: the answer to the joining is seconds old by the time the film has loaded
+      const now = party.current;
+      const waiting = now?.waiting || [];
+      const land: PartyStateMsg = now?.state
+        ? {...now.state, now: serverNow(), kind: waiting.length ? 'wait' : 'sync', waiting, rejoined: true}
+        : p.pendingLand;
+      p.pendingLand = null;
+      p.resumeAt = p.from = 0; // their place, not the saved one
+      setTimeout(() => !p.gone && p.applyParty(land, false), 50);
+    }
+    if (p.resumeAt <= 0) return;
+    const at = p.resumeAt;
+    p.resumeAt = 0;
+    if (p.isTorrent || p.s.onServer) {
+      // (the place may not be in what there is yet: the seek knows what to do then)
+      p.pendingSeek = at;
+      return p.commitSeek();
+    }
+    p.video.current?.seek(toMedia(p.clockBase, at));
+    p.cur = p.clockCur = at;
+    p.clockAt = Date.now();
+    p.set({current: at});
+  };
+
+  let path = '';
+  p.onProgress = (d: OnProgressData) => {
+    const now = Date.now();
+    const at = toContent(p.clockBase, d.currentTime);
+    const step = at - p.lastStep;
+    p.lastStep = p.cur = p.clockCur = at;
+    p.clockAt = p.lastProgressAt = now;
+    if (p.landed == null) p.landed = at;
+    else if (Math.abs(at - p.landed) > 2) p.moved = true;
+    p.watch.tick(at, {playing: !p.s.paused && !p.s.buffering && p.pendingSeek == null, rate: p.s.rate || 1});
+    if (seeking()) seekResumed(at);
+    p.buf = toContent(p.clockBase, d.playableDuration || 0);
+    // how fast the line is, from how fast this source fills
+    if (!p.isTorrent && tuning().realBuffer) {
+      const line = fillStep(p.fill, {now, edge: p.buf, cur: at, armedAt: p.armedAt, filmKbps: filmKbpsOf(p.s.item)});
+      p.fill = line.fill;
+      if (line.kbps != null) noteLineKbps(line.kbps);
+    }
+    if (d.currentTime > 0) p.everPlayed = true;
+    // seconds this device has really played of this way of getting the film
+    const way = p.s.onServer ? p.codec : 'direct';
+    if (way !== path) {
+      path = way;
+      p.pathPlayed = 0;
+    }
+    if (step > 0 && step <= 4) p.pathPlayed += step;
+    // a server stream grows as it is made, and so does what can be reached in it
+    if (p.s.onServer && d.seekableDuration && d.seekableDuration > p.localDur) {
+      p.localDur = d.seekableDuration;
+      const grown = toContent(p.clockBase, d.seekableDuration);
+      if (grown > p.dur) {
+        p.dur = grown;
+        if (p.s.controls) p.set({duration: grown});
+      }
+    }
+    if (d.currentTime > 2) p.recoveries = 0;
+    // Drawn only while the bar is there, and never over a seek that is on its way.
+    if (p.s.controls && p.pendingSeek == null && p.s.seekPreview == null) {
+      if (settleHolds(p.settle, at, now)) p.set({buffered: p.buf});
+      else {
+        p.settle = null;
+        p.set({current: at, buffered: p.buf});
+      }
+    }
+    p.lookForSkip();
+    nextTick(p);
+    p.endTick();
+    if (d.currentTime > 0) p.firstPicture();
+  };
+
+  p.onEnd = () => {
+    trail('play', {e: 'ended', at: Math.round(p.cur)});
+    // Far before the end: a stream that was cut short, not the end of the film. Again from there, a few
+    // times at most (a length on paper may simply be too long), and never from the beginning.
+    const base = p.streamBase();
+    if (p.s.onServer && base && p.dur && p.dur - p.cur > 90) {
+      const now = Date.now();
+      if (now - p.lastRecoveryAt > RECOVERY_WINDOW_MS) p.recoveries = 0;
+      if (p.recoveries < MAX_RECOVERIES) {
+        p.recoveries += 1;
+        p.lastRecoveryAt = now;
+        p.startStreamAt(base, p.cur, p.codec).then(ok => {
+          if (ok || p.gone) return;
+          p.set({buffering: false});
+          p.filmOver();
+        });
+        return;
+      }
+    }
+    p.save();
+    p.filmOver();
+  };
+};

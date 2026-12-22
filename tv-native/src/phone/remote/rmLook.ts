@@ -6,7 +6,7 @@
 // its body (RG_BODY) over one even veil of the old sheen's mean lightness, the rim's dim top, the
 // violet / mint split down its two ends and the lit foot as its border colours, and (screens/Remote.tsx)
 // the nav's shadows and GlassRim's ring and glint on the panes that stand alone.
-import {RG_BODY, RG_LINES} from '../theme';
+import {RG_BODY, RG_LINES} from '../old/theme';
 
 export const RM = {
   accent: '#8b7bff',

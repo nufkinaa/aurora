@@ -7,7 +7,6 @@
 // profile is always told `enabled: false`, src/lib/kids.js), so it is dropped
 // when the profile is left (profileScope.ts). A failed ask is silent — it
 // reads as "no AI" — and is NOT kept, so the next look asks again.
-import {useEffect, useState} from 'react';
 import {api} from '../api';
 import {registerProfileCache} from '../profileScope';
 
@@ -43,16 +42,3 @@ export function aiEnabled(): Promise<boolean> {
 
 /** What is known without asking (null: nobody has asked yet for this profile). */
 export const aiKnown = (): boolean | null => known;
-
-/** For a list that names "AI pick": false until the server says yes. */
-export function useAiEnabled(): boolean {
-  const [on, setOn] = useState(known === true);
-  useEffect(() => {
-    let live = true;
-    aiEnabled().then(v => live && setOn(v));
-    return () => {
-      live = false;
-    };
-  }, []);
-  return on;
-}

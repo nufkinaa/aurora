@@ -100,10 +100,6 @@ export const warmTitle = (item, { art = false } = {}) => {
 
 // The billboard's current title, once it has held still for a moment.
 let heroCurrent = null;
-export const warmHero = (item) => {
-  heroCurrent = item;
-  setTimeout(() => { if (heroCurrent === item) warmTitle(item); }, 1500);
-};
 
 // After Home painted: the two most recent Continue Watching titles that
 // aren't effectively done (a film at 95%+, anything marked finished), plus

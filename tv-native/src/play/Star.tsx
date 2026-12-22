@@ -11,7 +11,3 @@ export const GLOW_SRC = require('../assets/play-glow.png');
 export function Star({size = 16, color = PLAY.gold, style}: {size?: number; color?: string; style?: StyleProp<ImageStyle>}) {
   return <Image source={STAR_SRC} fadeDuration={0} style={[{width: size, height: size, tintColor: color}, style]} />;
 }
-
-export function Glow({size = 64, color = PLAY.gold, opacity = 1, style}: {size?: number; color?: string; opacity?: number; style?: StyleProp<ImageStyle>}) {
-  return <Image source={GLOW_SRC} fadeDuration={0} style={[{width: size, height: size, tintColor: color, opacity}, style]} />;
-}

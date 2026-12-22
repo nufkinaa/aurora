@@ -55,13 +55,13 @@ import {uiHit} from '../../telemetry'; // [analytics]
 import {KEEP, TasteCard, TasteSession, Verdict} from '../../tasteSession';
 import {phoneNative} from '../native';
 import type {PhoneStackParamList} from '../navigation';
-import {useBarTop} from '../ui/TopBar';
-import {BackBar, usePageTop, useSolidBar} from '../ui/PageHead';
-import {useTabBarSpace} from '../ui/TabBar';
-import {artSrc} from '../ui/Cards';
+import {useBarTop} from '../old/TopBar';
+import {BackBar, usePageTop, useSolidBar} from '../old/PageHead';
+import {useDockSpace} from '../ui/Dock';
+import {artSrc} from '../old/Cards';
 import {gridColumns} from '../ui/Grid';
 import Tap from '../ui/Tap';
-import {ChipButton, GlassButton, PrimaryButton} from '../ui/Buttons';
+import {ChipButton, GlassButton, PrimaryButton} from '../old/Buttons';
 import {
   cardLabel,
   cardMeta,
@@ -83,7 +83,7 @@ import {
   TasteTitle,
   TILT,
 } from '../tasteSwipe';
-import {colors, GUTTER} from '../theme';
+import {colors, GUTTER} from '../old/theme';
 import Burst from '../../play/Burst';
 import Meter from '../../play/Meter';
 import SkyLines from '../../play/SkyLines';
@@ -163,7 +163,7 @@ function AnswerKey({verdict, onPress, off, hit, calm}: {verdict: Verdict; onPres
   const uiId = verdict === 'love' ? 'taste.love' : verdict === 'nope' ? 'taste.nope' : 'taste.skip';
   const press = usePress(calm);
   return (
-    <Tap uiId={uiId} flat rippleColor="rgba(0,0,0,0)" disabled={off} accessibilityRole="button" accessibilityLabel={LABEL[verdict]} onPress={onPress} onPressIn={press.onPressIn} onPressOut={press.onPressOut} style={s.answer}>
+    <Tap uiId={uiId} flat disabled={off} accessibilityRole="button" accessibilityLabel={LABEL[verdict]} onPress={onPress} onPressIn={press.onPressIn} onPressOut={press.onPressOut} style={s.answer}>
       <Animated.View
         style={[
           s.disc,
@@ -300,7 +300,7 @@ function Reward({session, dry, calm, width, onMore, onDone, onNumber}: {
 export default function Taste({navigation}: NativeStackScreenProps<PhoneStackParamList, 'Taste'>) {
   const {profileId} = useApp();
   const barTop = useBarTop();
-  const bottom = useTabBarSpace();
+  const bottom = useDockSpace();
   const win = useWindowDimensions();
   const front = useInFront(navigation as never);
   const session = useRef(new TasteSession()).current;
@@ -766,7 +766,7 @@ export function TasteList({navigation}: NativeStackScreenProps<PhoneStackParamLi
   const {profileId} = useApp();
   const bar = useSolidBar();
   const top = usePageTop();
-  const bottom = useTabBarSpace();
+  const bottom = useDockSpace();
   const {width} = useWindowDimensions();
   const [pool, setPool] = useState<TasteTitle[] | null>(null);
   const [nopes, setNopes] = useState<TasteTitle[]>([]);
@@ -898,7 +898,7 @@ export function TasteList({navigation}: NativeStackScreenProps<PhoneStackParamLi
       {err ? (
         <View style={[s.center, {paddingTop: top}]}>
           <Text style={s.endText}>Couldn't load titles — try again in a moment.</Text>
-          <GlassButton uiId="phone.taste.retry" small label="Try again" icon="refresh" onPress={load} style={{marginTop: 8}} />
+          <GlassButton uiId="phone.taste.retry" small label="Try again" icon="replay" onPress={load} style={{marginTop: 8}} />
         </View>
       ) : !pool ? (
         <ActivityIndicator color={colors.text} style={{marginTop: top + 20}} />

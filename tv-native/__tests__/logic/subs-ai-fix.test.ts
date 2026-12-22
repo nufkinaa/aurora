@@ -1,19 +1,13 @@
-// "Fix timing" and its way back, and the Hebrew track the server translates
-// with AI (2026-11-09) — the TV's and the phone's player (the phone uses this
-// player as it is): the menu's words, when the file's own timing is offered,
-// the toasts, and the translated track arriving mid-film and switching on for
-// the viewer who was waiting for Hebrew (playback/resync.ts, subTracks.ts).
+// The Hebrew track the server translates by AI, arriving while the film plays, and when the way back
+// from a matched timing is offered (playback/resync.ts, subTracks.ts).
 import {bestTrackIndex, langOf} from '../../src/lang';
 import {autoPick, buildTracks, followPick, PickPrefs} from '../../src/playback/subTracks';
 import {
-  aiPendingToast,
-  foundToast,
+  aiPending,
   mergeSubInfo,
   ORIGINAL_TIMING,
   resyncMode,
-  resyncRowLabel,
   undoable,
-  UNDO_LABEL,
 } from '../../src/playback/resync';
 
 const P = (o: Partial<PickPrefs> = {}): PickPrefs => ({
@@ -26,13 +20,11 @@ const P = (o: Partial<PickPrefs> = {}): PickPrefs => ({
   ...o,
 });
 
-describe('Fix timing (the website’s words)', () => {
-  test('a library track: "Fix timing", "Listening to the film…" while it runs; a stream’s: "Reload subtitles"', () => {
-    const lib = resyncMode({isTorrent: false, url: '/stream/subtitle/abc'});
-    expect(resyncRowLabel(lib, false)).toBe('⟲  Fix timing');
-    expect(resyncRowLabel(lib, true)).toBe('⟲  Listening to the film…');
-    expect(resyncRowLabel(resyncMode({isTorrent: true, url: '/stream/torrent/x/0/sub'}), false)).toBe('⟲  Reload subtitles');
-    expect(resyncRowLabel(resyncMode({isTorrent: false, url: 'file:///sdcard/x.srt'}), false)).toBe('⟲  Reload subtitles');
+describe('Not in time?', () => {
+  test('a library track is matched to the sound; a stream’s, or a file of this device, is loaded again', () => {
+    expect(resyncMode({isTorrent: false, url: '/stream/subtitle/abc'})).toBe('audio');
+    expect(resyncMode({isTorrent: true, url: '/stream/torrent/x/0/sub'})).toBe('reload');
+    expect(resyncMode({isTorrent: false, url: 'file:///sdcard/x.srt'})).toBe('reload');
   });
   test('the file’s own timing is offered when the track is served moved — by a Fix timing or by the server’s own check', () => {
     expect(undoable('audio', {verdict: 'moved', by: 'audio', resync: true})).toBe(true);
@@ -43,7 +35,6 @@ describe('Fix timing (the website’s words)', () => {
     expect(undoable('audio', null)).toBe(false);
     expect(undoable('audio', undefined)).toBe(false);
     expect(undoable('reload', {verdict: 'moved'})).toBe(false);
-    expect(UNDO_LABEL).toBe("↺  Use the file's own timing");
   });
   test('after the way back the track reads as the original, and the row goes away', () => {
     expect(ORIGINAL_TIMING.verdict).toBe('original');
@@ -55,12 +46,12 @@ describe('the Hebrew track translated with AI', () => {
   const english = {label: 'English', url: '/stream/subtitle/en', lang: 'en'};
   const ai = {label: 'עברית (AI)', url: '/stream/subtitle/ai', lang: 'he', ai: true};
 
-  test('the fetch’s answer: a toast only while one is being translated', () => {
-    expect(aiPendingToast({tracks: [], ai: 'translating'})).toBe('No Hebrew subtitles yet — translating with AI, ready in a few minutes');
-    expect(aiPendingToast({tracks: [], ai: 'queued'})).not.toBeNull();
-    expect(aiPendingToast({tracks: []})).toBeNull();
-    expect(aiPendingToast({tracks: [english], ai: 'translating'})).toBeNull();
-    expect(aiPendingToast(null)).toBeNull();
+  test('the fetch’s answer: said only while one is being translated and there is nothing else', () => {
+    expect(aiPending({tracks: [], ai: 'translating'})).toBeTruthy();
+    expect(aiPending({tracks: [], ai: 'queued'})).toBeTruthy();
+    expect(aiPending({tracks: []})).toBeNull();
+    expect(aiPending({tracks: [english], ai: 'translating'})).toBeNull();
+    expect(aiPending(null)).toBeNull();
   });
   test('its name is the server’s, the same everywhere, and it IS Hebrew to the auto pick', () => {
     const tracks = buildTracks([english, ai]);
@@ -83,9 +74,6 @@ describe('the Hebrew track translated with AI', () => {
     expect(tracks[p1.index].label).toBe('עברית (AI)');
     const step = followPick({first: false, cur: 'English', curUsable: true, pickKey: tracks[p1.index].key});
     expect(step).toEqual({change: true, key: 'עברית (AI)', announce: true});
-    expect(foundToast(tracks[p1.index], 'Hebrew')).toBe('Hebrew subtitles translated with AI — switched on');
-    expect(foundToast({label: 'Hebrew'}, 'Hebrew')).toBe('Hebrew subtitles found — switched on');
-    expect(foundToast({label: 'x'}, null)).toBe('Subtitles found — switched on');
   });
   test('a remembered pick of another language, or "off", is not overruled by it', () => {
     const tracks = buildTracks([english, ai]);

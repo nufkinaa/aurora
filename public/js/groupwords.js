@@ -117,11 +117,6 @@ export const secondsLeft = (s, sinceMs = 0) =>
 /** A seat's name: "Dana", or "Dana (TV)" / "Dana (phone)" when one profile votes on two devices. */
 const seatName = (m) => (m && (m.label || m.name)) || '';
 /** "2 of 3 done" — the voting seats that have answered every card (every voting device is a seat). */
-export const progressLine = (s) => {
-  const seats = s.members.filter(m => m.role === 'voter');
-  const done = seats.filter(m => m.done).length;
-  return seats.length ? `${done} of ${seats.length} done` : '';
-};
 /** "3 people are in" · "Dana is in" — the lobby's count, one name per voting seat. */
 export const joinedLine = (s) => {
   const names = [];
@@ -164,7 +159,6 @@ export const seenLine = (names) => {
   return `${n.length} of you have seen it`;
 };
 export const addedLine = (name) => (name ? `Added by ${name}` : '');
-export const limitLabel = (sec) => `${Math.round(sec / 60)} min`;
 
 /** The cards this member has not answered yet, in deck order. */
 export const unanswered = (s) => s.deck.filter(c => !s.mine[c.key]);
@@ -218,10 +212,8 @@ export const playsHere = (s, pressedHere) => {
 /** What the QR code holds: the website's join page for this code. */
 export const joinUrl = (base, code) => `${String(base || '').replace(/\/+$/, '')}/#/group/${encodeURIComponent(code)}`;
 /** The address printed under the QR code ("nufurora.com"), for typing. */
-export const hostOf = (base) => String(base || '').replace(/^https?:\/\//, '').replace(/\/+$/, '');
 /** A typed code, tidied: four letters and numbers, upper case (no I, O, 0, 1). */
 export const tidyCode = (raw) => String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
-export const codeOk = (code) => /^[ABCDEFGHJKLMNPQRSTUVWXYZ2-9]{4}$/.test(code);
 
 /** A newer session replaces the one on screen; an older answer (a slow poll) never does. */
 export const newer = (had, next) =>
@@ -229,7 +221,6 @@ export const newer = (had, next) =>
 
 // ---------- let Aurora pick (2026-11-29) ----------
 /** "2 of 3 ready" — the seats that have said their vibe. */
-export const vibedLine = (s) => (s.ai && s.ai.of ? `${s.ai.vibed} of ${s.ai.of} ready` : '');
 /** "Dana" · "Dana and Avi" · "Dana, Avi and Ben" */
 const namesLine = (names) => {
   const n = [...new Set((names || []).filter(Boolean))];

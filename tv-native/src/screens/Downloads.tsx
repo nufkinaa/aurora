@@ -1,402 +1,246 @@
-// My downloads — what THIS profile asked the server to fetch, yours first
-// (ready to play, on its way, waiting on an admin, didn't make it), then what
-// the rest of the house has moving. Live over the socket: progress ticks, a
-// finish, and an admin removing a request all repaint here.
-//
-// WHAT A PRESS DOES (downloadsLogic.ts has the rule, the site's page
-// public/js/screens/downloads.js has the same actions as buttons): a row has
-// one press on a TV, so the press is the row's main action and HOLDING it
-// opens the rest — Play, the title's page, Cancel, Try again, Remove. A row
-// that did not make it has no single obvious action, so its press opens that
-// list. "Remove" used to send `cancel` for a failed download, which left a
-// "Canceled" row behind for good and gave declined and cancelled rows no
-// action at all (audit X3): it clears the row now (`dismiss`), as the site's.
-//
-// WHERE TO CANCEL (Niso's reports, 2026-10-31): what is on its way comes FIRST,
-// as on the site. It came after everything ready to play, so with a dozen ready
-// films the page opened on those and the running download, with its Cancel, sat
-// below the screen. A press on a running row always asks first ("Keep going" has
-// the focus); it used to cancel at once under 5%, a stray OK away from losing it.
-// The header counts this profile's downloads. A count only: there is no limit.
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
-import {ActivityIndicator, Image, ScrollView, StyleSheet, Text, View} from 'react-native';
-import {NativeStackScreenProps} from '@react-navigation/native-stack';
+// Downloads: what you asked for. On its way, and when it is there; what could not be had; and what came,
+// until it is watched. Live over the socket. What each line says: downloadsPage.ts.
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {StyleSheet, Text, View} from 'react-native';
 import {useIsFocused} from '@react-navigation/native';
-import Focusable from '../components/Focusable';
-import Icon from '../components/Icon';
+import {NativeStackScreenProps} from '@react-navigation/native-stack';
+import Btn from '../components/Btn';
+import Grid, {GridWaiting} from '../components/Grid';
 import NavRail from '../components/NavRail';
-import {Empty} from '../components/States';
-import {api, ApiError, artSrc, HeroItem, ImgSource, MyDownload} from '../api';
-import {cancelQuestion, countLine, downloadActions, DownloadAction, downloadCounts, isReady, startedBy, rowStatus} from '../downloadsLogic';
-import {ACTIVE, fmtBytes, statusLine} from '../downloadsWords';
-import {openActions, openReplace} from '../overlay';
+import PageHead from '../components/Page';
+import {Empty, ErrorState} from '../components/States';
+import TitleLine, {lineH} from '../components/TitleLine';
+import {api, HeroItem, MyDownload, ProfileState} from '../api';
 import {useApp} from '../AppContext';
-import {useRouteShown} from '../useRouteShown';
+import {adminWord} from '../authFlow';
+import {cancelQuestion} from '../downloadsLogic';
+import {failedOf, failedWords, jobName, movingOf, readyOf, ReadyItem, shareOf, whenWords} from '../downloadsPage';
+import {useFocusFallback, useListClaim} from '../focus';
 import {canNavigate} from '../navLock';
-import {isOpen, onMessage} from '../realtime';
-import {showToast} from '../toast';
+import {goSection} from '../navSection';
 import {RootStackParamList} from '../navigation';
+import {ActionItem, openActions, openReplace} from '../overlay';
+import {isOpen, onMessage} from '../realtime';
 import theme, {useTvMetrics} from '../theme';
+import {showToast} from '../toast';
+import {useRouteShown} from '../useRouteShown';
 
-const {colors, fontSize, spacing, radius} = theme;
-// A failed read is asked again after these waits (the last one repeats).
-const RETRY_MS = [3000, 8000, 20000, 30000];
+const {colors, fontSize, spacing} = theme;
+const HEAD_H = 73 + 10;
+const TITLE_H = 38;
+const PIC_W = 56;
+const ROW_H = lineH(PIC_W) + 6;
+const GAP = 20;
+const ALL_H = 56;
+const FEW = 6; // on their way, before "All 40"
+// A read that failed is asked again after these, the last one over and over.
+const AGAIN_MS = [3000, 8000, 20000, 30000];
+const FAILED = 'That did not work. Try again in a moment.';
+
+type Jobs = Map<string, MyDownload>;
+// What of a download can be seen: news that changes none of it draws nothing.
+const looks = (j: MyDownload) => [j.status, whenWords(j), Math.round((shareOf(j) || 0) * 100), j.libraryId, j.seenAt].join('|');
+
+function useMyDownloads(profileId: string, live: boolean) {
+  const [jobs, setJobs] = useState<Jobs | null>(null);
+  const [progress, setProgress] = useState<ProfileState['progress']>();
+  const [failed, setFailed] = useState(false);
+  const wait = useRef<{n: number; timer: ReturnType<typeof setTimeout> | null}>({n: 0, timer: null}).current;
+  const read = useCallback(async () => {
+    if (wait.timer) clearTimeout(wait.timer);
+    wait.timer = null;
+    try {
+      const [list, state] = await Promise.all([api.myDownloads(profileId), api.state(profileId).catch(() => null)]);
+      wait.n = 0;
+      if (state) setProgress(state.progress);
+      setJobs(new Map(list.map(j => [j.id, j])));
+      setFailed(false);
+    } catch {
+      setFailed(true);
+      wait.timer = setTimeout(read, AGAIN_MS[Math.min(wait.n++, AGAIN_MS.length - 1)]);
+    }
+  }, [profileId, wait]);
+  const drop = useCallback(
+    (id: string) =>
+      setJobs(was => {
+        if (!was?.has(id)) return was;
+        const next = new Map(was);
+        next.delete(id);
+        return next;
+      }),
+    [],
+  );
+  useEffect(() => {
+    if (!live) return;
+    read();
+    const offs = [
+      onMessage('download_update', d => {
+        const job = d.job as MyDownload | undefined;
+        if (!job) return;
+        setJobs(was => {
+          const old = was?.get(job.id);
+          return !was || (old && looks(old) === looks(job)) ? was : new Map(was).set(job.id, job);
+        });
+      }),
+      onMessage('download_removed', d => drop(String(d.id))),
+      onMessage('welcome', read), // (the socket was away: what it missed)
+    ];
+    const poll = setInterval(() => !isOpen() && read(), 15000);
+    return () => {
+      offs.forEach(off => off());
+      clearInterval(poll);
+      if (wait.timer) clearTimeout(wait.timer);
+      wait.timer = null;
+    };
+  }, [live, read, drop, wait]);
+  return {jobs, progress, failed, read, drop};
+}
 
 export default function Downloads({navigation}: NativeStackScreenProps<RootStackParamList, 'Downloads'>) {
   const {profileId} = useApp();
-  const {safeBottom} = useTvMetrics();
-  const live = useIsFocused();
-  const [jobs, setJobs] = useState<Map<string, MyDownload> | null>(null);
-  // usage stats: this screen's content is on (routeTiming.ts)
-  useRouteShown(jobs !== null);
-  const [error, setError] = useState('');
-
-  // A read that fails (the server restarting) is asked again by itself — 3 s,
-  // 8 s, 20 s, then every 30 s while the page is open — and a read that works
-  // takes the message away. It used to say "Could not load your downloads"
-  // for good: the next read (the socket's welcome after the restart, the slow
-  // poll) filled the list in behind a message nothing ever cleared (Mi TV,
-  // 2026-10-18). A list already on screen stays when a later read fails.
-  const readRetry = React.useRef<{n: number; timer: ReturnType<typeof setTimeout> | null}>({n: 0, timer: null});
-  const load = useCallback(() => {
-    const r = readRetry.current;
-    if (r.timer) clearTimeout(r.timer);
-    r.timer = null;
-    api
-      .myDownloads(profileId)
-      .then(list => {
-        readRetry.current.n = 0;
-        setError('');
-        setJobs(new Map(list.map(j => [j.id, j])));
-      })
-      .catch(() => {
-        setJobs(prev => {
-          if (!prev) setError("Couldn't load your downloads. The server didn't answer — trying again…");
-          return prev;
-        });
-        const wait = RETRY_MS[Math.min(readRetry.current.n++, RETRY_MS.length - 1)];
-        readRetry.current.timer = setTimeout(() => {
-          readRetry.current.timer = null;
-          load();
-        }, wait);
-      });
-  }, [profileId]);
+  const {jobs, progress, failed, read, drop} = useMyDownloads(profileId, useIsFocused());
+  useRouteShown(!!jobs);
+  const [admin, setAdmin] = useState('the admin');
   useEffect(() => {
-    if (live) load();
+    let on = true;
+    api.serverInfo().then(i => on && setAdmin(adminWord(i.adminName)), () => {});
     return () => {
-      if (readRetry.current.timer) clearTimeout(readRetry.current.timer);
-      readRetry.current.timer = null;
+      on = false;
     };
-  }, [live, load]);
-  // Live: the socket says what moved; a slow poll covers a dropped socket.
-  useEffect(() => {
-    if (!live) return;
-    const a = onMessage('download_update', d => {
-      const job = d.job as MyDownload | undefined;
-      if (!job) return;
-      setJobs(prev => {
-        const next = new Map(prev || []);
-        next.set(job.id, job);
-        return next;
-      });
-    });
-    const b = onMessage('download_removed', d => {
-      setJobs(prev => {
-        if (!prev || !prev.has(String(d.id))) return prev;
-        const next = new Map(prev);
-        next.delete(String(d.id));
-        return next;
-      });
-    });
-    // the socket came back after a drop: read once what it missed
-    const c = onMessage('welcome', load);
-    // the slow poll is the fallback only — an open socket already says it all
-    const iv = setInterval(() => {
-      if (!isOpen()) load();
-    }, 15000);
-    return () => {
-      a();
-      b();
-      c();
-      clearInterval(iv);
-    };
-  }, [live, load]);
+  }, []);
+  const [all, setAll] = useState(false);
+  const {width} = useTvMetrics();
+  const colW = Math.floor((width - spacing.contentLeft - spacing.pageX - GAP) / 2);
 
-  const {mine, others} = useMemo(() => {
-    const all = [...(jobs?.values() || [])].sort((x, y) => Date.parse(y.at || '') - Date.parse(x.at || ''));
-    return {
-      mine: all.filter(j => j.mine),
-      others: all.filter(j => !j.mine && ['approved', 'downloading', 'pending'].includes(j.status)),
-    };
-  }, [jobs]);
-  // "Ready" is something you can play. A download that has finished but is
-  // not in the library yet ("Finished — indexing…") was listed there too, and
-  // its press did nothing: it is still on its way.
-  const ready = mine.filter(isReady).sort((a, b) => (a.seenAt ? 1 : 0) - (b.seenAt ? 1 : 0));
-  const moving = mine.filter(j => ACTIVE.includes(j.status) || (j.status === 'done' && !isReady(j)));
-  const waiting = mine.filter(j => j.status === 'pending');
-  const failed = mine.filter(j => ['error', 'declined', 'canceled'].includes(j.status));
+  const {moving, lost, ready} = useMemo(() => {
+    const list = [...(jobs?.values() || [])];
+    return {moving: movingOf(list), lost: failedOf(list), ready: readyOf(list, progress)};
+  }, [jobs, progress]);
+  // (the posters are handed on only when one of them changed: progress of the others comes every second)
+  const kept = useRef<{key: string; groups: {title: string; items: ReadyItem[]}[]}>({key: '', groups: []});
+  const key = ready.map(r => [r.job.id, r.mark, r.progress?.position].join()).join('|');
+  if (kept.current.key !== key) kept.current = {key, groups: [{title: 'Ready to watch', items: ready}]};
 
-  const play = (j: MyDownload) => {
-    if (!j.libraryId || !canNavigate(navigation)) return;
-    if (!j.seenAt) api.downloadSeen(j.id, profileId).catch(() => {});
-    // epTitle: the episode's own name under the player's title ("S3 E5 · Memory"), as
-    // Continue Watching and the title page start it — from here it read "S3 E5" alone.
-    // Not the library's placeholder ("Episode 5"), which a job can carry: that would
-    // stand in front of the player's own rule for it.
-    const epTitle = j.epTitle && !/^Episode \d+$/.test(j.epTitle) ? j.epTitle : undefined;
-    navigation.push('Player', {id: j.libraryId, title: j.label || j.title || 'Download', epTitle});
+  // ---- what can be done with one ----
+  const page = (j: MyDownload) => {
+    if (!j.imdbId || !canNavigate(navigation)) return;
+    navigation.push('Detail', {item: {id: j.imdbId, imdbId: j.imdbId, type: j.type === 'show' ? 'show' : 'movie', title: j.title || jobName(j), poster: j.poster || null, source: 'stream'}});
   };
-  const cancel = async (j: MyDownload) => {
-    try {
-      await api.downloadCancel(j.id, profileId);
-      showToast(`Cancelled “${j.label || j.title}”`, '🗑');
-    } catch (e) {
-      showToast((e as Error).message || "Couldn't cancel", '⚠️');
-    }
+  const play = useCallback(
+    (item: HeroItem) => {
+      const j = (item as ReadyItem).job;
+      if (!canNavigate(navigation)) return;
+      if (!j.seenAt) api.downloadSeen(j.id, profileId).catch(() => {});
+      // (the library's placeholder is no name)
+      const epTitle = j.epTitle && !/^Episode \d+$/.test(j.epTitle) ? j.epTitle : undefined;
+      navigation.push('Player', {id: j.libraryId!, title: jobName(j), epTitle});
+    },
+    [navigation, profileId],
+  );
+  const stop = (j: MyDownload) => {
+    const ask = cancelQuestion(j);
+    const cancel = async () => {
+      try {
+        await api.downloadCancel(j.id, profileId);
+        drop(j.id);
+        showToast(`Stopped. ${jobName(j)} is not coming.`);
+      } catch (e) {
+        showToast((e as Error).message || FAILED);
+      }
+    };
+    openActions({title: `Stop getting ${jobName(j)}?`, body: ask.body, items: [{label: ask.keep, onPress: () => {}}, {label: 'Stop', danger: true, uiId: 'downloads.cancel', onPress: cancel}]});
   };
-  // Off the page. A dead row is simply cleared; if the server says it is
-  // still in progress after all (409), it is cancelled first and then cleared.
-  const remove = async (j: MyDownload) => {
-    const gone = () =>
-      setJobs(prev => {
-        if (!prev || !prev.has(j.id)) return prev;
-        const next = new Map(prev);
-        next.delete(j.id);
-        return next;
-      });
+  const forget = async (j: MyDownload) => {
+    drop(j.id);
     try {
       await api.downloadDismiss(j.id, profileId);
-      gone();
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 409) {
-        try {
-          await api.downloadCancel(j.id, profileId);
-          await api.downloadDismiss(j.id, profileId);
-          gone();
-          return;
-        } catch {}
-      }
-      showToast((e as Error).message || "Couldn't remove it", '⚠️');
+    } catch {
+      read(); // (it is still there: shown again)
     }
   };
-  // The same request again (the server allows a second attempt once the first
-  // is dead; the job carries every field the request needs) — and the dead
-  // row is cleared, so the page shows one row, not two.
-  const retry = async (j: MyDownload) => {
+  const again = async (j: MyDownload) => {
     try {
-      const res = await api.requestDownload({
-        infoHash: j.infoHash,
-        fileIdx: j.fileIdx,
-        type: j.type,
-        imdbId: j.imdbId,
-        title: j.title,
-        label: j.label,
-        poster: j.poster,
-        quality: j.quality,
-        sizeBytes: j.sizeBytes || 0,
-        season: j.season || null,
-        episode: j.episode || null,
-        provider: j.provider || null,
-        release: j.release || null,
-        profile: profileId,
-      });
-      if (res.error) throw new Error(res.error);
-      if (res.alreadyAvailable) {
-        showToast("Already yours — it's in the library", '✅');
-      } else {
-        showToast(res.duplicate ? 'That one is already on its way' : `Trying “${j.label || j.title}” again`, '⬇');
-      }
-      api.downloadDismiss(j.id, profileId).catch(() => {});
-      load();
+      const {infoHash, fileIdx, type, imdbId, title, label, poster, quality} = j;
+      const fields = {infoHash, fileIdx, type, imdbId, title, label, poster, quality, sizeBytes: j.sizeBytes || 0, season: j.season || null, episode: j.episode || null, provider: j.provider || null, release: j.release || null, profile: profileId};
+      const r = await api.requestDownload(fields);
+      if (r.error) throw new Error(r.error);
+      showToast(r.alreadyAvailable ? 'It is here already' : `Looking for ${jobName(j)} again`);
+      await api.downloadDismiss(j.id, profileId).catch(() => {});
+      read();
     } catch (e) {
-      showToast((e as Error).message || "Couldn't start it again", '⚠️');
+      showToast((e as Error).message || FAILED);
     }
   };
-  // The title's own page, as the catalogue would open it (Detail finds the
-  // copy on disk by itself).
-  const openTitle = (j: MyDownload) => {
-    if (!j.imdbId || !canNavigate(navigation)) return;
-    if (isReady(j) && !j.seenAt) api.downloadSeen(j.id, profileId).catch(() => {});
-    const item: HeroItem = {
-      id: j.imdbId,
-      imdbId: j.imdbId,
-      type: j.type === 'show' ? 'show' : 'movie',
-      title: j.title || j.label || '',
-      poster: j.poster || null,
-      source: 'stream',
-    };
-    navigation.push('Detail', {item});
-  };
-  const run = (a: DownloadAction, j: MyDownload) => {
-    if (a === 'play') return play(j);
-    if (a === 'title') return openTitle(j);
-    if (a === 'retry') return retry(j);
-    if (a === 'remove') return remove(j);
-    if (a === 'another') {
-      // the sheet: what happened to the last try, and the next candidates
-      if (j.replaces) openReplace({libraryId: j.replaces.libraryId, title: j.title || j.label || '', context: {title: j.title || j.label || '', itemId: j.replaces.libraryId}});
+  const press = (j: MyDownload) => {
+    const about: ActionItem[] = j.imdbId ? [{label: 'About this title', uiId: 'downloads.open', onPress: () => page(j)}] : [];
+    if (j.status in {pending: 1, approved: 1, downloading: 1, done: 1}) {
+      const items = [...about, ...(j.status === 'done' ? [] : [{label: 'Stop getting it', danger: true, onPress: () => stop(j)}])];
+      if (items.length) openActions({title: jobName(j), sub: whenWords(j, admin), items});
       return;
     }
-    // 'confirmCancel': every cancel asks first, focus on "Keep going"
-    const q = cancelQuestion(j);
-    openActions({
-      title: q.title,
-      body: q.body,
-      items: [
-        {label: q.keep, onPress: () => {}},
-        {label: q.yes, danger: true, onPress: () => cancel(j)},
-      ],
-    });
+    const {replaces: old} = j;
+    const name = jobName(j);
+    const next: ActionItem[] = old
+      ? [{label: 'Choose another', uiId: 'downloads.another', onPress: () => openReplace({libraryId: old.libraryId, title: name, context: {title: name, itemId: old.libraryId}})}]
+      : j.infoHash && j.status !== 'declined'
+      ? [{label: 'Try again', uiId: 'downloads.retry', onPress: () => again(j)}]
+      : [];
+    openActions({title: failedWords(j, admin), items: [...next, ...about, {label: 'Take it off this page', uiId: 'downloads.remove', onPress: () => forget(j)}]});
   };
-  const LABEL: Record<DownloadAction, string> = {
-    play: 'Play',
-    title: 'Title page',
-    retry: 'Try again',
-    another: 'Pick another version',
-    remove: 'Remove from this list',
-    confirmCancel: 'Cancel',
-  };
-  const menu = (j: MyDownload, list: DownloadAction[]) =>
-    openActions({
-      title: j.label || j.title || 'Download',
-      sub: statusLine(j),
-      items: list.map(a => ({label: LABEL[a], danger: a === 'remove' || a === 'confirmCancel', onPress: () => run(a, j)})),
-    });
 
-  let first = true;
-  const row = (j: MyDownload, own: boolean) => {
-    const canPlay = isReady(j);
-    const acts = downloadActions(j, own);
-    // someone else's: whose (the website's "Started by …")
-    const who = startedBy(j, own);
-    const pct = ACTIVE.includes(j.status) ? Math.round((j.progress || 0) * 100) : null;
-    const fresh = canPlay && !j.seenAt;
-    const claim = first;
-    first = false;
-    // at the 44dp it is drawn (api.ts artSrc)
-    const art = artSrc(j.poster, 44).src;
-    return (
-      <Focusable uiId="downloads.row"
-        key={j.id}
-        scaleTo={1.01}
-        edgeLeft
-        hasTVPreferredFocus={claim}
-        highlightColor={colors.surfaceHover}
-        onPress={() => (acts.press === 'menu' ? menu(j, acts.all) : acts.press ? run(acts.press, j) : null)}
-        onLongPress={acts.all.length > 1 ? () => menu(j, acts.all) : undefined}
-        style={[styles.row, j.status === 'done' && styles.rowDone]}>
-        <View style={styles.poster}>
-          {art ? (
-            <Image source={art as ImgSource} style={styles.posterImg} resizeMode="cover" fadeDuration={0} />
-          ) : (
-            // no poster on the job (it happens: Ann Droid, Mi TV 2026-11-10) — the kind
-            // of title in its place, not an empty box that reads as a picture still coming
-            <View style={styles.posterNone}>
-              <Icon name={j.season != null || j.type === 'show' ? 'series' : 'film'} size={20} color={colors.textFaint} />
-            </View>
-          )}
-        </View>
-        <View style={styles.info}>
-          <View style={styles.titleLine}>
-            <Text style={styles.title} numberOfLines={1}>
-              {j.label || j.title}
-            </Text>
-            {fresh ? <Text style={styles.newTag}>NEW</Text> : null}
-            {j.quality ? <Text style={styles.quality}>{j.quality}</Text> : null}
+  // ---- the page ----
+  const first = useRef(null);
+  useFocusFallback(first);
+  const few = !all && moving.length > FEW + 2 ? moving.slice(0, FEW) : moving;
+  const lines = [...few.map(j => ({j, title: jobName(j), sub: whenWords(j, admin), share: shareOf(j)})), ...lost.map(j => ({j, title: failedWords(j, admin), sub: null, share: null}))];
+  const rows = Math.ceil(lines.length / 2);
+  // (the page opens on its first line, or without one on the first poster; later nothing takes the focus)
+  const claims = useListClaim('downloads', lines.length > 0);
+  const onPosters = useRef<boolean | null>(null);
+  if (jobs && onPosters.current === null) onPosters.current = !lines.length;
+  const headH = HEAD_H + (lines.length ? TITLE_H + rows * ROW_H + (few !== moving ? ALL_H : 0) + 6 : 0);
+  const head = (
+    <>
+      <PageHead title="Downloads" />
+      {lines.length ? (
+        <View style={styles.moving}>
+          <Text style={styles.title}>{few.length ? 'On its way' : 'It did not work out'}</Text>
+          <View style={styles.lines}>
+            {lines.map(({j, ...words}, i) => (
+              <TitleLine key={j.id} ref={i === 0 ? first : undefined} {...words} poster={j.poster} picW={PIC_W} width={colW} titleLines={words.sub ? 1 : 2} edgeLeft={i % 2 === 0} focus={claims(i)} uiId="downloads.row" onPress={() => press(j)} />
+            ))}
           </View>
-          <Text style={styles.status} numberOfLines={1}>
-            {/* whose comes FIRST: at the end of this one line a long status (a disk
-                warning, an error) cut it off (Mi TV, 2026-10-18) */}
-            {rowStatus({who, kind: j.smart ? 'Next episode, queued for you' : null, status: statusLine(j), size: j.sizeBytes ? fmtBytes(j.sizeBytes) : null})}
-          </Text>
-          {pct != null ? (
-            <View style={styles.bar}>
-              <View style={[styles.barFill, {width: `${pct}%`}]} />
+          {few !== moving ? (
+            <View style={styles.all}>
+              <Btn uiId="downloads.all" small label={`All ${moving.length}`} edgeLeft onPress={() => setAll(true)} />
             </View>
           ) : null}
         </View>
-        <Text style={styles.action}>{acts.label}</Text>
-      </Focusable>
-    );
-  };
-  const section = (title: string, list: MyDownload[], own: boolean) =>
-    list.length ? (
-      <View key={title} style={styles.section}>
-        <Text style={styles.h2}>
-          {title}
-          <Text style={styles.count}>{`  ${list.length}`}</Text>
-        </Text>
-        {list.map(j => row(j, own))}
-      </View>
-    ) : null;
-
+      ) : null}
+    </>
+  );
+  const empty = jobs ? (
+    lines.length ? null : (
+      <Empty message="Nothing here yet" detail="What you ask Aurora to get shows up here." actionLabel="Find something" onAction={() => goSection(navigation, 'settings', 'movies')} />
+    )
+  ) : failed ? (
+    <ErrorState message="Couldn’t load your downloads" detail="Aurora didn’t answer. It tries again by itself." onAction={read} />
+  ) : (
+    <GridWaiting />
+  );
   return (
     <View style={styles.root}>
+      <Grid head={head} headH={headH} groups={kept.current.groups} empty={empty} claim={!!onPosters.current} markOf={markOf} onOpen={play} />
       <NavRail active="settings" />
-      <ScrollView style={styles.scroll} contentContainerStyle={[styles.content, {paddingBottom: safeBottom + spacing.xl}]}>
-        <Text style={styles.h1}>My downloads</Text>
-        {mine.length ? <Text style={styles.summary}>{countLine(downloadCounts(mine))}</Text> : null}
-        {mine.length ? (
-          <Text style={styles.hint}>
-            {moving.some(j => j.status !== 'done') || waiting.length
-              ? 'Press OK on a download to cancel it — it asks first. Hold OK for everything else.'
-              : 'Hold OK on a row for everything you can do with it.'}
-          </Text>
-        ) : null}
-        {jobs === null && !error ? <ActivityIndicator color={colors.text} style={{marginTop: spacing.xl, alignSelf: 'flex-start'}} /> : null}
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        {jobs !== null && mine.length === 0 && others.length === 0 ? (
-          <Empty
-            glyph="⬇"
-            message="Nothing yet. Press SAVE next to any source on a title's page and it lands here."
-            actionLabel="Back"
-            onAction={() => canNavigate(navigation) && navigation.goBack()}
-          />
-        ) : null}
-        {section('On its way', moving, true)}
-        {section('Waiting for approval', waiting, true)}
-        {section('Ready to play', ready, true)}
-        {section("Didn't make it", failed, true)}
-        {section('Also on the server', others, false)}
-      </ScrollView>
     </View>
   );
 }
+const markOf = (item: HeroItem) => (item as ReadyItem).mark;
 
 const styles = StyleSheet.create({
   root: {flex: 1},
-  scroll: {flex: 1},
-  content: {paddingLeft: spacing.contentLeft, paddingRight: spacing.pageX, paddingTop: 27},
-  h1: {color: colors.text, fontSize: fontSize.title, fontWeight: '900', marginTop: spacing.md},
-  h2: {color: colors.text, fontSize: fontSize.row, fontWeight: '800', marginBottom: spacing.sm},
-  summary: {color: colors.text, fontSize: fontSize.body, fontWeight: '700', marginTop: 2},
-  hint: {color: colors.textDim, fontSize: fontSize.small, marginTop: 2},
-  count: {color: colors.textFaint, fontSize: fontSize.small, fontWeight: '700'},
-  section: {marginTop: spacing.lg, gap: spacing.sm},
-  error: {color: '#ff8080', fontSize: fontSize.body, marginTop: spacing.lg},
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    borderRadius: radius.m,
-    padding: 10,
-    paddingRight: spacing.md,
-  },
-  rowDone: {borderColor: 'rgba(74,222,128,0.35)'},
-  poster: {width: 44, height: 66, borderRadius: radius.s, backgroundColor: colors.bgRaised, overflow: 'hidden'},
-  posterImg: {width: '100%', height: '100%'},
-  posterNone: {flex: 1, alignItems: 'center', justifyContent: 'center'},
-  info: {flex: 1, minWidth: 0},
-  titleLine: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm},
-  title: {color: colors.text, fontSize: fontSize.body, fontWeight: '700', flexShrink: 1},
-  newTag: {color: colors.bg, backgroundColor: '#4ade80', fontSize: 11, fontWeight: '900', borderRadius: 4, paddingHorizontal: 6, overflow: 'hidden'},
-  quality: {color: '#60a5fa', fontSize: 12, fontWeight: '900', letterSpacing: 1},
-  status: {color: colors.textDim, fontSize: fontSize.small, marginTop: 3},
-  bar: {height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.14)', marginTop: 8, overflow: 'hidden'},
-  barFill: {height: '100%', backgroundColor: colors.accent},
-  action: {color: colors.text, fontSize: fontSize.small, fontWeight: '800', minWidth: 70, textAlign: 'right'},
+  moving: {paddingTop: HEAD_H - 73, paddingLeft: spacing.contentLeft, paddingRight: spacing.pageX},
+  title: {height: TITLE_H, color: colors.text, fontSize: fontSize.row, lineHeight: 26, fontWeight: '700', letterSpacing: -0.3},
+  lines: {flexDirection: 'row', flexWrap: 'wrap', columnGap: GAP, rowGap: 6, marginLeft: -6},
+  all: {height: ALL_H, flexDirection: 'row', alignItems: 'center'},
 });

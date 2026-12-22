@@ -1,5 +1,10 @@
 package com.auroratv.ui
 
+import android.content.Context
+import android.graphics.Typeface
+import android.os.Build
+import androidx.core.content.res.ResourcesCompat
+import com.auroratv.R
 import com.auroratv.ui.anim.AuroraTiming
 import com.auroratv.ui.anim.Bezier
 import com.auroratv.ui.anim.SpringSpec
@@ -27,10 +32,14 @@ object UiTheme {
   val ringFrames by lazy { AuroraTiming.sample(num("ringMs"), ease::ease) }
   val focusSpring by lazy { SpringSpec.ofTensionAndFriction(num("focusTension"), num("focusFriction")) }
 
-  // the slides: a shelf and Home's column on one spring; the rail and the billboard's cross-fade timed
+  // the slides: a shelf and Home's column on one spring; the rail and the horizon's light timed
   val slideSpring by lazy { SpringSpec.ofBouncinessAndSpeed(num("slideBounciness"), num("slideSpeed")) }
   val slideFrames by lazy { AuroraTiming.sample(num("slideMs"), ease::ease) }
-  val heroFadeMs by lazy { json.getInt("heroFadeMs") }
+  val horizonFrames by lazy { AuroraTiming.sample(num("horizonMs"), ease::ease) }
+
+  // the light along a title, start to end
+  val track by lazy { json.getJSONArray("track").let { a -> IntArray(a.length()) { a.getInt(it) } } }
+  val trackStops by lazy { json.getJSONArray("trackStops").let { a -> FloatArray(a.length()) { a.getDouble(it).toFloat() } } }
 
   // the nav rail
   val railOpen by lazy { num("railOpen") }
@@ -40,9 +49,25 @@ object UiTheme {
   val railHueA by lazy { json.getInt("railHueA") }
   val railHueB by lazy { json.getInt("railHueB") }
 
+  // words drawn natively
+  val ink by lazy { json.getInt("ink") }
+  val inkDim by lazy { json.getInt("inkDim") }
+  private val faces = HashMap<Int, Typeface>()
+  private var family: Typeface? = null
+
+  /** The app's typeface (res/font/aurora.xml), read once, before any view. */
+  fun letters(context: Context): Typeface? =
+      family ?: ResourcesCompat.getFont(context, R.font.aurora).also { family = it }
+
+  /** The app's typeface at this weight. UI thread. */
+  fun face(weight: Int): Typeface = faces.getOrPut(weight) {
+    val own = family ?: Typeface.DEFAULT
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) Typeface.create(own, weight, false)
+    else Typeface.create(own, if (weight >= 600) Typeface.BOLD else Typeface.NORMAL)
+  }
+
   // a picture card
   val cardRadius by lazy { num("cardRadius").toFloat() }
-  val cardBrighten by lazy { json.getInt("cardBrighten") }
   val cardTileFrom by lazy { json.getInt("cardTileFrom") }
   val cardTileTo by lazy { json.getInt("cardTileTo") }
 

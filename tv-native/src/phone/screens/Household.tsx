@@ -17,15 +17,15 @@ import {fromLine, filterOptions, sentLine, WORDS} from '../../householdRecs';
 import {householdChanged, noteShown, onHouseholdChanged} from '../../householdLive';
 import type {RootStackParamList} from '../../navigation';
 import {usePNav} from '../nav';
-import {PosterCard} from '../ui/Cards';
-import {ChipButton} from '../ui/Buttons';
-import PageHead, {BackBar, useSolidBar} from '../ui/PageHead';
-import WordTabs from '../ui/WordTabs';
+import {PosterCard} from '../old/Cards';
+import {ChipButton} from '../old/Buttons';
+import PageHead, {BackBar, useSolidBar} from '../old/PageHead';
+import WordTabs from '../old/WordTabs';
 import Empty from '../ui/Empty';
 import {gridColumns} from '../ui/Grid';
-import {useTabBarSpace} from '../ui/TabBar';
+import {useDockSpace} from '../ui/Dock';
 import Tap from '../ui/Tap';
-import {colors, GUTTER, radius, RG_ROW} from '../theme';
+import {colors, GUTTER, radius, RG_ROW} from '../old/theme';
 
 type Tab = 'forYou' | 'sent';
 
@@ -35,7 +35,7 @@ export default function Household() {
   const navigation = usePNav();
   const {profileId} = useApp();
   const isFocused = useIsFocused();
-  const bottom = useTabBarSpace();
+  const bottom = useDockSpace();
   const {width} = useWindowDimensions();
   const cols = gridColumns(width);
   const cardW = Math.floor((width - GUTTER * 2 - 10 * (cols - 1)) / cols);
@@ -108,7 +108,7 @@ export default function Household() {
           keyExtractor={(x, i) => `${x.hh.key}-${i}`}
           ListHeaderComponent={head}
           contentContainerStyle={{paddingBottom: bottom + 16}}
-          ListEmptyComponent={sent ? <Empty icon="send" line={WORDS.emptySent} /> : null}
+          ListEmptyComponent={sent ? <Empty small text={WORDS.emptySent} /> : null}
           renderItem={({item}) => {
             const art = artSrc(item.cover || item.poster, 56).src;
             return (
@@ -144,7 +144,7 @@ export default function Household() {
         columnWrapperStyle={{paddingHorizontal: GUTTER, gap: 10}}
         contentContainerStyle={{paddingBottom: bottom + 16}}
         ItemSeparatorComponent={() => <View style={{height: 14}} />}
-        ListEmptyComponent={items ? <Empty icon="people" line={WORDS.emptyForYou} /> : null}
+        ListEmptyComponent={items ? <Empty small text={WORDS.emptyForYou} /> : null}
         renderItem={({item}) => (
           <View style={{width: cardW}}>
             <PosterCard item={item} width={cardW} onPress={open} />

@@ -48,7 +48,7 @@ test("what the app's own What's new page says is there to read, a title and a se
   const list = ip.cards();
   assert.ok(list.length >= 3, "the cards in public/js/screens/whatsnew.js are found");
   for (const c of list) assert.ok(c.title && /[.!?:]$/.test(c.what), JSON.stringify(c));
-  assert.deepEqual(ip.cards('export const ROUND = "1.2";\nconst FEATURES = [\n  { since: ROUND, title: "Trips", what: "Away for a week? Aurora packs for you. And more." },\n];'), [{ title: "Trips", what: "Away for a week? Aurora packs for you." }]);
+  assert.deepEqual(ip.cards('const NOW = [\n  { title: "Trips", what: "Away for a week? Aurora packs for you. And more." },\n];\nconst EARLIER = [\n];'), [{ title: "Trips", what: "Away for a week? Aurora packs for you." }]);
   assert.deepEqual(ip.cards("something else"), [], "a page of another shape says nothing");
 });
 

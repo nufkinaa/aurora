@@ -16,12 +16,14 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.text.format.DateFormat
 import android.util.Rational
 import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.auroratv.ui.image.PictureSense
 import com.facebook.react.bridge.ActivityEventListener
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
@@ -76,6 +78,7 @@ class PhoneModule(private val ctx: ReactApplicationContext) : ReactContextBaseJa
       "sdk" to Build.VERSION.SDK_INT,
       "pipSupported" to (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
           ctx.packageManager.hasSystemFeature("android.software.picture_in_picture")),
+      "clock24" to DateFormat.is24HourFormat(ctx),
   )
 
   // ---------------- picture-in-picture ----------------
@@ -108,6 +111,21 @@ class PhoneModule(private val ctx: ReactApplicationContext) : ReactContextBaseJa
     val act = ctx.currentActivity ?: activity?.get()
     promise.resolve(Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && act?.isInPictureInPictureMode == true)
   }
+
+  // ---------------- pictures ----------------
+
+  /** Where a drawn name begins and ends inside its picture (its margins are its own): {left, right, bottom}, 0 to 1. */
+  @ReactMethod
+  fun inkOf(uri: String, headers: ReadableMap?, promise: Promise) =
+    PictureSense.read(
+      ctx, Uri.parse(uri), headers, 96,
+      { px, w, h ->
+        val at = PictureSense.ink(px, w, h)
+        if (at == null) promise.reject("empty", "nothing is drawn on it")
+        else promise.resolve(Arguments.createMap().apply { putDouble("left", at[0]); putDouble("right", at[1]); putDouble("bottom", at[2]) })
+      },
+      { promise.reject("picture", "it could not be read") },
+    )
 
   // ---------------- the player's window ----------------
 

@@ -1,7 +1,6 @@
 package com.auroratv.ui
 
 import com.auroratv.BuildConfig
-import com.auroratv.ui.card.CardDecor
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
@@ -18,11 +17,4 @@ class AuroraUiModule(ctx: ReactApplicationContext) : ReactContextBaseJavaModule(
     UiTheme.set(json)
     return true
   }
-
-  /**
-   * The card's styles, handed over once per launch: the cards carry the short key this returns as
-   * their `decor`. Synchronous, so the key is valid before the first card that carries it mounts.
-   */
-  @ReactMethod(isBlockingSynchronousMethod = true)
-  fun setCardDecor(json: String): String = CardDecor.register(json)
 }

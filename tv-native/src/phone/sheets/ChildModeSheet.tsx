@@ -13,11 +13,11 @@ import {ActivityIndicator, StyleSheet, Text, TextInput, View} from 'react-native
 import {api, ApiError, ChildModeView, Profile} from '../../api';
 import {useApp} from '../../AppContext';
 import {AGES, ageWords, childModeChanged, keepsLine, limitOf, validCode, WORDS} from '../../childMode';
-import Sheet, {SheetButtons} from '../ui/Sheet';
+import Sheet, {SheetButtons} from '../old/Sheet';
 import Field from '../ui/Field';
 import Tap from '../ui/Tap';
-import {ChipButton, GlassButton, PrimaryButton} from '../ui/Buttons';
-import {colors, GUTTER} from '../theme';
+import {ChipButton, GlassButton, PrimaryButton} from '../old/Buttons';
+import {colors, GUTTER} from '../old/theme';
 
 export default function ChildModeSheet({onClose}: {onClose: () => void}) {
   const {profileId} = useApp();

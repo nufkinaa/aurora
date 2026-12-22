@@ -14,14 +14,13 @@ import {imgSrc, Profile} from '../../api';
 import {OnChosen, useProfileWall} from '../../profileWall';
 import Tap from '../ui/Tap';
 import Field from '../ui/Field';
-import {GlassButton, PrimaryButton} from '../ui/Buttons';
-import Sky from '../ui/Sky';
+import {GlassButton, PrimaryButton} from '../old/Buttons';
 import {REQUEST} from '../profiles';
 import AuthDoor from '../auth/AuthDoor';
 import {onAuthLink} from '../links';
 import {AuthField, AuthShell, Foot, MainButton, TextLink} from '../auth/ui';
 import {readable, W} from '../auth/rules';
-import {colors, G_EDGE, GUTTER} from '../theme';
+import {colors, G_EDGE, GUTTER} from '../old/theme';
 
 /** A tile is the face plus this much (the website's 10 each side, and 12 more for the
  *  name under it: three still fit across a 411 dp phone with the 14 dp gaps). */
@@ -83,7 +82,6 @@ function AddTile({onPress, size}: {onPress: () => void; size: number}) {
 function Door({insets, children}: {insets: {top: number; bottom: number}; children: React.ReactNode}) {
   return (
     <View style={s.root}>
-      <Sky />
       <KeyboardAvoidingView behavior="height" style={s.root}>
         <ScrollView
           keyboardShouldPersistTaps="handled"
@@ -242,14 +240,13 @@ export default function Gate({onChosen, notice}: {onChosen: OnChosen; notice: st
 
   return (
     <View style={s.root}>
-      <Sky />
       <ScrollView contentContainerStyle={[s.wall, {paddingTop: insets.top + 40, paddingBottom: insets.bottom + 40}]}>
         <Text style={s.heading} accessibilityRole="header">Who's watching?</Text>
         {notice ? <Text style={s.notice}>{notice}</Text> : null}
         {w.profiles === null && !w.loadError ? <ActivityIndicator color={colors.text} style={{marginTop: 24}} /> : null}
         {w.loadError ? <Text style={s.error}>{w.loadError}</Text> : null}
         {w.loadError && w.profiles === null ? (
-          <GlassButton label="Try again" icon="refresh" onPress={w.retry} style={s.retry} />
+          <GlassButton label="Try again" icon="replay" onPress={w.retry} style={s.retry} />
         ) : null}
         <View style={s.grid}>
           {w.ordered.map((p, i) => (

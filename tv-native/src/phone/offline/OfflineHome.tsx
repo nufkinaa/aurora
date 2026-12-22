@@ -10,8 +10,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {loadSession} from '../../storage';
 import {phoneNative} from '../native';
 import Icon from '../ui/Icon';
-import Sky from '../ui/Sky';
-import {colors, GUTTER} from '../theme';
+import {colors, GUTTER} from '../old/theme';
 import {NoServerLine, s as place, SavedTitles} from './Place';
 import {useOfflineOf} from './store';
 import {PLACE} from './rules';
@@ -58,7 +57,6 @@ export default function OfflineHome({onRetry, fallback}: {onRetry: () => void; f
   }
   return (
     <View style={{flex: 1}}>
-    <Sky />
     <ScrollView style={{flex: 1}} contentContainerStyle={{paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24}}>
       <View style={s.head}>
         <Icon name="downloadDevice" size={24} color={colors.text} />

@@ -119,8 +119,7 @@ export const streamPlayItem = (
 };
 
 
-/** What Play on a title page does (TV screens/Detail.tsx, phone
- *  phone/screens/Detail.tsx — the website's title page does the same):
+/** What Play on the phone's title page does (phone/screens/Detail.tsx):
  *  - 'play'      the copy is on disk: it plays;
  *  - 'onItsWay'  a download of it is already on its way: say so (never a
  *                stream of what it is fetching);

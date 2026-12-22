@@ -1,18 +1,17 @@
 // The left nav rail, on every screen but the profile gate.
 //
-// It owns its own axis: LEFT from the leftmost thing on the page opens it, RIGHT
-// or Back closes it, and UP/DOWN never mean anything but "move a row".
-//   collapsed: a passive strip, the mark and one dot per section. Nothing in it
-//     is focusable.
-//   open: the words, drawn OVER the page. It never reflows content, which would
-//     move the focused item out from under its ring.
+// It owns its own axis: LEFT from the leftmost thing on the page opens it, RIGHT or Back closes
+// it, and UP/DOWN never mean anything but "move a row".
+//   closed: a passive strip of icons, the lit one is where you are. Nothing in it takes focus.
+//   open: the words come out beside the same icons, which do not move, drawn OVER the page. It
+//     never reflows content, which would move the focused item out from under its ring.
 //
-// The LEFT gesture is bound here, once. Screens only mark their leftmost
-// focusables with `edgeLeft`; focus.ts turns that into the one fact read here.
+// The LEFT gesture is bound here, once. Screens only mark their leftmost focusables with
+// `edgeLeft`; focus.ts turns that into the one fact read here.
 //
-// The drawing and the slide are native (AuroraRailPanelView.kt, mounted twice:
-// the strip and the panel), driven by this component's `open` / `closing`. The
-// keys, the traps, focus capture and restore, and the items are this file's.
+// The drawing and the slide are native (AuroraRailPanelView.kt, mounted twice: the strip and the
+// panel), driven by this component's `open` / `closing`. The keys, the traps, focus capture and
+// restore, and the items are this file's.
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   View,
@@ -26,49 +25,22 @@ import {useNavigation} from '@react-navigation/native';
 import Focusable from './Focusable';
 import Icon, {IconName} from './Icon';
 import {useApp} from '../AppContext';
-import {imgSrc} from '../api';
-import {atLeftEdge, captureFocus, clearRailOpener, focusJustMoved, noteOwnFocusMove, noteRail, pressMovedFocus, setRailOpener, useTVKeys} from '../focus';
+import {getAuthMode, imgSrc} from '../api';
+import {afterFocusLeaves, atLeftEdge, captureFocus, clearRailOpener, focusJustMoved, noteOwnFocusMove, noteRail, pressMovedFocus, setRailOpener, useTVKeys} from '../focus';
 import {goSection, useMe, useNewUnseen, NAV_SECTIONS, NavSection} from '../navSection';
+import {openActions} from '../overlay';
 import {isLite} from '../perfTier';
 import AuroraRailPanel, {SlideEndEvent} from '../specs/AuroraRailPanelNativeComponent';
 import theme from '../theme';
 
-const {colors, nav, spacing} = theme;
+const {colors, nav} = theme;
 
-// `.nav-logo .logo-mark` — a conic gradient, so it is baked.
-// Two files per density (@1x-@4x), each rendered at exactly the pixels the
-// rail draws - 28dp closed, 36dp open - so the TV never rescales the mark.
+// Baked at the pixels it is drawn with (28 dp), so a TV never rescales it.
 const LOGO = require('../assets/logo-mark.png');
-const LOGO_OPEN = require('../assets/logo-mark-open.png');
 
-// Vertical safe inset, 5% of a 540dp panel (PINS P2). Both states use it, so the
-// mark sits at the same y whether the rail is open or shut.
-const PAD_Y = 27;
-// `.nav-item` 0.95rem = 15.2px, reading tier x1.0 (components.css:53).
-const ITEM_TEXT = 15;
-
-type Item = {key: NavSection | 'profile'; label: string; icon?: IconName; iconSize?: number; withLabel?: boolean};
-
-// One flat traversal order, so UP/DOWN and the wrap at both ends have a single
-// list to index into. `.nav-spacer` is a <span> with no focusable class
-// (index.html:65), so nothing sits between Games and the gear.
-//
-// The gear carries its word in the open panel, "Settings", in the same type as
-// every other row — it used to be the only foot item drawn as a bare glyph
-// (Mi TV, 2026-10-09).
-//
-// Search carries its word too (2026-12-11): it was the one row drawn as a bare
-// magnifier — at rest a glyph among words, focused an empty white pill. Every
-// row of the open panel now reads as a word; the two with a glyph keep it.
-const ITEMS: Item[] = [
-  ...NAV_SECTIONS.map(s =>
-    s.key === 'settings'
-      ? {key: s.key, label: 'Settings', icon: s.icon, iconSize: s.iconSize, withLabel: true}
-      : {key: s.key, label: s.label, icon: s.icon, iconSize: s.iconSize, withLabel: !!s.icon},
-  ),
-  {key: 'profile', label: 'Profile'},
-];
-const FOOT_FROM = NAV_SECTIONS.findIndex(s => s.foot);
+type Item = {key: NavSection | 'profile'; label: string; icon?: IconName; foot?: boolean};
+// One flat order, for UP/DOWN and the wrap at both ends.
+const ITEMS: Item[] = [...NAV_SECTIONS, {key: 'profile', label: 'Profile', foot: true}];
 
 type NodeRef = {requestTVFocus?: () => void} | null;
 
@@ -106,32 +78,15 @@ export default function NavRail({
   // The panel's focusables, for the wrap at either end.
   const items = useRef<NodeRef[]>([]);
   const at = useRef(0);
-  // Switching profile SIGNS THE TV OUT (the unlock token is dropped, and every
-  // profile needs its password typed on a remote to get back in) — too costly
-  // for a single stray OK on the pill at the bottom of the rail, which sits one
-  // wrap-around press from the top item. First press arms ("Press again"),
-  // second press within the window switches. Anything else disarms.
-  const [confirmSwitch, setConfirmSwitch] = useState(false);
-  const confirmTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const disarmSwitch = useCallback(() => {
-    if (confirmTimer.current) clearTimeout(confirmTimer.current);
-    confirmTimer.current = null;
-    setConfirmSwitch(false);
-  }, []);
-  useEffect(() => () => {
-    if (confirmTimer.current) clearTimeout(confirmTimer.current);
-  }, []);
-
   const close = useCallback(() => {
     if (closingRef.current) return;
     closingRef.current = true;
     setClosing(true);
-    disarmSwitch();
     // Focus goes home FIRST: the page owns the remote for the whole exit.
     restore.current?.();
     restore.current = null;
     // (the strip slides out from `closing`, then calls onSlideEnd)
-  }, [disarmSwitch]);
+  }, []);
 
   const onSlideEnd = useCallback((e: {nativeEvent: SlideEndEvent}) => {
     if (e.nativeEvent.open || !closingRef.current) return;
@@ -236,7 +191,6 @@ export default function NavRail({
     }
   }, [live, open, instantClose]);
 
-
   useEffect(() => {
     if (!open || !live) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -251,144 +205,124 @@ export default function NavRail({
   if (disabled) return null;
 
   const go = (key: NavSection | 'profile') => {
-    // Children mode (2026-11-11): no switching profile — the pill opens
-    // Children mode, where leaving it (with the passcode) is the way back.
-    if (key === 'profile' && me?.kids) {
-      restore.current = null;
-      instantClose();
-      disarmSwitch();
-      (navigation as {navigate: (name: string) => void}).navigate('ChildMode');
-      return;
-    }
-    if (key === 'profile' && !confirmSwitch) {
-      // Arm. The pill relabels itself; a second press inside the window is the
-      // real switch, and moving anywhere else disarms.
-      setConfirmSwitch(true);
-      if (confirmTimer.current) clearTimeout(confirmTimer.current);
-      confirmTimer.current = setTimeout(() => setConfirmSwitch(false), 4000);
+    // On a server where everybody signs in, somebody else means this TV signs out: asked once.
+    if (key === 'profile' && !me?.kids && getAuthMode() === 'closed') {
+      close();
+      afterFocusLeaves(() =>
+        openActions({
+          title: 'Somebody else?',
+          sub: 'This TV signs out first. Coming back takes the code or your password.',
+          items: [
+            {label: 'Sign out', onPress: switchProfile},
+            {label: `Stay as ${me?.name || 'you are'}`, onPress: () => {}},
+          ],
+        }),
+      );
       return;
     }
     // Do NOT restore focus on the way out: this screen is being left. Restoring
     // would hand focus to an element that is about to unmount.
     restore.current = null;
     instantClose();
-    disarmSwitch();
-    if (key === 'profile') switchProfile();
-    else goSection(navigation as never, active, key);
+    if (key !== 'profile') goSection(navigation as never, active, key);
+    // (Children mode: nobody switches; leaving it, with the passcode, is the way back)
+    else if (me?.kids) (navigation as {navigate: (name: string) => void}).navigate('ChildMode');
+    else switchProfile();
   };
 
-  // autoFocus alone is NOT enough — a focus guide only redirects focus
-  // that is already entering it, it does not claim focus on mount. The
-  // claim below lands on the active section, which is both the site's
-  // "you are here" and the most useful place to start.
-  const guide = (
-    <TVFocusGuideView
-      autoFocus
-      trapFocusLeft
-      trapFocusRight
-      trapFocusUp
-      trapFocusDown
-      style={styles.panelInner}>
-      {/* `.nav-logo` — not focusable (index.html:52). */}
-      <View style={styles.logo}>
-        <Image source={LOGO_OPEN} style={[styles.mark, styles.markOpen]} />
-        <Text style={styles.wordmark}>Aurora</Text>
-      </View>
-      {ITEMS.map((it, i) => {
-        const row = (
-          <NavItem
-            key={it.key}
-            uiId={NAV_UI[it.key]}
-            label={it.label}
-            icon={it.icon}
-            iconSize={it.iconSize}
-            withLabel={it.withLabel}
-            dot={it.key === 'new' && newUnseen}
-            // ...and not focusable while the panel is shut either: at a cold
-            // start Android's first focus search ran before Home's hero had
-            // mounted, found these rows (off-screen but focusable), and the
-            // rail came up open on its own (lab build, 2026-10-09 - a race
-            // the real app can lose too). LEFT-at-edge and the hero's UP open
-            // the panel by state, then `claimFocus` lands on a row.
-            focusDisabled={closing || !open}
-            profile={it.key === 'profile' ? me?.avatar || '🍿' : undefined}
-            profileImage={it.key === 'profile' ? me?.avatarImage || null : undefined}
-            profileColor={it.key === 'profile' ? me?.color : undefined}
-            kids={it.key === 'profile' && !!me?.kids}
-            name={
-              it.key === 'profile'
-                ? confirmSwitch
-                  ? 'Press again'
-                  : me?.name || 'Profile'
-                : undefined
-            }
-            on={it.key === active}
-            claimFocus={it.key === active}
-            ref={(n: NodeRef) => {
-              items.current[i] = n;
-            }}
-            onFocused={f => {
-              if (!f) return;
-              at.current = i;
-              // Focus moved to ANOTHER item: an armed switch disarms.
-              if (it.key !== 'profile' && confirmTimer.current) disarmSwitch();
-            }}
-            onPress={() => go(it.key)}
-          />
-        );
-        // `.nav-spacer { flex: 1 }` — on a rail it pushes the gear and the
-        // profile pill to the bottom.
-        return i === FOOT_FROM ? (
-          <React.Fragment key={`${it.key}-foot`}>
-            <View style={styles.spacer} />
-            {row}
-          </React.Fragment>
-        ) : (
-          row
-        );
-      })}
-    </TVFocusGuideView>
-  );
+  const face = {avatar: me?.avatar || '\u{1F37F}', image: me?.avatarImage || null, color: me?.color, kids: !!me?.kids};
+  const rowFor = (it: Item) => {
+    const i = ITEMS.indexOf(it);
+    const profile = it.key === 'profile';
+    return (
+      <NavItem
+        key={it.key}
+        uiId={NAV_UI[it.key]}
+        label={profile ? me?.name || 'Profile' : it.label}
+        icon={it.icon}
+        face={profile ? face : undefined}
+        dot={it.key === 'settings' && newUnseen}
+        // Not focusable while the panel is shut or leaving: at a cold start Android's first focus
+        // search ran before Home had mounted, found these rows, and the rail came up open by itself.
+        focusDisabled={closing || !open}
+        on={it.key === active}
+        claimFocus={it.key === active}
+        ref={(n: NodeRef) => {
+          items.current[i] = n;
+        }}
+        onFocused={f => {
+          if (!f) return;
+          at.current = i;
+        }}
+        onPress={() => go(it.key)}
+      />
+    );
+  };
 
   return (
     <>
       <AuroraRailPanel part="strip" link={link} open={open} closing={closing} onSlideEnd={onSlideEnd} pointerEvents="none" style={styles.strip}>
-        <Image source={LOGO} style={styles.mark} />
-        <View style={styles.dots}>
-          {NAV_SECTIONS.map(s => (
-            <View key={s.key} style={[styles.dot, s.key === active && styles.dotOn]} />
-          ))}
-        </View>
+        <Layout
+          item={it =>
+            it.key === 'profile' ? (
+              <View key={it.key} style={styles.row}>
+                <Face {...face} />
+              </View>
+            ) : (
+              <View key={it.key} style={styles.row}>
+                <View style={styles.icon}>
+                  <Icon name={it.icon!} size={22} color={it.key === active ? colors.white : 'rgba(244,243,250,0.58)'} />
+                </View>
+              </View>
+            )
+          }
+        />
       </AuroraRailPanel>
       {open ? (
         <AuroraRailPanel part="panel" link={link} lite={isLite()} style={styles.panel}>
-          {guide}
+          {/* A focus guide only redirects focus that is already entering it: the claim on the
+              active row (`claimFocus`) is what brings it in. */}
+          <TVFocusGuideView autoFocus trapFocusLeft trapFocusRight trapFocusUp trapFocusDown style={styles.panelInner}>
+            <Layout word item={rowFor} />
+          </TVFocusGuideView>
         </AuroraRailPanel>
       ) : null}
     </>
   );
 }
 
-// `.nav-item:focus { color: #0b0c14; background: #fff }` — a focused item does
-// not merely get a ring, it INVERTS. That is the most recognisable thing about
-// the site's nav, and it needs the label colour to flip, so this holds focus
-// state. Eight items that live as long as the panel; the no-re-render rule is
-// about the ninety cards in a shelf.
-// [analytics] which control each rail item is — uiId (docs/analytics.md)
+// The same places, closed and open: the mark at the top, the sections in the middle, Settings and
+// the profile at the foot.
+const Layout = ({item, word}: {item: (it: Item) => React.ReactNode; word?: boolean}) => (
+  <View style={styles.layout}>
+    <View style={styles.logo}>
+      <Image source={LOGO} style={styles.mark} fadeDuration={0} />
+      {word ? <Text style={styles.wordmark}>Aurora</Text> : null}
+    </View>
+    <View>{ITEMS.filter(it => !it.foot).map(item)}</View>
+    <View>{ITEMS.filter(it => it.foot).map(item)}</View>
+  </View>
+);
+
+const Face = ({avatar, image, color, kids}: {avatar: string; image: string | null; color?: string | null; kids: boolean}) => (
+  <View style={[styles.avatar, {backgroundColor: color || colors.surfaceHover}, kids && styles.avatarKids]}>
+    {image ? (
+      <Image source={imgSrc(image) || undefined} style={styles.avatarImg} resizeMode="cover" fadeDuration={0} />
+    ) : (
+      <Text style={styles.avatarGlyph}>{avatar}</Text>
+    )}
+  </View>
+);
+
+// [analytics] which control each rail item is: uiId (docs/analytics.md)
 const NAV_UI: Record<string, string> = {search: 'nav.search', home: 'nav.home', movies: 'nav.movies', shows: 'nav.shows', list: 'nav.mylist'}; // uiId
-Object.assign(NAV_UI, {ai: 'nav.ai', settings: 'nav.settings', profile: 'nav.profile'}); // uiId
-NAV_UI.calendar = 'nav.calendar'; // uiId (the Calendar, after AI)
+Object.assign(NAV_UI, {ai: 'nav.ai', settings: 'nav.settings', profile: 'nav.profile', calendar: 'nav.calendar'}); // uiId
+
 function NavItem({
   uiId,
   label,
   icon,
-  iconSize,
-  withLabel,
-  profile,
-  profileImage,
-  profileColor,
-  kids,
-  name,
+  face,
   on,
   claimFocus,
   focusDisabled,
@@ -399,17 +333,9 @@ function NavItem({
 }: {
   label: string;
   icon?: IconName;
-  iconSize?: number;
-  // Draw the label beside the icon instead of the icon alone.
-  withLabel?: boolean;
-  // A small accent dot after the label — "there is something new here".
+  face?: React.ComponentProps<typeof Face>;
+  // "There is something new here".
   dot?: boolean;
-  profile?: string;
-  profileImage?: string | null;
-  profileColor?: string | null;
-  // Children mode is on: the website's mint mark (screens.css `html[data-kids] #nav-profile`)
-  kids?: boolean;
-  name?: string;
   on?: boolean;
   claimFocus?: boolean;
   focusDisabled?: boolean;
@@ -418,204 +344,74 @@ function NavItem({
   uiId?: string;
   ref?: (node: NodeRef) => void;
 }) {
-  const [focused, setFocused] = useState(false);
-  // `.nav-profile` is a --surface pill with a plain white ring on focus
-  // (components.css:77-95) — it does not invert.
-  if (profile != null) {
-    return (
-      <Focusable
-        round
-        ref={ref as never}
-        edgeLeft
-        focusDisabled={focusDisabled}
-        accessibilityLabel={name}
-        hasTVPreferredFocus={claimFocus}
-        onFocusChange={onFocused}
-        uiId={uiId}
-      onPress={onPress}
-        style={styles.profile}>
-        <View style={[styles.avatar, {backgroundColor: profileColor || colors.surfaceHover}, kids && styles.avatarKids]}>
-          {profileImage ? (
-            <Image
-              source={imgSrc(profileImage) || undefined}
-              style={styles.avatarImg}
-              resizeMode="cover"
-              fadeDuration={0}
-            />
-          ) : (
-            <Text style={styles.avatarGlyph}>{profile}</Text>
-          )}
-        </View>
-        <Text style={styles.profileName} numberOfLines={1}>
-          {name}
-        </Text>
-        {kids ? (
-          <View style={styles.kidsPill}>
-            <Text style={styles.kidsPillText}>KIDS</Text>
-          </View>
-        ) : null}
-      </Focusable>
-    );
-  }
-  // Unfocused labels used to take colors.textDim (#9aa1b5), which read fine
-  // on flat black but went muddy over the aurora glow (elia). Near-white with
-  // a hair of hierarchy below the active item's pure white, plus a dark cast
-  // shadow (below) to lift the glyphs off the brightest bands.
-  const fg = focused ? colors.bg : on ? colors.text : 'rgba(255,255,255,0.92)';
   return (
     <Focusable
-      round
       ref={ref as never}
-      focusDisabled={focusDisabled}
-      // Every item in the rail is at the screen's left edge, so LEFT from any of
-      // them is a no-op rather than a page press.
+      noScale
+      // every row is at the screen's left edge: LEFT from it is a no-op
       edgeLeft
-      // A focused item is a WHITE fill, so the ring takes the 3dp --bg gap
-      // (§4.1) rather than being dropped. NavBar used ring="none" here, which
-      // cost the separation shadow the white-on-white case needs. Always on
-      // rather than conditional: its opacity is what fades, and swapping ring
-      // type on the same frame focus lands is a flicker.
-      light
+      focusDisabled={focusDisabled}
       accessibilityLabel={label}
       hasTVPreferredFocus={claimFocus}
-      highlightColor={colors.white}
-      onFocusChange={f => {
-        setFocused(f);
-        onFocused(f);
-      }}
+      onFocusChange={onFocused}
       uiId={uiId}
       onPress={onPress}
-      style={[styles.item, on && !focused && styles.itemOn]}>
-      {icon && !withLabel ? <Icon name={icon} size={iconSize || 18} color={fg} /> : null}
-      {icon && !withLabel ? null : (
-        <View style={styles.itemRow}>
-          {icon ? <Icon name={icon} size={iconSize || 18} color={fg} /> : null}
-          <Text
-            style={[styles.itemText, {color: fg}, !focused && styles.itemTextLift]}
-            numberOfLines={1}>
+      style={styles.item}
+      invert={ink => (
+        <>
+          {face ? <Face {...face} /> : <View style={styles.icon}><Icon name={icon!} size={22} color={ink} /></View>}
+          <Text style={[styles.word, {color: ink}, !on && ink !== colors.bg && styles.wordOff]} numberOfLines={1}>
             {label}
           </Text>
-          {dot ? <View style={[styles.newDot, focused && styles.newDotOnLight]} /> : null}
-        </View>
+          {face?.kids ? <Text style={styles.kids}>KIDS</Text> : null}
+          {dot ? <View style={styles.newDot} /> : null}
+        </>
       )}
-    </Focusable>
+    />
   );
 }
 
+const ROW_H = 44;
 const styles = StyleSheet.create({
-  // `.nav` is position: fixed with z-index 100 (components.css:3-12); the
-  // governing dimension becomes a width.
-  strip: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    bottom: 0,
-    width: nav.rail,
-    paddingTop: PAD_Y,
-    alignItems: 'center',
-    zIndex: 100,
-  },
+  strip: {position: 'absolute', top: 0, left: 0, bottom: 0, width: nav.rail, zIndex: 100},
   panel: {
     position: 'absolute',
     top: 0,
     left: 0,
     bottom: 0,
-    // railOpen of opaque body + the feather that bleeds it into the page.
+    // the opaque body, and the feather that bleeds it into the page
     width: nav.railOpen + nav.feather,
     zIndex: 101,
   },
-  // Expanded insets its content to the 48dp safe edge, so no label and nothing
-  // focusable is ever inside the action-safe band (§4.6).
-  panelInner: {
-    flex: 1,
-    width: nav.railOpen, // not the panel's — nothing focusable in the feather
-    paddingLeft: 48,
-    paddingRight: 16,
-    paddingVertical: PAD_Y,
-    // 3, and the rows' 44 floor below (were 4 and 48): with Calendar the panel holds
-    // nine rows, and 27+46+9x48+10x4+27 = 572dp ran off a 540dp panel — the gear and
-    // the profile pill went under its foot. 27+46+9x44+10x3+27 = 526.
-    gap: 3,
-  },
-  // 26dp icon box, P18 x1.0 (components.css:39-41). Centred in the 72dp strip,
-  // so it spans x = 23-49.
-  // Drawn larger than the site's 26px (elia, 2026-10-08: it read as low-res —
-  // 52 physical pixels on a 1080p panel). Each size has its own pixel-exact
-  // asset per density (see LOGO above); the radius keeps the tile's 8/26 proportion.
-  // The bare mark on a transparent square (docs/brand/tools/build.py), as the
-  // site's `.logo-mark` - no tile behind it, so no radius and no box glow
-  // (elia, 2026-10-09: "the logo should be just it").
-  // Optically centred over the dots: the beam's mass sits on its flat left
-  // side, so a box-centred mark read as standing left of them (measured on
-  // the Mi TV: box centre 71.5 of 72, mass ~62). Nudged a seventh of its width.
-  mark: {width: 28, height: 28, transform: [{translateX: 4}]},
-  // Open: no nudge (nothing to centre over) - the mark's left edge sits on the
-  // rows' text edge instead, see `logo`.
-  markOpen: {width: 36, height: 36, transform: [{translateX: 0}]},
-  // `.nav-logo { margin-right: 20px }` becomes a margin-bottom on a rail; gap 10
-  // is the site's own (components.css:32,36). marginLeft 16 = the rows' own
-  // paddingHorizontal, so the mark lines up with "Home", "Movies"... (elia,
-  // 2026-10-09: "when the navbar is open the logo should be aligned with the
-  // other elements").
-  logo: {flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10, marginLeft: 16},
-  // 1.3rem = 20.8px -> the --fs-row slot, 20dp (00-tokens §3.1(ii); the spec's
-  // own table says 21, which its verifier finding 7 corrects to 20).
-  wordmark: {color: colors.text, fontSize: 23, fontWeight: '800', letterSpacing: 0.4},
-  // One dot per section, the active one filled — the vertical form of the
-  // capsule's mark-over-dots. Redundant wayfinding: the screen itself says where
-  // you are, which is why losing them to overscan costs nothing.
-  dots: {marginTop: 10, gap: spacing.sm, alignItems: 'center'},
-  // Like the hero's dots (elia, 2026-10-07): the active one is a lit pill,
-  // taller since the rail runs down the screen, with the same soft glow.
-  dot: {width: 5, height: 5, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.3)'},
-  dotOn: {height: 16, backgroundColor: '#ffffff', boxShadow: '0 0 10px rgba(255,255,255,0.5)'},
-  // `.nav-item { padding: 8px 16px }` at x1.0, with the 48dp focus floor: the
-  // site's own item computes to 38.8px, so the floor bites.
+  // (nothing focusable in the feather)
+  panelInner: {flex: 1, width: nav.railOpen},
+  // nine rows of 44 and the mark: 24 + 30 + 9 x 44 + 24 leaves 66 to share on a 540 dp panel
+  layout: {flex: 1, paddingVertical: 24, justifyContent: 'space-between'},
+  logo: {height: 30, paddingLeft: 24, flexDirection: 'row', alignItems: 'center', gap: 12},
+  mark: {width: 28, height: 28},
+  wordmark: {color: colors.text, fontSize: 21, fontWeight: '800', letterSpacing: -0.3},
+  // icon box: x 23 to 51, so its middle stands in the 72 dp strip's
+  row: {height: ROW_H, paddingLeft: 23, justifyContent: 'center'},
+  icon: {width: 28, height: 28, alignItems: 'center', justifyContent: 'center'},
   item: {
-    alignSelf: 'stretch',
-    minHeight: 44, // (see panelInner's gap: nine rows on 540dp)
-    justifyContent: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    backgroundColor: 'transparent',
-  },
-  // `.nav-item.active { color: --text; background: --surface }`.
-  itemOn: {backgroundColor: colors.surface},
-  itemText: {fontSize: ITEM_TEXT, fontWeight: '600'},
-  itemRow: {flexDirection: 'row', alignItems: 'center', gap: 8},
-  newDot: {width: 7, height: 7, borderRadius: 4, backgroundColor: colors.accent},
-  newDotOnLight: {backgroundColor: colors.accentStrong},
-  // The cast shadow that keeps unfocused labels legible over the aurora.
-  // Dropped while focused: dark-on-white with a dark halo looks smudged.
-  itemTextLift: {
-    textShadowColor: 'rgba(8,9,16,0.9)',
-    textShadowOffset: {width: 0, height: 1},
-    textShadowRadius: 6,
-  },
-  spacer: {flex: 1},
-  // `.nav-profile { padding: 5px 14px 5px 6px; gap: 10px }` at x1.0.
-  // marginTop 6: the focused Settings row's ring (scaled, 3dp outside the row) sat ON
-  // the pill's top edge (Mi TV, 2026-11-10). The spacer above Settings gives it.
-  profile: {
-    alignSelf: 'stretch',
-    marginTop: 6,
-    minHeight: 44,
+    height: ROW_H,
+    marginLeft: 10,
+    marginRight: 12,
+    // (10 + the 3 dp border + 10: the icon stays where it stood in the strip)
+    paddingLeft: 10,
+    paddingRight: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingVertical: 5,
-    paddingLeft: 6,
-    paddingRight: 14,
-    backgroundColor: colors.surface,
+    gap: 12,
+    borderRadius: 14,
   },
-  // `.avatar` 30px — an icon box, fixed at x1.0 (P18), with a 16dp glyph.
-  avatar: {width: 30, height: 30, borderRadius: 999, alignItems: 'center', justifyContent: 'center'},
-  avatarGlyph: {fontSize: 16},
-  avatarImg: {width: '100%', height: '100%', borderRadius: 999},
-  // `.nav-profile` 0.9rem = 14.4px, at the 14dp reading floor.
-  profileName: {color: colors.text, fontSize: 14, fontWeight: '600', flexShrink: 1},
-  // Children mode: the mint ring and the KIDS pill (the website's #86efac on #0b1a12)
+  word: {fontSize: 17, fontWeight: '700', flexShrink: 1},
+  wordOff: {color: colors.textDim, fontWeight: '600'},
+  newDot: {width: 7, height: 7, borderRadius: 4, backgroundColor: colors.accentStrong},
+  avatar: {width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center'},
+  avatarGlyph: {fontSize: 15},
+  avatarImg: {width: '100%', height: '100%', borderRadius: 14},
+  // Children mode: the mint ring and the word
   avatarKids: {borderWidth: 2, borderColor: '#86efac'},
-  kidsPill: {backgroundColor: '#86efac', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1},
-  kidsPillText: {color: '#0b1a12', fontSize: 10, fontWeight: '800', letterSpacing: 0.7},
+  kids: {color: '#0b1a12', backgroundColor: '#86efac', borderRadius: 6, paddingHorizontal: 6, fontSize: 11, lineHeight: 17, fontWeight: '800', letterSpacing: 0.7},
 });

@@ -21,10 +21,9 @@ import Sky from '../../play/Sky';
 import {Star} from '../../play/Star';
 import {MOOD} from '../../play/wrappedRules';
 import {PLAY} from '../../play/tokens';
-import {RG_LINES} from '../theme';
+import {RG_LINES} from '../old/theme';
 import {showToast} from '../../toast';
 import {phoneNative} from '../native';
-import {setTabBarShown} from '../ui/tabBarShown';
 import Icon from '../ui/Icon';
 import {AURORA, Key, PlayRoom, RoundKey} from './ui';
 import ChapterView, {ChapterApi} from './WrappedChapters';
@@ -89,12 +88,6 @@ export default function WrappedStory({c, still, poster, onClose}: {c: Ctx; still
   const enter = useValue(1);
   const [burst, setBurst] = useState({n: 0, x: 0, y: 0, count: 16});
   const shareRef = useRef<ShareCardHandle>(null);
-
-  // the tab bar steps aside while the story is up
-  useEffect(() => {
-    setTabBarShown(false);
-    return () => setTabBarShown(true);
-  }, []);
 
   const go = useCallback(
     (i: number, d: 1 | -1) => {

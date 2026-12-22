@@ -8,6 +8,7 @@ import { navigate } from "../router.js";
 import { canOfferReplace, openReplaceSheet, COPY_PROBLEM } from "../replaceCopy.js";
 import { showDownloadPicker } from "../downloadPicker.js";
 import * as surprise from "../surprise.js";
+import { askTogether } from "../recommend.js";
 import { track } from "../usage.js";
 import { asItem, asEpisode, isWatched, nameOf, progressOf } from "./data.js";
 import { look } from "./get.js";
@@ -47,10 +48,10 @@ const setFollow = async (t, on) => {
     track("feat", { f: on ? "follow" : "unfollow" });
   } catch (err) { toast((err && err.message) || "That didn't work. Try again."); }
 };
-const together = async (item, from) => {
+const together = async (item, from, to) => {
   try {
     const { createParty, sendPartyState } = await import("../party.js");
-    const p = await createParty({ id: item.id, title: item.title, showTitle: item.showTitle, season: item.season, episode: item.episode, cover: item.cover });
+    const p = await createParty({ id: item.id, type: item.type, title: item.title, showTitle: item.showTitle, season: item.season, episode: item.episode, cover: item.cover }, to);
     sendPartyState(false, from, "sync");
     navigate(`#/play/${encodeURIComponent(item.id)}?party=${p.code}`);
   } catch (err) { toast((err && err.message) || "That didn't work. Try again."); }
@@ -79,7 +80,7 @@ export const openMore = (anchor, ctx, keys) => {
     !t.isShow && ((t.canGet && !kids) || copiesOf(t).length > 1) && { icon: icons.versions, label: "Versions", note: copiesOf(t).length > 1 ? String(copiesOf(t).length) : null, do: () => versions(false), ui: "detail.sources" }, // data-ui
     !t.isShow && t.lib && canOfferReplace() && { icon: icons.warn, label: COPY_PROBLEM, do: () => openReplaceSheet({ libraryId: t.lib.id, title: t.title, onAll: () => versions(true) }), ui: "detail.replace" }, // data-ui
     "-",
-    file && !kids && { icon: icons.people, label: "Watch together", do: () => together(file, from), ui: "detail.party" }, // data-ui
+    file && !kids && { icon: icons.people, label: "Watch together", do: () => askTogether(file, { go: (people) => together(file, from, people.map((p) => p.id)), link: () => together(file, from, []) }), ui: "detail.party" }, // data-ui
     // (on the picture itself until they have begun it)
     place.begun && t.meta && (t.meta.trailers || []).length > 0 && { icon: icons.clapper, label: "Trailer", do: () => openTrailer(t), ui: "detail.trailer" }, // data-ui
     t.lib && (t.lib.extras || []).length > 0 && { icon: icons.film, label: "Extras", do: () => openExtras(t) },

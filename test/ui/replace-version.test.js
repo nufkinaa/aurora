@@ -1,4 +1,4 @@
-// "Something wrong with this one?" from a title's page.
+// "Something wrong with this one?" from a title's page and from the player.
 //
 // The private instance cannot download anything (no network, no torrent),
 // so the answers that would need one are stubbed in the browser with the
@@ -7,7 +7,7 @@
 // the real server's. The replacement itself (the swap, the id, the
 // carry-over) is tested in test/replace-version.test.js.
 const assert = require("node:assert/strict");
-const { suite, PHONE, certificatesSeed } = require("./helpers");
+const { suite, PHONE, player, certificatesSeed } = require("./helpers");
 
 const ui = suite({
   // (a kids profile only opens a title rated for it)
@@ -99,6 +99,25 @@ ui.test("opened again while another one is on its way: how long, and only who as
   // finished, and somebody is playing the old one
   await page.evaluate(async (id) => (await import("/js/ws.js")).emit({ type: "download_update", job: { id: "j1", status: "downloading", phase: "copying", progress: 1, replaceWait: true, replaces: { id: "r1", libraryId: id } } }), lib.film1.id);
   await page.getByText("It takes over when nobody is watching this one").waitFor();
+});
+
+ui.test("in the player: what is wrong is said in the gear, and another one is on its way while the film plays on", async ({ page, srv, signIn, freshProfile, lib }) => {
+  const calls = await stubReplace(page);
+  await signIn(await freshProfile());
+  await player.open(page, srv, lib.film1.id);
+  await player.pick(page, "Settings", "Something wrong with this one?");
+  await player.pick(page, "Settings", "The picture is bad");
+  await page.getByText("This one plays until then").waitFor();
+  assert.deepEqual(calls.posts.map((p) => [p.body.reason, p.body.source.infoHash]), [["picture", HASH("b")]]);
+  await player.advancing(page);
+  // nothing better: every file is on the title's page, and the film is left for it
+  await page.unrouteAll();
+  await stubReplace(page, { streams: [] });
+  await player.pick(page, "Settings", "Something wrong with this one?");
+  await player.pick(page, "Settings", "The sound is bad");
+  await page.getByRole("button", { name: "See all files" }).click();
+  await page.waitForFunction((id) => location.hash.startsWith(`#/movie/${id}`), lib.film1.id);
+  await page.waitForSelector(".player", { state: "detached" });
 });
 
 ui.test("a kids profile: no entry on the title page, and the server refuses it", { allow: [/Failed to load resource.*403.*\/api\/replace\//] }, async ({ page, api, signIn, goto, lib, profiles }) => {

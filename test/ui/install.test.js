@@ -33,10 +33,10 @@ const ui = suite({
       fs.writeFileSync(file, s.replace(at, (m) => text(m)));
     };
     put(path.join(srv.code, "CHANGELOG.md"), /\n## /, (m) => `\n## 99.0.0 — 2099-01-01\n\n- **${NOTE}**\n- **Zelphine asked for this: Test Film One now starts faster.**\n- **On Test Show every intro is now found.**\n${m}`);
-    put(path.join(srv.code, "public", "js", "screens", "whatsnew.js"), /const FEATURES = \[/, (m) => `${m}
-  { since: ROUND, title: "For Quorrow", what: "A list of its own." },
-  { since: ROUND, title: "Test Show", what: "Its new season is here." },
-  { since: ROUND, title: "${CARD}", what: "The night, a little darker." },`);
+    put(path.join(srv.code, "public", "js", "screens", "whatsnew.js"), /const NOW = \[/, (m) => `${m}
+  { title: "For Quorrow", what: "A list of its own." },
+  { title: "Test Show", what: "Its new season is here." },
+  { title: "${CARD}", what: "The night, a little darker." },`);
     await srv.api.adminPost("/api/admin/auth-mode", { mode: "closed" });
   },
 });

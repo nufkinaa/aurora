@@ -29,9 +29,8 @@ jest.mock('react-native', () => {
 });
 jest.mock('react-native-svg', () => ({__esModule: true, default: 'Svg', Svg: 'Svg', Circle: 'Circle', G: 'G', Path: 'Path'}));
 jest.mock('react-native-safe-area-context', () => ({useSafeAreaInsets: () => ({top: 24, bottom: 24, left: 0, right: 0})}));
-jest.mock('../../src/phone/ui/Cards', () => ({artSrc: () => ({src: null})}));
+jest.mock('../../src/phone/old/Cards', () => ({artSrc: () => ({src: null})}));
 jest.mock('../../src/phone/ui/Icon', () => 'Icon');
-jest.mock('../../src/phone/ui/GlassRim', () => 'GlassRim');
 jest.mock('../../src/phone/nav', () => ({pushPhone: jest.fn()}));
 jest.mock('../../src/phone/offline/store', () => ({
   cancelOffline: jest.fn(),
@@ -129,7 +128,7 @@ describe('the titles', () => {
     ];
     const r = render(<SavedTitles copies={all} onPlay={play} />);
     const t = texts(r);
-    expect(t).toMatch(/A Film.*1 h 12 min left · 1.0 GB · Original quality · English/);
+    expect(t).toMatch(/A Film.*1h 12m left · 1.0 GB · Original quality · English/);
     expect(t).toMatch(/2 episodes · 2.0 GB · 1 watched/);
     expect(t).toMatch(/Next up/);
     expect(t).toMatch(/✓ Watched/);
@@ -181,7 +180,7 @@ describe('the size sheet', () => {
     expect(t).toMatch(/Room on this device: ≈ 1.0 GB/);
     // the chosen sound says so twice: the tint and the tick
     const heb = r.root.find(n => (n.type as unknown) === 'Pressable' && n.props.accessibilityLabel === 'Hebrew');
-    expect(heb.props.accessibilityState).toEqual({checked: true});
+    expect(heb.props.accessibilityState).toMatchObject({checked: true});
     press(r, 'English · 5.1');
     press(r, 'Always use the size I pick');
     act(() => r.root.find(n => (n.type as unknown) === 'Pressable' && String(n.props.accessibilityLabel).startsWith('720p')).props.onPress());

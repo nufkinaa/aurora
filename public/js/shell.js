@@ -17,7 +17,7 @@ const PLACES = {
 };
 const IN_DOCK = { movies: "browse", shows: "browse", search: "browse" };
 let place = null;
-export const setPlace = (hash = location.hash) => {
+const setPlace = (hash = location.hash) => {
   const word = hash.replace(/^#\/?/, "").split(/[/?]/)[0];
   // (a title or a person opened from somewhere keeps that place lit)
   if (word === "discover" || word === "movie" || word === "show" || word === "person") { if (place) return; }
@@ -43,7 +43,7 @@ const onScroll = () => {
   last = y;
 };
 addEventListener("scroll", () => { if (!queued) { queued = true; requestAnimationFrame(onScroll); } }, { passive: true });
-export const showBar = () => { bar.classList.remove("away"); last = Math.max(0, scrollY); };
+const showBar = () => { bar.classList.remove("away"); last = Math.max(0, scrollY); };
 
 // ---------- the light ----------
 // It lies under the place you are in, slides to what you point at or press,

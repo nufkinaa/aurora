@@ -1,0 +1,109 @@
+// One search (src/useSearch.ts): when an answer is shown, and that nothing on the page is replaced by
+// a question that is no longer asked.
+import React from 'react';
+import TestRenderer, {act} from 'react-test-renderer';
+
+const mockAsk = jest.fn();
+const mockThink = jest.fn();
+const mockMe = {current: {} as object};
+jest.mock('../../src/api', () => ({
+  api: {
+    searchAll: (...a: unknown[]) => mockAsk(...a),
+    aiStatus: () => Promise.resolve({enabled: true}),
+    aiRecommend: (...a: unknown[]) => mockThink(...a),
+    recentSearches: () => Promise.resolve({items: []}),
+    addRecentSearch: (_: string, q: string) => Promise.resolve({items: [q]}),
+    removeRecentSearch: () => Promise.resolve({}),
+  },
+}));
+jest.mock('../../src/navSection', () => ({useMe: () => mockMe.current}));
+jest.mock('../../src/telemetry', () => ({tmLap: () => {}, tmStart: () => {}}));
+jest.mock('../../src/usage', () => ({track: () => {}}));
+
+import {clearProfileCaches} from '../../src/profileScope';
+import {useSearch} from '../../src/useSearch';
+
+type Hook = ReturnType<typeof useSearch>;
+let s: Hook;
+const Probe = () => {
+  s = useSearch('p1');
+  return null;
+};
+const title = (key: string, tier: number) => ({key, id: key, title: key, type: 'movie', match: {tier, kind: 'title'}});
+const answer = (results: object[], over: object = {}) => ({q: '', results, related: [], ...over});
+// first what the server knows at once, then (`wait`) the catalogue's
+const server = (now: object, later: object | null, slow = 2000) => mockAsk.mockImplementation((_q: string, o: {wait?: boolean}) => (o.wait ? new Promise(ok => setTimeout(() => ok(later), slow)) : Promise.resolve(now)));
+const pass = (t: number) => act(async () => void (await jest.advanceTimersByTimeAsync(t)));
+const type = async (q: string, o?: {sent?: boolean}) => act(async () => s.type(q, o));
+const names = () => s.found && [s.found.finds.lead?.key ?? null, ...s.found.finds.list.map(i => i.key)];
+
+let r: TestRenderer.ReactTestRenderer;
+beforeEach(async () => {
+  jest.useFakeTimers();
+  mockAsk.mockReset();
+  mockThink.mockReset();
+  mockMe.current = {};
+  clearProfileCaches();
+  await act(async () => {
+    r = TestRenderer.create(<Probe />);
+  });
+});
+afterEach(async () => {
+  await act(async () => r.unmount());
+  jest.useRealTimers();
+});
+
+test('what was typed is shown at once, and the catalogue only adds to it', async () => {
+  server(answer([title('dune', 1000)], {pending: true}), answer([title('dune part two', 900), title('dune', 1000)]));
+  await type('dune');
+  expect([s.phase, mockAsk.mock.calls.length]).toEqual(['waiting', 0]); // (a letter may still come)
+  await pass(260);
+  expect([s.phase, names()]).toEqual(['shown', ['dune']]);
+  await pass(2100);
+  expect([names(), s.found!.note]).toEqual([['dune', 'dune part two'], null]);
+});
+
+test('a weak answer waits a moment for the catalogue’s', async () => {
+  server(answer([title('drifter', 500)], {pending: true}), answer([title('dune', 1000)]), 600);
+  await type('dune');
+  await pass(700);
+  expect([s.phase, names()]).toEqual(['waiting', null]);
+  await pass(300);
+  expect(names()![0]).toBe('dune');
+});
+
+test('the last question is the one that is answered', async () => {
+  server(answer([title('dune', 1000)]), null);
+  await type('dune');
+  await pass(260);
+  mockAsk.mockImplementation(() => new Promise(ok => setTimeout(() => ok(answer([title('heat', 1000)])), 500)));
+  await type('hea');
+  await pass(300);
+  expect([s.phase, names()]).toEqual(['stale', ['dune']]); // (what is there stays, dimmed)
+  await type('heat');
+  await type('');
+  await pass(3000);
+  expect([s.phase, s.found]).toEqual(['start', null]);
+});
+
+test('a sentence is asked of the recommender, but not for a child', async () => {
+  server(answer([title('family', 480)]), null);
+  mockThink.mockResolvedValue({items: [{id: 'paddington'}]});
+  const q = 'something funny for the family';
+  await type(q, {sent: true});
+  await pass(50);
+  expect(s.found!.films).toMatchObject({title: 'Films like that', state: 'there', items: [{id: 'paddington'}]});
+  expect(s.found!.note).toBeNull();
+  mockMe.current = {kids: {maxAge: 7}};
+  mockThink.mockClear();
+  await type('something else funny for us', {sent: true});
+  await pass(5000);
+  expect([mockThink.mock.calls.length, s.found!.films, s.found!.note]).toEqual([0, null, 'none']);
+});
+
+test('no answer from the server is said as that, never as "no results"', async () => {
+  mockAsk.mockRejectedValue(new Error('down'));
+  await type('dune', {sent: true});
+  await pass(50);
+  expect(s.found!.note).toBe('offline');
+});

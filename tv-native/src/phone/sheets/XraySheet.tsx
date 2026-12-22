@@ -3,8 +3,8 @@
 import React, {useEffect, useState} from 'react';
 import {ActivityIndicator, Image, StyleSheet, Text, View} from 'react-native';
 import {api, imgSrc, XrayData, XrayPerson, XrayQuery} from '../../api';
-import Sheet from '../ui/Sheet';
-import {colors, GUTTER} from '../theme';
+import Sheet from '../old/Sheet';
+import {colors, GUTTER} from '../old/theme';
 
 const list = (v: string | string[] | null | undefined) => (Array.isArray(v) ? v.join(', ') : v || '');
 

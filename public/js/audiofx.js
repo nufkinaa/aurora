@@ -107,7 +107,7 @@ const delay = (ctx) => {
 // Build the chain between `input` (any AudioNode: the <video>'s source, or a
 // buffer source in a test) and `output` (the context's destination).
 //   -> { nodes, set(options, { at, ramp }), dispose() }
-export const buildFxChain = (ctx, input, output, options = AUDIO_FX_DEFAULTS, { fadeIn = 0 } = {}) => {
+const buildFxChain = (ctx, input, output, options = AUDIO_FX_DEFAULTS, { fadeIn = 0 } = {}) => {
   const sum = ctx.createGain();
   sum.channelCount = 2;
   sum.channelCountMode = "explicit";

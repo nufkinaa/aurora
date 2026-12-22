@@ -3,8 +3,8 @@
 // was last used. Tokens live in server RAM only, so a stale one just means the
 // profile gate re-appears — never a hard error.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {MatchFrameRate, PERSON_KEYS, PersonPrefs, PersonRecord, readRecord, SubLang, Surround, VoiceLangPref} from './personPrefs';
-import {SubStyle, SUB_STYLE_DEFAULTS} from './subStyle';
+import {PERSON_DEFAULTS, PERSON_KEYS, PersonPrefs, PersonRecord, readRecord} from './personPrefs';
+import type {SkipRun} from './playback/skipRules';
 
 const KEYS = {
   serverUrl: 'aurora.serverUrl',
@@ -111,107 +111,36 @@ export async function clearProfile() {
 }
 
 // ---------------------------------------------------------------- preferences
-// The site keeps these in localStorage via `playerPrefs`; here they go through
-// AsyncStorage. Same keys and same defaults so the two clients agree on what
-// "on" means, and so the Settings screen can be a straight port.
-//
-// TWO HOMES (personPrefs.ts has the table): the choices that follow the
-// PERSON — autoplayNext, subsDefault, subLang, usageStats, smartDownloads,
-// smartCleanup — live on their profile and are laid over this object while
-// that profile is active (setPersonOverlay); everything else here belongs to
-// this box. `loadPrefs()` answers the two together, so a reader does not care
-// which is which; a WRITER of a person-level key goes through personSync.ts
-// (setPersonPref), never through savePrefs.
-export type Prefs = {
-  autoplayNext: boolean;
-  subsDefault: boolean;
-  subLang: SubLang;
-  // The language voice search listens in (person-level: voiceLogic.ts).
-  voiceLang: VoiceLangPref;
-  // Smart downloads and their tidy-up (server: media/smartdl.js, smartclean.js)
-  // — profile switches the TV could not reach before.
-  smartDownloads: boolean;
-  smartCleanup: boolean;
-  // NO LONGER USED (2026-10-19): this box's subtitle size and plate, before
-  // the subtitle look followed the person (subSize … subPos below). Kept only
-  // so the one-time move (personPrefs.ts seedFromBox / upgradeRecord) can
-  // read what this box had chosen.
+// Two homes. What follows the person (personPrefs.ts) lives on their profile and is laid over the rest
+// while that profile is active; the keys below belong to this box. loadPrefs() answers both together, so
+// a reader does not care which is which. A person's key is written through personSync.ts setPersonPref,
+// never through savePrefs.
+export type Prefs = PersonPrefs & {
+  // The subtitle look this box kept before it followed the person: read once per person, never written.
   cueSize: 'S' | 'M' | 'L';
   cueBackground: boolean;
-  // [player-options] the PERSON's (personPrefs.ts): the sound and the look of
-  // subtitles — laid over this object while their profile is active.
-  nightMode: boolean;
-  dialogueBoost: boolean;
-  subSize: SubStyle['subSize'];
-  subColor: SubStyle['subColor'];
-  subBg: SubStyle['subBg'];
-  subOpacity: SubStyle['subOpacity'];
-  subWeight: SubStyle['subWeight'];
-  subPos: SubStyle['subPos'];
-  // The subtitle track the viewer last picked BY HAND, remembered so the next
-  // episode comes up the same way. Not a setting anyone edits — it is written by
-  // the player's subtitle menu and read by its auto-pick.
-  //
-  // Two fields because a track has to be matched across files that do not share
-  // ids: `lastSubLang` is the language code, which is what actually carries over
-  // ("Hebrew" on episode 1 should find the Hebrew track on episode 2 even though
-  // it is a different upload), and `lastSubLabel` is the fallback for tracks
-  // whose lang is empty, which is common on side-loaded files.
-  //
-  // `null` means "off": someone who turns subtitles off for an episode means it
-  // for the next one too, and that has to be distinguishable from "never chose".
+  // The subtitle track last picked by hand, so the next episode comes up the same way. Matched across files
+  // that share no ids: by language, by label where a track has no language. null means "off", which is not
+  // "never chose": lastSubSet says whether anything was ever picked, lastSubProfile who picked it (the
+  // player lets this box's memory speak for nobody else).
   lastSubLang: string | null;
   lastSubLabel: string | null;
-  // Trailers on Home's billboard after a title has held still a few seconds.
-  heroTrailers: boolean;
-  // Usage stats to the server's Analytics tab (never anything typed).
-  usageStats: boolean;
-  // A TV notification when one of this profile's downloads (asked for, or
-  // fetched by a follow / smart download) lands. The native side keeps its own
-  // copy (DownloadNotices.kt) for the background job, which has no JS.
-  downloadNotices: boolean;
-  // "Tell me when it's ready" — the PERSON's (personPrefs.ts), the box's copy
-  readyNotice: boolean;
-  // Whether lastSub* has ever been written. Without this, `null` for "the viewer
-  // chose off" is indistinguishable from `null` for "fresh install", and a fresh
-  // install would come up with subtitles off — the opposite of subsDefault.
   lastSubSet: boolean;
-  // WHICH PROFILE made that pick. These prefs are the TV's, not a profile's,
-  // so without this one person's "off" was everyone's. The player uses it to
-  // decide whether the TV's memory speaks for the profile that is watching;
-  // when it does not, the profile's own remembered pick (server `subPick`,
-  // shared with the site) is tried first. null = written by a build before
-  // this field existed: treated as anyone's, which is what it always was.
   lastSubProfile: string | null;
-  // ---- picture and sound (TV round 2026-10-19), both person-level ----
-  // The screen switches to the film's frame rate while it plays (av.ts).
-  matchFrameRate: MatchFrameRate;
-  // Dolby / DTS sound to the TV or soundbar as it is, or always stereo.
-  surround: Surround;
+  // A notice from this box when one of this person's downloads lands. The native side keeps its own copy
+  // (DownloadNotices.kt) for the background job, which has no JS.
+  downloadNotices: boolean;
 };
 
 export const PREFS_DEFAULTS: Prefs = {
-  autoplayNext: true,
-  subsDefault: true,
-  subLang: 'any',
-  voiceLang: 'auto',
-  smartDownloads: true,
-  smartCleanup: true,
+  ...PERSON_DEFAULTS,
   cueSize: 'M',
   cueBackground: true,
-  nightMode: false,
-  dialogueBoost: false,
-  ...SUB_STYLE_DEFAULTS,
   lastSubLang: null,
   lastSubLabel: null,
   lastSubSet: false,
   lastSubProfile: null,
-  heroTrailers: true,
-  usageStats: true,
   downloadNotices: true,
-  readyNotice: true,
-  matchFrameRate: 'auto',
-  surround: 'auto',
 };
 
 const PREFS_KEY = 'aurora.prefs';
@@ -286,24 +215,19 @@ const NEW_SEEN_KEY = 'aurora.newSeen';
 export const loadNewSeen = () => AsyncStorage.getItem(NEW_SEEN_KEY).catch(() => null);
 export const saveNewSeen = (v: string) => AsyncStorage.setItem(NEW_SEEN_KEY, v).catch(() => {});
 
-// Detected intros the household said were wrong, per show key.
-const INTRO_IGNORE_KEY = 'aurora.introIgnore';
-export async function loadIgnoredIntros(): Promise<string[]> {
+// ---- what the player remembers of a person on this TV ----
+const readJson = async <T>(key: string, none: T): Promise<T> => {
   try {
-    const raw = await AsyncStorage.getItem(INTRO_IGNORE_KEY);
-    const list = raw ? JSON.parse(raw) : [];
-    return Array.isArray(list) ? list : [];
+    const raw = await AsyncStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : none;
   } catch {
-    return [];
+    return none;
   }
-}
-export async function ignoreIntro(key: string) {
-  const list = await loadIgnoredIntros();
-  if (!list.includes(key)) list.push(key);
-  try {
-    await AsyncStorage.setItem(INTRO_IGNORE_KEY, JSON.stringify(list));
-  } catch {}
-}
+};
+const writeJson = (key: string, value: unknown) => AsyncStorage.setItem(key, JSON.stringify(value)).catch(() => {});
+// The presses on Skip intro, for "Always skip for this show?" (playback/skipRules.ts).
+export const loadSkipRun = (profileId: string) => readJson<Partial<SkipRun> | null>(`aurora.skips.${profileId}`, null);
+export const saveSkipRun = (profileId: string, run: SkipRun) => writeJson(`aurora.skips.${profileId}`, run);
 
 // ---------- [phone-remote] this TV as a device the phone can control (remote/identity.ts) ----------
 // The id is made once and kept for as long as the app is installed (the

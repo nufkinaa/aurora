@@ -43,7 +43,7 @@ const RING_COLOR: Record<FocusRing, string> = {
 };
 
 type Props = {
-  children: React.ReactNode;
+  children?: React.ReactNode;
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
   // Background wash shown while focused (list rows, tiles).
@@ -68,6 +68,10 @@ type Props = {
   // Content that fades in with the ring, drawn OVER the children. A prop, so that no caller
   // needs a setState per keypress for it.
   focusOverlay?: React.ReactNode;
+  // The element turns white when focused (buttons, rows, tabs): its content, drawn once in the
+  // light ink and once in the dark one on white, which fades in with the focus. No render per move.
+  // Use it in place of `children`; there is no ring then.
+  invert?: (ink: string) => React.ReactNode;
   // Ring geometry for a card (2dp, a little lighter). The reserved border stays 3dp either
   // way, so nothing reflows.
   ringWidth?: number;
@@ -102,6 +106,13 @@ type Props = {
 const rings = new Map<object, () => void>();
 let litRing: object | null = null;
 
+// The white copy of an inverting element, over its whole box (the border included).
+const White = ({style, children}: {style: ViewStyle; children: React.ReactNode}) => {
+  const {margin, marginTop, marginBottom, marginLeft, marginRight, alignSelf, flex, flexGrow, flexShrink, width, height, minHeight, minWidth, maxWidth, boxShadow, borderColor, ...inner} = style as Record<string, unknown> & ViewStyle;
+  const out = -((style.borderWidth as number) || 0);
+  return <View style={[inner, styles.white, {top: out, left: out, right: out, bottom: out}]}>{children}</View>;
+};
+
 const run = (anim: Animated.Value, spring: Animated.Value, toValue: 0 | 1) => {
   // (isInteraction false: nothing here waits for interactions to be idle)
   Animated.timing(anim, {toValue, duration: focus.duration, easing: EASE, useNativeDriver: true, isInteraction: false}).start();
@@ -109,7 +120,8 @@ const run = (anim: Animated.Value, spring: Animated.Value, toValue: 0 | 1) => {
 };
 
 function TouchFocusable({
-  children,
+  children: plain,
+  invert,
   onPress,
   style,
   highlightColor,
@@ -119,10 +131,10 @@ function TouchFocusable({
   noScale,
   scaleTo,
   lift,
-  ring = 'white',
+  ring: ringProp = 'white',
   shadow,
   accessibilityLabel,
-  focusOverlay,
+  focusOverlay: overlay,
   ringWidth,
   ringColor,
   focusDisabled,
@@ -176,6 +188,9 @@ function TouchFocusable({
   }, [wantsFocus]);
 
   const flat = StyleSheet.flatten([styles.base, round && {borderRadius: radius.pill}, style]) as ViewStyle;
+  const ring = invert ? 'none' : ringProp;
+  const children = invert ? invert(colors.text) : plain;
+  const focusOverlay = invert ? <White style={flat}>{invert(colors.bg)}</White> : overlay;
   const ringRadius = (flat.borderRadius as number) ?? radius.m;
   const to = scaleTo ?? focus.scale;
   // (past 1, so the spring's overshoot is not clipped)
@@ -261,7 +276,7 @@ function TouchFocusable({
 
 // ---- the TV --------------------------------------------------------------------
 
-type FocusNode = {requestTVFocus: () => void};
+type FocusNode = {requestTVFocus: () => void; readonly _nativeTag?: number};
 
 // `<offsetX> <offsetY> <blur> <color>`, lengths in dp with an optional `px`.
 const parseShadow = (s: string) => {
@@ -283,7 +298,8 @@ const parseShadow = (s: string) => {
 };
 
 function NativeFocusable({
-  children,
+  children: plain,
+  invert,
   onPress,
   style,
   highlightColor,
@@ -293,10 +309,10 @@ function NativeFocusable({
   noScale,
   scaleTo,
   lift,
-  ring = 'white',
+  ring: ringProp = 'white',
   shadow,
   accessibilityLabel,
-  focusOverlay,
+  focusOverlay: overlay,
   ringWidth,
   ringColor,
   focusDisabled,
@@ -317,6 +333,10 @@ function NativeFocusable({
       requestTVFocus: () => {
         if (host.current) Commands.requestTVFocus(host.current);
       },
+      // (what findNodeHandle reads: a focus guide can be given this as its destination)
+      get _nativeTag() {
+        return (host.current as {__nativeTag?: number} | null)?.__nativeTag;
+      },
     };
   }
   const setRef = useCallback(
@@ -335,6 +355,9 @@ function NativeFocusable({
   }, []);
 
   const flat = StyleSheet.flatten([styles.base, round && {borderRadius: radius.pill}, style]) as ViewStyle;
+  const ring = invert ? 'none' : ringProp;
+  const children = invert ? invert(colors.text) : plain;
+  const focusOverlay = invert ? <White style={flat}>{invert(colors.bg)}</White> : overlay;
   const ringRadius = (flat.borderRadius as number) ?? radius.m;
   const sh = parseShadow(shadow ?? TOKEN_SHADOW);
 
@@ -404,6 +427,7 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
     borderRadius: radius.m,
   },
+  white: {position: 'absolute', backgroundColor: colors.white, borderColor: 'transparent'},
   // Inset 0, on the reserved border. (Negative insets drew only the horizontal strokes of
   // a very wide element.)
   ring: {

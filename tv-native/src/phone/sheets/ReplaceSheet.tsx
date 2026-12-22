@@ -19,11 +19,11 @@
 // a film's page) — on the phone it used to open nothing.
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
-import Sheet from '../ui/Sheet';
-import ListRow from '../ui/Row';
+import Sheet from '../old/Sheet';
+import ListRow from '../old/Row';
 import Field from '../ui/Field';
-import {GlassButton, PrimaryButton} from '../ui/Buttons';
-import {Bar} from '../ui/Cards';
+import {GlassButton, PrimaryButton} from '../old/Buttons';
+import {Bar} from '../old/Cards';
 import {api, ReplaceStream, ReplaceView} from '../../api';
 import {clientContext} from '../../clientContext';
 import {currentRouteName, rootNav} from '../../rootNav';
@@ -32,7 +32,7 @@ import {track} from '../../usage';
 import {addHeard, asksForNote, copyNote, copyReport, COPY_NOTE_MAX, reasonsOf, replaceAsksFirst, replaceFace, replaceReasonText, replaceRowText, replaceStatusText, replaceWho, sourcesError, WORDS} from '../../replaceLogic';
 import {useVoiceNote} from '../../useVoiceNote';
 import {EARLY_CONFIRM} from '../../releaseWords';
-import {colors, GUTTER} from '../theme';
+import {colors, GUTTER} from '../old/theme';
 
 const POLL_MS = 4000;
 type Step2 = {reason: string; streams: ReplaceStream[] | null; error: string | null; note?: string | null};

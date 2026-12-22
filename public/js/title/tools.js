@@ -40,7 +40,7 @@ const rate = async (t, stars) => {
     track("feat", { f: "rate" });
   } catch { set(before); toast("That didn't work. Try again."); }
 };
-export const openRate = (anchor, t, onChange, keys) => {
+const openRate = (anchor, t, onChange, keys) => {
   const now = wordFor(starsOf(t));
   openMenu(anchor, WORDS.map((w) => ({ icon: w.icon, label: w.label, on: w === now, ui: "detail.rate", /* data-ui */ do: () => { const p = rate(t, w === now ? 0 : w.stars); onChange(); p.then(onChange); } })), { label: "Rate", title: "What did you think?", keys });
 };

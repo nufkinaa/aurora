@@ -1,9 +1,8 @@
-// The phone app's screen stack. The same route NAMES as the TV's
-// (navigation.tsx RootStackParamList), so every shared module that opens a
-// screen — openItem.ts, the party client, the overlays — opens the phone's
-// version of it. The first route, "Home", is the five tabs of the bottom bar
-// (screens/Tabs.tsx); the rest are pushed over them with Android's own slide.
-// Back, the gesture or the button, pops — predictive back included.
+// The phone app's screens. The same route NAMES as the TV's (../navigation.tsx RootStackParamList), so every
+// shared module that opens one (openItem.ts, the party client, the overlays) opens the phone's. The first,
+// "Home", is the five places of the dock side by side (screens/Tabs.tsx); the others open over them.
+// The night sky is the window's own background (PhoneActivity.kt): nothing here draws it, every screen is
+// see-through, and one screen fades into the next over a sky that stands still.
 import React, {useEffect, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import {DefaultTheme, NavigationContainer} from '@react-navigation/native';
@@ -11,17 +10,17 @@ import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import type {RootStackParamList} from '../navigation';
 import {navRef} from '../rootNav';
 import {routeStarted} from '../routeTiming';
-import {dropWindowBackground, frameScreen, restoreWindowBackground} from '../perfTier';
+import {frameScreen} from '../perfTier';
 import Tabs from './screens/Tabs';
-import TabBar from './ui/TabBar';
-import {setUnderMore} from './ui/whereAmI';
-import {setTabBarShown} from './ui/tabBarShown';
-import Sky from './ui/Sky';
+import Dock from './ui/Dock';
+import TvBar from './remote/TvBar';
+import {usePlayingTv} from './remote/controller';
 import PhoneOverlays from './Overlays';
 import {useLinks} from './links';
 import {afterOfflinePlay} from './offline/lifecycle';
 import OfflinePill from './offline/OfflinePill';
 import {trailScreen} from '../trail'; // [report trail]
+import {colors, motion} from './theme';
 
 // The saved copy on screen (the offline player); leaving it, "Keep the next episode ready" (off
 // unless turned on) looks whether an episode was just finished. Once per screen.
@@ -89,56 +88,48 @@ function warm() {
 }
 
 const Stack = createNativeStackNavigator<PhoneStackParamList>();
-const navTheme = {...DefaultTheme, dark: true, colors: {...DefaultTheme.colors, background: 'transparent', card: 'transparent', text: '#f3f4f8'}};
-
-
-// Once the sky is on screen the window's own background is a full-screen fill
-// under an opaque picture: let it go (the TV's Ambient does the same), and put
-// it back when the navigator leaves (the wall, sign-in).
-const dropFill = () => requestAnimationFrame(dropWindowBackground);
+const navTheme = {...DefaultTheme, dark: true, colors: {...DefaultTheme.colors, background: 'transparent', card: 'transparent', text: colors.text}};
+const FULL = {statusBarHidden: true, navigationBarHidden: true, orientation: 'landscape'} as const;
+// no dock over these, nor anything that stands on it
+const FILM = ['Player', 'OfflinePlayer'];
+const NO_DOCK = [...FILM, 'Remote', 'Wrapped'];
 
 export default function PhoneNavigator() {
   useEffect(() => warm(), []);
-  useEffect(() => () => restoreWindowBackground(), []);
   useLinks();
-  // the tab bar is drawn over every screen but the players and the remote
-  const [route, setRoute] = useState('Home');
+  const [routes, setRoutes] = useState<string[]>(['Home']);
+  const route = routes[routes.length - 1];
+  const film = FILM.includes(route);
+  const playing = usePlayingTv();
+  const tv = NO_DOCK.includes(route) ? null : playing;
+  const arrived = () => {
+    const r = navRef.getCurrentRoute();
+    if (!r) return null;
+    routeStarted(`phone:${r.name.toLowerCase()}`, r.key);
+    frameScreen(r.name.toLowerCase());
+    setRoutes((navRef.getRootState()?.routes || [r]).map(x => x.name));
+    return r;
+  };
   return (
     <View style={s.root}>
-      <Sky onDrawn={dropFill} />
       <NavigationContainer
         ref={navRef as never}
         theme={navTheme}
-        onReady={() => {
-          // (a fresh start of the app's screens — Children mode going on or off
-          // remounts them, AppRoot — begins with the tab bar out)
-          setTabBarShown(true);
-          setUnderMore(navRef.getRootState()?.routes.map(x => x.name)); // a fresh stack: the tabs (ui/whereAmI.ts)
-          const r = navRef.getCurrentRoute();
-          if (r) routeStarted(`phone:${r.name.toLowerCase()}`, r.key);
-          frameScreen((r?.name || 'home').toLowerCase());
-          setRoute(r?.name || 'Home');
-        }}
+        onReady={arrived}
         onStateChange={() => {
-          setTabBarShown(true); // a new page: the tab bar is out again
-          const r = navRef.getCurrentRoute();
+          const r = arrived();
           if (!r) return;
-          routeStarted(`phone:${r.name.toLowerCase()}`, r.key);
-          frameScreen(r.name.toLowerCase());
           trailScreen('phone', r); // [report trail]
-          setUnderMore(navRef.getRootState()?.routes.map(x => x.name)); // which word of the tab bar is lit (ui/whereAmI.ts)
-          setRoute(r.name);
           onPlayRoute(r);
         }}>
         <Stack.Navigator
           screenOptions={{
             headerShown: false,
-            animation: 'slide_from_right',
+            animation: 'fade',
+            animationDuration: motion.screen,
             freezeOnBlur: true,
             contentStyle: {backgroundColor: 'transparent'},
-            statusBarTranslucent: true,
             statusBarStyle: 'light',
-            navigationBarTranslucent: true,
             // every screen but the players follows the phone (and its rotation lock);
             // said in so many words, or leaving a landscape player kept the app landscape
             orientation: 'default',
@@ -166,20 +157,19 @@ export default function PhoneNavigator() {
           <Stack.Screen
             name="OfflinePlayer"
             getComponent={SCREENS.OfflinePlayer}
-            options={{animation: 'fade', statusBarHidden: true, navigationBarHidden: true, orientation: 'landscape'}}
+            options={FULL}
           />
           <Stack.Screen
             name="Player"
             getComponent={SCREENS.Player}
-            options={{animation: 'fade', statusBarHidden: true, navigationBarHidden: true, orientation: 'landscape'}}
+            options={FULL}
           />
         </Stack.Navigator>
       </NavigationContainer>
-      {/* (the remote is full screen, as the site's: its own dock is at the foot) */}
-      {route !== 'Player' && route !== 'OfflinePlayer' && route !== 'Remote' ? <TabBar /> : null}
-      {/* [offline-phone] no connection: one calm line above the tab bar, leading to On this device */}
+      {NO_DOCK.includes(route) ? null : <Dock routes={routes} />}
+      {tv ? <TvBar tv={tv} /> : null}
       <OfflinePill route={route} />
-      <PhoneOverlays />
+      <PhoneOverlays film={film} tvBar={!!tv} />
     </View>
   );
 }

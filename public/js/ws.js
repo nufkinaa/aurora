@@ -130,9 +130,9 @@ const handle = (data) => {
       beatsAnswered = beatsAsked;
       break;
     case "subtitle_ocr":
-      if (data.status === "started") toast(`Writing subtitles for ${data.name}…`, "💬");
-      else if (data.status === "done") toast(`Subtitles are in for ${data.name}`, "✅");
-      else if (data.status === "failed") toast(`Couldn't generate subtitles for ${data.name}`, "⚠️");
+      if (data.status === "started") toast(`Writing subtitles for ${data.name}…`);
+      else if (data.status === "done") toast(`Subtitles are in for ${data.name}`);
+      else if (data.status === "failed") toast(`Couldn't generate subtitles for ${data.name}`);
       break;
     // The server is about to restart (lib/shutdown.js): it closes this socket
     // next. Not an outage — no banner for the first tries, and the first
@@ -142,7 +142,7 @@ const handle = (data) => {
       restartRetryMs = Math.min(15000, Math.max(500, Number(data.retryInMs) || 2000));
       break;
     case "admin_message":
-      toast(data.message, "📢");
+      toast(data.message);
       break;
     case "kicked":
       // `reset`: the admin asked this profile for a new password — it is

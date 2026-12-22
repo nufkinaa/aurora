@@ -137,8 +137,7 @@ ui.test("one rescan is ONE message, and a tab that is not on Home answers it aft
   const requests = [];
   page.on("request", (r) => { const u = new URL(r.url()); if (u.pathname === "/api/library" || u.pathname === "/api/home") requests.push(u.pathname); });
   // what used to be two messages (the route and the scan) — asked for twice over, for good measure
-  await api.rescan();
-  await api.rescan();
+  await Promise.all([api.rescan(), api.rescan()]);
   await page.waitForFunction(() => window.__lu.heard.length >= 1, null, { timeout: 20000 });
   await page.waitForTimeout(7000); // a second message, or a second refresh, would show by now
   const w = await page.evaluate(() => window.__lu);

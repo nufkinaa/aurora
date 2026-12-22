@@ -4,12 +4,12 @@
 // outside close it, it rides above the keyboard).
 import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
-import Sheet from '../ui/Sheet';
+import Sheet from '../old/Sheet';
 import Tap from '../ui/Tap';
 import {phoneNative} from '../native';
 import RemoteIcon, {RemoteIconName} from './RemoteIcon';
 import {RM} from './rmLook';
-import {colors} from '../theme';
+import {colors} from '../old/theme';
 
 export type RmRow = {key: string; label: string; sub?: string | null; on?: boolean; icon?: RemoteIconName; uiId?: string; onPress: () => void};
 

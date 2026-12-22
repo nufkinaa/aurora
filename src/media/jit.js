@@ -1681,11 +1681,24 @@ const release = (title, viewer, now = Date.now()) => {
       for (const at of j.viewers.values()) if (now - at <= ABANDONED_MS) others = true;
       if (others) continue; // somebody else is in this film
     }
-    if (!j.producers.length || j.waiting > 0) continue;
+    if (!j.producers.length) continue;
+    if (j.waiting > 0) { if (owned) againSoon(d, j); continue; }
     n += j.producers.length;
     park(d, j, "its viewer left");
   }
   return n;
+};
+// The goodbye travels beside the request that is dropped with it, and often arrives first: that
+// request still counts as somebody waiting. So it is looked at once more a moment later, and
+// stopped unless anybody has asked it for something since. (Without this the producer ran on for IDLE_MS, and
+// for that long no start elsewhere in the film could be prepared: "busy".)
+const BYE_AGAIN_MS = 800;
+const againSoon = (d, j) => {
+  const { asks } = j;
+  setTimeout(() => {
+    if (jobs.get(d) !== j || j.waiting > 0 || j.asks !== asks) return;
+    park(d, j, "its viewer left");
+  }, BYE_AGAIN_MS).unref();
 };
 
 // The segment of a table that holds second `sec` of the film (the one a
@@ -1782,6 +1795,7 @@ const jobFor = (dir, entry, { enc = false, hw = false } = {}) => {
     jobs.set(dir, job);
   }
   job.lastAccess = Date.now();
+  job.asks = (job.asks || 0) + 1; // (see againSoon)
   return job;
 };
 

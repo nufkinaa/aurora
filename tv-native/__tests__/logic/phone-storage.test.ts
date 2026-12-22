@@ -78,7 +78,7 @@ describe('the place: films as rows, a show as one group', () => {
     expect(showLine(show, fmtSize)).toBe('3 episodes · 3.0 GB · 1 watched');
   });
   test('a film’s line (the site’s)', () => {
-    expect(copyLine({...copy('f', {position: 1500, duration: 5820, quality: 'original'}), audioLabel: 'English'}, fmtSize)).toBe('1 h 12 min left · 1.0 GB · Original quality · English');
+    expect(copyLine({...copy('f', {position: 1500, duration: 5820, quality: 'original'}), audioLabel: 'English'}, fmtSize)).toBe('1h 12m left · 1.0 GB · Original quality · English');
     expect(copyLine(copy('f', {duration: 2700, quality: '720'}), fmtSize)).toBe('45 min · 1.0 GB · 720p');
     expect(copyLine(copy('f', {finishedAt: NOW, quality: '720'}), fmtSize)).toBe('Watched · 1.0 GB · 720p');
   });

@@ -1,7 +1,7 @@
 // Settings, Subtitles: which language, how they look (shown on a picture as you change them),
 // and how a film sounds. All of it follows the person to the TV and every browser.
 import { el, artUrl, heroCover } from "../ui.js";
-import { state, setPersonPref, loadLibrary } from "../state.js";
+import { setPersonPref, loadLibrary } from "../state.js";
 import { playerPrefs } from "../store.js";
 import { untilLeave } from "../router.js";
 import { readStyle, SUB_STYLE_KEYS, SUB_COLORS, cueBackdrop, cueShadow } from "../subStyle.js";

@@ -971,6 +971,12 @@ const update = (id, fields) => {
     // Browsers can do neither; the website shows both under "On the TV".
     if (["auto", "off"].includes(fields.prefs.matchFrameRate)) p.prefs.matchFrameRate = fields.prefs.matchFrameRate;
     if (["auto", "stereo"].includes(fields.prefs.surround)) p.prefs.surround = fields.prefs.surround;
+    // Shows whose intro is skipped by itself ("Always skip for this show?", asked in the
+    // player): show ids, the newest first.
+    if (Array.isArray(fields.prefs.skipShows)) {
+      const ids = fields.prefs.skipShows.filter((x) => typeof x === "string" && /^[\w-]{1,80}$/.test(x));
+      p.prefs.skipShows = [...new Set(ids)].slice(0, 200);
+    }
     // What the viewer last picked in the player, so it follows the profile to
     // every title and device (2026-10-07): an audio language tag ("he", "en",
     // "ru", or another dub's tag as the file carries it — "fre"). A short
@@ -2117,6 +2123,7 @@ module.exports = {
   continueWatching,
   watchlistItems,
   nextEpisode,
+  realEpisodeName,
   setRating,
   getRatings,
   askVerdict,

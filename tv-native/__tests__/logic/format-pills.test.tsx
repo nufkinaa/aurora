@@ -1,10 +1,10 @@
-// The picture and sound badges on a source row (TV and phone Sources), the
+// The picture and sound badges on a source row (the phone's Sources), the
 // site's `.src-fmts`: one badge per format the server sent, in its order, and
 // the row's words drop the tags the badges already say — unless the list came
 // from an older server without `formats`.
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import {FormatPills, wordsTags} from '../../src/components/FormatPills';
+import {FormatPills, wordsTags} from '../../src/phone/ui/FormatPills';
 
 const texts = (r: TestRenderer.ReactTestRenderer) =>
   r.root.findAll(n => (n.type as unknown) === 'Text').map(n => String(n.props.children));
@@ -19,11 +19,11 @@ test('one badge per format, in the order the server sent', () => {
   expect(label).toBe('Formats: Dolby Vision, HDR10+, Dolby Atmos');
 });
 
-test('nothing to say, nothing drawn (phone too)', () => {
+test('nothing to say, nothing drawn', () => {
   for (const formats of [[], null, undefined]) {
     let r!: TestRenderer.ReactTestRenderer;
     TestRenderer.act(() => {
-      r = TestRenderer.create(<FormatPills formats={formats} size="phone" />);
+      r = TestRenderer.create(<FormatPills formats={formats} />);
     });
     expect(r.toJSON()).toBeNull();
   }

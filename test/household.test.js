@@ -372,7 +372,7 @@ test("asking somebody in to watch: not who takes nothing, not above an age, and 
   hh.setSettings("avi", { muted: ["dana"] });
   assert.equal(st("avi"), "muted");
   assert.equal(hh.askable("dana", T(1)).find((p) => p.id === "avi").state, "ok");
-  hh.setSettings("avi", { muted: [], on: false });
+  hh.setSettings("avi", { muted: [], off: true });
   assert.equal(st("avi"), "off");
   assert.equal(hh.askable("dana", T(1)).find((p) => p.id === "avi").line, "Not taking invitations");
 });

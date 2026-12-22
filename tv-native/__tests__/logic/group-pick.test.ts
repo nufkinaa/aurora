@@ -48,8 +48,8 @@ test('the lines: who is in, who is done, a card, who has seen it', () => {
     expect(g.joinedLine({members: [s.members[0]]})).toBe(G.WORDS.waiting);
     expect(g.joinedLine({members: [s.members[1]]})).toBe('Dana is in');
     expect(g.joinedLine({members: [...s.members, member({profileId: 'ben', name: 'Ben'})]})).toBe('3 people are in');
-    expect(g.cardMeta({year: 2021, runtime: 108, genres: ['Comedy', 'Drama', 'Crime'], type: 'movie'})).toBe('2021 · 1 h 48 · Comedy · Drama');
-    expect(g.cardMeta({year: 2019, runtime: 120, type: 'movie'})).toBe('2019 · 2 h');
+    expect(g.cardMeta({year: 2021, runtime: 108, genres: ['Comedy', 'Drama', 'Crime'], type: 'movie'})).toBe('2021 · 1h 48m · Comedy · Drama');
+    expect(g.cardMeta({year: 2019, runtime: 120, type: 'movie'})).toBe('2019 · 2h');
     expect(g.cardMeta({year: 2019, runtime: 45, type: 'movie'})).toBe('2019 · 45 min');
     expect(g.cardMeta({type: 'show'})).toBe('Series');
     expect(g.cardMeta({type: 'show', runtime: 30})).toBe('30 min episodes');

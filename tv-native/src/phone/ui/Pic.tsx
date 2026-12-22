@@ -1,0 +1,57 @@
+// A picture that fills its box, asked for at the width it is drawn. `from`: where to try, best first;
+// when none of them answers, the title's name stands in.
+import React, {useState} from 'react';
+import {Image, ImageStyle, PixelRatio, StyleProp, StyleSheet, Text, View} from 'react-native';
+import {ART_LADDER, artSrc as sized, HeroItem} from '../../api';
+import {imdbOf} from '../../leadWords';
+import {FADE_MS} from '../lowEnd';
+import {colors, type} from '../theme';
+
+/** Never asked for wider than the server's widest: past that a phone would fetch the original itself. */
+export const artSrc = (path: string | null | undefined, dp: number) => sized(path, Math.min(dp, Math.floor(ART_LADDER[ART_LADDER.length - 1] / PixelRatio.get())));
+
+const HUB = 'https://images.metahub.space';
+type From = (string | null | undefined)[];
+/** A title's landscape picture: a frame of the episode, the catalogue's artwork, what the file has. */
+export const wideArt = (i: HeroItem): From => {
+  const id = imdbOf(i);
+  const still = (i as {still?: string | null}).still;
+  return [still, id && `${HUB}/background/medium/${id}/img`, i.backdrop, i.cover || i.poster];
+};
+/** A title's poster. */
+export const posterArt = (i: HeroItem): From => {
+  const id = imdbOf(i);
+  return [i.cover || i.poster, id && `/img/poster/${id}?type=${i.type === 'show' ? 'series' : 'movie'}`];
+};
+export const logoArt = (imdb: string) => `${HUB}/logo/medium/${imdb}/img`;
+
+type Props = {
+  from: From;
+  /** how wide it is drawn */
+  width: number;
+  /** the title, for when there is no picture */
+  name?: string;
+  radius?: number;
+  style?: StyleProp<ImageStyle>;
+};
+
+export default function Pic({from, width, name, radius = 0, style}: Props) {
+  const tries = from.filter((p): p is string => !!p);
+  const [at, setAt] = useState({of: tries[0], n: 0});
+  const n = at.of === tries[0] ? at.n : 0;
+  const {src} = artSrc(tries[n], width);
+  if (!src)
+    return name ? (
+      <View style={[StyleSheet.absoluteFill, s.none]}>
+        <Text style={[type.name, s.name]} numberOfLines={4}>
+          {name}
+        </Text>
+      </View>
+    ) : null;
+  return <Image source={src} style={[StyleSheet.absoluteFill, {borderRadius: radius}, style]} resizeMode="cover" fadeDuration={FADE_MS} onError={() => setAt({of: tries[0], n: n + 1})} />;
+}
+
+const s = StyleSheet.create({
+  none: {alignItems: 'center', justifyContent: 'center', padding: 10},
+  name: {color: colors.textDim, textAlign: 'center'},
+});

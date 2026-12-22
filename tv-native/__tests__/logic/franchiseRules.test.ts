@@ -22,7 +22,6 @@ import {
   showOrderSwitch,
 } from '../../src/franchiseRules';
 import {AUTO_PLAY_GIVE_UP_MS} from '../../src/playBest';
-import {STILL_WATCHING_AFTER, UPNEXT_COUNTDOWN_SEC} from '../../src/playerRules';
 import type {FranchiseEntry, FranchiseNext} from '../../src/api';
 
 declare const __dirname: string;
@@ -48,8 +47,8 @@ const next = (o: Partial<FranchiseEntry> = {}): FranchiseNext => ({
   total: 34,
   entry: entry(o),
 });
-const end = (n: FranchiseNext, o: Partial<{autoplayPref: boolean; inParty: boolean; guest: boolean; autoRun: number}> = {}) =>
-  planFranchiseEnd({next: n, autoplayPref: true, inParty: false, guest: false, autoRun: 0, ...o});
+const end = (n: FranchiseNext, o: Partial<{autoplayPref: boolean; guest: boolean; asleep: boolean}> = {}) =>
+  planFranchiseEnd({next: n, autoplayPref: true, guest: false, asleep: false, ...o});
 
 describe('the franchise page: one action per entry', () => {
   test('on the server: Play for a film, Open for a show', () => {
@@ -135,17 +134,11 @@ describe('the end of a film', () => {
     expect(p.line).toBe('Thor · 4 of 34');
     expect(nextLine({position: 12, total: 34, entry: {title: 'Iron Man 3'}})).toBe('Iron Man 3 · 12 of 34');
   });
-  test('a countdown only for a film on the server, autoplay on, not a guest', () => {
-    expect(end(next(lib))).toMatchObject({primary: 'play', primaryLabel: 'Play now', countdown: UPNEXT_COUNTDOWN_SEC});
+  test('counts only for a film on the server, autoplay on, for someone who is awake and is not a guest', () => {
+    expect(end(next(lib))).toMatchObject({primary: 'play', countdown: 15});
     expect(end(next(lib), {autoplayPref: false}).countdown).toBeNull();
-    expect(end(next(lib), {inParty: true, guest: true}).countdown).toBeNull();
-    // a party's host keeps the countdown
-    expect(end(next(lib), {inParty: true, guest: false}).countdown).toBe(UPNEXT_COUNTDOWN_SEC);
-  });
-  test('"Still watching?": after the run, nothing starts by itself (never counted in a party)', () => {
-    expect(end(next(lib), {autoRun: STILL_WATCHING_AFTER}).countdown).toBeNull();
-    expect(end(next(lib), {autoRun: STILL_WATCHING_AFTER - 1}).countdown).toBe(UPNEXT_COUNTDOWN_SEC);
-    expect(end(next(lib), {autoRun: STILL_WATCHING_AFTER, inParty: true}).countdown).toBe(UPNEXT_COUNTDOWN_SEC);
+    expect(end(next(lib), {guest: true}).countdown).toBeNull();
+    expect(end(next(lib), {asleep: true}).countdown).toBeNull();
   });
   test('not on the server: Save & watch, no countdown', () => {
     expect(end(next())).toMatchObject({primary: 'save', primaryLabel: 'Save & watch', countdown: null});

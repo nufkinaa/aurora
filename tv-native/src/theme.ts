@@ -3,40 +3,51 @@
 import { Easing, useWindowDimensions } from "react-native";
 import { useCanvas } from "./canvas";
 export const colors = {
-  bg: "#0b0c14",
-  bgRaised: "#131523",
-  // see-through on purpose: these sit over artwork more often than over the page
-  surface: "rgba(255,255,255,0.06)",
-  surfaceHover: "rgba(255,255,255,0.11)",
-  line: "rgba(255,255,255,0.09)",
-  glass: "rgba(13,14,24,0.72)",
-  text: "#f3f4f8",
-  textDim: "#9aa1b5",
-  textFaint: "#616880",
-  accent: "#8b7bff",
-  accentStrong: "#6c58ff",
-  progress: "#8b7bff",
-  // White, on everything but Play and Stream (violet): see Focusable.
-  focusRing: "rgba(255,255,255,0.95)",
-  star: "#f5c542",
-  // Film vs series, on home's mixed rows. One warm and one cool, because warm
-  // against cool is the difference the eye catches before it reads either word.
-  kindFilm: "#f0c67e",
-  kindSeries: "#7fd1e8",
+  bg: "#07070d",
+  bgRaised: "#0c0c16",
+  // the ground of a picture that has not arrived
+  picture: "#13121f",
+  // dark glass, over a picture or over the page: never a blur, a TV cannot afford one
+  surface: "rgba(20,18,36,0.86)",
+  surfaceHover: "rgba(40,37,66,0.92)",
+  line: "rgba(226,222,255,0.12)",
+  glass: "rgba(12,12,22,0.94)",
+  text: "#f4f3fa",
+  textDim: "#bdbbcf",
+  textFaint: "#9492a8",
+  accent: "#9d8cff",
+  accentStrong: "#7b66ff",
+  // under what somebody picked: a word, or a poster that still shows through
+  chosen: "rgba(88,70,190,0.8)",
+  progress: "#6ff0b4",
+  good: "#6ff0b4",
+  bad: "#ff6f7d",
+  focusRing: "#ffffff",
+  star: "#ffd37a",
+  // Film and series, on rows that mix the two.
+  kindFilm: "#ffd37a",
+  kindSeries: "#8fd9f0",
   black: "#000000",
   white: "#ffffff",
 };
 
-const radius = { s: 8, m: 12, l: 18, pill: 999 };
+// The light along a title, from its start to its end: the same place always has the same colour
+// (the website's --track). Bars and the horizon wear it.
+export const track = {
+  colors: ["#46f0a6", "#43d3c4", "#6f8dff", "#a56bff"],
+  stops: [0, 0.35, 0.62, 1],
+};
+
+export const radius = { s: 8, m: 12, l: 20, pill: 999 };
 
 // Nothing smaller: the faint text colour is below AA contrast at any size, so what is less important is
 // told by colour, not size.
-const fontSize = {
-  hero: 30,
-  title: 24,
-  row: 18,
-  body: 15,
-  small: 13,
+export const fontSize = {
+  hero: 40,
+  title: 27,
+  row: 20,
+  body: 16,
+  small: 14,
 };
 
 // pageX and pageY are the TV's safe inset, 5 % of a 960 x 540 dp panel: some sets crop the edges.
@@ -49,12 +60,12 @@ const spacing = {
 // The left rail: closed, and open over the page. `feather` is how far its right edge bleeds into the page.
 const nav = {
   rail: 72,
-  railOpen: 240,
-  feather: 48,
-  body: "#0a0b14",
-  scrim: "#080910",
+  railOpen: 246,
+  feather: 72,
+  body: "#090910",
+  scrim: "#05050a",
   // the two lights that drift in the open panel
-  hues: ["#6856e2", "#46c896"],
+  hues: ["#5a3fd0", "#1f9f78"],
 };
 
 // The site's curve (--ease) and its two times, plus the slides of shelves and of Home's column.
@@ -62,7 +73,8 @@ export const motion = {
   ease: [0.2, 0.7, 0.2, 1] as const,
   fast: 160,
   med: 280,
-  heroFade: 260,
+  // the horizon's light travelling to another title's place, and the pictures crossing over
+  horizon: 420,
   slide: { bounciness: 0, speed: 12 },
 };
 export const EASE = Easing.bezier(...motion.ease);
@@ -77,20 +89,11 @@ const focus = {
   spring: { tension: 180, friction: 14, restDisplacementThreshold: 0.001 },
 };
 
-// What a focused card wears: a thinner, softer ring than the rest, a deep shadow, a small rise.
-const cardAura = {
-  edge: {width: 2, color: 'rgba(255,255,255,0.9)'},
-  shadow: '0 18px 36px rgba(0,0,0,0.6)',
-  lift: 3,
-};
+// What a focused card wears besides its ring: a deep shadow and a small rise.
+export const cardAura = {shadow: '0 18px 36px rgba(0,0,0,0.6)', lift: 3};
 
-// A picture card's own touches, drawn natively.
-const card = {
-  // white over a focused picture
-  brighten: "rgba(255,255,255,0.055)",
-  // the ground of a card without a picture, top to bottom
-  tile: ["#1b1d31", "#101120"],
-};
+// The ground of a card without a picture, top to bottom.
+export const card = {tile: ["#1b1930", "#100f1c"]};
 
 // What a clipping container must leave around a focused card (its scale, rise and shadow). Too much costs
 // some height; too little cuts the ring. Nothing sideways: a clipped dark shadow does not show.
@@ -113,15 +116,14 @@ export const useTvMetrics = () => {
   return {
     width,
     height,
-    // the shelves show under the billboard without a scroll
-    heroH: Math.round(height * 0.66),
-    heroPadBottom: 18,
-    heroTitle: Math.round(width * 0.03),
+    // The horizon stands at its foot. Measured so that the first shelf shows whole under it and the
+    // second one's heading does not show at all.
+    heroH: Math.round(height * 0.64),
+    bend: Math.round(width * 0.026),
     safeBottom: Math.max(20, Math.round(short * 0.05)),
-    detailBackdrop: Math.round(height * 0.6),
   };
 };
 
 export default {
-  colors, radius, fontSize, spacing, nav, focus, motion, card, cardAura, CLEARANCE, CANCEL,
+  colors, track, radius, fontSize, spacing, nav, focus, motion, card, cardAura, CLEARANCE, CANCEL,
 };

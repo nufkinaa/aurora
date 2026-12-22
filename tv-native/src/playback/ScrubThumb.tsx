@@ -1,17 +1,11 @@
-// The picture above the scrub point: one tile of the server's sheet
-// (scrubPreview.ts), the time under it. The TV's scrubber, the phone's
-// scrubber and the phone's sideways seek drag all draw this one.
-//
-// The tile is a clipped box with the WHOLE sheet behind it, moved so the
-// wanted tile shows through: the sheet is fetched once and every second of
-// its ~16 minutes is a change of position, not a new picture.
+// One small picture of the film: a box with the whole sheet behind it, moved so that the wanted picture
+// shows through. The next quarter of an hour is then a move, not a new picture.
 import React, {useEffect} from 'react';
 import {Image, NativeModules, StyleProp, StyleSheet, Text, View, ViewStyle} from 'react-native';
 import type {ImgSource} from '../api';
 import {isLowRam} from '../perfTier';
 import {ScrubIndex, sheetsToWarm, tileLayout, WARM_SHEETS, WARM_SHEETS_LOW_RAM} from './scrubPreview';
 
-/** The edge around the picture (dp). */
 const THUMB_EDGE = 1.5;
 
 const fmt = (s: number) => {
@@ -22,11 +16,8 @@ const fmt = (s: number) => {
   return (h ? `${h}:${String(m).padStart(2, '0')}` : `${m}`) + `:${String(sec).padStart(2, '0')}`;
 };
 
-// The sheets are fetched AND decoded ahead, with the session headers a
-// closed server needs (artPrefetch.ts's native module, android
-// ArtPrefetchModule.kt: React Native's Image.prefetch sends no headers). The
-// request it builds is keyed like an <Image resizeMethod="auto"> of the same
-// address, which is how the tile below is drawn — so a warmed sheet draws at once.
+// Fetched and decoded ahead by the native side, which can send the session's headers (Image.prefetch
+// cannot).
 type Native = {prefetch: (uri: string, headers: Record<string, string> | null) => Promise<string>};
 const native = (NativeModules as {AuroraArt?: Native}).AuroraArt;
 const warmed = new Set<string>();
@@ -51,23 +42,17 @@ export function warmScrubAround(index: ScrubIndex, sources: (ImgSource | null)[]
   for (const n of sheetsToWarm(index, t, dir, isLowRam() ? WARM_SHEETS_LOW_RAM : WARM_SHEETS)) warmScrubSheet(sources[n]);
 }
 
-/** A video's index with its sheets' <Image> sources (what the players pass around). */
 export type ScrubPics = {index: ScrubIndex; sources: (ImgSource | null)[]};
 
 type ScrubThumbProps = {
   index: ScrubIndex;
-  /** the sheets' <Image> sources, made once when the index arrived (api.ts imgSrc) */
   sources: (ImgSource | null)[];
-  /** the second to show */
   t: number;
-  /** the picture's drawn width (dp); its height keeps the tile's aspect */
   width: number;
-  /** the time under the picture (default on) */
   showTime?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
-/** The whole thing's width with its edge: what to centre on the scrub point. */
 export const thumbOuterWidth = (width: number) => width + 2 * THUMB_EDGE;
 
 export default function ScrubThumb({index, sources, t, width, showTime = true, style}: ScrubThumbProps) {

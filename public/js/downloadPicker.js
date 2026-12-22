@@ -24,12 +24,6 @@ let deviceCache = null;
 
 const deviceDownloads = () => (deviceCache = deviceCache || ls.json(DEVICE_KEY, {}));
 
-// 0 when this device has never taken a copy.
-export const deviceDownloadedAt = (item) => {
-  const map = deviceDownloads();
-  return Math.max((item && map[item.id]) || 0, (item && item.imdbId && map[item.imdbId]) || 0);
-};
-
 const rememberDevice = (keys) => {
   if (!keys || keys.length === 0) return;
   const map = deviceDownloads();
@@ -69,7 +63,6 @@ const startDownloads = async (files, wantedLabels, withVideo, keys) => {
     urls.length > 1
       ? `Downloading ${parts.join(" + ")} — allow multiple files if your browser asks`
       : `Downloading ${parts.join(" + ")}`,
-    "⬇️",
   );
 
   for (const url of urls) {
@@ -132,7 +125,7 @@ export const showDownloadPicker = ({ title, files, keys }) => {
     }));
 
   if (ready.length === 0) {
-    toast("Nothing downloaded here yet", "🤷");
+    toast("Nothing downloaded here yet");
     return;
   }
 
@@ -188,7 +181,7 @@ export const showDownloadPicker = ({ title, files, keys }) => {
   window.addEventListener("hashchange", close);
 
   confirm.addEventListener("click", () => {
-    if (selectedCount() === 0) return toast("Pick at least one file", "🤷");
+    if (selectedCount() === 0) return toast("Pick at least one file");
     writePref(selected);
     close();
     startDownloads(ready, selected, withVideo, keys);

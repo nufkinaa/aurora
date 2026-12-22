@@ -1,71 +1,39 @@
-// SETTINGS THAT FOLLOW THE PERSON — the rules, and nothing else.
-// PURE: the only import is subStyle.ts, itself pure, so the logic tests run it
-// as it is (personSync.ts does the reading, writing and remembering around it).
+// The settings that follow a person: which keys, their values, and what wins when the TV and the profile
+// say different things. Pure; personSync.ts reads, writes and remembers.
 //
-// Until 2026-10-10 every choice under Settings was kept on the BOX
-// (`aurora.prefs` in AsyncStorage): whoever watched on this TV got whatever
-// the last person set, a choice made on the website never arrived here, and a
-// person who had switched usage stats off on the website was still reported
-// from the TV. Now each setting has one of two homes:
-//
-//   PERSON — stored on the profile (the server's `prefs`, src/profiles.js
-//   update), the same on the website and on every TV:
-//     autoplayNext    play the next episode by itself          default on
-//     subsDefault     subtitles on by themselves               default on
-//     subLang         subtitle language: any | he | en | ru    default any
-//     voiceLang       voice search listens in: auto | he | en  default auto
-//                     (auto: the TV's own language — voiceLogic.ts)
-//     usageStats      usage stats (the server also refuses a
-//                     batch from a profile that said no)       default on
-//     smartDownloads  get the next episode ready               default on
-//     smartCleanup    tidy up after watching                   default on
-//     readyNotice     tell me when a download is ready (the    default on
-//                     in-app notice here and on the website, and
-//                     this TV's / phone's notification too: readyNotice.ts)
-//     matchFrameRate  the screen follows the film's frame rate auto | off   default auto
-//     surround        Dolby / DTS sound to the TV or soundbar  auto | stereo  default auto
-//                     as it is (TV round 2026-10-19 — the
-//                     website shows both under "On the TV")
-//   (the liked genres, the last subtitle pick and the last dub were already
-//   on the profile, through their own calls)
-//   PLAYER OPTIONS (2026-10-19, the website has the same ones):
-//     nightMode, dialogueBoost the sound (audioFx.ts)             default off
-//     subSize, subColor, subBg, subOpacity, subWeight, subPos
-//                              how subtitles look (subStyle.ts)   M, white, box, 75, bold, lower
-//
-//   DEVICE — stays in `aurora.prefs` on this box, because it is about this
-//   screen and not about the person:
-//     heroTrailers             trailers on Home's billboard (a weak box)
-//     downloadNotices          this TV's notifications
-//     cueSize, cueBackground   NO LONGER USED: this box's subtitle look until
-//                              2026-10-19, read once per person by the
-//                              one-time move into subSize / subBg (MOVE_GEN)
-//
-// A key the profile does not carry means "the default".
+// These live on the profile (the server's `prefs`), so they are the same on the website, the phone and
+// every TV. Everything else in storage.ts Prefs is this box's own (its notices, the last subtitle picked).
+// A key the profile does not carry means the default.
 
 import {styleFromDevice, SubStyle, SUB_STYLE_DEFAULTS, SUB_STYLE_KEYS, SubStyleKey, validStyle} from './subStyle';
 
 export type SubLang = 'any' | 'he' | 'en' | 'ru';
+// the language after it, for a title that has nothing in it
+export type SubLang2 = 'none' | 'he' | 'en' | 'ru';
 export type VoiceLangPref = 'auto' | 'he' | 'en';
-// ---- picture and sound (TV round 2026-10-19: refresh-rate matching, passthrough) ----
 export type MatchFrameRate = 'auto' | 'off';
 export type Surround = 'auto' | 'stereo';
 const MATCH_FRAME_RATES: MatchFrameRate[] = ['auto', 'off'];
 const SURROUNDS: Surround[] = ['auto', 'stereo'];
-// ---- end picture and sound ----
+const SUB_LANGS2: SubLang2[] = ['none', 'he', 'en', 'ru'];
 export type PersonPrefs = {
   autoplayNext: boolean;
+  // skip intros and recaps by itself
+  skipIntros: boolean;
   subsDefault: boolean;
   subLang: SubLang;
+  subLang2: SubLang2;
   voiceLang: VoiceLangPref;
   usageStats: boolean;
   smartDownloads: boolean;
   smartCleanup: boolean;
   readyNotice: boolean;
-  // [player-options]
+  // "Tap a few you loved" has been offered once
+  tasteAsked: boolean;
   nightMode: boolean;
   dialogueBoost: boolean;
-  // picture and sound (TV round 2026-10-19)
+  // the shows whose intro is skipped by itself (their ids, the newest first)
+  skipShows: string[];
   matchFrameRate: MatchFrameRate;
   surround: Surround;
 } & SubStyle;
@@ -73,15 +41,19 @@ export type PersonKey = keyof PersonPrefs;
 
 export const PERSON_DEFAULTS: PersonPrefs = {
   autoplayNext: true,
+  skipIntros: false,
   subsDefault: true,
   subLang: 'any',
+  subLang2: 'none',
   voiceLang: 'auto',
   usageStats: true,
   smartDownloads: true,
   smartCleanup: true,
   readyNotice: true,
+  tasteAsked: false,
   nightMode: false,
   dialogueBoost: false,
+  skipShows: [],
   ...SUB_STYLE_DEFAULTS,
   matchFrameRate: 'auto',
   surround: 'auto',
@@ -95,13 +67,15 @@ const VOICE_LANGS: VoiceLangPref[] = ['auto', 'he', 'en'];
 // keys are checked by subStyle.ts; every other key is on/off
 const CLOSED: Partial<Record<PersonKey, readonly string[]>> = {
   subLang: SUB_LANGS,
+  subLang2: SUB_LANGS2,
   voiceLang: VOICE_LANGS,
-  matchFrameRate: MATCH_FRAME_RATES, // (picture and sound, TV round 2026-10-19)
+  matchFrameRate: MATCH_FRAME_RATES,
   surround: SURROUNDS,
 };
 const valid = (key: PersonKey, value: unknown): boolean => {
   const set = CLOSED[key];
   if (set) return set.includes(value as string);
+  if (key === 'skipShows') return Array.isArray(value) && value.every(x => typeof x === 'string');
   if ((SUB_STYLE_KEYS as string[]).includes(key)) return validStyle(key as SubStyleKey, value);
   return typeof value === 'boolean';
 };
@@ -117,6 +91,9 @@ export const readPerson = (from: unknown): Partial<PersonPrefs> => {
   }
   return out;
 };
+
+// (a list is the same when it says the same)
+export const sameValue = (a: unknown, b: unknown) => a === b || (Array.isArray(a) && JSON.stringify(a) === JSON.stringify(b));
 
 // What this box remembers of one person: the values it knows, and which of
 // them were changed HERE and have not reached the server yet.
@@ -141,7 +118,7 @@ export const seedFromBox = (box: unknown): PersonRecord => {
   const had = readPerson(box);
   const v: Partial<PersonPrefs> = {};
   for (const k of PERSON_KEYS) {
-    if (k in had && had[k] !== PERSON_DEFAULTS[k]) (v as Record<string, unknown>)[k] = had[k];
+    if (k in had && !sameValue(had[k], PERSON_DEFAULTS[k])) (v as Record<string, unknown>)[k] = had[k];
   }
   // the box's old subtitle look (cueSize / cueBackground), as the person's
   Object.assign(v, styleFromDevice(box, 'tv'));
@@ -193,7 +170,7 @@ export const resolvePerson = (server: Partial<PersonPrefs> | null, rec: PersonRe
       v[k] = server[k];
     } else if (mine) {
       effective[k] = rec.v[k];
-      if (server && rec.v[k] !== PERSON_DEFAULTS[k]) push[k] = rec.v[k];
+      if (server && !sameValue(rec.v[k], PERSON_DEFAULTS[k])) push[k] = rec.v[k];
     }
   }
   return {
@@ -219,7 +196,7 @@ export const afterPush = (rec: PersonRecord, sent: Partial<PersonPrefs>, answer:
   const settled: PersonKey[] = [];
   for (const k of PERSON_KEYS) {
     if (!Object.prototype.hasOwnProperty.call(sent, k)) continue;
-    if (rec.v[k] !== sent[k]) continue; // changed again meanwhile: still owed
+    if (!sameValue(rec.v[k], sent[k])) continue; // changed again meanwhile: still owed
     settled.push(k);
     if (Object.prototype.hasOwnProperty.call(answer, k)) v[k] = answer[k];
   }

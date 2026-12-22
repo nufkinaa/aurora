@@ -4,6 +4,7 @@
 // name too, so a failure says which one broke.
 import * as mine from '../../src/play/wrappedRules';
 import type {WrappedStats} from '../../src/play/wrappedRules';
+import {colourAt, raysOf, storyOf, yearOf} from '../../src/play/wrapped/story';
 import {loadWeb, seeded} from './web-twin';
 
 const web = loadWeb('wrappedrules.js');
@@ -218,4 +219,31 @@ test('the place, the climb, the awards and the loyalty card are the website’s 
     expect(mine.stampsFor({activeDays: days})).toEqual(web.stampsFor({activeDays: days}));
     expect(mine.stampsFor({activeDays: days}, {kids: true})).toEqual(web.stampsFor({activeDays: days}, {kids: true}));
   }
+});
+
+test('the light of a year: 64 rays, highest at the hour most watched, in the track\'s colours; a quiet evening without hours', () => {
+  const rays = raysOf(BIG.byHour);
+  expect(rays).toHaveLength(64);
+  const best = rays.reduce((a, b) => (b.tall > a.tall ? b : a));
+  // noon is at the left end, midnight in the middle: 8 pm is a third of the way
+  expect(best.at).toBeGreaterThan(0.28);
+  expect(best.at).toBeLessThan(0.42);
+  for (const r of rays) {
+    expect(r.tall).toBeGreaterThan(0);
+    expect(r.tall).toBeLessThanOrEqual(1);
+    expect(r.light).toBeLessThanOrEqual(1);
+  }
+  expect(colourAt(0)).toBe('rgb(70,240,166)');
+  expect(colourAt(1)).toBe('rgb(165,107,255)');
+  expect(raysOf(undefined)).toEqual(raysOf(Array(24).fill(0)));
+});
+
+test('a year without a name, a start, a streak or a title for the longest sitting says nothing broken', () => {
+  for (const w of [{}, TINY, {...BIG, since: null, longestSession: {watchedSec: 7200}, topTitles: undefined}] as WrappedStats[]) {
+    for (const kids of [true, false]) {
+      for (const p of storyOf(w, '', kids).pages) expect([p.title, p.small, p.say, ...p.lines].join(' ')).not.toMatch(/undefined|null|NaN|since \.|\.\./);
+    }
+  }
+  expect(yearOf(new Date(2027, 0, 3))).toBe(2026);
+  expect(yearOf(new Date(2026, 11, 22))).toBe(2026);
 });

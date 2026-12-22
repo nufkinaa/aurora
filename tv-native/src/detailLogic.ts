@@ -1,9 +1,7 @@
-// The title page's pure helpers, shared by the TV's title page
-// (screens/Detail.tsx) and the phone's (phone/screens/Detail.tsx): how a
+// The title page's pure helpers, shared by the TV (title/*) and the phone (phone/screens/Detail.tsx): how a
 // length, a size, a resolution and an air date read, how a library title is
 // matched to its IMDb id and a catalogue title to a library copy, and what the
-// Play button says about a download. Moved out of screens/Detail.tsx as they
-// were.
+// Play button says about a download.
 import {api, DownloadJob, MyDownload} from './api';
 
 /** Which of the site's three states an episode is in (ui.js resolveAirStates). */
@@ -107,11 +105,6 @@ export const ACTIVE_JOB = ['pending', 'approved', 'downloading'];
 // With the socket open, the jobs list is still read this often while a card
 // shows a job — the net under a missed download_update.
 export const SLOW_READ_MS = 10000;
-export function dropKey<T>(o: Record<string, T>, key: string): Record<string, T> {
-  const next = {...o};
-  delete next[key];
-  return next;
-}
 // `id` and `mine`: a person can cancel their own from the title's page.
 // `phase`: the server's stage of a running job (finding / starting / copying…),
 // which is what tells "Starting download…" and "Almost there…" apart.
@@ -124,28 +117,7 @@ export const jobMark = (j: {status: string; progress?: number; id?: string; mine
   mine: !!j.mine,
   phase: j.phase || null,
 });
-// "The same" as far as a card can show: its status, its stage and a whole percent (and the job).
-export const sameJob = (a: JobMark | null | undefined, b: JobMark | null | undefined) =>
-  a === b ||
-  (!!a &&
-    !!b &&
-    a.id === b.id &&
-    !!a.mine === !!b.mine &&
-    a.status === b.status &&
-    (a.phase || null) === (b.phase || null) &&
-    Math.round((a.progress || 0) * 100) === Math.round((b.progress || 0) * 100));
-export const sameJobs = (a: Record<string, JobMark>, b: Record<string, JobMark>) => {
-  const ka = Object.keys(a);
-  if (ka.length !== Object.keys(b).length) return false;
-  for (const k of ka) if (!b[k] || !sameJob(a[k], b[k])) return false;
-  return true;
-};
-// THE WEBSITE'S WORDS while a title downloads, word for word (its Save & watch
-// button, saveState in public/js/screens/discover-detail.js; the root test
-// test/download-words-parity.test.js holds the two together). The TV's and the
-// phone's Play button say these, and nothing under it while the download runs
-// (the website has no line there either: its button fills as it goes, as the
-// strip under the TV's and the phone's does).
+// The phone's Play button while a title downloads; nothing under it while the download runs.
 export const SAVE_WORDS = {
   pending: 'Waiting for approval',
   approved: 'Queued to download',
@@ -175,62 +147,9 @@ export const dlText = (dl: {status: string; progress: number}) => {
   if (dl.status !== 'downloading' || !(pct > 0)) return CARD_WORDS.starting;
   return CARD_WORDS.downloading(pct);
 };
-// The Play button's download story, past what a job carries (see dlNote):
-//   finding — pressed, the best source is being looked up / requested
-//   already — pressed again while it was on its way
-//   ended   — the job left the list; ready once the copy shows up
-//   ready   — on disk: "Ready — press Play"
-//   failed  — `text` says why
-export type DlNote = {key: string; kind: 'finding' | 'already' | 'ended' | 'ready' | 'failed'; text?: string};
-// "S1 E1" for an episode key, the title for the film.
-export const dlName = (key: string, title: string) => {
-  const m = /^(\d+)x(\d+)$/.exec(key);
-  return m ? `S${m[1]} E${m[2]}` : unescapeHtml(title);
-};
 // A "Get another version" download (MyDownload.replaces): the title's copy is
 // owned and stays playable, so it is never the Play button's job.
 export const isReplacement = (j: DownloadJob) => !!(j as MyDownload).replaces;
-// How a job that ended badly reads on the status line.
-export const endedText = (name: string, status: string) =>
-  status === 'declined'
-    ? `${name} was declined  ·  hold Play for other sources`
-    : status === 'canceled' || status === 'cancelled'
-      ? `${name}'s download was cancelled  ·  press Play to try again`
-      : status === 'removed' || status === 'dismissed'
-      ? `${name}'s download was removed  ·  press Play to try again`
-      : `Couldn't get ${name}  ·  hold Play for other sources`;
-// Everything the Play button and the line under it say, from the job, the
-// note and whether the copy is on disk. `label`: the button's words while it
-// saves (the website's, SAVE_WORDS — null: the button says what it always
-// does); `line`: the one muted sentence under it, only when the download is
-// NOT running (no copy to pick, failed, ready, the hint) — while it runs the
-// button says it all and `pct` fills the strip under it. `busy` puts the
-// spinner on the button.
-type DlStatus = {busy: boolean; label: string | null; line: string | null; pct: number | null; tone: 'hint' | 'live' | 'ok' | 'warn'};
-export const dlStatus = (
-  name: string,
-  job: JobMark | null | undefined,
-  note: DlNote | null,
-  owned: boolean,
-  live: {phase: string | null} | null,
-): DlStatus => {
-  if (job) {
-    const label = saveText({...job, phase: job.phase || live?.phase || null});
-    return {busy: true, label, line: null, pct: job.status === 'pending' ? null : job.progress || 0, tone: 'live'};
-  }
-  if (note) {
-    // pressed: the best source is being looked up and asked for
-    if (note.kind === 'finding' || note.kind === 'already') return {busy: true, label: SAVE_WORDS.starting, line: null, pct: null, tone: 'live'};
-    if (note.kind === 'ended' || note.kind === 'ready') {
-      return owned
-        ? {busy: false, label: null, line: 'Ready — press Play', pct: null, tone: 'ok'}
-        : {busy: true, label: SAVE_WORDS.finishing, line: null, pct: 1, tone: 'live'};
-    }
-    if (note.kind === 'failed') return {busy: false, label: null, line: note.text || `Couldn't get ${name}  ·  hold Play for other sources`, pct: null, tone: 'warn'};
-  }
-  if (!owned) return {busy: false, label: null, line: 'Press OK to save the best version  ·  hold OK for the list', pct: null, tone: 'hint'};
-  return {busy: false, label: null, line: null, pct: null, tone: 'hint'};
-};
 // ui.js fmtAirDate, ported — by hand rather than toLocaleDateString, so it does
 // not depend on the TV's Intl data. Same-year dates drop the year.
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

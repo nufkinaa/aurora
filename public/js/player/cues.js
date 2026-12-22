@@ -1,0 +1,126 @@
+// Where subtitle lines sit on the picture: above the controls while those are shown.
+import { RAISED_PCT } from "../subStyle.js";
+import { styleNow, cueFontPx } from "./cuelook.js";
+
+export const addCues = (player) => {
+  const { video, overlay, dockEl } = player;
+  // Subtitles step above the controls: while the dock is up, every default-placed cue sits just
+  // above its real top. Cues the file positioned itself are never touched, nor iOS's own
+  // fullscreen captions.
+  //
+  // Chrome has no lineAlign (it is silently ignored), so there the cue's TOP is aimed, from its
+  // line count and the height Chrome gives a line (max(1.53 x font, 6 % of the video's
+  // height)). Safari and Firefox take lineAlign "end".
+  let cuesLifted = false;
+  const liftedCues = new WeakMap(); // cue -> the line it was given
+  const LINE_ALIGN = typeof VTTCue !== "undefined" && "lineAlign" in VTTCue.prototype;
+  const liftLine = () => {
+    const v = video.getBoundingClientRect();
+    const d = dockEl && dockEl.getBoundingClientRect();
+    if (!v.height || !d || !d.height) return null;
+    // (a phone upright: news, the skip button and the next card take the width above the controls)
+    const over = v.width > 760 ? [] : [...overlay.querySelectorAll(".player-note, .player-skipspot, .player-card")].map((n) => n.getBoundingClientRect()).filter((r) => r.height);
+    const bottom = Math.min(v.bottom, d.top - 12, ...over.map((r) => r.top - 12));
+    return { pct: Math.max(8, Math.min(96, ((bottom - v.top) / v.height) * 100)), w: v.width, h: v.height };
+  };
+  // A phone or a tablet held upright has black under the picture: there the words stand right under it,
+  // where the eyes are, and nothing on the screen ever moves them.
+  let native = false; // (iPhone's own fullscreen: it draws them itself)
+  const underPicture = () => {
+    const v = video.getBoundingClientRect();
+    if (native || !video.videoWidth || !v.height || styleNow().subPos === "raised") return null;
+    const bottom = (v.height + (v.width * video.videoHeight) / video.videoWidth) / 2;
+    const room = 140 + cueFontPx() * 1.53 * 2.5; // (the controls, and two lines)
+    return v.height - bottom < room ? null : { top: ((bottom + 10) / v.height) * 100 };
+  };
+  // Where a cue's top goes so its bottom sits on `at.pct` (no lineAlign).
+  const cueTopFor = (cue, at) => {
+    const fontPx = cueFontPx();
+    const linePx = Math.max(1.53 * fontPx, 0.06 * at.h);
+    const perLine = Math.max(8, Math.floor((at.w * 0.9) / (fontPx * 0.55))); // characters before a wrap
+    const lines = String(cue.text || "")
+      .replace(/<[^>]*>/g, "")
+      .split("\n")
+      .reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0);
+    return Math.max(0, at.pct - ((lines * linePx) / at.h) * 100);
+  };
+  // true when the cue actually moved
+  const placeCue = (cue, at) => {
+    if (at != null) {
+      if (!liftedCues.has(cue) && cue.line !== "auto") return false; // the file placed it — leave it
+      const line = at.top != null ? at.top : LINE_ALIGN ? at.pct : cueTopFor(cue, at);
+      if (liftedCues.has(cue) && cue.line === line) return false;
+      cue.snapToLines = false;
+      if (LINE_ALIGN) cue.lineAlign = at.top != null ? "start" : "end";
+      cue.line = line;
+      liftedCues.set(cue, line);
+      return true;
+    }
+    if (!liftedCues.has(cue)) return false;
+    cue.snapToLines = true;
+    if (LINE_ALIGN) cue.lineAlign = "start";
+    cue.line = "auto";
+    liftedCues.delete(cue);
+    return true;
+  };
+  // Chrome leaves a cue that is ON SCREEN where it first drew it: out and straight back in
+  // makes it lay the cue out again.
+  const redrawActive = (tt, moved) => {
+    if (!moved.length || !tt.activeCues) return;
+    const onScreen = new Set(Array.from(tt.activeCues));
+    for (const cue of moved) {
+      if (!onScreen.has(cue)) continue;
+      try { tt.removeCue(cue); tt.addCue(cue); } catch {}
+    }
+  };
+  // Position "raised": default-placed cues rest at RAISED_PCT of the picture; with the dock up,
+  // the higher of the two.
+  const restLine = () => {
+    if (styleNow().subPos !== "raised") return null;
+    const v = video.getBoundingClientRect();
+    return v.height ? { pct: RAISED_PCT, w: v.width, h: v.height } : null;
+  };
+  const aimNow = () => {
+    const under = underPicture();
+    if (under) return under;
+    if (!cuesLifted) return restLine();
+    const l = liftLine();
+    if (l && styleNow().subPos === "raised") l.pct = Math.min(l.pct, RAISED_PCT);
+    return l;
+  };
+  const placeAllCues = player.placeAllCues = () => {
+    const line = aimNow();
+    for (const tt of video.textTracks) {
+      if (tt.mode !== "showing" || !tt.cues) continue;
+      const moved = Array.from(tt.cues).filter((cue) => placeCue(cue, line));
+      redrawActive(tt, moved);
+    }
+  };
+  player.liftCues = (on) => {
+    if (on && video.webkitDisplayingFullscreen) on = false;
+    if (on === cuesLifted) return; // showControls runs on every mouse move — act on transitions only
+    cuesLifted = on;
+    placeAllCues();
+  };
+  // Cues that arrive later (a track switched on, auto-subtitles landing, a
+  // track rebuilt by the sync nudge) pick up the current placement as they
+  // become active — cheap: only the active cues are touched.
+  const onCueChange = (e) => {
+    const tt = e.target;
+    if (tt.mode !== "showing" || !tt.activeCues) return;
+    const line = aimNow();
+    redrawActive(tt, Array.from(tt.activeCues).filter((cue) => placeCue(cue, line)));
+  };
+  for (const tt of video.textTracks) tt.addEventListener("cuechange", onCueChange);
+  video.textTracks.addEventListener("addtrack", (e) => e.track && e.track.addEventListener("cuechange", onCueChange));
+  // iPhone native fullscreen: the system player draws the captions around its
+  // own controls and cannot be styled — a cue still aimed at OUR dock would
+  // float mid-picture there, so everything goes back to its own placement.
+  video.addEventListener("webkitbeginfullscreen", () => { native = true; cuesLifted = false; placeAllCues(); });
+  video.addEventListener("webkitendfullscreen", () => { native = false; placeAllCues(); });
+  // (the picture's shape is known, or another one came)
+  video.addEventListener("resize", () => placeAllCues());
+  // a resize / fullscreen flip moves the dock and the picture — aimed again
+  const onLiftResize = player.onLiftResize = () => placeAllCues();
+  window.addEventListener("resize", onLiftResize);
+};

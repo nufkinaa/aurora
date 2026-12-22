@@ -218,6 +218,8 @@ test("household recommendations, end to end", { skip, timeout: 240000 }, async (
       assert.equal(list.find((p) => p.id === ben.id).state, "ok", "a muted sender never knows");
       const [d, a, b, n, x] = await Promise.all([dana, avi, ben, noa, lock].map(open));
       try {
+        for (const c of [d, a, b, n, x]) c.say({ type: "party_ping", t0: 1 });
+        await until(() => [d, a, b, n, x].every((c) => c.of("party_pong").length), "the server knows who everybody is");
         d.say({ type: "party_create", item: { id: film2.id, title: film2.title, type: "movie" }, to: [avi.id, ben.id, noa.id] });
         await until(() => d.of("party_created").length && a.of("party_invite").length);
         const code = d.of("party_created")[0].party.code;

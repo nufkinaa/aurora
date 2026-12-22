@@ -12,16 +12,15 @@ import {Filter, FILTERS, SORTS} from '../../listRules';
 import {watchStateFor} from '../../watchState';
 import {usePNav} from '../nav';
 import Grid from '../ui/Grid';
-import {ChipButton, PickerChip} from '../ui/Buttons';
-import PageHead, {useSolidBar} from '../ui/PageHead';
-import TopBar from '../ui/TopBar';
-import {useTabBarSpace} from '../ui/TabBar';
-import Sheet from '../ui/Sheet';
-import ListRow from '../ui/Row';
+import {ChipButton, PickerChip} from '../old/Buttons';
+import PageHead, {useSolidBar} from '../old/PageHead';
+import TopBar from '../old/TopBar';
+import Sheet from '../old/Sheet';
+import ListRow from '../old/Row';
 import Icon from '../ui/Icon';
 import Empty from '../ui/Empty';
 import {onReselect, setTab} from '../tabs';
-import {colors, GUTTER} from '../theme';
+import {colors, GUTTER} from '../old/theme';
 
 const PHONE_SORTS = SORTS.filter(s => s.id !== 'duration');
 
@@ -30,7 +29,6 @@ export default function MyList() {
   const navigation = usePNav();
   const focused = useIsFocused();
   const {profileId} = useApp();
-  const bottom = useTabBarSpace();
   const [items, setItems] = useState<HeroItem[] | null>(null);
   const [state, setState] = useState<ProfileState | null>(null);
   const [err, setErr] = useState('');
@@ -96,7 +94,6 @@ export default function MyList() {
         items={shown}
         onPress={open}
         header={header}
-        bottomPad={bottom + 16}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -113,11 +110,11 @@ export default function MyList() {
         empty={
           items === null ? null : (
             err ? (
-              <Empty icon="bookmark" line={err} />
+              <Empty small text={err} />
             ) : items.length ? (
-              <Empty icon="bookmark" line="Nothing matches. Try fewer filters?" />
+              <Empty small text="Nothing matches. Try fewer filters?" />
             ) : (
-              <Empty icon="bookmark" title="My List is empty" line="Tap + on anything that catches your eye." action="Browse movies" actionIcon="film" uiId="phone.mylist.browse" onAction={() => setTab('movies')} />
+              <Empty title="My List is empty" text="Tap + on anything that catches your eye." action={{label: 'Find something', uiId: 'phone.mylist.browse', onPress: () => setTab('browse')}} />
             )
           )
         }

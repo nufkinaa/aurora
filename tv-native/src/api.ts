@@ -18,6 +18,8 @@ import {currentCapsId} from './av';
 import {isPhone} from './formFactor';
 import {withSaveRetry} from './progressRetry';
 
+declare const __DEV__: boolean;
+
 let baseUrl = '';
 let token: string | null = null;
 
@@ -39,9 +41,14 @@ export const SERVER_CANDIDATES = [
   "http://10.0.0.1:4000",
 ];
 
+// A development bundle (Metro) reaches only this computer's test address, whatever the list says.
+const DEV_SERVER = 'http://127.0.0.1:4000';
+const devOnly = typeof __DEV__ !== 'undefined' && __DEV__;
+if (devOnly) SERVER_CANDIDATES.splice(0, SERVER_CANDIDATES.length, DEV_SERVER);
+
 export const setBaseUrl = (url: string) => {
   // normalize: no trailing slash
-  baseUrl = url.replace(/\/+$/, '');
+  baseUrl = devOnly && url ? DEV_SERVER : url.replace(/\/+$/, '');
 };
 export const getBaseUrl = () => baseUrl;
 export const setToken = (t: string | null) => {
@@ -208,6 +215,21 @@ export type ChildModeView = {
   forgot?: {password: boolean; google: boolean};
 };
 
+// A title somebody said something about.
+export type SaidTitle = {id?: string; imdbId?: string; title: string; type?: 'movie' | 'show'; poster?: string | null};
+// One line of "What you've watched".
+export type WatchedTitle = {
+  key: string;
+  type: 'movie' | 'show';
+  title: string | null; // null: no longer on the server
+  year: number | null;
+  cover: string | null;
+  libraryId: string | null;
+  imdbId: string | null;
+  episodes: number;
+  finished: boolean;
+  at: number;
+};
 export type HeroItem = {
   id: string;
   // Optional because Continue Watching sends EPISODES, and an episode row from
@@ -220,6 +242,8 @@ export type HeroItem = {
   cover?: string | null;
   backdrop?: string | null;
   synopsis?: string;
+  // The line that says why it is suggested, when the server gives one.
+  why?: string;
   rating?: number | null;
   genres?: string[];
   source?: 'stream' | 'downloaded';
@@ -254,6 +278,9 @@ export type HeroItem = {
   // synthesises for Continue Watching. The site labels those cards even when
   // they aren't in a wide row, so the card needs to see it.
   upNext?: boolean;
+  // …and that episode is not here yet: `type` is 'show', `season` and `episode` say which one Play fetches.
+  away?: boolean;
+  episodeTitle?: string | null;
   // Continue Watching (cw-fix, 2026-11-19): the card's SERIES ("s:tt…") or
   // film ("f:…") — what Home's merge and the shelf's focus pin know it by, so
   // E3 becoming E4 is the same card taking new data, never a second one.
@@ -271,7 +298,7 @@ export type HeroItem = {
 // [household] what a recommended card carries
 type HouseholdFrom = {id: string; name: string; note?: string; at: number};
 type HouseholdHh = {key: string; from: HouseholdFrom[]; count?: number; at?: number; unseen?: boolean; note?: string; noteBy?: string};
-type HouseholdSentTo = {id: string; name: string; status: string; at: number; note?: string};
+type HouseholdSentTo = {loved?: boolean; id: string; name: string; status: string; at: number; note?: string};
 export type HouseholdSentCard = HeroItem & {hh: {key: string; to: HouseholdSentTo[]; at: number}};
 export type HouseholdPerson = {
   id: string;
@@ -284,6 +311,8 @@ export type HouseholdPerson = {
   line?: string;
   waitMin?: number;
   note?: string;
+  /** might love it, a guess: 0 to 0.1, lower is surer */
+  might?: number;
 };
 export type HouseholdSettings = {
   on: boolean;
@@ -331,6 +360,8 @@ export type Progress = {
   position: number;
   duration: number;
   finished?: boolean;
+  // ticked by hand, not watched
+  marked?: boolean;
   // When it was last touched. `profiles.js:356` sends it on every entry; My
   // List's "Last watched" sort and `watchState`'s `at` are the two readers.
   updatedAt?: number;
@@ -342,6 +373,7 @@ export type MarkEntry = {
   item?: Record<string, unknown>;
   restore?: Progress | null;
 };
+export type How = 'loved' | 'good' | 'notforme';
 export type ProfileState = {
   progress: Record<string, Progress>;
   // The two maps a downloaded-only `progress` lookup misses entirely
@@ -378,7 +410,7 @@ export type Season = { number: number; episodes: Episode[] };
 // shows carry seasons.
 // What the scanner recorded about the actual media streams. `compatible` is the
 // server's own verdict on whether the audio can be played as-is.
-type AudioInfo = { codec?: string; channels?: number; compatible?: boolean };
+type AudioInfo = { codec?: string; channels?: number; compatible?: boolean; profile?: string; atmos?: boolean; dtsx?: boolean };
 // One audio stream of a multi-dub file (scanner audioTracksOf; only when there
 // are two or more). `original` = in the title's own language (TMDB), set by
 // /api/item — the track every player starts on.
@@ -394,6 +426,9 @@ type AudioTrack = {
   original?: boolean;
 };
 type VideoInfo = { codec?: string; bitDepth?: number; hdr?: string | null; fps?: number | null; profile?: string };
+
+/** One file of a title: what tells it from another. */
+export type Copy = Partial<Pick<Item, 'width' | 'height' | 'video' | 'audio' | 'duration' | 'sizeBytes'>> & {id: string; fileName?: string | null};
 
 export type Item = HeroItem & {
   videoUrl?: string;
@@ -416,6 +451,11 @@ export type Item = HeroItem & {
   audioTracks?: AudioTrack[];
   originalLanguage?: string | null;
   seasons?: Season[];
+  // The files there are of this film or episode (only when more than one; the server's media/versions.js).
+  // The item itself is the one this person chose, or the best.
+  versions?: Copy[];
+  // A show: the ids chosen among the episodes there are several files of.
+  chosenVersions?: string[];
   showId?: string;
   showTitle?: string;
   season?: number;
@@ -864,6 +904,8 @@ export type PartySummary = {
   title: string;
   cover?: string | null;
   members: number;
+  /** This person is in it, on some device of theirs. */
+  mine?: boolean;
 };
 
 /** The same parties, as the hero band draws them (so a list that arrives
@@ -873,7 +915,7 @@ export const sameParties = (a: PartySummary[], b: PartySummary[]) =>
   (a.length === b.length &&
     a.every((p, i) => {
       const q = b[i];
-      return p.code === q.code && p.host === q.host && p.title === q.title && p.members === q.members && (p.cover || null) === (q.cover || null);
+      return p.code === q.code && p.host === q.host && p.title === q.title && p.members === q.members && !p.mine === !q.mine && (p.cover || null) === (q.cover || null);
     }));
 
 // What the server knows about an episode's skippable parts (both
@@ -897,11 +939,19 @@ type Discover = { movies: HeroItem[]; shows: HeroItem[] };
 // catalogue together — then a related tail. `key` identifies a card across
 // the two answers of one search; `meta` says why a card is there when its
 // title is not what matched ("S2 E5 · Pine Barrens", "With Tom Hardy").
-type SearchCard = HeroItem & {key?: string; meta?: string};
+// One result: how well it fits what was typed (the server's media/search.js) and, when that is not its
+// name, why it is here.
+export type SearchItem = HeroItem & {key?: string; match?: {tier: number; kind?: string}; why?: string};
+export type SearchPerson = {id?: string | null; name: string; photo?: string | null; dept?: string | null; first?: boolean; count?: number; items?: SearchItem[]};
+// "breaking bad s2e5"
+export type SearchEpisode = {key?: string; season: number; episode?: number | null; title?: string | null; play?: {id: string} | null};
 export type SearchAnswer = {
-  results: SearchCard[];
-  related: SearchCard[];
+  results: SearchItem[];
+  related: SearchItem[];
   relatedLabel: string | null;
+  relatedKind?: string | null;
+  person?: SearchPerson | null;
+  episode?: SearchEpisode | null;
   pending: boolean;
   catalogFailed?: boolean;
   // what was searched for — with `voice`, the tidied words (media/spoken.js:
@@ -1165,7 +1215,9 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const res = await send(path, options);
+  return readJson<T>(await send(path, options));
+}
+async function readJson<T>(res: Response): Promise<T> {
   // A 200 that is not JSON — a captive portal's sign-in page, a proxy's error
   // page — used to throw the parser's own SyntaxError, and a screen printed
   // "JSON Parse error: Unexpected character: <" as its detail. It is the same
@@ -1266,6 +1318,22 @@ const readLibrary = (): Promise<Library> =>
   readKept<Library>('/api/library', libraryKept, k => {
     libraryKept = k;
   });
+// The posters of one kind (the server's `?slim=1`): what a list draws, sorts and filters by. Asked again
+// it is a 304, so ten thousand titles are carried and read once, and kept once.
+const shelves = new Map<string, {who: string | null; etag: string | null; items: HeroItem[]}>();
+async function readShelf(kind: 'movie' | 'show'): Promise<HeroItem[]> {
+  const who = activeProfile;
+  const kept = shelves.get(kind);
+  const mine = kept && kept.who === who ? kept : null;
+  const path = `/api/library?slim=1&type=${kind}`;
+  const res = mine?.etag ? await send(path, {headers: {'If-None-Match': mine.etag}}, true).catch(() => send(path)) : await send(path);
+  if (mine && res.status === 304) return mine.items;
+  const l = await readJson<{movies?: HeroItem[]; shows?: HeroItem[]}>(res);
+  const items = (kind === 'show' ? l.shows : l.movies) || [];
+  for (const i of items) i.source = 'downloaded';
+  shelves.set(kind, {who, etag: res.headers.get('etag'), items});
+  return items;
+}
 async function readKept<T>(path: string, last: Kept<T> | null, keep: (k: Kept<T>) => void): Promise<T> {
   const who = activeProfile;
   const kept = last && last.path === path && last.who === who ? last : null;
@@ -1373,6 +1441,7 @@ registerProfileCache('api', () => {
   memoStore.clear();
   homeKept = null;
   libraryKept = null;
+  shelves.clear();
   homeFlight = null;
   lastState = null;
 });
@@ -1517,7 +1586,7 @@ export function imgSrc(pathOrUrl: string | null | undefined): ImgSource | null {
 // The server's ladder (imgvariant.js LADDER), kept in step: a request is
 // snapped UP to one of these, never down, so the picture always covers the
 // box it was asked for.
-export const ART_LADDER = [240, 256, 352, 360, 448, 480, 640, 800, 960, 1280];
+export const ART_LADDER = [256, 360, 480, 640, 800, 960, 1280, 1600, 1920];
 // Hosts the server proxies and caches (/img/ext — its allow-list).
 const PROXY_ART_HOSTS = new Set([
   'image.tmdb.org',
@@ -1662,10 +1731,17 @@ export const api = {
   // a 450 KB payload that this device had to pull over wifi and parse on launch.
   home: (profileId: string) =>
     readHome(`/api/home?slim=1&profile=${encodeURIComponent(profileId)}`),
+  /** Everything about everything that is here: the phone's. A television asks `shelf`. */
   library: (fresh = false) => memo('library', 60000, readLibrary, fresh),
+  shelf: (kind: 'movie' | 'show', fresh = false) => memo(`library:${kind}`, 60000, () => readShelf(kind), fresh),
   setPreferences: (profileId: string, likedGenres: string[]) =>
     post<{ ok: boolean }>(`/api/profiles/${profileId}/preferences`, { likedGenres }),
-  // The swipe taste picker (screens/Taste.tsx; server: routes/profiles.js).
+  // What this person said about titles; whether anything is known of them yet; and the liked list as a
+  // whole, for an old pick the server knows only by the library's number.
+  taste: (profileId: string) => request<{liked: SaidTitle[]; disliked: SaidTitle[]}>(`/api/profiles/${profileId}/taste`),
+  tasteNew: (profileId: string) => request<{fresh?: boolean}>(`/api/profiles/${profileId}/taste?new=1`),
+  setTaste: (profileId: string, liked: SaidTitle[]) => post<{liked: SaidTitle[]}>(`/api/profiles/${profileId}/taste`, {liked}),
+  // Posters to say something about, and an answer (server: routes/profiles.js).
   // An answer's reply carries the next `n` cards, chosen knowing it; verdict
   // null takes an answer back (Undo sends the one the title had before).
   tasteDeck: (profileId: string, n: number, queued: string[] = []) =>
@@ -1738,6 +1814,11 @@ export const api = {
       request<{ items: HeroItem[]; source?: string; personalised?: boolean }>(path),
     );
   },
+  // The films the catalogue files together ("The Before Trilogy").
+  collection: (imdbId: string) => {
+    const path = `/api/discover/collection/movie/${encodeURIComponent(imdbId)}`;
+    return memo(path, 10 * 60000, () => request<{collection: {name: string; items: HeroItem[]} | null}>(path));
+  },
   // The genres the catalog can actually serve, so the picker never offers one
   // that comes back empty.
   catalogGenres: (type: 'movie' | 'show') =>
@@ -1804,8 +1885,18 @@ export const api = {
       (caps ? `${profileId ? '&' : '?'}caps=${caps}` : '');
     return memo(path, 45000, () => request<Item>(path), fresh);
   },
+  // "Play this file from now on", wherever the title is opened (media/versions.js).
+  chooseVersion: (profileId: string, itemId: string) =>
+    post<{ok: boolean}>(`/api/profiles/${profileId}/version`, {itemId}).then(r => {
+      forgetMemo('/api/item/');
+      return r;
+    }),
   rate: (profileId: string, itemId: string, stars: number) =>
     post<{ratings: Record<string, number>}>(`/api/profiles/${profileId}/rating`, {itemId, stars}),
+  /** "How was it?" at the end: may this title be asked about? A yes counts; once each, on any screen. */
+  mayAskHow: (profileId: string, itemId: string) => post<{ask: boolean}>(`/api/profiles/${profileId}/verdict`, {itemId, ask: true}),
+  /** The answer, kept as stars. `itemId` is what was playing; the server knows its title. */
+  sayHow: (profileId: string, itemId: string, verdict: How) => post<{stars: number}>(`/api/profiles/${profileId}/verdict`, {itemId, verdict}),
   state: (profileId: string) =>
     request<ProfileState>(`/api/profiles/${profileId}/state`).then(st => {
       lastState = {profileId, at: Date.now(), st};
@@ -1870,6 +1961,10 @@ export const api = {
   // (null = there was none). One call for a whole season.
   markWatched: (profileId: string, items: MarkEntry[]) =>
     historyWrite(post<{ok: boolean; count: number}>(`/api/profiles/${profileId}/progress/mark`, {items})),
+  // Everything this person has watched, one line per film or show; one line gone, or (no key) all of it.
+  watchHistory: (profileId: string) => request<{items: WatchedTitle[]}>(`/api/profiles/${profileId}/watch-history`),
+  forgetHistory: (profileId: string, key?: string) =>
+    historyWrite(request<{ok: boolean}>(`/api/profiles/${profileId}/watch-history${key ? `/${encodeURIComponent(key)}` : ''}`, {method: 'DELETE'})),
   // What a saved copy played with no server (phone/offline/store.ts): the
   // server records each sitting once (by reportId), bounded (telemetry.addOfflinePlay).
   reportWatched: (
@@ -2083,12 +2178,13 @@ export const api = {
   googleAppFinish: (code: string, verifier: string) => post<GoogleOutcome>('/api/auth/google/app-finish', {code, verifier}),
   resetOptions: () => request<ResetOptions>('/api/auth/reset/options'),
   // Ask the admin: the same answer whether the account exists or not. Keep the ticket, ask its status.
-  resetRequest: (identifier: string, note?: string) =>
-    post<{ok: boolean; ticket: string; expiresIn: number}>('/api/auth/reset/request', {identifier, note}),
+  // (`who`: what they sign in with, or the profile whose face they pressed)
+  resetRequest: (who: string | {profileId: string}, note?: string) =>
+    post<{ok: boolean; ticket: string; expiresIn: number}>('/api/auth/reset/request', {...(typeof who === 'string' ? {identifier: who} : who), note}),
   resetStatus: (ticket: string) => post<ResetStatus>('/api/auth/reset/status', {ticket}),
   // A code the admin read out (People → "Reset code").
-  resetWithCode: (identifier: string, code: string) =>
-    post<{ok: boolean; token: string; name: string}>('/api/auth/reset/code', {identifier, code}),
+  resetWithCode: (who: string | {profileId: string}, code: string) =>
+    post<{ok: boolean; token: string; name: string}>('/api/auth/reset/code', {...(typeof who === 'string' ? {identifier: who} : who), code}),
   resetEmail: (identifier: string) => post<{ok: boolean}>('/api/auth/reset/email', {identifier}),
   resetCheck: (token: string) =>
     post<{ok: boolean; name: string; avatar?: string; color?: string}>('/api/auth/reset/check', {token}),
@@ -2180,7 +2276,8 @@ export const api = {
         releases: {version: string; date: string | null; items: string[]}[];
       }>('/api/changelog'),
     ),
-  parties: () => request<{parties: PartySummary[]}>('/api/party'),
+  // (yours, and those you were asked into)
+  parties: (profileId?: string | null) => request<{parties: PartySummary[]}>(`/api/party?profile=${encodeURIComponent(profileId || '')}`),
   party: (code: string) => request<Party>(`/api/party/${encodeURIComponent(code)}`),
   // [android-phone] A copy to keep ON THE PHONE — the website's offline flow
   // (src/media/offline.js): what can be made for this file, ask for one, poll
@@ -2285,6 +2382,9 @@ export const api = {
     request<{people: HouseholdPerson[]; noteMax: number; perPerson: number; perHour: number}>(
       `/api/profiles/${profileId}/recommend/people?key=${encodeURIComponent(key)}&type=${type}`,
     ),
+  /** Who can be asked in to watch this title together. */
+  askable: (profileId: string, key: string, type: 'movie' | 'show') =>
+    request<{people: HouseholdPerson[]}>(`/api/profiles/${profileId}/recommend/people?key=${encodeURIComponent(key)}&type=${type}&together=1`),
   recommend: (profileId: string, body: {to: string[]; title: Record<string, unknown>; note: string}) =>
     post<{sent: {to: string; name: string; updated: boolean}[]; refused: {to: string; name: string; reason: string; line: string; waitMin?: number}[]; line: string; key: string}>(
       `/api/profiles/${profileId}/recommend`,
@@ -2301,6 +2401,7 @@ export const api = {
   householdSeen: (profileId: string) => post<{ok: boolean; n?: number}>(`/api/profiles/${profileId}/household/seen`, {}),
   householdSent: (profileId: string) =>
     request<{items: HouseholdSentCard[]}>(`/api/profiles/${profileId}/household/sent?slim=1`),
+  householdLoved: (profileId: string) => request<{items: {key: string; title: string; who: string[]; line: string}[]}>(`/api/profiles/${profileId}/household/loved`),
   householdSettings: (profileId: string) => request<HouseholdSettings>(`/api/profiles/${profileId}/household/settings`),
   setHouseholdSettings: (profileId: string, body: {on?: boolean; muted?: string[]}) =>
     post<HouseholdSettings>(`/api/profiles/${profileId}/household/settings`, body),

@@ -40,11 +40,10 @@ import Scrub from '../remote/Scrub';
 import Touchpad from '../remote/Touchpad';
 import {LIFT, PANE, RM} from '../remote/rmLook';
 import Tap from '../ui/Tap';
-import {PrimaryButton} from '../ui/Buttons';
+import {PrimaryButton} from '../old/Buttons';
 import {phoneNative} from '../native';
 import {pushPhone} from '../nav';
-import {BTN, colors, CTL, edgeAll, RG_EDGE, RG_FIELD, RG_LINES, RG_RINGED, RG_RINGED_S, TAB_WORD} from '../theme';
-import GlassRim from '../ui/GlassRim';
+import {BTN, colors, CTL, edgeAll, RG_EDGE, RG_FIELD, RG_LINES, RG_RINGED, RG_RINGED_S, TAB_WORD} from '../old/theme';
 
 const LAST_KEY = 'aurora.phone.remote.last';
 const VIEW_KEY = 'aurora.phone.remote.view';
@@ -62,8 +61,7 @@ type Sheet = null | 'subs' | 'audio' | 'picker' | 'more' | 'rename';
 /** A round glass button of the top row (close, More). */
 function IconBtn({label, uiId, onPress, children}: {label: string; uiId: string; onPress: () => void; children: React.ReactNode}) {
   return (
-    <Tap uiId={uiId} borderless accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={s.iconBtn}>
-      <GlassRim w={44} h={44} small edge={1} />
+    <Tap uiId={uiId} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={s.iconBtn}>
       {children}
     </Tap>
   );
@@ -83,7 +81,6 @@ function Chip({label, icon, on, disabled, uiId, onPress}: {label: string; icon: 
         onPress();
       }}
       style={[s.chip, on && s.chipOn, disabled && s.dim]}>
-      {on ? null : <GlassRim h={42} edge={1} />}
       {icon}
       <Text style={s.chipText}>{label}</Text>
     </Tap>
@@ -121,8 +118,6 @@ export default function Remote() {
   const [last, setLast] = useState<string | null | undefined>(undefined); // undefined: not read yet
   const [view, setViewS] = useState<'now' | 'pad'>('now');
   const [pad, setPadS] = useState<'touch' | 'buttons'>('touch');
-  // the dock's height (what it holds sets it): its glass ring is a pill of that height
-  const [dockH, setDockH] = useState(0);
   const [online, setOnline] = useState(isOpen());
   const [sheet, setSheet] = useState<Sheet>(null);
   const [calm, setCalm] = useState(false);
@@ -403,23 +398,19 @@ export default function Remote() {
         onSeek={seek}
       />
       <View style={[s.transport, {gap: tight ? 6 : tGap}]}>
-        <Tap uiId="remote.skip" borderless accessibilityRole="button" accessibilityLabel="Back 30 seconds" onPress={() => skip(-30)} style={[s.skip, tight && s.skipShort]}>
-          <GlassRim w={tight ? 46 : 54} h={tight ? 46 : 54} small edge={1} />
+        <Tap uiId="remote.skip" accessibilityRole="button" accessibilityLabel="Back 30 seconds" onPress={() => skip(-30)} style={[s.skip, tight && s.skipShort]}>
           <RemoteIcon name="back" n={30} size={30} />
         </Tap>
-        <Tap uiId="remote.skip" borderless accessibilityRole="button" accessibilityLabel="Back 10 seconds" onPress={() => skip(-10)} style={[s.skip, tight && s.skipShort]}>
-          <GlassRim w={tight ? 46 : 54} h={tight ? 46 : 54} small edge={1} />
+        <Tap uiId="remote.skip" accessibilityRole="button" accessibilityLabel="Back 10 seconds" onPress={() => skip(-10)} style={[s.skip, tight && s.skipShort]}>
           <RemoteIcon name="back" n={10} size={30} />
         </Tap>
-        <Tap uiId="remote.playpause" borderless accessibilityRole="button" accessibilityLabel={paused ? 'Play' : 'Pause'} onPress={toggle} style={[s.play, tight && s.playShort]}>
+        <Tap uiId="remote.playpause" accessibilityRole="button" accessibilityLabel={paused ? 'Play' : 'Pause'} onPress={toggle} style={[s.play, tight && s.playShort]}>
           <RemoteIcon name={paused ? 'play' : 'pause'} size={tight ? 32 : 38} color="#0b0c14" />
         </Tap>
-        <Tap uiId="remote.skip" borderless accessibilityRole="button" accessibilityLabel="Forward 10 seconds" onPress={() => skip(10)} style={[s.skip, tight && s.skipShort]}>
-          <GlassRim w={tight ? 46 : 54} h={tight ? 46 : 54} small edge={1} />
+        <Tap uiId="remote.skip" accessibilityRole="button" accessibilityLabel="Forward 10 seconds" onPress={() => skip(10)} style={[s.skip, tight && s.skipShort]}>
           <RemoteIcon name="fwd" n={10} size={30} />
         </Tap>
-        <Tap uiId="remote.skip" borderless accessibilityRole="button" accessibilityLabel="Forward 30 seconds" onPress={() => skip(30)} style={[s.skip, tight && s.skipShort]}>
-          <GlassRim w={tight ? 46 : 54} h={tight ? 46 : 54} small edge={1} />
+        <Tap uiId="remote.skip" accessibilityRole="button" accessibilityLabel="Forward 30 seconds" onPress={() => skip(30)} style={[s.skip, tight && s.skipShort]}>
           <RemoteIcon name="fwd" n={30} size={30} />
         </Tap>
       </View>
@@ -438,7 +429,6 @@ export default function Remote() {
     dev && !n ? (
       <View style={[s.section, s.center]}>
         <View style={[s.glyph, short && s.glyphShort]}>
-          <GlassRim w={short ? 60 : 92} h={short ? 60 : 92} r={short ? 18 : 28} edge={1} />
           <RemoteIcon name="tv" size={short ? 30 : 46} color="#b3a9ff" />
         </View>
         <Text style={[s.title, s.centerText]} numberOfLines={2}>{`Nothing playing on ${dev.name}`}</Text>
@@ -476,7 +466,6 @@ export default function Remote() {
   const empty = !anyOn ? (
     <View style={[s.section, s.center]}>
       <View style={s.glyph}>
-        <GlassRim w={92} h={92} r={28} edge={1} />
         <RemoteIcon name="remote" size={46} color="#b3a9ff" />
       </View>
       <Text style={[s.title, s.centerText]}>No TV is on</Text>
@@ -502,20 +491,19 @@ export default function Remote() {
           <Touchpad onPress={k => (uiHit('remote.dpad', 'touch'), press(k))} steerable={steer} calm={calm} short={short} />
         ) : (
           <View style={[s.dpad, {width: dsize, height: dsize, borderRadius: dsize / 2}, !steer && s.dim]} pointerEvents={steer ? 'auto' : 'none'} accessibilityRole="none">
-            <GlassRim w={dsize} h={dsize} edge={1} />
-            <Tap uiId="remote.dpad" borderless accessibilityRole="button" accessibilityLabel="Up" onPress={() => press('up')} style={[s.dkey, {left: dsize / 3, top: 0, width: dsize / 3, height: dsize / 3}]}>
+            <Tap uiId="remote.dpad" accessibilityRole="button" accessibilityLabel="Up" onPress={() => press('up')} style={[s.dkey, {left: dsize / 3, top: 0, width: dsize / 3, height: dsize / 3}]}>
               <RemoteIcon name="arrow" deg={0} size={26} />
             </Tap>
-            <Tap uiId="remote.dpad" borderless accessibilityRole="button" accessibilityLabel="Left" onPress={() => press('left')} style={[s.dkey, {left: 0, top: dsize / 3, width: dsize / 3, height: dsize / 3}]}>
+            <Tap uiId="remote.dpad" accessibilityRole="button" accessibilityLabel="Left" onPress={() => press('left')} style={[s.dkey, {left: 0, top: dsize / 3, width: dsize / 3, height: dsize / 3}]}>
               <RemoteIcon name="arrow" deg={-90} size={26} />
             </Tap>
-            <Tap uiId="remote.dpad" borderless accessibilityRole="button" accessibilityLabel="OK" onPress={() => press('ok')} style={[s.ok, {left: dsize / 3 + dsize * 0.0267, top: dsize / 3 + dsize * 0.0267, width: dsize / 3 - dsize * 0.0533, height: dsize / 3 - dsize * 0.0533, borderRadius: dsize / 6}]}>
+            <Tap uiId="remote.dpad" accessibilityRole="button" accessibilityLabel="OK" onPress={() => press('ok')} style={[s.ok, {left: dsize / 3 + dsize * 0.0267, top: dsize / 3 + dsize * 0.0267, width: dsize / 3 - dsize * 0.0533, height: dsize / 3 - dsize * 0.0533, borderRadius: dsize / 6}]}>
               <Text style={s.okText}>OK</Text>
             </Tap>
-            <Tap uiId="remote.dpad" borderless accessibilityRole="button" accessibilityLabel="Right" onPress={() => press('right')} style={[s.dkey, {left: (2 * dsize) / 3, top: dsize / 3, width: dsize / 3, height: dsize / 3}]}>
+            <Tap uiId="remote.dpad" accessibilityRole="button" accessibilityLabel="Right" onPress={() => press('right')} style={[s.dkey, {left: (2 * dsize) / 3, top: dsize / 3, width: dsize / 3, height: dsize / 3}]}>
               <RemoteIcon name="arrow" deg={90} size={26} />
             </Tap>
-            <Tap uiId="remote.dpad" borderless accessibilityRole="button" accessibilityLabel="Down" onPress={() => press('down')} style={[s.dkey, {left: dsize / 3, top: (2 * dsize) / 3, width: dsize / 3, height: dsize / 3}]}>
+            <Tap uiId="remote.dpad" accessibilityRole="button" accessibilityLabel="Down" onPress={() => press('down')} style={[s.dkey, {left: dsize / 3, top: (2 * dsize) / 3, width: dsize / 3, height: dsize / 3}]}>
               <RemoteIcon name="arrow" deg={180} size={26} />
             </Tap>
           </View>
@@ -523,17 +511,14 @@ export default function Remote() {
       </View>
       <View style={s.keys}>
         <Tap uiId="remote.back" flat accessibilityRole="button" accessibilityLabel="Back" onPress={() => press('back')} style={[s.key, short && s.keyShort]}>
-          <GlassRim h={short ? 50 : 64} r={18} edge={1} />
           <RemoteIcon name="backKey" size={22} />
           <Text style={s.keyText}>Back</Text>
         </Tap>
         <Tap uiId="remote.playpause" flat accessibilityRole="button" accessibilityLabel="Play or pause" onPress={toggle} style={[s.key, short && s.keyShort]}>
-          <GlassRim h={short ? 50 : 64} r={18} edge={1} />
           <RemoteIcon name={paused ? 'play' : 'pause'} size={22} />
           <Text style={s.keyText}>Play/Pause</Text>
         </Tap>
         <Tap uiId="remote.home" flat accessibilityRole="button" accessibilityLabel="Home" onPress={() => press('home')} style={[s.key, short && s.keyShort]}>
-          <GlassRim h={short ? 50 : 64} r={18} edge={1} />
           <RemoteIcon name="home" size={22} />
           <Text style={s.keyText}>Home</Text>
         </Tap>
@@ -544,13 +529,13 @@ export default function Remote() {
   const level = vol && typeof vol.level === 'number' ? vol.level : null;
   const volume = volOk ? (
     <View style={s.vol} accessibilityRole="none" accessibilityLabel="Volume" accessibilityHint={R.volumeScope(vol?.scope)}>
-      <Tap uiId="remote.volume" borderless accessibilityRole="button" accessibilityLabel="Volume down" accessibilityHint={R.volumeScope(vol?.scope)} onPress={() => (buzz(), cmd('volume', {step: -1}))} onLongPress={() => showToast(R.volumeScope(vol?.scope), '🔊')} style={[s.volBtn, short && s.volBtnShort]}>
+      <Tap uiId="remote.volume" accessibilityRole="button" accessibilityLabel="Volume down" accessibilityHint={R.volumeScope(vol?.scope)} onPress={() => (buzz(), cmd('volume', {step: -1}))} onLongPress={() => showToast(R.volumeScope(vol?.scope), '🔊')} style={[s.volBtn, short && s.volBtnShort]}>
         <RemoteIcon name="volDown" size={22} />
       </Tap>
-      <Tap uiId="remote.mute" borderless accessibilityRole="button" accessibilityLabel={muted ? 'Unmute' : 'Mute'} accessibilityState={{selected: muted}} onPress={mute} onLongPress={() => showToast(R.volumeScope(vol?.scope), '🔊')} style={[s.volBtn, short && s.volBtnShort, muted && s.volOn]}>
+      <Tap uiId="remote.mute" accessibilityRole="button" accessibilityLabel={muted ? 'Unmute' : 'Mute'} accessibilityState={{selected: muted}} onPress={mute} onLongPress={() => showToast(R.volumeScope(vol?.scope), '🔊')} style={[s.volBtn, short && s.volBtnShort, muted && s.volOn]}>
         <RemoteIcon name="mute" size={22} color={muted ? '#ffb0b0' : colors.text} />
       </Tap>
-      <Tap uiId="remote.volume" borderless accessibilityRole="button" accessibilityLabel="Volume up" accessibilityHint={R.volumeScope(vol?.scope)} onPress={() => (buzz(), cmd('volume', {step: 1}))} onLongPress={() => showToast(R.volumeScope(vol?.scope), '🔊')} style={[s.volBtn, short && s.volBtnShort]}>
+      <Tap uiId="remote.volume" accessibilityRole="button" accessibilityLabel="Volume up" accessibilityHint={R.volumeScope(vol?.scope)} onPress={() => (buzz(), cmd('volume', {step: 1}))} onLongPress={() => showToast(R.volumeScope(vol?.scope), '🔊')} style={[s.volBtn, short && s.volBtnShort]}>
         <RemoteIcon name="volUp" size={22} />
       </Tap>
       {level != null ? (
@@ -571,7 +556,6 @@ export default function Remote() {
         </IconBtn>
         <View style={s.pickWrap}>
         <Tap uiId="remote.device.open" accessibilityRole="button" accessibilityLabel={dev ? `Device: ${dev.name}. Choose another` : 'Choose a device'} onPress={() => list.length && setSheet('picker')} style={s.picker}>
-          <GlassRim h={44} edge={1} />
           <RemoteIcon name={dev ? R.deviceKind(dev) : 'tv'} size={20} color="#b3a9ff" />
           <Text style={s.pickName} numberOfLines={1}>
             {dev ? dev.name : anyOn ? 'Choose a device' : 'Your TVs'}
@@ -604,9 +588,8 @@ export default function Remote() {
         )}
       </View>
       {showDock ? (
-        <View style={[s.dock, both && s.dockBoth, short && s.dockShort, {marginBottom: (short ? 6 : 10) + insets.bottom}]} onLayout={e => setDockH(Math.round(e.nativeEvent.layout.height))}>
-          {dockH ? <GlassRim h={dockH} edge={1} /> : null}
-          {both ? null : (
+        <View style={[s.dock, both && s.dockBoth, short && s.dockShort, {marginBottom: (short ? 6 : 10) + insets.bottom}]}>
+                    {both ? null : (
             <Seg
               dock
               uiId="remote.view"
@@ -750,10 +733,10 @@ const s = StyleSheet.create({
   segDock: {flexShrink: 1, gap: 0},
   segBtn: {height: 44, paddingHorizontal: 12, borderRadius: 999, alignItems: 'center', justifyContent: 'center', overflow: 'hidden'},
   segBtnDock: {height: 42, paddingHorizontal: 12},
-  segText: {color: TAB_WORD.barRest, fontSize: 13.8, fontWeight: '700'},
+  segText: {color: TAB_WORD.rest, fontSize: 13.8, fontWeight: '700'},
   segTextOn: {color: TAB_WORD.on},
   // the lit mark under the word you are on (the tab bar's: 16 x 3, Aurora's accent)
-  segMark: {position: 'absolute', alignSelf: 'center', bottom: 5, width: TAB_WORD.markW, height: TAB_WORD.markH, borderRadius: TAB_WORD.markH, backgroundColor: colors.accent},
+  segMark: {position: 'absolute', alignSelf: 'center', bottom: 5, width: 16, height: TAB_WORD.markH, borderRadius: TAB_WORD.markH, backgroundColor: colors.accent},
   segMarkOff: {opacity: 0},
   // the dock
   dock: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginHorizontal: 16, padding: 6, borderRadius: 999, ...PANE, ...RG_RINGED, boxShadow: `${RG_EDGE.boxShadow}, 0 16px 40px rgba(0,0,0,0.35)`, overflow: 'hidden'},

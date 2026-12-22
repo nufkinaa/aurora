@@ -46,10 +46,12 @@ test("the last episode of the series: nothing next, even with other files on dis
   assert.deepStrictEqual(r, { next: null, why: "series-end" });
 });
 
-test("the next episode has not aired: nothing next", () => {
+test("the next episode has not aired: nothing next, and when it comes", () => {
   const libFlat = [ep(1, 3)];
   const seasons = real({ 1: [{}, {}, {}, { released: "2026-12-01T00:00:00Z" }] });
-  assert.deepStrictEqual(decide({ cur: libFlat[0], libFlat, show, real: seasons, imdbId: "tt100", now: NOW }), { next: null, why: "not-aired" });
+  const r = decide({ cur: libFlat[0], libFlat, show, real: seasons, imdbId: "tt100", now: NOW });
+  assert.deepStrictEqual([r.next, r.why], [null, "not-aired"]);
+  assert.deepStrictEqual([r.soon.season, r.soon.episode, r.soon.released], [1, 4, "2026-12-01T00:00:00Z"], "the player says when it comes");
 });
 
 test("specials are never next, and a special that is playing falls back to the next file", () => {

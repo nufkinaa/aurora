@@ -2,7 +2,7 @@
 // viewer did before goes along — never anything typed but a search that was run. The admin reads
 // it as a timeline (and in Copy for Claude), and whoever sent it hears when it is fixed.
 const assert = require("node:assert/strict");
-const { suite, player, openAdmin, shot, PHONE } = require("./helpers");
+const { suite, player, openAdmin, PHONE } = require("./helpers");
 
 const ui = suite();
 const SECRET = "hunter2Secret";
@@ -71,7 +71,8 @@ ui.test("a report from inside the player, in full screen: its seeks, waits and s
   await page.waitForFunction(() => !!document.fullscreenElement).catch(() => {});
   await page.evaluate(() => { const v = document.querySelector(".player video"); v.currentTime = Math.min(v.duration - 5, 20); });
   await player.playing(page, { min: 20 });
-  await page.evaluate(async () => (await import("/js/report.js")).showReportSheet({ hint: "from the player" })); // (as its menu does)
+  await player.pick(page, "Settings", "Something wrong with this one?");
+  await player.pick(page, "Settings", "Something else");
   await page.waitForSelector(".report");
   assert.equal(await page.evaluate(() => !document.fullscreenElement || document.fullscreenElement.contains(document.querySelector(".report"))), true, "over the film, where it can be seen");
   await answer(page, "It won't play", "picture froze in the player");

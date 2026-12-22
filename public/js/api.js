@@ -611,12 +611,16 @@ export const api = {
   },
   watchlist: (id, { low = false } = {}) => warmed(`/api/profiles/${id}/watchlist`, 60 * 1000, { low }),
   rate: (id, itemId, stars) => post(`/api/profiles/${id}/rating`, { itemId, stars }),
+  // The end of a film. May it be asked about: yes once for each title, whatever screen it ends on.
+  mayAskVerdict: (id, itemId) => post(`/api/profiles/${id}/verdict`, { itemId, ask: true }).then((r) => !!(r && r.ask)),
+  verdict: (id, itemId, verdict) => post(`/api/profiles/${id}/verdict`, { itemId, verdict }),
 
   // Recommendations between the people of the household (src/routes/household.js;
   // the rules: src/media/household.js). `id` is the acting profile.
   //   recommendPeople -> { people: [{ id, name, avatar, avatarImage, color, state, line, waitMin, note? }], noteMax }
-  recommendPeople: (id, key, type) =>
-    json(`/api/profiles/${encodeURIComponent(id)}/recommend/people?key=${encodeURIComponent(key || "")}${type ? `&type=${encodeURIComponent(type)}` : ""}`),
+  //   (`together`: who can be asked in to watch it)
+  recommendPeople: (id, key, type, together = false) =>
+    json(`/api/profiles/${encodeURIComponent(id)}/recommend/people?key=${encodeURIComponent(key || "")}${type ? `&type=${encodeURIComponent(type)}` : ""}${together ? "&together=1" : ""}`),
   //   recommend -> { sent: [{ to, name, updated }], refused: [{ to, name, reason, line }], line }
   recommend: (id, to, title, note) => post(`/api/profiles/${encodeURIComponent(id)}/recommend`, { to, title, note }),
   // The Calendar (src/media/calendar.js). `locale`: the day names; ?tz=: this device's days;

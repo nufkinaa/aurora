@@ -19,7 +19,7 @@
 
 @media (max-width: 760px) {
   .grids .grid + .grid { margin-top: 3px; }
-  .browse-head { grid-template-columns: 1fr auto; min-height: calc(var(--bar-h) + 62px); row-gap: 6px; padding-top: calc(var(--bar-h) + 6px); padding-bottom: 10px; }
+  .browse-head { grid-template-columns: minmax(0, 1fr) auto; min-height: calc(var(--bar-h) + 62px); row-gap: 6px; padding-top: calc(var(--bar-h) + 6px); padding-bottom: 10px; }
   .browse-kinds { flex-wrap: wrap; } .browse-kinds .other { display: block; padding: 7px 0; margin: -7px 0; }
   .genre-box { grid-row: 2; grid-column: 1 / -1; margin: 0 calc(-1 * var(--x)); padding: 0; } .genres { padding: 0 var(--x); scroll-padding: var(--x); }
   .btn.tune { width: 46px; min-height: 46px; margin-inline-end: -12px; padding: 0; color: var(--ink); } .tune-words { display: none; } .tune-icon svg { width: 24px; height: 24px; }
@@ -146,3 +146,4 @@
 .person-story { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-height: 3em; margin-bottom: 22px; text-align: start; line-height: 1.5; color: var(--ink-2); border-radius: 6px; } .person-story[hidden] { display: none; } .person-story.open { -webkit-line-clamp: none; } @media (hover: hover) { .person-story:hover { color: var(--ink); } }
 .person .grid { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 22px 16px; padding: 4px 0 12px; } .person .card { align-self: start; } .person .card-name { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.28; } .person .card-words.plain { padding: 0; } .person .card-meta { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.35; }
 @media (max-width: 760px) { .person { height: 100%; } .person .modal-head { gap: 15px; padding: 14px 10px 14px 18px; } .person .modal-title { font-size: 1.5rem; } .person .modal-head .person-face { width: 74px; height: 74px; border-radius: 23px; font-size: 1.5rem; } .person .modal-body { padding: 4px 18px 24px; } .person .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 11px; } }
+@media (max-width: 350px) { .find-places, .browse-kinds { gap: 14px; } .find-places a { font-size: 1.08rem; } }

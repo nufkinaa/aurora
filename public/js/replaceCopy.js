@@ -14,8 +14,7 @@ import { navigate } from "./router.js";
 import { whenWords, shareOf } from "./onway.js";
 
 export const COPY_PROBLEM = "Something wrong with this one?";
-export const GET_ANOTHER = "Get another";
-const WRONG = [
+export const WRONG = [
   { id: "picture", label: "The picture is bad" },
   { id: "sound", label: "The sound is bad" },
   { id: "burned", label: "Subtitles are part of the picture" },
@@ -28,7 +27,8 @@ export const canOfferReplace = () => !!(state.profile && !state.profile.kids && 
 
 const fits = (s, why) => !isEarly(s) && !s.badHere && !s.tried && !s.dubbed && !s.voiceOver && s.langFit !== "other" && !(why === "burned" && s.hardsub);
 
-export const openReplaceSheet = ({ libraryId, title = "", onAll = null } = {}) => {
+// `why`: what is wrong was said already (one of WRONG, chosen in the player).
+export const openReplaceSheet = ({ libraryId, title = "", onAll = null, why = null } = {}) => {
   if (!libraryId) return;
   const who = state.profile ? state.profile.id : null;
   let stop = null;
@@ -68,8 +68,9 @@ export const openReplaceSheet = ({ libraryId, title = "", onAll = null } = {}) =
       onAll || what ? button("See all files", () => { d.close(); versions(); }, "replace.pick") : button("Close", () => d.close()), // data-ui
     ],
   });
+  const looking = () => d.set({ title: "Looking for a better one", sub: title || null, body: [el("div", { class: "wrong-wait", role: "status" }, el("span", { class: "mini-spinner" }), el("span", {}, "One moment"))] });
   const pick = async (why) => {
-    d.set({ title: "Looking for a better one", sub: title || null, body: [el("div", { class: "wrong-wait", role: "status" }, el("span", { class: "mini-spinner" }), el("span", {}, "One moment"))] });
+    looking();
     try {
       const { streams = [] } = await api.replaceSources(libraryId, who, why.id);
       if (!open()) return;
@@ -85,7 +86,9 @@ export const openReplaceSheet = ({ libraryId, title = "", onAll = null } = {}) =
     }
   };
 
-  d.set({ title: COPY_PROBLEM, sub: title || null, body: WRONG.map((w) =>
+  const said = WRONG.find((w) => w.id === why);
+  if (said) looking();
+  else d.set({ title: COPY_PROBLEM, sub: title || null, body: WRONG.map((w) =>
     el("button", { type: "button", class: "line focusable", "data-ui": "replace.reason", onclick: () => pick(w) }, el("b", {}, w.label)))
     .concat(el("button", { type: "button", class: "line focusable", "data-ui": "replace.other", onclick: () => { d.close(); showReportSheet({ of: { id: libraryId, title } }); } }, el("b", {}, "Something else"))), focus: d.card });
   api.replaceInfo(libraryId, who).then((r) => {
@@ -93,5 +96,6 @@ export const openReplaceSheet = ({ libraryId, title = "", onAll = null } = {}) =
     what = r.item || null;
     if (r.active) onItsWay(r.active);
     else if (!r.can) d.set({ title: COPY_PROBLEM, sub: title || null, body: [el("p", { class: "modal-text" }, r.why || "This one can't be replaced from here.")], actions: [button("Close", () => d.close(), null, true)] });
-  }).catch(() => {});
+    else if (said) pick(said);
+  }).catch(() => { if (said && open()) pick(said); });
 };
