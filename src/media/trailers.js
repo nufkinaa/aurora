@@ -1,17 +1,13 @@
-// Trailers for the TV app, chosen here and played on the TV by ExoPlayer —
-// never in a WebView (elia, 2026-10-09). The order:
-//
-//   1. Apple's trailer, when the title has one. trailers.apple.com is gone
-//      (2023), but the Apple TV app's own catalogue API still serves each
-//      film's trailer as a plain HLS playlist (no DRM, H.264 up to 1080p,
-//      AAC; segment URLs carry no token). The Apple id ("umc.cmc.…") comes
-//      from Wikidata by IMDb id (P9586 films, P9751 shows) — good for known
-//      films, thin for new releases and most shows.
-//   2. The title's YouTube keys (TMDB's videos through Cinemeta, the same
-//      ones the site embeds). The TV resolves them ITSELF, from its own
-//      address (NewPipeExtractor, android .../AuroraTrailers.kt) — a stream
-//      URL is bound to the IP that asked for it, so the server cannot do it.
-//   3. Nothing — the TV then shows no trailer at all.
+// Trailers for the TV app, chosen here and played on the TV by ExoPlayer, never in a
+// WebView. The order:
+//   1. Apple's: the Apple TV app's catalogue API serves a film's trailer as a
+//      plain HLS playlist (no DRM, no token in the URLs). The Apple id
+//      ("umc.cmc.…") comes from Wikidata by IMDb id (P9586 films, P9751
+//      shows): good for known films, thin for new ones and most shows.
+//   2. The title's YouTube keys (TMDB's videos through Cinemeta). The TV
+//      resolves them ITSELF (NewPipeExtractor, android .../AuroraTrailers.kt):
+//      a stream URL is bound to the IP that asked for it.
+//   3. Nothing: the TV shows no trailer.
 //
 // GET /api/trailer answers one of
 //   { source: "apple", hls, id, quality }
@@ -26,11 +22,9 @@
 //   gone[ytKey]    when a TV last said YouTube does not give this video out
 //                  (private, removed, not in this country): offered LAST for
 //                  30 days, so the next TV starts with one that plays
-// The playlist URL is kept as Apple served it; nothing is downloaded.
 //
-// Every outside answer is counted (lib/signals.js: provider "wikidata:…" /
-// "apple-tv:…", and "trailer-apple" for the ways Apple can go wrong) so the
-// healer's "TV trailers" check can say when Apple's catalogue moved.
+// Every outside answer is counted (lib/signals.js), so the healer's "TV trailers"
+// check can say when Apple's catalogue moved.
 "use strict";
 const path = require("path");
 const config = require("../config");
@@ -47,10 +41,9 @@ const TTL = {
   gone: 30 * DAY,
 };
 const GONE_MAX = 2000;
-// The Apple TV web app's own parameters. `utsk` and `sf` (the storefront,
-// 143441 = US) may change one day: anything Apple answers that is not the
-// expected shape is "no trailer today" (cached a day), counted, and the
-// healer names this line as the fix.
+// The Apple TV web app's own parameters. `utsk` and `sf` (the storefront, 143441 =
+// US) may change one day: an answer that is not the expected shape is "no trailer
+// today", counted, and the healer names this line as the fix.
 const APPLE_API = "https://uts-api.itunes.apple.com/uts/v3";
 const APPLE_QS = "caller=web&locale=en-US&pfm=web&sf=143441&v=90&utsk=6e3013c6d6fae3c2::::::235656c069bb0efb";
 const WIKIDATA = "https://www.wikidata.org/w/api.php";
@@ -113,9 +106,8 @@ const shapeError = (what) => {
 };
 
 // ---------------------------------------------------------------- Wikidata
-// IMDb id → Apple id. Two small API calls (the search index answers the
-// IMDb-id question; wbgetentities reads the two properties) — the SPARQL
-// endpoint is slower and has had the longer outages.
+// IMDb id → Apple id, in two small API calls (the search index, then wbgetentities
+// for the two properties): the SPARQL endpoint is slower and has longer outages.
 const P_MOVIE = "P9586";
 const P_SHOW = "P9751";
 const claimValues = (entity, prop) =>
@@ -163,14 +155,13 @@ const appleIdFor = async (imdbId, type, now) => {
 const isHls = (u) => typeof u === "string" && /^https:\/\/[\w.-]+\.apple\.com\//.test(u) && /\.m3u8(\?|$)/.test(u);
 const isTrailerTitle = (t) => /trailer|teaser/i.test(String(t || ""));
 
-// The catalogue answer → the trailer's playlist URL, or null when the title
-// has no trailer. Throws (code "shape") when the answer is not what Apple
-// has been sending — that is the signal that the API moved.
+// The catalogue answer → the trailer's playlist URL, or null when the title has no
+// trailer. Throws (code "shape") when the answer is not what Apple has been sending:
+// the signal that the API moved.
 //   films: data.playables[*].itunesMediaApiData.movieClips[] { title, hlsUrl }
 //          (the full film's own entries are DRM-locked; the clip is not)
 //   shows: data.canvas.shelves[] whose id starts "uts.col.Trailers" →
-//          items[].playables[0].assets.hlsUrl (unencrypted, checked
-//          2026-10-09: the master lists no keys)
+//          items[].playables[0].assets.hlsUrl (unencrypted)
 const pickAppleClip = (body) => {
   const d = body && body.data;
   if (!d || typeof d !== "object" || (!d.content && !d.playables && !d.canvas)) throw shapeError("apple");
@@ -203,8 +194,7 @@ const appleClip = async (appleId, kind, now) => {
     const hls = pickAppleClip(body);
     entry = { hls: hls || null, at: now };
   } catch (err) {
-    // A 404 is Apple saying the id is not in its catalogue (any more): a
-    // plain "no trailer", not a fault.
+    // A 404 is Apple saying the id is not in its catalogue: a plain "no trailer", not a fault.
     if (err.code === "http" && err.status === 404) entry = { hls: null, at: now };
     else {
       count(`apple:${err.code === "http" ? err.status : err.code}`);

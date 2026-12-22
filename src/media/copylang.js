@@ -1,35 +1,27 @@
-// "Wrong language": which of a title's other sources are worth offering
-// (Niso's report, 2026-10-31: "Problem with this copy: Wrong language"; the
-// list it was answered with knew nothing about languages — it was the title's
-// usual list, best-seeded first, and a copy in the same wrong language could
-// be its ★). PURE: no store, no network, nothing but the arguments.
+// "Wrong language": which of a title's other sources are worth offering. PURE: no store, no network.
 //
-// WHAT IS KNOWN, and it is not much:
-//   the copy    the languages its audio streams are tagged with (ffprobe)
-//   the title   its original language (TMDB)
-//   the person  the audio language they last picked in a player (prefs.audioLang)
-//   a source    what its NAME says: Torrentio's flags, and a language word
-//               after the film's own title ("Film.2026.1080p.HINDI.WEB-DL")
-// Most releases name no language at all, and the file's language can only be
-// checked once it is here. So nothing is promised: a source is RIGHT when it
-// names a language this person wants, SAME when it names only the language(s)
-// of the copy being replaced (or somebody here reported it for the language),
-// OTHER when it names another language or says it is a dub, and UNKNOWN when
-// it says nothing — which is most of them, and they stay on the list. A
-// VOICE-OVER release (voiceOverOf: a Cyrillic name, a voice-over studio) is
-// in the voice-over's language, whatever its flags add.
+// WHAT IS KNOWN: the languages the copy's audio streams are tagged with, the title's
+// original language (TMDB), the audio language the person last picked
+// (prefs.audioLang), and what a source's NAME says: Torrentio's flags, and a
+// language word after the film's own title. Most releases name no language, so
+// nothing is promised:
 //
-//   right     listed first, may be ★, "English" on the row
-//   unknown   next, may be ★
-//   other     after those, never ★, "Hindi" on the row
-//   same      left out: the one thing the person just said they don't want
+//   right     names a language this person wants: listed first, may be ★,
+//             "English" on the row
+//   unknown   says nothing (most of them): next, may be ★
+//   other     names another language or says it is a dub: after those, never ★,
+//             "Hindi" on the row
+//   same      names only the language(s) of the copy being replaced, or was
+//             reported here for its language: left out
+//
+// A VOICE-OVER release (voiceOverOf) is in the voice-over's language, whatever its flags add.
 "use strict";
 const { iso1 } = require("../lib/lang");
 const { tierOf, _internals: { tokensOf } } = require("./releasekind");
 
-// A language word in a release name → its ISO 639-1 code. The three-letter
-// ones count only after the film's own title (see namedIn), like every marker
-// in media/releasekind.js.
+// A language word in a release name → its ISO 639-1 code. The three-letter ones
+// count only after the film's own title (see namedIn), like the markers in
+// media/releasekind.js.
 const WORDS = {
   english: "en", eng: "en",
   hebrew: "he", heb: "he",
@@ -65,9 +57,9 @@ const namedIn = (line) => {
   return out;
 };
 
-// The language words in a short free text — an audio track's title ("Russian
-// Dub", "English 5.1", "Hebrew AC3"): every word counts, the three-letter ones
-// too (a track title has no film title in front to be mistaken for).
+// The language words in an audio track's title ("Russian Dub", "Hebrew AC3"): every
+// word counts, the three-letter ones too, as there is no film title in front to be
+// mistaken for.
 const wordsIn = (text) => uniq(String(text || "").toLowerCase().split(/[^a-z]+/).map((w) => WORDS[w]).filter(Boolean));
 
 // Every language a source's name and flags say it has, as ISO 639-1 codes.
@@ -77,18 +69,15 @@ const languagesOf = (s) => {
   return uniq([...flags, ...namedIn(s.release), ...namedIn(s.filename)]);
 };
 
-// A VOICE-OVER release (Dor's report, Haven S3E7, 2026-11-20: "Wrong
-// language" was answered with "Тайны Хейвена / Haven [S01-05] (2010-2014)
-// WEB-DLRip | Sony Sci-Fi" — a Russian TV channel's voice-over, its sound
-// Russian first, the English, if any, a second untagged track). Such a
-// release's NAME says what its main sound is, whatever flags it carries
-// ("🇷🇺 / 🇬🇧" made it "English" here, so it led the list):
-//   * a name written in Cyrillic — a Russian (or, with і ї є ґ, Ukrainian)
+// A VOICE-OVER release: a Russian TV channel's or studio's voice over the film, its
+// sound Russian first, the English, if any, a second untagged track. Its flags
+// ("🇷🇺 / 🇬🇧") read as English; its NAME says what the main sound is:
+//   * a name written in Cyrillic: a Russian (or, with і ї є ґ, Ukrainian)
 //     tracker's release;
 //   * a voice-over studio or channel (LostFilm, NewStudio, Кураж-Бамбей,
-//     Sony Sci-Fi, …), anywhere in the name — no film is called that;
-//   * the Russian trackers' marks for the kind of voice-over — MVO
-//     (multi-voice), DVO (two voices), AVO (one author), "дубляж" — after the
+//     Sony Sci-Fi, …), anywhere in the name: no film is called that;
+//   * the Russian trackers' marks for the kind of voice-over, MVO
+//     (multi-voice), DVO (two voices), AVO (one author), "дубляж", after the
 //     film's own title.
 // → its language (ISO 639-1), or null.
 const CYRILLIC = /[Ѐ-ӿ]/;
@@ -113,8 +102,7 @@ const voiceOverLabel = (code) => `${nameOf(code)} voice-over`;
 
 // What this request is after:
 //   wanted  the languages to look for, in order
-//   wrong   the languages of the copy being replaced — what the person just
-//           said they don't want
+//   wrong   the languages of the copy being replaced
 // A language that is on the copy cannot be the one they want; when that leaves
 // nothing the tags cannot be trusted (a dub tagged "eng") and no source can be
 // called "the same".
@@ -155,10 +143,10 @@ const namesOf = (codes) => codes.map(nameOf).join(", ");
 
 const RANK = { right: 0, unknown: 1, other: 2 };
 
-// The list for a "Wrong language" request: same-language copies out, right
-// ones first, each row told how it fits (`langFit`, `langLabel`), the ★ cleared
-// (the caller picks it again from this order) and one sentence for the sheet.
-// A pre-release copy stays last whatever it says about its language.
+// The list for a "Wrong language" request: same-language copies out, right ones
+// first, each row told how it fits (`langFit`, `langLabel`), the ★ cleared (the
+// caller picks it again from this order) and one sentence for the sheet. A
+// pre-release copy stays last whatever its language.
 const arrange = (streams, fit) => {
   const kept = [];
   let hidden = 0;
@@ -189,10 +177,10 @@ const arrange = (streams, fit) => {
   return { streams: list, hidden, note };
 };
 
-// Any other "Get another version" reason (bad sound, bad picture…): a
-// voice-over in a language this person does not watch in (`wanted`: their
-// audio language and the title's own) goes below every other copy — a
-// pre-release copy stays last — never ★, and says what it is on the row.
+// Any other "Get another version" reason: a voice-over in a language this person
+// does not watch in (`wanted`: their audio language and the title's own) goes below
+// every other copy but the pre-release ones, never ★, and says what it is on the
+// row.
 const sinkVoiceOver = (streams, wanted = []) => {
   const want = uniq((wanted || []).map(iso1));
   const rows = (streams || []).map((s, i) => {

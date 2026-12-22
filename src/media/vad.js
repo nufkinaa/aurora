@@ -1,48 +1,28 @@
-// Where people are TALKING in a film's audio: a voice-activity detector in
-// plain JavaScript, for lining subtitles up with what is said (media/subsync
-// audio alignment).
+// Where people are TALKING in a film's audio: a voice-activity detector in plain
+// JavaScript, for lining subtitles up with what is said.
 //
-// Input: mono 16-bit PCM at 8 kHz (ffmpeg decodes the film's centre channel
-// where the layout has one — that is where dialogue is mixed — else the
-// down-mix). Output: one speech probability per 10 ms, 0..255.
+// Input: mono 16-bit PCM at 8 kHz. Output: one speech probability per 10 ms, 0..255.
 //
-// WHY NOT A PLAIN ENERGY GATE. In a film, loud is not talk: score, explosions
-// and crowd noise are louder than most dialogue, and a quiet two-hander is
-// quieter than the end credits' song. What sets speech apart here:
+// Loud is not talk in a film, so an energy gate does not do. What sets speech apart:
 //   - its energy sits in 300-3400 Hz and comes and goes four or five times a
-//     second (syllables) — music holds notes, noise holds level;
+//     second (syllables); music holds notes, noise holds level;
 //   - it is voiced: a pitch between 80 and 400 Hz shows as a strong peak in
-//     the autocorrelation, while effects and noise are flat (spectral
-//     flatness high);
+//     the autocorrelation, while effects and noise are flat;
 //   - it is quiet below 200 Hz compared with score and effects.
-// Each 10 ms frame gets those numbers (32 ms Hann window, 256-point FFT),
-// they are set against the film's own levels around it (the floor and
-// ceiling of the surrounding 20 s) at several spans of context (one frame,
-// ±50 ms … ±1 s), and a logistic regression over those 25 features turns
-// them into a probability.
+// Each 10 ms frame gets those numbers (32 ms Hann window, 256-point FFT), set
+// against the film's own levels in the surrounding 20 s at several spans of context,
+// and a logistic regression over those 25 features makes the probability.
 //
-// WHAT IT WAS FITTED ON (2026-10-17): the
-// label is "a line of the item's own embedded English subtitle is on
-// screen", every 5th frame of SIX library items — Avatar: Fire and Ash,
-// Eternity, Project Hail Mary (stereo), Regretting You, The Thursday Murder
-// Club, Spider-Noir S01E01 (901 288 frames). It was checked on ELEVEN
-// others it never saw — Caught Stealing, Inception, Knives Out, The Ministry
-// of Ungentlemanly Warfare, The Roses, Silo S03E01/E02/E05, Ted 1x1/1x2
-// (stereo)/S02E06: area under the ROC curve against their own subtitles
-// 0.900 on average (0.827-0.963), where a plain energy gate gets 0.669, the
-// speech-band energy 0.678, and the hand-written weights this file had before 0.835. The same
-// fit the other way round (on the eleven, checked on the six) gets 0.894:
-// the numbers do not depend on which films it saw. What matters more — how
-// well subtitles are lined up with it — was measured too: of the five detectors it lines up the most and
-// refuses nothing it should match.
-// `delay`: the probability leads the subtitles it was fitted to by 0.08 s
-// (the median over the six, lines taken as the aligner takes them: their
-// first 2.5 s), so it is handed out that much later — a right subtitle then
-// peaks at 0 (-0.27..+0.16 s over all seventeen items).
+// WHAT IT WAS FITTED ON: "a line of the item's own English subtitle is on screen",
+// every 5th frame of six library items (named at the model). On eleven others it
+// never saw, the area under the ROC curve is 0.900 on average (0.827-0.963), where a
+// plain energy gate gets 0.669. Fitted the other way round it gets 0.894: it does
+// not depend on which films it saw.
+// `delay`: the probability leads the subtitles by 0.08 s (the median), so it is
+// handed out that much later: a right subtitle then peaks at 0.
 //
-// Cost: about 7 s of one core for the rows of a two-hour film and 1-1.5 s
-// for the probabilities; it runs in worker threads (media/speech.js), never
-// on the server's event loop.
+// Cost: about 7 s of one core for the rows of a two-hour film and 1-1.5 s for the
+// probabilities, in worker threads (media/speech.js).
 "use strict";
 
 const RATE = 8000;
@@ -141,9 +121,8 @@ const rowFromPower = (P, out, o, prevBands, voicing) => {
   out[o + 9] = flux;
 };
 
-// A streaming extractor: push() PCM (Int16Array) as it arrives, end() for
-// the raw rows (Float32Array, RAW per frame). Frame k is centred on
-// k * 10 ms + 5 ms.
+// A streaming extractor: push() PCM (Int16Array) as it arrives, end() for the raw
+// rows (Float32Array, RAW per frame). Frame k is centred on k * 10 ms + 5 ms.
 const createExtractor = () => {
   let buf = new Float32Array(WIN * 64);
   let len = 0; // samples held
@@ -312,9 +291,9 @@ const col = (rows, c) => {
   return out;
 };
 
-// The model's inputs for every frame: Float32Array, FEATS per frame. Each
-// is set against the film's own levels around it (floorCeil: the 20 s
-// blocks), at several spans of context.
+// The model's inputs for every frame: Float32Array, FEATS per frame, set against the
+// film's own levels around it (floorCeil: the 20 s blocks) at several spans of
+// context.
 const FEATURE_NAMES = [
   "level over floor", "level over floor (±50 ms)", "level over floor (±250 ms)",
   "speech band over its floor", "speech band over its floor (±250 ms)", "level under ceiling",
@@ -387,11 +366,11 @@ const features = (rows) => {
   return out;
 };
 
-// The model: standardisation, then a logistic regression ({ w, b }) — or one
-// hidden layer ({ W1, b1, w2, b2 }, tanh; measured, not better). See the top
-// of this file for what it was fitted on.
+// The model: standardisation, then a logistic regression ({ w, b }), or one hidden
+// layer ({ W1, b1, w2, b2 }, tanh; no better when tried).
 // MODEL-BEGIN
-// fitted 2026-10-17, logistic, on Avatar_Fire_and_Ash_2025_, Eternity, Project_Hail_Mary_2026_, Regretting_You, The_Thursday_Murder_Club, Spider_Noir_S01E01 (901288 frames)
+// fitted, logistic, on Avatar_Fire_and_Ash_2025_, Eternity, Project_Hail_Mary_2026_,
+// Regretting_You, The_Thursday_Murder_Club, Spider_Noir_S01E01 (901288 frames)
 const MODEL = {"mean":[1.0954,1.0953,1.0953,1.0172,1.0171,1.2052,0.2474,0.2474,0.2474,0.4671,0.4672,0.4672,0.3853,-0.9405,-0.9405,-0.782,-0.7086,-0.7736,-1.1527,-1.3976,-1.6933,0.4918,0.4918,0.4514,1.0953],"std":[1.0307,0.9737,0.8513,0.9839,0.7923,1.0482,0.2053,0.2326,0.1839,0.2088,0.1676,0.1515,0.3419,0.8892,0.8067,0.821,0.51,0.498,0.6584,0.76,0.854,0.3024,0.1943,0.3519,0.6908],"w":[0.3793,0.3388,-1.153,-0.1843,1.0983,0.1846,-0.1456,0.1481,2.0743,0.0077,0.2353,0.0281,-0.2121,-0.0602,-0.1341,-0.0271,0.088,0.0105,-0.2123,0.1593,0.0725,0.0177,-0.2118,-0.1719,0.1861],"b":0.2142,"delay":8};
 // MODEL-END
 

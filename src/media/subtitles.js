@@ -18,14 +18,11 @@ const srtToVtt = (srt) =>
     .replace(/\r/g, "\n")
     .replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, "$1.$2");
 
-// Decode subtitle bytes: strict UTF-8 first, then the legacy code page that
-// yields real letters — Windows-1255 for Hebrew, Windows-1251 for Russian
-// (subs from the wild are often ANSI-encoded, and the same bytes are one
-// alphabet in one page and the other in the other) — and strip any BOM.
-// A UTF-16 file (Notepad's "Unicode", some rippers' default): told by its
-// byte-order mark, or — without one — by every other byte being 0 in the
-// first kilobyte of plain text. (Troy's English.srt, 2026-11-26: read as
-// Windows-1251, every player showed "яю1" and no cues.)
+// Decode subtitle bytes: strict UTF-8 first, then the legacy code page that yields
+// real letters (Windows-1255 for Hebrew, Windows-1251 for Russian: the same bytes
+// are one alphabet in one page and the other in the other), and strip any BOM.
+// A UTF-16 file (Notepad's "Unicode") is told by its byte-order mark, or without one
+// by every other byte being 0 in the first kilobyte of plain text.
 const utf16Of = (buf) => {
   if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) return "utf-16le";
   if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) return "utf-16be";
@@ -66,20 +63,18 @@ const decodeSubtitle = (buf) => {
   return text;
 };
 
-// An external subtitle file as it should be PLAYED: lined up against the
-// video's own track when the background check found it off (media/sublang.js
-// syncFor — the file on disk is never rewritten), and with the punctuation of
-// a Hebrew/Arabic file authored for renderers without bidi put back
-// (media/subsync.js). -> { text (WebVTT), how: [what was done] }
+// An external subtitle file as it should be PLAYED: lined up when the background
+// check found it off (the file on disk is never rewritten), and with the punctuation
+// of a Hebrew/Arabic file authored for renderers without bidi put back. -> { text
+// (WebVTT), how: [what was done] }
 const playable = (subPath, content) => {
   const subsync = require("./subsync");
   const ext = path.extname(subPath).toLowerCase();
   const how = [];
   let text = content;
   let srt = ext === ".srt";
-  // Lined up with the FILM'S AUDIO (media/subaudio.js: the Resync button, or
-  // the background's confident result) goes first — it is what is actually
-  // said; else lined up with the video's own text track (media/sublang.js).
+  // Lined up with the FILM'S AUDIO (media/subaudio.js) goes first, as it is what is
+  // actually said; else with the video's own text track (media/sublang.js).
   let audio = null;
   let trackSync = true;
   try {
@@ -112,9 +107,9 @@ const playable = (subPath, content) => {
   return { text: srt ? srtToVtt(text) : text, how };
 };
 
-// Serve an external subtitle file as WebVTT
-// (read without blocking; the dates the timing checks compare come from the
-// library walk where it dated the file — media/scanner.js withLastWalk)
+// Serve an external subtitle file as WebVTT, read without blocking. The dates the
+// timing checks compare come from the library walk where it dated the file
+// (media/scanner.js withLastWalk).
 const serveExternal = async (subPath, res) => {
   let content;
   try {
@@ -136,14 +131,13 @@ const serveExternal = async (subPath, res) => {
 const cacheFileFor = (videoPath, mtime, trackIndex) =>
   path.join(VTT_CACHE_DIR, `${crypto.createHash("md5").update(`${videoPath}|${mtime}|${trackIndex}`).digest("hex")}.vtt`);
 
-// Every listed embedded text track of a video in ONE pass over the file (a
-// subtitle stream is spread through the whole file, so each extraction is a
-// full read — forty tracks one at a time would be forty reads). Written to the
-// same cache the player's requests are answered from, so a track this has
-// seen is instant to play. Tracks already cached are read, not extracted.
+// Every listed embedded text track of a video in ONE pass over the file: a subtitle
+// stream is spread through the whole of it, so forty tracks one at a time would be
+// forty full reads. Written to the cache the player's requests are answered from;
+// tracks already cached are read, not extracted.
 //   -> Promise<{ [trackIndex]: vttText }>   (a track that failed is missing)
-// opts.spawned(child): handed the ffmpeg process (the background budget
-// lowers and pauses it — media/cpuwork.js).
+// opts.spawned(child): handed the ffmpeg process (the background budget lowers and
+// pauses it, media/cpuwork.js).
 const extractAll = (videoPath, indices, opts = {}) =>
   new Promise((resolve) => {
     let mtime = 0;
@@ -186,12 +180,11 @@ const extractAll = (videoPath, indices, opts = {}) =>
     proc.on("close", finish);
   });
 
-// Extract an embedded text subtitle track as WebVTT, streaming to the
-// response while also caching to disk for instant repeats.
-// An embedded track somebody pressed Resync on is served moved to the audio
-// (media/subaudio.js), for everyone; the extraction cache stays the file's.
-// Revalidated (no-cache, a 304 by ETag) rather than kept for a day, so such
-// a correction reaches the other devices on their next load.
+// Extract an embedded text subtitle track as WebVTT, streaming to the response while
+// also caching to disk.
+// A track somebody pressed Resync on is served moved to the audio
+// (media/subaudio.js); the extraction cache stays the file's. Revalidated (no-cache,
+// a 304 by ETag), so such a correction reaches the other devices on their next load.
 const serveEmbedded = (videoPath, trackIndex, res) => {
   if (!config.ffmpegAvailable)
     return res.status(503).send("ffmpeg not available");
@@ -226,10 +219,10 @@ const deps = {
     } catch { return []; }
   },
   spawn: (...a) => spawn(...a),
-  // below normal for the CPU, and on Linux the idle I/O class: the read is
-  // the whole film, on the disk the viewer's own stream is being read from.
-  // (Not the lowest CPU class: somebody is waiting for these subtitles — on a
-  // busy small box the idle class made the first one 29 s instead of 15.)
+  // Below normal for the CPU, and on Linux the idle I/O class: the read is the whole
+  // film, on the disk the viewer's own stream comes from. Not the lowest CPU class, as
+  // somebody is waiting: on a busy small box that made the first one 29 s instead of
+  // 15.
   lower: (pid) => {
     const os = require("os");
     try { os.setPriority(pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch {}
@@ -239,16 +232,12 @@ const deps = {
 
 // The extraction itself (the file's own timing).
 //
-// A text track is spread through the whole file: extracting one is a read of
-// the whole film. So the first request for any of a file's text tracks
-// extracts ALL of them in that one read — the asked one streamed to the
-// response as before, every other one into the cache (a later switch to it is
-// instant; a request for one while the read runs waits on the same read
-// instead of starting its own). It used to be one full read per track, each
-// at once: an episode with 43 tracks was 43 ffmpeg processes on the same file
-// (the player's hls.js fetched them all at every start), beside the segment
-// the viewer was waiting for. The read runs below normal priority (deps.lower):
-// the picture comes first.
+// Extracting one text track is a read of the whole film, so the first request for
+// any of a file's tracks extracts ALL of them in that one read: the asked one
+// streamed to the response, every other one into the cache, and a request for one
+// meanwhile waits on the same read. The player's hls.js can ask for all of them at
+// once, and an episode can have 43. Below normal priority (deps.lower): the picture
+// comes first.
 const extractEmbedded = (videoPath, trackIndex, res, { alone = false } = {}) => {
 
   let mtime = 0;
@@ -296,9 +285,8 @@ const extractEmbedded = (videoPath, trackIndex, res, { alone = false } = {}) => 
   ffmpeg.stdout.pipe(fileStream);
 
   try { childrenLib().track(ffmpeg, "subtitle"); } catch {}
-  // (bounded: the end of what it said is what is logged; and a time limit —
-  // a hung read kept this subtitle's "in flight" entry, and every later
-  // request for it waiting, for ever)
+  // Bounded: only the end of what it said is logged. And a time limit: a hung read
+  // would keep every later request for this subtitle waiting for ever.
   let stderr = "";
   ffmpeg.stderr.on("data", (d) => { stderr = (stderr + d.toString()).slice(-4000); });
   const hung = setTimeout(() => { try { ffmpeg.kill("SIGKILL"); } catch {} }, 10 * 60 * 1000);
@@ -379,12 +367,10 @@ const extractEmbedded = (videoPath, trackIndex, res, { alone = false } = {}) => 
   res.on("close", () => ffmpeg.stdout.unpipe(res));
 };
 
-// A subtitle's WebVTT as TEXT (null when it can't be had), for a caller that
-// has to change it before it goes out — the AirPlay subtitle playlist adds
-// the timestamp map Apple's players want (routes/stream.js). The same
-// conversion and the same extraction cache as the two routes above.
-// `original`: the embedded track as the file has it, without a Resync's
-// correction (what the alignment itself reads).
+// A subtitle's WebVTT as TEXT (null when it can't be had), for the AirPlay subtitle
+// playlist, which adds the timestamp map Apple's players want (routes/stream.js).
+// `original`: the embedded track as the file has it, without a Resync's correction
+// (what the alignment itself reads).
 const vttText = async ({ subPath = null, videoPath = null, trackIndex = 0, original = false } = {}) => {
   if (videoPath && !subPath && !original) {
     const audio = embeddedPlan(videoPath, trackIndex);
