@@ -734,7 +734,7 @@ for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
 
       // 3. a reload cuts it off: it carries on BY ITSELF from what was saved
       // (offline 2026-11-10 — it used to say "Interrupted" and wait for Resume,
-      // which started it again from zero; docs/offline-audit.md)
+      // which started it again from zero)
       await page.reload({ waitUntil: "domcontentloaded" });
       release();
       await page.unroute("**/stream/video/**");

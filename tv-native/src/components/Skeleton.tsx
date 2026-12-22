@@ -9,7 +9,6 @@ import {Animated, StyleSheet, View} from 'react-native';
 import Svg, {Defs, LinearGradient, Rect, Stop} from 'react-native-svg';
 import theme from '../theme';
 import {CARD_W, CARD_H} from './Card';
-import {runLoop} from '../qa';
 
 const {radius} = theme;
 
@@ -35,8 +34,8 @@ export default function Skeleton({
         isInteraction: false,
       }),
     );
-    // (`freeze on` from the QA receiver holds the loop at phase 0.37 — qa.ts)
-    return runLoop(x, loop);
+    loop.start();
+    return () => loop.stop();
   }, [x]);
   return (
     <View style={[styles.box, {width, height, borderRadius: round}]}>

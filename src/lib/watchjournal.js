@@ -248,4 +248,4 @@ class WatchJournal {
   upTo() { return this.gen; }
 }
 
-module.exports = { WatchJournal, FILE, KINDS, ROUTINE_MS, CHECKPOINT_MS, STOP_WINDOW_MS, _internals: { applyRows, shape, blank, countRows } };
+module.exports = { WatchJournal, FILE, ROUTINE_MS, CHECKPOINT_MS, _internals: { applyRows, shape, blank, countRows } };

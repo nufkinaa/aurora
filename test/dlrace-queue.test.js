@@ -2,24 +2,16 @@
 // the hold while people watch, and the second-source race from the first slow
 // minute to the one file in the library.
 //
-// Nothing here touches the real server, its data/ or the network. Like the
-// browser tests' private instance (scripts/ui-test-server.js), the code is
-// given a different root: src/ is copied into a temp folder with its own
-// config.json, data/ and library, and required from THERE — src/config.js
-// resolves everything from where the code sits. On top of that:
-//
-//   * the engine (media/aria2.js) is replaced by an in-memory fake through
-//     downloads._internals.setEngine — no aria2 process, no torrent
-//   * the clock, the timers, the "who is watching" reading and the source
-//     lookup are the queue's test seams (downloads._internals.seams)
-//   * fetch is refused outright
-const { test, before, after } = require("node:test");
+// Private server and fake download engine: test/support/home.js, fake-engine.js.
+// The clock, the timers, "who is watching" and the source lookup are the
+// queue's own seams (downloads._internals.seams).
+const { test, before } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
+const home = require("./support/home");
+const makeEngine = require("./support/fake-engine");
 
-const REPO = path.join(__dirname, "..");
 let root;
 let downloads, D, config, memory, dlrace, settings;
 let engine;
@@ -27,7 +19,6 @@ let T = Date.now();          // the fake clock (ms)
 let load = { watching: 0, streams: 0 };
 let sources = {};            // imdbId → streams list for the seam
 let lookups = 0;
-const realFetch = global.fetch;
 
 const HASH = (c) => String(c).repeat(40).slice(0, 40);
 const flush = async (n = 6) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
@@ -40,146 +31,25 @@ const until = async (fn, what, ms = 15000) => {
   }
 };
 
-// ---------- the fake engine ----------
-// One "torrent" per infoHash with files of real bytes on disk (the queue
-// copies the finished one into the library), and numbers the test sets.
-const makeEngine = (stagingRoot, fileProgress) => {
-  const torrents = new Map();
-  const byGid = new Map();
-  const log = { added: [], removed: [], purged: [], deselected: [], hunts: [] };
-  let seq = 0;
-  const get = (h) => torrents.get(h);
-  const eng = {
-    log,
-    // test controls ---------------------------------------------------
-    define(infoHash, { files = 1, length = 100000, meta = true, ext = ".mkv" } = {}) {
-      const dir = path.join(stagingRoot, infoHash);
-      fs.mkdirSync(dir, { recursive: true });
-      const list = [];
-      for (let i = 1; i <= files; i++) {
-        const p = path.join(dir, `file${i}${ext}`);
-        fs.writeFileSync(p, Buffer.alloc(length, i));
-        list.push({ index: i, path: p, length, completed: 0, selected: false });
-      }
-      torrents.set(infoHash, { infoHash, gid: null, files: list, speed: 0, seeders: 0, connections: 0, state: "active", meta, waiters: [], error: null });
-    },
-    set(infoHash, fileIndex, completed, { speed, seeders, connections, state, error } = {}) {
-      const t = get(infoHash);
-      const f = t.files.find((x) => x.index === fileIndex);
-      if (completed != null) f.completed = completed === "all" ? f.length : completed;
-      if (speed != null) t.speed = speed;
-      if (seeders != null) t.seeders = seeders;
-      if (connections != null) t.connections = connections;
-      if (state) t.state = state;
-      if (error) t.error = error;
-    },
-    gidOf: (infoHash) => (get(infoHash) || {}).gid,
-    isLive: (infoHash) => { const t = get(infoHash); return !!(t && t.gid && byGid.has(t.gid)); },
-    selected: (infoHash) => get(infoHash).files.filter((f) => f.selected).map((f) => f.index),
-    reset() { torrents.clear(); byGid.clear(); for (const k of Object.keys(log)) log[k].length = 0; },
-    // the wrapper's surface -------------------------------------------
-    available: () => true,
-    running: () => true,
-    stagingDir: (h) => path.join(stagingRoot, h),
-    fileProgress,
-    add(magnet, infoHash, fileIndex) {
-      const t = get(infoHash);
-      if (!t) return Promise.reject(new Error(`unknown torrent ${infoHash}`));
-      log.added.push(`${infoHash}#${fileIndex}`);
-      const ready = () => {
-        if (!t.gid || !byGid.has(t.gid)) { t.gid = `gid${++seq}`; byGid.set(t.gid, t); t.state = "active"; }
-        t.files.find((f) => f.index === fileIndex).selected = true;
-        return t.gid;
-      };
-      if (t.meta) return Promise.resolve().then(ready);
-      log.hunts.push(infoHash);
-      return new Promise((resolve, reject) => t.waiters.push({ resolve: () => resolve(ready()), reject }));
-    },
-    async status(gid) {
-      const t = byGid.get(gid);
-      if (!t) throw new Error(`aria2.tellStatus: GID ${gid} is not found`);
-      return {
-        state: t.state, error: t.error, downloadSpeed: t.speed, peers: t.seeders || t.connections,
-        seeders: t.seeders, connections: t.connections, infoHash: t.infoHash,
-        files: t.files.map((f) => ({ ...f })),
-      };
-    },
-    async select(gid, fileIndex, wanted) {
-      const t = byGid.get(gid);
-      if (!t) throw new Error("gone");
-      t.files.find((f) => f.index === fileIndex).selected = !!wanted;
-      if (!wanted) log.deselected.push(`${t.infoHash}#${fileIndex}`);
-      return true;
-    },
-    async remove(gid) {
-      const t = byGid.get(gid);
-      if (!t) return;
-      byGid.delete(gid);
-      log.removed.push(t.infoHash);
-    },
-    async removeByInfoHash(infoHash) {
-      const t = get(infoHash);
-      if (!t) return 0;
-      for (const w of t.waiters.splice(0)) w.reject(new Error("the download was removed before its details arrived"));
-      if (t.gid && byGid.has(t.gid)) { byGid.delete(t.gid); log.removed.push(infoHash); }
-      return 1;
-    },
-    async purge(infoHash) {
-      log.purged.push(infoHash);
-      fs.rmSync(path.join(stagingRoot, infoHash), { recursive: true, force: true });
-    },
-    applyEnginePlan: async () => ({ applied: true }),
-  };
-  return eng;
-};
-
 // ---------- the private root ----------
 before(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-dlq-"));
-  fs.cpSync(path.join(REPO, "src"), path.join(root, "src"), { recursive: true });
-  fs.copyFileSync(path.join(REPO, "package.json"), path.join(root, "package.json"));
-  fs.symlinkSync(path.join(REPO, "node_modules"), path.join(root, "node_modules"), "junction");
-  const movies = path.join(root, "media", "movies");
-  const shows = path.join(root, "media", "shows");
-  fs.mkdirSync(movies, { recursive: true });
-  fs.mkdirSync(shows, { recursive: true });
-  fs.mkdirSync(path.join(root, "data", "cache"), { recursive: true });
-  fs.writeFileSync(path.join(root, "config.json"), JSON.stringify({
-    port: 0, libraries: { movies: [movies], shows: [shows] },
-    onlineMetadata: false, skipDatabases: false, prewarmStreams: false, autoOcrSubtitles: false,
-    preconvert: false, notifications: {}, downloadMinFreePercent: 0, authMode: "open",
-  }));
-  global.fetch = async () => { throw new Error("network is not allowed in this test"); };
-
-  const S = (p) => require(path.join(root, "src", p));
+  const H = home();
+  root = H.root;
+  const shows = H.shows;
+  const { S } = H;
   config = S("config");
-  assert.ok(config.DATA_DIR.startsWith(root), "the private root is in use, not the repo's data/");
   downloads = S("media/downloads");
   dlrace = S("media/dlrace");
   memory = S("media/sourcememory");
   settings = S("lib/settings");
   D = downloads._internals;
-  engine = makeEngine(path.join(root, "staging"), S("media/aria2").fileProgress);
+  engine = makeEngine({ staging: H.staging, fileProgress: S("media/aria2").fileProgress });
   D.setEngine(engine);
   D.seams.auto = false;
   D.seams.probe = async () => null; // (the fake files are not films: ffprobe would call them fakes — test/dlv2-queue.test.js covers that)
   D.seams.clock = () => T;
   D.seams.load = () => load;
   D.seams.findSources = async (job) => { lookups++; const s = sources[job.imdbId]; if (!s) throw new Error("no such title"); return { imdbId: job.imdbId, streams: s }; };
-});
-
-after(async () => {
-  global.fetch = realFetch;
-  await new Promise((r) => setTimeout(r, 200)); // (a late ffprobe on a library file)
-  try { fs.rmdirSync(path.join(root, "node_modules")); } catch { try { fs.unlinkSync(path.join(root, "node_modules")); } catch {} }
-  if (!fs.existsSync(path.join(root, "node_modules"))) {
-    for (let i = 0; i < 20 && fs.existsSync(root); i++) {
-      try { fs.rmSync(root, { recursive: true, force: true }); } catch {}
-      if (fs.existsSync(root)) await new Promise((r) => setTimeout(r, 150));
-    }
-  }
-  // (the copied modules hold timers of their own — the scanner, the stores)
-  setTimeout(() => process.exit(process.exitCode || 0), 50).unref();
 });
 
 // ---------- helpers ----------
@@ -458,7 +328,7 @@ test("race: a challenger that does not connect is cancelled, remembered, and the
   assert.equal(job.infoHash, A, "it keeps trying its original");
   assert.equal(job.quality, "1080p");
   // …and the healer's stall sentence now says so
-  const healer = require(path.join(root, "src", "lib", "healer"))._internals;
+  const healer = require("../src/lib/healer")._internals;
   const rec = D.active.get(made.id);
   const stalled = healer.stallReason({ ...job, progress: 0.005, downloadSpeed: 0 }, { startedAt: rec.startedAt, lastProgressAt: T - healer.PROGRESS_STALL_MS - 1000 }, T);
   assert.match(stalled, /stuck at .*2 other sources were tried/);
@@ -600,7 +470,7 @@ test("race: a pack a sibling episode is already downloading is preferred, and it
   assert.ok(job.race, "episode 1 is slow and gets a second source");
   assert.equal(job.attempts[1].infoHash, P, "the pack already running for episode 2, ahead of the better-ranked single release");
   assert.equal(job.attempts[1].fileIdx, 2);
-  assert.deepEqual(engine.selected(P), [3, 4], "only the wanted episode's file was added to the pack's selection");
+  assert.deepEqual(engine.selectedOf(P), [3, 4], "only the wanted episode's file was added to the pack's selection");
   assert.equal(engine.log.added.filter((a) => a.startsWith(B)).length, 0);
 
   // the original wins after all
@@ -610,12 +480,12 @@ test("race: a pack a sibling episode is already downloading is preferred, and it
   await flush();
   assert.ok(!engine.log.purged.includes(P), "the pack is still wanted by episode 2: its bytes stay");
   assert.ok(engine.isLive(P), "…and its download was not removed");
-  assert.deepEqual(engine.selected(P), [4], "only episode 1's file was dropped from it");
+  assert.deepEqual(engine.selectedOf(P), [4], "only episode 1's file was dropped from it");
   assert.equal(jobOf(sib.id).status, "downloading");
 });
 
 test("the ranking: a title with no history is returned untouched; a source that stalled here is demoted", async () => {
-  const torrent = require(path.join(root, "src", "media", "torrent"))._internals;
+  const torrent = require("../src/media/torrent")._internals;
   const list = [
     { infoHash: HASH("1"), quality: "1080p", seeders: 900, sizeBytes: 2e9, recommended: true },
     { infoHash: HASH("2"), quality: "1080p", seeders: 500, sizeBytes: 2e9 },

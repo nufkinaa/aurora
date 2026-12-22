@@ -29,27 +29,6 @@ test("reel: the landing strip goes round the picks in their order and stops on t
   }
 });
 
-test("reel: 'Another one' passes one other pick on the way when there is one", async () => {
-  const { respinStrip, nextDraw } = await load("reel.js");
-  assert.deepEqual(respinStrip(6, 0, 1), [0, 2, 1]);
-  assert.deepEqual(respinStrip(6, 5, 0), [5, 1, 0]);
-  // the one in between is never the one it left
-  assert.deepEqual(respinStrip(3, 2, 1), [2, 0, 1]);
-  assert.deepEqual(respinStrip(2, 0, 1), [0, 1]);
-  assert.deepEqual(respinStrip(1, 0, 0), [0]);
-  assert.deepEqual(respinStrip(0, 0, 0), []);
-  for (let n = 3; n <= 8; n++) for (let a = 0; a < n; a++) {
-    const s = respinStrip(n, a, nextDraw(a, n));
-    assert.equal(s.length, 3);
-    assert.equal(new Set(s).size, 3, `three different picks (${n}, ${a})`);
-  }
-  // round to the first again
-  assert.equal(nextDraw(5, 6), 0);
-  assert.equal(nextDraw(0, 6), 1);
-  assert.equal(nextDraw(0, 1), 0);
-  assert.equal(nextDraw(3, 0), 0);
-});
-
 test("reel: fast, then slowing, a hair past the payline and back onto it", async () => {
   const { reelPos, cellAt, stripShift, LAND_MS, RESPIN_MS, HOLD_MS } = await load("reel.js");
   assert.equal(reelPos(0, 8), 0);
@@ -82,45 +61,6 @@ test("reel: fast, then slowing, a hair past the payline and back onto it", async
   assert.equal(stripShift(1, 0), -100);
   // the suspense is short: under two seconds to land, under one for another
   assert.ok(LAND_MS <= 2000 && RESPIN_MS < 1000 && HOLD_MS < 400);
-});
-
-test("hand: the rows come out even — six cards where five fit are dealt three and three", async () => {
-  const { handCols } = await load("reel.js");
-  // room for five (5 * 168 + 4 * 20 = 920)
-  assert.equal(handCols(6, 920), 3);
-  assert.equal(handCols(5, 920), 5);
-  assert.equal(handCols(7, 920), 4);
-  assert.equal(handCols(9, 920), 5);
-  assert.equal(handCols(10, 920), 5);
-  assert.equal(handCols(11, 920), 4);
-  // room for all: one row
-  assert.equal(handCols(6, 1200), 6);
-  // a narrow room: at least one in a row
-  assert.equal(handCols(6, 100), 1);
-  assert.equal(handCols(0, 920), 1);
-  // never more rows than the plain filling would take, never a row with one card under a full one
-  for (let n = 2; n <= 12; n++) for (const room of [360, 560, 760, 920, 1100]) {
-    const most = Math.max(1, Math.floor((room + 20) / 188));
-    const cols = handCols(n, room);
-    assert.ok(cols >= 1 && cols <= most, `${n} in ${room}: ${cols}`);
-    assert.equal(Math.ceil(n / cols), Math.ceil(n / most), "the same number of rows");
-    const last = n - cols * (Math.ceil(n / cols) - 1);
-    assert.ok(cols - last <= Math.ceil(n / cols) - 1 || last === cols, `${n} in ${room}: last row ${last} of ${cols}`);
-  }
-});
-
-test("nudge: the stage is scrolled only as far as it takes to show it between the bars", async () => {
-  const { nudge } = await load("reel.js");
-  // free band 80..700
-  assert.equal(nudge(80, 700, 200, 500), 0, "already in view: stay");
-  assert.equal(nudge(80, 700, 600, 900), 200, "its foot is below: down by what is hidden");
-  assert.equal(nudge(80, 700, 20, 320), -60, "its head is under the bar: up to the bar");
-  // taller than the band: its head goes under the bar
-  assert.equal(nudge(80, 700, 300, 1100), 220);
-  // asked to stand in the middle
-  assert.equal(nudge(80, 700, 500, 800, true), 500 - (80 + (620 - 300) / 2));
-  // no band at all (a keyboard covers the page): the head to the top
-  assert.equal(nudge(80, 80, 300, 500), 220);
 });
 
 // ---------------------------------------------------------------- the vote
@@ -159,47 +99,7 @@ test("tie: only when the first two got the same votes and it was not 'everyone s
   assert.equal(isTie({ picks: [pick(1, 1, 0), null] }), false);
 });
 
-test("tie-break: the light jumps between the two, slower each time, and ends on the winner", async () => {
-  const { tieJumps } = await load("tally.js");
-  for (const w of [0, 1]) {
-    const j = tieJumps(w);
-    assert.equal(j.length, 9);
-    assert.equal(j.at(-1).i, w, "the last jump is the winner's");
-    assert.equal(j[0].at, 0);
-    for (let k = 1; k < j.length; k++) {
-      assert.notEqual(j[k].i, j[k - 1].i, "it changes side every jump");
-      assert.ok(j[k].at > j[k - 1].at);
-      if (k > 1) assert.ok(j[k].at - j[k - 1].at >= j[k - 1].at - j[k - 2].at, "never faster");
-    }
-    // short enough to stay a beat, not a wait
-    assert.ok(j.at(-1).at < 2200, String(j.at(-1).at));
-  }
-  assert.deepEqual(tieJumps(1, { n: 3, first: 100, grow: 2 }), [{ i: 1, at: 0 }, { i: 0, at: 100 }, { i: 1, at: 300 }]);
-  assert.deepEqual(tieJumps(0, { n: 0 }), [{ i: 0, at: 0 }]);
-  // anything that is not 1 is the first
-  assert.equal(tieJumps(7).at(-1).i, 0);
-});
-
 // ---------------------------------------------------------------- the deck
-test("deck: how far a drag is towards an answer, and how many cards it still shows", async () => {
-  const { pullOf, depthOf, SLAM_MS } = await load("deck.js");
-  assert.equal(pullOf(0, 0, 120, 100), 0);
-  assert.equal(pullOf(60, 0, 120, 100), 0.5);
-  assert.equal(pullOf(-60, 0, 120, 100), 0.5);
-  assert.equal(pullOf(0, -100, 120, 100), 1);
-  // the further of the two ways counts; never more than all the way
-  assert.equal(pullOf(30, 80, 120, 100), 0.8);
-  assert.equal(pullOf(999, 0, 120, 100), 1);
-  // no distance given: no division by nothing
-  assert.equal(pullOf(0.5, 0, 0, 0), 0.5);
-  assert.equal(depthOf(0), "0");
-  assert.equal(depthOf(1), "1");
-  assert.equal(depthOf(3.9), "3");
-  assert.equal(depthOf(24), "4");
-  assert.equal(depthOf(-2), "0");
-  assert.equal(depthOf(undefined), "0");
-  assert.ok(SLAM_MS > 0 && SLAM_MS < 300, "the stamp does not hold the answer up");
-});
 
 // ---------------------------------------------------------------- Taste's remark
 test("taste: this sitting's answers -> the genres loved, the ones refused, the counts", async () => {
@@ -230,20 +130,6 @@ test("taste: this sitting's answers -> the genres loved, the ones refused, the c
   assert.deepEqual(readTaste([{ verdict: "love", genres: ["Music", "Crime"] }]).liked.map((g) => g.genre), ["Crime", "Music"]);
 });
 
-test("taste: the meter's four stars light at the quarters of the round", async () => {
-  const { marksOf, litAt } = await load("tasteread.js");
-  assert.deepEqual(marksOf(24), [6, 12, 18, 24]);
-  assert.deepEqual(marksOf(10), [3, 5, 8, 10]);
-  assert.deepEqual(marksOf(1), [1, 1, 1, 1]);
-  assert.equal(litAt(0, 24), 0);
-  assert.equal(litAt(5, 24), 0);
-  assert.equal(litAt(6, 24), 1);
-  assert.equal(litAt(17, 24), 2);
-  assert.equal(litAt(24, 24), 4);
-  assert.equal(litAt(99, 24), 4);
-  assert.equal(litAt(3, 0), 0);
-});
-
 test("taste: what it says at a milestone depends on the answers so far", async () => {
   const { milestone } = await load("tasteread.js");
   assert.equal(milestone(1, { love: 2 }), "First stars are lit");
@@ -260,36 +146,4 @@ test("taste: what it says at a milestone depends on the answers so far", async (
   for (const k of [1, 2, 3]) for (const r of [{ love: 0 }, { love: 9, nope: 0, top: { genre: "Science Fiction", n: 5 } }, { love: 0, nope: 9 }]) {
     assert.ok(milestone(k, r).length <= 40, milestone(k, r));
   }
-});
-
-test("constellation: a star for each title loved, the same sky for the same seed, inside its box", async () => {
-  const { constellation, seedOf, MAX_STARS } = await load("constellation.js");
-  assert.deepEqual(constellation(0, 5), { points: [], lines: [] });
-  const one = constellation(1, 5);
-  assert.equal(one.points.length, 1);
-  assert.deepEqual(one.lines, []);
-  assert.equal(one.points[0].x, 160);
-  assert.equal(one.points[0].y, 55);
-  for (let n = 1; n <= 20; n++) for (const seed of [1, 7, 12345, seedOf("p-abc")]) {
-    const c = constellation(n, seed);
-    const want = Math.min(n, MAX_STARS);
-    assert.equal(c.points.length, want);
-    // joined into one figure: a line fewer than stars
-    assert.equal(c.lines.length, want - 1);
-    for (const p of c.points) {
-      assert.ok(p.x >= 0 && p.x <= 320 && p.y >= 0 && p.y <= 110, `${n}/${seed}: ${JSON.stringify(p)}`);
-      assert.ok(p.r > 0 && p.r < 6);
-    }
-    for (const [a, b] of c.lines) assert.ok(a >= 0 && b < want && a !== b);
-    // left to right along the main line
-    const main = want >= 7 ? want - 1 : want;
-    for (let i = 1; i < main; i++) assert.ok(c.points[i].x > c.points[i - 1].x, `${n}/${seed}: star ${i}`);
-    assert.deepEqual(c, constellation(n, seed));
-  }
-  assert.notDeepEqual(constellation(5, 1), constellation(5, 2));
-  // the seed from an id: the same for the same text, a number, never nought
-  assert.equal(seedOf("abc"), seedOf("abc"));
-  assert.notEqual(seedOf("abc"), seedOf("abd"));
-  assert.ok(seedOf("") >= 1);
-  assert.ok(Number.isInteger(seedOf("שלום")));
 });

@@ -8,7 +8,8 @@ import {useIsFocused} from '@react-navigation/native';
 import {api, HeroItem, ProfileState} from '../../api';
 import {useApp} from '../../AppContext';
 import {openItem} from '../../openItem';
-import {Marks, watchStateFor} from '../../watchState';
+import {Filter, FILTERS, SORTS} from '../../listRules';
+import {watchStateFor} from '../../watchState';
 import {usePNav} from '../nav';
 import Grid from '../ui/Grid';
 import {ChipButton, PickerChip} from '../ui/Buttons';
@@ -22,26 +23,7 @@ import Empty from '../ui/Empty';
 import {onReselect, setTab} from '../tabs';
 import {colors, GUTTER} from '../theme';
 
-const byTitle = (a: HeroItem, b: HeroItem) => (a.title || '').localeCompare(b.title || '');
-type Sort = {id: string; label: string; cmp?: (m: (i: HeroItem) => Marks) => (a: HeroItem, b: HeroItem) => number};
-const SORTS: Sort[] = [
-  {id: 'listed', label: 'Recently listed'},
-  {id: 'title', label: 'A – Z', cmp: () => byTitle},
-  {id: 'watched', label: 'Last watched', cmp: m => (a, b) => m(b).at - m(a).at},
-  {id: 'added', label: 'Added to server', cmp: () => (a, b) => ((b as {addedAt?: number}).addedAt || 0) - ((a as {addedAt?: number}).addedAt || 0)},
-  {id: 'year', label: 'Newest', cmp: () => (a, b) => (b.year || 0) - (a.year || 0)},
-  {id: 'rating', label: 'Top rated', cmp: () => (a, b) => (b.rating || 0) - (a.rating || 0)},
-];
-type Filter = {group: string; id: string; label: string; keep: (i: HeroItem, m: Marks) => boolean};
-const FILTERS: Filter[] = [
-  {group: 'status', id: 'unwatched', label: 'Unwatched', keep: (_i, m) => !m.started},
-  {group: 'status', id: 'started', label: 'In progress', keep: (_i, m) => m.started && !m.finished},
-  {group: 'status', id: 'watched', label: 'Watched', keep: (_i, m) => m.finished},
-  {group: 'kind', id: 'movie', label: 'Films', keep: i => i.type !== 'show'},
-  {group: 'kind', id: 'show', label: 'Series', keep: i => i.type === 'show'},
-  {group: 'where', id: 'owned', label: 'Downloaded', keep: i => i.source !== 'stream'},
-  {group: 'where', id: 'stream', label: 'Streamable', keep: i => i.source === 'stream'},
-];
+const PHONE_SORTS = SORTS.filter(s => s.id !== 'duration');
 
 export default function MyList() {
   const bar = useSolidBar();
@@ -73,19 +55,22 @@ export default function MyList() {
   }, [focused, load]);
   useEffect(() => onReselect(t => t === 'list' && listRef.current?.scrollToOffset?.({offset: 0, animated: true})), []);
   const mark = useMemo(() => watchStateFor(state), [state]);
+  // sorted once per list and sort: a filter keeps the order
+  const sorted = useMemo(() => {
+    const cmp = PHONE_SORTS.find(x => x.id === sortId)?.cmp;
+    return cmp ? [...(items || [])].sort(cmp(mark)) : items || [];
+  }, [items, sortId, mark]);
   const shown = useMemo(() => {
-    let list = items || [];
+    let list = sorted;
     for (const [group, id] of Object.entries(picked)) {
       const f = FILTERS.find(x => x.group === group && x.id === id);
       if (f) list = list.filter(i => f.keep(i, mark(i)));
     }
-    const sort = SORTS.find(x => x.id === sortId);
-    if (sort?.cmp) list = [...list].sort(sort.cmp(mark));
     return list;
-  }, [items, picked, sortId, mark]);
+  }, [sorted, picked, mark]);
   const toggle = (f: Filter) => setPicked(p => (p[f.group] === f.id ? Object.fromEntries(Object.entries(p).filter(([g]) => g !== f.group)) : {...p, [f.group]: f.id}));
   const open = useCallback((it: HeroItem) => openItem(navigation, it), [navigation]);
-  const sortLabel = SORTS.find(x => x.id === sortId)?.label || 'Sort';
+  const sortLabel = PHONE_SORTS.find(x => x.id === sortId)?.label || 'Sort';
   const header = (
     <View>
       <PageHead title="My List" sub={items ? `${items.length} ${items.length === 1 ? 'title' : 'titles'}` : null} />
@@ -139,7 +124,7 @@ export default function MyList() {
       />
       <TopBar solid={bar.solid} />
       <Sheet visible={sortSheet} onClose={() => setSortSheet(false)} title="Sort">
-        {SORTS.map(x => (
+        {PHONE_SORTS.map(x => (
           <ListRow
             key={x.id}
             title={x.label}

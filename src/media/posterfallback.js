@@ -25,6 +25,7 @@
 const path = require("path");
 const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
+const { wordsOf: norm } = require("../lib/util");
 
 const store = new JsonStore(path.join(config.CACHE_DIR, "poster-fallback.json"), {});
 const MISS_TTL = 7 * 24 * 3600 * 1000;
@@ -37,8 +38,6 @@ const getJson = async (url) => {
   if (!res.ok) return null;
   return res.json();
 };
-
-const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 // Candidate image URLs, lazily — each step runs only if the ones before it
 // produced nothing usable. Exported for tests (with a stubbed getJson).

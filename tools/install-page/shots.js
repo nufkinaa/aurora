@@ -8,7 +8,7 @@
 //   node tools/install-page/shots.js [--only home,title,…] [--keep]
 //       writes tools/install-page/.cache/raw/<name>.png
 //   python tools/install-page/optimize.py
-//       turns them (and the TV photos from docs/qa) into public/install/*
+//       turns them (and two TV photos, see there) into public/install/*
 //
 // --keep leaves the instance running at the end (CTRL-C ends it), to look around.
 "use strict";

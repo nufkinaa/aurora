@@ -1,6 +1,6 @@
 // AirPlay from the web player, end to end on a private server — with
 // WebKit's AirPlay API stubbed into Chrome (no Apple device is in reach in
-// the test rig; docs/qa/airplay/REPORT.md has the steps for a real one).
+// the test rig).
 //
 // What a real Apple TV does that is played here by hand: Safari says a TV is
 // in reach (webkitplaybacktargetavailabilitychanged), the element starts and

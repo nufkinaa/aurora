@@ -24,9 +24,7 @@
 //     node tools/ui-audit/contrast.js desktop [route…] [--frames 5] [--gap 700] [--json out.json]
 const fs = require("fs");
 const path = require("path");
-let chromium;
-try { ({ chromium } = require(path.join(__dirname, "../../node_modules/playwright-core"))); }
-catch { ({ chromium } = require("C:/elia/aurora/node_modules/playwright-core")); }
+const { chromium } = require("playwright-core");
 
 const BASE = process.env.AUDIT_BASE || "http://127.0.0.1:4000";
 const VIEWPORTS = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } };

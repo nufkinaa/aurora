@@ -9,10 +9,7 @@ const uploads = require("../media/uploads");
 
 const router = express.Router();
 
-const adminOnly = (req, res, next) => {
-  if (!realtime.isAdmin(req)) return res.status(403).json({ error: "Admin access required" });
-  next();
-};
+const { adminOnly } = realtime;
 const answer = (res, r) => {
   const { status = 200, ...body } = r || {};
   res.status(status).json(body);

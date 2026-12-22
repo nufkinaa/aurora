@@ -187,9 +187,9 @@ const decide = (id, approve) => {
 };
 
 module.exports = {
-  TTL, CODE_LEN, CODE_TRIES,
+  TTL, CODE_LEN,
   issueToken, readToken, closeAllFor,
-  issueCode, redeemCode, normCode,
+  issueCode, redeemCode,
   request, status, pendingForAdmin, decide,
   _internals: { store, sha, prune, data },
 };

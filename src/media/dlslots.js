@@ -29,7 +29,7 @@ const PEERS_MIN = 55;
 // aria2 counts a magnet's metadata fetch as a download of its own for a few
 // seconds; without headroom a fresh add would sit "waiting" behind real ones.
 const METADATA_HEADROOM = 2;
-// Downloads v2 (docs/downloads-v2.md): a stalled download keeps looking for
+// Downloads v2 (docs/downloads.md): a stalled download keeps looking for
 // peers inside the engine without holding a slot — up to PARKED_LIVE of them
 // at once (beyond that one is taken out and tried again later) — and a
 // "watching now" download may run NOW_EXTRA past the setting (media/dlprio.js).
@@ -78,7 +78,6 @@ const enginePlan = (maxActive, maxRaces = 1) => {
 // used well at all".)
 const TIER_PERSON = 0;
 const TIER_AUTO = 1;
-const tierOf = (job) => (job && job.smart ? TIER_AUTO : TIER_PERSON);
 
 // AT MOST `perOwner` running downloads per account (elia 2026-10-18: "3
 // concurrent downloads from the same account at the same time, so one user
@@ -117,5 +116,5 @@ const plan = ({ cap, running = [], waiting = [], perOwner = PER_OWNER }) => {
 module.exports = {
   MIN_ACTIVE, MAX_ACTIVE, DEFAULT_ACTIVE, WATCH_HOLD, PARKED_LIVE, NOW_EXTRA,
   parseMaxActive, effectiveMaxActive, startCap, enginePlan,
-  TIER_PERSON, TIER_AUTO, tierOf, plan, PER_OWNER,
+  TIER_PERSON, TIER_AUTO, plan, PER_OWNER,
 };

@@ -20,4 +20,7 @@ const plainText = (s) => {
   });
 };
 
-module.exports = { plainText };
+// A summary with its tags taken out, on one line.
+const stripHtml = (s) => plainText(String(s || "").replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
+
+module.exports = { plainText, stripHtml };

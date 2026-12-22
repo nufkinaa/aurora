@@ -128,4 +128,4 @@ const stats = () => ({ kept: buf.length, dropped, max: MAX, latestId: seq });
 
 install();
 
-module.exports = { read, counts, tags, tagOf, clear, stats };
+module.exports = { read, counts, tags, clear, stats };

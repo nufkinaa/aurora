@@ -1,7 +1,6 @@
 // Logic tests that need no React Native runtime: `react-native` is a small
 // stub (__tests__/logic/rn-stub.js), so they run on plain node.
 //   npx jest -c jest.logic.config.js
-// (The default config's preset, @react-native/jest-preset, is not installed.)
 module.exports = {
   testEnvironment: 'node',
   // Some app modules keep a timer running (polling, retries); without this a

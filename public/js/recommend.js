@@ -1,7 +1,7 @@
 // Recommending a title to people of the household, and what the person who
 // got one can do with it — the website's half (the TV's is
 // tv-native/src/householdRecs.ts + its screens; the server's rules are
-// src/media/household.js, the decisions docs/qa/household-recs/DESIGN.md).
+// src/media/household.js).
 //
 //   recommendButton(item)   "Recommend" (title pages, the peek sheet, the end of a film)
 //   openRecommend(item)     the sheet: pick people (faces), an optional note, Send

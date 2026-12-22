@@ -389,6 +389,6 @@ const sdhShare = (cueTexts) => {
 };
 
 module.exports = {
-  LANGS, normLang, readTitle, isJunkTitle, subtitleName, audioName, uniqueLabels,
-  detectLanguage, sdhShare, wordsOf,
+  normLang, subtitleName, audioName, uniqueLabels,
+  detectLanguage, sdhShare,
 };

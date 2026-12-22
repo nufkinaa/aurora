@@ -297,20 +297,4 @@ const parseMp4Index = async (readRange, fileSize) => {
   }
 };
 
-// Just "where is the index and how big": a few 16-byte reads, no parsing of
-// the tables. For the library scan (the player decides by it whether a thin
-// line is better served a stream than the file itself). null = not an MP4.
-const moovPlace = async (readRange, fileSize) => {
-  try {
-    const tops = await topBoxes(readRange, fileSize);
-    if (!tops.length || tops[0].type !== "ftyp") return null;
-    const mv = tops.find((b) => b.type === "moov");
-    if (!mv) return null;
-    const mdat = tops.find((b) => b.type === "mdat");
-    return { size: mv.size, front: !mdat || mv.at < mdat.at, fragmented: tops.some((b) => b.type === "moof") };
-  } catch {
-    return null;
-  }
-};
-
-module.exports = { parseMp4Index, moovPlace };
+module.exports = { parseMp4Index };

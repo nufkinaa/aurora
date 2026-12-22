@@ -11,7 +11,6 @@
 // Bounded by the vocabulary itself (a few hundred ids × a dozen screens).
 "use strict";
 const fs = require("fs");
-const path = require("path");
 const { CONTROLS, INPUTS, SCREEN_RE } = require("./vocab");
 
 const DAY = 24 * 3600 * 1000;

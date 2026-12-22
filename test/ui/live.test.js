@@ -102,7 +102,7 @@ ui.test("Home takes the new film in as well, without a reload", async ({ page, s
   await page.waitForFunction(() => document.querySelectorAll('#app .card[aria-label^="Test Film Three"]').length === 0);
 });
 
-// ---------- not all at once (the stampede: docs/qa/capacity/REPORT.md §3a) ----------
+// ---------- not all at once (the stampede) ----------
 // Every "the library changed" used to be answered by every device in the same
 // instant. The server now sends ONE message per burst of changes, and a tab
 // waits a random 0.5–5 s before asking again — unless Home is on its screen.

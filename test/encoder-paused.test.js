@@ -9,17 +9,13 @@
 "use strict";
 const { test } = require("node:test");
 const assert = require("node:assert");
-const fs = require("fs");
-const os = require("os");
-const path = require("path");
 const { EventEmitter } = require("events");
-const { execFileSync } = require("child_process");
 
-const config = require("../src/config");
 const jit = require("../src/media/jit");
 const remux = require("../src/media/remux");
 const budget = require("../src/media/encbudget");
 const cpuwork = require("../src/media/cpuwork");
+const media = require("./support/media");
 const B = budget._internals;
 
 const pinned = async (n, fn) => {
@@ -49,12 +45,9 @@ test("the ladder's admission does not count a single-rendition encode that is as
 
 // The real job: remux.js registers its encode with that `idle` — true while
 // the job is paused, false again once it runs.
-const hasX264 = (() => { try { return /libx264/.test(execFileSync(config.FFMPEG, ["-hide_banner", "-encoders"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })); } catch { return false; } })();
-test("remux registers its encode as idle while it is paused", { skip: !hasX264 && "no ffmpeg with libx264 here", timeout: 60000 }, async () => {
+test("remux registers its encode as idle while it is paused", { skip: media.skip, timeout: 60000 }, async () => {
   cpuwork._internals._reset();
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-encpaused-"));
-  const film = path.join(tmp, "f.mkv");
-  execFileSync(config.FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24:duration=120", "-f", "lavfi", "-i", "sine=duration=60", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest", film]);
+  const film = media.minute();
   const id = "pausedtest01";
   const dir = await remux.ensure(film, id, { vcodec: "h264", ss: 0 });
   const job = remux._internals.jobs.get(dir);
@@ -68,6 +61,5 @@ test("remux registers its encode as idle while it is paused", { skip: !hasX264 &
     assert.ok(cpuwork.viewer.load() >= unit - 1e-9, "running again: it counts again");
   } finally {
     if (job && job.proc) { require("../src/lib/children").killNow(job.proc); await new Promise((r) => (job.proc ? job.proc.once("close", r) : r())); }
-    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
   }
 });

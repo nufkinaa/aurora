@@ -3,13 +3,13 @@
 // how many shelves lie above the viewport, the focused card, the billboard.
 //
 // Derived from the numbers Home already keeps — the column's offset, the
-// measured layout (homeWindow.ts), where focus was last on each shelf — and
+// measured layout (homeLayout.ts), where focus was last on each shelf — and
 // from the cards Row keeps MOUNTED around that place (rowWindow.ts), which is
 // a little more than what is on screen: holding a card the viewer could not
 // quite see is the safe side to err on. Pure, so it is tested
 // (__tests__/logic/home-merge.test.ts).
 import type {Look} from './homeMerge';
-import {Layout, visibleBetween} from './homeWindow';
+import {Layout, visibleBetween} from './homeLayout';
 import {restWindow, rowWindow, RowGeom} from './rowWindow';
 
 export type LookInput = {
@@ -49,7 +49,7 @@ export function lookOf(a: LookInput): Look {
     // the shelves before the first one on screen lie wholly above it
     above: vis ? vis.from : a.rest > 0 ? a.rows.length : 0,
     focus,
-    // the billboard's art fades out by 0.9 of its height (Home.tsx artFadeOpacity)
+    // the billboard's art fades out by 0.9 of its height (Home.tsx ART_GONE_AT)
     heroVisible: a.rest < a.heroH * 0.9,
     heroIndex: a.heroIdx % Math.max(1, a.heroCount),
   };

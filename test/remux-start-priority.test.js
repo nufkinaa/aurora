@@ -7,20 +7,15 @@
 "use strict";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("fs");
 const os = require("os");
-const path = require("path");
-const { execFileSync } = require("child_process");
 
-const config = require("../src/config");
 const remux = require("../src/media/remux");
 const prio = require("../src/lib/prio");
 const sf = require("../src/lib/startfirst");
+const media = require("./support/media");
 
-test("remux copy and encode jobs: normal priority until the playlist is out, then the viewers' own; a first-segment wait while it starts", { skip: !config.ffmpegAvailable && "no ffmpeg", timeout: 90000 }, async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-remuxprio-"));
-  const film = path.join(tmp, "f.mkv");
-  execFileSync(config.FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24:duration=60", "-f", "lavfi", "-i", "sine=duration=60", "-c:v", "libx264", "-preset", "ultrafast", "-g", "48", "-c:a", "aac", "-shortest", film]);
+test("remux copy and encode jobs: normal priority until the playlist is out, then the viewers' own; a first-segment wait while it starts", { skip: media.skip, timeout: 90000 }, async () => {
+  const film = media.minute();
   const real = os.setPriority;
   const calls = [];
   os.setPriority = (pid, p) => { calls.push({ pid, p, at: Date.now() }); try { real(pid, p); } catch {} };
@@ -48,6 +43,5 @@ test("remux copy and encode jobs: normal priority until the playlist is out, the
     os.setPriority = real;
     await new Promise((r) => setTimeout(r, 300)); // (a colour probe of the encode's source may still be on its way)
     for (const job of jobsSeen) if (job.proc) { const p = job.proc; require("../src/lib/children").killNow(p); await new Promise((r) => (p.exitCode != null ? r() : p.once("close", r))); }
-    try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
   }
 });

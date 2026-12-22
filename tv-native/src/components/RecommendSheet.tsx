@@ -1,5 +1,5 @@
-// [household] "Recommend" — the person picker (the website's recommend sheet,
-// docs/qa/household-recs/DESIGN.md). Opened from the title page, the hold-OK
+// [household] "Recommend" — the person picker (the website's recommend sheet).
+// Opened from the title page, the hold-OK
 // sheet and wherever else a title offers Recommend (overlay.ts openRecommend).
 //
 //   Recommend “Dune”

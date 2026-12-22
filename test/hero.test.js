@@ -410,54 +410,6 @@ test("a brand-new profile still gets a hero", () => {
 
 const streamable = (over = {}) => ({ ...movie(over), source: "stream" });
 
-test("recommend offers only things you have not seen, got, rated or listed", () => {
-  // Every one of these was in the row before: the watched check indexed history by
-  // a field streamable titles do not have, the sort actively promoted titles you
-  // had RATED, the library was interleaved 50/50 with the catalogue, and watchlist
-  // entries came through untouched to duplicate My List one row below.
-  const streamAll = [
-    streamable({ imdbId: "tt1", title: "Watched" }),
-    streamable({ imdbId: "tt2", title: "Rated" }),
-    streamable({ imdbId: "tt3", title: "Listed" }),
-    streamable({ imdbId: "tt4", title: "Downloaded", inLibrary: "lib9" }),
-    streamable({ imdbId: "tt5", title: "Fresh" }),
-  ];
-  const local = [movie({ id: "lib1", title: "On Disk", imdbId: "tt6" })];
-
-  const titles = hero
-    .recommend({
-      local,
-      streamAll,
-      ratings: { tt2: 4 },
-      watchlist: [{ imdbId: "tt3" }],
-      progress: { "stream|tt1": done() },
-    })
-    .map((i) => i.title);
-
-  assert.deepStrictEqual(titles, ["Fresh"]);
-});
-
-test("recommend does not repeat what the billboard is already showing", () => {
-  const streamAll = [
-    streamable({ imdbId: "tt1", title: "On The Billboard" }),
-    streamable({ imdbId: "tt2", title: "Not On It" }),
-  ];
-  const titles = hero
-    .recommend({ streamAll, exclude: [{ title: "On The Billboard" }] })
-    .map((i) => i.title);
-  assert.deepStrictEqual(titles, ["Not On It"]);
-});
-
-test("recommend ranks by taste without ever filtering on it", () => {
-  const streamAll = [
-    streamable({ imdbId: "tt1", title: "Off Taste", genres: ["Western"] }),
-    streamable({ imdbId: "tt2", title: "On Taste", genres: ["Horror"] }),
-  ];
-  const local = [movie({ id: "lib1", title: "Rated Horror", genres: ["Horror"] })];
-  const out = hero.recommend({ local, streamAll, ratings: { lib1: 5 } });
-  assert.deepStrictEqual(out.map((i) => i.title), ["On Taste", "Off Taste"]);
-});
-
 test("select never repeats a title within one hero", () => {
   // Both rankings hold the same objects, so the dedupe has to be by title rather
   // than by identity or the blind slots would duplicate the taste ones.

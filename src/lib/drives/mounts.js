@@ -150,4 +150,4 @@ const driveOf = (abs, drives, platform = process.platform) => {
   return best;
 };
 
-module.exports = { parseMounts, parseMountinfoLine, candidates, parseWindowsDisks, driveOf, isNetworkFs, LOCAL_FS, NETWORK_FS };
+module.exports = { parseMounts, candidates, parseWindowsDisks, driveOf };
