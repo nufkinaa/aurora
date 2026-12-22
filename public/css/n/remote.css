@@ -5,7 +5,7 @@
 .tvbar-pic { position: relative; flex: none; display: grid; place-items: center; width: 34px; aspect-ratio: 2 / 3; border-radius: 8px; overflow: hidden; background: var(--pic); color: var(--ink-2); } .tvbar-pic svg { width: 20px; height: 20px; } .tvbar-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .tvbar-words { min-width: 0; } .tvbar-words > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; } .tvbar-words b { font-weight: 640; } .tvbar-words small { color: var(--ink-2); font-size: .9rem; }
 .tvbar .icon-btn { color: #fff; }
-html:is(.film, .door, .typing) .tvbar { display: none; }
+html:is(.film, .door, .stage, .typing) .tvbar { display: none; }
 
 /* The remote */
 html.remote-open :is(.bar, .dock) { display: none; } html.remote-open #app { padding-bottom: 0; }
