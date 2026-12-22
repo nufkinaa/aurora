@@ -7,12 +7,12 @@ import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import {ActivityIndicator, StyleSheet, View} from 'react-native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Btn from '../components/Btn';
+import Column, {ColumnApi} from '../components/Column';
 import {heroArt, HeroArt, HeroWords, makeLead} from '../components/HomeHero';
 import NavRail from '../components/NavRail';
 import Row, {shelfGeom} from '../components/Row';
 import {Empty, ErrorState} from '../components/States';
 import {Star} from '../play/Star';
-import AuroraSlideColumn, {Commands as ColumnCommands} from '../specs/AuroraSlideColumnNativeComponent';
 import {api, HeroItem, HomeRow, PartySummary} from '../api';
 import {useApp} from '../AppContext';
 import {artForget, artIdle, limits as artLimits} from '../artPrefetch';
@@ -49,29 +49,6 @@ const CONTINUE = 'continue';
 const NO_ROWS: HomeRow[] = [];
 const rowsOf = (rows: HomeRow[] | undefined) => (rows ? rows.filter(r => r.items.length) : NO_ROWS);
 
-type ColumnApi = {setTargets: (next: number[]) => void; slideTo: (to: number) => void};
-// The sliding column. It starts its slide natively, inside the focus change, to the resting place Home
-// measured for that shelf. `targets` is this wrapper's own state: a layout event does not re-render Home.
-function Column({
-  api: out,
-  onReady,
-  ...rest
-}: {api: React.RefObject<ColumnApi | null>; onReady: () => void} & Omit<React.ComponentProps<typeof AuroraSlideColumn>, 'targets'>) {
-  const [targets, setTargets] = useState<number[]>([]);
-  const host = useRef<React.ElementRef<typeof AuroraSlideColumn> | null>(null);
-  // (in the layout phase: a passive effect came after the first onLayout events)
-  useLayoutEffect(() => {
-    out.current = {
-      setTargets: next => setTargets(prev => (prev.length === next.length && prev.every((v, i) => v === next[i]) ? prev : next)),
-      slideTo: to => host.current && ColumnCommands.slideTo(host.current, to),
-    };
-    onReady();
-    return () => {
-      out.current = null;
-    };
-  }, [out, onReady]);
-  return <AuroraSlideColumn ref={host} targets={targets} {...rest} />;
-}
 let columnLinks = 0;
 
 export default function Home({navigation}: NativeStackScreenProps<RootStackParamList, 'Home'>) {

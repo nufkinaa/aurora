@@ -19,7 +19,8 @@ export type LeadWords = {
 
 const isEpisode = (i: HeroItem) => i.season != null && i.episode != null;
 export const imdbOf = (i: HeroItem): string | null => (/tt\d+/.exec(`${i.imdbId || ''} ${i.seriesKey || ''}`) || [null])[0];
-const length = (s: number) => {
+/** "2 h 14 min" */
+export const lengthWords = (s: number) => {
   const m = Math.max(1, Math.round(s / 60));
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
 };
@@ -37,7 +38,7 @@ export function leadWords(i: HeroItem): LeadWords {
     small: episode
       ? `${i.upNext ? 'Up next \u00b7 ' : ''}S${i.season} E${i.episode}${i.showTitle && i.title && i.title !== i.showTitle ? ` \u00b7 ${i.title}` : ''}`
       : [i.rating ? `\u2605 ${i.rating}` : null, i.year, ...(i.genres || []).slice(0, 2)].filter(Boolean).join(' \u00b7 '),
-    big: share > 0 ? `${length(p!.duration - p!.position)} left` : runs ? length(runs) : '',
+    big: share > 0 ? `${lengthWords(p!.duration - p!.position)} left` : runs ? lengthWords(runs) : '',
     share,
     act: share > 0 && p!.position > 10 ? 'Resume' : opens && !i.seriesKey ? 'Have a look' : 'Play',
     opens,

@@ -254,6 +254,9 @@ export type HeroItem = {
   // synthesises for Continue Watching. The site labels those cards even when
   // they aren't in a wide row, so the card needs to see it.
   upNext?: boolean;
+  // …and that episode is not here yet: `type` is 'show', `season` and `episode` say which one Play fetches.
+  away?: boolean;
+  episodeTitle?: string | null;
   // Continue Watching (cw-fix, 2026-11-19): the card's SERIES ("s:tt…") or
   // film ("f:…") — what Home's merge and the shelf's focus pin know it by, so
   // E3 becoming E4 is the same card taking new data, never a second one.
@@ -331,6 +334,8 @@ export type Progress = {
   position: number;
   duration: number;
   finished?: boolean;
+  // ticked by hand, not watched
+  marked?: boolean;
   // When it was last touched. `profiles.js:356` sends it on every entry; My
   // List's "Last watched" sort and `watchState`'s `at` are the two readers.
   updatedAt?: number;
@@ -378,7 +383,7 @@ export type Season = { number: number; episodes: Episode[] };
 // shows carry seasons.
 // What the scanner recorded about the actual media streams. `compatible` is the
 // server's own verdict on whether the audio can be played as-is.
-type AudioInfo = { codec?: string; channels?: number; compatible?: boolean };
+type AudioInfo = { codec?: string; channels?: number; compatible?: boolean; profile?: string; atmos?: boolean; dtsx?: boolean };
 // One audio stream of a multi-dub file (scanner audioTracksOf; only when there
 // are two or more). `original` = in the title's own language (TMDB), set by
 // /api/item — the track every player starts on.
@@ -394,6 +399,9 @@ type AudioTrack = {
   original?: boolean;
 };
 type VideoInfo = { codec?: string; bitDepth?: number; hdr?: string | null; fps?: number | null; profile?: string };
+
+/** One file of a title: what tells it from another. */
+export type Copy = Partial<Pick<Item, 'width' | 'height' | 'video' | 'audio' | 'duration' | 'sizeBytes'>> & {id: string; fileName?: string | null};
 
 export type Item = HeroItem & {
   videoUrl?: string;
@@ -416,6 +424,11 @@ export type Item = HeroItem & {
   audioTracks?: AudioTrack[];
   originalLanguage?: string | null;
   seasons?: Season[];
+  // The files there are of this film or episode (only when more than one; the server's media/versions.js).
+  // The item itself is the one this person chose, or the best.
+  versions?: Copy[];
+  // A show: the ids chosen among the episodes there are several files of.
+  chosenVersions?: string[];
   showId?: string;
   showTitle?: string;
   season?: number;
@@ -1738,6 +1751,11 @@ export const api = {
       request<{ items: HeroItem[]; source?: string; personalised?: boolean }>(path),
     );
   },
+  // The films the catalogue files together ("The Before Trilogy").
+  collection: (imdbId: string) => {
+    const path = `/api/discover/collection/movie/${encodeURIComponent(imdbId)}`;
+    return memo(path, 10 * 60000, () => request<{collection: {name: string; items: HeroItem[]} | null}>(path));
+  },
   // The genres the catalog can actually serve, so the picker never offers one
   // that comes back empty.
   catalogGenres: (type: 'movie' | 'show') =>
@@ -1804,6 +1822,12 @@ export const api = {
       (caps ? `${profileId ? '&' : '?'}caps=${caps}` : '');
     return memo(path, 45000, () => request<Item>(path), fresh);
   },
+  // "Play this file from now on", wherever the title is opened (media/versions.js).
+  chooseVersion: (profileId: string, itemId: string) =>
+    post<{ok: boolean}>(`/api/profiles/${profileId}/version`, {itemId}).then(r => {
+      forgetMemo('/api/item/');
+      return r;
+    }),
   rate: (profileId: string, itemId: string, stars: number) =>
     post<{ratings: Record<string, number>}>(`/api/profiles/${profileId}/rating`, {itemId, stars}),
   state: (profileId: string) =>

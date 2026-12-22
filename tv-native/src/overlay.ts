@@ -1,6 +1,7 @@
 // Which app-wide sheet is up, and with what. The sheets themselves live in
 // components/Overlays.tsx, mounted once above the navigator; screens only
 // call open*(). One sheet at a time — a sheet over a sheet is never wanted.
+import type * as React from 'react';
 import {useEffect, useState} from 'react';
 import type {HeroItem, XrayQuery} from './api';
 import type {TitleLike} from './householdRecs';
@@ -22,6 +23,7 @@ type Overlay =
   // [household] the person picker: who should see this title (components/RecommendSheet.tsx).
   // `imdbId`: the page's own IMDb id when the title carries none (Detail's lookups).
   | {kind: 'recommend'; title: TitleLike; imdbId?: string | null}
+  | {kind: 'panel'; panel: React.ReactElement} // a page's own panel (a Sheet), drawn above everything
   | null;
 
 // One row of the actions sheet (an episode's long-press menu).
@@ -71,6 +73,8 @@ export const openXray = (o: {query: XrayQuery; title: string; onClose?: () => vo
 // film, or one episode) — components/ReplaceSheet.tsx.
 export const openReplace = (o: {libraryId: string; title: string; context?: Record<string, unknown>; onClose?: () => void}) =>
   openOverlay({kind: 'replace', ...o});
+
+export const openPanel = (panel: React.ReactElement) => openOverlay({kind: 'panel', panel});
 
 // [household] "Recommend" — from the title page, the hold-OK sheet (which
 // closes first: one sheet at a time) or the end of a film.

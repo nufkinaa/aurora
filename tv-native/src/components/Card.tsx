@@ -53,10 +53,11 @@ type CardProps = {
   ref?: React.Ref<View>;
 };
 
-// [household] The tile after the household row's 15th card ("Show all recommended"). One per row.
+// The tile at the end of a row that has more elsewhere: the household's, a series of films'.
+export const ALL_IN_ORDER = 'all-in-order';
 const ShowAllTile = ({index, onPress, onFocus, hasTVPreferredFocus, edgeRight, item, ref}: Pick<CardProps, 'index' | 'onPress' | 'onFocus' | 'hasTVPreferredFocus' | 'edgeRight' | 'item' | 'ref'>) => (
   <Focusable
-    uiId="home.hh.all"
+    uiId={item.id === ALL_IN_ORDER ? 'detail.franchise' : 'home.hh.all'}
     light
     lift={cardAura.lift}
     shadow={cardAura.shadow}

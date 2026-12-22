@@ -17,19 +17,19 @@ const {colors, fontSize, spacing, motion} = theme;
 
 // ---- which title -----------------------------------------------------------------------------------
 const REST_MS = 180;
-export type Lead = {
-  get: () => HeroItem | null;
+export type Lead<T = HeroItem> = {
+  get: () => T | null;
   subscribe: (fn: () => void) => () => void;
   /** This title, now. */
-  set: (item: HeroItem | null) => void;
+  set: (item: T | null) => void;
   /** This title, once the remote has rested on it: a held key passes the others by. */
-  aim: (item: HeroItem) => void;
+  aim: (item: T) => void;
 };
-export function makeLead(): Lead {
-  let shown: HeroItem | null = null;
+export function makeLead<T = HeroItem>(): Lead<T> {
+  let shown: T | null = null;
   let off: (() => void) | null = null;
   const subs = new Set<() => void>();
-  const set = (item: HeroItem | null) => {
+  const set = (item: T | null) => {
     off?.();
     off = null;
     if (item === shown) return;
@@ -63,12 +63,15 @@ export const heroArt = (item: HeroItem): ImgSource | null => {
 
 export const HeroArt = React.memo(function HeroArtLayer({lead, link}: {lead: Lead; link: string}) {
   const item = useSyncExternalStore(lead.subscribe, lead.get);
+  return item ? <HeroPicture item={item} link={link} share={leadWords(item).share} /> : null;
+});
+
+/** The picture over its horizon, lit for `share`. `power`: how strongly (a title seen to its end: faintly). */
+export const HeroPicture = React.memo(function HeroPicture({item, link, share, power}: {item: HeroItem; link: string; share: number; power?: number}) {
   const {heroH, bend} = useTvMetrics();
-  if (!item) return null;
   const first = heroArt(item);
   const poster = item.cover || item.poster;
   const second = sized(item.backdrop || poster, item.backdrop ? HERO_PX : 480);
-  const {share} = leadWords(item);
   return (
     <AuroraHeroArt
       style={[styles.art, {height: heroH}]}
@@ -81,6 +84,7 @@ export const HeroArt = React.memo(function HeroArtLayer({lead, link}: {lead: Lea
       // a poster stretched over the screen is only its colours
       fallbackBlur={item.backdrop ? 0 : 14}
       progress={share}
+      power={power}
       bend={bend}
       fadeInAt={-Math.round(heroH * 0.3)}
       fadeOutAt={-Math.round(heroH * 0.86)}
@@ -93,7 +97,8 @@ const LOGO = {w: 300, h: 86};
 // Every drawn name this run has asked for: its size on screen, or null when the title has none.
 const logos = new Map<string, {width: number; height: number} | null>();
 
-function Name({name, imdb}: {name: string; imdb: string | null}) {
+/** The title's drawn name, or its name in type. */
+export function Name({name, imdb}: {name: string; imdb: string | null}) {
   const [, redraw] = useState(0);
   const src = imdb ? sized(`${HUB}/logo/medium/${imdb}/img`, 640) : null;
   const box = src ? logos.get(src.uri) : null;
@@ -130,7 +135,7 @@ function Name({name, imdb}: {name: string; imdb: string | null}) {
 
 // ---- the words and the buttons -------------------------------------------------------------------------
 // between the horizon and the first shelf
-const GAP = 10;
+export const GAP = 10;
 type Press = (item: HeroItem) => void;
 export const HeroWords = React.memo(function HeroWordsBlock({
   lead,
@@ -193,7 +198,7 @@ export const HeroWords = React.memo(function HeroWordsBlock({
   );
 });
 
-const styles = StyleSheet.create({
+export const styles = StyleSheet.create({
   art: {position: 'absolute', top: 0, left: 0, right: 0},
   words: {justifyContent: 'flex-end', paddingLeft: spacing.contentLeft, paddingRight: spacing.pageX, paddingBottom: 26 + GAP},
   name: {color: colors.text, fontSize: fontSize.hero, lineHeight: 43, fontWeight: '800', letterSpacing: -1.3, maxWidth: 460},

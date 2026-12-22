@@ -276,7 +276,7 @@ function TouchFocusable({
 
 // ---- the TV --------------------------------------------------------------------
 
-type FocusNode = {requestTVFocus: () => void};
+type FocusNode = {requestTVFocus: () => void; readonly _nativeTag?: number};
 
 // `<offsetX> <offsetY> <blur> <color>`, lengths in dp with an optional `px`.
 const parseShadow = (s: string) => {
@@ -332,6 +332,10 @@ function NativeFocusable({
     facade.current = {
       requestTVFocus: () => {
         if (host.current) Commands.requestTVFocus(host.current);
+      },
+      // (what findNodeHandle reads: a focus guide can be given this as its destination)
+      get _nativeTag() {
+        return (host.current as {__nativeTag?: number} | null)?.__nativeTag;
       },
     };
   }

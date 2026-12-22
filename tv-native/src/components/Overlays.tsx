@@ -283,6 +283,7 @@ export default function Overlays() {
       {o?.kind === 'xray' ? <PeopleSheet query={o.query} title={o.title} onClose={o.onClose} /> : null}
       {o?.kind === 'recommend' ? <RecommendSheet title={o.title} imdbId={o.imdbId} /> : null}
       {o?.kind === 'replace' ? <WrongSheet libraryId={o.libraryId} title={o.title} context={o.context} onClose={o.onClose} /> : null}
+      {o?.kind === 'panel' ? o.panel : null}
       <Toasts />
     </>
   );
