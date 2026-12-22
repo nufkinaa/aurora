@@ -59,7 +59,11 @@ export default function Line({label, sub, icon, lead, value, on, go, right, onPr
       ) : null}
       {right}
       {isSwitch ? <Switch on={on} /> : null}
-      {go ? <Icon name="chevronRight" size={18} color={colors.textFaint} /> : null}
+      {go ? (
+        <View style={s.go}>
+          <Icon name="chevronRight" size={18} color={colors.textFaint} />
+        </View>
+      ) : null}
     </Tap>
   );
 }
@@ -94,6 +98,7 @@ const s = StyleSheet.create({
   last: {borderBottomWidth: 0},
   words: {flex: 1, minWidth: 0},
   value: {flexShrink: 1, maxWidth: '45%', textAlign: 'right'},
+  go: {marginLeft: -8, marginRight: -4},
   danger: {color: colors.bad},
   off: {opacity: DISABLED},
   menuLine: {minHeight: size.menuLine, paddingVertical: 6, paddingHorizontal: 13, flexDirection: 'row', alignItems: 'center', gap: 13, borderRadius: radius.picture, overflow: 'hidden'},

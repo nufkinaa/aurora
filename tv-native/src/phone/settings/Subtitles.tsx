@@ -10,7 +10,7 @@ import {Prefs} from '../../storage';
 import {cueLook, readStyle} from '../../subStyle';
 import Line from '../ui/Line';
 import Pic from '../ui/Pic';
-import {colors, radius, space} from '../theme';
+import {radius, ramp, space} from '../theme';
 import {Choice, Part, Shared, Toggle} from './parts';
 
 export default function Subtitles({prefs, save}: Shared) {
@@ -78,7 +78,7 @@ const Sample = React.memo(function Sample({prefs}: {prefs: Prefs}) {
 });
 
 const s = StyleSheet.create({
-  sample: {overflow: 'hidden', alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 14, marginTop: 8, marginBottom: 10, backgroundColor: colors.picture},
+  sample: {overflow: 'hidden', alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 14, marginTop: 8, marginBottom: 10, experimental_backgroundImage: ramp.still},
   edge: {marginHorizontal: -space.page},
   round: {borderRadius: radius.picture},
   high: {paddingBottom: 50},

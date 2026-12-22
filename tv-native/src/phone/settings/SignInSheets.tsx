@@ -9,19 +9,9 @@ import {Code, Wait} from '../auth/Door';
 import {useGoogleCode} from '../auth/GoogleCode';
 import Btn, {Stack} from '../ui/Btn';
 import Field from '../ui/Field';
-import Sheet, {CloseBtn, useCloseSheet} from '../ui/Sheet';
+import Sheet, {CloseBtn, useCloseSheet, useFirstField} from '../ui/Sheet';
 import {colors, type} from '../theme';
 import {changePassword, linkGoogle, removePassword, said, setEmail} from './server';
-
-/** (the keyboard comes when the sheet is up, not before) */
-const useFocusSoon = () => {
-  const field = useRef<TextInput>(null);
-  useEffect(() => {
-    const t = setTimeout(() => field.current?.focus(), 350);
-    return () => clearTimeout(t);
-  }, []);
-  return field;
-};
 
 export function EmailSheet({id, user, onDone}: {id: string; user: SigninUser; onDone: () => void}) {
   const had = user.email || '';
@@ -33,7 +23,7 @@ export function EmailSheet({id, user, onDone}: {id: string; user: SigninUser; on
 }
 function EmailForm({id, had, onDone}: {id: string; had: string; onDone: () => void}) {
   const close = useCloseSheet();
-  const field = useFocusSoon();
+  const field = useFirstField();
   const [email, setText] = useState(had);
   const [bad, setBad] = useState('');
   const [busy, setBusy] = useState(false);
@@ -72,7 +62,7 @@ export function PasswordSheet({me, signedIn, open}: {me: Profile; signedIn: bool
 function PasswordForm({me, signedIn, open}: {me: Profile; signedIn: boolean; open: boolean}) {
   const close = useCloseSheet();
   const has = me.hasPassword;
-  const first = useFocusSoon();
+  const first = useFirstField();
   const second = useRef<TextInput>(null);
   const [old, setOld] = useState('');
   const [fresh, setFresh] = useState('');

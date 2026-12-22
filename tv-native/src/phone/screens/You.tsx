@@ -1,23 +1,24 @@
 // You: your face, and the few things that are about you and not about a title.
-import React, {useEffect, useState} from 'react';
-import {ScrollView, StyleSheet, Text, View} from 'react-native';
+import React, {useEffect, useRef, useState} from 'react';
+import {Animated, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {useApp} from '../../AppContext';
 import {api, getAuthMode, Profile} from '../../api';
 import {useMe, useNewUnseen} from '../../navSection';
 import {openChildMode} from '../../overlay';
+import {fetchRemark} from '../../remark';
 import {loadRecentProfiles} from '../../storage';
 import {setNextFace} from '../auth/state';
 import {pushPhone} from '../nav';
 import {signOut, useUser} from '../settings/server';
-import {resetTabs, useTab} from '../tabs';
+import {resetTabs, useVisits} from '../tabs';
 import {useDockSpace} from '../ui/Dock';
 import Face from '../ui/Face';
 import Line from '../ui/Line';
 import Top, {useBarBottom, useTop} from '../ui/Top';
-import {colors, space, type} from '../theme';
+import {colors, EASE, motion, space, type} from '../theme';
 
 /** The other people who use this phone, the last one first: one press asks for their password. */
-function useOthers(profileId: string, on: boolean) {
+function useOthers(profileId: string, on: boolean, visit: number) {
   const [others, setOthers] = useState<Profile[]>([]);
   useEffect(() => {
     let live = true;
@@ -28,8 +29,29 @@ function useOthers(profileId: string, on: boolean) {
     return () => {
       live = false;
     };
-  }, [profileId, on]);
+  }, [profileId, on, visit]);
   return on ? others : [];
+}
+
+/** Aurora's line about you. It stands last, so nothing moves when it comes. */
+function Voice({profileId}: {profileId: string}) {
+  const [text, setText] = useState('');
+  const seen = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    let live = true;
+    fetchRemark(profileId).then(
+      t => {
+        if (!live || !t) return;
+        setText(t);
+        Animated.timing(seen, {toValue: 1, duration: motion.in, easing: EASE, useNativeDriver: true}).start();
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [profileId, seen]);
+  return text ? <Animated.Text style={[type.body, s.voice, {opacity: seen}]}>{text}</Animated.Text> : null;
 }
 
 export default function You() {
@@ -40,7 +62,8 @@ export default function You() {
   const top = useTop();
   const kids = !!me?.kids;
   const closed = getAuthMode() === 'closed';
-  const others = useOthers(profileId, useTab() === 'you' && !!me && !kids && !closed);
+  const visit = useVisits('you');
+  const others = useOthers(profileId, !!me && !kids && !closed, visit);
   const leave = (to: string | null) => {
     setNextFace(to);
     resetTabs();
@@ -67,6 +90,7 @@ export default function You() {
             {user || closed ? <Line icon="out" label="Sign out" uiId="you.signout" onPress={() => signOut(switchProfile)} /> : null}
           </View>
         )}
+        <Voice key={visit} profileId={profileId} />
       </ScrollView>
       <Top bar={top} />
     </View>
@@ -78,5 +102,6 @@ const s = StyleSheet.create({
   head: {flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 8, marginBottom: 18},
   name: {flex: 1},
   apart: {marginTop: 26},
+  voice: {marginTop: 20, marginHorizontal: 2},
   dot: {width: 9, height: 9, borderRadius: 5, backgroundColor: colors.good},
 });

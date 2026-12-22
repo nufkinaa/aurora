@@ -1,8 +1,8 @@
 // Children mode, for the whole account: every device signed in as you shows only what suits the age that
 // was picked. Turning it on is one press; the first time a passcode is chosen too. While it is on, a
 // younger age is one press, an older one or leaving takes the passcode. AppRoot follows what changed.
-import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {StyleSheet, Text, TextInput, View} from 'react-native';
+import React, {useEffect, useRef, useState} from 'react';
+import {StyleSheet, Text, View} from 'react-native';
 import {api, ApiError, ChildModeView, Profile} from '../../api';
 import {useApp} from '../../AppContext';
 import {adminWord, refusalWords} from '../../authFlow';
@@ -11,7 +11,7 @@ import {showToast} from '../../toast';
 import Bone from '../ui/Bone';
 import Btn, {Stack} from '../ui/Btn';
 import Field from '../ui/Field';
-import Sheet, {CloseBtn, useCloseSheet} from '../ui/Sheet';
+import Sheet, {CloseBtn, useCloseSheet, useFirstField} from '../ui/Sheet';
 import Tap from '../ui/Tap';
 import {colors, edge, FIXED, radius, type} from '../theme';
 
@@ -154,7 +154,7 @@ function WhileOn({now, onForgot}: {now: number; onForgot: () => void}) {
   const {profileId, ask, busy, bad, setBad} = useAsk();
   const [age, setAge] = useState(now);
   const [code, setCode] = useState('');
-  const field = useRef<TextInput>(null);
+  const field = useFirstField();
   const older = age > now;
   const pick = (a: number) => {
     // (it only shows less: no passcode)
@@ -185,14 +185,12 @@ function WhileOn({now, onForgot}: {now: number; onForgot: () => void}) {
 function Forgot({canProve, onBack}: {canProve: boolean; onBack: () => void}) {
   const {profileId, ask, busy, bad, setBad} = useAsk();
   const [password, setPassword] = useState('');
-  const field = useRef<TextInput>(null);
-  const focus = useCallback(() => field.current?.focus(), []);
-  useEffect(focus, [focus]);
+  const field = useFirstField();
   const go = async () => {
     if (!password) return setBad('Type your password.');
     if (!(await ask(api.childModeForgot(profileId, {password}), 'You choose a new passcode next time.'))) {
       setPassword('');
-      focus();
+      field.current?.focus();
     }
   };
   return (

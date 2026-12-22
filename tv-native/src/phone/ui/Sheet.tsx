@@ -2,7 +2,7 @@
 // (android .../phone/SheetView.kt), and goes by a pull down, by Back and by a tap beside it. The title and
 // the foot stay; what is between them scrolls. Something inside sends it away with useCloseSheet().
 import React, {createContext, useCallback, useContext, useEffect, useRef, useState} from 'react';
-import {Keyboard, Modal, ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
+import {Keyboard, Modal, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import AuroraSheet from '../../specs/AuroraSheetNativeComponent';
 import Btn, {IconBtn} from './Btn';
@@ -12,6 +12,24 @@ type Close = (then?: () => void) => void;
 const CloseCtx = createContext<Close>(then => then?.());
 /** Sends the sheet this stands in away, then does `then` (which may open another). */
 export const useCloseSheet = () => useContext(CloseCtx);
+/** The field a sheet opens with. (Android brings the keyboard only to a window that has settled: asked for
+ *  as the sheet rises, and once more if it did not come.) */
+export function useFirstField() {
+  const field = useRef<TextInput>(null);
+  useEffect(() => {
+    const now = setTimeout(() => field.current?.focus(), 300);
+    const again = setTimeout(() => {
+      if (Keyboard.isVisible() || !field.current?.isFocused()) return;
+      field.current.blur();
+      field.current.focus();
+    }, 900);
+    return () => {
+      clearTimeout(now);
+      clearTimeout(again);
+    };
+  }, []);
+  return field;
+}
 /** The button that does nothing but that: Cancel, Not now. */
 export function CloseBtn({onPress, ...p}: React.ComponentProps<typeof Btn>) {
   const close = useCloseSheet();

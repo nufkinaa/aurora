@@ -100,8 +100,8 @@ const s = StyleSheet.create({
   side: {flex: 1, gap: 10},
   photo: {flexDirection: 'row', flexWrap: 'wrap', gap: 6},
   faces: {flexDirection: 'row', flexWrap: 'wrap'},
-  // (six in a row)
-  face: {width: '16.66%', aspectRatio: 1, alignItems: 'center', justifyContent: 'center', borderRadius: radius.button, borderWidth: 2, borderColor: 'transparent'},
+  // (six in a row, and the colours under them without scrolling)
+  face: {width: '16.66%', height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: radius.button, borderWidth: 2, borderColor: 'transparent'},
   on: {backgroundColor: colors.fillStrong, borderColor: colors.text},
   emoji: {fontSize: 26, lineHeight: 35},
   colours: {flexDirection: 'row', gap: 10, marginTop: 20, marginHorizontal: 5},

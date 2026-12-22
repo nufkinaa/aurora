@@ -50,6 +50,8 @@ export const ramp = {
   beside: 'linear-gradient(90deg, rgba(7,7,13,0.82), rgba(7,7,13,0.46) 34%, rgba(7,7,13,0) 64%)',
   // the lower part of a card, under its track
   cardFoot: 'linear-gradient(0deg, rgba(7,7,13,0.72), rgba(7,7,13,0) 40%)',
+  // where a still from a film would be, when there is none
+  still: 'linear-gradient(160deg, #2b3f5e, #1c2036 48%, #37253a)',
   track: `linear-gradient(90deg, ${track.colors.map((c, i) => `${c} ${track.stops[i] * 100}%`).join(', ')})`,
 };
 

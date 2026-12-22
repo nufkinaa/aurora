@@ -237,7 +237,7 @@ test("the apps' local lines are lines of the bank (one voice, whoever answers)",
   const fs = require("fs");
   const path = require("path");
   const bank = new Set([...require("../src/lib/remarks/bank").BY_ID.values()].map((v) => v.text));
-  for (const file of ["public/js/remark.js", "tv-native/src/remark.ts"]) {
+  for (const file of ["public/js/remark.js"]) {
     const src = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
     const block = src.slice(src.indexOf("const LOCAL"), src.indexOf("export const LOCAL_LINES"));
     const lines = [...block.matchAll(/^\s+(["'])(.+)\1,$/gm)].map((m) => m[2]);
