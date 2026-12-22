@@ -86,9 +86,10 @@ export const showResetWall = ({ profile = {}, currentPassword = null, token = nu
       })] });
     };
     if (current || trusted) askNew();
-    else {
-      askOld();
-      api.passwordOptions().then((o) => { if (o && !o.needsCurrent && page.open && !current) { trusted = true; askNew(); } }).catch(() => {});
+    else { // (asked before a question is drawn, so that it never changes under somebody's fingers)
+      page.set({ foot });
+      Promise.race([api.passwordOptions(), new Promise((r) => setTimeout(r, 3000))]).catch(() => null)
+        .then((o) => { if (!page.open) return; trusted = !!o && !o.needsCurrent; trusted ? askNew() : askOld(); });
     }
   });
   return up;

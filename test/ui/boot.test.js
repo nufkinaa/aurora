@@ -10,6 +10,7 @@
 // The sign-in mode is one switch for the whole private server: one at a time.
 const assert = require("node:assert/strict");
 const { suite, waitForScreen } = require("./helpers");
+const { face, answer, title, inside } = require("./support/door");
 
 const PIN = "2468";
 const ui = suite({
@@ -38,13 +39,11 @@ const setMode = (api, mode) => api.adminPost("/api/admin/auth-mode", { mode });
 // a closed server refuses the shell's own first requests (version, downloads,
 // AI status) until somebody signs in: the browser prints a line for each
 const WALL_401 = /Failed to load resource.*401/;
-const loginCard = ".login-card";
-const wall = ".reset-wall";
+const loginCard = '.door input.in:not([name="newPassword"])'; // the closed server's question: who, or their password
+const wall = '.door input[name="newPassword"]';
 const signInWith = async (page, username, password) => {
-  await page.waitForSelector(`${loginCard} input[name="identifier"]`);
-  await page.fill(`${loginCard} input[name="identifier"]`, username);
-  await page.fill(`${loginCard} input[name="password"]`, password);
-  await page.click(`${loginCard} .af-btn.primary`);
+  await answer(page, "username", username);
+  await answer(page, "password", password);
 };
 
 // Everything a load asked the server's API, and everything that ever showed:
@@ -63,7 +62,7 @@ const record = async (page) => {
   });
   await page.addInitScript(() => {
     const seen = (window.__seen = { surfaces: [], toasts: [] });
-    const WATCH = { login: ".login-card", gate: ".profiles-gate", reset: ".reset-wall", screen: "#app .screen", error: "#app .empty" };
+    const WATCH = { login: '.door input.in:not([name="newPassword"])', faces: ".door button.door-face", reset: '.door input[name="newPassword"]', screen: "#app .screen", error: "#app .empty" };
     const look = () => {
       for (const [name, sel] of Object.entries(WATCH)) if (!seen.surfaces.includes(name) && document.querySelector(sel)) seen.surfaces.push(name);
       const t = document.getElementById("toasts");
@@ -131,10 +130,10 @@ ui.test("sign-in required, a signed-in visitor comes back: straight to Home, eve
     assert.equal(await page.evaluate(() => localStorage.getItem("aurora-early")), "token");
 
     r.mark();
-    await page.reload();
+    await page.reload({ waitUntil: "domcontentloaded" });
     await waitForScreen(page);
-    await page.waitForSelector("#app .screen .hero-title, #app .screen .card");
-    assert.equal(await page.textContent("#nav-profile-name"), "Regular");
+    await page.waitForSelector("#app .screen :is(h1, h2, .card)");
+    await inside(page, "Regular");
     for (const q of ["me", "info", "profiles", "state", "home"]) assert.equal(r.early(q), 1, `${q}: asked from the page`);
     // boot took each of those answers instead of asking again (the history is
     // read a second time by design: once to prove the unlock token, once on entry)
@@ -185,7 +184,7 @@ ui.test("sign-in required, the session ran out while the device was away: the si
 
     // from now on: the two questions a stranger may ask, nothing else
     r.mark();
-    await page.reload();
+    await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForSelector(loginCard);
     await page.waitForTimeout(600);
     for (const q of ["profiles", "state", "home"]) assert.equal(r.of(q).length, 0, `${q} was asked again`);
@@ -193,10 +192,10 @@ ui.test("sign-in required, the session ran out while the device was away: the si
     seen = await r.seen();
     assert.deepEqual(seen.surfaces, ["login"]);
 
-    // and signing in is what it always was
-    await signInWith(page, p.username, p.password);
+    // whose it was is remembered: the password alone lets them in
+    await answer(page, "password", p.password);
     await waitForScreen(page);
-    assert.equal(await page.textContent("#nav-profile-name"), "Lapsed");
+    await inside(page, "Lapsed");
   } finally {
     await setMode(api, "open");
   }
@@ -221,7 +220,7 @@ ui.test("a new password is due: the page's early questions do not end the sign-i
     const stillDue = async () => (await api.call("GET", "/api/me", undefined, { cookie: await cookie() })).body.passwordResetRequired === true;
     for (const round of [1, 2, 3]) {
       r.mark();
-      await page.reload();
+      await page.reload({ waitUntil: "domcontentloaded" });
       await page.waitForSelector(wall);
       await page.waitForTimeout(400);
       const seen = await r.seen();
@@ -236,13 +235,9 @@ ui.test("a new password is due: the page's early questions do not end the sign-i
     assert.deepEqual(await reportedAboutBoot(page), []);
 
     // (signed in with the password moments ago: the server does not ask for it again — auth-round)
-    await page.waitForFunction(() => !document.querySelector('.reset-wall input[name="currentPassword"]'));
-    await page.fill(`${wall} input[name="newPassword"]`, "boot-fresh-1");
-    await page.fill(`${wall} input[name="confirm"]`, "boot-fresh-1");
-    await page.click(`${wall} button:has-text("Save new password")`);
-    await page.waitForSelector(wall, { state: "detached" });
-    await waitForScreen(page);
-    assert.equal(await page.textContent("#nav-profile-name"), "Owing");
+    assert.equal(await page.locator('.door input[name="currentPassword"]').count(), 0);
+    await answer(page, "newPassword", "boot-fresh-1");
+    await inside(page, "Owing");
     p.password = "boot-fresh-1";
   } finally {
     await setMode(api, "open");
@@ -256,9 +251,9 @@ ui.test("no sign-in needed: the picker's list, and a remembered profile's histor
   // (the first load of a fresh device knows nothing yet: it learns the mode and how this profile is entered)
   assert.equal(await page.evaluate(() => localStorage.getItem("aurora-early")), "open");
   r.mark();
-  await page.reload();
+  await page.reload({ waitUntil: "domcontentloaded" });
   await waitForScreen(page);
-  await page.waitForSelector("#app .screen .hero-title, #app .screen .card");
+  await page.waitForSelector("#app .screen :is(h1, h2, .card)");
   for (const q of ["me", "info", "profiles", "state", "home"]) assert.equal(r.early(q), 1, `${q}: asked from the page`);
   for (const q of ["me", "profiles", "state", "home"]) assert.equal(r.late(q), 0, `${q}: asked a second time`);
   assert.deepEqual(r.log.refused, []);
@@ -267,7 +262,7 @@ ui.test("no sign-in needed: the picker's list, and a remembered profile's histor
   // a page opened on another screen does not ask for Home
   r.mark();
   await page.goto(`${page.url().split("#")[0]}#/movies`);
-  await page.reload();
+  await page.reload({ waitUntil: "domcontentloaded" });
   await waitForScreen(page);
   assert.equal(r.of("home").length, 0, "Home was fetched for a page that is not Home");
   assert.equal(r.early("state"), 1);
@@ -279,17 +274,17 @@ ui.test("the kids hop: a kids profile is never asked for early (its door runs fi
   await signIn(profiles.grown);
   await goto("#/");
   // grown-up → kids profile, through the wall
-  await page.click("#nav-profile");
-  await page.click('.nav-menu button:has-text("Switch profile")');
-  await page.click('.profiles-gate .profile-tile[title="Small"]');
-  await page.waitForSelector(".profiles-gate", { state: "detached" });
+  await page.click("#face");
+  await page.click('[data-ui="you.switch"]');
+  await face(page, "Small").click();
+  await inside(page, "Small");
   await page.waitForFunction(() => document.documentElement.hasAttribute("data-kids"));
   assert.equal(await page.evaluate(() => localStorage.getItem("aurora-early")), null, "a kids profile is entered through its door, never ahead of it");
 
   r.mark();
-  await page.reload();
+  await page.reload({ waitUntil: "domcontentloaded" });
   await waitForScreen(page);
-  await page.waitForFunction(() => document.getElementById("nav-profile-name").textContent === "Small");
+  await inside(page, "Small");
   assert.equal(r.early("state"), 0);
   assert.equal(r.early("home"), 0);
   assert.equal(r.early("profiles"), 1, "the list itself is anyone's");
@@ -303,17 +298,14 @@ ui.test("the kids hop: a kids profile is never asked for early (its door runs fi
   // (Children mode, 2026-11-11: its menu has no Switch profile — the wall is
   // reached here as a tab that remembers no profile reaches it.)
   await page.evaluate(() => localStorage.removeItem("aurora-profile"));
-  await page.reload();
-  await page.click('.profiles-gate .profile-tile[title="Grown"]');
-  const sheet = page.locator(".modal", { hasText: "Enter the passcode to leave Children mode" });
-  await sheet.waitFor();
-  await sheet.locator("input.kids-pin-input").fill(PIN);
-  await sheet.locator("button", { hasText: "Unlock" }).click();
-  await page.waitForSelector(".profiles-gate", { state: "detached" });
-  await page.waitForFunction(() => document.getElementById("nav-profile-name").textContent === "Grown");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await face(page, "Grown").click();
+  await title(page, "Leave Children mode");
+  await answer(page, "pin", PIN);
+  await inside(page, "Grown");
   assert.equal(await page.evaluate(() => localStorage.getItem("aurora-early")), "open");
   r.mark();
-  await page.reload();
+  await page.reload({ waitUntil: "domcontentloaded" });
   await waitForScreen(page);
   assert.equal(r.early("state"), 1);
   assert.equal(r.late("state"), 0);

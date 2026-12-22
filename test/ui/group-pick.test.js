@@ -148,6 +148,8 @@ ui.test("a phone 320 wide: the room is there at once, codes nobody has say so, a
   assert.equal(await page.evaluate(() => location.hash), `#/group/${code}`);
   await goto(page, srv, "#/group/ZZZZ");
   await page.getByText("That room is closed").waitFor();
+  await page.getByRole("button", { name: "Start one here" }).click();
+  await page.waitForFunction((c) => /^#\/group\/[A-Z0-9]{4}$/.test(location.hash) && !location.hash.endsWith(c), "ZZZZ");
 });
 
 ui.test("alone with less motion: the pick is simply there and Play is in reach; nobody said yes is said, and more films come", { viewport: PHONE, device: { reducedMotion: "reduce" } }, async ({ page, srv, signIn: signInHere, freshProfile }) => {
