@@ -22,7 +22,8 @@ const {colors, fontSize, spacing} = theme;
 // What the focused row keeps free above and below itself: with it a row rests whole on the screen with
 // the whole row before it above, and the next one coming out of the dark at the foot.
 const REST = 76;
-const FADE = {start: 0, end: REST};
+// What is cut off melts at both ends. (The page's own name begins under the upper one: it is never dimmed.)
+export const FADE = {start: 36, end: REST};
 // Rows made before the first picture, then per step; and how many screens of them are kept.
 const FIRST_ROWS = 3;
 const BATCH_ROWS = 2;
@@ -122,8 +123,11 @@ export default function Grid({
   const {rows, items} = useMemo(() => gridOf(groups, cols), [groups, cols]);
   const list = useRef<FlatList<GridRow>>(null);
 
-  const firstRow = rows.find(r => r.items.length)?.items.length ?? 0;
-  const {nodeAt, at, top} = useListFocus(firstRow, () => list.current?.scrollToOffset({offset: 0, animated: false}));
+  const {height} = useTvMetrics();
+  const first = rows.find(r => r.items.length);
+  // The first row and the whole head go on the screen together: then the row brings the page's name back.
+  const headToo = !!first && headH + first.y + CARD_H + REST <= height;
+  const {nodeAt, at, top} = useListFocus(first?.items.length ?? 0, () => list.current?.scrollToOffset({offset: 0, animated: false}));
   useImperativeHandle(ref, () => ({top}), [top]);
 
   const now = useRef({items, onEnd});
@@ -135,6 +139,7 @@ export default function Grid({
       at.current = index;
       cardFocused();
       warmItem(item);
+      if (headToo && index < cols) list.current?.scrollToOffset({offset: 0, animated: true});
       // the pictures below what is mounted, once the remote rests
       artIdle('grid', () => {
         const from = (Math.floor(index / cols) + 2 + Math.round(((screens - 1) / 2) * ROWS_PER_SCREEN)) * cols;
@@ -142,7 +147,7 @@ export default function Grid({
       });
       if (index >= now.current.items.length - cols * NEAR_END) now.current.onEnd?.();
     },
-    [at, cols, screens],
+    [at, cols, screens, headToo],
   );
 
   useTVKeys(
