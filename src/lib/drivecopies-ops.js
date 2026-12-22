@@ -31,9 +31,6 @@ const SLACK_BYTES = 8 * 1024 * 1024;
 
 const deps = {
   statfs: (dir) => {
-    // (test seam: folders that say they are full)
-    const fake = process.env.AURORA_DRIVECOPIES_FAKE_FULL;
-    if (fake && path.resolve(dir).toLowerCase().startsWith(path.resolve(fake).toLowerCase())) return { free: 0, total: 1e9 };
     const s = fs.statfsSync(dir);
     return { free: s.bavail * s.bsize, total: s.blocks * s.bsize };
   },

@@ -3,8 +3,7 @@
 //
 //   node tools/webperf/compare.js <before results.json|label> <after results.json|label> [--full]
 //
-// A label means tools/webperf/out/<label>/results.json; a path is read as is
-// (the committed baseline: tools/webperf/baseline/<name>.json).
+// A label means tools/webperf/out/<label>/results.json; a path is read as is.
 //
 // Prints, per scenario, the medians across cells (each cell's own median
 // first), before → after with the change in %, then — with --full — every

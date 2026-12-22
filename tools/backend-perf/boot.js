@@ -5,7 +5,7 @@
 // the weak-PC one (2 cores, 512 MB heap).
 //
 //   node tools/backend-perf/boot.js [--runs 5] [--only weak|normal] [--ref <commit>] [--label before]
-//   -> docs/qa/backend-efficiency/results/boot[-label].json and a table on stdout
+//   -> <results>/boot[-label].json and a table on stdout
 //
 // Wall time on a busy machine is whatever was left over; CPU time (user +
 // system, from the process's own accounting) is the figure to compare.

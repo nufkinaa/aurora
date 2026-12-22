@@ -110,4 +110,4 @@ const recent = () => {
   return log.slice(-LOG_KEPT).reverse().map((e) => ({ ...e, outcome: e.outcome === "running" && now - e.at > 2 * HOUR ? "unknown" : e.outcome }));
 };
 
-module.exports = { attempt, recent, breaker, settings, REPAIRS, _setDeps, _deps: deps };
+module.exports = { attempt, recent, breaker, settings, REPAIRS, _setDeps };

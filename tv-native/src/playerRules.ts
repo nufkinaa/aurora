@@ -205,6 +205,8 @@ export const stallClockOn = (c: StallClock, now: number): boolean => {
   if (!c.since) c.since = now;
   return true;
 };
+/** How long the buffering under way has lasted (0: none, or before the first frame). */
+export const stallClockFor = (c: StallClock, now: number): number => (c.tracked && c.since ? now - c.since : 0);
 /** Buffering ended: how long the stall lasted when it was one to mark (>= STALL_MARK_MS), else 0. */
 export const stallClockOff = (c: StallClock, now: number): number => {
   const ms = c.tracked && c.since ? now - c.since : 0;

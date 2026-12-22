@@ -118,7 +118,7 @@ module.exports = {
   "nav.home": "wtp",
   "nav.movies": "wtp",
   "nav.mylist": "wtp",
-  "nav.more": "wp", // the More of the phone website's tab bar (js/navmore.js) and of the phone app (docs/android-phone/NAV.md)
+  "nav.more": "wp", // the More of the phone website's tab bar (js/navmore.js) and of the phone app
   "nav.new": "w",
   "nav.profile": "wtp",
   "nav.remote": "wp", // [phone-remote] (phone: the top bar's TV button while a TV is on)
@@ -126,7 +126,7 @@ module.exports = {
   "nav.search": "wtp",
   "nav.settings": "wtp",
   "nav.shows": "wtp",
-  // more (the menu behind the tab bar's More: the phone website's side menu, js/navmore.js, and the phone app's More sheet — docs/android-phone/NAV.md, the same lines)
+  // more (the menu behind the tab bar's More: the phone website's side menu, js/navmore.js, and the phone app's More sheet, the same lines)
   "more.apps": "wp",
   "more.calendar": "wp",
   "more.children": "wp",
@@ -278,7 +278,7 @@ module.exports = {
   "recommend.person": "wt",
   "recommend.send": "wtp",
   // report
-  "report.peek": "wtp", // "See what will be sent" (docs/report-trail.md)
+  "report.peek": "wtp", // "See what will be sent"
   "report.send": "wtp",
   // replace ("Problem with this copy? → Get another version")
   "replace.cancel": "wtp",

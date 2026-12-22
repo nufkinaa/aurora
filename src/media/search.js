@@ -84,6 +84,7 @@ const config = require("../config");
 const scanner = require("./scanner");
 const discover = require("./discover");
 const { JsonStore } = require("../lib/jsonstore");
+const { listEntry } = require("../lib/util");
 // Imports that have to stay inside functions (circular), asked for once
 // instead of on every call — lib/lazy.js has the why.
 const lazy = require("../lib/lazy");
@@ -1011,11 +1012,6 @@ const rank = (Q, idx, { live = null, allow = null, pin = null, limit = 60, type 
 };
 
 // ---------- cards ----------
-const listEntry = (i) => {
-  if (!i || !i.seasons) return i;
-  const { seasons, ...rest } = i;
-  return rest;
-};
 // what the kids gate judges (and what a card is built from)
 const cardItem = (d) => (d.inLibrary ? d.item : { imdbId: d.imdbId, type: d.type, title: d.title, year: d.year });
 const WHY = {

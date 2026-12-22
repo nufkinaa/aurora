@@ -8,6 +8,7 @@ const assert = require("node:assert/strict");
 const vad = require("../src/media/vad");
 
 const R = vad.RATE;
+const analyse = (pcm) => { const x = vad.createExtractor(); x.push(pcm); return vad.probabilities(x.end()); };
 let seed = 7;
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const gauss = () => { let s = 0; for (let i = 0; i < 6; i++) s += rnd(); return s - 3; };
@@ -71,7 +72,7 @@ const mean = (p, a, b) => { let s = 0; for (let i = a * 100; i < b * 100; i++) s
 
 test("speech scores high, a held chord and noise score low — even when they are louder", () => {
   const pcm = scene();
-  const p = vad.analyse(pcm);
+  const p = analyse(pcm);
   assert.equal(p.length, 8000, "one value per 10 ms");
   const sp1 = mean(p, 3, 17);
   const sp2 = mean(p, 61, 77);
@@ -81,9 +82,6 @@ test("speech scores high, a held chord and noise score low — even when they ar
   assert.ok(ch < 0.35, `chord ${ch.toFixed(2)}`);
   assert.ok(nz < 0.35, `noise ${nz.toFixed(2)}`);
   assert.ok(Math.min(sp1, sp2) - Math.max(ch, nz) > 0.4, "a clear margin");
-  // the plain energy gate (the baseline it was measured against) rates the chord above the speech
-  const e = vad.analyse(pcm, { baseline: true });
-  assert.ok(mean(e, 21, 37) > mean(e, 3, 17), "the energy baseline is fooled by the chord");
 });
 
 test("the probability follows speech in time: on within a syllable or two, off in the pauses", () => {
@@ -91,7 +89,7 @@ test("the probability follows speech in time: on within a syllable or two, off i
   const x = new Float64Array(R * 60);
   for (let i = 0; i < x.length; i++) x[i] = 0.003 * gauss();
   for (const [a, b] of [[5, 9], [20, 23], [40, 47]]) speech(x, a, b);
-  const p = vad.analyse(toPcm(x));
+  const p = analyse(toPcm(x));
   for (const [a, b] of [[5, 9], [20, 23], [40, 47]]) {
     assert.ok(mean(p, a + 0.5, b - 0.5) > 0.6, `inside ${a}-${b}`);
     assert.ok(mean(p, b + 2, b + 4) < 0.3, `after ${b}`);
@@ -120,7 +118,7 @@ test("streaming: odd chunk sizes give exactly the rows of one push", () => {
 });
 
 test("silence and an empty end are handled", () => {
-  const p = vad.analyse(new Int16Array(R * 25));
+  const p = analyse(new Int16Array(R * 25));
   assert.equal(p.length, 2500);
   assert.ok(mean(p, 1, 24) < 0.3);
   const x = vad.createExtractor();

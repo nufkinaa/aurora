@@ -16,11 +16,10 @@ const assert = require("node:assert");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { execFileSync } = require("child_process");
 
-const config = require("../src/config");
 const { parseMkvIndex } = require("../src/media/mkvindex");
 const jit = require("../src/media/jit");
+const media = require("./support/media");
 const { buildTable, nextSegment, parseOpenLine, parseListLine, TS_OFFSET_SEC, BOUNDARY_TOL_SEC } = jit._internals;
 
 // ---------- a hand-built Matroska file ----------
@@ -72,7 +71,7 @@ const fakeMkv = ({ durationMs, tracks, points, tracksInHead = true }) => {
   const segSize = Buffer.from([0x10 | ((n >> 24) & 0x0f), (n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff]);
   return Buffer.concat([header, idBytes(0x18538067), segSize, body]);
 };
-const bufferRange = (buf) => async (start, len) => buf.subarray(start, start + len);
+const bufferRange = media.rangeOf;
 
 test("index: only the video track's cue points are returned", async () => {
   // track 1 = subtitles (type 17), track 2 = video (type 1), track 3 = audio.
@@ -296,51 +295,17 @@ test("the segment list line: file index and measured start, offset removed", () 
 });
 
 // ---------- the real thing ----------
-const haveX264 = () => {
-  if (!config.ffmpegAvailable) return false;
-  try {
-    return /libx264/.test(execFileSync(config.FFMPEG, ["-hide_banner", "-encoders"], { stdio: ["ignore", "pipe", "ignore"] }).toString());
-  } catch { return false; }
-};
-
-// 44s, 24fps, B-frames, forced keyframes at irregular times (some GOPs far
-// shorter than a segment, one longer), stereo audio, and a subtitle track
-// whose lines fill the Cues with non-video cue points.
-const KEYS = [0, 1.5, 2.75, 7, 8.25, 9.5, 13, 20.5, 22, 23.25, 27, 28.5, 33, 34.25, 35.5, 40, 41.25];
-const makeFixture = (dir) => {
-  const srt = path.join(dir, "s.srt");
-  const stamp = (s) => `00:00:${String(Math.floor(s)).padStart(2, "0")},${String(Math.round((s % 1) * 1000)).padStart(3, "0")}`;
-  fs.writeFileSync(srt, Array.from({ length: 40 }, (_, i) => `${i + 1}\n${stamp(i + 0.3)} --> ${stamp(i + 0.9)}\nline ${i + 1}\n`).join("\n"));
-  const file = path.join(dir, "fixture.mkv");
-  execFileSync(config.FFMPEG, [
-    "-v", "error", "-f", "lavfi", "-i", "testsrc=duration=44:size=160x90:rate=24",
-    "-f", "lavfi", "-i", "sine=frequency=440:duration=44:sample_rate=48000",
-    "-i", srt,
-    "-map", "0:v", "-map", "1:a", "-map", "2:s",
-    "-c:v", "libx264", "-preset", "ultrafast", "-bf", "2", "-g", "9999", "-keyint_min", "9999", "-sc_threshold", "0",
-    "-force_key_frames", KEYS.join(","), "-pix_fmt", "yuv420p",
-    "-c:a", "ac3", "-b:a", "96k", "-c:s", "srt", file,
-  ]);
-  return file;
-};
-const probePackets = (dir, seg, fmt) => {
-  const input = fmt ? `concat:init.mp4|${seg}` : seg;
-  return execFileSync(config.FFPROBE, ["-v", "error", "-show_entries", "packet=codec_type,pts_time,size,flags", "-of", "csv=p=0", input], { cwd: dir })
-    .toString().split(/\r?\n/).filter(Boolean).map((l) => {
-      const [type, pts, size, flags] = l.split(",");
-      return { type, pts: parseFloat(pts) - TS_OFFSET_SEC, size: +size, key: /K/.test(flags || "") };
-    });
-};
+const { KEYS } = media;
+const fixture = () => { const file = media.irregular(); return { file, buf: fs.readFileSync(file) }; };
+const packetsOf = async (d, k, fmt) => (await media.packets(jit.segPath(d, k, fmt))).map((p) => ({ ...p, pts: p.pts - TS_OFFSET_SEC }));
 
 for (const fmt of [null, "fmp4"]) {
-  test(`real ffmpeg, ${fmt || "mpegts"}: produced segments match the playlist from every start point`, async (t) => {
-    if (!haveX264()) return t.skip("no ffmpeg with libx264 on this machine");
+  test(`real ffmpeg, ${fmt || "mpegts"}: produced segments match the playlist from every start point`, { skip: media.skip }, async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-jitx-"));
     jit._internals.setDeclinedFile(path.join(dir, "declined.json"));
     const dirs = [];
     try {
-      const file = makeFixture(dir);
-      const buf = fs.readFileSync(file);
+      const { file, buf } = fixture();
       const key = `fixture-${fmt || "ts"}-${Date.now()}`;
       const entry = await jit.tableFor(key, bufferRange(buf), buf.length);
       assert.ok(entry, "the fixture has a usable index");
@@ -364,14 +329,15 @@ for (const fmt of [null, "fmp4"]) {
       const late = await produce("late", [T.length - 1]); // straight to the last segment
       const back = await produce("back", [4, 5, 2, 3, 6]); // seek, then seek back and play through the junction
 
-      const sig = (d, k) => {
-        const pk = probePackets(d, path.basename(jit.segPath(d, k, fmt)), fmt);
+      const sig = async (d, k) => {
+        const pk = await packetsOf(d, k, fmt);
         const v = pk.filter((p) => p.type === "video");
         return { v, a: pk.filter((p) => p.type === "audio"), id: v.map((p) => `${Math.round(p.pts * 1000)}:${p.size}`).join(",") };
       };
+      await Promise.all(dirs.flatMap((d) => all.filter((k) => fs.existsSync(jit.segPath(d, k, fmt))).map((k) => sig(d, k)))); // (side by side)
       let videoPackets = 0;
       for (const k of all) {
-        const s = sig(top.d, k);
+        const s = await sig(top.d, k);
         videoPackets += s.v.length;
         assert.ok(s.v[0].key, `segment ${k} opens on a keyframe`);
         assert.ok(Math.abs(s.v[0].pts - T[k].start) <= 0.002, `segment ${k} starts at ${s.v[0].pts}, playlist says ${T[k].start}`);
@@ -383,7 +349,7 @@ for (const fmt of [null, "fmp4"]) {
       assert.equal(videoPackets, 44 * 24, "every frame of the film is in exactly one segment");
       // a segment is the same video whoever produced it
       for (const [h, ks] of [[mid, [3, 4, 5, 6]], [late, [T.length - 1]], [back, [2, 3, 4, 5, 6]]]) {
-        for (const k of ks) assert.equal(sig(h.d, k).id, sig(top.d, k).id, `segment ${k} differs between producers`);
+        for (const k of ks) assert.equal((await sig(h.d, k)).id, (await sig(top.d, k)).id, `segment ${k} differs between producers`);
       }
       assert.ok(back.job.gen >= 2, "the seek back really used a second producer");
       // nothing but the playlist's segments was ever published
@@ -399,20 +365,17 @@ for (const fmt of [null, "fmp4"]) {
       assert.equal(jit.declinedReason(key), null);
     } finally {
       for (const d of dirs) jit._internals.dropJob(d);
-      await new Promise((r) => setTimeout(r, 300)); // let killed producers release their files
-      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      await media.remove(dir);
     }
   });
 }
 
-test("real ffmpeg: a declared keyframe the file never delivers, followed by a true one, is bridged — not declined", async (t) => {
-  if (!haveX264()) return t.skip("no ffmpeg with libx264 on this machine");
+test("real ffmpeg: a declared keyframe the file never delivers, followed by a true one, is bridged — not declined", { skip: media.skip }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-jitx-"));
   jit._internals.setDeclinedFile(path.join(dir, "declined.json"));
   const d = path.join(dir, "job");
   try {
-    const file = makeFixture(dir);
-    const buf = fs.readFileSync(file);
+    const { file, buf } = fixture();
     const key = `damaged-${Date.now()}`;
     const real = await jit.tableFor(key, bufferRange(buf), buf.length);
     // the 3rd boundary names a keyframe that is not delivered (as a corrupt
@@ -439,20 +402,17 @@ test("real ffmpeg: a declared keyframe the file never delivers, followed by a tr
     jit._internals.dropJob(d2);
   } finally {
     jit._internals.dropJob(d);
-    await new Promise((r) => setTimeout(r, 300));
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    await media.remove(dir);
     jit._internals.setDeclinedFile(path.join(os.tmpdir(), "aurora-jit-declined-test.json"));
   }
 });
 
-test("real ffmpeg: an index that lies is declined — fast, and remembered", async (t) => {
-  if (!haveX264()) return t.skip("no ffmpeg with libx264 on this machine");
+test("real ffmpeg: an index that lies is declined — fast, and remembered", { skip: media.skip }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-jitx-"));
   jit._internals.setDeclinedFile(path.join(dir, "declined.json"));
   const d = path.join(dir, "job");
   try {
-    const file = makeFixture(dir);
-    const buf = fs.readFileSync(file);
+    const { file, buf } = fixture();
     const key = `liar-${Date.now()}`;
     const real = await jit.tableFor(key, bufferRange(buf), buf.length);
     // the same playlist, but every boundary from the 3rd on moved to where no
@@ -475,8 +435,7 @@ test("real ffmpeg: an index that lies is declined — fast, and remembered", asy
     assert.match(jit.declinedReason(key), /segment 2/);
   } finally {
     jit._internals.dropJob(d);
-    await new Promise((r) => setTimeout(r, 300));
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    await media.remove(dir);
     jit._internals.setDeclinedFile(path.join(os.tmpdir(), "aurora-jit-declined-test.json"));
   }
 });

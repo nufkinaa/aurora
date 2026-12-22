@@ -69,7 +69,7 @@ const resolveKind = (id, kind) => {
 // server (validators, If-Range, 416, HEAD) is lib/rangeserve.js; how the
 // bytes leave the disk is lib/diskread.js — 1 MB reads that take turns per
 // disk, so many viewers on one hard disk share it fairly instead of making
-// its head jump between them on every 64 KB (measured: STREAMING.md).
+// its head jump between them on every 64 KB (measured).
 const rangeserve = require("../lib/rangeserve");
 const diskread = require("../lib/diskread");
 const disktype = require("../lib/disktype");
@@ -93,7 +93,7 @@ router.get("/stream/video/:id", async (req, res) => {
   // fewer before a player can show a frame. null = as it is on disk.
   // (looked at off the event loop: the index is megabytes — lib/faststart.js buildAsync)
   let plan = null;
-  if (configLib().SERVE_FASTSTART) { try { plan = await faststart.planForAsync(entry.path, stat); } catch { plan = null; } }
+  try { plan = await faststart.planForAsync(entry.path, stat); } catch { plan = null; }
   if (res.destroyed || res.writableEnded) return;
   const etag = rangeserve.etagOf(stat, plan ? "fs" : "");
   const lastModified = rangeserve.lastModifiedOf(stat);
@@ -349,7 +349,7 @@ const artCache = (opts, long) =>
   // (the original sent because the variant queue was full is kept for a
   // minute only: the variant is asked for again once the rush is over)
   opts.shed ? "public, max-age=60" : opts.avifPending ? `public, max-age=${AVIF_PENDING_S}` : `public, max-age=${long}`;
-const sendArt = async (res, file, width, blur, fmt) => {
+const sendArt = async (res, file, width, blur) => {
   const opts = artOpts(res.req, res);
   const v = width || blur ? await imgVariant(file, width, opts) : null;
   const out = v || file;
@@ -386,7 +386,7 @@ router.get("/img/ext", async (req, res) => {
         throw new Error("still being fetched");
       }
     }
-    await sendArt(res, file, req.query.w, req.query.blur, req.query.fmt);
+    await sendArt(res, file, req.query.w, req.query.blur);
   } catch (e) {
     // said out loud: a TV with no pictures is otherwise a silent 502 (2026-10-09)
     // (a picture the catalogue does not have is one line, not one per screen that asks again)
@@ -427,7 +427,7 @@ router.get("/img/poster/:imdbId", async (req, res) => {
     }
     const file = name && require("../media/online").posterFile(name);
     if (!file) return res.status(404).send("No poster");
-    await sendArt(res, file, req.query.w, req.query.blur, req.query.fmt);
+    await sendArt(res, file, req.query.w, req.query.blur);
   } catch {
     if (!res.headersSent) res.status(404).send("No poster");
   }
@@ -439,7 +439,7 @@ router.get("/img/meta/:name", async (req, res) => {
   const file = online.posterFile(req.params.name);
   if (!file) return res.status(404).send("Not found");
   try {
-    await sendArt(res, file, req.query.w, req.query.blur, req.query.fmt); // ?w= as on /img/:id
+    await sendArt(res, file, req.query.w, req.query.blur); // ?w= as on /img/:id
   } catch {
     if (!res.headersSent) res.status(404).send("Not found");
   }
@@ -841,12 +841,18 @@ router.get("/stream/transcode/:id/:ss/index.m3u8", async (req, res) => {
     const snd = soundLib.wantFromQuery(req.query.snd) && remux.soundOf(entry.path, audio, "mc").tag ? "mc" : null;
     const dir = await timed(res, "job", () => remux.ensure(entry.path, req.params.id, { vcodec: v, ss, seek: req.query.seek === "1", fmt, vtag, audio, snd }));
     remux.noteViewer(dir, viewerOf(req)); // whose goodbye may stop it (the bye route below)
+    // which run of the job this is: a job made again starts at its first
+    // segment, and a player far into the old one must move on (js/screens/player.js pingJob)
+    const stamp = remux.jobStamp(dir);
+    if (stamp) res.setHeader("X-Aurora-Job", String(stamp));
     // Segment URIs carry ?v= (and &seg= for fMP4 jobs, &a= for a chosen audio
     // stream, EXT-X-MAP included) so the segment route can resolve this
     // exact job dir.
     const q = `?v=${v}${fmt ? "&seg=fmp4" : ""}${audio ? `&a=${audio}` : ""}${snd ? "&snd=mc" : ""}`;
-    let text = fs
-      .readFileSync(path.join(dir, "index.m3u8"), "utf-8")
+    let made = fs.readFileSync(path.join(dir, "index.m3u8"), "utf-8");
+    // an iPhone's list never stands still while the encoder is paused (remux.js, EDGE_HOLD)
+    if (remux.isApplePlayer(req.get("user-agent"))) made = remux.steadyPlaylist(dir, made);
+    let text = made
       .split("\n")
       .map((line) => {
         const t = line.trim();

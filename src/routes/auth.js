@@ -9,7 +9,7 @@
 // one-time hand-off code, /google/app-start + /google/app-finish), a password
 // required for every sign-up (Google too), a first password asked of
 // Google-only profiles, self-service password reset (/reset/*), and errors
-// that name the field they belong to. docs/auth-round.md is the contract.
+// that name the field they belong to.
 const express = require("express");
 const crypto = require("crypto");
 const config = require("../config");
@@ -58,7 +58,7 @@ const newSession = (req, profileId, via) =>
 // keeps blurring on the box against an older one.
 // `imgFmt`: the formats ?fmt= understands on those blurred variants, and the
 // promise that the width ladder reaches 1920 (the TV's title-page backdrop
-// through /img/ext?w=) — docs/qa/native-bench/ART-FORMAT-PLAN.md.
+// through /img/ext?w=).
 // `imgHosts`: hosts /img/ext proxies that older servers did not
 // (lib/imghosts.js ADDED_HOSTS) — the TV sends a picture from one of them
 // through the proxy only when the server lists it here.
@@ -483,10 +483,7 @@ router.post("/api/auth/device/poll", (req, res) => {
 });
 
 // ---------- admin ----------
-const adminOnly = (req, res, next) => {
-  if (!realtime.isAdmin(req)) return res.status(403).json({ error: "Admin access required" });
-  next();
-};
+const { adminOnly } = realtime;
 
 // The sign-in rollout switch, LIVE — no restart, no config edits. Leaving
 // "open" takes a one-time backup of profiles.json (claiming writes into it).
@@ -511,11 +508,6 @@ router.post("/api/admin/auth-mode", adminOnly, (req, res) => {
   authmode.set(target);
   console.log(`[auth] mode -> ${target} (set from the admin panel)`);
   res.json({ ok: true, mode: target });
-});
-
-// Per-profile sign-in roster for the admin panel (claimed pills etc.).
-router.get("/api/admin/signin", adminOnly, (req, res) => {
-  res.json({ profiles: profiles.signinList() });
 });
 
 // Hand a profile a fresh password (someone forgot theirs, or a passwordless
@@ -791,11 +783,7 @@ router.get("/api/auth/google/app-start", (req, res) => {
 // Hand-off codes for the phone: sha256(code) -> { challenge, outcome, expiresAt }.
 // Memory only, 3 minutes, single use (burnt on the first try, right or wrong).
 const handoffs = new Map();
-const HANDOFF_TTL = () => {
-  // (a private test instance may shorten it, to test "expired")
-  const t = Number(process.env.AURORA_AUTH_HANDOFF_TTL_MS);
-  return google.mockActive() && t > 0 ? t : 3 * 60 * 1000;
-};
+const HANDOFF_TTL_MS = 3 * 60 * 1000;
 const sha = (s) => crypto.createHash("sha256").update(String(s)).digest("hex");
 const usedHandoffs = new Map(); // sha -> when used (to say "used" rather than "expired")
 
@@ -836,7 +824,7 @@ router.get("/api/auth/google/web-callback", async (req, res) => {
     gStates.delete(stateKey);
     const code = crypto.randomBytes(32).toString("base64url");
     for (const [k, v] of handoffs) if (v.expiresAt < Date.now()) handoffs.delete(k);
-    handoffs.set(sha(code), { challenge: st.app.challenge, outcome: st.outcome, expiresAt: Date.now() + HANDOFF_TTL() });
+    handoffs.set(sha(code), { challenge: st.app.challenge, outcome: st.outcome, expiresAt: Date.now() + HANDOFF_TTL_MS });
     return res.redirect(`aurora-phone://auth/google?code=${encodeURIComponent(code)}`);
   }
   page("Done. You can close this window.");

@@ -1,5 +1,5 @@
 // The phone's sign-in, request-access, Google and password-reset screens: their
-// words (docs/auth-round.md section 2, the same on the website and the TV) and
+// words (the same on the website and the TV) and
 // every decision they make. PURE - no React Native, no api calls - so jest holds
 // them to the contract (__tests__/logic/phone-auth.test.ts).
 import {MIN_PASSWORD, passwordProblem, tooManyWords} from '../../passRules';

@@ -1,4 +1,4 @@
-// "Report a problem" carries what the viewer did before (docs/report-trail.md):
+// "Report a problem" carries what the viewer did before:
 // the last steps, facts about the device, the player's state and the last
 // requests — and never anything typed but the search that was run. The sheet
 // says so, shows it under "See what will be sent", and the admin reads it as

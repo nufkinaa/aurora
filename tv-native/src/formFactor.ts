@@ -1,4 +1,4 @@
-// WHICH APP IS RUNNING: the TV app or the phone app (docs/android-phone/PLAN.md).
+// WHICH APP IS RUNNING: the TV app or the phone app.
 // Both are built from this one codebase. The phone app's entry
 // (index.phone.js) imports src/phone/mark.ts before anything else, which sets
 // the flag below; the TV app never does, so on the TV `isPhone()` is false

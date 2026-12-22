@@ -10,66 +10,30 @@ import android.graphics.PorterDuffColorFilter
 import android.graphics.RectF
 import android.graphics.Shader
 import com.auroratv.R
+import com.auroratv.ui.UiTheme
 import com.auroratv.ui.anim.AuroraClock
 import com.auroratv.ui.anim.AuroraDriver
 import com.auroratv.ui.anim.AuroraTiming
-import com.auroratv.ui.anim.Interpolation
+import com.auroratv.ui.anim.alpha8
+import com.auroratv.ui.anim.mix
 import com.auroratv.ui.image.AuroraBitmaps
-import com.auroratv.ui.qa.AuroraQa
 import com.auroratv.ui.rail.RailLink
 import com.auroratv.ui.rail.RailMath
-import com.facebook.react.bridge.ReactContext
 import com.facebook.react.uimanager.PixelUtil
-import com.facebook.react.uimanager.UIManagerHelper
 import com.facebook.react.views.view.ReactViewGroup
 
 /**
- * "AuroraRailPanel" — the nav rail's drawing and its slide (P5;
- * src/specs/AuroraRailPanelNativeComponent.ts). One component, mounted twice by NavRail.tsx,
- * exactly where its two `Animated.View`s stand:
+ * "AuroraRailPanel": the nav rail's drawing and its slide, under its React children. NavRail.tsx
+ * mounts it twice and keeps the key logic.
  *
- * `part="strip"` — the collapsed strip (`styles.strip`, always mounted). It draws the scrim
- *   (NavRail.tsx `Scrim`: an SVG rect filled #080910 0.9 → 0, left to right) under its React
- *   children — the mark and the dots, still RN — and it OWNS `slide`: the 280 ms
- *   `bezier(0.2, 0.7, 0.2, 1)` timing NavRail.tsx ran on an Animated.Value now runs here
- *   ([AuroraTiming]) from the `open` / `closing` props:
- *     open && !closing  → toward 1      (the `[open]` effect)
- *     closing           → toward 0, then `onSlideEnd {open: false}` (close()'s callback)
- *     !open             → 0 at once     (instantClose's `slide.setValue(0)`)
- *   Its own opacity is `1 - slide`.
+ * `strip`: the collapsed rail, always mounted. It draws a scrim and owns the slide, driven by `open`
+ * and `closing`; it fades out as the panel comes in.
  *
- * `part="panel"` — the open panel (`styles.panel`, mounted only while the rail is open). It
- *   follows the strip's `slide` through the [RailLink] — `translateX` [-288, 0] dp — and
- *   draws, under its React children (the focus guide with the items, still RN):
- *     1. the body        #0a0b14 + linear-gradient(165deg, …), 240 dp wide          (panelBody)
- *     2. the body again  at opacity `slide`, with the two moving glows clipped to it
- *                        and the edge ramp over them                    (panelBody + RailHues)
- *     3. the feather     an SVG rect, #0a0b14 1 → 0.55 @0.45 → 0, 48 dp     (panelFeather)
- *   and runs the hue loops: `a` 8 s and `b` 10.5 s each way on `Easing.inOut(Easing.sin)`,
- *   not started when `lite`, held at phase 0.37 under the QA freeze (qa.ts runLoop).
- *
- * The rail's KEY LOGIC is not here: opening, closing, wrapping, traps, focus restore and
- * arm-to-switch stay in NavRail.tsx (00-plan.md P5); the items are its `Focusable`s.
- *
- * DRAWN AS THE JS DRAWS IT.
- *  - The SVG gradients: react-native-svg rasterises into a software bitmap the size of the
- *    view with an `android.graphics.LinearGradient` in objectBoundingBox units and paints
- *    that bitmap. So does [gradientRow] — one software row (the ramp is horizontal, so
- *    every row is the same), stretched down the view.
- *  - The CSS gradients: React Native's own gradient line ([RailMath.gradientLine]) on an
- *    anti-aliased fill paint, as BackgroundImageDrawable draws a single tile.
- *  - Alpha: no view involved has overlapping rendering, so HWUI multiplies each view's
- *    alpha into each op, truncating to 8 bits, innermost first ([Interpolation.alpha8]):
- *    a glow is `floor(floor(255 * opacity) * slide)`, the second body `floor(255 * slide)`.
- *    The strip's own alpha is this view's `alpha` — HWUI applies it to the scrim and to the
- *    children exactly as it did for the Animated.View.
- *  - A glow: glow.png stretched over its 440 / 460 dp box, tinted SRC_IN, moved by
- *    translate then scale about the box's centre — the matrix RN's
- *    `[{translateX}, {translateY}, {scale}]` decomposes to.
+ * `panel`: the open rail, mounted only while open. It follows the strip's slide through the
+ * [RailLink] and draws the body, two drifting glows, and a feather at its right edge.
  */
 class AuroraRailPanelView(context: Context) : ReactViewGroup(context), RailLink.Listener {
 
-  // ---- props (AuroraRailPanelManager) ------------------------------------------------------
   var part = PART_STRIP
   var linkProp = ""
   var open = false
@@ -88,18 +52,16 @@ class AuroraRailPanelView(context: Context) : ReactViewGroup(context), RailLink.
       val d = timing ?: return true
       slide = d.step(frameTimeNanos, slide)
       applySlide()
-      link?.publish(frameTimeNanos, slide)
-      AuroraClock.trace(frameTimeNanos, TRACE_SLIDE, slide)
-      AuroraClock.trace(frameTimeNanos, TRACE_STRIP, RailMath.stripAlpha(slide))
+      link?.publish(slide)
       if (d.finished) {
         timing = null
-        if (phase == CLOSING) dispatchSlideEnd(false)
+        if (phase == CLOSING) emit("topSlideEnd") { putBoolean("open", false) }
       }
       return d.finished
     }
   }
 
-  // ---- the hues (panel) --------------------------------------------------------------------
+  // ---- the glows' drift (panel) --------------------------------------------------------------------
   private class Loop(val frames: DoubleArray) {
     var value = 0.0
     var timing: AuroraTiming? = null
@@ -111,7 +73,7 @@ class AuroraRailPanelView(context: Context) : ReactViewGroup(context), RailLink.
       timing = AuroraTiming(frames, 1.0)
     }
 
-    /** `Animated.loop(Animated.sequence([timing → 1, timing → 0]))`: each leg a fresh timing. */
+    /** 0 → 1 → 0, for ever. */
     fun step(frameTimeNanos: Long) {
       val d = timing ?: return
       value = d.step(frameTimeNanos, value)
@@ -125,16 +87,12 @@ class AuroraRailPanelView(context: Context) : ReactViewGroup(context), RailLink.
   private var huesStarted = false
   private var loopA: Loop? = null
   private var loopB: Loop? = null
-  private var hueA = 0.0
-  private var hueB = 0.0
   private val hueDriver = object : AuroraDriver {
     override fun step(frameTimeNanos: Long): Boolean {
       val a = loopA ?: return true
       val b = loopB ?: return true
       a.step(frameTimeNanos)
       b.step(frameTimeNanos)
-      hueA = a.value
-      hueB = b.value
       invalidate()
       return false
     }
@@ -146,11 +104,10 @@ class AuroraRailPanelView(context: Context) : ReactViewGroup(context), RailLink.
   private val gradientPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
   private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
   private val rowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-  private val violetPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG).apply {
-    colorFilter = PorterDuffColorFilter(RailMath.VIOLET_TINT, PorterDuff.Mode.SRC_IN)
-  }
-  private val greenPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG).apply {
-    colorFilter = PorterDuffColorFilter(RailMath.GREEN_TINT, PorterDuff.Mode.SRC_IN)
+  private val glowPaintA = glowPaint(UiTheme.railHueA)
+  private val glowPaintB = glowPaint(UiTheme.railHueB)
+  private fun glowPaint(tint: Int) = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG).apply {
+    colorFilter = PorterDuffColorFilter(tint, PorterDuff.Mode.SRC_IN)
   }
   private var row: Bitmap? = null
   private var rowW = 0
@@ -158,22 +115,20 @@ class AuroraRailPanelView(context: Context) : ReactViewGroup(context), RailLink.
   private var bodyShaderH = 0
   private var edgeShaderW = 0
 
-  // =========================================================================================
-  // Props
-  // =========================================================================================
+  // ---- props ---------------------------------------------------------------------------------------
 
   fun applyProps() {
     if (linkProp != linkKey) {
       dropLink()
       linkKey = linkProp
       if (linkKey.isNotEmpty()) {
-        val l = RailLink.acquire(linkKey)
+        val l = RailLink.links.acquire(linkKey)
         link = l
         if (part == PART_PANEL) {
           l.add(this)
           slide = l.slide
         } else {
-          l.publish(0L, slide)
+          l.publish(slide)
         }
       }
     }
@@ -181,17 +136,16 @@ class AuroraRailPanelView(context: Context) : ReactViewGroup(context), RailLink.
     applySlide()
   }
 
-  /** The three things NavRail.tsx did to `slide`. */
   private fun applyOpen() {
     when {
       !open -> {
-        // instantClose (or the commit after a finished close): `slide.setValue(0)`
+        // shut at once (or the commit after a finished close)
         phase = SHUT
         if (timing != null || slide != 0.0) {
           timing = null
           AuroraClock.remove(slideDriver)
           slide = 0.0
-          link?.publish(0L, slide)
+          link?.publish(slide)
         }
       }
       closing -> if (phase != CLOSING) {
@@ -200,65 +154,48 @@ class AuroraRailPanelView(context: Context) : ReactViewGroup(context), RailLink.
       }
       else -> if (phase != OPEN) {
         phase = OPEN
-        // (QA `freeze on,mid`: the slide in stops half way — NavRail.tsx's [open] effect does the same)
-        animateTo(if (AuroraQa.mid) 0.5 else 1.0)
+        animateTo(1.0)
       }
     }
   }
 
   private fun animateTo(to: Double) {
-    timing = AuroraTiming(RailMath.SLIDE_FRAMES, to)
+    timing = AuroraTiming(UiTheme.slideFrames, to)
     AuroraClock.add(slideDriver)
   }
 
-  /** RailHues' effect: nothing when lite; held at 0.37 while frozen; else the two loops. */
   private fun startHues() {
     if (huesStarted) return
     huesStarted = true
     if (lite) return
-    if (AuroraQa.frozen) {
-      hueA = RailMath.FROZEN_PHASE
-      hueB = RailMath.FROZEN_PHASE
-      return
-    }
-    loopA = Loop(RailMath.HUE_A_FRAMES).also { it.start() }
-    loopB = Loop(RailMath.HUE_B_FRAMES).also { it.start() }
+    loopA = Loop(HUE_A_FRAMES).also { it.start() }
+    loopB = Loop(HUE_B_FRAMES).also { it.start() }
     AuroraClock.add(hueDriver)
   }
 
   private fun dropLink() {
     link?.remove(this)
-    if (linkKey.isNotEmpty()) RailLink.release(linkKey)
+    if (linkKey.isNotEmpty()) RailLink.links.release(linkKey)
     link = null
     linkKey = ""
   }
 
-  override fun onRailSlide(frameTimeNanos: Long, slide: Double) {
+  override fun onRailSlide(slide: Double) {
     this.slide = slide
     applySlide()
   }
 
   private fun applySlide() {
     if (part == PART_STRIP) {
-      val a = RailMath.stripAlpha(slide).toFloat()
+      val a = mix(slide, 1.0, 0.0).toFloat()
       if (alpha != a) alpha = a
     } else {
-      translationX = PixelUtil.toPixelFromDIP(RailMath.panelTx(slide).toFloat())
+      translationX = PixelUtil.toPixelFromDIP(mix(slide, -(UiTheme.railOpen + UiTheme.railFeather), 0.0).toFloat())
       invalidate()
     }
   }
 
-  private fun dispatchSlideEnd(open: Boolean) {
-    val ctx = context as? ReactContext ?: return
-    try {
-      UIManagerHelper.getEventDispatcherForReactTag(ctx, id)
-        ?.dispatchEvent(RailSlideEndEvent(UIManagerHelper.getSurfaceId(ctx), id, open))
-    } catch (_: Throwable) {}
-  }
-
-  // =========================================================================================
-  // Drawing — under the React children
-  // =========================================================================================
+  // ---- drawing — under the React children ----------------------------------------------------------
 
   override fun dispatchDraw(canvas: Canvas) {
     val w = width
@@ -269,34 +206,39 @@ class AuroraRailPanelView(context: Context) : ReactViewGroup(context), RailLink.
     super.dispatchDraw(canvas)
   }
 
-  /** `<Scrim width={nav.rail} />`: the whole strip, #080910 0.9 → 0. */
   private fun drawStrip(canvas: Canvas, w: Int, h: Int) {
-    val bmp = gradientRow(w, RailMath.SCRIM_COLORS, RailMath.SCRIM_STOPS) ?: return
+    val c = UiTheme.railScrim
+    val bmp = gradientRow(w, intArrayOf(UiTheme.fade(c, 0.9), UiTheme.fade(c, 0.0)), floatArrayOf(0f, 1f)) ?: return
     rect.set(0f, 0f, w.toFloat(), h.toFloat())
     canvas.drawBitmap(bmp, null, rect, rowPaint)
   }
 
   private fun drawPanel(canvas: Canvas, w: Int, h: Int) {
     val density = PixelUtil.toPixelFromDIP(1f).toDouble()
-    val bodyW = minOf(w, RailMath.px(RailMath.RAIL_OPEN, density))
+    val body = UiTheme.railBody
+    val bodyW = minOf(w, RailMath.px(UiTheme.railOpen, density))
     val hf = h.toFloat()
 
-    // ---- panelBody, twice: opaque, then again at `slide` with the hues inside it ----
+    // the body twice: opaque, then again at `slide` with the glows inside it
     if (bodyShaderW != bodyW || bodyShaderH != h) {
       bodyShaderW = bodyW
       bodyShaderH = h
-      val line = RailMath.gradientLine(RailMath.BODY_ANGLE, bodyW.toFloat(), hf)
+      val line = RailMath.gradientLine(165.0, bodyW.toFloat(), hf)
       gradientPaint.shader =
-        LinearGradient(line[0], line[1], line[2], line[3], RailMath.BODY_COLORS, RailMath.BODY_STOPS, Shader.TileMode.CLAMP)
+        LinearGradient(
+          line[0], line[1], line[2], line[3],
+          intArrayOf(UiTheme.fade(UiTheme.railHueA, 0.2), UiTheme.fade(body, 0.0), UiTheme.fade(UiTheme.railHueB, 0.12)),
+          floatArrayOf(0f, 0.46f, 1f), Shader.TileMode.CLAMP,
+        )
     }
     val save = canvas.save()
-    canvas.clipRect(0f, 0f, bodyW.toFloat(), hf) // overflow: 'hidden'
-    fillPaint.color = RailMath.BODY_COLOR
+    canvas.clipRect(0f, 0f, bodyW.toFloat(), hf)
+    fillPaint.color = body
     canvas.drawRect(0f, 0f, bodyW.toFloat(), hf, fillPaint)
     gradientPaint.alpha = 255
     canvas.drawRect(0f, 0f, bodyW.toFloat(), hf, gradientPaint)
 
-    val over = Interpolation.alpha8(slide)
+    val over = alpha8(slide)
     if (over > 0) {
       fillPaint.alpha = over
       canvas.drawRect(0f, 0f, bodyW.toFloat(), hf, fillPaint)
@@ -306,40 +248,34 @@ class AuroraRailPanelView(context: Context) : ReactViewGroup(context), RailLink.
     }
     canvas.restoreToCount(save)
 
-    // ---- the feather: the rest of the panel's width, beside the body ----
     val featherW = w - bodyW
     if (featherW > 0) {
-      val bmp = gradientRow(featherW, RailMath.FEATHER_COLORS, RailMath.FEATHER_STOPS) ?: return
+      val bmp = gradientRow(
+        featherW,
+        intArrayOf(UiTheme.fade(body, 1.0), UiTheme.fade(body, 0.55), UiTheme.fade(body, 0.0)), floatArrayOf(0f, 0.45f, 1f),
+      ) ?: return
       rect.set(bodyW.toFloat(), 0f, w.toFloat(), hf)
       canvas.drawBitmap(bmp, null, rect, rowPaint)
     }
   }
 
-  /** RailHues: the two glows, then `huesEdge` over them — all inside the second body's `slide` alpha. */
+  /** The two glows, then a ramp over the body's right half so they never reach the page. */
   private fun drawHues(canvas: Canvas, bodyW: Int, h: Int, density: Double, over: Int) {
-    val glow = AuroraBitmaps.raw(context, R.drawable.aurora_glow)
-    val heightDp = h / density
-    if (glow != null) {
-      val v = RailMath.violet(hueA, hueB)
-      drawGlow(
-        canvas, glow, violetPaint, v, over, density,
-        RailMath.VIOLET_LEFT, RailMath.VIOLET_TOP, RailMath.VIOLET_SIZE,
-      )
-      val g = RailMath.green(hueA, hueB)
-      drawGlow(
-        canvas, glow, greenPaint, g, over, density,
-        RailMath.GREEN_LEFT, heightDp - RailMath.GREEN_BOTTOM - RailMath.GREEN_SIZE, RailMath.GREEN_SIZE,
-      )
+    AuroraBitmaps.raw(context, R.drawable.aurora_glow)?.let { glow ->
+      val a = loopA?.value ?: 0.0
+      val b = loopB?.value ?: 0.0
+      rect.box(density, left = -170.0, top = -150.0, size = 440.0)
+      drawGlow(canvas, glow, glowPaintA, mix(a, 0.26, 0.46), mix(a, -14.0, 26.0), mix(b, -10.0, 34.0), mix(a, 1.0, 1.14))
+      rect.box(density, left = -150.0, top = h / density + 190.0 - 460.0, size = 460.0)
+      drawGlow(canvas, glow, glowPaintB, mix(b, 0.18, 0.36), mix(b, 22.0, -18.0), mix(a, 16.0, -30.0), mix(b, 1.08, 0.96))
     }
-    // huesEdge: the right `round(railOpen * 0.5)` dp of the body, clear → the body's colour
-    val edgeLeft = RailMath.px(RailMath.RAIL_OPEN - RailMath.EDGE, density)
+    val edgeLeft = RailMath.px(UiTheme.railOpen / 2, density)
     val edgeW = bodyW - edgeLeft
     if (edgeW > 0) {
       if (edgeShaderW != edgeW) {
         edgeShaderW = edgeW
-        val line = RailMath.gradientLine(RailMath.EDGE_ANGLE, edgeW.toFloat(), h.toFloat())
-        edgePaint.shader =
-          LinearGradient(line[0], line[1], line[2], line[3], RailMath.EDGE_COLORS, RailMath.EDGE_STOPS, Shader.TileMode.CLAMP)
+        val body = UiTheme.railBody
+        edgePaint.shader = LinearGradient(0f, 0f, edgeW.toFloat(), 0f, UiTheme.fade(body, 0.0), body, Shader.TileMode.CLAMP)
       }
       edgePaint.alpha = over
       val save = canvas.save()
@@ -349,33 +285,25 @@ class AuroraRailPanelView(context: Context) : ReactViewGroup(context), RailLink.
     }
   }
 
-  private fun drawGlow(
-    canvas: Canvas, glow: Bitmap, paint: Paint, g: RailMath.Glow, over: Int, density: Double,
-    leftDp: Double, topDp: Double, sizeDp: Double,
-  ) {
-    val alpha = Interpolation.alpha8(slide, Interpolation.alpha8(g.alpha))
-    if (alpha <= 0 || over <= 0) return
-    // the box Yoga lays the <Animated.Image> out in: each edge on the pixel grid
-    rect.set(
-      RailMath.px(leftDp, density).toFloat(),
-      RailMath.px(topDp, density).toFloat(),
-      RailMath.px(leftDp + sizeDp, density).toFloat(),
-      RailMath.px(topDp + sizeDp, density).toFloat(),
-    )
+  /** A glow's box, in dp, on the pixel grid. */
+  private fun RectF.box(density: Double, left: Double, top: Double, size: Double) = set(
+    RailMath.px(left, density).toFloat(), RailMath.px(top, density).toFloat(),
+    RailMath.px(left + size, density).toFloat(), RailMath.px(top + size, density).toFloat(),
+  )
+
+  /** The glow in [rect], moved by `tx`, `ty` (dp) and scaled about its centre. */
+  private fun drawGlow(canvas: Canvas, glow: Bitmap, paint: Paint, opacity: Double, tx: Double, ty: Double, scale: Double) {
+    val alpha = alpha8(slide, alpha8(opacity))
+    if (alpha <= 0) return
     paint.alpha = alpha
     val save = canvas.save()
-    canvas.translate(PixelUtil.toPixelFromDIP(g.tx.toFloat()), PixelUtil.toPixelFromDIP(g.ty.toFloat()))
-    canvas.scale(g.scale.toFloat(), g.scale.toFloat(), rect.centerX(), rect.centerY())
+    canvas.translate(PixelUtil.toPixelFromDIP(tx.toFloat()), PixelUtil.toPixelFromDIP(ty.toFloat()))
+    canvas.scale(scale.toFloat(), scale.toFloat(), rect.centerX(), rect.centerY())
     canvas.drawBitmap(glow, null, rect, paint)
     canvas.restoreToCount(save)
   }
 
-  /**
-   * A horizontal SVG gradient `w` px wide as react-native-svg makes it: rasterised by the
-   * software canvas into an ARGB_8888 bitmap (SvgView.drawOutput), the `<Rect>` filled with
-   * `LinearGradient(0, 0, w, 0, colors, stops, CLAMP)` on an anti-aliased fill paint
-   * (Brush.setupPaint, objectBoundingBox). One row: the ramp does not vary down the view.
-   */
+  /** One row of a horizontal gradient, to be stretched down the view. */
   private fun gradientRow(w: Int, colors: IntArray, stops: FloatArray): Bitmap? {
     row?.let { if (rowW == w && !it.isRecycled) return it }
     return try {
@@ -393,9 +321,7 @@ class AuroraRailPanelView(context: Context) : ReactViewGroup(context), RailLink.
     }
   }
 
-  // =========================================================================================
-  // Lifecycle
-  // =========================================================================================
+  // ---- lifecycle -----------------------------------------------------------------------------------
 
   /** Fabric view recycling: nothing of the old node may survive. */
   fun resetForRecycle() {
@@ -404,8 +330,6 @@ class AuroraRailPanelView(context: Context) : ReactViewGroup(context), RailLink.
     slide = 0.0
     phase = SHUT
     huesStarted = false
-    hueA = 0.0
-    hueB = 0.0
     alpha = 1f
     translationX = 0f
     row = null
@@ -426,7 +350,7 @@ class AuroraRailPanelView(context: Context) : ReactViewGroup(context), RailLink.
     // a strip that goes away takes its panel's slide with it (the rail is gone)
     if (part == PART_STRIP && slide != 0.0) {
       slide = 0.0
-      link?.publish(0L, 0.0)
+      link?.publish(0.0)
     }
     dropLink()
   }
@@ -435,9 +359,8 @@ class AuroraRailPanelView(context: Context) : ReactViewGroup(context), RailLink.
     const val PART_STRIP = "strip"
     const val PART_PANEL = "panel"
 
-    /** PROTOCOL.md §4. The JS rail traces the same ids. */
-    const val TRACE_SLIDE = "rail.slide"
-    const val TRACE_STRIP = "rail.strip"
+    private val HUE_A_FRAMES by lazy { AuroraTiming.sample(8000.0, RailMath::sinInOut) }
+    private val HUE_B_FRAMES by lazy { AuroraTiming.sample(10500.0, RailMath::sinInOut) }
 
     private const val SHUT = 0
     private const val OPEN = 1

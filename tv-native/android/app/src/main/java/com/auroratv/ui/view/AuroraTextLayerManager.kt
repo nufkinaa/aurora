@@ -5,10 +5,7 @@ import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.views.view.ReactViewGroup
 import com.facebook.react.views.view.ReactViewManager
 
-/**
- * The ViewManager of "AuroraTextLayer" (src/specs/AuroraTextLayerNativeComponent.ts; render
- * switch `herotext`). ReactViewManager, so every View prop keeps RN's own setter.
- */
+/** src/specs/AuroraTextLayerNativeComponent.ts. */
 @ReactModule(name = AuroraTextLayerManager.NAME)
 class AuroraTextLayerManager : ReactViewManager() {
 

@@ -20,7 +20,7 @@ test("readAllAsync reads the shipped list exactly as readAll does", async () => 
   const a = franchises.readAll();
   const b = await franchises.readAllAsync();
   assert.ok(a.length >= 100);
-  assert.deepStrictEqual(b, a);
+  assert.equal(JSON.stringify(b), JSON.stringify(a)); // (deepStrictEqual takes seconds over 165 lists)
 });
 
 test("readAllAsync matches readAll on broken and odd files too", async () => {

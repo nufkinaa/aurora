@@ -29,7 +29,7 @@ const readCookie = (req) => {
 
 // Secure is added automatically on HTTPS origins (nufurora.com behind a valid
 // cert); on the LAN's plain HTTP it can't be — that's the honest ceiling of
-// this deployment, per findings/auth.md §4.
+// this deployment.
 // "Keep me signed in on this device": the website says it with every sign-in
 // as `keep`. true, or not said (the apps): 90 days from the last use. false:
 // this visit only, and the cookie goes with the browser.
@@ -154,7 +154,7 @@ const profileAllowed = (req, profileId) => {
 };
 
 module.exports = {
-  appKind, trustedForReset, RECENT_PROOF_MS, TRUSTED_DAYS,
+  appKind, trustedForReset,
   COOKIE,
   isHttps,
   readCookie,

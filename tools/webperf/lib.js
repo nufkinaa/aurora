@@ -1,7 +1,7 @@
 // Shared by tools/webperf: the browser (the machine's own Chrome through
 // playwright-core, channel "chrome"), the devices and lines, a signed-in page,
 // small statistics. The instance (a private, throwaway Aurora with a large
-// made-up catalogue) is tools/mobile-perf's — see its README.
+// made-up catalogue) is instance.js — see README.md.
 "use strict";
 const fs = require("fs");
 const path = require("path");

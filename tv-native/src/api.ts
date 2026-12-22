@@ -268,7 +268,7 @@ export type HeroItem = {
   cta?: boolean;
 };
 
-// [household] what a recommended card carries (docs/qa/household-recs/DESIGN.md "API")
+// [household] what a recommended card carries
 export type HouseholdFrom = {id: string; name: string; note?: string; at: number};
 export type HouseholdHh = {key: string; from: HouseholdFrom[]; count?: number; at?: number; unseen?: boolean; note?: string; noteBy?: string};
 export type HouseholdSentTo = {id: string; name: string; status: string; at: number; note?: string};
@@ -671,7 +671,7 @@ export type DiscoverMeta = HeroItem & {
 export type OfflineOption = {quality: string; label: string; detail?: string; sizeBytes: number; estimated?: boolean; instant?: boolean; note?: string; ready?: boolean};
 // One sound of a file, as /api/offline/options lists them (only when there are several).
 export type OfflineSound = {index: number; language?: string | null; title?: string | null; codec?: string | null; channels?: number; commentary?: boolean};
-// A wish (docs/offline-wishes.md): this device waits for a title the library does not hold yet.
+// A wish (docs/downloads.md): this device waits for a title the library does not hold yet.
 export type OfflineWish = {
   id: string;
   profileId?: string;
@@ -759,7 +759,7 @@ export type MyDownload = DownloadJob & {
   replaceWait?: boolean;
   // who cancelled it: the person who asked, or the admin (null on older jobs)
   canceledBy?: 'self' | 'admin' | null;
-  // downloads v2 (server docs/downloads-v2.md): the plain sentence about what
+  // downloads v2 (server docs/downloads.md): the plain sentence about what
   // is happening ("No one is sharing this copy right now — trying another"),
   // when a waiting job tries again, and the time left at its recent speed
   note?: string | null;
@@ -1838,9 +1838,7 @@ export const api = {
   // The player's start-up tuning, as this server's admin set it (the
   // server's lib/tvtuning.js). {} — or no answer at all, from a server that
   // predates it — keeps the app's own values. See playback/tuning.ts.
-  // `model` (Build.MODEL) lets the admin turn the rendering switches on for one
-  // kind of TV (`tvRender.models`, lib/tvtuning.js); a server that predates it
-  // ignores the query.
+  tvTuning: () => request<Record<string, unknown>>('/api/tv/tuning'),
   // A library file's keyframe times (the server's lib/tvkeys.js): the player
   // lands a resume on one (playback/keyframes.ts). Kept 10 minutes — a file's
   // keyframes do not move; a server that predates the route answers 404.
@@ -1848,8 +1846,6 @@ export const api = {
     memo(`/api/tv/keyframes/${encodeURIComponent(id)}`, 600000, () =>
       request<{v: number; keys: number[] | null}>(`/api/tv/keyframes/${encodeURIComponent(id)}`),
     ),
-  tvTuning: (model?: string | null) =>
-    request<Record<string, unknown>>(`/api/tv/tuning${model ? `?model=${encodeURIComponent(String(model).slice(0, 40))}` : ''}`),
   // Hide a show's synthesized "up next" card. clearProgress can't (the card's
   // id is the NEXT episode's; the progress row lives under the previous one).
   dismissUpNext: (profileId: string, showId: string, episodeId: string) =>
@@ -2211,7 +2207,7 @@ export const api = {
   // DownloadManager — phone/offline/). `hevc`: this device plays HEVC, so the
   // original may be a plain repackage. Cancel: the copy stops when nobody else waits.
   // `a`: the file's n-th sound (0 = the first, as before) — one copy, one sound
-  // (docs/offline-wishes.md, round 2); `audio` lists them when there are several.
+  // (docs/downloads.md); `audio` lists them when there are several.
   offlineOptions: (id: string, hevc: boolean) =>
     request<{options: OfflineOption[]; audio?: OfflineSound[]; duration?: number; error?: string}>(`/api/offline/options/${encodeURIComponent(id)}${hevc ? '?hevc=1' : ''}`),
   offlinePrepare: (id: string, q: string, hevc: boolean, a = 0) =>
@@ -2220,7 +2216,7 @@ export const api = {
     request<OfflineStatus>(`/api/offline/status/${encodeURIComponent(id)}?q=${encodeURIComponent(q)}${a > 0 ? `&a=${a}` : ''}${hevc ? '&hevc=1' : ''}`),
   offlineCancel: (id: string, q: string, a = 0) => post<OfflineStatus>(`/api/offline/cancel/${encodeURIComponent(id)}?q=${encodeURIComponent(q)}${a > 0 ? `&a=${a}` : ''}`, {}),
   // [offline-phone] "Save it to this device as soon as it is on the server" — a wish
-  // (docs/offline-wishes.md): this device's, the size sheet before the file exists, make
+  // (docs/downloads.md): this device's, the size sheet before the file exists, make
   // one, cancel / dismiss one, and "saved here" (the wish ends).
   offlineWishes: (profileId: string, deviceId: string) =>
     request<{wishes: OfflineWish[]}>(`/api/profiles/${encodeURIComponent(profileId)}/offline-wishes?device=${encodeURIComponent(deviceId)}`),

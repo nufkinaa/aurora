@@ -5,11 +5,7 @@ import com.auroratv.ui.card.CardGeometry.Line
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * `cardtext`'s box layout (CardGeometry.kt) against Yoga's results for Card.tsx's styles,
- * worked out by hand at the Mi TV's density 2 (and one at 1.5, where the rounding shows).
- * A poster card's padding box: 124 − 2 × 1 = 122 × 184 dp = 244 × 368 px.
- */
+/** Yoga's results for a card's styles, worked out by hand at density 2 (and one at 1.5). */
 class CardGeometryTest {
   private val s = 2.0
   private val root = CardGeometry.root(244, 368)

@@ -411,7 +411,7 @@ export const api = {
   offlineCancel: (id, q) => post(`/api/offline/cancel/${encodeURIComponent(id)}?q=${encodeURIComponent(q || "720")}`, {}),
   // asked through the service worker so it keeps the answer for an offline boot (offline.js)
   warmOffline: (url) => json(url, { cache: "no-store" }),
-  // "save it to this device too" before the server has it (docs/offline-wishes.md)
+  // "save it to this device too" before the server has it (docs/downloads.md)
   offlineWishes: (profileId, deviceId) => json(`/api/profiles/${encodeURIComponent(profileId)}/offline-wishes?device=${encodeURIComponent(deviceId)}`, { cache: "no-store" }),
   offlineWishAdd: (profileId, body) => post(`/api/profiles/${encodeURIComponent(profileId)}/offline-wishes`, body),
   offlineWishRemove: (profileId, wishId) => json(`/api/profiles/${encodeURIComponent(profileId)}/offline-wishes/${encodeURIComponent(wishId)}`, { method: "DELETE" }),
@@ -490,7 +490,7 @@ export const api = {
   googleStart: () => post("/api/auth/google/start", {}),
   googlePoll: (pollId, keep) => post("/api/auth/google/poll", { pollId, keep }),
   googleLink: (pollId) => post("/api/auth/google/link", { pollId }),
-  // ---- auth-round: Google with a purpose, password reset (docs/auth-round.md) ----
+  // ---- auth-round: Google with a purpose, password reset ----
   googleStartFor: (intent) => post("/api/auth/google/start", { intent }),
   resetOptions: () => json("/api/auth/reset/options"),
   resetRequest: (identifier, note) => post("/api/auth/reset/request", { identifier, note }),

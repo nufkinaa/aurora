@@ -1,56 +1,22 @@
-"""Generate the site's ambient background.
+"""Bake the TV's background and the shades that dissolve into it.
 
 Run from tv-native/:  python tools/gen_ambient.py
 
-This is a direct transcription of public/css/base.css, not an interpretation of
-it. Three fixed layers sit behind every page there:
-
-    html::before   violet bloom   radial-gradient(46% 42% at 70% 16%, --wash-hi, transparent 62%)
-    html::after    cooler bloom   radial-gradient(44% 40% at 24% 84%, --wash-lo, transparent 60%)
-    body::before   film grain, static, opacity .032
-
-THE GEOMETRY IS THE WHOLE THING, AND IT IS EASY TO GET WRONG.
-Both bloom layers are `inset: -25%`, so each layer is **150% of the viewport**
-in both axes and the gradient's percentages are relative to THAT, not to the
-screen. Converting to viewport coordinates (the layer spans -25%..125%):
-
-    wash-hi centre  ->  x = -25 + .70*150 =  80%   y = -25 + .16*150 =  -1%
-    wash-lo centre  ->  x = -25 + .24*150 =  11%   y = -25 + .84*150 = 101%
-
-i.e. both centres sit essentially ON the top-right and bottom-left corners, just
-off-screen. What the site actually shows is the *tails* of two blooms leaking in
-from opposite corners — which is why it reads as ambient light rather than as two
-coloured blobs.
-
-A previous bake put the centres at 70%/16% and 24%/84% of the SCREEN and doubled
-the alphas on top ("a TV is further away"). Measured against the live site:
-that bake peaked at RGB (50,43,112) where nothing on the real page exceeds
-(17,26,41). It was roughly three times too strong and in the wrong places. Hence
-this rewrite: exact tokens, exact geometry, no editorialising.
-
-Output is two files, because they scale differently:
-
-  ambient.png       the blooms over the page colour, 480x270, stretched to fit.
-                    A gradient this soft has no detail to lose.
-  ambient-grain.png a 160x160 grain tile, repeated at 1:1 on any panel.
-
-Baking the grain INTO the wash forces the wash to ship at full resolution (noise
-defeats PNG compression and turns to mush when stretched): the combined 960x540
-file came out at 528 KB against 21 KB for the pair.
+The blooms are the website's (public/css/base.css html::before / ::after): each CSS layer is
+`inset: -25%`, i.e. 150% of the viewport, and its percentages are relative to THAT — convert
+with to_viewport() or the blooms land in the middle of the screen, three times too strong.
 """
 import math
 import os
-import random
 
 from PIL import Image
 
 ASSETS = os.path.join(os.path.dirname(__file__), '..', 'src', 'assets')
-os.makedirs(ASSETS, exist_ok=True)
+# what the native views draw (AuroraHeroArtView, AuroraRailPanelView, AuroraCardView)
+DRAWABLE = os.path.join(os.path.dirname(__file__), '..', 'android', 'app', 'src', 'main', 'res', 'drawable-nodpi')
 
 W, H = 480, 270
 BG = (11, 12, 20)  # --bg / colors.bg
-GRAIN_TILE = 160   # body::before's background-size
-GRAIN = 0.032      # body::before's opacity
 
 # The layer is 150% of the viewport (inset: -25%). Everything below is expressed
 # in layer fractions and converted once, so the CSS numbers stay readable.
@@ -111,34 +77,9 @@ img.save(path, optimize=True)
 print(f'ambient.png: {os.path.getsize(path) / 1024:.1f} KB')
 
 # ---- the veil ---------------------------------------------------------------
-# The same canvas again, with a vertical alpha ramp, drawn OVER the hero art so
-# the artwork dissolves INTO the real background instead of being covered by a
-# flat one.
-#
-# This replaces hero-bottom.png, which was an opaque --bg ramp. public/css/
-# screens.css documents that exact mistake and its fix: painting opaque page
-# colour over the art gives you "the one band on the page with no ambient light
-# in it, and the join read as a horizon line". The site solved it by dissolving
-# the ARTWORK to alpha zero so the fixed layers show through. RN cannot
-# gradient-mask an image, so the equivalent is to bring the background forward
-# with a ramp instead — same result, and the blooms are present in the join.
-#
-# The stops come from --hero-dissolve (#000 70%, rgba(0,0,0,.45) 81%,
-# transparent 87%) — as fractions of the HERO BOX, not of the screen. So each
-# veil is baked against its own screen's hero height.
-#
-# Home is 0.76, which is the site's own `.hero { min-height: 76vh }`
-# (screens.css:4). It was 0.42, baked against the previous app's shorter hero and
-# the budget that argued for it — both void (RULES rule 13, SPEC/99-open.md §I.3).
-# At 0.42 the ramp finished 34% up the screen, so with the real hero the shelves
-# sat on bright artwork.
-# Home's veil is baked at 0.86 although the hero box is 0.66: the billboard's
-# picture should keep going under the first shelf's heading and dissolve lower
-# (elia: "fade out lower") — gone by 75% of the screen instead of 57%.
-HERO = {'ambient-veil.png': 0.86,       # Home: dissolves lower than the hero box
-        # Detail: Max keeps the picture to ~80% of the screen and fades it long;
-        # the words sit low-left on the ramps. 0.92 → gone by 80%.
-        'ambient-veil-tall.png': 0.92}
+# The same canvas with a vertical alpha ramp, drawn OVER the hero art so it dissolves into the
+# real background (an opaque page-colour ramp reads as a horizon line). `hero` is the fraction
+# of the screen the picture fills. Home's (0.86) only ships inside aurora_hero_scrim.png below.
 # A longer, softer ramp than the site's three stops: on a TV the hard edge
 # where the art ended read as a line across the page (Mi TV photos).
 DISSOLVE = [(0.50, 0.0), (0.66, 0.25), (0.78, 0.65), (0.87, 1.0)]
@@ -155,52 +96,26 @@ def veil_alpha(t, hero):
     return 1.0
 
 
-for name, hero in HERO.items():
-    veil = img.convert('RGBA')
-    veil.putalpha(Image.frombytes('L', (W, H), bytes(
+def veil(hero):
+    v = img.convert('RGBA')
+    v.putalpha(Image.frombytes('L', (W, H), bytes(
         round(255 * veil_alpha(y / H, hero)) for y in range(H) for _ in range(W))))
-    path = os.path.join(ASSETS, name)
-    veil.save(path, optimize=True)
-    print(f'{name}: {os.path.getsize(path) / 1024:.1f} KB  (art gone by {hero * 0.87 * 100:.0f}%)')
+    return v
 
-# The grain tile. White noise in the alpha channel; the view draws it at GRAIN
-# opacity. Deterministic so regenerating never changes the asset.
-random.seed(11)
-tile = Image.new('RGBA', (GRAIN_TILE, GRAIN_TILE))
-tile.putdata([(255, 255, 255, random.randint(0, 255))
-              for _ in range(GRAIN_TILE * GRAIN_TILE)])
-path = os.path.join(ASSETS, 'ambient-grain.png')
-tile.save(path, optimize=True)
-print(f'ambient-grain.png: {os.path.getsize(path) / 1024:.1f} KB  (draw at opacity {GRAIN})')
 
-# ---- the title page's picture edges ----------------------------------------
-# Detail confines the picture to the upper right; these two ramps melt its left
-# edge and its foot into the page colour. Smoothstep, so neither end shows a
-# line. (RN's experimental_backgroundImage gradients did not render on the Mi
-# TV — a stretched PNG always does.)
+path = os.path.join(ASSETS, 'ambient-veil-tall.png')
+veil(0.92).save(path, optimize=True)
+print(f'ambient-veil-tall.png: {os.path.getsize(path) / 1024:.1f} KB')
+
+# Smoothstep, so neither end of a ramp shows a line.
 def smooth(t):
     return t * t * (3 - 2 * t)
 
 
-# 64x64, not 256x1: the Mi TV's image pipeline drew the one-pixel-high
-# ramps as nothing at all; a square tile stretches fine (the veils are 480x270).
-edge = Image.new('RGBA', (64, 64))
-edge.putdata([(BG[0], BG[1], BG[2], round(255 * (1 - smooth(x / 63)))) for _ in range(64) for x in range(64)])
-path = os.path.join(ASSETS, 'edge-ramp.png')
-edge.save(path, optimize=True)
-foot = Image.new('RGBA', (64, 64))
-foot.putdata([(BG[0], BG[1], BG[2], round(255 * smooth(y / 63))) for y in range(64) for _ in range(64)])
-path = os.path.join(ASSETS, 'foot-ramp.png')
-foot.save(path, optimize=True)
-print('edge-ramp.png / foot-ramp.png baked')
-
 # ---- the shelves' left fade -------------------------------------------------
-# A card that has slid past a row's left edge used to end in a hard cut under
-# the rail (elia, 2026-10-07: "the cards are being cut a bit on the very left
-# ... we can add some fade there"). This strip sits over the row's first
-# `contentLeft` dp: the page colour, solid at the screen edge, melting to clear
-# where the cards begin. Smoothstep, so neither end shows a line. The colour is
-# a shade warmer than --bg so it sits in the ambient instead of under it.
+# Over a row's first `contentLeft` dp, so a card slid past the edge melts instead of ending in
+# a cut. 64x64, not 64x1: the Mi TV drew one-pixel-high ramps as nothing at all. A shade
+# warmer than --bg so it sits in the ambient.
 FADE = (13, 14, 24)
 rowfade = Image.new('RGBA', (64, 64))
 rowfade.putdata([(FADE[0], FADE[1], FADE[2], round(255 * (1 - smooth(x / 63)))) for _ in range(64) for x in range(64)])
@@ -209,10 +124,7 @@ rowfade.save(path, optimize=True)
 print('row-fade.png baked')
 
 # ---- the rail's moving hue --------------------------------------------------
-# One soft white disc, alpha falling off smoothly to nothing at the rim. The
-# nav rail tints it (violet, green) and drifts two of them slowly behind its
-# buttons (NavRail.tsx) — a texture moved by transforms costs nothing, where
-# the old aurora curtains were a study in what the box could not afford.
+# One soft white disc the nav rail tints and drifts (a texture under a transform is free).
 G = 96
 glow = Image.new('RGBA', (G, G))
 gp = []
@@ -221,26 +133,14 @@ for y in range(G):
         d = min(1.0, math.hypot((x + 0.5) / G - 0.5, (y + 0.5) / G - 0.5) * 2)
         gp.append((255, 255, 255, round(255 * (1 - smooth(d)) ** 1.6)))
 glow.putdata(gp)
-path = os.path.join(ASSETS, 'glow.png')
+path = os.path.join(DRAWABLE, 'aurora_glow.png')
 glow.save(path, optimize=True)
-print('glow.png baked')
+print('aurora_glow.png baked')
 
 # ---- the title page's picture mask, one full-screen image ------------------
-# Detail's picture sits in the upper-right box (x >= 38%, y <= 76%). Every
-# smaller overlay drawn over or around that box failed to render on the Mi TV;
-# the one thing that always drew is a full-screen 480x270 RGBA stretched over
-# the page (the veils). So the two ramps are baked into ONE such image: page
-# colour at the box's left edge melting to clear across 34% of the width, and
-# at its foot from 42% down to the box's bottom; clear everywhere else.
-# The mask's COLOUR is the ambient itself (img, the blooms over the page
-# colour), not flat --bg: a flat strip over the glowing page read as a line
-# down the picture's edge on the Mi TV. Like the veils, it brings the real
-# background forward.
-# The box starts at 30% of the width (elia: "let the photo bleed more left");
-# the ramp runs 45% of the width from there. The mask's solid part begins
-# twelve screen pixels BEFORE the box edge and ends a little below its foot:
-# the mask is 480 px wide stretched 4x, so bilinear filtering spreads an
-# alpha step over ~8 screen px — starting it at the edge left a dark seam.
+# Page colour at the picture box's left edge and foot, clear elsewhere. Its colour is the
+# ambient itself, not flat --bg (that read as a line down the picture), and its solid part
+# starts a few pixels before the box: bilinear stretching spreads the alpha step.
 BOX_L, BOX_B, RAMP_W, FOOT_T = 0.30, 0.76, 0.45, 0.40
 LEAD = 3.5 / W
 amb = img.load()
@@ -251,8 +151,6 @@ for y in range(H):
     for x in range(W):
         fx = x / W
         a = 0.0
-        # one mask pixel BEFORE the box's edge too, so the picture's
-        # anti-aliased first column never peeks out as a hairline
         if fx >= BOX_L - LEAD and fy <= BOX_B + 3.5 / H:
             left = 1 - smooth(min(1.0, max(0.0, (fx - BOX_L) / RAMP_W)))
             foot = smooth(min(1.0, max(0.0, (fy - FOOT_T) / (BOX_B - FOOT_T))))
@@ -265,20 +163,10 @@ mask.save(path, optimize=True)
 print(f'detail-mask.png: {os.path.getsize(path) / 1024:.1f} KB')
 
 # ---- Home's billboard scrims, precomposed -----------------------------------
-# Home drew TWO full-screen overlays over the hero art: hero-side.png (a 512x1
-# left->right ramp stretched over the left 72% of the window) and then
-# ambient-veil.png (480x270, the whole window). Each is a full-screen layer
-# of fill on every frame the art is on screen. Porter-Duff "over" is
-# associative — veil over (side over art) == (veil over side) over art — so
-# the pair is baked into ONE picture here and Home draws one layer.
-#
-# Baked at the veil's own 480x270 grid, so the veil's texels are untouched;
-# the side ramp is sampled where each texel's centre falls on the screen,
-# exactly as the GPU's bilinear filter would have sampled the stretched
-# 512x1 strip there (it is zero beyond 58% of its width, so the 72% box edge
-# never shows). tools/check_baked.py composites the old pair and the new file
-# the way the device draws them and reports the difference.
-SIDE_BOX = 0.72  # Home.tsx styles.artSide width
+# hero-side.png over the left 72% and Home's veil over the window are two full-screen fills per
+# frame; "over" is associative, so they ship as one picture, sampled as the GPU's bilinear
+# filter samples the stretched pair.
+SIDE_BOX = 0.72
 
 
 def sample_linear(row, u):
@@ -301,7 +189,7 @@ def premul(px):
 side_img = Image.open(os.path.join(ASSETS, 'hero-side.png')).convert('RGBA')
 # premultiplied, as the decoder hands it to the GPU
 side_row = [premul(side_img.getpixel((i, 0))) for i in range(side_img.size[0])]
-veil_img = Image.open(os.path.join(ASSETS, 'ambient-veil.png')).convert('RGBA')
+veil_img = veil(0.86)
 scrim = Image.new('RGBA', (W, H))
 out = []
 for y in range(H):
@@ -322,18 +210,12 @@ for y in range(H):
         else:
             out.append((min(255, round(r / a)), min(255, round(g / a)), min(255, round(b / a)), round(a * 255)))
 scrim.putdata(out)
-path = os.path.join(ASSETS, 'hero-scrim.png')
+path = os.path.join(DRAWABLE, 'aurora_hero_scrim.png')
 scrim.save(path, optimize=True)
-print(f'hero-scrim.png: {os.path.getsize(path) / 1024:.1f} KB  (hero-side + ambient-veil, one layer)')
+print(f'aurora_hero_scrim.png: {os.path.getsize(path) / 1024:.1f} KB  (hero-side + ambient-veil, one layer)')
 
 # ---- the card shades ---------------------------------------------------------
-# Card.tsx drew its foot shades as react-native-svg gradients, which paint a
-# software bitmap per card (and again whenever focus changes). The gradients
-# only vary vertically, so a narrow strip stretched over the card is the same
-# picture: alpha sampled at each texel's centre, linear between stops exactly
-# as the SVG's <LinearGradient> (no smoothing — the SVG had none), so the
-# GPU's bilinear stretch reproduces the ramp between the samples. 8 wide, not
-# 1: the Mi TV's pipeline drew one-pixel strips as nothing.
+# Vertical strips stretched over the card. 8 wide, not 1 (see row-fade).
 SHADE = (5, 6, 12)  # #05060c
 SHADE_H = 256
 
@@ -350,14 +232,14 @@ def linear_stops(t, stops):
 
 CARD_SHADES = {
     # .card-shade: 0.92 at the foot, clear 45% up
-    'card-shade-v.png': [(0.0, 0.92), (0.45, 0.0)],
+    'aurora_card_shade_v.png': [(0.0, 0.92), (0.45, 0.0)],
     # glass.css .card.wide .card-shade (the frame card)
-    'card-frame-shade.png': [(0.0, 0.95), (0.24, 0.72), (0.52, 0.18), (0.68, 0.0)],
+    'aurora_card_frame_shade.png': [(0.0, 0.95), (0.24, 0.72), (0.52, 0.18), (0.68, 0.0)],
 }
 for name, stops in CARD_SHADES.items():
     strip = Image.new('RGBA', (8, SHADE_H))
     strip.putdata([SHADE + (round(255 * linear_stops(1 - (y + 0.5) / SHADE_H, stops)),)
                    for y in range(SHADE_H) for _ in range(8)])
-    path = os.path.join(ASSETS, name)
+    path = os.path.join(DRAWABLE, name)
     strip.save(path, optimize=True)
     print(f'{name}: 8x{SHADE_H}')

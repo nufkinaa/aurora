@@ -100,4 +100,4 @@ const pick = (cands, memory, { now = Date.now(), rng = Math.random, hold = HOLD_
   return { id: line.id, text: line.text, kind: line.kind, held: false };
 };
 
-module.exports = { pick, newMemory, absorbSeen, sayable, HOLD_MS, RECENT, KIND_MEMORY };
+module.exports = { pick, newMemory, absorbSeen, sayable, HOLD_MS, RECENT };

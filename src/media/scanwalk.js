@@ -5,7 +5,7 @@
 // the index: a readdirSync per folder and a statSync per video, and the
 // subtitle passes a statSync per subtitle and per video on top (about 7,000
 // blocking calls for a library of 1,800 files, a 0.55 s freeze every ten
-// minutes on a two-core box — docs/qa/backend-efficiency). This file does
+// minutes on a two-core box). This file does
 // only the reading. It runs in a worker thread for the ten-minute rescan
 // (media/scanworker.js), so the event loop keeps serving while the disk is
 // read, and on the main thread for a scan somebody waits for (after a

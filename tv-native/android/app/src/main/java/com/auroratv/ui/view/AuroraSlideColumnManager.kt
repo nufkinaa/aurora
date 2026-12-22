@@ -7,11 +7,7 @@ import com.facebook.react.uimanager.annotations.ReactProp
 import com.facebook.react.views.view.ReactViewGroup
 import com.facebook.react.views.view.ReactViewManager
 
-/**
- * The ViewManager of "AuroraSlideColumn" (src/specs/AuroraSlideColumnNativeComponent.ts).
- * ReactViewManager, like AuroraRow's: the column keeps every stock View prop
- * (`pointerEvents="box-none"`, onLayout) and RN's own child handling.
- */
+/** src/specs/AuroraSlideColumnNativeComponent.ts. */
 @ReactModule(name = AuroraSlideColumnManager.NAME)
 class AuroraSlideColumnManager : ReactViewManager() {
 
@@ -27,16 +23,13 @@ class AuroraSlideColumnManager : ReactViewManager() {
 
   override fun receiveCommand(view: ReactViewGroup, commandId: String, args: ReadableArray?) {
     when (commandId) {
-      "slideTo" -> if (args != null && args.size() > 0) c(view).slideFromJs(args.getDouble(0))
+      "slideTo" -> if (args != null && args.size() > 0) c(view).slideTo(args.getDouble(0))
       else -> super.receiveCommand(view, commandId, args)
     }
   }
 
-  override fun getExportedCustomDirectEventTypeConstants(): MutableMap<String, Any> {
-    val m: MutableMap<String, Any> = super.getExportedCustomDirectEventTypeConstants()?.toMutableMap() ?: HashMap()
-    m[ColumnRowFocusEvent.NAME] = mapOf("registrationName" to "onRowFocus")
-    return m
-  }
+  override fun getExportedCustomDirectEventTypeConstants(): MutableMap<String, Any> =
+    super.getExportedCustomDirectEventTypeConstants().withEvents("topRowFocus" to "onRowFocus")
 
   override fun prepareToRecycleView(reactContext: ThemedReactContext, view: ReactViewGroup): ReactViewGroup? {
     c(view).resetForRecycle()

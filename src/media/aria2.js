@@ -53,7 +53,7 @@ let proc = null;
 let startup = null;
 
 // The engine's options, as one list. Pure (tested): `plan` is enginePlan(),
-// `eng` config.json's "downloadEngine" (docs/downloads-v2.md), `dataDir` and
+// `eng` config.json's "downloadEngine" (docs/downloads.md), `dataDir` and
 // `platform` where it runs.
 //
 // What was chosen, and why (measured on the local rig, tools/dl-rig/):
@@ -537,7 +537,7 @@ const applyEnginePlan = async () => {
 module.exports = {
   available, ensure, add, status, fileProgress, select, remove, removeByInfoHash, purge, limit, peers, engineArgs,
   activeDownloads, shutdown, stagingDir, STAGING_ROOT,
-  getGlobalOptions, setGlobalLimits, running, ping, enginePlan, applyEnginePlan,
+  getGlobalOptions, setGlobalLimits, running, ping, applyEnginePlan,
   // Test-only: the rule that tells the real download apart from the metadata
   // placeholder. Getting this wrong parks every job at 0%, so it is pinned.
   _internals: { isMetadataPlaceholder },

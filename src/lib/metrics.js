@@ -235,4 +235,4 @@ const prom = () => {
 
 const _reset = () => { groups.clear(); slowSaid.clear(); startedAt = Date.now(); };
 
-module.exports = { middleware, snapshot, prom, groupOf, SLOW_MS, BOUNDS, _internals: { groups, _reset, slowSaid } };
+module.exports = { middleware, snapshot, prom, groupOf, _internals: { groups, _reset, slowSaid } };

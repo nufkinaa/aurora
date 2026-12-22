@@ -152,4 +152,4 @@ const checkClientErrors = async (ctx) => {
   return { status, summary, findings, quiet: true, ...(r.sent ? { alert: { title: r.sent.title, body: r.sent.body } } : {}) };
 };
 
-module.exports = { checkClientErrors, round, qualifying, maySend, alertBody, sentence, RESPIKE_MS };
+module.exports = { checkClientErrors, round, qualifying, maySend, alertBody };

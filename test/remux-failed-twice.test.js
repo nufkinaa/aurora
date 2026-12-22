@@ -1,7 +1,7 @@
 // A remux job that dies on its own (ffmpeg exits with an error) at one place
 // is started again by the player's next playlist poll — on a file damaged a
 // few seconds past the offset that was a new encoder every few seconds, 36 and
-// 47 of them in 150 s (tools/stream-net-rig, 2026-11-28). A poll never starts
+// 47 of them in 150 s (2026-11-28). A poll never starts
 // a job that failed there; a viewer's seek may try once more; after two
 // failures in a row everything is refused for a while, without starting
 // ffmpeg; a job that finishes clears the count. Real ffmpeg.

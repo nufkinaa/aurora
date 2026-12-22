@@ -1,5 +1,5 @@
 // "What do we watch tonight?" — the routes. The sessions are lib/grouppick.js,
-// the deck and the group score media/groupdeck.js, the why docs/group-pick.md.
+// the deck and the group score media/groupdeck.js.
 //
 // Every route acts AS the profile in the address and is guarded exactly like
 // that profile's own data (routes/profiles.js `gate`: the profile must exist,

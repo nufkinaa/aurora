@@ -262,6 +262,5 @@ const tellSignedOut = (id, except = "", { web = false } = {}) => {
 };
 
 module.exports = {
-  middleware, restrictedProfile, signedOut, allowedWhileRestricted, signingInAgain, refusal, finish, tellSignedOut,
-  RESET_REFUSAL,
+  middleware, restrictedProfile, signedOut, allowedWhileRestricted, signingInAgain, finish, tellSignedOut,
 };

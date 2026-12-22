@@ -6,7 +6,7 @@
 // matched the copy margins and all, and the longer intro then replaced the
 // known one, 5 s more each time round.)
 //
-// Fifteen-minute synthetic episodes (tools/intro-eval/synth.js): a cold open
+// Synthetic episodes (test/support/intro-synth.js): a cold open
 // of its own length, the theme (40 s), the episode's own scene straight
 // after it, the end theme near the end and a scene after that. The helper
 // processes are replaced by an in-memory read of the same sound, so a copy
@@ -20,7 +20,7 @@ const metadata = require("../src/media/metadata");
 const printPool = require("../src/media/introprint-pool");
 const introprint = require("../src/media/introprint");
 const introdetect = require("../src/media/introdetect");
-const synth = require("../tools/intro-eval/synth");
+const synth = require("./support/intro-synth");
 const I = introdetect._internals;
 
 // never write the worktree's data/ from a test
@@ -28,10 +28,10 @@ I.store.save = () => {};
 I.prints.save = () => {};
 
 const SR = synth.SR;
-const DUR = 900;
+const DUR = 720;
 const THEME = synth.music(40, 7);
 const END_THEME = synth.music(60, 9);
-const CREDITS_AT = 810;
+const CREDITS_AT = 630;
 const OPENS = { 1: 30, 2: 45, 3: 20, 4: 38, 5: 60 };
 const sound = {};
 const episodeSound = (n) => {
@@ -58,6 +58,7 @@ FILES.c7 = { file: "/elsewhere/copy of e4.mkv", pcm: sound[4] };
 FILES.c9 = { file: "/lib/deep path with spaces/Copies Show S01E09.mkv", pcm: sound[4] };
 const COPIES_OF_4 = ["e4", "c7", "c9"];
 const NUM = { c7: 7, c9: 9 };
+const heard = new Map(); // sound → part → its fingerprint: the same every time, and most of the work
 
 const saved = { shows: scanner.index.shows, resolve: scanner.resolve, getCached: metadata.getCached, read: printPool.read, ffmpeg: config.FFMPEG, ffprobe: config.FFPROBE };
 const setLibrary = (ids, showId = "copies-show") => {
@@ -84,9 +85,9 @@ const urgent = async (id) => { I.urgentQ.push(id); await I.pumpUrgent(); };
 
 test.before(() => {
   // (the files are not on disk: the chapters probe and the picture's look at
-  // the credits find nothing — also where there is no ffmpeg at all, as in CI)
-  if (!config.FFMPEG) config.FFMPEG = "aurora-test-no-ffmpeg";
-  if (!config.FFPROBE) config.FFPROBE = "aurora-test-no-ffprobe";
+  // the credits find nothing: no program is even started)
+  config.FFMPEG = "aurora-test-no-ffmpeg";
+  config.FFPROBE = "aurora-test-no-ffprobe";
   scanner.resolve = (id) => (FILES[id] ? { path: FILES[id].file, kind: "video" } : saved.resolve(id));
   const files = new Set(Object.values(FILES).map((f) => f.file));
   metadata.getCached = (p) => (files.has(p) ? { duration: DUR } : saved.getCached(p));
@@ -94,7 +95,10 @@ test.before(() => {
     const f = Object.values(FILES).find((x) => x.file === file);
     if (!f) return saved.read(file, start, length);
     await new Promise((r) => setImmediate(r)); // (answers come back in their own time, as from a helper)
-    return introprint.fingerprint(f.pcm.subarray(Math.round(start * SR), Math.round((start + length) * SR)));
+    const kept = heard.get(f.pcm) || heard.set(f.pcm, new Map()).get(f.pcm);
+    const part = `${start}+${length}`;
+    if (!kept.has(part)) kept.set(part, introprint.fingerprint(f.pcm.subarray(Math.round(start * SR), Math.round((start + length) * SR))));
+    return kept.get(part);
   };
 });
 test.after(() => {

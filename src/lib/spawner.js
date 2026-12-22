@@ -4,8 +4,7 @@
 // antivirus looking at the new process) took 50–90 ms each on a loaded
 // two-core box, and a Home page seen for the first time makes a picture
 // variant per poster — 9–13 s of a three-minute window in which nobody else
-// was answered (server round 2026-10-18, tools/backend-perf/loopload.js
-// --profile; docs/qa/server-round/EVENTLOOP.md). Here the process is started
+// was answered (server round 2026-10-18). Here the process is started
 // from a worker thread: the blocking part happens there, and the server
 // hears back when the process has ended.
 //
@@ -32,8 +31,9 @@ const runHere = (file, args, opts, onSpawn) =>
     // opts.lower: below normal priority — pictures and other decoration, which
     // must not take the CPU from the segment somebody is waiting to see
     // (measured on a 2-CPU box: a title page's still frame and its picture
-    // variants beside the first segment of the film being pressed on)
-    if (opts.lower && child.pid) { try { require("os").setPriority(child.pid, require("os").constants.priority.PRIORITY_BELOW_NORMAL); } catch {} }
+    // variants beside the first segment of the film being pressed on).
+    // AURORA_NO_LOWER: the tests' (test/support/setup.js).
+    if (opts.lower && child.pid && !process.env.AURORA_NO_LOWER) { try { require("os").setPriority(child.pid, require("os").constants.priority.PRIORITY_BELOW_NORMAL); } catch {} }
     if (onSpawn) { try { onSpawn(child); } catch {} }
     const out = [];
     let outBytes = 0;

@@ -4,10 +4,9 @@
 // The element begins at the TOP of the film; the player's seek to the
 // resume point lands only at loadedmetadata, after the first segment(s) of
 // the top have been asked for, made and fetched (Chrome's own HLS: segment 0
-// AND segment 1 whole, 3.9 s against 0.9 s from the top — tools/ttff/vps.js
-// iphone-jit-resume), and on the server the resume point's warm-up was taken
+// AND segment 1 whole, 3.9 s against 0.9 s from the top), and on the server the resume point's warm-up was taken
 // over for segment 0 and a third producer started back at the resume point
-// (tools/ttff/ioscold.js: 3 producer starts). Now the player's address says
+// (3 producer starts). Now the player's address says
 // where it begins (?start=&until=, playstart.js nativeStartUrl) and the
 // playlist says so in HLS's own words (EXT-X-START). And the server keeps
 // its own side of every start (lib/starttrace.js) for the start-up line —

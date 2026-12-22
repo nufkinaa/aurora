@@ -23,15 +23,11 @@
 const path = require("path");
 const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
+const { pathKey: norm } = require("../lib/util");
 
 const store = new JsonStore(path.join(config.DATA_DIR, "idpins.json"), {});
 const MAX = 5000;
 
-// Paths compare the way the file system does: case-blind on Windows.
-const norm = (p) => {
-  const r = path.resolve(String(p || ""));
-  return process.platform === "win32" ? r.toLowerCase() : r;
-};
 const data = () => (store.data && typeof store.data === "object" && !Array.isArray(store.data) ? store.data : (store.data = {}));
 
 const pin = (newPath, id, fromPath, now = Date.now()) => {
