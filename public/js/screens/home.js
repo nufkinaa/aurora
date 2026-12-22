@@ -1,5 +1,5 @@
 // Home: rotating hero billboard + shelves (Continue Watching, My List, ...)
-import { el, emptyState, icons, fmtDuration, fmtClock, formatRow, artUrl, heroArtWidth, heroCover, heroShowsPoster, restoreScrollY, holdWhileOffscreen, pictureWait, afterPictures, releaseInView } from "../ui.js";
+import { el, emptyState, icons, fmtDuration, fmtClock, formatRow, artUrl, heroArtWidth, heroCover, heroShowsPoster, restoreScrollY, holdWhileOffscreen, pictureWait, releaseInView, reducedMotion } from "../ui.js";
 import { upgradeArt } from "../artUpgrade.js";
 import { blurOf } from "../blur.js";
 import { api, forgetWarm } from "../api.js";
@@ -15,6 +15,7 @@ import { homeUsable } from "../telemetry.js"; // [analytics]
 import { toneNavFromImage } from "../glassTone.js";
 import { SHOW_ALL } from "../recommend.js";
 import { wrappedPromo } from "../wrappedPromo.js";
+import { ls } from "../store.js";
 
 // Home's last answer, per profile. Coming back to Home paints from it at
 // once and the rows are refreshed underneath when the server answers — no
@@ -45,7 +46,7 @@ const lastHome = (pid) => {
   if (!pid) return null;
   if (homeMemo.has(pid + kidsTag(pid))) return homeMemo.get(pid + kidsTag(pid));
   try {
-    const kept = JSON.parse(localStorage.getItem(HOME_KEY(pid)) || "null");
+    const kept = ls.json(HOME_KEY(pid));
     const age = kept ? Date.now() - kept.at : -1;
     if (kept && age >= 0 && age < HOME_MAX_AGE_MS && kept.data && Array.isArray(kept.data.rows) &&
         // (records from before 2026-10-19 carry neither: the key alone vouched for them)
@@ -65,13 +66,10 @@ const keepOnDevice = (pid, data) => {
     try {
       const text = JSON.stringify({ at: Date.now(), pid, aud, data });
       if (text.length > HOME_MAX_CHARS) return;
-      let kept = [];
-      try { kept = JSON.parse(localStorage.getItem(HOME_INDEX) || "[]"); } catch {}
-      if (!Array.isArray(kept)) kept = [];
-      const next = [key, ...kept.filter((k) => k !== key && typeof k === "string")];
-      for (const old of next.slice(HOME_MAX_KEPT)) localStorage.removeItem(old);
-      localStorage.setItem(key, text);
-      localStorage.setItem(HOME_INDEX, JSON.stringify(next.slice(0, HOME_MAX_KEPT)));
+      const kept = ls.json(HOME_INDEX, []);
+      const next = [key, ...(Array.isArray(kept) ? kept : []).filter((k) => k !== key && typeof k === "string")];
+      for (const old of next.slice(HOME_MAX_KEPT)) ls.drop(old);
+      if (ls.set(key, text)) ls.setJson(HOME_INDEX, next.slice(0, HOME_MAX_KEPT));
     } catch {}
   });
 };
@@ -128,7 +126,6 @@ const restoreRowScroll = (section, x) => {
 
 export const renderHome = async (root) => {
   const screen = el("div", { class: "screen" });
-  const glass = () => document.documentElement.dataset.look === "glass";
   root.append(screen);
   const cleanups = [];
 
@@ -206,16 +203,6 @@ export const renderHome = async (root) => {
     let front = 0;
     let trailer = null; // the billboard's trailer player, built with the slab below
     const info = el("div", { class: "hero-info" });
-    const heroPoster = el("img", {
-      class: "hero-poster",
-      alt: "",
-      decoding: "async",
-      // Above the fold and the page's visual anchor — beat the lazy cards.
-      fetchpriority: "high",
-      // A failed poster hides rather than showing a broken-image glyph over
-      // the billboard; the next rotation's src assignment un-hides it.
-      onerror: function () { this.style.visibility = "hidden"; },
-    });
     // Dots are real buttons now, so they're tappable on a phone (a bare 8px
     // span is not a touch target). `go` is defined below — only called on tap.
     // Tonight's picks (glass look): the billboard's titles as rows you can
@@ -294,27 +281,11 @@ export const renderHome = async (root) => {
         front = 1 - front;
       }
 
-      // The glass look hides the poster card (display:none still downloads
-      // an <img>'s src) — only the classic look pays for it.
-      if (!glass()) {
-        const setPoster = () => {
-          heroPoster.src = artUrl(item.cover, 240);
-          heroPoster.style.visibility = "visible";
-        };
-        // (a screen up to 900px wide hides the card — screens.css — so on the
-        // first slide its picture waits for the ones on screen: ui.js)
-        if (dir !== 0) setPoster();
-        else if (matchMedia("(max-width: 900px)").matches) afterPictures(() => { if (idx === i) setPoster(); });
-        else { setPoster(); pictureWait(heroPoster); }
-      }
-      // Slide the text + poster in from the direction of travel.
+      // Slide the text in from the direction of travel.
       if (dir !== 0) {
-        const cls = dir > 0 ? "slide-next" : "slide-prev";
-        for (const node of [info, heroPoster]) {
-          node.classList.remove("slide-next", "slide-prev");
-          void node.offsetWidth;
-          node.classList.add(cls);
-        }
+        info.classList.remove("slide-next", "slide-prev");
+        void info.offsetWidth;
+        info.classList.add(dir > 0 ? "slide-next" : "slide-prev");
       }
       [...dots.querySelectorAll("span")].forEach((d, j) => d.classList.toggle("on", j === i));
       [...picks.querySelectorAll(".hero-pick")].forEach((d, j) => d.classList.toggle("on", j === i));
@@ -388,7 +359,7 @@ export const renderHome = async (root) => {
     // keyframes are already disabled in CSS, which left a hard CUT every
     // 9s: more jarring than the motion the user asked to avoid. The dots
     // still switch it manually.
-    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const calm = reducedMotion();
     heroTimer = calm ? null : setInterval(() => {
       // Don't rotate while the user is interacting with hero buttons or just
       // moved it themselves — and don't burn image decodes + cross-fades when
@@ -406,7 +377,7 @@ export const renderHome = async (root) => {
       layers[0],
       layers[1],
       el("div", { class: "hero-fade" }),
-      el("div", { class: "hero-inner" }, info, heroPoster),
+      el("div", { class: "hero-inner" }, info),
       dots,
       picks
     );
@@ -564,7 +535,7 @@ export const renderHome = async (root) => {
     const onGreetScroll = () => { if (!greetFrame) greetFrame = requestAnimationFrame(fadeGreet); };
     const placeGreet = () => {
       onGreetScroll();
-      const onSlab = !!heroSlab && glass() && upright.matches;
+      const onSlab = !!heroSlab && upright.matches;
       if (onSlab && greet.parentNode !== heroSlab) heroSlab.insertBefore(greet, heroSlab.querySelector(".hero-dots"));
       else if (!onSlab && heroSlab && greet.parentNode === heroSlab) heroSlab.after(greet);
       if (heroSlab) heroSlab.classList.toggle("greeted", onSlab);
@@ -612,7 +583,7 @@ export const renderHome = async (root) => {
           if (onSlab) { room = 2; fitGreet(); }
           noteShown(profileId, r);
         };
-        if (performance.now() - asked < 120 || matchMedia("(prefers-reduced-motion: reduce)").matches) return swap();
+        if (performance.now() - asked < 120 || reducedMotion()) return swap();
         sub.style.transition = "opacity .18s ease";
         sub.style.opacity = "0";
         setTimeout(() => {

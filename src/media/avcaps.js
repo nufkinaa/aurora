@@ -164,4 +164,4 @@ const _setStore = (s) => {
   store = s;
 };
 
-module.exports = { normalize, idOf, remember, lookup, recent, VIDEO_CODECS, VIDEO_PROFILES, AUDIO_CODECS, HDR_TYPES, CONTAINERS, MAX_KEPT, _setStore };
+module.exports = { normalize, idOf, remember, lookup, recent, MAX_KEPT, _setStore };

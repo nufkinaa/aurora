@@ -11,10 +11,7 @@ import * as met from '../../src/play/meteors';
 import * as deck from '../../src/play/deck';
 import {loadWeb, seeded} from './web-twin';
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-
-const motionStub = {reduced: () => false, tween: () => {}, EASE: {}, clamp: (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))};
+const motionStub = {rand: loadWeb('play/motion.js').rand, reduced: () => false, tween: () => {}, EASE: {}, clamp: (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))};
 const web = {
   reel: loadWeb('play/reel.js'),
   tally: loadWeb('play/tally.js'),

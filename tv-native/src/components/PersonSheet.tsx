@@ -11,8 +11,8 @@
 // holds one sheet at a time, and this is the one case of a sheet over a sheet.
 //
 // Remote rules kept here: no key handler of its own (useTVEventHandler hears a
-// press on its RELEASE, after Android has already moved focus on the key-down
-// — see docs/qa/native-lab/6-followup…); the only inputs are OK through each
+// press on its RELEASE, after Android has already moved focus on the key-down);
+// the only inputs are OK through each
 // card's onPress and BACK through BackHandler, which answers the newest
 // listener first, so X-Ray's own BACK does not fire while this is up. Focus is
 // held by a TVFocusGuideView trap, and useKeyTrap hands it back to whoever had

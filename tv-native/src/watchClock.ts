@@ -1,4 +1,4 @@
-// What this device really PLAYED (docs/watch-time.md) — the TV and phone
+// What this device really PLAYED — the TV and phone
 // players' twin of the website's public/js/watchclock.js, with the same rules.
 // The player ticks it on every progress event (1 Hz) with where the film is
 // and whether it is playing; it adds the stretches where the position moved

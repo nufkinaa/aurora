@@ -22,6 +22,7 @@ import { state } from "./state.js";
 import { enabled, deviceClass, setTelemetry, poke } from "./usage.js";
 import { trail } from "./trail.js"; // [report trail]
 import { ErrorBook, ControlCounter, Timers, urlPattern, locOf, uaClass, idleNow, playPath, LIMITS } from "./telemetry-core.js";
+import { ls } from "./store.js";
 
 const t = () => performance.now();
 const DAY_KEY = "aurora-tel-day";
@@ -32,10 +33,10 @@ const IID_KEY = "aurora-iid";
 // stored there.
 let iid = "";
 try {
-  iid = localStorage.getItem(IID_KEY) || "";
+  iid = ls.get(IID_KEY) || "";
   if (!/^[a-z0-9]{16}$/.test(iid)) {
     iid = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
-    localStorage.setItem(IID_KEY, iid);
+    ls.set(IID_KEY, iid);
   }
 } catch {
   iid = Math.random().toString(16).slice(2, 10) + Math.random().toString(16).slice(2, 10);
@@ -43,11 +44,8 @@ try {
 
 // how many kinds of error this device has already reported today
 const today = () => new Date().toISOString().slice(0, 10);
-let sentToday = 0;
-try {
-  const d = JSON.parse(localStorage.getItem(DAY_KEY) || "null");
-  if (d && d.day === today()) sentToday = d.n | 0;
-} catch {}
+const day = ls.json(DAY_KEY);
+const sentToday = day && day.day === today() ? day.n | 0 : 0;
 
 const book = new ErrorBook({ sentToday });
 const controls = new ControlCounter();
@@ -127,7 +125,6 @@ document.addEventListener("load", (e) => {
 }, true);
 export const tmStart = (name) => timers.start(name);
 export const tmEnd = (name, dim) => timers.end(name, dim);
-export const tmCancel = (name) => timers.cancel(name);
 export const tmValue = (name, ms, dim) => timers.value(name, ms, dim);
 // "since the keystroke": the time from a running timer, which keeps running
 export const tmLap = (name, from, dim) => { const t0 = timers.open.get(from); if (t0 != null) timers.value(name, t() - t0, dim); };
@@ -172,7 +169,7 @@ export const playFirstFrame = (ms, what) => {
   lastPath = playPath(what);
   timers.value("play_first_frame", ms, lastPath);
 };
-export const playGone = () => { playAt = 0; seekAt = 0; };
+export const playGone = () => { freezeOver(); playAt = 0; seekAt = 0; };
 
 // Seek → playing again, read off the video element itself (media events do
 // not bubble, but they can be captured): no call site in the player.
@@ -187,6 +184,36 @@ const seekDone = (e) => {
 document.addEventListener("playing", seekDone, true);
 document.addEventListener("canplay", seekDone, true);
 document.addEventListener("seeked", seekDone, true);
+
+// The picture stopped by itself while the film played → moving again. Read off
+// the clock the element reports (`timeupdate`, about four times a second), not
+// off `waiting`: Safari's own HLS player can stand still without saying so.
+// A seek, a pause, a start and a hidden tab are not freezes; a freeze that
+// ends in one of them (or in the viewer leaving, or the player opening the
+// stream again) is counted up to it, from two seconds.
+const FREEZE_MIN_MS = 700;
+let moved = null; // { at, ct }: when the picture was last seen moving, and where
+const freezeOver = (min = 2000) => {
+  const ms = moved ? t() - moved.at : 0;
+  moved = null;
+  if (ms >= min) timers.value("play_freeze", ms, lastPath);
+};
+document.addEventListener("timeupdate", (e) => {
+  if (!inPlayer(e)) return;
+  const v = e.target;
+  if (v.paused || v.seeking || v.ended || seekAt || document.hidden || playStarting() || v.webkitCurrentPlaybackTargetIsWireless) { moved = null; return; }
+  const now = t();
+  const ct = v.currentTime;
+  if (moved) {
+    const film = ct - moved.ct;
+    if (Math.abs(film) < 0.01) return; // still standing
+    const still = now - moved.at - (Math.max(0, film) * 1000) / (v.playbackRate || 1);
+    if (still >= FREEZE_MIN_MS) timers.value("play_freeze", still, lastPath);
+  }
+  moved = { at: now, ct };
+}, true);
+for (const ev of ["pause", "seeking", "ended", "emptied"]) document.addEventListener(ev, (e) => { if (inPlayer(e)) freezeOver(); }, true);
+document.addEventListener("visibilitychange", () => { if (document.hidden) moved = null; });
 
 // The live socket: lost → back (ws.js).
 export const wsDown = () => { trail("net", { ws: "down" }); if (!timers.running("ws_reconnect")) timers.start("ws_reconnect"); };
@@ -332,7 +359,7 @@ import("./api.js").then(({ api }) => api.version && api.version()).then((c) => {
 let ua = null;
 const facts = () => {
   ua = ua || uaClass(navigator.userAgent);
-  const flags = [`look:${document.documentElement.dataset.look || "legacy"}`];
+  const flags = [];
   if (window.matchMedia && matchMedia("(display-mode: standalone)").matches) flags.push("installed");
   if (navigator.serviceWorker && navigator.serviceWorker.controller) flags.push("sw");
   return { iid, app: "web", v: version || "?", model: ua.browser, os: ua.os, auth: state.authMode || "open", flags };
@@ -353,9 +380,7 @@ setTelemetry({
     if (u.length) out.u = u;
     if (!e.length && !tm.length && !u.length) return null;
     if (firstBatch) { out.s = 1; firstBatch = false; }
-    if (e.length) {
-      try { localStorage.setItem(DAY_KEY, JSON.stringify({ day: today(), n: book.sentToday + book.seen.size })); } catch {}
-    }
+    if (e.length) ls.setJson(DAY_KEY, { day: today(), n: book.sentToday + book.seen.size });
     return out;
   },
   // a batch that did not get through: its error reports wait for the next one

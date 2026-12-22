@@ -55,6 +55,5 @@ const remarkFor = (profile, { now = Date.now(), tzo, tz, seen } = {}) => {
 const roastsFor = (profile, w, opts = {}) =>
   roastsFrom(w, profile.name, memoryOf(roastMemories, profile.id), { kids: !!profile.kids, ...opts });
 
-const _reset = () => { memories.clear(); roastMemories.clear(); require("./facts")._reset(); };
 
-module.exports = { remarkFor, roastsFor, parseSeen, _reset };
+module.exports = { remarkFor, roastsFor };

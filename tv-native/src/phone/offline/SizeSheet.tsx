@@ -1,5 +1,5 @@
-// "Save to this device — which size?" — the website's size sheet (offlinePicker.js,
-// docs/offline-look.md §6) on the phone: the sound when the copy has more than one (chips),
+// "Save to this device — which size?" — the website's size sheet (offlinePicker.js)
+// on the phone: the sound when the copy has more than one (chips),
 // one row per size with its note and size ("≈" when estimated), the room left, for a title the
 // server does not have yet "And every new episode of season N" / "…of this show" (one at most),
 // "Always use the size I pick", and Not now. One sheet for every place that saves.

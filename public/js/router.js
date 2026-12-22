@@ -67,7 +67,7 @@ let renderSeq = 0;
 // (no download running; a phone, which sends no remote-control moves; a page
 // nobody scrolls again) kept the listener for good — and through what it
 // closes over, the whole screen: every title page, grid and Search ever
-// opened stayed in memory (measured: tools/mobile-perf/holders.js). A
+// opened stayed in memory. A
 // screen's own `return () => …` is still the place for what its render
 // function can reach; this is for code deep inside a screen, or shared by
 // several, that has no way to hand a cleanup up to the router.
@@ -78,6 +78,16 @@ const leaving = new Set();
 export const untilLeave = (undo) => {
   if (typeof undo === "function") leaving.add(undo);
   return undo;
+};
+// Timeouts that never outlive the screen: later(fn, ms) -> t, never(t) drops
+// one, none() drops them all.
+export const screenTimers = () => {
+  const live = new Set();
+  const later = (fn, ms) => { const t = setTimeout(() => { live.delete(t); fn(); }, ms); live.add(t); return t; };
+  const never = (t) => { clearTimeout(t); live.delete(t); };
+  const none = () => { for (const t of live) clearTimeout(t); live.clear(); };
+  untilLeave(none);
+  return { later, never, none };
 };
 const leave = () => {
   for (const undo of [...leaving]) {

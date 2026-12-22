@@ -4,7 +4,7 @@
 // kindSeries). A person or a genre keeps its own treatment (null here).
 //
 // The icon alone, the word only in what a screen reader says — elia's pick of
-// the two looks he was shown, 2026-11-11 ("A", docs/qa/search-icons/options).
+// the two looks he was shown, 2026-11-11 ("A").
 type SearchKind = 'film' | 'series';
 
 export const suggestionKind = (s: {kind?: string; type?: string}): SearchKind | null =>

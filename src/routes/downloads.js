@@ -7,10 +7,7 @@ const gate = require("../lib/torrentgate");
 
 const router = express.Router();
 
-const adminOnly = (req, res, next) => {
-  if (!realtime.isAdmin(req)) return res.status(403).json({ error: "Admin access required" });
-  next();
-};
+const { adminOnly } = realtime;
 
 // Who is asking: the session's profile in closed mode, else the profile id
 // the client says it is (open mode trusts that everywhere). The name comes
@@ -73,13 +70,6 @@ router.post("/api/downloads/:id/dismiss", (req, res) => {
   const r = downloads.removeOwn(req.params.id, viewerFor(req, profile));
   if (r.error) return res.status(r.error === "not found" ? 404 : r.error === "still in progress" ? 409 : 403).json(r);
   res.json(r);
-});
-
-// What the engine says about every live download: bytes per selected file,
-// speed, connections and seeders. Answers "is this stuck, or just short of
-// peers?" without reading logs.
-router.get("/api/admin/downloads/stats", adminOnly, async (req, res) => {
-  res.json(await downloads.stats());
 });
 
 // ---------- admin actions ----------

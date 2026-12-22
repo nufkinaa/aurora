@@ -1,4 +1,4 @@
-// The report trail in the apps (docs/report-trail.md): src/trail.ts (the ring
+// The report trail in the apps: src/trail.ts (the ring
 // and its central hooks), src/reportFields.ts appFacts, src/clientContext.ts
 // reportPeek. The rules themselves (trailCore.ts) are run side by side with
 // the site's in test/report-trail.test.js.

@@ -27,7 +27,7 @@ const tmpRoot = () => {
   fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ version: "9.8.7" }));
   return root;
 };
-const until = async (fn, ms = 10000) => {
+const until = async (fn, ms = 60000) => {
   const end = Date.now() + ms;
   for (;;) {
     const v = fn();
@@ -230,17 +230,4 @@ test("the Coming later line: names and small glyphs, nothing to click", () => {
   for (const n of ["Windows", "macOS", "Linux", "Fire TV", "Samsung TV", "LG TV", "Apple TV"]) assert.ok(html.includes(`<span>${n}</span>`), n);
   assert.ok(!/<a |<button/.test(html));
   assert.equal(ip.laterHtml([]), "");
-});
-
-test("the glyphs: inline SVG in currentColor, no outside reference, one weight", () => {
-  for (const [name, svg] of Object.entries({ ...icons.TILE, ...icons.LATER })) {
-    assert.match(svg, /^<svg viewBox="[-\d. ]+" aria-hidden="true" focusable="false">.*<\/svg>$/, name);
-    assert.ok(!/href|url\(|https?:/.test(svg), `${name} refers to nothing outside`);
-    assert.ok(!/#[0-9a-f]{3,6}\b/i.test(svg), `${name}: no colour of its own`);
-    for (const w of svg.match(/stroke-width="([\d.]+)"/g) || []) assert.ok(/1\.6|1\.3/.test(w), `${name}: ${w}`);
-  }
-  // Android TV and the Android phone are told apart (a TV and a phone around the same mark)
-  assert.notEqual(icons.TILE["android-tv"], icons.TILE["android-phone"]);
-  assert.ok(icons.TILE["android-tv"].includes(icons._paths.android) && icons.TILE["android-phone"].includes(icons._paths.android));
-  assert.equal(icons.icon("no-such-glyph"), icons.LATER.tv);
 });

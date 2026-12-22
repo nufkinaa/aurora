@@ -7,8 +7,7 @@
 // server folder had at its last restart, /api/admin/overview with the
 // watching numbers the case sets, and RESTART_CMD posts to /__restart.
 // Nothing here touches a real server, systemd, sudo or pm2 (stubs stand in).
-// The cases run side by side (each has its own folders and fake): bash and
-// git start slowly on Windows.
+// The cases run side by side (each has its own folders and fake).
 "use strict";
 const { describe, it, after } = require("node:test");
 const assert = require("node:assert");
@@ -16,29 +15,14 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const http = require("http");
-const { spawn, execFile, execFileSync } = require("child_process");
+const { spawn, execFile } = require("child_process");
 
 const ROOT = path.join(__dirname, "..");
 const fwd = (p) => String(p).replace(/\\/g, "/");
 const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 const FAKE_PW = "pw-Zq7-never-printed";
 
-// bash: on Windows only Git Bash, never System32\bash.exe (that is WSL)
-const findBash = () => {
-  if (process.platform !== "win32") {
-    try { execFileSync("bash", ["-c", "true"], { stdio: "ignore" }); return "bash"; } catch { return null; }
-  }
-  const found = [path.join(process.env.ProgramFiles || "C:\\Program Files", "Git", "bin", "bash.exe"), "C:\\Program Files\\Git\\bin\\bash.exe"];
-  try {
-    const ep = execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim(); // …/mingw64/libexec/git-core
-    found.push(path.join(ep, "..", "..", "..", "bin", "bash.exe"));
-  } catch {}
-  return found.find((p) => !/system32/i.test(p) && fs.existsSync(p)) || null;
-};
-const BASH = findBash();
-let hasGit = false;
-try { execFileSync("git", ["--version"], { stdio: "ignore" }); hasGit = true; } catch {}
-const skip = !BASH ? "no bash found (Git Bash on Windows)" : !hasGit ? "git is not installed" : false;
+const { BASH, SKIP: skip } = require("./support/bash");
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-upd-"));
 after(() => { try { fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 3 }); } catch {} });

@@ -51,9 +51,7 @@ const collect = (scope = currentScope()) => {
   return out;
 };
 
-const focusables = (scope = currentScope()) => collect(scope).map((e) => e.node);
-
-export const firstFocusable = (scope) => {
+const firstFocusable = (scope) => {
   const list = collect(scope);
   return list.length ? list[0].node : null;
 };

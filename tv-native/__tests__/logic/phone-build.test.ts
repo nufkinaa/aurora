@@ -1,4 +1,4 @@
-// The phone app is built from this codebase (docs/android-phone/PLAN.md) and
+// The phone app is built from this codebase and
 // must never change what the TV build is. These read the build files as text.
 export {};
 declare const __dirname: string;

@@ -12,18 +12,6 @@
 // Text only, never a logo. Only the name is read: a name that does not say it
 // gets no badge (no guessing).
 
-const PICTURE = Object.freeze(["Dolby Vision", "HDR10+", "HDR10", "HLG"]);
-const SOUND = Object.freeze([
-  "Dolby Atmos",
-  "DTS:X",
-  "DTS-HD MA",
-  "DTS-HD",
-  "TrueHD",
-  "DTS",
-  "Dolby Digital+",
-  "Dolby Digital",
-]);
-
 // Separators in release names are dots, dashes, underscores, spaces and
 // brackets; "word" edges below treat all of them as edges.
 const E = "(?<![A-Za-z0-9])"; // start edge
@@ -69,4 +57,4 @@ const formats = (...parts) => {
   return out;
 };
 
-module.exports = { formats, PICTURE, SOUND };
+module.exports = { formats };

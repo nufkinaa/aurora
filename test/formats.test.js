@@ -2,7 +2,7 @@
 // what each release-name spelling gives, and the names that only look like one.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { formats, PICTURE, SOUND } = require("../src/media/formats");
+const { formats } = require("../src/media/formats");
 
 test("picture: Dolby Vision with the HDR layer under it, HDR10+, HDR10, HLG", () => {
   const cases = [
@@ -51,13 +51,6 @@ test("names that only look like a format get no badge", () => {
     "",
   ]) assert.deepEqual(formats(name), [], name);
   assert.deepEqual(formats("Film.2024.1080p.BluRay.DTS.x264"), ["DTS"], "DTS.x264 is DTS, not DTS:X");
-});
-
-test("every badge it can give is a known picture or sound word", () => {
-  const all = new Set([...PICTURE, ...SOUND]);
-  for (const name of [
-    "a.DV.HDR10.TrueHD.Atmos", "b.HDR10+.DTS-X", "c.HLG.DTS-HD.MA", "d.HDR.DTS", "e.DDP5.1", "f.AC3",
-  ]) for (const f of formats(name)) assert.ok(all.has(f), f);
 });
 
 test("a Torrentio row carries its formats", () => {

@@ -7,9 +7,6 @@ import {learnedTags, tallyChips} from '../../src/phone/play/gameWords';
 import {LAND_MS, landingStrip, RESPIN_MS} from '../../src/play/reel';
 import {readTaste} from '../../src/play/tasteRead';
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-
 test('the prize’s line', () => {
   expect(metaLine({year: 2019, type: 'movie'})).toBe('2019 · Film');
   expect(metaLine({year: 2021, type: 'show'})).toBe('2021 · Series');

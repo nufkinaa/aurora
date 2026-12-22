@@ -401,7 +401,9 @@ test("through the shutdown middleware a module still arrives whole (pre-compress
 });
 
 // ---- the stylesheet (src/lib/cssbundle.js compressed) ----
-test("the stylesheet bundle has ONE compressed copy: quality 6 at once, replaced in the same cache by brotli's best when that is ready", async () => {
+test("the stylesheet bundle has ONE compressed copy: quality 6 at once, replaced in the same cache by brotli's best when that is ready", async (t) => {
+  delete process.env.AURORA_QUICK_PACK; // (test/support/setup.js: the quick way; here the real one)
+  t.after(() => { process.env.AURORA_QUICK_PACK = "1"; });
   const cssbundle = require("../src/lib/cssbundle");
   const dir = path.join(PUBLIC, "css");
   const css = cssbundle.get(dir).css;

@@ -1,5 +1,5 @@
 // Taste — "The Deck": the website's swipe picker (#/taste), for the remote, in
-// the Aurora Play look (docs/play/tv.md).
+// the Aurora Play look.
 //
 //   ◀ LEFT   Not for me
 //   ▶ RIGHT  Love it         (OK on the card is Love too)

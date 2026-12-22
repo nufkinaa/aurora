@@ -1,6 +1,5 @@
 // Home's everyday remarks: nothing special is known, only the part of the
-// day. The voice is in docs/remarks/VOICE.md; every line is listed for elia
-// in docs/remarks/REMARKS.md (node tools/remarks/list.js writes it).
+// day.
 //
 // A line's id is its kind's code + its place in the list (1-based), so:
 // NEVER reorder or delete a line — to retire one, put `null` in its place

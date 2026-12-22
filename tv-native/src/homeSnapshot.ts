@@ -179,7 +179,7 @@ registerProfileCache('homeSnapshot', () => {
 // ---- the launch, in marks ---------------------------------------------------
 // `adb logcat -s ReactNativeJS | grep faststart`: when each step of the way
 // to a usable Home happened, in ms since the bundle began to run (the device
-// checks in docs/qa/fast-start/REPORT.md read these).
+// checks read these).
 const T0 = Date.now();
 const marked = new Set<string>();
 const sinceStart = () => Date.now() - T0;

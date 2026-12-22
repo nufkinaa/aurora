@@ -1,7 +1,7 @@
 // Household recommendations on the TV — the PURE half: every word the TV
 // prints, the rules of the person picker, the key of a title and what a send
-// carries. The website says the same words (docs/qa/household-recs/DESIGN.md,
-// "Words"); the server's own word functions are src/media/household.js
+// carries. The website says the same words (public/js/recommend.js);
+// the server's own word functions are src/media/household.js
 // `names` / `fromLine`, and __tests__/logic/household-recs.test.ts holds the
 // two to the letter. No React Native, no network: the screens, the sheet and
 // householdLive.ts (the live-socket half) call into this.
@@ -10,9 +10,8 @@ export const NOTE_MAX = 140;
 
 // ---------- the words (the table, to the letter) ----------
 export const WORDS = {
-  rowTitle: 'Recommended by your household',
   showAll: 'Show all recommended',
-  pageTitle: 'Recommended by your household',
+  pageTitle: 'From people you know',
   tabForYou: 'For you',
   tabSent: 'You sent',
   everyone: 'Everyone',

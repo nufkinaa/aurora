@@ -41,17 +41,14 @@
 // four times what it costs at 1080p. The model constants below are fitted to
 // that table and scaled by the host's own measured filter speed.
 //
-// KILL SWITCH (environment, read at call time, no deploy needed — restart only):
-//   AURORA_TONEMAP=0        never tone-map (also: off / false / no)
-//   AURORA_TONEMAP=force    skip the speed gate (filters + real HDR still required)
-//   AURORA_TONEMAP_MIN_SPEED=2.0   demand more (or less) headroom than 1.5x
+// Kill switch: AURORA_TONEMAP=0 (off / false / no) never tone-maps.
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { execFile } = require("child_process");
 const config = require("../config");
 
-const MIN_SPEED_DEFAULT = 1.5;
+const MIN_SPEED = 1.5;
 // Fitted on the development machine (see the table above), in milliseconds
 // per frame at REF_MPPS: decode + downscale per SOURCE megapixel, x264
 // superfast per OUTPUT megapixel, a constant. The fit runs 0–8% pessimistic
@@ -62,17 +59,7 @@ const MS_PER_OUT_MP = 2.2;
 const MS_CONST = 0.5;
 const ASSUMED_FPS = 30; // when the probe could not read a frame rate
 
-const mode = (env = process.env) => {
-  const v = String(env.AURORA_TONEMAP == null ? "" : env.AURORA_TONEMAP).trim().toLowerCase();
-  if (v === "0" || v === "off" || v === "false" || v === "no") return "off";
-  if (v === "force") return "force";
-  return "auto";
-};
-const enabled = (env = process.env) => mode(env) !== "off";
-const minSpeed = (env = process.env) => {
-  const n = parseFloat(env.AURORA_TONEMAP_MIN_SPEED);
-  return Number.isFinite(n) && n > 0 ? n : MIN_SPEED_DEFAULT;
-};
+const enabled = () => !/^(0|off|false|no)$/i.test(String(process.env.AURORA_TONEMAP || "").trim());
 
 const lower = (s) => String(s == null ? "" : s).trim().toLowerCase();
 
@@ -159,10 +146,9 @@ const defaultScale = (outHeight) => (outHeight > 0 ? `scale=-2:min(${outHeight}\
 //               expressions remux.js uses)
 //   available — { ok, mpps } from probeSupport()
 //   busy      — another encode is already running: demand twice the headroom
+//   force     — not a live encode: no speed gate
 const decide = (o = {}) => {
-  const env = o.env || process.env;
-  const m = mode(env);
-  if (m === "off") return { vf: null, why: "off" };
+  if (!enabled()) return { vf: null, why: "off" };
   const kind = hdrKind(o);
   if (!kind) return { vf: null, why: o.dv && (lower(o.transfer) === "smpte2084" || lower(o.transfer) === "arib-std-b67") ? "dolby-vision-base" : "sdr" };
   const a = o.available;
@@ -171,9 +157,9 @@ const decide = (o = {}) => {
   const min = MATRICES[lower(o.matrix)];
   if (!pin || !min) return { vf: null, why: "unknown-colours", kind };
   let speed = null;
-  if (m !== "force") {
+  if (!o.force) {
     speed = predictSpeed({ width: o.width, height: o.height, outHeight: o.outHeight, fps: o.fps, mpps: a.mpps });
-    const need = minSpeed(env) * (o.busy ? 2 : 1);
+    const need = MIN_SPEED * (o.busy ? 2 : 1);
     if (!(speed >= need)) return { vf: null, why: "too-slow", kind, speed, need };
   }
   const scale = o.scale || defaultScale(o.outHeight);
@@ -207,7 +193,7 @@ const runChain = (kind, frames) =>
 // The answer belongs to the pair (this ffmpeg, this CPU), not to a start of
 // the server — yet every start asked again: one `ffmpeg -filters` and seven
 // timed chains in the first five minutes, 12 CPU-seconds on a two-core box
-// with both cores flat out for 8 s (docs/qa/backend-efficiency), right when a
+// with both cores flat out for 8 s, right when a
 // restarted server is scanning and its viewers are reconnecting. So the
 // answer is kept in cache/tonemap-speed.json, keyed by the ffmpeg binary
 // (path, size, date) and the CPU (model, logical count):
@@ -302,7 +288,7 @@ const probeSupport = () => {
     const eg = (w, h, oh) => predictSpeed({ width: w, height: h, outHeight: oh, fps: 24, mpps: s.mpps }).toFixed(1);
     console.log(
       s.ok
-        ? `[tonemap] HDR tone mapping available — ${s.mpps} MP/s${s.remembered ? " (timed on an earlier start)" : ""}; at 24fps: 2160p→1080p ${eg(3840, 2160, 0)}x, 1080p→1080p ${eg(1920, 1080, 0)}x, 2160p→720p ${eg(3840, 2160, 720)}x (needs ${minSpeed()}x; AURORA_TONEMAP=${mode()})`
+        ? `[tonemap] HDR tone mapping available — ${s.mpps} MP/s${s.remembered ? " (timed on an earlier start)" : ""}; at 24fps: 2160p→1080p ${eg(3840, 2160, 0)}x, 1080p→1080p ${eg(1920, 1080, 0)}x, 2160p→720p ${eg(3840, 2160, 720)}x (needs ${MIN_SPEED}x)`
         : `[tonemap] HDR tone mapping unavailable (${s.why}; zscale=${s.zscale}, tonemap=${s.tonemap}) — HDR re-encodes stay as they were`,
     );
     return s;
@@ -344,7 +330,7 @@ const recalibrate = async () => {
 // machine busy scanning would measure itself slow.
 let warmed = false;
 const warmUp = () => {
-  if (warmed || !enabled() || !config.FFMPEG) return;
+  if (warmed || !enabled() || !config.FFMPEG || !config.MEASURE) return;
   warmed = true;
   setTimeout(() => { probeSupport(); }, 15000).unref?.();
   for (const ms of [90000, 300000]) setTimeout(() => { recalibrate().catch(() => {}); }, ms).unref?.();
@@ -518,9 +504,8 @@ module.exports = {
   sourceFacts,
   vfFor,
   enabled,
-  mode,
   _internals: {
-    tonemapChain, defaultScale, REF_MPPS, MIN_SPEED_DEFAULT, SETTLED_AFTER, CAL_SHORT, CAL_LONG, CAL_W, CAL_H, io,
+    tonemapChain, defaultScale, REF_MPPS, MIN_SPEED, SETTLED_AFTER, CAL_SHORT, CAL_LONG, CAL_W, CAL_H, io,
     // tests: a new start of the server (what is in memory forgotten, the file kept)
     restart: () => { support = null; supportP = null; timings = 0; },
   },

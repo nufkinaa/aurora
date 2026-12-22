@@ -2,7 +2,6 @@
 // the reveal's words are the website's own (public/js/screens/group.js SHOW),
 // the deck's directions, the seats' sizes and the reveal's beats.
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 import {freeSeats, revealPlan, seatSize, STAR_AT, tieSides, verdictForGroupKey} from '../../src/play/groupShow';
 import {tieJumps} from '../../src/play/tally';
 

@@ -1,5 +1,5 @@
 // [auth-round] The pieces of the TV's sign-in screens (SignIn.tsx, Reset.tsx,
-// NewPassword.tsx), in the round's look (docs/auth-round.md section 3), the
+// NewPassword.tsx), in the round's look, the
 // same as the website and the phone app, sized for ten feet:
 //
 //   - the night sky with the aurora glow (the app's own ambient canvas) as the

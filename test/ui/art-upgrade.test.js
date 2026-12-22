@@ -10,8 +10,6 @@
 //     keeps that other picture; nothing is laid over a page behind the player;
 //   - on a phone's title page the layer takes the box of the cover the
 //     heading paints (two selector lists: responsive.css, glass.css).
-// What it looks like, frame by frame: tools/webperf/artswap.js, and the
-// strips in docs/qa/ui-audit-2026-11-10/img-smooth/.
 const assert = require("node:assert/strict");
 const { suite, DESKTOP, PHONE } = require("./helpers");
 
@@ -83,9 +81,8 @@ const askedForSharp = async (page, asked) => {
   while (Date.now() < until && !asked.some((a) => /w=1[2-9]\d\d|w=[2-9]\d{3}/.test(a))) await page.waitForTimeout(50);
   assert.ok(asked.some((a) => /w=1[2-9]\d\d|w=[2-9]\d{3}/.test(a)), `the sharp picture was never asked for: ${JSON.stringify(asked)}`);
 };
-const open = async ({ page, goto, signIn, freshProfile, api }, hash = "#/movies", look = "glass") => {
+const open = async ({ page, goto, signIn, freshProfile, api }, hash = "#/movies") => {
   const me = await freshProfile();
-  if (look === "legacy") await api.ok("PUT", `/api/profiles/${me.id}`, { look: "legacy" }, await api.as(me));
   await signIn(me);
   await goto(hash);
   await page.locator("#app .screen").first().waitFor();
@@ -207,12 +204,11 @@ ui.test("behind the player nothing is laid over the page: the address is simply 
 
 // A phone's title page: the cover is painted by the heading (.detail-head::before),
 // so the layer sits beside it and must have that cover's own box — in both looks.
-for (const look of ["glass", "legacy"]) ui.test(`phone, ${look} look: on a title page the layer takes the box of the cover the heading paints`, { viewport: PHONE }, async (h) => {
+ui.test(`phone: on a title page the layer takes the box of the cover the heading paints`, { viewport: PHONE }, async (h) => {
   const { page, lib } = h;
-  await open(h, `#/movie/${lib.film1.id}`, look);
+  await open(h, `#/movie/${lib.film1.id}`);
   await page.locator(".detail-hero .detail-head").first().waitFor();
   await page.waitForTimeout(1200); // (the page's own pictures are in; nothing of its own is on the way)
-  assert.equal(await page.evaluate(() => document.documentElement.dataset.look || "legacy"), look);
   const { release, asked } = await pictures(page);
   await stage(page, { node: ".detail-hero" });
   await askedForSharp(page, asked);

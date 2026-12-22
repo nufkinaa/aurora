@@ -1,4 +1,4 @@
-// Home, built from 02-home.md.
+// Home.
 //
 // THE PAGE SCROLLS; THE HERO SCROLLS AWAY WITH IT AND NEVER SHRINKS.
 //
@@ -12,7 +12,7 @@
 //
 // The 0.42-height hero this screen used to draw, and the "budget" that argued for
 // it, are void — they reasoned about the previous app, not the site (RULES rule
-// 13 · SPEC/99-open.md §I.3). So is the compact caption that named the focused
+// 13). So is the compact caption that named the focused
 // card: the site puts labels on the cards that have them (wide, episode, up-next)
 // and nothing at all on a poster, and Card now does the same.
 import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
@@ -429,7 +429,7 @@ export default function Home({
   }, [data]);
 
   const openDetail = useCallback((item: HeroItem) => openItem(navigation, item), [navigation]);
-  // [household] a card of "Recommended by your household" opens its title; the
+  // [household] a card of "From people you know" opens its title; the
   // trailing tile opens the Show all page
   const openHousehold = useCallback(
     (item: HeroItem) => {

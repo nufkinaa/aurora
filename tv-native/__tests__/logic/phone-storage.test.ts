@@ -19,8 +19,6 @@ import {
   watchedCopies,
 } from '../../src/phone/offline/storage';
 import {fmtSize} from '../../src/phone/offline/rules';
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 10, 11, 12);

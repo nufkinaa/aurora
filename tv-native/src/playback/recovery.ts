@@ -3,7 +3,7 @@
 // still picture for minutes, never a restart at 0:00.
 //
 // The website's rule since 1.13.7 (public/js/screens/player.js mseAgain and
-// its stall watcher; docs/qa/perf-ttff/REPORT.md cause 9), for ExoPlayer:
+// its stall watcher), for ExoPlayer:
 //
 //  • AN ERROR on a film that has been playing (its codec decoded fine a
 //    moment ago, so the codec is not what failed): the same source again at

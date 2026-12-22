@@ -83,59 +83,55 @@ const shot = async (page, name) => {
 };
 
 for (const viewport of [DESKTOP, PHONE]) {
-  for (const look of ["glass", "legacy"]) {
-    const where = `${viewport === PHONE ? "phone" : "desktop"}, ${look}`;
-    ui.test(`(${where}) the mic: words as they are said, then the search — the sentence tidied by the server`, { viewport }, async ({ page, goto, signIn, freshProfile, api }) => {
-      const me = await freshProfile();
-      if (look === "legacy") await api.ok("PUT", `/api/profiles/${me.id}`, { look: "legacy" }, await api.as(me));
-      await withFake(page);
-      await signIn(me);
-      await goto("#/search");
-      assert.equal(await page.evaluate(() => document.documentElement.dataset.look || "legacy"), look);
+  const where = `${viewport === PHONE ? "phone" : "desktop"}`;
+  ui.test(`(${where}) the mic: words as they are said, then the search — the sentence tidied by the server`, { viewport }, async ({ page, goto, signIn, freshProfile, api }) => {
+    const me = await freshProfile();
+    await withFake(page);
+    await signIn(me);
+    await goto("#/search");
 
-      // the mic sits in the field, inside the box, and nothing is wider than the screen
-      const mic = page.locator(MIC);
-      await mic.waitFor();
-      const [boxRect, micRect] = await Promise.all([page.locator("#app .search-box").boundingBox(), mic.boundingBox()]);
-      assert.ok(micRect.x >= boxRect.x && micRect.x + micRect.width <= boxRect.x + boxRect.width + 1, "the mic is outside the field");
-      assert.ok(micRect.width >= 36 && micRect.height >= 36, `the mic is too small to press: ${micRect.width}x${micRect.height}`);
-      assert.equal(await mic.getAttribute("aria-label"), "Search by voice");
-      const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth }));
-      assert.ok(m.sw <= m.iw + 1, `the page overflows sideways: ${m.sw} > ${m.iw}`);
+    // the mic sits in the field, inside the box, and nothing is wider than the screen
+    const mic = page.locator(MIC);
+    await mic.waitFor();
+    const [boxRect, micRect] = await Promise.all([page.locator("#app .search-box").boundingBox(), mic.boundingBox()]);
+    assert.ok(micRect.x >= boxRect.x && micRect.x + micRect.width <= boxRect.x + boxRect.width + 1, "the mic is outside the field");
+    assert.ok(micRect.width >= 36 && micRect.height >= 36, `the mic is too small to press: ${micRect.width}x${micRect.height}`);
+    assert.equal(await mic.getAttribute("aria-label"), "Search by voice");
+    const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth }));
+    assert.ok(m.sw <= m.iw + 1, `the page overflows sideways: ${m.sw} > ${m.iw}`);
 
-      await mic.click();
-      await listening(page);
-      const r = await last(page);
-      assert.deepEqual({ lang: r.lang, interim: r.interim, continuous: r.continuous }, { lang: "en-US", interim: true, continuous: false });
-      assert.equal(await mic.getAttribute("aria-pressed"), "true");
-      await page.waitForFunction((sel) => /Listening in English… say a title/.test(document.querySelector(sel).textContent), PANEL);
+    await mic.click();
+    await listening(page);
+    const r = await last(page);
+    assert.deepEqual({ lang: r.lang, interim: r.interim, continuous: r.continuous }, { lang: "en-US", interim: true, continuous: false });
+    assert.equal(await mic.getAttribute("aria-pressed"), "true");
+    await page.waitForFunction((sel) => /Listening in English… say a title/.test(document.querySelector(sel).textContent), PANEL);
 
-      // the words, as they come, in the field
-      await hear(page, "partial", "search for the");
-      await page.waitForFunction((b) => document.querySelector(b).value === "search for the", BOX);
-      await hear(page, "partial", "search for the movie test film");
-      await page.waitForFunction((b) => document.querySelector(b).value === "search for the movie test film", BOX);
-      assert.equal(await page.locator(BOX).evaluate((n) => n.classList.contains("voice-interim")), true);
-      assert.equal(await panelText(page), "Listening in English", "while words are coming, they are the message; the line says the language");
-      await shot(page, `listening-${viewport === PHONE ? "phone" : "desktop"}-${look}`);
+    // the words, as they come, in the field
+    await hear(page, "partial", "search for the");
+    await page.waitForFunction((b) => document.querySelector(b).value === "search for the", BOX);
+    await hear(page, "partial", "search for the movie test film");
+    await page.waitForFunction((b) => document.querySelector(b).value === "search for the movie test film", BOX);
+    assert.equal(await page.locator(BOX).evaluate((n) => n.classList.contains("voice-interim")), true);
+    assert.equal(await panelText(page), "Listening in English", "while words are coming, they are the message; the line says the language");
+    await shot(page, `listening-${viewport === PHONE ? "phone" : "desktop"}`);
 
-      // the final words: the server's search, and its tidied words in the field
-      const asked = page.waitForRequest((req) => /\/api\/search\?v=2&q=search%20for%20the%20movie%20test%20film%20one&commit=1&voice=1/.test(req.url()));
-      await hear(page, "final", "search for the movie test film one");
-      await asked;
-      await resultsAre(page, ["Test Film One"]);
-      await page.waitForFunction((b) => document.querySelector(b).value === "test film one", BOX);
-      assert.equal(await mic.evaluate((n) => n.classList.contains("listening")), false);
-      assert.equal(await page.locator(PANEL).evaluate((n) => n.classList.contains("hidden")), true);
-      assert.equal(await page.locator(BOX).evaluate((n) => n.classList.contains("voice-interim")), false);
-      // remembered as a recent search, as the server searched it
-      await pollPage(page, async (id) => {
-        const r = await fetch(`/api/profiles/${id}/searches`).then((x) => x.json()).catch(() => null);
-        return r && r.items && r.items[0] === "test film one";
-      }, me.id);
-      await shot(page, `answered-${viewport === PHONE ? "phone" : "desktop"}-${look}`);
-    });
-  }
+    // the final words: the server's search, and its tidied words in the field
+    const asked = page.waitForRequest((req) => /\/api\/search\?v=2&q=search%20for%20the%20movie%20test%20film%20one&commit=1&voice=1/.test(req.url()));
+    await hear(page, "final", "search for the movie test film one");
+    await asked;
+    await resultsAre(page, ["Test Film One"]);
+    await page.waitForFunction((b) => document.querySelector(b).value === "test film one", BOX);
+    assert.equal(await mic.evaluate((n) => n.classList.contains("listening")), false);
+    assert.equal(await page.locator(PANEL).evaluate((n) => n.classList.contains("hidden")), true);
+    assert.equal(await page.locator(BOX).evaluate((n) => n.classList.contains("voice-interim")), false);
+    // remembered as a recent search, as the server searched it
+    await pollPage(page, async (id) => {
+      const r = await fetch(`/api/profiles/${id}/searches`).then((x) => x.json()).catch(() => null);
+      return r && r.items && r.items[0] === "test film one";
+    }, me.id);
+    await shot(page, `answered-${viewport === PHONE ? "phone" : "desktop"}`);
+  });
 }
 
 ui.test("no recogniser in this browser: no mic at all", async ({ page, goto, signIn, freshProfile }) => {

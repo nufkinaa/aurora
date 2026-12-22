@@ -1,5 +1,5 @@
 // "What do we watch tonight?" — the TV as the room's main screen, in the
-// Aurora Play look ("Party night", docs/play/tv.md).
+// Aurora Play look ("Party night").
 //
 // The TV starts a session (or joins one with a code), shows the code as a
 // ticket and a QR code big enough to scan from the sofa, and the people in

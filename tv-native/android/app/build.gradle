@@ -80,7 +80,7 @@ androidComponents {
 }
 
 /**
- * WHICH APP THIS BUILD IS (docs/android-phone/PLAN.md). Nothing given: the TV app, exactly as
+ * WHICH APP THIS BUILD IS. Nothing given: the TV app, exactly as
  * it always was — same applicationId, manifest, JS entry and output path. `-Paurora=phone`: the
  * Android PHONE app — applicationId com.aurora.phone (installs beside the TV app, never over it),
  * its own manifest and activity (src/phone/), its own JS entry (index.phone.js), its own APK name.

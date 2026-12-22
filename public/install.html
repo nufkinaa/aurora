@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-title" content="Aurora" />
   <link rel="apple-touch-icon" href="/icon-180.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
-  <!-- The profile's theme and look, as the app sets them (index.html), applied
+  <!-- The profile's theme, as the app sets them (index.html), applied
        before the sheets: a visitor who uses Aurora sees the page in their own
        colours, a stranger in the default ones. -->
   <script>
@@ -23,16 +23,13 @@
       try {
         const t = localStorage.getItem("aurora-theme");
         if (t === "oled" || t === "warm") document.documentElement.dataset.theme = t;
-        document.documentElement.dataset.look = localStorage.getItem("aurora-look") === "legacy" ? "legacy" : "glass";
         const a = localStorage.getItem("aurora-accent");
         if (a && /^#[0-9a-f]{6}$/i.test(a)) {
           const s = document.documentElement.style;
           s.setProperty("--accent", a);
           s.setProperty("--accent-rgb", [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16)).join(", "));
         }
-      } catch {
-        document.documentElement.dataset.look = "glass";
-      }
+      } catch {}
       // The device the page is open on (its own Download tile comes first, its
       // card says "This device"): before the first paint, so nothing moves.
       try {

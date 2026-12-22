@@ -5,9 +5,6 @@
 import * as S from '../../src/phone/play/storyWords';
 import type {PhoneWrapped} from '../../src/phone/play/storyWords';
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-
 const YEAR: PhoneWrapped = {
   since: '2026-01-17T20:00:00Z',
   totalSec: 136 * 3600,

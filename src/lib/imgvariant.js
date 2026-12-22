@@ -24,14 +24,13 @@
 // blur_filter.cpp: at most one level apart on any channel.
 // Without the param nothing changes — same file names, same encode.
 //
-// ?fmt=webp (optional, LAB — docs/qa/native-bench/ART-FORMAT-PLAN.md): the
+// ?fmt=webp (optional, LAB): the
 // blurred variant as WebP instead of the full-chroma JPEG. Opt-in: without it
 // a blurred variant is the JPEG it always was, under the name it always had.
 // It only means something together with ?blur= (unblurred variants are WebP
-// already); any other value is ignored. Settings picked by measurement:
-// tools/art-format-bench.js.
+// already); any other value is ignored. Settings picked by measurement.
 //
-// AVIF (2026-11-09, tools/avif-bench; crops in docs/qa/avif): an unblurred variant for a
+// AVIF (2026-11-09): an unblurred variant for a
 // browser that says it decodes AVIF (`image/avif` in its Accept header — the
 // route passes `opts.avif`, see wantsAvif) or that asks with ?fmt=avif. The
 // same picture at a smaller size, settings chosen by measurement against
@@ -308,9 +307,8 @@ if (config.FFMPEG) {
   });
 }
 const hasWebp = () => webp;
-// (`config.IMG_AVIF`: the admin's switch, on unless config.json says false;
-// WebP is the fallback, so no WebP encoder means no AVIF either)
-const hasAvif = () => !!(config.IMG_AVIF !== false && aom && avifMux && webp);
+// (WebP is the fallback, so no WebP encoder means no AVIF either)
+const hasAvif = () => !!(aom && avifMux && webp);
 
 // The filter chain. Blurred: to planar RGB first (boxblur on YUV would blur
 // the subsampled chroma planes at twice the reach), the two-pass box at the
@@ -321,8 +319,8 @@ const hasAvif = () => !!(config.IMG_AVIF !== false && aom && avifMux && webp);
 // one level on average — at ~100 KB, against the 1–1.5 MB original.
 //
 // fmt "webp" (opt-in): the same blur and downscale, handed to libwebp as
-// BLUR_WEBP_PIX with BLUR_WEBP_CODEC — see the table in
-// docs/qa/native-bench/ART-FORMAT-PLAN.md for why these and not others.
+// BLUR_WEBP_PIX with BLUR_WEBP_CODEC, picked by
+// measurement.
 const blurChain = (width, blur) => {
   const bb = `format=gbrp,boxblur=lr=${blur}:lp=2:cr=${blur}:cp=2`;
   return width ? `${bb},scale='min(${width},iw)':-2` : bb;
@@ -344,7 +342,7 @@ const codecFor = (out, width, blur) =>
     ? ["-c:v", "libwebp", "-quality", width >= HERO_STEP ? "84" : "78", "-compression_level", "4"]
     : ["-q:v", "4"];
 
-// The AVIF encode — every choice measured (tools/avif-bench; crops in docs/qa/avif: 29
+// The AVIF encode — every choice measured (29
 // real posters and backdrops from the library cache, 70 picture-and-width
 // pairs, decoded in Chrome, against today's WebP on SSIM, MS-SSIM, PSNR-HVS
 // and Netflix's banding score CAMBI, and crops looked at):
@@ -401,6 +399,30 @@ const encode = (src, out, width, blur = 0) =>
       });
   });
 
+// Does this picture have see-through parts (a title's logo art)? The AVIF is
+// 4:2:0 without an alpha plane, so such a picture keeps its WebP: as AVIF it
+// arrived on a black or white box. PNG says so in its colour type (or a tRNS
+// chunk before the pixels), WebP in its header flags.
+const seeThrough = new Map(); // src -> boolean
+const hasAlpha = (src) => {
+  if (seeThrough.has(src)) return seeThrough.get(src);
+  let yes = false;
+  try {
+    const fd = fs.openSync(src, "r");
+    const b = Buffer.alloc(1024);
+    let n = 0;
+    try { n = fs.readSync(fd, b, 0, b.length, 0); } finally { fs.closeSync(fd); }
+    if (n > 26 && b.readUInt32BE(0) === 0x89504e47) yes = b[25] === 4 || b[25] === 6 || b.subarray(0, n).includes("tRNS");
+    else if (n > 26 && b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP") {
+      const kind = b.toString("latin1", 12, 16);
+      yes = (kind === "VP8X" && (b[20] & 0x10) !== 0) || (kind === "VP8L" && (b[24] & 0x10) !== 0);
+    }
+  } catch { return false; }
+  if (seeThrough.size >= FAST_MAX) seeThrough.clear();
+  seeThrough.set(src, yes);
+  return yes;
+};
+
 // The path of a variant of `src` at `width` (ladder-snapped), made if it
 // doesn't exist yet. Resolves null when no variant can be had — callers
 // then send the original. When the reason is "too many waiting" the opts
@@ -422,7 +444,7 @@ const variant = async (src, width, opts = {}) => {
   const now = Date.now();
   // The AVIF first, for an asker that can have it: made → sent; on its way →
   // the WebP meanwhile; not known → looked for on disk below.
-  const avifKey = !blur && w && opts && opts.avif && hasAvif() ? `${src}|${w}|0|avif` : null;
+  const avifKey = !blur && w && opts && opts.avif && hasAvif() && !hasAlpha(src) ? `${src}|${w}|0|avif` : null;
   let lookForAvif = false;
   if (avifKey) {
     const a = fast.get(avifKey);
@@ -516,7 +538,4 @@ const variant = async (src, width, opts = {}) => {
 };
 const LATE = Symbol("late");
 
-// The AVIF side, for the admin's health numbers.
-const avifStatus = () => ({ on: hasAvif(), waiting: avifQueue.length, running: avifRunning, ...avifStats });
-
-module.exports = { variant, snap, blurOf, fmtOf, acceptsAvif, wantsAvif, filterFor, blurChain, codecFor, hasWebp, hasAvif, avifStatus, avifFilter, avifCodec, LADDER, MAX_BLUR, DIR, MAX_QUEUE, MAX_QUEUE_CLIENT, TRUST_MS, MAX_WAIT_MS, AVIF_MAX_FILES, forget: () => { fast.clear(); bySrc.clear(); avifWait.clear(); }, _internals: { queue, waitingOf, shedStats, waitStats, roomFor, inflight, fast, fastStats, sweep, sweepAvif, nearest, bySrc, avifQueue, avifInflight, avifWait, avifStats, avifDeps, pumpAvif, probe: { set: (v) => { if ("aom" in v) aom = v.aom; if ("avifMux" in v) avifMux = v.avifMux; if ("webp" in v) webp = v.webp; }, get: () => ({ aom, avifMux, webp }) } } };
+module.exports = { variant, snap, blurOf, fmtOf, acceptsAvif, wantsAvif, filterFor, blurChain, codecFor, hasWebp, hasAvif, avifFilter, avifCodec, LADDER, DIR, MAX_QUEUE, MAX_QUEUE_CLIENT, TRUST_MS, forget: () => { fast.clear(); bySrc.clear(); avifWait.clear(); }, _internals: { queue, waitingOf, shedStats, waitStats, roomFor, inflight, fast, fastStats, sweep, sweepAvif, nearest, bySrc, avifQueue, avifInflight, avifWait, avifStats, avifDeps, pumpAvif, probe: { set: (v) => { if ("aom" in v) aom = v.aom; if ("avifMux" in v) avifMux = v.avifMux; if ("webp" in v) webp = v.webp; }, get: () => ({ aom, avifMux, webp }) } } };

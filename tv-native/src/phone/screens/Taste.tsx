@@ -1,5 +1,5 @@
 // "Swipe your taste" on the phone — the website's #/taste and #/taste/list
-// (public/js/screens/taste.js, docs/play/taste.md "The Deck"), in the Aurora Play look,
+// (public/js/screens/taste.js), in the Aurora Play look,
 // with a real finger on the card:
 //
 //   drag right   Love           · the ♥ key

@@ -1,5 +1,5 @@
 // "Save it to this device as soon as it is on the server" — the phone's half of
-// docs/offline-wishes.md (the website's is public/js/offlineWish.js; the rules are wishRules.ts):
+// docs/downloads.md (the website's is public/js/offlineWish.js; the rules are wishRules.ts):
 //
 //   addWish(target, size)    this device waits for it (the size sheet that asks first is
 //                            wishAsk.ts: askWish / toggleWish)

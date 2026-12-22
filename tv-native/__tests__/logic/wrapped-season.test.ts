@@ -2,9 +2,6 @@
 // midnight between 2026 and 2027 in Israel — one moment, kept in one place, read by both.
 import {WRAPPED_SHORTCUT_ENDS, wrappedShortcutLeft, wrappedShortcutOn} from '../../src/wrappedSeason';
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-
 test('the end is 2027-01-01 00:00 in Asia/Jerusalem', () => {
   expect(WRAPPED_SHORTCUT_ENDS).toBe('2026-12-31T22:00:00Z');
   const end = new Date(WRAPPED_SHORTCUT_ENDS);

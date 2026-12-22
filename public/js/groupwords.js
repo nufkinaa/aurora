@@ -124,7 +124,7 @@ export const secondsLeft = (s, sinceMs = 0) =>
   s.deadline ? Math.max(0, Math.round((s.deadline - s.now - sinceMs) / 1000)) : 0;
 
 /** A seat's name: "Dana", or "Dana (TV)" / "Dana (phone)" when one profile votes on two devices. */
-export const seatName = (m) => (m && (m.label || m.name)) || '';
+const seatName = (m) => (m && (m.label || m.name)) || '';
 /** "2 of 3 done" — the voting seats that have answered every card (every voting device is a seat). */
 export const progressLine = (s) => {
   const seats = s.members.filter(m => m.role === 'voter');
@@ -240,7 +240,7 @@ export const newer = (had, next) =>
 /** "2 of 3 ready" — the seats that have said their vibe. */
 export const vibedLine = (s) => (s.ai && s.ai.of ? `${s.ai.vibed} of ${s.ai.of} ready` : '');
 /** "Dana" · "Dana and Avi" · "Dana, Avi and Ben" */
-export const namesLine = (names) => {
+const namesLine = (names) => {
   const n = [...new Set((names || []).filter(Boolean))];
   if (n.length <= 1) return n[0] || '';
   return `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`;

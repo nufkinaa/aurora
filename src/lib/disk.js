@@ -47,7 +47,7 @@ const spaceSync = (dir) => {
 // playlist request; "a sub-millisecond syscall" is true of a quiet disk, but
 // on this house PC's system disk under an evening's start (a nearly full QLC
 // NVMe busy writing stream segments) one call waited 12–22 s with every
-// request in the house behind it (docs/qa/capacity-2026-10). Now: the first
+// request in the house behind it. Now: the first
 // ask for a folder is answered as before (once per process), after that the
 // last known value, refreshed in the background when older than maxAgeMs. A
 // guard that refuses under 2 GB free cannot be fooled by a few seconds' age.

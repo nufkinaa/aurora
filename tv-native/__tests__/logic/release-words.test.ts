@@ -5,8 +5,6 @@
 // picked for someone is the server's rule (src/media/releasekind.js pickable).
 import {heroRelease, isEarly, pickable, sourceBadge} from '../../src/releaseWords';
 
-
-
 test('early, pickable, badge', () => {
   expect(isEarly({cam: true})).toBe(true);
   expect(isEarly({prerelease: 'screener'})).toBe(true);

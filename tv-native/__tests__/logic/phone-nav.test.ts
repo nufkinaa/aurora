@@ -1,8 +1,7 @@
-// The phone's navigation (docs/android-phone/NAV.md): the tab bar's words always fit,
-// and the More sheet holds the agreed places in the agreed order and words.
+// The phone's navigation: the tab bar's words always fit, and every place is in the
+// More sheet.
 import {BAR_PAD, BASE_FONT, fitTabs, GAP, guessWidth, ICON_W, MIN_FONT, PAD_MAX, PAD_MIN, slotWidths, tabSlots} from '../../src/phone/ui/tabFit';
 import {moreEntries} from '../../src/phone/moreItems';
-
 
 // widths of the bar's words at 12.16 dp bold, as a Pixel at font scale 1 measures them
 // (Home · Movies · Shows · My List · More), and scaled for a bigger font
@@ -59,10 +58,7 @@ describe('the tab bar fits its words (ui/tabFit.ts)', () => {
   });
 });
 
-describe('the More sheet (moreItems.ts) is docs/android-phone/NAV.md §2 — the website’s menu, line for line', () => {
-  // the table's rows: | # | phone words | website words | opens | uiId |
-  // the lines, with a 'rule' where the table has a hairline
-
+describe('the More sheet (moreItems.ts)', () => {
   test('AI is listed only when the server has AI; Calendar only once its screen exists', () => {
     expect(moreEntries({ai: false}).some(e => e.key === 'pick')).toBe(false);
     expect(moreEntries({ai: true}).some(e => e.key === 'pick')).toBe(true);

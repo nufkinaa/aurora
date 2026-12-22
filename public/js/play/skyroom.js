@@ -25,7 +25,8 @@
 // same picture, held still, and a mood changes at once.
 // CSS: .play-sky* in css/play.css (section 2).
 import { paintStars } from "./sharecard.js";
-import { reduced } from "./motion.js";
+import { reducedMotion } from "../ui.js";
+import { rand } from "./motion.js";
 
 export const MOODS = {
   green: [[92, 245, 184], [58, 211, 230], [160, 131, 255]],
@@ -33,13 +34,6 @@ export const MOODS = {
   rose: [[255, 134, 208], [160, 131, 255], [58, 211, 230]],
   violet: [[160, 131, 255], [96, 128, 255], [92, 245, 184]],
   teal: [[58, 211, 230], [92, 245, 184], [110, 130, 255]],
-};
-
-const rand = (seed) => () => {
-  seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 
 // A curtain: for every column a ray, brightest at the curtain's lower edge
@@ -97,7 +91,7 @@ export const skyRoom = ({ seed = 5, mood = "green" } = {}) => {
   const [farC, nearC] = el.querySelectorAll(".play-sky-stars");
   const curtains = [...el.querySelectorAll(".play-sky-curtain")];
   for (const c of curtains) { c.width = CW; c.height = CH; }
-  const still = reduced();
+  const still = reducedMotion();
   if (still) el.classList.add("is-still");
 
   // the curtains, one painted picture per mood (made when first wanted)

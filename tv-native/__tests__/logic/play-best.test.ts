@@ -11,7 +11,6 @@ import {
 } from '../../src/playBest';
 import type {Stream} from '../../src/api';
 
-
 const st = (o: Partial<Stream>): Stream =>
   ({infoHash: 'h'.repeat(40), fileIdx: 0, filename: '', release: '', provider: null, quality: '1080p', qualityLabel: '', tags: [], cam: false, dubbed: false, seeders: 10, sizeString: '2 GB', sizeBytes: 2e9, languages: [], ...o}) as Stream;
 

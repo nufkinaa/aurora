@@ -3,7 +3,7 @@
 // PURE (no React Native, no api) - screens/SignIn.tsx, screens/Reset.tsx and
 // screens/NewPassword.tsx draw it; __tests__/logic/auth-flow.test.ts checks it.
 //
-// THE WORDS are the round's contract (docs/auth-round.md section 2), the same
+// THE WORDS are the round's contract, the same
 // on the website and the phone. Plain, short, no emoji.
 import {MIN_PASSWORD, passwordProblem, tooManyWords} from './passRules';
 

@@ -1,6 +1,6 @@
 // The admin's Activity, in one answer: GET /api/admin/activity
 // (elia 2026-11-04: "make sure the activity tab in admin shows correct updated
-// data that keeps updating without reloading the page"). docs/watch-time.md.
+// data that keeps updating without reloading the page").
 //
 //   now       who is watching right now: title, episode, where they are,
 //             playing or paused, on which screen, how long this sitting has

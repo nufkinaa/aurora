@@ -140,7 +140,7 @@ ui.test("the list is read again by itself after a failed read, and fills My down
   assert.equal(await page.locator(".dl-empty").count(), 0, "not the empty page");
 });
 
-// Downloads v2 (docs/downloads-v2.md): the server's plain sentence (`note`)
+// Downloads v2 (docs/downloads.md): the server's plain sentence (`note`)
 // on the card, "Waiting for a copy" between rounds, the server's own
 // time left (`etaSec`) — at desktop and phone width.
 ui.test("downloads v2: a stalled copy, another copy, held back, waiting for a copy — said in words on the card", async ({ page, goto, signIn, freshProfile }) => {

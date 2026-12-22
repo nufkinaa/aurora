@@ -1,5 +1,5 @@
 // Recommendations between the people of the household — the routes.
-// The rules are media/household.js; the decisions docs/qa/household-recs/DESIGN.md.
+// The rules are media/household.js.
 //
 // Every route acts AS the profile in the address and is guarded exactly like
 // that profile's own data (routes/profiles.js `gate`: it must exist, the
@@ -194,7 +194,7 @@ const homeRow = (profileId, { slim = false } = {}) => {
   const unseen = r.items.filter((g) => g.unseen).length;
   return {
     id: "household",
-    title: "Recommended by your household",
+    title: "From people you know",
     ...(unseen ? { sub: unseen === 1 ? "1 new" : `${unseen} new` } : {}),
     items: r.items.slice(0, household.ROW_MAX).map((g) => recCard(g, slim)),
     total: r.total,

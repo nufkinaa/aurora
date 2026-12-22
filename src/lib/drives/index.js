@@ -28,6 +28,7 @@ const rules = require("./rules");
 const run = require("./run");
 const lazy = require("../lazy");
 const configLib = lazy(require, "../../config");
+const { clockOf: clock } = require("../util");
 
 const SEC = 1000;
 const MIN = 60 * SEC;
@@ -111,7 +112,7 @@ const deps = {
       return Promise.resolve(scanner.scanAsync({ force: true })).then(() => { try { require("../../realtime").libraryUpdated(); } catch {} }).catch(() => {});
     } catch { return Promise.resolve(); }
   },
-  configFile: () => path.join(configLib().ROOT, "config.json"),
+  configFile: () => path.join(configLib().HOME, "config.json"),
   titlesUnder: (dirs) => {
     // titles (a film, a show) with a file under one of `dirs` — from the index, no disk
     try {
@@ -434,7 +435,6 @@ const check = async (drive, { force = false } = {}) => {
 };
 
 // ---------- the alert to the admin ----------
-const clock = (t) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 const stepAlert = (drive) => {
   const inUse = dirsOn(drive).some((d) => d.kind === "movies" || d.kind === "shows");
   if (!inUse) return;
@@ -615,7 +615,7 @@ const round = async ({ all = false } = {}) => {
       const u = data().usage[d.id];
       if (!u || now - u.at >= USAGE_EVERY_MS) measureUsage(d).catch(() => {});
       const sc = data().scores[d.id];
-      if (!sc || (!sc.value && !sc.errorAt)) queueSpeed(d.id);
+      if (configLib().MEASURE !== false && (!sc || (!sc.value && !sc.errorAt))) queueSpeed(d.id);
     }
   }
   // titles to move (an evacuation, or the fast drive running low): one at a time, in the background
@@ -1096,7 +1096,7 @@ const summaryFacts = () => {
 
 module.exports = {
   start, stop, list, use, setNewDownloads, testAgain, recountSoon, pickRoot, setKeepFast, stopUsing, moverView, mover, candidatesFor, onPath, confirm, isDown, spaceOf, rootReadable, guard, unavailableFor, summaryFacts,
-  VIEWER_MESSAGE, PAUSED_MESSAGE, CODE,
+  VIEWER_MESSAGE, PAUSED_MESSAGE,
   deps, limits,
   // for lib/drives/tune.js
   tuneSeams: { live, data, save, stateOf, check, refreshMounts, measureSpeed, testDirFor, dirsOn, pause, unpause, isPaused },
