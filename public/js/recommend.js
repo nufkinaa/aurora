@@ -37,7 +37,7 @@ export const names = (list) => {
 export const fromLine = (list) => ((list || []).length ? `From ${names(list)}` : "");
 export const ROW_TITLE = "From people you know";
 const HIDDEN_LINE = "Hidden from your recommendations";
-export const arrivalLine = (unseen) =>
+const arrivalLine = (unseen) =>
   unseen.length === 1
     ? `${iso(unseen[0].hh.from[0].name)} recommended ${iso(unseen[0].title)}`
     : `${unseen.length} new recommendations for you`;
@@ -77,22 +77,6 @@ const titleOf = (item) => (isEpisode(item) ? item.showTitle || item.title : item
 export const canRecommend = (item) => !!state.profile && !!recRefOf(item) && !!recKeyOf(item);
 
 // ---------- the button ----------
-export const recommendButton = (item, { ui = "detail.recommend", className = "btn focusable", label = "Recommend", onOpen = null } = {}) => { // data-ui
-  if (!canRecommend(item)) return null;
-  const b = el("button", {
-    "data-ui": ui,
-    type: "button",
-    class: `${className} btn-recommend`,
-    "aria-haspopup": "dialog",
-    html: icons.recommend + `<span>${label}</span>`,
-    onclick: (e) => {
-      e.stopPropagation();
-      if (onOpen) onOpen();
-      openRecommend(item);
-    },
-  });
-  return b;
-};
 
 // ---------- the sheet ----------
 // Made for a household of sixty: a search field, then the people this person
@@ -296,7 +280,7 @@ export const muteFrom = async (item, who) => {
 // line: right-aligned, the name at its end, the marks curling round it the
 // way they do round an English one.
 const RTL_FIRST = /^[^A-Za-z\u00C0-\u024F\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]*[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
-export const noteLine = (note, name, cls) => {
+const noteLine = (note, name, cls) => {
   const rtl = RTL_FIRST.test(String(note || ""));
   return el("div", { class: cls, ...(rtl ? { dir: "rtl" } : {}) }, rtl ? "”" : "“", el("bdi", {}, note), rtl ? "“" : "”", name ? " " : "",
     name ? el("span", { style: { whiteSpace: "nowrap" } }, "— ", el("bdi", {}, name)) : "");

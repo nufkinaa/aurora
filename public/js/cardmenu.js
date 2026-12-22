@@ -40,7 +40,7 @@ const setWatched = async (item, watched) => {
 
 export const OFF_LIST = "Remove from My List"; // (in My List itself that is the row, so it comes first)
 // onRemove(item): takes it off the row it is in. open: what a press on the card does. paged: its page has a button beside the menu.
-export const linesFor = (item, { onRemove = null, removeLabel = "Remove from this row", open = null, card = false, paged = false } = {}) => {
+const linesFor = (item, { onRemove = null, removeLabel = "Remove from this row", open = null, card = false, paged = false } = {}) => {
   const p = progressFor(item.id) || item.progress || null;
   const watched = !!(p && p.finished);
   const page = pageOf(item);

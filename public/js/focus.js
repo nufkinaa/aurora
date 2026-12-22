@@ -57,13 +57,6 @@ const firstFocusable = (scope) => {
   return list.length ? list[0].node : null;
 };
 
-export const focusFirst = (selector) => {
-  const scope = currentScope();
-  const target = selector ? scope.querySelector(selector) : firstFocusable(scope);
-  land(target);
-  return !!target;
-};
-
 const center = (rect) => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
 
 // Pick the best candidate in `dir` from `from` using distance + alignment.

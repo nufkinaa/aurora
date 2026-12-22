@@ -494,44 +494,6 @@ if (typeof window !== "undefined" && window.addEventListener) {
   window.addEventListener("resize", () => { widthNow = 0; }, { capture: true, passive: true });
 }
 
-// A CSS animation that runs for ever (the greeting's shine on Home) is a
-// frame of main-thread work 60 times a second for as long as it exists —
-// also while it is scrolled far out of sight. It is held while its element
-// is more than a screen away, and let go at the very point it would have
-// reached had it never stopped (its start time is kept and given back), so
-// whatever is on screen is the same frame for frame. The margin is a whole
-// screen so that it is running again before it can come into view.
-// -> stop(): no more holding (anything held plays on, at its own phase).
-export const holdWhileOffscreen = (node) => {
-  if (typeof IntersectionObserver === "undefined" || !node || !node.getAnimations) return () => {};
-  const held = new Map(); // animation -> the start time it had
-  let shown = true;
-  const apply = () => {
-    for (const a of node.getAnimations()) {
-      // (between play and pause there is a frame; decide once it has settled)
-      if (a.pending) { a.ready.then(apply, () => {}); continue; }
-      if (!shown && a.playState === "running" && a.startTime != null && a.playbackRate === 1) {
-        held.set(a, a.startTime);
-        a.pause();
-      } else if (shown && held.has(a)) {
-        const start = held.get(a);
-        held.delete(a);
-        if (a.playState === "paused") a.startTime = start; // plays again, where it would be
-      }
-    }
-  };
-  const io = new IntersectionObserver((entries) => {
-    shown = entries[entries.length - 1].isIntersecting;
-    apply();
-  }, { rootMargin: "100% 0px" });
-  io.observe(node);
-  return () => {
-    io.disconnect();
-    shown = true;
-    apply();
-  };
-};
-
 // Re-apply a saved scroll offset until the page is tall enough to hold it
 // (grids and rows fill in over several frames). Any real scroll input wins
 // immediately. Returns a stop() for the route's cleanup. (Same pattern the
@@ -558,22 +520,6 @@ export const restoreScrollY = (y) => {
   };
   setTimeout(tick, 0);
   return give;
-};
-
-// Re-render the current screen in place — a setting changed, a title was
-// marked watched — and land back at the same scroll offset. The router
-// scrolls to the top on every render, which is right for a new page and
-// wrong for the page you're already on. Screens that re-render this way
-// call keptScrollFor(hash) once they've painted and restore what it returns.
-let keptScroll = null;
-export const rerenderInPlace = () => {
-  keptScroll = { hash: location.hash, y: window.scrollY || document.body.scrollTop || 0 };
-  window.dispatchEvent(new HashChangeEvent("hashchange"));
-};
-export const keptScrollFor = (hash) => {
-  const y = keptScroll && keptScroll.hash === hash ? keptScroll.y : 0;
-  keptScroll = null;
-  return y;
 };
 
 export const fmtDuration = (seconds) => {
@@ -730,36 +676,7 @@ export const formatBadges = (item, { max = 5, codec: withCodec = true, subs: wit
   if (withSubs && (item.subtitles || []).length) push("CC");
   return out.slice(0, max);
 };
-// A source's picture and sound formats as badges — "Dolby Vision", "HDR10+",
-// "Dolby Atmos", "DTS:X"… — read off the release name by the server
-// (src/media/formats.js, `stream.formats`). Picture badges are warm, sound
-// badges cool; the top formats are filled. Text only, never a logo.
-const PICTURE_FMTS = ["Dolby Vision", "HDR10+", "HDR10", "HLG"];
-const TOP_FMTS = ["Dolby Vision", "HDR10+", "Dolby Atmos", "DTS:X"];
-export const formatPills = (list) => {
-  const fm = (list || []).filter(Boolean);
-  if (!fm.length) return null;
-  return el(
-    "div",
-    { class: "src-fmts", "aria-label": "Formats: " + fm.join(", ") },
-    fm.map((f) =>
-      el("span", { class: `fp ${PICTURE_FMTS.includes(f) ? "pic" : "snd"}${TOP_FMTS.includes(f) ? " top" : ""}${f === "Dolby Vision" ? " dv" : ""}` }, f),
-    ),
-  );
-};
-// The badges as a row node, or null when there is nothing to say.
-export const formatRow = (item, opts) => {
-  const list = formatBadges(item, opts);
-  if (!list.length) return null;
-  return el("span", { class: "fmt", "aria-label": "Formats: " + list.join(", ") }, list.map((t) => el("span", {}, t)));
-};
 
-// What the My List button says — the TV app's words, to the letter
-// (tv-native/src/api.ts LIST_ADDED, Overlays.tsx): one wording on every
-// screen of both clients. An add only adds to the list — it never starts a
-// download (elia 2026-10-26; the old My List downloads are gone).
-export const LIST_ADDED = "Added to My List";
-export const LIST_REMOVED = "Removed from My List";
 // The add or the removal did not reach the server: the button has gone back
 // to what is true, and this says so.
 export const listFailedLine = (adding) =>
@@ -1030,26 +947,6 @@ export const promptSheet = ({ title, text, placeholder = "", value = "", type = 
       onClose: () => resolve(answer),
     });
   });
-
-// Append many nodes without a long synchronous layout hitch: the first
-// `eager` land now (fills the viewport), the rest fill in over the next few
-// frames. Returns a cancel() to abort pending work (e.g. on re-render).
-export const appendProgressive = (parent, nodes, eager = 24, chunk = 12) => {
-  for (let i = 0; i < Math.min(eager, nodes.length); i++) parent.append(nodes[i]);
-  let i = eager;
-  let timer = 0;
-  // setTimeout(0) (not rAF) so the eager content paints first, and so it
-  // still completes if the frame loop is throttled (backgrounded WebView).
-  const pump = () => {
-    const end = Math.min(i + chunk, nodes.length);
-    const frag = document.createDocumentFragment();
-    for (; i < end; i++) frag.append(nodes[i]);
-    parent.append(frag);
-    if (i < nodes.length) timer = setTimeout(pump, 0);
-  };
-  if (nodes.length > eager) timer = setTimeout(pump, 0);
-  return () => timer && clearTimeout(timer);
-};
 
 // The returned function also carries `.flush()` (run a pending call NOW —
 // pressing Search on the keyboard shouldn't wait out the typing pause) and

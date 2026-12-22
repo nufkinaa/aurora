@@ -11,8 +11,6 @@ import { holdBack } from "./back.js";
 import { land } from "./land.js";
 
 let open = null; // { anchor, close }
-export const closeMenu = (back = false) => open && open.close(back);
-export const menuOpen = () => !!open;
 
 const trim = (lines) => {
   const out = [];

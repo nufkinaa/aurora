@@ -14,7 +14,6 @@ import { navigate } from "./router.js";
 import { whenWords, shareOf } from "./onway.js";
 
 export const COPY_PROBLEM = "Something wrong with this one?";
-export const GET_ANOTHER = "Get another";
 export const WRONG = [
   { id: "picture", label: "The picture is bad" },
   { id: "sound", label: "The sound is bad" },

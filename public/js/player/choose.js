@@ -14,7 +14,7 @@ const wordFor = (code) => {
   try { return new Intl.DisplayNames(["en"], { type: "language" }).of(code) || null; } catch { return null; }
 };
 // The subtitles of a title, by language: [{ code, name, at: [indexes, the best one first] }]
-export const byLanguage = (tracks) => {
+const byLanguage = (tracks) => {
   const groups = new Map();
   (tracks || []).forEach((t, i) => {
     const tag = String(t.lang || t.language || "").trim().toLowerCase().split(/[-_]/)[0];

@@ -1,6 +1,6 @@
 // Who is watching: the faces, and the password of the one you press, in its place. The person who
 // used this device last stands first and larger. The page is js/door.js.
-import { el, icons, reducedMotion } from "../ui.js";
+import { el, reducedMotion } from "../ui.js";
 import { api, setAuthToken, trustEarly } from "../api.js";
 import { state, setProfile, loadProfiles, recentProfileIds } from "../state.js";
 import { doorPage, faceOf, ask, question, quiet, keepSwitch, whyNot, cap } from "../door.js";

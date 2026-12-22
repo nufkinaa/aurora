@@ -1,7 +1,7 @@
 // Movies and Shows: the word, the genres as words, one "Sort and filter", then
 // posters. What is popular leads, and titles that are on the server are woven in
 // among them with a green tick, so there is always something that plays at once.
-import { el, icons, toast, emptyState, restoreScrollY, releaseInView, viewWidth } from "../ui.js";
+import { el, icons, emptyState, restoreScrollY, releaseInView, viewWidth } from "../ui.js";
 import { loadLibrary, watchState, audienceKey } from "../state.js";
 import { api } from "../api.js";
 import { card } from "../components.js";
@@ -27,10 +27,6 @@ const bare = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[^\p
 // profile is never handed a grown-up's pages).
 const kept = new Map();
 addEventListener("aurora-profile", (e) => { if (e.detail && e.detail.relist) kept.clear(); });
-
-// One choice out of a list, in the site's own menu (the title page asks for it too).
-export const dropdown = (anchor, options, current, onPick) =>
-  openMenu(anchor, options.map((o) => ({ label: o.label, on: o.value === current, do: () => { if (o.value !== current) onPick(o.value); } })));
 
 // Words that scroll sideways. The one you chose moves to the middle; a mouse has
 // a small arrow at the end for the rest.

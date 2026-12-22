@@ -24,12 +24,6 @@ let deviceCache = null;
 
 const deviceDownloads = () => (deviceCache = deviceCache || ls.json(DEVICE_KEY, {}));
 
-// 0 when this device has never taken a copy.
-export const deviceDownloadedAt = (item) => {
-  const map = deviceDownloads();
-  return Math.max((item && map[item.id]) || 0, (item && item.imdbId && map[item.imdbId]) || 0);
-};
-
 const rememberDevice = (keys) => {
   if (!keys || keys.length === 0) return;
   const map = deviceDownloads();

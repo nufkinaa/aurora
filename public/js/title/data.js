@@ -16,7 +16,7 @@ const metaType = (isShow) => (isShow ? "show" : "movie");
 
 // The title's own copy here: by its IMDb id, else by its name (a folder may
 // carry more words than the title does).
-export const findHere = (meta, imdbId) => {
+const findHere = (meta, imdbId) => {
   const pool = state.library ? (meta.type === "show" ? state.library.shows : state.library.movies) || [] : [];
   const byId = imdbId && pool.find((i) => i.imdbId === imdbId);
   if (byId) return byId.id;

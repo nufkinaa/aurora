@@ -9,7 +9,7 @@
 //               take the real keyboard path (focus.js)
 import { state } from "./state.js";
 import { send, onMessage } from "./ws.js";
-import { el, icons, toast, confirmSheet } from "./ui.js";
+import { icons, toast, confirmSheet } from "./ui.js";
 import { pickOne } from "./pickOne.js";
 import { navigate } from "./router.js";
 import { PLAY_ON, playOnResult, playOnTitle } from "./playOnWords.js"; // [play-on-tv] the same words as the phone app
@@ -373,7 +373,6 @@ export const initRemote = () => {
 };
 
 // ---------------------------------------------------------------- what the screens show
-export const ICONS = { cast: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9V7a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2h-6"/><path d="M3 13a6 6 0 016 6M3 16.5A2.5 2.5 0 015.5 19M3 19h.01"/></svg>' };
 export const deviceIcon = (d) => (d && d.kind === "tv" ? icons.tv : d && d.form === "tablet" ? icons.phone : icons.computer);
 
 // A short line about what a device is doing ("Playing Arrival", "On Home").
@@ -479,24 +478,3 @@ onDevices((list) => {
     else buttons.delete(r);
   }
 });
-export const playOnButton = ({ getItem, opts = () => ({}), bare = false, className = bare ? "" : "btn", ui = "detail.playontv", labelOf = (t) => t } = {}) => { // data-ui
-  const label = bare ? null : el("span", {});
-  const b = el("button", {
-    type: "button", class: `focusable rm-playon ${className}`, "data-ui": ui,
-    onclick: async (e) => {
-      e.stopPropagation();
-      const item = getItem && getItem();
-      const d = item && await chooseDevice(PLAY_ON.pick, { confirm: true, what: playOnTitle(item) });
-      if (d) await playOn(d, item, opts() || {});
-    },
-  }, el("span", { class: "line-icon", "aria-hidden": "true", html: ICONS.cast }), label);
-  b._paint = (list) => {
-    const text = list.length === 1 ? PLAY_ON.buttonFor(list[0].name) : PLAY_ON.button;
-    b.hidden = !list.length;
-    if (label) label.textContent = text;
-    b.setAttribute("aria-label", labelOf(text));
-  };
-  b._paint(getDevices());
-  buttons.add(new WeakRef(b));
-  return b;
-};

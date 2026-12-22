@@ -3,7 +3,6 @@ import { el, viewWidth } from "../ui.js";
 import { state } from "../state.js";
 import { navigate } from "../router.js";
 import { faceLines, voiceLine } from "../face.js";
-import { onMessage } from "../ws.js";
 import { untilLeave } from "../router.js";
 
 export const renderYou = (root) => {

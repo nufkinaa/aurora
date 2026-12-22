@@ -124,8 +124,6 @@ document.addEventListener("load", (e) => {
   if (GRIDS.has(screen)) timers.value("grid_first_poster", t() - navAt, screen);
 }, true);
 export const tmStart = (name) => timers.start(name);
-export const tmEnd = (name, dim) => timers.end(name, dim);
-export const tmValue = (name, ms, dim) => timers.value(name, ms, dim);
 // "since the keystroke": the time from a running timer, which keeps running
 export const tmLap = (name, from, dim) => { const t0 = timers.open.get(from); if (t0 != null) timers.value(name, t() - t0, dim); };
 // "since this screen was asked for" — once per visit to a screen

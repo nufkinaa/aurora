@@ -37,9 +37,6 @@ export const setPlayingContext = (ctx) => { playing = ctx; };
 let version = null;
 const versionP = api.version ? api.version().then((c) => { version = (c && c.version) || null; }).catch(() => {}) : Promise.resolve();
 
-// (Get another version files its report with this whole context: replaceCopy.js → reportContext)
-export const appVersion = () => versionP.then(() => version);
-
 // ---------- what goes with a report besides the words ----------
 // Every fact is asked for on its own and a failure is only a missing line:
 // nothing here may stop a report from going.
