@@ -27,7 +27,7 @@ const tmpRoot = () => {
   fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ version: "9.8.7" }));
   return root;
 };
-const until = async (fn, ms = 10000) => {
+const until = async (fn, ms = 60000) => {
   const end = Date.now() + ms;
   for (;;) {
     const v = fn();

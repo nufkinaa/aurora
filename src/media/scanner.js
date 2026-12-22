@@ -1201,11 +1201,14 @@ const saveWalk = (snap) => {
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFile(tmp, text, (err) => {
     if (err) { fs.unlink(tmp, () => {}); return done(); }
-    fs.rename(tmp, file, (err2) => {
+    // (Windows refuses while a scanner or a backup has the old file open: once more in a moment)
+    const put = (left) => fs.rename(tmp, file, (err2) => {
+      if (err2 && left && /^(EPERM|EBUSY|EACCES)$/.test(err2.code)) return setTimeout(put, 100, left - 1).unref();
       if (!err2) savedHash = snap.hash;
       else fs.unlink(tmp, () => {});
       done();
     });
+    put(10);
   });
 };
 const readSavedWalk = () => {
