@@ -1,122 +1,113 @@
-// Two small sheets, the TV's and the website's, on the phone:
-//   Join a watch party   the code from another screen → the party's film, in step
-//   Report a problem     a few words; where you are, what is playing and the last
-//                        errors this phone saw come along by themselves
-import React, {useState} from 'react';
-import {ScrollView, StyleSheet, Text, View} from 'react-native';
+// Two small sheets: join a watch party, and say what went wrong.
+import React, {useRef, useState} from 'react';
+import {StyleSheet, Text, View} from 'react-native';
 import {api} from '../../api';
+import {reportContext} from '../../clientContext';
+import {closeOverlay} from '../../overlay';
 import {resolvePartyRoute} from '../../party';
-import {track} from '../../usage';
-import {showToast} from '../../toast';
-import {reportContext, reportPeek, ReportContext} from '../../clientContext';
 import {pushScreen, rootNav} from '../../rootNav';
-import Sheet, {SheetButtons} from '../old/Sheet';
+import {showToast} from '../../toast';
+import {track} from '../../usage';
+import Btn from '../ui/Btn';
 import Field from '../ui/Field';
-import {GlassButton, PrimaryButton} from '../old/Buttons';
-import Tap from '../ui/Tap';
-import {CTL, GUTTER, RG_LINES} from '../old/theme';
+import Line from '../ui/Line';
+import Icon from '../ui/Icon';
+import Sheet from '../ui/Sheet';
+import {colors, type} from '../theme';
+import Hand, {Closer} from './Hand';
 
+const CODE = 4;
 
-export function JoinPartySheet({onClose}: {onClose: () => void}) {
+export function JoinPartySheet() {
+  const hand: Closer = useRef(null);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
+  const [error, setError] = useState('');
   const join = async () => {
-    const c = code.trim().toUpperCase();
-    if (c.length < 4 || busy) return;
+    if (code.length < CODE || busy) return;
     setBusy(true);
-    setErr('');
-    const route = await resolvePartyRoute(c);
-    if (!route) {
-      setErr('No party with that code. Codes are four letters and expire when the host leaves.');
-      setBusy(false);
-      return;
-    }
+    setError('');
+    const route = await resolvePartyRoute(code);
+    setBusy(false);
+    if (!route) return setError('No party has this code. A party ends when its host leaves.');
     track('feat', {f: 'party_join'});
-    onClose();
-    pushScreen('Player', {...route, party: c});
+    hand.current?.(() => pushScreen('Player', {...route, party: code}));
   };
   return (
     <Sheet
-      visible
-      onClose={onClose}
       title="Join a watch party"
-      sub="Type the code another screen shows, and watch in step with it."
-      footer={
-        <SheetButtons>
-          <PrimaryButton uiId="party.join" label="Join" icon="people" onPress={join} busy={busy} disabled={code.trim().length < 4} />
-          <GlassButton label="Cancel" onPress={onClose} />
-        </SheetButtons>
-      }>
+      sub="Type the code the other screen shows."
+      onClose={closeOverlay}
+      footer={<Btn primary label="Join" uiId="party.join" busy={busy} disabled={code.length < CODE} onPress={join} />}>
+      <Hand to={hand} />
       <View style={s.pad}>
-        <Field value={code} onChangeText={t => setCode(t.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 8))} autoFocus autoCapitalize="characters" autoCorrect={false} placeholder="ABCD" returnKeyType="go" onSubmitEditing={join} style={s.code} />
-        {err ? <Text style={s.err}>{err}</Text> : null}
+        <Field
+          value={code}
+          onChangeText={t => {
+            setError('');
+            setCode(t.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 8));
+          }}
+          error={error}
+          autoFocus
+          autoCapitalize="characters"
+          autoCorrect={false}
+          placeholder="ABCD"
+          returnKeyType="go"
+          onSubmitEditing={join}
+          accessibilityLabel="The code"
+        />
       </View>
     </Sheet>
   );
 }
 
-export function ReportSheet({hint, onClose}: {hint?: string; onClose: () => void}) {
-  const [text, setText] = useState('');
+const ANSWERS = ["It won't play", 'It stops or stutters', "It's the wrong title", 'Something else'];
+const ELSE = ANSWERS[3];
+/** One question, four answers and a line if one likes. `of`: about this copy, in one's own words. `hint`: where
+ *  one was, for whoever reads it. */
+export function ReportSheet({hint, of}: {hint?: string; of?: {id: string; title: string}}) {
+  const hand: Closer = useRef(null);
+  const [answer, setAnswer] = useState(of ? ELSE : '');
+  const [more, setMore] = useState('');
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  // [report trail] "See what will be sent": read when asked for, and exactly that goes
-  const [peek, setPeek] = useState<ReportContext | null>(null);
-  const [peekOpen, setPeekOpen] = useState(false);
-  const togglePeek = () => {
-    if (!peek) setPeek(reportContext('phone'));
-    setPeekOpen(o => !o);
-  };
+  const [error, setError] = useState('');
+  const own = more.trim();
+  // ("something else" says nothing by itself)
+  const ready = !!answer && (answer !== ELSE || !!own);
   const send = async () => {
-    if (!text.trim() || busy) return;
+    if (!ready || busy) return;
     setBusy(true);
-    setErr('');
+    setError('');
+    const text = answer === ELSE ? own : own ? `${answer}: ${own}` : answer;
+    const facts = reportContext('phone');
     try {
-      await api.report(`${text.trim()}${hint ? `\n\n(${hint})` : ''}`, peek || reportContext('phone'), rootNav().profileName);
+      await api.report(`${text}${hint ? `\n\n(${hint})` : ''}`, of ? {...facts, title: of.title, itemId: of.id} : facts, rootNav().profileName);
       track('feat', {f: 'report'});
-      onClose();
-      showToast('Sent — thank you. It landed with the admin.', '🛠️');
+      hand.current?.();
+      showToast("Sent. You'll hear when it's fixed.");
     } catch (e) {
-      setErr((e as Error).message || "Couldn't send it — try again in a moment");
+      setError((e as Error)?.message || "Couldn't send it. Try again in a moment.");
       setBusy(false);
     }
   };
   return (
-    <Sheet
-      visible
-      onClose={onClose}
-      title="Report a problem"
-      sub="A few words is enough. Where you are, what is playing, your last steps in the app and facts about this phone come along by themselves — never anything you typed, except a search you ran."
-      footer={
-        <SheetButtons>
-          <PrimaryButton uiId="report.send" label="Send report" icon="recommend" onPress={send} busy={busy} disabled={!text.trim()} />
-          <GlassButton label="Cancel" onPress={onClose} />
-        </SheetButtons>
-      }>
-      <View style={s.pad}>
-        <Field value={text} onChangeText={setText} autoFocus multiline placeholder="What went wrong? What did you expect?" style={s.text} />
-        <Tap uiId="report.peek" flat onPress={togglePeek} accessibilityRole="button" style={s.peekTap}>
-          <Text style={s.peekToggle}>{peekOpen ? 'Hide what will be sent' : 'See what will be sent'}</Text>
-        </Tap>
-        {peekOpen && peek ? (
-          <ScrollView style={s.peekBox} nestedScrollEnabled>
-            <Text style={s.peekText} selectable>{reportPeek(peek)}</Text>
-          </ScrollView>
-        ) : null}
-        {err ? <Text style={s.err}>{err}</Text> : null}
-      </View>
+    <Sheet title="What went wrong?" sub={of?.title} onClose={closeOverlay} footer={<Btn primary label="Send" uiId="report.send" busy={busy} disabled={!ready} onPress={send} />}>
+      <Hand to={hand} />
+      {of ? null : (
+        <View accessibilityRole="radiogroup" style={s.answers}>
+          {ANSWERS.map((a, i) => (
+            <Line key={a} label={a} last={i === ANSWERS.length - 1} uiId="report.answer" right={answer === a ? <Icon name="check" size={22} color={colors.good} /> : null} says={answer === a ? `${a}, chosen` : a} onPress={() => setAnswer(a)} />
+          ))}
+        </View>
+      )}
+      <Field multiline value={more} onChangeText={setMore} error={error} autoFocus={!!of} accessibilityLabel="More about it" placeholder={answer === ELSE ? 'What happened?' : 'Anything to add? (optional)'} style={s.pad} />
+      <Text style={[type.small, s.note]}>Your last steps in Aurora and facts about this device go along. Nothing you typed, except a search.</Text>
     </Sheet>
   );
 }
 
 const s = StyleSheet.create({
-  pad: {paddingHorizontal: GUTTER, paddingTop: 4},
-  code: {fontSize: 26, fontWeight: '800', letterSpacing: 6, textAlign: 'center', height: 64},
-  text: {height: 120, textAlignVertical: 'top', paddingTop: 14},
-  err: {color: '#ffb3b3', fontSize: 14, marginTop: 10},
-  // [report trail] what comes along, and a look at it
-  peekTap: {marginTop: 4, paddingVertical: 10, alignSelf: 'flex-start'},
-  peekToggle: {color: 'rgba(255,255,255,0.78)', fontSize: 13.5, fontWeight: '600'},
-  peekBox: {maxHeight: 240, marginTop: 4, padding: 10, borderRadius: 12, backgroundColor: CTL.on, ...RG_LINES, borderWidth: StyleSheet.hairlineWidth},
-  peekText: {color: 'rgba(255,255,255,0.72)', fontSize: 11.5, lineHeight: 16, fontFamily: 'monospace'},
+  pad: {marginTop: 8},
+  answers: {marginBottom: 8},
+  note: {marginTop: 12, marginBottom: 8},
 });

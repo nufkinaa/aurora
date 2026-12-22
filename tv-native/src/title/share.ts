@@ -9,30 +9,19 @@ import {showToast} from '../toast';
 import {track} from '../usage';
 import {FAILED} from './useTitle';
 
-/** `might`: they might love it, from what they watch; the lower the surer. */
-export type Person = HouseholdPerson & {might?: number | null};
 /** One line of the list: a heading, or somebody with the small line under their name. */
-export type Entry = {key: string; head?: string; p?: Person; line?: string | null};
-/** From this many people on the list has a search field, and the guess a group of its own. */
+export type Entry = {key: string; head?: string; p?: HouseholdPerson; line?: string | null};
+/** From this many people on the list has a search field. */
 export const MANY = 9;
-const MOST_MIGHT = 5;
 const MIGHT = 'Might love it';
-const guessed = (p: Person) => typeof p.might === 'number';
 
-export function shareRows(people: Person[], recent: ReadonlyMap<string, number>): Entry[] {
-  const {near, rest} = pickerOrder(people, recent);
-  const might = people.length < MANY ? [] : rest.filter(guessed).sort((a, b) => a.might! - b.might!).slice(0, MOST_MIGHT);
-  const others = rest.filter(p => !might.includes(p));
-  const lines = (list: Person[], said?: boolean): Entry[] => list.map(p => ({key: p.id, p, line: p.line || (guessed(p) && !said ? MIGHT : null)}));
-  const heads = near.length + might.length > 0 && others.length > 0;
-  return [
-    ...(near.length && (heads || might.length) ? [{key: 'near', head: 'You and them'}] : []),
-    ...lines(near),
-    ...(might.length ? [{key: 'might', head: MIGHT}] : []),
-    ...lines(might, true),
-    ...(heads ? [{key: 'all', head: WORDS.everyone}] : []),
-    ...lines(others),
+export function shareRows(people: HouseholdPerson[], recent: ReadonlyMap<string, number>): Entry[] {
+  const {near, might, rest} = pickerOrder(people, recent);
+  const of = (key: string, head: string, list: HouseholdPerson[]): Entry[] => [
+    ...(list.length && list.length < people.length ? [{key, head}] : []),
+    ...list.map(p => ({key: p.id, p, line: p.line || (p.might !== undefined && list !== might ? MIGHT : null)})),
   ];
+  return [...of('near', 'You and them', near), ...of('might', MIGHT, might), ...of('all', WORDS.everyone, rest)];
 }
 const NO_ONE_LATELY = new Map<string, number>();
 

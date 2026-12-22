@@ -47,6 +47,8 @@ export type TitlePage = ReturnType<typeof useTitle> & {
   straight: (ep: Ep | null) => void;
   /** Asks the server for this copy. */
   fetch: (ep: Ep | null, s: Stream) => void;
+  /** Has the server get the one that fits best, and nothing starts or waits because of it. */
+  bring: (ep: Ep | null) => void;
   /** Somebody recommended it to this person: takes it off their list. */
   notForMe: (() => void) | null;
   /** What they said of it, and saying it (0 takes it back). */
@@ -56,7 +58,13 @@ export type TitlePage = ReturnType<typeof useTitle> & {
   follow: () => void;
 };
 /** What the screen brings: its list of copies, and how a panel follows on another one. */
-type Doors = {versions: (page: TitlePage, ep: Ep | null, all?: boolean) => void; then?: (go: () => void) => void; onWait?: () => void};
+type Doors = {
+  versions: (page: TitlePage, ep: Ep | null, all?: boolean) => void;
+  then?: (go: () => void) => void;
+  onWait?: () => void;
+  /** the button leaves out the time still to go */
+  brief?: boolean;
+};
 
 export function usePage(
   {item: card, save, versions}: RootStackParamList['Detail'],
@@ -64,6 +72,7 @@ export function usePage(
   live: boolean,
   doors: Doors,
 ) {
+  const {brief} = doors;
   const {profileId: who} = useApp();
   const profileId = who || '';
   const [wait, setWait] = useState<Wait | null>(null);
@@ -111,7 +120,7 @@ export function usePage(
     setWait({at: ep, id: job.id, since: Date.now()});
     doors.onWait?.();
   };
-  const fetch = async (ep: Ep | null, s: Stream) => {
+  const fetch = async (ep: Ep | null, s: Stream, quiet?: boolean) => {
     if (busy.current) return;
     ask(true);
     const another = copiesOf(t, ep).length > 0;
@@ -121,17 +130,17 @@ export function usePage(
     if (!job) return showToast(r.error || (r.alreadyAvailable ? 'That one is here already' : FAILED));
     know.addJob(job);
     if (another) showToast(`Another one is on its way. ${whenWords(job, know.admin)}.`);
-    else waitFor(ep, job);
+    else if (!quiet) waitFor(ep, job);
   };
-  const get = async (ep: Ep | null) => {
+  const get = async (ep: Ep | null, quiet?: boolean) => {
     if (!canGet) return showToast(`${t.isShow ? 'That episode' : t.name} isn't on this server`);
     if (busy.current) return;
     const going = jobOf(t, jobs, ep);
-    if (going) return waitFor(ep, going);
+    if (going) return quiet ? undefined : waitFor(ep, going);
     ask(true);
     const {best, streams, release, failed} = await look(t, ep);
     ask(false);
-    if (best) return fetch(ep, best);
+    if (best) return fetch(ep, best, quiet);
     if (failed) return showToast("The search didn't answer. Try again in a moment.");
     if (overlayOpen() || !navigation.isFocused()) return;
     // Only copies from before it came out: said plainly, and never by itself.
@@ -152,9 +161,12 @@ export function usePage(
       items: [listed ? {label: 'All right', onPress: () => {}} : {uiId: 'detail.mylist', label: 'Put it on My List', onPress: () => list(true)}],
     });
   };
+  // What was chosen a moment ago, until the server's answer is in: Play means it at once.
+  const chosen = useRef(new Map<string, string>()).current;
+  const keyOf = (ep: Ep | null) => (ep ? epCode(ep) : '');
   const play = (ep: Ep | null, restart?: boolean) => {
-    const here = fileOf(t, ep);
-    if (here) return playFile(here.id, ep, restart);
+    const here = chosen.get(keyOf(ep)) || fileOf(t, ep)?.id;
+    if (here) return playFile(here, ep, restart);
     if (t.isShow && !ep) return;
     const of = ep && t.seasons.find(s => s.number === ep.season);
     if (of && !airedOf(of).includes(ep)) return showToast(ep.released ? `It comes out on ${fmtAirDate(ep.released)}` : 'Nobody knows yet when it comes out');
@@ -173,10 +185,11 @@ export function usePage(
     else doors.versions(now.current, ep, true);
   };
   const choose = async (ep: Ep | null, c: Copy) => {
-    if (c.id === fileOf(t, ep)?.id) return;
+    if (c.id === (chosen.get(keyOf(ep)) || fileOf(t, ep)?.id)) return;
+    chosen.set(keyOf(ep), c.id);
     // (a server from before versions says no: this copy still plays, once)
     await api.chooseVersion(profileId, c.id).catch(() => {});
-    know.reread(ep ? t.lib!.id : c.id);
+    know.reread(ep ? t.lib!.id : c.id).then(() => chosen.get(keyOf(ep)) === c.id && chosen.delete(keyOf(ep)));
   };
 
   // ---- from somebody here ----------------------------------------------------------------------------------------
@@ -203,7 +216,15 @@ export function usePage(
         setFrom([]);
         householdChanged();
         track('feat', {f: 'hhrec-dismiss'});
-        showToast(HH.hidden);
+        const back = () =>
+          api.householdDismiss(profileId, hhKey!, true).then(
+            () => {
+              setFrom(from);
+              householdChanged();
+            },
+            () => showToast(FAILED),
+          );
+        showToast(HH.hidden, undefined, 5200, {label: 'Undo', onPress: back});
       },
       () => showToast(FAILED),
     );
@@ -257,7 +278,7 @@ export function usePage(
       e => showToast((e as Error)?.message || FAILED),
     );
 
-  const page: TitlePage = {...know, profileId, place, season, play, playFile, choose, stream, straight, fetch, notForMe: from.length ? notForMe : null, liked, rate: key ? rate : null, follows, follow};
+  const page: TitlePage = {...know, profileId, place, season, play, playFile, choose, stream, straight, fetch, bring: ep => get(ep, true), notForMe: from.length ? notForMe : null, liked, rate: key ? rate : null, follows, follow};
   const now = useRef(page);
   now.current = page;
 
@@ -291,7 +312,7 @@ export function usePage(
     opened.current = true;
     const going = !file && !save && jobOf(t, jobs, place.ep);
     if (going) setWait({at: place.ep, id: going.id, since: 0});
-  });
+  }, [sure, file, save, t, jobs, place.ep]);
   // It starts by itself, for who is still looking at the page.
   useEffect(() => {
     if (!wait?.landed) return;
@@ -372,7 +393,7 @@ export function usePage(
       : null,
     /** The one button: its word (`nothing`: there is nothing it could do), and a press on it. */
     act: {
-      word: waiting ? 'Keep browsing' : nothing || (ready ? playWord(t, place, !!asked) : 'Play'),
+      word: waiting ? 'Keep browsing' : nothing || (ready ? playWord(t, place, !!asked, !brief) : 'Play'),
       nothing: !!nothing,
       busy: asking || eager,
       looking: asking,

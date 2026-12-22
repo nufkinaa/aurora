@@ -20,7 +20,7 @@ export default function WrongSheet({libraryId, title, context, onClose}: {librar
       <Sheet title="Another one is on its way" sub={title} onClose={close}>
         <Say>{active.words}</Say>
         <View style={styles.bar}>
-          <View style={[styles.fill, {width: `${Math.round(Math.min(1, active.progress || 0) * 100)}%`}]} />
+          <View style={[styles.fill, {width: `${Math.round(active.share * 100)}%`}]} />
         </View>
         <Line key="ok" icon="check" label="All right" focus onPress={close} />
         {active.mine ? <Line key="stop" icon="close" label="Stop it" danger uiId="replace.cancel" onPress={stop} /> : null}

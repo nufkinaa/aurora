@@ -43,7 +43,7 @@ const EpisodeCard = React.memo(function EpisodeCard({
   ref,
   focus,
   onFocus,
-}: Omit<EpCard, 'seen'> & CardProps & {page: {current: TitlePage}}) {
+}: Pick<EpCard, 'ep' | 'title' | 'sub' | 'share'> & CardProps & {page: {current: TitlePage}}) {
   const {src, sized, backup} = stillOf(page.current.t, ep);
   return (
     <Focusable

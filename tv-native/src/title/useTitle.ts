@@ -1,7 +1,7 @@
 // What a title's page knows, and how it keeps up: the copy that is here, the catalogue's half, how far this
 // person is, and what is on its way.
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {api, DiscoverMeta, forgetMemo, HeroItem, Item, MyDownload, ProfileState, Progress, Stream} from '../api';
+import {api, DiscoverMeta, forgetMemo, HeroItem, Item, MarkEntry, MyDownload, ProfileState, Progress, Stream} from '../api';
 import {adminWord} from '../authFlow';
 import {libMatch, resolveImdb, SLOW_READ_MS} from '../detailLogic';
 import {shareOf, whenWords} from '../downloadsPage';
@@ -220,21 +220,24 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
   }, [waitsForYes]);
 
   // ---- marked by hand ------------------------------------------------------------------------------------------
-  const mark = async (eps: (Ep | null)[], on: boolean, said = on ? 'Marked as watched' : 'Marked as not watched') => {
-    const list = eps.filter(ep => isWatched(t, state, ep) !== on);
-    const entries = list.map(ep => {
-      const key = `${profileId}|${watchId(t, ep)}`;
-      const p = progressOf(t, state, ep);
-      if (on && p && !p.finished) before.set(key, p);
-      return markOf(t, ep, on, on ? null : before.get(key));
-    });
+  const send = async (entries: MarkEntry[], then: () => void) => {
     try {
       for (let i = 0; i < entries.length; i += MARKS_AT_ONCE) await api.markWatched(profileId, entries.slice(i, i + MARKS_AT_ONCE));
-      if (entries.length) showToast(said);
+      if (entries.length) then();
     } catch {
       showToast(FAILED);
     }
     readState();
+  };
+  const mark = (eps: (Ep | null)[], on: boolean, said = on ? 'Marked as watched' : 'Marked as not watched') => {
+    const list = eps.filter(ep => isWatched(t, state, ep) !== on);
+    const keyOf = (ep: Ep | null) => `${profileId}|${watchId(t, ep)}`;
+    for (const ep of on ? list : []) {
+      const p = progressOf(t, state, ep);
+      if (p && !p.finished) before.set(keyOf(ep), p);
+    }
+    const as = (v: boolean) => list.map(ep => markOf(t, ep, v, v ? null : before.get(keyOf(ep))));
+    return send(as(on), () => showToast(said, undefined, 5200, {label: 'Undo', onPress: () => send(as(!on), () => {})}));
   };
 
   return {

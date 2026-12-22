@@ -1,9 +1,11 @@
 // "Something wrong with this one?": say what is wrong, and Aurora gets the best other copy by itself. This
 // one plays until the new one is in; the bad one is not picked again (the server's src/media/replace.js).
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {api, ReplaceView} from '../api';
+import {api, MyDownload, ReplaceView} from '../api';
+import {adminWord} from '../authFlow';
 import {clientContext} from '../clientContext';
-import {bestOther, copyReport, replaceStatusText} from '../replaceLogic';
+import {shareOf, whenWords} from '../downloadsPage';
+import {bestOther, copyReport} from '../replaceLogic';
 import {currentRouteName, rootNav} from '../rootNav';
 import {showToast} from '../toast';
 import {track} from '../usage';
@@ -20,8 +22,10 @@ export function useWrong({libraryId, context}: About, app: 'tv' | 'phone', close
   const {profileId, profileName} = rootNav();
   const who = profileId || '';
   const [view, setView] = useState<ReplaceView | null>(null);
+  const [job, setJob] = useState<MyDownload | null>(null); // (what fetches it: it knows when it will be there)
   const [looking, setLooking] = useState(false);
   const [said, setSaid] = useState<Said | null>(null);
+  const [admin, setAdmin] = useState(adminWord());
   const live = useRef(true);
   useEffect(
     () => () => {
@@ -30,9 +34,21 @@ export function useWrong({libraryId, context}: About, app: 'tv' | 'phone', close
     [],
   );
   const read = useCallback(() => {
-    api.replaceView(libraryId, who).then(v => live.current && setView(v), () => {});
+    api.replaceView(libraryId, who).then(
+      async v => {
+        const all = v.active?.jobId ? await api.myDownloads(who).catch(() => null) : null;
+        if (!live.current) return;
+        setJob(all?.find(j => j.id === v.active!.jobId) || null);
+        setView(v);
+      },
+      () => {},
+    );
   }, [libraryId, who]);
   const active = view?.active || null;
+  const coming = job || (active as unknown as MyDownload | null);
+  useEffect(() => {
+    if (said || active?.status === 'pending') api.serverInfo().then(i => live.current && setAdmin(adminWord(i.adminName)), () => {});
+  }, [said, active?.status]);
   useEffect(() => {
     track('feat', {f: 'replace_open'});
     read();
@@ -68,14 +84,19 @@ export function useWrong({libraryId, context}: About, app: 'tv' | 'phone', close
   };
   const tell = () => {
     close();
-    api.report(copyReport({reasonLabel: said?.reason, note: ''}), facts(null), profileName || null).then(() => showToast('Sent. Thank you.'), () => showToast(FAILED));
+    api.report(copyReport(said?.reason), facts(null), profileName || null).then(() => showToast('Sent. Thank you.'), () => showToast(FAILED));
   };
   return {
     /** One is on its way already: how far, in words. */
-    active: active && {...active, words: active.waiting ? 'Ready. It takes over when nobody is watching this one.' : `${replaceStatusText(active)}. This one plays until then.`},
+    active: active && {
+      mine: active.mine,
+      share: (coming && shareOf(coming)) || 0,
+      words: active.waiting ? 'Ready. It takes over when nobody is watching this one.' : `${whenWords(coming!, admin)}. This one plays until then.`,
+    },
     /** There is no better one, or the server says no. */
     said: said || (view && !view.can && !active ? {title: WRONG_TITLE, words: view.why || "This one can't be replaced from here."} : null),
-    item: view?.item || null,
+    /** Who runs Aurora. */
+    admin,
     looking,
     pick,
     tell,

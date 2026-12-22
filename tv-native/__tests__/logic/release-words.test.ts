@@ -1,8 +1,5 @@
-// "Has it really come out, and is this a good copy?" on the TV
-// (src/releaseWords.ts): the words are the website's to the letter
-// (public/js/releaseWords.js EARLY_CONFIRM — the title page's source list
-// and "Get another version" share it), and what may be
-// picked for someone is the server's rule (src/media/releasekind.js pickable).
+// "Has it really come out, and is this a good copy?" (src/releaseWords.ts): what may be picked for someone is
+// the server's rule (src/media/releasekind.js pickable).
 import {heroRelease, isEarly, pickable, sourceBadge} from '../../src/releaseWords';
 
 test('early, pickable, badge', () => {

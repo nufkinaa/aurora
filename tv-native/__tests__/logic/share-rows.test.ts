@@ -1,7 +1,8 @@
 // Who the Share sheet offers, and in what order (src/title/share.ts).
 jest.mock('../../src/rootNav', () => ({rootNav: () => ({})}));
 
-import {Person, shareRows} from '../../src/title/share';
+import type {HouseholdPerson as Person} from '../../src/api';
+import {shareRows} from '../../src/title/share';
 
 const person = (id: string, more: Partial<Person> = {}): Person => ({id, name: `Person ${id}`, state: 'ok', ...more});
 const many = (guess: Record<string, Partial<Person>>) => 'abcdefghijkl'.split('').map(id => person(id, guess[id]));

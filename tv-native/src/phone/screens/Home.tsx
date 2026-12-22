@@ -90,7 +90,7 @@ export default function Home() {
       if (!copy && !opens) return openItem(nav, i); // (it asks canNavigate itself, and that answers yes once)
       if (!canNavigate(nav as never)) return;
       if (copy) nav.push('Player', {id: copy, title: i.title});
-      else nav.push('Detail', {item: i, play: !!i.seriesKey});
+      else nav.push('Detail', {item: i, save: !!i.seriesKey});
     },
     [nav],
   );

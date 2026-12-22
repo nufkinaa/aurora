@@ -23,7 +23,7 @@ import {
   spaceLine,
   verifyFailure,
 } from '../../src/phone/update/rules';
-import {askerName, mdPieces, nextRating} from '../../src/phone/words';
+import {askerName, mdPieces} from '../../src/phone/words';
 
 const fs = require('fs');
 const path = require('path');
@@ -202,11 +202,6 @@ describe('the self-update decides', () => {
 });
 
 describe('small pieces', () => {
-  test('stars: the lit one again clears it', () => {
-    expect(nextRating(0, 4)).toBe(4);
-    expect(nextRating(4, 4)).toBe(0);
-    expect(nextRating(4, 2)).toBe(2);
-  });
   test('the changelog’s Markdown: **bold** drawn bold, `code` plain', () => {
     expect(mdPieces('**Fast.** Starts `now` at once')).toEqual([
       {text: 'Fast.', bold: true},
