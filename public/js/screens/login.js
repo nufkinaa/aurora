@@ -15,6 +15,8 @@ export const GOOGLE_G = `<svg viewBox="0 0 48 48" aria-hidden="true" focusable="
 const admin = () => state.adminName || "the admin";
 // Who was kept signed in here last (a server that shows no faces before somebody is in)
 const LAST = "aurora-last";
+// …and a link to a title that brought somebody to the door
+const SENT = /^#\/(movie|show|discover|franchise|party|group)\/./;
 const button = (label, onclick, { primary = false, ui = null, html = null } = {}) =>
   el("button", { type: "button", class: `btn focusable${primary ? " btn-primary" : ""}`, "data-ui": ui, onclick, ...(html ? { html } : {}) }, ...(html ? [] : [label]));
 
@@ -67,7 +69,7 @@ export const showLoginScreen = ({ view = "signin", profile = null, token = null,
     };
     show({
       label: "Sign in", back: skippable ? out : null, focus: f.input, foot: [askAccess()],
-      body: [question({ title: "Sign in", field: f, onGo: go, under: [filled, googleBtn("login", (t) => f.say(t)), skippable ? el("div", { class: "door-links" }, quiet("Not now", out)) : null] })],
+      body: [question({ title: "Sign in", sub: SENT.test(location.hash) ? "The page you were sent opens right after." : null, field: f, onGo: go, under: [filled, googleBtn("login", (t) => f.say(t)), skippable ? el("div", { class: "door-links" }, quiet("Not now", out)) : null] })],
     });
     if (error) f.say(error);
   };

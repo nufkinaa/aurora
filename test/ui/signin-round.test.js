@@ -52,6 +52,18 @@ const google = async (page, words, account) => {
 const field = (page, name) => page.locator(`${at} input.in[name="${name}"]`);
 const canSignIn = async (api, username, password) => (await api.call("POST", "/api/auth/login", { username, password })).status === 200;
 
+ui.test("a link to a film, opened by somebody who is not signed in: the door says so, and the film is there right after", { viewport: { width: 390, height: 844 }, allow: [WALL_401] }, async ({ page, goto, api, lib, profiles }) => {
+  await setMode(api, "closed");
+  try {
+    await goto(`#/movie/${lib.film1.id}`, { wait: false });
+    await title(page, "Sign in");
+    await page.locator(".door-sub", { hasText: "opens right after" }).waitFor();
+    await answer(page, "username", profiles.dana.username);
+    await answer(page, "password", profiles.dana.password);
+    await page.waitForFunction((name) => (document.querySelector("#app h1") || {}).textContent === name, lib.film1.title);
+  } finally { await setMode(api, "open"); }
+});
+
 closed("signing in: named fields a password manager knows, Show and Hide, and a wrong one keeps what was typed", {}, async ({ page, profiles }) => {
   const told = (name) => field(page, name).evaluate((i) => ({ type: i.type, auto: i.autocomplete, named: !!(i.getAttribute("aria-label") || document.getElementById(i.getAttribute("aria-labelledby"))) }));
   assert.deepEqual(await told("username"), { type: "text", auto: "username", named: true });
