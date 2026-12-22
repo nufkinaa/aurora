@@ -14,7 +14,8 @@ export const loadWeb = (rel: string, stubs: Record<string, unknown> = {}): Recor
   let src: string = fs.readFileSync(file, 'utf8');
   const names: string[] = [];
   src = src.replace(/^import\s*\{([^}]*)\}\s*from\s*["'][^"']+["'];?\s*$/gm, (_m, list: string) => `const {${list}} = __stubs;`);
-  src = src.replace(/^export\s+(const|let|function|class)\s+([A-Za-z_$][\w$]*)/gm, (_m, kind: string, name: string) => {
+  // (what the website keeps to itself counts too: a helper it does not export is still its answer)
+  src = src.replace(/^(?:export\s+)?(const|let|function|class)\s+([A-Za-z_$][\w$]*)/gm, (_m, kind: string, name: string) => {
     names.push(name);
     return `${kind} ${name}`;
   });

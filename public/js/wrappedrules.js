@@ -12,7 +12,6 @@
 //   rankFor(w, {kids})     the leaderboard chapter, never a name
 //   ladderFor(rank, of)    the climb's picture: how many rungs, which is mine
 //   awardsFor / stampsFor  the silly awards; the loyalty card
-//   MOOD                   each chapter's colours in the sky
 //   chaptersFor(w)         the chapters that have data, in order
 //   skyLayout(w, wide)     every night a star on a calendar grid
 // 
@@ -377,12 +376,6 @@ export const stampsFor = (w, { kids = false } = {}) => {
 };
 
 // ---------- the chapters ----------
-// each chapter's mood: the colours its sky hangs (play/skyroom.js MOODS)
-export const MOOD = {
-  opening: "green", hours: "gold", rank: "gold", top: "rose", podium: "rose", genres: "teal", night: "violet",
-  streak: "violet", longest: "teal", stamps: "green", awards: "gold", type: "violet", roasts: "rose", finale: "green",
-};
-
 // In order; a chapter whose data is missing (an older server, a tiny year)
 // is left out. "type", "roasts" and "finale" are always there.
 export const chaptersFor = (w, { kids = false } = {}) => {

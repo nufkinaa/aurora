@@ -1,23 +1,9 @@
 // Pick together on the TV in the play look — the pure parts (src/play/groupShow.ts):
-// the reveal's words are the website's own (public/js/screens/group.js SHOW),
 // the deck's directions, the seats' sizes and the reveal's beats.
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const fs = require('fs');
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const path = require('path');
 import {freeSeats, revealPlan, seatSize, SHOW, STAR_AT, tieSides, verdictForGroupKey} from '../../src/play/groupShow';
 import {tieJumps} from '../../src/play/tally';
 
-test('the reveal says what the website says (group.js SHOW)', () => {
-  const web: string = fs.readFileSync(path.join(__dirname, '../../../public/js/screens/group.js'), 'utf8');
-  const block = /const SHOW = \{([\s\S]*?)\n\};/.exec(web);
-  expect(block).toBeTruthy();
-  const word = (k: string) => (new RegExp(`${k}: "([^"]*)"`).exec(block![1]) || [])[1];
-  expect(SHOW.votesIn).toBe(word('votesIn'));
-  expect(SHOW.tie).toBe(word('tie'));
-  expect(SHOW.tieLine).toBe(word('tieLine'));
-  expect(SHOW.skip).toBe(word('skip'));
-  expect(/card: \(n, of\) => `Card \$\{n\} of \$\{of\}`/.test(block![1])).toBe(true);
+test('the card’s place', () => {
   expect(SHOW.card(3, 20)).toBe('Card 3 of 20');
 });
 

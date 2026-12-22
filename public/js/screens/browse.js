@@ -12,7 +12,6 @@ import { navigate } from "../router.js";
 import { edgeFade } from "../edgefade.js";
 import { onMessage } from "../ws.js";
 
-import * as narrator from "../narrator.js";
 // Imported as `dice`: `surprise` is already a destructured option name in
 // browseScreen below, and it would shadow the module inside it.
 import * as dice from "../surprise.js";
@@ -677,11 +676,6 @@ export const renderMyList = async (root) => {
     items = list.items || [];
   }
   root.append(myListScreen(items));
-  // A list that only ever grows deserves a word about it.
-  try {
-    const started = items.filter((i) => watchState(i).started).length;
-    narrator.call("onListGraveyard", items.length, started);
-  } catch {}
   // Same session scroll memory the Movies/Shows grids have.
   const stopRestore = restoreScrollY(viewState.get("mylist")?.scrollY);
   return () => {

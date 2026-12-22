@@ -152,7 +152,6 @@ route("/preferences", (root, p) => import("./screens/preferences.js").then((m) =
 route("/you", lazy("./screens/you.js", "renderYou"));
 route("/wrapped", lazy("./screens/wrapped.js", "renderWrapped"));
 route("/taste", lazy("./screens/taste.js", "renderTaste"));
-route("/pick", lazy("./screens/pickforme.js", "renderPickForMe"));
 route("/new", lazy("./screens/whatsnew.js", "renderWhatsNew"));
 route("/group", lazy("./screens/group.js", "renderGroup")); // "What do we watch tonight?" — start or join
 route("/group/:code", (root, p) => import("./screens/group.js").then((m) => m.renderGroup(root, p))); // where the TV's QR code lands a phone
@@ -600,7 +599,7 @@ firstScreen.then(async () => {
   for (const f of [
     "./screens/browse.js", "./screens/search.js", "./screens/discover-detail.js",
     "./screens/player.js", "./screens/preferences.js",
-    "./screens/wrapped.js", "./screens/taste.js", "./screens/pickforme.js",
+    "./screens/wrapped.js", "./screens/taste.js",
   ]) {
     await whenIdle();
     await import(f).catch(() => {});

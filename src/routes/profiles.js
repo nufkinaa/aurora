@@ -106,14 +106,6 @@ router.post("/api/profiles/:id/unlock", async (req, res) => {
     }
     return res.status(status).json(result);
   }
-  // How long this profile sat unused before right now — read BEFORE recording,
-  // or it just reads back this moment. Purely cosmetic: the client uses it to
-  // greet a returning viewer. Never let it affect whether the unlock succeeds.
-  let awayDays = 0;
-  try {
-    const prev = profiles.lastSeenBefore(req.params.id);
-    if (prev) awayDays = Math.floor((Date.now() - prev) / 86400000);
-  } catch {}
   profiles.recordAccess(req.params.id, whoIs(req));
   // ACCOUNT = PROFILE: unlocking a CLAIMED profile just verified its sign-in
   // password, so the device gets a session too — silently. This is what makes
@@ -127,7 +119,7 @@ router.post("/api/profiles/:id/unlock", async (req, res) => {
     const raw = profiles.list().find((x) => x.id === req.params.id);
     if (raw) signin = authz.wallSession(req, res, raw, { ...whoIs(req), via: "unlock" });
   } catch {}
-  res.json({ ...result, awayDays, ...signin });
+  res.json({ ...result, ...signin });
 });
 
 // Shortest password accepted anywhere (mirrored client-side in
@@ -548,14 +540,6 @@ router.delete("/api/profiles/:id", gate, (req, res) => {
   // its sign-ins go with it, rather than lingering until they expire
   sessionsLib().revokeAllFor(req.params.id);
   res.json({ ok: true });
-});
-
-// Seconds this profile has watched today, from the sessions telemetry already
-// records. Read-only, gated like the rest of a profile's data. Only the
-// "you've been at this a while" nudge uses it.
-router.get("/api/profiles/:id/today", gate, (req, res) => {
-  const p = profiles.list().find((x) => x.id === req.params.id);
-  res.json({ watchSec: p ? telemetry.todayWatchSec(p.name) : 0 });
 });
 
 // The answer is kept (lib/answermemo.js, its own pool) until something it is

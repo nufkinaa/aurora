@@ -25,7 +25,6 @@ import { fileIcon, mark } from "../offlineUi.js";
 import { wishButton } from "../offlineWish.js"; // [offline-wish] "this device too" before the server has it
 import { onMessage } from "../ws.js";
 import { attachHold } from "../peek.js";
-import * as narrator from "../narrator.js";
 import { copyProblemButton, canOfferReplace } from "../replaceCopy.js";
 import { EARLY_CONFIRM, earlyOk } from "../releaseWords.js";
 import { recommendButton, recBanner } from "../recommend.js";
@@ -1691,11 +1690,6 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
                 item: lib ? undefined : { imdbId, title: view.title, type: "movie" },
               });
               toast("Marked watched — nicely done", "✅");
-              narrator.call(
-                "onMarkWatched",
-                seen && seen.position,
-                seen && seen.duration,
-              );
             }
             await refreshProgress();
             rerenderInPlace();

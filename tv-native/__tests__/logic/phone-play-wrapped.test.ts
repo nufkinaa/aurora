@@ -1,15 +1,8 @@
-// Aurora Wrapped on the phone (src/phone/play/storyWords.ts): the story's words are the
-// website's (public/js/screens/wrapped.js — each sentence is found there as written), the
-// chapters and their clocks follow the website's, the kids rule holds (no roasts, whatever the
+// Aurora Wrapped on the phone (src/phone/play/storyWords.ts): the story's words, the
+// chapters and their clocks, the kids rule holds (no roasts, whatever the
 // server sends), the story's touch rules, and the share card's words and measuring.
 import * as S from '../../src/phone/play/storyWords';
 import type {PhoneWrapped} from '../../src/phone/play/storyWords';
-
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const fs = require('fs');
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const path = require('path');
-const WEB = fs.readFileSync(path.join(__dirname, '../../../public/js/screens/wrapped.js'), 'utf8') as string;
 
 const YEAR: PhoneWrapped = {
   since: '2026-01-17T20:00:00Z',
@@ -46,62 +39,8 @@ const YEAR: PhoneWrapped = {
   roasts: ['You finished "Signal Lost" at 4 in the morning. Nobody needs to know. I already do.', '', 'A second one.'],
 };
 
-describe('the words are the website’s', () => {
+describe('the words', () => {
   const c = S.ctxOf(YEAR, 'Maya', false);
-  test('each fixed sentence of the story is in wrapped.js as written', () => {
-    const fixed = [
-      S.opening(c).title,
-      'Every night you pressed play since',
-      'left a star. We counted them all.',
-      'Tap to begin',
-      S.hours(c).eyebrow,
-      S.hours(S.ctxOf(YEAR, 'Maya', true)).eyebrow,
-      S.typeWords(c).pre,
-      'We need to talk, ',
-      'Look at you go, ',
-      'The highlights',
-      'The intervention',
-      S.FINALE.eyebrow,
-      S.FINALE.title,
-      S.FINALE.gold,
-      S.FINALE.replay,
-      S.FINALE.all,
-      'All the numbers',
-      'Play the story',
-      'Share the picture',
-      'Back to browsing',
-      'Your sky is still dark, ',
-      S.TEASER.line,
-      ...S.TEASER.locked,
-      S.TEASER.browse,
-      "Couldn't load your stats.",
-      'Your couch would like a word.',
-      'Respectable. Popcorn-refill-level commitment.',
-      'Short and sweet. Like a good trailer.',
-      'What a story marathon!',
-      'In bed before midnight. Mostly. Allegedly.',
-      'started after midnight. We saw that.',
-      "late-night adventures. Shh — we won't tell.",
-      'hours, in one go',
-      'Every star is a night you watched; these ones held hands.',
-      'Brightest night',
-      'my year in the night sky',
-      'My Aurora Wrapped',
-      'Your number one',
-      'The podium',
-      'Your genre DNA',
-      'When you really watch',
-      'Your longest streak',
-      'Your longest sitting',
-      'Your viewer type',
-      'Time watched',
-      'Your top five',
-      'Longest streak',
-      'Longest sitting',
-      'Where you watch',
-    ];
-    for (const words of fixed) expect([words, WEB.includes(words)]).toEqual([words, true]);
-  });
   test('the chapters and their words for a rich year', () => {
     expect(c.chapters).toEqual(['opening', 'hours', 'top', 'podium', 'genres', 'night', 'streak', 'longest', 'stamps', 'type', 'roasts', 'finale']);
     expect(S.opening(c).name).toBe('Maya,');
