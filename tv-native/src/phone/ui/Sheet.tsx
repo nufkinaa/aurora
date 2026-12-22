@@ -20,6 +20,8 @@ type Props = {
   onClose: () => void;
   title?: string;
   sub?: string | null;
+  /** beside the title: a face, a poster */
+  before?: React.ReactNode;
   children?: React.ReactNode;
   /** false: what is inside scrolls by itself (a list with `nestedScrollEnabled`) */
   scroll?: boolean;
@@ -32,7 +34,7 @@ type Props = {
 const PAD = 20;
 const WIDEST = 560;
 
-export default function Sheet({visible = true, onClose, title, sub, children, scroll = true, footer, pad = PAD}: Props) {
+export default function Sheet({visible = true, onClose, title, sub, before, children, scroll = true, footer, pad = PAD}: Props) {
   const insets = useSafeAreaInsets();
   const {height, width} = useWindowDimensions();
   const [up, setUp] = useState(visible);
@@ -63,8 +65,8 @@ export default function Sheet({visible = true, onClose, title, sub, children, sc
   };
 
   // what it held stays on it while it leaves
-  const last = useRef({title, sub, children, footer});
-  if (visible) last.current = {title, sub, children, footer};
+  const last = useRef({title, sub, before, children, footer});
+  if (visible) last.current = {title, sub, before, children, footer};
   const now = last.current;
 
   const [keys, setKeys] = useState(0);
@@ -90,7 +92,8 @@ export default function Sheet({visible = true, onClose, title, sub, children, sc
             <View style={s.grab} />
             {now.title ? (
               <View style={s.head}>
-                <View style={s.titles}>
+                {now.before ? <View style={s.before}>{now.before}</View> : null}
+                <View style={[s.titles, !!now.before && s.middle]}>
                   <Text style={type.sheet} accessibilityRole="header">
                     {now.title}
                   </Text>
@@ -123,6 +126,8 @@ const s = StyleSheet.create({
   head: {flexDirection: 'row', alignItems: 'flex-start', gap: 16, paddingTop: 12, paddingLeft: PAD, paddingRight: 8, paddingBottom: 6},
   noHead: {height: 10},
   titles: {flex: 1, minWidth: 0, paddingTop: 9},
+  before: {paddingTop: 2, paddingBottom: 8},
+  middle: {alignSelf: 'center', paddingTop: 0},
   sub: {marginTop: 3},
   body: {flexGrow: 0, flexShrink: 1},
 });
