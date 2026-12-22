@@ -1,61 +1,29 @@
-// A copy of the household's data on every drive Aurora uses (2026-11-09,
-// elia: "we can have a zip copy on all drives the pc has and update them
-// every day (of course if the admin allows)").
+// A copy of the household's data on every drive Aurora uses, built ON the daily
+// backups (lib/backup.js): the same archive, the same check, the same rotation.
 //
-// Built ON the daily backups (lib/backup.js): the same archive format, the
-// same "what is copied" rule, the same check, the same rotation code. What
-// this adds:
+//   WHERE   <drive>/Aurora/.backups/aurora-backup-….tar.gz, a hidden folder, on every
+//           drive that holds a library folder. The drive that already holds the daily
+//           backups gets no second copy.
+//   WHAT    the daily backup's files, but config.json WITHOUT ITS SECRETS and no .env.
+//   WHEN    once a day at the time the admin chose, only when switched on (OFF by
+//           default), never while somebody watches or a restore is under way.
+//   HOW     the archive is made once; then, one drive after another, a low-priority
+//           child process writes it under a temporary name, reads it back, checks it,
+//           renames it, and only then rotates that drive's copies (7 dailies, 4
+//           weeklies). A failed copy rotates nothing away.
+//   SKIPS   a drive that does not answer is tried again every 30 minutes, a full one
+//           is skipped with a note. 3 days of FAILED copies raise a health warning.
+//   RESTORE the admin picks a copy; it is fetched, checked and staged in
+//           data/.restore-pending, and the server restarts. At the next start, BEFORE
+//           any store is read, lib/restoreboot.js copies the current data aside and
+//           puts the copy's files in place. Without a supervisor there is no restore
+//           from the page: nothing would start the server again.
 //
-//   WHERE   every drive that holds a library folder (lib/drives: the drives
-//           in use) gets <drive>/Aurora/.backups/aurora-backup-….tar.gz — next
-//           to the drive's Aurora/Movies and Aurora/Shows. A hidden folder
-//           (a dot; on Windows the hidden attribute too). The drive that
-//           already holds the daily backups (data/backups, or "backupDir")
-//           gets no second copy beside them: it is listed as covered by them.
-//   WHAT    everything in the data folder that is not films and not a cache:
-//           profiles (with their progress and lists), sign-ins, watch
-//           history and viewing sessions, settings, reports, requests,
-//           drives.json, the download history, usage, avatars — and
-//           config.json WITHOUT ITS SECRETS (the admin password, the API
-//           keys, the alert tokens, the ping address; .env is left out
-//           entirely). Why left out rather than encrypted: see SECRETS below.
-//   WHEN    once a day at the time the admin chose (server clock), only when
-//           the admin has switched it on (OFF by default), never while
-//           somebody watches (it waits), never while a restore is under way.
-//   HOW     the archive is made once, then for each drive, one after another,
-//           a child process with the lowest CPU and I/O priority (lib/drives/
-//           run.js, probe-child.js → drivecopies-ops.js) writes it under a
-//           temporary name, reads it back and checks it (the whole file's
-//           sha256, then every file inside against its manifest), renames
-//           it, and only then rotates that drive's copies: the last 7 dailies
-//           and 4 weeklies (copies under a day old and the newest are always
-//           kept). A failed copy rotates nothing away.
-//   SKIPS   a drive that is not answering (or does not answer in time) is
-//           skipped and tried again every 30 minutes; a full drive is skipped
-//           with a note; neither is an alarm. A drive whose copy has FAILED
-//           for 3 days raises a health warning.
-//   RESTORE Admin → Server → Backups → "Put one back": pick a
-//           copy, see what it holds and when it was made, type RESTORE. The
-//           copy is fetched and checked, staged in data/.restore-pending, and
-//           the server restarts through its supervisor (the keeper, pm2,
-//           systemd). At the next start, BEFORE any store is read
-//           (lib/restoreboot.js), the current data is copied aside (data/
-//           before-restore-<time>/ and a snapshot in the backups folder), and
-//           the copy's data files are put in place. Not supervised = no
-//           restore from the page (nothing would start the server again);
-//           `node src/lib/backup.js restore-live` does it with the server stopped.
-//
-// SECRETS. The drives are the copies that are meant to outlive this machine
-// — a USB disk, a NAS share, a second disk somebody can pull out. Plain
-// secrets there would be a leak; encrypted secrets need a key, and a key kept
-// on this machine dies with it (the one case the copy is for), a key on the
-// drive protects nothing, and a passphrase to remember is how a backup ends
-// up unopenable. Every secret config.json holds can be set again in minutes
-// (the admin password; the TMDB / OpenRouter keys from their sites; the ntfy
-// topic, the Telegram token). The household's data needs none of them, and
-// what it holds is already protected the way the server keeps it (passwords
-// are scrypt hashes, sign-ins sha256 hashes). The daily backups beside the
-// data keep config.json and .env whole, as before.
+// Why the secrets are left out, not encrypted: these copies are meant to outlive
+// this machine, on disks somebody can pull out. A key kept here dies with the
+// machine, a key on the drive protects nothing. Every secret in config.json can be
+// set again in minutes, and the household's data needs none of them (passwords and
+// sign-ins are only hashes).
 "use strict";
 const fs = require("fs");
 const os = require("os");
@@ -145,8 +113,8 @@ const driveState = (id) => {
 };
 
 // ---------- when ----------
-// The newest moment the copy was due: today at `time` (server clock), or
-// yesterday's when today's has not come yet.
+// The newest moment the copy was due: today at `time` (server clock), or yesterday's
+// when today's has not come yet.
 const latestScheduled = (now, time) => {
   const [h, m] = String(time).split(":").map(Number);
   const d = new Date(now);
@@ -172,10 +140,9 @@ const isDue = (rec, now, time) => {
 
 // ---------- where ----------
 const isFsRoot = (p) => path.parse(path.resolve(p)).root === path.resolve(p);
-// <drive>/Aurora/.backups — the Aurora folder a library folder sits in when
-// there is one (Aurora made <mount>/Aurora/Movies when the drive was taken
-// into use); else <mount>/Aurora. A Linux system disk ("/") is not written
-// at its top: the folder goes beside its first library folder instead.
+// <drive>/Aurora/.backups: the Aurora folder a library folder sits in when there is
+// one, else <mount>/Aurora. A Linux system disk ("/") is not written at its top: the
+// folder goes beside its first library folder.
 const dirFor = (drive) => {
   const libs = (drive.folders || []).filter((f) => f.kind === "movies" || f.kind === "shows").map((f) => f.dir);
   for (const dir of libs) {
@@ -457,9 +424,8 @@ const inspect = async ({ location, name } = {}) => {
   return { ok: true, location: loc.id, locationName: loc.name, name, createdAt: r.createdAt, size: r.size, version: r.manifest.version, host: r.manifest.host, kind: r.manifest.kind, summary: r.manifest.summary, warnings: r.manifest.warnings, secretsLeftOut: r.manifest.secretsLeftOut, files: r.manifest.files };
 };
 
-// Restore: fetched, checked, staged; the next start puts it in place
-// (lib/restoreboot.js) — so no store of the running server can write its
-// memory over it.
+// Fetched, checked, staged; the next start puts it in place (lib/restoreboot.js), so
+// no store of the running server can write its memory over it.
 const restore = async ({ location, name, confirm } = {}) => {
   if (String(confirm || "").trim().toUpperCase() !== CONFIRM_WORD) return { error: `Nothing was restored — type ${CONFIRM_WORD} to confirm.`, status: 400 };
   let by = null;

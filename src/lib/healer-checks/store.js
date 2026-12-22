@@ -1,12 +1,10 @@
-// What the healer has to remember across restarts, in one small file
-// (data/healer.json): the error fingerprints it has already seen, errors per
-// hour for the last two weeks, each day's playback and download numbers (the
-// baselines), how often each automatic repair has run (the circuit breaker),
-// the last twenty repairs, the AI budget, and a few "already said" marks.
+// What the healer remembers across restarts (data/healer.json): the error
+// fingerprints it has seen, errors per hour for two weeks, each day's playback and
+// download numbers (the baselines), how often each automatic repair has run, the
+// last twenty repairs, the AI budget, a few "already said" marks.
 //
-// Created on first use, never at require time — a unit test that requires a
-// check module does not touch the real data folder; tests hand in a memory
-// store with useMemory().
+// Created on first use, never at require time: a unit test must not touch the real
+// data folder (it hands in a memory store with useMemory()).
 "use strict";
 const path = require("path");
 

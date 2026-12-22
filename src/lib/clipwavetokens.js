@@ -1,16 +1,11 @@
-// Access keys for Clipwave (2026-11-26): the app that cuts short clips out of
-// the library reads it through /clipwave/v1 (routes/clipwave.js) with
-// `Authorization: Bearer <key>`. elia: "give me option in settings to create
-// auth token for that api" — the admin makes and removes them in the admin
-// panel (Server → Clipwave keys).
+// Access keys for Clipwave, the app that cuts clips out of the library, which reads
+// it through /clipwave/v1 (routes/clipwave.js) with `Authorization: Bearer <key>`.
+// The admin makes and removes them.
 //
-// A key opens the WHOLE library read-only (every film and episode, their
-// subtitles, their files) and nothing else: no profile, no history, no admin
-// route, no download queue. So only the admin can make one.
+// A key opens the WHOLE library read-only (films, episodes, subtitles, files) and
+// nothing else: no profile, no history, no admin route, no downloads.
 //
-// What is kept: the key's sha256, never the key itself — it is shown ONCE,
-// when it is made. The list shows a name, the first characters, when it was
-// made and when it was last used.
+// Only the key's sha256 is kept; the key itself is shown ONCE, when it is made.
 //
 // data/clipwave-tokens.json: { v: 1, tokens: [{ id, name, hash, start, createdAt, lastUsedAt }] }
 "use strict";
@@ -75,9 +70,7 @@ const remove = (id) => {
   return true;
 };
 
-const lastWrite = new Map(); // id -> when "last used" was last saved
-// The key a request carries -> its entry, or null. (Compared by digest: the
-// lookup never sees the key, and equal-length hex compares in constant time.)
+const lastWrite = new Map(); // id -> when "last used" was last saved. check(): the entry a key belongs to, or null, compared by digest in constant time
 const check = (key, now = Date.now()) => {
   if (!key || typeof key !== "string" || !key.startsWith(PREFIX) || key.length > 200) return null;
   const h = Buffer.from(hashOf(key), "hex");

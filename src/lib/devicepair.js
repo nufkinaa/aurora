@@ -1,15 +1,12 @@
-// TV pairing by QR (prompt 10 follow-up): the TV asks for a short code and
-// shows it as a QR; the PHONE — already signed in — scans it, sees "sign in
-// this TV as @you?", and one tap approves. The TV polls and receives its
-// session. Same shape as the Google device flow, minus Google.
+// TV pairing by QR: the TV shows a short code, a PHONE that is signed in scans it
+// and approves with one tap, and the TV, which polls, receives its session.
 //
 // Two credentials per pairing, on purpose:
-//   code    — short and human/scannable (shown on the TV). Knowing it only
-//             lets you APPROVE — i.e. donate YOUR OWN session to that TV.
-//   secret  — long, held only by the TV that started the pairing. Claiming
-//             the minted session requires it, so guessing codes can never
-//             STEAL anything.
-// Entries live 5 minutes, are single-use, and the whole table is tiny.
+//   code    short, shown on the TV. Knowing it only lets you APPROVE, i.e. give
+//           YOUR OWN session to that TV.
+//   secret  long, held only by the TV that started the pairing. Claiming the
+//           session requires it, so guessing codes can never STEAL anything.
+// Entries live 5 minutes and are single-use.
 const crypto = require("crypto");
 
 // No 0/O/1/I/L — this gets read off a TV screen by a human as a fallback.
