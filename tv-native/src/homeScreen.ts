@@ -11,6 +11,7 @@ import {isPhone} from './formFactor';
 import {useEffect} from 'react';
 import {Linking, NativeModules} from 'react-native';
 import {api, assetUrl, getBaseUrl, getSession, getToken, HeroItem, HomeRow, MyDownload} from './api';
+import {lyingPictures} from './cardArt';
 import {registerProfileCache} from './profileScope';
 
 type Native = {
@@ -49,15 +50,9 @@ const linkFor = (action: 'play' | 'detail', item: HeroItem) =>
 
 const isEpisode = (i: HeroItem) => !!i.showId && i.type !== 'show';
 
-// A resume entry's picture, the way the app's own Continue Watching card picks
-// it: the frame you stopped on when the server can cut it (a library file with
-// a position), else the title's wide art, its cover, or the show's cover. An
-// episode from /api/home often carries no picture of its own at all.
-const resumeArt = (i: HeroItem): string | null => {
-  const library = !!i.id && !String(i.id).startsWith('torrent|');
-  if (library && (i.progress?.position || 0) > 20) return `/img/frame/${encodeURIComponent(i.id)}?t=${Math.floor(i.progress!.position)}`;
-  return i.backdrop || i.cover || i.poster || (i.showId ? `/img/${i.showId}` : null);
-};
+// A resume entry's picture is the app's own Continue Watching card's. An episode
+// from /api/home often carries none of its own at all: its show's then.
+const resumeArt = (i: HeroItem): string | null => lyingPictures(i)[0] || (i.showId ? `/img/${i.showId}` : null);
 
 let lastNext = '';
 let lastChannel = '';

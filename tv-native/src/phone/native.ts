@@ -3,9 +3,6 @@
 // safe when the module is missing (jest, a TV build): it does nothing.
 import {DeviceEventEmitter, NativeModules} from 'react-native';
 
-/** Where a drawing begins and ends inside its picture, 0 to 1. */
-export type Ink = {left: number; right: number; bottom: number};
-
 type Native = {
   setPip(on: boolean, w: number, h: number): void;
   filmPage?(on: boolean): void;
@@ -23,7 +20,6 @@ type Native = {
   pickAndUploadPhoto?(url: string, headers: Record<string, string>): Promise<string | null>;
   googlePkce?(): Promise<{verifier: string; challenge: string}>;
   openAuthTab?(url: string): Promise<boolean>;
-  inkOf?(uri: string, headers: Record<string, string> | null): Promise<Ink>;
   shareView?(tag: number, width: number, fileName: string, title: string, text: string): Promise<boolean>;
   getConstants?: () => {sdk: number; pipSupported: boolean; clock24?: boolean};
   sdk?: number;
@@ -56,8 +52,6 @@ export const phoneNative = {
   setOrientation: (m: 'auto' | 'landscape' | 'portrait') => N?.setOrientation(m),
   getVolume: async () => (N ? N.getVolume().catch(() => 0.5) : 0.5),
   setVolume: (v: number) => N?.setVolume(v),
-  /** A drawn name's own margins, so it can stand where it is meant to. */
-  inkOf: (src: {uri: string; headers?: Record<string, string>}): Promise<Ink> => (N?.inkOf ? N.inkOf(src.uri, src.headers || null) : Promise.reject(new Error('not here'))),
   haptic: (kind: 'tick' | 'long' | 'confirm' = 'tick') => N?.haptic(kind),
   /** Settings → Upload a photo: Android's photo picker, the picture made smaller (longest
    *  side 1024, JPEG, under 2 MB) and POSTed to `url` with `headers` as its raw body.

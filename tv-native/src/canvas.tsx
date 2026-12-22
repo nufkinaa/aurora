@@ -4,9 +4,11 @@
 // tiny interface sitting low on the big panels (elia: 4K 16:9 and 16:10 are
 // the sets that matter most, 2026-10-06).
 //
-// So the app lays out at 1080 dp WIDE, always, and this view scales that canvas
-// to fill the real window. (It was 960 until 2026-12-22: everything stood an
-// eighth larger, and elia found the TV crammed. More of the screen is air now.)
+// So the app lays out at 1080 dp WIDE, always. (It was 960 until 2026-12-22:
+// everything stood an eighth larger, and elia found the TV crammed. More of the
+// screen is air now.) The app takes a density at which the panel is that wide
+// (ui/TvCanvas.kt), so nothing is scaled; when it is not, because the panel's
+// size changed while the app ran, this view scales the canvas to the window.
 // The width is the anchor; a 16:10 panel simply gets a taller canvas and the
 // layout flows into it. Text stays vector-sharp through the matrix.
 //

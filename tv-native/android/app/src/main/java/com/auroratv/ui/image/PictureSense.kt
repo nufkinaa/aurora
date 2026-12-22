@@ -15,7 +15,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** What can be read off a picture, small (the website's public/js/hero.js aim, evenEdge). */
+/** What can be read off a picture, small (the website's public/js/hero.js aim). */
 object PictureSense {
   /**
    * A wide picture in a tall window shows a third of itself. Which third: the one with the faces (skin,
@@ -45,15 +45,6 @@ object PictureSense {
       if (sum > best) { best = sum; at = x }
     }
     return (at + wide / 2.0) / w
-  }
-
-  /** Where what is drawn on a clear ground begins and ends: left, right, bottom, 0 to 1. Null: nothing is. */
-  fun ink(px: IntArray, w: Int, h: Int): DoubleArray? {
-    var left = w; var right = -1; var bottom = -1
-    for (y in 0 until h) for (x in 0 until w) if (px[y * w + x] ushr 24 > 40) {
-      left = min(left, x); right = max(right, x); bottom = y
-    }
-    return if (right < left) null else doubleArrayOf(left / w.toDouble(), (right + 1) / w.toDouble(), (bottom + 1) / h.toDouble())
   }
 
   /** Reads the picture `w` pixels wide, on a thread of Fresco's. `then` always comes, with null when there is none. */

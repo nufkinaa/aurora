@@ -10,7 +10,7 @@ import java.lang.ref.WeakReference
  * has faded out, so a screen holds the one or few rings that show, not one per card.
  */
 internal object SharedRing {
-  /** `shadow` is null on a scaled panel (Panel.kt), where the ring draws its own. */
+  /** `shadow` is null on a scaled panel (TvCanvas.kt), where the ring draws its own. */
   class Unit(val ring: ReactViewGroup, val shadow: ShadowLayer?) {
     /** The style it was last given (AuroraFocusableView.styleRing). */
     var signature = ""

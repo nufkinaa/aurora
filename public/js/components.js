@@ -79,7 +79,7 @@ export const card = (item, { wide = false, eager = false, onRemove = null, remov
     : waiting ? "New episode"
     : isNew ? "New" : null;
 
-  const still = episode ? item.still || item.backdrop || landscapeOf(item) || item.cover : landscape ? landscapeOf(item) || item.backdrop || item.cover : item.cover || item.poster || backupPosterUrl(item);
+  const still = episode ? item.backdrop || landscapeOf(item) || item.cover : landscape ? landscapeOf(item) || item.backdrop || item.cover : item.cover || item.poster || backupPosterUrl(item);
   const node = el("button", {
     type: "button", "data-ui": "card.open",
     class: `card focusable${landscape ? " wide" : words ? " told" : ""}${share !== null && share >= 0.05 ? " has-track" : ""}`,

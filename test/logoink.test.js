@@ -1,4 +1,4 @@
-// lib/logoink.js: a drawn name that comes in black or dark blue is made readable on the night, once.
+// lib/logoink.js: a drawn name that comes in black or dark blue is made readable on the night, and its empty margin cut off, once.
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -7,7 +7,7 @@ const os = require("os");
 const path = require("path");
 const { execFileSync } = require("child_process");
 const config = require("../src/config");
-const { readable, forget, isLogo, inkOf, WHITE, LIGHTER } = require("../src/lib/logoink");
+const { readable, forget, isLogo, inkOf, cropOf, WHITE, LIGHTER } = require("../src/lib/logoink");
 
 const ink = (...rgba) => inkOf(Buffer.concat(Array(50).fill(Buffer.from(rgba))));
 test("black turns white, dark blue lighter; white, gold and a deep red stay", () => {
@@ -17,6 +17,13 @@ test("black turns white, dark blue lighter; white, gold and a deep red stay", ()
   assert.equal(ink(10, 10, 12, 60), null, "nearly see-through: nothing to judge");
 });
 
+test("an empty margin is cut off; a drawing that fills its picture is left alone", () => {
+  const pic = (w, h, on) => { const b = Buffer.alloc(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (on(x, y)) b[(y * w + x) * 4 + 3] = 255; return b; };
+  assert.equal(cropOf(pic(100, 40, () => true), 100), null);
+  assert.equal(cropOf(pic(100, 40, () => false), 100), null, "nothing is drawn");
+  assert.equal(cropOf(pic(100, 40, (x, y) => x >= 21 && x < 79 && y >= 11 && y < 29), 100), "crop=w=iw*0.6000:h=ih*0.5000:x=iw*0.2000:y=ih*0.2500");
+});
+
 test("only a title's drawn name is looked at", () => {
   assert.equal(isLogo("https://images.metahub.space/logo/medium/tt11280740/img"), true);
   assert.equal(isLogo("https://images.metahub.space/background/medium/tt11280740/img"), false);
@@ -24,19 +31,24 @@ test("only a title's drawn name is looked at", () => {
 
 test("the readable one is made beside the picture, once, and what is see-through stays so", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-ink-"));
-  const draw = (name, color) => {
+  const draw = (name, color, box = "x=40:y=20:w=120:h=40") => {
     const f = path.join(dir, name);
-    execFileSync(config.FFMPEG, ["-v", "error", "-f", "lavfi", "-i", `color=c=black@0:s=200x80,format=rgba,drawbox=x=40:y=20:w=120:h=40:color=${color}:t=fill:replace=1`, "-frames:v", "1", "-f", "image2", "-c:v", "png", f], { windowsHide: true });
+    execFileSync(config.FFMPEG, ["-v", "error", "-f", "lavfi", "-i", `color=c=black@0:s=200x80,format=rgba,drawbox=${box}:color=${color}:t=fill:replace=1`, "-frames:v", "1", "-f", "image2", "-c:v", "png", f], { windowsHide: true });
     return f;
   };
   const pixel = (f, x, y) => [...execFileSync(config.FFMPEG, ["-v", "error", "-i", f, "-vf", `crop=1:1:${x}:${y},format=rgba`, "-f", "rawvideo", "-"], { windowsHide: true })];
+  const size = (f) => execFileSync(config.FFPROBE, ["-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", f], { windowsHide: true }).toString().trim().split(",").map(Number);
+  const near = ([w, h], W, H) => assert.ok(w >= W && w <= W + 3 && h >= H && h <= H + 3, `${w} x ${h}, not ${W} x ${H}`);
   try {
-    const black = draw("a.img", "0x0a0a0a");
+    const black = draw("a.img", "0x0a0a0a", "x=0:y=0:w=120:h=80");
     const out = await readable(black);
     assert.equal(out, `${black}.ink`);
-    assert.deepEqual([pixel(out, 100, 40), pixel(out, 5, 5)[3]], [[255, 255, 255, 255], 0]);
+    assert.deepEqual(pixel(out, 60, 40), [255, 255, 255, 255]);
+    near(size(out), 120, 80);
     assert.equal(await readable(black), out);
-    const white = draw("b.img", "white");
+    const mid = await readable(draw("c.img", "white"));
+    near(size(mid), 120, 40); // its margin is gone
+    const white = draw("b.img", "white", "x=0:y=0:w=200:h=80");
     assert.equal(await readable(white), white);
     // swept from the disk and fetched again later: looked at again
     fs.unlinkSync(out);

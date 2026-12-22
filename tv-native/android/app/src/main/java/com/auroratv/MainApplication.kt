@@ -2,12 +2,14 @@ package com.auroratv
 
 import android.app.Application
 import android.content.ComponentCallbacks2
+import android.content.Context
 import com.auroratv.ahead.HeadStart
 import com.auroratv.audio.AudioFx
 import com.auroratv.audio.AudioFxPackage
 import com.auroratv.av.BaseLayer
 import com.auroratv.phone.PhonePackage
 import com.auroratv.ui.AuroraUiPackage
+import com.auroratv.ui.TvCanvas
 import com.auroratv.ui.UiTheme
 import com.facebook.common.memory.MemoryTrimType
 import com.facebook.common.memory.MemoryTrimmable
@@ -70,8 +72,11 @@ class MainApplication : Application(), ReactApplication {
     )
   }
 
+  override fun attachBaseContext(base: Context) = super.attachBaseContext(TvCanvas.of(base))
+
   override fun onCreate() {
     super.onCreate()
+    TvCanvas.tellReact(this)
     // react-native-video asks these about every film (night mode and dialogue boost; the head start;
     // Dolby Vision in two layers)
     AudioFx.install()

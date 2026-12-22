@@ -468,17 +468,14 @@ object HomeScreenRows {
     return base + path
   }
 
-  // A resume entry's picture: the frame you stopped on when the server can cut
-  // it (a library file with a position), else wide art, the cover, or the
-  // show's cover.
-  private fun resumeArt(o: JSONObject): String? {
-    val id = text(o, "id")
-    val position = progressOf(o, "position")
-    if (id != null && !id.startsWith("torrent|") && position > 20) {
-      return "/img/frame/${Uri.encode(id)}?t=${Math.floor(position).toLong()}"
-    }
-    return firstText(o, "backdrop", "cover", "poster") ?: text(o, "showId")?.let { "/img/$it" }
-  }
+  private val IMDB = Regex("tt\\d+")
+
+  // A resume entry's picture, as homeScreen.ts picks it: the catalogue's wide art, the title's own, its
+  // cover, or its show's.
+  private fun resumeArt(o: JSONObject): String? =
+    IMDB.find("${text(o, "imdbId") ?: ""} ${text(o, "seriesKey") ?: ""}")?.let { "https://images.metahub.space/background/medium/${it.value}/img" }
+      ?: firstText(o, "backdrop", "cover", "poster")
+      ?: text(o, "showId")?.let { "/img/$it" }
 
   private fun itemsOf(row: JSONObject?, max: Int): List<JSONObject> {
     val arr: JSONArray = row?.optJSONArray("items") ?: return emptyList()

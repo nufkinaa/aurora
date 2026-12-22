@@ -99,18 +99,19 @@ function Card({
   ref,
 }: CardProps) {
   // Which picture, at which address (cardArt.ts: the prefetcher asks for the same one).
-  const {isEpisode, landscape, canFrame, artDp, sizedPath, src, blurKey} = cardArt(item, {wide, frame, compact});
+  const {isEpisode, landscape, second, artDp, sizedPath, src, blurKey} = cardArt(item, {wide, frame, compact});
   const prog = item.progress;
   const pct =
     prog && prog.duration > 0 && !prog.finished
       ? Math.min(100, Math.round((prog.position / prog.duration) * 100))
       : null;
   const backupPath =
-    !canFrame && /^tt\d+$/.test(String(item.imdbId || ''))
+    second ||
+    (/^tt\d+$/.test(String(item.imdbId || ''))
       ? `/img/poster/${item.imdbId}?type=${item.type === 'show' || isEpisode ? 'show' : 'movie'}` +
         (item.showTitle || item.title ? `&t=${encodeURIComponent(String(item.showTitle || item.title).slice(0, 80))}` : '') +
         (item.year ? `&y=${item.year}` : '')
-      : null;
+      : null);
   const backup = backupPath ? imgSrc(artPath(backupPath, artPx(artDp)) || backupPath) : null;
   const retryUri = src ? `${src.uri}${src.uri.includes('?') ? '&' : '?'}r=1` : undefined;
   const blur = blurOf(blurKey);
@@ -179,7 +180,7 @@ function Card({
         style={styles.layer}
         uri={src?.uri}
         headersJson={headersJson}
-        sized={!!sizedPath || canFrame}
+        sized={!!sizedPath}
         retryUri={retryUri}
         backupUri={backup?.uri}
         backupHeadersJson={backupHeadersJson}

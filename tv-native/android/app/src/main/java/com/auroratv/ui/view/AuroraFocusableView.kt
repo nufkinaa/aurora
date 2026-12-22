@@ -9,6 +9,7 @@ import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import com.auroratv.ui.TvCanvas
 import com.auroratv.ui.UiTheme
 import com.auroratv.ui.anim.AuroraClock
 import com.auroratv.ui.anim.AuroraDriver
@@ -74,7 +75,7 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
   var ownShadows: ReadableArray? = null
 
   /** Hardware layers for the shadows and for a card at rest: only when drawn 1:1. */
-  val layers = drawnOneToOne(context)
+  val layers = TvCanvas.drawnOneToOne(context)
 
   // ---- decorations ----------------------------------------------------------------------------
   private var ownShadow: ShadowLayer? = null

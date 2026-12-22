@@ -13,7 +13,6 @@ import Ends from '../../components/Ends';
 import {imdbOf} from '../../leadWords';
 import AuroraHeroArt from '../../specs/AuroraHeroArtNativeComponent';
 import {endsWords} from '../../when';
-import {Ink, phoneNative} from '../native';
 import {colors, EASE, motion, ramp, size, space, type} from '../theme';
 
 const HUB = 'https://images.metahub.space';
@@ -210,7 +209,7 @@ const LOGO = {w: 280, h: 104};
 const LOW = 0.72; // sideways there is less height for it
 const SLOW = 900;
 // Every drawn name this run has asked for: its size on screen, or null when the title has none.
-type Drawn = {width: number; height: number; ink?: Ink};
+type Drawn = {width: number; height: number};
 const drawn = new Map<string, Drawn | null>();
 
 /** The title's own drawn name; typed when it has none, or while it takes its time. */
@@ -237,9 +236,6 @@ export function Name({name, imdb, left}: {name: string; imdb: string | null; /**
   if (!src || box === null) return typed;
   const k = left ? LOW : 1;
   const at = box && {width: box.width * k, height: box.height * k};
-  // (drawings come with an empty margin of their own: what is drawn stands in its place, on its line)
-  const ink = box?.ink;
-  const move = at && ink && {transform: [{translateX: Math.round((left ? -ink.left : 0.5 - (ink.left + ink.right) / 2) * at.width)}, {translateY: Math.round((1 - ink.bottom) * at.height)}]};
   return (
     <View style={[s.room, left && s.roomBeside]} accessible accessibilityRole="header" accessibilityLabel={name}>
       {slow && !box ? typed : null}
@@ -247,16 +243,11 @@ export function Name({name, imdb, left}: {name: string; imdb: string | null; /**
         source={src}
         resizeMode="contain"
         fadeDuration={box ? 0 : 260}
-        style={at ? [at, move] : s.unknown}
+        style={at || s.unknown}
         onLoad={e => {
           const {width, height} = e.nativeEvent.source;
           const k = width && height ? Math.min(LOGO.w / width, LOGO.h / height) : 0;
-          if (!k) return learn(null);
-          const fits = {width: Math.round(width * k), height: Math.round(height * k)};
-          phoneNative.inkOf(src).then(
-            ink => learn({...fits, ink}),
-            () => learn(fits),
-          );
+          learn(k ? {width: Math.round(width * k), height: Math.round(height * k)} : null);
         }}
         onError={() => learn(null)}
       />

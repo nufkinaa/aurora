@@ -20,7 +20,7 @@ import {titleOf} from './Stage';
 const NOTHING_AFTER_MS = 2500;
 const Poster = ({it, width}: {it: HeroItem; width: number}) => (
   <View style={[s.poster, {width}]}>
-    <Pic from={posterArt(it)} width={width} name={it.title} />
+    <Pic from={posterArt(it)} width={width} name={it.title} radius={radius.picture} />
   </View>
 );
 

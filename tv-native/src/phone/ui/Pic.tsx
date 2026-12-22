@@ -3,6 +3,7 @@
 import React, {useState} from 'react';
 import {Image, ImageStyle, PixelRatio, StyleProp, StyleSheet, Text, View} from 'react-native';
 import {ART_LADDER, artSrc as sized, HeroItem} from '../../api';
+import {lyingPictures} from '../../cardArt';
 import {imdbOf} from '../../leadWords';
 import {FADE_MS} from '../lowEnd';
 import {colors, type} from '../theme';
@@ -12,12 +13,8 @@ export const artSrc = (path: string | null | undefined, dp: number): ReturnType<
 
 const HUB = 'https://images.metahub.space';
 type From = (string | null | undefined)[];
-/** A title's landscape picture: a frame of the episode, the catalogue's artwork, what the file has. */
-export const wideArt = (i: HeroItem): From => {
-  const id = imdbOf(i);
-  const still = (i as {still?: string | null}).still;
-  return [still, id && `${HUB}/background/medium/${id}/img`, i.backdrop, i.cover || i.poster];
-};
+/** A title's landscape picture. */
+export const wideArt = (i: HeroItem): From => lyingPictures(i);
 /** A title's poster. */
 export const posterArt = (i: HeroItem): From => {
   const id = imdbOf(i);

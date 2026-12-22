@@ -11,7 +11,7 @@
 // press. The cards sit in recycled SLOTS (shelfPool.ts), so a step hands a
 // mounted card a new title instead of building one.
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {View, Text, StyleSheet, TVFocusGuideView, useWindowDimensions} from 'react-native';
+import {View, Text, StyleSheet, TVFocusGuideView} from 'react-native';
 import Card, {CARD_W, CARD_H, FRAME_W, FRAME_H} from './Card';
 import {HeroItem} from '../api';
 import {cardFocused} from '../holdHint';
@@ -24,7 +24,7 @@ import {isLowRam} from '../perfTier';
 import {assignSlots, outside} from '../shelfPool';
 import {pinFocused, Pin} from '../shelfPin';
 import AuroraRow from '../specs/AuroraRowNativeComponent';
-import theme from '../theme';
+import theme, {useTvMetrics} from '../theme';
 
 const {colors, fontSize, spacing, CLEARANCE, CANCEL} = theme;
 
@@ -92,7 +92,7 @@ function Row({
   // back from the billboard (cw-fix).
   holdsFocus?: (rowIndex: number) => boolean;
 }) {
-  const {width} = useWindowDimensions();
+  const {width} = useTvMetrics();
   const geom = useMemo(() => shelfGeom(!!wide, width), [wide, width]);
   // Every card in the row is absolutely positioned, so none of them contributes
   // height and the track would collapse to nothing. Both card shapes have a

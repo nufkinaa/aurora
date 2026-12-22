@@ -32,13 +32,16 @@ describe('the address is the card\'s', () => {
     expect(prefetchable(it)!.uri).toBe(`${BASE}/img/abc123?w=256`);
   });
 
-  test('Continue Watching: the landscape art at the frame card\'s step; a resume frame as it is', () => {
-    const it = {...poster(2), backdrop: 'https://images.metahub.space/background/medium/tt1002/img'} as HeroItem;
-    // 140dp tall × 16/9 = 249dp → 498px → the 480 step
-    expect(prefetchable(it, {wide: true, frame: true})!.uri).toBe(`${BASE}/img/ext?u=${encodeURIComponent(it.backdrop!)}&w=480`);
+  test('Continue Watching: the title\'s landscape art at the lying card\'s step, never a frame of the film', () => {
+    const it = {...poster(2), imdbId: 'tt1002', progress: {position: 300, duration: 6000}} as HeroItem;
+    // 212dp → 424px → the 480 step
+    const u = encodeURIComponent('https://images.metahub.space/background/medium/tt1002/img');
+    expect(prefetchable(it, {wide: true, frame: true})!.uri).toBe(`${BASE}/img/ext?u=${u}&w=480`);
+    // the poster stands in should that one not come
+    expect(cardArt(it, {wide: true, frame: true}).second).toBe(it.poster);
     const lib = {id: 'lib1', title: 'x', type: 'movie', cover: '/img/lib1', progress: {position: 300, duration: 6000}} as HeroItem;
     const f = prefetchable(lib, {wide: true, frame: true})!;
-    expect(f.uri).toBe(`${BASE}/img/frame/lib1?t=300`);
+    expect(f.uri).toBe(`${BASE}/img/lib1?w=480`);
     expect(f).toEqual(cardArt(lib, {wide: true, frame: true}).src);
   });
 

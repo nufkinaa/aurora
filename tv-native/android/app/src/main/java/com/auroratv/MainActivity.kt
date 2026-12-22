@@ -1,7 +1,9 @@
 package com.auroratv
 
 import android.app.SearchManager
+import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Bundle
@@ -18,13 +20,13 @@ import android.view.SoundEffectConstants
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import com.auroratv.ui.TvCanvas
 import com.auroratv.ui.input.KeyRepeatGate
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
 import com.facebook.react.ReactApplication
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
 import com.facebook.react.defaults.DefaultReactActivityDelegate
-import com.facebook.react.uimanager.DisplayMetricsHolder
 
 class MainActivity : ReactActivity() {
 
@@ -40,20 +42,27 @@ class MainActivity : ReactActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     searchToLink(intent)
     val was = shownWith
-    val now = DisplayFacts(resources.displayMetrics.densityDpi, resources.configuration.fontScale)
+    val now = resources.configuration.fontScale
     shownWith = now
     super.onCreate(null)
-    // The TV's display or font size changed while Aurora ran: the activity is new but React lives on
-    // with text measured for the old density (cut-off labels), so React starts again.
+    // The TV's font size changed while Aurora ran: the activity is new but React lives on with text
+    // measured for the old one (cut-off labels), so React starts again.
     if (was != null && was != now) {
-      Log.i(TAG, "[display] density ${was.densityDpi} → ${now.densityDpi}, font scale ${was.fontScale} → ${now.fontScale}: starting the app again")
+      Log.i(TAG, "[display] font scale $was → $now: starting the app again")
       try {
-        DisplayMetricsHolder.initDisplayMetrics(applicationContext)
+        TvCanvas.tellReact(applicationContext)
         (application as? ReactApplication)?.reactHost?.reload("display changed")
       } catch (t: Throwable) {
         Log.w(TAG, "[display] reload failed: ${t.message}")
       }
     }
+  }
+
+  override fun attachBaseContext(base: Context) = super.attachBaseContext(TvCanvas.of(base))
+
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    TvCanvas.tellReact(applicationContext) // (React Native has just asked the display again)
   }
 
   override fun onNewIntent(intent: Intent) {
@@ -252,14 +261,12 @@ class MainActivity : ReactActivity() {
     resetGate()
   }
 
-  /** What this process last showed the app with (see onCreate). */
-  private data class DisplayFacts(val densityDpi: Int, val fontScale: Float)
-
   companion object {
     private const val TAG = "AuroraTV"
     private const val DOUBLE_PRESS_MS = 110L
     /** How long the screen stays on after the phone's last press. */
     private const val REMOTE_AWAKE_MS = 5 * 60 * 1000L
-    private var shownWith: DisplayFacts? = null
+    /** The font scale this process last showed the app with (see onCreate). */
+    private var shownWith: Float? = null
   }
 }

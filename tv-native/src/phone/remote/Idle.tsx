@@ -34,7 +34,7 @@ function Row({it, d}: {it: HeroItem; d: Device}) {
       onPress={go}
       style={[s.row, busy && s.busy]}>
       <View style={s.thumb}>
-        <Pic from={wideArt(it)} width={THUMB.width} />
+        <Pic from={wideArt(it)} width={THUMB.width} radius={radius.small} />
         {at > 0 && long ? (
           <View style={s.at}>
             <Track share={at / long} />
