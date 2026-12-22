@@ -1,57 +1,36 @@
-// Persistent JSON stores: each one a whole object in memory, written whole to
-// one file — debounced, atomically, and so that a damaged file can never turn
-// into an empty household.
+// Persistent JSON stores: each one a whole object in memory, written whole to one
+// file, so that a damaged file can never turn into an empty household.
 //
-// WRITING. save() schedules a write 1.5 s out; a burst of saves is one write.
-// That write happens OFF the event loop (FileWriter, below: the threadpool
-// does the open, write, fsync and rename — a slow or busy disk no longer
-// stalls every request), one at a time per store; only flush() — shutdown,
-// exit, an admin action — writes synchronously.
-// save({ within: ms }) says "this may wait up to ms" (a store that changes on
-// every tick of something — a viewing session, an hourly chart — is written
-// at that cadence instead of after every change); an earlier save() still
-// brings the write forward, and a shutdown flush writes it at once.
-// The write goes to a temp file, is flushed to the disk (fsync), and is then
-// renamed over the store — so the live file is always either the old version
-// or the new one, never half of either, and after a power cut too (without
-// the fsync the rename can reach the disk before the data does). On Windows a
-// rename is refused for the instant a scanner or indexer has the file open
-// (EPERM / EBUSY / EACCES): it is tried again a few times at once and, if the
-// file stays locked, again every two seconds until it goes through — the
-// store stays marked unsaved meanwhile and nothing is forgotten. A write whose
-// content is what the disk already holds is skipped.
+// WRITING. save() schedules a write 1.5 s out; a burst is one write. It happens OFF
+// the event loop (FileWriter), one at a time per store; only flush() (shutdown, an
+// admin action) writes synchronously. save({ within: ms }) says "this may wait up to
+// ms"; a plain save() still brings the write forward.
+// Temp file, fsync, rename: the live file is always the old version or the new one,
+// after a power cut too. On Windows a rename is refused while a scanner has the file
+// open (EPERM / EBUSY / EACCES): it is tried again until it goes through, and the
+// store stays marked unsaved meanwhile. Unchanged content is not written.
 //
-// LAST GOOD COPIES. Beside every store that is not a cache sit up to two
-// earlier versions, <name>.good1 (newer) and <name>.good2 — taken at most
-// every ten minutes, only from content that passed its shape check, and read
-// back and parsed before they are given their name.
+// LAST GOOD COPIES. Beside every store that is not a cache: <name>.good1 (newer) and
+// <name>.good2, taken at most every ten minutes, only from content that passed its
+// shape check, read back before they are named.
 //
-// LOADING. A store whose file is missing, empty, not JSON, or JSON of the
-// wrong shape (profiles.json holding an array, say) is NOT started empty:
-//   1. the newest last-good copy that parses and has the right shape is put
-//      back; failing that,
-//   2. the same file out of the newest verified backup snapshot
-//      (lib/backup.js) is put back; and only then
-//   3. a CRITICAL store (profiles, sessions, settings) with nothing good
-//      anywhere goes into SAFE MODE: it runs on its defaults in memory and is
-//      never written, so the damaged file — kept as <name>.corrupt-<time>,
-//      and left where it is — cannot be replaced by an empty one. The admin
-//      page says so and offers the decision (routes/admin.js "stores").
-//      Any other store starts from its defaults, as it always did.
-// Every recovery is logged loudly, written to <data>/store-recovery.json with
-// the window of time whose changes were lost, and announced once
-// (announceRecoveries, called by server.js once the alerts are up).
-// A file that is simply not there, with no copy anywhere, is a first start.
+// LOADING. A store whose file is missing, empty, not JSON or of the wrong shape is NOT started empty:
+//   1. the newest last-good copy that parses and has the right shape is put back; else
+//   2. the same file out of the newest verified backup snapshot (lib/backup.js); else
+//   3. a CRITICAL store (profiles, sessions, settings) goes into SAFE MODE: it runs on
+//      its defaults in memory and is never written, so the damaged file (also kept as
+//      <name>.corrupt-<time>) cannot be replaced by an empty one. The admin decides.
+//      Any other store starts from its defaults.
+// Every recovery is logged, written to <data>/store-recovery.json with the window of
+// time whose changes were lost, and announced once (announceRecoveries). A file that
+// is not there, with no copy anywhere, is a first start.
 //
-// To start a store empty ON PURPOSE, deleting its file is no longer enough
-// (the last-good copy comes back): create an empty file named
+// To start a store empty ON PURPOSE deleting its file is not enough: create an empty
 // <name>.start-empty beside it, or delete <name>.good1 / .good2 as well.
 //
-// SQLITE. The stores named in SQLITE_STORES keep their data in the folder's
-// SQLite database (lib/sqlitestore.js: what, why, the one-time switch, the
-// way back) instead of their JSON file; to their callers nothing changes.
-// Without node:sqlite, or with "sqlite": false in config.json, they are JSON
-// files as before.
+// SQLITE. The stores named in SQLITE_STORES keep their data in SQLite
+// (lib/sqlitestore.js) instead; to their callers nothing changes. Without
+// node:sqlite, or with "sqlite": false in config.json, they are JSON files.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -60,8 +39,8 @@ const { sleepSync, md5, mtimeOf } = require("./util");
 
 const DEBOUNCE_MS = 1500;
 const GOOD_EVERY_MS = 10 * 60 * 1000; // a last-good copy at most this often
-// …a large store in SQLite less often: the copy is the whole of it as text,
-// made on the loop, and the rows are safe in the database either way.
+// A large store in SQLite less often: the copy is the whole of it as text, made on
+// the loop, and the rows are safe in the database either way.
 const goodEvery = (bytes) => Math.min(12 * 3600 * 1000, GOOD_EVERY_MS * Math.max(1, bytes / (2 * 1048576)));
 const GOOD_COPIES = 2;
 const RENAME_TRIES = 6; // at once: 10 + 20 + 40 + 80 + 160 ms
@@ -75,11 +54,10 @@ const CRITICAL = new Set(["profiles.json", "sessions.json", "settings.json"]);
 // Rebuilt by the server on its own (lib/backup.js leaves the same ones out):
 // no last-good copies, no fsync, may start empty.
 const REBUILDABLE = new Set(["metadata-cache.json", "online-metadata.json", "ocr-failed.json", "daily.json", "watchdog.json", "health.json"]);
-// Kept in SQLite (lib/sqlitestore.js): the stores that grow, or that are
-// rewritten while people watch, download or upload. The critical ones
-// (profiles, sessions, settings), the watch journal, the caches and the
-// small config-like files stay JSON files. A constructor's `sqlite:
-// true|false` overrides this (tests).
+// Kept in SQLite: the stores that grow, or that are rewritten while people watch,
+// download or upload. The critical ones, the watch journal, the caches and the small
+// config-like files stay JSON. A constructor's `sqlite: true|false` overrides this
+// (tests).
 const SQLITE_STORES = new Set([
   "watch-sessions.json",
   "downloads.json", "uploads.json", "requests.json", "reports.json", "replacements.json", "auth-log.json",
@@ -169,9 +147,9 @@ const fsyncDir = (dir) => {
   }
 };
 
-// Write `text` to `file` so that the file is always whole: temp file, fsync
-// (unless `durable: false`), rename with retries, fsync of the folder. The
-// temp file never survives a failure. Throws when it cannot be done.
+// Write `text` to `file` so that the file is always whole: temp file, fsync (unless
+// `durable: false`), rename with retries, fsync of the folder. The temp file never
+// survives a failure. Throws when it cannot be done.
 const atomicWriteSync = (file, text, { durable = true } = {}) => {
   const dir = path.dirname(file);
   fs.mkdirSync(dir, { recursive: true });
@@ -193,14 +171,10 @@ const atomicWriteSync = (file, text, { durable = true } = {}) => {
 };
 
 // ------------------------------------------------- writing OFF the loop
-// Under disk pressure every synchronous step of a write (open, write, fsync,
-// rename) was measured holding the event loop for seconds — every viewer,
-// every request waiting on one store. So writes made from a timer go through
-// the libuv threadpool instead, with the same crash-safety: a temp file of
-// their own, fsync, rename (tried again while locked), fsync of the folder.
-// Only flush() — shutdown, exit, an admin action, a test — writes
-// synchronously, and it first lets a rename already under way land, so an
-// older write can never be renamed over a newer one.
+// On a disk under pressure every synchronous step of a write can hold the event loop
+// for seconds. Writes from a timer go through the libuv threadpool, with the same
+// crash-safety. Only flush() writes synchronously, and it first lets a rename
+// already under way land, so an older write is never renamed over a newer one.
 const realSetTimeout = setTimeout; // (the backoff below must not be a test's fake timer)
 const pause = (ms) => new Promise((r) => realSetTimeout(r, ms));
 let tmpSeq = 0;
@@ -220,9 +194,9 @@ const fsyncDirAsync = async (dir) => {
   try { fh = await fs.promises.open(dir, "r"); await fh.sync(); } catch {} finally { if (fh) { try { await fh.close(); } catch {} } }
 };
 
-// One file, written atomically and asynchronously, one write in flight, the
-// latest text waiting behind it (a burst is at most two writes), a
-// synchronous write that supersedes whatever is under way.
+// One file, written atomically and asynchronously: one write in flight, the latest
+// text waiting behind it, and a synchronous write that supersedes whatever is under
+// way.
 class FileWriter {
   constructor(file, { durable = true } = {}) {
     this.file = file;
@@ -294,8 +268,8 @@ class FileWriter {
     return true;
   }
 
-  // Written now, on the loop. A rename under way is let land first (it is
-  // older); whatever was waiting is superseded by this.
+  // Written now, on the loop. A rename under way lands first (it is older); whatever
+  // was waiting is superseded.
   writeSync(text) {
     if (this.renaming) {
       const t0 = Date.now();
@@ -313,14 +287,12 @@ class FileWriter {
   idle() { return this.inflight ? this.inflight.then(() => this.idle(), () => this.idle()) : Promise.resolve(); }
 }
 
-// Read one file as a store would: { ok, data } or { ok: false, problem }.
-// `problem` is "missing", "empty", "not valid JSON" or the shape's words.
+// Read one file as a store would: { ok, data } or { ok: false, problem }. `problem`
+// is "missing", "empty", "not valid JSON" or the shape's words.
 //
-// A file that is only LOCKED for the moment (Windows: a scanner, an indexer,
-// a backup tool reading it — EPERM / EBUSY / EACCES) is not a damaged file:
-// it is asked for again for up to two seconds before anything is concluded.
-// A good store must never be "recovered" from an older copy because
-// something else happened to be looking at it during the boot.
+// A file that is only LOCKED for the moment (Windows: EPERM / EBUSY / EACCES) is
+// asked for again for up to two seconds: a good store must never be "recovered" from
+// an older copy because something else was reading it during the boot.
 const READ_TRIES = 20;
 const readChecked = (file, check, { keepRaw = false } = {}) => {
   let raw;
@@ -344,9 +316,8 @@ const readChecked = (file, check, { keepRaw = false } = {}) => {
 const digest = (text) => (text.length < 4096 ? text : `${text.length}:${md5(text)}`);
 
 // ------------------------------------------------------ the recovery record
-// <dir>/store-recovery.json: what was recovered, from what, and what was
-// lost. A plain file (not a JsonStore — it must not depend on what it is
-// reporting about).
+// <dir>/store-recovery.json: what was recovered, from what, and what was lost. A
+// plain file, not a JsonStore: it must not depend on what it reports about.
 const recoveryFile = (dir) => path.join(dir, "store-recovery.json");
 const readRecoveries = (dir) => {
   try {
@@ -365,23 +336,19 @@ const recordRecovery = (dir, rec) => {
   writeRecoveries(dir, list);
 };
 
-// The backup system's copy of a store, when there is one: (filePath) ->
-// { text, at, name } | null. Lazy and fenced — the stores load before
-// anything else, and a broken backup folder must never stop a boot.
+// The backup system's copy of a store: (filePath) -> { text, at, name } | null. Lazy
+// and fenced: the stores load before anything else, and a broken backup folder must
+// never stop a boot.
 let backupLookup = (filePath) => {
   try { return require("./backup").newestGoodCopySync(filePath); } catch { return null; }
 };
 
 // ------------------------------------------------- one writer per data folder
-// THE RUNNING SERVER OWNS ITS DATA FOLDER (incident 2026-10-18: the test
-// suite, run inside the live server's folder, loaded profiles.js — which armed
-// a save at load — swapped the store's data for test fixtures, and the exit
-// flush wrote those fixtures over the household's profiles.json). The server
-// claims its folder once it holds its port (claimOwnership, server.js); from
-// then on any OTHER process — a test, a tool, a second copy that lost the
-// port — that has a store in that folder (or below it) writes nothing there,
-// and says so once. With no live owner (nothing running, or the owner has
-// died), writes go ahead as before.
+// THE RUNNING SERVER OWNS ITS DATA FOLDER: it claims it once it holds its port
+// (claimOwnership). From then on any OTHER process (a test, a tool, a second copy
+// that lost the port) with a store in that folder or below it writes nothing there,
+// and says so once. A test suite run inside the live folder would otherwise flush
+// its fixtures over the household's profiles. With no live owner, writes go ahead.
 const OWNER_FILE = ".aurora-owner.json";
 let ownedDir = null;
 const ownerCache = new Map(); // dir -> { at, foreign: bool, pid }
@@ -440,11 +407,10 @@ class JsonStore {
   //         backupLookup,
   //         prepare: () => void            called just before each write (a store
   //                                        whose data is built from elsewhere fills it in)
-  //         afterWrite: (text) => void     called once the disk holds `text` (written,
-  //                                        or already there)
+  //         afterWrite: (text) => void     called once the disk holds `text`
   //         digestOnLoad: true             keep the md5 of the text this run started
   //                                        from in `loadedMd5` }
-  // — all optional; the kind and the shape follow the file's name.
+  // All optional; the kind and the shape follow the file's name.
   constructor(filePath, fallback, opts = {}) {
     this.filePath = filePath;
     this.name = path.basename(filePath);
@@ -505,9 +471,9 @@ class JsonStore {
   }
 
   // ------------------------------------------------ the SQLite side of a load
-  // (lib/sqlitestore.js explains the switch). Whatever happens here, the
-  // store ends up with its data: from SQLite, or from its JSON file through
-  // every recovery _loadJson knows — never empty because SQLite failed.
+  // Whatever happens here, the store ends up with its data: from SQLite, or from its
+  // JSON file through every recovery _loadJson knows. Never empty because SQLite
+  // failed.
   _loadSql(fallbackValue) {
     const foreign = !!foreignOwnerOf(this.filePath);
     const got = sqlitestore.backendFor(this.filePath, { foreign });
@@ -576,10 +542,9 @@ class JsonStore {
     return this._adoptSql(sql, data, { why: look.migrated ? "import" : "migrate", foreign });
   }
 
-  // `data` becomes the store's content in SQLite (verified; see
-  // Backend.replaceAll). On success the JSON file is kept under another name
-  // and the store runs on SQLite; on failure nothing has changed and it runs
-  // on its JSON file.
+  // `data` becomes the store's content in SQLite (verified; Backend.replaceAll). On
+  // success the JSON file is kept under another name; on failure nothing has changed
+  // and the store runs on its JSON file.
   _adoptSql(sql, data, { why, foreign }) {
     if (foreign) return data; // a process that does not own the folder moves nothing
     const file = this.filePath;
@@ -619,8 +584,8 @@ class JsonStore {
     return data;
   }
 
-  // The JSON file out of the way, kept: <name>.migrated-<time> (it was moved
-  // into SQLite) or <name>.conflict-<time> (older than SQLite's rows).
+  // The JSON file out of the way, kept: <name>.migrated-<time> (moved into SQLite) or
+  // <name>.conflict-<time> (older than SQLite's rows).
   _renameJson(sql, as, { quiet = false } = {}) {
     const to = `${this.filePath}.${as}-${sqlitestore.stamp()}`;
     try {
@@ -672,9 +637,8 @@ class JsonStore {
     this._startEmptyMarker = null;
   }
 
-  // As _noteGoodAtLoad, for a store loaded from SQLite: a last-good copy
-  // exists that is not older than the rows (or was taken in the last ten
-  // minutes).
+  // As _noteGoodAtLoad, for a store loaded from SQLite: is there a last-good copy not
+  // older than the rows (or taken in the last ten minutes)?
   _noteGoodAtLoadSql(data, reg) {
     if (this.kind === "cache") return;
     try {
@@ -685,9 +649,9 @@ class JsonStore {
     } catch {}
   }
 
-  // The JSON side of a load. `override`: what to make of the live copy
-  // instead of reading the file ({ ok: false, problem, keptAs, damagedAt } —
-  // the store's SQLite rows could not be used).
+  // The JSON side of a load. `override`: what to make of the live copy instead of
+  // reading the file ({ ok: false, problem, keptAs, damagedAt }: the store's SQLite
+  // rows could not be used).
   _loadJson(fallbackValue, override = null) {
     const file = this.filePath;
     const live = override || readChecked(file, this._check, { keepRaw: this._digestOnLoad });
@@ -720,8 +684,8 @@ class JsonStore {
         if (ok && !this._check(data)) candidates.push({ from: `the backup ${b.name}`, source: "backup", data, at: b.at || 0 });
       }
     }
-    // a store that was moved into SQLite: the JSON file it was moved from
-    // (older than anything above, better than nothing)
+    // a store that was moved into SQLite: the JSON file it was moved from (older than
+    // anything above, better than nothing)
     if (!candidates.length) {
       for (const m of this._migratedCopies()) {
         const r = readChecked(m, this._check);
@@ -786,8 +750,8 @@ class JsonStore {
     if (backup) console.error(`Corrupt store ${filePath} — backed up to ${backup}, ${then}`);
   }
 
-  // Temp files of writes that never finished (a kill between the write and
-  // the rename): this store's, older than a minute.
+  // Temp files of writes that never finished (a kill before the rename): this store's,
+  // older than a minute.
   _sweepTemp() {
     try {
       const dir = path.dirname(this.filePath);
@@ -902,12 +866,11 @@ class JsonStore {
   }
 
   // ------------------------------------------------ writing into SQLite
-  // One transaction of what changed since the last write (lib/sqlitestore.js
-  // Backend.write), on the loop: no fsync (the checkpoints are a worker's),
-  // so it is short. The same bookkeeping as a file write: unsaved and tried
-  // again on a failure; after a few failures in a row the store goes back to
-  // its JSON file for the rest of the run (the next start imports it again).
-  // good: "sync" | "async" — how a due last-good copy is taken.
+  // One transaction of what changed since the last write (Backend.write), on the loop:
+  // no fsync (the checkpoints are a worker's), so it is short. Unsaved and tried again
+  // on a failure; after a few in a row the store goes back to its JSON file for the
+  // rest of the run, and the next start imports it again.
+  // good: "sync" | "async", how a due last-good copy is taken.
   _writeSql(good) {
     if (this.safeMode) return false;
     const other = foreignOwnerOf(this.filePath);
@@ -982,9 +945,9 @@ class JsonStore {
     return true;
   }
 
-  // Asynchronous (what the timers use): the snapshot is taken now, the
-  // writing happens off the loop. One at a time; asked again meanwhile, it
-  // runs once more when this one is done. Returns a promise of "disk holds it".
+  // Asynchronous (what the timers use): the snapshot is taken now, the writing happens
+  // off the loop. One at a time; asked again meanwhile, it runs once more. Returns a
+  // promise of "disk holds it".
   _writeAsync() {
     if (this.backend === "sqlite") return Promise.resolve(this._writeSql("async"));
     if (this._busy) { this._again = true; return this._busy; }
@@ -1068,12 +1031,12 @@ class JsonStore {
     this.retryTimer.unref?.();
   }
 
-  // save(): written DEBOUNCE_MS from the first of a burst. save({ within }):
-  // written at the latest `within` ms from now — a write already due sooner
-  // stands, one due later is brought forward. save({ keys: ["a", "b"] }): a
-  // store that is one map says which keys changed (set or deleted); in SQLite
-  // only those rows are worked out. Leave it out when not sure, or when the
-  // order of the map's keys matters.
+  // save(): written DEBOUNCE_MS from the first of a burst.
+  // save({ within }): written at the latest `within` ms from now; a write due sooner
+  // stands, one due later is brought forward.
+  // save({ keys: ["a", "b"] }): a store that is one map says which keys changed (set
+  // or deleted), and in SQLite only those rows are worked out. Leave it out when not
+  // sure, or when the order of the map's keys matters.
   save(opts) {
     this.rev++;
     if (opts && opts.keys) { if (!this.dirty) this._keys = new Set(opts.keys); else if (this._keys) for (const k of opts.keys) this._keys.add(k); }
@@ -1091,12 +1054,9 @@ class JsonStore {
       this.saveDueAt = 0;
       this._writeAsync();
     }, within);
-    // A write on a long cadence (the hourly chart: up to an hour away) does
-    // not keep a process alive by itself — the server is kept up by its
-    // port; a tool or a test that is done exits, and "beforeExit" below
-    // writes what is pending (flushAll). Found at the integration: a test
-    // that loaded telemetry waited an hour for this timer. The short
-    // debounce (DEBOUNCE_MS) stays as it was.
+    // A write on a long cadence (up to an hour away) does not keep a process alive by
+    // itself: a tool or a test that is done exits, and "beforeExit" below writes what is
+    // pending.
     if (within > DEBOUNCE_MS) this.saveTimer.unref?.();
   }
 
@@ -1110,9 +1070,8 @@ class JsonStore {
     return this._writeNow();
   }
 
-  // The admin's decision for a store in safe mode: carry on from what is in
-  // memory now (the defaults, plus whatever happened since). The damaged
-  // file stays kept beside it. Writes resume.
+  // The admin's decision for a store in safe mode: carry on from what is in memory
+  // now. The damaged file stays kept beside it. Writes resume.
   leaveSafeMode() {
     if (!this.safeMode) return false;
     const was = this.safeMode;
@@ -1132,10 +1091,9 @@ const fmtSpan = (ms) => {
   return h < 48 ? `${h} hours` : `${Math.round(h / 24)} days`;
 };
 
-// Flush every store with something unwritten. Called on process shutdown.
-// Hooks registered with beforeFlushAll run first (profiles.js: the watch
-// journal is folded into profiles.json, so an older build started after this
-// one finds everything in the file it knows).
+// Flush every store with something unwritten, on shutdown. Hooks registered with
+// beforeFlushAll run first (profiles.js folds the watch journal into profiles.json,
+// so an older build started after this one finds everything there).
 const flushHooks = [];
 const beforeFlushAll = (fn) => { if (typeof fn === "function") flushHooks.push(fn); };
 const flushAll = () => {
@@ -1202,9 +1160,8 @@ const recoverySentence = (r) => {
   return `${r.store} could not be read (${r.problem}) and was restored from ${r.from}.${lost}${kept}`;
 };
 
-// Say each recovery ONCE. `tell(recovery, sentence)` does the telling
-// (server.js hands in the health alerts); what was told is marked in the
-// record, so a restart does not say it again.
+// Say each recovery ONCE. `tell(recovery, sentence)` does the telling; what was told
+// is marked in the record, so a restart does not say it again.
 const announceRecoveries = (tell) => {
   const dirs = new Set([...instances].filter((s) => s.kind !== "cache").map((s) => path.dirname(s.filePath)));
   let n = 0;
@@ -1244,9 +1201,9 @@ const onExit = () => {
   flushAll();
   releaseOwnership();
 };
-// A process that only requires a store (a tool, a test) still flushes on a
-// signal. The server replaces this with its own, fuller shutdown
-// (lib/shutdown.js), which calls ownSignals(false) and flushes itself.
+// A process that only requires a store (a tool, a test) still flushes on a signal.
+// The server replaces this with its own shutdown (lib/shutdown.js), which calls
+// ownSignals(false).
 let own = true;
 const ownSignals = (on) => { own = !!on; };
 process.on("SIGINT", () => { if (!own) return; onExit(); process.exit(0); });

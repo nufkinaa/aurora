@@ -102,7 +102,9 @@ const get = (cssDir) => {
 // The bundle compressed once per version ("br" or "gzip"; null for anything else),
 // instead of by the middleware on every request (6 to 13 ms each on two cores).
 const zlib = require("zlib");
-const BROTLI_QUALITY = 6; // the same as server.js; the better copy (11, ~13 % smaller but hundreds of ms to make) is made on zlib's thread pool and takes this one's place
+const BROTLI_QUALITY = 6; // the same as server.js
+// Then once more at brotli's best (~13 % smaller, hundreds of ms to make), on zlib's
+// thread pool: it takes the quality-6 copy's place when it is ready.
 const best = (c) => {
   if (c.best) return;
   c.best = true;

@@ -1,44 +1,29 @@
-// The healer: every minute, a round of named checks over the things that
-// quietly rot on a server that has been up for days — the download engine,
-// the download queue, disk, the upstream catalogues, the error rate in our
-// own log, the process itself — each answering ok / warn / fail with one
-// plain sentence. Where a fix is safe it is applied on the spot (a stalled
-// download is restarted, a stuck queue is pumped, a dead engine respawned,
-// orphaned staging purged, an overdue scan run) and written down as an
-// event. The admin's Server tab shows the latest round, the history, and
-// every action taken; a check flipping to fail (and back) also goes out
-// through notify (ntfy / Telegram) so nobody has to be looking.
+// The healer: every minute a round of named checks over what quietly rots on a
+// server that has been up for days, each answering ok / warn / fail with one plain
+// sentence. Where a fix is safe it is applied on the spot (a stalled download
+// restarted, a dead engine respawned, an overdue scan run) and written down as an
+// event. A check flipping to fail, and back, also goes out through lib/notify.js.
+// All of it is deterministic. lib/watchdog.js owns memory and event-loop lag; this
+// only reads its numbers.
 //
-// Everything here is deterministic. It does not need a model: the questions
-// have exact answers ("has this job's progress moved in 15 minutes?"), and
-// the point is to catch the slow compounding of small faults — a cached
-// failed engine start, a poll loop that stopped, a full disk — before they
-// turn into "downloads just fail now". The watchdog (watchdog.js) still owns
-// memory and event-loop lag; this reads its numbers rather than re-measuring.
-//
-// Since 2026-10-08 the round is about thirty checks in seven groups, and it
-// looks at STATISTICS as well as the log. This file keeps the round, the
-// history, the alerts and the original checks; the newer ones live beside it:
+// This file keeps the round, the history, the alerts and the first checks. Beside it:
 //
 //   healer-checks/signatures.js  the errors Aurora knows, and what each means
-//   healer-checks/logs.js        known problems, never-seen errors (reported
-//                                once), repeat-offender files, the hourly trend
+//   healer-checks/logs.js        known problems, never-seen errors, repeat-offender
+//                                files, the hourly trend
 //   healer-checks/stats.js       playback, viewers, transcoding, downloads,
 //                                memory trend, helper processes left behind
 //   healer-checks/system.js      library folders and files, backups, update
 //                                state, alert delivery, the clock, data growth
-//   healer-checks/repairs.js     the few Actions (lib/adminactions.js) the
-//                                healer may press by itself, behind a circuit
-//                                breaker — "healer": { "autoRepair": false }
-//                                in config.json switches them all off
-//   healer-checks/ai.js          optional and advisory: a model's two-sentence
-//                                reading of a never-seen error (default OFF)
+//   healer-checks/clients.js     errors on people's devices
+//   healer-checks/repairs.js     the few Actions the healer may press by itself,
+//                                behind a circuit breaker ("autoRepair": false
+//                                switches them off)
+//   healer-checks/ai.js          a model's reading of a never-seen error (default OFF)
 //
-// A check returns { status, summary, detail?, healed?, findings?, quiet? }.
-// A finding is one thing a person should know: { level, title, text,
-// evidence?, did?, press?: { action, label }, setting?, ai? } — its sentence,
-// the numbers behind it, what the healer did about it, and the exact button
-// or setting if it needs a human.
+// A check returns { status, summary, detail?, healed?, findings?, quiet? }. A
+// finding is one thing a person should know: { level, title, text, evidence?, did?,
+// press?: { action, label }, setting?, ai? }.
 const fs = require("fs");
 const path = require("path");
 const util = require("./healer-checks/util");
@@ -99,11 +84,10 @@ const withTimeout = (p, ms, fallback) =>
 
 // (normalizeMessage and topMessages — how log lines group — are in healer-checks/util.js.)
 
-// Is a running download stalled? `rec` is the queue's live record for it.
-// A job in the middle of a second-source race (media/dlrace.js) is never
-// "stalled": its first attempt being slow is exactly why the race is on, and
-// the race is the remedy. Once the queue has used up its other sources
-// (job.raceCount), the old rules apply again — and the sentence says so.
+// Is a running download stalled? `rec` is the queue's live record for it. A job in
+// the middle of a second-source race (media/dlrace.js) never is: its first attempt
+// being slow is why the race is on. Once the queue has used up its other sources
+// (job.raceCount) the plain rules apply, and the sentence says so.
 const stallReason = (job, rec, now = Date.now()) => {
   if (!job || job.status !== "downloading" || !rec) return null;
   if (rec.copying) return null; // copying into the library has its own clock
@@ -121,8 +105,8 @@ const stallReason = (job, rec, now = Date.now()) => {
 };
 
 // ---------- the checks ----------
-// Each returns { status: ok|warn|fail|info, summary, detail?, healed? }.
-// A throwing check is itself a finding, never a crash of the round.
+// Each returns { status: ok|warn|fail|info, summary, detail?, healed? }. A throwing
+// check is itself a finding, never a crash of the round.
 
 const checkProcess = async () => {
   const w = require("./watchdog").status();
@@ -141,9 +125,6 @@ const checkProcess = async () => {
   if (n.ffmpeg > manyFfmpeg && status === "ok") { status = "warn"; notes.push(`${n.ffmpeg} ffmpeg children`); }
   return { status, summary: bits.join(" · "), detail: notes.join("; ") || null };
 };
-
-// (The "errors in the log" check used to count lines here. It now reads them:
-// healer-checks/logs.js — known problems by name, new ones reported once.)
 
 const checkDisk = async () => {
   const config = require("../config");
@@ -171,9 +152,8 @@ const checkDisk = async () => {
     if (sp.free < 2 * 1024 ** 3) { status = "fail"; tone = " — nearly full"; }
     else if (sp.free < 10 * 1024 ** 3 || (sp.freePct != null && sp.freePct < 5)) { if (status === "ok") status = "warn"; tone = " — getting tight"; }
     lines.push(`${kind}: ${fmtBytes(sp.free)} free of ${fmtBytes(sp.total)}${tone}`);
-    // Where is it heading? One sample an hour per volume; once there are a
-    // few hours of them, a disk that is filling says when it will be full —
-    // while there is still time to delete something calmly.
+    // Where is it heading? One sample an hour per volume; after a few hours a disk that
+    // is filling says when it will be full.
     const trend = state.diskTrend.get(String(sp.total)) || [];
     const now = Date.now();
     if (!trend.length || now - trend[trend.length - 1].at >= 3600 * 1000) {
@@ -217,9 +197,9 @@ const dirSize = async (dir, budget = { left: 40000 }) => {
   return total;
 };
 
-// Run `fn` at most every `everyMs` (five minutes unless said); between runs
-// answer with the last result. forget(id) makes the next round measure again
-// (after a repair that should have changed the answer).
+// Run `fn` at most every `everyMs`; between runs answer with the last result.
+// forget(id) makes the next round measure again (after a repair that should have
+// changed the answer).
 const slowly = async (id, fn, everyMs = SLOW_CHECK_MS) => {
   const hit = state.slow[id];
   if (hit && Date.now() - hit.at < everyMs) return hit.result;
@@ -229,12 +209,10 @@ const slowly = async (id, fn, everyMs = SLOW_CHECK_MS) => {
 };
 const forget = (id) => { delete state.slow[id]; };
 
-// Temporary files: everything under data/cache is a copy of something the
-// server can make again — streams being repackaged, copies prepared for a
-// phone, resized posters. Left alone they only grow, on the same small disk
-// the library lives on. Expired phone copies and streams untouched for a
-// day are cleared every time; when the disk is tight, finished streams
-// nobody is watching go too, whatever their age.
+// Temporary files: everything under data/cache can be made again, and left alone it
+// only grows. Expired phone copies and streams untouched for a day are cleared every
+// time; when the disk is tight, finished streams nobody is watching go too, whatever
+// their age.
 const checkTemp = () => slowly("temp", async () => {
   const config = require("../config");
   const disk = require("./disk");
@@ -271,10 +249,9 @@ const checkTemp = () => slowly("temp", async () => {
   return { status, summary: `${fmtBytes(total)} of temporary files${top ? ` (${top})` : ""}`, detail, healed: healed.join("; ") || null };
 });
 
-// Encoding: how many of the server's encode slots are taken (a device that
-// can't play a file, or a lighter stream for a slow line), and whether a
-// copy being prepared for a phone has been running implausibly long. Both
-// slots busy round after round means people are being refused.
+// Encoding: how many encode slots are taken, and whether a copy being prepared for a
+// phone has been running implausibly long. Every slot busy round after round means
+// people are being refused.
 const checkEncoding = async () => {
   const remux = require("../media/remux");
   const offline = require("../media/offline");
@@ -303,10 +280,9 @@ const checkEncoding = async () => {
   return { status, summary: bits.join(" · "), detail: notes.join("; ") || null };
 };
 
-// The server's own records (profiles, watch state, downloads, sessions) are
-// JSON files rewritten whole on every save. One that no longer parses is the
-// worst thing that can happen quietly; one that has grown huge makes every
-// save slow. Looked at every few minutes; nothing is changed from here.
+// The server's own records are JSON files rewritten whole on every save. One that
+// does not parse is the worst thing that can happen quietly; a huge one makes every
+// save slow. Nothing is changed from here.
 const checkData = () => slowly("data", async () => {
   const config = require("../config");
   let files = [];
@@ -340,9 +316,8 @@ const checkData = () => slowly("data", async () => {
   return { status: "ok", summary: `${files.length} data files, ${fmtBytes(total)}, all readable${inSql}` };
 });
 
-// The TV app: is the APK the server hands out the version the TVs are told
-// about, and the one the source says it should be? Read from the file itself.
-// (The phone app, the same way: checkPhoneApp.)
+// An app: is the APK the server hands out the version the devices are told about,
+// and the one the source says it should be? Read from the file itself.
 const appCheck = (which) => () => slowly(which === "phone" ? "phoneapp" : "tvapp", async () => {
   const s = require("./tvapp")[which].status();
   if (s.apk.error) {
@@ -398,10 +373,9 @@ const checkDownloads = async () => {
   for (const a of q.active) {
     const why = stallReason(a.job, a.rec, now);
     if (!why) continue;
-    // Downloads v2: the queue judges its own stalls (media/dlhealth.js) — a
-    // stalled copy stops holding a slot, a dead one moves to the next copy.
-    // Restarting it here with the SAME copy is what kept dead downloads
-    // looping for hours; the healer only says what it sees.
+    // The queue judges its own stalls (media/dlhealth.js) and moves a dead download to
+    // the next copy. Restarting it here with the SAME copy would keep it looping; the
+    // healer only says what it sees.
     if (q.healthManaged && a.rec && a.rec.health) {
       notes.push(`“${a.job.label || a.job.title}” ${why} — the queue is handling it (${a.rec.health.state}${a.rec.health.holdsSlot === false ? ", not holding a slot" : ""})`);
       status = "warn";
@@ -505,11 +479,9 @@ const checkUpstream = async () => {
   return out;
 };
 
-// Is the AI model about to be retired? (lib/llm.js watch(): OpenRouter's
-// public model list, read at most once a day and only with a key — no key,
-// no call.) A warning, never a failure: nothing is broken yet, and the
-// fallback model keeps the features answering meanwhile; it says which
-// config.json setting to change. Off without a key: "info", no request.
+// Is the AI model about to be retired? (lib/llm.js watch(): OpenRouter's public
+// model list, at most once a day and only with a key.) A warning, never a failure:
+// the fallback model keeps the features answering.
 const checkAiModel = async () => require("./llm").watch();
 
 const checkScanner = async () => {
@@ -548,9 +520,8 @@ const checkRealtime = async () => {
   return { status: "info", summary: n == null ? "live connections unknown" : `${n} device${n === 1 ? "" : "s"} connected` };
 };
 
-// What a check is handed (the newer ones use it; the original ones ignore
-// it): the healer's hand for repairs, its event list, the slow-check cache,
-// and the clock reading the upstream check took.
+// What a check is handed: the healer's hand for repairs, its event list, the
+// slow-check cache, and the clock reading the upstream check took.
 const context = () => ({
   repair: (name, o) => repairs.attempt(name, o),
   note,
@@ -607,13 +578,10 @@ const CHECKS = [
   ["aimodel", "Aurora's AI", "Updates & delivery", checkAiModel],
 ];
 
-// A check flipping to fail (or recovering from one) goes out once, with a
-// cooldown so a flapping check can't page anyone every minute. This is the
-// ONE alert path of the healer — the newer checks use it like the old ones,
-// through lib/notify.js, beside (never on top of) the health alerts:
-// a check whose subject lib/health.js already announces (an unreachable
-// drive, a stale backup) answers `quiet: true` and is not sent from here, so
-// nobody is paged twice for one fault.
+// A check flipping to fail (or recovering) goes out once, with a cooldown so a
+// flapping check can't page anyone every minute. The ONE alert path of the healer. A
+// check whose subject lib/health.js already announces (an unreachable drive, a stale
+// backup) answers `quiet: true`, so nobody is paged twice for one fault.
 const firstFinding = (r) => (r.findings || []).find((f) => f.level === "fail") || (r.findings || []).find((f) => f.level === "warn") || null;
 const alertBody = (r) => {
   const f = firstFinding(r);
@@ -656,7 +624,8 @@ const round = async (o) => {
     }
     checks.push({ id, name, group, ms: Date.now() - c0, ...r, alert: undefined });
     maybeNotify(id, name, r, o.send);
-    // [analytics] a check may hand over ONE finished alert of its own (errors on people's devices: already deduplicated and rate-limited there) — still sent from here, the one alert path
+    // a check may hand over ONE finished alert of its own (healer-checks/clients.js,
+    // rate-limited there)
     if (r && r.alert && r.alert.title) (o.send || sendAlert)(String(r.alert.title).slice(0, 120), String(r.alert.body || "").slice(0, 1200));
   }
   const overall = worst(checks.map((c) => c.status));
@@ -667,7 +636,7 @@ const round = async (o) => {
   try { require("../realtime").broadcastAdmins({ type: "healer_update", report: status() }); } catch {}
   return report;
 };
-// One round at a time: whoever asks while one is under way gets that one's answer.
+// One round at a time: whoever asks while one is under way gets its answer.
 let under = null;
 const run = (o = {}) => (under = under || round(o).finally(() => { under = null; }));
 

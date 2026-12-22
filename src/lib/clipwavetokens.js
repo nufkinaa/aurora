@@ -70,7 +70,8 @@ const remove = (id) => {
   return true;
 };
 
-const lastWrite = new Map(); // id -> when "last used" was last saved. check(): the entry a key belongs to, or null, compared by digest in constant time
+const lastWrite = new Map(); // id -> when "last used" was last saved
+// The key a request carries -> its entry, or null. Compared by digest, in constant time.
 const check = (key, now = Date.now()) => {
   if (!key || typeof key !== "string" || !key.startsWith(PREFIX) || key.length > 200) return null;
   const h = Buffer.from(hashOf(key), "hex");

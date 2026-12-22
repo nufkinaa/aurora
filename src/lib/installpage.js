@@ -1,17 +1,15 @@
-// /install, "Get Aurora": the page somebody opens because they were told to.
-// It names the device in their hand and has the one button for it; the other
-// screens are a line each, then a few pictures and what is new.
-// /install/changes is every release.
+// /install, "Get Aurora": names the device in the visitor's hand and has the one
+// button for it; the other screens are a line each, then a few pictures and what is
+// new. /install/changes is every release.
 //
-// It is open to anyone, also on a server where everybody signs in, so it says
-// NOTHING about the household: no library, no names, no counts. Only the apps'
-// versions and sizes, and the release notes that name nobody (`scrub`).
+// Open to anyone, also behind a closed sign-in wall, so it says NOTHING about the
+// household: only the apps' versions and sizes, and the release notes that name
+// nobody (`scrub`).
 //
-// The pages are public/install.html and public/install-changes.html with
-// {{x}} for text and {{{x}}} for HTML made here from escaped parts. The style
-// is the website's own (public/css/n) and travels inside the page: one answer
-// from the server and it is painted. Drawn at most once every two seconds per
-// address and device (lib/assetver.js SHELL_RECHECK_MS); a new build shows at once.
+// The pages are public/install.html and public/install-changes.html with {{x}} for
+// text and {{{x}}} for HTML made here from escaped parts; the website's style
+// (public/css/n) travels inside the page. Drawn at most once every two seconds per
+// address and device; a new build shows at once.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -66,10 +64,9 @@ const headline = (item) => {
   return t && t[0].toUpperCase() + t.slice(1);
 };
 
-// What must never reach this page. A headline that names a profile (name, real
-// name, username) or a title in the library is dropped whole, and so is a
-// "<Name>'s report": strangers read this. What only the owner or a developer
-// could use goes too.
+// What must never reach this page: a headline that names a profile (name, real name,
+// username) or a title in the library is dropped whole, and so is a "<Name>'s
+// report". So is what only a developer could use.
 const wordRe = (w, flags) => new RegExp(`(^|[^\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}\\p{N}])`, flags);
 const householdWords = () => {
   const names = new Set();
@@ -95,8 +92,8 @@ const householdWords = () => {
 const NOT_NEWS = /\b\p{Lu}\p{Ll}+['’]s (report|phone|TV|server|request)\b|\b(admin|nufurora|tests?|CI|API|LAN|encod\w+|codec|keyframe|buffer|bitrate|ladder|rung|package-lock|GitHub|npm|pm2|\d+ [GT]B)\b|\.js\b|\btools\/|S\d+E\d+/iu;
 const scrub = (lines, words) => lines.filter((t) => /\s\S/.test(t || "") && !NOT_NEWS.test(t) && ![...words.names, ...words.titles].some((re) => re.test(t)));
 
-// The cards of the app's own What's new page, written for the people who use
-// it: this round's three, then the earlier ones, a title and one sentence.
+// The cards of the app's own What's new page: this round's three, then the earlier
+// ones, a title and one sentence each.
 const cards = (text = read("public", "js", "screens", "whatsnew.js")) => {
   try {
     const of = (name) => vm.runInNewContext(new RegExp(`const ${name} = (\\[[\\s\\S]*?\\n\\]);`).exec(text)[1], {}, { timeout: 200 });
@@ -167,9 +164,9 @@ const releasesHtml = (notes) => notes.map((r) => {
     `<ul>${(r.items.length ? r.items : ["Small fixes."]).map((t) => `<li>${esc(t)}</li>`).join("")}</ul></section>`;
 }).join("");
 
-// The pictures of the app, three rows at most. Each is shown once its file is
-// there (public/install, made by tools/install-page), so one that has not been
-// made yet leaves no hole. `tall`: a phone gets its own upright picture.
+// The pictures of the app, three rows at most, each shown once its file is there
+// (public/install, made by tools/install-page). `tall`: a phone gets its own upright
+// picture.
 const PICTURES = [
   [{ id: "home", tall: true, ratio: 1.6, title: "It opens where you stopped", text: "The film from last night or the next episode, one press away.", alt: "Aurora's Home: a film with 31 minutes left, a Resume button, and a line of light along the horizon that shows how far you are." }],
   [
@@ -224,8 +221,8 @@ const render = (file, { host, device, android }) => {
 };
 
 const kept = new Map(); // file|host|device -> { at, html, files }
-// Each published file's size and time: a page drawn for other files is drawn
-// again, so that a build put there or taken away shows at once.
+// Each published file's size and time: a page drawn for other files is drawn again,
+// so a build put there or taken away shows at once.
 const filesNow = () => apps.RELEASES.filter((e) => e.file).map((e) => {
   try { const st = fs.statSync(path.join(ROOT, e.file)); return `${st.size}:${Math.floor(st.mtimeMs)}`; } catch { return "-"; }
 }).join("|");

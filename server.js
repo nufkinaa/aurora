@@ -139,7 +139,9 @@ const compression = require("compression");
 const zlib = require("zlib");
 app.use(
   compression({
-    threshold: 1024, // brotli's default quality 4 loses to gzip on the stylesheets; 6 beats it, 9 costs 4x the CPU for 2 % more
+    threshold: 1024, // below ~1 KB the header is most of the packet
+    // Brotli's default quality 4 loses to gzip on the stylesheets; 6 beats it, 9 costs
+    // 4x the CPU for 2 % more.
     brotli: { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 6 } },
     filter: require("./src/lib/compressible").filter,
   })
@@ -186,7 +188,9 @@ app.use(require("./src/lib/airtoken").middleware);
     if (req.air) return next();
     if (authz.sessionFor(req)) return next();
     if (realtime.isAdmin(req)) return next();
-    if (require("./src/lib/internalpass").ok(req)) return next(); // the server reading its own /img. Below: which credential was sent, never its value
+    if (require("./src/lib/internalpass").ok(req)) return next(); // the server reading its own /img (blur-up)
+    // Which credential a refused request carried (never its value), one line per path
+    // prefix a minute: a TV without pictures is otherwise a silent wall.
     const sessions = require("./src/lib/sessions");
     const cookieSid = authz.readCookie(req);
     const headerSid = req.headers["x-session"];
@@ -239,6 +243,7 @@ app.use(require("./src/routes/usage"));
 app.use(require("./src/routes/nextep"));
 app.use(require("./src/routes/franchises")); // franchise order: the title page's "Part of …", the franchise page, the end card's next film (media/franchises)
 app.use(require("./src/routes/avcaps")); // what a device can play, and how a title plays on it
+// Clipwave, the clip-making app, reads the library through /clipwave/v1 with a key the admin makes.
 app.use(require("./src/routes/clipwave"));
 app.use(require("./src/routes/nettune"));
 
