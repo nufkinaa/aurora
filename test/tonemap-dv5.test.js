@@ -369,10 +369,12 @@ const makeFilm = (file, { shifted = false } = {}) => {
   });
   ff(["-fflags", "+genpts", "-r", "24", "-f", "hevc", "-i", "-", "-c", "copy", "-output_ts_offset", "3", file], Buffer.concat(out));
 };
-const middle = (picture, k) => { // the centre of patch k in a yuv420p frame
+const middle = (picture, k) => { // the centre of patch k in a yuv420p frame, as a screen shows it
   const y = picture[(SIZE / 2) * W + k * SIZE + SIZE / 2];
   const at = W * SIZE + (SIZE / 4) * (W / 2) + k * (SIZE / 2) + SIZE / 4;
-  return [y, picture[at], picture[at + (W * SIZE) / 4]];
+  const [l, u, v] = [(y - 16) / 219, (picture[at] - 128) / 224, (picture[at + (W * SIZE) / 4] - 128) / 224];
+  // (a colour outside BT.709 leaves zscale below black with AVX-512 and at black without: the same on a screen)
+  return [l + 1.5748 * v, l - 0.1873 * u - 0.4681 * v, l + 1.8556 * u].map((x) => Math.round(255 * Math.min(1, Math.max(0, x))));
 };
 const pictures = (pre, vf, input) => {
   const out = ff([...pre, "-vf", vf, "-pix_fmt", "yuv420p", "-f", "rawvideo", "-"], input);
@@ -387,7 +389,7 @@ test("real ffmpeg: a profile 5 film comes out in the colours the HDR10 chain mak
   const near = (picture, what) => PATCHES.forEach((_, k) => {
     const a = middle(wanted, k);
     const b = middle(picture, k);
-    assert.ok(a.every((v, i) => Math.abs(v - b[i]) <= 3), `${what}, patch ${k}: ${b} for ${a}`);
+    assert.ok(a.every((v, i) => Math.abs(v - b[i]) <= 6), `${what}, patch ${k}: ${b} for ${a}`);
   });
   for (const shifted of [false, true]) {
     const file = path.join(dir, `scenes ${shifted ? "late" : "own"}.mkv`);

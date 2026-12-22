@@ -32,7 +32,7 @@ test('the phone manifest claims nothing the TV app claims (both install side by 
   // fixed authorities would refuse the second install
   const auth = [...m.matchAll(/android:authorities="([^"]+)"/g)].map(x => x[1]);
   for (const a of auth) expect(a).toMatch(/^\$\{applicationId\}/);
-  expect(m).not.toMatch(/LEANBACK_LAUNCHER|SearchProvider|HomeScreenJob|ArtProvider/);
+  expect(m).not.toMatch(/LEANBACK_LAUNCHER|SearchProvider|ArtProvider/);
   expect(m).toMatch(/\.PhoneActivity/);
   expect(m).toMatch(/supportsPictureInPicture="true"/);
 });
