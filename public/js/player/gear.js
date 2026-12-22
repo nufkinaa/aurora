@@ -63,10 +63,10 @@ export const addGear = (player) => {
   const wrongLines = () => [
     heading("What is wrong?"),
     ...(!isTorrent && !item._offline && item.id && canOfferReplace()
-      ? WRONG.map((w) => choice({ words: w.label, ui: "player.replace", run: act(() => openReplaceSheet({ libraryId: item.id, title: name, onAll: player.toVersions, why: w.id })) })) : []),
+      ? WRONG.map((w) => choice({ words: w.label, cls: "plain", ui: "player.replace", run: act(() => openReplaceSheet({ libraryId: item.id, title: name, onAll: player.toVersions, why: w.id })) })) : []),
     player.activeIntro && player.activeIntro()
-      ? choice({ words: "Skip intro is at the wrong place", ui: "player.report", run: act(wrongPlace) }) : null,
-    choice({ words: "Something else", ui: "player.report", run: act(() => showReportSheet({ hint: "from the player" })) }),
+      ? choice({ words: "Skip intro is at the wrong place", cls: "plain", ui: "player.report", run: act(wrongPlace) }) : null,
+    choice({ words: "Something else", cls: "plain", ui: "player.report", run: act(() => showReportSheet({ hint: "from the player" })) }),
   ];
 
   player.panels.gear = {
