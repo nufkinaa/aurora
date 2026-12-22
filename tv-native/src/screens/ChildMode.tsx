@@ -206,7 +206,7 @@ const styles = StyleSheet.create({
   title: {color: colors.text, fontSize: 34, lineHeight: 40, fontWeight: '700', letterSpacing: -0.8},
   sub: {color: colors.textDim, fontSize: fontSize.body, lineHeight: 22, marginTop: 6, maxWidth: 520, textAlign: 'center'},
   ages: {marginTop: 26},
-  finds: {width: 430, marginTop: spacing.lg, gap: 8},
+  finds: {width: 470, marginTop: spacing.lg, gap: 8},
   find: {flexDirection: 'row', alignItems: 'center', gap: 12},
   findText: {color: colors.text, fontSize: 17, lineHeight: 24},
   row: {flexDirection: 'row', gap: 10, marginTop: spacing.xl},

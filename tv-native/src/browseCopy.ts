@@ -9,6 +9,6 @@ export function emptyHomeLine(kidsAge: number | null): {message: string; detail:
   return {
     kids: false,
     message: 'Nothing to show yet',
-    detail: 'Aurora may have just started. Give it a moment, or look in Movies and Shows.',
+    detail: 'Give it a moment, or look in Movies and Shows.',
   };
 }

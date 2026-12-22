@@ -220,7 +220,7 @@ const styles = StyleSheet.create({
   column: {width: WIDE, alignSelf: 'center', alignItems: 'center', paddingTop: 70},
   withFace: {paddingTop: 34},
   face: {marginBottom: 8},
-  title: {color: colors.text, fontSize: 32, lineHeight: 38, fontWeight: '700', letterSpacing: -0.8, textAlign: 'center'},
+  title: {color: colors.text, fontSize: 32, lineHeight: 38, fontWeight: '700', letterSpacing: -0.8, textAlign: 'center', marginHorizontal: -80},
   sub: {color: colors.textDim, fontSize: fontSize.body, lineHeight: 22, textAlign: 'center', marginTop: 4},
   field: {alignSelf: 'stretch', marginTop: 12},
   input: {fontSize: 20, paddingVertical: 11, textAlign: 'center'},

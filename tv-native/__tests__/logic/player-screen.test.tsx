@@ -2,6 +2,7 @@
 // each key does, the panels, the skip button and the end.
 import {act} from 'react-test-renderer';
 import {back, close, episode, film, key, last, mockBack, mockFocus, mockSent, mockServer, mockVideo, nav, next, open, press, report, said, start, told, wait} from './player-rig';
+import {cueRoom} from '../../src/playback/face/Face';
 
 describe('while it plays', () => {
   test('before the picture its name; after it nothing, and one thing holds the focus', async () => {
@@ -460,4 +461,10 @@ describe('when it stops', () => {
     expect(said()).toContain('Aurora gets no answer');
     expect(mockFocus.on?.id).toContain('Try again');
   });
+});
+
+test('the subtitles stand above a line of news, with the bar and without it', () => {
+  const room = (st: object) => cueRoom({s: st} as never);
+  expect(room({note: {text: 'This stops in a minute'}})).toBeGreaterThanOrEqual(room({}) + 50);
+  expect(room({controls: true, note: {text: 'This stops in a minute'}})).toBeGreaterThanOrEqual(room({controls: true}) + 50);
 });

@@ -363,7 +363,7 @@ function NavItem({
           <Text style={[styles.word, {color: ink}, !on && ink !== colors.bg && styles.wordOff]} numberOfLines={1}>
             {label}
           </Text>
-          {face?.kids ? <Text style={styles.kids}>KIDS</Text> : null}
+          {face?.kids ? <Text style={[styles.kids, ink === colors.bg && {color: ink}]}>kids</Text> : null}
           {dot ? <View style={styles.newDot} /> : null}
         </>
       )}
@@ -414,5 +414,5 @@ const styles = StyleSheet.create({
   avatarImg: {width: '100%', height: '100%', borderRadius: 14},
   // Children mode: the mint ring and the word
   avatarKids: {borderWidth: 2, borderColor: '#86efac'},
-  kids: {color: '#0b1a12', backgroundColor: '#86efac', borderRadius: 6, paddingHorizontal: 6, fontSize: 11, lineHeight: 17, fontWeight: '800', letterSpacing: 0.7},
+  kids: {color: '#86efac', fontSize: 14, lineHeight: 20, fontWeight: '600'},
 });

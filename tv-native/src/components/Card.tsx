@@ -118,7 +118,8 @@ function Card({
   // [household] the card's own line ("From Dana and 2 others"), when the shelf asks for it
   const line = caption && !frame && !isEpisode && item.meta ? cardLinesShown(String(item.meta), item.hh?.from).filter(Boolean).join(' ') : '';
   const says = !hideLabel && (landscape || item.upNext || !!line);
-  const title = says || mark ? ltr(String((isEpisode && item.showTitle) || item.title || '')) : '';
+  const name = ltr(String((isEpisode && item.showTitle) || item.title || ''));
+  const title = says || mark ? name : '';
   const sub = mark ? ltr(mark) : !says ? '' : isEpisode ? `S${item.season} E${item.episode}${item.title && item.title !== item.showTitle ? ` · ${item.title}` : ''}` : line;
 
   // ---- the picture's life, as native reports it -----------------------------
@@ -187,7 +188,7 @@ function Card({
         title={title || undefined}
         sub={sub || undefined}
         pct={pct ?? undefined}
-        tileTitle={tileShown ? String(item.title ?? '') : undefined}
+        tileTitle={tileShown ? [name, sub].filter(Boolean).join('\n') : undefined}
         onImageLoaded={onImageLoaded}
         onImageFailed={onImageFailed}
         onImageRetry={onImageRetry}
