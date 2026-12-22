@@ -87,24 +87,27 @@ type Props = {
   now: NowState;
   /** no room for the picture */
   short: boolean;
+  /** how far up it reaches: behind the bar and the clock */
+  above: number;
   width: number;
   side: number;
   onSubs: () => void;
   onSound: () => void;
 };
 
-export default function Playing({tv, now, short, width, side, onSubs, onSound}: Props) {
+export default function Playing({tv, now, short, above, width, side, onSubs, onSound}: Props) {
   const sub = subOf(now);
   const pics = [now.backdrop, now.poster].filter(Boolean);
   return (
     <View style={[s.root, (short || !pics.length) && s.centred]}>
       {short || !pics.length ? null : (
-        <View style={s.stage}>
+        <View style={[s.stage, {marginTop: -above}]}>
           <Pic key={pics[0]} from={pics} width={width} />
           <View style={s.fades} />
         </View>
       )}
       <View style={{paddingHorizontal: side}}>
+        {short || !pics.length ? null : <View style={[s.under, {left: -side, right: -side}]} pointerEvents="none" />}
         <Text style={short ? type.row : s.title} numberOfLines={2} accessibilityRole="header">
           {now.showTitle || now.title}
         </Text>
@@ -138,10 +141,11 @@ export default function Playing({tv, now, short, width, side, onSubs, onSound}: 
 const s = StyleSheet.create({
   root: {flex: 1, justifyContent: 'flex-end'},
   centred: {justifyContent: 'center'},
-  // (up behind the bar at the top, and into the page at its foot)
-  stage: {flex: 1, marginTop: -60, marginBottom: 12},
-  fades: {...StyleSheet.absoluteFill, experimental_backgroundImage: `linear-gradient(180deg, rgba(7,7,13,0.5), rgba(7,7,13,0) 24%, rgba(7,7,13,0) 60%, ${colors.bg})`},
-  title: {...type.sheet, fontSize: 26, lineHeight: 31, letterSpacing: -0.75},
+  stage: {flex: 1},
+  // (its foot is the page's dark, and below it that dark thins out until the sky is there)
+  fades: {...StyleSheet.absoluteFill, experimental_backgroundImage: `linear-gradient(180deg, rgba(7,7,13,0.55), rgba(7,7,13,0) 26%, rgba(7,7,13,0) 60%, ${colors.bg})`},
+  under: {position: 'absolute', top: 0, height: 170, experimental_backgroundImage: `linear-gradient(180deg, ${colors.bg}, rgba(7,7,13,0))`},
+  title: {...type.sheet, marginTop: 12, fontSize: 26, lineHeight: 31, letterSpacing: -0.75},
   sub: {marginTop: 4},
   zone: {height: LINE.zone, justifyContent: 'center', marginTop: 4},
   times: {flexDirection: 'row', justifyContent: 'space-between', marginTop: -4},

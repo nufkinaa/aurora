@@ -30,6 +30,7 @@ import Words from '../ui/Words';
 
 const LAST_KEY = 'aurora.phone.remote.last';
 const LINE_MS = 2000;
+const TOP = 60;
 const VIEWS: {key: 'now' | 'pad'; label: string}[] = [
   {key: 'now', label: 'Playing'},
   {key: 'pad', label: 'Pad'},
@@ -93,6 +94,7 @@ export default function Remote() {
   const [asks, setAsks] = useState<Asks>(null);
   const done = () => setAsks(null);
   const leave = () => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home' as never));
+  const [head, setHead] = useState(TOP); // the bar and the news under it: the picture begins behind them
   const none = !list.length;
   const looking = none && online && !devicesHeard();
   const news = newsOf(online, id, d, !none);
@@ -103,27 +105,29 @@ export default function Remote() {
 
   return (
     <View style={[s.root, {paddingTop: safe.top, paddingBottom: Math.max(safe.bottom, 14)}]}>
-      <View style={[s.top, short && s.topShort, {paddingHorizontal: side - 8}]}>
-        <IconBtn icon="chevronDown" uiId="remote.close" says="Close the remote" color={colors.text} onPress={leave} />
-        <Tap
-          uiId="remote.device.open"
-          disabled={one}
-          accessibilityRole={one ? 'header' : 'button'}
-          accessibilityLabel={`${d ? d.name : 'Your TVs'}${one ? '' : '. Choose another'}`}
-          onPress={() => setAsks('device')}
-          style={s.where}>
-          <Text style={[type.name, s.device]} numberOfLines={1} maxFontSizeMultiplier={FIXED}>
-            {d ? d.name : 'Your TVs'}
+      <View style={s.over} onLayout={e => setHead(e.nativeEvent.layout.height)}>
+        <View style={[s.top, short && s.topShort, {paddingHorizontal: side - 8}]}>
+          <IconBtn icon="chevronDown" uiId="remote.close" says="Close the remote" color={colors.text} onPress={leave} />
+          <Tap
+            uiId="remote.device.open"
+            disabled={one}
+            accessibilityRole={one ? 'header' : 'button'}
+            accessibilityLabel={`${d ? d.name : 'Your TVs'}${one ? '' : '. Choose another'}`}
+            onPress={() => setAsks('device')}
+            style={s.where}>
+            <Text style={[type.name, s.device]} numberOfLines={1} maxFontSizeMultiplier={FIXED}>
+              {d ? d.name : 'Your TVs'}
+            </Text>
+            {one ? null : <Icon name="chevronDown" size={17} />}
+          </Tap>
+          <IconBtn icon="more" uiId="remote.more" says="More" color={colors.text} onPress={() => setAsks('more')} />
+        </View>
+        {news ? (
+          <Text style={[type.body, s.news]} accessibilityLiveRegion="polite">
+            {news}
           </Text>
-          {one ? null : <Icon name="chevronDown" size={17} />}
-        </Tap>
-        <IconBtn icon="more" uiId="remote.more" says="More" color={colors.text} onPress={() => setAsks('more')} />
+        ) : null}
       </View>
-      {news ? (
-        <Text style={[type.body, s.news]} accessibilityLiveRegion="polite">
-          {news}
-        </Text>
-      ) : null}
 
       {none ? (
         <ScrollView contentContainerStyle={s.none}>
@@ -134,7 +138,7 @@ export default function Remote() {
           {both || !pad ? (
             <View style={s.half}>
               {now ? (
-                <Playing tv={tv} now={now} short={short} width={both ? width / 2 : width} side={both ? 0 : side} onSubs={() => setAsks('subs')} onSound={() => setAsks('sound')} />
+                <Playing tv={tv} now={now} short={short} above={safe.top + head} width={both ? width / 2 : width} side={both ? 0 : side} onSubs={() => setAsks('subs')} onSound={() => setAsks('sound')} />
               ) : d && profileId ? (
                 <Idle d={d} profileId={profileId} side={both ? 0 : side} />
               ) : null}
@@ -174,8 +178,9 @@ export default function Remote() {
 }
 
 const s = StyleSheet.create({
-  root: {flex: 1, backgroundColor: colors.bg},
-  top: {zIndex: 2, minHeight: 60, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10},
+  root: {flex: 1},
+  over: {zIndex: 2},
+  top: {minHeight: TOP, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10},
   topShort: {minHeight: 48},
   where: {minWidth: 0, flexShrink: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10},
   device: {flexShrink: 1},
