@@ -384,9 +384,9 @@ const main = async () => {
     if (want("player")) {
       const { context, page } = await newPage(browser, env, DESKTOP, dana);
       await open(page, env, "#/movies");
-      await open(page, env, `#/play/${films.Northbound.id}`, "#app .player video");
+      await open(page, env, `#/play/${films["Salt & Ember"].id}`, "#app .player video");
       await playing(page);
-      await pauseAt(page, 1510.2);
+      await pauseAt(page, 4210.2);
       await sleep(700);
       await page.mouse.move(700, 420);
       await page.mouse.move(720, 430);
