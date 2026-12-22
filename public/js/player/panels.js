@@ -5,6 +5,7 @@
 //   player.panels.<kind> = { label, build(), closed?(), start? }
 import { el, icons } from "../ui.js";
 import { pushScope, popScope } from "../focus.js";
+import { holdBack } from "../back.js";
 
 // A line that can be chosen. `on` true / false: one of several, with a tick.
 export const choice = ({ key = null, words, small = null, on = null, ui = null, run, cls = "", icon = null, end = null }) =>
@@ -25,7 +26,7 @@ export const oneOf = (label, list, chosen, run, ui) =>
 export const addPanels = (player) => {
   const { overlay } = player;
   const kinds = player.panels = {};
-  let open = null; // { kind, node }
+  let open = null; // { kind, node, letGo }: the browser's Back (a phone's swipe) closes it too
 
   player.panelOpen = (kind = null) => !!open && (!kind || open.kind === kind);
 
@@ -50,8 +51,9 @@ export const addPanels = (player) => {
   };
   const close = player.closePanel = ({ toButton = true } = {}) => {
     if (!open) return false;
-    const { kind, node } = open;
+    const { kind, node, letGo } = open;
     open = null;
+    letGo();
     popScope(node);
     const b = markButton(kind, false);
     if (toButton && b && node.contains(document.activeElement)) b.focus({ preventScroll: true });
@@ -66,7 +68,7 @@ export const addPanels = (player) => {
     if (player.exited || !kinds[kind]) return;
     if (open) close({ toButton: false });
     const node = el("div", { class: `panel player-panel ${kind}`, role: "dialog", "aria-label": kinds[kind].label });
-    open = { kind, node };
+    open = { kind, node, letGo: holdBack(() => { close(); }) };
     if (kinds[kind].start) kinds[kind].start();
     markButton(kind, true);
     overlay.append(node);

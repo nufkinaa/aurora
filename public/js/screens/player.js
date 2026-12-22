@@ -153,7 +153,16 @@ export const renderPlayer = async (root, { id }) => {
   // The player that was opened is not the page any more (every wait on the way asks).
   player.gone = () => player.exited || location.hash !== entryHash;
   // One entry in the history however many episodes go by, and none that starts the film again.
-  player.goPlay = (hash) => location.replace(hash);
+  // (an open panel has an entry of its own, back.js: closed first, or that one would be left)
+  const fromHere = (go) => {
+    if (player.closePanel) player.closePanel({ toButton: false });
+    if (!(history.state && history.state.over)) return go();
+    let gone = false;
+    const once = () => { if (!gone) { gone = true; go(); } };
+    window.addEventListener("popstate", () => setTimeout(once, 0), { once: true });
+    setTimeout(once, 400);
+  };
+  player.goPlay = (hash) => fromHere(() => location.replace(hash));
 
   // ---------- leaving ----------
   // To the page the player was opened from; opened from nowhere (a link, a new tab), to the
@@ -177,12 +186,14 @@ export const renderPlayer = async (root, { id }) => {
       : item._local || item._offline ? "#/saved"
         : item.showId ? `#/show/${encodeURIComponent(item.showId)}`
           : item.id && !player.isTorrent ? `#/movie/${encodeURIComponent(item.id)}` : "#/";
-    if (!origin) return location.replace(page);
-    // (a history with nothing behind it does not move: then the page itself. Any move ends the
-    // wait: the same film may be open again by then)
-    const stuck = setTimeout(() => location.replace(page), 600);
-    window.addEventListener("hashchange", () => clearTimeout(stuck), { once: true });
-    history.back();
+    fromHere(() => {
+      if (!origin) return location.replace(page);
+      // (a history with nothing behind it does not move: then the page itself. Any move ends the
+      // wait: the same film may be open again by then)
+      const stuck = setTimeout(() => location.replace(page), 600);
+      window.addEventListener("hashchange", () => clearTimeout(stuck), { once: true });
+      history.back();
+    });
   };
   // Nobody watches this here any more: the server stops making it and the encoder is free. A
   // beacon, so it leaves with a tab that closes too.
@@ -200,6 +211,7 @@ export const renderPlayer = async (root, { id }) => {
       if (!player.item._local) reportActivity("Browsing");
     }
     player.exited = true;
+    did(player.closePanel);
     document.documentElement.classList.remove("film");
     for (const stop of [player.stopWaiting, player.stopSubs, player.clearNote, player.stopSkips, player.stopEnd, player.stopInput]) did(stop);
     for (const t of [...(player.scrubTimers || []), player.skipHideTimer, startSteps.startupTimer, player.partyStartTimer, player.partyLandTimer, player.rebufferTimer, player.seekDebounce, player.hlsRecoverTimer, player.controlsTimer]) clearTimeout(t);
