@@ -34,7 +34,7 @@ const tagsIn = (files, lineRe) => {
 };
 
 test("controls: every tag on the site is on the list, and every id the list gives the site is tagged", () => {
-  const tagged = tagsIn(walk(path.join(ROOT, "public"), /\.(js|html)$/), /data-ui|uiHit\(/);
+  const tagged = tagsIn(walk(path.join(ROOT, "public"), /\.(js|html)$/), /data-ui|uiHit\(|\bui: "/);
   const listed = Object.keys(vocab.CONTROLS).filter((id) => vocab.CONTROLS[id].includes("w"));
   for (const [id, file] of tagged) assert.ok(vocab.CONTROLS[id] && vocab.CONTROLS[id].includes("w"), `${id} (tagged in ${file}) is not in src/lib/tel/controls-vocab.js for the site`);
   for (const id of listed) assert.ok(tagged.has(id), `${id} is on the list for the site but tagged nowhere — it would sit under "never used" for ever`);

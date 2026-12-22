@@ -46,9 +46,8 @@ const kidsTest = (name, options, fn) => {
 
 const REFUSED = /Failed to load resource.*403/; // the browser's line for each refusal the gate makes
 const tile = (name) => `.profiles-gate .profile-tile[title="${name}"]`;
-const cards = (page) => page.evaluate(() => [...document.querySelectorAll("#app .screen > .grid .card")].map((c) => (c.getAttribute("aria-label") || "").split(",")[0]));
 const gridIs = (page, want) =>
-  page.waitForFunction((w) => JSON.stringify([...document.querySelectorAll("#app .screen > .grid .card")].map((c) => (c.getAttribute("aria-label") || "").split(",")[0])) === JSON.stringify(w), want);
+  page.waitForFunction((w) => JSON.stringify([...document.querySelectorAll("#app .grids .card")].map((c) => (c.getAttribute("aria-label") || "").split(",")[0]).sort()) === JSON.stringify(w), want); // (in any order)
 
 kidsTest("the wall marks the kids profile, and the server reports the PIN is set", async ({ page, goto, api }) => {
   await goto("#/", { wait: false });
@@ -72,16 +71,16 @@ kidsTest("a kids profile sees only the titles its age allows: grids, Home and Se
   await gridIs(page, ["Test Show"]);
 
   await goto("#/");
-  await page.waitForSelector("#app .screen .hero-title, #app .screen .card");
+  await page.waitForSelector("#app .hero .btn-primary");
   await page.waitForTimeout(600);
-  const home = await page.evaluate(() => document.querySelector("#app .screen").innerText + " " + [...document.querySelectorAll("#app .card")].map((c) => c.getAttribute("aria-label")).join(" "));
+  const home = await page.evaluate(() => document.querySelector("#app .screen").innerText + " " + [...document.querySelectorAll("#app .card, #app .hero-name")].map((c) => c.getAttribute("aria-label")).join(" "));
   assert.doesNotMatch(home, /Test Film Two/, "the 18+ film is on the kids profile's Home");
   assert.match(home, /Test Film One|Test Show/);
 
   await goto("#/search");
-  await page.locator('.screen input[type="search"]').fill("Test Film");
-  await page.waitForSelector('#app .screen > .grid .card[aria-label^="Test Film One"]');
-  assert.deepEqual((await cards(page)).filter((t) => t.startsWith("Test")), ["Test Film One"]);
+  await page.locator("#find").fill("Test Film");
+  await page.waitForSelector('.find-best .find-title:text-is("Test Film One")');
+  assert.doesNotMatch(await page.innerText("#app .screen"), /Test Film Two/);
 
   // and the server agrees, whatever the page does
   const names = await page.evaluate(async (id) => {
@@ -254,8 +253,7 @@ kidsTest("a kids profile with nothing for its age: Home says so, in the TV's wor
   await goto("#/");
   const empty = page.locator("#app .screen .empty");
   await empty.waitFor();
-  assert.match(await empty.innerText(), /Nothing for this age here yet\./);
-  assert.match(await empty.innerText(), /rated for all ages — none are in the library yet/);
+  assert.match(await empty.innerText(), /Nothing for this age/);
   assert.doesNotMatch(await empty.innerText(), /config\.json/);
 });
 

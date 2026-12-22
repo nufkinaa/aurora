@@ -1,34 +1,11 @@
-// The Calendar's month grid — the pure half (screens/calendar.js draws it).
-// The server sends every day of the months a person can page through
-// (src/media/calendar.js `grid`: { from, to, weekStart, weekdays, months,
-// byDay }); this file turns one month of it into weeks of cells, says
-// which day to pick first and where the keys go. No DOM.
-//
-// The TV and the phone app do the same with the same words
-// (tv-native/src/calendar.ts: CAL_WORDS, KIND_COLORS, monthWeeks, firstPick,
-// monthPick … — test/calendar-grid-parity.test.js keeps the two in step).
-
-// The month view's own words (the server makes every other word on it).
-export const CAL_WORDS = {
-  month: "Month",
-  list: "List",
-  today: "Today",
-  prev: "Previous month",
-  next: "Next month",
-  nextUp: "Next up",
-  premiere: "Premiere",
-  episode: "New episode",
-  cinema: "In cinemas",
-  home: "Out to stream or buy",
-  have: "On the server",
-};
-
-// The legend under the grid: what a poster's coloured edge means.
-export const KINDS = ["premiere", "episode", "cinema", "home"];
+// The calendar's month, the pure half (screens/calendar.js draws it). The server
+// sends every day of the months a person can page through (src/media/calendar.js
+// `grid`: { from, to, weekStart, weekdays, months, byDay }); this turns one month
+// into weeks of days, says which day to open on and where a month change lands.
 
 const DAY_MS = 86400000;
 const keyMs = (key) => Date.parse(`${key}T00:00:00.000Z`);
-const addDays = (key, n) => new Date(keyMs(key) + n * DAY_MS).toISOString().slice(0, 10);
+export const addDays = (key, n) => new Date(keyMs(key) + n * DAY_MS).toISOString().slice(0, 10);
 export const monthOf = (key) => key.slice(0, 7);
 const weekday = (key) => new Date(keyMs(key)).getUTCDay(); // 0 Sunday
 
@@ -83,6 +60,3 @@ export const monthPick = (grid, pick, to, today, keepDay = false) => {
   const lastN = Number(((info && info.last) || `${to}-28`).slice(8, 10));
   return `${to}-${String(Math.min(Number(pick.slice(8, 10)), lastN)).padStart(2, "0")}`;
 };
-
-// The colours of the kinds (the CSS's --k-*; the apps use the same).
-export const KIND_COLORS = { premiere: "#ffd479", episode: "#8b7bff", cinema: "#ff9a7c", home: "#72d4f4", have: "#8cffbe" };

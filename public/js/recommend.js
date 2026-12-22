@@ -47,8 +47,7 @@ export const fromParts = (list) => {
 const byLine = (list) => `Recommended by ${names(list)}`;
 const sendLabel = (n) => (n > 0 ? `Send to ${n}` : "Send");
 export const STATUS_WORDS = { sent: "Sent", seen: "Seen", added: "In their list", watching: "Watching", watched: "Watched" };
-export const ROW_TITLE = "Recommended by your household";
-export const SHOW_ALL = "Show all recommended";
+export const ROW_TITLE = "From people you know";
 const HIDDEN_LINE = "Hidden from your recommendations";
 export const arrivalLine = (unseen) =>
   unseen.length === 1

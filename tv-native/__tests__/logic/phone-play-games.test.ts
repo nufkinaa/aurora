@@ -1,11 +1,19 @@
 // Pick for me, Taste and Pick together on the phone in the Aurora Play look: the words the
-// play layer adds are the website's (pickforme.js DRAW, taste.js's end of a round, group.js
-// SHOW — each found there as written), and the small rules (the reel's ticks, the pips, what
-// Aurora learned, the tally) answer as the website's do.
-import {metaLine, showPips, tickTimes} from '../../src/phone/play/pickWords';
-import {learnedTags, tallyChips} from '../../src/phone/play/gameWords';
+// play layer adds, and the small rules (the reel's ticks, the pips, what Aurora learned, the
+// tally).
+import {DRAW, metaLine, showPips, tickTimes} from '../../src/phone/play/pickWords';
+import {learnedTags, SHOW, tallyChips} from '../../src/phone/play/gameWords';
 import {LAND_MS, landingStrip, RESPIN_MS} from '../../src/play/reel';
 import {readTaste} from '../../src/play/tasteRead';
+
+test('the draw’s words', () => {
+  expect(DRAW.of(1, 6)).toBe('1 of 6');
+  expect(DRAW.said('Heat')).toBe("Tonight's pick: Heat");
+});
+
+test('the card’s place', () => {
+  expect(SHOW.card(3, 10)).toBe('Card 3 of 10');
+});
 
 test('the prize’s line', () => {
   expect(metaLine({year: 2019, type: 'movie'})).toBe('2019 · Film');
