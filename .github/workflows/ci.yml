@@ -46,5 +46,5 @@ jobs:
           cache: npm
           cache-dependency-path: tv-native/package-lock.json
       - run: npm ci --legacy-peer-deps --no-audit --no-fund
-      - run: npx jest -c jest.logic.config.js --ci
+      - run: npx jest -c jest.logic.config.js --ci --reporters=default --reporters=github-actions
       - run: npx tsc --noEmit -p .

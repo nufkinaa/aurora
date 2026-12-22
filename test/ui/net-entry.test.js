@@ -13,18 +13,10 @@
 //     evidence), and Data Saver still counts at once
 //   - the viewer is told at most once a session, and not for a day after OK
 const assert = require("node:assert/strict");
-const fs = require("fs");
-const path = require("path");
 const { suite } = require("./helpers");
 
 const ui = suite({});
 
-const SHOTS = path.join(__dirname, "..", "..", "docs", "qa", "search-net");
-const shot = async (page, name) => {
-  if (process.env.UI_SHOTS !== "1") return;
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
-};
 // a line, as Chrome's own network emulation makes it
 const line = async (context, page, { kbps, latency }) => {
   const cdp = await context.newCDPSession(page);
@@ -55,15 +47,14 @@ ui.test("a good line far away (10 Mbit/s, 150 ms): never 'slow' at entry, and no
   await watchNet(page);
   await signIn(await freshProfile());
   await goto("#/");
-  await page.waitForTimeout(8000);
+  await page.waitForTimeout(5000);
   await goto("#/movies"); // a second screenful of posters
-  await page.waitForTimeout(14000);
+  await page.waitForTimeout(8000);
   const s = await seen(page);
   assert.ok(!s.tiers.some((x) => x.v === "slow"), `called slow: ${JSON.stringify(s.tiers)}`);
   assert.ok(!s.toasts.some((t) => /slow connection/i.test(t)), `toasts: ${JSON.stringify(s.toasts)}`);
   const m = await page.evaluate(async () => (await import("/js/net.js")).measured());
   assert.ok(m.kbps == null || m.kbps > 4000, `measured ${m.kbps} kbit/s on a 10 Mbit/s line`);
-  await shot(page, "desktop-entry-good-line-no-toast");
 });
 
 ui.test("a line that really is slow (800 kbit/s) is still found slow — on sustained evidence, not at entry", { timeout: 120000 }, async ({ page, context, goto, signIn, freshProfile }) => {
@@ -71,7 +62,7 @@ ui.test("a line that really is slow (800 kbit/s) is still found slow — on sust
   await watchNet(page);
   await signIn(await freshProfile());
   await goto("#/");
-  await page.waitForTimeout(10000);
+  await page.waitForTimeout(8000);
   assert.notEqual(await tierNow(page), "slow", "not from the first readings");
   await page.waitForFunction(() => document.documentElement.dataset.net === "slow", null, { timeout: 75000, polling: 500 });
   const s = await seen(page);
@@ -82,4 +73,4 @@ ui.test("a line that really is slow (800 kbit/s) is still found slow — on sust
   assert.ok(m.kbps > 400 && m.kbps < 1200, `measured ${m.kbps} kbit/s on an 800 kbit/s line`);
 });
 
-ui.run();
+ui.run({ concurrency: 2 });

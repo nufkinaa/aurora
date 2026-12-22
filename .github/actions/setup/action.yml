@@ -22,6 +22,9 @@ runs:
           chmod +x ~/ffmpeg/bin/$t
         done
         echo "$HOME/ffmpeg/bin" >> "$GITHUB_PATH"
+        # (a static program that loads the image's character tables crashes on
+        # reading a .ts: with none to find it goes on without)
+        echo "GCONV_PATH=/nonexistent" >> "$GITHUB_ENV"
         ~/ffmpeg/bin/ffmpeg -version | head -1
     - shell: bash
       run: npm ci --no-audit --no-fund

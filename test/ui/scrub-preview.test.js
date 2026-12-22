@@ -3,68 +3,18 @@
 // (media/scrubsprites.js, the admin's "make them now"), the player asks for
 // them, and the picture of the second under the pointer — mouse hover, mouse
 // drag, a finger's drag on a phone, the arrow keys — stands above the bar.
-// Where there are none, the bar is exactly what it was. Screenshots go to
-// docs/qa/scrub-previews/ when UI_SHOTS is set.
-const fs = require("fs");
-const path = require("path");
 const assert = require("node:assert/strict");
-const { spawnSync } = require("child_process");
-const config = require("../../src/config");
 const { suite, player, PHONE, EPISODE_SECONDS } = require("./helpers");
 
-const SHOTS = process.env.UI_SHOTS ? path.join(__dirname, "..", "..", "docs", "qa", "scrub-previews") : null;
-const shot = async (page, name) => {
-  if (!SHOTS) return;
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
-};
-
-// Every title's pictures, made before the first test. The server's own way
-// first (the admin's "make them now" — background work at the OS's idle
-// priority); on a machine whose CPUs are all taken (other test runs), the
-// idle class can wait for minutes, so after 45 s whatever is still missing is
-// made here, by the same module, into the instance's own folder — the same
-// files the server would have made (the folder is the file's path and date).
-const videosUnder = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-  const p = path.join(dir, e.name);
-  return e.isDirectory() ? videosUnder(p) : /\.(mp4|mkv)$/i.test(e.name) ? [p] : [];
-});
-const durationOf = (file) => {
-  const r = spawnSync(config.FFPROBE, ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file], { windowsHide: true });
-  return parseFloat(String(r.stdout)) || 0;
-};
-let madeHere = 0;
 const ui = suite({
   setup: async (srv) => {
-    const dbg = (...a) => process.env.SCRUB_DEBUG && console.error("[setup]", new Date().toISOString(), ...a);
-    dbg("start");
-    const ids = [srv.lib.film1.id, srv.lib.e1.id, srv.lib.e2.id];
-    const ready = async () => (await Promise.all(ids.map((id) => srv.api.get(`/api/scrub/${id}`)))).every((a) => a.ready);
-    const deadline = Date.now() + 45000;
-    dbg("run", JSON.stringify(await srv.api.adminPost("/api/admin/scrub/run")));
-    while (Date.now() < deadline) {
-      const r = await ready();
-      dbg("ready?", r);
-      if (r) break;
-      await new Promise((r) => setTimeout(r, 1000));
-    }
-    if (await ready()) return;
-    dbg("in-process");
-    const sprites = require("../../src/media/scrubsprites");
-    const before = sprites._internals.deps.dir;
-    sprites._internals.deps.dir = path.join(srv.dataDir, "cache", "scrub");
-    // (the dates from the disk: the scanner is not loaded in this process)
-    sprites._internals.deps.walkedStat = () => null;
-    try {
-      for (const file of [...videosUnder(srv.library.movies), ...videosUnder(srv.library.shows)]) {
-        const r = await sprites.make(file, durationOf(file), { threads: 1 });
-        dbg(file, JSON.stringify(r).slice(0, 80));
-        if (r.ok) madeHere++;
+    await srv.api.adminPost("/api/admin/scrub/run");
+    for (const id of [srv.lib.film1.id, srv.lib.e1.id, srv.lib.e2.id]) {
+      for (let i = 0; !(await srv.api.get(`/api/scrub/${id}`)).ready; i++) {
+        assert.ok(i < 300, "no pictures for the library");
+        await new Promise((r) => setTimeout(r, 300));
       }
-    } finally {
-      sprites._internals.deps.dir = before;
     }
-    assert.ok(await ready(), "no pictures for the library");
   },
 });
 
@@ -103,7 +53,6 @@ ui.test("hovering the bar shows the picture of that second above the time; dragg
   assert.equal(t.position, "-576px 0px", "picture 3 of the first row");
   // it sits above the bar and inside it from end to end
   assert.ok(t.box.bottom <= t.bar.top + 4, "the picture covers the bar");
-  await shot(page, "desktop-hover");
   // near the left end it does not leave the bar
   await page.mouse.move(bar.x + 2, y);
   t = await tip(page);
@@ -118,7 +67,6 @@ ui.test("hovering the bar shows the picture of that second above the time; dragg
   t = await tip(page);
   assert.equal(t.thumb, true);
   assert.equal(t.position, "-768px 0px", "picture 4 (45 s) while dragging at 75 %");
-  await shot(page, "desktop-drag");
   await page.mouse.up();
   await page.waitForFunction(() => { const v = document.querySelector(".player video"); return v && v.currentTime > 40 && v.currentTime < 50; });
 });
@@ -138,7 +86,6 @@ ui.test("on a phone a finger's drag shows the picture, and the film goes there o
   assert.equal(t.width, 144, "the phone's smaller picture");
   assert.equal(t.position, "-576px 0px", "picture 4 (36 s → 40 s) at 60 %: 4 × 144 px");
   assert.ok(t.box.left >= 0 && t.box.right <= PHONE.width, "the picture leaves the screen");
-  await shot(page, "phone-drag");
   await touch("touchEnd", 0);
   await page.waitForFunction(() => { const v = document.querySelector(".player video"); return v && v.currentTime > 32 && v.currentTime < 42; });
 });
@@ -171,7 +118,6 @@ ui.test("Next episode: its picture, a 15 s countdown with a bar, Watch credits s
   assert.match(await card.locator(".upnext-art img").getAttribute("src"), new RegExp(`/img/still/${lib.e2.id}`));
   // the bar is filling
   await page.waitForFunction(() => { const i = document.querySelector(".player .upnext-bar i"); return i && new DOMMatrix(getComputedStyle(i).transform).a > 0.05; });
-  await shot(page, "next-episode-desktop");
   // Watch credits: the card goes, nothing starts, the credits play on
   await card.locator("button", { hasText: "Watch credits" }).click();
   await card.waitFor({ state: "detached" });
@@ -180,4 +126,4 @@ ui.test("Next episode: its picture, a 15 s countdown with a bar, Watch credits s
   await player.advancing(page);
 });
 
-ui.run();
+ui.run({ concurrency: 2 });

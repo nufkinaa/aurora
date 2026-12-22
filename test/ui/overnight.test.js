@@ -1,15 +1,8 @@
-// Overnight (src/media/overnight.js) in the real browser, on a private
-// instance:
-//   - Admin → Downloads → Overnight: the one calm line, readable with the
-//     section closed; Details behind it; the switch, the hours, the disk
-//     budget and the downloads ahead saved (and a wrong value refused);
-//     Copy for Claude — at desktop and phone width.
-//   - The real thing: this Chrome is seen with a person, the person is in the
-//     middle of "Test Film Two" (MKV, two AC-3 tracks: Chrome repackages it
-//     live), Run now prepares a copy for this browser, and the next start
-//     plays that copy as a file — no live repackaging, no encoder.
-const fs = require("fs");
-const os = require("os");
+// Overnight (src/media/overnight.js) in the real browser, on a private instance:
+// this Chrome is seen with a person, the person is in the
+// middle of "Test Film Two" (MKV, two AC-3 tracks: Chrome repackages it
+// live), Run now prepares a copy for this browser, and the next start
+// plays that copy as a file — no live repackaging, no encoder.
 const path = require("path");
 const assert = require("node:assert/strict");
 const { suite, goto, signIn } = require("./helpers");
@@ -25,12 +18,6 @@ const ui = suite({
     env: { UI_OVERNIGHT_CLOCK: "12:00" },
   },
 });
-
-const SHOTS = process.env.ON_SHOTS || path.join(os.tmpdir(), "aurora-agents", "overnight-prep", "shots");
-const shot = async (page, name, el = null) => {
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await (el ? page.locator(el) : page).screenshot({ path: path.join(SHOTS, `${name}.png`) });
-};
 
 ui.test("the real thing: Run now prepares a copy for this Chrome, and the next start plays it as a file — no live repackaging", async ({ page, srv, api, lib, freshProfile }) => {
   const film = lib.film2; // MKV, H.264 + two AC-3 tracks: Chrome repackages it live
@@ -57,7 +44,7 @@ ui.test("the real thing: Run now prepares a copy for this Chrome, and the next s
   const st = await until(async () => {
     const s = await api.adminGet("/api/admin/overnight");
     return s.prepared.some((p) => p.id === film.id) && !s.making ? s : null;
-  }, "the copy prepared (the lowest priority there is: on a loaded machine it waits for idle cores)", 300000);
+  }, "the copy prepared", 120000);
   const prep = st.prepared.find((p) => p.id === film.id);
   assert.equal(prep.kind, "copy", "the picture copied, the sound made AAC: Chrome decodes H.264");
   assert.equal(prep.reason, "continue");
@@ -78,7 +65,6 @@ ui.test("the real thing: Run now prepares a copy for this Chrome, and the next s
   // the prepared file seeks natively, as a file
   await page.evaluate(() => { const v = document.querySelector(".player video"); v.currentTime = 40; });
   await page.waitForFunction(() => { const v = document.querySelector(".player video"); return v.currentTime >= 40 && !v.seeking; }, null, { timeout: 15000 });
-  await shot(page, "player-prepared");
   // the admin's line says it was played
   await until(async () => (await api.adminGet("/api/admin/overnight")).prepared.find((p) => p.id === film.id).usedAt, "the copy marked as played", 10000);
 });
