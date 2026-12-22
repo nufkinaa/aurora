@@ -145,7 +145,7 @@ export default function Home() {
     return (
       <View style={s.root}>
         {error ? (
-          <Empty title="Aurora is out of reach" text="The server may be starting again. Give it a moment." action={{label: 'Try again', uiId: 'home.retry', onPress: retry}} style={{paddingTop: barBottom}} />
+          <Empty title="Can't reach Aurora" text="Check your connection, or give it a moment." action={{label: 'Try again', uiId: 'home.retry', onPress: retry}} style={{paddingTop: barBottom}} />
         ) : (
           <Outline />
         )}
@@ -215,7 +215,7 @@ const SEEN = {itemVisiblePercentThreshold: 5};
 function First({item, mine, onPlay, onPage, onMore}: {item: HeroItem; mine: boolean; onPlay: (i: HeroItem) => void; onPage: (i: HeroItem) => void; onMore: (i: HeroItem) => void}) {
   const w = leadWords(item);
   const episode = item.season != null && item.episode != null;
-  const about = !mine && [item.rating ? {score: item.rating} : null, item.year ? String(item.year) : null, ...(item.duration ? [lengthWords(item.duration), item.type !== 'show' && {ends: item.duration}] : (item.genres || []).slice(0, 2))];
+  const about = !mine && [item.rating ? {score: item.rating} : null, item.year ? String(item.year) : null, ...(item.duration ? [lengthWords(item.duration), isFile(item) && {ends: item.duration}] : (item.genres || []).slice(0, 2))];
   return (
     <Hero
       item={item}

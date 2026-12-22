@@ -65,7 +65,7 @@ there is room.
 | Watching now | the next episode of what someone is watching, or a download being watched as it lands |
 | Asked for | a person's own download, another version, try again |
 | Next episode | smart downloads, for later |
-| Background | a followed show's new episode |
+| Background | a new episode of a show somebody had caught up with, the one after next |
 
 - "Downloads at once" (Admin → Library → Download rules, 1-6, 2 while someone watches) counts
   downloads that are alive. One torrent counts once, however many of its episodes

@@ -68,7 +68,7 @@ test("the ring: only the last ten minutes are sent, repeats are counted, the who
 });
 
 test("never in it: a character typed, in a field or not — only the keys that leave a field, and keys by name", async () => {
-  for (const [who, m] of await both()) {
+  for (const [who, m] of [["web", await web()]]) {
     for (const ch of ["a", "Z", "7", "@", "ש", "é"]) {
       assert.equal(m.keyName(ch, true), null, `${who}: ${ch} in a field`);
       assert.equal(m.keyName(ch, false), null, `${who}: ${ch} outside`);

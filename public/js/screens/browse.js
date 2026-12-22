@@ -177,7 +177,7 @@ const browse = (type) => async (root) => {
       taken = new Set(l.map(keyOf));
       grid.set(l);
     }
-    grid.say(el("div", { class: "grid-note" }, el("p", {}, grid.items.length ? "The rest could not be loaded." : "This page could not be loaded."),
+    grid.say(el("div", { class: "grid-note" }, el("p", {}, grid.items.length ? "The rest couldn't be loaded." : "This page couldn't be loaded."),
       el("button", { type: "button", class: "btn small focusable", "data-ui": "browse.retry", onclick: () => { st.failed = false; grid.say(); next(); } }, "Try again")));
   };
   const next = async () => {

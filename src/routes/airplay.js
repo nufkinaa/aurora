@@ -103,21 +103,9 @@ router.post("/api/airplay/link", async (req, res) => {
 });
 
 const localHost = (host) => /^(localhost|127(\.\d{1,3}){3}|\[::1\])(:\d+)?$/i.test(String(host || ""));
-// This machine's address on the home network: a private IPv4 of a real adapter (not
-// a virtual switch, a VPN or a container bridge), 192.168.x first. null when there
-// is none.
-const VIRTUAL = /vethernet|docker|vbox|virtualbox|vmnet|vmware|wsl|hyper-v|loopback|tailscale|zerotier|utun|^br-|^veth/i;
+// This machine on the home network, as an Apple TV reaches it; null when it is on none.
 const lanOrigin = (req) => {
-  const os = require("os");
-  const found = [];
-  for (const [name, list] of Object.entries(os.networkInterfaces())) {
-    if (VIRTUAL.test(name)) continue;
-    for (const a of list || []) {
-      if ((a.family === "IPv4" || a.family === 4) && !a.internal) found.push(a.address);
-    }
-  }
-  const rank = (ip) => (ip.startsWith("192.168.") ? 0 : ip.startsWith("10.") ? 1 : /^172\.(1[6-9]|2\d|3[01])\./.test(ip) ? 2 : 9);
-  const ip = found.filter((x) => rank(x) < 9).sort((a, b) => rank(a) - rank(b))[0];
+  const ip = require("../lib/lanaddr").address();
   const port = req.socket && req.socket.localPort;
   return ip && port ? `${authzLib().isHttps(req) ? "https" : "http"}://${ip}:${port}` : null;
 };

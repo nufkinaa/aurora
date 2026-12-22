@@ -1,6 +1,7 @@
 // OVERNIGHT: tomorrow's episodes, downloaded ahead and made playable at night. The
 // rules are media/overnightplan.js; this file gathers the facts and does the work.
-//   DOWNLOADS AHEAD   every hour: the episodes each person plays next
+//   DOWNLOADS AHEAD   every hour: the episodes each person plays next, and the
+//                     first new one of a show they had caught up with
 //                     (smartdl.ahead). How many follows the admin's setting and
 //                     the disk forecast. Shows only.
 //   THE NIGHT RUN     inside the quiet hours, once nobody has watched for ten
@@ -303,6 +304,20 @@ const forecastNow = () => {
   } catch { return null; }
 };
 
+// The shows a person had caught up with that have a new episode (from memory: the
+// calendar's daily round keeps their episode lists fresh).
+const backAgain = (pid, busy, now) => {
+  const P = profilesLib();
+  const out = [];
+  for (const imdbId of new Set(Object.keys(P.streamEpisodeProgress(pid)).map((k) => k.split(":")[0]))) {
+    if (busy.has(imdbId)) continue;
+    const m = discoverLib().metaCached("series", imdbId);
+    const anchor = m && plan.backSince(m.seasons, P.showHistory(pid, imdbId), now);
+    if (anchor) out.push({ imdbId, anchor, back: true });
+  }
+  return out;
+};
+
 /** One sweep of the downloads ahead. → { at, depth, why, queued: [...] } */
 const sweepAhead = (now = deps.now()) => {
   if (aheadRunning) return aheadRunning;
@@ -317,10 +332,11 @@ const sweepAhead = (now = deps.now()) => {
     for (const p of profilesLib().list()) {
       if (p.prefs && p.prefs.smartDownloads === false) continue;
       const shows = plan.activeShows(progressRows(p.id, now - t.activeDays * DAY), { now, activeDays: t.activeDays, watchedSec: t.watchedSec });
-      if (shows.length) out.people++;
-      for (const sh of shows) {
+      const back = backAgain(p.id, new Set(shows.map((s2) => s2.imdbId)), now);
+      if (shows.length || back.length) out.people++;
+      for (const sh of [...shows, ...back]) {
         let r = null;
-        try { r = await smartdlLib().ahead(p, { imdbId: sh.imdbId, anchor: sh.anchor, depth: d.depth, now }); } catch (e) { console.warn(`[overnight] downloads ahead for ${p.name}: ${e.message}`); }
+        try { r = await smartdlLib().ahead(p, { imdbId: sh.imdbId, anchor: sh.anchor, depth: sh.back ? 1 : d.depth, kind: sh.back ? "new" : null, now }); } catch (e) { console.warn(`[overnight] downloads ahead for ${p.name}: ${e.message}`); }
         for (const e of (r && r.episodes) || []) {
           if (e.state !== "queued" || !e.jobId) continue;
           const rec = { jobId: e.jobId, at: now, profile: p.id, name: p.name || null, label: epLabel(r.title, e.season, e.episode), nth: e.nth };

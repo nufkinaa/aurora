@@ -58,7 +58,7 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
     return (
       <View style={styles.middle}>
         {state === 'failed' ? (
-          <ErrorState message="Aurora is out of reach" detail="The server may be starting again. Give it a moment." onAction={choice.retry} />
+          <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." onAction={choice.retry} />
         ) : (
           <Empty message="Nothing to suggest yet" detail="Watch or rate a few titles, and suggestions follow." actionLabel="Go to Home" onAction={() => navigation.navigate('Home')} />
         )}
@@ -73,7 +73,7 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
   return (
     <View style={styles.root}>
       {it ? <HeroPicture item={it} share={0} /> : null}
-      <View style={[hero.words, {height: heroH + GAP + 26}]}>
+      <View style={[hero.words, {height: heroH + GAP}]}>
         {now && it && f ? (
           <Animated.View style={{opacity: fade}}>
             <Name name={it.title} imdb={imdbOf(it)} />
@@ -89,7 +89,7 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
                   {l}
                 </Text>
               ))}
-              {f.long ? <Ends seconds={f.long} style={styles.fact} /> : null}
+              {f.long && f.here ? <Ends seconds={f.long} style={styles.fact} /> : null}
             </View>
             {now.why ? (
               <Text style={styles.why} numberOfLines={1}>
@@ -129,7 +129,7 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
           <Btn uiId="choose.more" label="" icon="more" onPress={() => it && openPeek(it)} />
         </TVFocusGuideView>
       </View>
-      <View style={[styles.foot, {height: height - heroH - GAP - 26 - safeBottom}]}>
+      <View style={[styles.foot, {height: height - heroH - GAP - safeBottom}]}>
         <Words
           uiId="choose.kind"
           inset={spacing.contentLeft}

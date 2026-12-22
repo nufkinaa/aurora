@@ -61,7 +61,7 @@ test("the calendar", { skip }, async (t) => {
     assert.deepEqual(harbour.save, { imdbId: cal.IDS.harbour, type: "show", season: 1, episode: 4 });
     assert.equal(harbour.item.source, "stream");
     assert.equal(byKey[`${cal.IDS.harbour}:1:5`].canSave, false, "tomorrow's is not out yet");
-    assert.equal(byKey[`${cal.IDS.fields}:2:1`].why, "Following");
+    assert.equal(byKey[`${cal.IDS.fields}:2:1`].why, "In My List");
     assert.equal(byKey[`${cal.IDS.moons}:home`].canSave, true);
     assert.equal(byKey[`${cal.IDS.moons}:cinema`], undefined, "60 days ago is outside the window");
     assert.equal(byKey[`${cal.IDS.orchard}:cinema`].canSave, false, "a film in cinemas has nothing to save");
@@ -107,7 +107,7 @@ test("the calendar", { skip }, async (t) => {
     for (const d of [...r.upcoming, ...r.recent]) for (const i of d.items) assert.ok(onGrid.includes(i.key), i.key);
     assert.equal(r.next.title, "Night Harbour");
     assert.equal(r.next.when, "Tomorrow");
-    assert.equal(r.empty.month, "Nothing out this month for the titles in your list.");
+    assert.equal(r.empty.month, "Nothing out this month.");
     assert.equal(r.empty.day, "Nothing out on this day.");
   });
 
@@ -134,7 +134,7 @@ test("the calendar", { skip }, async (t) => {
     const eve = await api.createProfile("Eve", { open: true });
     const r = await api.get(`/api/profiles/${eve.id}/calendar`);
     assert.deepEqual([r.upcoming, r.recent, r.counts.titles], [[], [], 0]);
-    assert.match(r.empty.noTitles, /^Add films and shows to My List/);
+    assert.match(r.empty.noTitles, /^What is in your list, the shows you watch/);
   });
 
   await t.test("Save & watch: a bad request is refused; with no source provider it says so and starts nothing", async () => {

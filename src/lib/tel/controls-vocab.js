@@ -60,7 +60,6 @@ module.exports = {
   "detail.episode.play": "wtp",
   "detail.episode.replace": "wtp",
   "detail.episode.watched": "wtp",
-  "detail.follow": "wtp",
   "detail.franchise": "wtp", // "Part of … · 12 of 34 — Watch in order" (franchise order, 2026-11-09)
   "detail.hh.dismiss": "wtp", // "Not for me" on a recommended title
   "detail.more": "wtp", // a title's More: the menu with the rest of its actions

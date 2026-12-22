@@ -84,11 +84,11 @@ export default function Calendar() {
         {cal ? (
           <Empty
             title="Nothing to wait for yet"
-            text="Add shows and films to My List, and the days they come out show up here."
+            text="What is in My List, the shows you watch and the sequels of films you watched show up here on the day they come out."
             action={{label: 'Find something', uiId: 'mylist.browse', onPress: () => canNavigate(nav as never) && nav.push('Browse', {kind: 'show'})}}
           />
         ) : failed ? (
-          <Empty title="The calendar did not come" text="The server didn't answer. Give it a moment." action={{label: 'Try again', uiId: 'calendar.retry', onPress: read}} />
+          <Empty title="Can't reach Aurora" text="Check your connection, or give it a moment." action={{label: 'Try again', uiId: 'calendar.retry', onPress: read}} />
         ) : (
           <Waiting />
         )}

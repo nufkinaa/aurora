@@ -424,7 +424,7 @@ export const addStall = (player) => {
         nativeRetries.length = 0;
         repoint(airSrc(src), { mediaPos: Math.max(0, pos - (player.usingTranscode ? player.clockBase : 0)), play: true });
       };
-      showErrorCard("Aurora gets no answer. It keeps trying, and you can try now too.", again);
+      showErrorCard("Can't reach Aurora. It keeps trying, and you can try now too.", again);
       clearTimeout(nativeBeat);
       nativeBeat = setTimeout(again, 30000);
       return;

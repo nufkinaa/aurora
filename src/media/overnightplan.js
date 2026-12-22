@@ -159,6 +159,29 @@ const upcoming = (seasons, anchor, depth, now = Date.now()) => {
   return out;
 };
 
+const BACK_DAYS = 10;
+/**
+ * A show somebody had watched to its end (or to where it had got) that is back: the
+ * last episode they finished, when the one right after it aired in the last ten days.
+ * Null for everybody else: somewhere in the middle, or the next one is still to come.
+ *   rows     profiles.showHistory
+ *   seasons  as in upcoming()
+ */
+const backSince = (seasons, rows, now = Date.now()) => {
+  const flat = (seasons || []).filter((s) => Number(s.number) > 0).flatMap((s) => s.episodes || []);
+  const at = new Map(flat.map((e, i) => [`${Number(e.season)}:${Number(e.episode)}`, i]));
+  let last = -1;
+  let row = null;
+  for (const r of rows || []) {
+    const i = at.get(`${r.season}:${r.episode}`);
+    if (i > last && (isFinished(r) || r.position >= TIMING.watchedSec)) { last = i; row = r; }
+  }
+  const next = flat[last + 1];
+  if (!row || !isFinished(row) || !next) return null;
+  const aired = Date.parse(next.released);
+  return aired <= now && now - aired <= BACK_DAYS * DAY ? { season: row.season, episode: row.episode, finished: true } : null;
+};
+
 /** How many episodes ahead may be downloaded, by the setting and the disk forecast (media/diskforecast.js). */
 const aheadDepth = ({ setting = DEFAULTS.aheadEpisodes, forecast = null, timing = TIMING } = {}) => {
   if (!(setting > 0)) return { depth: 0, why: "turned off" };
@@ -416,7 +439,7 @@ const statusLine = ({ on = true, prepared = { episodes: 0, films: 0 }, ahead = 0
 module.exports = {
   DEFAULTS, TIMING, BUDGET_PCT, KINDS, REASONS, REASON_WORDS,
   timingOf, settingsOf, hhmm, inWindow, nextStart, windowEnd, clockOf,
-  isFinished, activeShows, upcoming, aheadDepth,
+  isFinished, activeShows, upcoming, backSince, aheadDepth,
   copyFacts, h264Facts, renditionFacts, needsOf, pickReady,
   estimateBytes, budgetBytes, fit, cleanup, step, statusLine,
 };

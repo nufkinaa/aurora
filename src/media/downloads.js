@@ -219,15 +219,15 @@ const alsoAsked = (j) => {
   return out;
 };
 // Which automatic kind queued it, for the admin's Downloads screen: "next" (smart
-// downloads; the oldest smart jobs carry no kind and are these), "follow" (a
-// followed show's new episode), "ahead" (the episode after next,
+// downloads; the oldest smart jobs carry no kind and are these), "ahead" (the
+// episode after next) and "new" (one of a show the person had caught up with, both
 // media/overnight.js), or just "auto" for any other. null for a download a person
 // asked for.
 // (Not `auto`, the stored field, which stays server-side.)
 const autoKind = (j) => {
   if (!j.smart && !j.auto) return null;
   const k = j.auto || "next";
-  return k === "next" || k === "follow" || k === "ahead" ? k : "auto";
+  return k === "next" || k === "new" || k === "ahead" ? k : "auto";
 };
 
 // Strip fields nobody outside needs; keep it small for WS.
@@ -594,7 +594,7 @@ const create = (fields) => {
   const replaces = fields && fields.replaces && typeof fields.replaces === "object" && fields.replaces.libraryId ? fields.replaces : null;
 
   // "torrents": false — nothing new is accepted (the route answers 403 before
-  // this; smart downloads and follows come straight here).
+  // this; smart downloads come straight here).
   if (!torrentGate.enabled()) return { error: torrentGate.MESSAGE };
   if (!isValidHash(infoHash)) return { error: "bad infoHash" };
   if (!destRoot(type === "show" ? "show" : "movie")) {
@@ -685,9 +685,9 @@ const create = (fields) => {
     // The person, for the admin's notification (profile is an id).
     profileName: fields.profileName ? String(fields.profileName).slice(0, 40) : null,
     smart: !!smart, // queued by smart downloads (the next episode), not by hand
-    // which automatic kind: "next" (smart downloads), "follow" (a followed show's new
-    // episode) or "ahead" (media/overnight.js): its priority class (media/dlprio.js)
-    ...(smart && ["next", "follow", "ahead"].includes(fields.auto) ? { auto: fields.auto } : {}),
+    // which automatic kind: "next" (smart downloads), "new" or "ahead"
+    // (media/overnight.js): its priority class (media/dlprio.js)
+    ...(smart && ["next", "new", "ahead"].includes(fields.auto) ? { auto: fields.auto } : {}),
     ...(replaces ? { replaces: { ...replaces } } : {}),
     ...(another ? { another: true } : {}), // it becomes the version its person plays (finish)
     status: gate.ok ? "approved" : "pending",

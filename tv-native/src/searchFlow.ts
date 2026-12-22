@@ -14,7 +14,7 @@
 //      on the server (lib/upstream.js), so this is usually the one that finds
 //      it.
 //   4. settled: the cards, or what to say — and a failure is said as a
-//      failure ("Couldn't reach the catalogue — try again", with a button),
+//      failure ("The film catalogue didn't answer", with a button),
 //      never as "No results" (2026-10-26: "La Cocina" said "not found" until
 //      Search was left and opened again).
 
@@ -25,10 +25,6 @@ export const SEARCH_TEXT = {
   searching: 'Searching…',
   catalogue: 'Searching the catalogue…',
   still: 'Still searching…',
-  unreachable: "Couldn't reach the catalogue — try again",
-  partial: "Couldn't reach the catalogue — there may be more.",
-  offline: "Couldn't reach the server — check the connection and try again.",
-  retry: 'Try again',
 };
 
 type FlowAnswer = {

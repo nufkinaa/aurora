@@ -124,6 +124,20 @@ const SEASONS = [
   { number: 1, episodes: [1, 2, 3].map((e) => ({ season: 1, episode: e, released: "2020-01-0" + e })) },
   { number: 2, episodes: [{ season: 2, episode: 1, released: "2021-01-01" }, { season: 2, episode: 2, released: "2999-01-01" }] },
 ];
+test("a show is back: its first new episode, for somebody who had seen everything before it, within ten days", () => {
+  const seasons = [{ number: 0, episodes: [{ season: 0, episode: 1 }] }, { number: 1, episodes: [1, 2].map((e) => ({ season: 1, episode: e, released: "2020-01-0" + e })) },
+    { number: 2, episodes: [1, 2].map((e) => ({ season: 2, episode: e, released: new Date(NOW - 2 * DAY).toISOString() })) }];
+  const ep = (season, episode, over = {}) => ({ season, episode, position: 0, finished: true, ...over });
+  assert.deepEqual(plan.backSince(seasons, [ep(1, 1), ep(1, 2)], NOW), { season: 1, episode: 2, finished: true });
+  assert.deepEqual(plan.backSince(seasons, [ep(1, 2)], NOW), { season: 1, episode: 2, finished: true }, "the earlier ones may be from elsewhere");
+  assert.equal(plan.backSince(seasons, [ep(1, 1)], NOW), null, "in the middle of the show");
+  assert.equal(plan.backSince(seasons, [ep(1, 2, { finished: false, position: 900 })], NOW), null, "not through with the last one");
+  assert.equal(plan.backSince(seasons, [ep(1, 2), ep(2, 1, { finished: false, position: 900 })], NOW), null, "already watching the new one");
+  assert.equal(plan.backSince(seasons, [ep(2, 2)], NOW), null, "nothing newer");
+  assert.equal(plan.backSince(seasons, [ep(1, 2)], NOW + 9 * DAY), null, "it has been there a while");
+  assert.equal(plan.backSince(seasons, [], NOW), null);
+});
+
 test("upcoming: the unfinished episode itself first, then what follows across seasons; never one not aired", () => {
   assert.deepEqual(plan.upcoming(SEASONS, { season: 1, episode: 2, finished: true }, 2, NOW).map((e) => `${e.season}x${e.episode}`), ["1x3", "2x1"]);
   assert.deepEqual(plan.upcoming(SEASONS, { season: 1, episode: 2, finished: false }, 2, NOW).map((e) => `${e.season}x${e.episode}`), ["1x2", "1x3"]);

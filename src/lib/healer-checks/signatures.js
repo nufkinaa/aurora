@@ -160,10 +160,10 @@ const SIGNATURES = [
   },
   {
     id: "background", title: "A background job keeps failing", level: "warn", min: 10,
-    // lib/daily.js, media/follows.js, media/smartdl.js, media/smartclean.js, routes/profiles.js, media/introdetect.js,
+    // lib/daily.js, media/smartdl.js, media/smartclean.js, routes/profiles.js, media/introdetect.js,
     // media/similar.js, media/librarywarm.js, profiles.js, media/preconvert.js
-    re: /^\[(?:daily|follow|smart|intro|similar|warm|profiles|preconvert)\] /,
-    means: "A background job keeps failing (the tag in brackets says which: the daily refresh, follows, smart downloads, intro detection…). Nothing is lost, but its results go stale.",
+    re: /^\[(?:daily|smart|intro|similar|warm|profiles|preconvert)\] /,
+    means: "A background job keeps failing (the tag in brackets says which: the daily refresh, smart downloads, intro detection…). Nothing is lost, but its results go stale.",
     press: "daily-now",
   },
 

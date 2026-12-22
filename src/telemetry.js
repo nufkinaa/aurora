@@ -457,7 +457,8 @@ const analytics = (days = 14) => {
 //   latestStart the latest start after midnight (00:00–03:59) { h, m, title }
 const ABANDON_DAYS = 14;
 const WRAP_NIGHTS = 400;
-const showOf = (content) => String(content || "").replace(/\s*·\s*S\d+\s*E\d+.*$/i, "").trim() || "?";
+// ("Silo · S3 E1", and "Silo S3E1" as some streams were called: one show)
+const showOf = (content) => String(content || "").replace(/(?:\s*·\s*|\s+)S\d{1,3}\s*E\d+.*$/i, "").trim() || "?";
 // `allows(title, isShow)`: Children mode's word on each title; what it refuses was never watched here.
 const wrappedFor = (profileName, allows = null) => {
   let mine = sessions.data.filter((s) => s.profile === profileName && s.watchedSec > 0);

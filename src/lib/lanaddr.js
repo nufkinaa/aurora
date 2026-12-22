@@ -1,0 +1,50 @@
+// This machine's address on the home network: for the lines at start-up, and for an
+// Apple TV that has to fetch a film from it (routes/airplay.js). A real adapter's
+// private IPv4, never a VPN's or a virtual switch's.
+//
+// A computer can be on the network twice, by a good adapter and by a weak built-in
+// one (the house server, 2026-12-22: 1.2 Gbit/s and 6.5 Mbit/s, and Aurora named the
+// weak one, which a film does not fit through). Which is better the system knows:
+// a UDP socket "connected" to a neighbour says which address it would speak from,
+// and nothing is sent.
+"use strict";
+const os = require("os");
+const dgram = require("dgram");
+
+const NOT_HOME = /nord|hamachi|radmin|tailscale|zerotier|wireguard|openvpn|vethernet|vmware|vmnet|virtualbox|vbox|docker|loopback|wsl|hyper-?v|utun|^br-|^veth/i;
+const rank = (ip) => (ip.startsWith("192.168.") ? 0 : ip.startsWith("10.") ? 1 : /^172\.(1[6-9]|2\d|3[01])\./.test(ip) ? 2 : 9);
+
+let best = null; // the system's own choice, once it has answered
+
+const candidates = (interfaces = os.networkInterfaces()) => {
+  const found = [];
+  for (const [name, list] of Object.entries(interfaces)) {
+    if (NOT_HOME.test(name)) continue;
+    for (const a of list || []) if ((a.family === "IPv4" || a.family === 4) && !a.internal && rank(a.address) < 9) found.push(a.address);
+  }
+  return found.sort((a, b) => rank(a) - rank(b));
+};
+
+const speaksFrom = (ip) =>
+  new Promise((resolve) => {
+    const s = dgram.createSocket("udp4");
+    const done = (v) => { try { s.close(); } catch {} resolve(v); };
+    s.once("error", () => done(null));
+    s.connect(9, ip.replace(/\d+$/, "1"), () => done(s.address().address));
+  });
+
+// Ask again: at start and every hour (an adapter may have come or gone since).
+const look = async () => {
+  const all = candidates();
+  const said = all.length > 1 ? await speaksFrom(all[0]) : null;
+  best = said && all.includes(said) ? said : null;
+  return address();
+};
+
+// → "192.168.1.20", or null when there is none
+const address = (interfaces) => {
+  const all = candidates(interfaces);
+  return all.includes(best) ? best : all[0] || null;
+};
+
+module.exports = { address, look, _internals: { candidates } };

@@ -42,6 +42,7 @@ const NOW: (Thing & {icon?: 'home' | 'sparkle' | 'clock'})[] = [
   },
 ];
 const EARLIER: Thing[] = [
+  {title: 'The Calendar fills itself', what: 'What is in your list, the shows you watch, and the sequels of films you watched, each on the day it comes out. Follow is gone: My List is the one list.', to: 'calendar'},
   {title: 'Watch together with who you ask', what: 'Pick the people, and only they are invited. A code still works for anyone else.'},
   {on: 'phone', title: "What you've watched, in one list", what: 'Everything you watched, newest first. Take one off, or all of it. Only you see it.', to: 'Watched'},
   {on: 'phone', title: 'Continue Watching knows where you are', what: 'A show goes on from the episode you watched last, even when you went back to an older one.'},
@@ -54,7 +55,6 @@ const EARLIER: Thing[] = [
   {on: 'tv', title: 'Continue watching, fixed', what: 'One card per series, and it always shows the next episode.', to: 'home'},
   {on: 'tv', title: 'Play on the TV from your phone', what: 'Start a film here from your phone, and steer it from there.'},
   {on: 'phone', title: 'Play on the TV from your phone', what: 'The TV starts it at the same second, and this phone steers it.'},
-  {title: 'The calendar', what: 'What comes out when, and what is already here.', to: 'calendar'},
   {title: 'Watch a series of films in order', what: 'A film that belongs to one says so on its page.'},
   {title: 'Hebrew subtitles for everything', what: 'Aurora finds them when a title has none.', to: 'settings'},
   {on: 'tv', title: 'Search in Hebrew, or by voice', what: 'Press the microphone and say what you want to watch.', to: 'search'},

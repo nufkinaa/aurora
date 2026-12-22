@@ -1,10 +1,9 @@
 // Aurora was opened and no server answers: what is on this phone plays from here. No profile has to be in (a
 // copy knows whose it is): the ones of whoever was in last. With nothing here, `fallback` says so.
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {AppState, BackHandler, StyleSheet, View} from 'react-native';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import {BackHandler, StyleSheet, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {HeroItem, resolveServer} from '../../api';
-import {overlayOpen} from '../../overlay';
+import type {HeroItem} from '../../api';
 import {loadSession} from '../../storage';
 import {phoneNative} from '../native';
 import PhoneOverlays from '../Overlays';
@@ -15,9 +14,8 @@ import {hereOf, HereItem} from './hereRules';
 import {hereGroup, menuHere, openHere, useFree, watchedOf} from './Here';
 import {Saved, UNDO_MS, useOfflineOf} from './store';
 
-const AGAIN_MS = 8000;
-
-export default function OfflineHome({onRetry, fallback}: {onRetry: () => void; fallback: React.ReactNode}) {
+type Props = {onRetry: () => void; busy: React.MutableRefObject<boolean>; fallback: React.ReactNode};
+export default function OfflineHome({onRetry, busy, fallback}: Props) {
   const insets = useSafeAreaInsets();
   const [who, setWho] = useState<string | null | undefined>(undefined);
   useEffect(() => {
@@ -41,25 +39,11 @@ export default function OfflineHome({onRetry, fallback}: {onRetry: () => void; f
     phoneNative.setOrientation('auto');
     setPlaying(null);
   }, []);
-  // Aurora is asked for again and again: the app opens by itself once it answers, never over a film or a sheet
-  const again = useRef(onRetry);
-  again.current = onRetry;
+  // (Aurora is looked for all the while, AppRoot.tsx: it does not open over a film)
   useEffect(() => {
-    if (playing) return;
-    let on = true;
-    let t: ReturnType<typeof setTimeout>;
-    const ask = async () => {
-      const there = AppState.currentState === 'active' && !!(await resolveServer().catch(() => null));
-      if (!on) return;
-      if (there && !overlayOpen()) again.current();
-      else t = setTimeout(ask, AGAIN_MS);
-    };
-    t = setTimeout(ask, AGAIN_MS);
-    return () => {
-      on = false;
-      clearTimeout(t);
-    };
-  }, [playing]);
+    busy.current = !!playing;
+    return () => void (busy.current = false);
+  }, [busy, playing]);
   // (there is no navigator here: Back closes the film, not Aurora)
   useEffect(() => {
     if (!playing) return;

@@ -888,7 +888,6 @@ const tasteExclude = (profileId) => {
   for (const key of Object.keys(st.progress || {})) out.add(key);
   for (const sm of Object.values(st.streamItems || {})) if (sm && sm.imdbId) out.add(sm.imdbId);
   for (const e of st.watchlist || []) out.add(typeof e === "string" ? e : e && e.imdbId);
-  for (const f of profiles.followsOf(profileId)) if (f && f.imdbId) out.add(f.imdbId);
   return out;
 };
 const tasteAnswers = (profileId, pool) => {
@@ -1064,19 +1063,18 @@ router.get("/api/profiles/:id/remark", gate, (req, res) => {
   res.json(r);
 });
 
-// ---------- follow a show, push notifications, sign out everywhere ----------
-// Follow / unfollow: the profile's new episodes of this show download by themselves
-// when they air (media/follows.js).
+// ---------- the calendar, push notifications, sign out everywhere ----------
+// The apps before TV 6.0.0 and phone 2.0.0 still have a Follow button: My List it is.
 router.post("/api/profiles/:id/follow", gate, (req, res) => {
-  const b = req.body || {};
-  const r = profiles.setFollow(req.params.id, b.imdbId, b.on !== false, b.title);
-  if (r.error) return res.status(400).json(r);
-  res.json(r);
+  const { imdbId, title, on } = req.body || {};
+  if (!/^tt\d{5,10}$/.test(String(imdbId || ""))) return res.status(400).json({ error: "bad title id" });
+  if (on !== false) profiles.toggleWatchlist(req.params.id, { stream: true, imdbId, type: "show", title: String(title || "").slice(0, 120) }, true);
+  res.json({ ok: true, follows: on !== false ? [imdbId] : [] });
 });
 
-// The Calendar (media/calendar.js): upcoming and recent releases of everything in
-// this person's My List, the shows they follow and the shows they watch, grouped by
-// day. Cache-only. ?locale= (a BCP-47 tag) names the weekdays and picks the week's
+// The Calendar (media/calendar.js): what comes out of this person's My List, of the
+// shows they are more than half through, and of the films whose others they watched,
+// grouped by day. Cache-only. ?locale= (a BCP-47 tag) names the weekdays and picks the week's
 // first day; ?tz= (an IANA zone) makes the days the asking device's (left out: the
 // household's); ?grid=1 adds the month grid and the next-up line, for the apps that
 // draw the month.

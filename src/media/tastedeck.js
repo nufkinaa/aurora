@@ -8,7 +8,7 @@
 //                three times as many as loves) is not shown again, loved genres
 //                come back a little more often, many "Haven't seen"s lean
 //                towards the famous
-//   NEW          nothing watched, rated, listed, followed or already answered
+//   NEW          nothing watched, rated, listed or already answered
 // Pure (routes/profiles.js gathers the data) and deterministic for a given seed.
 const tax = require("./recs/taxonomy");
 const { plainText } = require("../lib/htmltext");
@@ -140,7 +140,7 @@ const shut = (c, read) => {
 
 // pool      buildPool()
 // answers   every answer this profile gave (see readAnswers)
-// exclude   Set of ids never to show (watched, rated, listed, followed: imdbIds or library ids)
+// exclude   Set of ids never to show (watched, rated, listed: imdbIds or library ids)
 // queued    imdbIds the client holds already: not again, and they count as shown
 // allow     optional predicate (a kids profile: only what it may see)
 // seed      same seed + same inputs = same cards

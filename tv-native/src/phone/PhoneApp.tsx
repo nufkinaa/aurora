@@ -84,12 +84,13 @@ const PHONE_UI: RootUi = {
   ),
   // no server at all: what is saved on this device plays (offline/OfflineHome.tsx); with nothing
   // saved, the notice
-  Offline: ({onRetry}) => {
+  Offline: ({onRetry, busy}) => {
     const OfflineHome = (require('./offline/OfflineHome') as typeof import('./offline/OfflineHome')).default;
     return (
       <OfflineHome
         onRetry={onRetry}
-        fallback={<Notice title="Aurora is out of reach" detail="Neither nufurora.com nor the house server answers. Check your connection, then try again." onAction={onRetry} />}
+        busy={busy}
+        fallback={<Notice title="Can't reach Aurora" detail="Neither nufurora.com nor the house server answers. Check your connection, then try again." onAction={onRetry} />}
       />
     );
   },

@@ -58,7 +58,6 @@ const REAL = [
   ["routine", "src/media/torrent.js", "[torrent] read stalled — recreating stream at", "[torrent] read stalled — recreating stream at +1048576 bytes (Some.Film.mkv)"],
   ["routine", "src/media/downloads.js", "re-queued: ${why", "[download] a1b2c3 re-queued: restarted by the healer: stuck at 40% for 16 min"],
   ["background", "src/lib/daily.js", "[daily] ${name} failed:", "[daily] backup failed: the backup folder is not reachable"],
-  ["background", "src/media/follows.js", '"[follow] check failed:"', "[follow] check failed: fetch failed"],
   ["background", "src/media/introdetect.js", '"[intro] pass failed:"', "[intro] pass failed: boom"],
   ["background", "src/media/preconvert.js", "[preconvert] ${libraryId}: ${e.message}", "[preconvert] 0a1b2c3d4e5f: no room"],
 ];

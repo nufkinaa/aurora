@@ -79,7 +79,7 @@ export function useWrong({libraryId, context}: About, app: 'tv' | 'phone', close
       close();
       showToast('Getting another one. This one plays until then.', 5200, {label: 'Undo', onPress: cancel});
     } catch (e) {
-      none((e as Error)?.message || 'The search did not answer. Try again in a moment.');
+      none((e as Error)?.message || "The search didn't answer. Try again in a moment.");
     }
   };
   const tell = () => {

@@ -64,7 +64,7 @@ export default function Household() {
         }
         ListEmptyComponent={
           failed ? (
-            <Empty title="That did not come" text="The server didn't answer." action={{label: 'Try again', uiId: 'household.retry', onPress: again}} />
+            <Empty title="Can't reach Aurora" text="Check your connection, or give it a moment." action={{label: 'Try again', uiId: 'household.retry', onPress: again}} />
           ) : list ? (
             <Empty
               title={TOLD_NOTHING[page].message}

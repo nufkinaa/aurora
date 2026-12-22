@@ -104,7 +104,7 @@ export function UpdateSheet({info}: {info: UpdateInfo}) {
       await installUpdate(path.current);
     } catch (e) {
       if (/cancelled/i.test((e as Error)?.message || '')) return closeOverlay();
-      failed(e, 'The update did not arrive.');
+      failed(e, "The update didn't arrive.");
     }
   }, [info.url]);
   useFront(() => {

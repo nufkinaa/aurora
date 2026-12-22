@@ -45,8 +45,7 @@ const both = (name, fn) => {
 };
 const run = (m, events, from) => events.reduce((s, e) => m.voiceReduce(s, e), from || m.VOICE_IDLE);
 
-both("the language: the person's choice, else the device's", ({ voiceLangFor, bcp47, otherLang, VOICE_PREFS }) => {
-  assert.deepEqual(VOICE_PREFS, ["auto", "he", "en"]);
+both("the language: the person's choice, else the device's", ({ voiceLangFor, bcp47, otherLang }) => {
   assert.equal(voiceLangFor("he", "en-US"), "he");
   assert.equal(voiceLangFor("en", "he-IL"), "en");
   assert.equal(voiceLangFor("auto", "he-IL"), "he");

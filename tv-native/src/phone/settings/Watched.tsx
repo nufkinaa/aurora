@@ -142,7 +142,7 @@ export default function Watched({profileId, kid, head, onScroll}: Props) {
       }
       ListEmptyComponent={
         items === 'failed' ? (
-          <Empty title="Couldn't load it" text="Aurora didn't answer. Try again in a moment." action={{label: 'Try again', onPress: load}} />
+          <Empty title="Can't reach Aurora" text="Check your connection, or give it a moment." action={{label: 'Try again', onPress: load}} />
         ) : items ? (
           <Empty title="Nothing here" text="What you watch shows up here, and only you see it." />
         ) : (

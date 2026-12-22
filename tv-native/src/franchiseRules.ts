@@ -14,7 +14,6 @@ export const FR_WORDS = {
   choose: 'Choose episode',
   playNow: 'Play now',
   dismiss: 'Dismiss',
-  loadError: "Couldn't load this franchise right now.",
 } as const;
 
 const IMDB = /^tt\d{4,12}$/;

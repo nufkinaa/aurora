@@ -24,6 +24,8 @@ const fakeSimilar = {
         { id: 4, title: "No date" },
       ] };
     }
+    if (p === "movie/tt0000055") return { belongs_to_collection: { id: 10 } };
+    if (p === "movie/tt0000056") throw new Error("tmdb 404");
     if (p === "movie/77") return { belongs_to_collection: null };
     throw Object.assign(new Error("not found"), { status: 404 });
   },
@@ -56,6 +58,19 @@ test("cached: the next ask, and the sync read Home uses, cost no TMDB call", asy
   assert.equal(tmdb.cachedFor("tt0000002").id, "tmdb-10");
   assert.deepEqual(calls, []);
   assert.equal((await tmdb.collection(10)).name, "Test Saga");
+});
+
+test("the calendar's films: what is new or still to come in the collection of one they watched", async () => {
+  assert.deepEqual(tmdb.latestOf("tt0000001").map((m) => [m.imdbId, m.after]), [["tt0000003", "One"]], "the old ones are not news");
+  assert.equal(tmdb.latestOf("tt0000001", Date.parse("2003-06-01")).length, 2, "one that came out this year is");
+  assert.deepEqual(tmdb.latestOf("tt0000099"), [], "nothing known: nothing said");
+  calls.length = 0;
+  assert.equal(await tmdb.learn(["tt0000001", "tt0000055", "tt0000056"]), 2);
+  assert.deepEqual(calls.sort(), ["movie/tt0000055", "movie/tt0000056"], "one small question for each unknown film; the collection is fresh");
+  assert.deepEqual(tmdb.latestOf("tt0000055").map((m) => m.imdbId), ["tt0000003"]);
+  calls.length = 0;
+  assert.equal(await tmdb.learn(["tt0000055", "tt0000056"]), 0, "a film TMDB does not know is not asked about again either");
+  assert.deepEqual(calls, []);
 });
 
 test("a film in no collection is remembered as such; one TMDB cannot place is not", async () => {

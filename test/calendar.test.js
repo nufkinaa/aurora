@@ -117,7 +117,7 @@ test("Coming up is today onwards (soonest first); Recently out the 14 days befor
 });
 
 test("a whole season on one day is ONE entry; episode 1 makes it a premiere", () => {
-  const titles = [{ imdbId: "tt0000002", type: "show", title: "Binge", why: ["following"] }];
+  const titles = [{ imdbId: "tt0000002", type: "show", title: "Binge", why: ["watching"] }];
   const metaOf = () => show("tt0000002", "Binge", Array.from({ length: 8 }, (_, i) => ep(3, i + 1, dateIn(4))));
   const r = build(titles, { metaOf }, { now: NOW, tz: JLM, locale: "en-GB" });
   const all = items(r.upcoming);
@@ -126,7 +126,7 @@ test("a whole season on one day is ONE entry; episode 1 makes it a premiere", ()
   assert.equal(all[0].what, "Season 3 premiere");
   assert.equal(all[0].detail, "S3 E1–E8 · 8 episodes");
   assert.equal(all[0].episodes.length, 8);
-  assert.equal(all[0].why, "Following");
+  assert.equal(all[0].why, "Watching");
 });
 
 test("the words for one episode, several, a first season and a group across seasons", () => {
@@ -277,10 +277,21 @@ test("a show whose episode list is not fetched yet is counted as pending, not si
   assert.equal(calendar.EMPTY.pending(1), "Still looking up the dates of 1 title — they show up here soon.");
 });
 
-// ---------- merging My List with followed and watched shows ----------
+// ---------- what fills it ----------
 
-test("My List, followed shows and watched shows merge into one title each, with every reason", () => {
+test("My List, the shows watched more than half of, and the sequels of films watched: one title each, with every reason", () => {
   const lib = { "lib-a": { id: "lib-a", type: "show", title: "Library Show", year: 2019, cover: "/a.jpg" }, "lib-ep": { id: "lib-ep", showId: "lib-a", type: "episode" } };
+  const done = { finished: true, updatedAt: NOW - 400 * DAY }; // (however long ago)
+  const season = (n, eps) => ({ number: n, episodes: eps.map((released, i) => ({ season: n, episode: i + 1, released })) });
+  const past = "2020-01-01T00:00:00.000Z";
+  const later = new Date(NOW + 9 * DAY).toISOString();
+  const metas = {
+    tt0000060: { seasons: [season(1, [past, past, later])] }, // 2 of the 2 that aired
+    tt0000063: { seasons: [season(0, [past, past, past]), season(1, [past, past, past, later])] }, // 2 of 3
+    tt0000064: { seasons: [season(1, [past, past, past, past]), season(2, [past, past])] }, // 2 of 6
+    tt0000065: { seasons: [season(1, [past, past, past, past]), season(2, [past, past, past])] }, // 2 of 7, and of the newest season 2 of 3
+    tt0000068: { seasons: [season(1, [past, later])] },
+  };
   const titles = collect({
     watchlist: [
       "lib-a", // a library show, its IMDb id from the identity stamp
@@ -289,29 +300,44 @@ test("My List, followed shows and watched shows merge into one title each, with 
       "lib-ep", // not a film or a show: ignored
       "gone", // no longer in the library: ignored
     ],
-    follows: [{ imdbId: "tt0000060", title: "Streamed Show", at: 1 }, { imdbId: "tt0000062", title: "Followed Only", at: 1 }],
     episodeRows: {
-      "tt0000060:1:2": { position: 300, updatedAt: NOW - DAY },
-      "tt0000063:2:1": { position: 0, finished: true, updatedAt: NOW - 10 * DAY },
-      "tt0000064:1:1": { position: 0, finished: false, updatedAt: NOW - DAY }, // opened, never played
-      "tt0000065:1:1": { position: 900, updatedAt: NOW - 200 * DAY }, // long ago
+      "tt0000060:1:1": done, "tt0000060:1:2": { position: 95, duration: 100 }, // (the credits are the end)
+      "tt0000063:1:1": done, "tt0000063:1:2": done,
+      "tt0000064:1:1": done, "tt0000064:1:2": done,
+      "tt0000065:2:1": done, "tt0000065:2:2": done,
+      "tt0000066:1:1": done, // its episodes are not known yet: it stays in until they are
+      "tt0000067:1:1": { position: 300, duration: 3000 }, // begun, nothing finished
+      "tt0000068:1:1": done, // they said it was not for them
     },
+    films: ["tt0000071", "tt0000072", "tt0000073"],
+    unwanted: new Set(["tt0000068", "tt0000073"]),
+    metaOf: (id) => metas[id] || null,
+    latestOf: (id) => ({
+      tt0000071: [{ imdbId: "tt0000061", title: "A Film", after: "The Film Before" }, { imdbId: "tt0000074", title: "Part Three", year: 2027, after: "Part Two" }, { imdbId: "tt0000072", title: "Seen Too", after: "Part Two" }],
+      tt0000073: [{ imdbId: "tt0000075", title: "More of the same", after: "Disliked" }],
+    })[id] || [],
     findById: (id) => lib[id] || null,
     imdbIdFor: (item) => (item.id === "lib-a" ? "tt0000059" : null),
     now: NOW,
   });
   const byId = Object.fromEntries(titles.map((t) => [t.imdbId, t]));
-  assert.deepEqual(Object.keys(byId).sort(), ["tt0000059", "tt0000060", "tt0000061", "tt0000062", "tt0000063"]);
-  assert.deepEqual(byId.tt0000060.why, ["list", "following", "watching"]);
+  assert.deepEqual(Object.keys(byId).sort(), ["tt0000059", "tt0000060", "tt0000061", "tt0000063", "tt0000065", "tt0000066", "tt0000074"]);
+  assert.deepEqual(byId.tt0000060.why, ["list", "watching"]);
   assert.equal(byId.tt0000060.type, "show"); // "series" is a show
   assert.equal(byId.tt0000059.libId, "lib-a");
   assert.equal(byId.tt0000059.title, "Library Show");
-  assert.equal(byId.tt0000061.type, "movie");
-  assert.deepEqual(byId.tt0000062.why, ["following"]);
+  assert.deepEqual(byId.tt0000061.why, ["list", "sequel"]);
   assert.deepEqual(byId.tt0000063.why, ["watching"]);
-  // the merged reasons, as the cards say them
-  const r = build(titles, { metaOf: (id) => (id === "tt0000060" ? show("tt0000060", "Streamed Show", [ep(1, 3, dateIn(2))]) : null) }, { now: NOW, tz: JLM, locale: "en-GB" });
-  assert.equal(items(r.upcoming)[0].why, "In My List · Following · Watching");
+  assert.deepEqual([byId.tt0000074.type, byId.tt0000074.title, byId.tt0000074.after, byId.tt0000074.why], ["movie", "Part Three", "Part Two", ["sequel"]]);
+  // a film nobody put there says why it is: one from the list does not have to
+  const r = build(titles, {
+    metaOf: (id) => (id === "tt0000060" ? show("tt0000060", "Streamed Show", [ep(1, 3, dateIn(2))]) : null),
+    availOf: (id) => (/61$|74$/.test(id) ? { theatricalAt: Date.parse(dateIn(3)) } : null),
+  }, { now: NOW, tz: JLM, locale: "en-GB" });
+  const said = Object.fromEntries(items(r.upcoming).map((e) => [e.title, e]));
+  assert.equal(said["Streamed Show"].why, "In My List · Watching");
+  assert.equal(said["Part Three"].detail, "You watched Part Two");
+  assert.equal(said["A Film"].detail, null);
 });
 
 test("one title in My List twice (a library copy and a stream ref) is still one title", () => {
@@ -328,8 +354,7 @@ test("one title in My List twice (a library copy and a stream ref) is still one 
 test("the merged calendar never shows the same release twice", () => {
   const titles = collect({
     watchlist: [{ stream: true, imdbId: "tt0000080", type: "show", title: "Dup" }],
-    follows: [{ imdbId: "tt0000080", title: "Dup" }],
-    episodeRows: { "tt0000080:1:1": { position: 50, updatedAt: NOW } },
+    episodeRows: { "tt0000080:1:1": { finished: true, updatedAt: NOW } },
     now: NOW,
   });
   const r = build(titles, { metaOf: () => show("tt0000080", "Dup", [ep(1, 2, dateIn(1)), ep(1, 3, dateIn(8))]) }, { now: NOW, tz: JLM, locale: "en-GB" });
@@ -352,19 +377,26 @@ test("the daily refresh asks a running show again after a day, a quiet one after
 
 test("refresh(): every title on every profile's calendar, each once, two at a time", async () => {
   const asked = [];
+  const learnt = [];
   let inFlight = 0;
   let most = 0;
   const mods = {
     profiles: {
       list: () => [{ id: "p1" }, { id: "p2" }],
       getWatchlist: (id) => (id === "p1" ? [{ imdbId: "tt0000090", type: "show" }, { imdbId: "tt0000095", type: "movie", year: 2026 }] : [{ imdbId: "tt0000090", type: "show" }]),
-      followsOf: (id) => (id === "p2" ? [{ imdbId: "tt0000091" }, { imdbId: "tt0000092" }] : []),
-      streamEpisodeProgress: () => ({}),
+      // p2 finished an episode of a show nobody knows the length of yet, and one of a show with one episode
+      streamEpisodeProgress: (id) => (id === "p2" ? { "tt0000091:1:1": { finished: true }, "tt0000092:1:1": { finished: true } } : {}),
+      streamTitleProgress: (id) => (id === "p2" ? { tt0000096: { finished: true } } : {}),
+      stateOf: () => ({}),
+    },
+    collections: {
+      learn: async (ids) => { learnt.push(...ids); },
+      latestOf: (id) => (id === "tt0000096" ? [{ imdbId: "tt0000097", title: "Part Two", year: 2027, after: "Part One" }] : []),
     },
     scanner: { findById: () => null },
     identity: { ensureStamped: () => {}, imdbIdFor: () => null },
     discover: {
-      metaCached: (_t, id) => (id === "tt0000092" ? { seasons: [{ number: 1, episodes: [{ released: new Date(NOW - DAY).toISOString() }] }] } : null),
+      metaCached: (_t, id) => (id === "tt0000092" ? { seasons: [{ number: 1, episodes: [{ episode: 1, released: new Date(NOW - DAY).toISOString() }] }] } : null),
       metaAge: (_t, id) => (id === "tt0000092" ? 3600 * 1000 : null),
       _internals: {
         fetchMetaOnce: async (_t, id) => {
@@ -380,9 +412,10 @@ test("refresh(): every title on every profile's calendar, each once, two at a ti
     availability: { warm: async (films) => { asked.push(...films.map((f) => `film:${f.imdbId}`)); } },
   };
   const summary = await calendar.refresh(mods, NOW);
-  assert.deepEqual(asked.sort(), ["film:tt0000095", "tt0000090", "tt0000091"]); // tt0000092 was asked an hour ago
+  assert.deepEqual(asked.sort(), ["film:tt0000095", "film:tt0000097", "tt0000090", "tt0000091"]); // tt0000092 was asked an hour ago
+  assert.deepEqual(learnt, ["tt0000096"], "first which collections the films people watched belong to");
   assert.ok(most <= 2);
-  assert.match(summary, /^3 shows \(2 asked again\), 1 films$/);
+  assert.match(summary, /^3 shows \(2 asked again\), 2 films$/);
 });
 
 test("the window edges move with the household's day", () => {
@@ -569,7 +602,8 @@ test("next up never points past the last month a person can page to", () => {
 
 test("forProfile: a device's zone when it names a real one, else the household's", () => {
   const mods = {
-    profiles: { getWatchlist: () => [], followsOf: () => [], streamEpisodeProgress: () => ({}) },
+    profiles: { getWatchlist: () => [], stateOf: () => ({}), streamEpisodeProgress: () => ({}), streamTitleProgress: () => ({}) },
+    collections: { learn: async () => 0, latestOf: () => [] },
     scanner: { findById: () => null },
     identity: { ensureStamped() {}, imdbIdFor: () => null, _internals: { libraryMaps: () => null }, findLibraryPlayable: () => null, findLibraryFor: () => null },
     discover: { metaCached: () => null, metaRecentlyFailed: () => false, meta: async () => null },
@@ -594,8 +628,8 @@ test("an older app's fields keep their shape and their 60/14-day window (TV 5.9.
   assert.deepEqual(r.recent.map((d) => d.day), [dateIn(-14).slice(0, 10)]);
   const entry = r.upcoming[0].items[0];
   for (const k of ["key", "kind", "type", "imdbId", "title", "year", "poster", "day", "at", "what", "detail", "why", "out", "state", "badge", "canSave", "save", "play", "item"]) assert.ok(k in entry, k);
-  assert.equal(calendar.EMPTY.upcoming, "Nothing coming up in the next 60 days for the titles in your list.");
-  assert.equal(calendar.EMPTY.recent, "Nothing came out in the last 14 days for the titles in your list.");
+  assert.equal(calendar.EMPTY.upcoming, "Nothing coming up in the next 60 days.");
+  assert.equal(calendar.EMPTY.recent, "Nothing came out in the last 14 days.");
 });
 
 test("restrict(): a kids profile's gate takes titles out of the lists, the grid, the months' lines and next up", () => {

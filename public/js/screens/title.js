@@ -144,7 +144,8 @@ export const renderTitle = async (root, { source, type, address }) => {
     const said = facts();
     if (!t.isShow && t.length && !now.done && !line) {
       if (left) said.splice(-Math.min(2, t.genres.length) - 1, 1, el("span", {}, `${fmtDuration(left)} left`));
-      said.splice(said.length - Math.min(2, t.genres.length), 0, endsAt(left || t.length));
+      // (a film that has to come first ends nobody knows when)
+      if (left || t.lib) said.splice(said.length - Math.min(2, t.genres.length), 0, endsAt(left || t.length));
     }
     return {
       item, facts: said, small, p: now.p, dim: now.done, sun: now.resume,

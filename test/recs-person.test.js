@@ -69,13 +69,13 @@ test("a binge (three episodes inside a day) adds to the series", () => {
   assert.equal(t.w, W.showRegular + W.binge);
 });
 
-test("ratings, My List, follows, loved titles and marks each have their weight; several signals add up, clamped", () => {
+test("ratings, My List, loved titles and marks each have their weight; several signals add up, clamped", () => {
   const ev = eventsOf({
     titles: { tt0000001: film(6000, 6000, ago(2)), tt0000005: { position: 1, duration: 1, finished: true, updatedAt: 0, marked: true, prior: null } },
     ratings: { tt0000001: 5, tt0000002: 1, tt0000006: 3 },
     watchlist: [{ stream: true, imdbId: "tt0000003", type: "movie", title: "Listed" }],
     likedTitles: [{ imdbId: "tt0000004", title: "Loved" }],
-  }, { follows: [{ imdbId: "tt0000007", at: ago(1) }] });
+  });
   assert.equal(ev.titles.get("tt0000001").w, 4, "finished + 5★ = 4.6, clamped to 4");
   assert.equal(ev.titles.get("tt0000002").w, W.rate1);
   assert.equal(ev.titles.get("tt0000003").w, W.listed);
@@ -83,7 +83,6 @@ test("ratings, My List, follows, loved titles and marks each have their weight; 
   assert.equal(ev.titles.get("tt0000005").w, W.marked, "marked watched by hand: a weak positive");
   assert.equal(ev.titles.get("tt0000005").at, null, "…and not a watch that happened now");
   assert.equal(ev.titles.get("tt0000006").w, W.rate3);
-  assert.equal(ev.titles.get("tt0000007").w, W.follow);
   for (const id of ["tt0000001", "tt0000002", "tt0000003", "tt0000005"]) assert.ok(ev.seen.has(id), `${id} is never recommended back`);
 });
 

@@ -78,15 +78,11 @@ ui.test("a film on disk: Play, and nothing that looks for others", async ({ page
   await player.advancing(page);
 });
 
-ui.test("a show: no Follow, and an episode on disk plays straight from its row", async ({ page, goto, signIn, freshProfile, lib }) => {
+ui.test("a show: an episode on disk plays straight from its row", async ({ page, goto, signIn, freshProfile, lib }) => {
   await signIn(await freshProfile());
   const asked = [];
   page.on("request", (r) => { if (/\/api\/torrents\/sources/.test(r.url())) asked.push(r.url()); });
   await goto(`#/show/${lib.show.id}`, { selector: '[data-ep="1x2"]' });
-  await page.locator('[data-ui="detail.more"]').click();
-  await page.locator(".menu").waitFor();
-  assert.equal(await page.locator('.menu [data-ui="detail.follow"]').count(), 0, "Follow promises downloads this server will not make");
-  await page.keyboard.press("Escape");
   await page.locator('[data-ep="1x2"] .ep-go').click();
   await page.waitForFunction((id) => location.hash === `#/play/${id}`, lib.e2.id);
   await page.waitForFunction(() => { const v = document.querySelector(".player video"); return v && !v.paused && v.currentTime > 0.3; }, null, { timeout: 20000 });

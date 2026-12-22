@@ -13,7 +13,7 @@ test("classes: watching now, asked for, next episode, background", () => {
   assert.equal(P.baseClass({ smart: false }, t), P.PERSON);
   assert.equal(P.baseClass({ smart: true, auto: "next" }, t), P.AUTO);
   assert.equal(P.baseClass({ smart: true }, t), P.AUTO, "an older smart job is a next episode");
-  assert.equal(P.baseClass({ smart: true, auto: "follow" }, t), P.BACKGROUND);
+  assert.equal(P.baseClass({ smart: true, auto: "new" }, t), P.BACKGROUND);
   assert.equal(P.baseClass({ smart: true, urgentUntil: t + 1 }, t), P.NOW, "the next episode of what is playing");
   assert.equal(P.baseClass({ smart: false, urgentUntil: t - 1 }, t), P.PERSON, "urgency runs out");
   assert.equal(P.baseClass({ smart: false, infoHash: "ABC" }, t, new Set(["abc"])), P.NOW, "a download being streamed as it lands");

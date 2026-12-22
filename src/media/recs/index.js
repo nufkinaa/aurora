@@ -222,7 +222,7 @@ const eventsFor = (profileId, now = Date.now()) => {
   // the title view folds library plays into their IMDb-keyed rows
   try { profiles.getProgressView(profileId); } catch {}
   return person.collectEvents(profiles.stateOf(profileId), {
-    follows: profiles.followsOf(profileId), now, episodesOf, imdbOf,
+    now, episodesOf, imdbOf,
   });
 };
 
@@ -516,7 +516,6 @@ const evidenceWants = (profileId) => {
   for (const key of Object.keys(st.ratings || {})) add(key, "movie");
   for (const t of st.likedTitles || []) add(t.imdbId, "movie");
   for (const t of st.dislikedTitles || []) add(t.imdbId, "movie");
-  for (const f of profiles.followsOf(profileId)) add(f.imdbId, "tv");
   return [...wants.values()];
 };
 

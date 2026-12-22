@@ -93,7 +93,7 @@ export const renderMyList = async (root) => {
       ? await Promise.all([api.watchlist(pid), Promise.race([calendar, new Promise((r) => setTimeout(() => r(undefined), CALENDAR_WAIT))]), pageProgress().catch(() => {}), loadMyList().catch(() => {})])
       : [{ items: [] }, null];
   } catch {
-    body.replaceChildren(emptyState({ title: "Your list did not come", text: "The server didn't answer. Nothing is lost.", action: { label: "Try again", ui: "mylist.retry", onclick: () => navigate("#/list") } }));
+    body.replaceChildren(emptyState({ title: "Can't reach Aurora", text: "Check your connection, or give it a moment.", action: { label: "Try again", ui: "mylist.retry", onclick: () => navigate("#/list") } }));
     return;
   }
 

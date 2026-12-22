@@ -66,7 +66,7 @@ export default function Pick() {
       {state ? (
         <View style={s.middle}>
           {state === 'failed' && !now ? (
-            <Empty title="Aurora is out of reach" text="The server may be starting again. Give it a moment." action={{label: 'Try again', uiId: 'choose.retry', onPress: choice.retry}} />
+            <Empty title="Can't reach Aurora" text="Check your connection, or give it a moment." action={{label: 'Try again', uiId: 'choose.retry', onPress: choice.retry}} />
           ) : (
             <Empty
               title={kind ? `No ${kind === 'show' ? 'show' : 'film'} to suggest yet` : 'Nothing to suggest yet'}
@@ -136,7 +136,7 @@ const Title = React.memo(function Title({role, of, known}: {role: 'card' | 'unde
       <Art item={of.it} bend={0} />
       {beside ? <Shade /> : null}
       <View style={[s.say, beside && s.sayBeside]}>
-        <Say item={of.it} facts={[f.score ? {score: f.score} : null, f.year, f.seasons || (f.long ? lengthWords(f.long) : null), f.long ? {ends: f.long} : f.genre]} small={of.why} story={beside ? null : f.story || (known ? null : '\n')} />
+        <Say item={of.it} facts={[f.score ? {score: f.score} : null, f.year, f.seasons || (f.long ? lengthWords(f.long) : null), f.long && f.here ? {ends: f.long} : f.genre]} small={of.why} story={beside ? null : f.story || (known ? null : '\n')} />
       </View>
     </View>
   );
@@ -156,7 +156,7 @@ const s = StyleSheet.create({
   acts: {position: 'absolute', left: space.page, right: space.page, bottom: FOOT, flexDirection: 'row', flexWrap: 'wrap', gap: 10},
   actsBeside: {bottom: FOOT - 16, flexWrap: 'nowrap'},
   // (a row of its own; not a flexBasis, which keeps the old width when the phone is turned)
-  play: {minWidth: '100%'},
+  play: {width: '100%'},
   playBeside: {minWidth: 150},
   foot: {flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 4, paddingHorizontal: space.page, minHeight: 56},
   back: {flexShrink: 1},

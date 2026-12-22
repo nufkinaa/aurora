@@ -32,7 +32,7 @@ const seasonName = (n: number) => (n ? `season ${n}` : 'the specials');
 
 export const openMore = (page: TitlePage) => openPanel(<More page={page} />);
 function More({page}: {page: TitlePage}) {
-  const {t, state, place, season, canGet, kids, follows, liked, rate} = page;
+  const {t, state, place, season, canGet, kids, liked, rate} = page;
   const {ep} = place;
   const file = fileOf(t, ep);
   const seen = !t.isShow && isWatched(t, state, null);
@@ -62,7 +62,6 @@ function More({page}: {page: TitlePage}) {
           />
         ),
         place.resume && <Line key="restart" icon="refresh" label="Start from the beginning" uiId="detail.restart" onPress={now(() => page.play(ep, true))} />,
-        t.isShow && canGet && <Line key="follow" icon="day" label="Get new episodes by itself" value={follows ? 'On' : 'Off'} uiId="detail.follow" onPress={now(page.follow)} />,
         !!rate && <Line key="recommend" icon="send" label="Recommend to someone" uiId="detail.recommend" onPress={then(() => openRecommend(asCard(t), t.imdbId))} />,
         page.notForMe && <Line key="not" icon="close" label={HH.notForMe} uiId="detail.hh.dismiss" onPress={now(page.notForMe)} />,
         !!file && canReplace(page, file.id) && (

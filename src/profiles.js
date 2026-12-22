@@ -106,7 +106,6 @@ const pub = (p) => ({
   // renders `avatar` as literal text, so that one never carries a path.
   avatarImage: p.avatarImage || null,
   prefs: p.prefs || {}, // small per-profile switches (smartDownloads …)
-  follows: (p.follows || []).map((f) => f.imdbId), // shows whose new episodes download by themselves
   hasPassword: !!p.passwordHash,
   locked: !!p.locked,
   // CHILDREN MODE (docs/children-mode.md): the account's own switch. `kids` mirrors
@@ -567,23 +566,24 @@ const revokeTokensFor = (id, { remember = false } = {}) => {
   }
 };
 
-// Followed shows: [{imdbId, title, at}] on the profile. `at` is when the
-// follow began — media/follows.js only fetches episodes that aired after it.
-const MAX_FOLLOWS = 60;
-const followsOf = (id) => (getRaw(id) || {}).follows || [];
-const setFollow = (id, imdbId, on, title) => {
-  const p = getRaw(id);
-  if (!p) return { error: "not found" };
-  if (!/^tt\d{5,10}$/.test(String(imdbId || ""))) return { error: "bad title id" };
-  const list = (p.follows || []).filter((f) => f.imdbId !== imdbId);
-  if (on) {
-    if (list.length >= MAX_FOLLOWS) return { error: `following ${MAX_FOLLOWS} shows already` };
-    list.push({ imdbId, title: String(title || "").slice(0, 120), at: Date.now() });
+// "Follow" is gone (1.16.0): My List is the one list. What somebody followed goes to its old end, once.
+const followsToList = () => {
+  const { metaCached } = discoverLib();
+  let people = 0;
+  for (const p of store.data.profiles) {
+    if (!p.follows) continue;
+    const { watchlist } = stateFor(p.id);
+    for (const f of p.follows) {
+      const m = metaCached("series", f.imdbId) || {};
+      const ref = { stream: true, imdbId: f.imdbId, type: "show", title: m.title || f.title || "", poster: m.poster || null, year: m.year || null };
+      if (!watchlist.some((e) => sameIdentity(e, ref))) watchlist.unshift(ref);
+    }
+    delete p.follows;
+    bumpSignals(p.id);
+    people++;
   }
-  p.follows = list;
-  bumpSignals(id); // a follow is a taste signal (recs/person.js)
-  store.save();
-  return { ok: true, follows: list.map((f) => f.imdbId) };
+  if (people) store.save();
+  return people;
 };
 
 // Recent searches, kept on the profile so every device shows the same list. Newest
@@ -1949,8 +1949,7 @@ module.exports = {
   PREF_SWITCHES,
   PLAYER_OPTIONS,
   shapeStamp,
-  followsOf,
-  setFollow,
+  followsToList,
   searchesOf,
   addSearch,
   removeSearch,

@@ -136,9 +136,9 @@ function Search({opened, given, voice: spoken}: {opened?: boolean; given?: strin
   const note = phase === 'shown' ? found?.note : null;
   const nothing = !lead && !found?.finds.person;
   const said = !nothing ? null : note === 'offline' ? (
-    <Empty title="Aurora is out of reach" text="The server may be starting again. Give it a moment." action={{label: 'Try again', uiId: 'search.retry', onPress: again}} />
+    <Empty title="Can't reach Aurora" text="Check your connection, or give it a moment." action={{label: 'Try again', uiId: 'search.retry', onPress: again}} />
   ) : note === 'unreachable' ? (
-    <Empty title="The catalogue did not answer" text="Nothing on this server is called that." action={{label: 'Try again', uiId: 'search.retry', onPress: again}} />
+    <Empty title="The film catalogue didn't answer" text="Nothing on this server is called that." action={{label: 'Try again', uiId: 'search.retry', onPress: again}} />
   ) : note === 'short' ? (
     <Empty small text="Keep typing, or press Search to look further." />
   ) : note === 'none' ? (
@@ -188,7 +188,7 @@ function Search({opened, given, voice: spoken}: {opened?: boolean; given?: strin
         {films?.state === 'failed' || films?.state === 'busy' ? (
           <Trouble left text={films.state === 'busy' ? 'That was a lot of questions. Try again in a minute.' : 'No answer to that this time.'} uiId="search.retry" onAgain={() => ask(q, {sent: true})} />
         ) : null}
-        {note === 'partial' ? <Trouble left text="There may be more: the film catalogue did not answer." uiId="search.retry" onAgain={() => ask(q, {sent: true})} /> : null}
+        {note === 'partial' ? <Trouble left text="There may be more: the film catalogue didn't answer." uiId="search.retry" onAgain={() => ask(q, {sent: true})} /> : null}
         {said}
       </>
     );

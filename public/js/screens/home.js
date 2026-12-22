@@ -167,7 +167,7 @@ const pickSpec = (item, { onMore }) => {
       scoreMark(item.rating),
       item.year ? el("span", {}, String(item.year)) : null,
       item.duration ? el("span", {}, fmtDuration(item.duration)) : null,
-      item.duration && item.type !== "show" ? endsAt(item.duration) : null,
+      item.duration && here ? endsAt(item.duration) : null,
       ...(item.genres || []).slice(0, 2).map((g) => el("span", {}, g)),
     ].filter(Boolean),
     story: item.synopsis || null,
@@ -211,8 +211,8 @@ export const renderHome = async (root) => {
       rememberHome(pid, answer);
     } catch {
       screen.replaceChildren(emptyState({
-        title: "Aurora is out of reach",
-        text: "The server may be starting again. Give it a moment.",
+        title: "Can't reach Aurora",
+        text: "Check your connection, or give it a moment.",
         action: { label: "Try again", ui: "home.retry", onclick: () => navigate("#/") },
       }));
       return;

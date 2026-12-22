@@ -37,7 +37,7 @@ export const renderHousehold = async (root, params = {}) => {
     items = r.items || [];
     faces = new Map((all.people || []).map((p) => [p.id, p]));
   } catch {
-    box.replaceWith(emptyState({ title: "That did not come", text: "The server didn't answer.", action: { label: "Try again", ui: "household.retry", onclick: () => navigate(location.hash) } }));
+    box.replaceWith(emptyState({ title: "Can't reach Aurora", text: "Check your connection, or give it a moment.", action: { label: "Try again", ui: "household.retry", onclick: () => navigate(location.hash) } }));
     return;
   }
   if (!screen.isConnected) return;

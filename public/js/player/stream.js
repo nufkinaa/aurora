@@ -336,7 +336,7 @@ export const addStream = (player) => {
               player.busy(false);
               player.stopTorrentOverlay();
               player.showErrorCard(
-                "Aurora gets no answer. It keeps trying, and you can try now too.",
+                "Can't reach Aurora. It keeps trying, and you can try now too.",
                 () => {
                   player.hlsRecoveries = 0;
                   clearTimeout(player.hlsRecoverTimer);

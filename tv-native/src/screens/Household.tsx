@@ -133,7 +133,7 @@ export default function Household({route, navigation}: NativeStackScreenProps<Ro
   const empty = list ? (
     <Empty {...TOLD_NOTHING[page]} actionLabel="Find something" claimFocus={!(page === 'got' ? sent : got)} onAction={() => goSection(navigation, 'home', 'movies')} />
   ) : failed ? (
-    <ErrorState message="That did not come" detail="The server didn't answer." onAction={again} />
+    <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." onAction={again} />
   ) : (
     <>
       {[0, 1, 2].map(i => (

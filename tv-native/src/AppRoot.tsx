@@ -43,6 +43,7 @@ import {clearProfileCaches} from './profileScope';
 import {markLaunch, primeSnapshot} from './homeSnapshot';
 import {disconnect, onMessage} from './realtime';
 import {showToast} from './toast';
+import {overlayOpen} from './overlay';
 import {AppContext} from './AppContext';
 import {ChildChange, fromAudience, fromWord, limitOf, onChildModeChanged, own, toastFor} from './childMode';
 import {closeOverlay} from './overlay';
@@ -79,7 +80,7 @@ export type RootUi = {
   /** Finding the server; `note` once it is taking a while (the phone's patient first launch). */
   Loading: React.ComponentType<{note?: string}>;
   /** Neither server address answered. */
-  Offline: React.ComponentType<{onRetry: () => void}>;
+  Offline: React.ComponentType<{onRetry: () => void; /** set while a film saved on this phone plays: nothing takes its place */ busy: React.MutableRefObject<boolean>}>;
   /** The admin banned this address (`reason` in the admin's words, may be empty). */
   Banned: React.ComponentType<{reason: string; onRetry: () => void}>;
   /** The profile wall (open / transition). */
@@ -619,7 +620,8 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     };
   }, [stage, session.profileId]);
 
-  // The server that comes back is walked into without a press.
+  // The server that comes back is walked into without a press, but not over a film or a sheet.
+  const busy = useRef(false);
   useEffect(() => {
     if (stage !== 'offline') return;
     let alive = true;
@@ -627,7 +629,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     const look = () => {
       timer = setTimeout(async () => {
         const live = await resolveServer();
-        if (alive) live ? setBoot(n => n + 1) : look();
+        if (alive) live && !busy.current && !overlayOpen() ? setBoot(n => n + 1) : look();
       }, LOOK_AGAIN_MS * (1 + Math.random() / 2));
     };
     look();
@@ -681,7 +683,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
   return (
     <Frame>
       {stage === 'loading' ? <Loading note={loadingNote} /> : null}
-      {stage === 'offline' ? <Offline onRetry={() => setBoot(n => n + 1)} /> : null}
+      {stage === 'offline' ? <Offline onRetry={() => setBoot(n => n + 1)} busy={busy} /> : null}
       {stage === 'gate' ? <Gate onChosen={onChosen} notice={notice} /> : null}
       {stage === 'login' ? <SignIn onSignedIn={onSignedIn} notice={notice} /> : null}
       {stage === 'reset' && reset ? (

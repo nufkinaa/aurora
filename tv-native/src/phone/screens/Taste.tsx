@@ -61,7 +61,7 @@ export default function Taste({navigation, route}: NativeStackScreenProps<PhoneS
   if (t.failed) {
     return (
       <View style={s.fill}>
-        <Empty title="Can't reach Aurora" text="Check your connection." action={{label: 'Try again', onPress: t.load}} style={s.middle} />
+        <Empty title="Can't reach Aurora" text="Check your connection, or give it a moment." action={{label: 'Try again', onPress: t.load}} style={s.middle} />
         <Top />
       </View>
     );

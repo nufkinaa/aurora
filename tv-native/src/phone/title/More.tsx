@@ -98,7 +98,7 @@ async function together(page: TitlePage, ep: Ep | null) {
 
 export const openMore = (page: TitlePage) => openPanel(<More page={page} />);
 function More({page}: {page: TitlePage}) {
-  const {t, place, canGet, kids, follows} = page;
+  const {t, place, canGet, kids} = page;
   const tvs = useTvs();
   const {ep} = place;
   const file = fileOf(t, ep);
@@ -112,7 +112,6 @@ function More({page}: {page: TitlePage}) {
           tvLine(page, ep, tvs),
           place.resume && {icon: 'replay', label: 'Start from the beginning', uiId: 'detail.restart', onPress: () => page.play(ep, true)},
           !t.isShow && {icon: 'eye', label: seen ? 'Mark as not watched' : 'Mark as watched', uiId: 'detail.watched', onPress: () => page.mark([null], !seen)},
-          t.isShow && canGet && {icon: 'bell', label: 'Get new episodes by itself', value: follows ? 'On' : 'Off', uiId: 'detail.follow', onPress: page.follow},
         ],
         // (a show's versions, and what is wrong with one, are its episodes': their own menus)
         t.isShow ? [] : [versionsLine(page, null), wrongLine(page, null)],

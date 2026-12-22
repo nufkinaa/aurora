@@ -1,12 +1,12 @@
 // A household calendar to test with (test/ui/calendar.test.js and
-// test/calendar-server.test.js): the episode lists and release dates the
+// test/server-routes.test.js): the episode lists and release dates the
 // private instance would otherwise have to ask Cinemeta and TMDB for, seeded
 // into its caches with dates relative to TODAY in this machine's time zone
 // (the instance's household zone is the machine's).
 //
 //   Test Show (tt9000003, on the server: S1 E1–E3)  S1 E1–E3 out 2 days ago · S2 E1 in 3 days
 //   Night Harbour (tt8200001, My List)              S1 E3 8 days ago · S1 E4 yesterday (neither on the server) · S1 E5 tomorrow
-//   Quiet Fields (tt8200002, followed)              all of season 2 in 9 days
+//   Quiet Fields (tt8200002)                        all of season 2 in 9 days
 //   Paper Moons (tt8200003, My List, a film)        in cinemas 60 days ago · out to stream 4 days ago
 //   Glass Orchard (tt8200004, My List, a film)      in cinemas in 12 days · out to stream in 40
 "use strict";
@@ -57,7 +57,7 @@ const seed = () => ({
   },
 });
 
-// Put the titles in a profile's list (and follow the one that is followed).
+// Put the titles in a profile's list.
 const fill = async (api, profile, showLibId) => {
   const h = await api.as(profile);
   const add = (body) => api.ok("POST", `/api/profiles/${profile.id}/watchlist`, body, h);
@@ -65,7 +65,7 @@ const fill = async (api, profile, showLibId) => {
   await add({ stream: { imdbId: IDS.harbour, type: "show", title: "Night Harbour", year: 2024 } });
   await add({ stream: { imdbId: IDS.moons, type: "movie", title: "Paper Moons", year: new Date().getFullYear() } });
   await add({ stream: { imdbId: IDS.orchard, type: "movie", title: "Glass Orchard", year: new Date().getFullYear() } });
-  await api.ok("POST", `/api/profiles/${profile.id}/follow`, { imdbId: IDS.fields, on: true, title: "Quiet Fields" }, h);
+  await add({ stream: { imdbId: IDS.fields, type: "show", title: "Quiet Fields", year: 2025 } });
 };
 
 module.exports = { seed, fill, IDS, day, todayKey };

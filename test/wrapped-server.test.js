@@ -21,7 +21,7 @@ test("the story's fields: weekday and hour totals, the nights, the streak, shows
   telemetry.sessions.data.push(
     S("Wren", "Low Orbit · S1 E1", at(2026, 3, 2, 21), 50), // a Monday
     S("Wren", "Low Orbit · S1 E2", at(2026, 3, 3, 21), 40),
-    S("Wren", "Low Orbit · S1 E3", at(2026, 3, 4, 22), 30),
+    S("Wren", "Low Orbit S1E3 1080p", at(2026, 3, 4, 22), 30), // (as some streams were called)
     S("Wren", "Arcadia Bay", at(2026, 3, 10, 1, 30), 90, "Mobile"), // after midnight
     S("Wren", "Arcadia Bay", at(2026, 3, 11, 20), 20),
     S("Wren", "Arcadia Bay", at(2026, 3, 12, 20), 20),

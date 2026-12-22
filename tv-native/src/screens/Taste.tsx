@@ -71,7 +71,7 @@ export default function Taste({navigation, route}: NativeStackScreenProps<RootSt
   if (failed) {
     return (
       <View style={styles.middle}>
-        <ErrorState message="Can't reach Aurora" detail="The server may be starting again. Give it a moment." edgeLeft={false} onAction={load} />
+        <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." edgeLeft={false} onAction={load} />
       </View>
     );
   }

@@ -226,9 +226,9 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
   const empty = speaking || start ? null : phase === 'waiting' ? (
     <GridWaiting />
   ) : note === 'offline' ? (
-    <ErrorState message="Aurora is out of reach" detail="The server may be starting again. Give it a moment." claimFocus={found!.sent} onAction={again} />
+    <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." claimFocus={found!.sent} onAction={again} />
   ) : note === 'unreachable' && nothing ? (
-    <ErrorState message="The catalogue did not answer" detail="Nothing on this server is called that." claimFocus={found!.sent} onAction={again} />
+    <ErrorState message="The film catalogue didn't answer" detail="Nothing on this server is called that." claimFocus={found!.sent} onAction={again} />
   ) : note === 'none' && nothing ? (
     <Empty message={`No results for “${asked}”`} detail="Check the spelling, or try fewer words." actionLabel="Help me choose" claimFocus={found!.sent} onAction={choose} />
   ) : note === 'short' && nothing ? (
@@ -247,7 +247,7 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
       </View>
     ) : note === 'partial' ? (
       <View style={styles.foot}>
-        <Text style={styles.small}>There may be more: the film catalogue did not answer.</Text>
+        <Text style={styles.small}>There may be more: the film catalogue didn't answer.</Text>
         <Btn uiId="search.retry" small label="Try again" edgeLeft onPress={again} />
       </View>
     ) : null;

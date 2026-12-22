@@ -76,12 +76,12 @@ export default function Calendar({navigation}: NativeStackScreenProps<RootStackP
           {cal ? (
             <Empty
               message="Nothing to wait for yet"
-              detail="Add shows and films to My List, and the days they come out show up here."
+              detail="What is in My List, the shows you watch and the sequels of films you watched show up here on the day they come out."
               actionLabel="Find something"
               onAction={() => goSection(navigation, 'list', 'shows')}
             />
           ) : failed ? (
-            <ErrorState message="The calendar did not come" detail="The server didn't answer. Give it a moment." onAction={read} />
+            <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." onAction={read} />
           ) : (
             <Waiting />
           )}

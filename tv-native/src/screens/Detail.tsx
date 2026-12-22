@@ -130,7 +130,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
     return (
       <View style={styles.center}>
         {gone.why === 'failed' ? (
-          <ErrorState message="This page did not load" detail={gone.message} onAction={page.retry} />
+          <ErrorState message="Couldn't load this page" detail={gone.message} onAction={page.retry} />
         ) : gone.why === 'closed' ? (
           <Empty message={page.kids ? 'This one is for grown-ups' : 'Not for this profile'} detail={gone.message} actionLabel="Go to Home" onAction={home} />
         ) : (
@@ -181,7 +181,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
                     {f}
                   </Text>
                 ))}
-                {place.resume || (!t.isShow && t.length && !place.done && !line) ? <Ends seconds={place.resume ? place.minutes * 60 : t.length} style={styles.fact} /> : null}
+                {place.resume || (!t.isShow && t.lib && t.length && !place.done && !line) ? <Ends seconds={place.resume ? place.minutes * 60 : t.length} style={styles.fact} /> : null}
               </View>
               {/* (its room is kept until it is known: the name does not jump) */}
               <Animated.View style={[!ready && styles.storyRoom, {opacity: come}]}>

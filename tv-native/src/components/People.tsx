@@ -153,7 +153,7 @@ export function PersonSheet({who, of, type, onClose}: Who & {onClose: () => void
         />
       ) : data || failed ? (
         <>
-          <Say>{failed ? 'That did not load. Try again in a moment.' : data?.kids ? 'Nothing of theirs fits this profile.' : 'No titles are known yet.'}</Say>
+          <Say>{failed ? "That didn't load. Try again in a moment." : data?.kids ? 'Nothing of theirs fits this profile.' : 'No titles are known yet.'}</Say>
           <Line label="Close" focus onPress={onClose} />
         </>
       ) : (

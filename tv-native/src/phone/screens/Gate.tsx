@@ -168,7 +168,7 @@ export default function Gate({onChosen, notice}: {onChosen: OnChosen; notice: st
   if (!profiles && w.loadError)
     return (
       <Door>
-        <Tell title="Can't reach Aurora" sub="Check your connection.">
+        <Tell title="Can't reach Aurora" sub="Check your connection, or give it a moment.">
           <Next label="Try again" onPress={w.retry} />
         </Tell>
       </Door>

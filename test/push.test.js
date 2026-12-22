@@ -1,5 +1,4 @@
-// lib/push.js (VAPID tickle + pending queue) and media/follows.js (which
-// episodes a follow fetches).
+// lib/push.js: the VAPID tickle and the pending queue.
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert");
@@ -115,21 +114,3 @@ test("subscriptions that no longer pass the rule are dropped at load, with what 
   assert.equal(pruneBadSubs({}, []), 0); // an empty store is fine
 });
 
-test("a follow fetches what aired after it began, within ten days, never the future", () => {
-  const { freshEpisodes } = require("../src/media/follows")._internals;
-  const now = Date.UTC(2026, 9, 7, 12);
-  const day = 24 * 3600 * 1000;
-  const iso = (t) => new Date(t).toISOString();
-  const meta = { seasons: [
-    { number: 0, episodes: [{ season: 0, episode: 1, released: iso(now - day) }] },
-    { number: 2, episodes: [
-      { season: 2, episode: 1, released: iso(now - 30 * day) }, // too old
-      { season: 2, episode: 2, released: iso(now - 5 * day) },  // before the follow
-      { season: 2, episode: 3, released: iso(now - 2 * day) },  // yes
-      { season: 2, episode: 4, released: iso(now + 5 * day) },  // not aired
-      { season: 2, episode: 5 },                                // no date
-    ] },
-  ] };
-  const got = freshEpisodes(meta, now - 3 * day, now).map((e) => e.episode);
-  assert.deepEqual(got, [3]);
-});

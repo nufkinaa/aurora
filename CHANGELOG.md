@@ -23,6 +23,14 @@ file's git history.
 - **The right film.** A folder's name alone was a guess: "Avatar Movie" on disk was shown as James Cameron's Avatar, and is Avatar Aang. A film that is clearly longer or shorter than the one it was taken for is now looked up again, and the one as long as the file wins. The large picture behind a title is full HD and no longer has the film's name printed in it a second time.
 - **The admin page, second try** (elia: "its too simplified and without icons… the live exact progress of what people watch now was good and you removed it"): see 1.15.57.
 - The x on Continue Watching cards is gone: take a title off from its menu.
+- **The Calendar fills itself.** elia: "colander should fill up with series the user watched more then 50% of and sequels or prequels of movies he watched, and anything in his list. We should not have follow AND add to list". Exactly those three, each once; more than half of the newest season counts too, and what somebody said they did not like stays out. "Follow" is gone: what people followed is in their My List, and a new episode of a show you were through with is ready by itself.
+- **Two devices at once**: what you begin, finish or take off on the phone moves on the TV's open Home and My List a second later.
+- "Other versions" in the player goes back to the page you came from, so Back passes it once.
+- **The TV's own home screen**: a film pressed there opens wherever Aurora was left, not only when it stood on Home.
+- **One wording when the server is away**, "Can't reach Aurora", on the website, the TV and the phone (it was said in sixteen ways). The time a film ends is said only when the film is here.
+- On a machine that is on the network twice, Aurora names the address devices should use, and AirPlay uses it. (The house PC was on a weak and a strong Wi-Fi at once and gave out the weak one.)
+- Wrapped counts "Silo S3E1" as Silo, with its picture.
+- Fixed: somebody who asked for a profile with only an email could not sign in after the yes. A picture size Windows held for a moment was counted as broken for ten minutes.
 - Gone with the old look: 24 routes, the Aurora Browser page, the old stylesheets, and every setting that asked something Aurora can decide by itself.
 
 ## 1.15.57 — 2026-12-22
