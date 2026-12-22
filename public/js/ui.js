@@ -592,9 +592,10 @@ export const keptScrollFor = (hash) => {
 
 export const fmtDuration = (seconds) => {
   if (!seconds || seconds <= 0) return "";
-  const h = Math.floor(seconds / 3600);
-  const m = Math.round((seconds % 3600) / 60);
-  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+  const all = Math.max(1, Math.round(seconds / 60));
+  const h = Math.floor(all / 60);
+  const m = all % 60;
+  return h ? (m ? `${h}h ${m}m` : `${h}h`) : `${m} min`;
 };
 
 export const fmtClock = (seconds) => {
