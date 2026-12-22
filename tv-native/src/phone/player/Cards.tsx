@@ -115,7 +115,7 @@ export function NextCard({p, place}: {p: Session; place: Place}) {
 export const HowAnswers = ({p, middle}: {p: Session; middle?: boolean}) => (
   <View style={[s.answers, middle && s.middle]}>
     {HOW.map(([how, words]) => (
-      <Word key={how} uiId="player.end.rate" label={words} onPress={() => p.rate(how)} />
+      <Word key={how} tight uiId="player.end.rate" label={words} onPress={() => p.rate(how)} />
     ))}
   </View>
 );
@@ -187,7 +187,7 @@ const s = StyleSheet.create({
   acts: {flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6},
   main: {minHeight: 48},
   bar: {position: 'absolute', left: 0, right: 0, bottom: 0},
-  answers: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
+  answers: {flexDirection: 'row', flexWrap: 'wrap', gap: 6},
   middle: {justifyContent: 'center'},
   later: {alignItems: 'flex-start', marginTop: -6, marginBottom: -4},
   people: {flexDirection: 'row', gap: 8},

@@ -49,8 +49,8 @@ export const GlassBtn = ({label, icon, uiId, says, onPress, style}: {label: stri
 );
 
 /** A word to press on glass that is already there. */
-export const Word = ({label, uiId, quiet, onPress}: {label: string; uiId?: string; quiet?: boolean; onPress: () => void}) => (
-  <Tap uiId={uiId} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={[s.word, quiet ? s.quiet : s.fill]}>
+export const Word = ({label, uiId, quiet, tight, onPress}: {label: string; uiId?: string; quiet?: boolean; /** one of a row */ tight?: boolean; onPress: () => void}) => (
+  <Tap uiId={uiId} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={[s.word, quiet ? s.quiet : s.fill, tight && s.tight]}>
     <Text style={[type.button, quiet && s.dim]} numberOfLines={1} maxFontSizeMultiplier={FIXED}>
       {label}
     </Text>
@@ -73,6 +73,7 @@ const s = StyleSheet.create({
   word: {minHeight: 48, paddingHorizontal: 15, borderRadius: radius.button, alignItems: 'center', justifyContent: 'center'},
   fill: {backgroundColor: FILL},
   quiet: {minHeight: size.tap, paddingHorizontal: 10},
+  tight: {paddingHorizontal: 11},
   dim: {color: colors.textDim},
   middle: {textAlign: 'center'},
 });
