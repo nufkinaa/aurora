@@ -543,7 +543,7 @@ router.get("/sw-manifest.json", (req, res) => {
     // `url`, fetched from `from` — the content-addressed address the page
     // itself loaded (lib/jsassets.js), so the browser's cache answers and the
     // worker's copy costs no second download.
-    const files = ["/", "/index.html", "/fonts/mona-sans-latin.woff2"];
+    const files = ["/", "/index.html", "/fonts/aurora-text-latin.woff2"];
     let stamp = 0;
     let made = "";
     try {
