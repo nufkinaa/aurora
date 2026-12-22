@@ -7,6 +7,7 @@
 // The item rides in the link itself, whole: a part-watched stream cannot be
 // rebuilt from its id (openItem.ts), and a link that needed the server to
 // say what it meant would be a spinner where a film should be.
+import {isPhone} from './formFactor';
 import {useEffect} from 'react';
 import {Linking, NativeModules} from 'react-native';
 import {api, assetUrl, getBaseUrl, getSession, getToken, HeroItem, HomeRow, MyDownload} from './api';
@@ -163,7 +164,8 @@ export function syncHomeScreen(rows: HomeRow[] | undefined, profileId?: string) 
     if (!native) console.log('[homescreen] no native module');
     return;
   }
-  if (profileId) configure(profileId);
+  if (profileId) configure(profileId); // (the background job also says what is ready to watch: a phone needs that half)
+  if (isPhone()) return; // a phone's launcher has no rows for us
   const cont = (rows.find(r => r.id === 'continue')?.items || []).slice(0, MAX_NEXT);
   const next = cont.map(i => ({
     id: i.id,

@@ -18,7 +18,7 @@
 ## What it does
 
 - **Opens where you stopped**, on every device. The next episode is ready before you finish this one.
-- **Plays the original file** whenever the device can, and converts only when it can't. On a slow line the quality steps down before the picture stops.
+- **Plays the original file** whenever the device can, with its HDR10+, Dolby Vision, Atmos or DTS, and converts only the part it can't. On a slow line the quality steps down before the picture stops, unless you chose Best.
 - **Subtitles** in Hebrew, English and Russian, found by themselves. Skip intro. Who is in this scene.
 - **One page per title**, whether you own it or not. Press Download and the best copy joins the library, for everyone; one that stalls is swapped for the next by itself.
 - **Suggestions with a reason**, from what each person watched and liked, and help for a room that can't decide.

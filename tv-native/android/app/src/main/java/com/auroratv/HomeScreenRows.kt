@@ -392,14 +392,17 @@ object HomeScreenRows {
     val status = try { gate.responseCode } finally { gate.disconnect() }
     if (status != 200) return "skipped: the profile answered $status"
 
-    val conn = open("$base/api/home?slim=1&profile=$pid", session, token)
-    val body = try {
-      if (conn.responseCode != 200) return "skipped: home answered ${conn.responseCode}"
-      conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-    } finally {
-      conn.disconnect()
+    // A phone's launcher has no rows for us: there only the notifications are looked after.
+    val rows = if (BuildConfig.PHONE) null else {
+      val conn = open("$base/api/home?slim=1&profile=$pid", session, token)
+      val body = try {
+        if (conn.responseCode != 200) return "skipped: home answered ${conn.responseCode}"
+        conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+      } finally {
+        conn.disconnect()
+      }
+      JSONObject(body).optJSONArray("rows") ?: return "skipped: no rows in the answer"
     }
-    val rows = JSONObject(body).optJSONArray("rows") ?: return "skipped: no rows in the answer"
     // This profile's downloads, for the row's "New: …" entries and the
     // notifications. Best effort: without them the row is what it was before.
     val jobs: JSONArray? = try {
@@ -413,10 +416,10 @@ object HomeScreenRows {
       Log.w(TAG, "downloads not read: ${e.message}")
       null
     }
-    val (next, row) = entriesFromHome(rows, base, jobs)
-
     // the profile may have left the TV while the server was answering
     if (prefs.getString(KEY_PROFILE, null) != profile) return "skipped: the profile changed"
+    if (rows == null) return "announced ${if (jobs != null) DownloadNotices.announceAll(ctx, jobs, base, session) else 0}"
+    val (next, row) = entriesFromHome(rows, base, jobs)
     val n1 = writeWatchNext(ctx, next, base, session)
     val n2 = if (row.isNotEmpty()) writeChannel(ctx, CHANNEL_NAME, row, base, session) else 0
     val n3 = if (jobs != null) DownloadNotices.announceAll(ctx, jobs, base, session) else 0

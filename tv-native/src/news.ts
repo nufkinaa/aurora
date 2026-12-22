@@ -42,6 +42,8 @@ const NOW: (Thing & {icon?: 'home' | 'sparkle' | 'clock'})[] = [
   },
 ];
 const EARLIER: Thing[] = [
+  {on: 'tv', title: 'The film as it is', what: '4K, HDR, Dolby Vision, Atmos and DTS go to your TV and sound system untouched. Only what they cannot play is converted.'},
+  {on: 'phone', title: 'The film as it is', what: "A download at Best is the film's own file, with every language in it, wherever this phone can play it."},
   {title: 'The Calendar fills itself', what: 'What is in your list, the shows you watch, and the sequels of films you watched, each on the day it comes out. Follow is gone: My List is the one list.', to: 'calendar'},
   {title: 'Watch together with who you ask', what: 'Pick the people, and only they are invited. A code still works for anyone else.'},
   {on: 'phone', title: "What you've watched, in one list", what: 'Everything you watched, newest first. Take one off, or all of it. Only you see it.', to: 'Watched'},

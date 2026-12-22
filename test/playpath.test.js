@@ -334,7 +334,7 @@ test("every answer says why, line by line", () => {
   const r = d(HEVC10_EAC3_MKV, CHROME);
   assert.ok(r.why.some((l) => /^video: hevc main10/.test(l)));
   assert.ok(r.why.some((l) => /^audio: eac3 neither decoded nor passed through/.test(l)));
-  assert.ok(r.why.some((l) => /sound becomes AAC/.test(l)));
+  assert.ok(r.why.some((l) => /sound is converted/.test(l)));
   assert.equal(pp.decide(null, MITV), null);
   assert.equal(pp.decide(H264_AAC_MP4, null), null);
 });

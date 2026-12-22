@@ -290,7 +290,7 @@ const decide = (facts, caps, opts = {}) => {
     mode = "transcode";
     why.push("dolby vision with no layer under it cannot be copied into a stream: re-encoded");
   }
-  if (mode === "remux") why.push("the picture is copied; the sound becomes AAC");
+  if (mode === "remux") why.push("the picture is copied; the sound is converted");
   if (mode === "transcode" && vv.ok && !ownOnly) why.push(`${codec} cannot be copied into a stream: re-encoded`);
   const out = {
     v: 1,
