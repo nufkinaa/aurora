@@ -250,4 +250,6 @@ scanner.events.on("scanned", (info) => {
 router.pendingCount = () =>
   store.data.filter((r) => r.status === "pending").length;
 
+router.pending = () => store.data.filter((r) => r.status === "pending");
+
 module.exports = router;

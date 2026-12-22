@@ -1,0 +1,120 @@
+// People: everyone who may watch, who is here now, and who can come in.
+import { h, nm, call, post, shared, forget, row, btn, section, toggle, face, sheet, ask, buttons, cancel, toast, empty, icon, n, ago, ms } from "/admin/core.js";
+import { answers, open, joinRow, resetRow } from "/admin/home.js";
+
+const PATH = "/api/admin/people";
+export const everyone = (s) => { if (s.data) forget("people"); return shared(PATH); };
+export const news = ["client_connected", "client_disconnected", "client_update", "profile_request_new", "password_reset_request"];
+
+const doing = (p) => p.live.find((l) => l.activity === "Watching" && l.details);
+export const stateOf = (p) => {
+  if (p.locked) return "Paused, cannot sign in";
+  const w = doing(p);
+  if (w) return h`Watching ${nm(w.details)}`;
+  if (p.live.length) return "Here now";
+  if (p.mustReset) return "Has to choose a new password";
+  if (!p.claimed) return "Has never signed in";
+  return p.lastSeen ? `Last here ${ago(p.lastSeen)}` : "Never been here";
+};
+const personRow = (p) => row({ to: `people/${p.id}`, lead: h`<span class="face-spot ${p.live.length ? "on" : ""}">${face(p)}</span>`, name: nm(p.name), note: h`${stateOf(p)}${p.childMode && p.childMode.on ? ". Children's mode" : ""}` });
+
+const D = 86400e3;
+const groups = (all) => {
+  const last = (p) => ms(p.lastSeen) || 0;
+  const sorted = [...all].sort((a, b) => last(b) - last(a) || a.name.localeCompare(b.name));
+  const out = [["Here now", []], ["This week", []], ["This month", []], ["Longer ago", []], ["Never came", []]];
+  for (const p of sorted) out[p.live.length ? 0 : !last(p) ? 4 : Date.now() - last(p) < 7 * D ? 1 : Date.now() - last(p) < 30 * D ? 2 : 3][1].push(p);
+  return out.filter(([, g]) => g.length);
+};
+export const matches = (p, q) => [p.name, p.realName, p.username, p.email].some((x) => x && x.toLowerCase().includes(q));
+
+const view = (d, s) => {
+  const q = (s.ui.q || "").trim().toLowerCase();
+  const asks = [...open(d.requests).map(joinRow), ...open(d.resetRequests).map(resetRow)];
+  const found = q ? d.people.filter((p) => matches(p, q)) : null;
+  return h`
+    ${asks.length ? section("Waiting for you", h`<div class="rows">${asks}</div>`) : ""}
+    ${d.people.length > 8 ? h`<label class="seek" data-k="seek"><span class="sr">Find a person</span>${icon("find")}<input type="search" placeholder="Find one of ${d.people.length} people" data-input="q" enterkeyhint="search" autocomplete="off"></label>` : ""}
+    ${found ? (found.length ? h`<div class="rows" data-k="found">${found.map(personRow)}</div>` : h`<div data-k="found">${empty("Nobody by that name.")}</div>`)
+      : d.people.length ? groups(d.people).map(([name, g]) => section(name, h`<div class="rows">${g.map(personRow)}</div>`, h`<span class="val">${g.length}</span>`))
+        : empty("Nobody has a profile yet. They make one the first time they open Aurora.")}
+    ${found ? "" : section("Who can come in", h`<div class="rows">
+      ${row({ to: "people/signin", name: "Signing in", value: MODE[d.authMode] ? MODE[d.authMode].short : "" })}
+      ${row({ to: "people/blocked", name: "Blocked addresses", value: d.bans.length || "none" })}</div>`)}`;
+};
+
+// ---------- signing in ----------
+const MODE = {
+  open: { short: "not needed", name: "Nobody has to sign in", note: "Anyone who can open Aurora picks a profile and watches." },
+  transition: { short: "if they like", name: "People can sign in, but need not", note: "For the days everybody is choosing a password." },
+  closed: { short: "always", name: "Everybody signs in", note: "Without a profile and a password nothing opens." },
+};
+const signinView = (d) => {
+  const g = d.google;
+  const google = g.status === "ok" ? "works" : g.status === "missing" || g.status === "not_configured" ? "not set up" : "has a problem";
+  const free = d.people.filter((p) => !p.hasPassword && !p.hasGoogle && !p.kids);
+  return h`<div class="rows">${Object.entries(MODE).map(([id, m]) => h`<label class="row" data-k="${id}"><input class="spot" type="radio" name="mode" value="${id}" data-change="mode"${id === d.authMode ? " checked" : ""}><span class="grow"><b>${m.name}</b><small>${m.note}</small></span></label>`)}</div>
+    ${section("Also", h`<div class="rows">
+      ${row({ name: "Sign in with Google", note: google === "has a problem" ? g.detail : "", value: google })}
+      ${row({ name: "A phone can control every TV in the house", note: "Off: only TVs of the same person.", act: toggle("remote", d.remote.household, "A phone can control every TV in the house") })}
+      ${d.kidsPinSet || d.kidsPinNeeded ? row({ name: "House PIN", note: "Older children's profiles ask for it.", value: d.kidsPinSet ? "set" : "not set", act: btn("pin", "Change", { cls: "small glass" }) }) : ""}</div>`)}
+    ${free.length && d.authMode === "closed" ? section("Without a password", h`<p class="still">They cannot come in until they have one. Open the person and give a code.</p><div class="rows">${free.map(personRow)}</div>`, h`<span class="val">${free.length}</span>`) : ""}`;
+};
+
+// ---------- blocked ----------
+const ADDRESS = /^[0-9a-f.:]{3,45}$/i;
+const blockSheet = (s) => sheet(() => h`<form><h2>Block an address</h2><p>Nothing at that address can open Aurora, whoever it is.</p>
+  <label class="field"><span>Address</span><input name="ip" placeholder="84.110.5.2" autocomplete="off" inputmode="decimal"></label>
+  <label class="field"><span>Why (for you)</span><input name="reason" autocomplete="off"></label>${buttons(cancel(), btn("yes", "Block", { cls: "white" }))}</form>`, {
+  yes: async ({ sheet: x }) => {
+    const [ip, reason] = ["ip", "reason"].map((k) => x.el.querySelector(`[name=${k}]`).value.trim());
+    if (!ADDRESS.test(ip)) return toast("Type an address like 84.110.5.2");
+    await post("/api/admin/ban", { ip, reason });
+    x.close();
+    toast(`${ip} is blocked`);
+    s.load({ quiet: true });
+  },
+});
+const blockedView = (d) => h`<p class="lead">Nothing at these addresses can open Aurora.</p>
+  ${d.bans.length ? h`<div class="rows">${d.bans.map((b) => row({ k: b.ip, name: b.ip, note: `${b.reason ? `${b.reason}, ` : ""}${ago(b.at)}`, act: btn("free", "Let it in again", { id: b.ip, cls: "small glass" }) }))}</div>` : empty("No address is blocked.")}
+  <div class="ends start">${btn("block", "Block an address", { cls: "glass" })}</div>`;
+
+const base = { load: everyone, news };
+export default {
+  people: { title: "People", ...base, view, every: 60, rows: 8, on: { ...answers, q: (v, s) => { s.ui.q = v; s.draw(); } } },
+  signin: {
+    title: "Signing in", up: "people", view: signinView,
+    load: async (s) => {
+      const [d, google, remote] = await Promise.all([everyone(s), call("/api/admin/google-check").catch((e) => ({ status: "error", detail: e.message })), call("/api/admin/remote")]);
+      return { ...d, google, remote };
+    },
+    on: {
+      mode: async (mode, s) => {
+        const was = s.data.authMode;
+        const text = mode === "closed" ? "Everyone who is not signed in has to sign in before the next film." : mode === "open" ? "Anyone who can reach the address can then watch, and see everybody's lists." : MODE.transition.note;
+        s.data.authMode = mode;
+        if (!await ask({ title: `${MODE[mode].name}?`, text, yes: "Change it", danger: mode === "open" })) { s.data.authMode = was; s.el.querySelector(`[value=${was}]`).checked = true; return s.draw(); }
+        try { await post("/api/admin/auth-mode", { mode }); toast(MODE[mode].name); } catch (e) { s.data.authMode = was; s.el.querySelector(`[value=${was}]`).checked = true; throw e; } finally { forget("people"); s.draw(); }
+      },
+      remote: async (_, s) => {
+        s.data.remote.household = !s.data.remote.household;
+        s.draw();
+        try { await post("/api/admin/remote", { household: s.data.remote.household }); } catch (e) { s.data.remote.household = !s.data.remote.household; s.draw(); throw e; }
+      },
+      pin: (_, s) => sheet(() => h`<form><h2>House PIN</h2><p>A grown-up's profile without a password opens with it while children's mode is on somewhere.</p><label class="field"><span>4 to 6 digits</span><input name="pin" inputmode="numeric" maxlength="6" autocomplete="off"></label>${buttons(s.data.kidsPinNeeded ? cancel() : btn("none", "Remove it", { cls: "quiet red" }), btn("yes", "Save", { cls: "white" }))}</form>`, {
+        none: async ({ sheet: x }) => { await post("/api/admin/kids-pin", { pin: "" }); x.close(); toast("The house PIN is gone"); s.load({ quiet: true }); },
+        yes: async ({ sheet: x }) => { await post("/api/admin/kids-pin", { pin: x.el.querySelector("input").value.trim() }); x.close(); toast("Saved"); s.load({ quiet: true }); },
+      }),
+    },
+  },
+  blocked: {
+    title: "Blocked addresses", up: "people", ...base, view: blockedView,
+    on: { block: (_, s) => { blockSheet(s); }, free: async (ip, s) => {
+      const b = s.data.bans.find((x) => x.ip === ip);
+      await post("/api/admin/unban", { ip });
+      s.data.bans = s.data.bans.filter((x) => x !== b);
+      s.draw();
+      toast(`${ip} can come in again`, async () => { await post("/api/admin/ban", { ip, reason: b.reason }); s.load({ quiet: true }); });
+    } },
+  },
+};

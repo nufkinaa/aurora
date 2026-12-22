@@ -1,0 +1,248 @@
+// The admin's frame: the password, the five places, moving between screens,
+// and the live line to the server. Each screen is its own small file, fetched
+// when it is first opened (home.js comes with the page).
+import { h, paint, subscribe, usePassword, signedIn, line, useClock, forget, shared, toast, icon, arc, waiting, btn, Fail } from "/admin/core.js";
+
+const PLACES = [["", "Home", "home"], ["people", "People", "people"], ["library", "Library", "library"], ["activity", "Activity", "activity"], ["server", "Server", "server"]];
+
+// address → file, screen in it, and which place it belongs to
+const SCREENS = [
+  [/^$/, "home", "home", ""],
+  [/^reports$/, "reports", "reports", ""], [/^reports\/(.+)$/, "reports", "report", ""], [/^requests$/, "reports", "requests", ""],
+  [/^people$/, "people", "people", "people"], [/^people\/signin$/, "people", "signin", "people"], [/^people\/blocked$/, "people", "blocked", "people"], [/^people\/(.+)$/, "person", "person", "people"],
+  [/^library$/, "library", "library", "library"], [/^library\/title\/(.+)$/, "title", "title", "library"], [/^library\/downloads$/, "downloads", "downloads", "library"], [/^library\/rules$/, "downloads", "rules", "library"],
+  [/^library\/room$/, "room", "room", "library"], [/^library\/drives$/, "drives", "drives", "library"], [/^library\/drives\/(.+)$/, "drives", "drive", "library"], [/^library\/add$/, "add", "add", "library"],
+  [/^activity$/, "activity", "activity", "activity"], [/^activity\/play$/, "activity", "playing", "activity"], [/^activity\/used$/, "activity", "used", "activity"],
+  [/^server$/, "server", "server", "server"], [/^server\/checks$/, "server", "checks", "server"], [/^server\/repairs$/, "server", "repairs", "server"], [/^server\/backups$/, "backups", "backups", "server"],
+  [/^server\/video$/, "machine", "video", "server"], [/^server\/network$/, "machine", "network", "server"], [/^server\/apps$/, "machine", "apps", "server"], [/^server\/clipwave$/, "machine", "clipwave", "server"], [/^server\/log$/, "machine", "log", "server"],
+];
+// the old page's addresses (a bookmark, an alert already on somebody's phone)
+const OLD = { overview: "", moderation: "", downloads: "library/downloads", profiles: "people", analytics: "activity", history: "activity", actions: "server/repairs", logs: "server/log" };
+
+const app = document.getElementById("app");
+const seen = new Map(); // address → { data, ui, scroll }
+let here = null;
+
+const address = () => {
+  const a = decodeURIComponent(location.hash.replace(/^#\/?/, ""));
+  return a in OLD ? OLD[a] : a;
+};
+const find = (path) => {
+  for (const [re, file, name, place] of SCREENS) { const m = path.match(re); if (m) return { file, name, place, args: m.slice(1) }; }
+  return null;
+};
+
+const frame = () => h`
+  <nav class="side" aria-label="Places"><a class="mark" href="#/"><img src="/icon-180.png" alt="" width="30" height="30">Aurora</a>
+    <button type="button" class="find" data-do="search">${icon("find")}<span>Find anything</span><kbd>/</kbd></button>
+    ${PLACES.map(([to, name]) => h`<a href="#/${to}" data-place="${to}">${name}</a>`)}</nav>
+  <main id="main" tabindex="-1"></main>
+  <nav class="dock" aria-label="Places"><i class="pool"></i>${PLACES.map(([to, name, ic]) => h`<a href="#/${to}" data-place="${to}">${icon(ic)}<span>${name}</span></a>`)}</nav>
+  <div id="quiet" role="status"></div>`;
+
+const markPlace = (place) => {
+  for (const a of app.querySelectorAll("[data-place]")) {
+    if (a.dataset.place === place) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  }
+  const at = PLACES.findIndex((p) => p[0] === place);
+  app.querySelector(".pool").style.transform = `translateX(${at * 100}%)`;
+};
+
+// ---------- a screen ----------
+class Screen {
+  constructor(path, spot, def) {
+    this.path = path; this.def = def; this.args = spot.args; this.place = spot.place;
+    const k = seen.get(path) || { data: null, ui: {}, scroll: 0 };
+    seen.set(path, k);
+    this.kept = k;
+    this.el = document.createElement("div");
+    this.el.className = "screen";
+  }
+  get data() { return this.kept.data; }
+  get ui() { return this.kept.ui; }
+  get live() { return here === this; }
+  draw() {
+    const d = this.def;
+    const root = !d.up && d.up !== "";
+    const title = typeof d.title === "function" ? d.title(this) : d.title;
+    const top = d.bare ? h`<div class="top bare" data-k="top"><span class="grow"></span>${root ? h`<button type="button" class="round find-top" aria-label="Find anything" data-do="search">${icon("find")}</button>` : ""}</div>` : h`<div class="top" data-k="top">
+      ${root ? "" : h`<a class="round" href="#/${d.up}" aria-label="Back" data-back>${icon("back")}</a>`}
+      ${d.quiet ? h`<span class="grow"></span>` : h`<h1 class="grow">${title || ""}</h1>`}
+      ${root ? h`<button type="button" class="round find-top" aria-label="Find anything" data-do="search">${icon("find")}</button>` : ""}</div>`;
+    let body;
+    if (this.data) body = d.view(this.data, this);
+    else if (this.error) body = h`<div class="empty" data-k="error">${arc("bad")}<p>${this.error.status === 404 ? this.error.message : this.error.status ? h`This did not open. ${this.error.message}` : "Aurora is not answering. This page keeps trying."}</p>${this.error.status === 404 ? "" : btn("again", "Try again", { cls: "glass" })}</div>`;
+    else body = waiting(d.rows || 5);
+    paint(this.el, h`${top}<div class="body ${this.data ? "" : "early"}" data-k="body">${body}</div>`);
+    document.title = `${title || "…"} · Aurora admin`;
+    if (d.after && this.data) d.after(this);
+  }
+  async load({ quiet = false } = {}) {
+    if (this.busy) { this.more = true; return; }
+    this.busy = true;
+    try {
+      const data = this.def.load ? await this.def.load(this) : {};
+      this.kept.data = data;
+      this.error = null;
+    } catch (e) {
+      if (!(e instanceof Fail)) console.error(e);
+      this.error = e instanceof Fail ? e : new Fail("Something in this page broke.", 500);
+      if (e.status === 403) return lock("Please sign in again.");
+      if (this.data && !quiet && e.status) toast(e.message);
+    } finally { this.busy = false; }
+    if (this.live) this.draw();
+    if (this.more) { this.more = false; if (this.live) this.load({ quiet: true }); }
+  }
+  back() { if (trail.length > 1) history.back(); else location.hash = `#/${this.def.up || ""}`; }
+  soon(wait = 500) { clearTimeout(this.t); this.t = setTimeout(() => this.live && !document.hidden && this.load({ quiet: true }), wait); }
+}
+
+// Home needs only the sheet that came with the page.
+let sheets = null;
+const styles = () => (sheets = sheets || new Promise((done) => {
+  const l = Object.assign(document.createElement("link"), { rel: "stylesheet", href: "/admin/more.css", onload: done, onerror: () => { sheets = null; done(); } });
+  document.head.append(l);
+}));
+
+const go = async () => {
+  if (!signedIn()) return;
+  const path = address();
+  const spot = find(path);
+  if (!spot) { location.replace("#/"); return; }
+  if (here) { here.kept.scroll = scrollY; if (here.def.leave) here.def.leave(here); }
+  let def;
+  if (spot.file !== "home") await styles();
+  try { def = (await import(`/admin/${spot.file}.js`)).default[spot.name]; } catch (e) { console.error(e); toast("That screen could not be opened. Is Aurora running?"); return; }
+  if (path !== address()) return;
+  const back = trail.at(-2) === path;
+  if (back) trail.pop(); else if (trail.at(-1) !== path) trail.push(path);
+  const s = new Screen(path, spot, def);
+  here = s;
+  markPlace(s.place);
+  s.draw();
+  document.getElementById("main").replaceChildren(s.el);
+  scrollTo(0, back ? s.kept.scroll : 0);
+  if (def.enter) def.enter(s);
+  await s.load();
+  if (back && s.live && Math.abs(scrollY - s.kept.scroll) > 40 && scrollY < 40) scrollTo(0, s.kept.scroll);
+};
+const trail = []; // the addresses that led here
+history.scrollRestoration = "manual";
+addEventListener("hashchange", go);
+
+// Every button on every screen is a [data-do]; its screen's `on` does the work.
+app.addEventListener("click", async (e) => {
+  // (the arrow is the browser's Back when that leads there: the list is where it was left)
+  if (e.target.closest("a[data-back]") && trail.at(-2) === here.def.up) { e.preventDefault(); return history.back(); }
+  const el = e.target.closest("[data-do]");
+  if (!el || el.hasAttribute("aria-busy")) return;
+  const name = el.dataset.do;
+  if (name === "search") return openSearch();
+  if (name === "again") return here.load();
+  const fn = here && here.def.on && here.def.on[name];
+  if (!fn) return;
+  e.preventDefault();
+  const s = here;
+  el.setAttribute("aria-busy", "true");
+  try { await fn(el.dataset.id, s, el); } catch (err) { if (!(err instanceof Fail)) console.error(err); toast(err instanceof Fail ? err.message : "That did not work."); }
+  el.removeAttribute("aria-busy");
+});
+for (const kind of ["input", "change"]) {
+  app.addEventListener(kind, async (e) => {
+    const el = e.target.closest(`[data-${kind}]`);
+    const fn = el && here && here.def.on && here.def.on[el.dataset[kind]];
+    if (!fn) return;
+    try { await fn(el.type === "checkbox" ? el.checked : el.value, here, el); } catch (err) { toast(err.message); }
+  });
+}
+
+const openSearch = async () => { await styles(); (await import("/admin/search.js")).open(); };
+addEventListener("keydown", (e) => {
+  if (!signedIn() || e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;
+  if (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.nodeName)) { e.preventDefault(); openSearch(); }
+  else if (e.key === "Escape" && here && (here.def.up || here.def.up === "") && document.activeElement.nodeName !== "INPUT") location.hash = `#/${here.def.up}`;
+});
+
+// ---------- live ----------
+// What a message on the socket makes stale. A screen names the ones it cares
+// about in `news`; it asks again shortly after (many at once count as one).
+let sock = null;
+const listen = () => {
+  try { sock = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}`); } catch { return; }
+  sock.onopen = () => subscribe(sock);
+  sock.onmessage = (e) => {
+    let m;
+    try { m = JSON.parse(e.data); } catch { return; }
+    if (/^(profile|password)/.test(m.type)) forget("people");
+    if (m.type === "library_updated") forget("titles");
+    if (m.type === "profile_request_new") toast(`${m.request && m.request.name ? m.request.name : "Somebody"} wants to join`);
+    if (m.type === "report_new") toast("Somebody reported a problem");
+    const s = here;
+    if (!s || document.hidden) return;
+    if (s.def.heard && s.data) s.def.heard(m, s);
+    if (s.def.news && s.def.news.includes(m.type)) s.soon(/^client|history/.test(m.type) ? 2500 : 500);
+  };
+  sock.onclose = () => { if (signedIn()) setTimeout(() => signedIn() && listen(), 5000); };
+};
+setInterval(() => {
+  const s = here;
+  if (!s || document.hidden || !signedIn()) return;
+  if (s.def.tick && s.data) s.def.tick(s);
+  const every = line.down ? 4 : s.def.every;
+  s.age = (s.age || 0) + 1;
+  if (every && s.age % every === 0) s.load({ quiet: true });
+}, 1000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && here && here.def.every) here.load({ quiet: true }); });
+line.watch = () => {
+  const q = document.getElementById("quiet");
+  if (!q) return;
+  q.textContent = line.down ? "Aurora is not answering. Trying again…" : "";
+  q.classList.toggle("on", !!line.down);
+  if (here && here.data) here.draw();
+};
+
+// ---------- the password ----------
+const lock = (said = "") => {
+  usePassword(null);
+  seen.clear();
+  forget();
+  here = null;
+  if (sock) { sock.close(); sock = null; }
+  for (const d of document.querySelectorAll("dialog")) d.remove();
+  app.className = "locked";
+  app.innerHTML = String(h`<form class="gate">${arc()}<h1>Aurora admin</h1>
+    <label class="field"><span class="sr">Password</span><input type="password" name="password" placeholder="Password" autocomplete="off" required></label>
+    <button class="btn white">Open</button><p class="said" role="alert">${said}</p></form>`);
+  const form = app.querySelector("form");
+  const [input, button, note] = [form.querySelector("input"), form.querySelector("button"), form.querySelector(".said")];
+  input.focus();
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const pw = input.value;
+    if (!pw) return;
+    button.setAttribute("aria-busy", "true");
+    note.textContent = "";
+    usePassword(pw);
+    try {
+      const home = await shared("/api/admin/home", 5000);
+      useClock(home.summary.clock);
+      unlock();
+    } catch (err) {
+      usePassword(null);
+      input.value = "";
+      input.focus();
+      note.textContent = err.status === 403 ? "That is not the password." : err.status ? "Aurora answered with an error. Try again." : "Aurora is not answering. Try again in a moment.";
+      form.classList.remove("no");
+      requestAnimationFrame(() => form.classList.add("no"));
+    }
+    button.removeAttribute("aria-busy");
+  });
+};
+const unlock = () => {
+  app.className = "";
+  app.innerHTML = String(frame());
+  listen();
+  go().then(styles);
+};
+
+lock();
