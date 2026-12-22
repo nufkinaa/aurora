@@ -291,7 +291,7 @@ for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
     // the player, with what needs a server left out
     assert.match(page.url(), /#\/play\/local-[a-z0-9]+\?local=1$/);
     assert.equal((await page.textContent(".player .player-name")).trim(), "Holiday Film");
-    assert.equal((await page.textContent(".player .player-sub")).trim(), "2024");
+    assert.equal((await page.textContent(".player .player-sub")).trim(), "On this device");
     for (const gone of ["AirPlay", "Episodes", "Next episode"]) assert.equal(await page.locator(`${player.ctrl(gone)}:not(.hidden)`).count(), 0, `${gone} is not offered for a local film`);
     assert.deepEqual((await player.menu(page, "Settings")).map((i) => i.text).filter((t) => /together|wrong/.test(t)), []);
     await player.closePanel(page);

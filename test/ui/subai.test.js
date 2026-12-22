@@ -65,14 +65,13 @@ const ui = suite({
   },
 });
 
-// every toast the page shows, from the start
-const recordToasts = (page) => page.addInitScript(() => {
-  window.__toasts = [];
+// every line of news the player shows, from the start
+const recordNews = (page) => page.addInitScript(() => {
+  window.__news = [];
   const watch = () => {
-    const root = document.getElementById("toasts");
-    if (!root) return setTimeout(watch, 50);
-    new MutationObserver(() => { for (const n of root.children) { const t = n.textContent; if (!window.__toasts.includes(t)) window.__toasts.push(t); } })
-      .observe(root, { childList: true, subtree: true });
+    if (!document.documentElement) return setTimeout(watch, 20);
+    new MutationObserver(() => { const n = document.querySelector(".player .player-note"); if (n && n.textContent && !window.__news.includes(n.textContent)) window.__news.push(n.textContent); })
+      .observe(document.documentElement, { childList: true, subtree: true });
   };
   watch();
 });
@@ -89,12 +88,12 @@ const hebrewViewer = async (api, freshProfile) => {
 ui.test("desktop: no Hebrew anywhere — told it is being translated, then עברית (AI) arrives while the film plays and switches on", async ({ page, srv, signIn, freshProfile, api }) => {
   const me = await hebrewViewer(api, freshProfile);
   await signIn(me);
-  await recordToasts(page);
+  await recordNews(page);
   await player.open(page, srv, srv.films.he);
   // (the panel has the English track, and soon the translation)
-  await page.waitForFunction(() => window.__toasts.some((t) => t.includes("Hebrew subtitles translated with AI — switched on")), null, { timeout: 60000 });
-  const toasts = await page.evaluate(() => window.__toasts);
-  assert.ok(toasts.some((t) => t.includes("No Hebrew subtitles yet — translating with AI, ready in a few minutes")), JSON.stringify(toasts));
+  await page.waitForFunction(() => window.__news.some((t) => t.includes("Hebrew subtitles are here")), null, { timeout: 60000 });
+  const news = await page.evaluate(() => window.__news);
+  assert.ok(news.some((t) => t.includes("No Hebrew subtitles yet.")), JSON.stringify(news));
   // still playing — nothing reloaded
   assert.equal(await page.evaluate(() => !document.querySelector(".player video").paused), true);
   await page.waitForFunction(() => { const t = [...document.querySelector(".player video").textTracks].find((x) => x.mode === "showing"); return t && t.cues && t.cues.length >= 40; }, null, { timeout: 20000 });

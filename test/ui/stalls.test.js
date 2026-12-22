@@ -24,7 +24,7 @@ const reported = (page) => page.evaluate(async () => {
   return [...tel._state.book.seen];
 });
 
-ui.test("Home is accepted and never answered: the skeleton, then \"Couldn't load the library\" with Try again at 45 s — and Try again works", async ({ page, goto, signIn, freshProfile }) => {
+ui.test("Home is accepted and never answered: the skeleton, then \"Aurora is out of reach\" with Try again at 45 s — and Try again works", async ({ page, goto, signIn, freshProfile }) => {
   await signIn(await freshProfile());
   await page.clock.install();
   const home = await hold(page, "**/api/home?*");
@@ -41,7 +41,7 @@ ui.test("Home is accepted and never answered: the skeleton, then \"Couldn't load
   await page.clock.fastForward(6000);
   const empty = page.locator("#app .empty");
   await empty.waitFor();
-  assert.match(await empty.textContent(), /Couldn't load the library/);
+  assert.match(await empty.textContent(), /Aurora is out of reach/);
   assert.equal(await page.locator("#app .empty button", { hasText: "Try again" }).count(), 1);
   // the rest of the app is alive around it
   assert.equal(await page.locator("#nav .nav-item").first().isVisible(), true);
@@ -80,12 +80,12 @@ ui.test("the history read never answers: boot goes on after 20 s instead of a bl
   const before = history.count;
   await goto(`#/play/${lib.film1.id}`, { wait: false });
   await page.waitForFunction((n) => true, null);
-  for (let i = 0; i < 3 && !(await page.evaluate(() => document.getElementById("toasts").innerText.includes("Couldn't read your watch history"))); i++) {
+  for (let i = 0; i < 3 && !(await page.evaluate(() => document.getElementById("toasts").innerText.includes("couldn't read where you were"))); i++) {
     await page.waitForTimeout(400);
     await page.clock.fastForward(21000);
     await page.waitForTimeout(400);
   }
-  await page.waitForFunction(() => document.getElementById("toasts").innerText.includes("Couldn't read your watch history"));
+  await page.waitForFunction(() => document.getElementById("toasts").innerText.includes("couldn't read where you were"));
   assert.ok(history.count - before >= 2, `the read is tried again before giving up (${history.count - before} read(s) on opening)`);
   await player.playing(page, { id: lib.film1.id });
   assert.equal(await page.locator(".player .player-note", { hasText: "From" }).count(), 0, "nothing to resume from");
