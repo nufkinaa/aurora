@@ -3,10 +3,11 @@
 Run from tv-native/:  python tools/gen_ambient.py
 
 This is a direct transcription of public/css/base.css, not an interpretation of
-it. The fixed layers behind every page there:
+it. Three fixed layers sit behind every page there:
 
     html::before   violet bloom   radial-gradient(46% 42% at 70% 16%, --wash-hi, transparent 62%)
     html::after    cooler bloom   radial-gradient(44% 40% at 24% 84%, --wash-lo, transparent 60%)
+    body::before   film grain, static, opacity .032
 
 THE GEOMETRY IS THE WHOLE THING, AND IT IS EASY TO GET WRONG.
 Both bloom layers are `inset: -25%`, so each layer is **150% of the viewport**
@@ -27,11 +28,19 @@ that bake peaked at RGB (50,43,112) where nothing on the real page exceeds
 (17,26,41). It was roughly three times too strong and in the wrong places. Hence
 this rewrite: exact tokens, exact geometry, no editorialising.
 
-ambient.png is the blooms over the page colour, 480x270, stretched to fit: a gradient this soft
-has no detail to lose. The rest below are the veils, fades and shades baked from the same colours.
+Output is two files, because they scale differently:
+
+  ambient.png       the blooms over the page colour, 480x270, stretched to fit.
+                    A gradient this soft has no detail to lose.
+  ambient-grain.png a 160x160 grain tile, repeated at 1:1 on any panel.
+
+Baking the grain INTO the wash forces the wash to ship at full resolution (noise
+defeats PNG compression and turns to mush when stretched): the combined 960x540
+file came out at 528 KB against 21 KB for the pair.
 """
 import math
 import os
+import random
 
 from PIL import Image
 
@@ -40,6 +49,8 @@ os.makedirs(ASSETS, exist_ok=True)
 
 W, H = 480, 270
 BG = (11, 12, 20)  # --bg / colors.bg
+GRAIN_TILE = 160   # body::before's background-size
+GRAIN = 0.032      # body::before's opacity
 
 # The layer is 150% of the viewport (inset: -25%). Everything below is expressed
 # in layer fractions and converted once, so the CSS numbers stay readable.
@@ -152,10 +163,36 @@ for name, hero in HERO.items():
     veil.save(path, optimize=True)
     print(f'{name}: {os.path.getsize(path) / 1024:.1f} KB  (art gone by {hero * 0.87 * 100:.0f}%)')
 
-# Smoothstep: a ramp whose ends show no line.
+# The grain tile. White noise in the alpha channel; the view draws it at GRAIN
+# opacity. Deterministic so regenerating never changes the asset.
+random.seed(11)
+tile = Image.new('RGBA', (GRAIN_TILE, GRAIN_TILE))
+tile.putdata([(255, 255, 255, random.randint(0, 255))
+              for _ in range(GRAIN_TILE * GRAIN_TILE)])
+path = os.path.join(ASSETS, 'ambient-grain.png')
+tile.save(path, optimize=True)
+print(f'ambient-grain.png: {os.path.getsize(path) / 1024:.1f} KB  (draw at opacity {GRAIN})')
+
+# ---- the title page's picture edges ----------------------------------------
+# Detail confines the picture to the upper right; these two ramps melt its left
+# edge and its foot into the page colour. Smoothstep, so neither end shows a
+# line. (RN's experimental_backgroundImage gradients did not render on the Mi
+# TV — a stretched PNG always does.)
 def smooth(t):
     return t * t * (3 - 2 * t)
 
+
+# 64x64, not 256x1: the Mi TV's image pipeline drew the one-pixel-high
+# ramps as nothing at all; a square tile stretches fine (the veils are 480x270).
+edge = Image.new('RGBA', (64, 64))
+edge.putdata([(BG[0], BG[1], BG[2], round(255 * (1 - smooth(x / 63)))) for _ in range(64) for x in range(64)])
+path = os.path.join(ASSETS, 'edge-ramp.png')
+edge.save(path, optimize=True)
+foot = Image.new('RGBA', (64, 64))
+foot.putdata([(BG[0], BG[1], BG[2], round(255 * smooth(y / 63))) for y in range(64) for _ in range(64)])
+path = os.path.join(ASSETS, 'foot-ramp.png')
+foot.save(path, optimize=True)
+print('edge-ramp.png / foot-ramp.png baked')
 
 # ---- the shelves' left fade -------------------------------------------------
 # A card that has slid past a row's left edge used to end in a hard cut under
@@ -165,7 +202,6 @@ def smooth(t):
 # where the cards begin. Smoothstep, so neither end shows a line. The colour is
 # a shade warmer than --bg so it sits in the ambient instead of under it.
 FADE = (13, 14, 24)
-# (64x64, not 256x1: the Mi TV drew one-pixel-high ramps as nothing at all.)
 rowfade = Image.new('RGBA', (64, 64))
 rowfade.putdata([(FADE[0], FADE[1], FADE[2], round(255 * (1 - smooth(x / 63)))) for _ in range(64) for x in range(64)])
 path = os.path.join(ASSETS, 'row-fade.png')
@@ -240,7 +276,8 @@ print(f'detail-mask.png: {os.path.getsize(path) / 1024:.1f} KB')
 # the side ramp is sampled where each texel's centre falls on the screen,
 # exactly as the GPU's bilinear filter would have sampled the stretched
 # 512x1 strip there (it is zero beyond 58% of its width, so the 72% box edge
-# never shows).
+# never shows). tools/check_baked.py composites the old pair and the new file
+# the way the device draws them and reports the difference.
 SIDE_BOX = 0.72  # Home.tsx styles.artSide width
 
 

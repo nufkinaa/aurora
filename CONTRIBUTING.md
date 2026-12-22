@@ -15,7 +15,7 @@ cp .env.example .env                 # set AURORA_ADMIN_PASSWORD
 npm start                            # http://localhost:4000
 ```
 
-Website changes (`public/`) show on a refresh. Server changes need a restart. ffmpeg, aria2 and Tesseract are optional; without them the parts that need them are off. The apps have their own guide: [tv-native/README.md](tv-native/README.md).
+Website changes (`public/`) show on a refresh. Server changes need a restart. ffmpeg, aria2 and Tesseract are optional; without them the parts that need them are off. The apps have their own guide: [docs/apps.md](docs/apps.md).
 
 ## Before you open a pull request
 

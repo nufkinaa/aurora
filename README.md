@@ -76,7 +76,7 @@ To keep it running after a crash or a reboot, start it through its keeper: [docs
 
 - **Phones and computers**: open the server's address. Installing to the Home Screen, saving titles and notifications need HTTPS, so put a proxy with a certificate in front ([how](docs/operations.md#behind-a-reverse-proxy)).
 - **Android TV**: open `<server>/download` in the TV's browser or the Downloader app. **Android phone**: `<server>/download/phone`.
-- The apps have their server's address built in, and the ones in this repository look for the author's. To use them with yours, change one line and build them: [tv-native/README.md](tv-native/README.md). The website works everywhere without that.
+- The apps have their server's address built in, and the ones in this repository look for the author's. To use them with yours, change one line and build them: [docs/apps.md](docs/apps.md). The website works everywhere without that.
 
 ### Before you open it to the internet
 
@@ -106,7 +106,7 @@ flowchart LR
 
 Four runtime packages (`express`, `compression`, `ws`, `webtorrent`), no front-end framework.
 
-**Guides**: [settings](docs/configuration.md) · [running it](docs/operations.md) · [nufurora.com](docs/nufurora.md) · [downloads](docs/downloads.md) · [drives](docs/storage-drives.md) · [children mode](docs/children-mode.md) · [recommendations](docs/recommender.md) · [usage stats](docs/analytics.md) · [Clipwave API](docs/clipwave-api.md) · [logo](docs/brand/README.md)
+**Guides**: [settings](docs/configuration.md) · [running it](docs/operations.md) · [the apps](docs/apps.md) · [nufurora.com](docs/nufurora.md) · [downloads](docs/downloads.md) · [drives](docs/storage-drives.md) · [children mode](docs/children-mode.md) · [recommendations](docs/recommender.md) · [usage stats](docs/analytics.md) · [Clipwave API](docs/clipwave-api.md) · [logo](docs/brand/README.md)
 
 Want to help? [CONTRIBUTING.md](CONTRIBUTING.md).
 
