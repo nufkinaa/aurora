@@ -1,78 +1,30 @@
-// AirPlay from the web player (2026-10-17, Matan: "Airplay do not work";
-// 2026-10-26, Matan again, iPhone: "it shows that it's a sound file and not a
-// video, and it still gets stuck").
-//
-// HOW AIRPLAY VIDEO WORKS, and why it did not. Safari does not send the
-// picture to an Apple TV: it sends the ADDRESS of the media, and the Apple
-// TV fetches it itself. Three things followed from that, and each one broke it:
-//
-//  1. A stream built by hls.js has no address. On a Mac and an iPad the
-//     player feeds the <video> through ManagedMediaSource / MediaSource — a
-//     blob: URL that means nothing on another device. hls.js even switches
-//     AirPlay off on such an element (it sets disableRemotePlayback, which
-//     WebKit requires for a ManagedMediaSource with no AirPlay alternative),
-//     so the button never appeared there. Only an iPhone (native HLS) and a
-//     file played as the file had an address at all.
-//  2. The Apple TV has none of the sender's credentials. On a server that
-//     requires sign-in every request it made was refused (401). So it is
-//     handed an AirPlay LINK: /air/<token>/stream/… — signed, expiring, for
-//     this one title only (src/lib/airtoken.js, POST /api/airplay/link).
-//  3. What it is handed must be something it plays: H.264 / HEVC (fMP4 with
-//     the hvc1 tag) with AAC or Dolby audio, in an MP4 file or an HLS stream.
-//     MKV, AVI and the like go through the server's jit stream (fMP4
-//     segments, AAC audio), and a codec the Apple TV can't decode (AV1, VP9,
-//     10-bit H.264…) through the full H.264 encode.
-//     Subtitles the page draws never reach the TV: a subtitle that is ON is
-//     sent in a master playlist that carries it as an HLS subtitle rendition
-//     (routes/stream.js "/stream/airplay/…").
-//
-// THE IPHONE (2026-10-26). An iPhone plays HLS natively: the element holds a
-// plain address, and the moment AirPlay is picked — the player's button, the
-// fullscreen controls, Control Center, Screen Mirroring — iOS hands THAT
-// address to the TV. On a server that requires sign-in (nufurora.com does)
-// it is the session's address, the TV is refused it, and the switch to the
-// link (below, "when the element starts playing to a wireless target") came
-// only after iOS had already given up on the picture: the TV got the sound
-// alone, with the lock-screen card (title, show, "Aurora", the poster) that
-// makes it look like a song. So on an element that plays a plain address
-// the link goes on BEFORE AirPlay: as soon as Safari says a TV is in reach,
-// the element is moved to the link's twin of exactly what it plays (the
-// same stream, the same segments, the same spot — `retarget`), and every
-// later start of a local stream on it uses the twin too. When AirPlay
-// starts, the TV is given an address it can fetch, and nothing on the
-// element has to change during the hand-over.
-//
-// WHAT HAPPENS NOW.
-//  - The button shows when Safari says a target is in reach
-//    (webkitplaybacktargetavailabilitychanged). On an hls.js element the
-//    receiver's address is also attached as an AirPlay ALTERNATIVE <source>
-//    after hls.js's own (WebKit's documented way to AirPlay a
-//    ManagedMediaSource), and remote playback is allowed again — so Safari's
-//    own AirPlay menus (Control Center, the macOS menu bar) work too.
-//    localStorage["aurora-airplay-alt"] = "0" turns that part off.
-//    On an element that plays a plain address (an iPhone), the twin above;
-//    localStorage["aurora-airplay-twin"] = "0" turns that part off.
-//  - When the element starts playing to a wireless target
-//    (webkitcurrentplaybacktargetiswirelesschanged): an element that already
-//    plays an address the TV can fetch (the twin, or anything on an open
-//    server) is left as it is — unless a subtitle is on here, which only the
-//    master playlist carries. Anything else (hls.js) is switched to the
-//    receiver's address at the current position: hls.js is taken off, and
-//    the element plays the link. Every seek is then a plain seek of the
-//    element (all receiver sources are the whole film on one timeline).
-//  - "Playing on the TV" comes with a way out for a TV that shows no picture
-//    (one that can't decode the file's video — an older Apple TV and HEVC):
-//    the full H.264 encode, which every Apple TV plays.
-//  - An error from the TV: the stream without the subtitle (when the master
-//    was the change), then a fresh link, then the H.264 encode, then a word.
-//  - When AirPlay stops, the player goes back to what it was playing, at
-//    the position the TV reached.
-//  - A title that cannot be sent says why, instead of failing on the TV.
-//
-// NOT TESTED ON AN APPLE DEVICE (no Mac, iPhone or Apple TV in reach): the
-// logic is tested with WebKit's API stubbed (test/airplay-client.test.js,
-// test/ui/airplay.test.js — the twin on Chrome's own native HLS with an
-// iPhone's user agent), and docs/qa/airplay/ has the steps to try it for real.
+// AirPlay from the web player. Safari does not send the picture to an Apple TV, it sends the
+// ADDRESS of the media, and the TV fetches it itself. So:
+// 
+//  1. hls.js's stream has no address (a blob:), and hls.js turns AirPlay off on
+//     such an element. The receiver's address is attached as an alternative
+//     <source> after hls.js's own, so the button and Safari's menus work
+//     (localStorage["aurora-airplay-alt"] = "0": off).
+//  2. The TV has no sign-in. It gets an AirPlay LINK, /air/<token>/stream/…:
+//     signed, expiring, for this one title (src/lib/airtoken.js).
+//  3. It must be something the TV plays: H.264 or HEVC (fMP4, hvc1) with AAC or
+//     Dolby sound. MKV and the like go through the jit stream, codecs it cannot
+//     decode through the H.264 encode, and a subtitle that is ON through a
+//     master playlist that carries it (routes/stream.js "/stream/airplay/…").
+// 
+// THE IPHONE plays HLS natively, and iOS hands the element's plain address to the TV the moment
+// AirPlay is picked, from any menu. With sign-in required the TV is refused it, and a switch
+// after that is too late (sound without picture). So as soon as a TV is in reach the element
+// moves to the link's TWIN of what it plays: same stream, same spot (`retarget`), and later
+// starts use the twin too (localStorage["aurora-airplay-twin"] = "0": off).
+// 
+// When the element starts playing to a TV: an address the TV can fetch stays (unless a subtitle
+// is on); hls.js is taken off and the element plays the link. An error from the TV: without the
+// subtitle, then a fresh link, then the H.264 encode, then a word. When AirPlay stops, the
+// player returns to what it played, at the TV's position.
+// 
+// NOT TESTED ON AN APPLE DEVICE: the logic is tested with WebKit's API stubbed;
+// docs/qa/airplay/ has the steps for a real one.
 
 // ---------- what the receiver can play ----------
 const APPLE_AUDIO = new Set(["aac", "mp3", "ac3", "eac3", "alac"]);
@@ -104,13 +56,10 @@ const ownSubs = (item) => {
   return own;
 };
 
-// The stream the RECEIVER should play, for this title as it is playing here:
-//   { path, type, kind: "direct" | "hls" }  or  { error, message }
-// `audioIdx`: the audio track playing here (0 = the first); `subIdx`: the
-// subtitle showing here (index into item.subtitles, -1 for none).
-// `simple`: the full H.264 encode, whatever the file is (the way out for a
-// TV that cannot decode the file's own video) — null when there is no such
-// stream for this title.
+// The stream the RECEIVER should play for this title: { path, type, kind: "direct" | "hls" } or
+// { error, message }. `audioIdx` the sound playing here, `subIdx` the subtitle (-1 none),
+// `simple` the full H.264 encode for a TV that cannot decode the file's own video (null when
+// there is none).
 export const receiverSource = (item, { audioIdx = 0, subIdx = -1, simple = false } = {}) => {
   if (!item) return { error: "none", message: MESSAGES.none };
   if (item._offline) return { error: "offline", message: MESSAGES.offline };
@@ -145,10 +94,8 @@ export const receiverSource = (item, { audioIdx = 0, subIdx = -1, simple = false
   if (!simple && fileBox(item.container) && vOk && aOk && audioIdx === 0 && !showing) {
     return { path: `/stream/video/${id}`, type: "video/mp4", kind: "direct" };
   }
-  // A subtitle on here: the master playlist that carries the title's own
-  // subtitles, that one on. With none on, the plain stream — the most
-  // ordinary thing an Apple TV is ever handed (2026-10-26: the master is the
-  // one part of this the receiver has never been seen to accept).
+  // A subtitle on here: the master playlist that carries it. None: the plain stream, the most
+  // ordinary thing an Apple TV is handed.
   if (showing) {
     return { path: `/stream/airplay/${id}/master.m3u8?${q}&sub=${subIdx}`, type: "application/x-mpegURL", kind: "hls" };
   }
@@ -197,21 +144,14 @@ const STEPS_RESET_MS = 10 * 60 * 1000;
 // twin up for this player (back to the plain address).
 const LOCAL_RETRY_MS = 60 * 1000;
 
-// ---------- the controller ----------
-// video: the player's <video>; item: the title.
-// link(path) -> Promise<{ url, expiresAt, needed }> (api.airplayLink)
-// hooks (all optional but leave/back):
-//   pos()            the film position now (seconds)
-//   audioIdx()       the audio track playing here
-//   subIdx()         the subtitle showing here, -1 for none
-//   src()            the plain address the element plays (no hls.js, not a
-//                    blob:) — null when there is none
-//   retarget(url)    play `url` on the element in place of what it plays — the
-//                    same stream at another address: same spot, same state
-//   leave()          take the local stream off the element; returns what it was (a snapshot)
-//   back(snap, pos, playing)  put it back, at `pos`
-//   toast(text, icon, action), track(feature), onAvailable(bool), onActive(bool)
-// env: { win, now } for tests.
+// The controller. link(path) -> Promise<{ url, expiresAt, needed }> (api.airplayLink). hooks
+// (only leave and back are required):
+//   pos() audioIdx() subIdx()  what plays here now
+//   src()            the plain address the element plays, null for hls.js / blob:
+//   retarget(url)    the same stream at another address, same spot and state
+//   leave()          take the local stream off -> a snapshot
+//   back(snap, pos, playing)  put it back at `pos`
+//   toast, track, onAvailable, onActive
 export const createAirplay = ({ video, item, link, hooks = {}, env = {} }) => {
   const win = env.win || (typeof window !== "undefined" ? window : {});
   const now = env.now || (() => Date.now());
@@ -229,10 +169,9 @@ export const createAirplay = ({ video, item, link, hooks = {}, env = {} }) => {
   let available = false;
   let prepared = null; // { src, url, at, expiresAt, needed } | { error, message, src? }
   let preparing = null;
-  // { pending } while the link is being asked for; then
-  // { kept: true, url }            the element plays on as it was (the TV fetches it too)
-  // { kept: false, snap, url, base } the element was switched to `url` for the TV
-  // plus the steps taken for its errors: baseTried, fresh, simple, stepAt
+  // { pending } while the link is asked for; then { kept: true, url } (the element plays on) or
+  // { kept: false, snap, url, base } (switched for the TV), plus the steps taken for its
+  // errors: baseTried, fresh, simple, stepAt
   let active = null;
   let alt = null; // our <source>
   let destroyed = false;
@@ -300,10 +239,8 @@ export const createAirplay = ({ video, item, link, hooks = {}, env = {} }) => {
       })
       .catch(failure);
 
-  // ---- the AirPlay alternative <source> beside hls.js's ManagedMediaSource ----
-  // hls.js attaches a ManagedMediaSource as a <source> child (and turns remote
-  // playback off). WebKit AirPlays such an element when a second <source>
-  // names an address the receiver can fetch: then remote playback may be on.
+  // hls.js attaches a ManagedMediaSource as a <source> child. WebKit AirPlays such an element
+  // when a second <source> names an address the receiver can fetch.
   const mmsSource = () => {
     const first = video.querySelector ? video.querySelector("source") : null;
     return first && /^blob:/i.test(first.src || "") ? first : null;
@@ -323,17 +260,13 @@ export const createAirplay = ({ video, item, link, hooks = {}, env = {} }) => {
     try { video.disableRemotePlayback = false; } catch {}
   };
 
-  // ---- the twin: a plain address, moved onto the link before AirPlay ----
-  // Only where it is needed and can work: a TV is in reach, the server
-  // requires sign-in (an open server's plain address plays for the TV as it
-  // is), and the link is on an address the TV can reach.
+  // The twin: only where a TV is in reach, the server requires sign-in, and the link is on an
+  // address the TV can reach.
   const twinReady = () =>
     supported && available && !destroyed && !twinDead && twinOn() && !isLocal() &&
     !!prepared && !prepared.error && prepared.needed && !!tokenOf(prepared.url);
-  // The link's twin of a plain address of THIS page — or null. On the
-  // link's own origin: the page's (the phone fetches it as well as the TV),
-  // or, for a page opened as localhost on the server machine, the server's
-  // home-network address, which that machine reaches as well as the TV.
+  // The link's twin of a plain address of THIS page, or null. On the page's own origin, or, for
+  // a page opened as localhost, the server's home-network address.
   const twinOf = (addr) => {
     if (!twinReady()) return null;
     const inner = streamPathOf(addr, origin());
@@ -454,12 +387,8 @@ export const createAirplay = ({ video, item, link, hooks = {}, env = {} }) => {
     h.back(a.snap, pos, playing);
   };
 
-  // The receiver could not play what it was given (the element reports the
-  // error while it plays to the TV). One step each, in this order: the same
-  // stream without the subtitle (when the master was the change); a fresh
-  // link to what it plays (the old one may have expired, or the server
-  // restarted); the H.264 encode every Apple TV decodes; then a word.
-  // Returns true when it was AirPlay's.
+  // The receiver could not play what it was given: one step each, without the subtitle, a fresh
+  // link, the H.264 encode, then a word. true when the error was AirPlay's.
   const onError = () => {
     if (!active || active.pending) return false;
     const a = active;
@@ -492,10 +421,9 @@ export const createAirplay = ({ video, item, link, hooks = {}, env = {} }) => {
     return true;
   };
 
-  // The phone's OWN stream on its twin stopped (not on AirPlay): the link
-  // expired, or the server restarted (its links end with it). A fresh link,
-  // the same stream, the same spot; failing again within a minute, the plain
-  // address for the rest of this player. Returns true when it was the twin's.
+  // The phone's OWN stream on its twin stopped: the link ended. A fresh link at the same spot;
+  // failing again within a minute, the plain address for the rest of this player. true when the
+  // error was the twin's.
   const recover = () => {
     if (active || destroyed) return false;
     const cur = h.src();

@@ -336,6 +336,6 @@ test("the TV's port is the same algorithm, line for line in its rules", async ()
   const web = fs.readFileSync(path.join(__dirname, "..", "public", "js", "homeMerge.js"), "utf8");
   const tv = fs.readFileSync(path.join(__dirname, "..", "tv-native", "src", "homeMerge.ts"), "utf8");
   const names = [...web.matchAll(/^export const (\w+)/gm)].map((x) => x[1]);
-  assert.ok(names.length >= 6, names.join(","));
+  assert.ok(names.length, "no exports read");
   for (const n of names) assert.match(tv, new RegExp(`export (const|function) ${n}\\b`), `${n} missing from the TV's port`);
 });

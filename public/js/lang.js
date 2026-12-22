@@ -1,14 +1,9 @@
-// The household's three subtitle / audio languages, told from a track.
-// PURE — no imports, no DOM. tv-native/src/lang.ts is this file with types;
-// src/profiles.js carries the same rule in miniature for the server's
-// whitelist. Change one, change all three (test/subpick.test.js holds them
-// together).
-//
-// Why it exists (2026-10-08): the player used to remember the subtitle you
-// picked as the track's own LABEL — "Hebrew 2", "English - SDH", "English 9" —
-// and find it again by exact equality, so "Hebrew 2" never matched an episode
-// that only had "Hebrew". elia: "we should remember Hebrew and English and
-// Russian that's ok." So what is remembered is the LANGUAGE, for those three.
+// The household's three subtitle / audio languages, told from a track. PURE.
+// tv-native/src/lang.ts is this file with types; src/profiles.js has the rule in miniature.
+// Change one, change all three (test/subpick.test.js).
+// 
+// What is remembered is the LANGUAGE, not the track's label: "Hebrew 2" would not match an
+// episode that only has "Hebrew".
 
 // Language tags as they arrive: ISO 639-1 ("he"), 639-2 ("heb"), the old "iw".
 const CODES = { he: "he", heb: "he", iw: "he", en: "en", eng: "en", ru: "ru", rus: "ru" };
@@ -42,10 +37,8 @@ const wordLang = (text) => {
 };
 const CODE_SHAPED = /^[a-z]{2,3}(?:[-_][a-z0-9]+)*$/i;
 
-// A subtitle or audio track → "he" | "en" | "ru" | null.
-// The track's language tag decides when it has one (a tag for ANOTHER language
-// is an answer too: null). Library tracks carry no tag at all, only the label
-// the scanner made — so the label is read next.
+// A subtitle or audio track -> "he" | "en" | "ru" | null. Its language tag decides when it has
+// one (another language: null); library tracks have only a label.
 export const langOf = (track) => {
   if (!track) return null;
   const tag = String(track.lang || track.language || "").trim();
@@ -65,10 +58,8 @@ export const langOf = (track) => {
   return wordLang(label);
 };
 
-// What is stored as `subPick`, read back: "off" | "he" | "en" | "ru" | null.
-// Reads every shape an older build wrote — a tag ("eng"), a label ("Hebrew 2",
-// "English - SDH") — and ignores what it cannot place (null = nothing
-// remembered).
+// The stored `subPick` read back: "off" | "he" | "en" | "ru" | null. Reads what older builds
+// wrote too (a tag, a label).
 export const normPick = (value) => {
   if (typeof value !== "string") return null;
   const v = value.trim();
@@ -77,18 +68,12 @@ export const normPick = (value) => {
   return langCode(v) || langOf({ label: v });
 };
 
-// What a hand-picked subtitle track is remembered as: "off" for none, its
-// language when it is one of the three, else null — NOT remembered. A French
-// or untagged "Track 4" pick is a one-off for this title: it neither replaces
-// nor clears the household language, which would otherwise be lost to one
-// curious press.
+// What a hand-picked subtitle is remembered as: "off", its language when it is one of the
+// three, else null: a one-off that neither replaces nor clears the household language.
 export const pickOf = (track) => (track ? langOf(track) : "off");
 
-// How good a default a track is, within its language: 0 a full track,
-// 1 SDH / closed captions (sound descriptions nobody asked for), 2 forced /
-// signs / commentary (only part of the dialogue).
-// The server's flags (forced / sdh, src/media/subnames.js) count as much as
-// the words — they only add to what the label says.
+// How good a default a track is within its language: 0 full, 1 SDH, 2 forced / signs /
+// commentary. The server's flags (src/media/subnames.js) count with the label's words.
 export const trackRank = (track) => {
   const l = String((track && track.label) || "");
   if ((track && track.forced === true) || /forced|(?:^|[^a-z])signs?(?:[^a-z]|$)|songs|commentary/i.test(l)) return 2;
@@ -96,13 +81,8 @@ export const trackRank = (track) => {
   return 0;
 };
 
-// The index of the best track in `lang`, -1 when the title has none.
-// Best = lowest rank; among equals the one the server marked ★ ("Matches
-// this release": lined up with this file's audio, or the file's own track —
-// src/media/scanner.js starBest), then the FIRST in the list, which is what
-// the players always did (findIndex) and what the server's ordering means:
-// sidecar / fetched files before the file's embedded streams, "Hebrew" before
-// "Hebrew 2". The same rule on the TV (tv-native/src/lang.ts).
+// The index of the best track in `lang`, -1 for none: the lowest rank, then the one the server
+// starred (src/media/scanner.js starBest), then the first listed. The same rule on the TV.
 export const bestTrackIndex = (tracks, lang) => {
   let best = -1;
   let rank = 9;

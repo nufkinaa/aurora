@@ -1,15 +1,9 @@
-// THE detail page — one page per title, whether it is on disk, streamable, or
-// both (unified 2026-07-27; there used to be a separate library page and
-// Discover page, which meant a downloaded show and a streamable show looked like
-// two different things).
-//
-// It is entered two ways and fills in the other half itself:
-//   #/movie/:libId, #/show/:libId   → local copy first; the IMDb id is resolved
-//                                     (/api/imdb-for) so sources still show up
-//   #/discover/:type/:imdbId        → stream metadata first; the library is
-//                                     searched by title for a copy you own
-//
-// Local episodes play straight away; anything you don't have offers sources.
+// The title page: one page per title, on disk, streamable or both. Entered two ways, and it
+// fills in the other half itself:
+//   #/movie/:libId, #/show/:libId   the local copy first; /api/imdb-for finds
+//                                   the IMDb id, so sources show up too
+//   #/discover/:type/:imdbId        the metadata first; the library is searched
+//                                   by title for a copy
 import { el, icons, fmtDuration, fmtClock, fmtBytes, fmtAirDate, resolveAirStates, toast, artUrl, formatBadges, formatPills, restoreScrollY, rerenderInPlace, keptScrollFor, smooth, haptic, openDialog, setBusy, emptyState, reducedMotion } from "../ui.js";
 import { api, forgetWarm } from "../api.js";
 import { playOnButton } from "../remote.js"; // [phone-remote]
@@ -156,10 +150,8 @@ const dlFace = (job) => {
   }
 };
 
-// Paint a download button from a job. Kept separate from the row so the live
-// WebSocket updates can repaint in place without rebuilding anything.
-// Three bouncing dots, so "we're working on it" reads as motion rather than a
-// button that has frozen. Built once and reused; the CSS does the animating.
+// Paints a download button from its job, in place, so live updates rebuild nothing. The three
+// dots move by CSS.
 const DOTS_HTML = '<i></i><i></i><i></i>';
 
 const paintDl = (btn, job) => {
@@ -205,12 +197,9 @@ const paintDl = (btn, job) => {
   }
 };
 
-// ---------- plain-language guidance for the sources list ----------
-// The ★ BEST pick gets one honest line ("starts in about 6s · 1080p · 2.1 GB
-// · 340 seeders"); every other row can say, on focus, what it gives up
-// against that pick. Estimates are heuristics from what the list already
-// knows (seeders, size, pack/CAM flags, and whether THIS device decodes the
-// codec) — meant to set expectations, not to be exact.
+// Plain-language guidance for the sources: the best pick gets one line ("starts in about 6s ·
+// 1080p · 2.1 GB"), every other says on focus what it gives up against it. Rough estimates from
+// what the list knows.
 const fmtGb = (bytes) =>
   bytes ? `${(bytes / 1024 ** 3).toFixed(bytes >= 10 * 1024 ** 3 ? 0 : 1)} GB` : null;
 const needsConvert = (s) =>
@@ -256,32 +245,18 @@ const whyNotBest = (s, best) => {
   return r;
 };
 
-// A copy made before the film is out at home (the server reads it off the
-// release name — src/media/releasekind.js — and sends `warning`, e.g. "CAM —
-// filmed in a cinema"). The confirm's words live in js/releaseWords.js,
-// shared with "Get another version" and the TV app's (tv-native/src/
-// releaseWords.ts), to the letter.
+// A copy made before the film is out at home (src/media/releasekind.js sends `warning`). The
+// confirm's words: js/releaseWords.js, the same as the TV app's.
 const earlyWhy = (s) => (s.warning && s.warning.split(" — ")[1]) || "a cinema recording";
 export { EARLY_CONFIRM };
 
-// A source card (reused for movies and episodes). Pressing the card SAVES the
-// source to the library — that is the flow Aurora wants (elia: "make the flow
-// of saving a movie and watching it after it downloaded a lot easier and
-// clearer"): instant start, full quality, every device. The rail at the end
-// shows the download's state and is the same press. A small "Stream" pill is
-// the side door for right now. A source that is already downloaded plays the
-// library copy when pressed. `onDownload` requests the server-side download;
-// `job` is its current state; `best` is the ★ BEST pick, for the "why not
-// this one" line.
+// A source card, for films and episodes. Pressing it SAVES the source to the library (or plays
+// the copy already here); the small Stream pill plays it right now. `job` is the download's
+// state, `best` the best pick.
 const sourceRow = (stream, onPlay, onDownload, job, best = null) => {
   let jobNow = job;
-  // ONE LINE PER SOURCE (redrawn 2026-10-06 — elia: "rework how the stream
-  // options look… more aligned with all of our other design… tone down all
-  // the unnecessary text"). A card reads left to right: the quality, what the
-  // copy IS in plain words (BluRay · H.265 · DD+), its size and how well it
-  // is seeded — then the two things you can do with it, Stream and Save. The
-  // release's file name, the paragraph of advice and the per-row "vs ★ BEST"
-  // sentences are gone from the page; the advice lives in the tooltips.
+  // One line per source: quality, what the copy is in plain words, size and seeds, then Stream
+  // and Save. The advice is in the tooltips.
   const color = QUALITY_COLOR[stream.quality] || QUALITY_COLOR.SD;
   const dlStatus = job && job.status;
   const owned = dlStatus === "done";
@@ -365,10 +340,8 @@ const sourceRow = (stream, onPlay, onDownload, job, best = null) => {
           ),
         tags.length > 0 && name && el("span", { class: "src-file" }, name),
       ),
-      // what kind of copy it is, in plain words ("CAM — filmed in a cinema"),
-      // on a line of its own so a phone never cuts it short
-      // …and a release somebody here replaced ("Get another version":
-      // src/media/badreleases.js), with their reason — the sheet's words
+      // what kind of copy it is ("CAM — filmed in a cinema") on a line of its own; also a
+      // release somebody here replaced (src/media/badreleases.js), with their reason
       (stream.warning || stream.badHere) &&
         el("div", { class: "src-warn" }, [stream.warning, stream.badHere && `Reported here: ${stream.badHere.label}`].filter(Boolean).join(" · ")),
     ),
@@ -413,18 +386,10 @@ const VIDEO_TRANSCODE_TAGS = ["H.265", "AV1"];
 const FORMAT_TAGS = ["DV", "HDR", "Atmos", "TrueHD", "DTS-HD", "DTS", "DD+"];
 const AUDIO_TRANSCODE_TAGS = ["DTS", "DTS-HD", "TrueHD", "Atmos", "DD+"];
 
-// A video tag names a codec THIS device might still decode natively — ask the
-// browser instead of assuming (measured 2026-08-25: desktop Chrome with
-// hardware HEVC answers "probably" even for HEVC-in-MKV, yet every H.265
-// stream was being re-encoded to h264 on exactly such machines). Queries use
-// the x-matroska container on purpose — torrents are MKV, and WebKit (iPhone)
-// honestly answers "" for it even though it decodes HEVC-in-mp4: correct,
-// because an iPhone cannot demux the MKV wrapper, so it must keep the
-// transcode until an fmp4 copy path exists. HEVC is queried in its Main10
-// form: torrent x265 is overwhelmingly 10-bit, and a decoder that handles
-// Main10 handles Main. Wrong answers are caught by the player's existing
-// nets: the decode-stall watchdog and the silent-audio probe both fall back
-// to the transcode from the current position.
+// A tag names a codec THIS device might decode: ask the browser. The question names x-matroska
+// on purpose (torrents are MKV, and an iPhone, which cannot open MKV, answers "" and keeps the
+// transcode) and HEVC in its Main10 form (torrent x265 mostly is). The player's watchdogs catch
+// a wrong yes.
 const TAG_CODEC_QUERY = {
   "H.265": 'video/x-matroska; codecs="hvc1.2.4.L123.B0"',
   AV1: 'video/x-matroska; codecs="av01.0.08M.08"',
@@ -432,11 +397,8 @@ const TAG_CODEC_QUERY = {
 const capProbe = document.createElement("video");
 const deviceDecodes = (tag) =>
   !!TAG_CODEC_QUERY[tag] && !!capProbe.canPlayType(TAG_CODEC_QUERY[tag]);
-// When the tag's codec IS decodable but the container isn't (an iPhone with
-// an H.265 MKV: native HLS + hardware HEVC, no MKV demuxer), the right
-// transcode is the COPY — repackage at stream speed, never re-encode. iOS
-// canPlayType lies about hvc1, so native-HLS devices get HEVC as the
-// platform guarantee it is (every iPhone since iOS 11).
+// Codec yes, container no (an iPhone with an H.265 MKV): the transcode to ask for is the COPY.
+// iOS canPlayType lies about hvc1, so native-HLS devices count as HEVC-capable.
 const NATIVE_HLS =
   /iPhone|iPod/.test(navigator.userAgent) &&
   !!capProbe.canPlayType("application/vnd.apple.mpegurl");
@@ -554,10 +516,8 @@ const playStream = (stream, base, label, season, episode, alts = []) => {
     .catch(() => {});
 };
 
-// Friendly confirmation sheet after a download request — a toast is easy to
-// miss, and this is the moment to set expectations (a few minutes; and on the
-// rare low-disk request, that an admin has to wave it through first).
-// [offline-wish] `wish`: the title, for "Also save it to this device" (offlineWish.js)
+// Confirmation sheet after a download request: what happens next, and when an admin has to
+// allow it. `wish`: the title, for "Also save it to this device" (offlineWish.js).
 const showDownloadRequested = (label, needsApproval, onStream = null, wish = null) => {
   // (the one dialog layout, ui.js openDialog)
   const d = openDialog({
@@ -831,20 +791,14 @@ const loadSources = async (
       .map((x) => x.s);
 
     const listHost = el("div", { class: "src-list" });
-    // The pick (the TV's playBest.ts pickBest, the same rule): the server's
-    // ★ Best among the live ones, else the first clean copy, else the first
-    // with burned-in subtitles — never a pre-release copy, never a dub, never
-    // a release somebody here reported bad ("Get another version"). None:
-    // nothing is saved by itself ("Save & watch" says why).
+    // The pick (same rule: the TV's playBest.ts): the server's best among the live ones, else
+    // the first clean copy, else the first with burned-in subtitles. Never a pre-release, a dub
+    // or a release reported bad; then nothing is saved by itself.
     const pickableRow = (x) => !x.cam && !x.prerelease && !x.dubbed && !x.badHere;
     const best = streams.find((x) => x.recommended && pickableRow(x)) || streams.find((x) => pickableRow(x) && !x.hardsub) || streams.find(pickableRow) || null;
     // Rows by source key, so a live download_update repaints just that button.
     const rows = new Map();
-    // On a phone the box doesn't scroll inside the page (a list scrolling
-    // inside a page that scrolls is two thumbs fighting): the first few
-    // sources show, the rest sit behind one "Show all" press.
-    // The first few sources show; the rest sit behind one "Show all" press —
-    // on every screen now (the list used to scroll inside a box of its own).
+    // The first few sources show, the rest behind one "Show all" press.
     const phone = () => matchMedia("(max-width: 720px)").matches;
     // compact (an episode's list, 2026-10-07 — elia: "rank the top 3 streams
     // and hide all the rest"): three, then "Show all".
@@ -890,10 +844,8 @@ const loadSources = async (
       }
     };
 
-    // Live download progress. One subscription per sources list; the previous
-    // one is dropped first (picking another episode re-renders into the same
-    // host), and it lets go by itself once the page is gone — or, with no
-    // download running to tell it so, when the page is left (router.js).
+    // Live download progress, one subscription per list: the previous one goes first (another
+    // episode re-renders into the same host), and leaving the page ends it (router.js).
     if (host._dlUnsub) host._dlUnsub();
     host._dlUnsub = untilLeave(onMessage("download_update", ({ job }) => {
       if (!host.isConnected) {
@@ -973,10 +925,8 @@ const resolveImdbId = async (item) => {
   return id;
 };
 
-// Hand library entries (a movie, an episode, or a whole season of them) to the
-// picker that copies them onto the viewer's own machine.
-// `keys` identify the TITLE, not the files — an episode grabbed on its own still
-// counts as "I took a copy of this series" wherever the series is listed.
+// Library entries (a film, an episode, a season) to the picker that copies them onto the
+// viewer's own machine. `keys` identify the TITLE, not the files.
 const openDownload = (title, entries, keys) =>
   showDownloadPicker({
     title,
@@ -1107,10 +1057,8 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
   };
   let seasonsOf = null; // set once the show's seasons are known (below)
 
-  // This profile's watch state (resume points, ratings) is asked for now,
-  // beside the title's own records, and waited for where it always was:
-  // asked after them, it was a round trip of its own before the page could
-  // draw — on a far server the longest wait of opening a title.
+  // The profile's watch state is asked for beside the title's own records and awaited later:
+  // after them it was a round trip of its own.
   const progressP = refreshProgress().catch(() => {});
 
 
@@ -1156,17 +1104,12 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
     // (the library list too, if this page is the first to need it: it was
     // asked for only once the metadata had arrived)
     if (!state.library) loadLibrary().catch(() => {});
-    // A series' route says "series", every other asker says "show" — the
-    // server answers both the same (one cache key), but the page's own
-    // memory of answers is by address: asked as "series", the copy a hover
-    // or a tap had already fetched (prefetch.js warmTitle) was asked again.
+    // Asked as "show", not the route's "series": the page's memory of answers goes by address,
+    // and prefetch.js warms "show".
     meta = await api.discoverMeta(type === "series" ? "show" : type, id).catch((e) => { metaErr = e; return null; });
     if (!meta) {
-      // Back to where you came from — the Requests page this used to land on
-      // isn't in the nav any more, and a dead end is not what "couldn't
-      // load" should look like.
-      // (A kids profile refused the title: the server's own words, not a
-      // question about the internet.)
+      // Back to where you came from. (A kids profile refused the title: the server's own
+      // words.)
       const kidsNo = metaErr && (metaErr.kids || /kids profile|Children mode/i.test(metaErr.message || ""));
       if (!kidsNo) {
         // [offline-look] no connection: the page rests (js/offlineRest.js)
@@ -1327,14 +1270,9 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
       for (const b of actions) {
         for (const ev of ["pointerenter", "focus", "touchstart"]) b.addEventListener(ev, () => warmPlay(target), { passive: true });
       }
-      // …and so does the page itself, once it has painted and the browser has
-      // nothing to do: a title page is where Play is pressed, and a finger on
-      // a phone gives no warning at all (touchstart is a tenth of a second
-      // before the tap). What goes out is two small playlists; the server
-      // makes the first seconds of the film ready — bounded there (a few
-      // starts a minute, an encode only on an idle server, three segments at
-      // most) — and a title that is not played costs nothing more. Not on a
-      // slow line or under Data saver (prefetch.js decides).
+      // ...and so does the page itself once it is idle: a finger gives no warning before the
+      // press. Two small playlists go out, the server prepares the first seconds (bounded
+      // there). Not on a slow line (prefetch.js decides).
       (window.requestIdleCallback || ((fn) => setTimeout(fn, 900)))(() => {
         if (screen.isConnected) warmPlay(target, { soft: true });
       }, { timeout: 3000 });
@@ -1354,13 +1292,8 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
       }));
     }
   }
-  // [/phone-remote]
-  // [offline-look] Save to this device — right after Play: a labelled button
-  // on a computer, among the first tiles on a phone (it sat at the far end of
-  // the strip, off the screen). A film: this film. A series: "Choose episodes" —
-  // a sheet with the season's episodes, the next unwatched ones ticked, the
-  // size asked once for all of them (offlineChoose.js; elia 2026-11-11: "save
-  // next 3 is confusing").
+  // Save to this device, right after Play. A film: this film. A series: "Choose episodes"
+  // (offlineChoose.js), the next unwatched ones ticked.
   if (!isShow && lib) {
     const ob = saveButton(lib, { variant: "hero", onLeave: untilLeave });
     if (ob) actions.push(ob);
@@ -1371,11 +1304,8 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
     });
     if (sb) actions.push(sb);
   }
-  // [/offline-look]
-  // A film we don't own: "Save & watch" is THE button — one press saves the
-  // ★ BEST source to the library (the sources list below decides which) and
-  // says what happens next; the page follows the download and turns into
-  // Play when it lands. Streaming is beside it, plain, for right now.
+  // A film we don't own: "Save & watch" saves the best source, says what happens next, and
+  // turns into Play when it lands. Streaming is beside it.
   let saveBtn = null;
   let cancelBtn = null;
   let cancelFor = null;
@@ -1520,10 +1450,8 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
     paintFollow(followBtn);
     actions.push(followBtn);
   }
-  // X-Ray: everything under the hero gives way to who is in this, who made
-  // it and what people thought — per episode for a series (js/xray.js). The
-  // module and its data are only fetched when the button is pressed; a
-  // hover or focus warms the answer on a line that can spare it.
+  // X-Ray: who is in this, who made it, what people thought; per episode for a series
+  // (js/xray.js). Fetched when pressed; a hover warms it on a line that can spare it.
   if (imdbId) {
     const xrType = isShow ? "series" : "movie";
     // From a show's page X-Ray is about the SHOW; an episode is picked inside
@@ -1544,12 +1472,8 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
       e.preventDefault();
       toggleXray();
     };
-    // ON A PHONE X-Ray is a sheet: it rises over the page (the way it does over
-    // a film in the player), with a grab bar and a round ✕, and goes away on a
-    // drag down, the ✕, a tap on the page behind it, or Back. The page under
-    // it is not rearranged at all — it used to fold down to its cover and hand
-    // the rest of the screen to X-Ray, which read as a different page with no
-    // obvious way back (elia, 2026-10-06).
+    // On a phone X-Ray is a sheet over the page; it goes on a drag down, the cross, a tap
+    // behind it, or Back. The page under it is not rearranged.
     let xrSheet = null;
     let xrSheetLeave = null; // slides the open sheet off the foot of the screen
     const onSheetBack = (e) => {
@@ -1590,14 +1514,9 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
       xrBtn.classList.add("on");
       xrBtn.setAttribute("aria-pressed", "true");
 
-      // THREE STOPS, and the finger in charge. The sheet rests with its top
-      // at one of: the very top of the screen (everything, scrollable),
-      // the middle (where it opens), or three-quarters down (a strip, with
-      // the title page readable above it). A drag moves it 1:1; on release
-      // it carries on the way it was thrown and settles on the nearest stop
-      // — or leaves, if it was thrown past the last one. Its list scrolls
-      // only when it is all the way up; lower down, dragging anywhere moves
-      // the sheet (dragging up is how you get to the list).
+      // Three stops: all the way up, the middle (where it opens), or a strip three-quarters
+      // down. A drag moves it 1:1 and it settles on the nearest stop in the throw's direction,
+      // or leaves past the last. Its list scrolls only when it is all the way up.
       const vh = () => window.innerHeight;
       const stops = () => [Math.max(54, Math.round(vh() * 0.07)), Math.round(vh() * 0.38), Math.round(vh() * 0.75)];
       let stop = 1; // index into stops()
@@ -1854,10 +1773,7 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
   }
   if (keepY) restoreScrollY(keepY);
 
-  // Who is in it and who made it, each name a press away from that person's
-  // sheet (personSheet.js): photos, what else they made, straight onto My
-  // List. The director used to be "Dir. …" in the line under the title —
-  // plain text; here the name can be pressed.
+  // Cast and makers, each name a press away from that person's sheet (personSheet.js).
   const namesOf = (v) => (Array.isArray(v) ? v : v ? String(v).split(/,\s*/) : []).map((s) => String(s).trim()).filter(Boolean);
   const personLink = (name, role) =>
     el("button", {
@@ -1886,10 +1802,9 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
   };
   if (hasPeople(meta)) placeCast(castLine(meta));
 
-  // Late metadata: fill in what the library side doesn't know (backdrop,
-  // synopsis, rating, cast, director), rebuild the hero with it, and let the
-  // branch below re-merge its episode list. The actions are the same nodes,
-  // so button state and focus survive the swap.
+  // Late metadata: fills in what the library side lacks, rebuilds the hero with it, and the
+  // branch below merges its episode list again. The actions are the same nodes, so focus and
+  // state survive.
   const applyLateMeta = (m) => {
     meta = m;
     for (const k of ["backdrop", "synopsis", "rating", "certificate", "year"]) {
@@ -1919,11 +1834,8 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
     });
   }
 
-  // "More like this" — a row of similar titles at the bottom of the page.
-  // Appended per-branch (the movie branch returns early) and filled in async;
-  // an empty or failed answer simply leaves no row.
-  // Three shelves in a fixed order however the answers arrive: the
-  // franchise, the director's other films, then "More like this".
+  // The shelves at the bottom, in a fixed order however the answers arrive: the franchise, the
+  // director's other films, "More like this". Filled in later; an empty answer leaves no row.
   const collHost = el("div");
   const dirHost = el("div");
   const simHost = el("div");
@@ -2008,10 +1920,7 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
       fillSimilar();
       return;
     }
-    // A film you already own, on a phone: the other versions are folded behind
-    // their heading (one press opens them), so the page goes from the film
-    // straight to "More like this" instead of through a list of torrents
-    // nobody came for. Wide screens, and films not yet on disk, are as before.
+    // A film you own, on a phone: the other versions are folded behind their heading.
     const sourcesTitle = el(
       "h2",
       { class: "row-title sources-title", style: { marginTop: "24px" } },
@@ -2068,21 +1977,17 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
         (j) => j.imdbId === imdbId && DL_ACTIVE.includes(j.status),
       );
       if (live) return saveState(live);
-      // Not out in good quality yet (only cinema recordings, or not out at
-      // home at all): the page says so plainly where the big Save & watch
-      // button was — the copies there are still listed below, marked, asked
-      // about before anything downloads.
+      // Not out in good quality yet: said plainly where the Save & watch button was. The copies
+      // there are still listed below, marked.
       if (r.release && r.release.line && r.release.state !== "good" && !r.best) {
         const note = releaseNote(r.release, "release-note hero-release");
         saveBtn.replaceWith(note);
         saveBtn = null;
         return;
       }
-      // Opened from a franchise page's Save & watch (`?save=1`): that press,
-      // carried over — the page presses its own Save & watch ONCE, now that it
-      // knows the ★ Best (the same handler, approvals and all). Never twice:
-      // the history entry remembers it (Back, a reload); no Best → nothing,
-      // the button is left for the person.
+      // Opened from a franchise page's Save & watch (`?save=1`): the page presses its own ONCE,
+      // when it knows the best source. The history entry remembers it, so Back or a reload does
+      // not press again.
       if (save && saveBtn && !saveBtn.disabled) {
         let done = false;
         try { done = !!(history.state && history.state.franchiseSaved); } catch {}
@@ -2231,25 +2136,17 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
     return listed;
   };
 
-  // PRESSING AN EPISODE YOU DO NOT HOLD (owner, 2026-10-10: "like the TV
-  // today. But also open sources for that episode, just not scroll the user
-  // to there"). One press does both, as on the TV:
-  //   (a) the best source starts downloading at once — the source the list
-  //       marks ★ BEST, else its first (the rule "Save & watch" uses for a
-  //       film; the TV's rule) — and the card carries the job from there;
-  //   (b) that episode's sources open below, in place: the page does not
-  //       scroll and nothing takes focus from the card that was pressed.
-  // An episode already on its way gets no second job — just its state said
-  // again and its sources opened. Nothing found, the provider down, a title
-  // a kids profile may not have: the sources section says so, as before.
+  // Pressing an episode you do not hold does two things, as on the TV:
+  //  (a) the best source starts downloading (the same rule as for a film), and
+  //      the card carries the job
+  //  (b) its sources open below; the page does not scroll, focus stays
+  // An episode already on its way gets no second job.
   const savingEps = new Set();
   const saveBestEpisode = async (row) => {
     const key = epJobKey(row.season, row.episode);
     const running = epJobs.get(key);
-    // This episode's list already on screen (a second press, or a press after
-    // holding the card): it stays as it is. Opening it again emptied it to a
-    // spinner and fetched it all over (the "no second job, the sources stay"
-    // test caught the list gone right after the second press).
+    // This episode's list is already on screen (a second press): it stays, instead of being
+    // emptied and fetched again.
     const showing = openListed && openRow && !sourcesSection.hidden &&
       openRow.season === row.season && openRow.episode === row.episode;
     const listed = showing ? openListed : openSources(row, { scroll: false });
@@ -2285,11 +2182,8 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
     }
   };
 
-  // Mark an episode watched — the local file when we have it, otherwise against
-  // the IMDb id, so an episode you streamed (or watched elsewhere) can be ticked
-  // off exactly like one you own.
-  // `defer` skips the refresh+repaint so a season batch does them ONCE at the
-  // end — per-episode it was N×(POST + full profile fetch + list rebuild).
+  // Marks an episode watched: the local file, else the IMDb id, so a streamed episode can be
+  // ticked off too. `defer`: a season batch refreshes and repaints ONCE at the end.
   const setWatched = async (row, watched, defer = false) => {
     if (!state.profile) return;
     const local = row.local;
@@ -2446,13 +2340,8 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
             (local ? " owned" : "") +
             (job ? " dl" : "") +
             (i === upNextAt && anyWatched ? " up-next" : ""),
-          // A downloaded episode simply PLAYS, whatever its size (owner,
-          // 2026-10-10 — a copy below 1080p used to open its sources instead;
-          // the TV always played it). One you do not hold: the best source
-          // starts downloading and its sources open below, in place
-          // (saveBestEpisode). A HOLD (or right-click) on any episode opens
-          // its sources — other versions of one you hold, and the way back to
-          // the list once a source was chosen (elia, 2026-10-07).
+          // An episode here PLAYS, whatever its size. One you do not hold: saveBestEpisode.
+          // Holding (or right-clicking) any episode opens its sources.
           ...(unaired
             ? { disabled: true, "aria-disabled": "true" }
             : {
@@ -2471,12 +2360,9 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
             alt: "",
             loading: "lazy",
             decoding: "async",
-            // The catalogue's still used to come straight from its host — a
-            // picture the page may not read, so the nav's words kept their
-            // light tone over it (navTone.js). It comes through this server
-            // now and COULD be read: the nav's words would turn dark over a
-            // bright still. That is a change a person can see; until it is
-            // decided on, the still is passed over as before.
+            // The catalogue's still could be read for the nav's tone (navTone.js) now that it
+            // comes through this server, and would turn the words dark over a bright one:
+            // passed over on purpose.
             ...(row.thumbnail ? { "data-tone-unread": "" } : {}),
             src: row.thumbnail
               ? artUrl(row.thumbnail)
@@ -2506,10 +2392,8 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
           el(
             "div",
             { class: "episode-sub" },
-            // The date leads: for an episode you don't own it is the only fact
-            // on the line, and for one you do it is the thing the page was
-            // missing. "Date TBA" stands in when a season is announced but not
-            // yet scheduled.
+            // The date leads: for an episode you don't own it is the only fact. "Date TBA" when
+            // a season has no dates yet.
             air === "tba"
               ? el("span", { class: "ep-air tba" }, "Date TBA")
               : row.released &&
@@ -2545,10 +2429,8 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
         !unaired && (local || canSource) && el("span", { class: "episode-play", html: icons.play }),
       );
       if (!unaired && canSource) attachHold(epBtn, () => openSources(row));
-      // Live repaint of the job without rebuilding the list (every tick of a
-      // 24-row season was a lot of DOM for one number).
-      // A card drawn before its job was known (a download started on the TV
-      // or in another tab) gets the words and the mint bar here, in place.
+      // Live repaint of the job in place; also gives a card drawn before its job was known its
+      // words and bar.
       epBtn._paintJob = (j) => {
         epBtn.classList.add("dl");
         let span = epBtn.querySelector(".episode-dl");
@@ -2634,11 +2516,8 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
           : epBtn,
       );
     });
-    // On open (and season switch), bring the next unwatched episode into
-    // view when it sits deep in a long season — only when there's real
-    // watching history, so a fresh show never yanks the page around.
-    // The phone's episode rail (glass look): bring the episode you are up to
-    // to the front of it — sideways, never moving the page.
+    // On open and season switch, bring the next unwatched episode into view, only with real
+    // watching history. The phone's rail moves sideways, never the page.
     const rail = getComputedStyle(episodeList).flexDirection === "row";
     if (rail) {
       const at = anyWatched && upNextAt > 0 ? upNextAt : nextUp && nextUp.season === season.number ? season.episodes.findIndex((r) => r.episode === nextUp.episode) : 0;
@@ -2757,10 +2636,8 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
     );
     trailing.push(seasonFilesPill);
   }
-  // One tap for the whole season — as ONE parallel batch with a single
-  // repaint (it was N serial requests, each refetching the profile and
-  // rebuilding the list), and an Undo that restores each episode's previous
-  // state, so accidentally clearing a watched season is one tap back.
+  // One tap for the whole season: one parallel batch, one repaint, and an Undo that restores
+  // each episode's previous state.
   if (state.profile && (lib || imdbId)) {
     // The progress row behind one episode (shared by renderEpisodes) — the
     // undo snapshot needs position/duration, not just the boolean, or a
@@ -2856,12 +2733,9 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
   if (imdbId) screen.append(epSourcesLabel, sourcesSection);
   if (imdbId) {
     loadEpJobs().then(() => renderEpisodes());
-    // Live: the card's percent moves with the job, in place; a finished or
-    // failed job redraws the list (a finished one has a library file to show).
-    // A tick for an episode not on screen (another season, the viewer
-    // browsing) is only remembered: the list used to be rebuilt on every
-    // tick then — every card and still again, the rail back at its start
-    // (elia, 2026-10-28: "it keeps flashing every %").
+    // Live: the card's percent moves in place; a finished or failed job redraws the list. A
+    // tick for an episode not on screen is only remembered (a rebuild on every tick flashed and
+    // reset the rail).
     const unsub = untilLeave(onMessage("download_update", ({ job }) => {
       if (!screen.isConnected) return unsub();
       if (!job || job.imdbId !== imdbId || !job.season || !job.episode) return;
@@ -2894,11 +2768,8 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
     renderEpisodes(true);
   }
 
-  // A download that finishes while you're looking at the page updates the page.
-  // Waiting for a download and then having to reload to see it is the sort of
-  // thing that makes people think it didn't work.
-  // Metadata that arrived after the first paint: episode titles, air dates,
-  // and the episodes we don't have yet join the list in place.
+  // Metadata that arrives after the first paint, and downloads that finish: titles, dates and
+  // new episodes join the list in place.
   lateMetaHooks.push((m) => {
     seasons.splice(0, seasons.length, ...mergeSeasons(lib, m));
     buildSeasonPicker();
@@ -2978,27 +2849,16 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
   }
 };
 
-// ---------- save offline ----------
-// WHICH "download" a device is offered (elia, 2026-10-20: "phone is the
-// second most popular platform"). Two different things wore the same icon:
-//   Download to this device (downloadPicker.js) — the library's raw file
-//     (often an MKV with sound a phone can't play) handed to the browser: on
-//     an iPhone that lands in Files, outside Aurora, with no progress here.
-//   Save offline (offline.js) — a copy this device plays, kept INSIDE Aurora
-//     (Saved), with a size to pick, progress on the Downloads and On this
-//     device screens, and playable with no server in reach.
-// A phone or tablet (touch first) is offered Save offline wherever it was
-// offered the raw file: the episode card's button, the title page, the
-// "Yours" row of a sources sheet. A computer keeps both — a file for its own
-// player is a real use there. Where saving offline is not possible (plain
-// http), the raw file stays the phone's only way.
+// Which "download" a device is offered:
+//  Download to this device (downloadPicker.js): the library's raw file, handed
+//    to the browser; on an iPhone it lands in Files, often unplayable.
+//  Save offline (offline.js): a copy this device plays, kept inside Aurora.
+// A phone or tablet gets Save offline wherever it can (https); a computer keeps both.
 const savesInsideApp = () =>
   offline.available() && typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
-// ---------- trailer ----------
-// A YouTube embed in a modal over the page (privacy-enhanced host, no
-// cookies until play). Escape / Back closes; focus is scoped to the box so
-// the D-pad can't wander onto the page behind it.
+// The trailer: a YouTube embed over the page (privacy-enhanced host). Escape or Back closes;
+// focus stays in the box.
 const showTrailer = (ytIds, title) => {
   const ids = (ytIds || []).filter(Boolean);
   if (!ids.length) return;
@@ -3078,19 +2938,16 @@ const trailerButton = (ytIds, title) =>
     onclick: () => showTrailer(ytIds, title),
   });
 
-// Progress key for something watched WITHOUT a library copy. Marking a streamed
-// title watched has to record it somewhere, and there is no library id to hang
-// it on — so it hangs on the IMDb id (plus season/episode for a show), which is
-// the only stable identity a streamed title has.
+// Progress key for something watched WITHOUT a library copy: the IMDb id, plus season and
+// episode for a show.
 const streamProgressKey = (imdbId, season, episode) =>
   season ? `stream|${imdbId}|${season}|${episode}` : `stream|${imdbId}`;
 
 const libNorm = (s) => (s || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
 
-// Find a library item for a streamed title. Exact title first, then a prefix
-// match with the year agreeing — folder names carry extra words, and a copy of
-// Avatar (2009) sitting in a folder called "Avatar Movie" is still your copy.
-// The same tolerance the server's /api/imdb-for uses, in the other direction.
+// The library item for a streamed title: the exact title first, then a prefix match with the
+// same year (folder names carry extra words). The server's /api/imdb-for does the same the
+// other way.
 const libMatch = (pool, title, year) => {
   const want = libNorm(title);
   if (!want) return null;

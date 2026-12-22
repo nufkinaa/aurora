@@ -1,35 +1,16 @@
-// The pictures further down the page, before the scroll gets there.
-//
-// A poster below the screen is asked for by the browser's own lazy-load, when
-// its shelf comes within ~1250 px of the screen. A wheel spun briskly covers
-// that in a third of a second, a real line needs 100–250 ms a picture, and a
-// shelf's cards past its right edge are not asked for at all until they are
-// paged into view — so a quick scroll on a desktop met empty tiles and a
-// screenful of posters sharpening at once (measured 2026-11-10, 70 ms away:
-// at 3000 px/s only 64 % of the posters were in when they came into view, at
-// 6000 px/s 24 were blank at once; with the pictures already here, none).
-//
-// So once the pictures on screen are in (ui.js `afterPictures`) and the
-// browser is idle, the posters the page has built are asked for a few at a
-// time, in the order the page built them: each is switched from lazy to
-// eager, which is the browser's own request for that very <img> — the same
-// address, the same cache, nothing drawn differently. What then arrives
-// while its card is out of sight is simply there when the card comes into
-// view (ui.js posterImg `reveal`).
-//
-// Only where it costs nothing a person would miss: a desktop (a mouse, a
-// wide window — a phone's lazy-load already reaches two screens ahead, and
-// its data is not ours to spend), a line that is not slow, not under Data
-// Saver, a tab in front, online, no film playing. A few at a time, so the
-// pictures a scroll brings into view never queue behind them; and no more
-// than a page's worth per screen.
+// The pictures further down the page, before the scroll gets there. The browser's own lazy-load
+// asks too late for a brisk scroll, and never for a shelf's cards past its right edge.
+// 
+// So once the pictures on screen are in (ui.js `afterPictures`) and the browser is idle, the
+// page's other posters are switched from lazy to eager, a few at a time, in the order they were
+// built: the same request for the same <img>.
+// 
+// Only on a desktop, on a line that is not slow, no Data Saver, tab in front, no film playing;
+// no more than a page's worth per screen.
 import { lite, fastNet } from "./net.js";
 
 const WARM_FLIGHT = 4; // asked for at once
-// …and while the page is being scrolled. (Measured 70 ms away, a scroll begun
-// 1.5 s after a cold load, 3000 px/s, six runs each: none 99 % of the posters
-// in on arrival, two 100 %, four 99 % — against 51 % before; begun 0.6 s
-// after the load the three are alike.)
+// ...and while the page is being scrolled (measured: no worse than none or four)
 const WARM_FLIGHT_SCROLL = 2;
 const WARM_MAX = 240; // per screen
 const WARM_SLOT_MS = 8000; // one that never answers gives its place back
@@ -40,11 +21,10 @@ const SCROLL_QUIET_MS = 200; // no scroll for this long: the page is at rest
 const waiting = (img) =>
   !!img && img.isConnected && img.loading === "lazy" && !!img.getAttribute("src") && !(img.complete && img.naturalWidth > 0);
 
-// The queue, with its rules handed in (so it can be tested without a page):
+// The queue, with its rules handed in, so it can be tested without a page:
 //   ok()        may pictures be asked for ahead right now?
 //   idle(fn)    run fn when the browser has nothing to do
-//   timer/clear setTimeout / clearTimeout
-//   room()      how many may be on their way at once right now (default `flight`)
+//   room()      how many may be on their way at once (default `flight`)
 export const makeWarmer = ({ ok, idle, timer = setTimeout, clear = clearTimeout, flight = WARM_FLIGHT, room = null, max = WARM_MAX, slotMs = WARM_SLOT_MS }) => {
   let queue = [];
   let flying = 0;

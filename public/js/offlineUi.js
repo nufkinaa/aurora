@@ -1,21 +1,9 @@
-// What "on this device" LOOKS like, in one place (offline-look, 2026-11-10).
-//
-//   one icon   deviceIcon — "this device" wherever it is named (a button, a
-//              heading, the nav, a sheet). The same picture the phone's More
-//              menu uses for the place.
-//   one mark   mark() / setMark() — the state of ONE title on this device: a
-//              small ring with an arrow landing on a line. Saved is a solid
-//              mint disc; saving is a ring that fills; waiting, paused and
-//              "didn't save" each have their own ring. Cards, episode rows,
-//              buttons, toasts and the nav all draw this same mark.
-//   one name   words() — what each state is called, everywhere.
-//
-// The machinery is js/offline.js (not this file): this module only reads it.
-// docs/offline-look.md lists the values so the phone app can match.
-//
-// Cost on screens that have nothing to do with offline: none. Cards are only
-// asked about (state.cardMark) while this device holds a copy, a save or a
-// wish; the answer is three Map lookups; a card that has nothing gets no node.
+// What "on this device" LOOKS like, in one place: one icon (deviceIcon), one mark for the state
+// of ONE title (mark / setMark: a mint disc when saved, a filling ring while saving, a ring
+// each for waiting, paused and failed), one set of names (words). Read-only over js/offline.js;
+// docs/offline-look.md lists the values for the phone app.
+// 
+// Cards are only asked about (state.cardMark) while this device holds a copy, a save or a wish.
 import { el, icons, toast, fmtBytes } from "./ui.js";
 import { state, viewer } from "./state.js";
 import * as offline from "./offline.js";
@@ -247,12 +235,8 @@ const paintNav = () => {
   }
 };
 
-// ---------- the pictures of what is here ----------
-// A copy plays with no connection; its picture should be there too. The
-// worker keeps every poster it is asked for (sw.js, /img/*), so asking once
-// — while there is a connection — is all it takes. Only for copies on this
-// device, only a picture that is not kept yet, never in the way of a page
-// (after it settled, one at a time).
+// The pictures of what is here: the worker keeps every poster it is asked for (sw.js, /img/*),
+// so each is asked for once while there is a connection; after the page settled, one at a time.
 const kept = new Set();
 const keepCover = async (url) => {
   if (!url || kept.has(url) || navigator.onLine === false || !url.startsWith("/img/")) return;
@@ -265,10 +249,8 @@ const keepCovers = async () => {
   for (const c of [...index.values()]) if (c && c.cover && n++ < 80) await keepCover(c.cover);
 };
 
-// ---------- a save landing ----------
-// "It is here now": the marks pop once and one line says so, with the press
-// that plays it. (offline-web's own lines — a wish arriving, a Retry — say
-// it themselves; this one keeps quiet then.)
+// A save landing: the marks pop once and one line says so, with the press that plays it. (A
+// wish arriving or a Retry says it itself.)
 const before = new Map(); // id -> { state, title } of the saves seen last time
 // ids that land as part of a batch ("Save the season"): the batch says it once
 export const hush = new Set();
@@ -309,10 +291,8 @@ const watchLandings = () => {
   for (const [id, v] of now) before.set(id, v);
 };
 
-// ---------- "Keep the next episode ready": what it did ----------
-// The episodes it saved by itself are remembered on the device (their ids,
-// and the last one's name with whose it was) so the "On this device" screen
-// can say so: "Saved by itself: Show · S2 E5".
+// "Keep the next episode ready": the episodes it saved are remembered on the device, so the
+// screen can say "Saved by itself: Show · S2 E5".
 const AUTO_KEY = "aurora-offline-auto";
 const readAuto = () => { const v = ls.json(AUTO_KEY); return v && Array.isArray(v.ids) ? v : { ids: [], last: null }; };
 const noteAuto = (id, name) => {
@@ -326,11 +306,8 @@ const noteAuto = (id, name) => {
 export const savedByItself = (id) => readAuto().ids.includes(id);
 // the last one, when it was this person's: { name, at } or null
 export const lastByItself = () => { const v = readAuto().last; const w = viewer(); return v && (!v.who || !w || v.who === w.id) ? v : null; };
-// Offered once on a device, when an episode lands and the switch is off:
-// one press turns it on. Never over something that is playing — it waits
-// for the next episode that lands — and never over an open sheet (Choose
-// episodes, the size sheet…): it waits for the sheet to close, then says it
-// once, so it never covers a sheet's total or its Save button.
+// Offered once on a device, when an episode lands and the switch is off. Never over something
+// playing (it waits for the next landing), never over an open sheet (it waits for it to close).
 const NUDGE_KEY = "aurora-offline-next-asked";
 const sheetUp = () => !!document.querySelector(".ui-overlay:not(.leaving), .modal-backdrop:not(.leaving)");
 let nudgeWait = null;
@@ -449,15 +426,11 @@ export const start = () => {
   soon(0);
 };
 
-// ---------- the size sheet, dressed ----------
-// offline-web's sheet (js/offlinePicker.js) asks the question; this adds
-// what the person wants to know before answering: how much room is left —
-// and, for several episodes at once, what they come to together.
-// (A thin wrapper — their sheet, their choices, their Sound row.)
-//   opts.title   the name in the sentence
-//   opts.lead    a sentence of the caller's own (kept as it is)
-//   opts.count   how many episodes this one answer is for (1 = a single title)
-//   opts.times   how many times the first one's size they come to (by running time)
+// The size sheet (js/offlinePicker.js), plus how much room is left and what several episodes
+// come to together.
+//   opts.title   the name in the sentence; opts.lead the caller's own sentence
+//   opts.count   how many episodes this answer is for
+//   opts.times   how many times the first one's size they come to
 //   opts.originalBytes  what their files weigh together, when known
 export const pickSize = (options, opts = {}) => {
   const seen = new Set(document.querySelectorAll(".offline-sheet"));

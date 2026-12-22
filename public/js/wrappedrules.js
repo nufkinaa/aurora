@@ -1,42 +1,22 @@
-// Aurora Wrapped's words and rules, PURE (no DOM): what the story says and
-// which chapters it has, from the server's answer (GET /api/profiles/:id/
-// wrapped — src/telemetry.js wrappedFor + routes/profiles.js). The screen is
-// screens/wrapped.js; the tests are test/wrapped-rules.test.js. The phone app
-// mirrors the roasts in tv-native/src/phone/wrappedWords.ts — a port of the
-// story copies the rest from here.
-//
-//   fmtH(sec)                "136 hours" / "2.5 hours" / "40 minutes"
-//   hoursFelt(sec)           { value, unit, lines[] } — the big number and
-//                            what it compares to
-//   viewerType(w, { kids })  the collectible: { id, no, name, verdict,
-//                            because, hue, stars, lines } — the highest
-//                            scoring rule wins, ties to the table's order
-//   roastsFor(w, name)       the intervention (up to four, worst first)
-//   kindWordsFor(w, name)    the same moment for a kids profile: no stings
-//   interventionFor(w, name, { kids })  what the chapter says: the server's
-//                            own pick (`w.roasts`, a bank that says something
-//                            different each visit — branch `remarks`) when it
-//                            sends one, else roastsFor; a kids profile always
-//                            gets kindWordsFor
-//   rankFor(w, { kids })     the leaderboard chapter: { rank, of, podium,
-//                            flattering, last, lines[] } from the server's
-//                            `w.rank` (this person's own place and distances
-//                            — never a name); null without one, and for kids
-//   ladderFor(rank, of)      the climb's picture: how many rungs, which is mine
-//   awardsFor(w, { kids })   the silly awards (up to four): { id, icon, title,
-//                            line } from binge / abandoned / rewatch / the
-//                            earliest and latest starts / finished / titles
-//   stampsFor(w, { kids })   the loyalty card: a stamp a night, ten to a card
-//   MOOD                     each chapter's colours in the sky (play/skyroom.js)
-//   chaptersFor(w)           the story's chapters that have data, in order
-//   skyLayout(w, wide)       the streak chapter's sky: every night a star on
-//                            a calendar grid; the best streak rises into a
-//                            constellation
-//   + small helpers: share(), primeHour(), weekendShare(), lateShare(),
-//     genreShares(), clock(sec), hourLabel(h), DAYS
-//
-// Kids profiles (state.profile.kids): the same story, the same types, kinder
-// verdicts and no roasts — "The highlights" instead of "The intervention".
+// Aurora Wrapped's words and rules, PURE: what the story says and which chapters it has, from
+// GET /api/profiles/:id/wrapped (src/telemetry.js wrappedFor). The screen: screens/wrapped.js;
+// tests: test/wrapped-rules.test.js; the phone app copies from here
+// (tv-native/src/phone/wrappedWords.ts).
+// 
+//   fmtH(sec)              "136 hours" / "2.5 hours" / "40 minutes"
+//   hoursFelt(sec)         { value, unit, lines[] }: the number and what it
+//                          compares to
+//   viewerType(w, {kids})  the collectible: the highest scoring rule wins
+//   interventionFor(…)     the server's roasts when it sent some, else roastsFor;
+//                          kindWordsFor for a kids profile
+//   rankFor(w, {kids})     the leaderboard chapter, never a name
+//   ladderFor(rank, of)    the climb's picture: how many rungs, which is mine
+//   awardsFor / stampsFor  the silly awards; the loyalty card
+//   MOOD                   each chapter's colours in the sky
+//   chaptersFor(w)         the chapters that have data, in order
+//   skyLayout(w, wide)     every night a star on a calendar grid
+// 
+// Kids profiles get the same story with kinder verdicts and no roasts.
 
 export const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -102,11 +82,9 @@ const mobileShare = (w) => {
   return m ? share(m.sec, sum(d.map((x) => x.sec))) : 0;
 };
 
-// ---------- the viewer type: the collectible ----------
-// Each rule scores how far past its bar the stats go (1 = just there). The
-// highest score wins; a tie goes to the earlier row. Fewer than three
-// sittings is always The Newcomer; nothing past its bar, The Casual.
-// `stars` / `lines`: the type's own constellation, in a 100×100 box.
+// The viewer type. Each rule scores how far past its bar the stats go (1 = just there); the
+// highest wins, a tie goes to the earlier row. Fewer than three sittings: The Newcomer; nothing
+// past its bar: The Casual. `stars` / `lines`: its constellation in a 100x100 box.
 const TYPES = [
   {
     id: "night-owl", name: "The Night Owl", hue: 265,
@@ -282,10 +260,8 @@ export const kindWordsFor = (w, name) => {
   return out.slice(0, 4);
 };
 
-// The intervention's lines. The server's `roasts` (up to four ready strings,
-// chosen per visit) are used as sent — order kept, only the empty ones
-// dropped and the layout's four kept; an older server sends none and the
-// rules above speak instead. Never roasts to a kids profile.
+// The server's `roasts` are used as sent (order kept, empty ones dropped, at most four); an
+// older server sends none and the rules above speak. Never to a kids profile.
 export const interventionFor = (w, name, { kids = false } = {}) => {
   if (kids) return kindWordsFor(w, name);
   const sent = Array.isArray(w.roasts) ? w.roasts.filter((x) => typeof x === "string" && x.trim()) : [];
@@ -304,10 +280,8 @@ export const fmtGap = (sec) => {
 };
 const capital = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
-// The server's `rank` is this person's place by hours among the people on
-// the server ({ rank, of, behindSec, aheadSec } — lib/wrappedrank.js: kids
-// accounts and anyone under an hour are not in the field). What the chapter
-// says: the place, the size of the field, and distances. Never a name.
+// The server's `rank` ({ rank, of, behindSec, aheadSec }, lib/wrappedrank.js) said as a place,
+// the size of the field and distances. Never a name.
 //   podium      top three (the reveal gets its sparks)
 //   flattering  top three or the top quarter (the share card shows it)
 export const rankFor = (w, { kids = false } = {}) => {
@@ -356,10 +330,8 @@ export const ladderFor = (rank, of) => {
 export const timeLabel = (h, m) => `${h % 12 === 0 ? 12 : h % 12}:${String(m || 0).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
 const short = (t, n = 40) => { const a = [...String(t || "")]; return a.length > n ? a.slice(0, n - 1).join("").trimEnd() + "…" : a.join(""); };
 
-// The ceremony nobody asked for: each award is one true thing from the year
-// (the server's binge / abandoned / rewatch / earliest / latestStart, and the
-// counts), said in Aurora's voice. Up to four, the best stories first; a
-// kids profile gets the kind ones only, said kindly.
+// Awards: each is one true thing from the year, up to four, the best stories first; a kids
+// profile gets only the kind ones.
 export const awardsFor = (w, { kids = false } = {}) => {
   const out = [];
   const add = (id, icon, title, line) => out.push({ id, icon, title, line });
@@ -386,10 +358,8 @@ export const awardsFor = (w, { kids = false } = {}) => {
   return out.slice(0, 4);
 };
 
-// ---------- the loyalty card ----------
-// If Aurora had one: a stamp for every night watched, ten to a card. The
-// card on the table shows the stamps since the last full one (a year that
-// ends on a full card shows it full); `cards` are the full ones under it.
+// The loyalty card: a stamp for every night watched, ten to a card. The card on top has the
+// stamps since the last full one; `cards` are the full ones.
 export const stampsFor = (w, { kids = false } = {}) => {
   const nights = w.activeDays || 0;
   if (nights < 3) return null;
@@ -428,17 +398,12 @@ export const chaptersFor = (w, { kids = false } = {}) => {
   return list;
 };
 
-// ---------- the sky of nights ----------
-// Every night watched is a star on a calendar: one column a week (`wide`),
-// or one row a week (a tall screen), the day of the week across the other
-// way — shaken a little so it reads as a sky, not a table. The best
-// streak's nights then rise out of the calendar into a constellation of
-// their own: `con`, at most CON_MAX stars (a longer streak is sampled
-// evenly), strung along a wandering line across the sky. Positions are 0..1
-// of the sky's box.
+// The sky of nights: every night watched is a star on a calendar, one column a week (`wide`) or
+// one row a week, shaken a little. The best streak rises out of it into a constellation, `con`
+// (at most CON_MAX stars, a longer streak is sampled). Positions are 0..1.
 //   -> { stars: [{ x, y, m, streak }], path: [index…], con: [{ i, x, y }],
 //        brightest: index into con | null, weeks }
-// (`m`: minutes that night; `i`: the night's index in `stars`)
+//   `m`: minutes that night; `i`: the night's index in `stars`
 export const CON_MAX = 24;
 const jitter = (n) => {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;

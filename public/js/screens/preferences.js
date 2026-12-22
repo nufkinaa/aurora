@@ -20,14 +20,8 @@ import { iso } from "../recommend.js";
 import { READY_LABEL, READY_NOTE } from "../readyNotice.js";
 import { ls, playerPrefs, rememberProfile } from "../store.js";
 
-// One settings row: label + explanation on the left, a button cycling the value
-// on the right. Every row here drives behaviour that already exists in the
-// player — these settings used to be reachable only from the gear menu while
-// something was playing, which is a poor place to find "subtitles on by
-// default".
-// One plain grey line icon per section and per setting: a picture to
-// recognise a row by before reading it (elia: "my little sister also needs
-// to understand this"). 24px grid, stroke only, drawn in the dim text colour.
+// One settings row: label and explanation, and a control that cycles the value. One plain grey
+// line icon per section and setting (24px grid, stroke only).
 const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const ICONS = {
   // sections
@@ -88,11 +82,9 @@ const ICONS = {
 };
 const iconFor = (name) => (ICONS[name] ? el("span", { class: "pref-icon", html: svg(ICONS[name]) }) : null);
 
-// A setting: icon, name, one short line, and its control. Two-state settings
-// (On / Off) are a switch; anything with more choices is a button that steps
-// through them.
-// (`steps`: a choice of named values that is never drawn as a switch, even
-// when one of its values is "Off" — "Match frame rate: Auto / Off")
+// A setting: icon, name, one short line, its control. On / Off is a switch, more choices a
+// button that steps through them. `steps`: never drawn as a switch, even when one value is
+// "Off".
 const prefRow = (label, note, valueText, onCycle, { steps = false } = {}) => {
   const isSwitch = () => !steps && (valueText() === "On" || valueText() === "Off");
   const value = el("span", {}, valueText());
@@ -466,11 +458,8 @@ export const renderPreferences = async (root) => {
     try { await api.setPreferences(state.profile.id, state.likedGenres); } catch {}
   };
 
-  // One chip per genre, however the sources spell it: the library carries
-  // "Sci-Fi", "Science Fiction" and "Science-Fiction" side by side (different
-  // metadata providers), and they showed as three choices. A chip stands for
-  // every spelling — pressing it likes or unlikes them all, so Home's matching
-  // (by the exact string) needs to know nothing about this.
+  // One chip per genre however the sources spell it ("Sci-Fi", "Science Fiction"): it stands
+  // for every spelling, so Home's matching by exact string needs to know nothing about this.
   const genreKey = (g) => {
     const k = g.toLowerCase().replace(/[^a-z0-9]+/g, "");
     return k === "sciencefiction" ? "scifi" : k;
@@ -528,12 +517,8 @@ export const renderPreferences = async (root) => {
     };
     pick.click();
   };
-  // Who you are, then what you can do about it — as rows, like every other
-  // setting (it was a wall of mismatched pills; elia: "let's organize all
-  // this", 2026-10-06).
-  // Children mode's settings (2026-11-11) leave out what a child shouldn't
-  // change: the password and sign-in, what Aurora downloads by itself. The
-  // switch itself is the "Children mode" line (js/childmode.js).
+  // Who you are, then what you can do about it, as rows. Children mode leaves out the password,
+  // the sign-in and what Aurora downloads by itself.
   const kid = state.profile.kids || null;
   const profileSection = section("Your profile", null,
     el("div", { class: "pref-profile page-pad" },
@@ -711,10 +696,8 @@ export const renderPreferences = async (root) => {
           onclick: async () => {
             try {
               const r = await api.signOutEverywhere(state.profile.id, state.clientId);
-              // every unlock token of the profile just ended, this tab's too:
-              // the fresh one goes on the very next request (it used to be
-              // stored for the next reload only — a profile with a password
-              // and no sign-in was refused everything until then)
+              // every unlock token of the profile just ended, this tab's too: the fresh one
+              // goes on the very next request
               if (r.token) { state.token = r.token; setAuthToken(r.token); rememberProfile(state.profile.id, r.token); }
               paintDevices();
               toast(r.ended ? `Signed out ${r.ended} other device${r.ended === 1 ? "" : "s"}` : "Every other device is signed out", "🔒");
@@ -1000,10 +983,8 @@ export const renderPreferences = async (root) => {
             }
           )
         )),
-      // ---- On the TV (TV round 2026-10-19): picture and sound settings the
-      // TV app applies. They follow the person (the profile's prefs, the same
-      // keys the TV's Settings → Picture and sound writes); a browser can do
-      // neither, and the section says so.
+      // On the TV: picture and sound settings the TV app applies. They follow the person (the
+      // same keys as the TV's Settings); a browser can do neither, and the section says so.
       section("On the TV", "The Aurora TV app does these. A browser can't switch your screen's refresh rate or send Dolby and DTS sound to a receiver as it is — here you choose what your TVs do.",
         el("div", { class: "pref-list page-pad" },
           prefRow(

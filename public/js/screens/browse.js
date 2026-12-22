@@ -1,7 +1,6 @@
-// Browse grids. Movies/Shows unify your downloaded library with streamable
-// (Discover) titles — one grid, with categories, a genre picker, sort, and a
-// search that spans both. My List is the same grid under filters of its own,
-// because what you want from a saved list is not what you want from a catalogue.
+// Browse grids. Movies and Shows: the library and streamable titles in one grid, with
+// categories, genre, sort and a search over both. My List is the same grid with filters of its
+// own.
 import { el, icons, toast, appendProgressive, debounce, restoreScrollY, emptyState, setBusy } from "../ui.js";
 import { loadLibrary, state, watchState, refreshProgress, audienceKey } from "../state.js";
 import { api } from "../api.js";
@@ -23,17 +22,12 @@ const byTitle = (a, b) => (a.title || "").localeCompare(b.title || "");
 const chip = (label, isActive, onclick) =>
   el("button", { "data-ui": "browse.chip.pick", class: `chip focusable ${isActive ? "on" : ""}`, onclick }, label);
 
-// ---------- My List ----------
-//
-// The page where how far you got with each title IS the point: a list you keep
-// adding to is only useful if you can ask it "what haven't I started", "what did
-// I leave half-watched", "what did I pull onto this laptop last week".
-//
-// No `cmp` means "leave the order alone" — the server returns the watchlist
-// newest-addition-first, which is the sensible default for a list. `mark` resolves
-// an item's watch state and is passed in rather than called directly because it
-// is memoised per list (see myListScreen): resolving a series walks its whole
-// episode tree, which is not something to redo on every comparison.
+// My List: how far you got with each title is the point, so it can be asked for "not started"
+// or "half-watched".
+// 
+// No `cmp` leaves the server's order (newest addition first). `mark` gives an item's watch
+// state and is passed in because it is memoised per list: a series walks its whole episode
+// tree.
 const LIST_SORTS = [
   { id: "listed", label: "Recently listed" },
   { id: "title", label: "A – Z", cmp: () => byTitle },
@@ -188,28 +182,13 @@ const myListScreen = (items) => {
   return screen;
 };
 
-// ---------- unified browse (Movies / Shows) ----------
-//
-// Rebuilt around /api/catalog. What was wrong before, and what replaced it:
-//
-//   * ONE ROW OF ~30 CHIPS (source + every genre + unwatched + four sorts) was
-//     the entire filter UI, and it wrapped into a wall three lines deep. Now:
-//     six category pills, a genre dropdown and one toggle.
-//   * FILTERS ONLY SAW WHAT WAS LOADED. The page fetched a fixed ~200 trending
-//     titles and filtered them in the browser, so picking Western left you with
-//     three films. Genre is part of the request now, so every genre has a deep
-//     catalog of its own.
-//   * "LOAD MORE" REVEALED, IT DIDN'T FETCH — and it rebuilt the whole grid, so
-//     the page jumped to the top and every poster reloaded. It fetches the next
-//     page and APPENDS; nothing already on screen is touched.
-//   * COMING BACK FROM A TITLE RESTARTED THE PAGE. Filters, the pages already
-//     fetched and the scroll offset are remembered per route (see viewState).
+// Unified browse (Movies / Shows), on /api/catalog. The genre is part of the request, so each
+// has a deep catalogue. Load more APPENDS: nothing on screen is rebuilt. Filters, fetched pages
+// and scroll are remembered per route (viewState).
 const normStream = (item) => ({ ...item, source: "stream", cover: item.poster || item.cover || null });
 
-// Categories. "Downloaded" is your own library, filtered locally; the rest are
-// server catalogs that page. "All" leads with what you own and then keeps going
-// into what's streamable, which is what browsing usually means — so the library
-// on its own sits at the end, where you go looking for it deliberately.
+// Categories. "Downloaded" is the library, filtered here; the rest are server catalogues that
+// page. "All" leads with what you own.
 const CATEGORIES = [
   { id: "all", label: "All", catalog: "trending", withLocal: true },
   { id: "trending", label: "Trending", catalog: "trending" },
@@ -223,12 +202,9 @@ const CATEGORIES = [
 // where you were: same category, same genre, same fetched pages, same scroll
 // offset. Session-lived on purpose — a reload starts clean.
 const viewState = new Map();
-// ...and one PERSON's: the remembered pages are the titles the last profile
-// was shown — a kids profile must never be handed a grown-up's (2026-10-08).
-// Every snapshot is stamped with whose it is and only that person gets it
-// back (`whose`). Clearing on the switch alone is not enough: the grid that
-// was open UNDER the profile wall saves its snapshot when the router leaves
-// it — after the switch.
+// ...and one PERSON's: a kids profile must never be handed a grown-up's pages. Snapshots are
+// stamped (audienceKey); clearing on the switch is not enough, because the grid under the
+// profile wall saves its snapshot after it.
 const recall = (key) => {
   const s = viewState.get(key);
   return s && s.owner === audienceKey() ? s : undefined;
@@ -237,13 +213,8 @@ window.addEventListener("aurora-profile", (e) => {
   if (e.detail && e.detail.relist) viewState.clear();
 });
 
-// The genre dropdown: ~20 options, exactly the list that used to be sprayed
-// across the filter bar, behind one button.
-//
-// Fixed-positioned and parented to <body> rather than nested under the button,
-// because the filter strip scrolls horizontally on a phone — a panel inside it
-// would be clipped by that overflow. Same focus scope + Back handling as the
-// app's modals, so a remote can walk it and Back closes it.
+// The genre dropdown. Fixed and parented to <body>: the filter strip scrolls sideways on a
+// phone and would clip a panel inside it. Focus scope and Back as in the app's dialogs.
 export const dropdown = (anchor, options, current, onPick) => {
   const close = () => {
     document.removeEventListener("ui-back", onBack);
@@ -320,10 +291,8 @@ const browseScreen = (title, type, localItems, { surprise = false, restore = nul
   const cat = () => CATEGORIES.find((c) => c.id === st.category) || CATEGORIES[0];
   const key = (i) => i.id || i.imdbId || i.title;
 
-  // What "For you" is built from: the genres you picked in Preferences if you
-  // picked any, otherwise the ones your own library leans on. Most people never
-  // open Preferences, and a shelf that quietly falls back to plain trending is
-  // a dead pill — what you already chose to download says plenty.
+  // What "For you" is built from: the genres picked in Settings, else the ones your library
+  // leans on.
   const tasteGenres = () => {
     const stated = state.likedGenres || [];
     if (stated.length) return stated.slice(0, 6);
@@ -475,12 +444,8 @@ const browseScreen = (title, type, localItems, { surprise = false, restore = nul
     loadNext();
   };
 
-  // ---------- controls ----------
-  //
-  // Every control here is built ONCE and then only relabelled. Re-creating a
-  // node that currently has focus silently blurs it, and on a remote that means
-  // being thrown back to the nav every time you change a filter — so the
-  // paint* helpers below mutate, they never rebuild.
+  // Controls are built ONCE and only relabelled: re-creating the focused node blurs it, and a
+  // remote is thrown back to the nav.
   const catRow = el("div", { class: "cat-row" });
   const catPills = CATEGORIES.map((c) =>
     el("button", { "data-ui": "browse.category.pick",
@@ -638,11 +603,8 @@ const browseScreen = (title, type, localItems, { surprise = false, restore = nul
   else if (st.fetched.length || cat().local) paint({ reset: true });
   else reload();
 
-  // The router scrolls to the top before every render, and the grid fills in
-  // over several frames, so a restored offset has to be re-applied until the
-  // page is tall enough to hold it. Any real scroll input wins immediately, and
-  // so does leaving the page — otherwise a half-finished restore would still be
-  // yanking the NEXT screen around.
+  // The grid fills in over several frames, so the offset is applied until the page is tall
+  // enough (ui.js).
   const stopRestore = restoreScrollY(st.scrollY);
 
   return {
@@ -660,10 +622,8 @@ const browseRoute = (title, type, pick) => async (root) => {
   const owner = audienceKey(); // whoever this grid was built for
   let view = browseScreen(title, type, pick(lib), { surprise: true, restore: recall(type) });
   root.append(view.screen);
-  // The grid follows the library (2026-10-07): a download that lands, a file
-  // that is removed — the page shows it without a reload. Rebuilt in place
-  // with the same filters, pages and scroll, and only when this grid's own
-  // titles changed.
+  // The grid follows the library: rebuilt in place with the same filters, pages and scroll,
+  // only when this grid's own titles changed.
   const idsOf = (list) => list.map((x) => x.id).join(",");
   let shown = idsOf(pick(lib));
   const unsub = onMessage("library_updated", async () => {

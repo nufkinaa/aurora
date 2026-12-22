@@ -7,10 +7,8 @@ import { ls } from "./store.js";
 let authToken = null;
 export const setAuthToken = (t) => { authToken = t || null; };
 
-// What this browser can play (avcaps.js, TV round 2026-10-19): the id of its
-// report, put on the reads that ask how a title plays (?caps=). The last
-// load's id at once — the same browser says the same thing — until this
-// load's report is answered.
+// What this browser can play (avcaps.js): the id of its report, put on reads that ask how a
+// title plays (?caps=). The last load's id until this load's report is answered.
 const CAPS_KEY = "aurora-caps-id";
 let capsIdNow = /^[0-9a-f]{16}$/.test(ls.get(CAPS_KEY)) ? ls.get(CAPS_KEY) : null;
 export const capsId = () => capsIdNow;
@@ -26,13 +24,9 @@ const withToken = (headers = {}) =>
 const withBlur = (options, headers) =>
   !options.method || String(options.method).toUpperCase() === "GET" ? { ...headers, "X-Blur": "1" } : headers;
 
-// Boot's first questions are already on the wire when this module loads —
-// index.html asks them before any code has arrived (see the note there). A
-// plain GET that matches one (same address, same profile token) takes that
-// answer instead of asking again. Once only, only while it is fresh, and only
-// a 200: anything else is asked the ordinary way, so a failure, a refusal
-// from before a sign-in, or an answer that has sat through a long wait at the
-// profile door can never stand in for a real one.
+// Boot's first questions are already on the wire: index.html asks them before any code arrives.
+// A plain GET that matches one takes that answer, once, only while fresh, and only a 200: a
+// refusal or an old answer must never stand in for a real one.
 const EARLY_MAX_AGE_MS = 15000;
 const takeEarly = (url, options) => {
   try {
@@ -57,21 +51,9 @@ const takeEarly = (url, options) => {
   }
 };
 
-// ---- how long a request may take ----
-// Nothing here used to give up: a server that accepted a request and then
-// said nothing left Home on its skeleton for as long as the browser cared to
-// wait (minutes), and a history read that never answered left the page blank,
-// because boot waits for it. Now a request that has not begun to answer in
-// time fails like any request that fails — into the screen's own "couldn't
-// load / Try again", and for the history into "could not be read", which is
-// what the player's refusal to save over an unread history keys on
-// (state.js refreshProgress, player.js).
-// The limit is for the FIRST BYTE. An answer that has started may take as
-// long as it takes while bytes keep coming; only a silence ends it. (The TV
-// app's rule and numbers — tv-native/src/api.ts — where a fixed limit on the
-// whole answer was measured turning a slow line into "the server took too
-// long" on every list.) Generous on purpose: a slow answer that is still
-// coming is not a dead one.
+// How long a request may take. Without a limit a server that goes silent leaves a screen on its
+// skeleton for minutes, and the boot blank. The limit is for the FIRST BYTE: once an answer has
+// started, only a silence ends it. Same rule and numbers as the TV app (tv-native/src/api.ts).
 //   what boot waits for before it can draw anything      20 s
 //   reads                                                45 s
 //   the calls that think, and the big lists              90 s
@@ -163,10 +145,8 @@ const json = async (url, options = {}, attempt = 0) => {
       if (late) throw late;
       // the caller gave up on this one (a newer search replaced it): not a blip
       if (err && err.name === "AbortError") throw err;
-      // A network blip (flaky wifi, server restarting). GETs are idempotent —
-      // retry twice with a breath between instead of failing the screen.
-      // HTTP error statuses are NOT retried here: some are meaningful signals
-      // (the transcode probe's 504 means "not ready", not "try again").
+      // A network blip: GETs are retried twice after a breath. HTTP error statuses are NOT:
+      // some are meaningful (the transcode probe's 504 means "not ready").
       const method = (options.method || "GET").toUpperCase();
       // (two retries, ~1.2s in all — a dead server used to take 2.5s to admit)
       if (method === "GET" && attempt < 2) {
@@ -208,11 +188,9 @@ const json = async (url, options = {}, attempt = 0) => {
     if (body && typeof body.field === "string") err.field = body.field;
     if (body && typeof body.retryAfter === "number") err.retryAfter = body.retryAfter;
     if (body && typeof body.why === "string") err.why = body.why;
-    // A new password is due on the profile this tab is using (the admin's
-    // "Reset password"): the server refuses everything until one is saved.
-    // Read BEFORE `signinRequired` — the refusal carries both, the second for
-    // clients that do not know the first. The app raises the screen that asks
-    // for the new password (resetwall.js, through main.js).
+    // A new password is due on this profile (the admin's "Reset password"). Read BEFORE
+    // `signinRequired`: the refusal carries both. The app raises resetwall.js (through
+    // main.js).
     if (res.status === 401 && body && body.passwordResetRequired) {
       err.passwordResetRequired = true;
       try { window.dispatchEvent(new CustomEvent("aurora-password-reset", { detail: { url, profileId: body.profileId || null } })); } catch {}
@@ -225,20 +203,17 @@ const json = async (url, options = {}, attempt = 0) => {
       try { window.dispatchEvent(new CustomEvent("aurora-signed-out", { detail: { url } })); } catch {}
       throw err;
     }
-    // The sign-in wall refused this (the server began to require sign-in, or
-    // this session was revoked or ran out). The caller still gets its error;
-    // the app is told too, so it can go to the sign-in screen (session.js)
-    // instead of every screen failing on its own.
+    // The sign-in wall refused this. The caller gets its error, and the app is told, so it goes
+    // to the sign-in screen (session.js) instead of failing screen by screen.
     if (res.status === 401 && body && body.signinRequired) {
       err.signinRequired = true;
       try { window.dispatchEvent(new CustomEvent("aurora-signin-required", { detail: { url } })); } catch {}
     }
     throw err;
   }
-  // Children mode (2026-11-11): Home and the library say whom they were
-  // filtered for (X-Aurora-Kids). An answer that disagrees with this tab means
-  // the account went into (or out of) children mode while it was not looking
-  // — js/childmode.js asks again and follows.
+  // Children mode: Home and the library say whom they were filtered for (X-Aurora-Kids). An
+  // answer that disagrees with this tab means the account changed elsewhere; js/childmode.js
+  // follows.
   let kidsSaid = null;
   const path = String(url).split("?")[0];
   try {
@@ -261,11 +236,8 @@ const json = async (url, options = {}, attempt = 0) => {
 let changelogP = null;
 let versionP = null;
 
-// ---- a short-lived cache for idempotent GETs a screen is likely to ask for
-// next (prefetch.js fills it; the pages read through the same api.* calls).
-// TTLs are short and anything that changes a list on the server forgets its
-// entries first (see toggleWatchlist), so a warmed answer is never stale in
-// a way a viewer could notice. A failed fetch drops out at once.
+// A short-lived cache for GETs a screen is likely to ask for next (prefetch.js fills it). What
+// changes a list forgets its entries first (toggleWatchlist); a failed fetch drops out at once.
 const warm = new Map(); // url -> { at, p }
 const WARM_TTL = 90 * 1000;
 // `low` marks a prefetch: the browser queues it behind anything the screen
@@ -295,14 +267,10 @@ const post = (url, body) =>
 
 const homeInFlight = new Map(); // profile id -> { p, gen }: the request on its way
 
-// Writes to the watch history (a progress save, a ✕ on Continue Watching, a
-// mark, an up-next dismissal) still on their way. Home's answer is built from
-// that history, and leaving the player sends its last save and opens Home in
-// the same moment: the Home read could reach the server first and come back
-// with the row from before the film — E3 where E4 is next, the old spot on
-// the bar — and nothing asked again (cw-fix, 2026-11-19). A Home read now
-// waits for those writes (a few seconds at most), and a Home request that set
-// out before the latest write is not shared with a caller after it.
+// Writes to the watch history still on their way. Home is built from that history, and leaving
+// the player saves and opens Home at the same moment: a Home read waits for those writes (a few
+// seconds at most), and one that set out before the latest write is not shared with a later
+// caller.
 const historyWrites = new Set();
 let historyGen = 0;
 const historyWrite = (p) => {
@@ -322,15 +290,11 @@ export const api = {
   // An AirPlay link for the stream an Apple TV should play (public/js/airplay.js,
   // src/routes/airplay.js) -> { url, expiresAt, needed }
   airplayLink: (path, profileId) => post("/api/airplay/link", { path, ...(profileId ? { profile: profileId } : {}) }),
-  // `profileId` rides in the address so the offline copy the service worker
-  // keeps (it caches by URL) is one per profile: a kids profile offline must
-  // never be handed the list a grown-up loaded on the same device. The server
-  // reads `profile` only to recognise a kids profile.
+  // `profileId` is in the address because the service worker keeps answers by URL: offline, a
+  // child must never get the list a grown-up loaded here.
   library: (profileId) => json(profileId ? `/api/library?profile=${encodeURIComponent(profileId)}` : "/api/library"),
-  // One Home request in flight per profile, whoever asks: the screen, its
-  // refresh after a library change and the prefetch share the same answer
-  // instead of each fetching the heaviest thing the server makes.
-  // (…and after the history writes on their way: historyWrite, above)
+  // One Home request in flight per profile, shared by the screen, its refresh and the prefetch
+  // (after the history writes on their way, see above).
   home: (profileId) => {
     const key = profileId || "";
     const hit = homeInFlight.get(key);
@@ -409,11 +373,8 @@ export const api = {
   introAuto: (id) => json(`/api/intro/auto/${encodeURIComponent(id)}`),
   // the progress bar's preview pictures ({ ready:false } until made — media/scrubsprites.js)
   scrubIndex: (id) => json(`/api/scrub/${encodeURIComponent(id)}`),
-  // intro / recap / credits for a STREAMED episode, by identity (the public
-  // databases — a stream has no file to analyse)
-  // Which episode comes after this one — the server's one rule for the
-  // website and the TV (src/media/nextep.js). By library episode id, or by a
-  // streamed episode's identity. → { next: null | {kind:"library"|"stream",…} }
+  // Which episode comes after this one: the server's one rule (src/media/nextep.js), by library
+  // id or by a streamed episode's identity. -> { next: null | {kind:"library"|"stream",…} }
   nextEpisode: ({ id, imdbId, season, episode, title, year }) => {
     const p = new URLSearchParams();
     if (id) p.set("id", id);
@@ -506,10 +467,8 @@ export const api = {
 
   serverInfo: () => json("/api/server-info"),
 
-  // ---- sign-in (prompt 10). The session rides an HttpOnly cookie the browser
-  // sends by itself — nothing to attach client-side.
-  // `token`: an unlock token to ask with, before any profile is active (boot
-  // asks whether the profile this tab remembers owes a new password)
+  // Sign-in: the session is an HttpOnly cookie. `token`: an unlock token to ask with before any
+  // profile is active.
   me: (token) => json("/api/me", token ? { headers: { "X-Profile-Token": token } } : {}),
   login: (username, password) => post("/api/auth/login", { username, password }),
   logout: () => post("/api/auth/logout", {}),
@@ -552,10 +511,10 @@ export const api = {
     ),
   intro: (key) => json(`/api/intro/${encodeURIComponent(key)}`),
   subtitlesFetch: (id, lang) => post("/api/subtitles/fetch", { id, lang }),
-  // The subtitle Resync button: the track on screen lined up with what is
-  // SAID in the film (src/media/subaudio.js). body: { id, track (its url as
-  // listed), audio (the playing audio track, 0-based) } -> the job:
-  // { state: "listening"|"matching"|"done"|"failed"|"none", progress, verdict, applied, words, parts, ms, timing }
+  // Lines the showing subtitle up with what is SAID (src/media/subaudio.js). body: { id, track
+  // (its url as listed), audio (0-based) } -> { state:
+  // "listening"|"matching"|"done"|"failed"|"none", progress, verdict, applied, words, parts,
+  // ms, timing }
   subtitleResync: (body) => post("/api/subtitles/resync", body),
   subtitleResyncStatus: (body) => post("/api/subtitles/resync/status", body),
   subtitleResyncUndo: (body) => post("/api/subtitles/resync/undo", body),
@@ -616,20 +575,15 @@ export const api = {
   kidsEnter: (profile, pin) => post("/api/kids/enter", { profile, pin }),
   kidsExit: (pin) => post("/api/kids/exit", { pin }),
   profileState: (id) => json(`/api/profiles/${id}/state`),
-  // `item` (optional) is the torrent play-item meta, so Continue Watching can
-  // render + resume streamed content.
-  // `extra`: { at, sentAt } when the position was reached earlier than now (a
-  // save queued with no server; sentAt = this device's clock as it sends, so
-  // the server reads "how long ago" whatever this clock is off by),
-  // { undo: true } for the Undo of a ✕.
+  // `item`: a stream's play-item meta, so Continue Watching can show and resume it. `extra`: {
+  // at, sentAt } when the position was reached earlier (sentAt is this device's clock, so its
+  // offset does not matter), or { undo: true }.
   saveProgress: (id, itemId, position, duration, item, extra = null) =>
     historyWrite(post(`/api/profiles/${id}/progress`, { itemId, position, duration, item, ...(extra || {}) })),
   clearProgress: (id, itemId) =>
     historyWrite(json(`/api/profiles/${id}/progress/${encodeURIComponent(itemId)}`, { method: "DELETE" })),
-  // Mark watched / unwatched by hand — never read as "watched it just now"
-  // (no smart download, no Continue Watching bump). Unwatched puts back what
-  // the mark replaced; `restore` sends a snapshot row ({position, duration,
-  // finished, updatedAt}) to put back instead. One entry, or { items: [...] }.
+  // Marked by hand: never read as "watched it just now". Unwatched puts back what the mark
+  // replaced; `restore` sends the row to put back. One entry, or { items: [...] }.
   markWatched: (id, entry) => historyWrite(post(`/api/profiles/${id}/progress/mark`, entry)),
   // Hide a show's synthesized "up next" card. clearProgress can't — the card's
   // id is the NEXT episode's, while the progress row lives under the previous
@@ -652,12 +606,8 @@ export const api = {
     json(`/api/profiles/${encodeURIComponent(id)}/recommend/people?key=${encodeURIComponent(key || "")}${type ? `&type=${encodeURIComponent(type)}` : ""}`),
   //   recommend -> { sent: [{ to, name, updated }], refused: [{ to, name, reason, line }], line }
   recommend: (id, to, title, note) => post(`/api/profiles/${encodeURIComponent(id)}/recommend`, { to, title, note }),
-  // The Calendar (src/media/calendar.js): this person's upcoming and recent
-  // releases, the day names in this device's `locale`; and Save & watch for
-  // one of its entries (`save` is the entry's own { imdbId, type, season?, episode? }).
-  // (?tz=: this device's time zone — its days and its today on the month grid;
-  // ?grid=1: the month's days and the next-up line, which only the apps that
-  // draw the month are sent)
+  // The Calendar (src/media/calendar.js). `locale`: the day names; ?tz=: this device's days;
+  // ?grid=1: the month's days and the next-up line, only for apps that draw the month.
   calendar: (id, locale, tz) => {
     const q = ["grid=1", locale ? `locale=${encodeURIComponent(locale)}` : "", tz ? `tz=${encodeURIComponent(tz)}` : ""].filter(Boolean).join("&");
     return json(`/api/profiles/${encodeURIComponent(id)}/calendar?${q}`);

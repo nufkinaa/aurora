@@ -35,11 +35,9 @@ let serverInfoP = null;
 export const serverFacts = () =>
   Promise.race([serverInfoP || Promise.resolve(), new Promise((r) => setTimeout(r, 2000))]);
 
-// The server could not read its saved profiles (or sign-ins, or settings)
-// and had nothing good to restore them from: it is running on defaults and
-// keeps nothing until its admin decides (server: lib/jsonstore.js, "safe
-// mode"). Said in words, at the top of every screen, for as long as it lasts
-// — an empty house with no explanation is the thing this exists to prevent.
+// Safe mode: the server could not read its saved data and runs on defaults, keeping nothing
+// until its admin decides (lib/jsonstore.js). Said at the top of every screen, or it looks like
+// an empty house.
 const safeModeBanner = (on) => {
   const ID = "safe-mode-banner";
   const had = document.getElementById(ID);
@@ -79,11 +77,8 @@ export const viewer = () =>
 export const audienceKey = () =>
   state.profile ? `${state.profile.id}${state.profile.kids ? `~k${state.profile.kids.maxAge}` : ""}` : "";
 
-// ---------- per-device profile recency ----------
-// With a large household the picker can't be a flat wall of 50 tiles, so each
-// DEVICE remembers the profiles it actually uses (most recent first) and the
-// gate floats them to the top. Device-local on purpose: the TV in the living
-// room and a kid's phone should each surface their own people.
+// Each DEVICE remembers the profiles it uses, most recent first, and the profile gate puts them
+// on top. Device-local on purpose.
 const RECENTS_KEY = "aurora-recent-profiles";
 const MAX_RECENTS = 10;
 
@@ -95,12 +90,8 @@ export const recentProfileIds = () => {
 const rememberRecentProfile = (id) =>
   ls.setJson(RECENTS_KEY, [id, ...recentProfileIds().filter((x) => x !== id)].slice(0, MAX_RECENTS));
 
-// `token` is the unlock token for a password-protected profile (from
-// api.unlockProfile). Kept in memory only — never persisted — so a reload of a
-// protected profile re-prompts for the password.
-// Apply a profile's appearance (theme + accent) to the live document and
-// mirror it in localStorage so the boot script in index.html paints the SAME
-// look before the stylesheets on the next cold load — no flash.
+// A profile's theme and accent, on the document and in localStorage, so index.html's boot
+// script paints the same look before the stylesheets on the next load.
 export const applyAppearance = (profile) => {
   const theme = profile && (profile.theme === "oled" || profile.theme === "warm") ? profile.theme : null;
   const accent = profile && /^#[0-9a-f]{6}$/i.test(profile.accent || "") ? profile.accent : null;
@@ -120,19 +111,16 @@ export const applyAppearance = (profile) => {
   for (const [key, v] of [["aurora-theme", theme], ["aurora-accent", accent]]) v ? ls.set(key, v) : ls.drop(key);
 };
 
-// ---- settings that follow the person (personprefs.js has the rule) ----
-// Lays the profile's choices over this browser's player settings; the first
-// time a person is seen in this browser, what the browser itself had chosen
-// (when it was a real choice) is offered to their profile.
+// Settings that follow the person (rule: personprefs.js): the profile's choices over this
+// browser's player settings. The first time a person is seen here, what this browser had chosen
+// is offered to their profile.
 const MOVED_KEY = "aurora-prefs-moved"; // profile ids the one-time move is done for
 const BOX_KEY = "aurora-player-box"; // this browser's own old choices, kept once
 // a one-time move, remembered per profile on this browser
 const movedList = (key) => { const kept = ls.json(key); return Array.isArray(kept) ? kept : []; };
 const markMoved = (key, id) => { const kept = movedList(key); if (!kept.includes(id)) ls.setJson(key, [...kept, id].slice(-60)); };
-// [player-options] Night mode, dialogue boost and the subtitle look
-// (playerOptions.js has the rule): laid over this browser's player settings
-// the same way, with their own one-time move — this browser's old subtitle
-// size / background, offered to each person once (MOVED_OPTIONS_KEY).
+// Night mode, dialogue boost and the subtitle look (rule: playerOptions.js): the same, with
+// their own one-time move.
 const MOVED_OPTIONS_KEY = "aurora-options-moved";
 const applyPlayerOptions = (profile) => {
   try {
@@ -182,10 +170,8 @@ export const setPersonPref = (key, value) => {
 export const refreshPersonPrefs = async () => {
   if (!state.profile) return;
   const id = state.profile.id;
-  // (a switch flipped HERE while this read was on its way makes a new prefs
-  // object: the answer is older than that choice and is not laid over it —
-  // it turned the switch back. That flip's own save sends profile_updated
-  // again, and the read after it has both. Found by the settings UI test.)
+  // (a switch flipped HERE during this read makes a new prefs object: the answer is older and
+  // must not turn it back)
   const mine = state.profile.prefs;
   try {
     const me = (await api.profiles()).find((p) => p.id === id);
@@ -209,32 +195,23 @@ const enterProfile = async (profile, token = null) => {
   state.token = token;
   setAuthToken(token);
   applyAppearance(profile);
-  // Kids profiles. Answers warmed for whoever was here before are dropped —
-  // the server filters every list per profile, so the last person's must not
-  // be read back. The "Kids" mark on the nav chip is CSS off this attribute.
-  // Entering locks THIS BROWSER to the profile (a cookie the server sets, so
-  // it covers the video and image requests too); leaving takes the household
-  // PIN, asked at the profile wall. Awaited so the first requests below are
-  // already made as the kids profile. A server without the route (older
-  // build) or a blip must never block entry.
+  // Kids profiles. Answers warmed for the last person are dropped: every list is filtered per
+  // profile. Entering locks THIS BROWSER to the profile (a cookie, so it covers video and
+  // images); leaving takes the household PIN at the profile wall. Awaited, so the requests
+  // below are already the child's; a failure must not block entry.
   if (relist) forgetWarm();
   document.documentElement.toggleAttribute("data-kids", !!profile.kids);
-  // index.html asks for the remembered profile's watch state and Home before
-  // any code loads — when this says it may, and how: "open" (no password) or
-  // "token" (with the tab's unlock token). Not for a kids profile (its door
-  // has to run first) or an admin-locked one.
+  // index.html asks for watch state and Home before any code loads, when this says it may:
+  // "open" (no password) or "token". Not for a kids profile (its door has to run first) or a
+  // locked one.
   if (profile.kids || profile.locked) ls.drop("aurora-early");
   else ls.set("aurora-early", profile.hasPassword ? "token" : "open");
   if (profile.kids) {
     try { await api.kidsEnter(profile.id); } catch {}
   }
-  // The library list is filtered per profile as well, and `state.library`
-  // lives for the whole session: it was never dropped on a switch, so a kids
-  // profile entered after a grown-up's showed the WHOLE library in Movies and
-  // Shows (and a grown-up coming back after a child saw only the child's) —
-  // found 2026-10-08. Asked for again here, after the lock above is in place.
-  // A kids profile that can't get its list gets an empty one, never the last
-  // person's. (Nothing loaded yet = the boot, which loads it itself.)
+  // The library list is filtered per profile too, so it is asked for again here, after the
+  // lock. A kids profile that can't get its list gets an empty one, never the last person's.
+  // (Not loaded yet: the boot loads it.)
   if (relist && state.library) {
     try { state.library = await api.library(profile.id); }
     catch { if (profile.kids) state.library = { movies: [], shows: [] }; }
@@ -254,23 +231,17 @@ const enterProfile = async (profile, token = null) => {
   // screens drop what they remembered (browse.js, search.js).
   window.dispatchEvent(new CustomEvent("aurora-profile", { detail: { profile, relist } }));
 };
-// While a profile is being entered, the server's kids lock still names the
-// last one until api.kidsEnter (above) has moved it: a background read for
-// the new one in that window is refused (403, an App health warning). The
-// prefetcher waits for the switch (prefetch.js `allowed`).
+// While a profile is being entered the server's kids lock still names the last one, and a
+// background read for the new one is refused: the prefetcher waits (prefetch.js `allowed`).
 export const setProfile = async (profile, token = null) => {
   state.switching = true;
   try { return await enterProfile(profile, token); } finally { state.switching = false; }
 };
 
 
-// When the profile's history was last READ from the server (and whose it
-// was): a screen that has just read it need not make the next one wait for
-// the same answer again (the player, opened from a title page — see
-// progressAge). Only a read that SUCCEEDED counts, and only while the
-// history this tab holds is still that profile's: a read that failed leaves
-// the age at "never", so the player asks again and its "could not read the
-// history → do not save over it" rule decides as it always has.
+// When the profile's history was last READ, and whose: a screen that has just read it saves the
+// next one the same request (progressAge). Only a read that SUCCEEDED counts, or the player
+// would save over a history it never saw.
 let progressRead = { at: 0, profile: null };
 export const progressAge = () =>
   state.profile && progressRead.profile === state.profile.id && state.historyOf === state.profile.id
@@ -312,10 +283,8 @@ export const refreshProgress = async () => {
       state.historyOf = null;
     }
   }
-  // Progress made with no server in reach is still waiting on this device
-  // (offline.js queues it). Until it is delivered it is the truth: without
-  // this, closing the app mid-film on a plane and opening it again resumed
-  // from wherever the server last heard of — the start.
+  // Progress made with no server is still queued on this device (offline.js) and is the truth
+  // until delivered.
   try {
     const { queuedProgress } = await import("./offline.js");
     for (const r of await queuedProgress()) {
@@ -356,31 +325,24 @@ export const loadLibrary = async (force = false) => {
 
 export const progressFor = (itemId) => state.progress[itemId] || null;
 
-// ---------- the download queue, as this profile sees it ----------
-// One map fed by /api/downloads at boot and the download_update stream after
-// (main.js). The server marks each job "mine" for the asking profile and
-// never says who asked otherwise, so "mine" is the whole filter.
+// The download queue as this profile sees it: /api/downloads at boot, then download_update
+// (main.js). The server marks each job "mine" and never says who asked otherwise.
 export const downloads = new Map();
 export const myDownloads = () => (state.profile ? [...downloads.values()].filter((j) => j.mine) : []);
 // Finished, indexed, and not yet opened by the person who asked for it.
 export const readyDownloads = () =>
   myDownloads().filter((j) => j.status === "done" && j.libraryId && !j.seenAt);
 
-// What this profile's history says about a title: started, finished, and when it
-// was last touched.
-//
-// Callers used to ask `progress[item.id]` directly, which only ever answers for a
-// downloaded FILM. A show's history is filed under each EPISODE's own id, a
-// streamed film's under the torrent file it played from, a streamed episode's in
-// a separate map keyed by show — so the lookup came back empty for all three, and
-// "Unwatched" happily offered you the series you finished last week.
+// What this profile's history says about a title: started, finished, last touched.
+// `progress[item.id]` only answers for a downloaded FILM: a show's history is under each
+// EPISODE's id, a streamed film's under its torrent file, a streamed episode's in a map keyed
+// by show.
 export const watchState = (item) => {
   if (!item) return { started: false, finished: false, at: 0 };
   const isShow = item.type === "show";
-  // One entry per EPISODE (or per film), whichever alias it was watched under:
-  // the library file and the same episode's stream both key to "season:episode",
-  // so a title watched twice is still one title — and a two-episode show with
-  // one episode seen is not "finished" because that episode came in twice.
+  // One entry per EPISODE (or film), whichever alias it was watched under: the file and the
+  // stream both key to "season:episode", so watching one twice does not finish a two-episode
+  // show.
   const byKey = new Map();
   const add = (key, p) => {
     if (!p) return;

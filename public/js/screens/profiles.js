@@ -1,7 +1,5 @@
-// Profile picker (shown before the app) + create/edit modal with optional
-// password. Editing a profile / changing its password happens only at creation
-// or from Settings (Preferences) for your own profile — the gate itself just
-// picks (and unlocks) a profile.
+// Profile picker (shown before the app) and the create/edit sheet with its optional password.
+// The gate only picks and unlocks; editing is done at creation or in Settings.
 import { el, icons, toast, confirmSheet, openDialog } from "../ui.js";
 import { api, setAuthToken } from "../api.js";
 import { state, setProfile, loadProfiles, recentProfileIds } from "../state.js";
@@ -59,12 +57,9 @@ const passwordPrompt = (profile, onSuccess) => {
         let res = await api.unlockProfile(profile.id, typed);
         close();
         narrator.call("onGoodPassword");
-        // The admin asked this profile for a new password (People → Reset
-        // password): the old one just proved who this is, and what it yielded
-        // opens nothing else on the server. The blocking screen first
-        // (resetwall.js); the profile is entered with the fresh unlock that
-        // saving returns. Remembered meanwhile, so a reload lands on the same
-        // screen (boot asks /api/me with it) rather than back at the wall.
+        // The admin asked this profile for a new password: the old one proved who this is and
+        // opens nothing else. resetwall.js first; the profile is entered with the unlock that
+        // saving returns. Remembered, so a reload lands on the same screen.
         if (res.mustReset) {
           rememberProfile(profile.id, res.token);
           const fresh = await showResetWall({ profile, currentPassword: typed, token: res.token || null, passwordSetup: !!res.passwordSetup });
@@ -72,11 +67,8 @@ const passwordPrompt = (profile, onSuccess) => {
         }
         onSuccess(res.token, res);
       } catch (e) {
-        // Say what happened. Every failure used to read "Not quite. Try
-        // again." — also when the server had stopped taking guesses for a few
-        // minutes, when the admin had locked the profile, and when there was
-        // no server to ask: all three sent people back to retype a password
-        // that was never the problem.
+        // Say what happened: the server stopped taking guesses, the admin locked the profile,
+        // or there is no server. None of those is a wrong password.
         const status = e && e.status;
         const wrong = status === 401;
         err.textContent =
@@ -121,10 +113,9 @@ const passwordPrompt = (profile, onSuccess) => {
 export const kidsLabel = (kids) =>
   !kids ? "" : kids.maxAge === 0 ? "all-ages titles only" : `titles up to ${kids.maxAge}+`;
 
-// Ask for the household PIN (or, with `choose`, for a new one — typed twice).
-// `action(pin)` does the real work and throws with the server's message when
-// the PIN is wrong; the sheet stays open for another try. Resolves true once
-// the action went through, false when the sheet was closed instead.
+// Asks for the household PIN (`choose`: a new one, typed twice). `action(pin)` does the work
+// and throws the server's message when it is wrong; the sheet stays for another try. true once
+// it went through, false when closed.
 export const pinPrompt = ({ title, note, choose = false, ok = "Continue", action }) =>
   new Promise((resolve) => {
     let done = false;
@@ -172,21 +163,12 @@ export const pinPrompt = ({ title, note, choose = false, ok = "Continue", action
     }, () => resolve(done));
   });
 
-// This browser is locked to a kids profile and someone picked another one:
-// the household PIN first — when the pick is a way OUT. Resolves true when it
-// is fine to go on. An older server (no kids routes) or a blip has nothing to
-// enforce here — the server-side gate is what counts.
-// `got.pin` is left holding the PIN that was just accepted, so the profile
-// being opened next doesn't ask for the same PIN a second time.
-//
-// What is not a way out, and so asks for nothing (the server's own rule —
-// POST /api/kids/enter in src/routes/profiles.js — and the TV app's):
-//   - the kids profile the browser is already locked to;
-//   - another KIDS profile that is at least as strict (its age limit is the
-//     same or lower): it can only restrict. Entering it moves the lock there.
-// A kids profile with a HIGHER limit, and any profile that is not a kids one,
-// is a way out: the PIN. Either way the profile's own password is still
-// asked where it has one (openProfile, below) — this is only about the PIN.
+// This browser is locked to a kids profile and another profile was picked: the household PIN
+// first, when the pick is a way OUT. Free are the kids profile it is locked to and another KIDS
+// profile at least as strict (same rule: POST /api/kids/enter, the TV app). true when it may go
+// on. The server is what counts, so an older one or a blip enforces nothing here. `got.pin`
+// keeps the accepted PIN, so opening the profile does not ask again. The profile's own password
+// is a separate question (openProfile).
 const leaveKidsFirst = async (target, got = {}) => {
   let st = null;
   try { st = await api.kidsStatus(); } catch { return true; }
@@ -211,24 +193,12 @@ const leaveKidsFirst = async (target, got = {}) => {
   });
 };
 
-// A profile with NO password. "No password" is what the wall's list said when
-// it was drawn; whether it is still true — and whether the profile may be
-// entered at all — is the server's to say, so it is ASKED (the unlock, which
-// also hands this device its token and puts it in the admin's device list),
-// and the answer is what opens the profile.
-//
-// FAILS CLOSED: no answer is not a yes. This used to resolve {} on any
-// failure that was not about the PIN and the profile was entered anyway —
-// with no server in reach, with the profile locked by the admin a moment
-// ago, with a password set on it since the list was drawn. The TV app always
-// refused; now this does (openProfile shows why, with a way to try again).
-//
-// In a house that has a kids profile and a PIN, the PIN opens such a profile
-// (otherwise it is the one-tap way round the kids profile). The server
-// decides — it answers `pinRequired` — and it is the server that refuses the
-// unlock; this only asks.
-// Resolves the unlock answer, or null when the PIN sheet was closed (stay at
-// the wall). Throws what the server (or the network) said otherwise.
+// A profile with NO password: whether that is still true, and whether it may be entered at all,
+// is ASKED of the server, whose answer also gives this device its token.
+// 
+// FAILS CLOSED: no answer is not a yes (openProfile shows why, and offers another try). Where
+// the house has a PIN the server answers `pinRequired` and this asks for it. -> the unlock
+// answer, or null when the PIN sheet was closed.
 const unlockOpenProfile = async (p, pin = "") => {
   try { return await api.unlockProfile(p.id, "", pin); }
   catch (e) { if (!(e && e.pinRequired)) throw e; }
@@ -367,10 +337,7 @@ export const profileModal = (existing, onDone) => {
   const showPwErr = (m) => { pwErr.textContent = m; pwErr.classList.remove("hidden"); };
   let onDoneClose = () => {};
 
-  // (Children mode, 2026-11-11, replaced the kids-profile switch that sat
-  // here: it is the account's own switch now, in the profile menu, More and
-  // Settings — js/childmode.js. Inside children mode this sheet shows one
-  // quiet line saying so.)
+  // Inside children mode this sheet only says so in one line; the switch is js/childmode.js.
   const kidsSection = wasKids
     ? el("div", { class: "field kids-field" },
         el("div", { class: "kids-row" },
@@ -441,11 +408,8 @@ export const profileModal = (existing, onDone) => {
         }
         onDoneClose();
       } catch (e) {
-        // The server rejects a duplicate name and a flooded queue with a real
-        // message — showing it beats a generic failure the viewer can't act on.
-        // Show the server's own message when it sent one — "that's not the
-        // current password" was claimed for EVERY edit failure, even a name
-        // clash or an expired token, which is a lie.
+        // The server's own message when it sent one (a duplicate name, a full queue, an expired
+        // token): each needs a different answer.
         showPwErr(
           (e && e.message) ||
             (existing ? "Couldn't save that profile." : "Couldn't send that request — is the server awake?")
@@ -510,16 +474,10 @@ export const profileModal = (existing, onDone) => {
   });
 };
 
-// Full-screen gate; resolves when a profile is chosen (and unlocked).
-//
-// Built to stay usable at household scale (50+ profiles): the profiles this
-// DEVICE actually uses sit in a "Recently used" band on top, everything else
-// follows alphabetically in a compact grid, and a name search filters the lot.
-// Small households (< SEARCH_FROM profiles) see the plain row of tiles as
-// before — no search box, no section labels.
-// opts.dismissable: the gate was opened over a RUNNING app (nav menu →
-// "Switch profile") — Back/Escape/✕ close it and return to where you were.
-// The boot gate stays non-dismissable: there is nothing behind it.
+// Full-screen gate; resolves when a profile is chosen and unlocked. For households of 50+: this
+// DEVICE's profiles on top, the rest alphabetical, and a name search; fewer than SEARCH_FROM
+// profiles is a plain row. opts.dismissable: opened over a RUNNING app, so Back, Escape and the
+// cross return to it.
 export const showProfileGate = (onChosen, opts = {}) => {
   const host = el("div", { class: "profiles-gate" });
   const wrap = el("div", { class: "ui-overlay", style: { position: "fixed", inset: 0, background: "var(--bg)", zIndex: 250, overflowY: "auto" } }, host);
@@ -547,11 +505,8 @@ export const showProfileGate = (onChosen, opts = {}) => {
     // entry path — being greeted rudely is never worth failing a sign-in.
   };
 
-  // Transition-mode onboarding happens HERE, at the door (elia's spec: the
-  // first thing a signing-in person sees is "confirm your username / email /
-  // Google" — once, then everything is as it was). If the unlock already
-  // signed the device in (a claimed profile — same password) or there is
-  // nothing to claim, this is a straight pass-through.
+  // Transition mode: "confirm your username / email / Google" is asked HERE, once. Straight
+  // through when the unlock already signed the device in or there is nothing to claim.
   const maybeClaimThenEnter = async (p, token, meta) => {
     if (state.authMode === "transition" && !(meta && meta.user) && !state.user) {
       setAuthToken(token || null); // the claim check needs the profile's proof
@@ -645,10 +600,8 @@ export const showProfileGate = (onChosen, opts = {}) => {
       }
       return passwordPrompt(p, (token, meta) => maybeClaimThenEnter(p, token, meta));
     }
-    // No password to type — but the server is still asked (unlockOpenProfile
-    // has the why), and only its yes opens the profile: with no answer the
-    // wall says so and offers to try again. Closing the PIN sheet, when the
-    // server asked for the household PIN, stays at the wall.
+    // No password to type, but the server is still asked (see unlockOpenProfile) and only its
+    // yes opens the profile. Closing the PIN sheet stays at the wall.
     let meta = null;
     try { meta = await unlockOpenProfile(p, got.pin || ""); }
     catch (e) { return refuseOpen(p, e); }
