@@ -30,7 +30,7 @@ main h2 { font-size: 1.62rem; }
 .taps li { display: flex; gap: 14px; }
 .taps svg { width: 30px; height: 30px; flex: none; color: var(--green); }
 .taps b { display: block; font-weight: 660; font-size: 1.06rem; }
-.taps small { display: block; max-width: 20ch; color: var(--ink-3); font-size: .92rem; line-height: 1.4; }
+.taps small { display: block; max-width: 20ch; color: var(--ink-3); font-size: .92rem; line-height: 1.4; text-wrap: balance; }
 
 /* The other screens, a line each */
 #download { padding-top: 34px; }
@@ -39,14 +39,15 @@ main h2 { font-size: 1.62rem; }
 .way summary::-webkit-details-marker { display: none; }
 .way svg { width: 25px; height: 25px; flex: none; color: var(--ink-2); }
 .way b { flex: 1; font-weight: 620; font-size: 1.1rem; }
-.way summary span, a.way span { color: var(--ink-3); font-size: .95rem; white-space: nowrap; }
+.way summary span, a.way span { color: var(--ink-3); font-size: .95rem; text-align: end; }
 .way summary > svg:last-child { width: 18px; height: 18px; color: var(--ink-3); transition: transform 200ms var(--ease); }
 .way[open] summary > svg:last-child { transform: rotate(180deg); }
 .how { display: flex; gap: 28px 56px; padding: 4px 0 34px 41px; color: var(--ink-2); }
 .how b { font-size: inherit; color: var(--ink); }
 .how strong { color: #fff; font-weight: 680; overflow-wrap: anywhere; user-select: all; }
-.how a { color: var(--violet); font-weight: 620; } .how a:hover { color: #fff; }
+.how a { color: var(--violet); font-weight: 620; white-space: nowrap; } .how a:hover { color: #fff; }
 .steps { flex: 1; min-width: 0; }
+.how li { text-wrap: pretty; }
 ol.steps { display: grid; align-content: start; gap: 13px; counter-reset: n; }
 ol.steps > li { position: relative; padding-left: 30px; counter-increment: n; }
 ol.steps > li::before { content: counter(n); position: absolute; left: 0; color: var(--ink-3); font-weight: 680; }
