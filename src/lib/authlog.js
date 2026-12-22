@@ -1,9 +1,8 @@
-// The sign-in audit log (auth-round, 2026-10-31): password resets asked for,
-// approved, declined and finished; passwords set and changed; Google sign-ups;
-// codes given out. The admin reads it per person in People. NEVER a secret in
-// it: no password, no token, no code, no ticket — what happened, to which
-// profile, how, from which address and device. The last 400 events, kept in
-// data/auth-log.json.
+// The sign-in audit log: resets asked for, approved, declined and finished;
+// passwords set and changed; Google sign-ups; codes given out. The admin reads it
+// per person. NEVER a secret in it (no password, token, code or ticket), only what
+// happened, to which profile, how, from which address and device. The last 400
+// events, in data/auth-log.json.
 "use strict";
 const path = require("path");
 const config = require("../config");

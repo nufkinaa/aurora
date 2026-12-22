@@ -1,59 +1,38 @@
-// The finished answer of an expensive request, kept for a short while.
+// The finished answer of an expensive request, kept for a short while. GET /api/home
+// costs 20 to 50 ms of the one event-loop thread, for bytes that are the same for
+// everyone asking as the same profile until something changes; 100 devices asking
+// after a library change froze the server for 4 to 8 s.
 //
-// GET /api/home is the heaviest thing a device asks for: 20–50 ms of the one
-// event-loop thread to compose, serialise and compress, for an answer that is
-// the same for everyone asking as the same profile until something changes.
-// A library change used to make every device ask at once (a 4–8 s freeze at
-// 100 devices, measured); one device asking on 64 connections held everybody
-// else up for 6.4 s.
-//
-// This keeps the FINAL bytes — after the kids filter and the blur-up
-// placeholders have been applied, exactly what went out — together with their
-// compressed forms and a strong validator (a hash of those bytes):
+// What is kept is the FINAL bytes (after the kids filter and the blur-up
+// placeholders), their compressed forms and a validator:
 //
 //   begin(req, res, { key, stamp })
-//     key    who is asking, as far as the answer depends on it (the profile,
-//            the TV's slim shape, the kids limit, placeholders or not)
-//     stamp  everything the answer was built FROM, as version numbers (the
-//            library, that profile's own writes, the recommender, the
-//            catalogue caches, kids limits, settings, the day) — a string,
+//     key    who is asking, as far as the answer depends on it (profile, the TV's
+//            slim shape, kids limit, placeholders or not)
+//     stamp  everything the answer was built FROM, as version numbers: a string,
 //            or a function that works it out (asked again by recheck())
-//   A kept answer with the same key AND the same stamp, no older than
-//   MAX_AGE_MS, is sent from memory: 304 with no body when the client already
-//   has it (If-None-Match), otherwise the stored bytes — and begin() returns
-//   true. Otherwise it returns false, the route composes as before, and what
-//   it sends is captured on the way out.
+//   Same key AND same stamp, no older than MAX_AGE_MS: sent from memory (304, or
+//   the stored bytes) and begin() returns true. Otherwise false, and what the
+//   route sends is captured on the way out.
 //
 //   recheck(req, res)
-//     For a request that had to wait its turn (lib/admission.js) after
-//     begin() found nothing: somebody asking for the same thing may have had
-//     it composed meanwhile. Looks again, with the stamp as it is NOW — which
-//     is also the stamp the answer is kept under if this request composes it.
+//     For a request that waited its turn (lib/admission.js): somebody asking for
+//     the same thing may have had it composed meanwhile. The stamp is as it is NOW.
 //
-// MAX_AGE_MS bounds what a stamp cannot see (a background fetch landing, the
-// clock crossing a release date): nothing kept here is ever older than that.
-// A different key never shares an entry — a kids profile's answer is its own.
+// MAX_AGE_MS bounds what a stamp cannot see (a background fetch landing, the clock
+// crossing a release date). pool({ name, maxEntries, maxAgeMs }) makes a separate
+// set, so a route with a key per profile never pushes Home's answers out; the module
+// itself is the first pool.
 //
-// POOLS (perf-server 2026-11-10). pool({ name, maxEntries, maxAgeMs }) makes
-// another, separate set of kept answers with the same rules, so a route with
-// a key per profile never pushes Home's answers out. The module itself is the
-// first pool (Home and the library), exactly as it always was.
-//
-// COMPRESSION OFF THE LOOP (perf-server 2026-11-10). A kept answer's brotli or
-// gzip form is made once per answer, but it was made synchronously, on the
-// event loop: 20–30 ms for a Home and ~50 ms for a 1.5 MB library at quality
-// 6, for every profile's answer after each library change, just when every
-// device asks at once. Answers over SYNC_MAX are now compressed on libuv's
-// thread pool (the same zlib with the same parameters: the same bytes); the
-// requests that arrive meanwhile wait for that one compression. Small ones
-// are still compressed in place.
+// Answers over SYNC_MAX are compressed on libuv's thread pool (about 50 ms for a 1.5
+// MB library), and requests that arrive meanwhile wait for that one compression.
 "use strict";
 const zlib = require("zlib");
 const crypto = require("crypto");
 
 const MAX_AGE_MS = 30 * 1000;
 const MAX_ENTRIES = 64;
-const BR_QUALITY = 6; // the figure server.js measured for /api/home
+const BR_QUALITY = 6; // the same as server.js
 const SYNC_MAX = 64 * 1024; // up to this size, compressing in place costs well under a millisecond
 
 // What the client accepts, best first. (q=0 means "not this one".)
@@ -65,9 +44,8 @@ const pickEncoding = (header) => {
   return null;
 };
 
-// Does If-None-Match name this entry? Any of its forms counts (the plain
-// bytes, or a compressed form: "<hash>", "<hash>-br", "<hash>-gz"), weak or
-// strong, alone or in a list.
+// Does If-None-Match name this entry? Any form counts ("<hash>", "<hash>-br",
+// "<hash>-gz"), weak or strong, alone or in a list.
 const matches = (header, hash) => {
   if (!header) return false;
   if (String(header).trim() === "*") return true;
@@ -172,9 +150,9 @@ const pool = ({ name = "answers", maxEntries = MAX_ENTRIES, maxAgeMs = MAX_AGE_M
     }
     stats.misses++;
     res._kept = ctx;
-    // Capture what the route sends: Express's res.json ends in res.send(string),
-    // after every res.json wrapper in front of the route (the kids filter, the
-    // blur-up placeholders) has had its turn.
+    // Capture what the route sends: res.json ends in res.send(string), after every
+    // wrapper in front of the route (the kids filter, the placeholders) has had its
+    // turn.
     res.send = function (body) {
       res.send = ctx.send;
       if (res.statusCode === 200 && (typeof body === "string" || Buffer.isBuffer(body)) && !res.headersSent) {

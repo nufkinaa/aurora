@@ -1,26 +1,15 @@
-// AirPlay links (2026-10-17): a signed, expiring, ONE-TITLE address for the
-// device a film is handed to.
-//
-// WHY. When Safari sends a film to an Apple TV (AirPlay video), the Apple TV
-// fetches the stream ITSELF — the playlist, every segment, or the file. It
-// has none of the sender's credentials: no session cookie, no X-Session
-// header, nothing Aurora's sign-in wall would let through. On a server in
-// sign-in mode "closed" every /stream request it made was a 401 and the TV
-// showed an error (Matan's "Airplay do not work", 2026-10-17). So the player
-// asks for an address that carries its own, narrow permission:
+// AirPlay links: a signed, expiring, ONE-TITLE address for the device a film is
+// handed to. An Apple TV fetches the stream ITSELF, with none of the sender's
+// credentials, so behind a closed sign-in wall it needs a permission of its own:
 //
 //     /air/<token>/stream/transcode/<id>/jit/index.m3u8?seg=fmp4
 //
-// THE TOKEN rides in the PATH, not in the query, because every address a
-// playlist names is RELATIVE (index.m3u8?v=…, seg00012.m4s?v=…, init.mp4,
-// sub/0.m3u8): resolved against /air/<token>/stream/…/ they keep the token
-// with no rewriting of any playlist. A query would be dropped by the first
-// relative URI.
+// The token rides in the PATH: every address in a playlist is relative and keeps it;
+// a query would be dropped by the first one.
 //
-// WHAT IT IS. base64url(JSON payload) "." base64url(HMAC-SHA256), the key
-// random per process and never written anywhere (lib/internalpass.js does
-// the same): a server restart ends every link (the player asks for a new one
-// when the receiver reports an error — public/js/airplay.js). The payload:
+// The token is base64url(JSON payload) "." base64url(HMAC-SHA256) with a key random
+// per process, so a restart ends every link (the player asks for a new one when the
+// receiver reports an error, public/js/airplay.js). The payload:
 //   v  1
 //   t  the title: "l:<library id>" or "t:<infoHash>:<fileIdx>"
 //   p  the profile that asked ("" when nobody did: sign-in modes open/transition)
@@ -29,35 +18,25 @@
 //   e  expiry, seconds since the epoch
 //   n  a nonce (two links are never the same string)
 //
-// WHAT IT OPENS — and nothing else (pathScope / allowed below):
-//   GET/HEAD of the stream routes of THAT ONE title: the file itself, the
-//   remux, the jit playlists and segments, the offset transcode, and the
-//   AirPlay master + subtitle playlists (routes/stream.js "airplay"). No /api,
-//   no /img, no other title, no POST (not even the jit goodbye beacon), no
-//   download route (a link is for watching, not for taking the file away —
-//   /stream/download is not on the list).
+// It opens GET/HEAD of the stream routes of THAT title and nothing else (pathScope /
+// allowed): no /api, no /img, no POST, no /stream/download.
 //
-// WHEN IT STOPS: at its expiry; when the session that asked is ended (sign
-// out, the admin's Kick or Reset password); when the profile is locked,
-// deleted or owes a new password; when the wall is closed and the link was
-// asked for without a session. The kids gate judges every request made with
-// it as the asker (routes/api.js kidsFor: the stricter of the limit carried
-// here and the profile's limit now).
+// It stops at its expiry; when the session that asked ends; when the profile is
+// locked, deleted or owes a new password; and when the wall is closed and it was
+// asked for without a session. The kids gate judges every request as the asker
+// (routes/api.js kidsFor: the stricter of `k` and the profile's limit now).
 //
-// The middleware runs BEFORE the sign-in wall (server.js): it checks the
-// token, takes every credential off the request (a link is exactly its own
-// permission — a stray cookie must not widen or narrow it), rewrites req.url
-// to the stream path and marks the request (req.air). The wall lets a marked
-// request through; the reset gate and the kids gate still see it.
+// The middleware runs BEFORE the sign-in wall: it takes every credential off the
+// request (a stray cookie must not widen or narrow the link), rewrites req.url to
+// the stream path and marks the request (req.air). The reset gate and the kids gate
+// still see it.
 const crypto = require("crypto");
 
 const KEY = crypto.randomBytes(32);
 const PREFIX = "/air/";
-// How long a link lives. A film is watched in one go (a pause or two): long
-// enough for the longest film plus a break, short enough that a link copied
-// out of a receiver's log is dead by the evening. The player asks for a new
-// one when the receiver reports an error, so an expiry mid-film costs a
-// moment, not the film.
+// Long enough for the longest film plus a break, short enough that a link copied out
+// of a receiver's log is dead by the evening. An expiry mid-film costs a moment: the
+// player asks for a new one.
 const MIN_TTL_MS = 3 * 3600 * 1000;
 const MAX_TTL_MS = 8 * 3600 * 1000;
 const EXTRA_MS = 2 * 3600 * 1000;
@@ -68,9 +47,8 @@ const ttlFor = (durationSec) => {
 
 const b64 = (buf) => Buffer.from(buf).toString("base64url");
 const sign = (body) => crypto.createHmac("sha256", KEY).update(body).digest("base64url");
-// A session named by digest only (the stored key is the sha256 of the id;
-// this is a hash of THAT, cut short) — the receiver never holds anything a
-// session can be found or ended with.
+// A session named by digest only (a cut hash of the stored key, itself a sha256 of
+// the id): the receiver never holds anything a session can be found or ended with.
 const sessionDigest = (sessionKey) =>
   sessionKey ? crypto.createHash("sha256").update(`air|${sessionKey}`).digest("hex").slice(0, 24) : "";
 
@@ -202,10 +180,9 @@ const makeMiddleware = (depsIn = null) => {
     delete h["x-profile"];
     delete h["x-admin-password"];
     delete h["x-aurora-internal"];
-    // …and the TV app's viewer tag (lib/viewer.js): a receiver is a viewer of
-    // its own, named by its link (`req.air.viewer`), never the one who asked
-    // for it — so the asker's goodbye leaves the job the receiver is playing,
-    // and the link (GET/HEAD only: no goodbye goes through it) stops nothing
+    // The TV app's viewer tag goes too (lib/viewer.js): a receiver is a viewer of its
+    // own, named by its link (`req.air.viewer`), so the asker's goodbye does not stop
+    // what the receiver is playing.
     delete h["x-aurora-viewer"];
     req.url = inner;
     req.air = { profile: p.p || null, maxAge: p.k >= 0 ? p.k : null, title: p.t, expiresAt: p.e * 1000, viewer: String(p.n || "") };

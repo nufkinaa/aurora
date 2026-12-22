@@ -1,127 +1,37 @@
-// Backups: one small archive a day of everything this household would lose
-// if the data folder went away — who the profiles are, what they watched and
-// where they stopped, their lists and follows, sign-ins, settings, download
-// history, usage stats, and the server's own config.json / .env.
+// Backups: one small archive a day of everything the household would lose with the
+// data folder (profiles, history, lists, sign-ins, settings, download history,
+// usage, config.json, .env). docs/operations.md has the steps for whoever runs the
+// server.
 //
-// READ THIS FIRST. By default the snapshots are written to data/backups —
-// the SAME DISK as the data they copy. That protects against a file going
-// corrupt, a bad update, or somebody deleting a profile by mistake. It does
-// NOT protect against losing the disk or the machine. Point "backupDir" in
-// config.json (or AURORA_BACKUP_DIR) at another drive, a NAS share, or a
-// folder that Dropbox / OneDrive / Syncthing carries elsewhere: THAT is what
-// makes it a real backup.
+// By default they are written to data/backups, on the SAME DISK as the data: that
+// covers a corrupt file or a mistake, NOT a lost disk. "backupDir" and
+// "backupMirrorDir" (config.json) point elsewhere. The archive holds the admin
+// password and the API keys: treat it like those files.
 //
-// The archive holds config.json and .env, so it holds the admin password and
-// the API keys. Treat a snapshot like those files.
+// aurora-backup-YYYYMMDD-HHMMSS.tar.gz (UTC), a plain gzip'd ustar archive that any tool opens:
+//   manifest.json        app version, when, and every file with its size and sha256
+//   data/<file>          the stores as they were on disk (one kept in SQLite: as its
+//                        JSON file would hold it)
+//   sqlite/aurora.db     a consistent copy (VACUUM INTO) of the database; restores do
+//                        not need it, the server imports the JSON files again
+//   data/usage/…  data/avatars/…
+//   config/config.json  config/.env
 //
-// ---------------------------------------------------------------- format
-// aurora-backup-YYYYMMDD-HHMMSS.tar.gz (UTC) — a plain gzip'd ustar archive,
-// written by the ~60 lines below with no dependency, so it opens with
-// `tar -xzf`, 7-Zip, or a double click on any desktop, with or without
-// Aurora. Inside:
-//   manifest.json        app version, when, and every file with its size
-//                        and sha256
-//   data/<file>          the stores, exactly as they were on disk (a store
-//                        kept in SQLite: its content, exactly as its file
-//                        would hold it — lib/sqlitestore.js)
-//   sqlite/aurora.db     a consistent copy (VACUUM INTO) of the SQLite
-//                        database those stores came from; restores do not
-//                        need it — they put the data/*.json files back, and
-//                        the server imports them into SQLite at its next start
-//   data/usage/…         usage logs
-//   data/avatars/…       uploaded profile pictures
-//   config/config.json   the server's configuration
-//   config/.env          its secrets
+// Taken: every top-level *.json in the data folder EXCEPT the ones in EXCLUDE_FILES,
+// plus INCLUDE_DIRS. "Everything except", so a new store is backed up without anyone
+// listing it here. Caches, logs and the media library are not.
 //
-// ------------------------------------------------------- what is copied
-// Every top-level *.json in the data folder EXCEPT the ones listed in
-// EXCLUDE_FILES (caches of things the server can work out again), plus the
-// folders in INCLUDE_DIRS. "Everything except" on purpose: a store added
-// next year is backed up without anyone remembering to list it here. Today
-// that means:
-//   profiles.json         profiles, PINs/passwords, progress, watchlists,
-//                         follows, kids settings, language memory
-//   watch-journal.json    playback rows since profiles.json was last written
-//                         whole (lib/watchjournal.js) — read BEFORE
-//                         profiles.json, so the pair is always consistent
-//   sessions.json         who is signed in on which device
-//   settings.json         admin-panel settings (sign-in mode, speed caps…)
-//   push.json             Web Push keys and each device's subscription
-//   bans.json             banned addresses
-//   downloads.json        the download queue and its history
-//   requests.json         title requests            (when present)
-//   reports.json          problem reports           (when present)
-//   intros.json           intro marks set by hand
-//   household-recs.json   what the household recommended to one another (media/household.js)
-//   intro-auto.json       detected intros/credits (hours of CPU to redo)
-//   imdb-map.json         title → IMDb id matches (tiny; saves re-asking)
-//   watch-sessions.json   viewing sessions (analytics)
-//   usage/*.jsonl         usage events
-//   avatars/*             profile pictures
-//   ../config.json, ../.env
-// NOT copied (all rebuilt by the server on its own):
-//   cache/**              posters, stills, blur placeholders, image
-//                         variants, HLS/JIT segments, phone copies,
-//                         torrent metadata, catalogue caches (hundreds of MB)
-//   metadata-cache.json   ffprobe results     online-metadata.json  fetched art/synopses
-//   ocr-failed.json       OCR retry memory    daily.json            when the daily round last ran
-//   watchdog.json / health.json               process bookkeeping
-//   aria2/**              the downloader's DHT table
-//   backups/**            (the snapshots themselves)
-//   *.log, *.tmp, *.bak-*, *.corrupt-*        logs and leftovers
-//   the media library and anything being downloaded
+// Kept: 7 daily, 4 weekly, 3 monthly, and anything made in the last 24 hours
+// (prune()). The mirror follows the same rule.
 //
-// ------------------------------------------------------------ retention
-// Kept: one a day for the last 7 days, then one a week for the 4 weeks
-// before those, then one a month for the 3 months before those — fourteen
-// files reaching back about three months — plus anything made in the last
-// 24 hours. The newest snapshot is never deleted, and only files named like
-// a snapshot are ever touched. See prune().
+// A snapshot gets its name only after it was read back from disk and every file
+// matched its checksum. Each store in it is then read the way the server reads it at
+// boot, and the household is counted against the snapshot before: half the profiles
+// or history gone is a warning, and a snapshot with a warning never rotates older
+// ones away.
 //
-// ------------------------------------------------- a second location
-// "backupMirrorDir" in config.json (or AURORA_BACKUP_MIRROR_DIR): every
-// snapshot is also copied there, checked there, and kept there by the same
-// rule. Leave "backupDir" where it is and point the mirror at another disk.
-//
-// ------------------------------------------------- what "verified" means
-// A snapshot gets its name only after it was read back from the disk and
-// every file matched its checksum. On top of that each store in it is read
-// the way the server reads it at boot (JSON, then the shape the server
-// expects — lib/jsonstore.js SHAPES) and the household is counted against
-// the snapshot before: half the profiles or half the history gone is a
-// warning, and a snapshot with a warning never rotates older ones away.
-//
-// ------------------------------------------------------ the restore drill
-//   node src/lib/backup.js drill
-// (also: admin page → Actions → "Test a restore", and once a week by itself)
-// restores the newest snapshot into a temporary folder, reads every store in
-// it the way the server would at boot, reports "N profiles, M history rows,
-// newest change at T", and removes the folder. Live data is never touched.
-//
-// -------------------------------------------------------------- restore
-// The quick way, with the server STOPPED:
-//   node src/lib/backup.js restore-live newest          (or a snapshot's name)
-// It shows what the snapshot holds and asks for the word "restore"; then it
-// first makes a snapshot of the data as it is now (so the restore itself can
-// be undone), and puts the snapshot's data files back, each one atomically.
-// config.json / .env are only put back with --with-config.
-//
-// restore() only ever unpacks into a NEW, empty folder. Putting it back by
-// hand, with the server stopped:
-//   1. node src/lib/backup.js list
-//   2. node src/lib/backup.js verify  aurora-backup-20261008-031500.tar.gz
-//   3. node src/lib/backup.js restore aurora-backup-20261008-031500.tar.gz C:\aurora-restore
-//   4. Stop Aurora (pm2 stop aurora, or close its window).
-//   5. Rename data → data.before-restore (keep it until all is well).
-//   6. Make a new data folder and copy everything from
-//      C:\aurora-restore\data into it. (To keep the posters and other
-//      caches rather than have them fetched again, move
-//      data.before-restore\cache into the new data folder too.)
-//   7. Only when config.json / .env were lost as well: copy them from
-//      C:\aurora-restore\config next to server.js.
-//   8. Start Aurora. It rebuilds its caches as pages are opened.
-// To bring back a single file (say profiles.json), do steps 1-4 and copy
-// just that file over the one in data.
+// restore() only unpacks into a NEW, empty folder; restore-live (the CLI below,
+// server STOPPED) puts the data back after saving it as it is now.
 "use strict";
 const fs = require("fs");
 const os = require("os");
@@ -264,22 +174,17 @@ const isSnapshotName = (name) => timeOf(name) !== null;
 
 // ---------------------------------------------------------- retention
 
-// Which snapshots stay. Pure: `list` is [{ name, createdAt? }] (createdAt
-// defaults to the time in the name), `now` is ms. Returns { keep, remove } as
-// arrays of names, newest first. Anything not named like a snapshot is in
-// neither list — it is not ours to judge.
+// Which snapshots stay. Pure: `list` is [{ name, createdAt? }] (createdAt defaults
+// to the time in the name), `now` is ms. Returns { keep, remove } as names, newest
+// first; anything not named like a snapshot is in neither.
 //
-// Kept: the newest; everything under a day old (a snapshot taken by hand
-// before something risky is not replaced by that night's); anything dated in
-// the future (a clock that jumped — never delete on a guess); and, walking
-// from newest to oldest, the newest snapshot of each of the last `daily`
-// days, then of `weekly` further weeks (Monday-based), then of `monthly`
-// further months. "Further": a week or month whose newest snapshot an
-// earlier rule already keeps does not use up a place (borg's rule, not
-// restic's), so 7/4/3 really is fourteen snapshots reaching back three
-// months, not eleven reaching back two. Days, weeks and months are counted
-// among those THAT HAVE a snapshot — a server that was off for a month keeps
-// its last seven dailies, not nothing.
+// Kept: the newest; everything under a day old; anything dated in the future (a
+// clock that jumped: never delete on a guess); then, newest to oldest, the newest
+// snapshot of each of the last `daily` days, of `weekly` further weeks
+// (Monday-based) and of `monthly` further months. "Further": a week or month whose
+// newest snapshot an earlier rule keeps does not use up a place, so 7/4/3 really is
+// fourteen snapshots. Days, weeks and months are counted among those THAT HAVE a
+// snapshot: a server that was off for a month keeps its last seven dailies.
 const prune = (list, now = Date.now(), keepRule = {}) => {
   const rule = { ...DEFAULT_KEEP };
   for (const k of Object.keys(DEFAULT_KEEP)) {
@@ -348,15 +253,15 @@ const collect = async (dataDir, configFiles = []) => {
   let top = [];
   try { top = await fs.promises.readdir(dataDir, { withFileTypes: true }); } catch {}
   top.sort((a, b) => (a.name < b.name ? -1 : 1));
-  // A journal goes BEFORE the store it is laid over (lib/watchjournal.js): a
-  // full write of profiles.json landing between the two reads then gives an
-  // older journal over a newer profiles.json, which the boot merges right —
-  // the other order could pair an emptied journal with the older file.
+  // A journal goes BEFORE the store it is laid over (lib/watchjournal.js): a full
+  // write of profiles.json landing between the two reads gives an older journal over a
+  // newer file, which the boot merges right. The other order could pair an emptied
+  // journal with the older file.
   const first = (n) => (/-journal\.json$/i.test(n) ? 0 : 1);
   top.sort((a, b) => first(a.name) - first(b.name) || (a.name < b.name ? -1 : 1));
   for (const e of top) {
-    // (a dot file is the machine's, not the household's: .aurora-owner.json is
-    // the running server's lock — put back by a restore it would name an old pid)
+    // a dot file is the machine's: .aurora-owner.json is the running server's lock, and
+    // a restored one would name an old pid
     if (!e.isFile() || !e.name.toLowerCase().endsWith(".json") || e.name.startsWith(".")) continue;
     if (EXCLUDE_FILES.has(e.name.toLowerCase())) continue;
     out.push({ abs: path.join(dataDir, e.name), as: `data/${e.name}` });
@@ -374,10 +279,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ------------------------------------------- what a snapshot holds, counted
 
-// entries: Map of archive name -> Buffer. Reads every store the way the
-// server would at boot (lib/jsonstore.js: JSON, then its shape) and counts
-// the household: { profiles, historyRows, sessions, stores, newestChangeAt,
-// problems: ["data/x.json …"] }.
+// entries: Map of archive name -> Buffer. Reads every store the way the server does
+// at boot and counts the household: { profiles, historyRows, sessions, stores,
+// newestChangeAt, problems: ["data/x.json …"] }.
 const summarize = (entries, manifest = null) => {
   const { SHAPES } = require("./jsonstore");
   const out = { profiles: null, historyRows: null, sessions: null, stores: 0, newestChangeAt: null, problems: [] };
@@ -428,9 +332,8 @@ const summarize = (entries, manifest = null) => {
   return out;
 };
 
-// Has the household shrunk sharply between two snapshots? Half the profiles
-// (of two or more) or half the history rows (of twenty or more) gone is not
-// how a household changes in a day. Returns sentences, [] when fine.
+// Half the profiles (of two or more) or half the history rows (of twenty or more)
+// gone is not how a household changes in a day. Returns sentences, [] when fine.
 const shrinkage = (prev, cur) => {
   const out = [];
   if (!prev || !cur) return out;
@@ -442,9 +345,9 @@ const shrinkage = (prev, cur) => {
 
 // --------------------------------------------------- create / verify
 
-// Check an archive against its own manifest: every listed file present, the
-// right size, the right sha256, and nothing in the archive the manifest does
-// not know. { ok, manifest, files, bytes } or { ok: false, error }.
+// Check an archive against its own manifest: every listed file present with the
+// right size and sha256, and nothing unlisted. { ok, manifest, files, bytes } or {
+// ok: false, error }.
 const verifyBuffer = async (gz) => {
   let entries;
   try {
@@ -503,17 +406,14 @@ const verify = async (archivePath) => {
   return r;
 };
 
-// Make one snapshot of `dataDir` in `backupDir`. Each file is read ONCE into
-// memory and the checksum is taken from those same bytes, so a store that is
-// saved again while the snapshot is being built cannot make the archive
-// disagree with its manifest — the snapshot simply holds the version it read.
-// (JsonStore replaces files by rename, so a read never sees half a file.)
-// The archive is written under a temporary name, read back and checked, and
-// only then given its real name: a file named like a snapshot has always
-// passed its check once.
+// Make one snapshot of `dataDir` in `backupDir`. Each file is read ONCE and its
+// checksum taken from those same bytes, so a store saved again meanwhile cannot make
+// the archive disagree with its manifest (stores are replaced by rename, so a read
+// never sees half a file). Written under a temporary name, read back and checked,
+// and only then named.
 //
 // opts: { dataDir, backupDir, configFiles?, version?, now?, hooks?, manifestExtra? }
-// (configFiles: [{ abs, as, transform? }] — transform(Buffer) -> Buffer | null)
+// (configFiles: [{ abs, as, transform? }], transform(Buffer) -> Buffer | null)
 // returns { name, path, size, files, bytes, warnings, manifest }
 const createSnapshot = async (opts) => {
   const { dataDir, backupDir } = opts;
@@ -541,9 +441,8 @@ const createSnapshot = async (opts) => {
       try { data = w.transform(data); } catch { data = null; }
       if (!data) continue;
     }
-    // A store that does not parse is copied all the same (it may be all there
-    // is), but said out loud: the caller must not rotate good snapshots away
-    // to make room for copies of a broken file.
+    // A store that does not parse is copied all the same (it may be all there is), but
+    // said: the caller must not rotate good snapshots away for copies of a broken file.
     if (/^data\/[^/]+\.json$/.test(w.as) && data.length) {
       let ok = true;
       try { JSON.parse(data.toString("utf8")); } catch { ok = false; }
@@ -565,10 +464,9 @@ const createSnapshot = async (opts) => {
     entries.push({ name: w.as, data, mtime: st.mtimeMs });
     if (hooks.afterRead) await hooks.afterRead(w);
   }
-  // The stores kept in SQLite (lib/sqlitestore.js): each one's content as
-  // data/<name>.json — exactly what its file would hold, so everything below
-  // and every restore reads it as before — all taken from ONE consistent
-  // VACUUM INTO copy of the database, plus that copy as sqlite/aurora.db.
+  // The stores kept in SQLite: each one's content as data/<name>.json, exactly what
+  // its file would hold, all from ONE consistent VACUUM INTO copy, plus that copy as
+  // sqlite/aurora.db.
   let sqlEntries = [];
   try { sqlEntries = await require("./sqlitestore").backupEntries(dataDir); } catch (e) { warnings.push(`the stores in SQLite could not be copied (${(e && e.message) || e}) — this snapshot does not hold them`); }
   for (const e of sqlEntries) {
@@ -578,10 +476,9 @@ const createSnapshot = async (opts) => {
     files.push({ path: e.as, size: e.data.length, sha256: sha256(e.data), mtime: new Date(e.mtime).toISOString() });
     entries.push({ name: e.as, data: e.data, mtime: e.mtime });
   }
-  // The household in numbers, as the server would read these files at boot —
-  // and against the snapshot before: a store of the wrong shape, or a
-  // household that has halved, is said (and stops older snapshots being
-  // rotated away), never quietly archived as "the latest good backup".
+  // The household in numbers, against the snapshot before: a store of the wrong shape,
+  // or a household that has halved, is said and stops older snapshots being rotated
+  // away.
   const summary = summarize(new Map(entries.map((e) => [e.name, e.data])), { files });
   for (const p of summary.problems) if (!/is not valid JSON$/.test(p)) warnings.push(p);
   const shrunk = shrinkage(opts.previousSummary || null, summary);
@@ -621,8 +518,8 @@ const createSnapshot = async (opts) => {
   return { name, path: final, size: gz.length, files: files.length, bytes: total, warnings, manifest, summary };
 };
 
-// A snapshot's numbers: from its manifest when it carries them, counted from
-// its files when it is older than that. null when it cannot be read.
+// A snapshot's numbers: from its manifest, or counted from its files when an older
+// one carries none. null when it cannot be read.
 const summaryOf = async (archivePath) => {
   let gz;
   try { gz = await fs.promises.readFile(archivePath); } catch { return null; }
@@ -632,9 +529,8 @@ const summaryOf = async (archivePath) => {
   return summarize(r.entries, r.manifest);
 };
 
-// Copy a finished snapshot to a second folder: written under a temporary
-// name there, read back and checked THERE, then named. Returns
-// { ok, path } or { ok: false, error }.
+// Copy a finished snapshot to a second folder: written under a temporary name there,
+// read back and checked THERE, then named. { ok, path } or { ok: false, error }.
 const mirrorSnapshot = async (snapshotPath, mirrorDir) => {
   const name = path.basename(snapshotPath);
   if (!isSnapshotName(name)) return { ok: false, error: "not a snapshot" };
@@ -654,8 +550,8 @@ const mirrorSnapshot = async (snapshotPath, mirrorDir) => {
 };
 
 // One store's file out of the newest snapshot that passes its check, read
-// synchronously (a store loading at boot cannot wait): { text, at, name } or
-// null. `dirs` are searched together, newest snapshot first.
+// synchronously (a store loading at boot cannot wait): { text, at, name } or null.
+// `dirs` are searched together, newest first.
 const copyFromSnapshotsSync = (storeName, dirs) => {
   const snaps = [];
   for (const dir of dirs) {
@@ -699,8 +595,8 @@ const list = async (backupDir) => {
   return out.sort((a, b) => b.createdAt - a.createdAt);
 };
 
-// Delete what the retention rule no longer keeps, and half-written leftovers
-// older than an hour. Returns the names removed.
+// Delete what the retention rule does not keep, and half-written leftovers older
+// than an hour. Returns the names removed.
 const applyRetention = async (backupDir, now = Date.now(), keepRule = {}) => {
   const snaps = await list(backupDir);
   const { remove } = prune(snaps, now, keepRule);
@@ -721,10 +617,8 @@ const applyRetention = async (backupDir, now = Date.now(), keepRule = {}) => {
 
 // ------------------------------------------------------------ restore
 
-// Unpack a snapshot into a NEW folder — one that does not exist yet, or is
-// empty. Never into live data: swapping it in is the manual procedure at the
-// top of this file, done with the server stopped. The archive is checked
-// first; a damaged one unpacks nothing.
+// Unpack a snapshot into a NEW folder (missing or empty), never into live data. The
+// archive is checked first; a damaged one unpacks nothing.
 const restore = async (archivePath, { into } = {}) => {
   if (!into) throw new Error("restore needs a folder to unpack into");
   const target = path.resolve(into);
@@ -776,13 +670,11 @@ const liveOpts = () => {
   };
 };
 
-// Do the data folder and the backup folder sit on the same volume? (When
-// they do, the backup does not survive the disk.) null when it can't be told.
-// A volume is told by the device id the OS gives a folder (the volume serial
-// on Windows, the mount's device on Linux) — a folder on another mount of
-// the same tree is another volume. Where the OS gives none (0), Windows
-// paths fall back to the drive letter or the \\server\share. `deps` is for
-// tests: { stat: (p) => ({ dev }), exists: (p) => bool, platform }.
+// Do the data folder and the backup folder sit on the same volume? (Then the backup
+// does not survive the disk.) null when it can't be told. By the device id the OS
+// gives a folder, so another mount of the same tree is another volume; where it
+// gives none, Windows paths fall back to the drive letter or \\server\share. `deps`
+// is for tests: { stat: (p) => ({ dev }), exists: (p) => bool, platform }.
 const volumeKey = (p, deps = {}) => {
   const exists = deps.exists || fs.existsSync;
   const stat = deps.stat || fs.statSync;
@@ -812,19 +704,16 @@ const sameVolume = (a, b, deps = {}) => {
 
 const tellHealth = (fn) => { try { fn(require("./health")); } catch {} };
 
-// Snapshot the live data folder now. `prune: true` also applies retention —
-// unless the snapshot carries warnings (a store that no longer parses): then
-// nothing is rotated away, because an older snapshot may hold the last good
-// copy.
+// Snapshot the live data folder now. `prune: true` also applies retention, unless
+// the snapshot carries warnings: an older one may then hold the last good copy.
 const createNow = ({ prune: doPrune = true } = {}) => {
   if (live.running) return live.running;
   live.running = (async () => {
     const config = require("../config");
     const opts = liveOpts();
     try {
-      // Stores save 1.5 s after a change; write the pending ones first so the
-      // snapshot holds what the server knows. flushAll is synchronous and
-      // only touches stores with a save already scheduled.
+      // Stores save 1.5 s after a change: write the pending ones first, so the snapshot
+      // holds what the server knows.
       try { require("./jsonstore").flushAll(); } catch {}
       // the household as the newest good snapshot counted it, to compare with
       let previousSummary = null;
@@ -904,9 +793,9 @@ const newestVerifiedAt = async () => {
   return null;
 };
 
-// The absolute path of a snapshot to hand out, or null. The name has to BE
-// one of the names in the folder's listing — it is never joined to a path on
-// trust — so "..", separators, drive letters and the rest never reach fs.
+// The absolute path of a snapshot to hand out, or null. The name has to BE one of
+// the names in the folder's listing, so "..", separators and drive letters never
+// reach fs.
 const pathForDownload = async (name) => {
   if (typeof name !== "string" || !isSnapshotName(name)) return null;
   const config = require("../config");
@@ -962,14 +851,12 @@ const writeState = (dataDir, patch) => {
   try { require("./jsonstore").atomicWriteSync(stateFile(dataDir), JSON.stringify({ ...readState(dataDir), ...patch }, null, 1), { durable: false }); } catch {}
 };
 
-// Prove a restore works, without touching live data: the newest snapshot
-// that passes its check (from any of `backupDirs`) is unpacked into a
-// temporary folder, every store in it is read the way the server reads it at
-// boot (lib/jsonstore.js readChecked: JSON, then its shape), the household is
-// counted, and the folder is removed.
+// Prove a restore works, without touching live data: the newest snapshot that passes
+// its check is unpacked into a temporary folder, every store in it is read the way
+// the server does at boot, the household is counted, and the folder is removed.
 // Returns { ok, at, snapshot, from, profiles, historyRows, sessions, stores,
-//           newestChangeAt, problems, tookMs } — ok false with `error` when
-// there is nothing to restore or the restore itself failed.
+//           newestChangeAt, problems, tookMs }; ok false with `error` when there is
+//           nothing to restore or the restore failed.
 const drill = async ({ backupDirs, tmpRoot } = {}) => {
   const t0 = Date.now();
   const { readChecked, SHAPES } = require("./jsonstore");
@@ -1051,13 +938,12 @@ const drillIfDue = async (now = Date.now()) => {
 
 // ------------------------------------------------------ a real restore
 
-// Put a snapshot's data files back into `dataDir`. For a STOPPED server (the
-// CLI checks). First a snapshot of the data as it is now is made in
-// `backupDir` — the way back — then every data/ file of the snapshot is
-// written over its live counterpart, each atomically; the last-good copies
-// of the stores that were replaced are removed (they hold the state being
-// replaced and must not "recover" it later). Files the snapshot does not
-// have are left alone. config.json / .env only with `withConfig`.
+// Put a snapshot's data files back into `dataDir`. For a STOPPED server (the CLI
+// checks). First the data as it is now is snapshotted into `backupDir`; then every
+// data/ file is written over its live counterpart, each atomically, and the
+// last-good copies of the replaced stores are removed (they must not "recover" the
+// replaced state later). Files the snapshot does not have are left alone.
+// config.json / .env only with `withConfig`.
 // Returns { restored, preRestore, summary, configRestored }.
 const restoreLive = async ({ archivePath, dataDir, backupDir, root, withConfig = false, version = null, now = Date.now() } = {}) => {
   if (!archivePath || !dataDir || !backupDir) throw new Error("restoreLive needs archivePath, dataDir and backupDir");
@@ -1093,9 +979,9 @@ const restoreLive = async ({ archivePath, dataDir, backupDir, root, withConfig =
   return { restored, configRestored, preRestore: pre.name, summary: check.manifest.summary || summarize(check.entries, check.manifest), snapshot: path.basename(archivePath) };
 };
 
-// For a store that cannot be read at boot (lib/jsonstore.js): its file out
-// of the newest good snapshot, from either location. Only for the live data
-// folder's own top-level stores; anything else has no backup to ask.
+// For a store that cannot be read at boot (lib/jsonstore.js): its file out of the
+// newest good snapshot, from either location. Only for the live data folder's own
+// top-level stores.
 const newestGoodCopySync = (filePath) => {
   const config = require("../config");
   if (!config.BACKUPS && !fs.existsSync(config.BACKUP_DIR)) return null;
@@ -1103,8 +989,7 @@ const newestGoodCopySync = (filePath) => {
   return copyFromSnapshotsSync(path.basename(filePath), [config.BACKUP_DIR, config.BACKUP_MIRROR_DIR].filter(Boolean));
 };
 
-// The daily round's task (lib/daily.js). Throwing makes daily retry it at
-// its next hourly check.
+// The daily round's task (lib/daily.js): throwing makes it try again an hour later.
 const runDaily = async () => {
   const config = require("../config");
   if (!config.BACKUPS) return "switched off (\"backups\": false)";
@@ -1124,11 +1009,12 @@ module.exports = {
 //   node src/lib/backup.js create
 //   node src/lib/backup.js verify  <file or snapshot name>
 //   node src/lib/backup.js restore <file or snapshot name> <new folder>
-//   node src/lib/backup.js drill                      test a restore (temp folder; live data untouched)
+//   node src/lib/backup.js drill                      test a restore (temp folder;
+//   live data untouched)
 //   node src/lib/backup.js restore-live <snapshot name | newest> [--yes] [--with-config]
-//                                                     put a snapshot back — the server must be STOPPED
-// Safe to run beside a live server (all but restore-live): `create` reads the stores as they are on
-// disk (at most 1.5 s behind the server's memory) and never writes to them.
+//                                                     put a snapshot back; the server must be STOPPED
+// All but restore-live are safe beside a live server: `create` reads the stores as
+// they are on disk (at most 1.5 s behind) and never writes to them.
 if (require.main === module) {
   (async () => {
     const [cmd, a, b] = process.argv.slice(2);
