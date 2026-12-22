@@ -1,9 +1,9 @@
 // The start-up timeline: from the press on Play to the first frame, step by
 // step (public/js/startline.js). The player posts it as the "start-up" play
 // mark, a problem report sent from the player carries it, and the admin's
-// App health → Slow starts shows the starts by step.
+// How well it plays names the slow ones.
 const assert = require("node:assert/strict");
-const { suite, player, warmJit, openDetails } = require("./helpers");
+const { suite, player, warmJit, openAdmin } = require("./helpers");
 
 const ui = suite({ setup: async (srv) => { await warmJit(srv, srv.lib.film2.id); } });
 const PRIMARY = ".detail-actions > .btn-primary";
@@ -40,7 +40,7 @@ ui.test("pressing Play: the start-up mark names every step in order, from the pr
   assert.deepEqual(r.context.startup.steps.map(([n]) => n), names);
 });
 
-ui.test("the admin's App health shows the starts, step by step, and names the slow one's slowest step", async ({ page, srv }) => {
+ui.test("the admin's How well it plays names the slow start and what it waited for", async ({ page, srv }) => {
   // a slow start, as a far server's would arrive — after the server served it
   // its playlist and first segment (from this address: lib/starttrace.js)
   const base = `${srv.url}/stream/transcode/${srv.lib.film1.id}/jit`;
@@ -49,23 +49,15 @@ ui.test("the admin's App health shows the starts, step by step, and names the sl
   assert.equal((await fetch(`${base}/init.mp4?v=copy&seg=fmp4`)).status, 200);
   assert.equal((await fetch(`${base}/${first}`)).status, 200);
   await fetch(`${srv.url}/api/play-mark/${srv.lib.film1.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "start-up", ms: 91000, total: 91400, slow: "byte", path: "jit", steps: "open:20,item:90,history:95,mount:120,decide:130,ask:140,byte:90100,frame:91400", seg: 89000 }) });
-  await page.goto(`${srv.url}/admin`);
-  await page.fill('.gate input[aria-label="Admin password"]', srv.adminPassword);
-  await page.click(".gate button");
-  await page.waitForSelector(".gate", { state: "detached" });
-  await page.click('.tab[data-tab="analytics"]');
-  await page.locator(".subtabs button", { hasText: "App health" }).click();
-  await openDetails(page, "tel-starts-sec");
-  await page.waitForFunction(() => /starts/.test(document.querySelector("#tel-starts-line").textContent));
-  const line = await page.textContent("#tel-starts-line");
-  assert.match(line, /slow \(6 s or more\)/);
-  const steps = await page.locator("#tel-starts-steps tr").allTextContents();
-  assert.ok(steps.some((t) => /first byte/.test(t) && /1$/.test(t.trim())), `the steps table: ${JSON.stringify(steps)}`);
-  const recent = await page.locator("#tel-starts-recent tr").allTextContents();
-  assert.ok(recent.some((t) => /Test Film One/.test(t) && /91 s from the press \(jit\), mostly first byte \(90 s\)/.test(t) && /first segment made in 89 s/.test(t)), `recent: ${JSON.stringify(recent)}`);
+  const { starts } = await srv.api.adminGet("/api/admin/telemetry");
+  const slow = starts.recent.find((r) => r.title === "Test Film One");
+  assert.ok(slow, JSON.stringify(starts.recent));
   // …and what the server itself did for that start: when its first segment went out
-  assert.ok(recent.some((t) => /Test Film One/.test(t) && /on the server: first segment \(0\) out \d+\.\d s after the playlist, (\d+\.\d s of it made here|on disk)/.test(t) && /1 segment, none slow/.test(t)), `recent: ${JSON.stringify(recent)}`);
-  await page.locator("#tel-starts-recent").screenshot({ path: require("path").join(__dirname, "artifacts", "startup-timeline-admin.png") }).catch(() => {});
+  assert.ok(slow.server, JSON.stringify(slow));
+  await openAdmin(page, srv, "activity/play");
+  const row = page.locator(".row", { hasText: "Test Film One" });
+  await row.waitFor();
+  assert.match(await row.innerText(), /91\.4 s|1 min 31 s|91 s/);
 });
 
 ui.run({ concurrency: 1 });

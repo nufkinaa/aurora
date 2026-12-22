@@ -2,7 +2,7 @@
 
 Machine settings are in `config.json`, secrets in `.env`. Both are read once at start and are never committed. Everyday settings (sign-in mode, downloads at once, drives, encoding, backups) are in the admin panel instead.
 
-An unknown key or a bad value never stops the server: it uses the default and says so in the log and under Admin → Server → Health.
+An unknown key or a bad value never stops the server: it uses the default and says so in the log and under Admin → Server → Checks.
 
 ## `config.json`
 

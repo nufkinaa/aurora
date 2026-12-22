@@ -57,6 +57,7 @@ class Screen {
     this.kept = k;
     this.el = document.createElement("div");
     this.el.className = "screen";
+    this.el.dataset.at = path;
   }
   get data() { return this.kept.data; }
   get ui() { return this.kept.ui; }
@@ -136,7 +137,7 @@ addEventListener("hashchange", go);
 // Every button on every screen is a [data-do]; its screen's `on` does the work.
 app.addEventListener("click", async (e) => {
   // (the arrow is the browser's Back when that leads there: the list is where it was left)
-  if (e.target.closest("a[data-back]") && trail.at(-2) === here.def.up) { e.preventDefault(); return history.back(); }
+  if (here && e.target.closest("a[data-back]") && trail.at(-2) === here.def.up) { e.preventDefault(); return history.back(); }
   const el = e.target.closest("[data-do]");
   if (!el || el.hasAttribute("aria-busy")) return;
   const name = el.dataset.do;

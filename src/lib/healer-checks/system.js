@@ -187,7 +187,7 @@ const checkLibrary = async (ctx = {}) => {
   }, 10 * MIN);
   const list = (a) => `${a.slice(0, 4).map((n) => `“${n}”`).join(", ")}${a.length > 4 ? ` and ${a.length - 4} more` : ""}`;
   if (deep.gone.length) findings.push({ level: "warn", title: "Files in the library that are no longer on disk", text: `${list(deep.gone)} ${deep.gone.length === 1 ? "is" : "are"} listed in the library but the file is gone (its folder is fine). They will fail to play until the library is rescanned.`, evidence: plural(deep.gone.length, "file"), press: pressFor("rescan") });
-  if (deep.empty.length) findings.push({ level: "warn", title: "Empty video files", text: `${list(deep.empty)} ${deep.empty.length === 1 ? "is" : "are"} zero bytes long — a copy or a download that never wrote anything.`, evidence: plural(deep.empty.length, "file"), setting: "Delete the file and get it again (Downloads → request it)." });
+  if (deep.empty.length) findings.push({ level: "warn", title: "Empty video files", text: `${list(deep.empty)} ${deep.empty.length === 1 ? "is" : "are"} zero bytes long — a copy or a download that never wrote anything.`, evidence: plural(deep.empty.length, "file"), setting: "Delete the file and get it again (ask for it in Aurora)." });
   if (deep.truncated.length) findings.push({ level: "warn", title: "Video files that look cut short", text: `${list(deep.truncated)} ${deep.truncated.length === 1 ? "is" : "are"} far too small for a video of that length — probably a copy that was interrupted.`, evidence: plural(deep.truncated.length, "file"), setting: "Replace the file with a complete copy." });
   if (deep.unscanned.length) findings.push({ level: "warn", title: "New folders the library has not picked up", text: `${list(deep.unscanned)} ${deep.unscanned.length === 1 ? "has" : "have"} video files in ${deep.unscanned.length === 1 ? "it" : "them"} but ${deep.unscanned.length === 1 ? "is" : "are"} not in the library after two scans.`, evidence: plural(deep.unscanned.length, "folder"), press: pressFor("rescan") });
   const status = findings.some((f) => f.level === "fail") ? "fail" : findings.some((f) => f.level === "warn") ? "warn" : "ok";
@@ -222,7 +222,7 @@ const DRILL_STALE_MS = 30 * DAY;
 const judgeDrill = (x, now) => {
   const last = x.drill || null;
   if (last && last.ok === false && last.snapshot) {
-    return { words: "the last restore test FAILED", finding: { level: "fail", title: "A test restore of the backup failed", text: `Restoring ${last.snapshot} into a temporary folder did not work: ${last.error}. If the data were lost today this backup might not bring it back.`, evidence: `tested ${fmtAge(now - last.at)} ago`, press: pressFor("backup-now"), setting: "Make a new backup, then Server → Actions → Test a restore." } };
+    return { words: "the last restore test FAILED", finding: { level: "fail", title: "A test restore of the backup failed", text: `Restoring ${last.snapshot} into a temporary folder did not work: ${last.error}. If the data were lost today this backup might not bring it back.`, evidence: `tested ${fmtAge(now - last.at)} ago`, press: pressFor("backup-now"), setting: "Server → Backups: make a copy now, then try one." } };
   }
   const okAt = (last && last.ok ? last.at : 0) || x.drillOkAt || 0;
   if (!okAt) {
@@ -278,7 +278,7 @@ const checkBackups = async (ctx = {}) => {
   if (x.sameDisk !== false && !st.data.notes.backupSameDisk) {
     st.data.notes.backupSameDisk = now;
     st.save();
-    findings.push({ level: "info", title: "Backups share a disk with the data", text: "Every backup is on the same disk as the data it copies. That protects against a damaged file or a mistake, not against losing the disk.", setting: "Set \"backupMirrorDir\" in config.json to a folder on another drive, a NAS or a synced folder: every snapshot is then copied there too. (Said once; it stays in the summary and under Server → Data safety.)" });
+    findings.push({ level: "info", title: "Backups share a disk with the data", text: "Every backup is on the same disk as the data it copies. That protects against a damaged file or a mistake, not against losing the disk.", setting: "Set \"backupMirrorDir\" in config.json to a folder on another drive, a NAS or a synced folder: every snapshot is then copied there too. (Said once; it stays under Server → Checks.)" });
   }
   // the second location, when one is set, must really be receiving copies
   let status = j.status;
@@ -570,7 +570,7 @@ const checkGrowth = async (ctx = {}) => {
   }
   for (const it of r.fast) {
     if (r.big.some((b) => b.name === it.name)) continue;
-    findings.push({ level: "warn", title: `${it.name} is growing fast`, text: `${it.name} is growing by about ${fmtBytes(it.perDay)} a day (now ${fmtBytes(it.bytes)}).`, evidence: `${fmtBytes(it.perDay)} per day`, setting: it.kind === "log" ? "Something is logging in a loop — Server → Logs says what." : "Server → Logs may say what is writing so much." });
+    findings.push({ level: "warn", title: `${it.name} is growing fast`, text: `${it.name} is growing by about ${fmtBytes(it.perDay)} a day (now ${fmtBytes(it.bytes)}).`, evidence: `${fmtBytes(it.perDay)} per day`, setting: it.kind === "log" ? "Something is logging in a loop — Server → What the server wrote says what." : "Server → What the server wrote may say what is writing so much." });
   }
   const total = r.items.reduce((n, i) => n + i.bytes, 0);
   const top = r.items.slice().sort((a, b) => b.bytes - a.bytes).slice(0, 3).map((i) => `${i.name} ${fmtBytes(i.bytes)}`).join(", ");
@@ -597,7 +597,7 @@ const judgeStores = (x, now, sentence = (r) => `${r.store} was recovered`) => {
       level: "fail", title: `${name} is in safe mode`,
       text: `${name} could not be read when Aurora started (${(s.safeMode && s.safeMode.problem) || "damaged"}) and no good copy exists — no last-good copy and no backup. Aurora shows its defaults for it and writes NOTHING to that file, so the damaged file cannot be replaced by an empty one.${name === "profiles.json" ? " People see an empty house, and what they watch now is not kept." : name === "settings.json" ? " The sign-in wall is closed meanwhile." : " Everyone has to sign in again, and sign-ins are not kept across a restart."}`,
       evidence: s.safeMode && s.safeMode.keptAs ? `the damaged file is kept as ${s.safeMode.keptAs}` : "the file was empty",
-      setting: "Server → Data safety: put a good copy of the file back and restart, or press \"Start it fresh\".",
+      setting: "Server → Checks: put back a backup, or press \"Start it empty\".",
     });
   }
   for (const name of x.unsaved || []) {
@@ -608,7 +608,7 @@ const judgeStores = (x, now, sentence = (r) => `${r.store} was recovered`) => {
   }
   const fresh = (x.recoveries || []).filter((r) => !r.acknowledged && !r.safeMode);
   for (const r of fresh.slice(0, 5)) {
-    findings.push({ level: "warn", title: `${r.store} was damaged and recovered`, text: sentence(r), evidence: `${fmtAge(now - r.at)} ago`, setting: "Server → Data safety → Acknowledge, once you have read it." });
+    findings.push({ level: "warn", title: `${r.store} was damaged and recovered`, text: sentence(r), evidence: `${fmtAge(now - r.at)} ago`, setting: "Server → Checks → I have read it, once you have." });
   }
   const worstLevel = findings.some((f) => f.level === "fail") ? "fail" : findings.length ? "warn" : "ok";
   const kept = (x.stores || []).filter((s) => s.kind !== "cache");

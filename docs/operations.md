@@ -14,7 +14,7 @@ server's own set-up is in [nufurora.md](nufurora.md).
 | Just trying it | `start-aurora.cmd`, or `node scripts/keeper.js` | It restarts itself, but not after a reboot |
 
 `node server.js` on its own works and is **not supervised**: a crash lasts
-until somebody starts it again. Admin → Server → Health says which it is.
+until somebody starts it again. Admin → Server says when it could not restart.
 
 **The keeper** (`scripts/keeper.js`, rules in `src/lib/keeper.js`) starts
 `server.js` as its child and:
@@ -71,11 +71,11 @@ What protects them, without anyone doing anything:
   test restore every week.
 - A damaged file is repaired at start from the last-good copy, else the newest
   backup. The damaged one is kept as `<name>.corrupt-<time>`, and Admin →
-  Actions → Data safety says what happened.
+  Server → Checks says what happened.
 
 **Put the backups on a second disk**: `"backupMirrorDir": "D:\\aurora-backups"` in
-`config.json` (or `AURORA_BACKUP_MIRROR_DIR`), then restart. Admin → Actions →
-Backups → *Copies on every drive* also keeps a copy on each library drive
+`config.json` (or `AURORA_BACKUP_MIRROR_DIR`), then restart. Admin → Server →
+Backups → *Copies on the other drives too* also keeps a copy on each library drive
 (without the secrets of `config.json`, and without `.env`).
 
 **Safe mode.** When `profiles.json`, `sessions.json` or `settings.json` cannot be
@@ -135,11 +135,11 @@ is being encoded, and are paused (Linux) or stopped when viewers' encoders fall
 behind.
 
 **How many encodes at once** is worked out (`src/media/encbudget.js`) and
-explained in Admin → Server → Encoding: the machine is measured once, other
+shown in Admin → Server → Converting video: the machine is measured once, other
 programs' share of the CPU is taken off, each encode is weighed by what it costs,
 and viewers get 70 % of the machine and the free memory at most. When a request
 does not fit, a lower quality is offered, then a wait of up to three seconds,
-then `503` with `Retry-After`. To set a number yourself: *At once* on that card.
+then `503` with `Retry-After`. To set a number yourself: *People at the same time* there.
 
 `GET /api/admin/health` has the counters under `load`.
 
@@ -212,8 +212,8 @@ server {
 }
 ```
 
-Before opening a server to the internet, set Admin → People → Sign-in to
-**Closed**: every page and stream then needs an account.
+Before opening a server to the internet, set Admin → People → Signing in to
+**Everybody signs in**: every page and stream then needs an account.
 
 ## Optional sign-in extras
 
@@ -247,6 +247,6 @@ the address already on the profile, works once, for 30 minutes.
 read from the APK itself; `tv-version.json` and `phone-version.json` only add the
 notes. `/.well-known/assetlinks.json` lets links to this server open in the phone
 app; its fingerprint comes from the APK, or from `AURORA_PHONE_CERT_SHA256` when
-set. Admin → Server → Phone app shows what is published.
+set. Admin → Server → Apps shows what is published.
 
 `tools/release.js` makes a release from end to end (`--dry-run` shows the steps).

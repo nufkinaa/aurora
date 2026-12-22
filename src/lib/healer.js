@@ -622,7 +622,7 @@ const alertBody = (r) => {
   if (f && f.text) lines.push(f.text);
   const did = (f && f.did) || r.healed;
   if (did) lines.push(`Did: ${did}`);
-  if (f && f.press) lines.push(`Press: ${f.press.label}`);
+  if (f && f.press) lines.push(`Press: ${f.press.label} (Admin → Server → Checks)`);
   else if (f && f.setting) lines.push(f.setting);
   return lines.join("\n").slice(0, 900);
 };

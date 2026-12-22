@@ -3,11 +3,11 @@
 Aurora serves the Clipwave Media Server API v1. It lets the Clipwave app search the library,
 read subtitles and pull only the parts of a film or episode it needs.
 Code: `src/routes/clipwave.js` (routes) and `src/lib/clipwavetokens.js` (keys).
-Tests: `test/clipwave.test.js` (end to end) and `test/ui/admin-clipwave.test.js` (admin panel).
+Tests: `test/clipwave.test.js` (end to end).
 
 ## Set it up
 
-1. **Admin panel → Server → Clipwave access.** Name a key, press **Create key** and copy it.
+1. **Admin panel → Server → Clipwave keys.** Name a key, press **Make it** and copy it.
    It is shown only once. Aurora keeps only its SHA-256 hash.
 2. **In Clipwave → Settings → My server:**
    - Paste the address shown there: `https://<your host>/clipwave`. Clipwave adds `/v1` itself.

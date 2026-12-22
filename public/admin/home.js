@@ -82,17 +82,9 @@ const find = (s, id) => {
 };
 
 // ---------- what a problem's button does ----------
-const PLACE = {
-  "d-disk": "library/room", "ac-data": "server/backups", "ac-backups": "server/backups", "sv-env": "server/checks", "sv-healer": "server/checks",
-};
-const fixTo = (f) => PLACE[f.more] || (f.tab === "downloads" ? "library/downloads" : "server/checks");
-const FIX = { "library/room": "Make room", "server/backups": "Open backups", "server/checks": "See what", "library/downloads": "See downloads" };
-const fixButton = (f) => (!f ? "" : f.kind === "restart" ? btn("restart", "Restart", { cls: small("glass") })
-  : f.kind === "action" ? btn("run", f.label || "Fix", { id: f.action, cls: small("glass") })
-    : h`<a class="btn glass small" href="#/${fixTo(f)}">${FIX[fixTo(f)]}</a>`);
-const problemRow = (p) => row({ k: p.id, cls: "wrong", lead: h`<i class="dot"></i>`, name: p.title, note: p.why, act: p.id.startsWith("drive-down") ? h`<a class="btn glass small" href="#/library/drives">See the drives</a>` : fixButton(p.fix) });
+const fixButton = (f) => (!f ? "" : f.to ? h`<a class="btn glass small" href="#/${f.to}">${f.label}</a>` : btn(f.kind === "restart" ? "restart" : "run", f.label || "Fix", { id: f.action, cls: small("glass") }));
 
-export const problems = (list) => h`<div class="rows">${list.map(problemRow)}</div>`;
+export const problems = (list, here) => h`<div class="rows">${list.map((p) => row({ k: p.id, cls: "wrong", lead: h`<i class="dot"></i>`, name: p.title, note: p.why, act: p.fix && here && p.fix.to === here ? "" : fixButton(p.fix) }))}</div>`;
 export const fixing = {
   restart: async (_, s) => (await import("/admin/actions.js")).restart(s),
   run: async (id, s) => (await import("/admin/actions.js")).run(id, s),
@@ -108,7 +100,7 @@ export const deviceName = (d, app) => {
   if (!d) return app || "";
   if (/^tv$/i.test(d.device || "") || /tv/i.test(app || "")) return "TV";
   const what = { phone: "Phone", mobile: "Phone", tablet: "Tablet", desktop: "Computer" }[String(d.device || "").toLowerCase()] || d.device || "";
-  return [what, d.browser && d.browser !== "Unknown" ? d.browser : ""].filter(Boolean).join(", ");
+  return [what, /^(Unknown|Other)?$/.test(d.browser || "") ? "" : d.browser].filter(Boolean).join(", ");
 };
 export const nowRow = (r) => {
   const pos = at(r);

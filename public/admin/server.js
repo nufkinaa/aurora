@@ -57,7 +57,7 @@ const report = async () => {
 };
 
 // ---------- the checks ----------
-const findingView = (f) => h`<div class="finding"><p>${f.text || f.title}</p>${f.setting ? h`<p class="still">${f.setting}</p>` : ""}${f.did ? h`<p class="still">Aurora did: ${f.did}</p>` : ""}${f.ai ? h`<p class="still">Aurora thinks: ${f.ai}</p>` : ""}${f.press ? h`<div class="ends start">${btn("run", f.press.label || "Fix it", { id: f.press.action, cls: "small glass" })}</div>` : ""}</div>`;
+const findingView = (f) => h`<div class="finding"><p>${f.text || f.title}</p>${f.setting ? h`<p class="still">${f.setting}</p>` : ""}${f.did ? h`<p class="still">Aurora did: ${f.did}</p>` : ""}${f.ai ? h`<p class="still">Aurora thinks: ${f.ai}</p>` : ""}${f.press ? h`<div class="ends start">${btn("run", REPAIRS[f.press.action] ? REPAIRS[f.press.action][0] : f.press.label || "Fix it", { id: f.press.action, cls: "small glass" })}</div>` : ""}</div>`;
 const checkRow = (c, open) => (c.findings && c.findings.length ? h`<details data-k="${c.id}"><summary><i class="dot ${c.status === "fail" ? "bad" : c.status === "ok" ? "good" : ""}"></i><span class="grow"><b>${c.name}</b><small>${c.summary}</small></span></summary>${c.findings.map(findingView)}</details>`
   : row({ k: c.id, lead: h`<i class="dot ${c.status === "fail" ? "bad" : c.status === "ok" ? "good" : ""}"></i>`, name: c.name, note: h`${c.summary}${c.detail && open ? h`<br>${c.detail}` : ""}` }));
 const SAFE = { "profiles.json": "People and what they watched", "settings.json": "The settings" };
@@ -69,13 +69,14 @@ const checksView = (d) => {
   const fine = checks.filter((c) => !bad.includes(c));
   const damaged = d.stores.stores.filter((x) => x.safeMode);
   const news = d.stores.recoveries.filter((r) => !r.safeMode && !r.acknowledged);
-  const minor = sum.minor.filter((m) => !bad.some((c) => c.name === m.title));
+  const config = ((d.metrics && d.metrics.checks && d.metrics.checks.checks) || []).find((c) => c.id === "config");
+  const minor = [...sum.minor.filter((m) => !bad.some((c) => c.name === m.title)), ...((config && config.problems) || []).map((p) => ({ id: `config-${p.key}`, title: "A line in config.json does nothing", why: p.message }))];
   const fixes = (d.healer.repairs || []).slice(0, 12);
   const { delivery } = d.alerts;
   return h`<div class="room" data-k="fact"><p class="fact">${bad.length ? `${n(bad.length, "thing")} to look at` : last ? "Everything is fine" : "Checking for the first time"}</p>
       <p class="still">${last ? `${n(checks.length, "check")}, last ${ago(last.at)}. ` : ""}They run every minute and fix what they safely can.</p>
       <div class="ends start">${btn("check", "Check now", { cls: "glass" })}</div></div>
-    ${sum.needs.length ? section("Fix now", problems(sum.needs)) : ""}
+    ${sum.needs.length ? section("Fix now", problems(sum.needs, "server/checks")) : ""}
     ${damaged.map((x) => section(`${SAFE[x.name] || x.name}: the file is damaged`, h`<p class="lead">It could not be read when Aurora started, and there was no good copy to put back. Nothing is saved to it until you decide. Put back a backup, or start it empty.</p><div class="ends start"><a class="btn white" href="#/server/backups">Put back a backup</a>${btn("fresh", "Start it empty", { id: x.name, cls: "quiet red" })}</div>`))}
     ${news.length ? section("Repaired by itself", h`<div class="rows">${news.map((r) => row({ k: `${r.at}${r.store}`, name: r.sentence || r.store, note: ago(r.at) }))}</div>${btn("ack", "I have read it", { cls: "more" })}`) : ""}
     ${bad.length ? section("Look at these", h`<div class="rows">${bad.map((c) => checkRow(c, true))}</div>`) : ""}
@@ -136,7 +137,7 @@ export default {
   },
   checks: {
     title: "Checks", up: "server", view: checksView, every: 30, news: ["healer_update"],
-    load: async () => { const [healer, alerts, stores, home] = await Promise.all([call("/api/admin/healer"), call("/api/admin/alerts"), call("/api/admin/stores"), call("/api/admin/home")]); return { healer, alerts, stores, home, summary: home.summary }; },
+    load: async () => { const [healer, alerts, stores, home, metrics] = await Promise.all([call("/api/admin/healer"), call("/api/admin/alerts"), call("/api/admin/stores"), call("/api/admin/home"), soft("/api/admin/metrics")]); return { healer, alerts, stores, home, metrics, summary: home.summary }; },
     on: {
       ...fixing,
       check: async (_, s) => { await post("/api/admin/healer/run"); await s.load({ quiet: true }); toast("Checked"); },
