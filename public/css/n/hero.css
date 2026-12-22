@@ -3,6 +3,12 @@
 .hero-art { position: absolute; inset: 0; overflow: hidden; background: var(--bg-2); }
 .hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; opacity: 0; transition: opacity 600ms; } .hero-img.in { opacity: 1; } .hero-img.soft { filter: blur(28px) saturate(1.2); transform: scale(1.12); }
 .hero-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(7, 7, 13, .82), rgba(7, 7, 13, .46) 34%, transparent 64%), linear-gradient(0deg, rgba(7, 7, 13, .66), transparent 44%); }
+/* (a wide window: the picture stands at the right, whole, and the words beside it on the sky; the TV's Home is the same) */
+@media (min-width: 1000px) {
+  .hero-art { background: none; } .hero-img { left: 26%; width: 74%; -webkit-mask: linear-gradient(90deg, transparent, #000 44%); mask: linear-gradient(90deg, transparent, #000 44%); }
+  .hero-art::after { background: linear-gradient(0deg, rgba(7, 7, 13, .5), transparent 40%); }
+}
+@media (min-width: 1000px) and (max-width: 1299px) { .hero-art::after { background: linear-gradient(90deg, rgba(7, 7, 13, .7) 34%, transparent 72%), linear-gradient(0deg, rgba(7, 7, 13, .5), transparent 40%); } }
 .hero-say { position: absolute; z-index: 2; left: calc(var(--x) + var(--safe-l)); right: var(--x); bottom: calc(var(--bend) + 58px); max-width: 600px; }
 .logo-art { opacity: 0; transition: opacity 260ms; height: 128px; width: auto; max-width: min(440px, 100%); object-fit: contain; object-position: 0 100%; filter: drop-shadow(0 4px 22px rgba(0, 0, 0, .55)); } .logo-art.in { opacity: 1; transform: translate(calc(var(--l, 0) * -100%), calc(var(--b, 0) * 100%)); }
 .hero-name { position: relative; } .hero-name > .logo-words { position: absolute; left: 0; bottom: 0; }

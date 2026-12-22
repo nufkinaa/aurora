@@ -106,7 +106,7 @@
 .choosing { position: relative; }
 .choose-hero { height: calc(100svh - 92px); max-height: 1100px; }
 .choose-kinds { position: absolute; z-index: 3; top: calc(var(--bar-h) + 4px); left: calc(var(--x) + var(--safe-l)); right: var(--x); text-shadow: 0 1px 12px rgba(0, 0, 0, .6); } .choose-kinds > * { color: rgba(244, 243, 250, .74); }
-.choosing .hero-art::after { background: linear-gradient(180deg, rgba(7, 7, 13, .62), transparent 26%), linear-gradient(90deg, rgba(7, 7, 13, .84), rgba(7, 7, 13, .50) 36%, transparent 68%), linear-gradient(0deg, rgba(7, 7, 13, .74), transparent 50%); }
+@media (max-width: 999px) { .choosing .hero-art::after { background: linear-gradient(180deg, rgba(7, 7, 13, .62), transparent 26%), linear-gradient(90deg, rgba(7, 7, 13, .84), rgba(7, 7, 13, .50) 36%, transparent 68%), linear-gradient(0deg, rgba(7, 7, 13, .74), transparent 50%); } }
 .choose-hero .hero-small { max-width: 34em; line-height: 1.45; }
 .choose-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 92px; padding: 8px calc(var(--x) + var(--safe-r)) 24px calc(var(--x) + var(--safe-l) - 12px); }
 @media (max-width: 760px) {

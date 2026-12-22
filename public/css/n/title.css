@@ -4,7 +4,7 @@
 .title-page .tool.mine { color: #fff; } .tool:disabled { opacity: .38; cursor: default; }
 .title-story { display: none; }
 /* (more words over the picture than on Home, and it may be a white one) */
-.title-page .hero-art::after { background: linear-gradient(90deg, rgba(7, 7, 13, .84), rgba(7, 7, 13, .60) 34%, rgba(7, 7, 13, .22) 56%, transparent 72%), linear-gradient(0deg, rgba(7, 7, 13, .72), transparent 48%); }
+@media (max-width: 999px) { .title-page .hero-art::after { background: linear-gradient(90deg, rgba(7, 7, 13, .84), rgba(7, 7, 13, .60) 34%, rgba(7, 7, 13, .22) 56%, transparent 72%), linear-gradient(0deg, rgba(7, 7, 13, .72), transparent 48%); } }
 .title-page .logo-words { text-align: left; unicode-bidi: plaintext; }
 .hero-story.more, .title-story.more { cursor: pointer; border-radius: 6px; } .hero-story.whole, .title-story.whole { -webkit-line-clamp: none; }
 /* the first frame: lines as tall as the words that will stand there */

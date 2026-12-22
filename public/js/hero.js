@@ -19,9 +19,9 @@ const picturesFor = (item, wide) => {
   return [id && `${HUB}/background/${wide > 1280 ? "large" : "medium"}/${id}/img`, item.backdrop, item.cover || item.poster].filter(Boolean);
 };
 
-// How wide the picture has to be to fill the box, on this screen.
+// How wide the picture has to be to fill its place, on this screen (css/n/hero.css: beside the words in a wide window).
 const widthFor = (at) => {
-  const w = at.clientWidth || innerWidth;
+  const w = (at.clientWidth || innerWidth) * (innerWidth >= 1000 ? 0.74 : 1);
   const h = at.clientHeight || innerHeight * 0.74;
   return Math.min(1920, Math.ceil(Math.max(w, (h * 16) / 9) / 80) * 80);
 };
