@@ -278,7 +278,8 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     val wide = if (stands < 1) minOf(w, tall * 16 / 9) else w
     val up = ((tall - h) * HEADROOM).toInt()
     art.set(w - wide, -up, w, tall - up)
-    if (stands < 1) shade.set(art) else shade.set(0f, 0f, w.toFloat(), h.toFloat())
+    // (a hair further than the picture: a film in its place is laid out by others, and rounds as they do)
+    if (stands < 1) shade.set(art.left - 2f, art.top.toFloat(), art.right.toFloat(), art.bottom.toFloat()) else shade.set(0f, 0f, w.toFloat(), h.toFloat())
     beside.set(0f, 0f, (w * HeroLight.OVER).toFloat(), h.toFloat())
   }
 

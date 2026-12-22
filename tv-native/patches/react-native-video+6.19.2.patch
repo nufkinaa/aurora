@@ -53,13 +53,15 @@ index 0000000..fe17f6b
 +    }
 +}
 diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/DataSourceUtil.kt b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/DataSourceUtil.kt
-index 96a7887..1abca76 100644
+index 96a7887..962779d 100644
 --- a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/DataSourceUtil.kt
 +++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/DataSourceUtil.kt
-@@ -17,6 +17,14 @@ import okhttp3.Call
+@@ -17,8 +17,14 @@ import okhttp3.Call
  import okhttp3.JavaNetCookieJar
  
  object DataSourceUtil {
+-    private var defaultDataSourceFactory: DataSource.Factory? = null
+-    private var defaultHttpDataSourceFactory: HttpDataSource.Factory? = null
 +    // Aurora (streaming round 3): when the first answer of the player's current
 +    // start began to arrive (its response headers in: the request's round trip
 +    // and the server's own wait are behind it). The player sets it to 0 when it
@@ -68,10 +70,36 @@ index 96a7887..1abca76 100644
 +    @JvmStatic
 +    @Volatile
 +    var auroraFirstTransferMs: Long = 0L
-     private var defaultDataSourceFactory: DataSource.Factory? = null
-     private var defaultHttpDataSourceFactory: HttpDataSource.Factory? = null
      private var userAgent: String? = null
-@@ -59,12 +67,61 @@ object DataSourceUtil {
+ 
+     private fun getUserAgent(context: ReactContext): String {
+@@ -30,10 +36,9 @@ object DataSourceUtil {
+ 
+     @JvmStatic
+     fun getDefaultDataSourceFactory(context: ReactContext, bandwidthMeter: DefaultBandwidthMeter?, requestHeaders: Map<String, String>?): DataSource.Factory {
+-        if (defaultDataSourceFactory == null || !requestHeaders.isNullOrEmpty()) {
+-            defaultDataSourceFactory = buildDataSourceFactory(context, bandwidthMeter, requestHeaders)
+-        }
+-        return defaultDataSourceFactory as DataSource.Factory
++        // Aurora: made anew for each source. The kept one carried the last film's own headers (the
++        // session with them) to whatever came next without any: a trailer, from somebody else's server.
++        return buildDataSourceFactory(context, bandwidthMeter, requestHeaders)
+     }
+ 
+     @JvmStatic
+@@ -42,10 +47,7 @@ object DataSourceUtil {
+         bandwidthMeter: DefaultBandwidthMeter?,
+         requestHeaders: Map<String, String>?
+     ): HttpDataSource.Factory {
+-        if (defaultHttpDataSourceFactory == null || !requestHeaders.isNullOrEmpty()) {
+-            defaultHttpDataSourceFactory = buildHttpDataSourceFactory(context, bandwidthMeter, requestHeaders)
+-        }
+-        return defaultHttpDataSourceFactory as HttpDataSource.Factory
++        return buildHttpDataSourceFactory(context, bandwidthMeter, requestHeaders)
+     }
+ 
+     private fun buildDataSourceFactory(
+@@ -59,12 +61,61 @@ object DataSourceUtil {
          bandwidthMeter: DefaultBandwidthMeter?,
          requestHeaders: Map<String, String>?
      ): HttpDataSource.Factory {
@@ -162,7 +190,7 @@ index bb945fe..41fc4a2 100644
          // Disable/enable scrubbing based on seekable
          val timeBar = playerView.findViewById<DefaultTimeBar?>(androidx.media3.ui.R.id.exo_progress)
 diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
-index e16ac96..c0e3a0a 100644
+index bc285e0..e66f466 100644
 --- a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
 +++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
 @@ -285,8 +285,17 @@ public class ReactExoplayerView extends FrameLayout implements
@@ -382,8 +410,14 @@ index e16ac96..c0e3a0a 100644
          self.trackSelector.setParameters(trackSelector.buildUponParameters()
                  .setMaxVideoBitrate(maxBitRate == 0 ? Integer.MAX_VALUE : maxBitRate));
  
-@@ -730,8 +867,28 @@ public class ReactExoplayerView extends FrameLayout implements
-             this.bandwidthMeter = config.getBandwidthMeter();
+@@ -726,12 +863,32 @@ public class ReactExoplayerView extends FrameLayout implements
+ 
+         long initialBitrate = source.getBufferConfig().getInitialBitrate();
+         if (initialBitrate > 0) {
+-            config.setInitialBitrate(initialBitrate);
+-            this.bandwidthMeter = config.getBandwidthMeter();
++            // Aurora: a guess for this one alone (a trailer), not for every film after it
++            this.bandwidthMeter = new DefaultBandwidthMeter.Builder(getContext()).setInitialBitrateEstimate(initialBitrate).build();
          }
  
 +        // Aurora: "Surround sound: Stereo only" (TV round 2026-10-19). By default

@@ -131,7 +131,7 @@ export function useQuietTrailer(film: Film, rules: Rules) {
       rest += TICK_MS;
       if (rest >= ASK_MS && !asked) {
         asked = true;
-        prepareTrailer({imdbId: id, type: item.type === 'show' || item.showId ? 'show' : 'movie', title: item.showTitle || item.title, year: item.year, maxYoutube: 2}).then(t => {
+        prepareTrailer({imdbId: id, type: item.type === 'show' || item.showId ? 'show' : 'movie', title: item.showTitle || item.title, year: item.year, maxYoutube: 2, quiet: true}).then(t => {
           if (on && key === id) found = t;
         });
       }

@@ -15,6 +15,9 @@ export type TrailerState = 'ready' | 'playing' | 'paused' | 'ended' | 'error';
 // Apple's playlists go up to 4K HEVC; a 4K decode under the UI janks a weak TV, so 1080p is the cap.
 const MAX_BITRATE_HERO = 6_000_000;
 const MAX_BITRATE_SHEET = 9_000_000;
+// (a good line is supposed: the first pictures are the ones that are looked at, and on a bad line it is
+// not here in time and the picture stays. Little ahead: it may be left at any moment.)
+const HERO_BUFFERS = {initialBitrate: 9_000_000, minBufferMs: 8000, maxBufferMs: 20_000};
 
 // 'stop' ends the player's work for good, for an owner that cannot unmount it
 // at once (Home, while its screen is frozen on the way out).
@@ -131,9 +134,10 @@ export default function TrailerFrame({
       uri: src.uri,
       type: src.type,
       headers: src.headers,
+      ...(hero ? {bufferConfig: HERO_BUFFERS} : {}),
       startPosition: resumeAt.current > 0 ? Math.round(resumeAt.current * 1000) : undefined,
     }),
-    [src],
+    [src, hero],
   );
 
   if (stopped) return <View style={[styles.wrap, style]} pointerEvents="none" />;

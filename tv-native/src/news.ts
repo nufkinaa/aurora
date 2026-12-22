@@ -30,21 +30,22 @@ const NOW: (Thing & {icon?: 'home' | 'sparkle' | 'face'})[] = [
   {
     on: 'phone',
     title: 'Your face came to life',
-    what: 'Forty-three little characters, drawn for Aurora in clay, neon, cut paper, crayon and ten more kinds of art. Yours is already one of them, and it blinks. Another suits you better? Take it.',
+    what: 'More than forty little characters, drawn for Aurora in clay, neon, cut paper, crayon and ten more kinds of art. Yours is already one of them, and it blinks. Another suits you better? Take it.',
     to: 'YourFace',
   },
   {
     on: 'tv',
     icon: 'face',
     title: 'Your face came to life',
-    what: 'Forty-three little characters, drawn for Aurora in clay, neon, cut paper and more. Yours is already one of them. Pick another, if you like.',
+    what: 'More than forty little characters, drawn for Aurora in clay, neon, cut paper and more. Yours is already one of them. Pick another, if you like.',
     to: 'YourFace',
   },
 ];
 const EARLIER: Thing[] = [
   {on: 'phone', title: 'Fill up for a trip', what: "Away for 2 hours, 5 hours or a week? Aurora puts that much of what you're watching on this phone, and it plays with no internet.", to: 'trip'},
   {on: 'tv', title: "What you've watched, in one list", what: 'Everything you watched, newest first. Take one off, or all of it. Only you see it.', to: 'Watched'},
-  {title: 'Home shows you more', what: 'Leave Home alone for a moment and it goes on to titles picked for you, one at a time. Touch anything and it stays.', to: 'home'},
+  {on: 'tv', title: 'Trailers in the picture', what: 'Leave Home alone for a moment and a title picked for you plays its trailer, without sound until you turn it on. Settings, Watching turns them off.', to: 'home'},
+  {on: 'phone', title: 'Home shows you more', what: 'Leave Home alone for a moment and it goes on to titles picked for you, one at a time. Touch anything and it stays.', to: 'home'},
   {on: 'phone', title: 'The small window goes on', what: 'It keeps playing into the next episode, with subtitles, also after you lock the phone.'},
   {on: 'tv', title: 'The film as it is', what: '4K, HDR, Dolby Vision, Atmos and DTS go to your TV and sound system untouched. Only what they cannot play is converted.'},
   {on: 'phone', title: 'The film as it is', what: "A download at Best is the film's own file, with every language in it, wherever this phone can play it."},

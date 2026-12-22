@@ -22,13 +22,13 @@ const NOW = [
   },
   {
     title: "Your face came to life",
-    what: "Forty-three little characters, drawn for Aurora in clay, neon, cut paper, crayon and ten more kinds of art. Yours is already one of them, and it blinks. Another suits you better? Take it.",
+    what: "More than forty little characters, drawn for Aurora in clay, neon, cut paper, crayon and ten more kinds of art. Yours is already one of them, and it blinks. Another suits you better? Take it.",
     to: "#/preferences/account",
   },
 ];
 const EARLIER = [
   { title: "Fill up for a trip", what: "Away for 2 hours, 5 hours or a week? Aurora puts that much of what you're watching on this device, and it plays with no internet.", to: "trip" },
-  { title: "Home shows you more", what: "Leave Home alone for a moment and it goes on to titles picked for you, one at a time. Touch anything and it stays.", to: "#/" },
+  { title: "Home shows you more", what: "Leave Home alone for a moment and it goes on to titles picked for you, one at a time. On a computer and on the TV their trailers play too, without sound until you turn it on.", to: "#/" },
   { title: "Best is the film as it is", what: "Choose Best while a film plays, and this device keeps it: the original picture, never a smaller one, with the film's own 5.1 where it can." },
   { title: "The Calendar fills itself", what: "What is in your list, the shows you watch, and the sequels of films you watched, each on the day it comes out. Follow is gone: My List is the one list.", to: "#/calendar" },
   { title: "Watch together with who you ask", what: "Pick the people, and only they are invited. A link still works for anyone else." },

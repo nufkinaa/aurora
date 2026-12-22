@@ -40,6 +40,10 @@ const KEEP_MS = 15 * 60000;
 const failedAt = new Map<string, number>();
 const resolved = new Map<string, {at: number; r: ResolvedTrailer}>();
 const appleFailed = new Set<string>(); // Apple playlists that would not play, this run
+// YouTube turns a whole address away at times ("confirm you're not a bot"). What nobody asked for
+// (Home's quiet trailer) then leaves it alone for the evening; a press on Trailer still asks.
+const AWAY_MS = 6 * 3600_000;
+let turnedAway = 0;
 
 const typeOf = (kind: NativeResolved['kind']): ResolvedTrailer['type'] =>
   kind === 'hls' ? 'm3u8' : kind === 'dash' ? 'mpd' : 'mp4';
@@ -87,6 +91,7 @@ async function resolveTrailer(o: {
   youtubeIds?: string[];
   maxYoutube?: number;
   skip?: Set<string>;
+  quiet?: boolean;
 }): Promise<ResolvedTrailer | null> {
   const imdbId = o.imdbId && /^tt\d+$/.test(o.imdbId) ? o.imdbId : null;
   let answer: Awaited<ReturnType<typeof api.trailer>> | null = null;
@@ -104,10 +109,12 @@ async function resolveTrailer(o: {
     id => /^[\w-]{6,20}$/.test(id) && !o.skip?.has(id) && !(Date.now() - (failedAt.get(id) || 0) < FAIL_MS),
   );
   for (const id of ids.slice(0, o.maxYoutube ?? 3)) {
+    if (o.quiet && Date.now() - turnedAway < AWAY_MS) return null;
     try {
       return await resolveYoutube(id, imdbId);
     } catch (e) {
       failedAt.set(id, Date.now());
+      if ((e as {code?: string} | null)?.code === 'blocked') turnedAway = Date.now();
       reportTrailerFailure({imdbId, source: 'youtube', stage: 'resolve', why: why(e), id});
     }
   }
