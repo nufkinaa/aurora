@@ -193,14 +193,8 @@ def data_uri(svg):
     return "data:image/svg+xml," + s.replace("%", "%25").replace("#", "%23").replace("<", "%3C").replace(">", "%3E")
 
 
-def mark_uri():
-    """The mark alone, cropped tight - the CSS `.logo-mark` background (site nav, in-app browser)."""
-    d, s = beam("mark"); x, y, side = MARK_BOX
-    return data_uri(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{x} {y} {side} {side}"><defs>{d}</defs>{s}</svg>')
-
-
 def beam_mark_svg():
-    """The mark alone on a transparent square (the TV rail's picture; mark_uri is the same, as a data: URI)."""
+    """The mark alone on a transparent square (the TV rail's picture)."""
     d, s = beam("mark"); x, y, side = MARK_BOX
     return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{x} {y} {side} {side}"><defs>{d}</defs>{s}</svg>'
 
@@ -239,12 +233,8 @@ INSTALLED = (
     [(RES / "drawable/banner.png", 320, 180)] +
     [(TV_ASSETS / f"{name}{suf}.png", dp * k, dp * k) for name, dp in TV_MARKS for k, suf in TV_SCALES])
 
-# Text that carries the logo as a data: URI. `install` rewrites the URI in place and nothing around it:
-# the favicon <link> in index.html, and every CSS declaration that ends with the comment /* brand:mark */.
+# The favicon <link> in index.html carries the logo as a data: URI. `install` rewrites the URI and nothing around it.
 FAVICON_RE = re.compile(rb'(<link rel="icon" href=")data:image/svg\+xml,[^"]*(")')
-MARK_RE = re.compile(rb'url\("data:image/svg\+xml,[^"]*"\)(?=[^;{}]*;[ \t]*/\* brand:mark \*/)')
-URI_FILES = [(WEB / "index.html", FAVICON_RE), (WEB / "css/components.css", MARK_RE),
-             (WEB / "browser.html", MARK_RE)]
 
 
 def install():
@@ -277,18 +267,14 @@ def install():
         assert im.size == (w, h), (path, im.size)
         print(f"  {path.relative_to(ROOT).as_posix():<72} {w}x{h}  {path.stat().st_size / 1024:5.1f} KB")
 
-    for path, rx in URI_FILES:
-        raw = path.read_bytes()            # bytes: keeps each file's own line endings, adds no BOM
-        if rx is FAVICON_RE:
-            new, n = rx.subn(lambda m: m.group(1) + favicon_uri().encode() + m.group(2), raw)
-        else:
-            new, n = rx.subn(lambda m: ('url("' + mark_uri() + '")').encode(), raw)
-        if not n:
-            print(f"  !! {path.relative_to(ROOT).as_posix()}: logo data URI not found - see docs/brand/README.md")
-            continue
-        if new != raw:
-            path.write_bytes(new)
-        print(f"  {path.relative_to(ROOT).as_posix():<72} data URI {'updated' if new != raw else 'up to date'} (x{n})")
+    path = WEB / "index.html"
+    raw = path.read_bytes()                # bytes: keeps the file's own line endings, adds no BOM
+    new, n = FAVICON_RE.subn(lambda m: m.group(1) + favicon_uri().encode() + m.group(2), raw)
+    if not n:
+        print("  !! public/index.html: the favicon's data URI was not found - see docs/brand/README.md")
+    elif new != raw:
+        path.write_bytes(new)
+    print(f"  {'public/index.html':<72} favicon {'updated' if new != raw else 'up to date'}")
 
 
 # ---------------------------------------------------------------- the sources in docs/brand
