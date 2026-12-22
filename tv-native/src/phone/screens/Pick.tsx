@@ -1,7 +1,7 @@
 // Help me choose: one title on the whole screen, one honest line that says why, when it would end, and two
 // answers: Play, or "Not this", which is also a swipe to the left. The one before comes back with a swipe
 // to the right. The planet's edge and the buttons stay where they are; the titles move over them.
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import {useApp} from '../../AppContext';
 import {Choice, choiceFacts, choiceKey, Kind} from '../../choose';
@@ -43,6 +43,7 @@ export default function Pick() {
   const choice = useChoice(profileId);
   const {now, before, ahead, n, state, kind} = choice;
   const [send, setSend] = useState('');
+  const presses = useRef(0);
   const it = now?.it;
   useEffect(() => {
     if (it) warmItem(it);
@@ -50,11 +51,10 @@ export default function Pick() {
 
   const press = (way: 'left' | 'back') => {
     phoneNative.haptic('tick');
-    setSend(way);
+    setSend(`${way} ${++presses.current}`);
   };
   const next = () => (ahead ? press('left') : choice.again());
   const away = (way: string) => {
-    setSend('');
     if (way === 'back') return choice.back();
     track('feat', {f: 'choose_next'});
     choice.again();

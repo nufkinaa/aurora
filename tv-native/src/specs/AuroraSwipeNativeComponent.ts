@@ -18,7 +18,7 @@ interface NativeProps extends ViewProps {
   restAlpha?: CT.WithDefault<CT.Float, 1>;
   /** The side the next card comes in from; empty: it lies there already. */
   from?: string;
-  /** A button was pressed: the card goes this way. Empty again before the next one. */
+  /** A button was pressed: `way number`, the card goes this way. The number tells two presses apart. */
   send?: string;
   /** It has left the screen. */
   onAway?: CT.DirectEventHandler<AwayEvent>;

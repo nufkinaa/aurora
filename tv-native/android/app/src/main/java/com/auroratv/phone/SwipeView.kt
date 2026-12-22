@@ -52,12 +52,21 @@ class SwipeView(context: Context) : ReactViewGroup(context) {
       fresh = true
       arrange()
     }
+  /** a button's press, "way number": one made while the last card still leaves waits for the next card */
   var send = ""
     set(v) {
       if (field == v) return
       field = v
-      if (v.isNotEmpty()) go(v, 0f, SEND_MS)
+      if (stood) asked = v.substringBefore(' ')
+      if (!fresh) answer()
     }
+  private var asked = ""
+  private var stood = false // (what `send` says when the view is made was pressed on another one)
+  private fun answer() {
+    if (asked.isEmpty() || leaving) return
+    go(asked, 0f, SEND_MS)
+    asked = ""
+  }
 
   private val slop = ViewConfiguration.get(context).scaledTouchSlop
   private val ease = PathInterpolator(.22f, .8f, .24f, 1f)
@@ -129,6 +138,8 @@ class SwipeView(context: Context) : ReactViewGroup(context) {
       }
     }
     put()
+    stood = true
+    answer()
   }
 
   /** Off the screen on that side. */
