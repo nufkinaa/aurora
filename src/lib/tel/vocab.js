@@ -105,6 +105,7 @@ const SEGMENTS = new Set((
   "presence activity watched " + // watch time + presence: /api/presence/bye, /api/admin/activity, /api/profiles/:id/watched // the player's goodbye beacon (/stream/transcode/:id/jit/bye), /api/tv/tuning
   "air airplay " + // AirPlay links (/air/:token/stream/…, /api/airplay/link, /stream/airplay/:id/…)
   "stores accept ack drill encoding calibrate " +
+  "titles " + // /api/admin/titles[/:id] (routes/admin-overview.js)
   "copies delete " + // /api/admin/library/copies, …/copies/delete (media/copies.js)
   "freeup " + // admin "Free up space": /api/admin/library/freeup, …/freeup/delete (media/freespace.js)
   "replace replacements " + // "Get another version" (/api/replace/:id, …/sources, …/cancel, /api/admin/replacements)

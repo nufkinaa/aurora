@@ -26,5 +26,12 @@ runs:
         # reading a .ts: with none to find it goes on without)
         echo "GCONV_PATH=/nonexistent" >> "$GITHUB_ENV"
         ~/ffmpeg/bin/ffmpeg -version | head -1
+    # The films and shows the tests play, made by ffmpeg once and kept.
+    - uses: actions/cache@v5
+      with:
+        path: |
+          test/ui/.cache/media*
+          /tmp/aurora-test-media
+        key: made-media-${{ hashFiles('scripts/ui-test-server.js', 'test/support/media.js') }}
     - shell: bash
       run: npm ci --no-audit --no-fund
