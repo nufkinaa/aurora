@@ -44,7 +44,7 @@ async function openLink(l: PhoneLink) {
     }
     case 'party': {
       const r = await resolvePartyRoute(l.code);
-      if (!r) return showToast('That watch party has ended', '👥');
+      if (!r) return showToast('That watch party has ended');
       push('Player', {...r, party: l.code});
       return;
     }
@@ -70,7 +70,7 @@ async function openLink(l: PhoneLink) {
     case 'web':
       // a page only the website has (Requests): the app was
       // opened for it, so say where it is rather than drop the person on Home unexplained
-      showToast(`That page is on the website — open ${linkHosts()[0]}/#/${l.path} in the browser`, '🌐');
+      showToast(`That page is on the website — open ${linkHosts()[0]}/#/${l.path} in the browser`);
       return;
     case 'tab':
       if (navRef.canGoBack()) navRef.dispatch(StackActions.popToTop());
@@ -82,7 +82,7 @@ async function openLink(l: PhoneLink) {
     case 'resetLink':
       // a reset link opened while signed in: the password is changed in Settings here
       push('Settings', {page: 'account'});
-      showToast('You are signed in on this phone. Change your password here.', undefined, 6000);
+      showToast('You are signed in on this phone. Change your password here.', 6000);
       return;
   }
 }

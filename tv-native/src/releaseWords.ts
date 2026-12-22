@@ -35,7 +35,3 @@ export const pickable = (s: SourceLike | null | undefined): boolean => !!s && !i
 /** The row's warning badge ("CAM", "TS", "HC", "BURNED-IN SUBS"), or null. */
 export const sourceBadge = (s: SourceLike): string | null =>
   isEarly(s) || s.hardsub ? s.badge || (isEarly(s) ? 'Cam' : null) : null;
-
-/** The title page's line, when there is one worth saying (not "good"). */
-export const heroRelease = (r: ReleaseStatus | null | undefined): ReleaseStatus | null =>
-  r && r.line && r.state !== 'good' ? r : null;

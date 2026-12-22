@@ -51,15 +51,6 @@ export const SUB_STYLE_CHOICES: {[K in SubStyleKey]: SubStyle[K][]} = {
   subWeight: ['normal', 'bold'],
   subPos: ['lower', 'raised'],
 };
-// The words — the website's, word for word.
-export const SUB_STYLE_NAMES: Record<SubStyleKey, string> = {
-  subSize: 'Size',
-  subColor: 'Text colour',
-  subBg: 'Background',
-  subOpacity: 'Box opacity',
-  subWeight: 'Text weight',
-  subPos: 'Position',
-};
 export const SUB_STYLE_LABELS: {[K in SubStyleKey]: Record<string, string>} = {
   subSize: {S: 'Small', M: 'Medium', L: 'Large', XL: 'Extra large'},
   subColor: {white: 'White', yellow: 'Yellow', cyan: 'Cyan', green: 'Green'},
@@ -67,15 +58,6 @@ export const SUB_STYLE_LABELS: {[K in SubStyleKey]: Record<string, string>} = {
   subOpacity: {25: '25%', 50: '50%', 75: '75%', 100: '100%'},
   subWeight: {normal: 'Regular', bold: 'Bold'},
   subPos: {lower: 'Lower', raised: 'Raised'},
-};
-// Settings' rows (the player's menu uses SUB_STYLE_NAMES): label and note.
-export const SUB_STYLE_SETTINGS: Record<SubStyleKey, [string, string | null]> = {
-  subSize: ['Subtitle size', null],
-  subColor: ['Text colour', null],
-  subBg: ['Background', 'Shadow and outline keep the text readable without a box.'],
-  subOpacity: ['Box opacity', 'How dark the box is.'],
-  subWeight: ['Text weight', null],
-  subPos: ['Position', 'Raised keeps them clear of words burnt into the picture.'],
 };
 export const SUB_COLORS: Record<SubColor, string> = {white: '#ffffff', yellow: '#ffe14d', cyan: '#5ee7ff', green: '#7dff8f'};
 

@@ -32,10 +32,6 @@ export const replaceEndedToast = (j: Ended, admin = 'the admin'): string | null 
 export const replaceOffered = (o: {libraryId?: string | null; isTorrent?: boolean; kids?: {maxAge?: number} | boolean | null; torrentsOff?: boolean}): boolean =>
   !!o.libraryId && !o.isTorrent && !String(o.libraryId).startsWith('torrent|') && !o.kids && !o.torrentsOff;
 
-/** Finished, and waiting for the old copy to be free. */
-export const replaceJobLine = (j: {status?: string; replaceWait?: boolean | null}): string | null =>
-  j.replaceWait && !['done', 'error', 'declined', 'canceled', 'removed'].includes(j.status || '') ? 'Ready. It takes over when nobody is watching the old one.' : null;
-
 type Other = {
   recommended?: boolean | null;
   cam?: boolean | null;

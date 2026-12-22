@@ -108,8 +108,8 @@ export default function SessionWiring() {
     const p = onMessage('profile_updated', d => {
       if (String(d.profileId || '') === profileId) refreshPerson();
     });
-    const a = onMessage('admin_message', d => d.message && showToast(String(d.message), '📢'));
-    const b = onMessage('server_notice', d => d.message && showToast(String(d.message), '🛠️'));
+    const a = onMessage('admin_message', d => d.message && showToast(String(d.message)));
+    const b = onMessage('server_notice', d => d.message && showToast(String(d.message)));
     const c = onMessage('download_update', d => {
       const job = d.job as MyDownload | undefined;
       // Another version that ended without you: said wherever you are (a
@@ -118,13 +118,13 @@ export default function SessionWiring() {
       // (once: a job's last update can reach this app twice)
       if (job && ended && !saidEnded.current.has(job.id)) {
         saidEnded.current.add(job.id);
-        showToast(ended, '↩️');
+        showToast(ended);
       }
       if (!job || job.status !== 'done') return;
       // the words are the server's (readyLine / langLine), the same as the
       // website's; the person can switch the notice off (readyNotice.ts)
       const said = readyText(job, personNow()?.readyNotice !== false);
-      if (said && waited.id !== job.id) showToast(said, '✅');
+      if (said && waited.id !== job.id) showToast(said);
       // The TV's home-screen row follows ("New: …" in, or out once opened),
       // and a TV notification is posted when it is news (DownloadNotices.kt).
       onDownloadLanded(job);

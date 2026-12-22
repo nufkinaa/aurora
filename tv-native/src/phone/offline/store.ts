@@ -526,7 +526,7 @@ export function removeOffline(which: string | Saved[], words?: string | null): v
   }, UNDO_MS);
   for (const it of list) removing.set(rk(it), timer);
   show();
-  if (words !== null) showToast(words || `Removed ${copyName(list[0])}`, undefined, UNDO_MS, {label: 'Undo', onPress: () => keepOffline(list)});
+  if (words !== null) showToast(words || `Removed ${copyName(list[0])}`, UNDO_MS, {label: 'Undo', onPress: () => keepOffline(list)});
 }
 /** Undo. */
 export const keepOffline = (list: Saved[]) => {

@@ -184,6 +184,22 @@ test("signup request carries identity; approval mints a login-able profile", asy
   assert.equal(profiles.isClaimed(profiles.byUsername("newbie-one")), true);
 });
 
+test("a newcomer who gave only an email signs in with it after the yes", async () => {
+  const r = await profiles.requestProfile({ name: "Mail Only", realName: "Mail Only", email: "only@example.com", password: "abcd1234" });
+  assert.ok(r.ok, JSON.stringify(r));
+  const p = profiles.approveRequest(r.request.id);
+  assert.ok(p && p.id);
+  assert.equal((await profiles.login("only@example.com", "wrong-one")).code, "wrong");
+  const inn = await profiles.login(" Only@Example.com ", "abcd1234");
+  assert.equal(inn.ok, true);
+  assert.equal(inn.user.claimed, true);
+  assert.equal(profiles.claimableFor(p.id), null, "nobody else can set it up");
+  // an email with no password is no way in
+  addProfile({ id: "p-nopass", name: "No Pass", email: "nopass@example.com" });
+  assert.equal(profiles.isClaimed(profiles.byEmail("nopass@example.com")), false);
+  assert.equal((await profiles.login("nopass@example.com", "")).code, "wrong");
+});
+
 test("approval refuses a username claimed while the request waited", async () => {
   const r = await profiles.requestProfile({ name: "Race", username: "racer", password: "abcd1234" });
   assert.equal(r.ok, true);

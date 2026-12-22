@@ -56,7 +56,7 @@ export const wishFor = (t: Title, ep: Ep | null) =>
 export async function pressLater(t: Title, ep: Ep | null, get: () => void) {
   const name = ep ? `${t.name}, ${epCode(ep)}` : t.name;
   const w = wishFor(t, ep);
-  if (w && w.state !== 'failed') return showToast(`${name} comes onto this device when it is ready`, undefined, 5200, {label: 'Undo', onPress: () => removeWish(w.id)});
+  if (w && w.state !== 'failed') return showToast(`${name} comes onto this device when it is ready`, 5200, {label: 'Undo', onPress: () => removeWish(w.id)});
   await toggleWish(
     {type: ep ? 'show' : 'movie', imdbId: t.imdbId!, title: ep ? ep.name || epName(ep) : t.name, ...(ep ? {season: ep.season, episode: ep.episode, showTitle: t.name} : {}), poster: t.poster, duration: t.length || null},
     name,

@@ -58,7 +58,7 @@ export const startWallTarget = (open: WallDeps['open']) => {
     volume: null,
     playItem: (args: PlayItemArgs) => playFromWall(args, msg.from, {open, forward: bringAuroraForward, who: whoFrom}),
     rename: () => {},
-    toast: (text, glyph) => showToast(text, glyph),
+    toast: showToast,
     seen: w.seen,
     serverNow: () => serverNow(),
   });

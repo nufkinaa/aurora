@@ -300,21 +300,6 @@ export const noteRail = (open: boolean) => {
   if (now !== was) (now ? railOpenFns : railCloseFns).forEach(fn => fn());
 };
 export const railOpen = () => railOpenCount > 0;
-/** Called whenever the nav rail's panel opens. Returns the unsubscribe. */
-export const onRailOpen = (fn: () => void) => {
-  railOpenFns.add(fn);
-  return () => {
-    railOpenFns.delete(fn);
-  };
-};
-/** Called whenever the nav rail's panel closes (after it has handed focus
- *  back). Returns the unsubscribe. */
-export const onRailClose = (fn: () => void) => {
-  railCloseFns.add(fn);
-  return () => {
-    railCloseFns.delete(fn);
-  };
-};
 
 // The live rail registers how to open itself, so a screen can summon it from a
 // key the rail does not own — Home's hero takes LEFT for "previous slide"

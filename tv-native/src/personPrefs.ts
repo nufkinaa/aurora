@@ -204,9 +204,3 @@ export const afterPush = (rec: PersonRecord, sent: Partial<PersonPrefs>, answer:
 };
 
 // ---- the subtitle language, in words ----
-export const SUB_LANG_LABEL: Record<SubLang, string> = {
-  any: 'First available',
-  he: 'Hebrew',
-  en: 'English',
-  ru: 'Russian',
-};

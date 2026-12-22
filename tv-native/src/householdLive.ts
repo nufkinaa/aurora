@@ -81,7 +81,7 @@ const checkLoved = async () => {
   const me = profile;
   if (!me) return;
   const text = lovedToast((await api.householdLoved(me).catch(() => null))?.items);
-  if (text && profile === me) showToast(ltr(text), undefined, 5000);
+  if (text && profile === me) showToast(ltr(text), 5000);
 };
 
 /** SessionWiring: listen for the pings as `profileId`. Returns the unsubscribe. */

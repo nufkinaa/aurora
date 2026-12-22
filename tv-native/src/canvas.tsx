@@ -30,8 +30,6 @@ type Canvas = {width: number; height: number; scale: number};
 const CanvasContext = createContext<Canvas | null>(null);
 
 export const useCanvas = () => useContext(CanvasContext);
-/** The factor the logical canvas is drawn at (1 on a 960-wide panel). */
-export const useCanvasScale = () => useContext(CanvasContext)?.scale ?? 1;
 
 export function TvCanvas({children}: {children: React.ReactNode}) {
   const {width, height} = useWindowDimensions();

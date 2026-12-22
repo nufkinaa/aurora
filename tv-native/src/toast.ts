@@ -7,7 +7,7 @@ import {trail} from './trail'; // [report trail] the words of every toast shown
 // `action`: one press on the toast itself (the phone's Undo after a Remove — the TV draws
 // toasts without it)
 export type ToastAction = {label: string; onPress: () => void};
-type Toast = {id: number; text: string; glyph?: string; action?: ToastAction};
+type Toast = {id: number; text: string; action?: ToastAction};
 let list: Toast[] = [];
 let nextId = 1;
 const subs = new Set<(t: Toast[]) => void>();
@@ -15,9 +15,9 @@ const emit = () => {
   for (const fn of subs) fn(list);
 };
 
-export const showToast = (text: string, glyph?: string, ms = 3800, action?: ToastAction) => {
+export const showToast = (text: string, ms = 3800, action?: ToastAction) => {
   trail('toast', {m: text});
-  const t: Toast = {id: nextId++, text, glyph, ...(action ? {action} : {})};
+  const t: Toast = {id: nextId++, text, ...(action ? {action} : {})};
   list = [...list.slice(-2), t]; // never more than three stacked
   emit();
   setTimeout(() => {

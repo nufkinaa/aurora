@@ -85,7 +85,7 @@ export default function Watched({profileId, kid, head, onScroll}: Props) {
         one.key,
         setTimeout(() => drop(one.key), UNDO_MS),
       );
-      showToast(`Removed ${one.title || 'it'}`, undefined, UNDO_MS, {
+      showToast(`Removed ${one.title || 'it'}`, UNDO_MS, {
         label: 'Undo',
         onPress: () => {
           clearTimeout(going.get(one.key));

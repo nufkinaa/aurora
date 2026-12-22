@@ -91,8 +91,6 @@ onMessage('remote_ack', d => {
   clearTimeout(w.timer);
   w.resolve({ok: !!d.ok, error: (d.error as string) || null, message: (d.message as string) || null, status: (d.status as string) || null});
 });
-
-export const getDevices = () => devices;
 export const devicesHeard = () => heard;
 export const householdOn = () => household;
 const watchDevice = (id: string | null) => {

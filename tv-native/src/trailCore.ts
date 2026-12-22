@@ -146,15 +146,6 @@ export const tvKeyName = (eventType: unknown) => {
   const k = String(eventType == null ? '' : eventType);
   return TV_KEYS.has(k) ? k : null;
 };
-// (the site's rule, for a keyboard: in a field only the keys that end or
-// leave it; elsewhere keys by name, never a character but Space)
-const NAMED = /^(Arrow(Up|Down|Left|Right)|Enter|Escape|Esc|Tab|Backspace|Delete|Home|End|PageUp|PageDown|F\d{1,2}|Media[A-Za-z]+|Audio[A-Za-z]+|Browser[A-Za-z]+|GoBack|ContextMenu|Color[A-Za-z0-9]+|Channel(Up|Down)|Info|Guide|Exit|Settings|Subtitle|Close|Select|ZoomToggle|TV|XF86[A-Za-z0-9]+|Unidentified)$/;
-export const keyName = (key: unknown, inField = false) => {
-  const k = String(key == null ? '' : key);
-  if (inField) return k === 'Enter' || k === 'Escape' || k === 'Tab' ? k : null;
-  if (k === ' ' || k === 'Spacebar') return 'Space';
-  return k.length > 1 && NAMED.test(k) ? k : null;
-};
 
 // ---------- addresses ----------
 const GUARDS = new Set(['auth', 'sessions', 'session', 'token', 'tokens', 'describe', 'pair', 'pairing', 'reset', 'claim', 'unlock', 'code', 'codes', 'invite', 'pin', 'kids-pin', 'password', 'google', 'airtoken', 'link']);

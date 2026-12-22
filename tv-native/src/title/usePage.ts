@@ -227,7 +227,7 @@ export function usePage(
             },
             () => showToast(FAILED),
           );
-        showToast(HH.hidden, undefined, 5200, {label: 'Undo', onPress: back});
+        showToast(HH.hidden, 5200, {label: 'Undo', onPress: back});
       },
       () => showToast(FAILED),
     );

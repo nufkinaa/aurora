@@ -1,6 +1,6 @@
 // "Something wrong with this one?" (src/replaceLogic.ts), against the server's contract (src/media/replace.js).
 declare const __dirname: string;
-import {bestOther, replaceEndedToast, replaceJobLine, replaceOffered, WRONG} from '../../src/replaceLogic';
+import {bestOther, replaceEndedToast, replaceOffered, WRONG} from '../../src/replaceLogic';
 
 const fs = require('fs');
 const path = require('path');
@@ -19,13 +19,6 @@ test('offered on a copy that is here, to a grown-up, on a server that can fetch'
   expect(replaceOffered({libraryId: 'a1b2c3', kids: {maxAge: 12}})).toBe(false);
   expect(replaceOffered({libraryId: 'a1b2c3', kids: null, torrentsOff: false})).toBe(true);
   expect(replaceOffered({libraryId: 'a1b2c3', torrentsOff: true})).toBe(false);
-});
-
-test('one that is ready and held back says so, until it is over', () => {
-  expect(replaceJobLine({status: 'downloading', replaceWait: true})).toBe('Ready. It takes over when nobody is watching the old one.');
-  expect(replaceJobLine({status: 'downloading'})).toBeNull();
-  expect(replaceJobLine({status: 'done', replaceWait: true})).toBeNull();
-  expect(replaceJobLine({status: 'canceled', replaceWait: true})).toBeNull();
 });
 
 test('one that ended without the person is said; what they stopped themselves is not', () => {

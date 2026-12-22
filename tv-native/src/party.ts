@@ -139,7 +139,7 @@ const endLocally = (reason: string) => {
   party.current = null;
   party.role = null;
   party.me = null;
-  showToast(reason, '👥');
+  showToast(reason);
   for (const fn of listeners.ended) fn({reason});
 };
 // This TV's film stalled while the party plays / has enough again.
@@ -204,10 +204,10 @@ onMessage('party_update', d => {
   party.current = p;
   if (p.you) party.me = p.you;
   party.role = roleOf(p);
-  if (d.joined) showToast(`${d.joined} joined the party`, '👥');
-  if (d.left) showToast(`${d.left} left the party`, '👋');
-  if (d.host && party.role === 'host' && !wasHost) showToast("You're the host now", '👥');
-  else if (d.host) showToast(`${d.host} is the host now`, '👥');
+  if (d.joined) showToast(`${d.joined} joined the party`);
+  if (d.left) showToast(`${d.left} left the party`);
+  if (d.host && party.role === 'host' && !wasHost) showToast("You're the host now");
+  else if (d.host) showToast(`${d.host} is the host now`);
   for (const fn of listeners.update) fn(p);
 });
 onMessage('party_state', d => {
@@ -232,7 +232,7 @@ onMessage('party_ended', d => {
   party.current = null;
   party.role = null;
   party.me = null;
-  showToast(String(d.reason || 'The party ended'), '👥');
+  showToast(String(d.reason || 'The party ended'));
   for (const fn of listeners.ended) fn({reason: d.reason as string | undefined});
 });
 

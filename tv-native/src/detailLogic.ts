@@ -1,19 +1,9 @@
-// The title page's pure helpers, shared by the TV (title/*) and the phone (phone/screens/Detail.tsx): how a
-// length, a size, a resolution and an air date read, how a library title is
-// matched to its IMDb id and a catalogue title to a library copy, and what the
-// Play button says about a download.
-import {api, DownloadJob, MyDownload} from './api';
+// The title page's pure helpers, shared by the TV and the phone: how a resolution and an air date read, and
+// how a library title is matched to its IMDb id and a catalogue title to a library copy.
+import {api} from './api';
 
 /** Which of the site's three states an episode is in (ui.js resolveAirStates). */
 export type Air = 'aired' | 'upcoming' | 'tba';
-
-// ui.js fmtDuration, ported.
-export const fmtDuration = (seconds?: number) => {
-  if (!seconds || seconds <= 0) return '';
-  const h = Math.floor(seconds / 3600);
-  const m = Math.round((seconds % 3600) / 60);
-  return h > 0 ? `${h}h ${m}m` : `${m}m`;
-};
 // By width OR height (the site's resTier): a 2.40:1 film is 1920x800, and by
 // height alone it read as 720p — which is why nearly every film said 720p.
 export const resBadge = (height?: number, width?: number) => {
@@ -36,14 +26,6 @@ export const unescapeHtml = (t?: string) =>
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&nbsp;/g, ' ');
-
-export const fmtClock = (s: number) => {
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = Math.floor(s % 60);
-  const mm = h ? String(m).padStart(2, '0') : String(m);
-  return (h ? `${h}:` : '') + `${mm}:${String(sec).padStart(2, '0')}`;
-};
 
 // Resolve a library title to its IMDb id, RETRYING WITHOUT THE YEAR.
 //
@@ -99,57 +81,9 @@ export const libMatch = <T extends {title: string; year?: number}>(
     }) || null
   );
 };
-
-// A download that is still on its way (anything else has ended).
-export const ACTIVE_JOB = ['pending', 'approved', 'downloading'];
 // With the socket open, the jobs list is still read this often while a card
 // shows a job — the net under a missed download_update.
 export const SLOW_READ_MS = 10000;
-// `id` and `mine`: a person can cancel their own from the title's page.
-// `phase`: the server's stage of a running job (finding / starting / copying…),
-// which is what tells "Starting download…" and "Almost there…" apart.
-export type JobMark = {status: string; progress: number; id?: string; mine?: boolean; phase?: string | null};
-/** A job from the list or the socket, as the title page keeps it. */
-export const jobMark = (j: {status: string; progress?: number; id?: string; mine?: boolean; phase?: string | null}): JobMark => ({
-  status: j.status,
-  progress: j.progress || 0,
-  id: j.id,
-  mine: !!j.mine,
-  phase: j.phase || null,
-});
-// The phone's Play button while a title downloads; nothing under it while the download runs.
-export const SAVE_WORDS = {
-  pending: 'Waiting for approval',
-  approved: 'Queued to download',
-  finishing: 'Almost there…',
-  starting: 'Starting download…',
-  downloading: (pct: number) => `Downloading · ${pct}%`,
-};
-/** The Play button's words for a download on its way (the website's saveState). */
-export const saveText = (job: {status: string; progress?: number; phase?: string | null}) => {
-  if (job.status === 'pending') return SAVE_WORDS.pending;
-  if (job.status === 'approved') return SAVE_WORDS.approved;
-  if (job.phase === 'copying') return SAVE_WORDS.finishing;
-  if (job.phase === 'finding' || job.phase === 'starting' || !((job.progress || 0) > 0)) return SAVE_WORDS.starting;
-  return SAVE_WORDS.downloading(Math.round((job.progress || 0) * 100));
-};
-// An episode card's word for its download — the website's (epJobText in
-// discover-detail.js): Requested / Starting / Downloading 34%. The TV's
-// card prints it in capitals, as the rest of its line.
-export const CARD_WORDS = {
-  pending: 'Requested',
-  starting: 'Starting',
-  downloading: (pct: number) => `Downloading ${pct}%`,
-};
-export const dlText = (dl: {status: string; progress: number}) => {
-  if (dl.status === 'pending') return CARD_WORDS.pending;
-  const pct = Math.round((dl.progress || 0) * 100);
-  if (dl.status !== 'downloading' || !(pct > 0)) return CARD_WORDS.starting;
-  return CARD_WORDS.downloading(pct);
-};
-// A "Get another version" download (MyDownload.replaces): the title's copy is
-// owned and stays playable, so it is never the Play button's job.
-export const isReplacement = (j: DownloadJob) => !!(j as MyDownload).replaces;
 // ui.js fmtAirDate, ported — by hand rather than toLocaleDateString, so it does
 // not depend on the TV's Intl data. Same-year dates drop the year.
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -160,18 +94,6 @@ export const fmtAirDate = (released?: string | null) => {
   const d = new Date(t);
   const year = d.getFullYear() === new Date().getFullYear() ? '' : ` ${d.getFullYear()}`;
   return `${d.getDate()} ${MONTHS[d.getMonth()]}${year}`;
-};
-// "49 min" / "1h 2min" / 49 → whole minutes, or undefined when the catalogue
-// has no runtime for the show.
-export const parseRuntimeMin = (rt?: string | number | null): number | undefined => {
-  if (typeof rt === 'number') return rt > 0 ? Math.round(rt) : undefined;
-  if (!rt) return undefined;
-  const h = /(\d+)\s*h/i.exec(rt);
-  const m = /(\d+)\s*m/i.exec(rt);
-  const mins = (h ? Number(h[1]) * 60 : 0) + (m ? Number(m[1]) : 0);
-  if (mins > 0) return mins;
-  const n = parseInt(rt, 10);
-  return n > 0 ? n : undefined;
 };
 // ui.js resolveAirStates, ported. Cinemeta lists episodes as soon as they are
 // ANNOUNCED: a dated future episode is "upcoming", and a date-less one past the
@@ -191,4 +113,3 @@ export const resolveAirStates = (eps: {episode: number; released?: string | null
     return (ep.episode || 0) > lastDated ? 'tba' : 'aired';
   });
 };
-

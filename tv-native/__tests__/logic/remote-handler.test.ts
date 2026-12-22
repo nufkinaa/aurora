@@ -75,7 +75,7 @@ const ctxWith = (o: Partial<HandlerCtx> & {calls?: Calls} = {}): HandlerCtx & {t
     },
     playItem: async a => (calls.push(`play_item ${a.item.id}`), {ok: true, message: MSG.opening}),
     rename: name => void calls.push(`rename ${name}`),
-    toast: (t, g) => void toasts.push(`${g} ${t}`),
+    toast: t => void toasts.push(t),
     seen: new Set(),
     ...o,
     toasts,
@@ -346,10 +346,10 @@ describe('"Controlled from Elia’s iPhone"', () => {
     await answer(cmd('toggle', {}, {first: true}), ctx, () => {});
     await answer(cmd('toggle', {}, {first: false}), ctx, () => {});
     await answer(cmd('toggle', {}, {first: true}), ctx, () => {}); // the server forgot (a new socket)
-    expect(ctx.toasts).toEqual(["📱 Controlled from Elia's iPhone"]);
+    expect(ctx.toasts).toEqual(["Controlled from Elia's iPhone"]);
     // another remote is another first
     await answer(cmd('toggle', {}, {first: true, from: {label: 'iPad', profileName: 'Dor'}}), ctx, () => {});
-    expect(ctx.toasts).toEqual(["📱 Controlled from Elia's iPhone", "📱 Controlled from Dor's iPad"]);
+    expect(ctx.toasts).toEqual(["Controlled from Elia's iPhone", "Controlled from Dor's iPad"]);
   });
 
   test('two phones with the same words are two remotes when the server gives their ids; a reconnect of one is not', async () => {
@@ -357,13 +357,13 @@ describe('"Controlled from Elia’s iPhone"', () => {
     await answer(cmd('toggle', {}, {first: true, from: {label: 'iPhone', profileName: 'Elia', id: 'phone-aaaaaaaa'}}), ctx, () => {});
     await answer(cmd('toggle', {}, {first: true, from: {label: 'iPhone', profileName: 'Elia', id: 'phone-bbbbbbbb'}}), ctx, () => {});
     await answer(cmd('toggle', {}, {first: true, from: {label: 'iPhone', profileName: 'Elia', id: 'phone-aaaaaaaa'}}), ctx, () => {}); // a reconnect
-    expect(ctx.toasts).toEqual(["📱 Controlled from Elia's iPhone", "📱 Controlled from Elia's iPhone"]);
+    expect(ctx.toasts).toEqual(["Controlled from Elia's iPhone", "Controlled from Elia's iPhone"]);
   });
 
   test('shown even when the first command itself fails', async () => {
     const ctx = ctxWith();
     await answer(cmd('pause', {}, {first: true, from: {label: 'iPhone'}}), ctx, () => {});
-    expect(ctx.toasts).toEqual(['📱 Controlled from iPhone']);
+    expect(ctx.toasts).toEqual(['Controlled from iPhone']);
   });
 
   test('not shown when `first` is not set', () => {

@@ -45,8 +45,6 @@ export const fromLine = (list: (string | null | undefined)[]): string => (list.l
 /** The title page / peek banner: "Recommended by Dana and Avi". */
 export const bannerLine = (from: {name: string}[]): string =>
   from.length ? `Recommended by ${names([...new Set(from.map(f => f.name))])}` : '';
-/** One note under the banner: “note” — Dana. */
-export const noteLine = (note: string, by: string): string => `“${note}” — ${by}`;
 /** noteLine as drawn: a Hebrew note or name keeps its own direction, the line reads left to right. */
 export const noteLineShown = (note: string, by: string): string => ltr(`“${iso(note)}” — ${iso(by)}`);
 /** notesOf as drawn. */
@@ -116,8 +114,6 @@ export const sendLabel = (picked: string[]): string =>
 export const typedNote = (v: string): string =>
   // eslint-disable-next-line no-control-regex
   Array.from(String(v || '').replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ')).slice(0, NOTE_MAX).join('');
-/** The counter beside the field: "12/140". */
-export const noteCounter = (v: string): string => `${Array.from(String(v || '')).length}/${NOTE_MAX}`;
 
 // ---------- the person picker ----------
 /** Who sent this person something, or got something from them, and when last. */

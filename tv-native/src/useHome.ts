@@ -237,9 +237,9 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
       const call = item.upNext && item.showId ? api.dismissUpNext(profileId, item.showId, item.id) : api.clearProgress(profileId, item.id);
       call.then(
         () => {
-          if (!undo) showToast('Removed from Continue Watching', '\u2713');
+          if (!undo) showToast('Removed from Continue Watching');
           else if (item.upNext) showToast('Hidden until you watch it again');
-          else showToast('Removed', undefined, 5200, p && p.duration ? {label: 'Undo', onPress: takeBack} : undefined);
+          else showToast('Removed', 5200, p && p.duration ? {label: 'Undo', onPress: takeBack} : undefined);
           readAt.current = 0;
           tellLauncher();
         },

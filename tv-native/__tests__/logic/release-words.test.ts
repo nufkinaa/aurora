@@ -1,6 +1,6 @@
 // "Has it really come out, and is this a good copy?" (src/releaseWords.ts): what may be picked for someone is
 // the server's rule (src/media/releasekind.js pickable).
-import {heroRelease, isEarly, pickable, sourceBadge} from '../../src/releaseWords';
+import {isEarly, pickable, sourceBadge} from '../../src/releaseWords';
 
 test('early, pickable, badge', () => {
   expect(isEarly({cam: true})).toBe(true);
@@ -15,12 +15,4 @@ test('early, pickable, badge', () => {
   expect(sourceBadge({cam: true})).toBe('Cam'); // an older server
   expect(sourceBadge({hardsub: true, badge: 'BURNED-IN SUBS'})).toBe('BURNED-IN SUBS');
   expect(sourceBadge({})).toBeNull();
-});
-
-test("the title page's line: only when there is something to say", () => {
-  expect(heroRelease(null)).toBeNull();
-  expect(heroRelease({state: 'good', line: null, note: null})).toBeNull();
-  const r = {state: 'early-only' as const, line: 'Not out in good quality yet — only cinema recordings so far', note: 'In cinemas since 3 Oct 2026'};
-  expect(heroRelease(r)).toBe(r);
-  expect(heroRelease({state: 'not-out', line: 'Not out to watch at home yet', note: null})?.line).toBe('Not out to watch at home yet');
 });

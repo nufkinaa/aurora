@@ -56,7 +56,7 @@ export default function TitleMenu({item, onRemove, removeLabel = 'Remove from th
   const list = () =>
     setMyList(me, item, !listed).then(() => {
       const back = () => setMyList(me, item, true).then(() => {}, failed);
-      if (listed) showToast('Removed from My List', undefined, 5200, {label: 'Undo', onPress: back});
+      if (listed) showToast('Removed from My List', 5200, {label: 'Undo', onPress: back});
       else showToast(LIST_ADDED);
       if (hh) householdChanged();
     }, failed);
@@ -70,12 +70,12 @@ export default function TitleMenu({item, onRemove, removeLabel = 'Remove from th
       track('feat', {f: 'hhrec-dismiss'});
       householdChanged();
       const back = () => api.householdDismiss(me, hh!.key, true).then(householdChanged, () => showToast("Couldn't undo that"));
-      showToast('Hidden from your recommendations', undefined, 5200, {label: 'Undo', onPress: back});
+      showToast('Hidden from your recommendations', 5200, {label: 'Undo', onPress: back});
     }, failed);
   const mute = (who: {id: string; name: string}) =>
     hear(me, who.id, false).then(() => {
       const back = () => hear(me, who.id, true).catch(() => showToast("Couldn't undo that. Try again."));
-      showToast(`No more from ${who.name}`, undefined, 5200, {label: 'Undo', onPress: back});
+      showToast(`No more from ${who.name}`, 5200, {label: 'Undo', onPress: back});
     }, failed);
 
   const lines: MenuLines = [

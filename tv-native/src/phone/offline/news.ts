@@ -32,8 +32,8 @@ const together = (it: Saved, how: 'landed' | 'failed' | 'stopped') => {
   if (how === 'failed') b.failed = failWords(it.error);
   if (b.waiting.size) return true;
   batches = batches.filter(x => x !== b);
-  if (b.failed) showToast(b.failed.startsWith('Not enough') ? b.failed : `Not all of them downloaded. ${count(b.done, b)} did.`, undefined, 5200, open);
-  else if (b.done && !looking()) showToast(`${count(b.done, b)} ${b.done === 1 ? 'is' : 'are'} on this device`, undefined, 5200, open);
+  if (b.failed) showToast(b.failed.startsWith('Not enough') ? b.failed : `Not all of them downloaded. ${count(b.done, b)} did.`, 5200, open);
+  else if (b.done && !looking()) showToast(`${count(b.done, b)} ${b.done === 1 ? 'is' : 'are'} on this device`, 5200, open);
   return true;
 };
 
@@ -42,8 +42,8 @@ let last = {at: 0, n: 0};
 function landed(it: Saved) {
   if (!together(it, 'landed') && !looking()) {
     last = Date.now() - last.at < 5200 ? {at: Date.now(), n: last.n + 1} : {at: Date.now(), n: 1};
-    if (last.n > 1) showToast(`${last.n} downloads are on this device`, undefined, 5200, open);
-    else showToast(`${copyName(it)} is on this device`, undefined, 5200, {label: 'Play', onPress: () => pushPhone('OfflinePlayer', {id: it.id})});
+    if (last.n > 1) showToast(`${last.n} downloads are on this device`, 5200, open);
+    else showToast(`${copyName(it)} is on this device`, 5200, {label: 'Play', onPress: () => pushPhone('OfflinePlayer', {id: it.id})});
   }
   if (!it.kept && it.showId && it.episode != null) {
     clearTimeout(offer);
@@ -56,7 +56,7 @@ let offer: ReturnType<typeof setTimeout> | undefined;
 async function offerNext() {
   if (offlinePrefs().keepNext || overlayOpen() || /Player/.test(route() || '') || (await AsyncStorage.getItem(ASKED))) return;
   await AsyncStorage.setItem(ASKED, '1');
-  showToast('Keep the next episode with you from now on?', undefined, 8000, {
+  showToast('Keep the next episode with you from now on?', 8000, {
     label: 'Yes',
     onPress: () => {
       setOfflinePrefs({keepNext: true});
@@ -87,11 +87,11 @@ export const startNews = () =>
     if (n.kind === 'landed') landed(n.it);
     else if (n.kind === 'stopped') together(n.it, 'stopped');
     else if (n.kind === 'rests') {
-      if (Date.now() - rested > 10000) showToast(`No connection. ${batches.some(b => b.waiting.has(n.it.id)) ? 'The rest' : name} carries on by itself when it's back.`, undefined, 5200);
+      if (Date.now() - rested > 10000) showToast(`No connection. ${batches.some(b => b.waiting.has(n.it.id)) ? 'The rest' : name} carries on by itself when it's back.`, 5200);
       rested = Date.now();
     } else if (!together(n.it, 'failed') && n.it.kept !== 'wish') {
       // (one that was waited for is tried again by itself)
       const why = failWords(n.it.error);
-      showToast(why.startsWith('Not enough') ? why : `${name} didn't download`, undefined, 5200, looking() ? undefined : open);
+      showToast(why.startsWith('Not enough') ? why : `${name} didn't download`, 5200, looking() ? undefined : open);
     }
   });

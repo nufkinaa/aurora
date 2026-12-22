@@ -15,12 +15,6 @@
 import {DeviceEventEmitter, NativeModules} from 'react-native';
 
 type AudioFxKey = 'nightMode' | 'dialogueBoost';
-export const AUDIO_FX_KEYS: AudioFxKey[] = ['nightMode', 'dialogueBoost'];
-export const AUDIO_FX_NAMES: Record<AudioFxKey, string> = {nightMode: 'Night mode', dialogueBoost: 'Dialogue boost'};
-export const AUDIO_FX_NOTES: Record<AudioFxKey, string> = {
-  nightMode: 'Loud bursts come down, quiet voices come up.',
-  dialogueBoost: 'Voices clearer over music and effects.',
-};
 
 // The two as one choice: how a film sounds.
 export type Sound = 'normal' | 'voices' | 'night';

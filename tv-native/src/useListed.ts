@@ -25,7 +25,7 @@ export function useListed(profileId: string, item: HeroItem) {
     const back = () => setMyList(profileId, item, true).catch(() => showToast(FAILED));
     try {
       await setMyList(profileId, item, !listed);
-      if (listed) showToast('Removed from My List', undefined, 5200, {label: 'Undo', onPress: back});
+      if (listed) showToast('Removed from My List', 5200, {label: 'Undo', onPress: back});
       else showToast(LIST_ADDED);
     } catch {
       showToast(FAILED);

@@ -10,8 +10,6 @@ import {
   isShowAll,
   names,
   newestAt,
-  noteCounter,
-  noteLine,
   pickable,
   pickerTitle,
   sendLabel,
@@ -66,7 +64,6 @@ describe('the words', () => {
     expect(bannerLine([{name: 'Dana'}, {name: 'Avi'}])).toBe('Recommended by Dana and Avi');
     expect(bannerLine([])).toBe('');
     expect(bannerLine([{name: 'Dana'}, {name: 'Dana'}])).toBe('Recommended by Dana'); // a name once
-    expect(noteLine('Watch it with the sound up', 'Dana')).toBe('“Watch it with the sound up” — Dana');
     expect(pickerTitle('Dune')).toBe('Recommend “Dune”');
     // a title opened from a link, its name not loaded yet: never empty quotes
     expect(pickerTitle('')).toBe('Recommend');
@@ -82,12 +79,9 @@ describe('the note', () => {
   test('as long as the server takes', () => {
     expect(NOTE_MAX).toBe(server.NOTE_MAX);
   });
-  test('while typing: line breaks folded, cut at 140 code points; the counter counts code points', () => {
+  test('while typing: line breaks folded, cut at 140 code points', () => {
     expect(typedNote('a\nb')).toBe('a b');
     expect(Array.from(typedNote('😀'.repeat(200))).length).toBe(140);
-    expect(noteCounter('')).toBe('0/140');
-    expect(noteCounter('😀😀')).toBe('2/140');
-    expect(noteCounter(typedNote('x'.repeat(300)))).toBe('140/140');
   });
 });
 
@@ -324,7 +318,7 @@ describe('the card lines and right-to-left names', () => {
     expect(plain(a)).toBe('From Maximiliana Rosenthal');
     expect(plain(b)).toBe('and נועם בן-דוד');
     expect(b).toContain('‎נועם בן-דוד‎'); // the Hebrew name fenced off
-    expect(plain(R.noteLineShown('סרט מדהים', 'Dana'))).toBe(R.noteLine('סרט מדהים', 'Dana'));
+    expect(plain(R.noteLineShown('סרט מדהים', 'Dana'))).toBe('“סרט מדהים” — Dana');
     expect(R.notesShown([{name: 'Dana', note: 'Go'}, {name: 'Avi'}])).toHaveLength(1); // who wrote none has no line
     // a Latin name is left as it is (no marks inside)
     expect(R.iso('Dana')).toBe('Dana');

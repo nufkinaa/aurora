@@ -15,7 +15,6 @@
 //   - what to tell the person (voiceMessage), in the same words on both.
 
 export type VoiceLang = 'he' | 'en';
-type VoicePref = 'auto' | VoiceLang;
 type VoiceError =
   | 'denied'
   | 'blocked'
@@ -47,8 +46,6 @@ export type VoiceEvent =
   | {type: 'end'}
   | {type: 'cancel'}
   | {type: 'done'};
-
-export const VOICE_PREFS: VoicePref[] = ['auto', 'he', 'en'];
 export const LANG_NAME: Record<VoiceLang, string> = {he: 'Hebrew', en: 'English'};
 // how a language is named on its own switch (in its own script)
 export const LANG_SELF: Record<VoiceLang, string> = {he: 'עברית', en: 'English'};

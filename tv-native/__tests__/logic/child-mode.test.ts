@@ -16,10 +16,10 @@ test('a passcode is 4 to 6 digits', () => {
 });
 
 test('the toast every device shows', () => {
-  expect(toastFor(null, 7)).toEqual(['Children mode is on: up to 7', '🧸']);
-  expect(toastFor(7, 0)).toEqual(['Children mode is on: all ages', '🧸']);
-  expect(toastFor(12, null)).toEqual(['Children mode is off', '✅']);
-  expect(toastFor(12, null, 'You choose a new passcode next time.')).toEqual(['Children mode is off. You choose a new passcode next time.', '✅']);
+  expect(toastFor(null, 7)).toBe('Children mode is on: up to 7');
+  expect(toastFor(7, 0)).toBe('Children mode is on: all ages');
+  expect(toastFor(12, null)).toBe('Children mode is off');
+  expect(toastFor(12, null, 'You choose a new passcode next time.')).toBe('Children mode is off. You choose a new passcode next time.');
   expect(toastFor(7, 7)).toBeNull();
 });
 

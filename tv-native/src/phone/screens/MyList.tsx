@@ -60,7 +60,7 @@ export default function MyList() {
     async (items: HeroItem[]) => {
       setChosen(null);
       const undo = {label: 'Undo', onPress: () => putBack(items).catch(() => showToast('That did not work. Try again.'))};
-      showToast(items.length > 1 ? `${items.length} titles off My List` : 'Off My List', undefined, UNDO_MS, undo);
+      showToast(items.length > 1 ? `${items.length} titles off My List` : 'Off My List', UNDO_MS, undo);
       if (!(await takeOff(items))) showToast('That did not work. Try again.');
     },
     [takeOff, putBack],

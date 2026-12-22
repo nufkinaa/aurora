@@ -26,6 +26,6 @@ export const cardFocused = () => {
     if (await known) done = true;
     if (done) return;
     holdKnown();
-    showToast('Hold OK on a picture for more', undefined, 6000);
+    showToast('Hold OK on a picture for more', 6000);
   }, REST_MS);
 };

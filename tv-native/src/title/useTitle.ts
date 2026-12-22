@@ -243,7 +243,7 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
       if (p && !p.finished) before.set(keyOf(ep), p);
     }
     const as = (v: boolean) => list.map(ep => markOf(t, ep, v, v ? null : before.get(keyOf(ep))));
-    return send(as(on), () => showToast(said, undefined, 5200, {label: 'Undo', onPress: () => send(as(!on), () => {})}));
+    return send(as(on), () => showToast(said, 5200, {label: 'Undo', onPress: () => send(as(!on), () => {})}));
   };
 
   return {

@@ -13,7 +13,7 @@
 // own direction marks).
 import React, {useEffect, useState} from 'react';
 import {StyleSheet, Text, TextStyle, View} from 'react-native';
-import {CueLook, cueLook, OUTLINE_OFFSETS, SubStyle} from './subStyle';
+import {CueLook, OUTLINE_OFFSETS} from './subStyle';
 import {AudioFxStatus, audioFxStatus, fxReason, onAudioFxStatus, setAudioFx} from './audioFx';
 
 export const CueText = React.memo(function CueText({
@@ -52,30 +52,6 @@ export const CueText = React.memo(function CueText({
         ]}>
         {text}
       </Text>
-    </View>
-  );
-});
-
-/** The sample: what the player's cues look like with this style. */
-export const SubStylePreview = React.memo(function SubStylePreview({
-  style,
-  sizePx,
-  compact,
-}: {
-  style: Partial<SubStyle>;
-  sizePx: number;
-  compact?: boolean;
-}) {
-  const look = cueLook(style);
-  return (
-    <View
-      style={[styles.preview, compact && styles.previewCompact, style.subPos === 'raised' && styles.previewRaised]}
-      accessible={false}
-      importantForAccessibility="no-hide-descendants">
-      <View style={styles.sky} />
-      <View style={styles.sun} />
-      <CueText text="This is how subtitles look" sizePx={sizePx} look={look} />
-      <CueText text="כך נראות הכתוביות" sizePx={sizePx} look={look} />
     </View>
   );
 });

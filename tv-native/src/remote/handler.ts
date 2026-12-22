@@ -62,7 +62,7 @@ export type HandlerCtx = {
   volume: RemoteVolume | null;
   playItem: (args: PlayItemArgs) => Promise<Outcome>;
   rename: (name: string) => void | Promise<unknown>;
-  toast: (text: string, glyph: string) => void;
+  toast: (text: string) => void;
   /** who this TV has already named in the toast */
   seen: Set<string>;
   /** the server's clock as this TV reckons it (null: not known yet — nothing expires) */
@@ -99,7 +99,7 @@ export const noteFirst = (msg: CommandMsg, ctx: Pick<HandlerCtx, 'seen' | 'toast
   const id = msg.from && typeof msg.from.id === 'string' && msg.from.id ? `#${msg.from.id}` : who;
   if (ctx.seen.has(id)) return false;
   ctx.seen.add(id);
-  ctx.toast(`Controlled from ${who}`, '📱');
+  ctx.toast(`Controlled from ${who}`);
   return true;
 };
 

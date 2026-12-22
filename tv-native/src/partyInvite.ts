@@ -20,6 +20,6 @@ export const startPartyInvites = () =>
     const p = d.party as {code?: string; title?: string} | undefined;
     if (!p?.code) return;
     const words = ltr(`${d.by} is watching ${p.title}.`);
-    if (isPhone()) showToast(`${words} Come along?`, undefined, 8000, {label: 'Join', onPress: () => void join(p.code!)});
-    else showToast(`${words} Join them from Home`, undefined, 8000);
+    if (isPhone()) showToast(`${words} Come along?`, 8000, {label: 'Join', onPress: () => void join(p.code!)});
+    else showToast(`${words} Join them from Home`, 8000);
   });

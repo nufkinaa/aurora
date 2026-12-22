@@ -372,7 +372,6 @@ export const titleShown = (catalogue: boolean) => {
 export const firstPoster = () => sinceNav('grid_first_poster', screen || '?');
 
 export const tmStart = (name: string) => timers.start(name);
-export const tmEnd = (name: string, dim?: string) => timers.end(name, dim);
 /** "since the keystroke": the time from a running timer, which keeps running */
 export const tmLap = (name: string, from: string, dim?: string) => {
   const t0 = timers.open.get(from);

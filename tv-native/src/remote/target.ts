@@ -122,7 +122,7 @@ const ctxOf = (s: Session): HandlerCtx => ({
     : null,
   playItem: playItemOnTv,
   rename: setTvName,
-  toast: (text, glyph) => showToast(text, glyph),
+  toast: showToast,
   seen: s.seen,
   serverNow: () => serverNow(),
 });

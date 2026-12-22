@@ -9,10 +9,10 @@ export const ageWords = (a: number) => (a === 0 ? 'All ages' : `Up to ${a}`);
 export const keepsLine = (a: number) => (a === 0 ? 'Only films and shows made for all ages.' : `Only films and shows rated ${a} and under.`);
 
 /** The toast every device shows when the account changes (the one that did it and the ones that followed). */
-export const toastFor = (was: number | null, now: number | null, note = ''): [string, string] | null => {
+export const toastFor = (was: number | null, now: number | null, note = ''): string | null => {
   if (was === now) return null;
-  if (now === null) return [`Children mode is off${note ? `. ${note}` : ''}`, '✅'];
-  return [`Children mode is on: ${ageWords(now).toLowerCase()}`, '🧸'];
+  if (now === null) return `Children mode is off${note ? `. ${note}` : ''}`;
+  return `Children mode is on: ${ageWords(now).toLowerCase()}`;
 };
 
 export const validCode = (s: string) => /^\d{4,6}$/.test(s);

@@ -210,7 +210,7 @@ test('the toast names the remote once', async () => {
   const sock = await started();
   for (const ref of ['r1', 'r2']) sock.say({type: 'remote_command', ref, cmd: 'toggle', args: {}, from: {label: 'iPhone', profileName: 'Elia'}, first: true});
   await wait(100);
-  expect(spy.mock.calls.filter(c => String(c[0]).startsWith('Controlled from'))).toEqual([["Controlled from Elia's iPhone", '📱']]);
+  expect(spy.mock.calls.filter(c => String(c[0]).startsWith('Controlled from'))).toEqual([["Controlled from Elia's iPhone"]]);
   spy.mockRestore();
 });
 

@@ -30,8 +30,6 @@ export const SEARCH_TEXT = {
   offline: "Couldn't reach the server — check the connection and try again.",
   retry: 'Try again',
 };
-export const noResultsText = (q: string) => `No results for “${q}”`;
-export const shortText = (q: string) => `Nothing in the library for “${q}”.`;
 
 type FlowAnswer = {
   results?: Array<{key?: string}>;

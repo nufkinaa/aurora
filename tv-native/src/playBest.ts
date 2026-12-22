@@ -1,29 +1,7 @@
-// ONE PRESS ON PLAY — what it picks and what it hands the player. Pure: no
-// React, no network (the callers in Detail.tsx / Home.tsx / Sources.tsx do
-// the asking), so __tests__/logic/play-best.test.ts holds it to its rules.
-//
-// Dor (2026-10-17): "on Android TV if we can get on a click to play the first
-// download with the default subtitle of the user that would be amazing".
-// From then until TV 5.8.6 Play on a title not on disk saved the best source
-// AND streamed it from the swarm (/stream/torrent) while it downloaded.
-//
-// elia (2026-10-28): streaming from a torrent without downloading it to the
-// server first is UNUSED in Aurora. Bigmakdaddy's report (2026-11-09, "stream
-// opened when it shouldn't have", Tenacious D on the Mi TV) was that stream,
-// opened by a plain Play. So, as on the website ("Save & watch",
-// screens/discover-detail.js): Play on a title not on disk SAVES the best
-// source and the page carries the download; Play plays once the copy is in
-// (playPress below). Streaming stays only where a person picks it by name:
-// a source's own "Stream" (Sources.tsx, which still builds its play item
-// with streamPlayItem here).
-//
-// Unchanged, by the owner's ruling (2026-10-10): pressing an EPISODE CARD you
-// don't hold downloads its best source and opens its sources in place,
-// without moving focus.
+// What a chosen source hands the player, and which ones stand behind it. Pure: no React, no network.
 import type {Stream, TorrentPlayItem} from './api';
 import {readPlay, streamPlan} from './avCaps';
 import {pickable} from './releaseWords';
-
 
 // The tags that mean "this device will not play it as-is" (the browser
 // client's, screens/discover-detail.js): the remux is chosen up front instead
@@ -40,22 +18,6 @@ export const runtimeToSeconds = (runtime?: string | number | null): number => {
   if (h || m) return ((h ? +h[1] : 0) * 60 + (m ? +m[1] : 0)) * 60;
   const n = parseInt(str, 10);
   return isNaN(n) ? 0 : n * 60; // a bare number is minutes
-};
-
-/** THE pick (one copy of the rule the title page always used): the server's
- *  recommended source among those with peers, else the best listed (the
- *  server lists them best first) — but NEVER a copy made before the film is
- *  out at home (CAM, TS, TC, screener, HC) and never a dub (releaseWords.ts
- *  pickable), never a release somebody here reported bad (badHere — "Get
- *  another version"), and one with burned-in subtitles only when there is no
- *  clean copy. Nothing pickable: null — nothing starts by itself, the page says why
- *  and the list (marked, asking first) is one press away. */
-export const pickBest = (streams: Stream[] | null | undefined): Stream | null => {
-  const all = (streams || []).filter(x => pickable(x) && !x.badHere);
-  const alive = all.filter(x => x.seeders > 0);
-  const pool = alive.length ? alive : all;
-  const clean = pool.filter(x => !x.hardsub);
-  return pool.find(x => x.recommended) || clean[0] || pool[0] || null;
 };
 
 /** The sources to fall back to, best first — the site's playstart.js
@@ -116,49 +78,4 @@ export const streamPlayItem = (
     cover: c.poster ?? null,
     quality: s.quality,
   };
-};
-
-
-/** What Play on the phone's title page does (phone/screens/Detail.tsx):
- *  - 'play'      the copy is on disk: it plays;
- *  - 'onItsWay'  a download of it is already on its way: say so (never a
- *                stream of what it is fetching);
- *  - 'save'      save the best source — the page shows the download, and
- *                Play plays when it is in;
- *  - 'leave'     pressed FOR the person (Home's billboard, `play`) on
- *                something not on disk: nothing starts by itself — the page
- *                is left with Save & watch focused, so nobody downloads
- *                anything without knowing it. */
-type PlayPress = 'play' | 'onItsWay' | 'save' | 'leave';
-export const playPress = (o: {owned: boolean; onItsWay: boolean; auto?: boolean}): PlayPress =>
-  o.owned ? 'play' : o.auto ? 'leave' : o.onItsWay ? 'onItsWay' : 'save';
-
-/** The primary button's word for a title not on disk — the website's. */
-export const SAVE_WATCH = 'Save & watch';
-
-// ---- the title page pressing Play for you ---------------------------------
-// Home's hero and a title opened with `play` (navigation.tsx Detail.play):
-// the title page opens and presses its own Play once it knows enough to make
-// the same choice a person's press would — never earlier (a guess would
-// stream a film that is on disk, or download what is already on its way).
-export const AUTO_PLAY_GIVE_UP_MS = 12000;
-type AutoPlayFacts = {
-  /** the admin's torrents switch has been read */
-  torrentsKnown: boolean;
-  /** whether the title is on disk has been settled (library read or matched) */
-  libraryKnown: boolean;
-  /** the first read of the downloads list landed (or there was nothing to read) */
-  jobsKnown: boolean;
-  /** what Play stands for exists (a film: always; a show: its episode) */
-  target: boolean;
-  /** a show: the watch state is read, so Play is the right episode */
-  stateKnown: boolean;
-  /** ms since the page opened */
-  elapsed: number;
-};
-/** 'press' now, 'wait', or 'drop' (too long: leave the page as it is). */
-export const autoPlayStep = (f: AutoPlayFacts): 'press' | 'wait' | 'drop' => {
-  const ready = f.torrentsKnown && f.libraryKnown && f.jobsKnown && f.target && f.stateKnown;
-  if (ready) return 'press';
-  return f.elapsed >= AUTO_PLAY_GIVE_UP_MS ? 'drop' : 'wait';
 };

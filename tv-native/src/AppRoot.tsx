@@ -483,7 +483,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
   // (realtime.ts `halted`); only the boot that follows opens a new one.
   const leaveFor = (why: string) => {
     setNotice(why);
-    showToast(why, '🚫', 8000); // seen if boot lands straight back in the app
+    showToast(why, 8000); // seen if boot lands straight back in the app
     clearProfileCaches();
     setBoot(n => n + 1);
   };
@@ -569,7 +569,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     closeOverlay(); // (and so is what a sheet shows)
     setEpoch(n => n + 1);
     const t = toastFor(known === undefined ? (now === null ? 0 : null) : known, now, c.note);
-    if (t) showToast(t[0], t[1], 6000);
+    if (t) showToast(t, 6000);
   };
   const applyRef = useRef(applyChild);
   applyRef.current = applyChild;

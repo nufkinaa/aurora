@@ -77,7 +77,7 @@ export function useWrong({libraryId, context}: About, app: 'tv' | 'phone', close
       await api.replaceRequest(libraryId, {profile: who, reason, note: note || undefined, source: {infoHash: best.infoHash, fileIdx: best.fileIdx || 0}, context: facts(note)});
       track('feat', {f: 'replace'});
       close();
-      showToast('Getting another one. This one plays until then.', undefined, 5200, {label: 'Undo', onPress: cancel});
+      showToast('Getting another one. This one plays until then.', 5200, {label: 'Undo', onPress: cancel});
     } catch (e) {
       none((e as Error)?.message || 'The search did not answer. Try again in a moment.');
     }

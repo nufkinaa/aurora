@@ -143,7 +143,9 @@ const emailTaken = (email) => {
   const e = normEmail(email);
   return !!e && (!!byEmail(e) || store.data.pending.some((r) => r.email === e));
 };
-const isClaimed = (p) => !!(p && (p.username || p.googleSub));
+// Has a way to sign in of its own: a username, Google, or an email with a password (the door
+// asks a newcomer for an email first).
+const isClaimed = (p) => !!(p && (p.username || p.googleSub || (p.email && p.passwordHash)));
 
 // What /api/me and the login response call "the user" — the profile's
 // sign-in identity. Sits beside pub(); hash/salt never leave here either.
@@ -635,7 +637,8 @@ const setPassword = async (id, newPassword, currentPassword) => {
   if (!newPassword) {
     // A claimed profile's password IS its sign-in credential: removing it would end the
     // sign-in for good (claiming is one-time, and login refuses password-less profiles).
-    if (isClaimed(p)) {
+    // (known by an email alone, where faces are picked freely: it stays theirs to remove)
+    if (p.username || p.googleSub || (isClaimed(p) && require("./lib/authmode").get() === "closed")) {
       return { error: "this password is your sign-in now — you can change it, but not remove it" };
     }
     delete p.passwordHash;
