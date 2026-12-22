@@ -1,13 +1,13 @@
-// Franchise order (2026-11-09) — media/franchises has the list, the rules and
-// why. One set of answers for the website, the TV and the phone:
+// Franchise order (media/franchises has the list and the rules):
 //   GET  /api/franchises/for/:imdbId?profile=&type=&tmdbId=   the title page's line
-//        → { franchise: { id, name, the, line, action, position, total, optional, order } | null, others: [...] }
+//        → { franchise: { id, name, the, line, action, position, total, optional,
+//        order } | null, others: [...] }
 //   GET  /api/franchises/next/:imdbId?profile=                 the end card's next title
 //        → { next: { franchise, kicker, order, position, total, entry } | null }
 //   GET  /api/franchises/:id?profile=&order=                   the franchise page
 //   POST /api/franchises/:id/order  { profile, order }          the person's order switch
-// Decoration on the title page and the player: a failure answers "nothing",
-// never an error the page would have to show.
+// Decoration on the title page and the player: a failure answers "nothing", never an
+// error the page would have to show.
 "use strict";
 const express = require("express");
 const service = require("../media/franchises/service");
@@ -15,9 +15,9 @@ const service = require("../media/franchises/service");
 const router = express.Router();
 const IMDB = /^tt\d{4,12}$/;
 
-// Whose watching may shape the answer: the profile the request names, when
-// it would be allowed that profile's home screen (the rule of
-// routes/requests.js personalFor) — otherwise nobody's.
+// Whose watching may shape the answer: the profile the request names, when it would
+// be allowed that profile's home screen (the rule of routes/requests.js
+// personalFor), otherwise nobody's.
 const personFor = (req, id) => {
   if (!id || typeof id !== "string" || !/^[\w-]{1,40}$/.test(id)) return null;
   try {

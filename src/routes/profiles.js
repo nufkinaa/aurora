@@ -9,9 +9,8 @@ const authz = require("../lib/authz");
 const { deviceWord } = require("../lib/util");
 
 const router = express.Router();
-// Imports that have to stay inside functions (circular), asked for once
-// instead of on every call — lib/lazy.js has the why.
-// (A progress save arrives every 5 s per viewer and asked for two of these.)
+// Imports that have to stay inside functions (circular), asked for once instead of
+// on every call (lib/lazy.js): a progress save arrives every 5 s per viewer.
 const lazy = require("../lib/lazy");
 const authmodeLib = lazy(require, "../lib/authmode");
 const smartdlLib = lazy(require, "../media/smartdl");
@@ -26,28 +25,22 @@ const whoIs = (req) => ({
   device: realtime.parseDevice(req.headers["user-agent"] || ""),
 });
 
-// Gate for a protected profile's data: password-set profiles require a valid
-// unlock token (X-Profile-Token). Password-free profiles pass through.
-// Admin-locked profiles are refused outright — even with a stale token.
+// Gate for a protected profile's data: profiles with a password require a valid
+// unlock token (X-Profile-Token). Admin-locked profiles are refused outright.
 const gate = (req, res, next) => {
   const id = req.params.id;
-  // An id that isn't a profile used to sail straight through: isProtected() is
-  // false for a non-existent profile, so the handler ran and stateFor() CREATED
-  // a state entry for whatever string was in the URL. That made a pending
-  // (unapproved) profile's state readable, and let anyone grow profiles.json one
-  // junk key at a time. No profile, no access.
+  // No profile, no access: stateFor() CREATES a state entry for whatever id it is
+  // asked, so without this check anyone could grow profiles.json one junk key at a
+  // time, or read a pending (unapproved) profile's state.
   if (!profiles.exists(id)) return res.status(404).json({ error: "Not found" });
-  // authMode "required": the request must carry a session that OWNS this
-  // profile (open/hybrid: profileAllowed is always true — legacy flows intact).
-  // The profile password below stays as an optional second layer.
+  // authMode "closed": the request must carry a session that OWNS this profile (else
+  // profileAllowed is always true). The password below is a second layer.
   if (!authz.profileAllowed(req, id)) {
     return res.status(401).json({ error: "sign in first", signinRequired: true });
   }
   if (profiles.isLocked(id)) return res.status(403).json({ error: "locked by admin" });
-  // A session FOR this profile is stronger proof than an unlock token — it
-  // was minted by the very same password (account = profile). Without this,
-  // a signed-in device still got 401s on its own protected profile until it
-  // exchanged the session for a token.
+  // A session FOR this profile is stronger proof than an unlock token: it was minted
+  // by the very same password.
   const s = authz.sessionFor(req);
   if (s && s.profile.id === id) return next();
   if (!profiles.isProtected(id)) return next();
@@ -56,11 +49,10 @@ const gate = (req, res, next) => {
 };
 
 router.get("/api/profiles", (req, res) => {
-  // The profile wall, mode-aware (prompt 10):
-  //   open / transition — everyone sees every profile (today's behavior;
-  //                       transition is the claim period, nothing is gated)
-  //   closed            — no session: 401 (clients show the login screen);
-  //                       with a session: only the account's own profiles.
+  // The profile wall:
+  //   open / transition   everyone sees every profile
+  //   closed              no session: 401 (clients show the login screen); with one:
+  //                       only the account's own profile
   if (authmodeLib().get() !== "closed") {
     return res.json(profiles.publicList());
   }
@@ -71,8 +63,7 @@ router.get("/api/profiles", (req, res) => {
 });
 
 // Verify a password and get an access token (no-op token for open profiles).
-// Rate-limited like login — since account = profile, this password IS the
-// sign-in credential, and scrypt speed alone is not a brute-force answer.
+// Rate-limited like login: this password IS the sign-in credential.
 router.post("/api/profiles/:id/unlock", async (req, res) => {
   // closed mode: unlocking someone else's profile needs their session, not
   // just their profile password
@@ -84,10 +75,10 @@ router.post("/api/profiles/:id/unlock", async (req, res) => {
   if (tooMany("unlock:" + ip) || tooMany("unlock:p:" + req.params.id)) {
     return res.status(429).json({ error: "too many attempts — try again in a few minutes" });
   }
-  // A grown-up's profile with no password, in a house with a kids profile
-  // and a PIN: the PIN opens it (profiles.needsKidsPin has the why). Checked
-  // HERE, where the token is handed out — the wall's own prompt is only the
-  // polite half. `pinRequired` is what tells a client to ask for it.
+  // A grown-up's profile with no password, in a house with a kids profile and a PIN:
+  // the PIN opens it (profiles.needsKidsPin). Checked HERE, where the token is handed
+  // out; the wall's own prompt is only for show. `pinRequired` tells a client to ask
+  // for it.
   const guarded = await kidsPinGuard(req, req.params.id);
   if (guarded) return res.status(guarded.status).json(guarded.body);
   const result = await profiles.unlock(req.params.id, (req.body || {}).password);
@@ -98,22 +89,18 @@ router.post("/api/profiles/:id/unlock", async (req, res) => {
   if (result.error) {
     const status =
       result.error === "not found" ? 404 : result.error === "locked by admin" ? 403 : 401;
-    // A wrong password is the single most useful signal for spotting someone
-    // poking at a profile, so it goes in the device log even though it failed.
-    // "not found" isn't logged: there's no profile to log it against.
+    // A wrong password is the most useful signal that someone is poking at a profile, so
+    // it goes in the device log. "not found" has no profile to log it against.
     if (result.error !== "not found") {
       profiles.recordAccess(req.params.id, { ...whoIs(req), failed: true });
     }
     return res.status(status).json(result);
   }
   profiles.recordAccess(req.params.id, whoIs(req));
-  // ACCOUNT = PROFILE: unlocking a CLAIMED profile just verified its sign-in
-  // password, so the device gets a session too — silently. This is what makes
-  // the transition seamless: by the time the admin closes the wall, every
-  // device that kept using the app is already signed in. (Claimed implies a
-  // password exists, so this never fires for open profiles; the extra fields
-  // are additive — old clients and the TV ignore them.) The website says
-  // whether the device may keep it: `keep`, authz.wallSession.
+  // ACCOUNT = PROFILE: unlocking a CLAIMED profile just verified its sign-in password,
+  // so the device gets a session too. By the time the admin closes the wall, every
+  // device that kept using the app is already signed in. The website says whether the
+  // device may keep it: `keep`, authz.wallSession.
   let signin = null;
   try {
     const raw = profiles.list().find((x) => x.id === req.params.id);
@@ -126,24 +113,19 @@ router.post("/api/profiles/:id/unlock", async (req, res) => {
 // public/js/screens/profiles.js — keep the two in step).
 const MIN_PASSWORD = 4;
 
-// Set / change / remove a profile's password (not while admin-locked).
-// An empty newPassword removes the password; a non-empty one obeys the same
-// minimum as profile creation. GATED like the rest of a profile's data —
-// without the gate, anyone could SET a password on a password-less profile
-// (setPassword accepts any currentPassword when none exists) and lock its
-// owner out; in closed mode another signed-in member could do the same.
+// Set / change / remove a profile's password (not while admin-locked). An empty
+// newPassword removes it. GATED: setPassword accepts any currentPassword when none
+// exists, so without the gate anyone could SET one on a password-less profile and
+// lock its owner out.
 //
-// THE FORCED RESET ends here (lib/resetgate.js): this is the route a profile
-// that owes a new password may still call, with the restricted session or
-// unlock token its sign-in yielded. Identity is proven by the CURRENT
-// password, as for any change — a forced reset changes who may go on using
-// the old password, not who the person is; someone who no longer knows it
-// needs the admin's "Set password". Then the new password must be a password
-// (not empty) and not the old one again (profiles.setPassword: 400 with
-// `code` "needed" / "same"), and the answer carries fresh credentials for
-// this device — { token, session?, user? } — while every other session and
-// token of the profile is gone (resetgate.finish).
-// A wrong current password counts against the unlock limiter, here as there.
+// THE FORCED RESET ends here (lib/resetgate.js): a profile that owes a new password
+// may still call this route with its restricted session or unlock token. Identity is
+// proven by the CURRENT password; someone who no longer knows it needs the admin's
+// "Set password". The new one must be a password and not the old one again (400 with
+// `code` "needed" / "same"). The answer carries fresh credentials for this device, {
+// token, session?, user? }, and every other session and token of the profile is gone
+// (resetgate.finish).
+// A wrong current password counts against the unlock limiter.
 router.post("/api/profiles/:id/password", gate, async (req, res) => {
   const id = req.params.id;
   const { newPassword, currentPassword } = req.body || {};
@@ -165,9 +147,9 @@ router.post("/api/profiles/:id/password", gate, async (req, res) => {
     return res.status(result.error === "not found" ? 404 : result.code ? 400 : 401).json(result);
   }
   if (due) return res.json({ ...result, ...require("../lib/resetgate").finish(req, res, id) });
-  // Every other BROWSER that was kept signed in asks for the new password (the
-  // apps keep their own sign-in, as before); this device goes on, with a new
-  // unlock in place of the one the change ended.
+  // Every other BROWSER that was kept signed in asks for the new password (the apps
+  // keep their sign-in); this device goes on, with a new unlock in place of the one
+  // the change ended.
   const me = authz.sessionFor(req);
   sessionsLib().revokeAllExcept(id, me && me.profile.id === id ? me.sessionKey : null, { web: true });
   const { clientId } = req.body || {}; // (a page that does not say which it is would put itself out)
@@ -175,12 +157,10 @@ router.post("/api/profiles/:id/password", gate, async (req, res) => {
   res.json({ ...result, ...(newPassword ? { token: profiles.issueToken(id) } : {}) });
 });
 
-// Asking for a profile does NOT create one — anyone who can reach the gate can
-// post here, so it files a request an admin has to approve. The password is
-// still mandatory and is hashed at request time, so the profile is protected
-// from the moment it goes live and the plaintext is never stored.
-// A real name is required: it's the only thing that lets the admin tell who is
-// actually asking. (Profiles that predate this flow keep working as they are.)
+// Asking for a profile does NOT create one: anyone who can reach the gate can post
+// here, so it files a request an admin has to approve. The password is hashed at
+// request time; the plaintext is never stored. A real name is required: it is the
+// only thing that tells the admin who is asking.
 router.post("/api/profiles", async (req, res) => {
   // closed mode: new watch profiles are requested by signed-in people
   // (account signup is the separate /api/auth/signup flow)
@@ -216,9 +196,7 @@ router.post("/api/profiles", async (req, res) => {
   res.json({ pending: true, request: result.request });
 });
 
-// Set / change / clear the profile's email (a sign-in identifier). Gate-
-// protected like the rest of the profile's data: profile token or a session
-// for this profile both count. Reports validation/uniqueness errors.
+// Set / change / clear the profile's email (a sign-in identifier).
 router.post("/api/profiles/:id/email", gate, (req, res) => {
   const r = profiles.setEmail(req.params.id, (req.body || {}).email);
   if (r.error) return res.status(r.error === "not found" ? 404 : 400).json(r);
@@ -228,9 +206,8 @@ router.post("/api/profiles/:id/email", gate, (req, res) => {
 router.put("/api/profiles/:id", gate, (req, res) => {
   const p = profiles.update(req.params.id, req.body || {});
   if (!p) return res.status(404).json({ error: "Not found" });
-  // A setting changed: this person's other devices read the profile again
-  // (the choices in `prefs` follow the person — profiles.js update). Only the
-  // id goes out; each device asks for the record itself.
+  // A setting changed: this person's other devices read the profile again. Only the id
+  // goes out; each device asks for the record itself.
   if (req.body && req.body.prefs && typeof req.body.prefs === "object") {
     try {
       realtime.broadcastAll({ type: "profile_updated", profileId: p.id });
@@ -239,15 +216,15 @@ router.put("/api/profiles/:id", gate, (req, res) => {
   res.json(p);
 });
 
-// ---------- kids profiles (2026-10-08) ----------
+// ---------- kids profiles ----------
 // The rating gate itself is lib/kids.js + the middleware at the top of
-// routes/api.js. These routes are the household's side of it: mark a profile
-// as a kids one (PIN), lock this browser to it on entry, lift the lock (PIN).
+// routes/api.js. These routes are the household's side: mark a profile as a kids one
+// (PIN), lock this browser to it on entry, lift the lock (PIN).
 const kidsRules = require("../lib/kids");
 
-// One PIN guess, rate-limited like unlock attempts (same window, same counter
-// store). Per address: a child hammering the pad on the tablet runs out of
-// tries there without locking the parents' phones out as well.
+// One PIN guess, rate-limited like unlock attempts (same window, same counters). Per
+// address: a child hammering the pad on the tablet does not lock the parents' phones
+// out.
 const pinAttempt = async (ip, pin) => {
   const { tooMany, recordFail } = require("./auth")._internals;
   const key = "kidspin:" + ip;
@@ -257,11 +234,11 @@ const pinAttempt = async (ip, pin) => {
   return { status: 401, error: "That's not the PIN.", wrongPin: true };
 };
 
-// The household PIN in place of a password (profiles.needsKidsPin): null when
-// this request may go on, else the answer to send. A device that already
-// holds a LIVE unlock token for this very profile is inside it — "Switch
-// profile" and straight back must not ask again. A missing PIN is a question
-// ("pinRequired"), not a wrong guess: it doesn't count against the limiter.
+// The household PIN in place of a password (profiles.needsKidsPin): null when this
+// request may go on, else the answer to send. A device that already holds a LIVE
+// unlock token for this very profile is inside it, so "Switch profile" and straight
+// back does not ask again. A missing PIN is a question ("pinRequired"), not a wrong
+// guess: it doesn't count against the limiter.
 const PIN_OPENS = "This profile has no password, so the household PIN opens it.";
 async function kidsPinGuard(req, id) {
   if (!profiles.needsKidsPin(id)) return null;
@@ -275,20 +252,19 @@ async function kidsPinGuard(req, id) {
   return r.ok ? null : { status: r.status, body: { error: r.error, pinRequired: true, wrongPin: !!r.wrongPin } };
 }
 
-// The lock this browser carries, if it still means something: the cookie
-// names a profile that exists and is (still) a kids one. Sign-in "closed"
-// never uses the cookie — there the session is the person (see resolveKids).
-// Asked through the gate's own resolver, so the wall and the gate can never
-// disagree about whether a lock is in force (a lock voided by a later
-// grown-up sign-in reads as no lock here too).
+// The lock this browser carries, if it still means something: the cookie names a
+// profile that exists and is (still) a kids one. Sign-in "closed" never uses the
+// cookie: there the session is the person. Asked through the gate's own resolver
+// (resolveKids), so the wall and the gate cannot disagree about whether a lock is in
+// force.
 const liveLock = (req) => {
   const k = apiRoutes()._internals.kidsFor(req);
   return k && k.source === "lock" ? { profile: k.profile, maxAge: k.maxAge } : null;
 };
-// The kids profile this browser is SIGNED IN as, while that still restricts
-// it (no lock needed: the session names the profile on every request). Null
-// once the PIN has taken the browser out of it — and always under sign-in
-// "closed", where the session is the person and no PIN changes that.
+// The kids profile this browser is SIGNED IN as, while that still restricts it (no
+// lock needed: the session names the profile on every request). Null once the PIN
+// has taken the browser out of it, and always under sign-in "closed", where no PIN
+// changes who the session is.
 const kidsSession = (req) => {
   if (authmodeLib().get() === "closed") return null;
   const sess = apiRoutes()._internals.kidsSession(req);
@@ -302,11 +278,11 @@ const kidsSession = (req) => {
 // What the wall and the edit modal need to know before they ask for a PIN.
 router.get("/api/kids/status", (req, res) => {
   res.set("Cache-Control", "no-store");
-  // `lock` is what the wall asks the PIN for: the device lock, or — with no
-  // lock in force — the kids profile this browser is signed in as.
-  // (children mode: an app released before it asks "is a PIN set?" to know
-  // whether to ask for one or offer to choose one — the account it names
-  // answers with its own passcode)
+  // `lock` is what the wall asks the PIN for: the device lock, or, with none in force,
+  // the kids profile this browser is signed in as.
+  // (an app older than children mode asks "is a PIN set?" here, to know whether to ask
+  // for one or offer to choose one: the account it names answers with its own
+  // passcode)
   const lock = liveLock(req) || kidsSession(req);
   const asked = [lock && lock.profile, typeof req.query.profile === "string" ? req.query.profile : null,
     typeof req.headers["x-profile"] === "string" ? req.headers["x-profile"] : null].filter(Boolean);
@@ -322,9 +298,9 @@ router.get("/api/kids/status", (req, res) => {
   });
 });
 
-// Entering a kids profile needs nothing extra — it only ever restricts. The
-// one exception: hopping from a kids profile to a LESS restricted kids
-// profile is a way out, so that asks for the PIN like leaving does.
+// Entering a kids profile needs nothing extra: it only ever restricts. The one
+// exception: hopping from a kids profile to a LESS restricted one is a way out, so
+// that asks for the PIN like leaving does.
 router.post("/api/kids/enter", async (req, res) => {
   const id = String((req.body || {}).profile || "");
   const k = profiles.kidsOf(id);
@@ -342,21 +318,18 @@ router.post("/api/kids/enter", async (req, res) => {
   res.json({ ok: true, lock: { profile: id, maxAge: k.maxAge } });
 });
 
-// Leaving a kids profile: the household PIN lifts this browser's lock. With
-// no PIN set there is nothing to check (the admin page says so, loudly).
+// Leaving a kids profile: the household PIN lifts this browser's lock. With no PIN
+// set there is nothing to check (the admin page says so).
 //
-// The TV app carries no cookie lock: it remembers which kids profile it is in
-// and says so here ({ pin, profile }). Naming a kids profile is asking for the
-// PIN to be checked — the answer is what lets the app open its profile wall
-// to the other profiles (its own gate; see tv-native ProfileGate.tsx).
+// The TV app carries no cookie lock: it remembers which kids profile it is in and
+// says so here ({ pin, profile }). The answer lets the app open its profile wall to
+// the other profiles (its own gate; tv-native ProfileGate.tsx).
 //
-  // CHILDREN MODE (2026-11-11): this is the route the apps released before
-  // children mode call to leave what they see as a kids profile. It takes
-  // the passcode of THAT account (a migrated account's is the old household
-  // PIN, same digits) and only lifts this device's lock — children mode
-  // stays on for the account, and the gate goes on filtering every request
-  // that names it. An account with no passcode is not left from here at all
-  // (it used to be, with no household PIN set): the admin turns it off.
+// CHILDREN MODE: apps older than it call this route to leave what they see as a kids
+// profile. It takes the passcode of THAT account and only lifts this device's lock;
+// children mode stays on for the account, and the gate goes on filtering every
+// request that names it. An account with no passcode is not left from here at all:
+// the admin turns it off.
 router.post("/api/kids/exit", async (req, res) => {
   const signedIn = kidsSession(req);
   const namedId = String((req.body || {}).profile || "");
@@ -375,25 +348,23 @@ router.post("/api/kids/exit", async (req, res) => {
       }
     }
   }
-  // Lifting the lock is not the whole of leaving: a browser signed in AS the
-  // kids profile is still named a kids one by its session on every request
-  // (the grown-up's profile, picked next, got the child's filtered library
-  // and 403s — found 2026-10-08). The PIN, just checked, takes it out of that
-  // profile too; entering the profile again puts it back.
+  // Lifting the lock is not the whole of leaving: a browser signed in AS the kids
+  // profile is still named a kids one by its session on every request, so the
+  // grown-up's profile picked next would get the child's filtered library. The PIN,
+  // just checked, takes it out of that profile too; entering the profile again puts it
+  // back.
   const cookies = [kidsRules.clearCookie()];
   if (signedIn) cookies.push(kidsRules.releaseCookie(signedIn.profile, { secure: authz.isHttps(req) }));
   res.setHeader("Set-Cookie", cookies);
   res.json({ ok: true });
 });
 
-// ---------- children mode (2026-11-11, docs/children-mode.md) ----------
-// The ACCOUNT's own switch (account = profile). On: one click with an age —
-// the first time ever the parent also chooses the passcode, and it is
-// remembered on the account from then on. While on, everything signed in
-// to the account is filtered to that age (lib/kids.js, through kidsOf).
-// Lowering the age is free (it only restricts); raising it, or leaving,
-// takes the passcode. "Forgot the passcode?" takes the account's own
-// password or its Google sign-in. Other accounts are never touched.
+// ---------- children mode (docs/children-mode.md) ----------
+// The ACCOUNT's own switch. On: one click with an age; the first time the parent
+// also chooses the passcode, which stays on the account. While on, everything signed
+// in to the account is filtered to that age (lib/kids.js, through kidsOf). Lowering
+// the age is free (it only restricts); raising it, or leaving, takes the passcode.
+// "Forgot the passcode?" takes the account's own password or its Google sign-in.
 const childmode = require("../lib/childmode");
 const passAttempt = (req, id, code) => childmode.attempt(realtime.clientIp(req), id, code, profiles.verifyChildPass);
 const googleLib = lazy(require, "../lib/googleauth");
@@ -441,9 +412,9 @@ router.get("/api/profiles/:id/child-mode", gate, (req, res) => {
 });
 
 // Turn on, or change the age while on.
-//   body: { maxAge }                    — a passcode is set (one click)
-//         { maxAge, newPasscode }       — the first time on this account
-//         { maxAge, passcode }          — raising the age while on
+//   body: { maxAge }                 a passcode is set (one click)
+//         { maxAge, newPasscode }    the first time on this account
+//         { maxAge, passcode }       raising the age while on
 router.post("/api/profiles/:id/child-mode", gate, async (req, res) => {
   const id = req.params.id;
   const b = req.body || {};
@@ -490,12 +461,10 @@ router.post("/api/profiles/:id/child-mode/off", gate, async (req, res) => {
   res.json({ ok: true, profile: done.profile, childMode: childView(id) });
 });
 
-// "Forgot the passcode?": the account's own password, or a token from a
-// verified Google sign-in of this very account (intent "childmode",
-// routes/auth.js). Clears the passcode and turns children mode off; the
-// next "Turn on" asks for a new passcode. A child who knows the account's
-// password can leave this way — by design: children mode lives on the
-// parent's own account, and that password is the parent's secret.
+// "Forgot the passcode?": the account's own password, or a token from a verified
+// Google sign-in of this very account (intent "childmode", routes/auth.js). Clears
+// the passcode and turns children mode off. A child who knows the account's password
+// can leave this way, by design: that password is the parent's secret.
 router.post("/api/profiles/:id/child-mode/forgot", gate, async (req, res) => {
   const id = req.params.id;
   const b = req.body || {};
@@ -542,15 +511,11 @@ router.delete("/api/profiles/:id", gate, (req, res) => {
   res.json({ ok: true });
 });
 
-// The answer is kept (lib/answermemo.js, its own pool) until something it is
-// built from moves (profiles.stateStamp: any profiles.json write, this
-// profile's playback saves, the library, the IMDb ids) — it is asked on every
-// title page, My List and grid visit (the TV on every focus of a title page)
-// and was composed, serialised and compressed afresh each time: 6–15 ms of the
-// event loop and ~11 ms of compression for a profile with a long history
-// (perf-server 2026-11-10). The bytes are what the route sends. (It names no
-// picture — no cover, poster or backdrop field anywhere — so the blur-up
-// placeholders never add to it, and their generation is not in the stamp.)
+// The answer is kept (lib/answermemo.js, its own pool) until something it is built
+// from moves (profiles.stateStamp). It is asked on every title page, My List and
+// grid visit, and composing, serialising and compressing it takes 6–15 ms of the
+// event loop and ~11 ms of compression for a profile with a long history. (It names
+// no picture, so the blur-up placeholders are not in the stamp.)
 const answermemo = require("../lib/answermemo");
 const stateKept = answermemo.pool({ name: "profile state", maxEntries: 32, maxAgeMs: 120 * 1000 });
 router.get("/api/profiles/:id/state", gate, (req, res) => {
@@ -606,14 +571,12 @@ router.post("/api/profiles/:id/preferences", gate, (req, res) => {
   res.json({ likedGenres: saved });
 });
 
-// Mark watched / unwatched — "I've seen it", never "I watched it just now".
-// Sets or clears the finished flag through profiles.markProgress and touches
-// nothing the watching path drives: no smart download, no smart cleanup, no
-// fresh updatedAt (Continue Watching order, "Because you watched", popular),
-// no telemetry. Unwatched puts back what the mark replaced (the row's
-// `prior`), and `restore` lets a client send its own snapshot of the row
-// instead. Body: one { itemId, watched, duration?, item?, restore? } or
-// { items: [those] } for a season in one write.
+// Mark watched / unwatched: "I've seen it", never "I watched it just now". Goes
+// through profiles.markProgress and touches nothing the watching path drives (no
+// smart download, no smart cleanup, no fresh updatedAt, no telemetry). Unwatched
+// puts back what the mark replaced, and `restore` lets a client send its own
+// snapshot of the row instead. Body: one { itemId, watched, duration?, item?,
+// restore? } or { items: [those] } for a season in one write.
 const MARK_MAX = 300;
 const markEntry = (e) => {
   if (!e || typeof e !== "object" || badItemId(e.itemId)) return null;
@@ -650,16 +613,16 @@ router.post("/api/profiles/:id/progress", gate, (req, res) => {
   if (badItemId(itemId) || typeof position !== "number" || typeof duration !== "number") {
     return res.status(400).json({ error: "itemId, position, duration required" });
   }
-  // An older client marking by hand can say so with `marked: true`: the same
-  // rule as /progress/mark, never the watching path below.
+  // An older client marking by hand says so with `marked: true`: the same rule as
+  // /progress/mark, never the watching path below.
   if (req.body.marked === true) {
     const watched =
       typeof req.body.finished === "boolean" ? req.body.finished : duration > 0 && position / duration > 0.95;
     profiles.markProgress(req.params.id, [markEntry({ itemId, watched, duration, item })]);
     return res.json({ ok: true });
   }
-  // the row before this save: did this one PLAY? (media/untouched.js — the
-  // admin's "nobody watched for 45 days" counts real play only, not opening)
+  // the row before this save: did this one PLAY? (media/untouched.js: the admin's
+  // "nobody watched for 45 days" counts real play only, not opening)
   const prevRow = (profiles.getProgress(req.params.id) || {})[itemId];
   const prev = prevRow ? { position: prevRow.position, finished: !!prevRow.finished } : null;
   // `at`: when a late save (a queued offline one) was really made; `undo`:
@@ -667,14 +630,13 @@ router.post("/api/profiles/:id/progress", gate, (req, res) => {
   const at = typeof req.body.at === "number" && Number.isFinite(req.body.at) && req.body.at > 0 ? req.body.at : null;
   const sentAt = at && typeof req.body.sentAt === "number" && Number.isFinite(req.body.sentAt) && req.body.sentAt > 0 ? req.body.sentAt : null;
   const saved = profiles.setProgress(req.params.id, itemId, position, duration, item, { at, sentAt, undo: req.body.undo === true });
-  // (older than what the history already holds: nothing was written, and
-  // nothing downstream is told of a play that is not the newest)
+  // (older than what the history holds: nothing was written, and nothing downstream is told)
   if (saved === false) return res.json({ ok: true, stale: true });
   res.json({ ok: true });
   untouchedLib().notePlay(req.params.id, itemId, prev, position, item);
-  // a title with no Hebrew subtitles played by somebody who watches with
-  // Hebrew ones: one is translated (media/subai.js; only with an AI key — a
-  // cheap check otherwise, and a title is queued once)
+  // a title with no Hebrew subtitles played by somebody who watches with Hebrew ones:
+  // one is translated (media/subai.js; only with an AI key, and a title is queued
+  // once)
   try { require("../media/subai").played(req.params.id, itemId); } catch {}
   // Most of the way through an episode? Queue the next one (media/smartdl.js).
   // After the response, never on its critical path.
@@ -683,10 +645,10 @@ router.post("/api/profiles/:id/progress", gate, (req, res) => {
     .catch((e) => console.warn("[smart] failed:", e && e.message ? e.message : e));
 });
 
-// What a saved copy PLAYED while there was no server (the phone's offline
-// queue, tv-native/src/phone/offline/store.ts): one closed viewing session
-// per report, bounded like a live one (telemetry.addOfflinePlay). Up to 50
-// reports at once; each carries its own id, so a retry counts once.
+// What a saved copy PLAYED while there was no server (the phone's offline queue,
+// tv-native/src/phone/offline/store.ts): one closed viewing session per report,
+// bounded like a live one (telemetry.addOfflinePlay). Up to 50 at once; each carries
+// its own id, so a retry counts once.
 router.post("/api/profiles/:id/watched", gate, (req, res) => {
   const list = Array.isArray(req.body && req.body.reports) ? req.body.reports.slice(0, 50) : [];
   if (!list.length) return res.status(400).json({ error: "reports required" });
@@ -732,10 +694,9 @@ router.post("/api/profiles/:id/reports/told", gate, (req, res) => {
 
 router.post("/api/profiles/:id/watchlist", gate, (req, res) => {
   const { itemId, stream, add } = req.body || {};
-  // Local library item (validated) OR a stream ref {imdbId, type, title, poster,
-  // year, genres, rating}. Genres and rating ride along because a stream ref is
-  // all My List ever knows about the title — without them its genre filter and
-  // rating sort silently skipped every streamable entry.
+  // Local library item (validated) OR a stream ref {imdbId, type, title, poster, year,
+  // genres, rating}. Genres and rating ride along because a stream ref is all My List
+  // knows about the title: its genre filter and rating sort need them.
   let item = null;
   if (stream && stream.imdbId) {
     item = {
@@ -764,9 +725,8 @@ router.post("/api/profiles/:id/watchlist", gate, (req, res) => {
   res.json({ watchlist });
 });
 
-// Hide one show's synthesized "up next" card. Deleting the card's id from
-// progress never worked (the row lives under the PREVIOUS episode's id), so
-// the ✕ on those cards was a silent lie until this existed.
+// Hide one show's synthesized "up next" card. Deleting the card's id from progress
+// does nothing: the row lives under the PREVIOUS episode's id.
 router.post("/api/profiles/:id/upnext-dismiss", gate, (req, res) => {
   const { showId, episodeId } = req.body || {};
   if (badItemId(showId) || badItemId(episodeId)) {
@@ -781,11 +741,10 @@ router.get("/api/profiles/:id/watchlist", gate, (req, res) => {
 });
 
 // ---------- custom avatar image ----------
-// The app's first user file upload — treated as hostile input end to end:
-// size-capped raw body, magic-byte sniff (the claimed content-type is
-// ignored), re-encoded through ffmpeg to a fresh 256px JPEG (the ORIGINAL
-// bytes are never stored or served), deterministic server-chosen filename
-// (nothing from the client touches the path).
+// A user file upload, treated as hostile input end to end: size-capped raw body,
+// magic-byte sniff (the claimed content-type is ignored), re-encoded through ffmpeg
+// to a fresh 256px JPEG (the ORIGINAL bytes are never stored or served), and a
+// server-chosen filename.
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -826,10 +785,9 @@ router.post("/api/profiles/:id/avatar-image", gate, rawImage, (req, res) => {
     ["-y", "-i", tmpIn,
       // center-crop square, then 256px — every avatar comes out identical
       "-vf", "crop='min(iw,ih)':'min(iw,ih)',scale=256:256",
-      // -f image2: the atomic-publish tmp name ends in ".tmp", and ffmpeg
-      // infers the output muxer from the extension — with no known extension
-      // it dies with "unable to find a suitable output format", which is why
-      // every avatar upload 400'd. State the format; ignore the name.
+      // -f image2: ffmpeg infers the output muxer from the extension, and the
+      // atomic-publish tmp name ends in ".tmp" ("unable to find a suitable output
+      // format"). State the format.
       "-frames:v", "1", "-q:v", "4", "-f", "image2", tmpOut],
     { timeout: 20000 },
     (err) => {
@@ -856,8 +814,8 @@ router.delete("/api/profiles/:id/avatar-image", gate, (req, res) => {
   res.json({ ok: true, profile: profiles.setAvatarImage(req.params.id, null) });
 });
 
-// Taste onboarding: the titles this profile SAID they love. Read by the
-// picker (to show current picks) and by prompt 9's recommender.
+// Taste onboarding: the titles this profile SAID they love. Read by the picker (to
+// show current picks) and by the recommender.
 // ?new=1 -> { fresh }: nothing watched, saved or said yet, and enough posters to ask with.
 router.get("/api/profiles/:id/taste", gate, (req, res) => {
   if (req.query && req.query.new) {
@@ -884,7 +842,7 @@ router.post("/api/profiles/:id/taste", gate, (req, res) => {
   res.json({ liked: profiles.setLikedTitles(req.params.id, (req.body || {}).liked) });
 });
 
-// The swipe picker (2026-10-17): one card at a time, three answers.
+// The swipe picker: one card at a time, three answers.
 //   GET  /api/profiles/:id/taste/deck?n=6&queued=tt1,tt2
 //        -> { cards, goal, more, counts }
 //   POST /api/profiles/:id/taste/answer { imdbId, id?, title, verdict, queued?, n? }
@@ -939,9 +897,9 @@ const tasteAnswers = (profileId, pool) => {
   for (const t of profiles.getTasteSkipped(profileId)) out.push({ imdbId: t.imdbId, verdict: "skip" });
   return out;
 };
-// A kids profile (its own setting, or the device's kids lock — the stricter):
-// only what it may see. A title with no known rating is out, as everywhere;
-// a few of those are looked up in the background so the deck fills up.
+// A kids profile (its own setting, or the device's kids lock, the stricter): only
+// what it may see. A title with no known rating is out, as everywhere; a few of
+// those are looked up in the background so the deck fills up.
 const tasteAllow = (req, profileId) => {
   const own = profiles.kidsOf(profileId);
   const ages = [own && own.maxAge, req.kids && req.kids.maxAge].filter((a) => typeof a === "number");
@@ -1001,21 +959,19 @@ router.post("/api/profiles/:id/taste/answer", gate, (req, res) => {
   });
 });
 
-// Aurora Wrapped: this profile's viewing, aggregated from the telemetry
-// sessions (ring buffer — the payload carries `since` so the UI never
-// pretends it's a full year), plus started/finished counts from progress
-// and best-effort genre attribution through the library.
+// Aurora Wrapped: this profile's viewing, aggregated from the telemetry sessions (a
+// ring buffer, so the payload carries `since` and the UI never pretends it is a full
+// year), plus started/finished counts from progress and best-effort genres through
+// the library.
 router.get("/api/profiles/:id/wrapped", gate, (req, res) => {
   const p = profiles.list().find((x) => x.id === req.params.id);
   const w = telemetry.wrappedFor(p.name);
   if (w.empty) return res.json({ empty: true });
 
-  // genres: match the watched titles against the library, weight by seconds.
-  // A title no longer on disk (or played from elsewhere) falls back to what
-  // the metadata cache still knows about that name (media/online.js) — so a
-  // deleted favourite still counts towards its genres.
-  // (\p{L}: a Hebrew or accented title is letters, not punctuation — the old
-  // a-z0-9 rule folded every Hebrew title to "" and so to each other)
+  // genres: match the watched titles against the library, weight by seconds. A title
+  // no longer on disk falls back to what the metadata cache knows about that name
+  // (media/online.js).
+  // (\p{L}, not a-z: otherwise every Hebrew title folds to "" and so to each other)
   const norm = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const online = require("../media/online");
   const cached = (name) => online.get("show", name) || online.get("movie", name);
@@ -1029,10 +985,9 @@ router.get("/api/profiles/:id/wrapped", gate, (req, res) => {
       genreSec.set(g, (genreSec.get(g) || 0) + t.sec);
     }
   }
-  // The top five's pictures (the story deals them like cards): the library
-  // copy's cover and id, else the poster this profile played it with (a
-  // streamed title's kept play-item), else the cached metadata poster. None of
-  // these asks anything of the network; a title with none of them has none.
+  // The top five's pictures: the library copy's cover and id, else the poster this
+  // profile played it with (a streamed title's kept play-item), else the cached
+  // metadata poster. Never a network call; a title with none of them has none.
   const streamed = new Map();
   try {
     for (const meta of Object.values(profiles.stateOf(req.params.id).streamItems || {})) {
@@ -1059,11 +1014,9 @@ router.get("/api/profiles/:id/wrapped", gate, (req, res) => {
   }
   w.started = started;
   w.finished = finished;
-  // The leaderboard: this person's own place among the people on this server
-  // by time watched, and distances — never a name or another person's hours
-  // (lib/wrappedrank.js). Children-mode accounts are not in the field and
-  // get no place; under an hour is not in it either. The seconds come from
-  // the board telemetry holds (one walk for everyone, every five minutes).
+  // The leaderboard: this person's own place on this server by time watched, and
+  // distances, never a name or another person's hours (lib/wrappedrank.js).
+  // Children-mode accounts are not in the field, nor is anyone under an hour.
   try {
     if (!profiles.kidsOf(p.id)) {
       const board = telemetry.hoursBoard();
@@ -1080,10 +1033,10 @@ router.get("/api/profiles/:id/wrapped", gate, (req, res) => {
   res.json(w);
 });
 
-// Home's remark (src/lib/remarks): one line in Aurora's voice, picked for this
-// person on this visit and held for ten minutes. The app sends its own clock
-// (?tzo= getTimezoneOffset minutes, ?tz= IANA zone — for which days are the
-// weekend) and the ids it was shown lately (?seen=a-1,b-2), nothing else.
+// Home's remark (lib/remarks): one line in Aurora's voice, picked for this person on
+// this visit and held for ten minutes. The app sends its own clock (?tzo=
+// getTimezoneOffset minutes, ?tz= IANA zone, for which days are the weekend) and the
+// ids it was shown lately (?seen=a-1,b-2).
 //   GET → { id, text, kind } (204 when there is nothing to say)
 router.get("/api/profiles/:id/remark", gate, (req, res) => {
   const p = profiles.list().find((x) => x.id === req.params.id);
@@ -1095,9 +1048,9 @@ router.get("/api/profiles/:id/remark", gate, (req, res) => {
   res.json(r);
 });
 
-// ---------- follow a show, push notifications, sign out everywhere (2026-10-07) ----------
-// Follow / unfollow: the profile's new episodes of this show download by
-// themselves when they air (media/follows.js).
+// ---------- follow a show, push notifications, sign out everywhere ----------
+// Follow / unfollow: the profile's new episodes of this show download by themselves
+// when they air (media/follows.js).
 router.post("/api/profiles/:id/follow", gate, (req, res) => {
   const b = req.body || {};
   const r = profiles.setFollow(req.params.id, b.imdbId, b.on !== false, b.title);
@@ -1105,15 +1058,12 @@ router.post("/api/profiles/:id/follow", gate, (req, res) => {
   res.json(r);
 });
 
-// The Calendar (media/calendar.js): upcoming and recent releases of
-// everything in this person's My List, the shows they follow and the shows
-// they watch — grouped by day in the household's time zone, with the words
-// every app prints. Cache-only; ?locale= (a BCP-47 tag) names the weekdays
-// and picks the week's first day; ?tz= (an IANA zone) makes the days the
-// asking device's (the household's when it is left out — older apps);
-// ?grid=1 adds the month grid and the next-up line (the apps that draw the
-// month ask for it; TV 5.9.1 and phone 1.1.1 do not, and get the two lists
-// alone, the size they always were).
+// The Calendar (media/calendar.js): upcoming and recent releases of everything in
+// this person's My List, the shows they follow and the shows they watch, grouped by
+// day. Cache-only. ?locale= (a BCP-47 tag) names the weekdays and picks the week's
+// first day; ?tz= (an IANA zone) makes the days the asking device's (left out: the
+// household's); ?grid=1 adds the month grid and the next-up line, for the apps that
+// draw the month.
 //   GET  → { upcoming: [{ day, label, date, items }], recent: [...], counts, pending, empty }
 //   ?grid=1 → … + grid: { from, to, weekStart, weekdays, months, byDay }, next
 //   POST /calendar/save { imdbId, type, season?, episode? } → Save & watch for
@@ -1152,8 +1102,7 @@ router.post("/api/profiles/:id/calendar/save", gate, async (req, res) => {
   }
 });
 
-// Recent searches, on the server so every device of a profile shows the same
-// list (they used to live in each browser's storage; the TV had none).
+// Recent searches, on the server so every device of a profile shows the same list.
 //   GET    → { items: ["dune", …] }      newest first
 //   POST   { q }  → remembers one        (a search that found something)
 //   DELETE { q }  → forgets one;  DELETE with no q → forgets them all
@@ -1213,7 +1162,7 @@ router.post("/api/profiles/:id/signout-everywhere", gate, async (req, res) => {
 // Test-only: the PIN attempt limiter (test/kids.test.js).
 router._internals = { pinAttempt, kidsPinGuard, markEntry, gate }; // (gate: routes/household.js guards its routes the same way)
 
-// ---------- "save it to this device too" before the server has it (2026-11-10) ----------
+// ---------- "save it to this device too" before the server has it ----------
 // A device's standing request for a title still on its way to the library
 // (media/offlinewish.js; the contract: docs/downloads.md).
 //   GET    ?device=<id>   → { wishes: [wish] }   (no device: all of this person's)

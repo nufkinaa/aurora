@@ -64,9 +64,8 @@ router.get("/api/admin/overview", (req, res) => {
   });
 });
 
-// The server's own console output (see lib/logbuffer.js), with the real level
-// on each line so "warnings and errors" is a filter rather than a guess.
-// `sinceId` lets the live tail ask for just what's new instead of the lot.
+// The server's own console output (lib/logbuffer.js) with the real level on each
+// line. `sinceId`: only what is new, for the live tail.
 router.get("/api/admin/logs", (req, res) => {
   const { level, q, tag, sinceId, limit } = req.query;
   res.json({
@@ -179,16 +178,13 @@ router.post("/api/admin/drives/stop-using", async (req, res) => {
 // this API may delete)
 const { insideARoot } = libfiles;
 
-// Delete ONE video file — elia's "specific episode" ask (2026-08-26: HARD
-// delete, no trash; profile watch-state is KEPT — it re-links if the file
-// ever comes back). Paths resolve through scanner ids only; sidecar
-// subtitles (same basename) go with the video; directories left empty by
-// the deletion are removed too (never a library root), then a rescan.
-// Registered BEFORE the generic /:type/:id delete so "file" can't parse
-// as a type.
-// The delete itself, shared with "Free up space" below: { status, body } —
-// the answer the route sends. `rescan: false` leaves the rescan to the caller
-// (one rescan after a batch, not one per file).
+// Delete ONE video file: { status, body }, the answer the route sends (shared with
+// "Free up space" below). A HARD delete, no trash; watch-state is KEPT, it links
+// again if the file comes back. Paths resolve through scanner ids only. Sidecar
+// subtitles (same basename) go too, and directories left empty (never a library
+// root). `rescan: false` leaves the rescan to the caller (one after a batch, not one
+// per file).
+// The route is registered BEFORE the generic /:type/:id delete, so "file" can't parse as a type.
 const deleteLibraryFile = async (id, { rescan = true } = {}) => {
   const entry = scanner.resolve(id);
   if (!entry || entry.kind !== "video" || !fs.existsSync(entry.path)) {
@@ -208,9 +204,9 @@ const deleteLibraryFile = async (id, { rescan = true } = {}) => {
   }
   const roots = [...config.LIBRARIES.movies, ...config.LIBRARIES.shows];
   let result;
-  // Windows: a file another process has open can't be unlinked — usually the
-  // server's own idle-priority readers (intro detection right after a
-  // download, credits, subtitle timing), which let go within seconds.
+  // Windows: a file another process has open can't be unlinked. Usually it is the
+  // server's own background readers (intros, credits, subtitle timing), which let go
+  // within seconds.
   for (let tries = 0; ; tries++) {
     try {
       result = libfiles.deleteVideoFile(entry.path, roots, config.SUBTITLE_EXTENSIONS);
@@ -284,7 +280,7 @@ const deleteLibraryTitle = (type, id, { rescan = true } = {}) => {
   try {
     fs.rmSync(folder, { recursive: true, force: true });
   } catch (err) {
-    // A file can be locked mid-stream on Windows — report instead of half-deleting silently.
+    // A file can be locked mid-stream on Windows: say so instead of half-deleting silently.
     return R(500, { error: `Delete failed: ${err.message}` });
   }
   if (rescan) {
@@ -305,14 +301,12 @@ const noteRemoved = (rows) => { if (rows.length) require("../media/untouched").n
 
 // ---------- more than one copy of a title (media/copies.js) ----------
 
-// Delete ONE copy: { ref, confirmLast }. The ref is what the title's list of
-// copies gave; it is turned back into a path only if that path is a video strictly
-// inside a library folder (links followed), and only if the file is still
-// one of a title's copies right now. A copy someone is playing is refused;
-// the last copy on disk needs confirmLast. The download jobs that wrote it
-// go with it; watch history stays (it is per title).
-// The delete itself, shared with "Free up space" below: { status, body } —
-// the answer the route sends. `rescan: false` leaves the rescan to the caller.
+// Delete ONE copy: { status, body } (shared with "Free up space" below; `rescan` as
+// above). The ref is what the title's list of copies gave; it is turned back into a
+// path only if that is a video strictly inside a library folder (links followed) and
+// still one of a title's copies right now. A copy someone is playing is refused; the
+// last copy on disk needs confirmLast. The download jobs that wrote it go with it;
+// watch history stays (it is per title).
 const deleteCopy = (ref, confirmLast, { rescan = true } = {}) => {
   const copies = require("../media/copies");
   const R = (status, body) => ({ status, body });
@@ -360,9 +354,8 @@ router.post("/api/admin/library/copies/delete", (req, res) => {
 });
 
 // ---------- Overnight (media/overnight.js) ----------
-// The line ("Overnight: 6 episodes prepared, 3 downloaded ahead · next run
-// 02:00"), what is prepared and why, tonight's plan, the downloads ahead and
-// the last runs; the switch, the hours and the disk budget; Run now.
+// What is prepared and why, tonight's plan, the downloads ahead and the last runs;
+// the switch, the hours and the disk budget; Run now.
 router.get("/api/admin/overnight", (req, res) => {
   try { res.json(require("../media/overnight").status()); } catch (err) {
     console.warn("[admin] overnight status failed:", err && err.message ? err.message : err);
@@ -381,10 +374,9 @@ router.post("/api/admin/overnight/run", (req, res) => {
 });
 
 // ---------- "Free up space" (media/freespace.js + media/diskforecast.js) ----------
-// What is SAFE to remove, for the admin to choose from: titles everyone who
-// started has finished, on nobody's My List, at least `days` days in the
-// library — and the extra copies of a title held twice. With the disk
-// forecast, so one answer paints the section. Nothing is deleted here.
+// What is SAFE to remove: titles everyone who started has finished, on nobody's My
+// List, at least `days` days in the library, and the extra copies of a title held
+// twice. With the disk forecast. Nothing is deleted here.
 router.get("/api/admin/library/freeup", async (req, res) => {
   const freespace = require("../media/freespace");
   let out;
@@ -405,11 +397,9 @@ router.get("/api/admin/library/freeup", async (req, res) => {
   res.json({ ...out, disk: { free, total }, forecast });
 });
 
-// Remove what the admin confirmed: { keys: [...], days }. Each key is removed
-// only if it is STILL on the safe list right now (for the same days) — a film
-// somebody started since, or put on their My List, is kept — and only
-// through the deletes the On disk and More-than-one-copy buttons use (a
-// film's folder, an episode's file, one extra copy). One rescan at the end.
+// Remove what the admin confirmed: { keys: [...], days }. Each key only if it is
+// STILL on the safe list for the same days (somebody may have started the film
+// since), and only through the deletes above. One rescan at the end.
 router.post("/api/admin/library/freeup/delete", async (req, res) => {
   const raw = req.body && req.body.keys;
   if (!Array.isArray(raw)) return res.status(400).json({ error: "keys must be a list" });
@@ -515,10 +505,10 @@ router.post("/api/admin/library/freeup/settings", (req, res) => {
 
 
 // ---------- metrics (lib/metrics.js) ----------
-// Why is it slow: requests per route group with time-to-first-byte
-// histograms, event-loop delay, memory, work in flight, the outside
-// providers' breakers, rate-limit and WebSocket counters, boot checks.
-// JSON; ?fmt=prom for Prometheus text.
+// Why is it slow: requests per route group with time-to-first-byte histograms,
+// event-loop delay, memory, work in flight, the outside providers' breakers,
+// rate-limit and WebSocket counters, boot checks. JSON; ?fmt=prom for Prometheus
+// text.
 router.get("/api/admin/metrics", (req, res) => {
   const metrics = require("../lib/metrics");
   res.setHeader("Cache-Control", "no-store");
@@ -539,11 +529,10 @@ const tuning = () => {
   try { const h = require("../lib/power").pick(60, 180); add("healer round", `every ${h} s`, require("../lib/power").low() ? "the low-power profile" : "the default"); } catch {}
   return out;
 };
-// Sizes of what is kept in memory: every bounded cache (lib/caches.js) plus a
-// few stores that are bounded elsewhere, and the profile states left behind
-// for ids that are no profile (an old version created those; since the
-// server round they are moved to data/profile-states-orphaned.json at load,
-// so this reads 0 unless one appears while the server runs).
+// Sizes of what is kept in memory: every bounded cache (lib/caches.js), a few stores
+// bounded elsewhere, and profile states whose id is no profile (0 unless one appears
+// while the server runs: at load they are moved to
+// data/profile-states-orphaned.json).
 const memorySizes = () => {
   const caches = require("../lib/caches");
   const out = caches.report();
@@ -563,10 +552,9 @@ const memorySizes = () => {
   return out.sort((a, b) => b.entries - a.entries);
 };
 router.get("/api/admin/health", (req, res) => {
-  // …plus the counters of the three things that keep a rush from becoming a
-  // freeze: answers kept and served from memory (lib/answermemo.js), heavy
-  // requests taking turns (lib/admission.js), "library changed" messages
-  // collected into one (realtime.js).
+  // …plus the counters of what keeps a rush from becoming a freeze: answers served
+  // from memory (lib/answermemo.js), heavy requests taking turns (lib/admission.js),
+  // "library changed" messages collected into one (realtime.js).
   const load = {};
   try { load.kept = { ...require("../lib/answermemo").stats }; } catch {}
   try { load.heavy = require("../lib/admission").heavy.status(); } catch {}
@@ -581,11 +569,11 @@ router.get("/api/admin/health", (req, res) => {
   try { load.caches = memorySizes(); } catch {}
   try { load.scan = scanner.scanStats(); } catch {}
   try { load.power = require("../lib/power").status(); } catch {}
-  // what was chosen from this machine, and why (the owner: "show why this value")
+  // what was chosen from this machine, and why
   try { load.tuning = tuning(); } catch {}
-  // direct play: each library disk, what kind the OS says it is and how its
-  // reads are taken (lib/disktype.js, lib/diskread.js); streams let go for
-  // not reading; job folders being removed in the background
+  // direct play: each library disk, what kind the OS says it is and how it is read
+  // (lib/disktype.js, lib/diskread.js); streams let go for not reading; job folders
+  // being removed in the background
   try {
     const dr = require("../lib/diskread");
     load.streams = { disks: require("../lib/disktype").status().map((d) => ({ ...d, readsAtOnce: dr.limitFor(d.kind) || "free", readBytes: (dr.policyFor(d.kind) || { read: 65536 }).read, ...(dr.stats()[d.dev] || {}) })), direct: require("../lib/rangeserve").counters(), removals: require("../lib/rmqueue").stats(), pauses: require("../lib/procpause").status() };
@@ -718,22 +706,13 @@ router.post("/api/admin/profiles/:id/lock", (req, res) => {
   res.json(p);
 });
 
-// ---------- the People tab, in one payload (2026-10-07) ----------
-// Everything the tab shows: the sign-in mode, who is waiting, every person
-// with their sign-in, their last 8 addresses and last 5 downloads, who is
-// connected right now (with the names that have used that address), and
-// the banned addresses. One request, so the page paints at once.
-// Sign a profile out EVERYWHERE, now: every sign-in session and every unlock
-// token of it is ended (in every sign-in mode — the two stores do not depend
-// on it), and each of its open sockets is told "kicked" and closed, so a tab
-// goes to the sign-in screen / profile wall at once. A socket is the
-// profile's by what it said hello as, or by the session it connected with
-// (realtime.clientsOfProfile) — a TV that had not said hello yet used to be
-// missed. The ended credentials are remembered (`remember`): a device with
-// no socket, or one that does not know "kicked" (the released TV app), is
-// told to sign in again on its next request instead of carrying on as a
-// visitor (lib/resetgate.js). `extra` rides the message (`reset: true` tells
-// a tab why). -> { kicked: sockets told, sessions: sign-ins ended }
+// ---------- the People tab, in one payload ----------
+// Sign a profile out EVERYWHERE, now: every sign-in session and unlock token is
+// ended (in every sign-in mode), and each of its open sockets is told "kicked" and
+// closed. The ended credentials are remembered: a device with no socket, or one that
+// does not know "kicked", is told to sign in again on its next request instead of
+// carrying on as a visitor (lib/resetgate.js). `extra` rides the message (`reset:
+// true` tells a tab why). -> { kicked: sockets told, sessions: sign-ins ended }
 const kickProfile = (p, reason, extra = {}) => {
   let kicked = 0;
   for (const c of realtime.clientsOfProfile(p)) {
@@ -782,11 +761,11 @@ router.get("/api/admin/people", (req, res) => {
       hasPassword: !!p.passwordHash,
       locked: !!p.locked,
       mustReset: profiles.resetDue(p.id), // a new password is due: nothing else works for them until it is saved
-      passwordSetup: profiles.setupDue(p.id), // ...a FIRST one (signs in with Google only) — auth-round
-      authLog: require("../lib/authlog").forProfile(p.id, 8), // resets, password changes (no secrets) — auth-round
+      passwordSetup: profiles.setupDue(p.id), // ...a FIRST one (signs in with Google only)
+      authLog: require("../lib/authlog").forProfile(p.id, 8), // resets, password changes (no secrets)
       kids: profiles.kidsOf(p.id), // { maxAge } while children mode is on, else null (older admin pages)
-      // children mode (2026-11-11): on/off, the age, since when, and whether
-      // the account has its passcode (never the passcode itself)
+      // children mode: on/off, the age, since when, and whether the account has its
+      // passcode (never the passcode itself)
       childMode: { ...(profiles.childModeOf(p.id) || { maxAge: null, since: null }), on: !!profiles.childModeOf(p.id), passcodeSet: profiles.childPassSet(p.id), passcodeFromPin: !!(p.childPass && p.childPass.from === "household-pin") },
       lastSeen: rows.reduce((m, r) => Math.max(m, r.last || 0), 0) || null,
       ipCount: new Set(rows.map((r) => r.ip)).size,
@@ -819,7 +798,7 @@ router.get("/api/admin/people", (req, res) => {
     // what the PIN does and doesn't promise in this sign-in mode, in a sentence
     kidsScope: require("../lib/kids").scopeNote(require("../lib/authmode").get() === "closed"),
     requests: profiles.pendingList(),
-    // password resets people asked for (auth-round, lib/pwreset.js): only real profiles
+    // password resets people asked for (lib/pwreset.js): only real profiles
     resetRequests: require("../lib/pwreset").pendingForAdmin().map((r) => {
       const p = profiles.list().find((x) => x.id === r.profileId);
       return { id: r.id, profileId: r.profileId, name: p ? p.name : "?", note: r.note, requestedAt: r.requestedAt, ip: r.ip, device: r.device };
@@ -830,12 +809,12 @@ router.get("/api/admin/people", (req, res) => {
   });
 });
 
-// Children mode, the admin's side (2026-11-11, docs/children-mode.md). No
-// passcode here: this router is admin-only already.
-//   { on: false }            — turn it off (the passcode stays on the account)
-//   { maxAge }               — turn it on / change the age (needs the account's passcode set,
-//                              or nobody could leave it)
-//   { clearPasscode: true }  — the passcode gone, and children mode off with it
+// Children mode, the admin's side (docs/children-mode.md). No passcode asked: this
+// router is admin-only.
+//   { on: false }            turn it off (the passcode stays on the account)
+//   { maxAge }               turn it on / change the age (needs the account's passcode
+//                            set, or nobody could leave it)
+//   { clearPasscode: true }  the passcode gone, and children mode off with it
 router.post("/api/admin/profiles/:id/child-mode", (req, res) => {
   const id = req.params.id;
   const b = req.body || {};
@@ -854,9 +833,9 @@ router.post("/api/admin/profiles/:id/child-mode", (req, res) => {
   res.json({ ok: true, profile: r.profile, childMode: { ...(profiles.childModeOf(id) || {}), on: !!profiles.childModeOf(id), passcodeSet: profiles.childPassSet(id) } });
 });
 
-// Set or change the household PIN (4–6 digits; stored hashed, never logged).
-// An empty pin removes it — refused while a kids profile exists, because
-// without a PIN nothing stops a child from leaving theirs.
+// Set or change the household PIN (4–6 digits; stored hashed, never logged). An
+// empty pin removes it, refused while a kids profile exists: without a PIN nothing
+// stops a child from leaving theirs.
 router.post("/api/admin/kids-pin", async (req, res) => {
   const pin = (req.body || {}).pin;
   if (pin === null || pin === "") {
@@ -880,10 +859,10 @@ router.post("/api/admin/profiles/:id/kick", (req, res) => {
   res.json({ ok: true, kicked: r.kicked, sessions: r.sessions });
 });
 
-// ---------- password resets people asked for (auth-round, lib/pwreset.js) ----------
-// Approve: the device that asked continues by itself (its ticket turns into a
-// reset token), and the admin is shown a one-time code to read out as well,
-// for when that screen was closed. Decline: the waiting screen says so.
+// ---------- password resets people asked for (lib/pwreset.js) ----------
+// Approve: the device that asked continues by itself (its ticket turns into a reset
+// token), and the admin gets a one-time code to read out, for when that screen was
+// closed. Decline: the waiting screen says so.
 router.post("/api/admin/reset-requests/:id/approve", (req, res) => {
   const pwreset = require("../lib/pwreset");
   const r = pwreset.decide(req.params.id, true);
@@ -910,24 +889,17 @@ router.post("/api/admin/profiles/:id/reset-code", (req, res) => {
   res.json({ ok: true, code: c.code, expiresAt: c.expiresAt });
 });
 
-// Force a new password. The profile is signed out everywhere at once
-// (kickProfile: sessions, unlock tokens, open sockets) and from here on its
-// credentials open nothing but the route that saves a new password
-// (lib/resetgate.js has the rule). The person signs in with the CURRENT
-// password, is met by a screen that only offers "set new password" and "sign
-// out", and is back in the app the moment a new one is saved. Someone who has
-// forgotten the current one cannot finish that — "Set password" (the People
-// tab; POST /api/admin/signin/:id/password) is the way: it ends this
-// requirement, and pressing "Reset password" after it makes what the admin
-// chose a temporary password.
+// Force a new password. The profile is signed out everywhere at once (kickProfile),
+// and from here on its credentials open nothing but the route that saves a new
+// password (lib/resetgate.js). The person signs in with the CURRENT password and is
+// asked for a new one. Someone who has forgotten the current one cannot finish that:
+// "Set password" (POST /api/admin/signin/:id/password) is the way, and it ends this
+// requirement; "Reset password" after it makes what the admin chose a temporary
+// password.
 //
-// A profile with NO password (Google-only sign-in, an open profile, one that
-// opens with the household PIN) has nothing to reset: it is signed out
-// everywhere and the answer says `noPassword` — no flag is set. Nor is a
-// KIDS profile asked (`kidsProfile`): a child may not change its password
-// (profiles.setMustReset has the why) — "Set password" gives it a new one.
-// `on: false` withdraws the requirement (credentials minted meanwhile become
-// ordinary ones: they were opened with the right password).
+// A profile with NO password (`noPassword`) or a KIDS profile (`kidsProfile`) is
+// only signed out: no flag is set (profiles.setMustReset has the why). `on: false`
+// withdraws the requirement; credentials minted meanwhile become ordinary ones.
 router.post("/api/admin/profiles/:id/force-reset", (req, res) => {
   const on = (req.body || {}).on !== false;
   const p = profiles.setMustReset(req.params.id, on);
@@ -946,11 +918,9 @@ router.post("/api/admin/profiles/:id/force-reset", (req, res) => {
   });
 });
 
-// Delete a profile and all its state (progress, watchlist, ratings). Admin
-// override — no profile token needed, unlike the user-facing delete.
-// Its devices are signed out at once, as Kick and Reset password do
-// (kickProfile: sessions and unlock tokens ended and remembered, sockets told
-// "kicked"): a TV signed in to a deleted profile used to carry on on Home.
+// Delete a profile and all its state (progress, watchlist, ratings). No profile
+// token needed, unlike the user-facing delete. Its devices are signed out at once
+// (kickProfile), or a TV signed in to it would carry on on Home.
 router.delete("/api/admin/profiles/:id", (req, res) => {
   if (profiles.list().length <= 1) {
     return res.status(400).json({ error: "Can't delete the last profile" });
@@ -968,10 +938,9 @@ router.delete("/api/admin/profiles/:id", (req, res) => {
 router.post("/api/admin/ban", (req, res) => {
   const { ip, reason } = req.body || {};
   if (!ip) return res.status(400).json({ error: "ip required" });
-  // Bans apply to HTTP as well as websockets (see the middleware in server.js),
-  // so banning the address you are administering FROM locks you out of this API
-  // with no way back but hand-editing bans.json. The per-device Ban button in
-  // the Profiles tab makes that one mis-click away — refuse it outright.
+  // Bans apply to HTTP as well as websockets (server.js), so banning the address you
+  // are administering FROM would lock you out of this API, with no way back but
+  // hand-editing bans.json.
   if (ip === realtime.clientIp(req) || realtime.isLocal(ip)) {
     return res.status(400).json({
       error: "That's this machine — banning it would lock you out of the admin panel",
@@ -1031,11 +1000,10 @@ router.get("/api/admin/phone-app", (req, res) => {
   res.json(require("../lib/tvapp").phone.status());
 });
 
-// The Restart button. The reply goes out first, then the server shuts down
-// cleanly (lib/shutdown.js) and exits with the code its supervisor reads as
-// "start me again now" (lib/supervisor.js) — this server has no in-place
-// reload, a clean death is the honest restart. When nothing supervises the
-// server it is NOT stopped: the answer is 409 with the sentence to show.
+// The Restart button. The reply goes out first, then the server shuts down cleanly
+// (lib/shutdown.js) and exits with the code its supervisor reads as "start me again
+// now" (lib/supervisor.js). When nothing supervises the server it is NOT stopped:
+// 409 with the sentence to show.
 router.post("/api/admin/update/restart", (req, res) => {
   const supervisor = require("../lib/supervisor");
   if (!supervisor.detect()) return res.status(409).json({ ok: false, supervised: false, error: supervisor.NOT_SUPERVISED });
@@ -1043,9 +1011,9 @@ router.post("/api/admin/update/restart", (req, res) => {
   setTimeout(() => { supervisor.requestRestart("restart from the admin page"); }, 400);
 });
 
-// aria2 global speed caps. GET reports the EFFECTIVE daemon values when it
-// runs (plus what's persisted); POST validates, persists (so every future
-// daemon spawn re-applies), and applies live when the daemon is up.
+// aria2 global speed caps. GET reports the EFFECTIVE daemon values when it runs
+// (plus what is kept); POST validates, keeps them (every daemon spawn applies them),
+// and applies them live when the daemon is up.
 const ARIA2_LIMIT = /^\d{1,9}[KM]?$/i; // aria2 format: 0=unlimited, 500K, 5M, bytes
 router.get("/api/admin/aria2-limits", async (req, res) => {
   const aria2 = require("../media/aria2");
@@ -1084,9 +1052,9 @@ router.post("/api/admin/aria2-limits", async (req, res) => {
   if (!ARIA2_LIMIT.test(download) || !ARIA2_LIMIT.test(upload)) {
     return res.status(400).json({ error: "limits look like 0 (unlimited), 500K or 5M" });
   }
-  // "Downloads at once" rides on the same save. Checked BEFORE anything is
-  // stored, so a refused number leaves the speed caps as they were too. A
-  // page that does not send it (an older tab) changes only the caps.
+  // "Downloads at once" rides on the same save. Checked BEFORE anything is stored, so
+  // a refused number leaves the speed caps as they were too. A page that does not send
+  // it changes only the caps.
   const dlslots = require("../media/dlslots");
   const wantsSlots = req.body && req.body.maxActive !== undefined && req.body.maxActive !== null && req.body.maxActive !== "";
   if (wantsSlots && dlslots.parseMaxActive(req.body.maxActive) == null) {
@@ -1116,8 +1084,8 @@ router.post("/api/admin/aria2-limits", async (req, res) => {
 });
 
 // ---------- backups (lib/backup.js) and health alerts (lib/health.js) ----------
-// The snapshots of the household's state: where they go, the last run, and
-// each one with its size, date and whether it passes its check right now.
+// The snapshots of the household's state: where they go, the last run, and each one
+// with its size, date and whether it passes its check right now.
 router.get("/api/admin/backups", async (req, res) => {
   try {
     res.json(await require("../lib/backup").status());
@@ -1135,9 +1103,9 @@ router.post("/api/admin/backups", async (req, res) => {
     res.status(500).json({ error: String((e && e.message) || e) });
   }
 });
-// Download one. The name must be one of the names in the folder's own
-// listing (backup.pathForDownload) — it is never joined to a path on trust.
-// The archive holds config.json and .env: it is as secret as they are.
+// Download one. The name must be in the folder's own listing
+// (backup.pathForDownload), never joined to a path on trust. The archive holds
+// config.json and .env: it is as secret as they are.
 router.get("/api/admin/backups/:name/download", async (req, res) => {
   const abs = await require("../lib/backup").pathForDownload(req.params.name).catch(() => null);
   if (!abs) return res.status(404).json({ error: "no such backup" });
@@ -1148,10 +1116,9 @@ router.get("/api/admin/backups/:name/download", async (req, res) => {
 });
 
 // ---------- a copy of the household's data on every drive (lib/drivecopies.js) ----------
-// The switch (off until the admin allows it) and the time; per drive the last
-// copy, its size, OK / skipped / failed; "Make a copy now"; one copy's
-// contents; and the restore (typed RESTORE, then a restart through the
-// supervisor — the copy goes in place before anything is read).
+// The switch (off until the admin allows it) and the time; each drive's last copy;
+// "Make a copy now"; one copy's contents; and the restore (typed RESTORE, then a
+// restart: the copy goes in place before anything is read).
 const driveCopiesReply = (res, r) => (r && r.error ? res.status(r.status || 400).json({ error: r.error }) : res.json(r));
 router.get("/api/admin/backups/drives", async (req, res) => {
   try { res.json(await require("../lib/drivecopies").status()); } catch (e) { res.status(500).json({ error: String((e && e.message) || e) }); }
@@ -1179,9 +1146,8 @@ router.post("/api/admin/backups/drives/restore", async (req, res) => {
 });
 
 // ---------- the encoder limit (media/encbudget.js) ----------
-// How many viewers may be encoded for at once: "Automatic (N now, because …)"
-// with the numbers it was worked out from, what is being encoded for whom
-// right now, and what stands behind them in the background.
+// How many viewers may be encoded for at once, with the numbers it was worked out
+// from, what is being encoded for whom, and what waits in the background.
 const encodingView = () => {
   const budget = require("../media/encbudget");
   let load = null;
@@ -1221,10 +1187,10 @@ router.post("/api/admin/encoding", (req, res) => {
   console.log(`[encode] limit set from the admin page: ${budget.explain().sentence}`);
   res.json({ ok: true, ...encodingView() });
 });
-// ---------- [phone-remote] "Your TVs" (lib/devices.js) ----------
+// ---------- "Your TVs" (lib/devices.js) ----------
 // household: may a grown-up's phone also control the TVs signed in to the
-// household's OTHER profiles? Off by default — a phone controls the devices
-// of its own profile; a kids profile only ever its own.
+// household's OTHER profiles? Off by default. A kids profile only ever controls its
+// own.
 router.get("/api/admin/remote", (req, res) => {
   const settings = require("../lib/settings");
   res.json({ household: settings.data.remoteHousehold === true, ...require("../lib/devices").status() });
@@ -1259,9 +1225,9 @@ router.post("/api/admin/stores/ack", (req, res) => {
   } catch {}
   res.json({ ok: true, acknowledged: n });
 });
-// The decision for a store in SAFE MODE: start it fresh. The name must be one
-// of the stores that ARE in safe mode — nothing else is accepted. The damaged
-// file stays where it was set aside; writing resumes from what is in memory.
+// The decision for a store in SAFE MODE: start it fresh. The name must be one of the
+// stores that ARE in safe mode. The damaged file stays where it was set aside;
+// writing resumes from what is in memory.
 router.post("/api/admin/stores/:name/accept", (req, res) => {
   const js = require("../lib/jsonstore");
   const name = String(req.params.name || "");
@@ -1276,9 +1242,8 @@ router.get("/api/admin/alerts", (req, res) => {
 });
 
 // ---------- the Actions tab (lib/adminactions.js) ----------
-// A FIXED list of named actions — update, install, test, back up, clear a
-// cache, run a maintenance script. A request names an action id; nothing it
-// sends becomes a command or an argument.
+// A FIXED list of named actions. A request names an action id; nothing it sends
+// becomes a command or an argument.
 router.get("/api/admin/actions", (req, res) => {
   res.json(require("../lib/adminactions").list());
 });
