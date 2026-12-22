@@ -116,10 +116,10 @@ off = np.abs(ay + .5 - (14 + ab * (2 * au - 1) ** 2)) / np.sqrt(1 + (4 * ab / aw
 ink = np.clip(1.6 - off, 0, 1) * .8 + .22 * np.exp(-(off / 7) ** 2)
 save('arc.png', np.concatenate([track(au), dither(255 * ink * smooth(au / .3) * smooth((1 - au) / .3))[..., None]], -1), 'RGBA')
 
-# ---- the shelves' left fade: a card slid past the edge melts instead of ending in a cut.
+# ---- the shelves' left fade: a card slid past the edge melts before the rail's icons (74 dp wide, solid to 44).
 # 64 x 64, not 64 x 1: the Mi TV drew one-pixel-high ramps as nothing at all.
 fx = np.broadcast_to(np.arange(64) / 63, (64, 64))
-save('row-fade.png', np.concatenate([np.broadcast_to(BG + [0, 3, 2], (64, 64, 3)), (255 * (1 - smooth(fx)))[..., None]], -1), 'RGBA')
+save('row-fade.png', np.concatenate([np.broadcast_to(BG + [0, 3, 2], (64, 64, 3)), (255 * (1 - smooth((fx - .6) / .4)))[..., None]], -1), 'RGBA')
 
 # ---- Wrapped: the edge of a planet with the light a year stands in (src/play/wrapped/Stage.tsx), at
 # twice its size. The planet is solid: what sets goes behind it.
