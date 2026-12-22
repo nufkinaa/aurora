@@ -1,6 +1,8 @@
 // What the phone says about its copies: one is here (with the press that plays it), several are, one did not
 // come. Not on Downloads, where one sees it.
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {getActiveProfile} from '../../api';
+import {registerProfileCache} from '../../profileScope';
 import {navRef} from '../../rootNav';
 import {overlayOpen} from '../../overlay';
 import {showToast} from '../../toast';
@@ -43,10 +45,14 @@ function landed(it: Saved) {
     if (last.n > 1) showToast(`${last.n} downloads are on this device`, undefined, 5200, open);
     else showToast(`${copyName(it)} is on this device`, undefined, 5200, {label: 'Play', onPress: () => pushPhone('OfflinePlayer', {id: it.id})});
   }
-  if (!it.kept && it.showId && it.episode != null) setTimeout(offerNext, 6200);
+  if (!it.kept && it.showId && it.episode != null) {
+    clearTimeout(offer);
+    offer = setTimeout(offerNext, 6200);
+  }
 }
 // asked once on a phone, never over a film or a sheet (then the next one that lands asks)
 const ASKED = 'aurora.offline.next.asked';
+let offer: ReturnType<typeof setTimeout> | undefined;
 async function offerNext() {
   if (offlinePrefs().keepNext || overlayOpen() || /Player/.test(route() || '') || (await AsyncStorage.getItem(ASKED))) return;
   await AsyncStorage.setItem(ASKED, '1');
@@ -59,6 +65,14 @@ async function offerNext() {
   });
 }
 
+// (the next profile hears nothing of the last one's)
+registerProfileCache('phone/offline/news', () => {
+  batches = [];
+  last = {at: 0, n: 0};
+  clearTimeout(offer);
+  offer = undefined;
+});
+
 let rested = 0;
 let delivered = 0;
 export const startNews = () =>
@@ -68,6 +82,7 @@ export const startNews = () =>
       delivered = Date.now();
       return;
     }
+    if (n.it.profileId !== getActiveProfile()) return;
     const name = copyName(n.it);
     if (n.kind === 'landed') landed(n.it);
     else if (n.kind === 'stopped') together(n.it, 'stopped');

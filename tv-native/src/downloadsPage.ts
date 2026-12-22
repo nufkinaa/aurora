@@ -1,6 +1,7 @@
 // What stands on the Downloads page, and what is said about one on its way wherever it is seen (the title's
 // page too): the website's words (js/screens/downloads.js). Pure.
 import type {HeroItem, MyDownload, ProfileState} from './api';
+import {capital, sinceWords} from './when';
 
 const DAY = 86400e3;
 const FAILED_FOR = 7 * DAY; // then a failed one is forgotten
@@ -36,15 +37,7 @@ export const failedWords = (j: MyDownload, admin = 'the admin'): string => {
   if (j.replaces) return `No other version of ${name} yet`;
   if (j.status === 'declined') return `${Admin} said no to ${name}`;
   if (j.status === 'canceled') return `${Admin} stopped ${name}`;
-  return `Couldn’t find ${name}`;
-};
-const cameWords = (at: number, now: number) => {
-  const mid = (t: number) => new Date(t).setHours(0, 0, 0, 0);
-  const days = Math.round((mid(now) - mid(at)) / DAY);
-  if (now - at < 5 * 60000) return 'Just now';
-  if (days <= 0) return 'Today';
-  if (days === 1) return 'Yesterday';
-  return days < 14 ? `${days} days ago` : `${Math.round(days / 7)} weeks ago`;
+  return `Couldn't find ${name}`;
 };
 
 // what is being fetched first, then what waits its turn, then what waits for a yes
@@ -84,7 +77,7 @@ export function readyOf(jobs: MyDownload[], progress: ProfileState['progress'] |
           poster: job.poster || null,
           source: copy ? 'downloaded' : 'stream',
           progress: p && p.position > 10 ? p : undefined,
-          mark: js.length > 1 ? `${js.length} episodes` : show && job.season != null ? `S${job.season} E${job.episode}` : p && p.position > 10 ? null : cameWords(at, now),
+          mark: js.length > 1 ? `${js.length} episodes` : show && job.season != null ? `S${job.season} E${job.episode}` : p && p.position > 10 ? null : capital(sinceWords(at, now)),
           job,
         } as ReadyItem,
       };

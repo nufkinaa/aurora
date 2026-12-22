@@ -50,9 +50,9 @@ export const choose: Chooser = async o => {
   let size: OfflineQuality | null = o.size;
   if (!size) {
     const rows = sizeRows(o.options, o.times);
-    size = rows.length > 1 ? await askOne('How big should downloads be?', 'Asked once. You can change it in Settings.', rows) : rows[0]?.id || 'original';
+    size = rows.length ? await askOne('How big should downloads be?', 'Asked once. You can change it in Settings.', rows) : 'original';
     if (!size) return null;
-    if (rows.length > 1) setOfflinePrefs({quality: size});
+    if (rows.length) setOfflinePrefs({quality: size});
   }
   if (!o.sounds.length) return {size, sound: null};
   const sound = await askOne(

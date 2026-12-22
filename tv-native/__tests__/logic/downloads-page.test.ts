@@ -45,7 +45,7 @@ test('ready: the newest first, a show once, and it leaves when it is watched', (
   const list = readyOf(all, {'lib-seen': {finished: true}} as never, NOW);
   expect(list.map(r => [r.title, r.type, r.id, r.mark, r.job.id])).toEqual([
     ['Show', 'show', 'show1', '2 episodes', 'e1'],
-    ['film', 'movie', 'lib-film', '2 days ago', 'film'],
+    ['film', 'movie', 'lib-film', expect.stringMatching(/^On /), 'film'],
   ]);
   // the first one watched: the next one is what a press plays
   expect(readyOf(all, {'lib-seen': {finished: true}, 'lib-e1': {finished: true}} as never, NOW)[0]).toMatchObject({mark: 'S1 E2', job: {id: 'e2'}});

@@ -102,11 +102,11 @@ function Card({item, width, wide, words, more, picked, onPress, onMenu}: Props) 
       </View>
       {land || words !== undefined ? (
         <View style={[s.words, land && !!menu && s.room]}>
-          <Text style={type.name} numberOfLines={land || more ? 1 : 2}>
+          <Text style={[type.name, more && s.tight]} numberOfLines={land || more ? 1 : 2}>
             {w.name}
           </Text>
-          <Text style={[type.small, s.fact, more && s.beside]} numberOfLines={land ? 1 : 2}>
-            {fact || ' '}
+          <Text style={[type.small, s.fact, more && s.beside]} numberOfLines={land ? 1 : more ? 3 : 2}>
+            {(more ? fact?.replace(' · ', '\n') : fact) || ' '}
           </Text>
           {menu && (land || more) ? (
             <Tap uiId="card.more" flat onPress={menu} hitSlop={2} importantForAccessibility="no" style={[s.more, !land && s.low]}>
@@ -142,8 +142,9 @@ const s = StyleSheet.create({
   words: {marginTop: 10},
   room: {paddingRight: 34},
   fact: {marginTop: -1},
-  beside: {minHeight: 34, paddingRight: 28},
+  tight: {fontSize: 15.2},
+  beside: {minHeight: 34, paddingRight: 28, fontSize: 13.2, lineHeight: 17},
   rests: {opacity: 0.4},
   more: {position: 'absolute', right: -8, top: -6, width: size.tap, height: size.tap, alignItems: 'center', justifyContent: 'center', borderRadius: 12},
-  low: {top: undefined, bottom: -8, right: -12},
+  low: {top: undefined, bottom: -9, right: -14},
 });

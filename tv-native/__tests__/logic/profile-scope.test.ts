@@ -40,6 +40,8 @@ const PROFILE: Record<string, string[]> = {
   'phone/remote/controller.ts': ['devices', 'household', 'watchId'],
   // [offline-phone] this device's wishes for the profile, which profile they are read for, and
   // the read in flight (an answer for the last profile is dropped: `gen`)
+  // what is said about the copies: the ones asked for together, the last that landed, the offer to come
+  'phone/offline/news.ts': ['batches', 'last', 'offer'],
   'phone/offline/wishes.ts': ['wishes', 'subs', 'armed', 'gen', 'busy', 'syncing'],
   // [phone-nav] AI pick: whether this profile has the recommender, and its last answer
   'phone/aiStatus.ts': ['known', 'asking'],
@@ -51,7 +53,6 @@ const PROFILE: Record<string, string[]> = {
   // [phone-remote] this TV as the profile's target (device_leave when the profile is left)
   'remote/target.ts': ['session'],
   'screens/Calendar.tsx': ['lastPick'],
-  'screens/MyList.tsx': ['kept', 'view'],
   'screens/Pick.tsx': ['last'],
   // (telemetry's unsent books — errors, timings, control counts — are objects
   // this table's pattern does not see; its registration empties them: clear())
@@ -60,6 +61,7 @@ const PROFILE: Record<string, string[]> = {
   'trail.ts': ['reqs'],
   'trailers.ts': ['resolved', 'prepared'],
   'useBrowse.ts': ['kept'],
+  'useMyList.ts': ['kept', 'view', 'lost'],
   'useSearch.ts': ['askable', 'answers'],
   'usage.ts': ['queue', 'profile', 'errors', 'profileAllows'],
 };
@@ -83,20 +85,29 @@ const DEVICE: Record<string, Record<string, string>> = {
     prefs: 'this phone’s saving choices (quality, Wi-Fi only, where, keep the next episode ready)',
     ticker: 'a timer (DownloadManager progress)',
     hevc: 'what this phone decodes',
-    space: 'this phone’s free space',
+    free: 'this phone’s free space',
     playedChain: 'one write at a time to the queue of offline watch time (each entry is tagged with its profile)',
     flushingPlayed: 'a flag: the queue is being sent',
     driving: 'the saves this run is taking forward (each keyed by its profile and title)',
     removing: 'copies the person removed, held 6 s for Undo (each keyed by its profile and title)',
     prefSubs: 'listeners',
-    landSubs: 'listeners',
-    likedAudio: "the app's one handler (reads the profile's own sound language when asked)",
+    newsSubs: 'listeners',
+    landing: 'copies whose last small files are on their way (each keyed by its profile and title)',
+    line: 'one after another: each knows its profile',
+    languages: "the app's one handler (reads the profile's own languages when asked)",
     carrying: 'a flag: a carry-on pass is running',
   },
-  'phone/offline/reach.ts': {pillShown: 'whether the No connection line is on screen (the screen’s)', pillSubs: 'listeners (the toasts)'},
+  'phone/offline/news.ts': {rested: 'when "No connection" was last said', delivered: 'when "Connected again" was last said'},
+  'phone/offline/reach.ts': {
+    away: 'whether Aurora is in reach',
+    since: 'when it last was',
+    timer: 'a timer (the look at the line)',
+    subs: 'listeners',
+    here: "the app's one handler (store.ts: is this title on this phone)",
+    shown: 'whether the No connection line is on screen',
+    shownSubs: 'listeners (the toasts)',
+  },
   'phone/offline/smartNext.ts': {checking: 'a flag: a look is running (it reads the active profile when it runs)'},
-  'phone/offline/ChooseSheet.tsx': {current: 'the Choose episodes sheet that is up (the screen’s; one at a time)', lastSize: 'the size last picked on this phone (a phone’s choice, like the size sheet’s)', subs: 'listeners (the sheet)'},
-  'phone/offline/SizeSheet.tsx': {current: 'the size sheet that is up (the screen’s; one at a time)', subs: 'listeners (the sheet)'},
   'phone/navigation.tsx': {lastPlayKey: 'the player screen last looked at (a route key, once per screen)'},
   'phone/remote/controller.ts': {
     remoteId: 'this phone, as a remote (the same for every profile on it)',

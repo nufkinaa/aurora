@@ -244,8 +244,12 @@ AppState.addEventListener('change', s => {
 });
 
 const fileName = (it: Saved) => `${it.id}-${it.quality}${it.audio ? `-a${it.audio}` : ''}-${it.profileId.slice(0, 12)}`;
+// (its subtitles and its poster take a moment: it stays under way until they are here, and lands once)
+const landing = new Set<string>();
 async function finish(it: Saved) {
-  driving.delete(rk(it));
+  const k = rk(it);
+  if (landing.has(k)) return;
+  landing.add(k);
   const small = (url: string, headers: Record<string, string>, name: string) => N!.fetchSmall(url, headers, name).catch(() => null);
   const got: SavedSub[] = [];
   for (const [n, t] of it.subs.entries()) {
@@ -255,6 +259,9 @@ async function finish(it: Saved) {
   const pic = artSrc(it.cover, 180).src;
   const coverFile = pic ? await small(pic.uri, pic.headers || {}, `${fileName(it)}-cover.jpg`) : null;
   const done: Partial<Saved> = {state: 'done', pct: 1, subs: got, coverFile, savedAt: Date.now(), waitingWifi: false, speed: 0, eta: 0, error: null, why: null};
+  landing.delete(k);
+  driving.delete(k);
+  if (!getFor(it.id, it.profileId)) return; // (stopped meanwhile)
   put(it, done);
   tell({kind: 'landed', it: {...it, ...done}});
 }
@@ -505,8 +512,8 @@ export async function cancelOffline(id: string) {
 
 /** Off the page at once; the files go when the Undo is over. `words`: what the toast says, null for a page
  *  that has its own Undo (keepOffline). */
-export function removeOffline(ids: string | string[], words?: string | null): void {
-  const list = (Array.isArray(ids) ? ids : [ids]).map(get).filter((c): c is Saved => !!c);
+export function removeOffline(which: string | Saved[], words?: string | null): void {
+  const list = typeof which === 'string' ? items.filter(x => x === get(which)) : which;
   if (!list.length) return;
   const timer = setTimeout(async () => {
     for (const it of list.filter(x => removing.get(rk(x)) === timer)) await removeCopy(it);

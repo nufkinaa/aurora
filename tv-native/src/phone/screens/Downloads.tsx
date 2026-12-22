@@ -164,11 +164,11 @@ export default function Downloads() {
                 {away ? <Trouble left text={`${away === 'line' ? 'No connection' : "Can't reach Aurora"}. What's on this device still plays.`} uiId="saved.rest.retry" onAgain={again} /> : null}
                 {moving.length ? (
                   <View style={s.part}>
-                    <Text style={type.row} accessibilityRole="header">
+                    <Text style={[type.row, s.over]} accessibilityRole="header">
                       On its way
                     </Text>
                     {few.map(({key, title, note, lines, ...r}) => (
-                      <TitleLine key={key} {...r} title={title} titleLines={1} sub={note} style={s.row} right={<IconBtn icon="more" says={`More about ${title}`} uiId="downloads.more" onPress={() => more(title, lines())} style={s.dots} />} />
+                      <TitleLine key={key} {...r} title={title} sub={note} style={s.row} right={<IconBtn icon="more" says={`More about ${title}`} uiId="downloads.more" onPress={() => more(title, lines())} style={s.dots} />} />
                     ))}
                     {few !== moving ? <Btn small quiet uiId="downloads.all" label={`All ${moving.length}`} onPress={() => setAll(true)} style={s.all} /> : null}
                   </View>
@@ -216,11 +216,12 @@ const Lost = ({text, again, onForget}: {text: string; again: {label: string; uiI
 
 const s = StyleSheet.create({
   root: {flex: 1},
-  part: {paddingHorizontal: space.page, marginBottom: 26},
+  part: {paddingHorizontal: space.page, marginTop: 8, marginBottom: 14},
+  over: {marginBottom: 8},
   row: {minHeight: 92},
   dots: {marginRight: -13},
   all: {alignSelf: 'flex-start', marginLeft: -12, marginTop: 4},
   lost: {minHeight: 60, paddingVertical: 6, gap: 4, borderBottomColor: colors.line},
   ways: {flexDirection: 'row', alignItems: 'center'},
-  title: {paddingHorizontal: space.page, paddingTop: 6, marginBottom: 12},
+  title: {paddingHorizontal: space.page, paddingTop: 14, marginBottom: 12},
 });

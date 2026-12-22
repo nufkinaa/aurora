@@ -23,29 +23,23 @@ export const sizeChosen = (q: OfflineQuality) => SIZES.find(s => s.id === (q ===
 export type Option = {quality: string; sizeBytes: number};
 export type Sound = {index: number; language?: string | null; title?: string | null; codec?: string | null; channels?: number; commentary?: boolean};
 
-/** The option a remembered choice stands for: that one, else the nearest smaller one, else
- *  the smallest there is (a 480p source has no 1080p; "original" may be unavailable). Null for
- *  'ask' (the sheet decides) or no options. */
+/** What a chosen size comes to for this file: that one, else the nearest smaller, else the smallest there is;
+ *  and never a copy that takes more room than the file itself. Null for 'ask', or when nothing can be made. */
 export function pickOption(options: Option[], pref: OfflineQuality): Option | null {
   if (!options.length || pref === 'ask') return null;
-  const exact = options.find(o => o.quality === pref);
-  if (exact) return exact;
-  const rank = (q: string) => (q === 'original' ? 9999 : Number(q) || 0);
-  const want = rank(pref);
-  const below = options.filter(o => rank(o.quality) <= want).sort((a, b) => rank(b.quality) - rank(a.quality));
-  if (below.length) return below[0];
-  return [...options].sort((a, b) => rank(a.quality) - rank(b.quality))[0];
+  const rank = (o: Option) => (o.quality === 'original' ? 9999 : Number(o.quality) || 0);
+  const down = [...options].sort((a, b) => rank(b) - rank(a));
+  const want = pref === 'original' ? 9999 : Number(pref);
+  const pick = down.find(o => rank(o) <= want) || down[down.length - 1];
+  return rank(down[0]) === 9999 && down[0].sizeBytes > 0 && down[0].sizeBytes <= pick.sizeBytes ? down[0] : pick;
 }
 
-/** The sizes as they are asked for, each with the room it takes; two that come to the same copy are one. */
+/** The sizes, each with the room it takes here. All of them, as the answer is for every download; none when
+ *  this file can only be had in one. */
 export function sizeRows(options: Option[], times = 1) {
-  const seen = new Set<string>();
-  return SIZES.flatMap(s => {
-    const o = pickOption(options, s.id);
-    if (!o || seen.has(o.quality)) return [];
-    seen.add(o.quality);
-    return [{id: s.id, label: s.label, sub: s.id === 'original' ? s.sub : null, size: o.sizeBytes ? fmtSize(o.sizeBytes * times) : ''}];
-  });
+  const rows = SIZES.map(s => ({...s, copy: pickOption(options, s.id)}));
+  if (new Set(rows.map(r => r.copy?.quality)).size < 2) return [];
+  return rows.map(({id, label, sub, copy}) => ({id, label, sub: id === 'original' ? sub : null, size: copy!.sizeBytes ? fmtSize(copy!.sizeBytes * times) : ''}));
 }
 
 export const fmtSize = (b: number): string => {

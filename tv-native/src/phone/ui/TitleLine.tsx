@@ -47,7 +47,7 @@ export default function TitleLine({title, sub, detail, poster, share, width, tit
             {title}
           </Text>
           {sub ? (
-            <Text style={type.small} numberOfLines={2}>
+            <Text style={[type.small, share !== undefined && s.news]} numberOfLines={2}>
               {sub}
             </Text>
           ) : null}
@@ -69,5 +69,7 @@ const s = StyleSheet.create({
   go: {flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 13},
   pic: {width: W, height: W * 1.5, borderRadius: radius.mark, backgroundColor: colors.picture},
   words: {flex: 1, minWidth: 0},
+  // (how far it is, is what one came to see)
+  news: {color: colors.textDim},
   track: {marginTop: 8},
 });

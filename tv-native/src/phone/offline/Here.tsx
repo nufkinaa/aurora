@@ -30,7 +30,7 @@ function Room({bytes, free, watched}: {bytes: number; free: number; watched: Sav
         <Text style={[type.row, s.grow]} accessibilityRole="header">
           On this device
         </Text>
-        {n ? <Btn small quiet uiId="downloads.clearwatched" label={`Remove ${n} watched`} onPress={() => removeOffline(watched.map(c => c.id), `Removed ${n} watched`)} style={s.clear} /> : null}
+        {n ? <Btn small quiet uiId="downloads.clearwatched" label={`Remove ${n} watched`} onPress={() => removeOffline(watched, `Removed ${n} watched`)} style={s.clear} /> : null}
       </View>
       {free ? <Track share={bytes / (bytes + free)} style={s.track} /> : null}
       <Text style={type.small}>{`${fmtSize(bytes)} used${free ? `, room for ${fmtSize(free)}` : ''}`}</Text>
@@ -62,7 +62,7 @@ export const menuHere = (i: HereItem, play: Play, told?: Told) => {
           icon: 'trash',
           label: one ? 'Remove from this device' : 'Remove them all',
           uiId: 'saved.remove',
-          onPress: () => removeOffline(i.eps.map(e => e.id), one ? undefined : `Removed ${i.eps.length} episodes of ${i.title}`),
+          onPress: () => removeOffline(i.eps, one ? undefined : `Removed ${i.eps.length} episodes of ${i.title}`),
         },
       ]}
     />,
@@ -101,14 +101,14 @@ function Episode({c, out, facts, play}: {c: Saved; out: boolean; facts: string; 
       {out ? (
         <Btn small quiet label="Undo" onPress={() => keepOffline([c])} />
       ) : (
-        <IconBtn icon="close" small says={`Remove ${code(c)}`} uiId="saved.remove" onPress={() => removeOffline(c.id, null)} />
+        <IconBtn icon="close" small says={`Remove ${code(c)}`} uiId="saved.remove" onPress={() => removeOffline([c], null)} />
       )}
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  head: {paddingHorizontal: space.page, paddingTop: 10, paddingBottom: 18},
+  head: {paddingHorizontal: space.page, paddingTop: 14, paddingBottom: 18},
   title: {flexDirection: 'row', alignItems: 'center', minHeight: size.tap},
   grow: {flex: 1},
   clear: {marginRight: -12},

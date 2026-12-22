@@ -27,15 +27,17 @@ describe('the size', () => {
     expect(pickOption(options.slice(1), 'original')?.quality).toBe('720');
     expect(pickOption([{quality: '720', sizeBytes: 1}], '480')?.quality).toBe('720');
     expect(pickOption([], '720')).toBeNull();
+    // (a smaller picture that takes more room than the film itself helps nobody)
+    expect(pickOption([{quality: 'original', sizeBytes: GB}, {quality: '720', sizeBytes: 1.1 * GB}], '720')?.quality).toBe('original');
   });
-  test('the question: a size each with its room, two that are the same copy once', () => {
+  test('the question: every size with its room; none when there is nothing to choose', () => {
     expect(sizeRows(options).map(r => [r.label, r.size])).toEqual([
       ['Best', '4.0 GB'],
       ['Good', '1.0 GB'],
       ['Smaller', '512 MB'],
     ]);
     expect(sizeRows(options, 3)[0].size).toBe('12 GB');
-    expect(sizeRows([options[2]]).map(r => r.label)).toEqual(['Best']);
+    expect(sizeRows([options[2]])).toEqual([]);
   });
   test('room: the size and 5% to spare; unknown free space never blocks', () => {
     expect([roomFor(1000, 2000), roomFor(1000, 1040), roomFor(1000, 0)]).toEqual([true, false, true]);

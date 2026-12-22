@@ -26,9 +26,9 @@ export const standing = (o: {here: boolean; job: boolean; wish: boolean; onServe
   o.here ? 'saved' : o.job ? 'saving' : o.wish ? 'wished' : o.onServer ? 'ready' : 'later';
 export const tickable = (r: Pick<ChooseRow, 'st'>) => r.st === 'ready' || r.st === 'later';
 
-/** The room one takes: the file itself, or what its length comes to. */
+/** The room one takes: the file itself, or what its length comes to when that is less. */
 export const bytesAt = (r: Pick<ChooseEp, 'duration' | 'sizeBytes'>, quality: string, usual = 0): number =>
-  quality === 'original' || quality === '1080' ? r.sizeBytes || 0 : Math.round((((KBPS[quality] || KBPS[720]) * 1000) / 8) * (r.duration || usual));
+  quality === 'original' || quality === '1080' ? r.sizeBytes || 0 : Math.min(r.sizeBytes || Infinity, Math.round((((KBPS[quality] || KBPS[720]) * 1000) / 8) * (r.duration || usual)));
 
 /** How long most of them are, for the ones nobody has measured. */
 export const usualSecs = (eps: Pick<ChooseEp, 'duration'>[]) => {
