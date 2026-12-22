@@ -244,6 +244,8 @@ const publicJob = (j) => ({
   approvedAt: j.approvedAt || null, doneAt: j.doneAt || null,
   // Why it's waiting for an admin, and whether the queue started it by itself.
   holdReason: j.holdReason || null, autoApproved: !!j.autoApproved,
+  // …for room on the drive: it goes on by itself, nobody has to say yes
+  diskFull: j.status === "pending" && !!j.diskHold,
   // Whether the requester has opened it since it finished, whether smart downloads
   // queued it, and the library id the finished file was indexed under (what "Play" on
   // the downloads page needs). WHO requested it stays server-side (publicJobFor
@@ -1427,7 +1429,7 @@ const attemptFailed = (job, rec, att, message, code = null) => {
     promote(job, rec, "failed", `The first source failed (${message}); carrying on with the second.`);
     return;
   }
-  const kind = dlfallback.classifyError(code, message);
+  const kind = dlfallback.classifyError(code, message, roomFor(job));
   if (kind === "disk") return holdForDisk(job, message);
   // (three times at most: an engine that keeps saying "already there" while
   // nothing of ours is there is treated like any other failure)
@@ -1436,6 +1438,14 @@ const attemptFailed = (job, rec, att, message, code = null) => {
     kind: kind === "broken" ? "fake" : "failed",
     why: kind === "broken" ? `the copy's data was damaged (${message})` : message,
   });
+};
+
+// Is there room for the rest of it, where it comes in and where it goes? null: unknown.
+const roomFor = (job) => {
+  const left = Math.max(0, (Number(job.sizeBytes) || 0) * (1 - (job.progress || 0))) + 500e6;
+  const spaces = [aria2.STAGING_ROOT, job.destRoot || destRoot(job.type)].filter(Boolean).map(disk.spaceSync);
+  if (spaces.some((s) => s && s.free < left)) return false;
+  return spaces.every(Boolean) ? true : null;
 };
 
 // The drive filled up under a running download: it waits, with what it has, for an

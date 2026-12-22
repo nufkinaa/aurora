@@ -40,6 +40,7 @@ file's git history.
 - **The TV's own home screen**: a film pressed there opens wherever Aurora was left, not only when it stood on Home.
 - **One wording when the server is away**, "Can't reach Aurora", on the website, the TV and the phone (it was said in sixteen ways). The time a film ends is said only when the film is here.
 - On a machine that is on the network twice, Aurora names the address devices should use, and AirPlay uses it. (The house PC was on a weak and a strong Wi-Fi at once and gave out the weak one.)
+- A release whose file names are too long for Windows no longer counts as "the disk is full" (with an alert to the admin): the next copy is taken at once. When the disk really is full, the page says "Waiting for room on the disk", not that the admin has to say yes.
 - Wrapped counts "Silo S3E1" as Silo, with its picture. On the TV it is the gold star in the menu at the left until the year ends.
 - Continue Watching on the TV shows the title's own picture. It was the frame you stopped at, and that was often black.
 - **Children mode keeps a parent's own to itself**: on a parent's account a child no longer sees what the parent watched, searched for, or is told somebody loved. A TV that was paired again no longer loses the age limit.

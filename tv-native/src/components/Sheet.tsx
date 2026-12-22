@@ -122,7 +122,7 @@ const styles = StyleSheet.create({
   // reaches past the words by what a line's white needs, and gives it back as padding
   body: {flexGrow: 0, flexShrink: 1, marginHorizontal: -13, marginTop: spacing.md - 4, marginBottom: -LIST_FADE.end},
   footer: {marginTop: spacing.lg, gap: 10},
-  say: {color: colors.text, fontSize: fontSize.body, lineHeight: 24},
+  say: {color: colors.text, fontSize: fontSize.body, lineHeight: 24, marginBottom: 10},
   faint: {color: colors.textDim, fontSize: 15, lineHeight: 22, marginTop: spacing.sm},
   wrong: {color: colors.bad, marginTop: spacing.sm},
   group: {color: colors.textDim, fontSize: 15, lineHeight: 20, fontWeight: '600', marginTop: spacing.md, marginBottom: 4},

@@ -21,6 +21,7 @@ test('when it is there, never more exact than anybody knows', () => {
   ]);
   expect(whenWords(job('a', {status: 'pending'}), 'Dana')).toBe('Waiting for Dana to say yes');
   expect(whenWords(job('a', {status: 'pending'}))).toBe('Waiting for the admin to say yes');
+  expect(whenWords(job('a', {status: 'pending', diskFull: true}), 'Dana')).toBe('Waiting for room on the disk');
   expect(whenWords(job('a'))).toBe('Looking for a good copy');
 });
 

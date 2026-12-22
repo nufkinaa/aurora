@@ -203,10 +203,13 @@ const checkProbe = (facts, job, sizeBytes = 0) => {
 // another copy will not help), "broken" (this copy's data or details are bad:
 // blocklist it), "dup" (the torrent is already in the engine: join it), "source" (it
 // simply did not work: try another copy).
-const classifyError = (code, message = "") => {
+// 16, 17 and 18 only say that a file could not be made or written: a full drive does
+// that, and so does a name too long for Windows. `room`: whether there is room (null: unknown).
+const classifyError = (code, message = "", room = null) => {
   const c = Number(code);
   const m = String(message || "");
-  if ([9, 16, 17, 18].includes(c) || /disk space|no space left|disk full|ENOSPC/i.test(m)) return "disk";
+  if (c === 9 || /disk space|no space left|disk full|ENOSPC/i.test(m)) return "disk";
+  if ([16, 17, 18].includes(c)) return room ? "source" : "disk";
   if ([10, 25, 26, 27, 32].includes(c) || /checksum|bencode|malformed|corrupt/i.test(m)) return "broken";
   if ([11, 12].includes(c) || /already registered|same (file|infohash)/i.test(m)) return "dup";
   return "source";

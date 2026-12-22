@@ -320,6 +320,7 @@ test("the disk fills up mid-download: the job waits for room (never failed, neve
   const job = jobOf(j.id);
   assert.equal(job.status, "pending");
   assert.equal(job.diskHold, true);
+  assert.equal(downloads.list().find((x) => x.id === j.id).diskFull, true, "the pages say what it waits for");
   assert.match(job.holdReason, /disk is full/);
   assert.equal(job.infoHash, A, "the same copy: another one would not fit either");
   assert.equal(lookups, 0);

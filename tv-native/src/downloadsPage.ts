@@ -21,6 +21,7 @@ const about = (secs: number) => {
 /** When it is there, or what it waits for. */
 export const whenWords = (j: MyDownload, admin = 'the admin'): string => {
   if (j.status === 'done') return 'Almost ready';
+  if (j.diskFull) return 'Waiting for room on the disk';
   if (j.status === 'pending') return `Waiting for ${admin} to say yes`;
   if (j.status === 'approved') return j.retryAt ? 'No copy yet. Aurora keeps looking.' : 'Waiting for its turn';
   if (j.replaceWait) return 'Ready. It takes over when nobody is watching the old one.';

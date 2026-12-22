@@ -794,6 +794,8 @@ export type MyDownload = DownloadJob & {
   doneAt?: string | null;
   at?: string;
   holdReason?: string | null;
+  /** waits for room on the drive, not for a yes */
+  diskFull?: boolean;
   poster?: string | null;
   quality?: string;
   imdbId?: string | null;

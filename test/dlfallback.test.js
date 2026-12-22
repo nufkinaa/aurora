@@ -123,6 +123,10 @@ test("probe: no picture, damaged, or a short small sample is not the film; a tim
 test("engine errors: disk waits, a duplicate joins, bad data is broken, the rest is the source's fault", () => {
   assert.equal(F.classifyError(9, "not enough disk space"), "disk");
   assert.equal(F.classifyError(null, "No space left on device"), "disk");
+  const long = "Failed to open the file C:/a/very/long/path.mkv, cause: The system cannot find the path specified.";
+  assert.equal(F.classifyError(16, long, true), "source", "there is room: the name was too long for Windows");
+  assert.equal(F.classifyError(16, long, false), "disk");
+  assert.equal(F.classifyError(16, long), "disk", "unknown: it waits rather than fails");
   assert.equal(F.classifyError(12, "InfoHash already registered"), "dup");
   assert.equal(F.classifyError(26, "torrent is corrupted"), "broken");
   assert.equal(F.classifyError(32, "checksum validation failed"), "broken");
