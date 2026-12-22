@@ -6,6 +6,8 @@
          picture-in-picture, links that open the app, and none of the TV's
          launcher rows / global search / boot job. -->
 
+    <!-- (that job stays after a restart of the phone) -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Wi-Fi-only saving to the phone (the offline downloads) asks what the line is -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -126,6 +128,12 @@
         android:name="com.auroratv.phone.OfflineSaveService"
         android:exported="false"
         android:foregroundServiceType="dataSync" />
+      <!-- "Troy is ready to watch" while Aurora is closed: asked every three hours (HomeScreenJob.kt).
+           Only the system's job scheduler can bind it. -->
+      <service
+        android:name=".HomeScreenJob"
+        android:permission="android.permission.BIND_JOB_SERVICE"
+        android:exported="true" />
       <!-- Hears the result of a quiet update (UpdateResultReceiver.kt). -->
       <receiver android:name=".UpdateResultReceiver" android:exported="false" />
       <provider

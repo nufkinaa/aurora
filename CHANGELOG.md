@@ -41,6 +41,7 @@ file's git history.
 - **Two films of one name** ("Dune", 1984 and 2021) each get their own folder, picture and words. A new one used to land in the other's folder and count as another version of it.
 - **A download that waits for tomorrow** no longer holds room on the disk, and starts at once when somebody picks a copy that is there now, or is about to watch it. "Make room" never offers the version somebody chose or is in the middle of.
 - On the TV a button gives under OK, in the same frame.
+- The phone says "Troy is ready to watch" while Aurora is closed too. It only did so while it was open.
 - **In the player on the TV and the phone**: another language goes on from the same second (it could go back to the beginning when the server was busy); a lighter picture keeps its 5.1; "Skip intro is at the wrong place" also takes that button away from the episode; watching together, everybody gets the file of the one who leads; back into a film that had just ended from the phone, and it plays.
 - The last way to sign in cannot be taken off an account by accident.
 - Fixed: somebody who asked for a profile with only an email could not sign in after the yes. A picture size Windows held for a moment was counted as broken for ten minutes.
