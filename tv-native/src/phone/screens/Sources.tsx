@@ -3,8 +3,7 @@
 // warnings; Save (to the server's library — the row's main action) and Stream
 // (play it now from the swarm). A copy made before the film is out at home
 // asks first, in the site's words (releaseWords.ts EARLY_CONFIRM). A row that
-// is downloading, queued or already saved says so and sorts to the top, as on
-// the TV (screens/Sources.tsx, whose rules these are).
+// is downloading, queued or already saved says so and sorts to the top.
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ActivityIndicator, FlatList, StyleSheet, Text, View} from 'react-native';
 import {useRoute, RouteProp} from '@react-navigation/native';
@@ -14,7 +13,7 @@ import {useApp} from '../../AppContext';
 import {cancelQuestion} from '../../downloadsLogic';
 import {fallbackSources, streamPlayItem} from '../../playBest';
 import {EARLY_CONFIRM, heroRelease, isEarly, ReleaseStatus, sourceBadge} from '../../releaseWords';
-import {FormatPills, wordsTags} from '../../components/FormatPills';
+import {FormatPills, wordsTags} from '../ui/FormatPills';
 import {openActions} from '../../overlay';
 import {showToast} from '../../toast';
 import type {RootStackParamList} from '../../navigation';
@@ -213,7 +212,7 @@ export default function Sources() {
           {'  '}
           <Text style={{color: seedColor, fontWeight: '800'}}>{`▲ ${s.seeders}`}</Text>
         </Text>
-        <FormatPills formats={s.formats} size="phone" />
+        <FormatPills formats={s.formats} />
         {wordsTags(s.tags, s.formats).length ? (
           <Text style={st.tags} numberOfLines={1}>
             {wordsTags(s.tags, s.formats).join(' · ')}

@@ -16,12 +16,11 @@ const FORMAT_TAGS = ['DV', 'HDR', 'Atmos', 'TrueHD', 'DTS-HD', 'DTS', 'DD+'];
 export const wordsTags = (tags: string[] | null | undefined, formats: string[] | null | undefined) =>
   (tags || []).filter(t => !Array.isArray(formats) || !FORMAT_TAGS.includes(t));
 
-export function FormatPills({formats, size = 'tv'}: {formats?: string[] | null; size?: 'tv' | 'phone'}) {
+export function FormatPills({formats}: {formats?: string[] | null}) {
   const list = (formats || []).filter(Boolean);
   if (!list.length) return null;
-  const big = size === 'tv';
   return (
-    <View style={[st.wrap, big ? st.wrapTv : st.wrapPhone]} accessible accessibilityLabel={`Formats: ${list.join(', ')}`}>
+    <View style={st.wrap} accessible accessibilityLabel={`Formats: ${list.join(', ')}`}>
       {list.map(f => {
         const pic = PICTURE.includes(f);
         const top = TOP.includes(f);
@@ -30,12 +29,11 @@ export function FormatPills({formats, size = 'tv'}: {formats?: string[] | null; 
             key={f}
             style={[
               st.pill,
-              big ? st.pillTv : st.pillPhone,
               pic ? st.pic : st.snd,
               top && (pic ? st.picTop : st.sndTop),
               f === 'Dolby Vision' && st.dv,
             ]}>
-            <Text style={[st.text, big ? st.textTv : st.textPhone, {color: f === 'Dolby Vision' ? '#fde68a' : pic ? '#fcd34d' : '#7dd3fc'}]}>
+            <Text style={[st.text, {color: f === 'Dolby Vision' ? '#fde68a' : pic ? '#fcd34d' : '#7dd3fc'}]}>
               {f.toUpperCase()}
             </Text>
           </View>
@@ -46,12 +44,8 @@ export function FormatPills({formats, size = 'tv'}: {formats?: string[] | null; 
 }
 
 const st = StyleSheet.create({
-  wrap: {flexDirection: 'row', flexWrap: 'wrap'},
-  wrapTv: {gap: 8, marginTop: 6},
-  wrapPhone: {gap: 6, marginTop: 6},
-  pill: {borderWidth: 1, borderRadius: 6, overflow: 'hidden'},
-  pillTv: {paddingHorizontal: 9, paddingVertical: 2},
-  pillPhone: {paddingHorizontal: 7, paddingVertical: 2},
+  wrap: {flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6},
+  pill: {borderWidth: 1, borderRadius: 6, overflow: 'hidden', paddingHorizontal: 7, paddingVertical: 2},
   pic: {borderColor: 'rgba(252,211,77,0.38)'},
   snd: {borderColor: 'rgba(125,211,252,0.36)'},
   picTop: {backgroundColor: 'rgba(252,211,77,0.14)'},
@@ -60,7 +54,5 @@ const st = StyleSheet.create({
     borderColor: 'rgba(253,230,138,0.5)',
     experimental_backgroundImage: 'linear-gradient(90deg, rgba(252,211,77,0.2), rgba(244,114,182,0.16))',
   },
-  text: {fontWeight: '800', letterSpacing: 0.8},
-  textTv: {fontSize: 12},
-  textPhone: {fontSize: 10.5},
+  text: {fontSize: 10.5, fontWeight: '800', letterSpacing: 0.8},
 });
