@@ -90,6 +90,30 @@ test("folder dates: an unchanged folder keeps its files' dates without a stat; a
   } finally { fs.rmSync(ep); }
 });
 
+test("one title read anew gives what a whole walk gives: a new film, a new episode, a deleted film", () => {
+  const opts = { movies: [movies], shows: [shows], statExts: EXTS };
+  const first = scanwalk.walk(opts);
+  const same = (snap, name) => {
+    const all = scanwalk.walk(opts);
+    assert.equal(snap.hash, all.hash, name);
+    assert.deepEqual(Object.keys(snap.dirs).sort(), Object.keys(all.dirs).sort(), name);
+    assert.deepEqual({ ...snap.files }, { ...all.files }, name);
+    return snap;
+  };
+  const film = touch(movies, "Zeta (2009)", "Zeta (2009).mkv");
+  const episode = touch(shows, "Gamma", "Season 2", "Gamma S02E01.mkv");
+  try {
+    const next = same(scanwalk.patch(first, { ...opts, folders: [film, episode] }), "both named");
+    assert.equal(next.reused, 2, "the other films are not read");
+    fs.rmSync(path.dirname(film), { recursive: true });
+    same(scanwalk.patch(next, { ...opts, folders: [film] }), "the film is gone");
+    const odd = touch(root, "elsewhere", "x.mkv");
+    assert.equal(scanwalk.patch(next, { ...opts, folders: [odd] }), null, "a path that is in no library folder: walk it all");
+  } finally {
+    for (const f of [path.dirname(film), path.dirname(episode), path.join(root, "elsewhere")]) fs.rmSync(f, { recursive: true, force: true });
+  }
+});
+
 test("the scanner builds from the walk with no filesystem call of its own (statsnap answers the subtitle passes)", () => {
   const real = { readdirSync: fs.readdirSync, statSync: fs.statSync, existsSync: fs.existsSync };
   const snap = scanwalk.walk({ movies: [movies], shows: [shows], statExts: EXTS });
@@ -224,14 +248,21 @@ test("relTo answers what path.relative answers (ids depend on it)", () => {
   for (const [from, to] of cases) assert.equal(relTo(from, to), path.relative(from, to), `${from} -> ${to}`);
 });
 
-test("a scan on the main thread reads no more than before: no folder dates, no subtitle dates", () => {
-  const real = { statSync: fs.statSync, readdirSync: fs.readdirSync };
-  let stats = 0, reads = 0;
-  fs.statSync = (...a) => { stats++; return real.statSync(...a); };
-  fs.readdirSync = (...a) => { reads++; return real.readdirSync(...a); };
-  try { scanner.scan(); } finally { Object.assign(fs, real); }
-  const videos = scanner.index.movies.length + scanner.index.shows.reduce((n, s) => n + s.episodeCount, 0);
-  assert.ok(reads <= 8, `${reads} listings`);
-  // every video once, plus the extra episode the show index does not count
-  assert.ok(stats <= videos + 2, `${stats} stats for ${videos} videos`);
+test("scan(path) reads the roots and that title's folders, nothing else, and the index shows the change", () => {
+  scanner.scan();
+  const film = touch(movies, "Eta (2011)", "Eta (2011).mkv");
+  const real = fs.readdirSync;
+  const read = [];
+  fs.readdirSync = (d, ...a) => { read.push(path.relative(root, d)); return real(d, ...a); };
+  try {
+    scanner.scan(film);
+    assert.deepEqual(read.sort(), ["movies", path.join("movies", "Eta (2011)"), "shows"]);
+    assert.ok(scanner.idForPath(film));
+    fs.rmSync(path.dirname(film), { recursive: true });
+    scanner.scan(film);
+    assert.equal(scanner.idForPath(film), null);
+  } finally {
+    fs.readdirSync = real;
+    fs.rmSync(path.dirname(film), { recursive: true, force: true });
+  }
 });
