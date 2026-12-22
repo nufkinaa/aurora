@@ -21,7 +21,7 @@ python docs/brand/tools/build.py            # the SVG files here
 python docs/brand/tools/build.py install    # the same, then every icon in the website and the apps
 ```
 
-Needs Python with Pillow, and Chrome or Edge. The install writes the web icons and notification badge (`public/`), the Android launcher icons and TV banner (`tv-native/android/app/src/main/res/`), the TV rail's mark (`tv-native/src/assets/`), and the logo inside `index.html`, `components.css`, `admin.html` and `browser.html`. In those files it is a `data:` URI on a line that ends with `/* brand:mark */`: keep that comment, and do not edit the URI by hand.
+Needs Python with Pillow, and Chrome or Edge. The install writes the web icons and notification badge (`public/`), the Android launcher icons and TV banner (`tv-native/android/app/src/main/res/`), the TV rail's mark (`tv-native/src/assets/`), and the logo inside `index.html`, `components.css` and `browser.html`. In those files it is a `data:` URI on a line that ends with `/* brand:mark */`: keep that comment, and do not edit the URI by hand.
 
 After a change to the apps' files, raise `versionCode` before releasing: Android launchers keep the old icon for the same version.
 

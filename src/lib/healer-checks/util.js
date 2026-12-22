@@ -65,14 +65,14 @@ const median = (arr) => pct(arr, 50);
 
 const hourKey = (t) => `${dayKey(t)}T${String(new Date(t).getHours()).padStart(2, "0")}`;
 
-// Where a person is sent: the exact button, by the action's own title.
+// The button a finding offers (Admin → Server → Checks), by the action's own title.
 const pressFor = (actionId) => {
   let title = actionId;
   try {
     const a = require("../adminactions")._internals.ACTIONS.find((x) => x.id === actionId);
     if (a) title = a.title;
   } catch {}
-  return { action: actionId, label: `Server → Actions → ${title}` };
+  return { action: actionId, label: title };
 };
 
 module.exports = { PATH_WIN, PATH_POSIX, fmtBytes, fmtAge, fmtMs, plural, normalizeMessage, topMessages, worst, median, pct, dayKey, hourKey, pressFor };

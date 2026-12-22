@@ -2,7 +2,7 @@
 // the library reads it through /clipwave/v1 (routes/clipwave.js) with
 // `Authorization: Bearer <key>`. elia: "give me option in settings to create
 // auth token for that api" — the admin makes and removes them in the admin
-// panel (Server → Clipwave access).
+// panel (Server → Clipwave keys).
 //
 // A key opens the WHOLE library read-only (every film and episode, their
 // subtitles, their files) and nothing else: no profile, no history, no admin

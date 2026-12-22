@@ -274,7 +274,6 @@ test("downloads: success and failure over the last days, time to finish, second 
   const f = S.judgeDownloads(n);
   assert.equal(f.length, 1, "one failure in four is not a finding; the three-day-old request is");
   assert.match(f[0].text, /1 download request has been waiting more than a day for your approval; the oldest for 3 d/);
-  assert.match(f[0].setting, /Downloads tab → Approve or Decline/);
   const bad = S.judgeDownloads({ ...n, failed: 4, pendingOld: 0, lastError: "no seeders" });
   assert.match(bad[0].text, /4 of the last 7 downloads failed — the most recent said: no seeders/);
 });

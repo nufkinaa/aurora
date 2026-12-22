@@ -194,7 +194,7 @@ test("the backups check: a stale backup starts ONE backup through the repair; 's
   const off = await system.checkBackups({ now: NOW, store: store.useMemory(), config: {}, backup: { enabled: false }, repair: () => { throw new Error("must not be asked"); } });
   assert.equal(off.status, "info");
   // at its limit, the finding names the button
-  const lim = await system.checkBackups({ ...ctx, store: store.useMemory({ notes: { backupSameDisk: 1 } }), repair: () => ({ ran: false, state: "limit", sentence: "tried 2 times today, needs you — Server → Actions → Back up now", press: { action: "backup-now", label: "Server → Actions → Back up now" } }) });
+  const lim = await system.checkBackups({ ...ctx, store: store.useMemory({ notes: { backupSameDisk: 1 } }), repair: () => ({ ran: false, state: "limit", sentence: "tried 2 times today, needs you — Back up now", press: { action: "backup-now", label: "Back up now" } }) });
   assert.match(lim.findings[0].did, /tried 2 times today, needs you/);
   assert.equal(lim.findings[0].press.action, "backup-now");
 });
@@ -212,9 +212,9 @@ test("lock drift: installed versions against the lock file; developer-only and o
 test("update state: restart pending, dependencies out of step, an update waiting — each names its button", () => {
   const f = Y.judgeUpdates({ available: true, behind: 3, restartNeeded: true, running: "aaaaaaa1111", local: "bbbbbbb2222", drift: ["express (4.18.2 installed, 4.19.2 wanted)"] });
   const by = Object.fromEntries(f.map((x) => [x.title, x]));
-  assert.equal(by["A restart is pending"].press.label, "Server → Actions → Restart Aurora");
+  assert.equal(by["A restart is pending"].press.label, "Restart Aurora");
   assert.match(by["A restart is pending"].text, /aaaaaaa is running, bbbbbbb is on disk/);
-  assert.equal(by["Dependencies are out of step"].press.label, "Server → Actions → Install dependencies (npm install)");
+  assert.equal(by["Dependencies are out of step"].press.label, "Install dependencies (npm install)");
   assert.equal(by["An update is available"].level, "info");
   assert.match(by["An update is available"].text, /3 commits ahead/);
   assert.deepEqual(Y.judgeUpdates({ available: false, restartNeeded: false, drift: [] }), []);
