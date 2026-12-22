@@ -30,11 +30,20 @@ export const seasonName = (n: number) => (n ? `Season ${n}` : 'Specials');
 const STORY = 320;
 const inShort = (story: string | null) => (story && story.length > STORY ? `${story.slice(0, story.lastIndexOf(' ', STORY)).replace(/[\s.,;:]+$/, '')}\u2026` : story);
 
+/** Lots of lines with a hairline between those there are. */
+const lots = (...of: MenuLines[]): MenuLines =>
+  of
+    .map(l => l.filter(Boolean))
+    .filter(l => l.length)
+    .flatMap((l, i) => (i ? ['-' as const, ...l] : l));
+
 /** What is played, as a TV or a party is told. */
 const wire = (page: TitlePage, ep: Ep | null): HeroItem => {
   const {t} = page;
   const id = fileOf(t, ep)!.id;
-  return ep ? {id, title: ep.name || epName(ep), type: 'episode' as never, showId: t.lib!.id, showTitle: t.name, season: ep.season, episode: ep.episode, imdbId: t.imdbId || undefined, cover: t.poster} : {...asCard(t), id};
+  return ep
+    ? {id, title: ep.name || epName(ep), type: 'episode' as never, showId: t.lib!.id, showTitle: t.name, season: ep.season, episode: ep.episode, imdbId: t.imdbId || undefined, cover: t.poster}
+    : {...asCard(t), id};
 };
 const placeOf = (page: TitlePage, ep: Ep | null) => {
   const p = progressOf(page.t, page.state, ep);
@@ -49,14 +58,29 @@ const tvLine = (page: TitlePage, ep: Ep | null, tvs: ReturnType<typeof useDevice
     onPress: () => sendToTv(tvs, wire(page, ep), {position: placeOf(page, ep) ? Math.max(0, placeOf(page, ep) - 4) : null}),
   };
 const useTvs = () => useDevices().filter(d => d.caps?.playItem !== false);
-const wrongLine = (page: TitlePage, ep: Ep | null, uiId: string): MenuLines[number] => {
+const wrongLine = (page: TitlePage, ep: Ep | null): MenuLines[number] => {
   const file = fileOf(page.t, ep);
   const offered = !!file && replaceOffered({libraryId: file.id, kids: page.kids, torrentsOff: page.torrentsOff});
-  return offered && {icon: 'warn', label: WRONG_TITLE, uiId, onPress: () => openPanel(<ReplaceSheet libraryId={file.id} title={ep ? `${page.t.name}, ${epCode(ep)}` : page.t.name} onAll={() => openVersions(page, ep, true)} onClose={closeOverlay} />)};
+  return (
+    offered && {
+      icon: 'warn',
+      label: WRONG_TITLE,
+      uiId: ep ? 'detail.episode.replace' : 'detail.replace',
+      onPress: () => openPanel(<ReplaceSheet libraryId={file.id} title={ep ? `${page.t.name}, ${epCode(ep)}` : page.t.name} onAll={() => openVersions(page, ep, true)} onClose={closeOverlay} />),
+    }
+  );
 };
-const versionsLine = (page: TitlePage, ep: Ep | null, uiId: string): MenuLines[number] => {
+const versionsLine = (page: TitlePage, ep: Ep | null): MenuLines[number] => {
   const n = copiesOf(page.t, ep).length;
-  return ((page.canGet && !page.kids) || n > 1) && {icon: 'versions', label: 'Versions', value: n > 1 ? String(n) : null, uiId, onPress: () => openVersions(page, ep)};
+  return (
+    ((page.canGet && !page.kids) || n > 1) && {
+      icon: 'versions',
+      label: 'Versions',
+      value: n > 1 ? String(n) : null,
+      uiId: ep ? 'detail.episode.download' : 'detail.sources',
+      onPress: () => openVersions(page, ep),
+    }
+  );
 };
 
 async function together(page: TitlePage, ep: Ep | null) {
@@ -82,21 +106,25 @@ function More({page}: {page: TitlePage}) {
     <Menu
       title={t.name}
       onClose={closeOverlay}
-      lines={[
-        tvLine(page, ep, tvs),
-        place.resume && {icon: 'replay', label: 'Start from the beginning', uiId: 'detail.restart', onPress: () => page.play(ep, true)},
-        !t.isShow && {icon: 'eye', label: seen ? 'Mark as not watched' : 'Mark as watched', uiId: 'detail.watched', onPress: () => page.mark([null], !seen)},
-        t.isShow && canGet && {icon: 'bell', label: 'Get new episodes by itself', value: follows ? 'On' : 'Off', uiId: 'detail.follow', onPress: page.follow},
-        '-',
+      lines={lots(
+        [
+          tvLine(page, ep, tvs),
+          place.resume && {icon: 'replay', label: 'Start from the beginning', uiId: 'detail.restart', onPress: () => page.play(ep, true)},
+          !t.isShow && {icon: 'eye', label: seen ? 'Mark as not watched' : 'Mark as watched', uiId: 'detail.watched', onPress: () => page.mark([null], !seen)},
+          t.isShow && canGet && {icon: 'bell', label: 'Get new episodes by itself', value: follows ? 'On' : 'Off', uiId: 'detail.follow', onPress: page.follow},
+        ],
         // (a show's versions, and what is wrong with one, are its episodes': their own menus)
-        !t.isShow && versionsLine(page, null, 'detail.sources'),
-        !t.isShow && wrongLine(page, null, 'detail.replace'),
-        '-',
-        !!file && !kids && {icon: 'people', label: 'Watch together', uiId: 'detail.party', onPress: () => together(page, ep)},
-        // (on the picture itself until it has been begun)
-        place.begun && t.trailers.length > 0 && {icon: 'clapper', label: 'Trailer', uiId: 'detail.trailer', onPress: () => trailer(page)},
-        !file && canGet && !kids && (!t.isShow || !!ep) && {icon: 'play', label: 'Play without waiting', sub: 'It may stop now and then', uiId: 'detail.source.play', onPress: () => page.straight(ep)},
-      ]}
+        t.isShow ? [] : [versionsLine(page, null), wrongLine(page, null)],
+        [
+          !!file && !kids && {icon: 'people', label: 'Watch together', uiId: 'detail.party', onPress: () => together(page, ep)},
+          // (on the picture itself until it has been begun)
+          place.begun && t.trailers.length > 0 && {icon: 'clapper', label: 'Trailer', uiId: 'detail.trailer', onPress: () => trailer(page)},
+          !file &&
+            canGet &&
+            !kids &&
+            (!t.isShow || !!ep) && {icon: 'play', label: 'Play without waiting', sub: 'It may stop now and then', uiId: 'detail.source.play', onPress: () => page.straight(ep)},
+        ],
+      )}
     />
   );
 }
@@ -155,16 +183,15 @@ function EpisodeMenu({page, ep}: {page: TitlePage; ep: Ep}) {
       title={epName(ep)}
       note={inShort(ep.story)}
       onClose={closeOverlay}
-      lines={[
-        !seen && placeOf(page, ep) > 0 && {icon: 'replay', label: 'Start from the beginning', uiId: 'detail.restart', onPress: () => page.play(ep, true)},
-        {icon: 'eye', label: seen ? 'Mark as not watched' : 'Mark as watched', uiId: 'detail.episode.watched', onPress: () => page.mark([ep], !seen)},
-        ep.season > 0 && ep.episode > 1 && {icon: 'check', label: 'Watched up to here', uiId: 'detail.season.watched', onPress: () => page.mark(upTo(t, ep), true, `Watched up to ${epCode(ep)}`)},
-        '-',
-        ...device,
-        tvLine(page, ep, tvs),
-        versionsLine(page, ep, 'detail.episode.download'),
-        wrongLine(page, ep, 'detail.episode.replace'),
-      ]}
+      lines={lots(
+        [
+          !seen && placeOf(page, ep) > 0 && {icon: 'replay', label: 'Start from the beginning', uiId: 'detail.restart', onPress: () => page.play(ep, true)},
+          {icon: 'eye', label: seen ? 'Mark as not watched' : 'Mark as watched', uiId: 'detail.episode.watched', onPress: () => page.mark([ep], !seen)},
+          ep.season > 0 && ep.episode > 1 && {icon: 'check', label: 'Watched up to here', uiId: 'detail.season.watched', onPress: () => page.mark(upTo(t, ep), true, `Watched up to ${epCode(ep)}`)},
+        ],
+        [...device, tvLine(page, ep, tvs)],
+        [versionsLine(page, ep), wrongLine(page, ep)],
+      )}
     />
   );
 }

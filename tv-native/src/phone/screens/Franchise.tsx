@@ -13,6 +13,7 @@ import {openPeek} from '../../overlay';
 import {playFrom} from '../../playFrom';
 import {pushScreen} from '../../rootNav';
 import {showToast} from '../../toast';
+import {track} from '../../usage';
 import {space} from '../theme';
 import {BoneShelf} from '../ui/Bone';
 import Empty from '../ui/Empty';
@@ -29,7 +30,7 @@ const wordsOf = (i: HeroItem) => {
   const n = entryNumber(e);
   return [n ? `Part ${n}` : null, e.optional ? 'Optional' : null, e.state === 'watched' ? 'Watched' : e.year].filter(Boolean).join(' · ');
 };
-const IDS = {play: 'franchise.play', list: 'franchise.mylist', more: 'franchise.more', open: 'franchise.entry'}; // uiId
+const IDS = {play: 'franchise.next.play', list: 'franchise.next.mylist', more: 'franchise.next.more', open: 'franchise.next.open'}; // uiId
 
 export default function Franchise({route, navigation}: NativeStackScreenProps<RootStackParamList, 'Franchise'>) {
   const {id, name} = route.params;
@@ -58,6 +59,7 @@ export default function Franchise({route, navigation}: NativeStackScreenProps<Ro
   const order = (o: FranchiseOrderId) => {
     api.franchiseSetOrder(id, me, o).catch(() => showToast("That didn't work. Try again."));
     setWant(o);
+    track('feat', {f: `franchise_order_${o}`});
   };
 
   const parts = useMemo(() => (page?.entries || []).map(partOf), [page]);
@@ -77,7 +79,7 @@ export default function Franchise({route, navigation}: NativeStackScreenProps<Ro
         onScroll={top.onScroll}
         header={
           <>
-            <Head title={title} sub={page ? page.summary : null} />
+            <Head title={title} />
             {words}
             {next ? (
               <Lead

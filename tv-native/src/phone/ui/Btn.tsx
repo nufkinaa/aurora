@@ -114,7 +114,8 @@ export function Tool({icon, label, on, solid, onPress, onLongPress, uiId, says, 
       onLongPress={onLongPress}
       style={[s.tool, disabled && s.off, style]}>
       {busy ? <ActivityIndicator size={23} color={ink} style={s.toolIcon} /> : <Icon name={icon} size={23} color={ink} on={solid} />}
-      <Text style={[type.tiny, {color: ink}, s.toolWord]} numberOfLines={2} maxFontSizeMultiplier={FIXED}>
+      {/* (one long word gets smaller, it is never broken) */}
+      <Text style={[type.tiny, {color: ink}, s.toolWord]} numberOfLines={/\s/.test(label) ? 2 : 1} adjustsFontSizeToFit={!/\s/.test(label)} maxFontSizeMultiplier={FIXED}>
         {label}
       </Text>
     </Tap>

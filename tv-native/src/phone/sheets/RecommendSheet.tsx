@@ -19,6 +19,7 @@ import Tap from '../ui/Tap';
 import {colors, DISABLED, radius, size, type} from '../theme';
 import Hand, {Closer} from './Hand';
 
+const START = {start: 0, end: 0};
 type Clip = {setString(text: string): void};
 const clip = () => (TurboModuleRegistry.get('Clipboard') as unknown as Clip | null) || (NativeModules as {Clipboard?: Clip}).Clipboard;
 const plain = (v: string) =>
@@ -33,6 +34,7 @@ export default function RecommendSheet({title, imdbId}: {title: TitleLike; imdbI
   const {people, rows, picked, toggle, note, write, error, busy, send, names} = useShare(title, imdbId, () => hand.current?.());
   const {height} = useWindowDimensions();
   const [find, setFind] = useState('');
+  const [writing, setWriting] = useState(false);
   const many = (people || []).length >= MANY;
   const name = titleName(title);
   const link = shareLink(getBaseUrl(), {...title, id: title.showId || title.id, type: title.showId ? 'show' : title.type, imdbId: imdbId || title.imdbId});
@@ -69,7 +71,18 @@ export default function RecommendSheet({title, imdbId}: {title: TitleLike; imdbI
           <>
             {error ? <Text style={[type.small, s.error]}>{error}</Text> : null}
             <View style={s.foot}>
-              <Field value={note} onChangeText={write} placeholder="Add a note" accessibilityLabel="Add a note" returnKeyType="done" style={s.note} />
+              <Field
+                value={note}
+                onChangeText={write}
+                placeholder="Add a note"
+                accessibilityLabel="Add a note"
+                returnKeyType="done"
+                // (the button beside it grows: a long note shows its beginning, not its end)
+                selection={writing ? undefined : START}
+                onFocus={() => setWriting(true)}
+                onBlur={() => setWriting(false)}
+                style={s.note}
+              />
               <Btn primary label={sendLabel(names)} uiId="recommend.send" busy={busy} disabled={!names.length} onPress={send} style={s.send} />
             </View>
           </>

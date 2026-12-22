@@ -93,7 +93,7 @@ export default function Hero({item, share = 0, power, facts, small, big, ends, s
         {waiting ? <Rise /> : null}
       </AuroraHeroArt>
       {beside ? <View pointerEvents="none" style={s.shade} /> : null}
-      <Animated.View style={[s.say, !!(after || waiting) && s.sayLow, beside && s.sayBeside, {opacity: up, transform: [{translateY: up.interpolate({inputRange: [0, 1], outputRange: [10, 0]})}]}]}>
+      <Animated.View style={[s.say, !!(after || waiting) && s.sayLow, beside && s.sayBeside, beside && !!after && s.sayWide, {opacity: up, transform: [{translateY: up.interpolate({inputRange: [0, 1], outputRange: [10, 0]})}]}]}>
         <Name key={`${key} ${imdbOf(item)}`} name={item.showTitle || item.title || ''} imdb={imdbOf(item)} left={beside} />
         {shown.length ? <Facts of={shown} left={beside} /> : null}
         {small ? (
@@ -102,7 +102,7 @@ export default function Hero({item, share = 0, power, facts, small, big, ends, s
           </Text>
         ) : null}
         {big ? (
-          <Text style={[type.fact, s.big, beside && s.left]}>
+          <Text style={[type.fact, s.big, !small && shown.length > 0 && s.apart, beside && s.left]}>
             {big}
             {ends ? '\u2002\u2005' : null}
             {ends ? <Ends seconds={ends} style={s.ends} /> : null}
@@ -113,8 +113,18 @@ export default function Hero({item, share = 0, power, facts, small, big, ends, s
             {story}
           </Text>
         ) : null}
-        <View style={[s.acts, beside && s.actsBeside]}>{children}</View>
-        {after}
+        {beside && after ? (
+          // (there is no height for two rows of them)
+          <View style={s.oneRow}>
+            <View style={s.actsFirst}>{children}</View>
+            <View style={s.afterBeside}>{after}</View>
+          </View>
+        ) : (
+          <>
+            <View style={[s.acts, beside && s.actsBeside]}>{children}</View>
+            {after}
+          </>
+        )}
       </Animated.View>
     </View>
   );
@@ -236,9 +246,14 @@ const s = StyleSheet.create({
   score: {color: colors.star},
   small: {color: colors.onPicture, textAlign: 'center', marginTop: 14, fontSize: 16},
   big: {marginTop: 1, textAlign: 'center'},
+  apart: {marginTop: 12},
   ends: {color: colors.onPicture, fontSize: 16.3, fontWeight: '600', letterSpacing: 0},
   story: {color: '#d5d3e4', textAlign: 'center', marginTop: 8, fontSize: 16.6},
   acts: {alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 18},
   // (the white one keeps a width of its own, the row does not cross the screen)
   actsBeside: {alignSelf: 'flex-start', minWidth: 370},
+  sayWide: {maxWidth: 640},
+  oneRow: {flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 20},
+  actsFirst: {width: 270, flexDirection: 'row'},
+  afterBeside: {flex: 1, minWidth: 0},
 });

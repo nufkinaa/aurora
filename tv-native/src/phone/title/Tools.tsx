@@ -11,6 +11,7 @@ import {useOffline} from '../offline/store';
 import {useWishes} from '../offline/wishes';
 import {phoneNative} from '../native';
 import {Tool} from '../ui/Btn';
+import {useSideways} from '../ui/Hero';
 import Menu from '../ui/Menu';
 import {canDownload, chooseEpisodes, copyLines, copyOf, download, isHere, pressLater, shortly, wishFor} from './device';
 import {openMore, openRate, RATE_ICONS} from './More';
@@ -49,8 +50,9 @@ export default function Tools({page, listed, onList}: Props) {
     acts[k]();
   });
 
+  const beside = useSideways();
   return (
-    <View style={s.row}>
+    <View style={[s.row, beside && s.level]}>
       <Tool icon={listed ? 'check' : 'plus'} label="My List" on={listed} disabled={ready && !listable(card)} uiId="detail.mylist" onPress={press('list')} style={s.tool} />
       {canDownload() ? (
         <Tool
@@ -73,5 +75,6 @@ export default function Tools({page, listed, onList}: Props) {
 
 const s = StyleSheet.create({
   row: {alignSelf: 'stretch', flexDirection: 'row', marginTop: 12},
+  level: {marginTop: 0},
   tool: {flex: 1, minWidth: 0, paddingHorizontal: 2},
 });

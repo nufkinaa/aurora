@@ -62,5 +62,5 @@ const s = StyleSheet.create({
   note: {minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: space.page, marginBottom: 22, borderBottomWidth: 1, borderBottomColor: colors.line},
   from: {paddingVertical: 12},
   words: {flex: 1, minWidth: 0},
-  series: {color: colors.textDim},
+  series: {color: colors.textDim, fontSize: 15.6, lineHeight: 22, paddingVertical: 12},
 });

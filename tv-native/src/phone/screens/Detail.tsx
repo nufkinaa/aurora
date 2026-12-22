@@ -2,7 +2,7 @@
 // light as far as you are, one button and five tools; under it the story, the episodes, who is in it and
 // what is like it. What it knows and does: ../../title.
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {FlatList, StyleSheet, Text, View} from 'react-native';
+import {FlatList, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import {useIsFocused} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import type {HeroItem, XrayPerson} from '../../api';
@@ -47,6 +47,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
   const top = useTop();
   const barBottom = useBarBottom();
   const beside = useSideways();
+  const large = useWindowDimensions().fontScale > 1.15;
   const dock = useDockSpace();
   const toTop = () => list.current?.scrollToOffset({offset: 0, animated: true});
   const {page, setSeason, from, listed, list: setList, line, waiting, act} = usePage(route.params, navigation, live, {versions: openVersions, onWait: toTop, brief: true});
@@ -128,10 +129,16 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
   // ---- the words over the picture --------------------------------------------------------------------------------------
   const left = place.resume ? place.minutes * 60 : 0;
   const seasons = t.seasons.filter(x => x.number > 0).length;
-  const ends = !t.isShow && !place.done && !line ? left || t.length : 0;
+  const ends = !t.isShow && !place.done && !line && !waiting ? left || t.length : 0;
   const long = t.isShow ? (seasons ? `${seasons} season${seasons === 1 ? '' : 's'}` : null) : left ? `${lengthWords(left)} left` : t.length ? lengthWords(t.length) : null;
-  const facts: (Fact | null)[] = [t.score ? {score: Number(t.score).toFixed(1)} : null, t.year ? String(t.year) : null, long, ends ? {ends} : null, ...(ends ? [] : t.genres.slice(0, 2))];
-  const shownFacts = facts.filter(Boolean).slice(0, beside ? 5 : 4); // (one line of them)
+  const room = beside ? 5 : large ? 3 : 4; // (as many as fit in one line)
+  const facts: (Fact | null)[] = [
+    t.score ? {score: Number(t.score).toFixed(1)} : null,
+    t.year && !(large && ends) ? String(t.year) : null,
+    long,
+    ends ? {ends} : null,
+    ...(ends ? [] : t.genres.slice(0, 2)),
+  ];
   const small = waiting
     ? waiting.ep && [epCode(waiting.ep), waiting.ep.name].filter(Boolean).join(' · ')
     : t.lib?.unavailable?.message || line || (left && t.isShow ? `${lengthWords(left)} left, ${endsWords(left)}` : null);
@@ -151,7 +158,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
               share={waiting ? waiting.share : place.share}
               power={place.done && !waiting ? 0.45 : 1}
               waiting={!!waiting}
-              facts={waiting?.ep ? undefined : shownFacts}
+              facts={waiting?.ep ? undefined : facts.filter(Boolean).slice(0, room)}
               small={small}
               big={waiting?.words}
               after={waiting ? null : <Tools page={page} listed={listed} onList={() => setList(!listed, true)} />}>
@@ -202,6 +209,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
   );
 }
 
+const HEBREW = /^[^a-z\u0590-\u07ff]*[\u0590-\u07ff]/i;
 /** The story, as much as one reads before deciding; a press brings the rest. */
 function Story({text, waits}: {text: string; waits: boolean}) {
   const [all, setAll] = useState(false);
@@ -215,7 +223,7 @@ function Story({text, waits}: {text: string; waits: boolean}) {
   if (!text) return null;
   const long = text.length > STORY_LONG;
   const words = (
-    <Text style={[type.body, s.story]} numberOfLines={all ? undefined : STORY_LINES}>
+    <Text style={[type.body, s.story, HEBREW.test(text) && s.fromRight]} numberOfLines={all ? undefined : STORY_LINES}>
       {text}
     </Text>
   );
@@ -236,6 +244,7 @@ const s = StyleSheet.create({
   under: {height: 14},
   storyRoom: {marginHorizontal: space.page - 6, paddingHorizontal: 6, marginBottom: 22, borderRadius: radius.mark},
   story: {color: '#d5d3e4'},
+  fromRight: {textAlign: 'right'},
   bones: {marginHorizontal: space.page, marginBottom: 28, marginTop: 6, gap: 12},
   afterEpisodes: {paddingTop: 30},
 });
