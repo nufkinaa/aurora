@@ -1,7 +1,7 @@
 // A start: the screen's rate and the film's first bytes are asked for at once, and the player gets the film
 // only when the screen has settled (src/playback/parts/load.ts, arm.ts; ahead.ts).
 import {act} from 'react-test-renderer';
-import {close, film, mockServer, mockVideo, open, wait} from './player-rig';
+import {close, film, mockServer, mockVideo, open, report, start, wait} from './player-rig';
 
 const {NativeModules} = jest.requireMock('react-native') as {NativeModules: Record<string, unknown>};
 const MB = 1048576;
@@ -90,6 +90,19 @@ test('nothing is asked for ahead of a film the server copies, nor when it is swi
   await settles();
   expect(begin).not.toHaveBeenCalled();
   expect(source()).toMatchObject({startPosition: 595000}); // (still on a whole picture)
+});
+
+test('a film that stopped is opened again AT its place: its beginning is never drawn on the way', async () => {
+  await open(direct);
+  await settles();
+  await start(6000);
+  await report(700);
+  await act(async () => mockVideo.props.onError({error: {errorString: 'x', errorCode: '1'}}));
+  await wait(500);
+  expect(source()).toMatchObject({uri: expect.stringMatching(/file.f1.*g=/), startPosition: 700000});
+  const seeks = mockVideo.seeks.length;
+  await act(async () => mockVideo.props.onLoad({duration: 6000, naturalSize: {}, audioTracks: [{selected: true}]}));
+  expect(mockVideo.seeks.length).toBe(seeks);
 });
 
 test('left before it plays: what was held of it goes', async () => {

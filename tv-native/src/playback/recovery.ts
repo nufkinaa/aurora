@@ -20,7 +20,7 @@ export const STALL_MAX_REBUILDS = 2;
 export const STALL_BUDGET_MS = 5 * 60000;
 
 export type StopKind = 'film' | 'stream';
-export const STOPPED = "It didn't start again by itself. Try again from the same spot.";
+export const STOPPED = 'Aurora keeps trying, and goes on from the same spot.';
 
 const prune = (list: number[], now: number, windowMs: number) => {
   while (list.length && now - list[0] > windowMs) list.shift();
