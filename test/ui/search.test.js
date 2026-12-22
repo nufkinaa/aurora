@@ -79,6 +79,23 @@ ui.test("typing in the bar from another page opens Search and never takes the fo
   await best(page, "Test Show");
   assert.equal(await page.inputValue(WIDE), "test show", "a letter was lost on the way");
   assert.equal(await page.evaluate(() => document.activeElement.id), "find");
+  // (Down before the answer to the last letter is there: the new answer takes the focus over)
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("ArrowDown");
+  assert.equal(await page.evaluate(() => !!document.querySelector(".find-body.stale .find-best .btn-primary:focus")), true, "Down did not reach what stands there");
+  await page.waitForSelector(".find-body:not(.stale)");
+  assert.equal(await page.evaluate(() => !!document.querySelector(".find-best .btn-primary:focus")), true, "the focus fell off the page when the answer came");
+  await box.focus();
+  await page.keyboard.type("w");
+  await best(page, "Test Show");
+  // (the mouse passes over a button meanwhile: the letters still go to the field)
+  const at = await page.locator(".find-best .btn-primary").boundingBox();
+  await page.mouse.move(at.x + 20, at.y + 20);
+  await page.mouse.move(at.x + 40, at.y + 40, { steps: 4 });
+  await page.keyboard.type("x");
+  assert.equal(await page.inputValue(WIDE), "test showx");
+  await page.keyboard.press("Backspace");
+  await best(page, "Test Show");
   await page.keyboard.press("ArrowDown");
   assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), "Play");
   await page.click(".find-best .find-title");

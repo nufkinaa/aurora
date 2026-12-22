@@ -45,7 +45,7 @@ main h2 { font-size: 1.62rem; }
 .how { display: flex; gap: 28px 56px; padding: 4px 0 34px 41px; color: var(--ink-2); }
 .how b { font-size: inherit; color: var(--ink); }
 .how strong { color: #fff; font-weight: 680; overflow-wrap: anywhere; user-select: all; }
-.how a { color: var(--violet); font-weight: 620; white-space: nowrap; } .how a:hover { color: #fff; }
+.how a { color: var(--violet); font-weight: 620; white-space: nowrap; } @media (hover: hover) { .how a:hover { color: #fff; } }
 .steps { flex: 1; min-width: 0; }
 .how li { text-wrap: pretty; }
 ol.steps { display: grid; align-content: start; gap: 13px; counter-reset: n; }
@@ -72,7 +72,7 @@ ol.steps > li::before { content: counter(n); position: absolute; left: 0; color:
 #new .btn { margin-top: 24px; }
 .foot { padding-bottom: calc(44px + var(--safe-b)); color: var(--ink-3); font-size: .92rem; }
 .sums summary { padding: 8px 0; cursor: pointer; list-style: none; } .sums summary::-webkit-details-marker { display: none; }
-.sums summary:hover, .sums[open] summary { color: var(--ink); }
+.sums[open] summary { color: var(--ink); } @media (hover: hover) { .sums summary:hover { color: var(--ink); } }
 .sums dd { margin-bottom: 12px; overflow-wrap: anywhere; user-select: all; font: .88rem/1.5 ui-monospace, Consolas, monospace; }
 
 /* Every release */

@@ -14,6 +14,7 @@ import { state } from "../state.js";
 import { navigate, untilLeave, screenTimers } from "../router.js";
 import { send, onMessage } from "../ws.js";
 import { currentScope } from "../focus.js";
+import { land } from "../land.js";
 import { qrSvg } from "../qr.js";
 import { openMenu } from "../menu.js";
 import { hero, playButton, moreButton } from "../hero.js";
@@ -391,8 +392,8 @@ const room = ({ page, pid, options, first, anew }) => {
       page.replaceChildren(node);
       step = now;
       drawn = sig;
-      if (fk) page.querySelector(`[data-fk="${fk}"]`)?.focus({ preventScroll: true });
-      else if (fresh && matchMedia("(hover: hover)").matches && currentScope() === document.body) page.querySelector(".btn-primary")?.focus({ preventScroll: true });
+      if (fk) land(page.querySelector(`[data-fk="${fk}"]`));
+      else if (fresh && matchMedia("(hover: hover)").matches && currentScope() === document.body) land(page.querySelector(".btn-primary"));
     }
     paintSeats();
     paintTime();

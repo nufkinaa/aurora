@@ -6,6 +6,7 @@ import { warmOffer, warmReset, warmGo } from "./warm.js";
 import { icons } from "./icons.js";
 import { holdBack } from "./back.js";
 import { land } from "./land.js";
+import { pullAway } from "./pull.js";
 export { icons };
 
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -91,7 +92,7 @@ const iosTick = () => {
 const canVibrate = () => { try { return typeof navigator.vibrate === "function"; } catch { return false; } };
 export const haptic = (ms = 12) => {
   try {
-    if (canVibrate()) return void navigator.vibrate(ms);
+    if (canVibrate()) return void (navigator.userActivation?.hasBeenActive !== false && navigator.vibrate(ms)); // (before the first touch a browser refuses, aloud)
   } catch {}
   try { iosTick(); } catch {}
 };
@@ -498,11 +499,11 @@ if (typeof window !== "undefined" && window.addEventListener) {
 // (grids and rows fill in over several frames). Any real scroll input wins
 // immediately. Returns a stop() for the route's cleanup. (Same pattern the
 // browse grids proved out — hoisted here so Home/Search/My List share it.)
-export const restoreScrollY = (y) => {
+export const restoreScrollY = (y, forMs = 2000) => {
   if (!y) return () => {};
   const ABORT_ON = ["wheel", "touchstart", "keydown"];
   let stop = false;
-  let tries = 0;
+  const until = performance.now() + forMs;
   const give = () => {
     stop = true;
     for (const ev of ABORT_ON) window.removeEventListener(ev, give, true);
@@ -515,7 +516,7 @@ export const restoreScrollY = (y) => {
     // window.scrollTo alone is a silent no-op (see focus.js) — write both.
     document.body.scrollTop = y;
     const at = window.scrollY || document.body.scrollTop || 0;
-    if (Math.abs(at - y) > 4 && tries++ < 40) setTimeout(tick, 50);
+    if (Math.abs(at - y) > 4 && performance.now() < until) setTimeout(tick, 50);
     else give();
   };
   setTimeout(tick, 0);
@@ -529,6 +530,9 @@ export const fmtDuration = (seconds) => {
   const m = all % 60;
   return h ? (m ? `${h}h ${m}m` : `${h}h`) : `${m} min`;
 };
+
+// The public score, wherever a title says its facts: "8.0" beside a gold star.
+export const scoreMark = (n) => (+n > 0 ? el("span", { class: "score", role: "img", "aria-label": `Rated ${(+n).toFixed(1)} of 10`, html: `${icons.star}<span>${(+n).toFixed(1)}</span>` }) : null);
 
 // "ends 22:41": what a start now would mean for the evening. It follows the clock.
 const endWords = (seconds) => `ends ${new Date(Date.now() + seconds * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
@@ -694,7 +698,7 @@ let toastRoot;
 export const emptyState = ({ title = "", text = null, action = null, hint = null, compact = false, cls = "", role = null } = {}) => {
   const acts = (Array.isArray(action) ? action : action ? [action] : []).slice(0, 2).map((a, i) => {
     if (a && a.nodeType) return a;
-    const attrs = { class: `btn focusable${a.primary ?? i === 0 ? " btn-primary" : ""}`, "data-ui": a.ui || null, onclick: a.onclick || null };
+    const attrs = { class: `btn focusable${a.primary ?? i === 0 ? " btn-primary" : ""}`, "data-ui": a.ui || null, "data-again": a.label === "Try again" ? "" : null, onclick: a.onclick || null };
     return a.href ? el("a", { ...attrs, href: a.href }, a.label) : el("button", { ...attrs, type: "button" }, a.label);
   });
   return el("div", { class: `empty${compact ? " compact" : ""}${cls ? ` ${cls}` : ""}`, role },
@@ -767,8 +771,9 @@ export const toast = (message, icon = null, action = null, { quiet = false } = {
 // card: a head (title, an optional one-line note, a 40 px X), a body that is
 // the ONLY part that scrolls, and a foot that stays in view with the buttons
 // on the right — Cancel, then the one primary on the far right. On a phone
-// (720 px and under) the card is a bottom sheet with a grabber and the foot's
-// buttons stack full width, the primary on top (components.css, "Dialogs").
+// (760 px and under) the card is a bottom sheet with a grabber, pulled down to
+// put it away (pull.js), and the foot's buttons stack full width, the primary
+// on top (css/n/kit.css).
 //
 //   openDialog({ title, sub, icon, body, actions, size, ... })
 //     title    words (or nodes) for the head; also names the dialog
@@ -872,6 +877,7 @@ export const openDialog = ({
     class: `modal-backdrop ui-overlay${wrapCls ? ` ${wrapCls}` : ""}`,
     onclick: (e) => { if (e.target === wrap && dismissible) close("outside"); },
   }, card);
+  if (dismissible) pullAway(card, () => close("outside"));
   document.addEventListener("ui-back", onBack, true);
   (root || document.fullscreenElement || document.body).append(wrap);
   const pick = () => {

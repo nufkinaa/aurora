@@ -70,6 +70,7 @@ const unlockOpen = async (p, pin = "") => {
 // running app, so Back returns to it. `pick`: whose password to ask for straight away.
 export const showProfileGate = (onChosen, { dismissable = false, pick = null } = {}) => {
   let chosen = null; // whose password is being asked
+  let asked = null; // …and was, before Back
   let busy = false;
   let early = ""; // typed on the last person's face, before the field was there
   let last = null; // the person in the first place
@@ -223,7 +224,7 @@ export const showProfileGate = (onChosen, { dismissable = false, pick = null } =
 
   // ---------- the faces ----------
   const face = (p, big = false) => el("button", {
-    type: "button", class: `door-face focusable${big ? " big" : ""}${p.locked ? " locked" : ""}`, "data-ui": "profile.pick",
+    type: "button", "data-of": p.id, class: `door-face focusable${big ? " big" : ""}${p.locked ? " locked" : ""}`, "data-ui": "profile.pick",
     onclick: (e) => open(p, e.currentTarget),
   }, faceOf(p), el("span", { class: "door-name", dir: "auto" }, p.name, p.kids ? el("small", {}, "Children") : null));
 
@@ -248,10 +249,11 @@ export const showProfileGate = (onChosen, { dismissable = false, pick = null } =
       body: [el("h1", { class: "sr" }, "Who is watching?"), last ? face(last, true) : null, find, row, note],
     });
     // (a face, never the search field: a remote should not open a keyboard to pick one)
-    const first = page.node.querySelector(".door-face:not(.locked)");
+    const first = (asked && page.node.querySelector(`.door-face[data-of="${asked.id}"]`)) || page.node.querySelector(".door-face:not(.locked)");
     if (first) first.focus({ preventScroll: true });
   };
   const faces = async () => {
+    asked = chosen || asked;
     chosen = null;
     early = "";
     page.only();

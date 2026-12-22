@@ -1,6 +1,6 @@
 // Home: what you are watching, with the horizon lit as far as you are, then
 // the rows. Nobody in progress: one title picked for you.
-import { el, emptyState, icons, fmtDuration, endsAt, restoreScrollY, releaseInView } from "../ui.js";
+import { el, emptyState, icons, fmtDuration, endsAt, scoreMark, restoreScrollY, releaseInView } from "../ui.js";
 import { api, forgetWarm } from "../api.js";
 import { state } from "../state.js";
 import { hero, playButton, moreButton } from "../hero.js";
@@ -164,7 +164,7 @@ const pickSpec = (item, { onMore }) => {
     item,
     p: 0,
     facts: [
-      item.rating ? el("span", { class: "score", html: `${icons.star}<span>${item.rating}</span>` }) : null,
+      scoreMark(item.rating),
       item.year ? el("span", {}, String(item.year)) : null,
       item.duration ? el("span", {}, fmtDuration(item.duration)) : null,
       item.duration && item.type !== "show" ? endsAt(item.duration) : null,
@@ -186,6 +186,7 @@ export const renderHome = async (root) => {
   const cleanups = [];
   const pid = state.profile?.id;
   const kids = !!state.profile?.kids;
+  const madeFor = kidsTag(pid);
 
   // The page's own outline while the first answer is on its way.
   const outline = () => el("div", { "aria-hidden": "true" },
@@ -233,15 +234,19 @@ export const renderHome = async (root) => {
     warmTitle(spec.item);
   };
   paintTop(data);
-  if (!top && !data.rows.some((r) => (r.items || []).length)) {
-    screen.append(emptyState({
+  const under = el("div", {});
+  screen.append(under);
+  // Nothing at all to show: the page says so, for as long as that is true.
+  let nothing = null;
+  const paintNothing = (home) => {
+    under.className = top ? "under-hero" : "no-hero";
+    if (top || home.rows.some((r) => (r.items || []).length)) { nothing?.remove(); nothing = null; }
+    else if (!nothing) under.before(nothing = emptyState({
       title: kids ? "Nothing for this age yet" : "Nothing here yet",
       text: kids ? "Titles that fit appear here by themselves." : "Films and shows appear here as soon as they are in the library.",
     }));
-  }
-
-  const under = el("div", { class: top ? "under-hero" : "no-hero" });
-  screen.append(under);
+  };
+  paintNothing(data);
 
   // Someone is watching together right now: one line, one press to join.
   const parties = el("div", { class: "notes" });
@@ -255,7 +260,8 @@ export const renderHome = async (root) => {
   cleanups.push(onMessage("party_list", ({ parties: list }) => paintParties(list)));
 
   const rowsHost = el("div", { class: "home-rows" });
-  const promo = wrappedPromo(state.profile); // the year, until 1 January; it stands after the first row
+  const watched = [state.progress, state.streamProgress, state.episodeProgress].some((p) => p && Object.keys(p).length);
+  const promo = watched && wrappedPromo(state.profile); // the year, until 1 January; it stands after the first row
   if (promo) promo.classList.add("home-year");
   under.append(rowsHost, ...(promo ? [promo] : []), el("a", { class: "btn focusable home-choose", href: "#/choose", "data-ui": "home.choose" }, "Help me choose")); // (screens/choose.js)
 
@@ -451,6 +457,7 @@ export const renderHome = async (root) => {
     if (hold && shown.pick && fresh.pick) fresh.pick = shown.pick;
     if (!screen.isConnected) return;
     paintTop(fresh);
+    paintNothing(fresh);
     shown = { ...shown, lead: fresh.lead, pick: fresh.pick, heroKept: fresh.heroKept };
     applyFresh("quiet");
   };
@@ -522,6 +529,8 @@ export const renderHome = async (root) => {
     for (const t of ACTIVITY) document.removeEventListener(t, onActivity, { capture: true });
     clearTimeout(idleTimer);
     clearTimeout(viewTimer);
+    // (Children mode went on or off: what stood here was for somebody else)
+    if (kidsTag(pid) !== madeFor) return;
     // leaving Home ("away"): what comes back is the new answer, around the
     // place the viewer left (the shelves above it and the one they were in)
     if (fresh && pending && shown) {

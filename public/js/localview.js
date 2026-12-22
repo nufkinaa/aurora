@@ -49,7 +49,7 @@ const cardFor = (e, actions) => {
       share ? el("span", { class: "track", style: `--p:${share.toFixed(4)}` }, el("i")) : null),
     el("div", { class: "card-words", "aria-hidden": "true" },
       el("div", { class: "card-name", dir: "auto" }, nameOf(e)), el("div", { class: "card-meta", dir: "auto" }, metaWords(e) || "\u00a0"),
-      el("span", { class: "card-more", role: "button", html: icons.more, onpointerdown: (ev) => ev.stopPropagation(), onclick: (ev) => { ev.stopPropagation(); actions.menu(e, ev.currentTarget); } })));
+      el("span", { class: "card-more", role: "button", "aria-label": "More", html: icons.more, onpointerdown: (ev) => ev.stopPropagation(), onclick: (ev) => { ev.stopPropagation(); actions.menu(e, ev.currentTarget); } })));
   attachHold(play, (at) => actions.menu(e, play, { at, keys: !at }));
   return el("div", { class: "lf-card", "data-key": e.key, "data-id": e.id, "data-state": e.avail !== "ready" ? e.avail : e.status || "new" }, play);
 };

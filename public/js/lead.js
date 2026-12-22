@@ -1,6 +1,6 @@
 // One title, large: what it is and Play. The best match of a search, the next
 // film of a franchise.
-import { el, icons, posterImg, backupPosterUrl, viewWidth } from "./ui.js";
+import { el, icons, posterImg, backupPosterUrl, scoreMark, viewWidth } from "./ui.js";
 import { navigate } from "./router.js";
 import { landscapeOf } from "./components.js";
 import { openCardMenu } from "./cardmenu.js";
@@ -38,12 +38,14 @@ export const leadOf = (item, { episode = null, small = null, label = "Best match
   const more = moreButton(null, { "data-ui": ui.more });
   more.onclick = (e) => openCardMenu(more, item, {}, { keys: e.detail === 0 });
   const facts = [
-    item.rating ? el("span", { class: "score", html: `${icons.star}<span>${item.rating}</span>` }) : null,
+    scoreMark(item.rating),
     el("span", {}, show ? "Show" : "Film"),
     item.year ? el("span", {}, String(item.year)) : null,
     ...(phone ? [] : (item.genres || []).slice(0, 2).map((g) => el("span", {}, g))),
   ].filter(Boolean);
   const story = item.synopsis || item.overview;
+  // (on a phone they have a row of their own under the picture: beside it "Resume S3 E4" left no room for the rest)
+  const acts = el("div", { class: "find-acts" }, play, list, more);
   const node = el("section", { class: `find-best${phone ? " slim" : ""}`, "aria-label": label },
     el("a", { class: "find-art focusable", href: page, "data-ui": ui.open, "aria-label": item.title, onclick: () => onLeave(item) },
       art ? posterImg(art, item.title, "card-poster", "card-fallback", { w: phone ? 240 : LEAD_W, eager: true, backup: item.cover || backupPosterUrl(item) }) : el("div", { class: "card-fallback" }, item.title)),
@@ -54,12 +56,14 @@ export const leadOf = (item, { episode = null, small = null, label = "Best match
         ? el("div", { class: "find-episode" }, [`Season ${episode.season}`, episode.episode ? `Episode ${episode.episode}` : null].filter(Boolean).join(", "), episode.title ? el("span", { dir: "auto" }, episode.title) : null)
         : el("div", { class: "facts" }, ...facts),
       story && !episode ? el("p", { class: "find-story", dir: "auto" }, story) : null,
-      el("div", { class: "find-acts" }, play, list, more)));
+      phone ? null : acts),
+    phone ? acts : null);
   node._item = item;
   node._paintList = paintList;
   return node;
 };
-export const leadGhost = () => el("section", { class: `find-best${viewWidth() <= 760 ? " slim" : ""}`, "aria-hidden": "true" },
+export const leadGhost = (phone = viewWidth() <= 760) => el("section", { class: `find-best${phone ? " slim" : ""}`, "aria-hidden": "true" },
   el("div", { class: "find-art skeleton" }),
-  el("div", { class: "find-say" }, el("div", { class: "skeleton", style: "width:min(300px,90%);height:34px" }), el("div", { class: "skeleton", style: "width:min(190px,60%);height:18px;margin-top:16px" }), el("div", { class: "skeleton", style: "width:122px;height:54px;margin-top:26px" })));
+  el("div", { class: "find-say" }, el("div", { class: "skeleton", style: "width:min(300px,90%);height:34px" }), el("div", { class: "skeleton", style: "width:min(190px,60%);height:18px;margin-top:16px" }), phone ? null : el("div", { class: "skeleton", style: "width:122px;height:54px;margin-top:26px" })),
+  phone ? el("div", { class: "find-acts" }, el("div", { class: "skeleton btn-ghost" })) : null);
 

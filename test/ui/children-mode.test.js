@@ -79,6 +79,40 @@ ui.test("turning on: the first time asks who is watching and a passcode; the sec
   assert.ok(api);
 });
 
+ui.test("turned on over an open Home: nothing for grown-ups is painted meanwhile, and a page with nothing says so", { allow: [REFUSED] }, async ({ page, goto, signIn: enter, freshProfile, lib }) => {
+  await page.route(/\/api\/home(\?|$)/, async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    const child = !!res.headers()["x-aurora-kids"];
+    if (child) await new Promise((r) => setTimeout(r, 900)); // (a slow line: what stands there meanwhile is what a child sees)
+    return route.fulfill({ response: res, json: { ...body, hero: child ? [] : body.hero, rows: child ? [] : [{ id: "new", title: "New here", items: [lib.film2] }] } });
+  });
+  await enter(await freshProfile());
+  await goto("#/");
+  const film = page.locator('#app .card[aria-label^="Test Film Two"]');
+  await film.waitFor();
+  await page.evaluate(() => {
+    window.__seen = [];
+    const before = document.querySelector(".home"); // (the page the grown-up had open; the child's is drawn after it)
+    const look = () => { const now = document.querySelector(".home"); if (now && now !== before && /Test Film Two/.test(now.innerHTML)) window.__seen.push(Math.round(performance.now())); requestAnimationFrame(look); };
+    look();
+  });
+  await openFromMenu(page);
+  await pin(page).fill("2468");
+  await sheet(page).locator('[data-ui="child.on"]').click();
+  await page.getByText("Nothing for this age yet").waitFor();
+  assert.deepEqual(await page.evaluate(() => window.__seen), [], "a film for grown-ups stood on Home in Children mode");
+  await goto("#/choose");
+  await page.locator(".choosing .empty", { hasText: "Nothing for this age yet" }).waitFor();
+  await goto("#/");
+  await page.click("#face");
+  await page.click('[data-ui="child.open"]');
+  await pin(page).fill("2468");
+  await sheet(page).locator('[data-ui="child.off"]').click();
+  await film.waitFor();
+  assert.equal(await page.locator("#app .empty").count(), 0, "a page with titles does not say it has none");
+});
+
 ui.test("live on every device of the account — and only that account", { allow: [REFUSED] }, async ({ page, goto, signIn: enter, freshProfile, srv, profiles }) => {
   const mum = await freshProfile();
   await enter(mum);

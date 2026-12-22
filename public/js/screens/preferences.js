@@ -6,6 +6,7 @@ import { navigate, untilLeave, cameFrom } from "../router.js";
 import { playerPrefs, ls } from "../store.js";
 import { preferredQuality } from "../offline.js";
 import { SIZES } from "../offlinePicker.js";
+import { land } from "../land.js";
 
 const GROUPS = [
   { id: "account", label: "Account", note: () => "Name, password, Children mode", load: () => import("../settings/account.js").then((m) => m.account) },
@@ -65,13 +66,13 @@ export const renderPreferences = async (root, { group } = {}) => {
     if (mine !== turn || gone) return;
     const at = document.activeElement && main.contains(document.activeElement) ? [...main.querySelectorAll(".focusable")].indexOf(document.activeElement) : -1;
     show(kids);
-    if (at >= 0) main.querySelectorAll(".focusable")[at]?.focus({ preventScroll: true });
+    if (at >= 0) land(main.querySelectorAll(".focusable")[at]);
   };
   const open = (g) => {
     if (g === now) return;
     now = g;
     ls.set("aurora-settings-group", g.id);
-    history.replaceState(null, "", `#/preferences/${g.id}`);
+    history.replaceState(history.state, "", `#/preferences/${g.id}`);
     if (scrollY > 200) scrollTo({ top: 0 });
     draw();
   };

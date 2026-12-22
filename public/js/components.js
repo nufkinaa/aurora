@@ -9,6 +9,7 @@ import { attachRowArrows } from "./rowArrows.js";
 import { attachMenu, openCardMenu } from "./cardmenu.js";
 import { warmTitle } from "./prefetch.js";
 import { warmFirst, warmAllowed, warmScrolling } from "./warm.js";
+import { land } from "./land.js";
 
 export const openItem = (item) => {
   // A made-up card (a party to join) knows where it goes.
@@ -70,7 +71,7 @@ export const card = (item, { wide = false, eager = false, onRemove = null, remov
   const still = episode ? item.still || item.backdrop || landscapeOf(item) || item.cover : landscape ? landscapeOf(item) || item.backdrop || item.cover : item.cover || item.poster || backupPosterUrl(item);
   const node = el("button", {
     type: "button", "data-ui": "card.open",
-    class: `card focusable${landscape ? " wide" : ""}${share !== null && share >= 0.05 ? " has-track" : ""}`,
+    class: `card focusable${landscape ? " wide" : words ? " told" : ""}${share !== null && share >= 0.05 ? " has-track" : ""}`,
     "aria-label": [name, words ? words(item) : fact, mark].filter(Boolean).join(", "),
     title: item.why || null, // a suggestion says why it is here
     onclick: () => openItem(item),
@@ -84,7 +85,7 @@ export const card = (item, { wide = false, eager = false, onRemove = null, remov
     landscape ? el("div", { class: "card-words", "aria-hidden": "true" },
       el("div", { class: "card-name", dir: "auto" }, name),
       el("div", { class: "card-meta" }, fact || "\u00a0"),
-      el("span", { class: "card-more", role: "button", "data-ui": "card.more", html: icons.more }))
+      el("span", { class: "card-more", role: "button", "aria-label": "More", "data-ui": "card.more", html: icons.more }))
       : words ? el("div", { class: "card-words plain", "aria-hidden": "true" },
         el("div", { class: "card-name", dir: "auto" }, name),
         el("div", { class: "card-meta", dir: "auto" }, words(item) || "\u00a0")) : null);
@@ -270,7 +271,7 @@ export const patchShelf = (section, items, { title = null, sub = null } = {}) =>
     if (node) {
       next.classList.add("card-swap");
       node.replaceWith(next);
-      if (focused) next.focus({ preventScroll: true });
+      if (focused) land(next);
     } else scroller.append(next);
   }
   for (let i = nodes.length - 1; i >= upTo; i--) {
@@ -278,7 +279,7 @@ export const patchShelf = (section, items, { title = null, sub = null } = {}) =>
     // (a live shelf's focused card that is gone: focus to the one before it)
     const refocus = live && active && nodes[i].contains(active);
     nodes[i].remove();
-    if (refocus && scroller.lastElementChild) scroller.lastElementChild.focus({ preventScroll: true });
+    if (refocus && scroller.lastElementChild) land(scroller.lastElementChild);
   }
   scroller._rowItems = items;
   if (title != null) {

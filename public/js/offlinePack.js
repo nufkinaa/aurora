@@ -16,6 +16,7 @@ import * as offline from "./offline.js";
 import { whenIndexed, copyHere } from "./offlineUi.js";
 import { bytesAt } from "./offlineChoose.js";
 import { saveSeveral, sayBatch } from "./offlineButtons.js";
+import { land } from "./land.js";
 
 const FILM_SECS = 110 * 60; // a film / an episode whose length nobody told us
 const EP_SECS = 45 * 60;
@@ -207,6 +208,6 @@ export const openTrip = () => {
     note.hidden = some;
     if (!some) note.textContent = rows.length ? "There is no room left on this device." : "Everything you're watching is already here. Add films and shows to My List, and they come along.";
     const first = lines.find((l) => !l.node.hidden);
-    if (first && dlg.card.contains(document.activeElement)) first.node.focus({ preventScroll: true });
+    if (first && dlg.card.contains(document.activeElement)) land(first.node);
   });
 };
