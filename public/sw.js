@@ -378,6 +378,14 @@ self.addEventListener("fetch", (e) => {
     return;
   }
 
+  // Offline, the same picture kept in another size is still that picture. (Those from
+  // outside share one path: which one it is stands in `u`.)
+  const otherSize = async (at) => {
+    const which = (at.search.match(/[?&](u=[^&]*)/) || [])[1];
+    const c = await caches.open(IMG);
+    const k = (await c.keys()).find((r) => { const [path, q = ""] = r.url.slice(at.origin.length).split("?"); return path === at.pathname && (which ? q.split("&").includes(which) : true); });
+    return k ? c.match(k) : undefined;
+  };
   if (p.startsWith("/img/")) {
     e.respondWith(
       caches.match(req).then((hit) => {
@@ -394,7 +402,7 @@ self.addEventListener("fetch", (e) => {
             }
             return res;
           })
-          .catch(() => hit || Response.error());
+          .catch(async () => hit || (await otherSize(url)) || Response.error());
       }),
     );
     return;

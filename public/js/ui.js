@@ -478,7 +478,7 @@ export const posterImg = (src, title, cls = "card-poster", fallbackCls = "card-f
   }
   let retried = false;
   img.onerror = () => {
-    if (!retried) {
+    if (!retried && navigator.onLine !== false) {
       retried = true;
       setTimeout(() => {
         if (img.isConnected)
