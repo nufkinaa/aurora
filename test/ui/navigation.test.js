@@ -39,6 +39,7 @@ const ROUTES = (lib) => ({
   // none in reach the page must say so and leave, not hang or throw.
   "/discover/:type/:id": { hash: "#/discover/movie/tt0000001", lands: null, toast: "Couldn't load that title" },
   "/preferences": { hash: "#/preferences", text: "Settings" },
+  "/you": { hash: "#/you", text: "Settings" },
   "/preferences/:group": { hash: "#/preferences/devices", text: "Devices" },
   // (the teaser for a year with nothing in it, or the story over the page;
   // the words are the eyebrow's, upper case on screen)

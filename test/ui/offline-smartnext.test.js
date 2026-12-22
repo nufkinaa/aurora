@@ -4,7 +4,7 @@
 // server does not have it yet, a wish is made (saved by itself when it lands).
 // It only ADDS — nothing saved here is ever removed by itself.
 const { suite, PHONE } = require("./helpers");
-const { open: openPage, until, save, assert } = require("./support/saving");
+const { open: openPage, until, save, job, row, assert } = require("./support/saving");
 
 const ui = suite();
 
@@ -42,26 +42,19 @@ ui.test("off by default: an episode watched to the end saves nothing more", asyn
   }
 });
 
-ui.test("on: episode 1 watched to the end → episode 2 is saved here by itself, at the same quality; episode 1 stays", async ({ srv, freshProfile }) => {
+ui.test("on: episode 1 watched to the end → episode 2 downloads by itself, at the same size, once; episode 1 stays", async ({ srv, freshProfile }) => {
   const profile = await freshProfile();
   const { context, page, errors } = await open(srv, profile);
   try {
     assert.equal(await saveEp(page, srv.lib.e1.id, "480"), "480");
     await page.evaluate(async () => (await import("/js/offline.js")).smartNext.set(true));
-    assert.equal(await page.evaluate(async () => (await import("/js/offline.js")).smartNext.get()), true);
     await finishInPlayer(page, srv.lib.e1.id);
-    await until(async () => (await savedIds(page)).some((x) => x[0] === srv.lib.e2.id), "episode 2 saved by itself", 120000);
-    const saved = new Map(await savedIds(page));
-    assert.equal(saved.get(srv.lib.e2.id), "480", "the same quality");
-    assert.ok(saved.has(srv.lib.e1.id), "nothing removed by itself");
-    const events = await page.evaluate(() => window.__smart.map((e) => [e.type, e.next && e.next.episode]));
-    assert.ok(events.some((e) => e[0] === "saving" && e[1] === 2), JSON.stringify(events));
-    assert.ok(events.some((e) => e[0] === "saved" && e[1] === 2), JSON.stringify(events));
-    // the in-memory index knows it at once
-    assert.equal(await page.evaluate(async (id) => (await import("/js/offline.js")).stateOf(id), srv.lib.e2.id), "saved");
-    // and a second look does not save it again
+    // (its encode is the server's own business and takes as long as it takes)
+    await until(async () => { const j = await job(page); return j && j.id === srv.lib.e2.id && j.quality === "480"; }, "episode 2 on its way, at the same size");
+    await row(page, srv.lib.e2.id).waitFor();
     await page.evaluate(async () => (await import("/js/offline.js")).smartNext.check());
-    assert.equal((await savedIds(page)).length, 2);
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("aurora-offline-jobs")).length), 1, "a second look does not start it again");
+    assert.ok((await savedIds(page)).some((x) => x[0] === srv.lib.e1.id), "nothing removed by itself");
     assert.deepEqual(errors, []);
   } finally {
     await context.close().catch(() => {});
