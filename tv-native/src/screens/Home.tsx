@@ -35,6 +35,7 @@ import {resolvePartyRoute} from '../party';
 import {measureOnce} from '../perfTier';
 import {warmStart} from '../playback/ahead';
 import {warmItem, warmSections} from '../prefetch';
+import {overHome} from '../remote/open';
 import {restWindow} from '../rowWindow';
 import {homeUsable} from '../telemetry';
 import theme, {useTvMetrics} from '../theme';
@@ -128,9 +129,11 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
     useCallback(
       (action: 'play' | 'detail', item: HeroItem) => {
         const loose = !item.type && !item.showId && item.season != null && item.episode != null && !String(item.id).startsWith('torrent|');
-        if (action !== 'play') openItem(navigation, item);
-        else if (loose) player(item.id, `${item.showTitle || item.title} \u00b7 S${item.season} E${item.episode}`, item.title && !/^Episode \d+$/.test(item.title) ? item.title : undefined);
-        else play(item);
+        overHome(() => {
+          if (action !== 'play') openItem(navigation, item);
+          else if (loose) player(item.id, `${item.showTitle || item.title} \u00b7 S${item.season} E${item.episode}`, item.title && !/^Episode \d+$/.test(item.title) ? item.title : undefined);
+          else play(item);
+        }, action === 'play' ? item.id : undefined);
       },
       [navigation, play, player],
     ),

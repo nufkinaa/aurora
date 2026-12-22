@@ -85,3 +85,13 @@ export const goHomeOnTv = () => {
   if (navRef.canGoBack()) navRef.dispatch(StackActions.popToTop());
   return true;
 };
+
+/** Something picked on the TV's own home screen: opened over Aurora's Home, wherever Aurora was left (Home's
+ *  own pushes only work while Home is in front). `film`: when it is the one on, it goes on. */
+export const overHome = (open: () => void, film?: string) => {
+  const at = navRef.isReady() ? navRef.getCurrentRoute() : null;
+  if (!at || (at.name === 'Home' && !overlayOpen())) return open();
+  if (film && at.name === 'Player' && (at.params as {id?: string} | undefined)?.id === film) return;
+  goHomeOnTv();
+  requestAnimationFrame(open);
+};

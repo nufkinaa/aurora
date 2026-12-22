@@ -5,8 +5,9 @@
 // someone opened Aurora. Now: a start Android will refuse answers "open it
 // there" at once, and coming to the front after the wait is not a yes.
 const mockDispatch = jest.fn();
+let mockAt: {name: string; params?: object} = {name: 'Home'};
 jest.mock('../../src/rootNav', () => ({
-  navRef: {isReady: () => true, getCurrentRoute: () => ({name: 'Home'}), dispatch: (a: unknown) => mockDispatch(a), canGoBack: () => false},
+  navRef: {isReady: () => true, getCurrentRoute: () => mockAt, dispatch: (a: unknown) => mockDispatch(a), canGoBack: () => mockAt.name !== 'Home'},
 }));
 jest.mock('@react-navigation/native', () => ({
   StackActions: {push: (n: string, p: unknown) => ({type: 'push', n, p}), replace: (n: string, p: unknown) => ({type: 'replace', n, p}), popToTop: () => ({type: 'popToTop'})},
@@ -15,7 +16,7 @@ jest.mock('../../src/remote/playItem', () => ({playerParams: (a: unknown) => a})
 jest.mock('../../src/overlay', () => ({overlayOpen: () => false, closeOverlay: () => {}}));
 
 import {AppState, NativeModules} from 'react-native';
-import {playItemOnTv} from '../../src/remote/open';
+import {overHome, playItemOnTv} from '../../src/remote/open';
 import {MSG} from '../../src/remote/protocol';
 
 type Listener = (s: string) => void;
@@ -76,4 +77,22 @@ test('the timer was paused in the background and Aurora is opened much later: no
   goActive();
   expect(await p).toMatchObject({ok: false, error: 'background'});
   expect(mockDispatch).not.toHaveBeenCalled();
+});
+
+test("an entry of the TV's own home screen opens over Home wherever Aurora was left; the film that is on goes on", () => {
+  jest.useFakeTimers();
+  (globalThis as any).requestAnimationFrame = (fn: () => void) => setTimeout(fn, 16);
+  const open = jest.fn();
+  overHome(open, 'film1');
+  expect(open).toHaveBeenCalledTimes(1);
+  expect(mockDispatch).not.toHaveBeenCalled();
+  mockAt = {name: 'Player', params: {id: 'film1'}};
+  overHome(open, 'film1');
+  expect(open).toHaveBeenCalledTimes(1);
+  expect(mockDispatch).not.toHaveBeenCalled();
+  overHome(open, 'film2');
+  expect(mockDispatch).toHaveBeenCalledWith({type: 'popToTop'});
+  jest.advanceTimersByTime(20);
+  expect(open).toHaveBeenCalledTimes(2);
+  mockAt = {name: 'Home'};
 });
