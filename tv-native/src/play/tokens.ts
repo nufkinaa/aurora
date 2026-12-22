@@ -9,19 +9,14 @@ export const PLAY = {
   // the room
   night0: '#03040c',
   night1: '#080a1d',
-  night2: '#120e34',
-  night3: '#04141c',
   // a card back / a plate / a tile, all opaque (nothing in the kit blurs or blends big areas)
   tile: '#17143a',
-  tileHi: '#221d52',
   plate: '#211d50',
   plateLow: '#171439',
   pill: '#1d1947',
-  panel: '#0d0c24',
   // ink
   ink: '#f7f5ff',
   inkDim: 'rgba(232,228,255,0.72)',
-  inkFaint: 'rgba(232,228,255,0.62)',
   // the aurora (the ribbon runs green -> teal -> violet)
   green: '#5cf5b8',
   teal: '#3ad3e6',
@@ -30,13 +25,9 @@ export const PLAY = {
   // the one warm accent
   gold: '#ffd166',
   goldHi: '#fff2c2',
-  goldDeep: '#f0a23a',
   goldInk: '#2b1900',
-  // dark ink on the aurora key
-  auroraInk: '#04221c',
   // glass
   glass: 'rgba(255,255,255,0.07)',
-  glassHi: 'rgba(255,255,255,0.12)',
   line: 'rgba(255,255,255,0.13)',
   // answers (Taste and Pick together use the same three)
   yes: '#5cf5b8',
@@ -50,9 +41,6 @@ export const BURST_COLORS = ['#ffe08a', '#7ef7c9', '#b9a6ff', '#ffffff'] as cons
 // How long things take (ms). The website's numbers, except where a remote
 // needs it otherwise (said at each one).
 export const T = {
-  slam: 170, // the stamp hits the card
-  throw: 300, // the card leaves
-  rise: 300, // the next card comes up
   ribbon: 500,
   pip: 420,
   pillIn: 300,
@@ -60,6 +48,4 @@ export const T = {
   pillOut: 300,
   starStep: 70, // one star of a constellation after the other
   burst: 1700,
-  words: 300, // a line of the prize rising
-  wordsStep: 60,
 } as const;

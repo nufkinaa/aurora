@@ -265,23 +265,5 @@ describe('the deck', () => {
   test('depth and plates', () => {
     for (const left of [-1, 0, 1, 2, 3, 4, 5, 24, NaN]) expect(String(deck.depthOf(left))).toBe(web.deck.depthOf(left));
     expect([0, 1, 2, 3, 4, 9].map(deck.platesOf)).toEqual([0, 0, 0, 1, 2, 2]);
-    expect(deck.SLAM_MS).toBe(web.deck.SLAM_MS);
-  });
-
-  test('answerRun: one run — the stamp lands before the card leaves', () => {
-    const run = deck.answerRun();
-    expect(run.total).toBe(470);
-    for (const part of [run.stampIn, run.stampScale, run.travel, run.fade]) {
-      expect(rising(part.inputRange)).toBe(true);
-      expect(part.inputRange[0]).toBe(0);
-      expect(part.inputRange[part.inputRange.length - 1]).toBe(1);
-      expect(part.inputRange).toHaveLength(part.outputRange.length);
-    }
-    expect(run.stampScale.outputRange[0]).toBe(2.2);
-    expect(run.stampScale.outputRange.slice(-1)[0]).toBe(1);
-    expect(run.travel.outputRange.slice(-1)[0]).toBe(1);
-    // while the stamp is coming down the card has hardly moved
-    expect(Math.max(...run.travel.outputRange.slice(0, 3))).toBeLessThan(0.05);
-    expect(run.fade.outputRange.slice(-1)[0]).toBe(0);
   });
 });

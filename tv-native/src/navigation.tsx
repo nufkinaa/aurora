@@ -15,6 +15,8 @@ import {frameScreen} from './perfTier';
 import {focusJustMoved} from './focus';
 import {wireVoiceKey} from './voiceKey';
 import {trailScreen} from './trail'; // [report trail]
+import {useApp} from './AppContext';
+import {useFirstStop} from './useFirstStop';
 
 // EVERY SCREEN BUT HOME IS LOADED WHEN IT IS FIRST WANTED.
 //
@@ -41,6 +43,7 @@ const SCREENS = {
   Search: () => require('./screens/Search').default,
   MyList: () => require('./screens/MyList').default,
   Settings: () => require('./screens/Settings').default,
+  Watched: () => require('./screens/Watched').default,
   Downloads: () => require('./screens/Downloads').default,
   Pick: () => require('./screens/Pick').default,
   WhatsNew: () => require('./screens/WhatsNew').default,
@@ -89,7 +92,8 @@ export type RootStackParamList = {
   WhatsNew: undefined;
   Pick: undefined;
   Downloads: undefined;
-  Taste: undefined;
+  // `first`: somebody new's one page before their first Home (useFirstStop.ts)
+  Taste: {first?: boolean} | undefined;
   Wrapped: undefined;
   // [household] "From people you know" — Show all (`tab`: which one opens)
   Household: {tab?: 'forYou' | 'sent'} | undefined;
@@ -99,6 +103,8 @@ export type RootStackParamList = {
   Calendar: undefined;
   // Children mode (childMode.ts): turn it on, change who is watching, leave it
   ChildMode: undefined;
+  // Settings: what you've watched
+  Watched: undefined;
   // A show with `season` and `episode` opens at that episode. `save`: Play was pressed on a list, for that
   // episode or for the film; the page carries it out. `play` (the phone): it presses its own Play once.
   Detail: {item: HeroItem; play?: boolean; save?: boolean};
@@ -148,12 +154,15 @@ export default function AppNavigator() {
   useEffect(() => warmScreens(), []);
   // the remote's search / voice key opens Search, listening (voiceKey.ts)
   useEffect(() => wireVoiceKey(), []);
+  const first = useFirstStop(useApp().profileId);
+  if (first === null) return <Night />;
   return (
     <View style={styles.root}>
       <Night />
       <NavigationContainer
         ref={navRef}
         theme={navTheme}
+        initialState={first ? {routes: [{name: 'Taste', params: {first: true}}]} : undefined}
         // The frame monitor (perfTier.ts) tags what it counts with the screen
         // on show.
         onReady={() => {
@@ -190,6 +199,7 @@ export default function AppNavigator() {
         <Stack.Screen name="Browse" getComponent={SCREENS.Browse} />
         <Stack.Screen name="MyList" getComponent={SCREENS.MyList} />
         <Stack.Screen name="Settings" getComponent={SCREENS.Settings} />
+        <Stack.Screen name="Watched" getComponent={SCREENS.Watched} />
         <Stack.Screen name="Search" getComponent={SCREENS.Search} />
         <Stack.Screen name="WhatsNew" getComponent={SCREENS.WhatsNew} />
         <Stack.Screen name="Pick" getComponent={SCREENS.Pick} />

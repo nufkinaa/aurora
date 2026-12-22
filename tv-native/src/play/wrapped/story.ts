@@ -1,14 +1,8 @@
-// Aurora Wrapped on the TV — what each chapter says and when its pieces
-// arrive. PURE: the screen (screens/Wrapped.tsx) keeps the clock, the chapters
-// (./Chapters.tsx) draw; this file turns the server's answer into the words
-// and numbers of the story, once, and says how long each chapter is.
-//
-// The words are the website's (public/js/screens/wrapped.js) and the rules
-// are ../wrappedRules.ts — nothing is decided twice.
+// What each page of Wrapped says, how high its light stands and when its pieces come. Pure. The words are the
+// website's (public/js/screens/wrapped.js); what a year has to say is ../wrappedRules.ts.
 import {
   Award,
   awardsFor,
-  BoardPlace,
   Chapter,
   chaptersFor,
   clock,
@@ -19,315 +13,237 @@ import {
   hoursFelt,
   interventionFor,
   ladderFor,
+  ordinal,
   primeDay,
   primeHour,
   rankFor,
   share,
   SkyLayout,
   skyLayout,
-  Stamps,
   stampsFor,
-  TYPE_IDS,
-  ViewerType,
   viewerType,
   WrappedStats,
 } from '../wrappedRules';
+import {track} from '../../theme';
+
+export type Page = {
+  id: Chapter;
+  // the show moves on after this long; 0: it stays
+  ms: number;
+  // when each next piece arrives, in ms (beat 0 is what the page opens with)
+  beats: number[];
+  // how high the light of the year stands: 1 is all of it
+  light: number;
+  small?: string;
+  title?: string;
+  lines: string[];
+  // what is read out
+  say: string;
+};
+export type Place = {rank: number; name: string; poster: string | null; hours: string};
+export type Story = {
+  pages: Page[];
+  byHour: number[] | undefined;
+  hours: {value: string; unit: string};
+  climb: {rungs: number; mine: number} | null;
+  top: Place[];
+  genres: {name: string; fill: number; pct: string}[];
+  week: {values: number[]; top: number | null};
+  sky: SkyLayout;
+  longest: {clock: string; hours: number} | null;
+  stamps: {shown: number; card: string; free: string; foot: string} | null;
+  awards: Award[];
+  type: {name: string; stars: [number, number][]; lines: [number, number][]};
+  numbers: {value: string; label: string}[];
+};
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-
-const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
-const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
-
-// "March 4" from a day ("2026-03-04"), or nothing when it is not a date
-const shortDay = (iso: string | null | undefined): string => {
-  if (!iso) return '';
-  const d = new Date(`${String(iso).slice(0, 10)}T12:00:00`);
+const many = (n: number, one: string, more = `${one}s`) => `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} ${n === 1 ? one : more}`;
+const day = (when: string | number | null | undefined): string => {
+  if (when == null || when === '') return '';
+  const d = new Date(typeof when === 'string' && /^\d{4}-\d\d-\d\d$/.test(when) ? `${when}T12:00:00` : when);
   return isNaN(d.getTime()) ? '' : `${MONTHS[d.getMonth()]} ${d.getDate()}`;
 };
-// "March 4, 2026" from the server's `since` (a time or a date)
-const longDay = (since: string | number | null | undefined): string => {
-  if (since == null || since === '') return '';
-  const d = new Date(since);
-  return isNaN(d.getTime()) ? '' : `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
-};
-// the day `n` days after `from`, as "March 4"
-const dayAfter = (from: string | null | undefined, n: number): string => {
-  if (!from) return '';
-  const d = new Date(`${String(from).slice(0, 10)}T12:00:00`);
-  if (isNaN(d.getTime())) return '';
-  d.setDate(d.getDate() + n);
-  return `${MONTHS[d.getMonth()]} ${d.getDate()}`;
-};
+/** The year a Wrapped is about: January still looks back. */
+export const yearOf = (now: Date) => (now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear());
 
-export type Place = {rank: number; name: string; poster: string | null; hours: string};
+// the stamps come down one after the other
+export const STAMP = {first: 900, step: 170};
 
-export type Story = {
-  name: string;
-  kids: boolean;
-  chapters: Chapter[];
-  sky: SkyLayout;
-  // the first and the last night of the sky, for the line under it
-  skyFrom: string;
-  skyTo: string;
-  opening: {title: string; line: string; chips: string[]};
-  hours: {eyebrow: string; value: string; unit: string; lines: string[]};
-  // the place on the household's board: the countdown's numbers (from the
-  // bottom of the field down to the place) and the ladder (no names: rungs)
-  rank: {place: BoardPlace; lead: string; of: string; count: number[]; rungs: number; mine: number} | null;
-  stamps: {card: Stamps; cardNo: number; foot: string; free: string; title: string; lines: string[]} | null;
-  awards: {eyebrow: string; header: string; list: Award[]} | null;
-  top: {name: string; poster: string | null; line: string} | null;
-  podium: {places: Place[]; rest: Place[]} | null;
-  genres: {title: string; bars: {name: string; fill: number; pct: string}[]} | null;
-  night: {title: string; hours: number[]; peak: number; week: number[]; day: number | null; line: string} | null;
-  streak: {title: string; line: string} | null;
-  longest: {clock: string; of: string; fill: number; ticks: string[]; quip: string} | null;
-  type: ViewerType;
-  typeOf: number;
-  roasts: {eyebrow: string; header: string; lines: string[]};
-  finale: {stats: {value: string; label: string}[]};
+export const storyOf = (w: WrappedStats, rawName: string | null | undefined, kids: boolean, year = yearOf(new Date())): Story => {
+  const name = String(rawName || '').trim();
+  const to = name ? `, ${name}` : '';
+  const total = w.totalSec || 0;
+  const felt = hoursFelt(total);
+  const place = rankFor(w, {kids});
+  const card = stampsFor(w, {kids});
+  const awards = awardsFor(w, {kids});
+  const type = viewerType(w, {kids});
+  const said = interventionFor(w, name || 'you', {kids});
+  const top = (w.topTitles || []).map((t, i) => ({rank: i + 1, name: t.name, poster: t.poster || null, hours: fmtH(t.sec)}));
+  const first = (w.topTitles || [])[0];
+  const genres = genreShares(w).slice(0, 5);
+  const most = primeDay(w);
+  const hour = primeHour(w);
+  const late = w.lateNightSessions || 0;
+  const sit = w.longestSession;
+  const sat = sit ? sit.watchedSec / 3600 : 0;
+  const streak = w.bestStreak || 0;
+  const since = day(w.since);
+  const stamped = STAMP.first + (card ? card.shown : 0) * STAMP.step;
+
+  const pageOf = (id: Chapter): Omit<Page, 'id' | 'say'> & {say?: string} => {
+    switch (id) {
+      case 'opening':
+        return {
+          ms: 7000, beats: [1300, 2500], light: 1,
+          title: name ? `${name},\nthis is your ${year}` : `This is your ${year}`,
+          lines: [
+            `You pressed play ${many(w.plays || 0, 'time')} on ${many(w.activeDays || 0, 'night')}${since ? ` since ${since}` : ''}.`,
+            'The light down there is yours. Every ray is an hour of your day, as high as you watched in it.',
+          ],
+        };
+      case 'hours':
+        return {ms: 8000, beats: [1700, 2500, 3400].slice(0, 1 + felt.lines.length), light: 0.7, lines: felt.lines.slice(0, 2), say: `${felt.value} ${felt.unit} watched. ${felt.lines.join(' ')}`};
+      case 'rank':
+        return {
+          ms: 8800, beats: [1500, 2500, 3600].slice(0, 1 + place!.lines.length), light: 0.45,
+          small: 'Who watched the most here',
+          title: `${ordinal(place!.rank)} of ${place!.of}`,
+          lines: place!.lines,
+        };
+      case 'top':
+        return {
+          ms: 8000, beats: [1300, 1900], light: 0.75,
+          small: 'You watched this the most',
+          title: first.name,
+          lines: [`${fmtH(first.sec)}, ${Math.round(share(first.sec, total) * 100)}% of everything${first.show ? '. One episode at a time.' : '.'}`],
+        };
+      case 'podium':
+        return {
+          ms: 7800, beats: [300, 700, 1200, 2300], light: 0.5,
+          title: 'Your top three',
+          lines: top.length > 3 ? [`Then ${top.slice(3, 5).map(t => t.name).join(' and ')}.`] : [],
+          say: `Your top three: ${top.slice(0, 3).map(t => t.name).join(', ')}.`,
+        };
+      case 'genres':
+        return {
+          ms: 7200, beats: [500], light: 0.45,
+          title: `Mostly ${genres[0].name}`,
+          lines: [`with a weakness for ${genres[1].name}`],
+          say: `Your genres: ${genres.map(g => `${g.name} ${Math.round(g.share * 100)}%`).join(', ')}.`,
+        };
+      case 'night':
+        return {
+          ms: 8400, beats: [500, 2100], light: 1.1,
+          small: 'Your hour',
+          title: most == null ? hourLabel(hour || 0) : `${DAYS[most]}, ${hourLabel(hour || 0)}`,
+          lines: [
+            late
+              ? kids
+                ? `${many(late, 'late adventure')}. We won't tell.`
+                : `${many(late, 'time')} you pressed play after midnight. We saw that.`
+              : 'In bed before midnight. Allegedly.',
+          ],
+        };
+      case 'streak':
+        return {
+          ms: 8800, beats: [800], light: 0.35,
+          title: `${many(streak, 'night')} in a row`,
+          lines: [`${day(w.streak!.from)} to ${day(w.streak!.to)}. Every star is a night you watched.`],
+        };
+      case 'longest':
+        return {
+          ms: 6800, beats: [1500, 1900, 3300], light: 0.6,
+          small: 'Your longest sitting',
+          lines: [
+            sit!.title ? `“${sit!.title}”` : '',
+            kids ? 'What a marathon!' : sat >= 3 ? 'Your couch would like a word.' : sat >= 1.5 ? 'Respectable. One popcorn refill long.' : 'Short and sweet, like a good trailer.',
+          ],
+          say: `Your longest sitting: ${clock(sit!.watchedSec)} hours${sit!.title ? ` of ${sit!.title}` : ''}.`,
+        };
+      case 'stamps':
+        return {
+          ms: 8200, beats: [STAMP.first, stamped + 100, stamped + 500], light: 0.4,
+          small: 'If Aurora had a loyalty card',
+          title: many(card!.nights, 'night'),
+          lines: [card!.lines[card!.lines.length - 1]],
+        };
+      case 'awards':
+        return {
+          ms: 3800 + awards.length * 1500, beats: awards.map((_, i) => 900 + i * 1400), light: 0.35,
+          title: kids ? `Gold stars for ${name || 'you'}` : 'Nobody asked for these awards',
+          lines: [],
+          say: awards.map(a => `${a.title}: ${a.line}`).join(' '),
+        };
+      case 'type':
+        return {ms: 8800, beats: [300, 2000, 2700], light: 0.8, small: 'You are', title: type.name, lines: [type.verdict]};
+      case 'roasts':
+        return {ms: 3000 + said.length * 2500, beats: said.map((_, i) => 1200 + i * 2400), light: 0.35, title: kids ? `Look at you${to}` : `We need to talk${to}`, lines: said};
+      default:
+        return {ms: 0, beats: [], light: 0.7, title: 'That was your year', lines: [`You are ${type.name}.`]};
+    }
+  };
+
+  return {
+    pages: chaptersFor(w, {kids}).map(id => {
+      const p = pageOf(id);
+      return {...p, id, say: p.say || [p.small, p.title?.replace('\n', ' '), ...p.lines].filter(Boolean).join('. ').replace(/\.\. /g, '. ')};
+    }),
+    byHour: w.byHour,
+    hours: {value: felt.value, unit: `${felt.unit} watched`},
+    climb: place ? ladderFor(place.rank, place.of) : null,
+    top: top.slice(0, 3),
+    genres: genres.map(g => ({name: g.name, fill: genres[0].share > 0 ? g.share / genres[0].share : 0, pct: `${Math.round(g.share * 100)}%`})),
+    week: {values: scaled(w.byWeekday, 7), top: most},
+    sky: skyLayout(w, true),
+    longest: sit ? {clock: clock(sit.watchedSec), hours: sat} : null,
+    stamps: card ? {shown: card.shown, card: `Card ${card.full + (card.shown === 10 ? 0 : 1)}`, free: kids ? '10' : 'Free*', foot: kids ? 'A star for every night.' : '*It is never free.'} : null,
+    awards,
+    type: {name: type.name, stars: type.stars, lines: type.lines},
+    numbers: [
+      {value: felt.value, label: felt.unit},
+      {value: String(w.distinctTitles || 0), label: w.distinctTitles === 1 ? 'title' : 'titles'},
+      {value: String(w.activeDays || 0), label: w.activeDays === 1 ? 'night' : 'nights'},
+      ...(streak > 1 ? [{value: String(streak), label: 'in a row'}] : []),
+    ],
+  };
 };
 
 const scaled = (list: number[] | undefined, n: number): number[] => {
   const a = Array.from({length: n}, (_, i) => Math.max(0, Number((list || [])[i]) || 0));
-  const top = Math.max(...a, 0);
-  return a.map(v => (top > 0 ? v / top : 0));
+  const top = Math.max(...a, 1);
+  return a.map(v => v / top);
 };
 
-export const storyOf = (w: WrappedStats, rawName: string | null | undefined, kids: boolean): Story => {
-  const name = String(rawName || '').trim();
-  const chapters = chaptersFor(w, {kids});
-  const has = (c: Chapter) => chapters.includes(c);
-  const place = has('rank') ? rankFor(w, {kids}) : null;
-  const card = has('stamps') ? stampsFor(w, {kids}) : null;
-  const awards = has('awards') ? awardsFor(w, {kids}) : [];
-  const sky = skyLayout(w, true);
-  const nights = w.nights || [];
-  const total = w.totalSec || 0;
-  const felt = hoursFelt(total);
-  const since = longDay(w.since);
-  const titles = w.topTitles || [];
-
-  // ---- number one, the podium ----
-  const win = titles[0];
-  const winPct = win ? Math.round(share(win.sec, total) * 100) : 0;
-  const step = (i: number): Place => ({rank: i + 1, name: titles[i].name, poster: titles[i].poster || null, hours: fmtH(titles[i].sec)});
-
-  // ---- genres ----
-  const g = genreShares(w).slice(0, 5);
-  const gTop = Math.max(...g.map(x => x.share), 0);
-
-  // ---- your hour ----
-  const prime = primeHour(w);
-  const day = primeDay(w);
-  const late = w.lateNightSessions || 0;
-
-  // ---- the longest sitting ----
-  const sit = w.longestSession;
-  const sitH = sit ? sit.watchedSec / 3600 : 0;
-  const scale = Math.max(2, Math.ceil(sitH));
-  const tickStep = Math.max(1, Math.ceil(scale / 6));
-  const ticks: string[] = [];
-  for (let h = 0; h <= scale; h += tickStep) ticks.push(`${h}h`);
-
-  const type = viewerType(w, {kids});
-  const lines = interventionFor(w, name || 'you', {kids}).slice(0, 4);
-
-  return {
-    name,
-    kids,
-    chapters,
-    sky,
-    skyFrom: nights.length ? dayAfter(w.nightsFrom, nights[0][0]) : '',
-    skyTo: nights.length ? dayAfter(w.nightsFrom, nights[nights.length - 1][0]) : '',
-    opening: {
-      title: name ? `${name}, your year in Aurora` : 'Your year in Aurora',
-      line: `Every night you pressed play${since ? ` since ${since}` : ''} left a star. We counted them all.`,
-      chips: [plural(w.activeDays || 0, 'night'), plural(w.plays || 0, 'sitting'), plural(w.distinctTitles || 0, 'title')],
-    },
-    hours: {
-      eyebrow: kids ? 'Story time' : 'Time well spent (allegedly)',
-      value: felt.value,
-      unit: `${felt.unit} watched`,
-      lines: felt.lines.slice(0, 2),
-    },
-    top:
-      has('top') && win
-        ? {
-            name: win.name,
-            poster: win.poster || null,
-            line: winPct > 0 ? `${fmtH(win.sec)} — ${winPct}% of everything you watched.` : `${fmtH(win.sec)} watched.`,
-          }
-        : null,
-    rank: place
-      ? (() => {
-          const lad = ladderFor(place.rank, place.of);
-          const count: number[] = [];
-          for (let n = Math.min(place.of, place.rank + 8); n >= place.rank; n--) count.push(n);
-          return {place, lead: `${felt.value} ${felt.unit} puts you…`, of: `of ${place.of} on this Aurora`, count, rungs: lad.rungs, mine: lad.mine};
-        })()
-      : null,
-    stamps: card
-      ? {
-          card,
-          cardNo: card.full + (card.shown === 10 ? 0 : 1),
-          foot: kids ? 'A star for every night.' : '*It is never free.',
-          free: kids ? '10' : 'Free*',
-          title: plural(card.nights, 'night'),
-          // (the title says the nights: the first line keeps what comes after them)
-          lines: card.lines.map((l, i) => (i === 0 && card.full >= 1 && !kids ? l.replace(/^\d+ nights?\. /, '') : l)),
-        }
-      : null,
-    awards: awards.length >= 2 ? {eyebrow: kids ? 'Your gold stars' : 'The Aurora Awards', header: kids ? (name ? `Gold stars for ${name}.` : 'Gold stars for you.') : 'Nobody asked for these.', list: awards} : null,
-    podium: has('podium') ? {places: [0, 1, 2].map(step), rest: titles.slice(3, 5).map((_, i) => step(i + 3))} : null,
-    genres:
-      has('genres') && g.length >= 2
-        ? {
-            title: `Mostly ${g[0].name}, with a ${g[1].name} streak.`,
-            bars: g.map(x => ({name: x.name, fill: gTop > 0 ? x.share / gTop : 0, pct: `${Math.round(x.share * 100)}%`})),
-          }
-        : null,
-    night:
-      has('night') && prime != null
-        ? {
-            title: day != null ? `${DAYS[day]}s, ${hourLabel(prime)}.` : `${cap(hourLabel(prime))} is your hour.`,
-            hours: scaled(w.byHour, 24),
-            peak: prime,
-            week: scaled(w.byWeekday, 7),
-            day,
-            line: late
-              ? kids
-                ? `${plural(late, 'late-night adventure')}. Shh — we won't tell.`
-                : `${plural(late, 'sitting')} started after midnight. We saw that.`
-              : 'In bed before midnight. Mostly. Allegedly.',
-          }
-        : null,
-    streak:
-      has('streak') && w.streak
-        ? {
-            title: `${w.bestStreak} nights in a row`,
-            line: `${shortDay(w.streak.from)} to ${shortDay(w.streak.to)}. Every star is a night you watched; these ones held hands.`,
-          }
-        : null,
-    longest:
-      has('longest') && sit
-        ? {
-            clock: clock(sit.watchedSec),
-            of: sit.title ? `of “${sit.title}”.` : '',
-            fill: Math.max(0, Math.min(1, sitH / scale)),
-            ticks,
-            quip: kids
-              ? 'What a story marathon!'
-              : sitH >= 3
-                ? 'Your couch would like a word.'
-                : sitH >= 1.5
-                  ? 'Respectable. Popcorn-refill-level commitment.'
-                  : 'Short and sweet. Like a good trailer.',
-          }
-        : null,
-    type,
-    typeOf: TYPE_IDS.length,
-    roasts: {
-      eyebrow: kids ? 'The highlights' : 'The intervention',
-      header: kids ? (name ? `Look at you go, ${name}!` : 'Look at you go!') : name ? `We need to talk, ${name}.` : 'We need to talk.',
-      lines,
-    },
-    finale: {
-      stats: [
-        {value: felt.value, label: felt.unit},
-        {value: String(w.distinctTitles || 0), label: (w.distinctTitles || 0) === 1 ? 'title' : 'titles'},
-        {value: String(w.activeDays || 0), label: (w.activeDays || 0) === 1 ? 'night' : 'nights'},
-      ],
-    },
-  };
+// ---------- the light ----------
+// The light is the person's own day: noon at both ends, midnight in the middle, every hour as high as it was
+// watched. (An old server sends no hours: a quiet evening then.)
+const EVENING = [6, 3, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 3, 4, 6, 8, 10, 10, 9, 8];
+export type Ray = {at: number; tall: number; light: number; colour: string};
+export const raysOf = (byHour: number[] | undefined, n = 64): Ray[] => {
+  const hours = (byHour || []).some(Boolean) ? (byHour as number[]) : EVENING;
+  const max = Math.max(...hours);
+  const watched = (h: number) => Math.sqrt((hours[((h % 24) + 24) % 24] || 0) / max);
+  return Array.from({length: n}, (_, i) => {
+    const at = (i + 0.5) / n;
+    const h = at * 24 + 11.5;
+    const k = (1 - Math.cos((h - Math.floor(h)) * Math.PI)) / 2;
+    const a = 0.1 + 0.9 * (watched(Math.floor(h)) * (1 - k) + watched(Math.floor(h) + 1) * k);
+    // the folds of a curtain, broad ones and fine ones
+    const fold = 0.5 + 0.5 * Math.sin(at * 58 + 2.4 * Math.sin(at * 17 + 1));
+    const fine = 0.5 + 0.5 * Math.sin(at * 211 + 3 * Math.sin(at * 41));
+    const ray = 0.6 * fold + 0.4 * fine;
+    return {at, tall: (0.2 + 0.78 * a) * (0.7 + 0.3 * ray), light: (0.16 + 0.62 * a) * (0.3 + 0.7 * ray), colour: colourAt(at)};
+  });
 };
 
-// ---------- the clock ----------
-// A chapter is told in beats: beat 0 is what is there when it opens, and each
-// entry of `beats` is when (ms from its opening) the next piece arrives. `ms`
-// is when the story moves on by itself; 0 = it never does (the finale).
-// Under calm the screen shows every chapter at ALL and keeps no clock.
-type Plan = {ms: number; beats: number[]};
-export const ALL = 99;
-// the beat of the viewer-type chapter at which the card has turned: the burst
-export const BURST_BEAT = 2;
-// the place's countdown: when it starts, how long it rolls; beat 1 is its landing
-export const RANK_ROLL = {delay: 500, ms: 2500};
-export const RANK_BEAT = 1;
-// the loyalty card: when the first stamp comes down, and the step to the next
-export const STAMP = {first: 700, step: 170};
-
-export const planOf = (chapter: Chapter, s: Story): Plan => {
-  switch (chapter) {
-    case 'opening':
-      return {ms: 7000, beats: [900, 1700, 2600]};
-    case 'hours':
-      return {ms: 7600, beats: [1700, 2300, 2950].slice(0, 1 + s.hours.lines.length)};
-    case 'rank': {
-      const land = RANK_ROLL.delay + RANK_ROLL.ms + 100;
-      return {ms: 9800, beats: [land, land + 900, land + 1900].slice(0, 1 + (s.rank ? s.rank.place.lines.length : 0))};
-    }
-    case 'stamps': {
-      const done = STAMP.first + (s.stamps ? s.stamps.card.shown : 0) * STAMP.step + 400;
-      return {ms: 8200, beats: [STAMP.first, done, done + 800, done + 1700].slice(0, 2 + (s.stamps ? s.stamps.lines.length : 0))};
-    }
-    case 'awards': {
-      const n = s.awards ? s.awards.list.length : 0;
-      return {ms: Math.max(7000, 1000 + n * 1500 + 2800), beats: Array.from({length: n}, (_, k) => 900 + k * 1500)};
-    }
-    case 'top':
-      return {ms: 8400, beats: [1400, 2200, 2800]};
-    case 'podium':
-      return {ms: 7800, beats: [700, 1300, 2100, 2900]};
-    case 'genres':
-      return {ms: 7400, beats: [600, 3000]};
-    case 'night':
-      return {ms: 8600, beats: [500, 1800, 2600, 3400]};
-    case 'streak':
-      return {ms: 9400, beats: [1300, 3600, 4300]};
-    case 'longest':
-      return {ms: 7000, beats: [1500, 2100, 3100]};
-    case 'type':
-      return {ms: 10500, beats: [2200, 2500, 3300, 4000]};
-    case 'roasts': {
-      const n = s.roasts.lines.length;
-      return {ms: 1100 + n * 2400 + 2200, beats: s.roasts.lines.map((_, k) => 1100 + k * 2400)};
-    }
-    default:
-      return {ms: 0, beats: []};
-  }
-};
-
-// What a chapter is called when it is read out (the progress row's label).
-export const chapterName = (chapter: Chapter, s: Story): string => {
-  switch (chapter) {
-    case 'opening':
-      return 'Your year in Aurora';
-    case 'hours':
-      return `${s.hours.value} ${s.hours.unit}`;
-    case 'rank':
-      return s.rank ? `Number ${s.rank.place.rank} of ${s.rank.place.of} on this Aurora, by hours watched` : 'Your place';
-    case 'stamps':
-      return s.stamps ? `Your loyalty card: ${s.stamps.title}` : 'Your loyalty card';
-    case 'awards':
-      return s.awards ? s.awards.eyebrow : 'The awards';
-    case 'top':
-      return `Your number one: ${s.top ? s.top.name : ''}`;
-    case 'podium':
-      return 'The podium';
-    case 'genres':
-      return s.genres ? s.genres.title : 'Your genres';
-    case 'night':
-      return s.night ? s.night.title : 'Your hour';
-    case 'streak':
-      return s.streak ? s.streak.title : 'Your longest streak';
-    case 'longest':
-      return `Your longest sitting: ${s.longest ? s.longest.clock : ''} hours`;
-    case 'type':
-      return 'Your viewer type';
-    case 'roasts':
-      return s.roasts.eyebrow;
-    default:
-      return "That's a wrap";
-  }
+const hex = (c: string) => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+/** The track's colour at a place, 0 to 1. */
+export const colourAt = (p: number) => {
+  const {colors, stops} = track;
+  const i = Math.max(1, stops.findIndex(s => s >= p));
+  const k = (p - stops[i - 1]) / (stops[i] - stops[i - 1]);
+  const [a, b] = [hex(colors[i - 1]), hex(colors[i])];
+  return `rgb(${a.map((v, c) => Math.round(v + (b[c] - v) * k)).join(',')})`;
 };

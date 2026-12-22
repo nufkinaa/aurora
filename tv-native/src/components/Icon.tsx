@@ -46,7 +46,9 @@ export type IconName =
   | 'sliders'
   | 'more'
   | 'star'
-  | 'arrow';
+  | 'arrow'
+  | 'heart'
+  | 'thumbDown';
 
 type Props = {name: IconName; size?: number; color?: string};
 
@@ -87,6 +89,14 @@ function glyph(name: IconName, color: string) {
       return <Path d="M12 2.6l2.8 6 6.5.8-4.8 4.5 1.3 6.5L12 17.2l-5.8 3.2 1.3-6.5L2.7 9.4l6.5-.8z" />;
     case 'arrow':
       return line('M9 5l7 7-7 7', color);
+    case 'heart':
+      return line('M12 20S3.5 15 3.5 9.2A4.7 4.7 0 0 1 12 6.5a4.7 4.7 0 0 1 8.5 2.7C20.5 15 12 20 12 20z', color);
+    case 'thumbDown':
+      return (
+        <G transform="rotate(180 12 12)" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+          <Path d="M7.5 10.5 11 3.8c1.6 0 2.7 1.2 2.4 2.8l-.6 3.1h5.1a2 2 0 0 1 2 2.4l-1.2 6a2.2 2.2 0 0 1-2.2 1.8h-9zM7.5 10.5H4v9.4h3.5" />
+        </G>
+      );
     case 'play':
       return (
         <Path d="M8 5.14v13.72c0 .8.87 1.3 1.56.88l10.98-6.86a1.03 1.03 0 0 0 0-1.76L9.56 4.26A1.03 1.03 0 0 0 8 5.14z" />

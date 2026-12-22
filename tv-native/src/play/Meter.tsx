@@ -14,7 +14,7 @@ import {SPRING, tween, useValue} from './anim';
 import {STAR_SRC} from './Star';
 import {PLAY, T} from './tokens';
 
-export const RIBBON_SRC = require('../assets/play-ribbon.png');
+const RIBBON_SRC = require('../assets/play-ribbon.png');
 
 function Pip({on, last, calm, x, h}: {on: boolean; last: boolean; calm: boolean; x: number; h: number}) {
   const size = last ? 22 : 17;

@@ -1,6 +1,4 @@
-// The swipe taste picker's bookkeeping, for the TV (screens/Taste.tsx) — the
-// same rules as the website's public/js/screens/taste.js, without React so
-// the logic tests can hold them:
+// The phone's swipe taste picker's bookkeeping, without React so the logic tests can hold it:
 //
 //   • the queue holds the card on show, the one behind it, and two loading;
 //     each answer's reply REPLACES what is past the first two, so the cards
@@ -10,9 +8,6 @@
 //     it had before (the reply's `was`);
 //   • a round is `goal` answers; "Keep going" adds `more`; the deck can also
 //     run dry.
-//
-// The remote: LEFT = Not for me, RIGHT = Love, DOWN = Haven't seen, OK = Love
-// (the card's own press).
 export type TasteCard = {
   imdbId: string;
   id?: string;
@@ -27,15 +22,6 @@ export type Verdict = 'love' | 'nope' | 'skip';
 type Entry = {card: TasteCard; verdict: Verdict; was: Verdict | null; settled: boolean};
 
 export const KEEP = 4;
-
-export const verdictForKey = (eventType: string): Verdict | null =>
-  eventType === 'right' ? 'love' : eventType === 'left' ? 'nope' : eventType === 'down' ? 'skip' : null;
-
-/** The card drawn flying away once flight `n` has ended — finished or cut
- *  short (a round's end unmounts the band mid-flight and the native driver
- *  reports finished=false): that flight's card is gone; a newer one stays. */
-export const leavingAfter = <L extends {n: number}>(cur: L | null, n: number): L | null =>
-  cur && cur.n === n ? null : cur;
 
 export class TasteSession {
   queue: TasteCard[] = [];

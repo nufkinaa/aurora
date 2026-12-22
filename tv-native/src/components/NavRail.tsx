@@ -25,9 +25,10 @@ import {useNavigation} from '@react-navigation/native';
 import Focusable from './Focusable';
 import Icon, {IconName} from './Icon';
 import {useApp} from '../AppContext';
-import {imgSrc} from '../api';
-import {atLeftEdge, captureFocus, clearRailOpener, focusJustMoved, noteOwnFocusMove, noteRail, pressMovedFocus, setRailOpener, useTVKeys} from '../focus';
+import {getAuthMode, imgSrc} from '../api';
+import {afterFocusLeaves, atLeftEdge, captureFocus, clearRailOpener, focusJustMoved, noteOwnFocusMove, noteRail, pressMovedFocus, setRailOpener, useTVKeys} from '../focus';
 import {goSection, useMe, useNewUnseen, NAV_SECTIONS, NavSection} from '../navSection';
+import {openActions} from '../overlay';
 import {isLite} from '../perfTier';
 import AuroraRailPanel, {SlideEndEvent} from '../specs/AuroraRailPanelNativeComponent';
 import theme from '../theme';
@@ -77,32 +78,15 @@ export default function NavRail({
   // The panel's focusables, for the wrap at either end.
   const items = useRef<NodeRef[]>([]);
   const at = useRef(0);
-  // Switching profile SIGNS THE TV OUT (the unlock token is dropped, and every
-  // profile needs its password typed on a remote to get back in) — too costly
-  // for a single stray OK on the pill at the bottom of the rail, which sits one
-  // wrap-around press from the top item. First press arms ("Press again"),
-  // second press within the window switches. Anything else disarms.
-  const [confirmSwitch, setConfirmSwitch] = useState(false);
-  const confirmTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const disarmSwitch = useCallback(() => {
-    if (confirmTimer.current) clearTimeout(confirmTimer.current);
-    confirmTimer.current = null;
-    setConfirmSwitch(false);
-  }, []);
-  useEffect(() => () => {
-    if (confirmTimer.current) clearTimeout(confirmTimer.current);
-  }, []);
-
   const close = useCallback(() => {
     if (closingRef.current) return;
     closingRef.current = true;
     setClosing(true);
-    disarmSwitch();
     // Focus goes home FIRST: the page owns the remote for the whole exit.
     restore.current?.();
     restore.current = null;
     // (the strip slides out from `closing`, then calls onSlideEnd)
-  }, [disarmSwitch]);
+  }, []);
 
   const onSlideEnd = useCallback((e: {nativeEvent: SlideEndEvent}) => {
     if (e.nativeEvent.open || !closingRef.current) return;
@@ -207,7 +191,6 @@ export default function NavRail({
     }
   }, [live, open, instantClose]);
 
-
   useEffect(() => {
     if (!open || !live) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -222,30 +205,29 @@ export default function NavRail({
   if (disabled) return null;
 
   const go = (key: NavSection | 'profile') => {
-    // Children mode (2026-11-11): no switching profile — the pill opens
-    // Children mode, where leaving it (with the passcode) is the way back.
-    if (key === 'profile' && me?.kids) {
-      restore.current = null;
-      instantClose();
-      disarmSwitch();
-      (navigation as {navigate: (name: string) => void}).navigate('ChildMode');
-      return;
-    }
-    if (key === 'profile' && !confirmSwitch) {
-      // Arm. The pill relabels itself; a second press inside the window is the
-      // real switch, and moving anywhere else disarms.
-      setConfirmSwitch(true);
-      if (confirmTimer.current) clearTimeout(confirmTimer.current);
-      confirmTimer.current = setTimeout(() => setConfirmSwitch(false), 4000);
+    // On a server where everybody signs in, somebody else means this TV signs out: asked once.
+    if (key === 'profile' && !me?.kids && getAuthMode() === 'closed') {
+      close();
+      afterFocusLeaves(() =>
+        openActions({
+          title: 'Somebody else?',
+          sub: 'This TV signs out first. Coming back takes the code or your password.',
+          items: [
+            {label: 'Sign out', onPress: switchProfile},
+            {label: `Stay as ${me?.name || 'you are'}`, onPress: () => {}},
+          ],
+        }),
+      );
       return;
     }
     // Do NOT restore focus on the way out: this screen is being left. Restoring
     // would hand focus to an element that is about to unmount.
     restore.current = null;
     instantClose();
-    disarmSwitch();
-    if (key === 'profile') switchProfile();
-    else goSection(navigation as never, active, key);
+    if (key !== 'profile') goSection(navigation as never, active, key);
+    // (Children mode: nobody switches; leaving it, with the passcode, is the way back)
+    else if (me?.kids) (navigation as {navigate: (name: string) => void}).navigate('ChildMode');
+    else switchProfile();
   };
 
   const face = {avatar: me?.avatar || '\u{1F37F}', image: me?.avatarImage || null, color: me?.color, kids: !!me?.kids};
@@ -256,7 +238,7 @@ export default function NavRail({
       <NavItem
         key={it.key}
         uiId={NAV_UI[it.key]}
-        label={!profile ? it.label : confirmSwitch ? 'Press again' : me?.name || 'Profile'}
+        label={profile ? me?.name || 'Profile' : it.label}
         icon={it.icon}
         face={profile ? face : undefined}
         dot={it.key === 'settings' && newUnseen}
@@ -271,8 +253,6 @@ export default function NavRail({
         onFocused={f => {
           if (!f) return;
           at.current = i;
-          // Focus moved to ANOTHER item: an armed switch disarms.
-          if (!profile && confirmTimer.current) disarmSwitch();
         }}
         onPress={() => go(it.key)}
       />

@@ -120,3 +120,21 @@ save('arc.png', np.concatenate([track(au), dither(255 * ink * smooth(au / .3) * 
 # 64 x 64, not 64 x 1: the Mi TV drew one-pixel-high ramps as nothing at all.
 fx = np.broadcast_to(np.arange(64) / 63, (64, 64))
 save('row-fade.png', np.concatenate([np.broadcast_to(BG + [0, 3, 2], (64, 64, 3)), (255 * (1 - smooth(fx)))[..., None]], -1), 'RGBA')
+
+# ---- Wrapped: the edge of a planet with the light a year stands in (src/play/wrapped/Stage.tsx), at
+# twice its size. The planet is solid: what sets goes behind it.
+PW, UP, FALL = W * 2, 72 * 2, 56 * 2
+py, px = np.mgrid[0:UP + FALL + 4, 0:PW].astype(float)
+pu = (px + .5) / PW
+high = (UP + FALL * (2 * pu - 1) ** 2 - (py + .5)) / np.sqrt(1 + (4 * FALL / PW * (2 * pu - 1)) ** 2)
+rim = np.clip(2.7 - np.abs(high - 1.9), 0, 1)       # above the edge: the planet is drawn over it
+glow = np.where(high > 0, .30 * np.exp(-np.clip(high, 0, None) / 40) * np.clip((UP - high) / 60, 0, 1) + .38 * np.exp(-(high / 9) ** 2), 0)
+lit = np.round(np.clip(np.maximum(rim, glow), 0, 1) * 255)
+save('year-edge.png', np.concatenate([np.round(track(np.round(pu * 240) / 240)) * (lit > 0)[..., None], lit[..., None]], -1), 'RGBA')
+ground = np.clip(.5 - high, 0, 1) * 255
+save('year-ground.png', np.concatenate([np.broadcast_to(BG, (*high.shape, 3)), ground[..., None]], -1)[::2, ::2], 'RGBA')
+# one ray of that light: brightest at its foot, soft on both sides
+ry, rx = np.mgrid[0:192, 0:48].astype(float)
+tall = 1 - (ry + .5) / 192
+ray = np.interp(tall, [0, .35, .7, 1], [1, .62, .22, 0]) * np.exp(-(((rx + .5) / 48 - .5) / .2) ** 2)
+save('year-ray.png', np.concatenate([np.full((192, 48, 3), 255.0), dither(ray * 255)[..., None]], -1), 'RGBA')

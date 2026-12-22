@@ -23,7 +23,7 @@ export type WrappedStats = {
   byHour?: number[];
   byWeekday?: number[];
   byDevice?: {name: string; sec: number}[];
-  topTitles?: {name: string; sec: number; id?: string; poster?: string | null; kind?: string}[];
+  topTitles?: {name: string; sec: number; id?: string; poster?: string | null; kind?: string; show?: boolean}[];
   topGenres?: {name: string; sec: number}[];
   biggestDay?: {day: string; sec: number} | null;
   longestSession?: {watchedSec: number; title?: string} | null;
@@ -53,6 +53,9 @@ export const clock = (sec: number) => {
 };
 
 export const hourLabel = (h: number) => (h === 0 ? 'midnight' : h === 12 ? 'noon' : h < 12 ? `${h} am` : `${h - 12} pm`);
+
+// 1st, 2nd, 3rd, 11th, 22nd
+export const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th'}`;
 
 const sum = (a: (number | null | undefined)[] | null | undefined) => (a || []).reduce<number>((n, v) => n + (v || 0), 0);
 export const share = (part: number | undefined, whole: number | undefined) =>
