@@ -6,8 +6,6 @@
 //     middle of "Test Film Two" (MKV, two AC-3 tracks: Chrome repackages it
 //     live), Run now prepares a copy for this browser, and the next start
 //     plays that copy as a file — no live repackaging, no encoder.
-const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const assert = require("node:assert/strict");
 const { suite, openAdmin, goto, signIn, PHONE } = require("./helpers");
@@ -87,7 +85,6 @@ ui.test("the real thing: Run now prepares a copy for this Chrome, and the next s
   // the prepared file seeks natively, as a file
   await page.evaluate(() => { const v = document.querySelector(".player video"); v.currentTime = 40; });
   await page.waitForFunction(() => { const v = document.querySelector(".player video"); return v.currentTime >= 40 && !v.seeking; }, null, { timeout: 15000 });
-  await shot(page, "player-prepared");
   // the admin's line says it was played
   await until(async () => (await api.adminGet("/api/admin/overnight")).prepared.find((p) => p.id === film.id).usedAt, "the copy marked as played", 10000);
 });
