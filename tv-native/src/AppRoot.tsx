@@ -128,6 +128,8 @@ export default function AppRoot({ui}: {ui: RootUi}) {
   const [stage, setStage] = useState<Stage>('loading');
   // Bumped by the offline state's Retry, so boot runs again.
   const [boot, setBoot] = useState(0);
+  const [tries, setTries] = useState(0); // how often nobody answered
+  const quiet = useRef(false);
   const [session, setLocal] = useState<Session>({
     serverUrl: null,
     profileId: null,
@@ -163,7 +165,13 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     // and the slower one's `offline` verdict could land AFTER the faster one
     // had already reached home.
     let alive = true;
-    setStage('loading');
+    // (looked for by itself, the waiting page stays up until it is found)
+    if (!quiet.current) setStage('loading');
+    quiet.current = false;
+    const none = () => {
+      setStage('offline');
+      setTries(n => n + 1);
+    };
     (async () => {
       markLaunch('boot');
       const s = await loadSession();
@@ -184,7 +192,8 @@ export default function AppRoot({ui}: {ui: RootUi}) {
         // A banned address is refused by the server's HTTP side as well, so
         // "Try again" on the ban screen finds no server: that is still the
         // ban, not an outage.
-        setStage(wasBanned.current ? 'banned' : 'offline');
+        if (wasBanned.current) setStage('banned');
+        else none();
         return;
       }
       wasBanned.current = false;
@@ -220,7 +229,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       // the sign-in: it is kept, and the page that goes in by itself once the server answers waits for it.
       const keep = () => {
         setLocal({...s, serverUrl: live});
-        setStage('offline');
+        none();
       };
 
       // CLOSED mode (prompt 10): the picker is gone — a session is the only
@@ -639,7 +648,10 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     const look = () => {
       timer = setTimeout(async () => {
         const live = await resolveServer();
-        if (alive) live && !busy.current && !overlayOpen() ? setBoot(n => n + 1) : look();
+        if (!alive) return;
+        if (!live || busy.current || overlayOpen()) return look();
+        quiet.current = true;
+        setBoot(n => n + 1);
       }, LOOK_AGAIN_MS * (1 + Math.random() / 2));
     };
     look();
@@ -647,7 +659,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       alive = false;
       clearTimeout(timer);
     };
-  }, [stage]);
+  }, [stage, tries]);
 
   const switchProfile = async () => {
     // this profile's rows leave the TV's home screen with it — and everything
