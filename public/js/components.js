@@ -6,20 +6,22 @@ import { navigate } from "./router.js";
 import { state, progressFor } from "./state.js";
 import { api } from "./api.js";
 import { attachRowArrows } from "./rowArrows.js";
-import { attachMenu, openCardMenu } from "./cardmenu.js";
+import { attachMenu, canPlay, openCardMenu, playItem } from "./cardmenu.js";
 import { warmTitle } from "./prefetch.js";
 import { warmFirst, warmAllowed, warmScrolling } from "./warm.js";
 import { land } from "./land.js";
 
+// It resumes where it SAYS: its own place, when that is newer than what this
+// tab knows (watched on the TV since), is what the player starts from.
+const takePlace = (item) => {
+  if (!item.id || !item.progress || typeof item.progress !== "object" || !state.progress) return;
+  const cur = state.progress[item.id];
+  if (!cur || (cur.updatedAt || 0) < (item.progress.updatedAt || 0)) state.progress[item.id] = { ...item.progress };
+};
 export const openItem = (item) => {
   // A made-up card (a party to join) knows where it goes.
   if (typeof item._open === "function") return item._open();
-  // It resumes where it SAYS: its own place, when that is newer than what this
-  // tab knows (watched on the TV since), is what the player starts from.
-  if (item.id && item.progress && typeof item.progress === "object" && state.progress) {
-    const cur = state.progress[item.id];
-    if (!cur || (cur.updatedAt || 0) < (item.progress.updatedAt || 0)) state.progress[item.id] = { ...item.progress };
-  }
+  takePlace(item);
   // A stream already chosen once goes straight to the player, with its own
   // stored details (its address cannot be made from the id alone).
   if (item.id?.startsWith("torrent|")) {
@@ -29,6 +31,14 @@ export const openItem = (item) => {
   else if (item.type === "show") navigate(`#/show/${item.id}`);
   else if (item.type === "movie") navigate(`#/movie/${item.id}`);
   else if (item.showId) navigate(`#/play/${item.id}`);
+};
+// What you are watching goes on at once, a film like an episode; one that is
+// not here goes to its page with the press on Play already made.
+export const goOn = (item) => {
+  if (item.away) return navigate(`#/discover/series/${item.imdbId}?s=${item.season}&e=${item.episode}&save=1`);
+  if (item.type !== "movie" || !canPlay(item)) return openItem(item);
+  takePlace(item);
+  playItem(item);
 };
 
 // Where this person is in it: the card's own place or this tab's, the newer.
@@ -50,7 +60,8 @@ export const landscapeOf = (item) => {
 // eager: in its row's first screenful, so its picture is asked for at once.
 // onRemove(item, node): the row it sits in can let it go (its menu says so).
 // words(item): the line under a poster's name; without it a poster has no words.
-export const card = (item, { wide = false, eager = false, onRemove = null, removeLabel, words = null } = {}) => {
+// open(item): what a press does.
+export const card = (item, { wide = false, eager = false, onRemove = null, removeLabel, words = null, open = openItem } = {}) => {
   const episode = !!item.showId && item.type !== "show";
   const landscape = wide || episode;
   const p = placeIn(item);
@@ -74,7 +85,7 @@ export const card = (item, { wide = false, eager = false, onRemove = null, remov
     class: `card focusable${landscape ? " wide" : words ? " told" : ""}${share !== null && share >= 0.05 ? " has-track" : ""}`,
     "aria-label": [name, words ? words(item) : fact, mark].filter(Boolean).join(", "),
     title: item.why || null, // a suggestion says why it is here
-    onclick: () => openItem(item),
+    onclick: () => open(item),
   },
     el("div", { class: "card-pic" },
       still
@@ -100,7 +111,7 @@ export const card = (item, { wide = false, eager = false, onRemove = null, remov
     item._onUndismissed = () => { if (!parent || !parent.isConnected || node.isConnected) return; parent.insertBefore(node, anchor && anchor.isConnected ? anchor : null); changed(parent); };
   }
   if (typeof item._open !== "function") {
-    const menu = { open: openItem, onRemove: onRemove && !item._noRemove ? () => onRemove(item, node) : null, removeLabel };
+    const menu = { open, onRemove: onRemove && !item._noRemove ? () => onRemove(item, node) : null, removeLabel };
     attachMenu(node, item, menu);
     const dots = node.querySelector(".card-more");
     if (dots) {
@@ -294,27 +305,22 @@ export const patchShelf = (section, items, { title = null, sub = null } = {}) =>
 export const letGo = async (item, put) => {
   const pid = state.profile.id;
   const p = placeIn(item); // kept for the way back
+  const undo = (back) => ({ label: "Undo", onClick: () => back().then(() => put(true), () => toast("Couldn't undo that")) });
   put(false);
   try {
     if (item.upNext && item.showId) {
       // (an "up next" card has no place of its own: the show is told to wait)
       await api.dismissUpNext(pid, item.showId, item.id);
-      toast("Hidden until you watch it again");
+      toast("Removed until you watch it again", null, undo(() => api.dismissUpNext(pid, item.showId, item.id, true)));
       return;
     }
     await api.clearProgress(pid, item.id);
-    toast("Removed", null, p && p.duration ? {
-      label: "Undo",
-      onClick: async () => {
-        // a stream's stored details went with its place: they go back too
-        let meta;
-        if (String(item.id).startsWith("torrent|")) { const { progress, upNext, ...rest } = item; meta = rest; }
-        try {
-          await api.saveProgress(pid, item.id, p.position, p.duration, meta, { undo: true, ...(p.updatedAt > 0 ? { at: p.updatedAt } : {}) });
-          put(true);
-        } catch { toast("Couldn't undo that"); }
-      },
-    } : null);
+    toast("Removed", null, p && p.duration ? undo(() => {
+      // a stream's stored details went with its place: they go back too
+      let meta;
+      if (String(item.id).startsWith("torrent|")) { const { progress, upNext, ...rest } = item; meta = rest; }
+      return api.saveProgress(pid, item.id, p.position, p.duration, meta, { undo: true, ...(p.updatedAt > 0 ? { at: p.updatedAt } : {}) });
+    }) : null);
   } catch {
     put(true);
     toast("Couldn't remove it. Try again.");
@@ -326,6 +332,7 @@ export const continueRow = (title, items, extra = {}) => {
   const row = shelfRow(title, items, {
     ...extra,
     wide: true,
+    open: goOn,
     removeLabel: "Remove from this row",
     onRemove: (item, node) => {
       const parent = node.parentNode;

@@ -601,8 +601,8 @@ export const api = {
   // Hide a show's synthesized "up next" card. clearProgress can't — the card's
   // id is the NEXT episode's, while the progress row lives under the previous
   // one, so deleting by the card's id was a silent no-op.
-  dismissUpNext: (id, showId, episodeId) =>
-    historyWrite(post(`/api/profiles/${id}/upnext-dismiss`, { showId, episodeId })),
+  dismissUpNext: (id, showId, episodeId, undo = false) =>
+    historyWrite(post(`/api/profiles/${id}/upnext-dismiss`, { showId, episodeId, ...(undo ? { undo } : {}) })),
   // itemOrRef: a local id string, or a stream ref {imdbId, type, title, poster, year}
   toggleWatchlist: (id, itemOrRef, add) => {
     forgetWarm(`/api/profiles/${id}/watchlist`); // the list is about to change

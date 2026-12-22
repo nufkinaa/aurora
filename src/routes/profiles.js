@@ -726,13 +726,13 @@ router.post("/api/profiles/:id/watchlist", gate, (req, res) => {
 });
 
 // Hide one show's synthesized "up next" card. Deleting the card's id from progress
-// does nothing: the row lives under the PREVIOUS episode's id.
+// does nothing: the row lives under the PREVIOUS episode's id. { undo: true } brings it back.
 router.post("/api/profiles/:id/upnext-dismiss", gate, (req, res) => {
-  const { showId, episodeId } = req.body || {};
+  const { showId, episodeId, undo } = req.body || {};
   if (badItemId(showId) || badItemId(episodeId)) {
     return res.status(400).json({ error: "showId and episodeId required" });
   }
-  profiles.dismissUpNext(req.params.id, showId, episodeId);
+  profiles.dismissUpNext(req.params.id, showId, episodeId, undo !== true);
   res.json({ ok: true });
 });
 

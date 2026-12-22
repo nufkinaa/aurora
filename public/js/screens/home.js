@@ -5,7 +5,7 @@ import { api, forgetWarm } from "../api.js";
 import { state } from "../state.js";
 import { hero, playButton, moreButton } from "../hero.js";
 import { openCardMenu, pageOf, warmMyList } from "../cardmenu.js";
-import { shelfRow, continueRow, letGo, openItem, placeIn, timeLeft, ensureRowFilled, patchShelf } from "../components.js";
+import { shelfRow, continueRow, letGo, goOn, placeIn, timeLeft, ensureRowFilled, patchShelf } from "../components.js";
 import { itemKey, locksFor, mergeHome, visibleMoves } from "../homeMerge.js";
 import { navigate } from "../router.js";
 import { onMessage } from "../ws.js";
@@ -150,7 +150,7 @@ const leadSpec = (item, { onMore }) => {
     small: episode ? `${item.upNext ? "Up next \u00b7 " : ""}S${item.season} E${item.episode}${item.showTitle && item.title && item.title !== item.showTitle ? ` \u00b7 ${item.title}` : ""}` : [item.year, (item.genres || [])[0]].filter(Boolean).join(" \u00b7 "),
     big: length ? [share > 0 ? timeLeft(p) : fmtDuration(length), endsAt(share > 0 ? length - p.position : length)] : null,
     actions: [
-      playButton(share > 0 && p.position > 10 ? "Resume" : "Play", () => openItem(item), { "data-ui": "home.hero.play" }),
+      playButton(share > 0 && p.position > 10 ? "Resume" : "Play", () => goOn(item), { "data-ui": "home.hero.play" }),
       page && el("a", { class: "btn focusable", href: page, "data-ui": "home.hero.details" }, episode ? "Episodes" : "Details"),
       more,
     ],
@@ -461,7 +461,7 @@ export const renderHome = async (root) => {
     shown = { ...shown, lead: fresh.lead, pick: fresh.pick, heroKept: fresh.heroKept };
     applyFresh("quiet");
   };
-  const refresh = () => { sentAway = null; forgetWarm("/api/home"); return api.home(pid).then(takeFresh).catch(() => {}); };
+  const refresh = () => { sentAway = null; touched = false; forgetWarm("/api/home"); return api.home(pid).then(takeFresh).catch(() => {}); };
   const dropLead = (item) => {
     sentAway = item.id;
     const rest = whole({ ...shown, lead: null });
@@ -563,6 +563,9 @@ export const renderHome = async (root) => {
     } catch {}
   };
   cleanups.push(onMessage("library_updated", again));
+  // marked as watched from a menu here: the big one or its card moves on at once
+  addEventListener("aurora-watched", refresh);
+  cleanups.push(() => removeEventListener("aurora-watched", refresh));
   cleanups.push(onMessage("household_recs", (msg) => { if (!msg || !msg.profile || msg.profile === pid) again(); }));
   let seenAt = Date.now();
   const onVisible = () => {
