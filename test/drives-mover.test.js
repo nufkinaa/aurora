@@ -118,6 +118,22 @@ const fresh = async (list, { scores = {} } = {}) => {
   for (const [d, v] of Object.entries(scores)) I.data().scores[path.resolve(d)] = { value: v, word: "x", at: Date.now() };
 };
 const mover = () => drives.mover();
+// Run the mover until it has nothing left to do ("idle": no move under way and
+// nothing to plan). One drain() is not enough on a loaded machine. Each step of a
+// move is a child process at the lowest priority, and a full `npm test` can
+// starve one past its step deadline. The move then pauses ("a drive did not
+// answer during the copy") and drain() returns there. The real server picks the
+// move up on its next round, so the tests drain again, for up to `ms`.
+const settle = async (ms = 100000) => {
+  const seen = [];
+  for (const end = Date.now() + ms; ;) {
+    const r = await mover().drain();
+    seen.push(...r);
+    const last = r[r.length - 1];
+    if (last === "idle" || last === "stopped" || Date.now() >= end) return seen;
+    await new Promise((res) => setTimeout(res, 250)); // (a timed-out child is still being killed: let it go)
+  }
+};
 
 test("rules: the fast drive, what belongs on it, when cold titles move and which", () => {
   assert.equal(rules.fastDrive([{ id: "/", score: 92 }, { id: "/mnt", score: 72 }]), "/");
@@ -165,7 +181,7 @@ test("pick: new and 4K titles go to the fast drive while it has room; a show sta
   assert.equal(rules.pick([{ ...fast, score: 70 }, slow], { kind: "movie", sizeBytes: 2e9, preferFast: "asked for by a person" }).drive, "/mnt/nas", "no clearly faster drive: as before");
 });
 
-test("cold titles leave the fast drive when it runs low — oldest first, never a listed, part-watched or recent one", { timeout: 60000 }, async () => {
+test("cold titles leave the fast drive when it runs low — oldest first, never a listed, part-watched or recent one", { timeout: 150000 }, async () => {
   for (const d of [A, B, C, D]) for (const k of ["Movies", "Shows"]) fs.rmSync(lib(d, k), { recursive: true, force: true }), fs.mkdirSync(lib(d, k), { recursive: true });
   lowFast(); // room above the reserve: 100 GB = 10%
   const old = film(A, "Old Film (2001)");
@@ -186,8 +202,8 @@ test("cold titles leave the fast drive when it runs low — oldest first, never 
   const lines = [];
   const log = console.log;
   console.log = (...a) => { lines.push(a.join(" ")); };
-  try { await mover().drain(); } finally { console.log = log; }
-  assert.equal(fs.existsSync(old), false, "the original is gone");
+  try { await settle(); } finally { console.log = log; }
+  assert.equal(fs.existsSync(old), false, "the original is gone: " + lines.join("\n"));
   const moved = path.join(lib(B, "Movies"), "Old Film (2001)");
   assert.equal(hashOf(path.join(moved, "Old Film (2001).mkv")), oldHash, "the same bytes on the slow drive");
   assert.ok(fs.existsSync(path.join(moved, "poster.jpg")));
@@ -217,14 +233,18 @@ test("a restart in the middle of a copy: the move goes on from where it stopped"
   await fresh([A, B], { scores: { [A]: 92, [B]: 66 } });
   process.env.AURORA_DRIVES_FAKE_SLOW_MS_PER_MB = "40"; // ~25 MB/s
   t.after(() => { delete process.env.AURORA_DRIVES_FAKE_SLOW_MS_PER_MB; });
-  const run = mover().kick({ force: true });
+  let run = mover().kick({ force: true });
+  let ended = false;
+  run.then(() => { ended = true; });
   // let it copy part of the film, then "restart"
   let cur = null;
-  // (up to 60 s: the mover runs at the lowest priority, and a loaded machine starts it late)
+  // (up to 60 s: the mover runs at the lowest priority, and a loaded machine starts it late;
+  // a step that ran past its deadline pauses the move: kick it again, as the next round would)
   for (let i = 0; i < 1200; i++) {
     await new Promise((r) => setTimeout(r, 50));
     cur = I.data().moves.current;
     if (cur && cur.phase === "copying" && cur.copied > 0) break;
+    if (ended && cur && cur.paused) { ended = false; run = mover().kick({ force: true }) || Promise.resolve(); run.then(() => { ended = true; }); }
   }
   mover().stop();
   await run;
@@ -242,7 +262,7 @@ test("a restart in the middle of a copy: the move goes on from where it stopped"
   const lines = [];
   const log = console.log;
   console.log = (...a) => { lines.push(a.join(" ")); };
-  try { await mover().drain(); } finally { console.log = log; }
+  try { await settle(); } finally { console.log = log; }
   assert.ok(!lines.some((l) => /moving "Big Old Film/.test(l)), "it did not start over: " + lines.join("\n"));
   if (!fs.existsSync(path.join(lib(B, "Movies"), "Big Old Film (1990)", "Big Old Film (1990).mkv"))) {
     assert.fail("not moved; log:\n" + lines.join("\n") + "\nmoves: " + JSON.stringify(I.data().moves).slice(0, 3000));
@@ -252,7 +272,7 @@ test("a restart in the middle of a copy: the move goes on from where it stopped"
   assert.equal(I.data().moves.recent[0].result, "moved");
 });
 
-test("a title that starts playing mid-copy: the move stops, the original is untouched, the temp copy goes", { timeout: 60000 }, async (t) => {
+test("a title that starts playing mid-copy: the move stops, the original is untouched, the temp copy goes", { timeout: 150000 }, async (t) => {
   for (const d of [A, B]) for (const k of ["Movies", "Shows"]) fs.rmSync(lib(d, k), { recursive: true, force: true }), fs.mkdirSync(lib(d, k), { recursive: true });
   const dir = film(A, "Played Now (1995)", 20);
   const want = hashOf(path.join(dir, "Played Now (1995).mkv"));
@@ -266,7 +286,7 @@ test("a title that starts playing mid-copy: the move stops, the original is unto
   let copies = 0;
   drives.deps.ask = async (op, ...rest) => { const r = await ask(op, ...rest); if (op === "copy" && ++copies === 1) playing = [{ id: "movie:Played Now (1995)", path: path.join(dir, "Played Now (1995).mkv") }]; return r; };
   t.after(() => { drives.deps.ask = ask; playing = []; });
-  await mover().drain();
+  await settle();
   assert.equal(hashOf(path.join(dir, "Played Now (1995).mkv")), want, "the original is untouched");
   assert.deepEqual(fs.readdirSync(lib(B, "Movies")), [], "the temp copy is gone, nothing landed");
   const m = I.data().moves;
@@ -289,13 +309,8 @@ test("someone watching from the drive: the move waits, then goes on", { timeout:
   assert.match(drives.moverView().current.paused, /watching/);
   assert.ok(fs.existsSync(path.join(lib(A, "Movies"), "Waits (1980)")));
   playing = [];
-  // (a loaded machine can make a drive check run past its limit, which pauses the
-  // move for a round: drain again until it lands, for up to a minute)
+  await settle();
   const landed = () => fs.existsSync(path.join(lib(B, "Movies"), "Waits (1980)", "Waits (1980).mkv"));
-  for (const end = Date.now() + 60000; !landed() && Date.now() < end;) {
-    await mover().drain();
-    if (!landed()) await new Promise((r) => setTimeout(r, 500));
-  }
   assert.ok(landed(), "moved once nobody watches: " + JSON.stringify(I.data().moves.current));
   assert.equal(fs.existsSync(path.join(lib(A, "Movies"), "Waits (1980)")), false);
 });
@@ -325,7 +340,7 @@ test("Stop using this drive: an empty one is removed at once; config.json keeps 
   assert.equal(refuse.titles, 1);
 });
 
-test("Stop using this drive with titles on it: they move to the other drives, then it is removed", { timeout: 60000 }, async () => {
+test("Stop using this drive with titles on it: they move to the other drives, then it is removed", { timeout: 150000 }, async () => {
   for (const d of [A, B]) for (const k of ["Movies", "Shows"]) fs.rmSync(lib(d, k), { recursive: true, force: true }), fs.mkdirSync(lib(d, k), { recursive: true });
   room[A] = { total: 1000 * GB, free: 900 * GB };
   film(A, "Recent One (2024)");
@@ -339,8 +354,8 @@ test("Stop using this drive with titles on it: they move to the other drives, th
   assert.equal(r.titles, 2);
   assert.equal(drives.candidatesFor("movie").find((c) => c.drive === id).accepts, false, "no new downloads go there meanwhile");
   assert.ok((await drives.list()).find((d) => d.id === id).evacuating);
-  await mover().drain();
-  assert.ok(fs.existsSync(path.join(lib(B, "Movies"), "Recent One (2024)", "Recent One (2024).mkv")));
+  const seen = await settle();
+  assert.ok(fs.existsSync(path.join(lib(B, "Movies"), "Recent One (2024)", "Recent One (2024).mkv")), `moved (drain: ${seen.join(", ")}; ${JSON.stringify(I.data().moves.current)})`);
   assert.ok(fs.existsSync(path.join(lib(B, "Shows"), "A Show", "Season 01", "A Show S01E01.mkv")));
   const cfg = JSON.parse(fs.readFileSync(CONFIG, "utf8"));
   assert.deepEqual(cfg.libraries.movies, [lib(B, "Movies")], "removed once it was empty");
