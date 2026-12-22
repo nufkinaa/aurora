@@ -96,6 +96,8 @@ for (const [tag, viewport] of SIZES) {
     assert.deepEqual(await words.allInnerTexts(), ["Release order", "Story order"]);
     assert.equal(await words.nth(0).getAttribute("aria-pressed"), "true");
     await assertNoHorizontalOverflow(page, "the franchise page");
+    const small = await page.locator(".find-acts > .btn-icon").evaluateAll((all) => all.map((b) => { const r = b.getBoundingClientRect(); return r.width >= 44 && r.right <= innerWidth; }));
+    assert.deepEqual(small, [true, true], "the buttons beside Play are as wide as a finger, and on the screen");
     await page.click('[data-ui="franchise.next.play"]');
     await page.waitForFunction((id) => location.hash === `#/play/${id}`, lib.film1.id);
   });

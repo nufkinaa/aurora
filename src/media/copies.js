@@ -1,25 +1,11 @@
-// More than one copy of the same title (elia 2026-10-17: "if we have multiple
-// downloads of the same movie/episode we should show that to the admin and
-// give him the ability to delete specific ones").
-//
-// A title can be on the server twice in two ways, and the admin sees both:
-//   • as FILES: a 720p and a 1080p of one film in its folder (the scanner
-//     indexes only the first video of a movie folder — the other one is
-//     invisible everywhere else), two folders that are the same film, or two
-//     files of one episode (a show's folders are merged by the scanner, so
-//     "S01E03" can be listed twice in one season);
-//   • as DOWNLOAD JOBS: a second download of something already on disk, or
-//     two jobs that wrote the same file one over the other.
-//
-// "The same title" is the identity watch history already uses
-// (identity.titleKeyFor): the IMDb id for a film, IMDb id + season + episode
-// for an episode — and, for a title whose id is not known, the film's
+// More than one copy of the same title, for the admin to see and delete: as FILES
+// (two sizes of one film in its folder, of which the scanner indexes only the first;
+// two folders of one film; two files of one episode) or as DOWNLOAD JOBS (a second
+// download of something on disk).
+// "The same title" is watch history's identity (identity.titleKeyFor), else the
 // normalized name + year, or the library show + season + episode.
-//
-// group() is pure (tests feed it plain rows); collect() reads the live
-// library, the downloads queue, every profile's progress and lib/inuse.js.
-// Deleting is resolve() + the route in routes/admin.js; the rules for which
-// copy may go live in deletable() so they can be pinned by tests.
+// group() is pure; collect() reads the live library, queue, progress and
+// lib/inuse.js. Which copy may go: deletable().
 const fs = require("fs");
 const path = require("path");
 const { titleKey: norm } = require("../lib/util");
@@ -123,10 +109,10 @@ const group = (files, jobs) => {
   return out;
 };
 
-// May this copy go? { ok } or { ok: false, code, error } — the rules:
+// May this copy go? { ok } or { ok: false, code, error }:
 //   • someone is playing it right now: never (409 "streaming");
-//   • it is the LAST copy on disk of its title: only with confirmLast
-//     (409 "last-copy" without it — the page then asks the stronger question).
+//   • it is the LAST copy on disk of its title: only with confirmLast (409
+//     "last-copy" without it; the page then asks the stronger question).
 const deletable = (grp, copy, { confirmLast = false } = {}) => {
   if (copy.streaming) {
     return { ok: false, code: "streaming", error: "Someone is playing this copy right now — try again when they have stopped." };
@@ -138,9 +124,9 @@ const deletable = (grp, copy, { confirmLast = false } = {}) => {
 };
 
 // ---------- refs: how the page names a file ----------
-// "<movies|shows>:<root index>:<path inside that root>". Only ever turned back
-// into a path by resolveRef, which refuses anything that is not a video file
-// strictly inside that library root — after following links.
+// "<movies|shows>:<root index>:<path inside that root>". Only turned back into a
+// path by resolveRef, which refuses anything that is not a video file strictly
+// inside that library root, after following links.
 const refOf = (kind, rootIndex, root, abs) => `${kind}:${rootIndex}:${path.relative(root, abs).split(path.sep).join("/")}`;
 
 const inside = (root, abs) => {
@@ -201,9 +187,8 @@ const collect = () => {
     }
     return null;
   };
-  // Sizes and dates come from the scan for indexed files (no I/O per file —
-  // a household library is thousands of them); only the unindexed extra
-  // videos of a movie folder are stat'ed.
+  // Sizes and dates come from the scan for indexed files (a library is thousands of
+  // them); only the unindexed extra videos of a movie folder are stat'ed.
   const fileRow = (abs, base, known) => {
     const r = rootOf(abs);
     if (!r) return null;
@@ -298,8 +283,7 @@ const view = () => {
   }));
 };
 
-// The live group + copy a ref names, or null when that file is no longer one
-// of a title's copies.
+// The live group + copy a ref names, or null when that file is not one of a title's copies.
 const findCopy = (abs) => {
   const { files, jobs } = collect();
   for (const grp of group(files, jobs)) {

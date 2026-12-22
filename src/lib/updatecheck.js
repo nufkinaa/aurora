@@ -1,11 +1,9 @@
-// Update check: is there something newer on GitHub, and does this process run
-// what is on disk? Read-only, silent when offline. (Updating is an action:
+// Update check: is there something newer on GitHub, and does this process run what
+// is on disk? Read-only, silent when offline. (Updating is an action:
 // lib/adminactions.js.)
 //
-// "Different sha" is NOT enough: this server routinely runs commits that
-// haven't been pushed yet (elia's local-until-approved workflow), so HEAD
-// being ahead of origin must not read as "update available". The remote sha
-// counts as an update only when it is NOT an ancestor of local HEAD.
+// "Different sha" is NOT enough: a server may run commits that are not pushed yet.
+// The remote sha counts as an update only when it is NOT an ancestor of local HEAD.
 const { execFile } = require("child_process");
 const path = require("path");
 
@@ -14,23 +12,18 @@ const CACHE_MS = 60 * 60 * 1000;
 
 let cache = { at: 0, result: null };
 
-// The sha this PROCESS was started from. Captured once at boot (server.js
-// calls captureBoot() from its listen callback). After a pull, HEAD on disk
-// moves but this does not — that difference is exactly what the admin's
-// "restart to apply" state reports. Before, the check compared disk to
-// GitHub only, so a pulled-but-not-restarted server read as "up to date"
-// while running week-old code (elia's complaint).
+// The sha this PROCESS was started from, captured once at boot (server.js calls
+// captureBoot() from its listen callback). After a pull, HEAD on disk moves but this
+// does not: that difference is the admin's "restart to apply".
 let runningSha = null;
 const captureBoot = () =>
   git(["rev-parse", "HEAD"]).then((sha) => {
     if (sha) runningSha = sha;
   });
 
-// Never let git open a credential prompt: with nothing cached, ls-remote
-// would pop a GUI dialog on the server's desktop and hang the request until
-// somebody dismisses it (the timeout kills git.exe but the prompt's stdio
-// keeps the callback waiting). Fail fast instead — failure is the silent
-// "offline" path anyway.
+// Never let git open a credential prompt: with nothing cached, ls-remote would pop a
+// dialog on the server's desktop and hang the request until somebody dismisses it
+// (the timeout kills git.exe, but the prompt's stdio keeps the callback waiting).
 const GIT_ENV = { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" };
 
 const git = (args, timeout = 5000) =>
@@ -64,10 +57,9 @@ const check = async (force = false) => {
   };
   try {
     result.local = await git(["rev-parse", "HEAD"]);
-    // ls-remote lists the remote's refs without fetching a single object,
-    // and it rides the machine's own git credentials — so it works while
-    // the repo is still private (the anonymous GitHub API 404s there) and
-    // has no API rate limits.
+    // ls-remote lists the remote's refs without fetching an object. It uses the
+    // machine's own git credentials, so it works on a private repo too, and it has no
+    // API rate limit.
     const out = await git(["ls-remote", "origin", "refs/heads/master"], 10000);
     const m = out && out.match(/^([0-9a-f]{40})/);
     if (!m) throw new Error("no remote ref");
@@ -78,9 +70,8 @@ const check = async (force = false) => {
   } catch {
     result.error = "offline"; // silent per spec — the UI shows nothing scary
   }
-  // Running-vs-disk is a purely local fact — it must survive the offline
-  // path above, or the one state that matters most ("you pulled but the old
-  // code is still serving") would vanish exactly when GitHub is unreachable.
+  // Running-vs-disk is a local fact: it must survive the offline path above, or "you
+  // pulled but the old code is still serving" would vanish when GitHub is unreachable.
   result.running = runningSha;
   if (!result.local) result.local = await git(["rev-parse", "HEAD"]);
   result.restartNeeded = !!(runningSha && result.local && runningSha !== result.local);
@@ -89,13 +80,11 @@ const check = async (force = false) => {
 };
 
 // package-lock.json is the one file a server changes by itself: `npm install`
-// rewrites it (another npm version, --omit=dev), and then every pull stops
-// with "your local changes would be overwritten" (elia, 2026-11-20, on
-// nufurora). Nobody edits it by hand on a server and the committed one is the
-// truth, so before a pull — and after an install — it is put back to the
-// committed version. ONLY this one file, a constant path: any other changed
-// file still stops the pull, as it should. Resolves a sentence, or "" when the
-// file was clean.
+// rewrites it (another npm version, --omit=dev), and then every pull stops with
+// "your local changes would be overwritten". So before a pull, and after an install,
+// it is put back to the committed version. ONLY this file, a constant path: any
+// other changed file still stops the pull, as it should. Resolves a sentence, or ""
+// when the file was clean.
 const LOCK = "package-lock.json";
 const resetLock = (root = ROOT) =>
   new Promise((resolve) => {

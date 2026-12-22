@@ -9,7 +9,7 @@
 //   t.late: the catalogue's half, still on its way (fill(t, meta) takes it in)
 import { api } from "../api.js";
 import { fmtDuration, resolveAirStates } from "../ui.js";
-import { state, loadLibrary, progressFor, episodeProgressFor, titleProgressFor, refreshProgress, serverFacts, ratingFor } from "../state.js";
+import { state, loadLibrary, progressFor, episodeProgressFor, titleProgressFor, pageProgress, serverFacts, ratingFor } from "../state.js";
 
 const plain = (s) => (s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 const metaType = (isShow) => (isShow ? "show" : "movie");
@@ -96,7 +96,7 @@ export const fill = (t, meta = t.meta) => {
 const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(r, ms, undefined))]);
 
 export const openTitle = async ({ source, type, id }) => {
-  const history = refreshProgress().catch(() => {});
+  const history = pageProgress().catch(() => {});
   let lib = null;
   let meta = null;
   let late = null;

@@ -1,30 +1,24 @@
-// Errors on people's devices — the one healer check that looks OUTSIDE the
-// server. The site and the TV app report what went wrong on them (lib/tel/
-// errors.js keeps the counts); this turns two patterns into one sentence and,
-// when it is worth waking somebody, one alert:
+// Errors on people's devices, the one healer check that looks OUTSIDE the server.
+// The apps report what went wrong on them (lib/tel/errors.js); two patterns become
+// one sentence and, when it is worth waking somebody, one alert:
 //
-//   NEW      a kind of error first seen in the last day, not marked known or
-//            ignored, that in the last `windowMin` (30) minutes showed up on
-//            `newDevices` (2) different devices or `newCount` (20) times.
-//   SPIKING  a kind that has been around for more than a day and is at
-//            `spikeFactor` (5) times its own usual hour, and at least
-//            `spikeMin` (20) in the hour.
+//   NEW      a kind first seen in the last day, not marked known or ignored, that in
+//            the last `windowMin` (30) minutes showed up on `newDevices` (2)
+//            different devices or `newCount` (20) times.
+//   SPIKING  a kind older than a day at `spikeFactor` (5) times its own usual hour,
+//            and at least `spikeMin` (20) in the hour.
 //
-// The numbers are for a household: five to thirty devices. Two devices with
-// the same brand-new error inside half an hour is a release that broke
-// something, not a coincidence; one device repeating itself twenty times is
-// a loop. (Every TV picture answering 401 for two releases would have been
-// both, inside the first evening.)
+// For a household of five to thirty devices: two devices with the same brand-new
+// error inside half an hour is a broken release, one device repeating itself twenty
+// times is a loop.
 //
-// One alert carries everything that qualified since the last one. Never more
-// than one per `cooldownMin` (30) or `maxPerDay` (6); a kind is announced as
-// new once, and as spiking at most every six hours. What had to wait is kept
-// (in the error book's file) and goes with the next alert. Like every check
-// this one sends nothing itself: it hands the healer the finished alert
-// (`alert: { title, body }` on its result) and the healer sends it down its
-// one alert path. It only ever answers ok or warn and `quiet`, so the
-// healer's own "a check failed" alert never doubles this one. Switch: "healer": { "clientErrors":
-// { "alert": false } } in config.json, or the admin's Errors view.
+// One alert carries everything that qualified since the last one. Never more than
+// one per `cooldownMin` (30) or `maxPerDay` (6); a kind is announced as new once,
+// and as spiking at most every six hours. What had to wait goes with the next alert.
+// The check sends nothing itself: it hands the healer the finished alert (`alert: {
+// title, body }`), and answers only ok or warn and `quiet`, so the healer's own "a
+// check failed" alert never doubles it. Switch: "healer": { "clientErrors": {
+// "alert": false } }, or the admin's Errors view.
 "use strict";
 const tel = require("../tel");
 const { plural } = require("./util");
@@ -95,8 +89,7 @@ const gather = (s, now) => tel.errors.list().map((f) => ({
   spike: tel.errors.spikeOf(f, now),
 }));
 
-// One round: what qualifies, and the alert that is due (if any). Exported
-// for the tests, which hand it their own clock.
+// One round: what qualifies, and the alert that is due (if any). The tests hand it their own clock.
 const round = (now = Date.now()) => {
   const s = tel.alertSettings();
   const rows = gather(s, now);

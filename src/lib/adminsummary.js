@@ -1,33 +1,19 @@
-// The admin's one-glance answer (2026-11-03, elia: "I only care to see if
-// everything works — minor errors I don't really care, as long as the site is
-// operational and people can watch normally"): in GET /api/admin/home.
-//
-// One state for the top of every admin screen:
+// One state for the top of every admin screen (GET /api/admin/home): does everything
+// that people watch through work? Minor trouble must never look like an outage.
 //   "works"     nothing that stops people watching is wrong
-//   "needs-you" something is broken that a person has to act on — each item
-//               says what, why, and the one button that fixes it
+//   "needs-you" something a person has to act on: what, why, and the button that fixes it
 //   (the page itself says "down" when this route does not answer)
 //
-// What counts as "needs you" (and nothing else does):
-//   1. a health alert at its settled level "critical" (lib/health.js — the
-//      same set that pages elia's phone: a disk nearly full, ffmpeg broken,
-//      the download engine dead with jobs waiting, no working backup, a
-//      restart loop, an overload the watchdog could not fix, a data file in
-//      safe mode)
-//   2. a healer check that FAILS in a part people watch through (WATCH_CHECKS
-//      below: process, playback, encoding, transcoding, streaming, the
-//      download queue and engine, disk, library folders, data files) — a fail
-//      anywhere else (the log, updates, delivery) is minor
+// "Needs you", and nothing else is:
+//   1. a health alert at its settled level "critical" (lib/health.js)
+//   2. a healer check that FAILS in a part people watch through (WATCH_CHECKS)
 //   3. the event loop stuck: worst delay ≥ 5 s or p99 ≥ 1 s in the last window
 //   4. most plays in the last hour failing to start (≥ 3 plays, ≥ half failed)
 //   5. under 5 GB free on a library drive
-// Everything else that is not fine — health warnings, healer warnings, a busy
-// encoder, a slow event loop, slow starts, a stalled download, low-ish disk,
-// no supervisor — is "minor": listed only when asked for, never red.
-// Waiting work (people to let in, resets, reports, title requests, downloads
-// to approve, an update) is not health: it is `waiting`, beside the state.
+// The rest is "minor": listed only when asked for, never red. Waiting work (people
+// to let in, reports, requests, downloads to approve) is `waiting`, not health.
 //
-// decide() is pure (test/adminsummary.test.js); gather() reads the modules.
+// decide() is pure; gather() reads the modules.
 "use strict";
 const { fmtGb, clockOf, plural } = require("./util");
 
@@ -51,6 +37,12 @@ const RESTART = { label: "Restart", kind: "restart" };
 // a button that opens a screen of the admin page (public/admin/app.js, SCREENS)
 const go = (label, to) => ({ label, kind: "open", to });
 
+// what a health alert says as a headline (its own name is a topic: "Backups")
+const SAYS = {
+  tools: "ffmpeg is missing", downloader: "Downloads are not running", restarts: "Aurora keeps restarting", process: "Aurora is running out of breath",
+  "backup-stale": "The backups are old", "backup-failed": "A backup failed", "backup-drill": "The newest backup could not be put back", "backup-mirror": "The second backup copy failed", "drive-copies": "The copies on the other drives failed",
+};
+const saysOf = (c) => SAYS[c.id] || (String(c.id).startsWith("store:") ? "A data file is damaged" : c.name || c.id);
 // health.js check id -> area and fix
 const healthMeta = (id) => {
   if (id.startsWith("disk:")) return { area: "disk", fix: go("Make room", "library/room") };
@@ -82,7 +74,7 @@ const decide = (x = {}) => {
   for (const c of x.alerts || []) {
     if (c.level !== "critical" && c.level !== "warn") continue;
     const m = healthMeta(String(c.id || ""));
-    const item = { id: `health:${c.id}`, area: m.area, title: c.name || c.id, why: c.message || "", fix: m.fix };
+    const item = { id: `health:${c.id}`, area: m.area, title: saysOf(c), why: c.message || "", fix: m.fix };
     add(c.level === "critical" ? needs : minor, item);
   }
   // 2. the healer's last round
@@ -141,7 +133,7 @@ const decide = (x = {}) => {
   if (enc && enc.overloaded) add(minor, { id: "encoders", area: "streaming", title: "The encoders are full", why: `${enc.overloadWhy || "an encode is behind real time"} — new viewers wait a moment or get a lower quality.` });
   const jobs = x.downloads || [];
   const active = jobs.filter((j) => j.status === "downloading");
-  // (downloads-v2: `health.state` stalled or dead; older servers may say `stalled`)
+  // `health.state` is stalled or dead; `stalled` is the plain flag
   const stalled = active.filter((j) => j.stalled || (j.health && (j.health.state === "stalled" || j.health.state === "dead")));
   if (stalled.length) add(minor, { id: "dl-stalled", area: "downloads", title: `${plural(stalled.length, "download")} stalled`, why: stalled.slice(0, 3).map((j) => j.label || j.title).join(", ") });
   const sup = x.supervisor || null;
@@ -206,15 +198,20 @@ const decide = (x = {}) => {
     needs,
     minor,
     areas,
+    // the same as plain numbers, for the tiles on Home
+    numbers: {
+      disk: lowest ? { free: lowest.free, total: lowest.total } : null,
+      startMs: (pl && pl.ttff && pl.ttff.p50) || null,
+      converting: enc ? { now: enc.active || 0, most: enc.limit || null } : null,
+    },
   };
 };
 
 const safe = (fn, fallback = null) => { try { const v = fn(); return v === undefined ? fallback : v; } catch { return fallback; } };
 const within = (p, ms, fallback) => Promise.race([Promise.resolve(p).catch(() => fallback), new Promise((r) => setTimeout(() => r(fallback), ms).unref?.())]);
 
-// The household's clock: the server's time zone and locale, so the admin
-// page writes "Nov 6, 21:14" in the house's time whatever device it is opened
-// on (the downloads' who-and-when, elia 2026-11-08). PURE apart from Intl.
+// The server's time zone and locale, so the admin page writes times in the house's
+// clock whatever device it is opened on.
 const clock = () => {
   let tz = null, locale = null, hourCycle = null;
   try { const o = new Intl.DateTimeFormat().resolvedOptions(); tz = o.timeZone || null; locale = o.locale || null; } catch {}

@@ -1,67 +1,40 @@
-// "What do we watch tonight?" — the sessions (2026-11-09).
+// "What do we watch tonight?": the sessions. A few people in a room join one with a
+// four-letter code, swipe yes / maybe / no through the same deck, and Aurora shows
+// the overlap on the big screen.
 //
-// A few people in a room decide together. One of them starts a session — on
-// the TV (the usual way: a big code and a QR code on the screen), the website
-// or the phone app — and the others join on their own phones or browsers by
-// scanning the code or typing it. Everyone swipes yes / maybe / no through
-// the same deck at the same time; Aurora finds the overlap and shows it on
-// the big screen with a short why ("3 of 3 said yes"). One press plays it; a
-// second choice is there if they want something else.
-//
-// Close to the watch party (lib/party.js) on purpose: a four-letter code, a
-// member is a person on a device, a dropped connection is "away" and not
-// gone, the host's leaving hands the session on, and nothing is kept on disk
-// — a session is an evening, not a record. Unlike a party it is reached over
-// HTTP (routes/group.js, behind the profile gate: household only), and the
-// live socket only says "something changed" (realtime.js `group_update`),
-// so what a member may see is decided in one place.
+// Like the watch party (lib/party.js), a dropped connection is "away" and not gone,
+// the host's leaving hands the session on, and nothing is kept on disk. It is
+// reached over HTTP (routes/group.js); the socket only says "something changed"
+// (`group_update`), so what a member may see is decided in one place.
 //
 // THE PHASES
-//   lobby     the code is up; people join; the starter can change the mood,
-//             the length and films / series; anyone can add titles.
-//   swiping   the deck is dealt (built from the voters' tastes when the host
-//             presses Start, media/groupdeck.js); everyone answers on their
-//             own device; a SOFT time limit counts down (the host can add a
-//             minute, or show the result early). The result comes as soon as
-//             every voter who is here has answered every card, or when the
-//             time is up — whichever is first.
-//   result    the best pick (groupdeck.results), with the next ones behind
-//             "Something else"; "Swipe another round" deals a fresh deck.
-//   vibe      (2026-11-29, "Let Aurora pick") instead of swiping: every
-//             voting seat says its vibe right now (a few chips, maybe a short
-//             line); a soft time limit (vibeSec) waits for the slow ones.
-//   thinking  every seat here has said it (or the time is up, or the host
-//             said "Ask now"): ONE model call is out (routes/group.js asks,
-//             media/groupai.js) and its answer comes back through aiResult.
-//   ai        the room sees about three picks together, each with its why;
-//             Play one, "Something else" (the same vibes, new picks), "Change
-//             the vibe" (back to vibe), or "Swipe instead" (a deck, as again).
-//   chosen    someone pressed Play: everyone sees "Enjoy"; the session is
-//             gone a little later.
-//   ended     the host ended it, or it expired.
+//   lobby     the code is up; people join; the starter sets mood, length and films /
+//             series; anyone can add titles
+//   swiping   everyone answers the deck (media/groupdeck.js) on their own device; ends
+//             when every voter who is here is done, or at a SOFT time limit
+//   result    the best pick, with the next ones behind "Something else"
+//   vibe      ("Let Aurora pick") instead of swiping, every voting seat says its vibe
+//   thinking  ONE model call is out (media/groupai.js); it answers through aiResult
+//   ai        about three picks, each with its why
+//   chosen    someone pressed Play; the session is gone a little later
+//   ended     the host ended it, or it expired
 //
-// WHO VOTES
-//   A member is a person on a device. A member is a "voter" or a "screen":
-//   the TV that started it is a screen (it shows the code and the result)
-//   unless it is told "Vote here with the remote". The ballot is the SEAT's
-//   (2026-11-22): every voting device is its own voice, so the TV and a phone
-//   signed in to the same profile are two voters — "Elia (TV)" and
-//   "Elia (phone)" (`label`) — which is what a household sharing one profile
-//   needs (before, the TV's answers and the phone's were one ballot: once the
-//   phone had answered, the TV had no cards left and could not vote). The
-//   deck is still built for the PEOPLE (votersOf: one taste per profile).
+// WHO VOTES. A member is a person on a device, a "voter" or a "screen" (the TV that
+// started it, unless told "Vote here with the remote"). The ballot is the SEAT's:
+// two devices signed in to one profile are two voters, which a household sharing one
+// profile needs. The deck is still built for the PEOPLE (votersOf: one taste per
+// profile).
 //
-// TIMEOUTS (opts, all changeable for tests)
-//   lobbyMs     a code nobody started swiping with expires (20 min)
-//   idleMs      a session nobody has looked at for this long ends (30 min)
-//   maxMs       no session outlives an evening (4 h)
-//   awayMs      a member with no live socket and no request for this long is
-//               "away": they do not hold up "everyone is done" (75 s)
-//   keepMs      an ended / chosen session still answers "ended" this long (3 min)
-//   limitSec    the swipe time limit the starter gets by default (3 min)
+// TIMEOUTS (opts)
+//   lobbyMs   a code nobody started swiping with expires (20 min)
+//   idleMs    a session nobody has looked at for this long ends (30 min)
+//   maxMs     no session outlives an evening (4 h)
+//   awayMs    no live socket and no request for this long is "away", and does not hold
+//             up "everyone is done" (75 s)
+//   keepMs    an ended / chosen session still answers "ended" this long (3 min)
+//   limitSec  the default swipe time limit (3 min)
 //
-// Pure over a clock, a notify function and timers, like lib/party.js, so it
-// is pinned by tests without a server (test/grouppick.test.js).
+// Pure over a clock, a notify function and timers, so tests need no server.
 "use strict";
 
 const deck = require("../media/groupdeck");
@@ -82,7 +55,7 @@ const opts = {
   maxMembers: 12,
   maxAddsEach: 5,
   deckMax: 40,
-  vibeSec: 90, // how long the room waits for everyone's vibe (a minute was short for a remote on the Mi TV)
+  vibeSec: 90, // how long the room waits for everyone's vibe (typing with a TV remote is slow)
   thinkMs: 40 * 1000, // a model call that never came back: the room is not left waiting
   wrongCodes: 12, // wrong codes one person may type …
   wrongWindowMs: 5 * 60 * 1000, // … in this long
@@ -128,8 +101,8 @@ const voterPeople = (s) => {
   for (const m of s.members.values()) if (m.role === "voter" && !out.includes(m.profileId)) out.push(m.profileId);
   return out;
 };
-// "Elia (TV)" / "Elia (phone)" when one profile has more than one voting seat
-// (`label`; `on` is the device word alone, for a seat's small line under the name)
+// "Dana (TV)" / "Dana (phone)" when one profile has more than one voting seat
+// (`label`); `on` is the device word alone.
 const APP_WORD = { tv: "TV", phone: "phone", web: "browser" };
 const labelsOf = (s) => {
   const seats = new Map(); // profileId -> [member]
@@ -195,9 +168,8 @@ const publicCard = (s, c) => {
   };
 };
 
-// What one member sees. Ballots are private: a member sees their own
-// answers and how far everyone else has got, never what anyone else said —
-// until the result, which is counted, never named.
+// What one member sees. Ballots are private: their own answers and how far everyone
+// else has got; the result is counted, never named.
 const view = (s, key) => {
   const t = now();
   const me = s.members.get(key) || null;
@@ -207,7 +179,7 @@ const view = (s, key) => {
     id: m.key,
     profileId: m.profileId,
     name: m.name,
-    ...(labels.has(m.key) ? labels.get(m.key) : {}), // { label: "Elia (TV)", on: "TV" }
+    ...(labels.has(m.key) ? labels.get(m.key) : {}), // { label: "Dana (TV)", on: "TV" }
     avatar: m.avatar,
     avatarImage: m.avatarImage,
     role: m.role,
@@ -258,7 +230,7 @@ const view = (s, key) => {
     const here = [...s.members.values()].filter((m) => m.role === "voter" && !isAway(m, t)).map((m) => m.key);
     out.ai = {
       round: s.ai.round,
-      // this seat's vibe (said this round, or the one it said last, to start from)
+      // this seat's vibe (this round's, or its last one to start from)
       mine: mineV ? { moods: [...mineV.moods], text: mineV.text, given: mineV.round === s.ai.round } : null,
       vibed: here.filter((k) => vibedBy(s, k)).length,
       of: here.length,
@@ -459,8 +431,8 @@ const join = (actor, code, { device, role, app } = {}) => {
   }
   const key = memberKey(actor.profileId, device);
   const known = s.members.get(key);
-  // (someone already in the room — a reload, a phone unlocked — comes back even after Play
-  // was pressed: they see "Enjoy", not a refusal; only a newcomer is told it is decided)
+  // someone already in the room (a reload, a phone unlocked) comes back even after
+  // Play was pressed and sees "Enjoy"; only a newcomer is told it is decided
   if (s.phase === "chosen" && !known) return err(409, "They have already picked — enjoy the film");
   if (known) {
     // the same person on the same device: back from a reload or a lost connection
@@ -600,11 +572,9 @@ const start = (code, actor, device, cards = [], { empty = null, notice = null } 
   return { session: view(s, r.m.key) };
 };
 
-// From the result (or a "nothing matched"): a fresh deck for another round.
-// Anyone in the room may ask (2026-11-22: a room whose host was the TV, or
-// was away, sat on "No match" with nobody able to deal more cards).
-// (2026-11-29) also "Swipe instead" from the AI's picks, its vibes or its
-// thinking: the deck as from a result (titles added in the lobby go in, as at Start).
+// From the result (or a "nothing matched"): a fresh deck for another round; also
+// "Swipe instead" from the AI's phases. Anyone in the room may ask: the host may be
+// a TV, or away.
 const AGAIN_FROM = ["result", "vibe", "thinking", "ai"];
 const again = (code, actor, device, cards = [], { empty = null, notice = null } = {}) => {
   const r = memberAt(code, actor, device);
@@ -742,10 +712,10 @@ const choose = (code, actor, device, key) => {
   return { session: view(s, m.key) };
 };
 
-// ---------- "Let Aurora pick" (2026-11-29) ----------
-// From the lobby (the host, like Start swiping), or from a result, a "no
-// match", the AI's own picks ("Change the vibe") — anyone. Every voting seat
-// then says its vibe; the one it said last is kept to start from.
+// ---------- "Let Aurora pick" ----------
+// From the lobby the host starts it; from a result, a "no match" or the AI's own
+// picks, anyone. Every voting seat then says its vibe; its last one is kept to start
+// from.
 const AI_FROM = ["lobby", "result", "ai"];
 const aiStart = (code, actor, device) => {
   const r = memberAt(code, actor, device);
@@ -823,8 +793,7 @@ const aiRoom = (code) => {
   }
   return { phase: s.phase, askId: s.ai.askId, round: s.ai.round, seats, settings: { ...s.settings }, shown: new Set([...s.shown, ...s.ai.shown]) };
 };
-// The model's answer for ask `askId` (an answer for an ask the room has moved
-// on from — someone chose Swipe instead, or asked again — is dropped).
+// The model's answer for ask `askId`; dropped when the room has moved on from that ask.
 // picks: [{ key, card, why, for: [name] }], already checked by the route.
 const aiResult = (code, askId, { picks = [], source = "ai", note = null } = {}) => {
   const s = sessions.get(tidyCode(code));
@@ -852,9 +821,9 @@ const isMember = (code, profileId, device) => {
   return !!(s && s.members.has(memberKey(profileId, device)));
 };
 
-// Awayness is a matter of time: a member nobody has heard from for awayMs
-// becomes away without any event. A slow tick notices it (and the deadlines,
-// should a timer have been lost) and tells the room.
+// A member nobody has heard from for awayMs becomes away without any event: a slow
+// tick notices it (and the deadlines, should a timer have been lost) and tells the
+// room.
 let ticker = null;
 const awayState = new Map(); // code -> signature of who is away
 const tick = () => {

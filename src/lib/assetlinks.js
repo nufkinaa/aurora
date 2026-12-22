@@ -1,14 +1,10 @@
-// GET /.well-known/assetlinks.json — the Digital Asset Links statement that
-// lets Android open this server's links in the Aurora phone app (App Links,
-// package com.aurora.phone) instead of the browser. Served by Aurora itself,
-// so a server needs no file copied into a web root by hand.
+// GET /.well-known/assetlinks.json: the statement that lets Android open this
+// server's links in the Aurora phone app (com.aurora.phone) instead of the browser.
 //
-// Which certificate: the config's value first (AURORA_PHONE_CERT_SHA256 /
-// "phoneCertSha256" in config.json — for a server that does not carry the
-// APK, or a key that should be vouched for before a build is published),
-// else the published public/aurora-phone.apk's own signing certificate
-// (lib/apksign.js, cached per file). Neither → 404: no statement is better
-// than a wrong one.
+// The certificate: the config's value first ("phoneCertSha256", for a server that
+// does not carry the APK, or a key to vouch for before a build is published), else
+// the signature of public/aurora-phone.apk. Neither: 404, since no statement is
+// better than a wrong one.
 "use strict";
 const path = require("path");
 const apksign = require("./apksign");
@@ -16,9 +12,9 @@ const apksign = require("./apksign");
 const PACKAGE = "com.aurora.phone";
 const APK_PATH = path.join(__dirname, "..", "..", "public", "aurora-phone.apk");
 
-// PURE: whatever the config holds → the normalised fingerprints ("AB:CD:…"),
-// the unreadable ones dropped. A string may hold several, comma-separated
-// (or space-separated when each one is whole).
+// PURE: whatever the config holds → the normalised fingerprints ("AB:CD:…"), the
+// unreadable ones dropped. A string may hold several, separated by commas (or
+// spaces, when each one is whole).
 const fromConfig = (v) => {
   const parts = Array.isArray(v) ? v : typeof v === "string" ? v.split(/[,;]/) : [];
   const out = [];

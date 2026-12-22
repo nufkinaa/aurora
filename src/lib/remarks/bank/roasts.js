@@ -1,7 +1,6 @@
-// Wrapped's roast cards (GET /api/profiles/:id/wrapped → roasts). One kind
-// per rule over the wrapped stats (src/lib/remarks/roasts.js); up to 140
-// characters. Fields: {n} {m} {pct} {hour} {title} (40 at most) {date}
-// {hours} {genre} {day} {name}.
+// Wrapped's roast cards (GET /api/profiles/:id/wrapped → roasts), one kind per rule
+// over the wrapped stats (remarks/roasts.js), up to 140 characters. Fields: {n} {m}
+// {pct} {hour} {title} (40 at most) {date} {hours} {genre} {day} {name}.
 "use strict";
 module.exports = {
   "roast-commitment": {

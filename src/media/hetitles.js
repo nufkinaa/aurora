@@ -1,23 +1,15 @@
-// The official Hebrew names of the titles the search knows.
+// The official Hebrew names of the titles the search knows (Breaking Bad is "שובר
+// שורות"), from TMDB. search.js indexes them as another name of the title, so the
+// Hebrew name finds the English one.
 //
-// TMDB keeps each title's name per language: Harry Potter and the
-// Philosopher's Stone is "הארי פוטר ואבן החכמים", Breaking Bad "שובר שורות",
-// Interstellar "בין כוכבים". search.js indexes these as another name of the
-// title (like the catalogue's own spelling of a library folder), so the
-// Hebrew name a person types finds the English title it belongs to.
-//
-// One call a title: /find by IMDb id with language=he-IL, through the
-// recommender's paced TMDB door (recs/tmdb.js: ~9 requests a second shared
-// with everything else, retried once). TMDB answers in English when it has no
-// Hebrew name; that is remembered as a miss and asked again a month later.
-// Off the request path: a round a few minutes after boot, then one every half
-// hour, ROUND titles at most — the library first, then the trending titles,
-// then the well-known and recommender titles by popularity (search.js says
-// which, hebrewWants()). ~8,000 titles are all asked within the first day;
-// after that a round only asks what is new. No key: nothing is asked.
+// One call a title, through the recommender's paced TMDB door (recs/tmdb.js). TMDB
+// answers in English when it has no Hebrew name; that is remembered as a miss and
+// asked again a month later. Off the request path: a round a few minutes after boot,
+// then one every half hour, ROUND titles at most, in the order search.js
+// hebrewWants() gives. About 8,000 titles are all asked within the first day. No
+// key: nothing is asked.
 //
 // cache/search-he.json: { v, titles: { tt…: { he, at } }, miss: { tt…: at } }
-// (~8,000 names ≈ 400 KB).
 "use strict";
 
 const path = require("path");

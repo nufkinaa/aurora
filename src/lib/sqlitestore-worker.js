@@ -1,7 +1,7 @@
 // The SQLite work that may wait on the disk, off the event loop
-// (lib/sqlitestore.js): WAL checkpoints (the part of SQLite that fsyncs),
-// VACUUM INTO copies for the backups, and reading such a copy back as JSON.
-// Its own connection; the server's connection keeps writing meanwhile (WAL).
+// (lib/sqlitestore.js): WAL checkpoints (the part that fsyncs), VACUUM INTO copies
+// for the backups, and reading such a copy back as JSON. Its own connection; the
+// server's keeps writing meanwhile (WAL).
 "use strict";
 const { parentPort, workerData } = require("worker_threads");
 

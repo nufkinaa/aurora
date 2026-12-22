@@ -12,6 +12,7 @@ import { track } from "../usage.js";
 import { attachMenu, warmMyList } from "../cardmenu.js";
 import { monthWeeks, cellOf, monthInfo, monthKeys, firstPick, monthOf, monthPick, addDays } from "../calgrid.js";
 import { playNow } from "../playnow.js";
+import { land } from "../land.js";
 
 const AFTER = 8; // titles listed from the chosen day on
 let kept = {}; // back from a title: the same month, day and place
@@ -62,7 +63,7 @@ export const renderCalendar = async (root) => {
   let shown = monthOf(pick);
 
   // ---------- the month ----------
-  const arrow = (dir, label, icon) => el("button", { type: "button", class: "btn-icon focusable", "data-ui": "calendar.month", "aria-label": label, html: icon, onclick: () => goMonth(dir) });
+  const arrow = (dir, label, icon) => el("button", { type: "button", class: "icon-btn focusable", "data-ui": "calendar.month", "aria-label": label, html: icon, onclick: () => goMonth(dir) });
   const prev = arrow(-1, "Previous month", icons.chevronLeft);
   const next = arrow(1, "Next month", icons.chevronRight);
   const back = el("button", { type: "button", class: "btn quiet focusable", "data-ui": "calendar.today", onclick: () => pickDay(today) }, "Today");
@@ -128,7 +129,7 @@ export const renderCalendar = async (root) => {
     const first = side.querySelector(".cal-title");
     if (!first) return;
     if (viewWidth() < 1100) side.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
-    first.focus({ preventScroll: true });
+    land(first);
   };
 
   const pickDay = (key, focus = false) => {

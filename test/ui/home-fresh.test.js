@@ -274,4 +274,29 @@ ui.test("a profile made a kids one since the copy was kept is not painted from i
   st.hold = null;
 });
 
+ui.test("the large picture belongs to the title on the page: another title a moment later, both pictures on their way; and one that has none", { allow: [/Failed to load resource/] }, async ({ page, goto, signIn, freshProfile }) => {
+  await page.route(/\/img\/ext\?/, async (route) => {
+    const u = decodeURIComponent(route.request().url());
+    if (/tt7000003/.test(u)) return route.fulfill({ status: 404, body: "" });
+    await new Promise((r) => setTimeout(r, /tt7000001/.test(u) ? 350 : 200));
+    await route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="9"/>' }).catch(() => {});
+  });
+  await signIn(await freshProfile());
+  await goto("#/");
+  await page.evaluate(async () => {
+    const { hero } = await import("/js/hero.js");
+    const spec = (n) => ({ item: { id: `tt700000${n}`, imdbId: `tt700000${n}`, title: `Title ${n}` }, facts: [], actions: [] });
+    window._h = hero(spec(1));
+    document.querySelector("#app .screen").prepend(window._h.node);
+    window._set = (n) => window._h.set(spec(n));
+    window._set(2);
+  });
+  const pictures = () => page.evaluate(() => [...window._h.node.querySelectorAll(".hero-img")].map((i) => /tt700000\d/.exec(decodeURIComponent(i.src))[0]).join());
+  await page.waitForTimeout(1500);
+  assert.equal(await pictures(), "tt7000002");
+  await page.evaluate(() => window._set(3));
+  await page.waitForTimeout(1500);
+  assert.equal(await pictures(), "");
+});
+
 ui.run({ concurrency: 2 });

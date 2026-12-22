@@ -1,25 +1,14 @@
-// X-Ray: who is in this, who made it, and what people thought of it — for a
-// title, and for ONE EPISODE of a series.
-//
-// The title page's people and the player's "Who is this?" come from here. The point of the per-episode half is the anthology:
-// Black Mirror or Modern Love has no cast of its own — every episode is a
-// different film with different people — so a series-level cast list is
-// either empty or wrong for the episode you are about to watch. Here the
-// episode is asked for by number and answers with ITS guest cast, director
-// and writers, its own rating and air date; and a series whose regular cast
-// is (nearly) empty is flagged `anthology`, so the page leads with the
-// episode instead of the show.
-//
-// Sources, all asked by IMDb id, each optional, none needing a key except
-// TMDB (used for films when the server has one):
+// X-Ray: who is in this, who made it, and what people thought of it, for a title and
+// for ONE EPISODE of a series (the title page, the player's "Who is this?"). A
+// series whose regular cast is nearly empty is flagged `anthology`, so the page
+// leads with the episode's guest cast.
+// Sources, all asked by IMDb id, each optional:
 //   Cinemeta   top-billed names, director, writers, awards, country, IMDb rating
 //   TVMaze     series: regular cast with characters and photos, network,
 //              status, rating; episodes: guest cast, guest crew, rating
 //   TMDB       films (with a key): full cast with characters and photos, crew
 //   Wikidata   films (without a key): cast with characters and photos
-// Whatever answers is merged; a source that is down just leaves its part out.
-// Answers are kept on disk — a title for two weeks, an aired episode for a
-// month (people don't change), an empty answer for a day.
+// Kept on disk: a title for two weeks, an aired episode for a month, an empty answer for a day.
 const path = require("path");
 const config = require("../config");
 const { RowStore } = require("../lib/rowstore");
@@ -52,10 +41,9 @@ const getJson = async (url, headers = {}) => {
     throw new Error(`${(e && e.status) || "error"}`);
   }
 };
-// Providers that failed (not "not found") while answers were being built:
-// an answer made then is kept for PARTIAL_TTL only, so the next open asks
-// again — and finds what came late. (A shared count: two builds at once can
-// only make each other's answer kept for less long, never longer.)
+// Providers that failed (not "not found") while answers were being built: an answer
+// made then is kept for PARTIAL_TTL only. One shared count: two builds at once can
+// only make each other's answer kept for less long.
 let failures = 0;
 const PARTIAL_TTL = 10 * 60 * 1000;
 const quiet = (p) => p.catch(() => null);
@@ -186,9 +174,8 @@ const tmdbMovie = async (tmdbId, imdbId) => {
   };
 };
 
-// Films with no TMDB key: Wikidata knows the cast, the characters and has a
-// portrait for most of them. Its order is arbitrary — billedFirst() fixes
-// the top of the list from Cinemeta.
+// Films with no TMDB key: Wikidata has the cast, the characters and most portraits.
+// Its order is arbitrary; billedFirst() fixes the top of the list from Cinemeta.
 const wikidataCast = async (imdbId) => {
   const q = `SELECT ?actorLabel ?img ?charLabel WHERE { ?film wdt:P345 "${imdbId}". ?film p:P161 ?st. ?st ps:P161 ?actor. OPTIONAL{?st pq:P453 ?char} OPTIONAL{?actor wdt:P18 ?img} SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul,en-gb,en-us". } } LIMIT 80`;
   const r = await getJson(`https://query.wikidata.org/sparql?query=${encodeURIComponent(q)}`, { Accept: "application/sparql-results+json" });
@@ -224,8 +211,7 @@ const household = (keys) => {
 };
 
 // ---------- assembly ----------
-// An anthology is a series with (almost) no regular cast: every episode
-// brings its own. Pure, so it can be tested.
+// An anthology is a series with (almost) no regular cast: every episode brings its own.
 const isAnthology = (regulars) => (regulars || []).length < 3;
 
 const crewLine = (crew, jobs) => [...new Set(crew.filter((c) => jobs.some((j) => new RegExp(j, "i").test(c.job || ""))).map((c) => c.name))];
@@ -374,9 +360,9 @@ const titleCasts = () => {
   return out;
 };
 
-// Directors and studios of a title, from what is already on disk (sync, no
-// lookup) — the Clipwave API's credits line (routes/clipwave.js). null when
-// the title has never been looked up.
+// Directors and studios of a title, from what is already on disk (sync), for the
+// Clipwave API's credits line (routes/clipwave.js). null when the title has never
+// been looked up.
 const cachedCredits = (type, imdbId) => {
   const t = type === "series" || type === "show" ? "series" : "movie";
   const hit = store.get(`t|${t}|${imdbId}`);

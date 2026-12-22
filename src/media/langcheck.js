@@ -1,24 +1,13 @@
-// Is a finished download in the language it was fetched for? (Niso's report,
-// 2026-10-31: a copy in the wrong language, and the replacement Aurora picked
-// named no language in its title — so it could land in the wrong language
-// again.) PURE: the caller (media/downloads.js completeJob) brings what
-// ffprobe read off the file and what the request was after.
-//
-// WHAT THE FILE SAYS, per audio track:
-//   its title, when it names a language ("Russian Dub", "English 5.1") — a
-//   title is written by a person and beats the tag (a dub tagged "eng" is
-//   common);
-//   else its language tag ("eng", "heb"; "und" and the like say nothing).
-// And the release name, which can name a language too ("…HEBREW.1080p…").
-//
-// THE VERDICT:
+// Is a finished download in the language it was fetched for? PURE:
+// media/downloads.js brings what ffprobe read and what the request was after. Per
+// audio track: its title, when it names a language (a person wrote it, and a dub
+// tagged "eng" is common), else its language tag.
 //   right    a track is in a wanted language; or some track says nothing and
 //            the release name names a wanted language
 //   wrong    every track says its language and none is wanted (and the name
-//            does not claim one) — or, with nothing to look for, every track
+//            does not claim one); or, with nothing to look for, every track
 //            is in a language of the copy being replaced
-//   unknown  everything else: no audio read, untagged tracks, or the tags and
-//            the name disagree. Nothing is thrown away on a guess.
+//   unknown  everything else. Nothing is thrown away on a guess.
 "use strict";
 const { iso1 } = require("../lib/lang");
 const copylang = require("./copylang");
@@ -49,10 +38,9 @@ const verdict = ({ audio, release = null, want = [], wrong = [] } = {}) => {
   const out = (v, also = []) => ({ verdict: v, has: uniq([...has, ...also]), named, untagged });
   if (!tracks.length) return out("unknown");
   if (wanted.length && has.some((l) => wanted.includes(l))) return out("right");
-  // A voice-over release (copylang.voiceOverOf: a Cyrillic name, a voice-over
-  // studio) whose tracks do not say their language: its sound starts in the
-  // voice-over's — the Haven S3E7 copy (2026-11-20), two untagged tracks,
-  // Russian first, landed for "Wrong language" as "doesn't say its language".
+  // A voice-over release (copylang.voiceOverOf) whose tracks do not say their
+  // language: its sound starts in the voice-over's. Two untagged tracks, Russian
+  // first, are common.
   const vo = copylang.voiceOverOf({ release });
   if (untagged > 0 && vo && wanted.length && !wanted.includes(vo)) return out("wrong", [vo]);
   const nameSaysWanted = wanted.length && named.some((l) => wanted.includes(l));

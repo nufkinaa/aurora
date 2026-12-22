@@ -1,19 +1,15 @@
-// TMDB COLLECTIONS as franchises — every film series TMDB groups ("The Matrix
-// Collection", "Paddington Collection"…), for the films the curated list
-// (./list) does not cover. Needs a TMDB key (config.TMDB_KEY); without one
-// every answer is "none" and nothing is asked.
+// TMDB COLLECTIONS as franchises ("The Matrix Collection"), for the films the
+// curated list (./list) does not cover. Without a TMDB key every answer is "none"
+// and nothing is asked.
 //
-// It rides on what the title page already fetches: similar.collection() reads
-// the film's belongs_to_collection (cached a week under "coll|movie|tt…") and
-// now keeps the collection's id. The collection itself (its parts, in release
-// order, with IMDb ids attached) is cached here for a week, the title →
-// collection answer for four (an empty answer a day). The same TMDB plumbing
-// as similar.js: lib/upstream.js timeouts, the fair share, the breaker.
+// similar.collection() already reads the film's belongs_to_collection; the
+// collection itself (its parts in release order, with IMDb ids) is cached here for a
+// week, the title → collection answer for four, an empty answer a day.
 //
 // The shape is the curated one (index.js build()), so logic.js serves both:
 //   { id: "tmdb-<collectionId>", name, the: false, priority: 0, source: "tmdb",
 //     tmdbCollection, orders: { release: [entry…] }, sources }
-// Films not out yet are left out (an unreleased part has nothing to play).
+// Films not out yet are left out: there is nothing to play.
 "use strict";
 const path = require("path");
 const config = require("../../config");

@@ -1,38 +1,21 @@
-// The website's JavaScript, as it goes over the wire: smaller, and cached for
-// good.
+// The website's JavaScript as it goes over the wire. None of this changes what the code does:
 //
-// The modules in public/js are written to be read — comments are about half
-// of every file — and were served exactly as written, on `no-cache`: every
-// visit asked the server "has this changed?" once per module (48 questions
-// for Home), and a first visit carried ~310 KB of JavaScript, half of it
-// prose. Three things happen here, none of which changes what the code does:
+//   1. WHITESPACE AND COMMENTS GO, about half of every file. esbuild re-prints each
+//      module (`minifyWhitespace` only: a stack trace still names the real functions).
+//      esbuild is an OPTIONAL dependency: without it every file is served as written
+//      and the rest still works.
 //
-//   1. WHITESPACE AND COMMENTS GO. esbuild re-prints each module without
-//      them (`minifyWhitespace` only: no renaming, no rewriting — a stack
-//      trace still names the real functions). 958 KB of source becomes
-//      ~500 KB to parse, 309 KB on the wire becomes ~167 KB.
-//      esbuild is an OPTIONAL dependency: where it is not installed, every
-//      file is served as written and everything else here still works.
+//   2. EVERY MODULE HAS A CONTENT-ADDRESSED URL, /js/ui.js?v=<hash of what is served>,
+//      `immutable` for a year. The page's import map (assetver.js) maps each module to
+//      its current address, so no hash is written into a file and one changed module
+//      changes one URL. A browser without import maps (iOS < 16.4) asks for /js/ui.js:
+//      `no-cache` with an ETag.
 //
-//   2. EVERY MODULE HAS A CONTENT-ADDRESSED URL — /js/ui.js?v=<hash of what
-//      is served> — answered `immutable` for a year. The page's import map
-//      (written into the shell, see assetver.js) maps each module to its
-//      current address, so `import "./ui.js"` inside any module lands there
-//      without the modules themselves knowing: no hash is written into a
-//      file, so one changed module changes one URL, and a repeat visit asks
-//      the server about no JavaScript at all.
-//      A browser without import maps (before 2023: iOS < 16.4) ignores the
-//      map and asks for /js/ui.js — which is answered as it always was,
-//      `no-cache` with an ETag. Same code, the old caching.
+//   3. PRE-COMPRESSED, ONCE. Brotli 11 is ~10% smaller than 6 and far too slow per
+//      request, so each module is compressed in the background and sent from memory;
+//      until then the `compression` middleware does it.
 //
-//   3. PRE-COMPRESSED, ONCE. Brotli at its best setting (11) is ~10% smaller
-//      than the on-the-fly setting (6) and far too slow to do per request —
-//      so each module is compressed once in the background and that copy is
-//      sent from memory. Until it is ready the `compression` middleware
-//      does what it always did.
-//
-// Everything is rebuilt per file when its mtime or size changes, so editing
-// a module with the server running still takes effect on the next reload.
+// Everything is rebuilt per file when its mtime or size changes.
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
@@ -51,9 +34,8 @@ const minifier = () => {
   return esbuild;
 };
 
-// Re-printed without comments and layout whitespace; the source itself when
-// that cannot be done (no esbuild, a file it cannot parse, a file that is
-// minified already).
+// Re-printed without comments and layout whitespace; the source itself when that
+// cannot be done (no esbuild, a file it cannot parse, one minified already).
 const REPRINT = {
   loader: "js",
   minifyWhitespace: true,
@@ -75,8 +57,7 @@ const minify = (source, file) => {
 };
 
 // ---------- pre-compression ----------
-// key (content hash) -> { br, gzip } once made. Kept small: the newest few
-// hundred bodies (a deploy replaces a handful).
+// key (content hash) -> { br, gzip } once made: the newest few hundred bodies.
 const packed = new Map();
 const packing = new Set();
 const MIN_PACK_BYTES = 1024; // the same floor as the compression middleware
@@ -101,9 +82,8 @@ const accepts = (req) => {
   const has = (name) => new RegExp(`(^|[,\\s])${name}(\\s*;\\s*q=(0\\.\\d*[1-9]\\d*|1(\\.0*)?))?\\s*(,|$)`).test(h);
   return has("br") ? "br" : has("gzip") ? "gzip" : "";
 };
-// Send `body` (a Buffer) — from the pre-compressed copy when there is one
-// for what this client accepts, as it is otherwise (the compression
-// middleware then compresses it on the way out, as it always did).
+// Send `body` (a Buffer) from the pre-compressed copy when there is one this client
+// accepts; otherwise the compression middleware handles it.
 const send = (req, res, key, body) => {
   res.setHeader("Vary", "Accept-Encoding");
   const enc = accepts(req);
@@ -133,18 +113,16 @@ const walk = (dir, prefix, out) => {
   }
   return out;
 };
-// Every module under public/js, as URL paths. (Re-listed at most once a
-// second: a new file shows up on the next reload, a request does not walk
-// the folder.)
+// Every module under public/js, as URL paths. Listed again at most once a second, so
+// a new file shows on the next reload.
 const list = (publicDir) => {
   if (listed.dir === publicDir && Date.now() - listed.at < 1000) return listed.urls;
   listed = { at: Date.now(), dir: publicDir, urls: walk(path.join(publicDir, "js"), "/js", []).sort() };
   return listed.urls;
 };
 
-// The static imports of a module's SOURCE (`import … from "./x.js"`,
-// `import "./x.js"`, `export … from "./x.js"`), as URL paths. Dynamic
-// `import()` is deliberately not followed: that is code for later.
+// The static imports of a module's SOURCE, as URL paths. Dynamic `import()` is
+// deliberately not followed: that is code for later.
 const STATIC_IMPORT = /^\s*(?:import|export)\s+(?:[^"'()]*?\s+from\s+)?["'](\.{1,2}\/[^"']+\.js)["']/gm;
 const importsOf = (source, url) => {
   const out = [];
@@ -158,10 +136,9 @@ const importsOf = (source, url) => {
 };
 
 // One module, current: null when there is no such file.
-// within(fn): while fn runs, a module already looked at is answered as it
-// was (one look per module per call — the shell asks about each module once
-// for the import map and again for every preload list it writes: 1.9 s of
-// stats in a loaded three minutes, measured). Outside it, every call looks.
+// within(fn): while fn runs, a module already looked at is answered as it was. The
+// shell asks about each module many times over, and the stats add up. Outside it,
+// every call looks.
 let scope = null;
 const within = (fn) => {
   const before = scope;
@@ -207,14 +184,11 @@ const assetNow = (publicDir, url) => {
   return a;
 };
 
-// THE FIRST PAGE LOAD AFTER A START used to re-print every module there and
-// then, one esbuild transformSync after another, on the event loop: 14 s of
-// a two-core box under load in which nothing else was answered (server round
-// 2026-10-18). warm() does the same work
-// right after the server starts listening, with esbuild's asynchronous API
-// (its own process does the printing) and asynchronous reads, and files the
-// results exactly where asset() looks for them — so asset() finds them made.
-// A module asked for before warm() reached it is printed the old way.
+// warm() re-prints every module right after the server starts listening, with
+// esbuild's asynchronous API, and files the results where asset() looks. Done by the
+// first page load, one transformSync after another holds the event loop (14 s on a
+// loaded two-core box). A module asked for before warm() reached it is printed on
+// the spot.
 let warming = null;
 const warm = (publicDir) => {
   if (warming) return warming;
@@ -274,20 +248,14 @@ const importMap = (publicDir) => {
   return imports;
 };
 
-// LINE NUMBERS. A re-printed module is one long line: a stack trace reads
-// "ui.js:1:48211" where the file as written says line 1322. (esbuild has no
-// "drop the comments, keep the lines" — it prints its own layout either way —
-// so keeping line numbers was not on offer.) What depends on it:
+// LINE NUMBERS. A re-printed module is one long line, so a stack trace reads
+// "ui.js:1:48211"; esbuild cannot keep the lines. What depends on it:
 //   - the error reports (public/js/telemetry-core.js locOf, lib/tel/scrub.js
-//     normLocation) group by FILE AND FUNCTION NAME and drop line, column and
-//     the ?v= stamp on purpose — and names are never touched here. A fault
-//     has the same fingerprint served either way (test/jsassets.test.js).
-//   - a person reading a stack in the browser's own tools. For them every
-//     re-printed module names its source map in a response header
-//     (`SourceMap: /js/ui.js.map` — a header, so not one byte is added to
-//     the code), and the map is made only when it is asked for, which is
-//     when developer tools are open. It carries the file as written, so the
-//     tools show the real lines, comments and all.
+//     normLocation) group by FILE AND FUNCTION NAME and drop line, column and ?v=, and
+//     names are never touched here;
+//   - a person reading a stack in the browser's tools: every re-printed module names its
+//     source map in a response header (`SourceMap: /js/ui.js.map`), made only when asked
+//     for, with the file as written.
 const sourceMap = (publicDir, url) => {
   const es = minifier();
   const a = asset(publicDir, url);
@@ -319,9 +287,9 @@ const serve = (publicDir) => (req, res, next) => {
   const etag = `"${a.hash}"`;
   res.setHeader("Content-Type", "text/javascript; charset=utf-8");
   res.setHeader("ETag", etag);
-  // Immutable only under ITS OWN hash: an old page asking for an old address
-  // after a deploy gets the current code, but not a year's licence to keep it
-  // under the wrong name.
+  // Immutable only under ITS OWN hash: an old page asking for an old address after a
+  // deploy gets the current code, but must not keep it for a year under the wrong
+  // name.
   res.setHeader("Cache-Control", req.query.v === a.hash ? "public, max-age=31536000, immutable" : "no-cache");
   if (req.headers["if-none-match"] === etag) return res.status(304).end();
   send(req, res, `js:${a.hash}`, a.body);

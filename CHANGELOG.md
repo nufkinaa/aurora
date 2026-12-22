@@ -20,8 +20,22 @@ file's git history.
 - **Finds you again**: a film left for more than a day starts 20 seconds earlier; a film's end time is on its page ("ends 22:41"); what you have watched is one list you can clean.
 - **Downloads** that found nothing keep looking for 14 days and say so; what nobody watched for 60 days is offered for removal, never taken.
 - **Faster.** On a slow phone with a 3 TB library, against 1.15.55: Movies opens in 0.43 s (3.4 s), a scroll runs at 99 frames a second (32), a page takes 10 MB (23). On the TV the film is loaded while the screen changes to 24 frames, which was the longest wait at a start.
+- **The right film.** A folder's name alone was a guess: "Avatar Movie" on disk was shown as James Cameron's Avatar, and is Avatar Aang. A film that is clearly longer or shorter than the one it was taken for is now looked up again, and the one as long as the file wins. The large picture behind a title is full HD and no longer has the film's name printed in it a second time.
+- **The admin page, second try** (elia: "its too simplified and without icons… the live exact progress of what people watch now was good and you removed it"): see 1.15.57.
 - The x on Continue Watching cards is gone: take a title off from its menu.
 - Gone with the old look: 24 routes, the Aurora Browser page, the old stylesheets, and every setting that asked something Aurora can decide by itself.
+
+## 1.15.57 — 2026-12-22
+
+The admin page only; the TV and phone apps stay at 5.9.17 and 1.1.14. elia: "its too simplified and without icons which makes things hard to find stuff and navigate around. also the live exact progress of what people watch now was good and you removed it."
+
+- **Everything can be found.** On a computer a menu at the left shows all five places and all twenty pages, each with its icon and a number where something waits. On a phone the search button opens the same map, and every place shows its pages as tiles. Each place has its own colour.
+- **Who watches what, to the second.** Poster, episode, person, device, the running clock ("20:31 / 51:00"), how long they have been at it and when it ends. It moves by itself and a pause shows at once. First on Home, whole on Activity, and on the person's own page.
+- **Activity is live**: under the viewers, every other screen that has Aurora open and what it is doing. Press one for its device and address. The charts moved to Watch time.
+- **Home says what waits for you**, then the house in numbers: watched today, how fast a film starts, downloads, free space, converting, running time.
+- Restart and Update say who is watching and until when before they do it.
+- People shows who is here and who came last, the rest when asked. "Help them sign in" has the three ways in one place.
+- A problem is named in words ("The newest backup could not be put back", not "backup-drill").
 
 ## 1.15.56 — 2026-12-22
 

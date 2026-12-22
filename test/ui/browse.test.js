@@ -75,6 +75,25 @@ ui.test("the outside catalogue is down: what is on this server is there all the 
   await page.waitForSelector(card("Test Show"));
 });
 
+ui.test("My List changed in another tab: seen on coming back to this one", async ({ page, goto, signIn, freshProfile, lib }) => {
+  const who = await freshProfile();
+  await signIn(who);
+  await goto("#/list");
+  await page.getByText("Nothing saved yet").waitFor();
+  const comeBack = () => page.evaluate(() => {
+    const now = Date.now;
+    Date.now = () => now() + 20000;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  const elsewhere = (on) => page.evaluate(([id, item, yes]) => fetch(`/api/profiles/${id}/watchlist`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ itemId: item, add: yes }) }).then((r) => r.status), [who.id, lib.film1.id, on]);
+  assert.equal(await elsewhere(true), 200);
+  await comeBack();
+  await page.waitForSelector(card("Test Film One"));
+  assert.equal(await elsewhere(false), 200);
+  await comeBack();
+  await page.getByText("Nothing saved yet").waitFor();
+});
+
 ui.test("Back from a title lands on the same genre and the same place", async ({ page, goto, signIn, freshProfile }) => {
   await catalogue(page, (q) => ({ items: Array.from({ length: 60 }, (_, i) => film(i, { genres: [q.genre || "Drama"] })), hasMore: false }));
   await page.route(/\/api\/catalog\/genres/, (route) => route.fulfill({ json: { genres: ["Comedy"] } }));
@@ -89,6 +108,48 @@ ui.test("Back from a title lands on the same genre and the same place", async ({
   await page.waitForSelector(card("Popular 40"));
   await page.waitForFunction(() => Math.abs(scrollY - 700) < 40);
   assert.equal(await page.textContent(".genres .on"), "Comedy");
+});
+
+ui.test("Back, Forward and a reload: each page of the way stands where it was left", async ({ page, goto, signIn, freshProfile }) => {
+  await catalogue(page, () => ({ items: Array.from({ length: 60 }, (_, i) => film(i)), hasMore: false }));
+  await signIn(await freshProfile());
+  const at = async (hash, y) => {
+    await page.waitForFunction(([h, to]) => location.hash === h && Math.abs(scrollY - to) < 40, [hash, y]);
+    await page.waitForTimeout(150);
+  };
+  for (const [hash, y] of [["#/movies", 700], ["#/shows", 400]]) {
+    await goto(hash);
+    await page.waitForSelector(card("Popular 40"));
+    await page.evaluate((to) => scrollTo(0, to), y);
+    await at(hash, y);
+  }
+  await goto("#/list");
+  await page.goBack();
+  await at("#/shows", 400);
+  await page.goBack();
+  await at("#/movies", 700);
+  await page.goForward();
+  await at("#/shows", 400);
+  await page.reload();
+  await at("#/shows", 400);
+  await page.goBack();
+  await at("#/movies", 700);
+});
+
+ui.test("phone: far down a long page, Back lands on the poster you left", { viewport: PHONE }, async ({ page, goto, signIn, freshProfile }) => {
+  await catalogue(page, (q) => ({ items: Array.from({ length: 60 }, (_, i) => film(+q.page * 60 + i)), hasMore: +q.page < 5 }));
+  await signIn(await freshProfile());
+  await goto("#/movies");
+  await page.waitForFunction(() => { scrollTo(0, document.documentElement.scrollHeight); return document.querySelectorAll(".grids .card").length > 260; }, null, { polling: 100 });
+  const top = () => page.evaluate(() => Math.round(document.querySelector('.grids .card[aria-label^="Popular 200"]').getBoundingClientRect().top));
+  await page.evaluate(() => scrollBy(0, document.querySelector('.grids .card[aria-label^="Popular 200"]').getBoundingClientRect().top - 200));
+  await page.waitForTimeout(300);
+  const was = await top();
+  await page.click(card("Popular 200"));
+  await page.waitForFunction(() => location.hash.startsWith("#/discover/"));
+  await page.goBack();
+  await page.waitForSelector(card("Popular 200"));
+  await page.waitForFunction((w) => Math.abs(document.querySelector('.grids .card[aria-label^="Popular 200"]').getBoundingClientRect().top - w) < 12, was);
 });
 
 ui.test("My List: a title leaves the page at once, Undo puts it back where it was, and the server knows both", async ({ page, goto, signIn, freshProfile, api, lib }) => {

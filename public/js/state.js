@@ -278,6 +278,15 @@ export const refreshProgress = async () => {
   return read;
 };
 
+// What a page asks for as it opens. The first page after a load has the history
+// already: entering the profile has just read it.
+let firstPage = true;
+export const pageProgress = () => {
+  const have = firstPage && progressAge() < 4000;
+  firstPage = false;
+  return have ? Promise.resolve(true) : refreshProgress();
+};
+
 // The star rating for an item, by library id or IMDb id (0 = unrated).
 export const ratingFor = (key) => (key && state.ratings[key]) || 0;
 

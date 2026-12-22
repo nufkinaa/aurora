@@ -1,48 +1,33 @@
-// The keeper: a small supervisor for the one server process.
+// The keeper: a small supervisor for the one server process (scripts/keeper.js, run
+// by start-aurora.cmd, the Scheduled Task and the systemd unit). Nothing beyond Node
+// is needed. It starts server.js as a child and:
 //
-//   node scripts/keeper.js            (what start-aurora.cmd, the Scheduled
-//                                      Task and the systemd unit all run)
+//   RESTARTS IT WHEN IT DIES. The exit code says why (lib/supervisor.js EXIT): 75
+//   "restart me now" and 3 "the watchdog is restarting me" come straight back;
+//   anything else is a crash.
 //
-// It starts server.js as a child and then does four things, on Windows and
-// on Linux alike, with nothing installed beyond Node:
+//   RESTARTS IT WHEN IT HANGS. Every `probeEveryMs` it asks GET /healthz. No answer
+//   within `probeTimeoutMs`, or an event loop blocked for more than `maxLoopDelayMs`,
+//   is a failed probe; after `probeFailures` in a row the server is killed (with its
+//   ffmpeg children) and started again. So is one that never says "listening" within
+//   `bootGraceMs`.
 //
-//   RESTARTS IT WHEN IT DIES. What the exit meant is read from its code
-//   (lib/supervisor.js EXIT): 75 "restart me now" and 3 "the watchdog is
-//   restarting me" come straight back; anything else is a crash.
+//   DOES NOT LOOP. The wait after a crash doubles (1 s, 2 s, 4 s … `maxDelayMs`);
+//   staying up for `stableMs` clears it. After `giveUpCrashes` crashes inside
+//   `giveUpWindowMs` it says so ONCE and tries only every `parkedRetryMs`: a house
+//   whose disk came back an hour later should not stay dark until someone looks.
 //
-//   RESTARTS IT WHEN IT HANGS. Every `probeEveryMs` it asks the server's own
-//   GET /healthz (a request that needs no work). No answer within
-//   `probeTimeoutMs`, or an answer saying the event loop has been blocked for
-//   more than `maxLoopDelayMs`, is a failed probe; `probeFailures` in a row
-//   and the server is killed (with its ffmpeg children) and started again. A
-//   server that never says "listening" within `bootGraceMs` is treated the
-//   same way.
-//
-//   DOES NOT LOOP. A crash is followed by a wait that doubles (1 s, 2 s, 4 s
-//   … up to `maxDelayMs`, with jitter); staying up for `stableMs` clears it.
-//   `giveUpCrashes` crashes inside `giveUpWindowMs` and the keeper stops
-//   trying quickly: it says so ONCE (the log, and ntfy / Telegram when they
-//   are set up), then tries again only every `parkedRetryMs` — a house whose
-//   disk came back an hour later should not stay dark until someone looks.
-//
-//   KEEPS THE LOG. The child's output goes on being appended to
-//   data/server-stdout.log and data/server-stderr.log (where a redirected
-//   `node server.js` has always put it), and is echoed to the keeper's own
-//   output for journald or a console. A log that passes `logMaxBytes`
-//   (50 MB) is set aside as <name>.r1 — at a start, and also WHILE the server
-//   runs (a server up for weeks used to grow it without bound) — older ones
-//   moving to .r2 …; `logKeep` set-aside copies are kept, and they and the
-//   live file together never pass `logTotalMaxBytes` (the oldest copies go
-//   first). ONLY the .rN copies this rotation made itself are ever removed:
-//   any other old log (a <name>.1 from before this version, 891 MB on the
-//   live server) is left where it is — the healer's data-growth check names
-//   it on the admin page and says how to delete it.
+//   KEEPS THE LOG. The child's output goes to data/server-stdout.log and
+//   data/server-stderr.log and to the keeper's own output. A log over `logMaxBytes`
+//   is set aside as <name>.r1, older ones moving up, also while the server runs;
+//   `logKeep` copies are kept, `logTotalMaxBytes` in all. ONLY these .rN copies are
+//   ever removed: any other old log stays, and the healer names it.
 
-// What it knows is written to data/keeper-state.json after every event; the
-// server reads that file for the admin page (lib/supervisor.js info()).
+// What it knows is written to data/keeper-state.json after every event; the server
+// reads that file for the admin page (lib/supervisor.js info()).
 //
-// The class takes everything it touches as a dependency (spawn, probe,
-// clock, timers, alert), so its decisions are tested without a process.
+// The class takes everything it touches as a dependency (spawn, probe, clock,
+// timers, alert), so its decisions are tested without a process.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -151,13 +136,11 @@ const killTree = (pid) =>
     resolve();
   });
 
-// What a server that has EXITED left in its process group (POSIX; the
-// group outlives its leader while it has members): ended. A server killed
-// hard (the OOM killer, SIGKILL) runs none of its own exit handlers, and an
-// ffmpeg it had stopped for somebody's start (lib/startfirst.js: SIGSTOP)
-// would otherwise stay stopped for good — the kernel's orphaned-group
-// SIGCONT does not reach a group that is its own session. Only the group:
-// the dead server's own pid may already be somebody else's.
+// End what a server that has EXITED left in its process group (POSIX; the group
+// outlives its leader). One killed hard (the OOM killer) runs no exit handlers, and
+// an ffmpeg it had stopped for somebody's start (lib/startfirst.js: SIGSTOP) would
+// stay stopped for good. Only the group: the dead server's own pid may already be
+// somebody else's.
 const killGroup = (pid) => {
   if (!pid || process.platform === "win32") return;
   try { process.kill(-pid, "SIGKILL"); } catch {}
@@ -168,9 +151,8 @@ const pidAlive = (pid) => {
   try { process.kill(pid, 0); return true; } catch (e) { return e && e.code === "EPERM"; }
 };
 
-// The command line of a pid ("" when it cannot be read). Before a leftover
-// server from a keeper that was killed is ended, the pid is checked to still
-// be that server — pids are reused.
+// The command line of a pid ("" when it cannot be read): pids are reused, so a
+// leftover server is checked to still be one before it is ended.
 const cmdlineOf = (pid) =>
   new Promise((resolve) => {
     if (!pidAlive(pid)) return resolve("");
@@ -186,10 +168,9 @@ const cmdlineOf = (pid) =>
     fs.readFile(`/proc/${pid}/cmdline`, "utf8", (err, s) => resolve(err ? "" : s.split("\0").join(" ").trim()));
   });
 
-// Temp file, then rename over the target. On Windows a rename is refused
-// (EPERM / EBUSY / EACCES) for the instant another process has the target
-// open — the server reading this very file, a virus scanner — so it is tried
-// again a few times; the state must not be lost to that.
+// Temp file, then rename. On Windows a rename is refused (EPERM / EBUSY / EACCES)
+// while another process has the target open (the server reads this very file), so it
+// is tried again a few times.
 const sleepSync = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch {} };
 const writeJsonAtomic = (file, obj) => {
   const tmp = `${file}.${process.pid}.tmp`;
@@ -261,9 +242,9 @@ class Keeper {
   // ---- log files (real runs only)
   _logPath(key) { return path.join(this.dataDir, key === "out" ? "server-stdout.log" : "server-stderr.log"); }
 
-  // Set the live log aside as .r1 (older copies move up one), then keep the
-  // copies within logKeep and logTotalMaxBytes. Never throws. Only names
-  // ending .r<N> are ever moved or removed — those are this rotation's own.
+  // Set the live log aside as .r1 (older copies move up one), then keep the copies
+  // within logKeep and logTotalMaxBytes. Never throws. Only names ending .r<N> are
+  // ever moved or removed.
   _rotate(key) {
     const file = this._logPath(key);
     if (this[key]) { try { this[key].end(); } catch {} this[key] = null; }
@@ -276,9 +257,8 @@ class Keeper {
     this._capCopies(key);
   }
 
-  // This rotation's copies beyond logKeep, and its oldest copies while the
-  // live file and its copies are over logTotalMaxBytes, are removed. Nothing
-  // else is (an older <name>.1 included). Returns the names removed.
+  // Remove this rotation's copies beyond logKeep, and its oldest ones while the live
+  // file and its copies are over logTotalMaxBytes. Returns the names removed.
   _capCopies(key) {
     const file = this._logPath(key);
     const keep = Math.max(1, this.cfg.logKeep | 0);
@@ -299,8 +279,8 @@ class Keeper {
     return removed;
   }
 
-  // Opened at once (not lazily by path): a log set aside right after must
-  // not have its stream open a new file under the old name.
+  // Opened at once, not lazily by path: a log set aside right after must not have its
+  // stream open a new file under the old name.
   _openStream(key) {
     try {
       const fd = fs.openSync(this._logPath(key), "a");
@@ -351,11 +331,9 @@ class Keeper {
       ...this.env,
       AURORA_SUPERVISOR: "keeper",
       AURORA_KEEPER_STATE: this.stateFile,
-      // libuv's pool serves every streaming read; 4 threads is small for it
-      // (ecosystem.config.js has carried the same figure for pm2). 16 since
-      // 2026-11-08: a network drive (NFS) that stops answering holds a pool
-      // thread per file call that was already on its way — lib/drives keeps
-      // later ones off it, and 16 leaves the rest of the house room meanwhile.
+      // libuv's pool serves every streaming read. 16, not the default 4: a network drive
+      // that stops answering holds a pool thread per file call already on its way (the
+      // same figure as ecosystem.config.js).
       UV_THREADPOOL_SIZE: this.env.UV_THREADPOOL_SIZE || "16",
       // Linux: glibc's threads must not each hoard what they freed (memlimits.js)
       ...require("./memlimits").mallocEnv(this.env),
@@ -628,10 +606,10 @@ class Keeper {
   }
 }
 
-// A server left behind by a keeper that was killed (not stopped): it still
-// holds the port, so the new one could never bind. Found through the state
-// file; ended only if the old keeper is really gone and the pid is still a
-// node process. Returns what it did, for the log.
+// A server left behind by a keeper that was killed still holds the port, so the new
+// one could never bind. Found through the state file; ended only if the old keeper
+// is really gone and the pid is still a node process. Returns what it did, for the
+// log.
 const reapOrphan = async (stateFile, deps = {}) => {
   const alive = deps.pidAlive || pidAlive;
   const cmdline = deps.cmdlineOf || cmdlineOf;

@@ -1,40 +1,23 @@
-// How much machine this is: the LOW-POWER profile for small boxes (server
-// round, 2026-10-18).
-//
-// A Raspberry-Pi-class box, an old two-core laptop or a small VPS runs the
-// same server as an eight-core desktop. On a small one the background work
-// that only makes things a little better (a wider recommender, a longer
-// list of well-known titles for the search to suggest, a health round every
-// minute, a rescan every ten) takes the memory and CPU the viewers need. The
-// profile is chosen from what is DETECTED, and config.json can say otherwise:
+// The LOW-POWER profile for small boxes: background work that only makes things a
+// little better takes the memory and CPU the viewers need there. config.json:
 //
 //   "powerProfile": "auto"     (the default) low when any of these holds:
-//                                - 4 CPU threads or fewer (the threads this
-//                                  process may use: os.availableParallelism,
-//                                  which on Linux follows the CPU affinity /
-//                                  container limit)
-//                                - 6 GB of memory or less (the machine's, or
-//                                  the container's limit when there is one:
-//                                  process.constrainedMemory)
-//                                - a JavaScript heap limit under 1 GB (the
-//                                  server was started with a small
-//                                  --max-old-space-size, or the machine is so
-//                                  small that Node chose one)
+//                                - 4 CPU threads or fewer that this process may use
+//                                - 6 GB of memory or less (the machine's or the
+//                                  container's limit)
+//                                - a JavaScript heap limit under 1 GB
 //                   "low"      always low
 //                   "normal"   never low
 //
 // What "low" changes (each module asks pick(normal, low)):
-//   - the background budget runs ONE heavy decode at a time (media/cpuwork.js;
-//     it does on any machine of 8 threads or fewer, too)
-//   - the recommender scores at most 2,000 titles (+ the household's own)
-//     instead of every title it knows (media/recs/index.js)
+//   - ONE heavy background decode at a time (media/cpuwork.js; on any machine of 8
+//     threads or fewer, too)
+//   - the recommender scores at most 2,000 titles + the household's own
 //   - the search suggests from 2,000 well-known titles, not 5,000
-//     (media/search.js — the list on disk is not touched)
-//   - the healer's round every 3 minutes instead of every minute (lib/healer.js)
-//   - the library rescan every 20 minutes instead of 10 — only when
-//     config.json does not set "scanIntervalMinutes" (src/config.js)
-// Nothing a person sees changes otherwise; nothing stored is changed.
-// status() says which and why, for the admin's health page.
+//   - the healer's round every 3 minutes instead of every minute
+//   - the library rescan every 20 minutes instead of 10, unless config.json sets
+//     "scanIntervalMinutes"
+// Nothing else a person sees changes, and nothing stored does. status() says which and why.
 "use strict";
 const os = require("os");
 const v8 = require("v8");
@@ -44,9 +27,7 @@ const LOW_MAX_MEMORY = 6 * 1024 * 1024 * 1024;
 const LOW_MAX_HEAP = 1024 * 1024 * 1024;
 const GB = 1024 * 1024 * 1024;
 
-// (lib/cpucount.js: the one count of the CPUs this process may use — the
-// affinity mask / cpuset AND, on Linux, a cgroup CPU quota; the encoder
-// budget, the ladder and cpuwork take the same number)
+// lib/cpucount.js: the one count that the encoder budget, the ladder and cpuwork take too
 const threads = () => {
   try { return require("./cpucount").count(); } catch {}
   try { return typeof os.availableParallelism === "function" ? os.availableParallelism() : os.cpus().length; } catch { return 1; }

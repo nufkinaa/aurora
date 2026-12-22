@@ -92,22 +92,45 @@
       } catch {}
     })();
   </script>
-  <!-- A deploy can land between one module fetch and the next, so a page
-       may hold half old, half new code — the symptom is an import that
-       names a binding the cached module lacks. One reload, at most once a
-       minute, fixes it; anything else is left alone. -->
+  <!-- The site itself did not come whole: a script or the styles lost on a bad
+       line, or a deploy between one module and the next (an import then names a
+       binding the older one lacks). It is loaded again by itself, at most once a
+       minute; if that was not enough the page says so and asks. -->
   <script>
-    window.addEventListener("error", (e) => {
-      const m = String((e && e.message) || "");
-      if (!/Importing binding name|does not provide an export named|Failed to fetch dynamically imported module/.test(m)) return;
-      try {
-        const k = "aurora-mixed-reload";
-        const t = Number(sessionStorage.getItem(k) || 0);
-        if (Date.now() - t < 60000) return;
-        sessionStorage.setItem(k, String(Date.now()));
-      } catch {}
-      location.reload();
-    });
+    (() => {
+      const again = (after) => {
+        try {
+          const k = "aurora-mixed-reload";
+          if (Date.now() - Number(sessionStorage.getItem(k) || 0) < 60000) return false;
+          sessionStorage.setItem(k, String(Date.now()));
+        } catch { return false; }
+        setTimeout(() => location.reload(), after);
+        return true;
+      };
+      const say = () => {
+        if (document.getElementById("not-whole")) return;
+        const box = document.createElement("div");
+        box.id = "not-whole";
+        box.setAttribute("role", "alert");
+        box.style.cssText = "position:fixed;inset:0;z-index:99;display:grid;place-content:center;justify-items:center;gap:20px;padding:24px;background:#07070d;color:#f4f3fa;font:600 18px/1.5 system-ui,sans-serif;text-align:center";
+        const go = document.createElement("button");
+        go.textContent = "Try again";
+        go.style.cssText = "min-height:50px;padding:0 28px;border:0;border-radius:14px;background:#fff;color:#0b0a14;font:inherit;cursor:pointer";
+        go.onclick = () => location.reload();
+        box.append(navigator.onLine === false ? "No connection" : "Aurora didn't load all the way", go);
+        document.body.style.display = "none"; // (what the site still draws, without its styles, is wider than a phone)
+        document.documentElement.append(box);
+        addEventListener("online", () => location.reload(), { once: true });
+      };
+      addEventListener("error", (e) => {
+        const t = e.target;
+        const part = t && ((t.tagName === "SCRIPT" && t.type === "module") || (t.tagName === "LINK" && t.rel === "stylesheet"));
+        if (!part && !/Importing binding name|does not provide an export named/.test(String(e.message || ""))) return;
+        if (navigator.onLine !== false && again(part ? 900 : 0)) return;
+        if (!part) return;
+        if (document.body) say(); else addEventListener("DOMContentLoaded", say);
+      }, true);
+    })();
   </script>
   <link rel="preload" href="/fonts/aurora-text-latin.woff2" as="font" type="font/woff2" crossorigin />
   <!-- One sheet, put together and named by its content (src/lib/cssbundle.js) -->

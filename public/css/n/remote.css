@@ -5,7 +5,7 @@
 .tvbar-pic { position: relative; flex: none; display: grid; place-items: center; width: 34px; aspect-ratio: 2 / 3; border-radius: 8px; overflow: hidden; background: var(--pic); color: var(--ink-2); } .tvbar-pic svg { width: 20px; height: 20px; } .tvbar-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .tvbar-words { min-width: 0; } .tvbar-words > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; } .tvbar-words b { font-weight: 640; } .tvbar-words small { color: var(--ink-2); font-size: .9rem; }
 .tvbar .icon-btn { color: #fff; }
-html:is(.film, .door, .typing) .tvbar { display: none; }
+html:is(.film, .door, .stage, .typing) .tvbar { display: none; }
 
 /* The remote */
 html.remote-open :is(.bar, .dock) { display: none; } html.remote-open #app { padding-bottom: 0; }
@@ -31,7 +31,7 @@ html.remote-open :is(.bar, .dock) { display: none; } html.remote-open #app { pad
 .rm-thumbnail { position: relative; width: 112px; aspect-ratio: 16 / 9; border-radius: 11px; corner-shape: squircle; overflow: hidden; background: var(--pic); } .rm-thumbnail img { width: 100%; height: 100%; object-fit: cover; } .rm-thumbnail .track { position: absolute; inset: auto 7px 7px; height: 3px; }
 .rm-steer { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 14px; } .rm-steer.off { visibility: hidden; }
 .rm-pad { position: relative; flex: 0 1 460px; min-height: 220px; display: grid; grid-template: 1fr 1.25fr 1fr / 1fr 1.25fr 1fr; border-radius: 40px; corner-shape: squircle; background: var(--fill); box-shadow: var(--glass-edge); touch-action: none; cursor: pointer; }
-.rm-pad button { display: grid; place-items: center; border-radius: 28px; color: var(--ink-3); touch-action: none; transition: color 160ms; } .rm-pad button:is(:hover, :active) { color: #fff; } .rm-pad svg { width: 30px; height: 30px; }
+.rm-pad button { display: grid; place-items: center; border-radius: 28px; color: var(--ink-3); touch-action: none; transition: color 160ms; } .rm-pad button:active { color: #fff; } @media (hover: hover) { .rm-pad button:hover { color: #fff; } } .rm-pad svg { width: 30px; height: 30px; }
 .rm-pad .rm-up { grid-area: 1 / 1 / 2 / 4; } .rm-left { grid-area: 2 / 1; } .rm-pad .rm-ok { grid-area: 2 / 2; font-size: 1.24rem; font-weight: 680; color: #fff; border-radius: 50%; background: radial-gradient(closest-side, rgba(226, 222, 255, .16), rgba(226, 222, 255, .05) 72%, transparent); } .rm-right { grid-area: 2 / 3; } .rm-down { grid-area: 3 / 1 / 4 / 4; }
 .rm-up svg { transform: rotate(180deg); } .rm-left svg { transform: rotate(90deg); } .rm-right svg { transform: rotate(-90deg); } .rm-pad .rm-ok:active { background: rgba(226, 222, 255, .3); }
 .rm-row { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .rm-row .line-icon { color: inherit; }

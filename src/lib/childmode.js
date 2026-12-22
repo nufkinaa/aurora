@@ -1,13 +1,11 @@
-// Children mode (2026-11-11) — the small pieces the routes share.
-// docs/children-mode.md has the whole design; the age gate itself is
-// lib/kids.js (unchanged rules: children mode is "this account is limited
-// to maxAge", read through profiles.kidsOf like a kids profile always was).
+// Children mode: the small pieces the routes share. docs/children-mode.md has the
+// design; the age gate itself is lib/kids.js.
 //
-//  - the passcode limiter: two windows, so a child at the pad runs out of
-//    tries fast on one device, and slowly across all of them (a 4-digit
-//    passcode is 10 000 guesses; 30 a day is most of a year on average);
-//  - the one-time "forgot the passcode" tokens a verified Google sign-in of
-//    the ACCOUNT hands out (intent "childmode", routes/auth.js);
+//  - the passcode limiter: two windows, so a child at the pad runs out of tries fast
+//    on one device and slowly across all of them (a 4-digit passcode is 10 000
+//    guesses; 30 a day is most of a year);
+//  - the one-time "forgot the passcode" tokens a verified Google sign-in of the
+//    ACCOUNT hands out (intent "childmode", routes/auth.js);
 //  - the word to every device signed in to the account: "child_mode".
 "use strict";
 const crypto = require("crypto");
@@ -56,10 +54,9 @@ const takeResetToken = (token, profileId) => {
 };
 
 // ---------- every device of the account, told at once ----------
-// The message: { type: "child_mode", profileId, childMode: { maxAge } | null }.
-// A device that misses it (asleep, offline) is filtered on its very next
-// request anyway — the gate reads the account, not the device — and the
-// X-Aurora-Kids header on that answer tells the app to put its look on.
+// The message: { type: "child_mode", profileId, childMode: { maxAge } | null }. A
+// device that misses it is filtered on its next request anyway (the gate reads the
+// account), and the X-Aurora-Kids header on that answer tells the app.
 const tell = (profileId) => {
   try {
     const profiles = require("../profiles");

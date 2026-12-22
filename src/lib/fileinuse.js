@@ -1,15 +1,12 @@
-// "Is somebody reading this file right now?" asked by PATH — what every
-// deletion (the admin's buttons, smart cleanup, My List's auto-delete) asks
-// before it removes a library file or folder. The answer comes from
-// lib/inuse.js, which the stream routes stamp with the LIBRARY ID of every
-// file whose bytes are requested (a player that is playing asks again every
-// few seconds; a stamp younger than inuse.WINDOW_MS means "someone is on it").
-// This module only turns a path (or a folder) into those ids.
+// "Is somebody reading this file right now?" asked by PATH, before anything deletes
+// a library file or folder. lib/inuse.js answers: the stream routes stamp the
+// LIBRARY ID of every file whose bytes are asked for. This module turns a path (or a
+// folder) into those ids.
 //
-// A file in use is never deleted: a manual delete is refused with
-// MESSAGE (HTTP 409, code "streaming"), an automatic one is postponed to its
-// next round. Pulling a file out from under a viewer ends their film
-// mid-scene — and on Windows the delete fails half-way on the open handle.
+// A file in use is never deleted: a manual delete is refused with MESSAGE (HTTP 409,
+// code "streaming"), an automatic one waits for its next round. Pulling it out ends
+// somebody's film mid-scene, and on Windows the delete fails half-way on the open
+// handle.
 const path = require("path");
 const inuse = require("./inuse");
 const { pathKey: norm } = require("./util");

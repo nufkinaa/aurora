@@ -1,7 +1,9 @@
 // Server: its version, update and restart; what the checks found; repairs.
 import { h, call, post, shared, forget, row, btn, section, later, ask, sheet, buttons, toast, copy, n, bytes, ago } from "/admin/core.js";
-import { problems, fixing } from "/admin/home.js";
+import { problems, fixing } from "/admin/waits.js";
 import { restart, run, update } from "/admin/actions.js";
+import { tiles } from "/admin/places.js";
+import { busy } from "/admin/live.js";
 
 const soft = (path, fallback = null) => call(path).catch((e) => { if (e.status === 403 || !e.status) throw e; return fallback; });
 
@@ -18,25 +20,25 @@ const serverView = (d, s) => {
   const u = d.update || {};
   const alone = sum.restart && !sum.restart.supervised;
   const m = d.info && d.info.memory;
+  const c = sum.numbers.converting;
+  const last = d.healer && d.healer.last;
+  const off = last ? last.checks.filter((x) => x.status === "fail" || x.status === "warn").length : 0;
   const newer = u.available || (sum.waiting.update && sum.waiting.update.available);
   const half = u.restartNeeded || (sum.waiting.update && !sum.waiting.update.available);
   return h`<div class="two"><div>
     <div class="room" data-k="fact"><p class="fact">Aurora ${sum.version}</p>
       <p class="still">${newer ? "A new version is ready." : half ? "The new version is here. Restart to use it." : u.error ? `Could not ask for a new version${u.error === "offline" ? "" : `: ${u.error}`}.` : "This is the newest version."} Running for ${up(sum.uptimeSec)}.</p>
-      <div class="ends start">${newer ? btn("update", "Update now", { cls: "white" }) : ""}${btn("restart", "Restart", { cls: half && !newer ? "white" : "glass", off: alone })}${newer ? "" : btn("ask", "Look for a new version", { cls: "quiet" })}</div>
+      <div class="ends start">${newer ? btn("update", "Update now", { ic: "down", cls: "white" }) : ""}${btn("restart", "Restart", { ic: "again", cls: half && !newer ? "white" : "glass", off: alone })}${newer ? "" : btn("ask", "Look for a new version", { cls: "quiet" })}</div>
+      ${!alone && busy(d.home) ? h`<p class="still">${busy(d.home)} A restart stops them for a few seconds.</p>` : ""}
       ${alone ? h`<p class="still">Restart is off: nothing on that computer would start Aurora again.</p>` : ""}</div>
-    ${section("Look after it", h`<div class="rows">
-      ${row({ to: "server/checks", name: "Checks", note: checksSay(d.healer && d.healer.last) })}
-      ${row({ to: "server/backups", name: "Backups", note: lastCopy(d.backups) })}
-      ${row({ to: "server/repairs", name: "Repairs", note: "Look for new files, fetch missing subtitles, clear old pictures" })}
-      ${row({ to: "server/video", name: "Converting video", note: "How many at once, and the graphics card" })}
-      ${row({ to: "server/network", name: "Network" })}
-      ${row({ to: "server/apps", name: "Apps for TV and phone" })}
-      ${row({ to: "server/clipwave", name: "Clipwave keys" })}
-      ${row({ to: "server/log", name: "What the server wrote" })}</div>`)}
+    ${tiles("server", { "server/checks": last ? (off ? `${off} to look at` : "All fine") : "", "server/backups": d.backups && d.backups.snapshots.length ? ago(d.backups.snapshots[0].createdAt) : lastCopy(d.backups), "server/video": c && c.now ? `${c.now} now` : "" })}
+    <div class="desk" data-k="how">${section("How it is", h`<div class="rows">
+      ${row({ to: "server/checks", ic: "pulse", name: "Checks", note: checksSay(d.healer && d.healer.last) })}
+      ${row({ to: "server/backups", ic: "past", name: "Backups", note: lastCopy(d.backups) })}
+      ${c ? row({ to: "server/video", ic: "chip", name: "Converting video", note: c.now ? `For ${n(c.now, "person", "people")} now${c.most ? `, room for ${c.most}` : ""}` : `Nobody needs it now${c.most ? `. Room for ${c.most}` : ""}` }) : ""}</div>`)}</div>
     </div><div>
-    ${section("Tell everybody", h`<label class="field"><span class="sr">Message</span><textarea data-input="text" maxlength="300" placeholder="Shows up on every open screen, for example: Restarting in five minutes"></textarea></label><div class="ends start">${btn("tell", "Send", { cls: "glass", off: !(s.ui.text || "").trim() })}</div>`)}
-    ${section("Something odd?", h`<p class="lead">Copies the state of everything as text. Paste it to Claude and say what you saw.</p><div class="ends start">${btn("report", "Copy a report for Claude", { cls: "glass" })}</div>`)}
+    ${section("Tell everybody", h`<label class="field"><span class="sr">Message</span><textarea data-input="text" maxlength="300" placeholder="Shows up on every open screen, for example: Restarting in five minutes"></textarea></label><div class="ends start">${btn("tell", "Send", { ic: "tell", cls: "glass", off: !(s.ui.text || "").trim() })}</div>`)}
+    ${section("Something odd?", h`<p class="lead">Copies the state of everything as text. Paste it to Claude and say what you saw.</p><div class="ends start">${btn("report", "Copy a report for Claude", { ic: "copy", cls: "glass" })}</div>`)}
     ${m ? section("The computer", h`<dl>${[["Name", d.info.hostname], ["Processor", d.busy && d.busy.cpuPercent != null ? `${Math.round(d.busy.cpuPercent)}% busy, ${d.info.cpus} threads` : `${d.info.cpus} threads`], ["Memory", `${bytes(m.systemFree)} free of ${bytes(m.systemTotal)}`], ["Aurora uses", bytes(m.rss)], ["System", d.info.platform.replace("Windows_NT", "Windows")]].map(([k, v]) => h`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`) : ""}
     </div></div>`;
 };
@@ -87,28 +89,28 @@ const checksView = (d) => {
 };
 
 // ---------- the repairs ----------
-// The server's named jobs, in plain words: name, what it does.
+// The server's named jobs, in plain words: name, what it does, icon.
 const REPAIRS = {
-  rescan: ["Look for new files", "After you added, moved or deleted films by hand."],
-  "subs-backfill": ["Fetch missing subtitles", "Hebrew and English, for every title that has none. Can take long."],
-  "ratings-refresh": ["Ask again for age ratings", "What children may see depends on them."],
-  "daily-now": ["Do the nightly round now", "Title details, skip-intro times and the backup."],
-  "clear-images": ["Make the pictures again", "Deletes the small copies of posters. They come back as pages ask for them."],
-  "clear-meta": ["Forget stored title details", "They are fetched again. The first pages are slower."],
-  "sweep-streams": ["Tidy up after films", "Stops converting for people who left, and deletes what is left over."],
-  "jit-forget": ["Try difficult files again", "After you replaced a film that would not play well."],
-  "jit-forget-changed": ["Try replaced files again", "Only those whose file changed."],
-  "patch-webtorrent": ["Repair the download part", "Harmless to run again."],
-  "backup-now": ["Make a backup", "People, progress and settings."],
-  "stream-test": ["Test converting on this computer", "After a new computer or a new ffmpeg."],
-  "self-test": ["Run all tests", "About a minute. It changes nothing."],
-  versions: ["Show the tool versions", "Node, npm, git and ffmpeg."],
-  "git-status": ["Show what version this is", "The last five changes, and files changed by hand."],
+  rescan: ["Look for new files", "After you added, moved or deleted films by hand.", "find"],
+  "subs-backfill": ["Fetch missing subtitles", "Hebrew and English, for every title that has none. Can take long.", "subs"],
+  "ratings-refresh": ["Ask again for age ratings", "What children may see depends on them.", "flag"],
+  "daily-now": ["Do the nightly round now", "Title details, skip-intro times and the backup.", "clock"],
+  "clear-images": ["Make the pictures again", "Deletes the small copies of posters. They come back as pages ask for them.", "film"],
+  "clear-meta": ["Forget stored title details", "They are fetched again. The first pages are slower.", "bin"],
+  "sweep-streams": ["Tidy up after films", "Stops converting for people who left, and deletes what is left over.", "chip"],
+  "jit-forget": ["Try difficult files again", "After you replaced a film that would not play well.", "again"],
+  "jit-forget-changed": ["Try replaced files again", "Only those whose file changed.", "again"],
+  "patch-webtorrent": ["Repair the download part", "Harmless to run again.", "wrench"],
+  "backup-now": ["Make a backup", "People, progress and settings.", "past"],
+  "stream-test": ["Test converting on this computer", "After a new computer or a new ffmpeg.", "chip"],
+  "self-test": ["Run all tests", "About a minute. It changes nothing.", "pulse"],
+  versions: ["Show the tool versions", "Node, npm, git and ffmpeg.", "note"],
+  "git-status": ["Show what version this is", "The last five changes, and files changed by hand.", "note"],
 };
 const GROUPS = [["Library", ["rescan", "subs-backfill", "ratings-refresh", "daily-now"]], ["When something looks wrong", ["clear-images", "clear-meta", "sweep-streams", "jit-forget", "patch-webtorrent"]], ["Tests", ["stream-test", "self-test", "versions", "git-status"]]];
 const repairsView = (d) => {
   const have = new Map(d.actions.map((a) => [a.id, a]));
-  return GROUPS.map(([title, ids]) => section(title, h`<div class="rows">${ids.filter((id) => have.has(id)).map((id) => row({ k: id, name: REPAIRS[id][0], note: REPAIRS[id][1], act: btn("run", "Do it", { id, cls: "small word" }) }))}</div>`));
+  return GROUPS.map(([title, ids]) => section(title, h`<div class="rows">${ids.filter((id) => have.has(id)).map((id) => row({ k: id, ic: REPAIRS[id][2], name: REPAIRS[id][0], note: REPAIRS[id][1], act: btn("run", "Do it", { id, cls: "small word" }) }))}</div>`));
 };
 const SURE = { "subs-backfill": { title: "Fetch missing subtitles?", text: "It can run for many minutes. Films keep playing.", yes: "Fetch them" }, "clear-meta": { title: "Forget stored title details?", text: "Pages are slower until they are fetched again.", yes: "Forget them" } };
 

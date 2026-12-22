@@ -120,6 +120,7 @@ export const initShell = ({ onFace }) => {
     if (a.getAttribute("href") === (location.hash || "#/")) { e.preventDefault(); scrollTo({ top: 0, behavior: "smooth" }); }
   });
   addEventListener("hashchange", () => { setPlace(); showBar(); });
+  addEventListener("aurora-route-start", () => setPlace()); // (an address put in the place of another tells nobody)
   // "/" is the search, from anywhere that is not a field
   document.addEventListener("keydown", (e) => {
     if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "") || document.querySelector(".ui-overlay, .player")) return;

@@ -13,7 +13,7 @@ const reportsView = (all, s) => {
   const which = s.ui.which || "open";
   const rows = all.filter((r) => r.status === which);
   return h`${words("which", which, [["open", `Open${all.some((r) => r.status === "open") ? ` ${all.filter((r) => r.status === "open").length}` : ""}`], ["closed", "Fixed"]])}
-    ${rows.length ? h`<div class="rows">${rows.slice(0, 100).map((r) => row({ to: `reports/${r.id}`, name: nm(r.text), note: h`${from(r).map((x, i) => h`${i ? ", " : ""}${nm(x)}`)}, ${ago(r.at)}` }))}</div>`
+    ${rows.length ? h`<div class="rows">${rows.slice(0, 100).map((r) => row({ to: `reports/${r.id}`, ic: "flag", name: nm(r.text), note: h`${from(r).map((x, i) => h`${i ? ", " : ""}${nm(x)}`)}, ${ago(r.at)}` }))}</div>`
       : empty(which === "open" ? "Nobody has a problem right now." : "Nothing here yet. A report you mark as fixed moves here.")}`;
 };
 
@@ -48,7 +48,7 @@ const requestsView = (all, s) => {
   const rows = all.filter((r) => (which === "pending" ? r.status === "pending" : r.status !== "pending")).sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.at - a.at);
   return h`${words("which", which, [["pending", "Waiting"], ["done", "Answered"]])}
     ${rows.length ? h`<div class="rows">${rows.slice(0, 100).map((r) => row({
-      k: r.id, name: nm(r.title), note: h`${r.type === "show" ? "Show" : "Film"}, asked by ${nm(r.profile || "somebody")} ${ago(r.at)}${r.note ? h`. ${nm(`“${r.note}”`)}` : ""}`,
+      k: r.id, ic: r.type === "show" ? "tv" : "film", name: nm(r.title), note: h`${r.type === "show" ? "Show" : "Film"}, asked by ${nm(r.profile || "somebody")} ${ago(r.at)}${r.note ? h`. ${nm(`“${r.note}”`)}` : ""}`,
       value: which === "done" ? (r.status === "added" ? "added" : "turned down") : "",
       act: which === "pending" ? h`${btn("declined", "No", { id: r.id, cls: "small quiet" })}${btn("added", "It is in", { id: r.id, cls: "small glass" })}` : btn("pending", "Undo", { id: r.id, cls: "small quiet" }),
     }))}</div>` : empty(which === "pending" ? "Nobody is asking for anything." : "Nothing here yet.")}
@@ -93,7 +93,7 @@ export default {
     },
   },
   requests: {
-    title: "Asked for", up: "", view: requestsView, news,
+    title: "Asked-for titles", up: "", view: requestsView, news,
     load: () => call("/api/requests"),
     on: { which, added: (id, s) => setRequest(id, s, "added"), declined: (id, s) => setRequest(id, s, "declined"), pending: (id, s) => setRequest(id, s, "pending") },
   },

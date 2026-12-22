@@ -1,38 +1,21 @@
-// A title as the recommender sees it: eight small sparse vectors ("blocks"),
-// each unit length, built from the title-index record.
-//
-//   genre    canonical genres, the first-listed weighing most, common ones
-//            (Drama) discounted
+// A title as the recommender sees it: eight small sparse vectors ("blocks"), each
+// unit length, built from the title-index record.
+//   genre    canonical genres, the first-listed weighing most
 //   theme    the taxonomy's themes (taxonomy.json): heist, slow-burn, dystopia…
-//   kw       TMDB's own keywords, weighted by rarity across the index — the
-//            long tail the taxonomy does not name ("tesseract", "linguist")
+//   kw       TMDB's own keywords, weighted by rarity across the index
 //   people   director / creator 1.0, writer 0.5, cast 0.6 falling by billing
-//   plot     the synopsis' most telling words (TF-IDF) — the only "aboutness"
-//            a title with no keywords has
-//   meta     era (neighbouring decades count a little), language, film/series,
-//            runtime band, age band, country
+//   plot     the synopsis' most telling words (TF-IDF): all a title with no
+//            keywords has to say what it is about
+//   meta     era, language, film/series, runtime band, age band, country
 //   col      the franchise
-//   link     TMDB's "people who liked this also liked" lists, as a graph: a
-//            title points at itself and at its recommended neighbours, so two
-//            titles are close when one recommends the other or they are
-//            recommended alongside the same things. The one collaborative
-//            signal available without any users of our own — and the only
-//            thing that sees STYLE (keywords never say "Wes Anderson").
+//   link     TMDB's "also liked" lists as a graph: the only signal that sees
+//            STYLE (keywords never say "Wes Anderson")
 //
-// A block is stored as { k: Int32Array (sorted feature ids), w: Float32Array }
-// — feature names are interned to integers once — so a dot product is a merge
-// of two short sorted arrays: ~1 µs, which is what lets a profile be compared
-// against every title in the index on a request. A title's blocks lie one
-// after another in ONE buffer: sixteen of their own took three times the room
-// (69,000 of them on the production server).
-//
-// Two titles are alike by the weighted sum of their per-block cosines
-// (similarity()); a person's taste is a signed sum of the same blocks
-// (person.js). Everything is plain objects and arithmetic: no model file, no
-// native dependency, and every score can be broken down and read.
-//
-// Pure. `stats` (document frequencies) comes from buildStats() over whatever
-// records exist; tests pass their own.
+// A block is { k: Int32Array (sorted feature ids), w: Float32Array }: a dot product
+// is a merge of two short sorted arrays, ~1 µs. A title's blocks lie one after
+// another in ONE buffer: separate ones take three times the room. Two titles are
+// alike by the weighted sum of their per-block cosines (similarity()). Pure. `stats`
+// (document frequencies) comes from buildStats().
 const tax = require("./taxonomy");
 
 const W_SIM = { kw: 0.24, theme: 0.22, genre: 0.17, link: 0.12, people: 0.09, plot: 0.06, meta: 0.07, col: 0.03 };
@@ -239,10 +222,10 @@ const vectorOf = (rec, stats) => {
   };
 };
 
-// TMDB files a series under "Sci-Fi & Fantasy" whichever it is. The themes
-// know: space / A.I. / dystopia say sci-fi; magic / dragons / hauntings say
-// fantasy. Returns this genre's share (1 when the evidence is all its way,
-// 0.25 when it is all the other's, 0.7 when there is none).
+// TMDB files a series under "Sci-Fi & Fantasy" whichever it is; the themes know
+// (space / A.I. say sci-fi, magic / dragons say fantasy). Returns this genre's
+// share: 1 when the evidence is all its way, 0.25 when it is all the other's, 0.7
+// when there is none.
 const SCIFI_THEMES = ["space", "space-opera", "aliens", "ai-robots", "dystopia", "post-apocalypse", "cyberpunk", "time-travel", "multiverse", "science"];
 const FANTASY_THEMES = ["magic", "high-fantasy", "fairy-tale", "supernatural", "ghosts-hauntings", "possession-occult", "vampires-werewolves", "medieval-ancient", "teen-supernatural"];
 const softGenreShare = (genre, themes) => {
@@ -284,10 +267,9 @@ const dotMap = (map, blk) => {
   return s;
 };
 
-// How alike two titles are, 0..1. Blocks one of them lacks (a lite record
-// has no keywords or people) do not count against the pair in full — half
-// their weight stays in the denominator, so a match on less evidence scores
-// a little lower than the same match on more. A shared franchise is a bonus;
+// How alike two titles are, 0..1. Half the weight of a block one of them lacks (a
+// lite record has no keywords or people) stays in the denominator: a match on less
+// evidence scores a little lower, not in full. A shared franchise is a bonus;
 // lacking one is not a shortfall.
 const similarity = (a, b, weights = W_SIM) => {
   let num = 0;
@@ -326,9 +308,8 @@ const sharedOf = (x, y) => {
 };
 
 // ---------- priors ----------
-// Bayesian-shrunk rating on 0..1 (a 9.1 from 12 votes is not a 9.1). A lite
-// record's rating is IMDb's with an unknown vote count: trusted as if a few
-// hundred people had voted.
+// Bayesian-shrunk rating on 0..1 (a 9.1 from 12 votes is not a 9.1). A lite record's
+// vote count is unknown: trusted as if a few hundred people had voted.
 const qualityOf = (rec) => {
   const prior = 6.6;
   const weight = 300;

@@ -1,7 +1,6 @@
-// The fixed vocabularies of the telemetry contract (docs/analytics.md). A
-// value that is not on one of these lists is dropped by the server, whatever
-// a client sends — which is what keeps titles, names and typed text out by
-// construction rather than by good behaviour.
+// The fixed vocabularies of the telemetry contract (docs/analytics.md). The server
+// drops a value that is not on one of these lists, whatever a client sends: that
+// keeps titles, names and typed text out by construction.
 "use strict";
 
 // ---- who is reporting
@@ -42,7 +41,7 @@ const BENIGN = [
 ];
 
 // ---- timings: name -> { label, max ms, dims, from }
-// `dims`: the metric's own split — a fixed list, or "screen" (SCREEN_RE).
+// `dims`: the metric's own split, a fixed list or "screen" (SCREEN_RE).
 // `from: "server"`: measured here; a client cannot send it.
 const PATHS = ["direct", "remux", "transcode", "torrent", "offline"];
 const MIN = 60 * 1000;
@@ -76,19 +75,18 @@ const TIMINGS = {
 };
 
 // ---- controls: id -> which apps have it ("w" the site, "t" the TV app)
-// One id per control, the same id on both apps where both have it. A control
-// is tagged where it is built (`data-ui="…"` on the site, `uiId="…"` on the
-// TV); test/tel-contract.test.js fails when a tag is not on this list, or an
-// id here is tagged nowhere.
+// One id per control, the same on both apps where both have it. A control is tagged
+// where it is built (`data-ui="…"` on the site, `uiId="…"` on the TV);
+// test/tel-contract.test.js fails when a tag is not on this list, or an id here is
+// tagged nowhere.
 const CONTROLS = require("./controls-vocab");
 
-// ---- address shapes: the path words the server itself has, so a request
-// address can be reduced to its route ("/api/item/:id") — any other word in a
-// path is an id or a name, and becomes ":id". Extensions (".m3u8") and query
-// keys ("?w") are on the same list. test/tel-contract.test.js checks it
-// against the routes in src/routes.
+// ---- address shapes: the path words the server itself has, so a request address
+// can be reduced to its route ("/api/item/:id"). Any other word in a path is an id
+// or a name, and becomes ":id". Extensions (".m3u8") and query keys ("?w") are on
+// the same list. test/tel-contract.test.js checks it against src/routes.
 const SEGMENTS = new Set((
-  "actions admin ai alerts analytics api approve aria2-limits auth auth-mode auto avatar-image avatars backups ban broadcast cancel catalog changelog " +
+  "actions activity admin ai alerts analytics api approve aria2-limits auth auth-mode auto avatar-image avatars backups ban broadcast cancel catalog changelog " +
   "claim claimable collection css decline describe device discover dismiss download downloads email embedded enter exit ext " +
   "fetch file follow for force-reset frame genres google google-check healer health healthz hls home imdb-for img intro item jit keep key kick " +
   "kids kids-pin library link lock loved login logout logs mark me meta netprobe next-episode offline options overview party password pending people " +
@@ -130,7 +128,7 @@ const SEGMENTS = new Set((
   "restore " + // a copy of the household's data on every drive (/api/admin/backups/drives, …/settings, …/run, …/summary, …/restore — lib/drivecopies.js)
   "franchises next order " + // franchise order (/api/franchises/for/:id, /api/franchises/next/:id, /api/franchises/:id, …/:id/order — routes/franchises.js)
   "calendar save " + // the Calendar (/api/profiles/:id/calendar, …/calendar/save — media/calendar.js)
-  "reset request code check complete reset-requests reset-code app-start app-finish " + // sign-in round: password reset, the phone's Google (routes/auth.js) // admin "Add your own file" (/api/admin/uploads, …/link, …/:id/chunk, …/cancel, …/retry, …/dismiss)
+  "reset request code check complete reset-requests reset-code app-start app-finish " + // password reset, the phone's Google sign-in (routes/auth.js)
   ".m3u8 .ts .m4s .mp4 .mkv .webm .vtt .srt .jpg .jpeg .png .webp .avif .svg .gif .ico .js .css .json .html .txt .apk .woff2 .webmanifest " +
   "?a ?blur ?caps ?exact ?from ?key ?category ?code ?days ?duration ?episode ?error ?fmt ?force ?genre ?head ?hevc ?imdbid ?intent ?itemid ?k ?kb ?keys ?limit ?order ?page ?profile ?pw " +
   "?n ?part ?offset ?queued ?q ?season ?seek ?seg ?slim ?state ?t ?title ?tmdbid ?type ?u ?url ?v ?vtag ?w ?h ?y ?year ?r"

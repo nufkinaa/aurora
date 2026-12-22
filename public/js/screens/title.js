@@ -2,7 +2,7 @@
 // picture with its name, the light lit as far as you are, one button, five
 // tools; under it the episodes, who is in it and what is like it. What it
 // knows and does is in js/title/*.
-import { el, icons, toast, emptyState, fmtDuration, endsAt, restoreScrollY } from "../ui.js";
+import { el, icons, toast, emptyState, fmtDuration, endsAt, scoreMark, restoreScrollY } from "../ui.js";
 import { state, downloads } from "../state.js";
 import { hero, playButton } from "../hero.js";
 import { rise } from "../horizon.js";
@@ -109,7 +109,7 @@ export const renderTitle = async (root, { source, type, address }) => {
   const facts = () => {
     const seasons = t.seasons.filter((s) => s.number > 0).length;
     const list = [
-      t.score ? el("span", { class: "score", html: `${icons.star}<span>${Number(t.score).toFixed(1)}</span>`, "aria-label": `Rated ${t.score} of 10` }) : null,
+      scoreMark(t.score),
       t.year ? el("span", {}, String(t.year)) : null,
       t.isShow ? (seasons ? el("span", {}, `${seasons} season${seasons === 1 ? "" : "s"}`) : null) : t.length ? el("span", {}, fmtDuration(t.length)) : null,
       ...t.genres.slice(0, 2).map((g) => el("span", {}, g)),

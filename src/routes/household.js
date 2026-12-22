@@ -1,10 +1,6 @@
-// Recommendations between the people of the household — the routes.
-// The rules are media/household.js.
-//
-// Every route acts AS the profile in the address and is guarded exactly like
-// that profile's own data (routes/profiles.js `gate`: it must exist, the
-// session must own it in "closed", a protected one needs its token, an
-// admin-locked one is refused).
+// Recommendations between the people of the household: the routes. The rules are
+// media/household.js. Every route acts AS the profile in the address and is guarded
+// like that profile's own data (routes/profiles.js `gate`).
 //
 //   GET  /api/profiles/:id/recommend/people?key=tt…|lib:…&type=movie|show
 //        -> { people: [{ id, name, avatar, avatarImage, color, kids, state, line, waitMin, note?, might? }],

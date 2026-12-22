@@ -73,3 +73,22 @@ test("the real sheets bundle with only the file markers left as comments", () =>
     } finally { fsx.rmSync(dir, { recursive: true, force: true }); }
   });
 }
+
+test("a hover look is for a real pointer only: after a tap it would stay on", () => {
+  const dir = path.join(__dirname, "..", "public", "css", "n");
+  const loose = [];
+  for (const f of fs.readdirSync(dir).filter((n) => n.endsWith(".css"))) {
+    const css = fs.readFileSync(path.join(dir, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const open = [];
+    let from = 0;
+    for (let i = 0; i < css.length; i++) {
+      if (css[i] === "{") open.push(css.slice(from, i).trim());
+      if (css[i] === "}") {
+        const rule = open.pop();
+        if (rule.includes(":hover") && !open.some((at) => at.includes("hover: hover"))) loose.push(`${f}: ${rule}`);
+      }
+      if ("{};".includes(css[i])) from = i + 1;
+    }
+  }
+  assert.deepStrictEqual(loose, []);
+});

@@ -1,8 +1,7 @@
-// Language codes, the two ways they arrive: ffprobe tags an audio stream in
-// ISO 639-2 ("eng", "heb", "fre"/"fra"), TMDB says a title's original language
-// in ISO 639-1 ("en", "he", "fr"). sameLanguage() says whether they agree, so a
-// player can start a multi-dub file on the track in the title's own language
-// (elia, 2026-10-07: "always prioritize the original language").
+// Language codes, the two ways they arrive: ffprobe tags an audio stream in ISO
+// 639-2 ("eng", "heb", "fre"/"fra"), TMDB gives a title's original language in ISO
+// 639-1 ("en", "he", "fr"). sameLanguage() says whether they agree, so a multi-dub
+// file starts on the track in its own language.
 "use strict";
 
 const TO_ISO1 = {

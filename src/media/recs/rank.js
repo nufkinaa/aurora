@@ -1,47 +1,33 @@
-// Ranking: a person's model (person.js) against candidate titles
-// (features.js), then the rows a home screen is made of.
-//
-//   score      how well a title fits the person —
-//                taste     their signed taste vector · the title, block by block
-//                nearest   how close the title sits to the liked titles nearest
-//                          to it (top 3, weighted by how much each is liked)
-//                − dislike closeness to something they gave up on or rated down
-//              then × a quality prior (a 7.8 beats a 5.9 at equal fit), plus a
-//              little for being new, a little for being liked in the household,
-//              and a per-(profile, day) jitter so a row is the same all day
-//              and a bit different tomorrow.
-//   re-rank    greedy, one pick at a time, trading the score against
-//                diversity    not another title just like one already picked (MMR)
-//                calibration  the row's genre mix should look like the person's
-//                             own mix — 60% drama / 30% sci-fi in, about that
-//                             out (Steck, "Calibrated Recommendations", 2018)
-//              and never two from one franchise.
-//   rows       Picked for you · Because you finished X · More <theme> ·
-//              From the director of X · Something different. No title appears
-//              in two of them, none has been watched, and each card says why.
-//
+// Ranking: a person's model (person.js) against candidate titles (features.js), then
+// the rows a home screen is made of.
+//   score      taste vector · the title + closeness to the liked titles nearest
+//              to it − closeness to a disliked one, × a quality prior, plus a
+//              little for being new or liked in the household, and a
+//              per-(profile, day) jitter: a row is the same all day
+//   re-rank    greedy, trading the score against diversity (MMR) and calibration
+//              (the row's genre mix like the person's own; Steck, "Calibrated
+//              Recommendations", 2018); never two from one franchise
+//   rows       no title appears in two of them, none has been watched, and each
+//              card says why
 // Pure. Deterministic for a given (model, candidates, seed).
 const features = require("./features");
 const tax = require("./taxonomy");
 const { rand01 } = require("../../lib/util");
 
-// taste-vector block weights (people and franchise matter more to a person
-// than to "these two titles are alike": you follow a director; a sequel to
-// something you finished is the easiest good recommendation there is)
+// Taste-vector block weights. People and franchise matter more to a person than to
+// "these two titles are alike".
 //
-// Tuned on tools/recs-eval (personas + the household replay), and on purpose
-// not to the last decimal: ten personas cannot tell 0.30 from 0.35. What the
-// runs did show, and these numbers respect: genre must stay the largest single
-// voice in TASTE (without it the row drifts to obscure titles that share a
-// keyword), the taste vector out-predicts nearest-liked alone, and the quality
-// prior is worth more than any single feature block.
+// Tuned on tools/recs-eval, on purpose not to the last decimal: ten personas cannot
+// tell 0.30 from 0.35. What the runs do show: genre must stay the largest single
+// voice (without it the row drifts to obscure titles that share a keyword), the
+// taste vector out-predicts nearest-liked alone, and the quality prior is worth more
+// than any single block.
 const W_TASTE = { genre: 0.3, theme: 0.22, kw: 0.17, people: 0.1, link: 0.06, plot: 0.04, meta: 0.07, col: 0.04 };
 const MIX = { taste: 0.6, nearest: 0.4, dislike: 0.6, quality: 0.3, fresh: 0.02, household: 0.05, jitter: 0.02 };
 // "Nearest liked title" and "closest dislike" cost a similarity per anchor per
-// candidate; the taste vector costs one pass. So everything is scored on
-// taste first and only the best NEAR_POOL go on to the per-anchor pass — a
-// title far down on taste would need a near-perfect neighbour to matter, and
-// then its taste would not be far down.
+// candidate, the taste vector one pass. So everything is scored on taste first and
+// only the best NEAR_POOL go on: a near-perfect neighbour would have lifted the
+// taste score too.
 const NEAR_POOL = 500;
 const COLD_MASS = 1.5; // below this much evidence there is no taste to speak of
 
@@ -183,10 +169,9 @@ const rerank = (scored, { size = 16, pool = 120, lambdaDiv = 0.25, lambdaCal = 0
           const q = tot ? ((counts[g] || 0) + add) / tot : 0;
           kl += p * Math.log(p / (0.99 * q + 0.01 * p));
         }
-        // λ 0.8: an under-served genre scores lower by construction (less of
-        // the taste vector is behind it), so calibration has to be able to
-        // out-vote a 4:1 score gap or the smaller interest never surfaces.
-        // Measured on the personas: recall is flat from λ 0 to 1.2.
+        // λ 0.8: an under-served genre scores lower by construction, so calibration has to
+        // be able to out-vote a 4:1 score gap or the smaller interest never surfaces. On the
+        // personas recall is flat from λ 0 to 1.2.
         val -= lambdaCal * kl;
       }
       if (val > bestVal) { bestVal = val; best = i; }
@@ -212,9 +197,9 @@ const rerank = (scored, { size = 16, pool = 120, lambdaDiv = 0.25, lambdaCal = 0
 };
 
 // The "Picked for you" row. `plain` is scoreAll's order, `scored` the same after
-// alsoloved.js. The series and the newer films — what `also` knows nothing of
-// — keep the places they have in the plain row: films people rated for twenty
-// years must not crowd out what came last month.
+// alsoloved.js. The series and the newer films, which `also` knows nothing of, keep
+// their places in the plain row: films people rated for twenty years must not crowd
+// out what came last month.
 const recommend = (plain, scored, also, opts) => {
   const row = rerank(plain, opts);
   if (scored === plain) return row;
@@ -228,9 +213,8 @@ const recommend = (plain, scored, also, opts) => {
 // ---------- reasons ----------
 const joinTitles = (list) => (list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}` : list[0] || "");
 
-// Why this title, in the person's own history: the liked titles it sits
-// closest to (when it is genuinely close), else the theme or genre it shares
-// with their taste.
+// Why this title, in the person's own history: the liked titles it sits closest to
+// (when it is genuinely close), else the theme or genre it shares with their taste.
 const whyFor = (s, model) => {
   if (s.alsoLoved) return s.alsoLoved;
   const close = s.nearest.filter((e) => e.sim >= 0.2);
@@ -449,9 +433,8 @@ const buildRows = (model, cands, opts = {}) => {
     break; // one such row
   }
 
-  // 5. Something different — the controlled share of exploration: well-made
-  // titles from corners of the catalogue this person has not been to (not
-  // the corners they have walked out of).
+  // 5. Something different: well-made titles from corners of the catalogue this person
+  // has not been to (not the ones they have walked out of).
   const stretch = [];
   for (const s of scored) {
     if (used.has(s.id)) continue;
@@ -462,8 +445,7 @@ const buildRows = (model, cands, opts = {}) => {
     const share = Math.max(...gs.slice(0, 2).map((g) => model.genreShare[g] || 0));
     const nearSim = s.nearest.length ? s.nearest[0].sim : 0;
     if (share > 0.12 || nearSim > 0.22) continue; // that would be more of the same
-    // quality gets it in; the day's draw decides which — so the row is not
-    // the same ten classics for everybody
+    // quality gets it in; the day's draw decides which, or it is the same ten classics
     stretch.push({ ...s, score: 0.5 * s.quality + 0.5 * rand01(`${seed}|stretch`, s.id) });
   }
   stretch.sort((x, y) => y.score - x.score || (x.id < y.id ? -1 : 1));

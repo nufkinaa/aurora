@@ -1,5 +1,5 @@
 /* The picture that carries a page: Home's first screen and a title's page */
-.hero { position: relative; height: min(74vh, 740px); min-height: 520px; }
+.hero { position: relative; height: min(74vh, 740px); min-height: calc(200px + 20rem); }
 .hero-art { position: absolute; inset: 0; overflow: hidden; background: var(--bg-2); }
 .hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; opacity: 0; transition: opacity 600ms; } .hero-img.in { opacity: 1; } .hero-img.soft { filter: blur(28px) saturate(1.2); transform: scale(1.12); }
 .hero-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(7, 7, 13, .82), rgba(7, 7, 13, .46) 34%, transparent 64%), linear-gradient(0deg, rgba(7, 7, 13, .66), transparent 44%); }

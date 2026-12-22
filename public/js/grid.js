@@ -26,7 +26,12 @@ export const titleGrid = ({ make, more = null }) => {
   const sheet = () => {
     const first = box.firstElementChild;
     const s = el("div", { class: "grid" });
-    if (first) s.style.containIntrinsicHeight = `auto ${first.offsetHeight}px`;
+    // (the first one is full by now: how high a sheet is while nobody looks at it)
+    if (first) {
+      const high = `auto ${first.offsetHeight - 2 * parseFloat(getComputedStyle(first).paddingTop)}px`;
+      s.style.containIntrinsicHeight = high;
+      if (!first.style.containIntrinsicHeight) first.style.containIntrinsicHeight = high;
+    }
     box.append(s);
     return s;
   };

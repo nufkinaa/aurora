@@ -1,14 +1,13 @@
-// Aurora Wrapped's leaderboard: where one person stands among the people on
-// this server by time watched (2026-12-02). PURE — the route hands it the
-// field; telemetry.hoursBoard() holds the seconds (cached).
+// Aurora Wrapped's leaderboard: where one person stands among the people on this
+// server by time watched. PURE: the route hands it the field; telemetry.hoursBoard()
+// holds the seconds.
 //
-// What leaves here is one person's OWN place and nothing about anyone else
-// but distances: { rank, of, behindSec, aheadSec }. No name, no other
-// person's hours. (A distance does give away one number about an unnamed
-// neighbour; with only two people in the field that neighbour is not
-// unnamed any more, so then there are no distances at all.)
+// What leaves here is one person's OWN place and nothing about anyone else but
+// distances: no name, no other person's hours. (A distance gives away one number
+// about an unnamed neighbour; with only two people in the field that neighbour is
+// known, so then there are no distances at all.)
 //
-//   rankOf(meId, rows)   rows: [{ id, sec }] — the people who may be in the
+//   rankOf(meId, rows)   rows: [{ id, sec }], the people who may be in the
 //       field (the route leaves out children-mode accounts). Under MIN_SEC
 //       (one hour) a person is not in the field.
 //       -> null when this person is not in the field, or is alone in it

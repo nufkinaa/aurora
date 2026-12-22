@@ -197,6 +197,14 @@ ui.test("Play on the TV from a card's menu: one press, one question, and the rem
   assert.equal(await page.locator(".rm-pad").isVisible(), true, "a computer shows both halves");
 }));
 
+ui.test("a computer: the remote opens where the TV is, with Play under the keyboard", { viewport: DESKTOP }, withTv({}, async ({ page, goto, lib, tv }) => {
+  await tv.open_(lib.film2.id, { position: 20 });
+  await goto(`#/remote/${tv.deviceId}`, { selector: ".rm" });
+  await is(page, "playing");
+  await page.waitForFunction(() => document.activeElement.matches(".rm-play"));
+  assert.match(await page.innerText(".rm-times"), /^0:(1\d|2\d|3\d)\s+-0:/, "the time bar is where the TV is");
+}));
+
 ui.test("Continue here: the TV is paused and this browser plays on from the same second", { viewport: DESKTOP }, withTv({}, async ({ page, goto, lib, tv }) => {
   await tv.open_(lib.film1.id, { position: 30 });
   await goto(`#/remote/${tv.deviceId}`, { selector: ".rm" });

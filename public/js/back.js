@@ -65,7 +65,7 @@ export const reload = (tries = 50) => {
 };
 
 if (typeof window !== "undefined" && window.addEventListener) {
-  if (idOf()) history.replaceState(null, ""); // reloaded with a sheet open
+  if (idOf()) history.replaceState({ ...history.state, over: null }, ""); // reloaded with a sheet open
   window.addEventListener("popstate", () => {
     if (going && location.href !== (went || going)) {
       // Another page was opened in the moment our step back needed: the step

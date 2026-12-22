@@ -3,32 +3,27 @@
 //
 //   const { start } = require("../scripts/ui-test-server");
 //   const srv = await start();      // { url, port, root, dataDir, library, adminPassword, ... }
-//   ...
 //   await srv.stop();               // kills the server tree, removes every file
 //
-//   node scripts/ui-test-server.js  // the same instance by hand, for poking at:
-//                                   // prints the address, CTRL-C tears it down
+//   node scripts/ui-test-server.js  // the same by hand: prints the address, CTRL-C tears it down
 //
-// The working tree's own server.js, src/ and public/, on a home of its own
-// (AURORA_HOME, src/config.js):
+// It runs the working tree's server.js, src/ and public/ on a home of its own (AURORA_HOME):
 //
 //   <tmp>/aurora-ui-XXXXXX/
 //     config.json                  a free port, the library below, a made-up admin
 //                                  password, every online feature switched off
 //     data/                        empty (plus whatever a test seeds)
 //     media/movies, media/shows    a tiny library made with ffmpeg
-//     tmp/                         the instance's TEMP, so nothing it stages or
-//                                  sweeps is the real server's
+//     tmp/                         the instance's TEMP
 //
 // With { ownCode: true } it runs on a copy of the code (srv.code, inside
-// test/ui/.cache so that it finds node_modules), for a test that puts files
-// into public/.
+// test/ui/.cache so that it finds node_modules), for a test that puts files into
+// public/.
 //
-// Nothing of the owner's is read: not config.json, not .env, not data/. The
-// live server on port 4000 is never contacted. On top of that the process is
-// started with test/ui/support/server-preload.js, which refuses every
-// outbound connection and makes the instance die with its parent, and git
-// finds no repository (an instance never updates the tree it runs from).
+// The real install's config.json, .env and data/ are never read and its server on
+// port 4000 is never contacted. test/ui/support/server-preload.js refuses every
+// outbound connection and makes the instance die with its parent; git finds no
+// repository.
 const fs = require("fs");
 const os = require("os");
 const net = require("net");
@@ -49,10 +44,9 @@ const MEDIA_VERSION = 4;
 const FILM_SECONDS = 60;
 const EPISODE_SECONDS = 45;
 
-// The library's titles have made-up IMDb ids, filed where the server keeps
-// the ones it has resolved (data/imdb-map.json). With an id a title page
-// offers everything it offers for a matched title (X-Ray, Follow); without
-// one the server would try to look it up online, which is fenced off.
+// Made-up IMDb ids, filed where the server keeps those it has resolved
+// (data/imdb-map.json). With an id a title page offers everything a matched title
+// has (X-Ray, Follow); without one the server would try to look it up online.
 const IDS = { film1: "tt9000001", film2: "tt9000002", show: "tt9000003", film3: "tt9000004" };
 const imdbMapSeed = () => {
   const at = Date.now();
@@ -63,9 +57,8 @@ const imdbMapSeed = () => {
     "show|test show|": { imdbId: IDS.show, at },
   };
 };
-// data/cache/certificates.json for a set of age ratings, in the shape
-// media/discover.js keeps (v2: `c` the label, `a` the strictest age). This is
-// how the kids tests give titles a rating without asking TMDB.
+// data/cache/certificates.json for a set of age ratings, in media/discover.js's
+// shape (v2: `c` the label, `a` the strictest age): ratings without asking TMDB.
 //   certificatesSeed({ film1: 0, film2: 18, show: 7 })
 const TITLES = { film1: ["movie", "test film one", 2020], film2: ["movie", "test film two", 2021], film3: ["movie", "test film three", 2022], show: ["show", "test show", null] };
 const certificatesSeed = (ages) => {
@@ -131,11 +124,10 @@ const buildMedia = (dir, ffmpeg) => {
   write(path.join(d, "Test Film One (2020).Hebrew.srt"), srt("HE", FILM_SECONDS));
   cover(ffmpeg, path.join(d, "cover.jpg"), "0x8b3a2c");
 
-  // Film Two: MKV, H.264 video, two AC-3 audio tracks (eng, heb) and two
-  // embedded text subtitle tracks (eng, heb). Chrome can open MKV and decode
-  // the picture, but not AC-3, so this title goes through the server's
-  // repackaging ("jit": video copied, audio to AAC) and plays through hls.js:
-  // the path seeking, audio switching and stall recovery are tested on.
+  // Film Two: MKV, H.264, two AC-3 audio tracks and two embedded text subtitle tracks
+  // (eng, heb). Chrome cannot decode AC-3, so this title goes through the server's
+  // repackaging ("jit") and hls.js: the path seeking, audio switching and stall
+  // recovery are tested on.
   d = mk("movies", "Test Film Two (2021)");
   const en = path.join(dir, "en.srt");
   const he = path.join(dir, "he.srt");
@@ -154,11 +146,10 @@ const buildMedia = (dir, ffmpeg) => {
   fs.rmSync(en); fs.rmSync(he);
   cover(ffmpeg, path.join(d, "cover.jpg"), "0x2c5f8b");
 
-  // Test Show: one season, three short MP4 episodes, sidecar subtitles on
-  // each (a subtitle choice has to carry from one episode to the next). A
-  // different tone per episode: identical audio would read as one long intro.
-  // Episode 3 is 1080p: the show page plays a downloaded episode straight
-  // from its card only at 1080p or better (a smaller copy opens its sources).
+  // Test Show: three short MP4 episodes with sidecar subtitles (a subtitle choice
+  // carries from one episode to the next). A different tone each: identical audio
+  // would read as one long intro. Episode 3 is 1080p: the show page plays a downloaded
+  // episode straight from its card only at 1080p or better.
   d = mk("shows", "Test Show", "Season 1");
   for (let e = 1; e <= 3; e++) {
     const base = `Test Show S01E0${e}`;
@@ -283,15 +274,13 @@ const hookExit = () => {
 //                   on top of the default (the library's IMDb ids, see imdbMapSeed)
 //   config          extra keys merged into config.json
 //   waitForLibrary  (default true) resolve only once every file has been probed
-//   preload         extra files to `node -r` after the fence (absolute paths) — tools/install-page
-//                   answers the catalogue's lookups with a made-up one this way; the
-//                   tests pass none
+//   preload         extra files to `node -r` after the fence (absolute paths);
+//                   tools/install-page fakes the catalogue's lookups this way
 //   env             extra environment for the instance (read by such a preload)
 //   ownCode         run on a copy of the code (srv.code), so the test may write into it
 //   verbose         echo the server's output
-//   keeper          run the instance under its keeper (scripts/keeper.js), as
-//                   an installed server runs: true, or { set: { probeEveryMs: 500, … } }
-//                   for the keeper's timings. `pid` is then the keeper's.
+//   keeper          run under scripts/keeper.js, as an installed server does: true, or
+//                   { set: { probeEveryMs: 500, … } } for its timings. `pid` is then the keeper's.
 const start = async (opts = {}) => {
   hookExit();
   sweepStale();
@@ -320,12 +309,10 @@ const start = async (opts = {}) => {
         fs.cpSync(path.join(REPO, f), path.join(code, f), { recursive: true, filter: (src) => !/\.apk$/i.test(src) });
       }
     }
-    // Started from inside its folder with relative paths, so its command line
-    // reads `node -r ./ui-preload.js ui-instance.js`: nothing in it says
-    // "server.js" or "aurora". That is deliberate. Restarting the real server
-    // by "stop every node whose command line mentions server.js" is a common
-    // habit, and it took a private instance down mid-test twice (exit code
-    // 0xFFFFFFFF, the mark of PowerShell's Stop-Process) before this.
+    // Started from its own folder with relative paths, so its command line (`node -r
+    // ./ui-preload.js ui-instance.js`) does not say "server.js" or "aurora": restarting
+    // the real server by "stop every node whose command line mentions server.js" is a
+    // common habit, and would kill an instance mid-test.
     const loads = (name, file) => { fs.writeFileSync(path.join(root, name), `require(${JSON.stringify(file)});\n`); return `./${name}`; };
     loads(ENTRY, path.join(code, "server.js"));
     const preloads = [PRELOAD, ...(opts.preload || [])].map((file, i) => loads(`ui-preload${i ? `-${i}` : ""}.js`, file));
@@ -364,10 +351,9 @@ const start = async (opts = {}) => {
       ...(opts.config || {}),
     }, null, 2));
 
-    // The instance's environment: the caller's, minus anything that could
-    // carry the owner's secrets or make the app think pm2 or systemd is
-    // watching it (INVOCATION_ID: a test run started from a systemd unit —
-    // a GitHub runner is one — would read as "supervised by systemd").
+    // The caller's environment, minus anything that could carry real secrets or make the
+    // app think pm2 or systemd is watching it (INVOCATION_ID: a run started from a
+    // systemd unit, as a GitHub runner is, would read as "supervised by systemd").
     const env = { ...process.env };
     for (const k of Object.keys(env)) {
       if (/^(TMDB_|OPENROUTER_|GOOGLE_|AURORA_|VAPID_|TELEGRAM_|NTFY_|pm_|PM2_)/i.test(k) || ["NODE_OPTIONS", "NODE_TEST_CONTEXT", "INVOCATION_ID"].includes(k)) delete env[k];

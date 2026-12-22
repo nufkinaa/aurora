@@ -1,27 +1,13 @@
-// FRANCHISE ORDER — the rules, and nothing else (pure: no store, no network).
-// service.js gathers what a person has watched and what the server holds and
-// hands it here; the website, the TV and the phone show what comes back.
-//
-// A franchise (index.js build(), or a TMDB collection in the same shape):
-//   { id, name, the, orders: { release: [entry…], story?: [entry…] } }
+// FRANCHISE ORDER: the rules, and nothing else (pure; service.js gathers what they need).
+// A franchise: { id, name, the, orders: { release: [entry…], story?: [entry…] } }
 // An entry: { imdbId, type, title, year, date, optional }
-//
-// THE RULES
 //   · An order the franchise does not have is its release order.
-//   · Only MAIN entries are counted: "12 of 34" is the 12th main entry of 34.
-//     An optional one (a series between the films, a spin-off) is listed on
-//     the franchise page and has no number ("Part of Star Wars").
-//   · Next in order (the end card): the first MAIN entry after this one in the
-//     person's order, skipping optional ones. Not out yet → nothing (the
-//     franchise "ends here" for now). Not on the server → still the answer,
-//     offered without a countdown (the client shows it, never starts it).
-//     A title that is not in this order at all → nothing.
-//   · Home's "Next for you": a franchise the person is mid-way through
-//     — at least one main entry watched and a later main entry not watched.
-//     Its card is the first unwatched main entry after the furthest watched
-//     one (gaps the person skipped earlier are theirs to keep). A franchise
-//     whose card is already playing (in Continue Watching) or that has none
-//     left is not shown. Most recently watched franchise first.
+//   · Only MAIN entries are counted ("12 of 34"); an optional one has no number.
+//   · Next in order (the end card): the first MAIN entry after this one. Not out
+//     yet → nothing. Not on the server → still the answer (shown, never started).
+//   · Home's "Next for you": the first unwatched main entry after the furthest
+//     watched one (gaps the person skipped are theirs to keep). Not for a
+//     franchise already in Continue Watching; the most recently watched first.
 "use strict";
 
 const ORDER_LABELS = { release: "Release order", story: "Story order" };

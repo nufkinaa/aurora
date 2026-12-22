@@ -1,34 +1,15 @@
-// Automatic intro + credits detection for library shows.
-//
-// The idea (the same one the Jellyfin intro-skipper plugin and Plex use):
-// the intro is the one stretch of audio that repeats in every episode of a
-// season, and the credits are the one that repeats at the end. So: decode a
-// short mono stream of each episode's head and tail with ffmpeg, turn it into
-// a coarse spectral fingerprint (16 log-spaced bands per 128ms, hashed as
-// "is band i louder than band i+1" bits — volume-independent, cheap, robust
-// to encodes), then find the longest run that lines up between episodes.
-// Chapter markers, when a release carries titled ones ("Intro", "Opening",
-// "Credits"), win outright — they are the author's own answer.
-//
-// Bounds, from what works in the wild: an intro sits in the first 25% or
-// first 10 minutes (whichever is smaller) and lasts 15s–2min; credits start
-// inside the last 4 minutes and last at least 20s.
-//
-// Runs in the background after enrichment, one episode at a time, cached per
-// file (id + mtime) in data/intro-auto.json. A manual mark (lib/introstore)
-// always beats an automatic one in the player.
-//
-// What the file can't answer, the public databases may (skipsegments.js): an
-// episode with no detected intro or credits, a season of one episode, and —
-// always — recaps and previews, which repeat nowhere and so can't be found
-// by comparison. Those answers ride in the same record under `db`, and get()
-// merges them UNDER the file's own: measured-on-this-file beats crowd data.
-//
-// And the picture (creditscv.js): every library episode — a season of one
-// too — has its tail looked at for the credits themselves (text on a flat
-// background, cards or a roll, no camera cuts). That answer rides under
-// `cv` with a confidence, and chooseCredits() below fuses it with the
-// chapters, the audio and the databases.
+// Automatic intro + credits detection for library shows. An intro is the one stretch
+// of audio that repeats in every episode of a season; the credits are the one that
+// repeats at the end. So each episode's head and tail is decoded, fingerprinted and
+// compared (introprint.js). An intro sits in the first 25% (at most HEAD_MAX_S),
+// credits start inside the last four minutes.
+// The other sources: titled chapter markers win outright; the public databases
+// (skipsegments.js, `db`) fill what the file can't answer, recaps and previews
+// included; the picture (creditscv.js, `cv`) has its own opinion of the credits.
+// chooseIntro / chooseCredits / chooseRecap fuse them; a manual mark
+// (lib/introstore) beats them all.
+// Runs in the background after enrichment, one episode at a time, cached per file
+// (id + mtime) in data/intro-auto.json.
 const fs = require("fs");
 const path = require("path");
 const { execFile } = require("child_process");
@@ -45,9 +26,6 @@ const recaprules = require("./recaprules");
 const store = new JsonStore(path.join(config.DATA_DIR, "intro-auto.json"), {});
 const prints = new JsonStore(path.join(config.DATA_DIR, "intro-prints.json"), {});
 
-const SR = 8000; // Hz — speech/music structure survives, decode is ~free
-const FRAME = 4096; // 512ms window — long enough that a sub-hop misalignment between two files barely moves the band energies
-const HOP = 1024; // 128ms step
 const HEAD_MAX_S = 900; // the intro is looked for in the first quarter, at most 15 minutes (Silo's comes 10 min in)
 const HEAD_FIRST_S = 300; // urgent: the first five minutes are read first
 const TAIL_S = 240; // the last four minutes
@@ -62,142 +40,14 @@ const URGENT_SIBLINGS = 2;
 const COPIES_SKIPPED = 3; // at most this many copies of an episode passed over for the next sibling
 const WHOLE_MAX_S = 3 * 3600; // the recap check reads a whole episode, never more than this
 const CREDITS_MIN_S = 20;
-const BANDS = Array.from({ length: 16 }, (_, i) => 100 * Math.pow(3500 / 100, i / 15)); // 100 Hz … 3.5 kHz, log-spaced
-
-// ---------- fingerprinting ----------
-// 16 Goertzel band energies per frame → 15 comparison bits. A frame with
-// (nearly) nothing in it — silence, room tone, hiss — hashes the same in
-// EVERY file, so it is marked invalid (INVALID never matches anything):
-// otherwise two quiet passages in unrelated episodes read as a shared intro.
-const INVALID = 0xffff;
-const HANN = Float64Array.from({ length: FRAME }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (FRAME - 1)));
-const MIN_CONTRAST = 1.2; // log-energy spread across bands: flat spectra are not evidence
-const MIN_LEVEL = 9; // log energy floor: near-silence carries no signature
-// The synchronous core (tests drive it directly); the credits use the
-// cooperative wrapper below so a long head never holds the event loop.
-const fingerprint = (pcm) => {
-  const n = Math.max(0, Math.floor((pcm.length - FRAME) / HOP) + 1);
-  const out = new Uint16Array(n);
-  const coeff = BANDS.map((f) => 2 * Math.cos((2 * Math.PI * f) / SR));
-  const energies = new Float64Array(BANDS.length);
-  const windowed = new Float64Array(FRAME);
-  for (let fi = 0; fi < n; fi++) {
-    const base = fi * HOP;
-    // Hann-windowed frame: without it, spectral leakage from a rectangular
-    // window swings the band energies with phase, and the rankings flip
-    // between two copies of the same audio.
-    for (let i = 0; i < FRAME; i++) windowed[i] = pcm[base + i] * HANN[i];
-    for (let b = 0; b < BANDS.length; b++) {
-      const c = coeff[b];
-      let s1 = 0;
-      let s2 = 0;
-      for (let i = 0; i < FRAME; i++) {
-        const s0 = windowed[i] + c * s1 - s2;
-        s2 = s1;
-        s1 = s0;
-      }
-      energies[b] = Math.log(1 + s1 * s1 + s2 * s2 - c * s1 * s2);
-    }
-    let lo = Infinity;
-    let hi = -Infinity;
-    for (let b = 0; b < BANDS.length; b++) {
-      if (energies[b] < lo) lo = energies[b];
-      if (energies[b] > hi) hi = energies[b];
-    }
-    if (hi < MIN_LEVEL || hi - lo < MIN_CONTRAST) {
-      out[fi] = INVALID;
-      continue;
-    }
-    let code = 0;
-    for (let b = 0; b < BANDS.length - 1; b++) if (energies[b] > energies[b + 1]) code |= 1 << b;
-    out[fi] = code;
-  }
-  return out;
-};
-
-const popcount = (x) => {
-  x = x - ((x >> 1) & 0x5555);
-  x = (x & 0x3333) + ((x >> 2) & 0x3333);
-  return (((x + (x >> 4)) & 0x0f0f) * 0x0101) >> 8;
-};
-const similar = (a, b) => a !== INVALID && b !== INVALID && popcount(a ^ b) <= 4; // ≤4 of 15 bits differ
-
-// The longest run of frames where A[i] matches B[i+offset], tolerating short
-// dropouts. Returns {start, end} in A's frame indices, or null.
-const longestRunAt = (A, B, offset, maxGap = 6) => {
-  let best = null;
-  let runStart = -1;
-  let gap = 0;
-  let lastGood = -1;
-  const lo = Math.max(0, -offset);
-  const hi = Math.min(A.length, B.length - offset);
-  for (let i = lo; i < hi; i++) {
-    if (similar(A[i], B[i + offset])) {
-      if (runStart < 0) runStart = i;
-      lastGood = i;
-      gap = 0;
-    } else if (runStart >= 0) {
-      gap++;
-      if (gap > maxGap) {
-        if (!best || lastGood - runStart > best.end - best.start) best = { start: runStart, end: lastGood };
-        runStart = -1;
-        gap = 0;
-      }
-    }
-  }
-  if (runStart >= 0 && (!best || lastGood - runStart > best.end - best.start)) best = { start: runStart, end: lastGood };
-  return best;
-};
-
-// Search offsets in [-maxShift, maxShift] frames for the longest matching run
-// between two fingerprints. Returns {start, end, offset} in A's frames.
-const longestRun = (A, B, maxShift) => {
-  let best = null;
-  for (let o = -maxShift; o <= maxShift; o++) {
-    const r = longestRunAt(A, B, o);
-    if (r && (!best || r.end - r.start > best.end - best.start)) best = { ...r, offset: o };
-  }
-  return best;
-};
-
-// Where the run REALLY begins. longestRunAt tolerates dropouts, and two
-// episodes of one show resemble each other well before their credits — the
-// same score swelling under the last scene, the same room tone — so a run's
-// leading edge creeps early: Up next was arriving 10–20 seconds before the
-// credits (elia). The credits proper are the SAME recording in both files,
-// which shows as near-total agreement; the lead-in is scattered hits. So the
-// start moves forward to the first place where a 4-second window agrees
-// densely. Never past the point that would leave less than `minFrames`.
-const DENSE_WINDOW_S = 4;
-const DENSE_RATIO = 0.72;
-const tightenStart = (A, B, run, minFrames = 0) => {
-  if (!run) return run;
-  const W = Math.max(8, Math.round((DENSE_WINDOW_S * SR) / HOP));
-  const last = run.end - Math.max(W, minFrames);
-  if (last <= run.start) return run;
-  const hit = (i) => {
-    const j = i + run.offset;
-    return j >= 0 && j < B.length && similar(A[i], B[j]) ? 1 : 0;
-  };
-  // sliding count over [i, i+W)
-  let count = 0;
-  for (let i = run.start; i < run.start + W; i++) count += hit(i);
-  for (let start = run.start; start <= last; start++) {
-    if (count / W >= DENSE_RATIO && hit(start)) return { ...run, start };
-    count -= hit(start);
-    count += hit(start + W);
-  }
-  return run; // never dense: keep what we had rather than invent an edge
-};
 
 // ---------- the picture's opinion ----------
-// Audio says where the end music starts; the credits start where the picture
-// goes to them. ffmpeg's blackdetect over a short window after the audio's
-// answer finds the cut (or fade) to black that opens a credit roll — and a
-// roll of white text on black reads as black from its first frame. The start
-// only ever moves LATER, by at most CREDITS_SNAP_S, and only onto a black
-// segment that begins after the audio's answer; a show whose credits run over
-// the picture has no black to find and keeps the audio's answer.
+// Audio says where the end music starts; the credits start where the picture goes to
+// them. ffmpeg's blackdetect over a short window after the audio's answer finds the
+// cut (or fade) to black that opens a credit roll. The start only ever moves LATER,
+// by at most CREDITS_SNAP_S, and only onto a black segment that begins after the
+// audio's answer; a show whose credits run over the picture keeps the audio's
+// answer.
 const CREDITS_SNAP_S = 28;
 const parseBlackdetect = (stderr) => {
   const out = [];
@@ -243,15 +93,11 @@ const refineCreditsByPicture = async (file, start, duration, threads = null) => 
   }
 };
 
-// The credits' first CARD. The end theme is the sound every episode shares;
-// some shows put an episode's own card up before it — Avatar: The Last
-// Airbender's "Written by … Directed by" on parchment, four to five seconds
-// before its end theme, over the end of the episode's own score (which no
-// other episode shares). So, from the audio's answer, look back a few
-// seconds for a STILL picture that is not black and runs up to it (but for
-// a beat of black between): the credits start where it comes in. Only
-// ever earlier, by at most CARD_BACK_S; a picture that moves (the last
-// scene), or black, is no card.
+// The credits' first CARD: some shows put an episode's own card ("Written by …
+// Directed by") up before the end theme. So, from the audio's answer, look back a
+// few seconds for a STILL picture that is not black and runs up to it (but for a
+// beat of black between): the credits start where it comes in. Only ever earlier, by
+// at most CARD_BACK_S; a picture that moves, or black, is no card.
 const CARD_BACK_S = 8;
 const CARD_FPS = 5;
 const STILL = 0.5; // mean change per pixel between two frames of a card (a card: 0.0-0.1; slow animation: 1-3)
@@ -316,24 +162,6 @@ const chaptersOf = (file) =>
     });
   });
 
-// fingerprint() in slices of ~2 s of audio per turn of the event loop: the
-// whole head takes a second or two of CPU, which as one block would read as
-// a stalled server to everything else (and to the watchdog).
-const fingerprintAsync = async (pcm) => {
-  const n = Math.max(0, Math.floor((pcm.length - FRAME) / HOP) + 1);
-  const out = new Uint16Array(n);
-  const SLICE = 32; // frames per turn (≈ 4 s of audio)
-  for (let start = 0; start < n; start += SLICE) {
-    const end = Math.min(n, start + SLICE);
-    // a window of samples covering frames [start, end)
-    const from = start * HOP;
-    const to = Math.min(pcm.length, (end - 1) * HOP + FRAME);
-    const part = fingerprint(pcm.subarray(from, to));
-    for (let i = 0; i < end - start && i < part.length; i++) out[start + i] = part[i];
-    await new Promise((r) => setImmediate(r));
-  }
-  return out;
-};
 // "Intro", "Opening", "OP"/"OP1", "Opening Credits", "Main Title(s)",
 // "Title Sequence", "Theme Song"
 const INTRO_CHAPTER = /\b(intro|opening|op\d?|main titles?|title sequence|theme song)\b/i;
@@ -347,16 +175,13 @@ const fromChapters = (chapters, duration) => {
 };
 
 // ---------- the season pass ----------
-// One stat per file per run: the audio pass and the database fill that
-// follows it both ask for every episode's date (it was 14,400 blocking stats
-// an hour on an idle server with 600 episodes — two runs after each scan,
-// two stats each). run() opens the memo and drops it when it ends; outside a
-// run every call reads the disk, as before.
+// One stat per file per run: several passes ask for every episode's date. run()
+// opens the memo and drops it when it ends; outside a run every call reads the disk.
 let mtimeMemo = null;
 const mtimeOf = (p) => {
   if (mtimeMemo && mtimeMemo.has(p)) return mtimeMemo.get(p);
-  // the scanner's last walk dated every library video (at most one rescan
-  // old): no stat at all for a pass over a settled library
+  // the scanner's last walk dated every library video (at most one rescan old): no
+  // stat at all for a pass over a settled library
   const walked = scanner.walkedStat ? scanner.walkedStat(p) : null;
   if (walked) return Math.floor(walked.mtimeMs);
   let m = 0;
@@ -365,12 +190,10 @@ const mtimeOf = (p) => {
   return m;
 };
 
-// An episode the analysis could say NOTHING about (its sound could not be
-// decoded, or is too short to fingerprint) used to get no record at all — so
-// it was read again after every scan, for ever: a chapters probe and one or
-// two ffmpeg decodes every ten minutes per such episode. It now gets a
-// record that says so, and is tried again after NONE_RETRY_MS (a decode can
-// fail for a passing reason) or when the file changes.
+// An episode the analysis could say NOTHING about (its sound could not be decoded,
+// or is too short to fingerprint) gets a record that says so, or it would be read
+// again after every scan. Tried again after NONE_RETRY_MS (a decode can fail for a
+// passing reason) or when the file changes.
 const NONE_RETRY_MS = 7 * 24 * 3600 * 1000;
 // Does this episode need the audio pass now?
 const analysisDue = (have, mtime, now = Date.now()) => {
@@ -378,35 +201,19 @@ const analysisDue = (have, mtime, now = Date.now()) => {
   if (have.checkDue || have.creditsDue) return true;
   return !!have.none && now - (have.at || 0) > NONE_RETRY_MS;
 };
-// The record for "looked, nothing to say" — or null when what is on file for
-// this very file already holds an answer (from an older analysis version, or
-// one that worked before): that is never replaced by nothing.
+// The record for "looked, nothing to say", or null when what is on file for this
+// very file already holds an answer: that is never replaced by nothing.
 const noneRecord = (have, mtime, now = Date.now()) => {
   const same = have && have.mtime === mtime ? have : null;
   if (same && (same.intro || same.credits)) return null;
   return { mtime, at: now, v: ANALYSIS_V, intro: null, credits: null, source: null, none: true, ...(same && same.db ? { db: same.db } : {}), ...(same && same.cv ? { cv: same.cv } : {}) };
 };
 
-// Median of agreeing detections: at least two comparisons must land within
-// 3s of each other; a season of two episodes has only one comparison, which
-// is accepted as-is (nothing else to check it against).
-const consensus = (runs, tolS = 3) => {
-  const ok = runs.filter(Boolean);
-  if (!ok.length) return null;
-  if (ok.length === 1) return ok[0];
-  ok.sort((a, b) => a.start - b.start);
-  const mid = ok[Math.floor(ok.length / 2)];
-  const agree = ok.filter((r) => Math.abs(r.start - mid.start) <= tolS && Math.abs(r.end - mid.end) <= tolS);
-  if (agree.length < 2) return null;
-  const med = (xs) => xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)];
-  return { start: med(agree.map((r) => r.start)), end: med(agree.map((r) => r.end)) };
-};
-
 // ---------- reading an episode ----------
-// What one analysis read of a file, kept for the comparisons that follow —
-// a pass keeps one per show (cleared after it), an urgent job its own.
-//   head: the intro fingerprint (introprint.js) of the first `headLen` s
-//   tail: the credits fingerprint (above) of the last four minutes
+// What one analysis read of a file, kept for the comparisons that follow: a pass
+// keeps one per show (cleared after it), an urgent job its own.
+//   head: the fingerprint (introprint.js) of the first `headLen` s
+//   tail: the same of the last four minutes
 const headLimit = (duration) => Math.min(HEAD_MAX_S, Math.max(60, duration * 0.25));
 const headOf = async (cache, file, duration, seconds = headLimit(duration)) => {
   const c = cache.get(file) || {};
@@ -446,9 +253,8 @@ const locate = (episodeId) => {
   }
   return null;
 };
-// Everything an analysis needs about one episode, or null. The length comes
-// from the library's probe — or, for a download that landed a moment ago and
-// is not probed yet, from a probe now (the same one enrichment would make).
+// Everything an analysis needs about one episode, or null. The length comes from the
+// library's probe, or, for a download that landed a moment ago, from a probe now.
 const contextOf = async (episodeId, at = locate(episodeId)) => {
   if (!at) return null;
   const entry = scanner.resolve(at.ep.id);
@@ -461,10 +267,9 @@ const contextOf = async (episodeId, at = locate(episodeId)) => {
   return { ...at, entry, duration: meta.duration, mtime: mtimeOf(entry.path) };
 };
 
-// The episodes this one is compared with: its season's nearest first (an
-// intro can change mid-season), then the show's other seasons, nearest
-// season first — a season of one, the first episode of a new season, or the
-// one episode left after the rest were cleaned away still has company.
+// The episodes this one is compared with: its season's nearest first (an intro can
+// change mid-season), then the show's other seasons, nearest first, so a season of
+// one still has company.
 const num = (x) => Number(x) || 0;
 // (the order alone, pure: tools/intro-eval uses it too)
 const orderSiblings = (show, season, ep) => {
@@ -496,23 +301,18 @@ const siblingsOf = (show, season, ep, max) => {
 };
 
 // ---------- a show's known intros (introprint templates) ----------
-// Kept per show in data/intro-prints.json: the fingerprint of an intro that
-// was found (a few seconds either side included), so a new episode can be
-// matched on its own, in seconds, against what the show's intro sounds like —
-// it rarely changes. Trust: "chapters" (the release titled it), "confirmed"
-// (two comparisons or more agreed), "pair" (one comparison: used, but it
-// takes the company of another to win, and is replaced by a confirmed one).
+// Kept per show in data/intro-prints.json: the fingerprint of an intro that was
+// found (a few seconds either side included), so a new episode can be matched on its
+// own, in seconds. Trust: "chapters" (the release titled it), "confirmed" (two
+// comparisons or more agreed), "pair" (one comparison: used, but it takes the
+// company of another to win, and is replaced by a confirmed one).
 const RANK = { pair: 0, confirmed: 1, chapters: 2 };
-// A known intro carries, beside its fingerprint, WHERE in it the intro is
-// (`in`: [start, end] s, in the slice's own clock): the margins either side
-// are that episode's own sound — its cold open, the scene after its title
-// card. An episode that shares a margin too is a copy of the episode the
-// intro was learned from (another name, the other version of a replaced
-// file): its match is held to those bounds (matchesOf). Without them its
-// intro ran on into the margin, 5 s per round, and the longer intro then
-// replaced the known one ("a longer version"): 47.4 -> 52.4 -> 57.5 s on
-// Avatar: The Last Airbender S1E4 copies.
-// Intros kept before the bounds existed are not used (and are learned again).
+// A known intro carries, beside its fingerprint, WHERE in it the intro is (`in`:
+// [start, end] s, in the slice's own clock): the margins either side are that
+// episode's own sound. An episode that shares a margin too is a copy of the episode
+// the intro was learned from: its match is held to those bounds (matchesOf), or the
+// intro runs on into the margin and the longer one replaces the known one, 5 s per
+// round. Intros kept without bounds are not used (and are learned again).
 const boundsOk = (t) => Array.isArray(t.in) && t.in.length === 2 && Number.isFinite(t.in[0]) && Number.isFinite(t.in[1]) && t.in[1] > t.in[0];
 const printsOf = (showId) => (prints.data[showId] && Array.isArray(prints.data[showId].prints) ? prints.data[showId].prints.filter(boundsOk) : []);
 // A known intro as a comparison: { fp, trusted, kind, bounds, t } or null.
@@ -526,12 +326,11 @@ const knownIntros = (show, ep, mtime) =>
     .filter((t) => !(t.from === ep.id && t.mtime === mtime))
     .map(comparisonOf)
     .filter(Boolean);
-// What `head` shares with one comparison, intro-sized: [{ start, end, … }]
-// in head's clock. Against a known intro: a match that shares (nearly) all
-// of a margin's sound is the episode the intro was learned from, again —
-// it is held to the intro's own bounds. Any other match keeps its edges: an
-// episode whose intro starts a little before (or ends a little after) where
-// it was learned shares only that much of a margin, and that is real.
+// What `head` shares with one comparison, intro-sized: [{ start, end, … }] in head's
+// clock. Against a known intro: a match that shares (nearly) all of a margin's sound
+// is the episode the intro was learned from, again, and is held to the intro's own
+// bounds. Any other match keeps its edges: an episode whose intro starts a little
+// before where it was learned shares only that much of a margin, and that is real.
 const MARGIN_SHARED = 0.8;
 const sharesMargin = (fp, from, to, at0, at1) => {
   // valid frames of fp in [from, to) s, and how many of them lie in [at0, at1]
@@ -608,8 +407,8 @@ const learn = (ctx, head, intro, trust, margin = PRINT_MARGIN_S) => {
 };
 
 // ---------- the intro ----------
-// `head` against every comparison: what they agree on (introprint.agree), as
-// { start, end, support, trusted } or null.
+// `head` against every comparison: what they agree on (introprint.agree), as {
+// start, end, support, trusted } or null.
 const introFrom = async (head, comparisons, limitS) => {
   const lists = [];
   for (const c of comparisons) {
@@ -621,12 +420,11 @@ const introFrom = async (head, comparisons, limitS) => {
 };
 
 // ---------- the databases' intro, heard ----------
-// A crowd timestamp is for SOME cut of this episode. When our own comparison
-// found no intro, is the stretch the database names heard elsewhere (a known
-// intro, a sibling) — even a short one? Then it is used, at the edges THIS
-// file's sound gives it (a cut with another logo up front is shifted onto
-// its own). Not heard although there were two or more to compare with: not
-// used — a wrong cut, or an episode with no intro. Fewer: no opinion.
+// A crowd timestamp is for SOME cut of this episode. When our own comparison found
+// no intro, is the stretch the database names heard elsewhere (a known intro, a
+// sibling), even a short one? Then it is used, at the edges THIS file's sound gives
+// it. Not heard although there were two or more to compare with: not used (a wrong
+// cut, or an episode with no intro). Fewer: no opinion.
 //   -> { intro: <the database's>, verdict: "heard"|"not heard", fixed } | null
 const DB_HEARD_MIN_S = 4;
 const checkDbIntro = (head, comparisons, dbIntro) => {
@@ -647,11 +445,11 @@ const checkDbIntro = (head, comparisons, dbIntro) => {
 };
 const round2 = (x) => Math.round(x * 100) / 100;
 
-// The intro of one episode: { intro, head, via, support } — intro null when
-// nothing agreed; head null when its sound could not be read.
+// The intro of one episode: { intro, head, via, support }. intro null when nothing
+// agreed; head null when its sound could not be read.
 //   urgent (somebody is about to watch it): a known intro is tried on the
-//   first five minutes alone, then on the whole head; siblings only when
-//   no known intro answers — two of them, not three.
+//   first five minutes alone, then on the whole head; siblings only when no
+//   known intro answers, two of them and not three.
 const analyzeIntro = async (ctx, cache, { urgent = false } = {}) => {
   const { show, season, ep, entry, duration } = ctx;
   const limitS = headLimit(duration);
@@ -689,22 +487,19 @@ const analyzeIntro = async (ctx, cache, { urgent = false } = {}) => {
 };
 
 // ---------- the credits ----------
-// The end theme the season shares (introprint.creditsCandidates — a scene in
-// the middle of the credits splits the theme, the credits still start at its
-// first part), compared with the nearest three episodes the way the intro
-// is; then the picture's last word on WHEN (blackdetect, later only), and
-// whether a SCENE follows them: sound after the end theme for at least
-// SCENE_MIN_S that no other episode has. Up next then does not count down
-// over it (the players start the next episode when the file ends).
+// The end theme the season shares (introprint.creditsCandidates), compared with the
+// nearest three episodes the way the intro is; then the picture's last word on WHEN
+// (blackdetect, later only), and whether a SCENE follows them: sound after the end
+// theme for at least SCENE_MIN_S that no other episode has. Up next then does not
+// count down over it.
 //   -> { start, end, scene?, snapped? } or null
 const SCENE_MIN_S = 15;
 const CREDITS_LONE_MIN_S = 25;
-// Is the episode in `b` a copy of the one in `a`? By their heads when this
-// analysis read them (introprint.sameRecording), else by the tails: a copy
-// shares the whole four minutes, an episode at most its credits — 200 s of
-// identical credits would start before the tail anyway. (On this house's
-// library: two different episodes shared at most 110 s of a head, 65 s of a
-// tail, 38 % of the sound side by side.)
+// Is the episode in `b` a copy of the one in `a`? By their heads when this analysis
+// read them (introprint.sameRecording), else by the tails: a copy shares the whole
+// four minutes, an episode at most its credits. (In one library two different
+// episodes shared at most 110 s of a head, 65 s of a tail, 38 % of the sound side by
+// side.)
 const SAME_TAIL_S = 200;
 const copyOf = (cache, a, b, tailA, tailB) => {
   const ha = (cache.get(a) || {}).head;
@@ -754,14 +549,12 @@ const creditsFrom = async (tail, others, tailStart, duration) => {
 };
 
 // ---------- a recap, heard ----------
-// Only the databases name recaps (one repeats in no other episode). A recap
-// is the episodes before heard again: its clips are looked for in the last
-// RECAP_BACK episodes' whole sound. A recap is re-cut and talked over
-// ("Previously on…", new music under the clips) — Seven Havens' 30-50 s
-// recaps have 2-6 s of their clips' own sound left; a cold open called a
-// recap has none (Avatar: The Last Airbender: 0.0). So: two seconds of an
-// earlier episode heard in it = heard, shown; nothing = never shown; the
-// episodes before not on disk: decided by trustRecap (strict) instead.
+// Only the databases name recaps (one repeats in no other episode). A recap is the
+// episodes before heard again: its clips are looked for in the last RECAP_BACK
+// episodes' whole sound. Recaps are re-cut and talked over, so a 30-50 s one has
+// only 2-6 s of its clips' own sound left; a cold open called a recap has none. So:
+// two seconds heard = shown; nothing = never shown; the episodes before not on disk:
+// trustRecap (strict) decides.
 //   -> { recap: <the database's>, verdict, covered } | null
 const RECAP_HEARD_S = 2;
 const RECAP_BACK = 3;
@@ -800,8 +593,8 @@ const checkRecap = async (ctx, cache, head, recap) => {
   }
   return recapVerdict(head, wholes, recap, controls);
 };
-// The decision alone (tools/intro-eval too): `recap` in `head`, against the
-// sound of the episodes before. -> { recap, verdict, covered }
+// The decision alone (tools/intro-eval too): `recap` in `head`, against the sound of
+// the episodes before. -> { recap, verdict, covered }
 const recapVerdict = (head, wholes, recap, controls = []) => {
   const at = { start: recap.start, end: recap.end };
   if (!wholes.length) return { recap: at, verdict: "unverifiable", covered: 0 };
@@ -819,11 +612,11 @@ const recapVerdict = (head, wholes, recap, controls = []) => {
   return { recap: at, verdict: "heard", covered: round2(covered) };
 };
 
-// One episode, all of it: chapters first (the release's own answer, for what
-// it names), then the audio for the rest. Returns the record's fields, or
-// null when nothing at all could be read. `keep`: credits already measured on
-// this very file (an older analysis whose credits logic has not changed) —
-// kept instead of read again. `introOnly`: credits left for later.
+// One episode, all of it: chapters first (the release's own answer, for what it
+// names), then the audio for the rest. Returns the record's fields, or null when
+// nothing at all could be read. `keep`: credits already measured on this very file
+// by an analysis whose credits logic has not changed. `introOnly`: credits left for
+// later.
 const analyzeEpisode = async (ctx, cache, { urgent = false, introOnly = false, threads = null } = {}) => {
   const ch = fromChapters(await chaptersOf(ctx.entry.path), ctx.duration);
   let intro = null;
@@ -893,22 +686,7 @@ const analyzeEpisode = async (ctx, cache, { urgent = false, introOnly = false, t
   };
 };
 
-// Bumped when the analysis itself changes, so every file is looked at again
-// once. 2: credits start tightened to dense agreement and snapped to the
-// picture — and records the DATABASE fill created no longer count as
-// analysed (they carried the file's mtime, so the audio pass skipped them
-// forever: an episode whose timestamps were fetched the moment it finished
-// downloading never got its own Skip intro measured). 3: the intro from
-// introprint.js (band-energy fingerprint, offsets by voting, sub-second
-// edges, known intros per show, the show's other seasons), the credits the
-// same way (and a scene after them), the databases' intro and recap checked
-// against the sound.
-// 4: a known intro keeps where in it the intro is, and a copy of the
-// episode it was learned from is held to that; a copy of an episode (another
-// name, the other version) is no sibling — the same file gives the same
-// intro and credits, whoever it is compared with (an Avatar S1E4 copy had its
-// intro end 10 s late, and the known intro grew with it). Known intros kept
-// before this are learned again.
+// Bump when the analysis itself changes, so every file is looked at again once.
 const ANALYSIS_V = 4;
 let running = false;
 let held = false; // waiting for a place behind a viewer encode (cpuwork.js)
@@ -918,9 +696,9 @@ let urgentRunning = false;
 // watchdog must go on judging the event loop through an evening's viewing)
 const busy = () => (running && !held) || urgentRunning;
 
-// Store one analysis. Re-read first: the database fill and the credits
-// picture may have written this record while the analysis ran — their
-// answers ride along, never overwritten.
+// Store one analysis. Re-read first: the database fill and the credits picture may
+// have written this record while the analysis ran, and their answers ride along,
+// never overwritten.
 const write = (id, mtime, res) => {
   const now = store.data[id];
   const same = now && now.mtime === mtime ? now : null;
@@ -942,11 +720,10 @@ const once = (id, fn) => {
   return p;
 };
 
-// Analyse one episode now and store it. `mode`: "full", "intro" (credits
-// left for later), "credits" (a record whose credits were left for later).
-// (An urgent read has its own place: somebody pressed Play on an episode the
-// background pass happens to be reading at the lowest priority — the urgent
-// one does not wait for that.)
+// Analyse one episode now and store it. `mode`: "full", "intro" (credits left for
+// later), "credits" (a record whose credits were left for later). An urgent read has
+// its own place: it does not wait for the background pass that happens to be reading
+// the same episode at the lowest priority.
 const runEpisode = (ctx, cache, { urgent = false, mode = "full", threads = null } = {}) =>
   once(urgent ? `urgent:${ctx.ep.id}` : ctx.ep.id, async () => {
     const have = store.data[ctx.ep.id];
@@ -970,9 +747,9 @@ const runEpisode = (ctx, cache, { urgent = false, mode = "full", threads = null 
   });
 
 // ---------- the moment an episode needs it ----------
-// Landed (a download finished, a scan found it): next in line for the
-// background pass — still behind any viewer's encode, like all background
-// work (cpuwork.js), but ahead of the whole-library rounds.
+// Landed (a download finished, a scan found it): next in line for the background
+// pass, still behind any viewer's encode (cpuwork.js), but ahead of the
+// whole-library rounds.
 const soon = new Set();
 const SOON_MAX = 200;
 const landed = (episodeId) => {
@@ -982,11 +759,9 @@ const landed = (episodeId) => {
   while (soon.size > SOON_MAX) soon.delete(soon.values().next().value);
   if (config.ffmpegAvailable) setImmediate(run);
 };
-// Background episodes run side by side, as many as cpuwork lets intro
-// detection have (cpuwork.background.introSlots: the cores less two, while
-// nothing else runs and no viewer is being encoded for) — each its own
-// helper process at the lowest priority (introprint-pool.js), so the
-// server's own work never waits on them.
+// Background episodes run side by side, as many as cpuwork lets intro detection have
+// (background.introSlots), each its own helper process at the lowest priority
+// (introprint-pool.js).
 let waitingGate = 0;
 let activeJobs = 0;
 const gateIntro = async (label) => {
@@ -1037,12 +812,11 @@ const serveSoon = async () => {
   }
 };
 
-// Urgent (somebody pressed Play on an episode with no answer measured on
-// it): at once, not behind the viewers — the viewer IS the reason — but
-// bounded: one episode at a time, a short queue, its ffmpeg at the lowest
-// priority on one thread, the intro first (the first five minutes against
-// a known intro: seconds) and stored the moment it is known, then the
-// credits. The player asks again while the answer says `pending`.
+// Urgent (somebody pressed Play on an episode with no answer measured on it): at
+// once, not behind the viewers, but bounded: one episode at a time, a short queue,
+// its ffmpeg at the lowest priority on one thread, the intro first and stored the
+// moment it is known, then the credits. The player asks again while the answer says
+// `pending`.
 const urgentQ = [];
 const URGENT_MAX = 4;
 const URGENT_RETRY_MS = 30 * 60 * 1000; // one urgent try per file per half hour
@@ -1104,9 +878,8 @@ const request = (episodeId) => {
 const pass = async () => {
   let done = 0;
   const seen = new Set();
-  // Shows with an episode that has NEVER been analysed go first: a download
-  // that just landed gets its Skip intro within the minute, instead of
-  // queueing behind a whole library being re-read for a new ANALYSIS_V.
+  // Shows with an episode that has NEVER been analysed go first: a download that just
+  // landed is not queued behind a whole library being re-read for a new ANALYSIS_V.
   const shows = [];
   for (const show of scanner.index.shows) {
     let fresh = false;
@@ -1135,9 +908,8 @@ const pass = async () => {
       if (!meta || !meta.duration) continue; // enrichment hasn't reached it yet
       due.push({ show, season, ep, entry, duration: meta.duration, mtime });
     }
-    // Background work (cpuwork.js): each episode waits for its place — no
-    // viewer encode running, none for a while — and its reads run at the
-    // lowest priority. An episode already being read is let finish.
+    // Background work (cpuwork.js): each episode waits for its place, and its reads run
+    // at the lowest priority. An episode already being read is let finish.
     const cache = passCache;
     await sideBySide(due, async (ctx) => {
       const place = await gateIntro(label(ctx));
@@ -1152,9 +924,9 @@ const pass = async () => {
     });
   }
   passCache = new Map();
-  // entries for episodes that left the library go with them — but never
-  // while a library folder cannot be read: an unplugged drive makes every
-  // episode on it "gone", and their timestamps took hours to work out
+  // entries for episodes that left the library go with them, but never while a library
+  // folder cannot be read: an unplugged drive makes every episode on it "gone", and
+  // their timestamps took hours to work out
   let pruned = 0;
   let rootAway = false;
   try { rootAway = require("../lib/libroots").missing().length > 0; } catch {}
@@ -1165,16 +937,11 @@ const pass = async () => {
   if (done) console.log(`[intro] analyzed ${done} episode(s) for intros and credits`);
 };
 // ---------- the picture's pass (creditscv.js) ----------
-// Every library episode, a season of one included, gets its tail looked at
-// once per file (and again when CV_V changes). Background work like the
-// audio pass: a place from cpuwork.js (no viewer encode running, none for
-// the quiet period), the decode at the lowest priority — and should a
-// viewer encode start while the decode runs, it is STOPPED (on every OS:
-// Windows cannot pause another process) and the episode tried again on a
-// later pass. A result is only stored when the decode ran to the end.
-//   1: names on nothing / a steady roll / a still card with a portrait / the
-//      picture boxed beside the names; the max-credit segment; the black
-//      (or empty background) that opens it.
+// Every library episode gets its tail looked at once per file (and again when CV_V
+// changes). Background work like the audio pass; should a viewer encode start while
+// the decode runs, it is STOPPED (Windows cannot pause another process) and the
+// episode tried again on a later pass. A result is only stored when the decode ran
+// to the end.
 const CV_V = 1;
 const cvDue = (have, mtime, now = Date.now()) => {
   if (!have || have.mtime !== mtime || !have.cv || have.cv.v !== CV_V) return true;
@@ -1256,18 +1023,15 @@ const cvPass = async () => {
 };
 
 // ---------- which credits time the player gets ----------
-// Every source, with how far it is trusted:
-//   chapters  a chapter the release titled "Credits" — the author's own
-//             answer, always first;
-//   picture   creditscv.js on this very file, with a confidence;
-//   audio     the end theme this episode shares with its season;
-//   database  SkipDB / TheIntroDB, crowd-sourced, for this runtime.
-// The picture is measured to the half second on THIS file, so when it agrees
-// with another source (within AGREE_S) its time is the one used; when it is
-// sure (CV_SURE) it beats an audio or database time that disagrees — those
-// are the cases it exists for: an end theme that starts under the last
-// scene, a crowd timestamp from another cut. A picture answer nothing
-// confirms and nothing contradicts is used from CV_ALONE.
+//   chapters  a chapter the release titled "Credits": always first
+//   picture   creditscv.js on this very file, with a confidence
+//   audio     the end theme this episode shares with its season
+//   database  SkipDB / TheIntroDB, crowd-sourced, for this runtime
+// The picture is measured to the half second on THIS file: when it agrees with
+// another source (within AGREE_S) its time is used, and when it is sure (CV_SURE) it
+// beats one that disagrees (an end theme that starts under the last scene, a
+// timestamp from another cut). Unconfirmed and uncontradicted, it is used from
+// CV_ALONE.
 const CV_SURE = 0.6;
 const CV_ALONE = 0.5;
 const CV_AGREE_MIN = 0.3;
@@ -1302,14 +1066,11 @@ const chooseCredits = (r, trust = {}) => {
 };
 
 // ---------- which database to trust, per show ----------
-// Every episode whose intro (or credits) we measured ourselves, surely,
-// scores each database that answered for it: right (start and end within
-// TRUST_S of ours) or not. Kept per show beside its known intros. An episode
-// we could not measure (a premiere whose intro is its own, a lone episode)
-// then takes the answer of the database that has been right here — not
-// whichever the merge happened to prefer (Avatar: The Last Airbender S1E1:
-// SkipDB put the intro on a scene four minutes in; IntroDB had it right, as
-// it had for E2–E6).
+// Every episode whose intro (or credits) we measured ourselves, surely, scores each
+// database that answered for it: right (start and end within TRUST_S of ours) or
+// not. Kept per show beside its known intros. An episode we could not measure (a
+// premiere whose intro is its own, a lone episode) then takes the answer of the
+// database that has been right here.
 const TRUST_S = 3;
 const TRUST_MIN = 2; // episodes scored
 const TRUST_RATE = 0.75;
@@ -1360,10 +1121,10 @@ const trustedSource = (trust, each, kind) => {
 
 // ---------- which intro the player gets ----------
 //   chapters / our own audio answer, when it is sure (two comparisons or a
-//            known intro agreed — or an analysis older than 3, as before);
+//            known intro agreed, or an analysis older than 3);
 //   our own lone answer (one comparison), unless the databases say otherwise;
-//   the databases' answer, when we have none — as heard in this file's sound
-//            when it was checked (checkDbIntro), never when it was not heard
+//   the databases' answer, when we have none, as heard in this file's sound
+//            when it was checked (checkDbIntro); never when it was not heard
 //            although there was something to compare with.
 // -> { start, end, source } or null
 const SAME_INTRO_S = 3;
@@ -1391,9 +1152,9 @@ const chooseIntro = (r, trust = {}) => {
   if (chk && chk.verdict === "not heard") return null;
   return { start: db.start, end: db.end, source: "database" };
 };
-// How far the databases' cut is from this file: our own (sure) intro minus
-// theirs, when the two are plainly the same intro moved (same length within
-// 4 s, at most 90 s apart). 0 when there is nothing to tell.
+// How far the databases' cut is from this file: our own (sure) intro minus theirs,
+// when the two are plainly the same intro moved (same length within 4 s, at most 90
+// s apart). 0 when there is nothing to tell.
 const dbShift = (r) => {
   if (!r || !r.intro || !r.db || !r.db.intro) return 0;
   const own = r.intro;
@@ -1404,9 +1165,9 @@ const dbShift = (r) => {
   if (Math.abs((own.end - own.start) - (db.end - db.start)) > 4) return 0;
   return round2(d);
 };
-// Which recap the player gets: heard in this file's sound (checkRecap), or —
-// when it could not be checked — the strict rules (recaprules.js).
-// -> { recap, source } or null
+// Which recap the player gets: heard in this file's sound (checkRecap), or, when it
+// could not be checked, the strict rules (recaprules.js). -> { recap, source } or
+// null
 const chooseRecap = (r, episodeId, intro) => {
   const rc = r && r.db && r.db.recap;
   if (!rc || !Number.isFinite(rc.start) || !Number.isFinite(rc.end) || rc.end <= rc.start) return null;
@@ -1421,15 +1182,11 @@ const chooseRecap = (r, episodeId, intro) => {
 
 // ---------- the databases' turn ----------
 // Two cadences:
-//   * after every scan, episodes the databases have NEVER been asked about
-//     (a new show, a new download, a changed file) — bounded per pass so a
-//     big new library fills in over a few passes, not a thousand requests
-//     at once;
+//   * after every scan, episodes the databases have NEVER been asked about,
+//     bounded per pass, so a big new library is not a thousand requests at once;
 //   * once a day (refreshFromDatabases, run by lib/daily.js), EVERY library
-//     episode whose answer is over a day old is asked again — empty answers
-//     first, since a brand-new episode usually has no timestamps on air day
-//     and gains them over the following days. That is what keeps Skip intro,
-//     Skip recap and the credits-timed Up next current.
+//     episode whose answer is over a day old, empty answers first: a brand-new
+//     episode usually has no timestamps on air day and gains them later.
 // A re-ask that reaches neither database keeps the answer already on file.
 const DB_PER_PASS = 150;
 const DB_FRESH_MS = 20 * 3600 * 1000; // under a day, so the daily round always finds yesterday's answers due
@@ -1488,7 +1245,7 @@ const fillFromDatabases = async () => {
   let found = 0;
   for (const t of askable()) {
     if (asked >= DB_PER_PASS) break;
-    if (t.known && t.known.db) continue; // on file — the daily round keeps it current
+    if (t.known && t.known.db) continue; // on file: the daily round re-asks it
     asked++;
     const r = await askOne(skipsegments, t, false);
     if (r.found) found++;
@@ -1515,8 +1272,8 @@ const refreshFromDatabases = async () => {
     const r = await askOne(skipsegments, t, true);
     asked++;
     if (!r.reached) {
-      // both databases down: stop rather than walk the whole library
-      // failing — tomorrow's round (or the hourly retry) picks it up
+      // both databases down: stop rather than walk the whole library failing; tomorrow's
+      // round (or the hourly retry) picks it up
       if (++unreached >= 10 && unreached === asked) throw new Error("the skip databases are unreachable");
       continue;
     }
@@ -1530,12 +1287,10 @@ const refreshFromDatabases = async () => {
   return { library: { asked, withTimestamps: found, changed, unreached }, streamed };
 };
 
-// One episode, right now — called the moment a download lands in the library
-// (media/downloads.js), so its intro / recap / credits are on file before
-// anyone presses Play instead of waiting for its turn in the bounded
-// background fill. From then on the daily round keeps it current. Playback
-// never triggers a request for a library episode — the player reads this
-// record (/api/intro/auto/:id).
+// One episode, right now: called the moment a download lands (media/downloads.js),
+// so its intro / recap / credits are on file before anyone presses Play. Playback
+// never triggers a request for a library episode: the player reads this record
+// (/api/intro/auto/:id).
 const fillEpisode = async (episodeId) => {
   const skipsegments = require("./skipsegments");
   if (!skipsegments.enabled()) return null;
@@ -1592,17 +1347,15 @@ const run = async () => {
   }
 };
 
-// What the player asks for: the automatic answer for one episode, or nulls.
-// The file's own detection first; the databases under it, segment by segment
-// (and recap / preview, which only they can know). `sources` says where each
-// came from, for the admin and for anyone debugging a wrong button.
+// What the player asks for: the automatic answer for one episode, or nulls. The
+// file's own detection first; the databases under it, segment by segment (and recap
+// / preview, which only they can know). `sources` says where each came from.
 const get = (episodeId) => {
   let r = store.data[episodeId];
   if (!r) return { intro: null, credits: null, recap: null, preview: null, source: null };
-  // Measured on a file that has since changed (replaced outside replace.js,
-  // a better copy landed over it): the old intro and credits are another
-  // file's — only the databases' answers, which are by identity, still hold.
-  // (The file is read again: request() below, or the next pass.)
+  // Measured on a file that has since changed: the old intro and credits are another
+  // file's; only the databases' answers, which are by identity, still hold. The file
+  // is read again (request() below, or the next pass).
   if (r.mtime) {
     const entry = scanner.resolve(episodeId);
     const now = entry ? mtimeOf(entry.path) : 0;
@@ -1635,10 +1388,9 @@ const get = (episodeId) => {
   };
 };
 
-// Where one episode's end credits start (seconds), or null — what get()
-// answers for `credits.start`, without get()'s walk over the whole library
-// (the show is named by the caller). Continue Watching asks it per card
-// (media/continuerow.js: a stop in the credits is a finished episode).
+// Where one episode's end credits start (seconds), or null: what get() answers for
+// `credits.start`, without its walk over the whole library (the show is named by the
+// caller). Continue Watching asks it per card (media/continuerow.js).
 const creditsStart = (episodeId, showId) => {
   let r = store.data[episodeId];
   if (!r) return null;
@@ -1655,8 +1407,8 @@ const creditsStart = (episodeId, showId) => {
 // scan that preceded it already asked for one, below)
 scanner.events.on("enriched", (info) => {
   if (!scanner.enrichedChanged(info)) return;
-  // episodes nobody has looked at yet are next in line, even while a
-  // whole-library round (the credits picture) is under way
+  // episodes nobody has looked at yet are next in line, even while a whole-library
+  // round (the credits picture) is under way
   try {
     for (const show of scanner.index.shows || []) {
       for (const season of show.seasons || []) {
@@ -1666,9 +1418,9 @@ scanner.events.on("enriched", (info) => {
   } catch {}
   setTimeout(run, 5000);
 });
-// Without ffmpeg there is no enrichment (and so no "enriched") — the database
+// Without ffmpeg there is no enrichment (and so no "enriched"), and the database
 // fill still has work to do, so a scan wakes it too. Debounced: scans come in
-// bursts, and a pass with nothing new to ask is a walk over cached records.
+// bursts.
 let scanKick = null;
 scanner.events.on("scanned", () => {
   clearTimeout(scanKick);
@@ -1676,11 +1428,9 @@ scanner.events.on("scanned", () => {
   scanKick.unref?.();
 });
 
-// For the admin's analytics: how much of the library the detector has
-// covered, and how much it found. The denominator is every library episode
-// (a season of one is compared with the show's other seasons and its known
-// intros since analysis 3); "analyzed" is every episode it has looked at,
-// found or not.
+// For the admin's analytics: how much of the library the detector has covered, and
+// how much it found. The denominator is every library episode; "analyzed" is every
+// one it has looked at, found or not.
 const coverage = () => {
   let episodes = 0;
   const ids = new Set();
@@ -1706,8 +1456,7 @@ const coverage = () => {
   return { episodes, analyzed, intro, credits, chapters, fromDb, recaps, picture, knownIntros: known };
 };
 
-// A file replaced under the same library id (media/replace.js): what was
-// measured on the old file is not the new one's — measured afresh.
+// A file replaced under the same library id (media/replace.js): measured afresh.
 const forget = (episodeId) => {
   if (!episodeId || !store.data[episodeId]) return false;
   delete store.data[episodeId];
@@ -1715,4 +1464,4 @@ const forget = (episodeId) => {
   return true;
 };
 
-module.exports = { run, get, creditsStart, forget, coverage, busy, fillEpisode, refreshFromDatabases, request, landed, _internals: { comparisonOf, matchesOf, copyOf, cardFrames, refineCreditsByCard, findCard, refineCreditsByPicture, scoreSources, trustedSource, trustOf, creditsFrom, recapVerdict, CREDITS_MIN_S, chooseIntro, chooseRecap, dbShift, checkDbIntro, checkRecap, analyzeCredits, dbChanged, previousOf, mergePrints, sliceFor, orderSiblings, RANK, HEAD_FIRST_S, analyzeIntro, analyzeEpisode, siblingsOf, knownIntros, learn, introFrom, write, runEpisode, contextOf, pumpUrgent, urgentQ, soon, store, prints, headLimit, INTRO_MIN_S, INTRO_LONE_MIN_S, INTRO_MAX_S, PRINT_MARGIN_S, fingerprint, fingerprintAsync, longestRun, consensus, fromChapters, similar, tightenStart, parseBlackdetect, snapToBlack, INVALID, FRAME, HOP, SR, ANALYSIS_V, analysisDue, noneRecord, NONE_RETRY_MS, mtimeOf, chooseCredits, cvDue, cvRecord, CV_V, CV_SURE, CV_ALONE, AGREE_S, cvAborts: () => cvAborts, mtimeMemoFor: (fn) => { mtimeMemo = new Map(); try { return fn(); } finally { mtimeMemo = null; } } } };
+module.exports = { run, get, creditsStart, forget, coverage, busy, fillEpisode, refreshFromDatabases, request, landed, _internals: { comparisonOf, matchesOf, copyOf, cardFrames, refineCreditsByCard, findCard, refineCreditsByPicture, scoreSources, trustedSource, trustOf, creditsFrom, recapVerdict, CREDITS_MIN_S, chooseIntro, chooseRecap, dbShift, checkDbIntro, checkRecap, analyzeCredits, dbChanged, previousOf, mergePrints, sliceFor, orderSiblings, RANK, HEAD_FIRST_S, analyzeIntro, analyzeEpisode, siblingsOf, knownIntros, learn, introFrom, write, runEpisode, contextOf, pumpUrgent, urgentQ, soon, store, prints, headLimit, INTRO_MIN_S, INTRO_LONE_MIN_S, INTRO_MAX_S, PRINT_MARGIN_S, fromChapters, parseBlackdetect, snapToBlack, ANALYSIS_V, analysisDue, noneRecord, NONE_RETRY_MS, mtimeOf, chooseCredits, cvDue, cvRecord, CV_V, CV_SURE, CV_ALONE, AGREE_S, cvAborts: () => cvAborts, mtimeMemoFor: (fn) => { mtimeMemo = new Map(); try { return fn(); } finally { mtimeMemo = null; } } } };

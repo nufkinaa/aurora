@@ -22,7 +22,7 @@ const drivesView = (d) => {
   return h`
     ${used.length ? h`<div class="rows" data-k="used">${used.map(driveRow)}</div>` : empty("Aurora has no drive yet.")}
     ${rest.length ? section("Could be used too", h`<div class="rows">${rest.map(driveRow)}</div>`) : ""}
-    ${used.length > 1 ? section("Which goes where", h`<div class="rows">${row({ name: "Keep the fast drive for new and 4K films", note: "Films nobody has played for 60 days move to a slower one, never while somebody is watching.", act: toggle("fast", d.keepFast !== false, "Keep the fast drive for new and 4K films") })}</div>`) : ""}
+    ${used.length > 1 ? section("Which goes where", h`<div class="rows">${row({ ic: "gauge", name: "Keep the fast drive for new and 4K films", note: "Films nobody has played for 60 days move to a slower one, never while somebody is watching.", act: toggle("fast", d.keepFast !== false, "Keep the fast drive for new and 4K films") })}</div>`) : ""}
     ${c ? h`<p class="still" data-k="moving">${c.paused ? "Paused" : "Moving"}: ${nm(c.title)}, from ${c.from} to ${c.to}${c.bytes ? `, ${Math.round((c.copied / c.bytes) * 100)}%` : ""}.</p>` : ""}
     ${m.recent && m.recent.length ? h`<section data-k="moved"><details><summary>Moved lately<span class="val">${m.recent.length}</span></summary><div class="rows">${m.recent.slice(0, 20).map((x, i) => row({ k: `${x.at}-${i}`, name: nm(x.title), note: `${x.result === "moved" ? `to ${x.to}` : x.result}, ${ago(x.at)}` }))}</div></details></section>` : ""}`;
 };
@@ -43,11 +43,11 @@ const driveView = (d) => {
   return h`<div class="room" data-k="fact">${d.total ? h`<p class="fact">${bytes(d.free)} free</p>${gauge(d)}<p class="still">of ${bytes(d.total)}${d.aurora && d.aurora.bytes ? `. Aurora has ${bytes(d.aurora.bytes)}` : ""}</p>` : ""}</div>
     <p class="${down ? "alarm" : "lead"}" data-k="state">${state(d)}. ${down ? "New downloads go to the other drives. Everything goes on by itself when it answers again." : ""}</p>
     ${d.inUse ? h`<div class="rows" data-k="acts">
-      ${row({ name: "New downloads may land here", act: toggle("takes", d.newDownloads, "New downloads may land here") })}
-      ${row({ name: "Speed", note: `${d.score && d.score.word ? `${d.score.word[0].toUpperCase()}${d.score.word.slice(1)}: ` : ""}${speedLine(d)}.`, act: btn("test", "Measure", { cls: "small glass", off: down || !!d.testing || busy }) })}
-      ${canTune ? row({ name: "Tune this network drive", note: last ? last.message : "Bigger reads, and it gives up sooner when the drive does not answer.", act: btn("tune", "Tune", { cls: "small glass", off: down || busy || !!d.evacuating }) }) : ""}
-      ${d.evacuating ? row({ name: "Its titles are moving away", note: `${d.evacuating.moved || 0} moved${d.evacuating.why ? `. Waiting: ${d.evacuating.why}` : ""}. Aurora lets go of the drive when none is left.`, act: btn("stay", "Stop moving", { cls: "small glass" }) })
-        : row({ name: "Stop using this drive", note: d.holds && d.holds.includes("data") ? "Aurora's own data is on it." : "Nothing on it is deleted.", act: btn("leave", "Stop", { cls: "small quiet red", off: busy || !!(d.holds && d.holds.includes("data")) }) })}</div>`
+      ${row({ ic: "down", name: "New downloads may land here", act: toggle("takes", d.newDownloads, "New downloads may land here") })}
+      ${row({ ic: "gauge", name: "Speed", note: `${d.score && d.score.word ? `${d.score.word[0].toUpperCase()}${d.score.word.slice(1)}: ` : ""}${speedLine(d)}.`, act: btn("test", "Measure", { cls: "small glass", off: down || !!d.testing || busy }) })}
+      ${canTune ? row({ ic: "rules", name: "Tune this network drive", note: last ? last.message : "Bigger reads, and it gives up sooner when the drive does not answer.", act: btn("tune", "Tune", { cls: "small glass", off: down || busy || !!d.evacuating }) }) : ""}
+      ${d.evacuating ? row({ ic: "again", name: "Its titles are moving away", note: `${d.evacuating.moved || 0} moved${d.evacuating.why ? `. Waiting: ${d.evacuating.why}` : ""}. Aurora lets go of the drive when none is left.`, act: btn("stay", "Stop moving", { cls: "small glass" }) })
+        : row({ ic: "block", name: "Stop using this drive", note: d.holds && d.holds.includes("data") ? "Aurora's own data is on it." : "Nothing on it is deleted.", act: btn("leave", "Stop", { cls: "small quiet red", off: busy || !!(d.holds && d.holds.includes("data")) }) })}</div>`
       : h`<div class="ends start" data-k="acts">${btn("use", "Use this drive too", { cls: "white", off: d.readOnly || !d.answering })}</div>`}
     ${section("Where", h`<dl>${[["Address", d.mount], ["Kind", `${d.network ? "network drive" : "in or on this computer"}, ${d.fstype || "?"}`], ...(d.folders || []).filter((f) => f.kind === "movies" || f.kind === "shows").map((f) => [f.kind === "movies" ? "Films" : "Shows", f.dir])].map(([k, v]) => h`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`)}`;
 };

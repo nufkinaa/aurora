@@ -9,7 +9,7 @@
 //
 // The sign-in mode is one switch for the whole private server: one at a time.
 const assert = require("node:assert/strict");
-const { suite, waitForScreen } = require("./helpers");
+const { suite, waitForScreen, PHONE } = require("./helpers");
 const { face, answer, title, inside } = require("./support/door");
 
 const PIN = "2468";
@@ -104,6 +104,7 @@ ui.test("sign-in required, a signed-in visitor comes back: straight to Home, eve
     for (const day of ["the same tab", "the next day"]) {
       // (opened again: the tab, and the unlock it held, are gone — the sign-in is not)
       if (day === "the next day") await page.evaluate(() => sessionStorage.clear());
+      await page.waitForLoadState("networkidle"); // (what the page before still asks is not this load's)
       r.mark();
       await page.reload({ waitUntil: "domcontentloaded" });
       await waitForScreen(page);
@@ -370,6 +371,64 @@ ui.test("a normal boot never meets the server's turn-taking: no 429 on any route
     assert.ok(seen.most <= 4, `${hash}, two tabs: ${seen.most} heavy requests in flight at once — a client's whole share is 4 (${seen.heavy.join(", ")})`);
     await second.close();
   }
+});
+
+ui.test("no line: the page says it did not open, and opens by itself when the line is back", { allow: [/ERR_INTERNET_DISCONNECTED/, /Failed to (load resource|fetch)/] }, async ({ page, context, srv, goto, signIn, freshProfile }) => {
+  await setMode(srv.api, "open");
+  await signIn(await freshProfile());
+  await goto("#/movies");
+  await context.setOffline(true);
+  await page.waitForSelector("#offline-banner");
+  await page.evaluate(() => { location.hash = "#/household"; });
+  await page.waitForSelector("#app .empty [data-again]");
+  await context.setOffline(false);
+  await page.waitForSelector('#app .empty-title:text-is("Nothing here yet")', { timeout: 30000 });
+  assert.equal(await page.locator("#offline-banner").count(), 0);
+});
+
+ui.test("the server does not answer at the start: Downloads, lit, saying so; it fills itself in when the server is back", { viewport: PHONE, allow: [/ERR_FAILED|ERR_CONNECTION|Failed to load resource|WebSocket/] }, async ({ page, signIn, freshProfile, srv, lib }) => {
+  await signIn(await freshProfile());
+  let down = true;
+  await page.route(/\/api\//, (route) => (down ? route.abort() : route.continue()));
+  await page.goto(`${srv.url}/#/movie/${lib.film1.id}`);
+  const says = page.locator(".dl-note", { hasText: "No connection" });
+  await says.waitFor();
+  assert.equal(await page.getAttribute("#dock [aria-current]", "data-place"), "downloads");
+  down = false;
+  await page.evaluate(() => dispatchEvent(new Event("online")));
+  await says.waitFor({ state: "hidden" });
+  await waitForScreen(page);
+  assert.equal(await page.evaluate(() => location.hash), "#/downloads");
+});
+
+ui.test("a part of the site is lost on the way: it is loaded again by itself; lost again, the page says so and has a way on", { allow: [/Failed to (load resource|fetch dynamically imported module)/, /This page didn't open/] }, async ({ page, goto, signIn, srv, freshProfile }) => {
+  await setMode(srv.api, "open");
+  await signIn(await freshProfile());
+  let lose = 1;
+  await page.route(/\/js\/main\.js/, (route) => (lose-- > 0 ? route.abort() : route.continue()));
+  await page.goto(`${srv.url}/#/`, { waitUntil: "domcontentloaded" });
+  await waitForScreen(page, { timeout: 30000 });
+  lose = 2;
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#not-whole button");
+  lose = 0;
+  await page.click("#not-whole button");
+  await waitForScreen(page, { timeout: 30000 });
+  // a page's own code
+  await page.route(/\/js\/screens\/calendar\.js/, (route) => route.abort());
+  await page.evaluate(() => { location.hash = "#/calendar"; });
+  await page.waitForSelector('#app .empty-title:text-is("This page didn\'t open")');
+});
+
+ui.test("phone: the styles are lost for good: the words and the way on are on the screen", { viewport: PHONE, allow: [/Failed to (load resource|fetch)/] }, async ({ page, srv, signIn, freshProfile }) => {
+  await signIn(await freshProfile());
+  await page.route(/\/css\/aurora\.css/, (route) => route.abort());
+  await page.goto(`${srv.url}/#/`, { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#not-whole button", { timeout: 30000 });
+  await page.waitForTimeout(1500); // (the site itself draws on, without its styles)
+  const at = await page.locator("#not-whole button").boundingBox();
+  assert.ok(at.x > 0 && at.x + at.width < PHONE.width && at.y + at.height < PHONE.height, JSON.stringify(at));
+  assert.equal(await page.evaluate(() => innerWidth), PHONE.width);
 });
 
 ui.run({ concurrency: 1 });
