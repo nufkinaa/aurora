@@ -7,7 +7,7 @@ import {api, mediaHeaders} from '../api';
 import {lastLineKbps} from '../av';
 import {resumePoint} from '../episodeRules';
 import {resumeOnKey} from './keyframes';
-import {tuning} from './tuning';
+import {refreshTuning, tuning} from './tuning';
 import {dubFor, wayOf} from './way';
 
 type Span = [number, number]; // [from, to)
@@ -102,6 +102,7 @@ export const askReads = (id: string, at: number): Promise<Reads | null> => api.s
 /** What a start of this file asks first, asked before the press. `bytes`: its Play is in focus, so its
  *  first bytes too, if the server's tuning says so; the answer is then the film to drop on leaving. */
 export const warmStart = async (id: string, profileId: string, saved: Saved, bytes = false): Promise<string | null> => {
+  refreshTuning();
   const at = resumePoint(saved, saved?.duration) || 0;
   const [it, reads] = await Promise.all([api.item(id, profileId).catch(() => null), askReads(id, at)]);
   const t = tuning();

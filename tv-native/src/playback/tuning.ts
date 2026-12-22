@@ -125,6 +125,6 @@ export const refreshTuning = (): void => {
       setPlayerTuning(current);
     })
     .catch(() => {
-      // what we have stands
+      asked = 0; // what we have stands, and the next one asks again
     });
 };

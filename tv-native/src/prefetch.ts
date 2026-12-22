@@ -26,6 +26,7 @@ import {refreshTuning} from './playback/tuning';
 let profileId: string | null = null;
 export const setPrefetchProfile = (id: string | null) => {
   profileId = id;
+  if (id) refreshTuning(); // (the first start of the evening knows it too)
 };
 
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
