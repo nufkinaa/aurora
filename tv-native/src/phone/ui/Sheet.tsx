@@ -108,16 +108,18 @@ export default function Sheet({visible = true, onClose, title, sub, children, sc
   const body = useRef<ScrollView>(null);
   const at = useRef(0);
   const reveal = useCallback(() => {
+    if (!keys) return;
     const field = (TextInput.State.currentlyFocusedInput() as unknown as Placed)?.getBoundingClientRect?.();
     const view = (body.current?.getNativeScrollRef() as unknown as Placed)?.getBoundingClientRect?.();
-    if (!keys || !field || !view) return;
+    if (!field || !view) return;
     const hidden = field.bottom + OVER_KEYS - (view.bottom - keys - insets.bottom);
     if (hidden > 0) body.current?.scrollTo({y: at.current + Math.min(hidden, field.top - view.top)});
   }, [keys, insets.bottom]);
   useEffect(() => {
+    if (!keys) return;
     const t = setTimeout(reveal, 80);
     return () => clearTimeout(t);
-  }, [reveal]);
+  }, [keys, reveal]);
 
   if (!up) return null;
   const foot = keys ? keys + insets.bottom + 10 : insets.bottom + 14;
