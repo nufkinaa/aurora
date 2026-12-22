@@ -8,6 +8,7 @@ const config = require("../config");
 const scanner = require("./scanner");
 const certification = require("./certification");
 const { JsonStore } = require("../lib/jsonstore");
+const { RowStore } = require("../lib/rowstore");
 // Imports that have to stay inside functions (circular), asked for once
 // instead of on every call — lib/lazy.js has the why.
 const lazy = require("../lib/lazy");
@@ -612,50 +613,42 @@ const searchLive = async (q, waiting = false) => {
 //   - a failed request is remembered (metaFails): no new request for that
 //     title for 15 minutes, doubling up to a day; meanwhile a title with an
 //     old answer gets the old answer, one with none gets the failure at once;
-//   - meta.json is written at most once a minute (META_SAVE_MS), and at stop.
-const metaCache = new Map();
+//
+// Kept as rows on disk with the last-used ones in memory (lib/rowstore.js):
+// the whole of it was 27 MB on the production server, parsed and held twice
+// and written whole every minute (2026-12-22). What only asks IF a title is
+// known, or how old the answer is, uses metaAge and reads nothing.
 const META_TTL = 12 * 3600 * 1000;
 const META_STALE_MAX = 60 * 24 * 3600 * 1000;
 const META_FAIL_MS = 15 * 60 * 1000;
 const META_FAIL_MAX_MS = 24 * 3600 * 1000;
-const META_SAVE_MS = 60 * 1000;
+const META_V = 4; // bump when the shape of `data` changes, so stale entries refetch (3: originalLanguage, 4: kidsAge)
 const metaInflight = new Map(); // key -> Promise<data>
 const metaFails = new Map(); // key -> { at, n, error }
 const metaStats = { fresh: 0, stale: 0, fetched: 0, joined: 0, failed: 0, refused: 0 };
-let metaRev = 0; // moves on every change of the cache (stamp()), saved or not yet
-let metaSaveTimer = null;
-const metaSaveSoon = () => {
-  metaRev++;
-  if (metaSaveTimer) return;
-  metaSaveTimer = setTimeout(() => {
-    metaSaveTimer = null;
-    pruneMeta();
-    metaStore.save();
-  }, META_SAVE_MS);
-  metaSaveTimer.unref?.();
-};
-try {
-  require("../lib/shutdown").register("title metadata", () => {
-    if (metaSaveTimer) { clearTimeout(metaSaveTimer); metaSaveTimer = null; metaStore.save(); }
-  });
-} catch {}
+let metaRev = 0; // moves whenever what is known about a title changed (stamp())
 // Bounded: past META_STALE_MAX an entry is no answer and goes; beyond
 // META_MAX titles the oldest go (a library of 1,300 titles and the pages
 // people open fit many times over).
 const META_MAX = 6000;
+const META_KEEP = 10 * 1048576; // JSON bytes in memory: a few hundred series, or thousands of films
+const metaCache = new RowStore("title-metadata", {
+  dir: config.CACHE_DIR,
+  version: META_V,
+  max: META_MAX,
+  keepBytes: META_KEEP,
+  note: (e) => ({ at: e.at }),
+  legacy: { file: path.join(config.CACHE_DIR, "meta.json"), rows: (all) => Object.fromEntries(Object.entries(all).filter(([, e]) => e && e.data && e.v === META_V)) },
+});
 const pruneMeta = (now = Date.now()) => {
   let n = 0;
-  for (const [key, hit] of metaCache) {
-    if (!hit || now - (hit.at || 0) >= META_STALE_MAX) { metaCache.delete(key); delete metaStore.data[key]; n++; }
-  }
-  if (metaCache.size > META_MAX) {
-    const oldest = [...metaCache].sort((a, b) => (a[1].at || 0) - (b[1].at || 0)).slice(0, metaCache.size - META_MAX);
-    for (const [key] of oldest) { metaCache.delete(key); delete metaStore.data[key]; n++; }
+  for (const key of [...metaCache.keys()]) {
+    const { at = 0 } = metaCache.note(key) || {};
+    if (now - at >= META_STALE_MAX) { metaCache.delete(key); n++; }
   }
   return n;
 };
 try {
-  require("../lib/caches").register("title metadata", () => ({ entries: metaCache.size, max: META_MAX }));
   require("../lib/caches").register("title metadata: failures remembered", () => ({ entries: metaFails.size, max: 5000 }));
 } catch {}
 const failWait = (f) => Math.min(META_FAIL_MAX_MS, META_FAIL_MS * 2 ** Math.max(0, f.n - 1));
@@ -663,8 +656,6 @@ const recentlyFailed = (key, now = Date.now()) => {
   const f = metaFails.get(key);
   return !!f && now - f.at < failWait(f);
 };
-const META_V = 4; // bump when the shape of `data` changes, so stale entries refetch (3: originalLanguage, 4: kidsAge)
-const metaStore = new JsonStore(path.join(config.CACHE_DIR, "meta.json"), {});
 
 // ---------- age ratings, kept past the meta cache (kids profiles) ----------
 // The kids gate (lib/kids.js) hides every title whose rating it doesn't know,
@@ -684,6 +675,7 @@ const metaStore = new JsonStore(path.join(config.CACHE_DIR, "meta.json"), {});
 const certStore = new JsonStore(path.join(config.CACHE_DIR, "certificates.json"), {});
 const CERT_RETRY = 7 * 24 * 3600 * 1000;
 const CERT_V = 2; // 2: `a`, the strictest age (2026-10-08)
+let certRev = 0; // moves when a rating is learnt or changes (stamp())
 const isAge = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0;
 const noteCertificate = (data, { save = true } = {}) => {
   if (!data || !/^tt\d{4,12}$/.test(String(data.imdbId || ""))) return;
@@ -695,6 +687,7 @@ const noteCertificate = (data, { save = true } = {}) => {
     c, t: data.type === "show" ? "show" : "movie", n: normalize(String(data.title || "")), y: data.year || null, at: Date.now(), v: CERT_V,
   };
   if (a != null) entry.a = a;
+  if (!prev || ["c", "a", "t", "n", "y"].some((f) => (prev[f] ?? null) !== (entry[f] ?? null))) certRev++;
   certStore.data[data.imdbId] = entry;
   if (save) certStore.save();
 };
@@ -798,15 +791,7 @@ const refreshCertificates = () => {
   return n;
 };
 
-// (kept across a restart while it may still serve as a stale answer)
-for (const [key, hit] of Object.entries(metaStore.data)) {
-  if (hit && hit.data && hit.v === META_V && Date.now() - (hit.at || 0) < META_STALE_MAX) {
-    metaCache.set(key, hit);
-    // what the meta cache already knows seeds the ratings (first boot with
-    // kids profiles) — in memory; it reaches the disk with the next real save
-    if (hit.data.certificate && !certStore.data[hit.data.imdbId]) noteCertificate(hit.data, { save: false });
-  } else delete metaStore.data[key];
-}
+pruneMeta(); // (what is older than any answer: gone at the start)
 
 const metaKey = (type, id) => `${type === "series" || type === "show" ? "series" : "movie"}|${id}`;
 const metaUrl = (type, id) => `https://v3-cinemeta.strem.io/meta/${type === "series" || type === "show" ? "series" : "movie"}/${id}.json`;
@@ -814,7 +799,7 @@ const metaUrl = (type, id) => `https://v3-cinemeta.strem.io/meta/${type === "ser
 // refresh started); or the one request in flight for it.
 //
 // ONE CACHE LAYER for title metadata (integration of the server round,
-// 2026-10-18): THIS one — metaCache (meta.json on disk, stale while
+// 2026-10-18): THIS one — metaCache (rows on disk, stale while
 // revalidate, one request per title, failures remembered). lib/upstream.js
 // is the transport only for it: the timeout, the host's fair share, its
 // breaker, the retry — called with no cache of its own (no ttlMs, no
@@ -954,10 +939,11 @@ const fetchMeta = async (type, id) => {
   data.certificate = rated.certificate;
   data.kidsAge = rated.kidsAge;
 
-  const entry = { at: Date.now(), v: META_V, data };
-  metaCache.set(key, entry);
-  metaStore.data[key] = entry;
-  metaSaveSoon();
+  const had = metaCache.get(key, { keep: false });
+  // (a refresh that brought nothing new does not make every answer built
+  // from the cache be worked out again)
+  if (!had || JSON.stringify(had.data) !== JSON.stringify(data)) metaRev++;
+  metaCache.set(key, { at: Date.now(), v: META_V, data });
   noteCertificate(data); // the kids gate's long-lived copy of the rating
   return data;
 };
@@ -980,15 +966,15 @@ const metaCached = (type, id, now = Date.now()) => {
 // How old the cached answer for a title is (ms), or null when there is none
 // (the library warmer: a title on disk is asked again once a week).
 const metaAge = (type, id, now = Date.now()) => {
-  const hit = metaCache.get(metaKey(type, id));
-  return hit ? now - hit.at : null;
+  const about = metaCache.note(metaKey(type, id));
+  return about ? now - about.at : null;
 };
 const metaRecentlyFailed = (type, id) => recentlyFailed(metaKey(type, id));
 
-// Every title page's metadata still on disk (cast, director, the catalogue's
-// own spelling of the title), whatever its age — the search index reads
-// people and alternate titles from it. Sync, no network.
-const metaAll = () => Object.values(metaStore.data).map((e) => e && e.data).filter(Boolean);
+// Every title whose metadata is on file, for the search index: [{ key, id, at }].
+// No read — metaOnFile(key) reads one, without keeping it in memory.
+const metaIndex = () => { const out = []; for (const key of metaCache.keys()) out.push({ key, id: key.slice(key.indexOf("|") + 1), at: (metaCache.note(key) || {}).at || 0 }); return out; };
+const metaOnFile = (key) => { const e = metaCache.get(key, { keep: false }); return (e && e.data) || null; };
 
 // Synchronous access to whatever trending data is already cached (in memory or
 // on disk from a previous fetch), so Home can blend in streamable titles with
@@ -1002,12 +988,12 @@ const trendingCached = () => {
 
 // Moves whenever the catalogue cache, the title details or the age ratings
 // are written — for whoever keeps something built from them (lib/answermemo.js).
-const stamp = () => `${cache.rev}.${metaRev}.${metaStore.rev}.${certStore.rev}`;
+const stamp = () => `${cache.rev}.${metaRev}.${certRev}`;
 
 module.exports = {
   stamp,
   trending, trendingCached, search, meta, metaCached, metaAge, metaRecentlyFailed, catalog, catalogCachedItems, genres, CATALOGS, normalize,
   certificateCached, certificateAge, certificateByTitle, warmCertificate, refreshCertificates, noteCertificate,
-  searchCached, metaAll,
-  _internals: { showItem, metaCache, metaInflight, metaFails, metaStats, metaStore, fetchMetaOnce, META_TTL, META_STALE_MAX, META_FAIL_MS, setFetchJson: (fn) => { fetchJsonImpl = fn; }, cacheKey, isNewRelease, isFullPage, PAGE_SIZE, NEW_SPAN, certStore, noteCertificate, certFresh, CERT_V },
+  searchCached, metaIndex, metaOnFile,
+  _internals: { showItem, metaCache, metaInflight, metaFails, metaStats, fetchMetaOnce, META_TTL, META_STALE_MAX, META_FAIL_MS, setFetchJson: (fn) => { fetchJsonImpl = fn; }, cacheKey, isNewRelease, isFullPage, PAGE_SIZE, NEW_SPAN, certStore, noteCertificate, certFresh, CERT_V },
 };

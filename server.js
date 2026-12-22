@@ -653,6 +653,8 @@ require("./src/media/scrubsprites").start();
   // calendar — My List, followed and watched shows — has its episode list
   // and release dates asked again (a show quiet for half a year: weekly).
   daily.register("calendar", () => require("./src/media/calendar").refresh());
+  // what the subtitle stores remember about files deleted two weeks ago
+  daily.register("gone-files", () => require("./src/lib/gonefiles").daily());
   daily.start();
 }
 // Search: the well-known titles (the catalogue's popularity list, kept on

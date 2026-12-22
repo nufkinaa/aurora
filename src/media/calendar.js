@@ -702,7 +702,7 @@ const warmFew = async (titles, mods = live(), max = MAX_WARM) => {
     for (const t of titles) {
       if (t.type === "movie") { films.push({ imdbId: t.imdbId, type: "movie", year: t.year }); continue; }
       if (spent >= max) continue;
-      if (discover.metaCached("series", t.imdbId) || discover.metaRecentlyFailed("series", t.imdbId)) continue;
+      if (discover.metaAge("series", t.imdbId) != null || discover.metaRecentlyFailed("series", t.imdbId)) continue;
       spent++;
       await discover.meta("series", t.imdbId).catch(() => null);
     }

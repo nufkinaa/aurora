@@ -148,9 +148,14 @@ let sqliteVersion = null;
 // ------------------------------------------------------------- the codec
 // Pure functions: data <-> { head, rows }. `state` carries what the last
 // write left on disk, so a write can be just the difference:
-//   { ids: Map(coll -> WeakMap(obj -> key)), rows: Map(coll -> Map(key -> { v: json, pos })),
+//   { ids: Map(coll -> WeakMap(obj -> key)), rows: Map(coll -> Map(key -> { p: print, n: length, pos })),
 //     head, nextKey, count, bytes }
+// A row's text is not kept, only its print: kept, every store was in memory
+// twice, the second time as text (17 MB for the subtitle timings alone).
 const ck = (coll, k) => `${coll}\u0001${k}`;
+const print = typeof crypto.hash === "function"
+  ? (v) => (v.length < 24 ? v : crypto.hash("md5", v, "latin1"))
+  : (v) => (v.length < 24 ? v : crypto.createHash("md5").update(v).digest("latin1"));
 const newState = () => ({ ids: new Map(), rows: new Map(), head: null, nextKey: 1, count: 0, bytes: 0 });
 
 // Positions that keep the order exactly while moving as few rows as
@@ -264,7 +269,8 @@ const plan = (data, colls, state, { fresh = false } = {}) => {
     const { pos } = positions(known);
     for (let i = 0; i < n; i++) {
       const e = entries[i];
-      if (!e || e.v !== vals[i]) up.push({ coll, k: keys[i], pos: pos[i], v: vals[i] });
+      const p = print(vals[i]);
+      if (!e || e.p !== p || e.n !== vals[i].length) up.push({ coll, k: keys[i], pos: pos[i], v: vals[i], p });
       else if (e.pos !== pos[i]) move.push({ coll, k: keys[i], pos: pos[i] });
     }
     if (old && hits < old.size) {
@@ -279,6 +285,30 @@ const plan = (data, colls, state, { fresh = false } = {}) => {
   return { head, nextKey, count, ops: { up, move, del, headChanged }, changed: headChanged || up.length > 0 || move.length > 0 || del.length > 0 };
 };
 
+// The same for a store that is one map, when the caller knows which of its
+// keys changed (store.save({ keys })): the other rows are not looked at, so a
+// save costs what changed and not what there is. A new key goes to the end.
+const planKeys = (data, keys, state) => {
+  const old = state.rows.get("") || new Map();
+  const up = [];
+  const del = [];
+  let count = state.count;
+  let end = null;
+  for (const k of keys) {
+    const e = old.get(k);
+    const v = Object.prototype.hasOwnProperty.call(data, k) ? JSON.stringify(data[k]) : undefined;
+    if (v === undefined) { if (e) { del.push({ coll: "", k }); count--; } continue; }
+    const p = print(v);
+    if (e && e.p === p && e.n === v.length) continue;
+    if (!e) {
+      if (end === null) { end = 0; for (const x of old.values()) if (x.pos > end) end = x.pos; }
+      count++;
+    }
+    up.push({ coll: "", k, pos: e ? e.pos : ++end, v, p });
+  }
+  return { head: state.head, nextKey: state.nextKey, count, ops: { up, move: [], del, headChanged: false }, changed: up.length > 0 || del.length > 0 };
+};
+
 // `state` once a plan has been written (`fresh`: it replaced everything).
 const applied = (state, p, { fresh = false } = {}) => {
   if (fresh) { state.rows = new Map(); state.bytes = 0; state.head = null; }
@@ -287,13 +317,14 @@ const applied = (state, p, { fresh = false } = {}) => {
   for (const r of p.ops.up) {
     const m = mapOf(r.coll);
     const e = m.get(r.k);
-    if (e) { bytes += r.v.length - e.v.length; e.v = r.v; e.pos = r.pos; } else { bytes += r.v.length; m.set(r.k, { v: r.v, pos: r.pos }); }
+    const n = r.v.length;
+    if (e) { bytes += n - e.n; e.p = r.p; e.n = n; e.pos = r.pos; } else { bytes += n; m.set(r.k, { p: r.p, n, pos: r.pos }); }
   }
   for (const r of p.ops.move) { const e = mapOf(r.coll).get(r.k); if (e) e.pos = r.pos; }
   for (const r of p.ops.del) {
     const m = state.rows.get(r.coll);
     const e = m && m.get(r.k);
-    if (e) { bytes -= e.v.length; m.delete(r.k); if (!m.size) state.rows.delete(r.coll); }
+    if (e) { bytes -= e.n; m.delete(r.k); if (!m.size) state.rows.delete(r.coll); }
   }
   state.head = p.head;
   state.nextKey = p.nextKey;
@@ -654,7 +685,7 @@ class Backend {
     for (const r of rows) {
       let m = state.rows.get(r.coll);
       if (!m) { m = new Map(); state.rows.set(r.coll, m); }
-      m.set(r.k, { v: r.v, pos: r.pos });
+      m.set(r.k, { p: print(r.v), n: r.v.length, pos: r.pos });
       bytes += r.v.length;
     }
     state.count = rows.length;
@@ -723,8 +754,10 @@ class Backend {
   // folder no server owns): then the difference against what THIS process
   // last wrote would be wrong, so the store is written whole instead — the
   // last writer wins, as with a JSON file, and the rows are always whole.
-  write(data) {
-    let p = plan(data, this.colls, this.state);
+  // `keys`: only these keys of the map changed (planKeys).
+  write(data, keys = null) {
+    const few = keys && isObject(data) && this.colls[0] === "" && this.state.head && JSON.parse(this.state.head).kinds[""] === "object";
+    let p = few ? planKeys(data, keys, this.state) : plan(data, this.colls, this.state);
     if (!p.changed) return "unchanged";
     const s = this.db.stmts;
     let whole = false;
