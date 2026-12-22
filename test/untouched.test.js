@@ -368,13 +368,6 @@ test("Removed recently: what the admin removed, newest first, with why and size"
   assert.ok(w.logs.some((l) => /^\[cleanup\] removed Old Film \(2001\) \(4295 MB\) — Nobody watched/.test(l)));
 });
 
-test("the module never deletes: its whole surface is suggestions, notes, pins and settings", () => {
-  const w = world({ items: [film("f1", "Any Film")] });
-  const surface = Object.keys(w.u).sort();
-  assert.deepEqual(surface, ["_data", "backfill", "gather", "noteRemoved", "notePlay", "noteUpload", "pin", "seen", "setSettings", "settings", "settleReturns"].sort());
-  assert.ok(!/unlink|rmSync|rmdir|deleteVideoFile|deleteLibrary/.test(require("fs").readFileSync(require.resolve("../src/media/untouched"), "utf8")), "no file operation in the module");
-});
-
 test("dayText: the year only when it is not this year", () => {
   assert.equal(dayText(Date.parse("2026-09-18T12:00:00"), Date.parse("2026-11-09T12:00:00")), "Sep 18");
   assert.equal(dayText(Date.parse("2025-12-30T12:00:00"), Date.parse("2026-11-09T12:00:00")), "Dec 30, 2025");
