@@ -17,6 +17,7 @@ const ocr = require("./src/media/ocr");
 const online = require("./src/media/online");
 const realtime = require("./src/realtime");
 const { isPrivate } = require("./src/lib/netaddr");
+const lanaddr = require("./src/lib/lanaddr");
 
 // The server survives library-internal throws: WebTorrent parses data from untrusted
 // peers and can throw from deep async callbacks. Log and carry on.
@@ -637,27 +638,8 @@ setInterval(() => {
   scanner.scanAsync().catch((e) => { console.warn(`[scan] rescan failed: ${(e && e.message) || e}`); }).then(() => scanner.enrich());
 }, config.SCAN_INTERVAL_MS);
 
-const lanAddress = () => {
-  // VPN tunnels and virtual bridges: the "Network" URL must point at an interface a TV
-  // or phone can reach, and an idle VPN adapter that is "up" would win a plain "first
-  // 10.* address" pick.
-  const SKIP = /nord|hamachi|radmin|tailscale|wireguard|openvpn|vethernet|vmware|virtualbox|loopback|wsl|hyper-?v/i;
-
-  const named = [];
-  for (const [name, ifaces] of Object.entries(os.networkInterfaces())) {
-    for (const iface of ifaces || []) {
-      if (iface.family === "IPv4" && !iface.internal) named.push({ name, address: iface.address });
-    }
-  }
-  const real = named.filter((c) => !SKIP.test(c.name));
-  // Prefer a real (non-VPN) private-LAN address, then any real address, then
-  // fall back to anything rather than nothing.
-  return (
-    (real.find((c) => isPrivate(c.address)) || real[0] || {}).address ||
-    (named.find((c) => isPrivate(c.address)) || named[0] || {}).address ||
-    "localhost"
-  );
-};
+lanaddr.look().catch(() => {}); // (known by the time it is printed; again every hour)
+setInterval(() => lanaddr.look().catch(() => {}), 3600 * 1000).unref();
 
 // Connections waiting to be accepted. Node's default (511) overflows when hundreds
 // of devices reconnect at the same instant after a library change (500 devices:
@@ -727,7 +709,7 @@ server.listen({ port: config.PORT, backlog: 4096 }, () => {
       if (!fromSaved) console.log(`[scan] library: ${scanner.index.movies.length} movies, ${scanner.index.shows.length} shows`);
     });
   const { movies, shows } = scanner.index;
-  const network = lanAddress();
+  const network = lanaddr.address() || "localhost";
   console.log("");
   console.log("  ⌘ Aurora is running");
   console.log("");
