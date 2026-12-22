@@ -1,7 +1,7 @@
-// Aurora Play on the TV — the kit's pure rules (src/play/*.ts) give the
-// website's own answers (public/js/play/*.js), and the TV-only helpers built
-// on them (the reel, which only the apps have, a meteor's flight, the answer's run) are sound
-// for an Animated interpolation: stops that only go up, ends where they must.
+// Aurora Play in the apps — the kit's pure rules (src/play/*.ts), and the
+// helpers built on them (the reel's stops, a meteor's flight, the answer's
+// run), which must be sound for an Animated interpolation: stops that only go
+// up, ends where they must. (The kit was the website's too until December 2026.)
 import * as reel from '../../src/play/reel';
 import * as tally from '../../src/play/tally';
 import * as taste from '../../src/play/tasteRead';
@@ -9,23 +9,6 @@ import * as con from '../../src/play/constellation';
 import * as count from '../../src/play/count';
 import * as met from '../../src/play/meteors';
 import * as deck from '../../src/play/deck';
-import {PLAY, BURST_COLORS, STAR_PATH} from '../../src/play/tokens';
-import {loadWeb, seeded} from './web-twin';
-
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const fs = require('fs');
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const path = require('path');
-
-const motionStub = {reduced: () => false, tween: () => {}, EASE: {}, clamp: (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))};
-const web = {
-  tally: loadWeb('play/tally.js'),
-  taste: loadWeb('play/tasteread.js'),
-  con: loadWeb('play/constellation.js', motionStub),
-  count: loadWeb('play/count.js', motionStub),
-  burst: loadWeb('play/burst.js', motionStub),
-  deck: loadWeb('play/deck.js', motionStub),
-};
 
 const rising = (xs: number[]) => xs.every((x, i) => !i || x > xs[i - 1]);
 
@@ -74,34 +57,16 @@ describe('the reel', () => {
 });
 
 describe('telling a vote', () => {
-  test('tallyOf and isTie: the website’s answers', () => {
-    const r = seeded(11);
-    const pick = () => {
-      const yes = Math.floor(r() * 5);
-      const maybe = Math.floor(r() * 4);
-      const no = Math.floor(r() * 4);
-      const missing = Math.floor(r() * 2);
-      return {yes, maybe, no, missing, of: r() < 0.2 ? 0 : yes + maybe + no + missing, everyone: r() < 0.15};
-    };
-    for (let i = 0; i < 300; i++) {
-      const a = pick();
-      const b = r() < 0.4 ? {...a, everyone: false} : pick();
-      expect(tally.tallyOf(a)).toEqual(web.tally.tallyOf(a));
-      expect(tally.isTie({picks: [a, b]})).toBe(web.tally.isTie({picks: [a, b]}));
-    }
+  test('tallyOf and isTie', () => {
     expect(tally.tallyOf(null)).toEqual([]);
     expect(tally.tallyOf({yes: 2, maybe: 1, of: 4})).toEqual(['yes', 'yes', 'maybe', 'no']);
     expect(tally.tallyOf({yes: 13, of: 13})).toEqual([]);
     expect(tally.isTie(null)).toBe(false);
     expect(tally.isTie({picks: [{yes: 1}]})).toBe(false);
-    expect(tally.MAX_MARKS).toBe(web.tally.MAX_MARKS);
   });
 
-  test('tieJumps: the website’s, the last jump on the winner, slower each time', () => {
+  test('tieJumps: the last jump on the winner, slower each time', () => {
     for (const w of [0, 1]) {
-      for (const opt of [undefined, {n: 5}, {n: 1}, {n: 12, first: 60, grow: 1.3}]) {
-        expect(tally.tieJumps(w, opt)).toEqual(web.tally.tieJumps(w, opt));
-      }
       const j = tally.tieJumps(w);
       expect(j[j.length - 1].i).toBe(w);
       j.forEach((s, i) => i && expect(s.i).not.toBe(j[i - 1].i));
@@ -112,25 +77,6 @@ describe('telling a vote', () => {
 });
 
 describe('the taste read', () => {
-  const GENRES = ['Comedy', 'Drama', 'Horror', 'Sci-Fi', 'Family', ''];
-  test('readTaste, marksOf, litAt, milestone: the website’s answers on drawn sittings', () => {
-    const r = seeded(7);
-    for (let i = 0; i < 200; i++) {
-      const answers = Array.from({length: Math.floor(r() * 30)}, () => ({
-        verdict: ['love', 'nope', 'skip', 'other'][Math.floor(r() * 4)],
-        genres: r() < 0.1 ? null : Array.from({length: Math.floor(r() * 3)}, () => GENRES[Math.floor(r() * GENRES.length)]),
-      }));
-      const mine = taste.readTaste(answers);
-      const theirs = web.taste.readTaste(answers);
-      expect(mine).toEqual(theirs);
-      for (const k of [0, 1, 2, 3, 4]) expect(taste.milestone(k, mine)).toBe(web.taste.milestone(k, theirs));
-    }
-    for (const goal of [0, 1, 3, 12, 24, 25]) {
-      expect(taste.marksOf(goal)).toEqual(web.taste.marksOf(goal));
-      for (let a = 0; a <= goal + 1; a++) expect(taste.litAt(a, goal)).toBe(web.taste.litAt(a, goal));
-    }
-  });
-
   test('the words', () => {
     expect(taste.milestone(1, {love: 1})).toBe('First stars are lit');
     expect(taste.milestone(1, {love: 0})).toBe('Tough crowd — keep going');
@@ -145,17 +91,6 @@ describe('the taste read', () => {
 });
 
 describe('the constellation', () => {
-  test('the same seed draws the website’s sky', () => {
-    for (let n = 0; n <= 14; n++) {
-      for (const seed of [1, 2, 99, con.seedOf('lib-abc'), con.seedOf('שלום')]) {
-        expect(con.constellation(n, seed)).toEqual(web.con.constellation(n, seed));
-        expect(con.constellation(n, seed, {w: 420, h: 96})).toEqual(web.con.constellation(n, seed, {w: 420, h: 96}));
-      }
-    }
-    for (const s of ['', 'a', 'lib-abc', 'שלום', '🎬x']) expect(con.seedOf(s)).toBe(web.con.seedOf(s));
-    expect(con.MAX_STARS).toBe(web.con.MAX_STARS);
-  });
-
   test('every star is inside the box and every line joins two stars', () => {
     for (let n = 1; n <= 12; n++) {
       const sky = con.constellation(n, 5 + n, {w: 420, h: 96});
@@ -184,12 +119,7 @@ describe('the constellation', () => {
 });
 
 describe('numbers that arrive', () => {
-  test('wheelPlan: the website’s', () => {
-    for (const text of ['0', '7', '24', '136', '1,204', '2.5', '3:41', 'abc', '']) {
-      for (const laps of [undefined, 0, 1, 3]) {
-        expect(count.wheelPlan(text, laps as number)).toEqual(web.count.wheelPlan(text, laps));
-      }
-    }
+  test('wheelPlan', () => {
     expect(count.wheelPlan(24)).toEqual([
       {digit: 2, steps: 12},
       {digit: 4, steps: 24},
@@ -204,12 +134,6 @@ describe('numbers that arrive', () => {
 });
 
 describe('the burst', () => {
-  test('the shower is the website’s for the same seed', () => {
-    for (const [n, seed] of [[42, 1], [14, 9], [44, 11], [8, 12345]]) {
-      expect(met.meteors(n, seed)).toEqual(web.burst.meteors(n, seed));
-    }
-  });
-
   test('flight: stops that only go up, start and end dark, travel outward', () => {
     for (const seed of [1, 5, 77]) {
       for (const m of met.meteors(14, seed)) {
@@ -229,7 +153,7 @@ describe('the burst', () => {
     }
   });
 
-  test('glowAt and travelled are the website’s formulas', () => {
+  test('glowAt and travelled', () => {
     expect(met.glowAt(0)).toBe(0);
     expect(met.glowAt(0.075)).toBeCloseTo(0.5, 6);
     expect(met.glowAt(0.15)).toBeCloseTo(1, 6);
@@ -242,9 +166,7 @@ describe('the burst', () => {
 
 describe('the deck', () => {
   test('depth and plates', () => {
-    for (const left of [-1, 0, 1, 2, 3, 4, 5, 24, NaN]) expect(String(deck.depthOf(left))).toBe(web.deck.depthOf(left));
     expect([0, 1, 2, 3, 4, 9].map(deck.platesOf)).toEqual([0, 0, 0, 1, 2, 2]);
-    expect(deck.SLAM_MS).toBe(web.deck.SLAM_MS);
   });
 
   test('answerRun: one run — the stamp lands before the card leaves', () => {
@@ -262,38 +184,5 @@ describe('the deck', () => {
     // while the stamp is coming down the card has hardly moved
     expect(Math.max(...run.travel.outputRange.slice(0, 3))).toBeLessThan(0.05);
     expect(run.fade.outputRange.slice(-1)[0]).toBe(0);
-  });
-});
-
-describe('the tokens', () => {
-  test('the colours are the website’s --play-* values', () => {
-    const css: string = fs.readFileSync(path.join(__dirname, '../../../public/css/play.css'), 'utf8');
-    const token = (name: string) => {
-      const m = css.match(new RegExp(`--play-${name}:\\s*([^;]+);`));
-      return m ? m[1].trim().toLowerCase() : null;
-    };
-    const same: [string, string][] = [
-      ['night-0', PLAY.night0],
-      ['night-1', PLAY.night1],
-      ['night-2', PLAY.night2],
-      ['night-3', PLAY.night3],
-      ['green', PLAY.green],
-      ['teal', PLAY.teal],
-      ['violet', PLAY.violet],
-      ['rose', PLAY.rose],
-      ['gold', PLAY.gold],
-      ['gold-hi', PLAY.goldHi],
-      ['gold-deep', PLAY.goldDeep],
-      ['gold-ink', PLAY.goldInk],
-      ['ink', PLAY.ink],
-    ];
-    for (const [name, mine] of same) expect([name, token(name)]).toEqual([name, mine]);
-  });
-
-  test('the burst colours and the star are the website’s', () => {
-    const burst: string = fs.readFileSync(path.join(__dirname, '../../../public/js/play/burst.js'), 'utf8');
-    for (const c of BURST_COLORS) expect(burst).toContain(c);
-    const stage: string = fs.readFileSync(path.join(__dirname, '../../../public/js/play/stage.js'), 'utf8');
-    expect(stage).toContain(STAR_PATH);
   });
 });
