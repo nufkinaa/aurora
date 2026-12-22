@@ -7,7 +7,7 @@
 .genres { flex: 1; min-width: 0; gap: 24px; scroll-behavior: auto; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); padding-inline-end: 40px; }
 .genres-more[hidden] { display: none; } .genres-more { flex: none; width: 40px; height: 44px; display: grid; place-items: center; color: var(--ink-3); } .genres-more:hover { color: #fff; } .genres-more svg { width: 20px; height: 20px; }
 @media (hover: none) { .genres-more { display: none; } }
-.btn.tune { padding: 0 0 0 8px; } .tune-icon svg { width: 20px; height: 20px; } .tune.set { color: var(--ink); } .tune.set .tune-icon { color: var(--violet); }
+.btn.tune { padding: 0 8px; margin-inline-end: -8px; } .tune-icon svg { width: 20px; height: 20px; } .tune.set { color: var(--ink); } .tune.set .tune-icon { color: var(--violet); }
 .grids .grid { padding-bottom: 0; } .grids .grid + .grid { margin-top: 26px; }
 .grids.long .grid { content-visibility: auto; padding-block: 8px; margin-block: -8px; } .grids.long .grid + .grid { margin-top: 18px; } /* (the 8 px: a focus ring at the edge is not cut) */
 .grids.stale { opacity: .34; transition: opacity 120ms; pointer-events: none; }

@@ -7,4 +7,5 @@ if (typeof addEventListener === "function") {
   addEventListener("pointerdown", () => { byKey = false; }, true);
 }
 
+export const withKeys = () => byKey;
 export const land = (node) => node && node.focus(byKey ? { preventScroll: true } : { preventScroll: true, focusVisible: false });
