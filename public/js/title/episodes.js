@@ -10,7 +10,8 @@ import * as offline from "../offline.js";
 import { showDownloadPicker } from "../downloadPicker.js";
 import { canOfferReplace, openReplaceSheet, COPY_PROBLEM } from "../replaceCopy.js";
 import { progressOf, isWatched, asEpisode, nameOf, lengthOf, airedOf } from "./data.js";
-import { jobOf, readyWords, shareOf } from "./get.js";
+import { jobOf } from "./get.js";
+import { whenWords, shareOf } from "../onway.js";
 import { markWatched } from "./watched.js";
 import { downloadLine } from "../offlineButtons.js";
 import { wishFor, removeWish } from "../offlineWish.js";
@@ -73,7 +74,7 @@ export const episodeList = (ctx) => {
     if (air === "upcoming") return { text: fmtAirDate(ep.released) };
     if (air === "tba") return { text: "No date yet" };
     const job = jobOf(t, ep);
-    if (job) return { text: readyWords(job), job };
+    if (job) return { text: whenWords(job), job };
     if (!ep.local && (partly() || !t.canGet)) return { text: "Not here yet", away: true };
     return { text: lengthOf(ep) || (t.runtime ? fmtDuration(t.runtime) : "") };
   };
@@ -165,7 +166,7 @@ export const episodeList = (ctx) => {
       const row = list.querySelector(`[data-ep="${job.season}x${job.episode}"]`);
       if (!row) return;
       const line = row.querySelector(".ep-line");
-      const text = readyWords(job);
+      const text = whenWords(job);
       if (!line.classList.contains("coming") || !row.querySelector(".track")) return paint();
       if (line.textContent !== text) line.textContent = text;
       row.querySelector(".track").style.setProperty("--p", shareOf(job).toFixed(3));

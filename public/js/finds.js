@@ -66,7 +66,7 @@ export const playHref = (it, episode = null) => {
   const at = episode ? `?s=${episode.season}&e=${episode.episode || 1}&save=1` : "?save=1";
   if (it.type !== "show") return it.inLibrary ? `#/play/${encodeURIComponent(it.inLibrary)}` : `#/discover/movie/${it.imdbId}?save=1`;
   if (it.inLibrary && !episode) return null; // (the next episode has to be looked up: playShow)
-  return it.imdbId ? `#/discover/series/${it.imdbId}${at}` : `#/show/${it.inLibrary}`;
+  return it.imdbId ? `#/discover/series/${it.imdbId}${at}` : `#/show/${it.inLibrary}${at}`;
 };
 export const pageHref = (it, episode = null) => {
   if (episode && it.imdbId) return `#/discover/series/${it.imdbId}?s=${episode.season}&e=${episode.episode || 1}`;

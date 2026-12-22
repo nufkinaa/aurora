@@ -80,6 +80,32 @@ ui.test("an address that names an episode opens there, and Play means that one",
   await page.waitForFunction((id) => location.hash === `#/play/${id}`, lib.e3.id);
 });
 
+ui.test("Play pressed on a list goes on here, on the very episode it named, once; one nobody knows only opens the page", async ({ page, goto, signIn, freshProfile, lib }) => {
+  const asked = [];
+  await page.route(/\/api\/(downloads|torrents\/sources)(\?|$)/, (r) => { if (r.request().method() === "POST" || /sources/.test(r.request().url())) asked.push(r.request().url()); return r.continue(); });
+  await signIn(await freshProfile());
+  await goto(`#/show/${lib.show.id}?s=1&e=3&save=1`, { selector: "#app .player" });
+  assert.equal(await at(page), `#/play/${lib.e3.id}`);
+  await page.goBack();
+  await play(page).waitFor();
+  await page.waitForTimeout(1200);
+  assert.match(await at(page), /^#\/show\//, "Back does not press it again");
+  await goto(`#/show/${lib.show.id}?s=7&e=9&save=1`);
+  await play(page).waitFor();
+  await page.waitForTimeout(1200);
+  assert.match(await at(page), /^#\/show\//, "never another one in its place");
+  assert.deepEqual(asked, []);
+});
+
+ui.test("an address can open the versions of a title", async ({ page, goto, signIn, freshProfile, lib }) => {
+  await signIn(await freshProfile());
+  await goto(`#/movie/${lib.film1.id}?versions=1`);
+  await page.getByRole("dialog", { name: "Versions" }).waitFor();
+  await page.goBack();
+  await page.getByRole("dialog", { name: "Versions" }).waitFor({ state: "detached" });
+  assert.match(await at(page), /versions=1/, "Back closed the list, not the page");
+});
+
 ui.test("the version you choose is the one that plays, there and after a reload", async ({ page, srv, goto, signIn, freshProfile, api }) => {
   const name = "Test Film Three (2022)";
   const dir = path.join(srv.library.movies, name);
@@ -129,7 +155,7 @@ ui.test("not here yet: Play fetches the best one, says how long, and starts it b
   await signIn(await freshProfile());
   await goto("#/discover/movie/tt7777001");
   await play(page).click();
-  await page.getByText("Getting it ready").waitFor();
+  await page.locator(".title-page.waiting").waitFor();
   assert.deepEqual(asked.map((b) => b.infoHash), [FILE.infoHash]);
   const job = { id: "job1", imdbId: "tt7777001", type: "movie", title: META.title, mine: true, status: "downloading", phase: "downloading" };
   await say(page, { type: "download_update", job: { ...job, progress: 0.5, etaSec: 110 } });

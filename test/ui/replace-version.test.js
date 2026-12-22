@@ -117,6 +117,21 @@ ui.test("a kids profile: no entry on the title page, and the server refuses it",
   assert.equal(post.body.code, "kids");
 });
 
+ui.test("Something else: in your own words, to the admin, about this very film", { viewport: PHONE }, async ({ page, goto, signIn, freshProfile, lib }) => {
+  const sent = [];
+  await page.route(/\/api\/reports(\?|$)/, (r) => { sent.push(r.request().postDataJSON()); return r.fulfill({ json: { ok: true } }); });
+  await signIn(await freshProfile());
+  await goto(`#/movie/${lib.film1.id}`);
+  await page.locator('[data-ui="detail.more"]').click();
+  await page.locator('.menu [data-ui="detail.replace"]').click();
+  await page.getByRole("button", { name: "Something else" }).click();
+  await page.locator(".report textarea").fill("The end is missing");
+  await page.locator('[data-ui="report.send"]').click();
+  await page.locator(".report").waitFor({ state: "detached" });
+  assert.match(sent[0].text, /^The end is missing/);
+  assert.equal(sent[0].context.itemId, lib.film1.id);
+});
+
 ui.test("the real server: a grown-up may, a source the title does not offer is refused, nothing to cancel", async ({ api, freshProfile, lib }) => {
   const me = await freshProfile();
   const r = await api.call("GET", `/api/replace/${lib.film1.id}?profile=${me.id}`);

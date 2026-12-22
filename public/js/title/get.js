@@ -2,7 +2,7 @@
 // fits best, asks the server for it, and says honestly how long it will take.
 import { api } from "../api.js";
 import { state, downloads } from "../state.js";
-import { toast, fmtDuration, openDialog, confirmSheet, el } from "../ui.js";
+import { toast, openDialog, confirmSheet, el } from "../ui.js";
 import { isEarly } from "../releaseWords.js";
 import { inMyList, setInMyList } from "../mylist.js";
 import { nameOf, asItem } from "./data.js";
@@ -11,23 +11,6 @@ const LIVE = ["pending", "approved", "downloading"];
 export const isLive = (job) => !!job && LIVE.includes(job.status);
 export const sameThing = (t, job, ep) => !!job && !!t.imdbId && job.imdbId === t.imdbId && (ep ? job.season === ep.season && job.episode === ep.episode : !job.season);
 export const jobOf = (t, ep = null) => [...downloads.values()].find((j) => isLive(j) && !j.replaces && sameThing(t, j, ep)) || null;
-
-// "about 2 minutes": never more exact than it is
-const about = (sec) => {
-  if (sec < 50) return "less than a minute";
-  const min = Math.round(sec / 60);
-  if (min < 60) return `about ${min} minute${min === 1 ? "" : "s"}`;
-  return `about ${fmtDuration(Math.round(min / 10) * 600)}`;
-};
-export const readyWords = (job) => {
-  if (!job) return "";
-  if (job.status === "pending") return `Waiting for ${state.adminName} to say yes`;
-  if (job.status === "approved") return "Next in line";
-  if (job.phase === "copying") return "Almost ready";
-  const left = job.etaSec || (job.downloadSpeed > 50e3 && job.sizeBytes ? (job.sizeBytes * (1 - (job.progress || 0))) / job.downloadSpeed : 0);
-  return left > 0 && job.phase !== "finding" && job.phase !== "starting" ? `Ready in ${about(left + 15)}` : "Getting it ready";
-};
-export const shareOf = (job) => (job.phase === "copying" ? 0.98 : Math.max(0, Math.min(0.97, job.progress || 0)));
 
 // What is out there for a film or one episode. Asked once a visit.
 export const look = (t, ep = null) => {

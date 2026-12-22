@@ -128,11 +128,12 @@ export const reportContext = async () => {
 };
 
 const ANSWERS = ["It won't play", "It stops or stutters", "It's the wrong title", "Something else"];
-export const showReportSheet = ({ hint = "" } = {}) => {
+// of: { id, title }: "something else" about one title was pressed already, so only the words are asked
+export const showReportSheet = ({ hint = "", of = null } = {}) => {
   if (document.querySelector(".report")) return;
-  let answer = null;
-  const about = playing && playing.title;
-  const box = el("textarea", { class: "in focusable", rows: 2, dir: "auto", "aria-label": "More about it", placeholder: about ? "Anything to add? (optional)" : "Which title? What did you see? (optional)" });
+  let answer = of ? "Something else" : null;
+  const about = of ? of.title : playing && playing.title;
+  const box = el("textarea", { class: "in focusable", rows: 2, dir: "auto", "aria-label": "More about it", placeholder: of ? "What happened?" : about ? "Anything to add? (optional)" : "Which title? What did you see? (optional)" });
   const trouble = el("p", { class: "set-trouble", role: "status" });
   const picks = ANSWERS.map((label) => el("button", {
     type: "button", class: "line focusable", role: "radio", "aria-checked": "false", "data-ui": "report.answer",
@@ -151,7 +152,7 @@ export const showReportSheet = ({ hint = "" } = {}) => {
     sendBtn.disabled = true;
     trouble.textContent = "";
     try {
-      await api.report(`${text}${hint ? `\n\n(${hint})` : ""}`, await reportContext(), state.profile ? state.profile.name : null);
+      await api.report(`${text}${hint ? `\n\n(${hint})` : ""}`, of ? { ...(await reportContext()), title: of.title || null, itemId: of.id } : await reportContext(), state.profile ? state.profile.name : null);
       track("feat", { f: "report" });
       dlg.close();
       toast("Sent. You'll hear when it's fixed.");
@@ -163,9 +164,9 @@ export const showReportSheet = ({ hint = "" } = {}) => {
   const sendBtn = el("button", { type: "button", class: "btn btn-primary focusable", "data-ui": "report.send", disabled: true, onclick: send }, "Send");
   box.addEventListener("input", ready);
   const dlg = openDialog({
-    title: "What went wrong?", sub: about || null, size: "s", cls: "pick-one report", focus: () => picks[0],
+    title: "What went wrong?", sub: about || null, size: "s", cls: "pick-one report", focus: () => (of ? box : picks[0]),
     body: [
-      el("div", { role: "radiogroup", "aria-label": "What went wrong?" }, picks), box, trouble,
+      of ? null : el("div", { role: "radiogroup", "aria-label": "What went wrong?" }, picks), box, trouble,
       el("p", { class: "set-hint" }, "Your last steps in Aurora and facts about this device go along. Nothing you typed, except a search."),
     ],
     actions: [sendBtn],

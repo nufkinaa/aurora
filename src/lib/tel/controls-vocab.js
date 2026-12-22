@@ -314,7 +314,7 @@ module.exports = {
   "replace.cancel.ask": "tp", // Cancel on "on its way": the next sheet asks (the site asks with its shared confirm sheet)
   "replace.early": "tp", // "Download it anyway" on a pre-release copy (the site asks with its shared confirm sheet)
   "replace.next": "tp", // the last try ended: Pick another version
-  "replace.other": "tp", // the last try ended: Something else is wrong
+  "replace.other": "wtp", // the last try ended: Something else is wrong
   // "Other": a few words first, then the question (Jesse's report, 2026-11-08)
   "replace.other.another": "tp", // Yes — pick another version
   "replace.other.next": "tp", // the words are in: Next

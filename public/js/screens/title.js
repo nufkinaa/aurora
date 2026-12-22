@@ -14,10 +14,11 @@ import { titleShown } from "../telemetry.js";
 import { openChooser } from "../offlineChoose.js";
 import { askCancelDownload } from "../dlcancel.js";
 import { openTitle, readLib, fill, placeIn } from "../title/data.js";
-import { getIt, look, jobOf, isLive, sameThing, readyWords, shareOf } from "../title/get.js";
+import { getIt, look, jobOf, isLive, sameThing } from "../title/get.js";
+import { whenWords, shareOf } from "../onway.js";
 import { toolRow } from "../title/tools.js";
 import { episodeList } from "../title/episodes.js";
-import { openVersions } from "../title/versions.js";
+import { openVersions, copiesOf } from "../title/versions.js";
 import { land } from "../land.js";
 import { openMore, openTrailer, tvLine } from "../title/more.js";
 import { seriesNote, fromThem, castRow, similarRow } from "../title/below.js";
@@ -28,13 +29,13 @@ const within = (p, ms) => Promise.race([p.catch(() => null), new Promise((r) => 
 const bone = (w) => el("span", { class: "bone", "aria-hidden": "true", style: `width:${w}` });
 const twoLines = () => el("span", { class: "bones" }, bone("96%"), bone("62%"));
 
-// The address: a title's id, and maybe the episode to open at (?s=2&e=5) or a
-// list's own Play carried over, for a film that is not here yet (?save=1).
+// The address: a title's id, and maybe the episode to open at (?s=2&e=5); with
+// it a press made somewhere else, carried over: Play (?save=1) or Versions (?versions=1).
 export const renderTitle = async (root, { source, type, address }) => {
   const [id, query = ""] = String(address).split("?");
   const asked = new URLSearchParams(query);
   const want = +asked.get("e") > 0 ? { season: +asked.get("s"), episode: +asked.get("e") } : null;
-  const save = asked.get("save") === "1";
+  const press = asked.get("versions") === "1" ? "versions" : asked.get("save") === "1" ? "play" : null;
   const here = location.hash;
   const screen = el("div", { class: `screen title-page${type === "movie" ? "" : " of-show"}` });
   root.append(screen);
@@ -67,7 +68,7 @@ export const renderTitle = async (root, { source, type, address }) => {
   const got = (job) => {
     const ep = t.isShow ? t.seasons.flatMap((s) => s.episodes).find((e) => e.season === job.season && e.episode === job.episode) : null;
     if (ep ? !ep.local : !t.lib) return waitFor(ep, job);
-    toast(`Another one is on its way. ${readyWords(job)}.`);
+    toast(`Another one is on its way. ${whenWords(job)}.`);
   };
   const waitFor = (ep, job) => {
     waiting = { ep, job };
@@ -132,7 +133,7 @@ export const renderTitle = async (root, { source, type, address }) => {
     if (waiting) {
       const { ep, job } = waiting;
       return {
-        item, ...(ep ? { small: `S${ep.season} E${ep.episode}${ep.title ? ` \u00b7 ${ep.title}` : ""}` } : { facts: facts() }), big: readyWords(job), p: shareOf(job), sun: true,
+        item, ...(ep ? { small: `S${ep.season} E${ep.episode}${ep.title ? ` \u00b7 ${ep.title}` : ""}` } : { facts: facts() }), big: whenWords(job), p: shareOf(job), sun: true,
         actions: [
           el("button", { type: "button", class: "btn focusable", "data-ui": "detail.save", onclick: () => { state.waitingFor = null; toast("You'll hear when it's ready"); if (cameFrom()) history.back(); else navigate("#/"); } }, "Keep browsing"),
           job.mine !== false && el("button", { type: "button", class: "btn quiet focusable", "data-ui": "detail.download.cancel", onclick: () => askCancelDownload(waiting.job) }, "Stop"),
@@ -239,6 +240,16 @@ export const renderTitle = async (root, { source, type, address }) => {
   }
   under.append(similarRow(t));
 
+  // The press that came with the address, done once: on the very episode it named,
+  // never on another in its place (one nobody knows only opens the page).
+  const carry = () => {
+    if (!press || (history.state && history.state.asked)) return;
+    const ep = t.isShow ? (want ? wanted() : place().ep) : null;
+    if (t.isShow && t.late && !(want && ep && ep.local)) return; // (the catalogue may know better: asked again when it is in)
+    history.replaceState({ ...(history.state || {}), asked: true }, "");
+    if (t.isShow && !ep) return;
+    if (press === "versions") { if (t.canGet || copiesOf(t, ep).length > 1) versionsOf(ep); } else if (!waiting) play(ep);
+  };
   const wanted = () => want && t.seasons.flatMap((s) => s.episodes).find((e) => e.season === want.season && e.episode === want.episode);
   const back = leftAt.get(here);
   if (back && back.to === cameFrom()) untilLeave(restoreScrollY(back.y));
@@ -251,6 +262,7 @@ export const renderTitle = async (root, { source, type, address }) => {
     fill(t, meta);
     changed();
     if (missed && wanted() && list) list.reveal(wanted());
+    carry();
   });
   // A film that is not here: whether it is out at all is known before Play is pressed.
   if (!t.isShow && !t.lib && t.canGet && !waiting) look(t).then(({ release }) => {
@@ -260,20 +272,17 @@ export const renderTitle = async (root, { source, type, address }) => {
   });
   const soon = window.requestIdleCallback || ((fn) => setTimeout(fn, 900));
   soon(() => { const file = t.isShow ? place().ep && place().ep.local : t.lib; if (file && screen.isConnected) warmPlay(file, { soft: true }); }, { timeout: 3000 });
-  if (save && !t.lib && !waiting && !(history.state && history.state.asked)) {
-    history.replaceState({ ...(history.state || {}), asked: true }, "");
-    get(null);
-  }
+  carry();
 
   untilLeave(onMessage("download_update", ({ job }) => {
     if (!job || job.replaces || !t.imdbId || job.imdbId !== t.imdbId) return;
     if (isLive(job)) {
       const own = waiting && (waiting.job.id === job.id || sameThing(t, job, waiting.ep));
       if (own) {
-        const words = readyWords(waiting.job);
+        const words = whenWords(waiting.job);
         const share = shareOf(waiting.job);
         waiting.job = { ...waiting.job, ...job };
-        if (words !== readyWords(job) || Math.abs(share - shareOf(job)) > 0.004) paintTop();
+        if (words !== whenWords(job) || Math.abs(share - shareOf(job)) > 0.004) paintTop();
       }
       if (list) list.tick(job);
       return;

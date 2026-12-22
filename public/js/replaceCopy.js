@@ -1,15 +1,17 @@
 // "Something wrong with this one?": two taps. Say what is wrong, and Aurora
 // gets the best other copy by itself. The one you have plays until the new
 // one is in; the bad one is not picked again (src/media/replace.js).
+// Anything else goes to the admin in your own words.
 // Opened from a title's page, an episode's menu, the player and Downloads.
 import { el, toast, openDialog } from "./ui.js";
 import { api } from "./api.js";
-import { state } from "./state.js";
+import { state, downloads } from "./state.js";
 import { onMessage } from "./ws.js";
 import { track } from "./usage.js";
 import { isEarly } from "./releaseWords.js";
-import { reportContext } from "./report.js";
-import { readyWords, shareOf } from "./title/get.js";
+import { reportContext, showReportSheet } from "./report.js";
+import { navigate } from "./router.js";
+import { whenWords, shareOf } from "./onway.js";
 
 export const COPY_PROBLEM = "Something wrong with this one?";
 export const GET_ANOTHER = "Get another";
@@ -30,6 +32,9 @@ export const openReplaceSheet = ({ libraryId, title = "", onAll = null } = {}) =
   if (!libraryId) return;
   const who = state.profile ? state.profile.id : null;
   let stop = null;
+  let what = null; // the film or the episode this is about
+  // its versions, on its own page (a press made there opens them in place)
+  const versions = onAll || (() => what && navigate(what.type === "episode" ? `#/show/${what.showId}?s=${what.season}&e=${what.episode}&versions=1` : `#/movie/${what.id}?versions=1`));
   const d = openDialog({ title: COPY_PROBLEM, sub: title || null, size: "s", cls: "wrong", onClose: () => { if (stop) stop(); } });
   const open = () => d.wrap.isConnected && !d.wrap.classList.contains("leaving");
   const button = (label, onclick, ui, primary = false) => el("button", { type: "button", class: `btn focusable${primary ? " btn-primary" : ""}`, "data-ui": ui, onclick }, label);
@@ -38,8 +43,8 @@ export const openReplaceSheet = ({ libraryId, title = "", onAll = null } = {}) =
   const onItsWay = (r) => {
     const word = el("p", { class: "modal-text", "aria-live": "polite" });
     const bar = el("div", { class: "track" }, el("i"));
-    const paint = (job) => { word.textContent = job.replaceWait || job.waiting ? "Ready. It takes over when nobody is watching this one." : `${readyWords(job)}. This one plays until then.`; bar.style.setProperty("--p", shareOf(job)); };
-    paint(r);
+    const paint = (job) => { word.textContent = job.replaceWait || job.waiting ? "Ready. It takes over when nobody is watching this one." : `${whenWords(job)}. This one plays until then.`; bar.style.setProperty("--p", shareOf(job)); };
+    paint(downloads.get(r.jobId) || r);
     d.set({ title: "Another one is on its way", sub: title || null, body: [word, bar], actions: [
       r.mine && button("Stop it", async () => {
         try { await api.replaceCancel(libraryId, who); d.close(); toast("Stopped. Yours stays."); } catch (err) { toast((err && err.message) || "That didn't work. Try again."); }
@@ -60,7 +65,7 @@ export const openReplaceSheet = ({ libraryId, title = "", onAll = null } = {}) =
         try { await api.report(`Problem with this copy: ${why.label}`, await context(), state.profile ? state.profile.name : null); toast("Sent. Thank you."); } catch { toast("That didn't work. Try again."); }
         d.close();
       }, "replace.other.send"), // data-ui
-      onAll ? button("See all files", () => { d.close(); onAll(); }, "replace.pick") : button("Close", () => d.close()), // data-ui
+      onAll || what ? button("See all files", () => { d.close(); versions(); }, "replace.pick") : button("Close", () => d.close()), // data-ui
     ],
   });
   const pick = async (why) => {
@@ -81,9 +86,11 @@ export const openReplaceSheet = ({ libraryId, title = "", onAll = null } = {}) =
   };
 
   d.set({ title: COPY_PROBLEM, sub: title || null, body: WRONG.map((w) =>
-    el("button", { type: "button", class: "line focusable", "data-ui": "replace.reason", onclick: () => pick(w) }, el("b", {}, w.label))), focus: d.card });
+    el("button", { type: "button", class: "line focusable", "data-ui": "replace.reason", onclick: () => pick(w) }, el("b", {}, w.label)))
+    .concat(el("button", { type: "button", class: "line focusable", "data-ui": "replace.other", onclick: () => { d.close(); showReportSheet({ of: { id: libraryId, title } }); } }, el("b", {}, "Something else"))), focus: d.card });
   api.replaceInfo(libraryId, who).then((r) => {
     if (!open()) return;
+    what = r.item || null;
     if (r.active) onItsWay(r.active);
     else if (!r.can) d.set({ title: COPY_PROBLEM, sub: title || null, body: [el("p", { class: "modal-text" }, r.why || "This one can't be replaced from here.")], actions: [button("Close", () => d.close(), null, true)] });
   }).catch(() => {});
