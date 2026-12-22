@@ -353,6 +353,7 @@ export async function saveOffline(item: SaveItem, choose: Chooser, o: SaveOpts =
   await ready;
   const profileId = getActiveProfile();
   if (!N || !profileId) return 'failed';
+  await letGo([item.id], profileId);
   const was = get(item.id);
   if (was?.state === 'paused') return void resumeOffline(item.id), 'started';
   if (was && was.state !== 'failed') return 'already';
@@ -374,8 +375,13 @@ export async function saveOffline(item: SaveItem, choose: Chooser, o: SaveOpts =
 export async function saveSeveral(all: SaveItem[], choose: Chooser, onSize?: (size: OfflineQuality) => void): Promise<string[] | null> {
   await ready;
   const profileId = getActiveProfile();
+  if (!N || !profileId) return [];
+  await letGo(
+    all.map(i => i.id),
+    profileId,
+  );
   const list = all.filter(i => !get(i.id) || get(i.id)!.state === 'failed');
-  if (!N || !profileId || !list.length) return [];
+  if (!list.length) return [];
   const secs = list.map(i => i.duration || 0);
   const times = secs.every(x => x > 0) ? secs.reduce((a, b) => a + b, 0) / secs[0] : list.length;
   const pick = await decide(await lookAt(list[0].id), list[0], choose, {}, times);
@@ -529,6 +535,10 @@ export const keepOffline = (list: Saved[]) => {
 };
 /** Taken off, and not gone yet. */
 export const leaving = (it: Saved) => removing.has(rk(it));
+/** Asked for again before the Undo was over: the old copy goes now, not with the new one. */
+const letGo = async (ids: string[], profileId: string) => {
+  for (const it of items.filter(x => x.profileId === profileId && ids.includes(x.id) && leaving(x))) await removeCopy(it);
+};
 async function removeCopy(it: Saved) {
   if (it.key && it.state !== 'done') await N?.stopSave(it.key).catch(() => false);
   for (const f of [it.file, it.coverFile, ...it.subs.map(t => t.file)]) if (f) await N?.remove(f).catch(() => false);
