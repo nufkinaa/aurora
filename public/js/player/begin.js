@@ -17,6 +17,9 @@ export const addBegin = (player) => {
     nativeHlsOnly, codecCopyable, onAir, stall, startDirect, startHls, ladderNative,
     remoteStart, canCap, fileKbps, transcodeUrl, startTranscode, fileDirectOk, backToFile,
     clockFromHeaders } = player;
+  // (Try again opens the film afresh: every choice of the start is made anew)
+  player.noStart = () => player.showErrorCard("Aurora gets no answer. It keeps trying, and you can try now too.",
+    () => window.dispatchEvent(new HashChangeEvent("hashchange")), { title: "It doesn't start" });
   let probeToken = 0; // (which question about a new stream is the latest)
   // An encode on an iPhone comes as the whole film's playlist (jit: each piece made when it is
   // asked for, at any height). The offset job's list has no end while ffmpeg runs, and Apple's
@@ -111,6 +114,7 @@ export const addBegin = (player) => {
     // seek. The server refuses to kill a job that was only just made, which covers the race.
     player.probing = true;
     player.seekWait = { at: Date.now(), target };
+    let refused = false; // (not a 404: that is an answer)
     try {
       // &seek=1: the viewer moved, so the server may re-create an offset it just retired.
       // hls.js loads the URL without it.
@@ -127,6 +131,7 @@ export const addBegin = (player) => {
         if (player.exited || token !== probeToken) return true;
         if (res && (res.ok || res.status === 404)) break; // (404: this file cannot be served that way — no point asking again)
       }
+      refused = !res || (!res.ok && res.status !== 404);
       if (!res || !res.ok) throw new Error("not ready");
       // The probe above was the claim; a PTS-honest copy playlist's clock
       // rides its response headers.
@@ -162,6 +167,9 @@ export const addBegin = (player) => {
           return true;
         }
         startTranscode(0, v);
+        // Refused for a quarter of a minute, and hls.js now asks by itself for minutes without a
+        // word: the viewer is told. (The card goes by itself the moment the film plays.)
+        if (!isTorrent && refused && player.waiting()) player.noStart();
         return true;
       }
       player.holdNext = false;

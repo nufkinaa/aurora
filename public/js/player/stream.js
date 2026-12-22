@@ -248,6 +248,7 @@ export const addStream = (player) => {
           if (window.Hls.Events.FRAG_LOADED) player.hls.on(window.Hls.Events.FRAG_LOADED, (_e, d) => {
             try { lineTimeOnly(d && (d.part && d.part.stats && d.part.stats.loaded ? d.part.stats : d.frag && d.frag.stats)); } catch {}
           });
+          let refused = 0;
           player.hls.on(window.Hls.Events.ERROR, (_evt, data) => {
             if (!data.fatal && data.details === "bufferAppendError" && !player.exited && gen === player.hlsGen) {
               if (appendFailsGen !== gen) { appendFailsGen = gen; appendFails = 0; }
@@ -274,7 +275,12 @@ export const addStream = (player) => {
               }
             }
             // Recover from transient network/media errors instead of dying
-            if (!data.fatal) return;
+            if (!data.fatal) {
+              // The list came, its pieces are refused, and hls.js goes on asking for minutes:
+              // the viewer is told (the same card as begin.js; it goes when the film plays).
+              if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR && gen === player.hlsGen && ++refused >= 4 && !isTorrent && player.waiting() && !player.errorCard && !player.probing) player.noStart();
+              return;
+            }
             if (player.exited || gen !== player.hlsGen) return; // we already moved on (see hlsGen)
             reportError("media", `hls ${data.type} ${data.details}`, { ctx: { code: (data.response && data.response.code) || 0, fatal: 1 } }); // [analytics]
             // A seek is in flight, so this is the stream being left: rebuilding it would
