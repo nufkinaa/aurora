@@ -742,7 +742,7 @@ const withOriginalAudio = (item) => {
 };
 
 router.get("/api/item/:id", (req, res) => {
-  const id = req.params.id;
+  let id = req.params.id;
 
   // Torrent items are handed to the player directly by the Discover page. On a
   // page refresh the client's in-memory item is gone — rebuild it from the
@@ -775,9 +775,23 @@ router.get("/api/item/:id", (req, res) => {
   }
 
   identity.ensureStamped(); // so the item carries its imdbId
+  // Which file of it (media/versions.js): with several of one title in the
+  // library, the one this person chose answers for all of them — Play, Resume
+  // and the next episode open it whatever id they were given. ?exact=1: this
+  // very file (a watch party plays what the host plays).
+  const versions = require("../media/versions");
+  const sess = authzLib().sessionFor(req);
+  const who = sess ? sess.profile.id : authzLib().profileAllowed(req, req.query.profile) ? String(req.query.profile || "") : null;
+  const several = versions.forItem(id, who);
+  if (several && several.chosen && req.query.exact !== "1") id = several.chosen;
   const item = scanner.findById(id);
   if (!item) return res.status(404).json({ error: "Not found" });
   let out = withOriginalAudio(item);
+  if (several) out = { ...out, versions: several.ids.map(versions.brief).filter(Boolean) };
+  else if (item.seasons) {
+    const chosen = versions.chosenIn(item, who);
+    if (chosen.length) out = { ...out, chosenVersions: chosen };
+  }
   // A file that can be played (a film, an episode — not a show's page): what
   // is known about how it will start, and its start made ready (lib/playprep.js).
   if (out.videoUrl) {

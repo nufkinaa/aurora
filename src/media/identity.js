@@ -170,6 +170,7 @@ const ensureStamped = () => {
     if (id) {
       m.imdbId = id;
       next.set(m.id, id);
+      for (const copy of m.copies || []) next.set(copy, id); // (its other versions: one history)
       backupCover(m, id, "movie");
     } else delete m.imdbId;
   }

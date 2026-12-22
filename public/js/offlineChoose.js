@@ -4,7 +4,6 @@
 //   openChooser(show, { from })   show: { title, id (library id, or null), imdbId, poster,
 //                                 seasons: [{ number, episodes: [{ season, episode, title, released, local }] }] }
 //                                 from: { season, episode }, the next one to watch
-//   chooseButton(getShow, opts)   the button that opens it
 import { el, icons, toast, fmtBytes, fmtDuration, openDialog } from "./ui.js";
 import { progressFor } from "./state.js";
 import * as offline from "./offline.js";
@@ -124,16 +123,4 @@ const run = async (show, picked) => {
   }
   const of = ` of ${show.title}`;
   return saveSeveral(items, { onSize: wish }).then((k) => sayBatch(k, null, { of }), (e) => sayBatch((e && e.done) || 0, e, { of }));
-};
-
-// getShow() -> the show, asked at the press (the page may know more by then).
-export const chooseButton = (getShow, { from = () => null, ui = null, small = false } = {}) => {
-  if (!offline.available()) return null;
-  const btn = el("button", { type: "button", "data-ui": ui || "detail.offline.choose", class: `btn focusable${small ? " small" : ""}`, html: `${icons.downloadDevice}<span>Download episodes</span>` });
-  btn.onclick = async () => {
-    btn.disabled = true;
-    try { const s = await getShow(); if (s) await openChooser(s, { from: from() }); }
-    finally { btn.disabled = false; }
-  };
-  return btn;
 };

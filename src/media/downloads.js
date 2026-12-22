@@ -648,7 +648,9 @@ const create = (fields) => {
   // For movies a library hit means "already have it"; for shows a hit doesn't
   // mean this specific episode exists, so we still allow episode downloads.
   // (A replacement is FOR a title in the library: that is the point of it.)
-  if (libHit && wanted === "movie" && !replaces) return { alreadyAvailable: libHit };
+  // (`another`: a further version was asked for by name — title page, Versions.)
+  const another = (fields || {}).another === true;
+  if (libHit && wanted === "movie" && !replaces && !another) return { alreadyAvailable: libHit };
   // A replacement never piggybacks on another job: the same source already
   // on its way for somebody else is refused (finished ones are history).
   if (replaces) {
@@ -724,6 +726,7 @@ const create = (fields) => {
     // media/overnight.js; the Background class)
     ...(smart && ["next", "follow", "ahead"].includes(fields.auto) ? { auto: fields.auto } : {}),
     ...(replaces ? { replaces: { ...replaces } } : {}),
+    ...(another ? { another: true } : {}), // it becomes the version its person plays (finish)
     status: gate.ok ? "approved" : "pending",
     // Set when the queue started this itself, so pump() knows it may still send
     // the job back to "pending" if the disk fills before its turn comes up.
@@ -2831,6 +2834,9 @@ const finish = async (job, destPath) => {
   // everyone. (The scan also folds any history watched as a stream into the
   // new file's title — profiles.js.)
   scanner.scan(destPath);
+  if (job.another && job.profile) {
+    try { require("./versions").choose(job.profile, scanner.idForPath(destPath)); } catch {}
+  }
   broadcast(job);
   scanner.enrich();
   realtime.libraryUpdated();
