@@ -1,54 +1,95 @@
-// Watchdog + self-heal. Every 20s it looks at the process — resident memory,
-// heap, event-loop lag, how many ffmpeg children are alive — keeps a short
-// history, and acts in two stages:
+// Watchdog + self-heal. Every 20 s it looks at the process — memory and what
+// it is made of, event-loop lag, how many ffmpeg children are alive — keeps a
+// short history, and acts in steps. The lines follow the machine
+// (lib/memlimits.js), and a person watching always counts for more than a
+// large number:
 //
-//   soft heal  (memory high, or the loop sluggish for a while): drop the
-//              in-memory caches that can be rebuilt, reap idle transcoders
-//              now rather than at their next sweep, ask V8 for a GC when the
-//              process was started with --expose-gc. Logged, and reported to
-//              the admin's Health card.
-//   hard heal  (memory still climbing after a soft heal, or the loop stuck):
-//              a clean exit (lib/shutdown.js: stores flushed, viewers told)
-//              with the code that means "the watchdog is restarting me" —
-//              whatever supervises the server (the keeper, pm2, systemd:
-//              lib/supervisor.js) starts it again on the same code in a few
-//              seconds. Bare `node server.js` logs the verdict and keeps
-//              running, since nothing would bring it back.
+//   soft heal     memory over softRss, or the loop sluggish: drop the caches
+//                 that can be rebuilt, collect garbage. Costs nobody anything.
+//   quiet restart memory has stayed over restRss: restart — at the first
+//                 moment nobody has been watching for ten minutes, at most
+//                 twice a day. While somebody watches, nothing happens.
+//   hard heal     the machine itself is at risk (memory over hardRss, V8's own
+//                 heap nearly full — it would crash — or the machine almost
+//                 out of memory because of this process), or the event loop
+//                 stuck: restart now.
+//
+// A restart is a clean exit (lib/shutdown.js: stores flushed, clients told)
+// with the code that means "the watchdog is restarting me"; whatever
+// supervises the server (the keeper, pm2, systemd: lib/supervisor.js) starts
+// it again in a few seconds. Bare `node server.js` logs the verdict and keeps
+// running, since nothing would bring it back.
+//
+// (Until 2026-12-22 there was one fixed line, 1300 MB, and no question about
+// who was watching: production restarted itself up to seven times a day with
+// 14 GB of memory free.)
 //
 // A loop that is stuck OUTRIGHT cannot run this file's timer either: that
 // case is the keeper's, which probes /healthz from outside (lib/keeper.js).
 //
-// Thresholds sit under pm2's max_memory_restart (1500M) so the process is
-// recycled tidily instead of being killed mid-write.
+// What memory was, every ten minutes for a week, and every restart with its
+// reason, is kept in data/watchdog.json — it outlives the restart, so the
+// next question "why" has numbers.
 const os = require("os");
 
 const EVERY_MS = 20000;
 const HISTORY = 180; // an hour at 20s
-const SOFT_RSS = 1000 * 1024 * 1024;
-const HARD_RSS = 1300 * 1024 * 1024;
 const SOFT_LAG_MS = 1500;
 const HARD_LAG_MS = 6000;
 const SOFT_COOLDOWN_MS = 5 * 60 * 1000;
+const SOFT_REST_MS = 60 * 60 * 1000; // when tidying frees nothing, no need to try every five minutes
+const RESTART_GAP_MS = 15 * 60 * 1000; // between two restarts that could not wait
+const QUIET_GAP_MS = 12 * 3600 * 1000; // between two at a quiet moment
+const QUIET_FOR_MS = 10 * 60 * 1000; // nobody watching for this long
+const OVER_FOR_MS = 30 * 60 * 1000; // memory over the line for this long (not a peak)
+const RECORD_MS = 10 * 60 * 1000;
+const RECORD_MAX = 1008; // a week
+const RESTARTS_MAX = 60;
+const MB = 1048576;
 
-const history = []; // {at, rss, heapUsed, heapTotal, lagMs, ffmpeg}
+const history = []; // {at, rss, heapUsed, heapTotal, external, lagMs, ffmpeg}
 const events = []; // {at, kind, detail}
 let lastSoftAt = 0;
-let hardStrikes = 0;
+let softGap = SOFT_COOLDOWN_MS;
+let dangerStrikes = 0;
 let lagStrikes = 0;
+let overSince = 0; // memory over restRss since
+let quietSince = 0; // nobody watching since
+let waiting = null; // why a restart is waiting for a quiet moment
 let softHooks = []; // () => string | void — registered by modules with caches
 let timer = null;
 
 const supervisor = require("./supervisor");
+const memlimits = require("./memlimits");
 const supervisedBy = () => supervisor.detect();
 
+// (tests hand in their own machine)
+const deps = {
+  now: () => Date.now(),
+  memory: () => process.memoryUsage(),
+  heapLimit: () => require("v8").getHeapStatistics().heap_size_limit,
+  available: () => require("./resources").memAvailable(),
+  limits: () => memlimits.limits(),
+  busyWhy: () => require("./audience").busyWhy(),
+  supervised: supervisedBy,
+  shutdown: (o) => require("./shutdown").run(o),
+};
+
+const mb = (b) => Math.round(b / MB);
+// "1290 MB (JavaScript 380 of 430, buffers 45, the rest 815)"
+const madeOf = (m) => {
+  const native = Math.max(0, m.rss - m.heapTotal - m.external);
+  return `${mb(m.rss)} MB (JavaScript ${mb(m.heapUsed)} of ${mb(m.heapTotal)}, buffers ${mb(m.external)}, the rest ${mb(native)})`;
+};
+
 const note = (kind, detail) => {
-  events.push({ at: Date.now(), kind, detail });
+  events.push({ at: deps.now(), kind, detail });
   if (events.length > 60) events.shift();
   console.log(`[watchdog] ${kind}${detail ? ` — ${detail}` : ""}`);
 };
 
-// Modules hand in what they can drop under pressure (jit tables, remux
-// jobs idle for a while, similar-titles rows…). Each returns a short note.
+// Modules hand in what they can drop under pressure (jit tables, kept
+// answers, rows read back from the cache database…). Each returns a short note.
 const onSoftHeal = (fn) => softHooks.push(fn);
 
 // What the spawners say they're running — true on every platform — plus
@@ -84,23 +125,38 @@ const busyWithWork = () => {
   return false;
 };
 
-// One self-restart per quarter hour: a fault that comes straight back after
-// a restart (a hung mount, a baseline over the line) must not become a loop.
-const RESTART_GAP_MS = 15 * 60 * 1000;
+// ---------------------------------------------- what outlives a restart
 const restartStore = () => {
   try {
     const path = require("path");
     const config = require("../config");
     const { JsonStore } = require("./jsonstore");
-    return new JsonStore(path.join(config.DATA_DIR, "watchdog.json"), { lastRestartAt: 0 });
+    const s = new JsonStore(path.join(config.DATA_DIR, "watchdog.json"), { lastRestartAt: 0 });
+    if (!Array.isArray(s.data.memory)) s.data.memory = [];
+    if (!Array.isArray(s.data.restarts)) s.data.restarts = [];
+    return s;
   } catch {
     return null;
   }
 };
 let rstore = null;
+const store = () => rstore || (rstore = restartStore());
+
+let recordedAt = 0;
+const record = (now, m, why) => {
+  if (now - recordedAt < RECORD_MS) return;
+  recordedAt = now;
+  const s = store();
+  if (!s) return;
+  // [minutes since 1970, rss, JS used, JS total, buffers, up (min), watched?]
+  s.data.memory.push([Math.round(now / 60000), mb(m.rss), mb(m.heapUsed), mb(m.heapTotal), mb(m.external), Math.round(process.uptime() / 60), why ? 1 : 0]);
+  if (s.data.memory.length > RECORD_MAX) s.data.memory.splice(0, s.data.memory.length - RECORD_MAX);
+  s.save({ within: 60 * 1000 });
+};
 
 const softHeal = (why) => {
-  lastSoftAt = Date.now();
+  lastSoftAt = deps.now();
+  const before = deps.memory();
   const notes = [];
   for (const fn of softHooks) {
     try {
@@ -110,80 +166,134 @@ const softHeal = (why) => {
       notes.push(`hook failed: ${e.message}`);
     }
   }
-  if (typeof global.gc === "function") {
-    try { global.gc(); notes.push("gc"); } catch {}
+  // a full collection is a pause of a few tenths of a second: only when the
+  // JavaScript heap is what is large
+  if (before.heapTotal > 256 * MB) {
+    try { const ms = require("./memnudge").collect(); if (ms != null) notes.push(`garbage collected in ${ms} ms`); } catch {}
   }
-  const after = process.memoryUsage();
-  note("soft heal", `${why} · ${notes.join(", ") || "nothing to drop"} · rss now ${(after.rss / 1048576).toFixed(0)} MB`);
+  const after = deps.memory();
+  // tidying that frees next to nothing is not worth repeating every five minutes
+  softGap = before.rss - after.rss < before.rss * 0.05 ? Math.min(SOFT_REST_MS, softGap * 2) : SOFT_COOLDOWN_MS;
+  note("soft heal", `${why} · ${notes.join(", ") || "nothing to drop"} · now ${madeOf(after)}`);
 };
 
-const hardHeal = (why) => {
-  hardStrikes = 0;
+// gap: how long ago the last one must have been. Returns true when it restarts.
+const restart = (why, { gap = RESTART_GAP_MS, quiet = false } = {}) => {
+  dangerStrikes = 0;
   lagStrikes = 0;
-  if (!supervisedBy()) {
+  if (!deps.supervised()) {
     note("hard heal skipped", `${why} — not supervised, nothing would restart the server`);
-    return;
+    return false;
   }
-  rstore = rstore || restartStore();
-  const last = rstore ? rstore.data.lastRestartAt || 0 : 0;
-  if (Date.now() - last < RESTART_GAP_MS) {
-    note("restart loop suspected", `${why} — restarted ${Math.round((Date.now() - last) / 60000)} min ago, not again yet`);
-    return;
+  const s = store();
+  const last = s ? s.data.lastRestartAt || 0 : 0;
+  const now = deps.now();
+  if (now - last < gap) {
+    if (!quiet) note("restart loop suspected", `${why} — restarted ${Math.round((now - last) / 60000)} min ago, not again yet`);
+    return false;
   }
-  if (rstore) { rstore.data.lastRestartAt = Date.now(); rstore.flush(); }
+  if (s) {
+    s.data.lastRestartAt = now;
+    s.data.restarts.push({ at: now, why, quiet, up: Math.round(process.uptime()) });
+    if (s.data.restarts.length > RESTARTS_MAX) s.data.restarts.splice(0, s.data.restarts.length - RESTARTS_MAX);
+    s.flush();
+  }
   note("restarting", why);
-  try {
-    require("../realtime").broadcastAll({ type: "server_notice", message: "Aurora is restarting itself for a moment — back in a few seconds." });
-  } catch {}
   // flush now; the shutdown sequence flushes again at the very end
   try { require("./jsonstore").flushAll(); } catch {}
+  // (the shutdown sequence tells every connected device; a player that is
+  // playing carries on from what it has loaded and says nothing)
+  const { shutdown } = deps;
   setTimeout(() => {
-    require("./shutdown").run({ reason: `watchdog: ${why}`, code: supervisor.EXIT.HEAL, notice: "restart" }).catch(() => process.exit(supervisor.EXIT.HEAL));
-  }, 800);
+    Promise.resolve(shutdown({ reason: `watchdog: ${why}`, code: supervisor.EXIT.HEAL, notice: "restart" })).catch(() => process.exit(supervisor.EXIT.HEAL));
+  }, 300);
+  return true;
 };
+const hardHeal = (why) => restart(why);
 
 let lagProbeAt = 0;
 let lagMs = 0;
 const probeLag = () => {
   lagProbeAt = Date.now();
-  setTimeout(() => { lagMs = Math.max(0, Date.now() - lagProbeAt - 500); }, 500);
+  setTimeout(() => { lagMs = Math.max(0, Date.now() - lagProbeAt - 500); }, 500).unref?.();
+};
+
+// Is the machine itself at risk because of this process? -> why, or null.
+const danger = (m, l) => {
+  if (m.rss > l.hardRss) return `memory ${madeOf(m)}, over ${mb(l.hardRss)} MB`;
+  let heapLimit = 0;
+  try { heapLimit = deps.heapLimit(); } catch {}
+  if (heapLimit && m.heapUsed > heapLimit * 0.9) return `the JavaScript heap is nearly full (${mb(m.heapUsed)} of ${mb(heapLimit)} MB)`;
+  let free = null;
+  try { free = deps.available(); } catch {}
+  // (only when this process is a good part of it: restarting Aurora does not
+  // help a machine that something else has filled)
+  if (free != null && free < Math.max(150 * MB, l.total * 0.03) && m.rss > l.softRss) return `the machine has ${mb(free)} MB of memory left, Aurora holds ${madeOf(m)}`;
+  return null;
 };
 
 const tick = () => {
-  const m = process.memoryUsage();
-  const sample = { at: Date.now(), rss: m.rss, heapUsed: m.heapUsed, heapTotal: m.heapTotal, lagMs, ffmpeg: ffmpegCount() };
-  history.push(sample);
-  if (history.length > HISTORY) history.shift();
+  const now = deps.now();
+  const m = deps.memory();
+  const l = deps.limits();
   const lagNow = lagMs;
+  history.push({ at: now, rss: m.rss, heapUsed: m.heapUsed, heapTotal: m.heapTotal, external: m.external, lagMs: lagNow, ffmpeg: ffmpegCount() });
+  if (history.length > HISTORY) history.shift();
   lagMs = 0; // each strike must come from its own probe
   probeLag();
 
-  // busy with real work (probes, fingerprints): note the lag, judge nothing
-  if (busyWithWork()) { lagStrikes = 0; return; }
-  if (lagNow > HARD_LAG_MS) lagStrikes++; else lagStrikes = 0;
-  if (lagStrikes >= 3) { hardHeal(`event loop stuck (${lagMs} ms lag, 3 checks)`); lagStrikes = 0; return; }
+  let busy = null;
+  try { busy = deps.busyWhy(); } catch {}
+  if (busy) quietSince = 0;
+  else if (!quietSince) quietSince = now;
+  record(now, m, busy);
 
-  const soft = m.rss > SOFT_RSS || lagNow > SOFT_LAG_MS;
-  if (soft && Date.now() - lastSoftAt > SOFT_COOLDOWN_MS) {
-    softHeal(m.rss > SOFT_RSS ? `rss ${(m.rss / 1048576).toFixed(0)} MB` : `loop lag ${lagNow} ms`);
+  // memory at risk is acted on whatever else is going on
+  const risk = danger(m, l);
+  if (risk) dangerStrikes++; else dangerStrikes = 0;
+  if (dangerStrikes === 1) softHeal(risk);
+  if (dangerStrikes >= 3) { hardHeal(risk); return; }
+
+  // busy with real work (probes, fingerprints): note the lag, judge nothing
+  const working = busyWithWork();
+  if (!working && lagNow > HARD_LAG_MS) lagStrikes++; else lagStrikes = 0;
+  if (lagStrikes >= 3) { hardHeal(`event loop stuck (${lagNow} ms lag, 3 checks)`); return; }
+
+  const sluggish = !working && lagNow > SOFT_LAG_MS;
+  if ((m.rss > l.softRss || sluggish) && now - lastSoftAt > (sluggish ? SOFT_COOLDOWN_MS : softGap)) {
+    softHeal(m.rss > l.softRss ? `memory ${madeOf(m)}` : `loop lag ${lagNow} ms`);
   }
-  if (m.rss > HARD_RSS) hardStrikes++; else hardStrikes = 0;
-  if (hardStrikes >= 3) { hardHeal(`rss ${(m.rss / 1048576).toFixed(0)} MB for 3 checks after a soft heal`); hardStrikes = 0; }
+  if (m.rss <= l.softRss) softGap = SOFT_COOLDOWN_MS;
+
+  if (m.rss <= l.restRss) { overSince = 0; waiting = null; return; }
+  if (!overSince) overSince = now;
+  if (now - overSince < OVER_FOR_MS || !deps.supervised()) return;
+  const why = `memory has stayed over ${mb(l.restRss)} MB: ${madeOf(m)}`;
+  if (busy || now - quietSince < QUIET_FOR_MS) {
+    if (!waiting) note("restart waits for a quiet moment", why);
+    waiting = why;
+    return;
+  }
+  if (restart(`${why}; nobody is watching`, { gap: QUIET_GAP_MS, quiet: true })) waiting = null;
 };
 
 const start = () => {
   if (timer) return;
+  const l = deps.limits();
   probeLag();
   timer = setInterval(tick, EVERY_MS);
   timer.unref?.();
-  note("armed", `soft at ${SOFT_RSS / 1048576} MB / ${SOFT_LAG_MS} ms lag, restart at ${HARD_RSS / 1048576} MB${supervisedBy() ? ` (supervised by ${supervisedBy()})` : " (not supervised: log only)"}`);
+  note("armed", `tidy up over ${mb(l.softRss)} MB or ${SOFT_LAG_MS} ms lag; restart at a quiet moment over ${mb(l.restRss)} MB, at once over ${mb(l.hardRss)} MB (this ${l.container ? "container" : "machine"} has ${mb(l.total)} MB)${supervisedBy() ? `, supervised by ${supervisedBy()}` : " — not supervised: log only"}`);
 };
 
 const status = () => {
-  const m = process.memoryUsage();
+  const m = deps.memory();
+  const l = deps.limits();
+  const s = rstore;
   return {
-    now: { rss: m.rss, heapUsed: m.heapUsed, heapTotal: m.heapTotal, lagMs, ffmpeg: ffmpegCount(), uptimeSec: Math.floor(process.uptime()), load: os.loadavg() },
-    thresholds: { softRss: SOFT_RSS, hardRss: HARD_RSS, softLagMs: SOFT_LAG_MS, hardLagMs: HARD_LAG_MS },
+    now: { rss: m.rss, heapUsed: m.heapUsed, heapTotal: m.heapTotal, external: m.external, native: Math.max(0, m.rss - m.heapTotal - m.external), lagMs, ffmpeg: ffmpegCount(), uptimeSec: Math.floor(process.uptime()), load: os.loadavg() },
+    thresholds: { softRss: l.softRss, restRss: l.restRss, hardRss: l.hardRss, total: l.total, softLagMs: SOFT_LAG_MS, hardLagMs: HARD_LAG_MS },
+    waiting, // a restart that waits until nobody is watching, and why
     pm2: !!supervisedBy(), // the name the admin page has always read: "something restarts it"
     supervisor: (() => {
       let boots = [];
@@ -193,7 +303,15 @@ const status = () => {
     lastSoftAt: lastSoftAt || null,
     history: history.slice(-90),
     events: events.slice(-20),
+    // the week, by the hour: [minute, rss, JS used, JS total, buffers (MB), up (min), watched]
+    week: s ? s.data.memory.filter((_, i, a) => (a.length - 1 - i) % 6 === 0) : [],
+    restarts: s ? s.data.restarts.slice(-20) : [],
   };
 };
 
-module.exports = { start, status, softHeal, hardHeal, onSoftHeal, _internals: { tick, history, events } };
+const _reset = () => {
+  history.length = 0; events.length = 0;
+  lastSoftAt = 0; softGap = SOFT_COOLDOWN_MS; dangerStrikes = 0; lagStrikes = 0; overSince = 0; quietSince = 0; waiting = null; recordedAt = 0; lagMs = 0;
+};
+
+module.exports = { start, status, softHeal, hardHeal, onSoftHeal, _internals: { tick, history, events, deps, _reset, setStore: (s) => { rstore = s; }, setLag: (ms) => { lagMs = ms; } } };

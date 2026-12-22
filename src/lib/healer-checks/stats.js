@@ -326,7 +326,7 @@ const checkMemTrend = async (ctx = {}) => {
   const w = ctx.watchdog || require("../watchdog").status();
   const ring = ctx.ring || require("../../telemetry").ring;
   const hist = ctx.history || require("../watchdog")._internals.history;
-  const hardMB = Math.round(w.thresholds.hardRss / 1048576);
+  const hardMB = Math.round((w.thresholds.restRss || w.thresholds.hardRss) / 1048576); // where it plans a restart
   const m = memTrend(ring, hardMB, now);
   const lags = hist.map((h) => h.lagMs);
   const lag95 = pct(lags, 95);
@@ -335,7 +335,7 @@ const checkMemTrend = async (ctx = {}) => {
   const ffAvg = ff.length ? ff.reduce((a, b) => a + b, 0) / ff.length : 0;
   const findings = [];
   if (m.leak) {
-    findings.push({ level: "warn", title: "Memory is climbing steadily", text: `Aurora's memory has been rising by about ${m.slopeMBh} MB an hour and will reach the line where it restarts itself in roughly ${m.etaH} hours. Nothing is wrong yet; a restart at a quiet moment resets it.`, evidence: `${m.head} MB → ${m.tail} MB over the last hours · restart line ${hardMB} MB`, press: pressFor("restart") });
+    findings.push({ level: "warn", title: "Memory is climbing steadily", text: `Aurora's memory has been rising by about ${m.slopeMBh} MB an hour and will reach the line where it restarts itself (when nobody is watching) in roughly ${m.etaH} hours. Nothing is wrong yet.`, evidence: `${m.head} MB → ${m.tail} MB over the last hours · restart line ${hardMB} MB`, press: pressFor("restart") });
   }
   if (lags.length >= 30 && lag95 != null && lag95 >= w.thresholds.softLagMs) {
     findings.push({ level: "warn", title: "The server has been sluggish for a while", text: `In the last hour Aurora was more than ${fmtMs(lag95)} behind on one check in twenty. Pages and seeks feel slow when that happens.`, evidence: `event-loop lag p95 ${fmtMs(lag95)} over ${lags.length} samples`, press: pressFor("sweep-streams") });
