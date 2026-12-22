@@ -206,7 +206,7 @@ ui.test("Home paints from the kept copy before /api/home answers, and the new an
   await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
   await page.waitForTimeout(700);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
-  await page.waitForTimeout(500);
+  await atEase(page);
   const recsNow = await shelfTitles(page, "recs");
   const recsB = b.rows.find((r) => r.id === "recs").items.map((x) => x.title);
   if (focused) {
