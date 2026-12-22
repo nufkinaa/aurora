@@ -160,6 +160,7 @@ ui.test("My List on a phone: Edit takes several off at once, with one Undo", { v
 
 ui.test("Help me choose: one title with its reason, another at a press, the one before it again, and the same one after Back", async ({ page, goto, signIn, freshProfile }) => {
   const show = (i) => ({ ...film(200 + i), type: "show", title: `Series ${i}` });
+  await page.route(/\/img\/x\.jpg/, (route) => route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="9"/>' }));
   await page.route(/\/api\/profiles\/[^/]+\/home|\/api\/home/, async (route) => {
     const res = await route.fetch();
     const body = await res.json();

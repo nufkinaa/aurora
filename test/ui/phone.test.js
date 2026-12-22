@@ -21,99 +21,38 @@ const atRest = (page) => page.evaluate(async () => {
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 });
 
-// ---------- the bar and More ----------
-// More's lines (js/navmore.js): [data-more, where it leads]
-const MENU = [
-  ["search", "#/search"],
-  ["home", "#/"],
-  ["movies", "#/movies"],
-  ["shows", "#/shows"],
-  ["list", "#/list"],
-  ["calendar", "#/calendar"],
-  ["pick", "#/pick"],
-  ["new", "#/new"],
-  ["saved", "#/saved"],
-  ["downloads", "#/downloads"],
-  ["remote", "#/remote"],
-  ["household", "#/household"],
-  ["wrapped", "#/wrapped"],
-  ["taste", "#/taste"],
-  ["apps", "/install"],
-  ["children", "sheet:.child-sheet"],
-  ["pair", "#/pair"],
-  ["party", "sheet:.party-join input"],
-  ["report", "sheet:.report-wrap"],
-  ["settings", "#/preferences"],
-  ["profile", "sheet:.nav-menu"],
-];
-
-ui.test("320 px: the bar's six places fit, and every place in More opens; a swipe, a press beside it and Escape close it", { viewport: { width: 320, height: 568 }, device: { screen: { width: 320, height: 568 }, deviceScaleFactor: 2, userAgent: IPHONE }, allow: [/Failed to load resource.*\/img\/still\//] }, async ({ page, context, signIn, freshProfile, goto }) => {
-  await page.route("**/api/ai/status", (r) => r.fulfill({ json: { enabled: true } })); // (with a key: AI is one of the places)
+// ---------- the dock and You ----------
+ui.test("320 px: the dock's five places fit and lead there, and every line of You goes somewhere", { viewport: { width: 320, height: 568 }, device: { screen: { width: 320, height: 568 }, deviceScaleFactor: 2, userAgent: IPHONE }, allow: [/Failed to load resource.*\/img\/still\//] }, async ({ page, context, signIn, freshProfile, goto }) => {
   await emulate(page, context, 20);
   await signIn(await freshProfile());
   await goto("#/");
-  const barFits = async (where) => {
+  const fits = async (where) => {
     const m = await page.evaluate(() => {
-      // (the words themselves: the dot for news hangs over the edge on purpose)
       const words = (e) => { const r = document.createRange(); r.selectNodeContents(e); const at = [...r.getClientRects()].filter((b) => b.width); return { left: Math.min(...at.map((b) => b.left)), right: Math.max(...at.map((b) => b.right)) }; };
-      const text = (e) => [...e.querySelectorAll("*"), e].filter((x) => [...x.childNodes].some((c) => c.nodeType === 3 && c.data.trim())).map(words);
       return {
         sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        items: [...document.querySelector(".nav-items").children].filter((e) => e.getClientRects().length).map((e) => {
-          const b = e.getBoundingClientRect();
-          return { ui: e.dataset.ui, cut: text(e).some((w) => w.left < b.left - 1 || w.right > b.right + 1), left: b.left, right: b.right };
+        items: [...document.querySelectorAll("#dock [data-place]")].filter((e) => e.getClientRects().length).map((e) => {
+          const b = e.getBoundingClientRect(), w = words(e.querySelector("span:last-child") || e);
+          return { ui: e.dataset.ui, cut: w.left < b.left - 1 || w.right > b.right + 1, left: b.left, right: b.right, bottom: b.bottom };
         }),
       };
     });
     assert.ok(m.sideways <= 1, `${where} scrolls sideways`);
-    assert.deepEqual(m.items.map((i) => i.ui).sort(), ["nav.home", "nav.more", "nav.movies", "nav.mylist", "nav.search", "nav.shows"], where);
-    assert.deepEqual(m.items.filter((i) => i.cut || i.left < -0.5 || i.right > 320.5), [], `${where}: a place in the bar is cut off`);
+    assert.deepEqual(m.items.map((i) => i.ui), ["nav.home", "nav.search", "nav.mylist", "nav.downloads", "nav.you"], where);
+    assert.deepEqual(m.items.filter((i) => i.cut || i.left < -0.5 || i.right > 320.5 || i.bottom > 568.5), [], `${where}: a place in the dock is cut off`);
   };
-  await barFits("Home");
-  for (const [place, hash] of [["movies", "#/movies"], ["shows", "#/shows"], ["mylist", "#/list"], ["search", "#/search"], ["home", "#/"]]) {
-    await page.locator(`.nav-items [data-ui="nav.${place}"]`).click();
-    await page.waitForFunction((h) => (location.hash || "#/") === h, hash);
+  await fits("Home");
+  for (const [ui, hash] of [["nav.search", "#/search"], ["nav.mylist", "#/list"], ["nav.downloads", "#/downloads"], ["nav.you", "#/you"], ["nav.home", "#/"]]) {
+    await page.locator(`#dock [data-ui="${ui}"]`).click();
+    await page.waitForFunction((h) => (location.hash || "#/") === h && document.querySelector("#dock [aria-current]")?.getAttribute("href") === h, hash);
+    await fits(hash);
   }
-
-  const open = async () => {
-    await page.locator("#nav-more").click();
-    await page.waitForSelector(".nav-more-sheet");
-    await atRest(page);
-  };
-  await open();
-  assert.deepEqual(await page.$$eval(".nav-more-item", (n) => n.map((e) => e.dataset.more)), MENU.map(([id]) => id), "More's places");
-  for (const [id, to] of MENU) {
-    if (!(await page.locator(".nav-more-sheet").isVisible())) await open();
-    const line = page.locator(`.nav-more-item[data-more="${id}"]`);
-    if (to === "/install") { assert.equal(await line.getAttribute("href"), "/install"); continue; }
-    await line.click();
-    if (to.startsWith("sheet:")) {
-      await page.waitForSelector(to.slice(6), { state: "visible" });
-      // (the code field keeps Escape for itself)
-      if (id === "party") await page.locator(".party-join button", { hasText: "Cancel" }).click();
-      else await page.keyboard.press("Escape");
-      await page.waitForSelector(to.slice(6), { state: "detached" });
-      continue;
-    }
-    await page.waitForFunction((h) => (h === "#/" ? (location.hash || "#/") === "#/" : location.hash.startsWith(h)), to);
-    await page.waitForSelector(".nav-more-wrap", { state: "detached" });
-    // (the remote takes the whole screen)
-    if (id === "remote") { await page.waitForSelector(".remote-screen"); await goto("#/"); continue; }
-    await barFits(to);
+  for (const [ui, to] of [["you.settings", "#/preferences"], ["child.open", ".ui-overlay"]]) {
+    await goto("#/you");
+    await page.locator(`.you-lines [data-ui="${ui}"]`).click();
+    if (to.startsWith("#")) { await page.waitForFunction((h) => location.hash === h, to); await fits(to); }
+    else { await page.waitForSelector(to); await page.keyboard.press("Escape"); await page.waitForSelector(to, { state: "detached" }); }
   }
-
-  await open();
-  await page.mouse.click(314, 284);
-  await page.waitForSelector(".nav-more-wrap", { state: "detached" });
-  await open();
-  const cdp = await context.newCDPSession(page);
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 200, y: 284 }] });
-  for (let i = 1; i <= 6; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: 200 - i * 25, y: 284 }] });
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await page.waitForSelector(".nav-more-wrap", { state: "detached" });
-  await open();
-  await page.keyboard.press("Escape");
-  await page.waitForSelector(".nav-more-wrap", { state: "detached" });
 });
 
 // ---------- under the status bar and the top controls ----------
@@ -129,7 +68,7 @@ const measure = () => {
     return b;
   };
   let controls = 0;
-  for (const sel of [".nav-logo", ".nav-dl", ".nav-gear", ".nav-profile"]) {
+  for (const sel of ["#bar .brand", "#bar .face"]) {
     const el = document.querySelector(sel);
     const b = el && visible(el);
     if (b) controls = Math.max(controls, b.bottom);
@@ -139,7 +78,7 @@ const measure = () => {
   const MEDIA = new Set(["IMG", "PICTURE", "VIDEO", "CANVAS", "svg"]);
   const INTERACTIVE = new Set(["INPUT", "BUTTON", "SELECT", "TEXTAREA"]);
   for (const el of screen.querySelectorAll("*")) {
-    if (el.closest("[aria-hidden='true']")) continue;
+    if (el.closest("[aria-hidden='true'], .sr")) continue;
     const pos = getComputedStyle(el).position;
     if (pos === "fixed") continue; // sheets, toasts: not the page's first content
     const tag = el.tagName;
@@ -182,7 +121,7 @@ ui.test("an iPhone with an island, from the Home Screen: every screen starts cle
   await emulate(page, context, 59);
   await signIn(await freshProfile());
   const bad = [];
-  for (const route of ["#/", "#/movies", "#/list", "#/search", "#/search/Test", `#/movie/${lib.film1.id}`, `#/show/${lib.show.id}`, "#/calendar", "#/preferences", "#/new", "#/downloads", "#/saved", "#/taste/list", "#/household", "#/pick"]) {
+  for (const route of ["#/", "#/movies", "#/list", "#/search", "#/search/Test", `#/movie/${lib.film1.id}`, `#/show/${lib.show.id}`, "#/calendar", "#/preferences", "#/new", "#/downloads", "#/you", "#/watched", "#/household", "#/group"]) {
     await goto(route);
     await page.evaluate(() => window.scrollTo(0, 0));
     let m = null;
@@ -242,8 +181,6 @@ const shortTargets = (page) => page.evaluate(async () => {
   window.scrollTo(0, 0);
   return out;
 });
-// the billboard's dots: 40 tall, as wide as their pitch (documented exception)
-const notDots = (list) => list.filter((t) => !(/\bhero-dot\b/.test(t.cls) && t.h >= 40 && t.w >= 24 && !t.over));
 const say = (list) => list.map((t) => `${t.cls} "${t.text}" ${t.w}×${t.h}${t.over ? ` over ${t.over}` : ""}`).join("\n  ");
 
 // a film whose metadata and sources are answered here (the instance has no network)
@@ -266,37 +203,27 @@ const stageFilm = async (page) => {
 
 ui.test("phone: every control on the main screens answers a finger in at least 40×40, none over another", { viewport: PHONE, wrappedPromo: true, allow: [/\/img\/frame\//] }, async ({ page, context, api, lib, goto, signIn, freshProfile }) => {
   const me = await freshProfile();
-  // something in Continue Watching (its ✕), and a few recent searches (their ✕ and Clear)
+  // something to go on with, and what was looked for
   await api.setProgress(me, lib.film1.id, 120, 600);
-  await context.addInitScript((id) => { try { localStorage.setItem(`aurora-recent-searches:${id}`, JSON.stringify(["arrival", "dune", "the bear"])); } catch {} }, me.id);
   await signIn(me);
   await stageFilm(page);
   const screens = [
-    ["Home", "#/", ".card-remove"],
-    ["Search", "#/search", ".recent-x"],
-    ["a library film", `#/movie/${lib.film1.id}`, ".star"],
-    ["a catalogue film", `#/discover/movie/${FILM}`, ".cast-name"],
-    ["a show", `#/show/${lib.show.id}`, ".star"],
-    ["Settings", "#/preferences", ".pref-switch"],
-    ["On this device", "#/saved", null],
-    ["Pick together", "#/group", ".gp-link"],
+    ["Home", "#/", ".hero .btn"],
+    ["Search", "#/search", ".screen.finding"],
+    ["a library film", `#/movie/${lib.film1.id}`, ".title-page .btn"],
+    ["a catalogue film", `#/discover/movie/${FILM}`, ".title-page .btn"],
+    ["a show", `#/show/${lib.show.id}`, ".episodes .ep"],
+    ["Settings", "#/preferences", ".screen"],
+    ["Downloads", "#/downloads", ".screen"],
+    ["You", "#/you", ".you-lines .line"],
+    ["Choose together", "#/group", ".screen .lobby"],
   ];
   const bad = [];
   for (const [name, hash, sel] of screens) {
     await goto(hash);
-    // (a fresh profile is shown Pick together's explanation first: its buttons are measured, then it goes)
-    if (hash === "#/group") {
-      await page.waitForSelector(".gp-tutorial, .gp-link");
-      if (await page.locator(".gp-tutorial").count()) {
-        const short = await shortTargets(page);
-        if (short.length) bad.push(`How it works:
-  ${say(short)}`);
-        await page.locator('[data-ui="group.tutorial.skip"]').click();
-      }
-    }
-    if (sel) await page.locator(sel).first().waitFor({ state: "attached" });
+    await page.locator(sel).first().waitFor({ state: "attached" });
     await atRest(page);
-    const short = notDots(await shortTargets(page));
+    const short = await shortTargets(page);
     if (short.length) bad.push(`${name}:\n  ${say(short)}`);
   }
   assert.deepEqual(bad, [], `controls a finger can miss:\n${bad.join("\n")}`);

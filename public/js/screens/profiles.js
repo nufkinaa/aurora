@@ -225,7 +225,7 @@ export const showProfileGate = (onChosen, { dismissable = false, pick = null } =
   const face = (p, big = false) => el("button", {
     type: "button", class: `door-face focusable${big ? " big" : ""}${p.locked ? " locked" : ""}`, "data-ui": "profile.pick",
     onclick: (e) => open(p, e.currentTarget),
-  }, faceOf(p), el("span", { class: "door-name", dir: "auto" }, p.name));
+  }, faceOf(p), el("span", { class: "door-name", dir: "auto" }, p.name, p.kids ? el("small", {}, "Children") : null));
 
   const paint = () => {
     const all = [...state.profiles].sort((a, b) => (a.name || "").localeCompare(b.name || ""));

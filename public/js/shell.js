@@ -81,6 +81,7 @@ const light = (box) => {
 
 // ---------- your face, and what is on its way ----------
 export const paintFace = (profile) => {
+  dock.classList.toggle("kids", !!profile?.kids); // (Children mode has no downloads)
   for (const a of $$(".face .avatar")) {
     a.replaceChildren();
     if (!profile) continue;

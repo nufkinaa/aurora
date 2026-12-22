@@ -146,7 +146,7 @@ route("/preferences/:group", (root, p) => import("./screens/preferences.js").the
 route("/you", lazy("./screens/you.js", "renderYou"));
 route("/wrapped", lazy("./screens/wrapped.js", "renderWrapped"));
 route("/taste", lazy("./screens/taste.js", "renderTaste"));
-route("/choose", lazy("./screens/choose.js", "renderChoose")); // "Help me choose": three, each with why
+route("/choose", lazy("./screens/choose.js", "renderChoose")); // "Help me choose": one title, and why
 // (addresses from before: the AI page's questions are asked in Search now)
 for (const [was, now] of [["/pick", "#/choose"], ["/surprise", "#/choose"], ["/ai", "#/search"], ["/settings", "#/preferences"]]) route(was, () => location.replace(now));
 route("/new", lazy("./screens/whatsnew.js", "renderWhatsNew"));

@@ -41,7 +41,7 @@ const ROUTES = (lib) => ({
   "/discover/:type/:id": { hash: "#/discover/movie/tt0000001", selector: ".screen.title-page .empty .btn" },
   "/preferences": { hash: "#/preferences", text: "Settings" },
   "/settings": { hash: "#/settings", lands: "#/preferences", text: "Settings" },
-  "/you": { hash: "#/you", text: "Settings" },
+  "/you": { hash: "#/you", lands: null, text: "Settings" }, // (on a wide screen: Settings itself)
   "/preferences/:group": { hash: "#/preferences/devices", text: "Devices" },
   "/wrapped": { hash: "#/wrapped", selector: ".screen.wrapped" }, // (an empty year, or the show)
   "/taste": { hash: "#/taste", text: "Tap a few you loved" },

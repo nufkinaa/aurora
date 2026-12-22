@@ -17,6 +17,7 @@ html.door { overflow: hidden; } html.door #app { opacity: 0; }
 .door-foot > * { pointer-events: auto; min-height: 44px; padding: 0 10px; } .door-foot > a { display: grid; place-items: center; }
 
 /* the faces */
+.door-name small { display: block; margin-top: 2px; font-size: .84rem; font-weight: 540; letter-spacing: 0; color: var(--ink-3); }
 .door-page { grid-row: 2; width: 100%; max-width: 980px; display: grid; justify-items: center; } .door-page[hidden] { display: none; } .door-page:focus { outline: none; }
 .door-face { display: grid; justify-items: center; align-content: start; gap: 12px; width: 124px; border-radius: 22px; color: var(--ink-2); transition: color 160ms; }
 .door-face .avatar { width: 92px; height: 92px; border-radius: 30px; font-size: 46px; transition: transform 260ms var(--ease), box-shadow 200ms; }
