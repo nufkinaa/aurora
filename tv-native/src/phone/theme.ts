@@ -7,7 +7,6 @@ export {track};
 
 export const colors = {
   bg: shared.bg,
-  bgRaised: shared.bgRaised,
   // the ground of a picture that has not arrived
   picture: shared.picture,
   text: shared.text,
@@ -82,7 +81,6 @@ export const size = {
   tap: 44,
   button: 54,
   buttonSmall: 42,
-  buttonSheet: 52,
   iconButton: 46,
   field: 52,
   // the one field of a question on the door

@@ -9,8 +9,6 @@
 //        on unless switched off — it follows them to every device)
 // → the toast's text, or null (nothing to say). What the language check found
 // (langLine) is said even with the switch off: it is about what they asked for.
-export const READY_LABEL = "Tell me when it's ready";
-export const READY_NOTE = 'When something you asked for has downloaded, Aurora says so — on every device you use.';
 
 type ReadyJob = {
   status?: string;

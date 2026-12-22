@@ -202,11 +202,3 @@ export const afterPush = (rec: PersonRecord, sent: Partial<PersonPrefs>, answer:
   }
   return {v: v as Partial<PersonPrefs>, dirty: rec.dirty.filter(k => !settled.includes(k)), gen: rec.gen};
 };
-
-// ---- the subtitle language, in words ----
-export const SUB_LANG_LABEL: Record<SubLang, string> = {
-  any: 'First available',
-  he: 'Hebrew',
-  en: 'English',
-  ru: 'Russian',
-};

@@ -68,15 +68,6 @@ export const SUB_STYLE_LABELS: {[K in SubStyleKey]: Record<string, string>} = {
   subWeight: {normal: 'Regular', bold: 'Bold'},
   subPos: {lower: 'Lower', raised: 'Raised'},
 };
-// Settings' rows (the player's menu uses SUB_STYLE_NAMES): label and note.
-export const SUB_STYLE_SETTINGS: Record<SubStyleKey, [string, string | null]> = {
-  subSize: ['Subtitle size', null],
-  subColor: ['Text colour', null],
-  subBg: ['Background', 'Shadow and outline keep the text readable without a box.'],
-  subOpacity: ['Box opacity', 'How dark the box is.'],
-  subWeight: ['Text weight', null],
-  subPos: ['Position', 'Raised keeps them clear of words burnt into the picture.'],
-};
 export const SUB_COLORS: Record<SubColor, string> = {white: '#ffffff', yellow: '#ffe14d', cyan: '#5ee7ff', green: '#7dff8f'};
 
 export const validStyle = (k: SubStyleKey, v: unknown): boolean => (SUB_STYLE_CHOICES[k] as unknown[]).includes(v);

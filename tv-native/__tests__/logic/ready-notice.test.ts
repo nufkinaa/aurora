@@ -1,6 +1,6 @@
 // "Tell me when it's ready" on the TV and the phone (src/readyNotice.ts): the
 // same cases as the website's (test/ready-notice.test.js in the server's tests).
-import {readyText, READY_LABEL, READY_NOTE} from '../../src/readyNotice';
+import {readyText} from '../../src/readyNotice';
 
 const done = {status: 'done', mine: true, libraryId: 'lib1', seenAt: null, smart: false, label: 'Film', title: 'Film'};
 const LANG = "This copy doesn't say its language — report it again if it's wrong.";
@@ -25,9 +25,5 @@ describe('readyText', () => {
     expect(readyText({...done, seenAt: '2026-11-06T10:00:00Z'}, true)).toBeNull();
     expect(readyText({...done, smart: true}, true)).toBeNull();
     expect(readyText(null, true)).toBeNull();
-  });
-  test('the Settings wording', () => {
-    expect(READY_LABEL).toBe("Tell me when it's ready");
-    expect(READY_NOTE).toBe('When something you asked for has downloaded, Aurora says so — on every device you use.');
   });
 });
