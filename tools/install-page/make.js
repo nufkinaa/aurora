@@ -337,7 +337,7 @@ const WIDE = [480, 800, 1280, 1920];
 const TALL = [420, 840];
 const publish = (name) => {
   fs.mkdirSync(OUT, { recursive: true });
-  const crop = name === "phone" ? "crop=iw:iw/0.6:0:0," : ""; // (a phone's screen from the top, as tall as its neighbour)
+  const crop = name === "phone" ? "crop=iw:min(ih\\,iw/0.6):0:0," : ""; // (a phone's screen from the top, as tall as its neighbour)
   const avif = (raw, w, out) => ff(["-i", raw, "-vf", `${crop}scale=${w}:-2:flags=lanczos,format=yuv420p`, "-c:v", "libaom-av1", "-still-picture", "1", "-crf", w >= 1000 ? "24" : "22", "-b:v", "0", "-cpu-used", "4", out]);
   const wide = path.join(RAW, `${name}-wide.png`);
   for (const w of name === "phone" ? [480, 800] : WIDE) avif(wide, w, path.join(OUT, `${name}-wide-${w}.avif`));
