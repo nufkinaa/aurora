@@ -25,17 +25,17 @@ test("an unquoted url() and a string holding a comment opener survive", () => {
   assert.strictEqual(minify(css), css);
 });
 
-test("the real sheets bundle with only the six file markers left as comments", () => {
+test("the real sheets bundle with only the file markers left as comments", () => {
   const dir = path.join(__dirname, "..", "public", "css");
   const { css, hash } = get(dir);
   assert.strictEqual((css.match(/\/\*/g) || []).length, ORDER.length);
   assert.match(hash, /^[0-9a-f]{10}$/);
   // every data URI in the sources is in the bundle
   const count = (s) => (s.match(/url\(["']?data:/g) || []).length;
-  const raw = ORDER.map((f) => fs.readFileSync(path.join(dir, f), "utf8")).join("\n");
+  const raw = ORDER.filter((f) => fs.existsSync(path.join(dir, f))).map((f) => fs.readFileSync(path.join(dir, f), "utf8")).join("\n");
   assert.strictEqual(count(css), count(raw));
-  // and the cascade order is the load order index.html always used
-  assert.ok(css.indexOf("/* tokens.css */") < css.indexOf("/* glass.css */"));
+  // and the tokens come first
+  assert.ok(css.indexOf("/* n/tokens.css */") >= 0 && css.indexOf("/* n/tokens.css */") < css.indexOf("/* n/shell.css */"));
 });
 
 // ---------- compressed once per version ----------
@@ -48,6 +48,7 @@ test("the real sheets bundle with only the six file markers left as comments", (
   require("node:test").test("compressed(): the bundle's own bytes, made once per version, remade when a sheet changes", () => {
     const dir = fsx.mkdtempSync(pathx.join(osx.tmpdir(), "aurora-css-"));
     try {
+      fsx.mkdirSync(pathx.join(dir, "n"));
       for (const f of bundle.ORDER) fsx.writeFileSync(pathx.join(dir, f), `.${f.replace(/\W/g, "")} { color: red; margin: 0 auto; }\n`.repeat(40));
       const { css, hash } = bundle.get(dir);
       const br = bundle.compressed(dir, "br");

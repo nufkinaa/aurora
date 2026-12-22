@@ -148,7 +148,44 @@ ui.test("the recipient's row — From…, + to My List, the peek's note, Not for
 // card overlaps, who-recommended takes up to two lines, Hebrew keeps its
 // own direction; a picker with many people keeps its title and Send on
 
-ui.test("You sent — what became of each; Settings → Recommendations: mute, off, What you sent", { viewport: DESKTOP }, async ({ page, goto, signIn, api, lib }) => {
+ui.test("a recommendation's own menu: No more from Avi, taken back with Undo; the next one from Avi does not come", { viewport: PHONE }, async ({ page, goto, signIn, api, lib }) => {
+  const dana = await person(api, "Dana");
+  const avi = await person(api, "Avi");
+  const muted = async () => (await api.get(`/api/profiles/${dana.id}/household/settings`)).people.find((p) => p.id === avi.id).muted;
+  const until = async (fn) => { for (let i = 0; i < 100; i++) { if (await fn()) return; await page.waitForTimeout(100); } throw new Error("never"); };
+  await send(api, avi, [dana], { id: lib.film1.id }, "Watch this");
+  await signIn(dana);
+  await goto("#/household");
+  const card = page.locator("#app .card", { hasText: "Test Film One" }).first();
+  const mute = async () => { await card.locator(".card-more").click(); await page.locator(".menu-line", { hasText: `No more from ${avi.name}` }).click(); await card.waitFor({ state: "detached" }); };
+  await mute();
+  await until(muted);
+  await page.locator("#toasts .toast button", { hasText: "Undo" }).click();
+  await until(async () => !(await muted()));
+  await card.waitFor();
+  await mute();
+  await until(muted);
+});
+
+ui.test("Settings: recommendations off and on again, and somebody muted is heard from again", { viewport: PHONE }, async ({ page, goto, signIn, api }) => {
+  const dana = await person(api, "Dana");
+  const avi = await person(api, "Avi");
+  const settings = () => api.get(`/api/profiles/${dana.id}/household/settings`);
+  const until = async (fn) => { for (let i = 0; i < 100; i++) { if (await fn()) return; await page.waitForTimeout(100); } throw new Error("never"); };
+  await api.post(`/api/profiles/${dana.id}/household/settings`, { muted: [avi.id] });
+  await signIn(dana);
+  await goto("#/preferences/watching");
+  const sw = page.locator('[data-ui="settings.recommend"]');
+  await sw.click();
+  await until(async () => (await settings()).on === false);
+  await sw.click();
+  await until(async () => (await settings()).on === true);
+  await page.locator('[data-ui="settings.link"]', { hasText: "People you muted" }).click();
+  await page.locator(".modal", { hasText: avi.name }).locator('[data-ui="settings.hh.mute"]').click();
+  await until(async () => !(await settings()).people.find((p) => p.id === avi.id).muted);
+});
+
+ui.test("You sent — what became of each", { viewport: DESKTOP }, async ({ page, goto, signIn, api, lib }) => {
   const dana = await person(api, "Dana");
   const avi = await person(api, "Avi");
   const ben = await person(api, "Ben");
@@ -157,33 +194,11 @@ ui.test("You sent — what became of each; Settings → Recommendations: mute, o
   await api.post(`/api/profiles/${avi.id}/watchlist`, { itemId: lib.film1.id });
   await api.setProgress(ben, lib.film1.id, 59, 60);
   await signIn(dana);
-  await goto("#/preferences");
-  const more = page.locator(".pref-more-toggle");
-  if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
-  const section = page.locator(".pref-section", { has: page.locator(".hh-prefs") });
-  await section.scrollIntoViewIfNeeded();
-  assert.match(await section.innerText(), /Recommendations from the household/);
-  assert.match(await section.innerText(), /Mute someone and their recommendations stop reaching you\. They aren't told\./);
-  // mute Avi
-  await section.locator('[data-ui="settings.hh.mute"]', { hasText: avi.name }).click();
-  await page.waitForFunction((name) => [...document.querySelectorAll('.hh-prefs [data-ui="settings.hh.mute"]')].some((b) => b.textContent === `${name} · Muted`), avi.name);
-  const s1 = await api.get(`/api/profiles/${dana.id}/household/settings`);
-  assert.ok(s1.people.find((p) => p.id === avi.id).muted);
-  await shot(page, "desktop-12-settings");
-  // off, and on again
-  const sw = section.locator('[role="switch"]');
-  await sw.click();
-  await page.waitForFunction(() => document.querySelector('.hh-prefs [role="switch"]').getAttribute("aria-checked") === "false");
-  assert.equal((await api.get(`/api/profiles/${dana.id}/household/settings`)).on, false);
-  await sw.click();
-  await page.waitForFunction(() => document.querySelector('.hh-prefs [role="switch"]').getAttribute("aria-checked") === "true");
-  // What you sent
-  await section.locator(".pref-link", { hasText: "What you sent" }).click();
-  await page.waitForSelector("#app .screen.household .hh-sent .hh-st");
-  const st = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll(".hh-st")].map((li) => [li.querySelector(".hh-st-name").textContent, li.querySelector(".hh-st-word").textContent])));
-  assert.equal(st[avi.name], "In their list");
-  assert.equal(st[ben.name], "Watched");
-  assert.equal(st[eve.name], "Sent");
+  await goto("#/household/sent");
+  const label = await page.locator("#app .card", { hasText: "Test Film One" }).first().getAttribute("aria-label");
+  assert.match(label, new RegExp(`${avi.name} has it in their list`));
+  assert.match(label, new RegExp(`${ben.name} has watched it`));
+  assert.match(label, new RegExp(`${eve.name} has not looked yet`));
   await assertNoHorizontalOverflow(page, "You sent");
   await shot(page, "desktop-13-you-sent");
 });

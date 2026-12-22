@@ -13,7 +13,7 @@ const vm = require("vm");
 
 const SRC = fs.readFileSync(path.join(__dirname, "..", "public", "sw.js"), "utf8");
 
-const worker = () => {
+const worker = ({ online = true } = {}) => {
   const handlers = {};
   const store = new Map(); // url -> Response
   const net = [];
@@ -21,11 +21,11 @@ const worker = () => {
     self: { addEventListener: (type, fn) => { handlers[type] = fn; }, location: { origin: "https://aurora.test" }, registration: {}, clients: {} },
     caches: {
       match: async (req) => store.get(typeof req === "string" ? req : req.url),
-      open: async () => ({ put: async (req, res) => { store.set(typeof req === "string" ? req : req.url, res); }, keys: async () => [...store.keys()], delete: async (k) => store.delete(k) }),
+      open: async () => ({ put: async (req, res) => { store.set(typeof req === "string" ? req : req.url, res); }, keys: async () => [...store.keys()].map((url) => ({ url })), match: async (k) => store.get(k.url || k), delete: async (k) => store.delete(k.url || k) }),
       keys: async () => [],
       delete: async () => true,
     },
-    fetch: async (req) => { net.push(req.url); return new Response("fresh", { status: 200, headers: { "content-type": "image/avif", date: new Date().toUTCString(), "cache-control": "public, max-age=604800" } }); },
+    fetch: async (req) => { net.push(req.url); if (!online) throw new TypeError("Failed to fetch"); return new Response("fresh", { status: 200, headers: { "content-type": "image/avif", date: new Date().toUTCString(), "cache-control": "public, max-age=604800" } }); },
     location: { origin: "https://aurora.test" },
     URL, Request, Response, Headers, Date, Promise, JSON, console, setTimeout, clearTimeout, TextEncoder, crypto: globalThis.crypto,
   };
@@ -75,4 +75,15 @@ test("the WebP kept while the AVIF was made is asked again after its five minute
   // a day-long library cover keeps the week it always had here
   w.store.set(url, cached(2 * 24 * 3600, "public, max-age=86400"));
   assert.equal((await w.ask(url)).text, "cached");
+});
+
+test("no connection: a poster kept in one size answers for another, and never for another picture", async () => {
+  const w = worker({ online: false });
+  const here = "https://aurora.test";
+  w.store.set(`${here}/img/12ab`, cached(60, "public, max-age=604800"));
+  w.store.set(`${here}/img/ext?u=https%3A%2F%2Fpics%2Fdune.jpg&w=480`, cached(60, "public, max-age=604800"));
+  assert.equal((await w.ask(`${here}/img/12ab?w=360`)).text, "cached", "a library cover");
+  assert.equal((await w.ask(`${here}/img/ext?u=https%3A%2F%2Fpics%2Fdune.jpg&w=240`)).text, "cached", "a picture from outside");
+  assert.equal((await w.ask(`${here}/img/ext?u=https%3A%2F%2Fpics%2Fheat.jpg&w=240`)).res.type, "error", "another film's: no picture");
+  assert.equal((await w.ask(`${here}/img/99ff?w=360`)).res.type, "error");
 });

@@ -8,6 +8,7 @@
 //   recBanner(item)         "Recommended by Dana" + the notes + Not for me (title pages)
 //   addFromRec(item)        one press to My List from a recommendation
 //   dismissRec(item)        Not for me (with Undo)
+//   muteFrom(item, who)     No more from Dana (with Undo)
 //   watchArrivals()         the toast when something new arrives (main.js, once)
 import { el, icons, toast, LIST_ADDED, listFailedLine, haptic, openDialog } from "./ui.js";
 import { api } from "./api.js";
@@ -327,6 +328,24 @@ export const dismissRec = async (item, { onDone = null, onUndo = null } = {}) =>
     },
   });
   return true;
+};
+
+// No more from Dana: her recommendations stop reaching this person (she isn't told). Taken back
+// here, or later in Settings, Watching, "People you muted".
+export const muteFrom = async (item, who) => {
+  const pid = state.profile && state.profile.id;
+  if (!pid || !who.id) return;
+  const keep = async (on) => {
+    const now = ((await api.householdSettings(pid)).people || []).filter((x) => x.muted && x.id !== who.id).map((x) => x.id);
+    await api.setHouseholdSettings(pid, { muted: on ? [...now, who.id] : now });
+  };
+  try { await keep(true); } catch { toast("Couldn't do that. Try again."); return; }
+  const alone = (item.hh.from || []).length < 2;
+  if (alone && item._onDismissed) item._onDismissed();
+  toast(`No more from ${who.name}`, null, {
+    label: "Undo",
+    onClick: () => keep(false).then(() => { if (alone && item._onUndismissed) item._onUndismissed(); }, () => toast("Couldn't undo that. Try again.")),
+  });
 };
 
 // “note” — Dana, as one line in the page's direction with the note and the

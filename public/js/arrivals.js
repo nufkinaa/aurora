@@ -2,7 +2,7 @@
 // the live socket, drawn as the ring round your face, and said once when
 // something you asked for is ready.
 import { toast } from "./ui.js";
-import { state, downloads, readyDownloads } from "./state.js";
+import { state, downloads, readyToWatch } from "./state.js";
 import { api } from "./api.js";
 import { emit, onMessage } from "./ws.js";
 import { navigate } from "./router.js";
@@ -19,10 +19,9 @@ const MOVING = ["pending", "approved", "downloading"];
 // fetched ahead by itself, never lights it: nobody asked for it.)
 const paint = () => {
   const moving = [...downloads.values()].filter((j) => j.mine && !j.smart && MOVING.includes(j.status));
-  const ready = readyDownloads().filter((j) => !j.smart).length;
   paintBusy({
     share: moving.length ? moving.reduce((s, j) => s + (j.progress || 0), 0) / moving.length : null,
-    news: ready > 0 || isNews(),
+    news: readyToWatch({ fresh: true }).length > 0 || isNews(),
   });
 };
 
@@ -79,7 +78,7 @@ const catchUp = async () => {
     readFor = pid;
     failed = false;
     tries = 0;
-    if (state.downloadsFailed) heard(true);
+    if (state.downloadsFailed !== false) heard(true);
     const ids = new Set(list.map((j) => j.id));
     for (const id of [...downloads.keys()]) if (!ids.has(id)) emit({ type: "download_removed", id });
     for (const job of list) emit({ type: "download_update", job, caughtUp: true });
