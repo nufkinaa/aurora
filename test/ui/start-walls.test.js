@@ -13,7 +13,6 @@ const fs = require("fs");
 const path = require("path");
 const { suite, player, signIn: signInAs, goto: gotoOn, certificatesSeed, IDS } = require("./helpers");
 const { seed: personSeed } = require("./support/person-seed");
-const { pressAction } = require("./title-actions");
 
 const xray = personSeed()["cache/xray.json"][`t|movie|${IDS.film1}`];
 const ui = suite({
@@ -36,7 +35,7 @@ const ui = suite({
   },
 });
 
-const PRIMARY = ".detail-actions > .btn-primary";
+const PRIMARY = '[data-ui="detail.play"]';
 const REFUSED_403 = /Failed to load resource.*403/;
 const WALL_401 = /Failed to load resource.*401/;
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
@@ -268,8 +267,7 @@ ui.test("from a person's sheet to a film's page to Play: the sheet is gone, the 
   const marks = player.marks(page);
   const seen = streams(page);
   await goto(`#/movie/${lib.film1.id}`);
-  await pressAction(page, ".btn-xray"); // (behind More on a wide screen)
-  await page.locator('.xray-panel .xr-person:has(.xr-name:text-is("Nora Chris")):has(.xr-role:text-is("Director"))').first().click();
+  await page.locator(".actor", { hasText: "Nora Chris" }).first().click();
   await page.locator(".person-wrap .person-sheet .person-section").first().waitFor();
   // Details of the repackaged film, from inside the sheet
   await page.locator('.person-wrap .person-sheet .pt:has(.pt-title:text-is("Test Film Two")) .pt-card').click({ button: "right" });
@@ -278,7 +276,7 @@ ui.test("from a person's sheet to a film's page to Play: the sheet is gone, the 
   await pressPlay(page);
   await player.playing(page, { id: lib.film2.id });
   await firstFrame(marks);
-  assert.equal(await page.locator(".person-wrap, .xray-panel").count(), 0);
+  assert.equal(await page.locator(".person-wrap").count(), 0);
   assert.equal((await player.state(page)).paused, false);
   assert.deepEqual(seen.bad(), []);
 });

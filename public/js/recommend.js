@@ -35,7 +35,7 @@ export const names = (list) => {
 };
 export const fromLine = (list) => ((list || []).length ? `From ${names(list)}` : "");
 export const STATUS_WORDS = { sent: "Sent", seen: "Seen", added: "In their list", watching: "Watching", watched: "Watched" };
-export const ROW_TITLE = "Recommended by your household";
+export const ROW_TITLE = "From people you know";
 const HIDDEN_LINE = "Hidden from your recommendations";
 export const arrivalLine = (unseen) =>
   unseen.length === 1
@@ -46,7 +46,7 @@ export const arrivalLine = (unseen) =>
 const isEpisode = (item) => !!item && !!item.showId && item.type !== "show";
 // The key the server keeps a title under: its IMDb id, else its library id
 // (an episode stands for its show).
-const recKeyOf = (item) => {
+export const recKeyOf = (item) => {
   if (!item) return null;
   if (/^tt\d{4,12}$/.test(String(item.imdbId || "")) && !isEpisode(item)) return item.imdbId;
   if (isEpisode(item)) return item.showId ? `lib:${item.showId}` : null;
@@ -56,7 +56,7 @@ const recKeyOf = (item) => {
 };
 // What is sent: a library title by id (the server looks it up), a catalogue
 // title described (the same shape My List keeps for it).
-const recRefOf = (item) => {
+export const recRefOf = (item) => {
   if (!item) return null;
   if (isEpisode(item)) return item.showId ? { id: item.showId } : null;
   const id = String(item.id || "");

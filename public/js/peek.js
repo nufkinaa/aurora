@@ -178,7 +178,7 @@ const openPeek = (item, { open = null, onRemove = null } = {}) => {
 // Hold (touch and mouse alike) or right-click to do `onHold`. A hold that
 // fires swallows the click that would follow it, so the element's own press
 // never happens as well. Shared by the peek sheet and the episode card's
-// "hold for sources" (discover-detail.js).
+// "hold for sources" (title/episodes.js).
 export const attachHold = (node, onHold) => {
   let timer = null;
   let sx = 0, sy = 0;

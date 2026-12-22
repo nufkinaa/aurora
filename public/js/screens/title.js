@@ -97,7 +97,9 @@ export const renderTitle = async (root, { source, type, address }) => {
     onTv: tvLine,
     chooseEpisodes: (s) => openChooser({ title: t.title, id: t.lib && t.lib.id, imdbId: t.imdbId, poster: t.poster, seasons: t.seasons }, { from: { season: s.number, episode: s.episodes[0].episode } }),
   };
-  const tools = toolRow({ t: () => t, place, get, changed: () => changed(), openMore: (anchor, keys) => openMore(anchor, ctx, keys) });
+  let arrived;
+  const ready = new Promise((r) => { arrived = r; });
+  const tools = toolRow({ t: () => t, ready, place, get, changed: () => changed(), openMore: (anchor, keys) => openMore(anchor, ctx, keys) });
   untilLeave(tools.stop);
 
   const facts = () => {
@@ -214,6 +216,7 @@ export const renderTitle = async (root, { source, type, address }) => {
   const mine = jobOf(t, place().ep);
   if (mine && !(t.isShow ? place().ep.local : t.lib)) waiting = { ep: place().ep, job: mine };
   paintTop();
+  arrived();
   // Two lines that may be there wait a moment for their answer, so that they
   // push nothing down; later than that they go under the rest.
   const notes = el("div", { class: "notes" });

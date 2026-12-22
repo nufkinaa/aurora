@@ -35,19 +35,4 @@ ui.test("a source with nobody sharing it: after 25 s the next source is tried, b
   await page.waitForFunction(() => !location.hash.startsWith("#/play/"), null, { timeout: 15000 });
 });
 
-const src = (c, quality, seeders) => ({
-  infoHash: c.repeat(40), fileIdx: 0, filename: `Any.Film.2026.${quality}.mkv`, release: `Any.Film.2026.${quality}.WEB-DL`, provider: "test", quality, qualityLabel: quality,
-  tags: [], formats: [], cam: false, prerelease: null, hardsub: false, badge: null, warning: null, dubbed: false, seeders, sizeString: "2 GB", sizeBytes: 2e9, languages: ["EN"], pack: false,
-});
-ui.test("a source picked from a title's list opens in the player (none of them marked as the best one)", { allow: [/Failed to load resource/] }, async ({ page, signIn, freshProfile, goto }) => {
-  const FILM = "tt7700009";
-  await page.route(`**/api/discover/meta/movie/${FILM}`, (r) => r.fulfill({ json: { imdbId: FILM, type: "movie", title: "Any Film", year: 2026, synopsis: "", genres: [], cast: [], trailers: [] } }));
-  await page.route(/\/api\/torrents\/sources\?/, (r) => r.fulfill({ json: { imdbId: FILM, streams: [src("a", "1080p", 90), src("b", "720p", 40)] } }));
-  await signIn(await freshProfile());
-  await goto(`#/discover/movie/${FILM}`, { selector: "#app .sources-section .src-card" });
-  await page.locator(".sources-section .src-stream").first().click();
-  await page.waitForSelector("#app .player video");
-  assert.match(decodeURIComponent(page.url()), /#\/play\/torrent\|a{40}\|0$/);
-});
-
 ui.run({ concurrency: 1 });

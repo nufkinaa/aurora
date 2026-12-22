@@ -263,7 +263,7 @@ ui.test("leaving returns to the screen you came from: the Back button, and the B
   await page.keyboard.press("Escape");
   await page.waitForFunction((id) => location.hash === `#/movie/${id}`, lib.film1.id);
   await page.waitForSelector(".player", { state: "detached" });
-  await page.waitForSelector(".detail-title");
+  await page.waitForSelector(".title-page .tools");
 });
 
 ui.test("Media Session carries the title and a picture; PiP is offered; AirPlay is not", async ({ page, srv, signIn, freshProfile, lib }) => {

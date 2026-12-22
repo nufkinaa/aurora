@@ -1,6 +1,6 @@
 // Household recommendations on the website (desktop and phone, both looks):
 // the recipient's Home row ("From Dana"), its menu's note and Not for me
-// (Undo), the title page's "From Dana"; "Show all recommended" only past 15 →
+// (Undo); "Show all recommended" only past 15 →
 // the page and its filter; (the Share sheet itself: title.test.js) "You sent" with what became of each; the toast when one arrives;
 // Settings → Recommendations (mute, off); a film's credits card.
 // The rules are pinned in test/household.test.js and test/household-server.test.js.
@@ -44,7 +44,7 @@ const rowCards = (page) => page.evaluate((sel) => [...document.querySelectorAll(
 for (const viewport of [DESKTOP, PHONE]) {
   const tag = `${viewport.width < 600 ? "phone" : "desktop"}`;
 
-  ui.test(`${tag}: the recipient's row — From…, + to My List, the peek's note, Not for me and Undo, the title page's line`, { viewport }, async ({ page, goto, signIn, api, lib }) => {
+  ui.test(`${tag}: the recipient's row — From…, + to My List, the peek's note, Not for me and Undo`, { viewport }, async ({ page, goto, signIn, api, lib }) => {
     const dana = await person(api, "Dana");
     const ben = await person(api, "Ben");
     const avi = await person(api, "Avi");
@@ -85,15 +85,6 @@ for (const viewport of [DESKTOP, PHONE]) {
     await page.locator("#toasts .toast", { hasText: "Hidden from your recommendations" }).locator(".toast-act").click();
     await pollPage(page, async (u) => (await (await fetch(u)).json()).items.some((i) => /^Test Film One$/.test(i.title)), `/api/profiles/${avi.id}/household`);
     await page.waitForFunction((sel) => [...document.querySelectorAll(`${sel} .row-scroller > .card`)].some((x) => /^Test Film One/.test(x.getAttribute("aria-label"))), HH_ROW);
-
-    // the title page: who, the note, Not for me
-    await goto(`#/movie/${lib.film1.id}`);
-    await page.locator(".from-them").waitFor();
-    const said = await page.locator(".from-them").innerText();
-    assert.match(said, new RegExp(`From ${ben.name} and ${dana.name}`));
-    assert.match(said, /Short, sweet and very odd/);
-    await page.locator(".from-them").getByRole("button", { name: "Not for me" }).click();
-    await toastSays(page, /Hidden from your recommendations/);
   });
 
   ui.test(`${tag}: Show all recommended — only past 15; the page, its filter, You sent`, { viewport }, async ({ page, goto, signIn, api }) => {

@@ -126,14 +126,10 @@ ui.test("a cancelled row says who did it; another version that ended offers the 
   assert.equal(await page.locator('.dl-row[data-id="666666666666"] [data-ui="downloads.retry"]').count(), 0);
   assert.equal(await page.locator('.dl-row[data-id="555555555555"] [data-ui="downloads.retry"]').count(), 1, "an ordinary download is simply asked for again");
   await page.locator('.dl-row[data-id="666666666666"] [data-ui="downloads.another"]').click();
-  const sheet = page.locator(".replace-wrap .replace-copy");
-  await sheet.waitFor();
-  await page.waitForFunction(() => /didn't come through/.test(document.querySelector(".replace-copy").innerText));
-  assert.match(await sheet.innerText(), /You cancelled it — your copy stays as it was\./);
-  assert.match(await sheet.innerText(), /That was: Test\.Film\.One\.BONE \(1080p\)/);
+  await page.getByRole("dialog", { name: "What's wrong with it?" }).waitFor();
 });
 
-ui.test("Wrong language: the sheet asks for that list, says what it left out, marks the language; the report carries the version", async ({ page, api, signIn, freshProfile, goto, lib }) => {
+ui.test("Wrong language: the list is asked for that reason, the one in the right language comes; the report carries the version", async ({ page, api, signIn, freshProfile, goto, lib }) => {
   const stream = (c, o = {}) => ({ infoHash: String(c).repeat(40), fileIdx: 0, quality: "1080p", qualityLabel: "1080p", sizeBytes: 2e9, seeders: 90, provider: "x", release: `Test.Film.One.${c}`, ...o });
   const urls = [];
   const posts = [];
@@ -154,24 +150,16 @@ ui.test("Wrong language: the sheet asks for that list, says what it left out, ma
   });
   await signIn(await freshProfile());
   await goto(`#/movie/${lib.film1.id}`);
-  await page.click('[data-ui="detail.replace"]');
-  const sheet = ".replace-wrap .replace-copy";
-  await page.click(`${sheet} [data-ui="replace.reason"]:has-text("Wrong language")`);
-  await page.waitForSelector(`${sheet} [data-ui="replace.pick"]`);
+  await page.locator('[data-ui="detail.more"]').click();
+  await page.locator('.menu [data-ui="detail.replace"]').click();
+  await page.getByRole("button", { name: "Wrong language" }).click();
+  await page.getByText("This one plays until then").waitFor();
   assert.match(urls[0], /reason=language/);
-  const text = await page.locator(sheet).innerText();
-  assert.match(text, /Versions in English first\. 2 in Russian left out\./);
-  assert.match(text, /Tried here: cancelled/);
-  assert.equal(await page.locator(`${sheet} .rc-lang`).first().innerText(), "English");
-  await page.locator(`${sheet} [data-ui="replace.pick"]`).first().click();
-  await page.waitForSelector(`${sheet} [data-ui="replace.cancel"]`);
   assert.equal(posts.length, 1);
+  assert.equal(posts[0].source.infoHash, "b".repeat(40), "the one in the right language");
   assert.ok(posts[0].context.version, "the report knows the version");
   assert.ok(posts[0].context.ua);
   assert.ok(posts[0].context.viewport);
-
-  // the first focus is Close, not Cancel: a stray Enter must not end it
-  await page.waitForFunction(() => document.activeElement && document.activeElement.textContent === "Close");
 });
 
 ui.test("a title's page: your own download can be cancelled from it, asked first; someone else's cannot", async ({ page, goto, signIn, freshProfile }) => {
@@ -183,6 +171,7 @@ ui.test("a title's page: your own download can be cancelled from it, asked first
   const cancels = await stubQueue(page, [job({ id: "888888888888", infoHash: H, progress: 0.3 })]);
   await signIn(await freshProfile());
   await goto(`#/discover/movie/${FILM}`);
+  // the page waits for it, and offers to stop
   const btn = page.locator('[data-ui="detail.download.cancel"]');
   await btn.waitFor();
   await btn.click();
@@ -192,8 +181,7 @@ ui.test("a title's page: your own download can be cancelled from it, asked first
   await sheet.locator("button", { hasText: "Keep going" }).click();
   await sheet.waitFor({ state: "detached" });
   assert.equal(cancels.length, 0);
-  // the row's Save button: the same question, for the same job
-  await page.locator(".sources-section .src-save").first().click();
+  await btn.click();
   await sheet.waitFor();
   await sheet.locator("button", { hasText: "Cancel the download" }).click();
   await page.locator('.toast:has-text("Cancelled")').first().waitFor();

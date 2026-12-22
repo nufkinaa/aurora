@@ -97,11 +97,11 @@ kidsTest("a direct link to a blocked title does not open it, and its stream is r
   await goto("#/movies");
   await gridIs(page, ["Test Film One"]);
 
-  // the typed (or shared) address of the 18+ film's page: the app backs out
+  // the typed (or shared) address of the 18+ film's page: it says so, and shows nothing of the film
   await goto(`#/movie/${lib.film2.id}`, { wait: false });
-  await page.waitForFunction((id) => !location.hash.includes(id), lib.film2.id);
-  await waitForScreen(page);
-  assert.equal(await page.locator(".detail-title", { hasText: "Test Film Two" }).count(), 0, "the blocked film's page rendered");
+  await page.getByText("This one is for grown-ups").waitFor();
+  assert.equal(await page.locator('.title-page .tools, [data-ui="detail.play"]').count(), 0, "the blocked film's page rendered");
+  assert.doesNotMatch(await page.innerText("#app .screen"), /Test Film Two/);
 
   // its player
   await goto(`#/play/${lib.film2.id}`, { wait: false });
@@ -123,13 +123,6 @@ kidsTest("a direct link to a blocked title does not open it, and its stream is r
   assert.equal(await status(`/api/item/${lib.show.id}`), 200);
 });
 
-// APPLICATION BUG (reported, not fixed here). The server answers a kids
-// profile's request for a blocked title with 403 and a sentence written for
-// the viewer ("That one isn't available in a kids profile."). The catalogue
-// page (#/discover/...) shows it as a toast. The LIBRARY page and the player
-// do not: renderDetail (discover-detail.js) and renderPlayer (player.js) both
-// do `api.item(id).catch(() => null)` / `catch { return navigate("#/") }`,
-// so the child is dropped on Home with no word of why.
 for (const [what, hash] of [["title page", (lib) => `#/movie/${lib.film2.id}`], ["player", (lib) => `#/play/${lib.film2.id}`]]) {
   kidsTest(`a direct link to a blocked title's ${what} says it isn't available in Children mode`, { allow: [REFUSED] }, async ({ page, goto, signIn, profiles, lib }) => {
     await signIn(profiles.kid);
@@ -144,7 +137,7 @@ kidsTest("an allowed title plays in the kids profile", async ({ page, goto, sign
   await goto("#/movies");
   await page.click('.grid .card[aria-label^="Test Film One"]');
   await page.waitForFunction((id) => location.hash === `#/movie/${id}`, lib.film1.id);
-  await page.click(".detail-actions > .btn-primary");
+  await page.click('[data-ui="detail.play"]');
   await page.waitForFunction(() => { const v = document.querySelector(".player video"); return v && !v.paused && v.currentTime > 0.5; }, null, { timeout: 20000 });
 });
 
@@ -229,9 +222,8 @@ kidsTest("a normal profile is unaffected: the whole library, and the 18+ film pl
   await gridIs(page, ["Test Film One", "Test Film Two"]);
   assert.equal(await page.evaluate(() => document.documentElement.hasAttribute("data-kids")), false);
   await goto(`#/movie/${lib.film2.id}`);
-  assert.equal(await page.textContent(".detail-title"), "Test Film Two");
   assert.equal(await page.evaluate(async (id) => (await fetch(`/stream/video/${id}`, { headers: { Range: "bytes=0-99" } })).status, lib.film2.id), 206);
-  await page.click(".detail-actions > .btn-primary");
+  await page.click('[data-ui="detail.play"]');
   await page.waitForFunction(() => { const v = document.querySelector(".player video"); return v && !v.paused && v.currentTime > 0.5; }, null, { timeout: 30000 });
 });
 

@@ -16,6 +16,7 @@ const more = async (page, line) => {
 const at = (page) => page.evaluate(() => location.hash);
 // Something this private server cannot do (it has no way out): answered here.
 const answer = (page, url, body) => page.route(url, (r) => r.fulfill({ json: typeof body === "function" ? body(r) : body }));
+const until = async (fn) => { for (let i = 0; i < 100; i++) { if (await fn()) return; await new Promise((r) => setTimeout(r, 100)); } throw new Error("it never came"); };
 const say = (page, message) => page.evaluate(async (m) => (await import("/js/ws.js")).emit(m), message);
 
 ui.test("a film: Play opens it; left part-way it says Resume; More starts it over", async ({ page, goto, signIn, freshProfile, api, lib }) => {
@@ -122,7 +123,7 @@ const notHere = async (page) => {
   return asked;
 };
 
-ui.test("not here yet: Play fetches the best one, says how long, and starts it by itself when it is in", async ({ page, goto, signIn, freshProfile, lib }) => {
+ui.test("not here yet: Play fetches the best one, says how long, and starts it by itself when it is in", { allow: [/downloads\/job1\/seen/] }, async ({ page, goto, signIn, freshProfile, lib }) => {
   const asked = await notHere(page);
   await signIn(await freshProfile());
   await goto("#/discover/movie/tt7777001");
@@ -217,6 +218,46 @@ for (const [name, viewport] of [["computer", DESKTOP], ["phone", PHONE]]) {
     assert.deepEqual(sent.to.sort(), ["p17", "p52"]);
   });
 }
+
+ui.test("My List: on and off from the page, kept on the server; when it fails the button goes back and says so", { allow: [/Failed to load resource.*\/watchlist/] }, async ({ page, goto, signIn, freshProfile, api, lib }) => {
+  const me = await freshProfile();
+  await signIn(me);
+  let fail = false;
+  await page.route("**/api/profiles/*/watchlist", (r) => (r.request().method() === "POST" && fail ? r.fulfill({ status: 503, contentType: "application/json", body: '{"error":""}' }) : r.continue()));
+  const listed = async () => (await api.get(`/api/profiles/${me.id}/watchlist`, await api.as(me))).items.map((i) => i.id);
+  const button = page.locator('[data-ui="detail.mylist"]');
+  const says = (on) => page.locator(`[data-ui="detail.mylist"][aria-pressed="${on}"]`).waitFor();
+  await goto(`#/movie/${lib.film2.id}`);
+  await says(false);
+  await button.click();
+  await says(true);
+  await until(async () => (await listed()).length === 1);
+  assert.deepEqual(await listed(), [lib.film2.id]);
+  await page.reload();
+  await says(true);
+  fail = true;
+  await button.click();
+  await page.locator(".toast").first().waitFor();
+  await says(true);
+  assert.deepEqual(await listed(), [lib.film2.id]);
+  fail = false;
+  await button.click();
+  await says(false);
+  await until(async () => (await listed()).length === 0);
+});
+
+ui.test("somebody recommended it: who, and what they wrote, on its page; Not for me puts it away", async ({ page, goto, signIn, api, lib }) => {
+  const [dana, avi] = [await api.createProfile("Dana", { open: true }), await api.createProfile("Avi", { open: true })];
+  await api.post(`/api/profiles/${dana.id}/recommend`, { to: [avi.id], title: { id: lib.film1.id }, note: "Short, sweet and very odd" });
+  await signIn(avi);
+  await goto(`#/movie/${lib.film1.id}`);
+  const said = page.locator(".from-them");
+  await said.getByText("Short, sweet and very odd").waitFor();
+  assert.match(await said.innerText(), /Dana/);
+  await said.getByRole("button", { name: "Not for me" }).click();
+  await said.waitFor({ state: "hidden" });
+  assert.ok(!(await api.get(`/api/profiles/${avi.id}/household`)).items.some((i) => i.id === lib.film1.id));
+});
 
 ui.test("a title that is gone says so and leads Home", { allow: [/Failed to load resource.*404/] }, async ({ page, goto, signIn, freshProfile }) => {
   await signIn(await freshProfile());

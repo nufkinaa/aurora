@@ -10,9 +10,7 @@
 //    "equivalent" exception).
 //  · Pick together's "How it works": the pager dots and the buttons apart,
 //    and Next's focus ring clear of Skip, on every step, phone and desktop.
-//  · a film's other versions: every Save wears the same save mark (no typed ⬇).
 //  · the New page: the "New" badge follows the title's last word on every card.
-//  · a phone's title page: "Play on <a long device name>" stays one line.
 const assert = require("node:assert/strict");
 const { suite, DESKTOP, PHONE } = require("./helpers");
 
@@ -96,9 +94,9 @@ ui.test("phone: every control on the main screens answers a finger in at least 4
   const screens = [
     ["Home", "#/", ".card-remove"],
     ["Search", "#/search", ".recent-x"],
-    ["a library film", `#/movie/${lib.film1.id}`, ".star"],
-    ["a catalogue film", `#/discover/movie/${FILM}`, ".cast-name"],
-    ["a show", `#/show/${lib.show.id}`, ".star"],
+    ["a library film", `#/movie/${lib.film1.id}`, ".tools"],
+    ["a catalogue film", `#/discover/movie/${FILM}`, ".tools"],
+    ["a show", `#/show/${lib.show.id}`, "[data-ep]"],
     ["Settings", "#/preferences", ".pref-switch"],
     ["On this device", "#/saved", null],
     ["Pick together", "#/group", ".gp-link"],
@@ -163,22 +161,6 @@ for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
 }
 
 for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
-  ui.test(`${name}: every Save in a film's other versions wears the save mark, never a typed ⬇`, { viewport }, async ({ page, goto, signIn, freshProfile }) => {
-    await signIn(await freshProfile());
-    await stageFilm(page);
-    await goto(`#/discover/movie/${FILM}`, { selector: "#app .screen .detail-title" });
-    await page.locator(".sources-section .src-card .src-save").first().waitFor();
-    const faces = await page.$$eval(".sources-section .src-card .src-save .dl-face", (fs) => fs.map((f) => ({ text: f.textContent.trim(), mark: !!f.querySelector(".dev-mark svg"), w: f.getBoundingClientRect().width })));
-    assert.ok(faces.length >= 2);
-    for (const f of faces) {
-      assert.equal(f.text, "", "a typed glyph in Save");
-      assert.ok(f.mark, "Save without the save mark");
-      assert.ok(f.w >= 15 && f.w <= 24, `the mark is ${f.w}px wide`);
-    }
-  });
-}
-
-for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
   ui.test(`${name}: the New page — the "New" badge follows its title's last word on every card, and wraps with it`, { viewport }, async ({ page, goto, signIn, freshProfile }) => {
     await signIn(await freshProfile());
     await goto("#/new");
@@ -199,31 +181,5 @@ for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
     assert.deepEqual(off, []);
   });
 }
-
-ui.test("phone: a title page's \"Play on <device>\" tile names the device (the whole name, two lines at most)", { viewport: PHONE }, async ({ page, lib, goto, signIn, freshProfile }) => {
-  await signIn(await freshProfile());
-  await goto(`#/movie/${lib.film1.id}`, { selector: "#app .screen .detail-title" });
-  const tile = page.locator(".detail-actions-more .rm-playon");
-  await tile.waitFor({ state: "attached" });
-  // a device named the way a computer names itself (the page paints it as the list of devices changes)
-  await tile.evaluate((b) => b._rmPaint([{ name: "Chrome on a Windows PC" }]));
-  const m = await page.evaluate(() => {
-    const b = document.querySelector(".detail-actions-more .rm-playon");
-    const others = [...document.querySelectorAll(".detail-actions-more .btn")].filter((x) => x !== b && x.offsetParent);
-    return { text: b.innerText.trim(), aria: b.getAttribute("aria-label"), title: b.title, h: b.getBoundingClientRect().height, others: others.map((x) => x.getBoundingClientRect().height) };
-  });
-  assert.equal(m.text, "Play on Chrome on a Windows PC");
-  assert.equal(m.aria, "Play on Chrome on a Windows PC");
-  assert.equal(m.title, "Play on Chrome on a Windows PC");
-});
-
-ui.test("desktop: \"Play on <device>\" names the device on the button itself", { viewport: DESKTOP }, async ({ page, lib, goto, signIn, freshProfile }) => {
-  await signIn(await freshProfile());
-  await goto(`#/movie/${lib.film1.id}`, { selector: "#app .screen .detail-title" });
-  const b = page.locator(".detail-actions .rm-playon").first();
-  await b.waitFor({ state: "attached" });
-  await b.evaluate((x) => x._rmPaint([{ name: "Living room TV" }]));
-  assert.equal((await b.innerText()).trim(), "Play on Living room TV");
-});
 
 ui.run({ concurrency: 1 });

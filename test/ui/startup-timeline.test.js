@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 const { suite, player, warmJit, openDetails } = require("./helpers");
 
 const ui = suite({ setup: async (srv) => { await warmJit(srv, srv.lib.film2.id); } });
-const PRIMARY = ".detail-actions > .btn-primary";
+const PRIMARY = '[data-ui="detail.play"]';
 
 ui.test("pressing Play: the start-up mark names every step in order, from the press", async ({ page, srv, signIn, freshProfile, goto, lib }) => {
   await signIn(await freshProfile());

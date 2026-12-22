@@ -81,7 +81,7 @@ for (const [vp, viewport] of [["computer", DESKTOP], ["phone", PHONE]]) {
 ui.test("burned-in subtitles: never another one with burned-in subtitles; nothing better is said, and the words go to the admin", async ({ page, signIn, freshProfile, goto, lib }) => {
   const calls = await stubReplace(page, { streams: [stream("b", { recommended: true, hardsub: true }), stream("c", { cam: true, prerelease: "CAM", tags: ["CAM"] }), stream("d", { badHere: { reason: "burned", label: "Burned-in subtitles" } })] });
   let told = null;
-  await page.route("**/api/report", (r) => { told = r.request().postDataJSON(); return r.fulfill({ json: { ok: true } }); });
+  await page.route("**/api/reports", (r) => { told = r.request().postDataJSON(); return r.fulfill({ json: { ok: true } }); });
   await signIn(await freshProfile());
   await goto(`#/movie/${lib.film1.id}`);
   await ask(page);

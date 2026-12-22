@@ -12,8 +12,8 @@
 //
 // And what a phone is offered: Save offline (kept inside Aurora, playable with
 // no server) wherever it used to be handed the raw file (on an iPhone that
-// went to Files, outside Aurora, with no progress here) — the episode card,
-// the title page, the season bar, a sources sheet. A computer keeps both.
+// went to Files, outside Aurora, with no progress here) — a title's Download
+// and an episode's menu. A computer has both.
 //
 // These pages have a service worker (it is what plays a saved copy), so they
 // make their own contexts instead of the suite's.
@@ -75,13 +75,13 @@ ui.test("the iPhone report: Original is saved in seconds while the server is bus
   try {
     // the server is in the reported state: a made-ahead copy of this very film waits for the encoder
     const film = srv.lib.film2; // an MKV: Original is a repackaging (video copied, sound to AAC)
-    await go(`#/movie/${film.id}`, '[data-ui="detail.offline"]');
+    await go(`#/movie/${film.id}`, '[data-ui="detail.offline"]:not([disabled])');
     await controlled(page);
     const btn = page.locator('[data-ui="detail.offline"]').first();
     const t0 = Date.now();
     await btn.click();
     await pick(page, "Original");
-    await page.waitForFunction(() => /Saved/.test(document.querySelector('[data-ui="detail.offline"]').textContent), null, { timeout: 30000 });
+    await page.waitForFunction(() => /Downloaded/.test(document.querySelector('[data-ui="detail.offline"]').textContent), null, { timeout: 30000 });
     const secs = (Date.now() - t0) / 1000;
     assert.ok(secs < 25, `saved in ${secs.toFixed(1)} s`);
     assert.ok(srv.log().some((l) => /\[offline\] ready \w+ at original/.test(l)), "the server made the copy");
@@ -100,7 +100,7 @@ ui.test("a save that has to wait says why — on the title, My downloads and On 
   const { context, page, errors, go } = await open(srv, await freshProfile(), PHONE);
   try {
     const film = srv.lib.film1;
-    await go(`#/movie/${film.id}`, '[data-ui="detail.offline"]');
+    await go(`#/movie/${film.id}`, '[data-ui="detail.offline"]:not([disabled])');
     await controlled(page);
     const btn = page.locator('[data-ui="detail.offline"]').first();
     await btn.click();
@@ -136,44 +136,26 @@ ui.test("a save that has to wait says why — on the title, My downloads and On 
   }
 });
 
-for (const [name, viewport] of [["phone 390", PHONE], ["desktop", DESKTOP]]) {
+for (const [name, viewport] of [["phone", PHONE], ["computer", DESKTOP]]) {
   const phone = viewport.width < 600;
-  ui.test(`${name}: what each download button does — ${phone ? "Save offline inside Aurora on the episode card, the title page, the season bar and the sources sheet" : "the file to this computer, and Save offline beside it"}`, async ({ srv, freshProfile }) => {
+  ui.test(`${name}: Download keeps it inside Aurora, from the title and from an episode's menu${phone ? "; no raw file on a phone" : "; the raw file is there too, in More"}`, async ({ srv, freshProfile }) => {
     const { context, page, errors, go } = await open(srv, await freshProfile(), viewport);
     try {
-      await go(`#/show/${srv.lib.show.id}`, ".episode-wrap");
-      await page.waitForTimeout(800);
-      const count = (sel) => page.locator(sel).count();
-      if (phone) {
-        assert.equal(await count('.episode-wrap [data-ui="detail.episode.offline"]'), 3, "every episode on disk: Save offline");
-        assert.equal(await count('[data-ui="detail.episode.download"]'), 0, "no raw file on a phone's card");
-        // (Save the next 3 / Save the season gave way to one button: Choose episodes — offline-choose.test.js)
-        assert.match(await page.locator('[data-ui="detail.offline.choose"]').first().innerText(), /Save episodes/);
-        assert.equal(await count('[data-ui="detail.offline.seasonall"]'), 0);
-        assert.equal(await count(".season-pill:has-text('Download the files')"), 0);
-        // 40 px to the finger, nothing on top of them, nothing past the edge
-        await page.evaluate(() => document.querySelector(".episode-wrap").scrollIntoView({ block: "center", inline: "nearest" }));
-        await page.waitForTimeout(400);
-        const boxes = await page.evaluate(() => [...document.querySelectorAll(".episode-wrap")].slice(0, 1).flatMap((w) => [...w.querySelectorAll(":scope > .ep-action")].filter((b) => !b.hidden).map((b) => { const r = b.getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { ui: b.dataset.ui, w: r.width, h: r.height, hit: !!at && (at === b || b.contains(at)) }; })));
-        for (const b of boxes) assert.ok(b.w >= 40 && b.h >= 40 && b.hit, `${b.ui}: ${Math.round(b.w)}×${Math.round(b.h)}, tappable ${b.hit}`);
-        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, "no sideways scroll");
-        await shot(page, `buttons-${name.replace(/ /g, "-")}-show`);
-        // the hold sheet (a long press on the card opens its sources): the "Yours" row keeps it inside Aurora
-        await page.locator('.episode-wrap .episode[data-ep="1x1"]').dispatchEvent("contextmenu");
-        await page.waitForSelector(".src-card.owned");
-        assert.equal(await count('.src-card.owned [data-ui="detail.source.download"]'), 0);
-        assert.equal(await count('.src-card.owned [data-ui="detail.offline"]'), 1);
-        await shot(page, `buttons-${name.replace(/ /g, "-")}-sheet`);
-      } else {
-        assert.equal(await count('[data-ui="detail.episode.download"]'), 3, "a computer: the file, from each card");
-        // (offline-look 2026-11-10: a computer keeps copies inside Aurora too — both, side by side)
-        assert.equal(await count('[data-ui="detail.episode.offline"]'), 3, "and Save to this device beside it");
-        assert.match(await page.locator('[data-ui="detail.offline.choose"]').first().innerText(), /Save episodes/);
-        assert.match(await page.locator(".season-pill", { hasText: "Download the files" }).innerText(), /\(3\)/);
-      }
-      await go(`#/movie/${srv.lib.film1.id}`, '[data-ui="detail.offline"]');
-      assert.equal(await count('[data-ui="detail.download.device"]'), phone ? 0 : 1);
-      assert.ok(await count('[data-ui="detail.offline"]') >= 1, "Save offline on the title page");
+      const has = (ui) => page.locator(`.menu [data-ui="${ui}"]`).count();
+      await go(`#/show/${srv.lib.show.id}`, "[data-ep]");
+      await page.locator('[data-ep="1x1"] .icon-btn').click();
+      await page.locator(".menu").waitFor();
+      assert.equal(await has("detail.episode.offline"), 1);
+      await page.keyboard.press("Escape");
+      await page.locator('[data-ui="detail.season.open"]').click();
+      await page.locator(".menu").waitFor();
+      assert.equal(await has("detail.offline.choose"), 1);
+      assert.equal(await has("detail.download.device"), phone ? 0 : 1);
+      await page.keyboard.press("Escape");
+      await go(`#/movie/${srv.lib.film1.id}`, '[data-ui="detail.offline"]:not([disabled])');
+      await page.locator('[data-ui="detail.more"]').click();
+      await page.locator(".menu").waitFor();
+      assert.equal(await has("detail.download.device"), phone ? 0 : 1);
       assert.deepEqual(errors, []);
     } finally {
       await context.close().catch(() => {});
@@ -181,20 +163,26 @@ for (const [name, viewport] of [["phone 390", PHONE], ["desktop", DESKTOP]]) {
   });
 }
 
-ui.test("phone 375: an episode saved from its card (progress on the card and in My downloads), played with the network cut, and removed from its card only after asking", { allow: [/Failed to load resource/, /ERR_INTERNET_DISCONNECTED/, /WebSocket/] }, async ({ srv, freshProfile }) => {
+ui.test("phone 375: an episode saved from its menu (progress there and in My downloads), played with the network cut, and removed only by saying so", { allow: [/Failed to load resource/, /ERR_INTERNET_DISCONNECTED/, /WebSocket/] }, async ({ srv, freshProfile }) => {
   const { context, page, errors, go } = await open(srv, await freshProfile(), SMALL);
   try {
-    await go(`#/show/${srv.lib.show.id}`, '.episode-wrap [data-ui="detail.episode.offline"]');
+    const inMenu = async () => {
+      await page.locator('[data-ep="1x1"] .icon-btn').click();
+      const line = page.locator('.menu [data-ui="detail.episode.offline"]');
+      await line.waitFor();
+      return line;
+    };
+    await go(`#/show/${srv.lib.show.id}`, "[data-ep]");
     await controlled(page);
     // the bytes held back: the save is seen under way
     let release;
     const held = new Promise((r) => { release = r; });
     await page.route("**/stream/video/**", async (route) => { await held; route.continue().catch(() => {}); });
-    const epBtn = page.locator('.episode-wrap:has(.episode[data-ep="1x1"]) [data-ui="detail.episode.offline"]');
-    await epBtn.click();
+    await (await inMenu()).click();
     await pick(page, "Original");
-    await page.waitForFunction(() => /%/.test((document.querySelector('.episode-wrap:has(.episode[data-ep="1x1"]) [data-ui="detail.episode.offline"]') || {}).textContent || ""));
-    assert.match(await epBtn.getAttribute("aria-label"), /episode 1: Saving \d+%/);
+    await pollPage(page, async () => (await import("/js/offline.js")).listJobs().length > 0);
+    assert.match(await (await inMenu()).innerText(), /%|Waiting/);
+    await page.keyboard.press("Escape");
     await go("#/downloads", '.device-job[data-state="saving"]');
     assert.match(await page.locator(".device-job").innerText(), /Test Show · S1 E1[\s\S]*Saving to this device · \d+%/);
     assert.equal(await page.locator(".device-job .dl-bar").count(), 1);
@@ -212,15 +200,14 @@ ui.test("phone 375: an episode saved from its card (progress on the card and in 
     assert.match(await page.evaluate(() => document.querySelector(".player video").currentSrc), /\/offline\/media\//);
     await shot(page, "episode-offline-playing");
     await context.setOffline(false);
-    // the card says it is here; one tap asks before anything is removed
-    await go(`#/show/${srv.lib.show.id}`, '.episode-wrap [data-ui="detail.episode.offline"]');
-    await page.waitForFunction(() => document.querySelector('.episode-wrap:has(.episode[data-ep="1x1"]) [data-ui="detail.episode.offline"]').classList.contains("saved"));
-    await epBtn.click();
-    const ask = page.locator("#toasts .toast:has(button:has-text('Remove'))");
-    await ask.waitFor();
-    assert.equal(await epBtn.evaluate((b) => b.classList.contains("saved")), true, "nothing removed by the tap itself");
-    await ask.locator("button", { hasText: "Remove" }).click();
-    await page.waitForFunction(() => !document.querySelector('.episode-wrap:has(.episode[data-ep="1x1"]) [data-ui="detail.episode.offline"]').classList.contains("saved"));
+    // the menu says it is here; pressing that removes nothing by itself
+    await go(`#/show/${srv.lib.show.id}`, "[data-ep]");
+    const line = await inMenu();
+    assert.match(await line.innerText(), /Downloaded/);
+    await line.click();
+    await page.locator("#toasts .toast-act", { hasText: "Remove" }).click();
+    await page.locator("#toasts .toast", { hasText: "Removed from this device" }).waitFor();
+    assert.doesNotMatch(await (await inMenu()).innerText(), /Downloaded/);
     assert.deepEqual(errors, []);
   } finally {
     await context.close().catch(() => {});
@@ -238,7 +225,7 @@ ui.test("phone: no room on the device says so before anything is fetched; a save
   const { context, page, errors, go } = await open(srv, await freshProfile(), PHONE, { init: tight });
   try {
     const film = srv.lib.film1;
-    await go(`#/movie/${film.id}`, '[data-ui="detail.offline"]');
+    await go(`#/movie/${film.id}`, '[data-ui="detail.offline"]:not([disabled])');
     await controlled(page);
     await page.evaluate(() => sessionStorage.setItem("tight", "1"));
     await page.reload({ waitUntil: "domcontentloaded" });
@@ -246,7 +233,7 @@ ui.test("phone: no room on the device says so before anything is fetched; a save
     await btn.waitFor();
     await btn.click();
     await pick(page, "Original");
-    await page.locator("#toasts .toast", { hasText: "not enough room on this device" }).first().waitFor();
+    await page.locator("#toasts .toast", { hasText: /enough room on this device/ }).first().waitFor();
     await go("#/saved", '.device-job[data-state="failed"]');
     assert.match(await page.locator(".device-job").innerText(), /Didn't save[\s\S]*not enough room on this device[\s\S]*Try a smaller size/);
     assert.equal(await page.locator(".device-job button", { hasText: "Retry" }).count(), 1);

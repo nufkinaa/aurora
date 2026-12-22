@@ -143,7 +143,7 @@ ui.test("Back and Forward walk the history; the Back key leaves a sub-page", asy
   await page.waitForSelector('.grid .card[aria-label^="Test Film One"]');
   await page.click('.grid .card[aria-label^="Test Film One"]');
   await page.waitForFunction((id) => location.hash === `#/movie/${id}`, lib.film1.id);
-  await page.waitForSelector(".detail-title");
+  await page.waitForSelector(".title-page .tools");
 
   await page.goBack();
   await page.waitForFunction(() => location.hash === "#/movies");
@@ -152,7 +152,7 @@ ui.test("Back and Forward walk the history; the Back key leaves a sub-page", asy
 
   await page.goForward();
   await page.waitForFunction((id) => location.hash === `#/movie/${id}`, lib.film1.id);
-  assert.equal(await page.textContent(".detail-title"), "Test Film One");
+  await page.waitForFunction(() => /Test Film One/.test(document.title));
 
   // Escape is "Back" on a keyboard (and on a TV remote)
   await page.keyboard.press("Escape");

@@ -1,7 +1,7 @@
 // "Choose episodes" (js/offlineChoose.js) — elia, 2026-11-11: "save next 3 is confusing, why
 // not just give the user the ability to choose which episodes to download?"
 //
-// A show's page has ONE button for this device: Choose episodes. Its sheet lists the season's
+// A show's page has ONE button for this device: Download. Its sheet lists the season's
 // episodes with a tick box each, the season switch inside it; the saved one is shown saved and
 // cannot be ticked; one the server does not have yet says it saves here when it arrives (a
 // wish); the next unwatched ones come ticked; Select all / Clear; the size once for all; the
@@ -77,13 +77,8 @@ for (const [name, viewport] of [["phone", PHONE], ["desktop", DESKTOP]]) {
     try {
       assert.ok(await save(page, srv.lib.e2.id), "E2 is on this device");
       await page.evaluate((id) => { location.hash = `#/show/${id}`; }, srv.lib.show.id);
-      const btn = page.locator('[data-ui="detail.offline.choose"]').first();
-      await btn.waitFor();
-      assert.match(await btn.innerText(), /Save episodes/);
-      // the old buttons are gone
-      assert.equal(await page.locator('[data-ui="detail.offline.season"], [data-ui="detail.offline.seasonall"]').count(), 0);
-      assert.equal(await page.getByText(/Save (the )?next 3/).count(), 0);
-      await btn.click();
+      await page.locator("[data-ep]").first().waitFor();
+      await page.locator('[data-ui="detail.offline"]').click();
       await page.waitForSelector(".choose-sheet .choose-row");
       const sheet = page.locator(".choose-sheet");
       assert.match(await sheet.innerText(), /Save episodes[\s\S]*Test Show/);
@@ -128,7 +123,7 @@ for (const [name, viewport] of [["phone", PHONE], ["desktop", DESKTOP]]) {
       assert.equal(w[0].episode, 4);
       assert.equal(w[0].quality, "original");
       // open again: E3 is saved, E4 waits for the server's copy — neither can be ticked now
-      await page.locator('[data-ui="detail.offline.choose"]').first().click();
+      await page.locator('[data-ui="detail.offline"]').click();
       await page.waitForSelector(".choose-sheet .choose-row");
       assert.match(await rowText(page, "1x3"), /Saved on this device/);
       assert.match(await rowText(page, "1x4"), /Will be saved when it arrives/);
@@ -147,7 +142,8 @@ ui.test("phone: the 'keep the next episode ready' offer never covers an open she
   const { context, page, errors } = await open(srv, profile, PHONE);
   try {
     await page.evaluate((id) => { location.hash = `#/show/${id}`; }, srv.lib.show.id);
-    await page.locator('[data-ui="detail.offline.choose"]').first().click();
+    await page.locator("[data-ep]").first().waitFor();
+    await page.locator('[data-ui="detail.offline"]').click();
     await page.waitForSelector(".choose-sheet .choose-row");
     // (every line said, with its moment — for the message should the offer not come)
     await page.evaluate(() => {

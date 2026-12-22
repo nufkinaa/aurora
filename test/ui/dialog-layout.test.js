@@ -14,7 +14,6 @@
 //   · Esc closes it, also from inside a text field.
 const assert = require("node:assert/strict");
 const { suite, DESKTOP, PHONE } = require("./helpers");
-const { pressAction } = require("./title-actions");
 
 const ui = suite({
   // a profile with a password, for the wall's Unlock
@@ -247,22 +246,6 @@ for (const [vpName, viewport] of [["computer", { width: 1440, height: 900 }], ["
     assert.equal(m.focusTag, "INPUT", "the password field has the focus");
     await escCloses(page, `unlock (${vpName})`);
     assert.equal(await page.locator(".profiles-gate").count(), 1, "Esc closed the dialog, not the wall");
-  });
-  ui.test(`${vpName}: a title's Recommend wears the same layout (Cancel, then Send; Send waits at 40 %)`, { viewport }, async ({ page, goto, signIn, freshProfile, lib }) => {
-    let m;
-    // Recommend, on a film's page
-    await freshProfile(); // somebody to recommend to
-    await signIn(await freshProfile());
-    await goto(`#/movie/${lib.film1.id}`);
-    await pressAction(page, '[data-ui="detail.recommend"]'); // (behind More on a wide screen)
-    await page.waitForSelector(".rec-sheet .rec-person");
-    m = await measure(page);
-    await shot(page, `${vpName}-recommend`);
-    checkLayout(m, { phone, name: "recommend" });
-    assert.deepEqual(m.btns.map((b) => b.text), ["Cancel", "Send"]);
-    const send = await page.evaluate(() => { const b = document.querySelector('.rec-sheet [data-ui="recommend.send"]'); const c = getComputedStyle(b); return { disabled: b.disabled, lit: /rgb\(255, 255, 255\)/.test(`${c.backgroundImage} ${c.backgroundColor}`) }; });
-    assert.deepEqual(send, { disabled: true, lit: false }, "nobody picked: Send is an unlit key");
-    await escCloses(page, `recommend (${vpName})`);
   });
 }
 

@@ -136,7 +136,7 @@ export const sinceNav = (name, dim) => {
 };
 export { playPath };
 // A title page: → content shown (the frame after its hero block is in the
-// page), → backdrop shown (the picture behind it has arrived). details.js.
+// page), → backdrop shown (the picture behind it has arrived). screens/title.js.
 export const titleShown = (backdropUrl) => {
   const dim = location.hash.startsWith("#/discover/") ? "catalogue" : "library";
   requestAnimationFrame(() => sinceNav("title_content", dim));

@@ -67,23 +67,23 @@ export const save = async (item, name) => {
 export const saveLater = (t, ep) => askWish({ type: t.isShow ? "show" : "movie", imdbId: t.imdbId, title: ep ? ep.title || nameOf(t, ep) : t.title, ...(ep ? { season: ep.season, episode: ep.episode, showTitle: t.title } : {}), poster: t.poster || undefined, duration: t.length || t.runtime || undefined }, nameOf(t, ep));
 
 // ----- the row of five -----
-// ctx: { t(): the title or null while it is loading, place(), openMore(anchor, keys), get(ep), changed() }
+// ctx: { t(): the title or null while it is loading, ready: a promise of it, place(), openMore(anchor, keys), get(ep), changed() }
 export const toolRow = (ctx) => {
   const keys = (e) => e.detail === 0;
+  // pressed before the title is in (a slow line): done the moment it is
+  const when = (fn) => async (e) => { if (!ctx.t()) await ctx.ready; if (ctx.t() && node.isConnected) fn(e, ctx.t()); };
   const canSave = offline.available();
-  const list = tool(icons.plus, "My List", { "data-ui": "detail.mylist", onclick: () => { const t = ctx.t(); if (t) setInMyList(asItem(t), !inMyList(asItem(t)), { quiet: true }).then(paint); paint(); } });
-  const down = canSave && tool(icons.download, "Download", { "data-ui": "detail.offline", onclick: async () => {
-    const t = ctx.t();
-    if (!t) return;
+  const list = tool(icons.plus, "My List", { "data-ui": "detail.mylist", onclick: when((e, t) => { setInMyList(asItem(t), !inMyList(asItem(t)), { quiet: true }).then(paint); paint(); }) });
+  const down = canSave && tool(icons.download, "Download", { "data-ui": "detail.offline", onclick: when(async (e, t) => {
     if (t.isShow) return openChooser({ title: t.title, id: t.lib && t.lib.id, imdbId: t.imdbId, poster: t.poster, seasons: t.seasons }, { from: ctx.place().ep ? { season: ctx.place().ep.season, episode: ctx.place().ep.episode } : null });
     if (t.lib) return save(t.lib, t.title);
     const w = wishFor({ type: "movie", imdbId: t.imdbId });
     if (w) return toast(`${t.title} comes onto this device when it is ready`, null, { label: "Undo", onClick: () => removeWish(w.id) });
     if (await saveLater(t, null)) ctx.get(null, { quiet: true });
-  } });
-  const rateIt = tool(icons.thumb, "Rate", { "data-ui": "detail.rate", "aria-haspopup": "menu", onclick: (e) => { const t = ctx.t(); if (t && state.profile) openRate(rateIt, t, ctx.changed, keys(e)); } });
-  const share = tool(icons.recommend, "Share", { "data-ui": "detail.recommend", "aria-haspopup": "dialog", onclick: () => { const t = ctx.t(); if (t && canRecommend(asItem(t))) openRecommend(asItem(t)); } });
-  const more = tool(icons.more, "More", { "data-ui": "detail.more", "aria-haspopup": "menu", onclick: (e) => ctx.t() && ctx.openMore(more, keys(e)) });
+  }) });
+  const rateIt = tool(icons.thumb, "Rate", { "data-ui": "detail.rate", "aria-haspopup": "menu", onclick: when((e, t) => { if (state.profile) openRate(rateIt, t, ctx.changed, keys(e)); }) });
+  const share = tool(icons.recommend, "Share", { "data-ui": "detail.recommend", "aria-haspopup": "dialog", onclick: when((e, t) => { if (canRecommend(asItem(t))) openRecommend(asItem(t)); }) });
+  const more = tool(icons.more, "More", { "data-ui": "detail.more", "aria-haspopup": "menu", onclick: when((e) => ctx.openMore(more, keys(e))) });
   const node = el("div", { class: "tools" }, [list, down, rateIt, share, more].filter(Boolean));
 
   const paint = () => {
