@@ -61,9 +61,13 @@ export const addSkips = (player) => {
 
   // What there is to skip at this moment. Never in its last second: a jump to "a second from
   // now" reads as a broken button.
+  // (just skipped: the clock says the old second a moment longer, until the jump lands)
+  let gone = null;
   const nowIn = () => {
     const t = effTime();
     const inside = (x) => x && t >= x.start && t < x.end - 1;
+    if (gone && inside(gone.range) && Date.now() - gone.at < 8000) return null;
+    gone = null;
     if (inside(player.autoRecap)) return { kind: "recap", range: player.autoRecap };
     return inside(activeIntro()) ? { kind: "intro", range: activeIntro() } : null;
   };
@@ -99,6 +103,7 @@ export const addSkips = (player) => {
     const seg = nowIn();
     if (!seg) return false;
     track("feat", { f: seg.kind === "recap" ? "skip_recap" : "skip_intro" });
+    gone = { range: seg.range, at: Date.now() };
     seekTo(seg.range.end);
     put(null);
     if (seg.kind === "intro" && isEpisode && state.profile && !byItself()) {
@@ -131,6 +136,7 @@ export const addSkips = (player) => {
     if (seg && alone(seg) && !video.seeking && !player.waiting()) {
       left.add(seg.kind);
       track("feat", { f: "skip_alone" });
+      gone = { range: seg.range, at: Date.now() };
       seekTo(seg.range.end);
       put(null);
       player.note(seg.kind === "recap" ? "Skipped the recap" : "Skipped the intro", { label: "Watch it", ui: "player.skipintro.undo", run: () => seekTo(seg.range.start) });
