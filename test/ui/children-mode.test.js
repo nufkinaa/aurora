@@ -203,6 +203,7 @@ ui.test("while on: a younger age is a tap; an older one takes the passcode", { a
   await openFromMenu(page);
   await age(page, 0).click();
   await sheet(page).waitFor({ state: "detached" });
+  await told(page, /on: all ages/);
   await goto("#/shows");
   await gridIs(page, []);
   // older again: the passcode
@@ -216,6 +217,7 @@ ui.test("while on: a younger age is a tap; an older one takes the passcode", { a
   await pin(page).fill("8642");
   await allow.click();
   await sheet(page).waitFor({ state: "detached" });
+  await told(page, /on: up to 12/);
   await goto("#/shows");
   await gridIs(page, ["Test Show"]);
 });
