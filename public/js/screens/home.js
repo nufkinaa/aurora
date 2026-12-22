@@ -2,10 +2,10 @@
 // the rows. Nobody in progress: one title picked for you.
 import { el, emptyState, icons, fmtDuration, endsAt, scoreMark, restoreScrollY, releaseInView } from "../ui.js";
 import { api, forgetWarm } from "../api.js";
-import { state } from "../state.js";
+import { state, watchState, isKids } from "../state.js";
 import { hero, playButton, moreButton } from "../hero.js";
 import { openCardMenu, pageOf, warmMyList } from "../cardmenu.js";
-import { shelfRow, continueRow, letGo, openItem, placeIn, timeLeft, ensureRowFilled, patchShelf } from "../components.js";
+import { shelfRow, continueRow, letGo, goOn, placeIn, timeLeft, ensureRowFilled, patchShelf } from "../components.js";
 import { itemKey, locksFor, mergeHome, visibleMoves } from "../homeMerge.js";
 import { navigate } from "../router.js";
 import { onMessage } from "../ws.js";
@@ -150,7 +150,7 @@ const leadSpec = (item, { onMore }) => {
     small: episode ? `${item.upNext ? "Up next \u00b7 " : ""}S${item.season} E${item.episode}${item.showTitle && item.title && item.title !== item.showTitle ? ` \u00b7 ${item.title}` : ""}` : [item.year, (item.genres || [])[0]].filter(Boolean).join(" \u00b7 "),
     big: length ? [share > 0 ? timeLeft(p) : fmtDuration(length), endsAt(share > 0 ? length - p.position : length)] : null,
     actions: [
-      playButton(share > 0 && p.position > 10 ? "Resume" : "Play", () => openItem(item), { "data-ui": "home.hero.play" }),
+      playButton(share > 0 && p.position > 10 ? "Resume" : "Play", () => goOn(item), { "data-ui": "home.hero.play" }),
       page && el("a", { class: "btn focusable", href: page, "data-ui": "home.hero.details" }, episode ? "Episodes" : "Details"),
       more,
     ],
@@ -197,7 +197,10 @@ export const renderHome = async (root) => {
     ...[0, 1].map(() => el("section", { class: "row" }, el("div", { class: "row-scroller" },
       ...Array.from({ length: 9 }, () => el("div", { class: "card" }, el("div", { class: "card-pic skeleton" })))))));
 
+  // (what somebody told them to watch and they have begun since is not waiting any more)
+  const waits = (r) => (r.id === "household" ? { ...r, items: (r.items || []).filter((x) => !watchState(x).started) } : r);
   let answer = lastHome(pid);
+  if (answer) answer = { ...answer, rows: answer.rows.map(waits) };
   const painted = !!answer; // from what this device kept: asked again below
   screen.dataset.homeSrc = painted ? "snapshot" : "network"; // (tests, timing bench)
   if (!answer) {
@@ -261,7 +264,7 @@ export const renderHome = async (root) => {
 
   const rowsHost = el("div", { class: "home-rows" });
   const watched = [state.progress, state.streamProgress, state.episodeProgress].some((p) => p && Object.keys(p).length);
-  const promo = watched && wrappedPromo(state.profile); // the year, until 1 January; it stands after the first row
+  const promo = watched && !isKids() && wrappedPromo(state.profile); // the year, until 1 January; it stands after the first row
   if (promo) promo.classList.add("home-year");
   under.append(rowsHost, ...(promo ? [promo] : []), el("a", { class: "btn focusable home-choose", href: "#/choose", "data-ui": "home.choose" }, "Help me choose")); // (screens/choose.js)
 
@@ -417,16 +420,27 @@ export const renderHome = async (root) => {
   };
   let idleTimer = 0;
   let viewTimer = 0;
+  // "Also watching" begins with the second title somebody is in the middle of. The merge keeps
+  // an empty shelf empty, so the row comes in here, while nobody has touched the page yet.
+  const withAlso = () => {
+    const also = fresh.rows.find((r) => r.id === CW);
+    if (touched || !also || !also.items.length || cwOf(shown).length) return shown;
+    const rows = shown.rows.filter((r) => r.id !== CW);
+    rows.splice(fresh.rows.indexOf(also), 0, also);
+    return { ...shown, rows };
+  };
   const applyFresh = (mode) => {
     if (!fresh || !shown || !screen.isConnected) return;
+    const before = shown;
+    shown = withAlso();
     const v = look();
     lastLook = v;
     const locks = locksFor(mode, v, shown.rows);
     const r = mergeHome(shown, fresh, locks);
     pending = r.pending;
-    if (r.home !== shown) {
-      const moved = visibleMoves(shown, r.home, v);
-      patchRows(shown, r.home);
+    if (r.home !== before) {
+      const moved = visibleMoves(before, r.home, v);
+      patchRows(before, r.home);
       shown = r.home;
       screen.dataset.homeMoved = String((Number(screen.dataset.homeMoved) || 0) + (mode === "quiet" ? moved : 0));
     }
@@ -461,7 +475,7 @@ export const renderHome = async (root) => {
     shown = { ...shown, lead: fresh.lead, pick: fresh.pick, heroKept: fresh.heroKept };
     applyFresh("quiet");
   };
-  const refresh = () => { sentAway = null; forgetWarm("/api/home"); return api.home(pid).then(takeFresh).catch(() => {}); };
+  const refresh = () => { sentAway = null; touched = false; forgetWarm("/api/home"); return api.home(pid).then(takeFresh).catch(() => {}); };
   const dropLead = (item) => {
     sentAway = item.id;
     const rest = whole({ ...shown, lead: null });
@@ -563,6 +577,9 @@ export const renderHome = async (root) => {
     } catch {}
   };
   cleanups.push(onMessage("library_updated", again));
+  // marked as watched from a menu here: the big one or its card moves on at once
+  addEventListener("aurora-watched", refresh);
+  cleanups.push(() => removeEventListener("aurora-watched", refresh));
   cleanups.push(onMessage("household_recs", (msg) => { if (!msg || !msg.profile || msg.profile === pid) again(); }));
   let seenAt = Date.now();
   const onVisible = () => {

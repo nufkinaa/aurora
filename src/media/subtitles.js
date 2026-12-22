@@ -11,12 +11,14 @@ const childrenLib = require("../lib/lazy")(require, "../lib/children");
 const VTT_CACHE_DIR = path.join(config.CACHE_DIR, "vtt");
 const inflight = new Map(); // cacheFile -> Promise<boolean>
 
+// (the marks some files carry for other players, "{\an8}" and <font>, would be printed as words)
 const srtToVtt = (srt) =>
   "WEBVTT\n\n" +
   srt
     .replace(/\r\n/g, "\n")
     .replace(/\r/g, "\n")
-    .replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, "$1.$2");
+    .replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, "$1.$2")
+    .replace(/\{\\[^}\n]*\}|<\/?font[^>\n]*>/gi, "");
 
 // Decode subtitle bytes: strict UTF-8 first, then the legacy code page that yields
 // real letters (Windows-1255 for Hebrew, Windows-1251 for Russian: the same bytes

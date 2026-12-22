@@ -32,3 +32,9 @@ test("a UTF-16 SRT becomes cues", () => {
   assert.match(vtt, /^WEBVTT/);
   assert.match(vtt, /00:00:01\.000 --> 00:00:02\.500\r?\nHello שלום/);
 });
+
+test("the marks a file carries for other players are not printed as words", () => {
+  const vtt = srtToVtt("1\n00:00:01,000 --> 00:00:02,500\n{\\an8}<i>My words are lazy</i>\n\n2\n00:00:03,000 --> 00:00:04,000\n<font color=\"#fff\">Hello</font> {you}\n");
+  assert.match(vtt, /\n<i>My words are lazy<\/i>\n/);
+  assert.match(vtt, /\nHello \{you\}\n/);
+});

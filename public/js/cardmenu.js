@@ -26,12 +26,13 @@ export const pageOf = (item) => {
   return item.id && !isStream(item) ? `#/${item.type === "show" ? "show" : "movie"}/${item.id}` : null;
 };
 
-const setWatched = async (item, watched) => {
+// (Undo is the same in the other direction: the server puts back the place a mark covered)
+const setWatched = async (item, watched, undone = false) => {
   const p = progressFor(item.id);
   try {
     await api.markWatched(state.profile.id, { itemId: item.id, watched, duration: item.duration || (p && p.duration) || 1 });
     await refreshProgress();
-    toast(watched ? "Marked as watched" : "Marked as not watched");
+    if (!undone) toast(watched ? "Marked as watched" : "Marked as not watched", null, { label: "Undo", onClick: () => setWatched(item, !watched, true) });
     dispatchEvent(new CustomEvent("aurora-watched", { detail: { item, watched } }));
   } catch {
     toast("That didn't work. Try again.");

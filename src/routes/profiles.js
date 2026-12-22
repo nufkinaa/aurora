@@ -726,13 +726,13 @@ router.post("/api/profiles/:id/watchlist", gate, (req, res) => {
 });
 
 // Hide one show's synthesized "up next" card. Deleting the card's id from progress
-// does nothing: the row lives under the PREVIOUS episode's id.
+// does nothing: the row lives under the PREVIOUS episode's id. { undo: true } brings it back.
 router.post("/api/profiles/:id/upnext-dismiss", gate, (req, res) => {
-  const { showId, episodeId } = req.body || {};
+  const { showId, episodeId, undo } = req.body || {};
   if (badItemId(showId) || badItemId(episodeId)) {
     return res.status(400).json({ error: "showId and episodeId required" });
   }
-  profiles.dismissUpNext(req.params.id, showId, episodeId);
+  profiles.dismissUpNext(req.params.id, showId, episodeId, undo !== true);
   res.json({ ok: true });
 });
 
@@ -965,9 +965,6 @@ router.post("/api/profiles/:id/taste/answer", gate, (req, res) => {
 // the library.
 router.get("/api/profiles/:id/wrapped", gate, (req, res) => {
   const p = profiles.list().find((x) => x.id === req.params.id);
-  const w = telemetry.wrappedFor(p.name);
-  if (w.empty) return res.json({ empty: true });
-
   // genres: match the watched titles against the library, weight by seconds. A title
   // no longer on disk falls back to what the metadata cache knows about that name
   // (media/online.js).
@@ -977,6 +974,19 @@ router.get("/api/profiles/:id/wrapped", gate, (req, res) => {
   const cached = (name) => online.get("show", name) || online.get("movie", name);
   const libOf = new Map();
   for (const item of scanner.allItems()) if (!libOf.has(norm(item.title))) libOf.set(norm(item.title), item);
+  // in Children mode: the year without what is not for that age
+  const child = profiles.kidsOf(p.id);
+  const fits = new Map();
+  const allows = child && ((name, isShow) => {
+    if (!fits.has(name)) {
+      const item = libOf.get(norm(name));
+      const age = kidsLib().ageOf(item ? apiRoutes()._internals.kidsCertOf(item) : discoverLib().certificateByTitle(isShow ? "show" : "movie", name));
+      fits.set(name, age != null && age <= child.maxAge);
+    }
+    return fits.get(name);
+  });
+  const w = telemetry.wrappedFor(p.name, allows);
+  if (w.empty) return res.json({ empty: true });
   const genreSec = new Map();
   for (const t of w.titlesFull || []) {
     const item = libOf.get(norm(t.name));

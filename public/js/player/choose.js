@@ -1,35 +1,13 @@
 // "Subtitles and sound": one line for each language, the version of it that fits best, a tick
 // on the one that is on. Under it "Not in time?". Beside it the sound.
 import { el, icons } from "../ui.js";
-import { langOf, pickOf, trackRank, bestTrackIndex } from "../lang.js";
+import { pickOf, byLanguage } from "../lang.js";
 import { AUDIO_FX_KEYS } from "../audiofx.js";
 import { SUB_STYLE_CHOICES } from "../subStyle.js";
 import { playerPrefs } from "../store.js";
 import { rememberPick, audioTrackName } from "./picks.js";
 import { styleNow } from "./cuelook.js";
 import { choice, heading } from "./panels.js";
-
-const OURS = { he: "Hebrew", en: "English", ru: "Russian" };
-const wordFor = (code) => {
-  try { return new Intl.DisplayNames(["en"], { type: "language" }).of(code) || null; } catch { return null; }
-};
-// The subtitles of a title, by language: [{ code, name, at: [indexes, the best one first] }]
-const byLanguage = (tracks) => {
-  const groups = new Map();
-  (tracks || []).forEach((t, i) => {
-    const tag = String(t.lang || t.language || "").trim().toLowerCase().split(/[-_]/)[0];
-    const code = langOf(t) || (/^[a-z]{2,3}$/.test(tag) && tag !== "und" ? tag : "");
-    const word = OURS[code] || (code && wordFor(code)) || null;
-    const name = word && word !== code ? word : t.label || `Subtitles ${i + 1}`;
-    if (!groups.has(name)) groups.set(name, { code, name, at: [] });
-    groups.get(name).at.push(i);
-  });
-  for (const g of groups.values()) {
-    const best = bestTrackIndex(tracks, g.code);
-    g.at.sort((a, b) => (b === best) - (a === best) || trackRank(tracks[a]) - trackRank(tracks[b]) || a - b);
-  }
-  return [...groups.values()];
-};
 
 const VOICES = [["Normal", null, null], ["Clear voices", "dialogueBoost", "Speech stands out"], ["Quiet night", "nightMode", "Loud scenes are turned down"]];
 
@@ -78,7 +56,7 @@ export const addChoose = (player) => {
     const on = player.activeTrack;
     // Yours first, in the order you asked for them; the rest behind one line.
     const mine = player.wantedSubs();
-    const rank = (g) => { const i = mine.indexOf(g.code); return i >= 0 ? i : g.at.includes(on) ? 5 : OURS[g.code] ? 6 : 9; };
+    const rank = (g) => { const i = mine.indexOf(g.code); return i >= 0 ? i : g.at.includes(on) ? 5 : g.ours ? 6 : 9; };
     groups.sort((a, b) => rank(a) - rank(b));
     const near = groups.length <= 4 ? groups : groups.filter((g) => rank(g) < 9);
     const far = groups.filter((g) => !near.includes(g));

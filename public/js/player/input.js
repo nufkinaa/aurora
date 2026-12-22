@@ -155,8 +155,8 @@ export const addInput = (player) => {
       togglePlay();
       return e.preventDefault();
     }
-    // (a space on a button of a panel presses that button)
-    if (!KEYS[key] || (key === " " && player.panelOpen())) return;
+    // (a space on a button of a panel presses that button; anywhere else it plays and pauses)
+    if (!KEYS[key] || (key === " " && player.panelOpen() && document.activeElement && document.activeElement.closest(".player-panel"))) return;
     if (e.repeat && key !== " ") return;
     KEYS[key]();
     e.preventDefault();

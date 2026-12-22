@@ -4,7 +4,7 @@
 //   Ready to watch   what the server fetched for you; it leaves when it is watched
 //   On this device   the offline copies: a poster plays, its menu removes (with Undo)
 // "Fill up for a trip" is offlinePack.js. With no server the same page holds what is here.
-import { el, icons, posterImg, fmtBytes, fmtDuration, toast, emptyState, openDialog } from "../ui.js";
+import { el, icons, posterImg, backupPosterUrl, fmtBytes, fmtDuration, toast, emptyState, openDialog } from "../ui.js";
 import { navigate, untilLeave } from "../router.js";
 import { api } from "../api.js";
 import { state, viewer, downloads, myDownloads, readyToWatch, progressFor } from "../state.js";
@@ -37,6 +37,7 @@ const nameOfJob = (j) => (j.label || j.title || "").replace(/ — another versio
 const savingWords = (j) => (j.state === "saving" && j.eta > 0 ? left(j.eta) : j.state === "saving" ? "Coming onto this device" : j.state === "failed" ? failWords(j.error) : words(j.state, j.pct, j.why));
 
 // ---------- pieces ----------
+const coverOf = (j) => j.poster || backupPosterUrl(j); // (asked for from a list that had none)
 const pic = (src, name, cls, w) => el("span", { class: cls }, src ? posterImg(src, name, "card-poster", "card-fallback", { w }) : el("span", { class: "card-fallback" }, name));
 const more = (label, lines) => {
   const b = el("button", { type: "button", class: "icon-btn focusable", "aria-label": `More about ${label}`, "data-ui": "downloads.more", html: icons.more, onclick: () => openMenu(b, lines(), { label, title: label }) });
@@ -64,7 +65,7 @@ const keep = (host, rows, make, update) => {
 const makeMoving = (r) => {
   const note = el("small", {});
   const track = el("span", { class: "track", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-label": r.name }, el("i"));
-  const n = el("div", { class: "dl-row", "data-key": r.key }, pic(r.cover, r.name, "dl-pic", 92),
+  const n = el("div", { class: "dl-row", "data-key": r.key }, pic(r.cover, [...r.name][0], "dl-pic", 92),
     el("div", { class: "dl-words" }, el("b", { dir: "auto" }, r.name), note, track), more(r.name, () => n._row.lines()));
   n._note = note;
   n._track = track;
@@ -154,7 +155,7 @@ export const renderDownloads = async (root) => {
 
   // ---------- what the server fetches ----------
   const serverRows = () => myDownloads().filter((j) => !j.smart && (["pending", "approved", "downloading"].includes(j.status) || (j.status === "done" && !j.libraryId))).sort((a, b) => (b.status === "downloading") - (a.status === "downloading") || byAt(a, b)).map((j) => ({
-    key: `s:${j.id}`, name: nameOfJob(j), cover: j.poster, note: whenWords(j), share: shareOf(j),
+    key: `s:${j.id}`, name: nameOfJob(j), cover: coverOf(j), note: whenWords(j), share: shareOf(j),
     lines: () => [
       can && j.imdbId && !wishes.wishFor(wanted(j)) && { icon: icons.downloadDevice, label: "Download when it's ready", sub: "Onto this device", do: () => wishes.askWish(wanted(j)).catch(() => toast("That didn't work. Try again.")), ui: "downloads.offline.wish" },
       titlePage(j) && { icon: icons.info, label: "About this title", to: titlePage(j), ui: "downloads.open" },
@@ -165,7 +166,7 @@ export const renderDownloads = async (root) => {
     return { key: `d:${j.id}`, name: it.showTitle ? `${it.showTitle} S${it.season} E${it.episode}` : j.title || it.title, cover: it.cover || j.cover, note: savingWords(j), share: j.pct || 0, lines: () => linesOf(it.id ? it : { ...it, id: j.id }) };
   });
   const wishRows = () => wishes.listWishes().filter((w) => !w.parentId && w.state !== "ready").map((w) => ({
-    key: `w:${w.id}`, cover: w.poster, share: 0,
+    key: `w:${w.id}`, cover: coverOf(w), share: 0,
     name: w.showTitle ? (w.scope === "title" ? `${w.showTitle} S${w.season} E${w.episode}` : w.showTitle) : w.title || "",
     note: w.state === "failed" ? "It didn't download" : w.scope === "title" ? "Downloads when it's ready" : "New episodes download by themselves",
     lines: () => [{ icon: icons.close, label: "Stop", do: () => wishes.removeWish(w.id), ui: "download.unwish" }],
@@ -186,7 +187,7 @@ export const renderDownloads = async (root) => {
       const play = () => { if (!j.seenAt) api.downloadSeen(j.id, state.profile.id).catch(() => {}); navigate(`#/play/${j.libraryId}`); };
       const ep = seasonEp(j);
       return {
-        key: k, at: Math.max(...js.map((x) => ms(x.doneAt))), name: j.type === "show" ? j.title : nameOfJob(j), cover: j.poster, ui: "downloads.play", open: play,
+        key: k, at: Math.max(...js.map((x) => ms(x.doneAt))), name: j.type === "show" ? j.title : nameOfJob(j), cover: coverOf(j), ui: "downloads.play", open: play,
         meta: js.length > 1 ? `${js.length} episodes` : ep || (p && p.position > 10 ? "" : came(j.doneAt)), share: p && p.duration > 0 && p.position > 10 ? p.position / p.duration : 0,
         lines: () => [
           { icon: icons.play, label: js.length > 1 ? `Play ${ep}` : "Play", do: play, ui: "downloads.play" },
