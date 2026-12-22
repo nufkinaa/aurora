@@ -113,7 +113,7 @@ export const addNext = (player) => {
     player.nextCard({
       kicker: "Nobody touched anything for a while", title: "Still watching?", big: true,
       go: () => { track("feat", { f: "still_watching_keep" }); go(); }, going: "Keep watching", goUi: "player.stillwatching.keep",
-      stay: "That was it for today", stayUi: "player.stillwatching.done", onStay: () => { track("feat", { f: "still_watching_done" }); player.exit(); },
+      stay: "Stop here", stayUi: "player.stillwatching.done", onStay: () => { track("feat", { f: "still_watching_done" }); player.exit(); },
     });
   };
   // May something start by itself after this one?
