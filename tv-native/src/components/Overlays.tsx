@@ -1,8 +1,9 @@
 // The layer above the navigator: the words that pass (toasts) and the one panel that may be open
 // (overlay.ts says which). Screens never draw these themselves.
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {ActivityIndicator, BackHandler, Linking, StyleSheet, Text, TextInput, TVFocusGuideView, View} from 'react-native';
+import {ActivityIndicator, BackHandler, Linking, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
 import Btn from './Btn';
+import Field from './Field';
 import Line from './Line';
 import {PeopleSheet} from './People';
 import RecommendSheet from './RecommendSheet';
@@ -13,8 +14,8 @@ import {UpdateReadySheet, UpdateSheet} from './UpdateSheet';
 import WrongSheet from './WrongSheet';
 import {api} from '../api';
 import {ReportContext, reportContext, reportPeek} from '../clientContext';
-import {noteFocus, noteFocusLost, useKeyTrap} from '../focus';
-import type {ActionItem} from '../overlay';
+import {useKeyTrap} from '../focus';
+import type {ActionItem, Choose} from '../overlay';
 import {closeOverlay, useOverlay} from '../overlay';
 import {resolvePartyRoute} from '../party';
 import {pushScreen, rootNav} from '../rootNav';
@@ -64,31 +65,26 @@ function ActionsSheet({title, sub, body, items}: {title: string; sub?: string; b
   );
 }
 
-/** A text field that tells focus.ts it holds the focus: it is no Focusable, and focus.ts would
- *  otherwise believe nobody has it and give it to the page underneath. */
-function Field({multiline, ...rest}: React.ComponentProps<typeof TextInput>) {
-  const input = useRef<TextInput>(null);
-  const node = useRef({requestTVFocus: () => input.current?.focus()});
-  const [on, setOn] = useState(false);
-  useEffect(() => () => noteFocusLost(node.current), []);
+// ---- one of several ---------------------------------------------------------------------------------------
+function ChooseSheet({title, sub, options, value, onPick}: Choose) {
+  const at = Math.max(0, options.findIndex(o => o.id === value));
   return (
-    <TextInput
-      ref={input}
-      autoFocus
-      multiline={multiline}
-      placeholderTextColor={colors.textDim}
-      submitBehavior="blurAndSubmit"
-      {...rest}
-      style={[sheetStyles.input, on && sheetStyles.inputOn, rest.style]}
-      onFocus={() => {
-        noteFocus(node.current, false);
-        setOn(true);
-      }}
-      onBlur={() => {
-        noteFocusLost(node.current);
-        setOn(false);
-      }}
-    />
+    <Sheet title={title} sub={sub} onClose={closeOverlay}>
+      {options.map((o, i) => (
+        <Line
+          key={o.id}
+          label={o.label}
+          sub={o.sub}
+          value={o.value}
+          on={o.id === value}
+          focus={i === at}
+          onPress={() => {
+            closeOverlay();
+            if (o.id !== value) onPick(o.id);
+          }}
+        />
+      ))}
+    </Sheet>
   );
 }
 
@@ -283,6 +279,7 @@ export default function Overlays() {
       {o?.kind === 'updateReady' ? <UpdateReadySheet info={o.info} /> : null}
       {o?.kind === 'trailer' ? <TrailerModal ids={o.ids} title={o.title} imdbId={o.imdbId} type={o.type} year={o.year} /> : null}
       {o?.kind === 'actions' ? <ActionsSheet title={o.title} sub={o.sub} body={o.body} items={o.items} /> : null}
+      {o?.kind === 'choose' ? <ChooseSheet {...o} /> : null}
       {o?.kind === 'xray' ? <PeopleSheet query={o.query} title={o.title} onClose={o.onClose} /> : null}
       {o?.kind === 'recommend' ? <RecommendSheet title={o.title} imdbId={o.imdbId} /> : null}
       {o?.kind === 'replace' ? <WrongSheet libraryId={o.libraryId} title={o.title} context={o.context} onClose={o.onClose} /> : null}

@@ -16,6 +16,7 @@ type Overlay =
   | {kind: 'updateReady'; info: UpdateInfo}
   | {kind: 'trailer'; ids: string[]; title: string; imdbId?: string | null; type: 'movie' | 'show'; year?: number | null}
   | {kind: 'actions'; title: string; sub?: string; body?: string; items: ActionItem[]}
+  | ({kind: 'choose'} & Choose)
   | {kind: 'xray'; query: XrayQuery; title: string; onClose?: () => void}
   | {kind: 'replace'; libraryId: string; title: string; context?: Record<string, unknown>; onClose?: () => void}
   // [household] the person picker: who should see this title (components/RecommendSheet.tsx).
@@ -26,6 +27,9 @@ type Overlay =
 // One row of the actions sheet (an episode's long-press menu).
 // (uiId: [analytics] which control the row is — "actions.pick" when absent)
 export type ActionItem = {label: string; tag?: string; danger?: boolean; uiId?: string; onPress: () => void};
+
+// One of several: a genre, an order, a person.
+export type Choose = {title: string; sub?: string; options: {id: string; label: string; sub?: string; value?: string}[]; value: string; onPick: (id: string) => void};
 
 let current: Overlay = null;
 const subs = new Set<(o: Overlay) => void>();
@@ -61,6 +65,7 @@ export const openTrailer = (
 export const openUpdate = (info: UpdateInfo) => openOverlay({kind: 'update', info});
 export const openUpdateReady = (info: UpdateInfo) => openOverlay({kind: 'updateReady', info});
 export const openActions = (o: {title: string; sub?: string; body?: string; items: ActionItem[]}) => openOverlay({kind: 'actions', ...o});
+export const openChoose = (o: Choose) => openOverlay({kind: 'choose', ...o});
 export const openXray = (o: {query: XrayQuery; title: string; onClose?: () => void}) => openOverlay({kind: 'xray', ...o});
 // "Problem with this copy? → Get another version" for one library copy (a
 // film, or one episode) — components/ReplaceSheet.tsx.
