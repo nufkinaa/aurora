@@ -210,9 +210,14 @@ const parseEpisode = (fileName) => {
   return { season: null, episode: null };
 };
 
-const cleanEpisodeTitle = (fileName) => {
+// "Ted - Just Say Yes (1x1)", "Ted S01E01 Just Say Yes": the show's own name in front is
+// not part of the episode's. Only before a dash or the numbers: an episode of House may be
+// called "House Arrest".
+const cleanEpisodeTitle = (fileName, showTitle = "") => {
   const base = path.basename(fileName, path.extname(fileName));
+  const show = showTitle.split(/[\s._]+/).map((w) => w.replace(/[^\p{L}\p{N}]/gu, "\\$&")).join("[\\s._]+");
   const cleaned = base
+    .replace(new RegExp(`^${show}(?:[\\s._]*\\(\\d{4}\\))?[\\s._]*(?=[-\u2013\u2014]|\\(?\\d{1,2}x\\d|S\\d{1,2}[\\s._-]*E\\d)`, "i"), "")
     .replace(/S\d{1,2}[\s._-]*E\d{1,3}/gi, "")
     .replace(/\(?\d{1,2}x\d{1,3}\)?/g, "")
     .replace(/[\s._-]+/g, " ")
@@ -742,6 +747,7 @@ const scanShows = () => {
       if (!entry.isDirectory()) continue;
       if (entry.name.startsWith(".")) continue; // skip hidden/staging folders
       const showDir = path.join(root, entry.name);
+      const title = cleanTitle(entry.name);
       const episodes = [];
       const extras = [];
 
@@ -767,7 +773,7 @@ const scanShows = () => {
               id,
               season,
               episode: parsed.episode,
-              title: cleanEpisodeTitle(e.name) || e.name,
+              title: cleanEpisodeTitle(e.name, title) || null,
               fileName: e.name,
               videoUrl: `/stream/video/${id}`,
               hlsUrl: `/stream/hls/${id}/index.m3u8`,
@@ -811,12 +817,11 @@ const scanShows = () => {
       );
       // Number unnumbered episodes by their position within the season
       const counters = {};
-      const showTitle = cleanTitle(entry.name).toLowerCase();
       for (const ep of episodes) {
         counters[ep.season] = (counters[ep.season] || 0) + 1;
         if (ep.episode === null) ep.episode = counters[ep.season];
         // "Show S01E01.mp4" cleans to just the show name - not a real title
-        if (!ep.title || ep.title.toLowerCase() === showTitle) {
+        if (!ep.title || ep.title.toLowerCase() === title.toLowerCase()) {
           ep.title = `Episode ${ep.episode}`;
         }
       }
@@ -841,7 +846,6 @@ const scanShows = () => {
           )
         : null;
       const showId = makeId("show", relTo(root, showDir));
-      const title = cleanTitle(entry.name);
       const web = online.get("show", title);
 
       shows.push({
@@ -1495,5 +1499,5 @@ module.exports = {
   subtitleDownloadName,
   // Test-only: folding "<Title>" and "<Title> (<Year>)" folders into one entry
   // must never drop an episode or renumber a season.
-  _internals: { relTo, registrySize: () => registry.size, idMemoSize: () => idMemo.size, pruneProbes, mergeDuplicateShows, uniqueLabels, naturalCompare, isCopyName, copyLastCompare },
+  _internals: { cleanEpisodeTitle, relTo, registrySize: () => registry.size, idMemoSize: () => idMemo.size, pruneProbes, mergeDuplicateShows, uniqueLabels, naturalCompare, isCopyName, copyLastCompare },
 };
