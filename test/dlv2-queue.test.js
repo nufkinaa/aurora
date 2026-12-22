@@ -470,6 +470,47 @@ test("pre-empting is fair: a 'quick' one that is not quick lets go after 90 s an
   assert.equal(D.preempt(), null, "8 GB is not quick: nobody is held back for it");
 });
 
+// A download that found nobody and waits for tomorrow's look.
+const asleepUntilTomorrow = async (hash, over = {}) => {
+  engine.define(hash, { meta: false });
+  const req = movie(hash, over);
+  sources[req.imdbId] = [source(hash)];
+  const { id } = downloads.create(req).job;
+  await flush();
+  for (let round = 0; round < 9; round++) {
+    await runUntil(() => jobOf(id).status !== "downloading", 900);
+    if (Date.parse(jobOf(id).retryAt) - T > 12 * 60 * MIN) return { id, req };
+    T = Date.parse(jobOf(id).retryAt) + 1000;
+    downloads.pumpNow();
+    await flush();
+  }
+  throw new Error("it never came to a daily look");
+};
+
+test("a download that waits for tomorrow holds no room on the disk, and takes the live copy somebody picks", async () => {
+  await reset();
+  const [A, B] = ["a", "b"].map(HASH);
+  const { id, req } = await asleepUntilTomorrow(A, { sizeBytes: 400e12 }); // (far more than any disk here)
+  config.DOWNLOAD_MIN_FREE_PERCENT = 1;
+  assert.equal(D.diskGate("movie", 1000).ok, true, "a small download still fits");
+  config.DOWNLOAD_MIN_FREE_PERCENT = 0;
+
+  engine.define(B);
+  const again = downloads.create({ ...req, infoHash: B, seeders: 80, profile: "cccccccccccc" });
+  assert.deepEqual([again.duplicate, again.job.id], [true, id]);
+  await flush();
+  assert.deepEqual([jobOf(id).infoHash, jobOf(id).status, jobOf(id).retryAt], [B, "downloading", undefined]);
+});
+
+test("what waits for tomorrow starts at once when somebody is about to watch it", async () => {
+  await reset();
+  const { id, req } = await asleepUntilTomorrow(HASH("a"));
+  engine.define(HASH("a"));
+  downloads.markUrgent({ imdbId: req.imdbId }, T + 3600e3);
+  await flush();
+  assert.equal(jobOf(id).status, "downloading");
+});
+
 test("the same episode asked for twice (another copy, same quality) is one download; the second person hears too", async () => {
   await reset();
   const [A, B] = ["a", "b"].map(HASH);

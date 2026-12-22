@@ -81,10 +81,6 @@ both("the same words on both", (m) => {
     searching: "Searching…",
     catalogue: "Searching the catalogue…",
     still: "Still searching…",
-    unreachable: "Couldn't reach the catalogue — try again",
-    partial: "Couldn't reach the catalogue — there may be more.",
-    offline: "Couldn't reach the server — check the connection and try again.",
-    retry: "Try again",
   });
 });
 

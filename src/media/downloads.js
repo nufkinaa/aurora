@@ -17,7 +17,7 @@ const torrent = require("./torrent");
 const realtime = require("../realtime");
 const notify = require("../lib/notify");
 const disk = require("../lib/disk");
-const { pad2, folderKey } = require("../lib/util");
+const { pad2, folderKey, isFolderOf } = require("../lib/util");
 let aria2 = require("./aria2"); // `let`: the tests swap in a fake engine (_internals.setEngine)
 const imdb = require("./imdb");
 const websubs = require("./websubs");
@@ -353,7 +353,7 @@ const drivesLib = require("../lib/lazy")(require, "../lib/drives");
 const rootsOf = (type) => (type === "show" ? config.LIBRARIES.shows : config.LIBRARIES.movies) || [];
 // Does the show already have a folder in `root`? From the last library walk's
 // listing (a network root is never read on the way to answering), else the disk.
-const showFolderIn = (root, title) => {
+const showFolderIn = (root, title, year) => {
   let names = null;
   try { names = scanner.rootFolders(root); } catch {}
   if (!names) {
@@ -361,14 +361,16 @@ const showFolderIn = (root, title) => {
     try { const o = drivesLib().onPath(root); net = !!(o && o.network); } catch {}
     names = net ? [] : foldersIn(root);
   }
-  const want = folderKey(title);
-  return names.some((n) => folderKey(n) === want);
+  return names.some((n) => isFolderOf(n, title, year));
 };
+// Waiting for its next look at who shares it (waitAndRetry), up to a day: nothing is on its
+// way, so it holds no room (the disk gate asks again when it starts, pump()).
+const asleep = (j) => j.status === "approved" && !!j.retryAt && Date.parse(j.retryAt) > seams.wall();
 // Bytes still to land in `root`: jobs on their way there, and — not knowing
 // yet where they go — every queued job of the same kind.
 const committedOn = (root, type, excludeId) =>
   store.data.reduce((n, j) => {
-    if (j.id === excludeId || !["approved", "downloading"].includes(j.status)) return n;
+    if (j.id === excludeId || !["approved", "downloading"].includes(j.status) || asleep(j)) return n;
     if (j.destRoot ? j.destRoot !== root : (j.type === "show" ? "show" : "movie") !== (type === "show" ? "show" : "movie")) return n;
     if (j.attempts && j.attempts.length > 1) return n + j.attempts.reduce((m, a) => m + Math.max(0, (a.sizeBytes || 0) * (1 - (a.progress || 0))), 0);
     return n + Math.max(0, (j.sizeBytes || 0) * (1 - (j.progress || 0)));
@@ -390,7 +392,7 @@ const destPick = (type, job = null) => {
   if (roots.length <= 1) return { root: roots[0] || null, why: "the only library folder", full: false };
   try {
     return drivesLib().pickRoot(type === "show" ? "show" : "movie", { sizeBytes: (job && job.sizeBytes) || 0, preferFast: fastWhy(job) }, {
-      hasShowAt: (root) => !!(job && job.title && type === "show" && showFolderIn(root, job.title)),
+      hasShowAt: (root) => !!(job && job.title && type === "show" && showFolderIn(root, job.title, job.year)),
       committedOn: (root) => committedOn(root, type, job && job.id),
     });
   } catch (e) {
@@ -407,7 +409,7 @@ const gb = (n) => (n / 1e9).toFixed(1);
 // requests would each see the same free space and all pass the gate.
 const committedBytes = (excludeId) =>
   store.data.reduce((n, j) => {
-    if (j.id === excludeId || !["approved", "downloading"].includes(j.status)) return n;
+    if (j.id === excludeId || !["approved", "downloading"].includes(j.status) || asleep(j)) return n;
     // A job in a second-source race has TWO copies on the way: what is left
     // of each attempt counts (the original's own numbers when no race is on).
     if (j.attempts && j.attempts.length > 1) {
@@ -630,6 +632,7 @@ const create = (fields) => {
       !["error", "declined", "canceled"].includes(j.status)
   );
   if (dupe) {
+    if (!smart && asleep(dupe)) wake(dupe);
     return { job: publicJob(dupe), duplicate: true };
   }
   // …or the exact file some job is already fetching as its SECOND source.
@@ -651,7 +654,9 @@ const create = (fields) => {
     if (!smart && sameTitle.smart) { sameTitle.smart = false; sameTitle.auto = null; changed = true; }
     const who = profile ? String(profile).slice(0, 24) : null;
     if (who && who !== sameTitle.profile && !(sameTitle.also || []).includes(who)) { (sameTitle.also = sameTitle.also || []).push(who); changed = true; }
-    if (changed) { store.save(); broadcast(sameTitle); pump(); }
+    // (that one waits for tomorrow, and this person found a copy that is there now)
+    if (!smart && asleep(sameTitle)) wake(sameTitle, { infoHash, fileIdx, quality, sizeBytes, provider, seeders, release });
+    else if (changed) { store.save(); broadcast(sameTitle); pump(); }
     console.log(`[download] ${sameTitle.id.slice(0, 6)} "${sameTitle.label || sameTitle.title}" asked for again (another copy) — joined the download already on its way`);
     return { job: publicJob(sameTitle), duplicate: true };
   }
@@ -849,10 +854,7 @@ const slotState = () => {
 // one that is stalled (it keeps looking for peers in the engine, but the next job
 // starts beside it) or slow while the line has room. Episodes riding on ONE torrent
 // (a season pack) are one slot between them.
-const waitingJobs = () => {
-  const t = seams.wall();
-  return store.data.filter((j) => j.status === "approved" && !active.has(j.id) && !(j.retryAt && Date.parse(j.retryAt) > t));
-};
+const waitingJobs = () => store.data.filter((j) => j.status === "approved" && !active.has(j.id) && !asleep(j));
 // The torrents being streamed right now, asked at most every few seconds
 // (a listing of 200 jobs asks once, not 200 times).
 let streamingCache = { at: 0, set: new Set() };
@@ -1016,9 +1018,16 @@ const fail = (job, message) => {
 // Pick the folder a title belongs in, given what's already on disk: the rule that
 // decides whether a download joins your library or splits it in two.
 const chooseFolder = (existingFolders, title, year) => {
-  const wanted = folderKey(title);
-  const match = (existingFolders || []).find((f) => folderKey(f) === wanted);
-  return match || safeName(safeName(title) + (year ? ` (${year})` : ""));
+  const match = (existingFolders || []).filter((f) => isFolderOf(f, title, year));
+  return match.find((f) => /\(\d{4}\)\s*$/.test(f)) || match[0] || newFolder(title, year);
+};
+const newFolder = (title, year) => safeName(safeName(title) + (year ? ` (${year})` : ""));
+// A film's folder without a year in its name does not say which film it holds; the scan knows.
+const holdsAnother = (dir, job) => {
+  if (!job.year || !job.imdbId) return false;
+  const film = scanner.index.movies.find((m) => { const e = scanner.resolve(m.id); return e && path.dirname(e.path) === dir; });
+  const id = film && require("./identity").imdbIdFor(film);
+  return !!(id && film.year && String(id).toLowerCase() !== String(job.imdbId).toLowerCase() && Math.abs(film.year - parseInt(job.year, 10)) > 1);
 };
 
 const foldersIn = (root) => {
@@ -1049,7 +1058,8 @@ const destinationFor = (job) => {
   // (a network root's folders from the last walk: no blocking read of a mount that may hang)
   let listing = null;
   try { const o = drivesLib().onPath(root); if (o && o.network) listing = scanner.rootFolders(root) || []; } catch {}
-  const folder = chooseFolder(listing || foldersIn(root), job.title, job.year);
+  let folder = chooseFolder(listing || foldersIn(root), job.title, job.year);
+  if (job.type !== "show" && holdsAnother(path.join(root, folder), job)) folder = newFolder(job.title, job.year);
   if (job.type === "show") {
     const s = job.season || 1;
     const e = job.episode || 1;
@@ -1266,6 +1276,20 @@ const adopt = (job, src) => {
   job.provider = src.provider || null;
   job.release = src.release ? String(src.release).slice(0, 200) : job.release || null;
   job.seeders = src.seeders || 0;
+};
+
+// Somebody wants it now, not tomorrow: from the copy they picked, when they picked one.
+const wake = (job, src = null) => {
+  if (src && !sameHash(src.infoHash, job.infoHash)) {
+    adopt(job, asSource(src));
+    job.tried = (job.tried || []).filter((x) => !sameHash(x.h, src.infoHash));
+  }
+  delete job.retryAt;
+  job.retries = 0;
+  job.note = null;
+  store.save();
+  broadcast(job);
+  Promise.resolve().then(pump);
 };
 
 const clearRace = (job) => { if (job) { job.race = null; delete job.attempts; } };
@@ -2263,6 +2287,7 @@ const diskRecheck = () => {
 // the job carries on from them instead of starting over.
 const KEEP_MIN_BYTES = 200e6;
 const KEEP_MIN_FRACTION = 0.05;
+const KEEP_COPIES = 2;
 const BACKOFF_MIN = [15, 30, 60, 120, 240];   // waiting rounds when no copy is left: ~7.75 h for a person's download
 const DAILY_LOOKS = 14;                        // …then once a day, from a fresh list: what nobody shares today is often there next week
 const AUTO_RETRIES = 3;                        // …1 h 45 min for an automatic one
@@ -2427,7 +2452,10 @@ const switchSource = async (job, rec, { kind, why, lead }) => {
     const keep = kind === "dead" && (old.completed || 0) > 0 && (old.completed || 0) >= Math.min(KEEP_MIN_BYTES, Math.max(1, KEEP_MIN_FRACTION * (old.length || 0)));
     if (keep) {
       job.shelved = [...(job.shelved || []).filter((x) => !sameHash(x.infoHash, old.infoHash)),
-        { ...old.src, infoHash: old.infoHash, fileIdx: old.fileIdx || 0, sizeBytes: old.length || old.src.sizeBytes || 0, bytes: old.completed, fraction: old.fraction, at: isoAt(wall) }];
+        { ...old.src, infoHash: old.infoHash, fileIdx: old.fileIdx || 0, sizeBytes: old.length || old.src.sizeBytes || 0, bytes: old.completed, fraction: old.fraction, at: isoAt(wall) }]
+        .sort((a, b) => (b.bytes || 0) - (a.bytes || 0));
+      // (the fullest two: a fortnight of daily looks would fill the disk with halves)
+      for (const less of job.shelved.splice(KEEP_COPIES)) purgeIfUnused(less.infoHash, job.id);
     }
     console.log(`[download] ${job.id.slice(0, 6)} "${job.label || job.title}": giving up on ${String(old.infoHash).slice(0, 8)}… (${kind}: ${why})${keep ? ` — keeping its ${gbText(old.completed)} in case it comes back` : ""}`);
     // 3. let go of it now: it stops using the engine while the next is found
@@ -2573,6 +2601,7 @@ const markUrgent = (match, untilWall, why = "someone is watching") => {
     if (!was) {
       fresh = true;
       delete j.preemptTried;
+      if (asleep(j)) { delete j.retryAt; j.note = null; }
       console.log(`[download] ${j.id.slice(0, 6)} "${j.label || j.title}" goes first: ${why}`);
       broadcast(j);
     }

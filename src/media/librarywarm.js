@@ -19,24 +19,25 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // A film whose file is much longer or shorter than the film it was taken for, one nobody knew by
 // its name, and one whose words are another film's: which one it is, once per start and length.
-const asked = new Map(); // title -> minutes
+const asked = new Map(); // library id -> minutes (a title alone would let two films of one name ask in turns, forever)
 const settle = async (item, imdbId) => {
   const minutes = Math.round((item.duration || 0) / 60);
-  if (minutes < 40 || asked.get(item.title) === minutes || online.isCustom("movie", item.title)) return imdbId;
+  if (minutes < 40 || asked.get(item.id) === minutes || online.isCustom("movie", item.title)) return imdbId;
   const meta = imdbId && await discover.meta("movie", imdbId).catch(() => null);
   if (imdbId && !meta) return imdbId;
   const long = meta && which.minutesOf(meta.runtime);
   const other = !imdbId || (long && which.far(minutes, long));
-  const words = online.get("movie", item.title);
-  const mixed = meta && words && words.year && meta.year && Math.abs(words.year - meta.year) > 1;
-  asked.set(item.title, minutes);
-  if (!other && !mixed) return imdbId;
   const year = item.yearGuessed ? null : item.year;
+  const words = online.get("movie", item.title, year);
+  const mixed = meta && words && words.year && meta.year && Math.abs(words.year - meta.year) > 1;
+  asked.set(item.id, minutes);
+  if (!other && !mixed) return imdbId;
   const film = other ? await which.find({ title: item.title, year, minutes }) : await which.byImdb(imdbId);
   if (!film || (film.imdb_id === imdbId && !mixed)) return imdbId;
   // (under the year that was guessed too: it is asked with that until the next scan)
   for (const y of new Set([year, item.year])) imdb.remember(item.title, "movie", y, film.imdb_id);
-  await online.adopt(item.title, film);
+  const twin = scanner.allItems().some((x) => x !== item && x.type === "movie" && x.title === item.title);
+  await online.adopt(item.title, film, twin ? year : null);
   console.log(`[warm] library: "${item.title}" is ${film.title} (${film.imdb_id})`);
   return film.imdb_id;
 };

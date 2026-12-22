@@ -39,7 +39,7 @@ const qualityOf = (height, name, fallback) => {
 
 // files: [{ key, kind: "movie"|"episode", title, year, showTitle, season,
 //           episode, cover, abs, ref, display, fileName, sizeBytes, addedAt,
-//           libraryId, indexed, quality, streaming, midway, watched }]
+//           libraryId, indexed, quality, streaming, midway, watched, chosen }]
 // jobs:  [{ key, id, status, destPath, by, quality, release, provider,
 //           sizeBytes, at, doneAt, label, title, type, season, episode, poster }]
 // → the groups with more than one copy or more than one download, biggest
@@ -180,6 +180,7 @@ const collect = () => {
       else if ((pr.position || 0) > 60) midway.set(id, (midway.get(id) || 0) + 1);
     }
   }
+  const chosen = profiles.chosenVersions();
   const rootOf = (abs) => {
     for (const kind of ["movies", "shows"]) {
       const roots = config.LIBRARIES[kind] || [];
@@ -215,6 +216,7 @@ const collect = () => {
       lastPlayedAt: libraryId ? inuse.lastAt(libraryId) || null : null,
       midway: libraryId ? midway.get(libraryId) || 0 : 0,
       watched: libraryId ? watched.get(libraryId) || 0 : 0,
+      chosen: !!libraryId && chosen.has(libraryId), // the version somebody picked to play
     };
   };
 

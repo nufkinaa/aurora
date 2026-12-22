@@ -123,6 +123,14 @@ test("extra copies: every copy but the one that stays, why it is safe; a title a
   assert.match(sharper[0].why, /\(this one is the sharper copy: to keep it instead, use More than one copy\)$/);
 });
 
+test("the version somebody chose, or is in the middle of, is never offered as a spare copy", () => {
+  const copy = (ref, o = {}) => ({ ref, quality: "1080p", sizeBytes: GB, midway: 0, chosen: false, ...o });
+  const rows = spareCopies([{ kind: "movie", title: "Three", copies: [
+    copy("a.mkv", { indexed: true }), copy("b.mkv", { chosen: true }), copy("c.mkv", { midway: 1 }), copy("d.mkv"),
+  ] }]);
+  assert.deepEqual(rows.map((r) => r.ref), ["d.mkv"]);
+});
+
 test("the small words: names and days", () => {
   assert.equal(names(["Dor"]), "Dor");
   assert.equal(names(["Dor", "jn"]), "Dor and jn");

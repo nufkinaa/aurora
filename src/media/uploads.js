@@ -23,7 +23,7 @@ const { Transform } = require("stream");
 const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
 const disk = require("../lib/disk");
-const { pad2, pathKey: norm, folderKey } = require("../lib/util");
+const { pad2, pathKey: norm, isFolderOf } = require("../lib/util");
 
 const store = new JsonStore(path.join(config.DATA_DIR, "uploads.json"), []);
 const jobs = () => (Array.isArray(store.data) ? store.data : (store.data = []));
@@ -555,7 +555,7 @@ const destinationFor = async (job) => {
     // an episode joins the show's folder when there is one ("Show" or "Show (2019)")
     let existing = [];
     try { existing = (await fs.promises.readdir(root, { withFileTypes: true })).filter((e) => e.isDirectory() && !e.name.startsWith(".")).map((e) => e.name); } catch {}
-    const folder = existing.find((f) => folderKey(f) === folderKey(title)) || titled;
+    const folder = existing.find((f) => isFolderOf(f, title, job.year)) || titled;
     dir = path.join(root, folder, `Season ${pad2(job.season || 1)}`);
     baseName = `${title} S${pad2(job.season || 1)}E${pad2(job.episode || 1)}`;
   } else {

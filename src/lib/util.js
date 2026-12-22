@@ -38,6 +38,13 @@ const titleKey = (s) => wordsOf(String(s || "").replace(/['’]/g, ""));
 // A library folder and a title are the same thing with or without "(2005)": a show
 // folder made by hand often lacks it, and an episode must not start a second copy.
 const folderKey = (name) => String(name || "").replace(/\s*\((?:19|20)\d{2}\)\s*$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+// ...but "Dune (2021)" is not the folder of the Dune of 1984 (a year apart is one title dated twice).
+const isFolderOf = (name, title, year) => {
+  if (folderKey(name) !== folderKey(title)) return false;
+  const own = /\(((?:19|20)\d{2})\)\s*$/.exec(String(name));
+  const y = parseInt(year, 10);
+  return !own || !y || Math.abs(Number(own[1]) - y) <= 1;
+};
 // A string from a client: no control characters, at most n long.
 const tidy = (v, n) => String(v == null ? "" : v).replace(/[\x00-\x1f\x7f]/g, "").slice(0, n);
 
@@ -77,6 +84,6 @@ const rand01 = (seed, id) => {
 module.exports = {
   pad2, plural, clockOf, dayKey, fmtGb, pct,
   readJson, mtimeOf, md5, sleepSync, pathKey,
-  wordsOf, titleKey, folderKey, tidy, deviceWord, listEntry,
+  wordsOf, titleKey, folderKey, isFolderOf, tidy, deviceWord, listEntry,
   numbersOver, rand01,
 };

@@ -18,6 +18,13 @@ const RETRY_FAILED_MS = 7 * 24 * 3600 * 1000;
 const RETRY_POSTER_MS = 24 * 3600 * 1000; // failed poster downloads retry daily
 
 const keyFor = (type, title) => `${type}|${title.toLowerCase().trim()}`;
+// Two films of one name on the disks ("Dune", 1984 and 2021): the one whose folder says its year
+// has words of its own under it (adopt), and is looked up there first.
+const keyOf = (type, title, year) => {
+  const own = `${keyFor(type, title)}|${year}`;
+  return year && store.data[own] ? own : keyFor(type, title);
+};
+const keyOfItem = (item) => keyOf(item.type, item.title, item.yearGuessed ? null : item.year);
 
 const { plainText, stripHtml } = require("../lib/htmltext");
 
@@ -231,15 +238,15 @@ const keep = async (key, meta) => {
   else meta.posterFailedAt = Date.now();
   store.data[key] = { ...meta, fetchedAt: Date.now() };
 };
-/** This film (TMDB's details) is what the title on disk is (media/whichfilm.js). */
-const adopt = async (title, details) => {
-  await keep(keyFor("movie", title), fromTmdb(details));
+/** This film (TMDB's details) is what the title on disk is (media/whichfilm.js); `year`: only of that year. */
+const adopt = async (title, details, year = null) => {
+  await keep(keyFor("movie", title) + (year ? `|${year}` : ""), fromTmdb(details));
   store.save();
   events.emit("updated", 1);
 };
 
-const get = (type, title) => {
-  const entry = store.data[keyFor(type, title)];
+const get = (type, title, year = null) => {
+  const entry = store.data[keyOf(type, title, year)];
   if (!entry || entry.failed) return null;
   // a synopsis kept before entities were decoded (above) is put right as it
   // is read, once: the next save keeps it plain
@@ -267,7 +274,7 @@ const enrich = async (items) => {
   let posterRetries = 0;
 
   for (const item of items) {
-    const key = keyFor(item.type, item.title);
+    const key = keyOfItem(item);
     const existing = store.data[key];
     if (existing) {
       if (existing.custom) continue; // someone's own video (media/uploads.js): never looked up
@@ -349,7 +356,7 @@ const refresh = async (items) => {
   try {
     const now = Date.now();
     const due = items
-      .map((item) => ({ item, key: keyFor(item.type, item.title) }))
+      .map((item) => ({ item, key: keyOfItem(item) }))
       .filter(({ item, key }) => refreshDue(item, store.data[key], now))
       .sort((a, b) => (store.data[a.key].checkedAt || store.data[a.key].fetchedAt || 0) - (store.data[b.key].checkedAt || store.data[b.key].fetchedAt || 0))
       .slice(0, REFRESH_PER_DAY);

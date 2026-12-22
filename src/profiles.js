@@ -1922,6 +1922,7 @@ const markProgress = (profileId, entries) => {
 
 // Which file of a title this person plays, when the library holds several
 // (media/versions.js finds the title's key and checks the file is still there).
+const chosenVersions = () => new Set(Object.values(store.data.state || {}).flatMap((s) => Object.values((s && s.versions) || {})));
 const versionFor = (profileId, key) => (profileId && exists(profileId) && stateFor(profileId).versions[key]) || null;
 const setVersion = (profileId, key, itemId) => {
   const { versions } = stateFor(profileId);
@@ -1945,6 +1946,7 @@ const dismissUpNext = (profileId, showId, episodeId, hidden = true) => {
 
 module.exports = {
   versionFor,
+  chosenVersions,
   setVersion,
   PREF_SWITCHES,
   PLAYER_OPTIONS,

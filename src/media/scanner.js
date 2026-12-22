@@ -710,16 +710,17 @@ const scanMovies = () => {
         : null;
 
       const title = cleanTitle(entry.name);
-      const web = online.get("movie", title);
+      const folderYear = extractYear(entry.name);
+      const web = online.get("movie", title, folderYear);
 
       movies.push({
         id,
         type: "movie",
         title,
-        year: extractYear(entry.name) || (web && web.year) || null,
+        year: folderYear || (web && web.year) || null,
         // The year above is the folder's own when it has one; otherwise it is whatever the
         // by-name metadata match said, a GUESS. Marked, so identity.js doesn't key on it.
-        ...(!extractYear(entry.name) && web && web.year ? { yearGuessed: true } : {}),
+        ...(!folderYear && web && web.year ? { yearGuessed: true } : {}),
         cover: coverId
           ? `/img/${coverId}`
           : web && web.poster

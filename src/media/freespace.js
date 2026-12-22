@@ -122,6 +122,8 @@ const spareCopies = (groups = [], skipIds = new Set()) => {
     const keepWord = `the ${keep.quality ? keep.quality + " " : ""}copy (${fmtGb(keep.sizeBytes || 0)})`;
     for (const c of copies.slice(1)) {
       if (!c.ref || !(c.sizeBytes > 0)) continue;
+      // the version somebody chose, or is in the middle of, is not a spare one
+      if (c.chosen || c.midway > 0) continue;
       const inUse = !!c.streaming;
       rows.push({
         key: `c:${c.ref}`, kind: "copy", ref: c.ref, name, cover: g.cover || null, quality: c.quality || null, fileName: c.fileName || null,

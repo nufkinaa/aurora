@@ -30,6 +30,11 @@ file's git history.
 - **One wording when the server is away**, "Can't reach Aurora", on the website, the TV and the phone (it was said in sixteen ways). The time a film ends is said only when the film is here.
 - On a machine that is on the network twice, Aurora names the address devices should use, and AirPlay uses it. (The house PC was on a weak and a strong Wi-Fi at once and gave out the weak one.)
 - Wrapped counts "Silo S3E1" as Silo, with its picture.
+- **Children mode keeps a parent's own to itself**: on a parent's account a child no longer sees what the parent watched, searched for, or is told somebody loved. A TV that was paired again no longer loses the age limit.
+- **Two films of one name** ("Dune", 1984 and 2021) each get their own folder, picture and words. A new one used to land in the other's folder and count as another version of it.
+- **A download that waits for tomorrow** no longer holds room on the disk, and starts at once when somebody picks a copy that is there now, or is about to watch it. "Make room" never offers the version somebody chose or is in the middle of.
+- On the TV a button gives under OK, in the same frame.
+- The last way to sign in cannot be taken off an account by accident.
 - Fixed: somebody who asked for a profile with only an email could not sign in after the yes. A picture size Windows held for a moment was counted as broken for ten minutes.
 - Gone with the old look: 24 routes, the Aurora Browser page, the old stylesheets, and every setting that asked something Aurora can decide by itself.
 

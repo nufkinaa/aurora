@@ -60,6 +60,14 @@ test("chooseFolder does not confuse different shows that share a prefix", () => 
   );
 });
 
+test("chooseFolder keeps two titles of one name apart by their years; a year either way is the same title", () => {
+  assert.equal(chooseFolder(["Dune (2021)"], "Dune", 1984), "Dune (1984)");
+  assert.equal(chooseFolder(["Avatar The Last Airbender (2005)"], "Avatar The Last Airbender", 2024), "Avatar The Last Airbender (2024)");
+  assert.equal(chooseFolder(["Dune (2021)"], "Dune", 2020), "Dune (2021)");
+  assert.equal(chooseFolder(["Dune (2021)"], "Dune", null), "Dune (2021)", "nothing to go by: the folder there is");
+  assert.equal(chooseFolder(["Dune", "Dune (1984)"], "Dune", 1984), "Dune (1984)", "the one that says so first");
+});
+
 test("destinationFor builds the season layout the scanner expects", () => {
   const config = require("../src/config");
   const root = (config.LIBRARIES.shows || [])[0];
