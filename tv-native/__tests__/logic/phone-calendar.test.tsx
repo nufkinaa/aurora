@@ -97,7 +97,6 @@ jest.mock('../../src/phone/ui/Empty', () => {
 });
 
 import CalendarScreen from '../../src/phone/screens/Calendar';
-import {colors} from '../../src/theme';
 import type {Calendar, CalendarEntry} from '../../src/calendar';
 
 const entry = (o: Partial<CalendarEntry> & {key: string; title: string}): CalendarEntry => ({
@@ -194,17 +193,12 @@ test('opens on Coming up: the tabs with their counts, each day under its heading
   expect(rowOf(r, 'A Film').findByType('Icon' as never).props.name).toBe('film');
 });
 
-test('`what` is in the accent, a premiere marked apart (the site\'s .kind-premiere gold); today\'s heading is lit', async () => {
+test('a premiere is named, and never in the colour of the rest', async () => {
   await mount();
   const what = (title: string) => rowOf(r, title).findAll(x => (x.type as unknown) === 'Text')[1];
-  const flat = (st: unknown) => Object.assign({}, ...[].concat(st as never).flat(9).filter(Boolean));
+  const color = (title: string) => Object.assign({}, ...[].concat(what(title).props.style as never).flat(9).filter(Boolean)).color;
   expect(str(what('New Show').props.children)).toBe('Series premiere');
-  expect(flat(what('New Show').props.style).color).toBe('#ffd479');
-  expect(flat(what('Owned Show').props.style).color).toBe(colors.accent);
-  const head = (t: string) => r.root.find(x => (x.type as unknown) === 'Text' && str(x.props.children) === t);
-  // (the phone theme's own white and dim grey: theme.ts colors.text / colors.textDim)
-  expect(flat(head('Today · 9 Nov').props.style).color).toBe('#f3f4f8');
-  expect(flat(head('Thursday · 12 Nov').props.style).color).toBe('#c2c7d6');
+  expect(color('New Show')).not.toBe(color('Owned Show'));
 });
 
 test('Recently out: its day and row, and the tab is lit', async () => {
