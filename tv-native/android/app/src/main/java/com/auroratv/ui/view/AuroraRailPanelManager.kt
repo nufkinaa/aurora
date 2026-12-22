@@ -6,12 +6,7 @@ import com.facebook.react.uimanager.annotations.ReactProp
 import com.facebook.react.views.view.ReactViewGroup
 import com.facebook.react.views.view.ReactViewManager
 
-/**
- * The ViewManager of "AuroraRailPanel" (src/specs/AuroraRailPanelNativeComponent.ts).
- * ReactViewManager: both parts keep every stock View prop (`pointerEvents`, zIndex, the
- * strip's padding and alignment) and RN's own child handling — the mark, the dots and the
- * focus guide with the items are plain React children.
- */
+/** src/specs/AuroraRailPanelNativeComponent.ts. */
 @ReactModule(name = AuroraRailPanelManager.NAME)
 class AuroraRailPanelManager : ReactViewManager() {
 
@@ -41,11 +36,8 @@ class AuroraRailPanelManager : ReactViewManager() {
     p(view).applyProps()
   }
 
-  override fun getExportedCustomDirectEventTypeConstants(): MutableMap<String, Any> {
-    val m: MutableMap<String, Any> = super.getExportedCustomDirectEventTypeConstants()?.toMutableMap() ?: HashMap()
-    m[RailSlideEndEvent.NAME] = mapOf("registrationName" to "onSlideEnd")
-    return m
-  }
+  override fun getExportedCustomDirectEventTypeConstants(): MutableMap<String, Any> =
+    super.getExportedCustomDirectEventTypeConstants().withEvents("topSlideEnd" to "onSlideEnd")
 
   override fun prepareToRecycleView(reactContext: ThemedReactContext, view: ReactViewGroup): ReactViewGroup? {
     p(view).resetForRecycle()

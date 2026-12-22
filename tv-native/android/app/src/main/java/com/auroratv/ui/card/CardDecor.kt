@@ -5,14 +5,12 @@ import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.bridge.ReadableArray
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * render switch `cardtext` (AuroraRender.kt; docs/qa/native-deep/DEVICE-PLAN.md §cardtext):
- * the styles of what the single-view card draws besides its picture, as src/cardDecor.ts
- * built them from Card.tsx's own StyleSheet — colours already through processColor, shadows
- * through processBoxShadow, the bar's gradient through processBackgroundImage. Nothing here
- * is a style value of its own; it is a parse of that JSON, once per launch (the same string
- * on every card).
+ * How everything a card draws besides its picture looks: src/cardDecor.ts's JSON of Card.tsx's own
+ * StyleSheet, already processed by React Native (colours, shadows, gradients). No style is decided
+ * here.
  */
 class CardDecor private constructor(o: JSONObject) {
 
@@ -67,8 +65,7 @@ class CardDecor private constructor(o: JSONObject) {
   val labelRaised = Box(o.optJSONObject("labelRaised"))
   val labelText = Text(o.optJSONObject("labelText"))
   val labelSub = Text(o.optJSONObject("labelSub"))
-  /** [household] the "From …" lines (Card.tsx labelMeta); a decor without it: labelSub's look. */
-  val labelMeta = Text(o.optJSONObject("labelMeta") ?: o.optJSONObject("labelSub"))
+  val labelMeta = Text(o.optJSONObject("labelMeta"))
   val frameLabel = Box(o.optJSONObject("frameLabel"))
   val frameTitle = Text(o.optJSONObject("frameTitle"))
   val frameSub = Text(o.optJSONObject("frameSub"))
@@ -90,30 +87,17 @@ class CardDecor private constructor(o: JSONObject) {
   val iconSeriesColor: Int = o.optJSONObject("icon").i("series") ?: 0
 
   companion object {
-    private val cache = HashMap<String, CardDecor?>()
-    /** Decors handed over by key (AuroraRenderModule.setCardDecor): key → JSON. Written from
-     *  the JS thread, read on the UI thread. */
-    private val registered = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val decors = ConcurrentHashMap<String, CardDecor>()
 
-    /** Keep [json] under a short key ("@…") that cards can carry instead of the JSON. */
+    /** Keep the styles under a short key that the cards carry instead of the JSON (JS thread). */
     fun register(json: String): String {
-      val key = "@" + Integer.toString(json.hashCode() and 0x7fffffff, 36) + "." + json.length
-      registered[key] = json
+      val key = Integer.toHexString(json.hashCode())
+      decors[key] = CardDecor(JSONObject(json))
       return key
     }
 
-    /** The parsed decor of a `decor` prop — the JSON itself or a key [register] gave out
-     *  (null when it is empty, unknown or unreadable). Parsed once per prop value. */
-    fun of(prop: String): CardDecor? {
-      if (prop.isEmpty()) return null
-      cache[prop]?.let { return it }
-      val json = if (prop.startsWith("@")) registered[prop] ?: return null else prop
-      return try {
-        CardDecor(JSONObject(json))
-      } catch (_: Throwable) {
-        null
-      }.also { cache[prop] = it }
-    }
+    /** The styles behind a card's `decor`. */
+    fun of(key: String): CardDecor? = decors[key]
 
     private fun JSONObject?.d(k: String): Double? =
       if (this == null || !has(k) || isNull(k)) null else optDouble(k).takeIf { !it.isNaN() }
@@ -123,7 +107,7 @@ class CardDecor private constructor(o: JSONObject) {
       if (this == null || !has(k) || isNull(k)) null else optDouble(k).takeIf { !it.isNaN() }?.toLong()?.toInt()
 
     /** JSON → the bridge's map/array types, numbers as Double (what a JS number arrives as). */
-    fun toReadable(a: JSONArray): JavaOnlyArray {
+    private fun toReadable(a: JSONArray): JavaOnlyArray {
       val out = JavaOnlyArray()
       for (i in 0 until a.length()) {
         when (val v = a.opt(i)) {
@@ -138,7 +122,7 @@ class CardDecor private constructor(o: JSONObject) {
       return out
     }
 
-    fun toReadable(o: JSONObject): JavaOnlyMap {
+    private fun toReadable(o: JSONObject): JavaOnlyMap {
       val out = JavaOnlyMap()
       val keys = o.keys()
       while (keys.hasNext()) {
@@ -157,7 +141,7 @@ class CardDecor private constructor(o: JSONObject) {
   }
 }
 
-/** What one card shows (AuroraCard props, Card.tsx DeepCard). */
+/** What one card shows. */
 data class CardContent(
   /** '' | 'label' | 'labelEp' | 'labelMeta' | 'frame' | 'frameEp' */
   val mode: String = "",

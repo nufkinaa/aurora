@@ -109,22 +109,6 @@ const allowed = (item, maxAge, certOf = ownCert) => {
   return age != null && age <= maxAge;
 };
 
-const filterItems = (list, maxAge, certOf = ownCert) =>
-  Array.isArray(list) ? list.filter((i) => allowed(i, maxAge, certOf)) : [];
-
-// /api/home's shape: { hero: [items], rows: [{ id, title, items }] }. Rows
-// left empty are dropped — an empty shelf is a hint that something was hidden.
-const filterHome = (payload, maxAge, certOf = ownCert) => {
-  if (!payload || typeof payload !== "object") return payload;
-  return {
-    ...payload,
-    hero: filterItems(payload.hero, maxAge, certOf),
-    rows: (Array.isArray(payload.rows) ? payload.rows : [])
-      .map((r) => ({ ...r, items: filterItems(r && r.items, maxAge, certOf) }))
-      .filter((r) => r.items.length > 0),
-  };
-};
-
 // ---------- what the PIN promises, said plainly ----------
 // Shown wherever the PIN is set (the admin's People tab, the kids setup in
 // the app). One sentence, and it must stay TRUE: in sign-in mode "open" and
@@ -609,7 +593,7 @@ const createGate = (deps) => {
 };
 
 module.exports = {
-  AGES, ageOf, cleanKids, validPin, makeCertOf, allowed, filterItems, filterHome,
+  AGES, ageOf, cleanKids, validPin, makeCertOf, allowed,
   COOKIE, readLock, lockCookie, clearCookie, resolveKids, createGate,
-  OUT_COOKIE, readRelease, releaseCookie, clearRelease, PROFILE_HEADER, scopeNote,
+  readRelease, releaseCookie, clearRelease, scopeNote,
 };

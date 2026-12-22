@@ -6,11 +6,7 @@ import com.facebook.react.uimanager.annotations.ReactProp
 import com.facebook.react.views.view.ReactViewGroup
 import com.facebook.react.views.view.ReactViewManager
 
-/**
- * The ViewManager of "AuroraHeroArt" (src/specs/AuroraHeroArtNativeComponent.ts).
- * ReactViewManager: the art keeps every stock View prop (`pointerEvents="none"`) and RN's
- * own child handling — the trailer layer is a plain React child.
- */
+/** src/specs/AuroraHeroArtNativeComponent.ts. */
 @ReactModule(name = AuroraHeroArtManager.NAME)
 class AuroraHeroArtManager : ReactViewManager() {
 
@@ -39,10 +35,10 @@ class AuroraHeroArtManager : ReactViewManager() {
   @ReactProp(name = "scrolledBlur", defaultFloat = 0f)
   fun setScrolledBlur(view: ReactViewGroup, v: Float) { a(view).scrolledBlur = v }
 
-  @ReactProp(name = "restDim", defaultDouble = 0.45)
+  @ReactProp(name = "restDim", defaultDouble = 0.0)
   fun setRestDim(view: ReactViewGroup, v: Double) { a(view).restDim = v }
 
-  @ReactProp(name = "scrolledDim", defaultDouble = 0.42)
+  @ReactProp(name = "scrolledDim", defaultDouble = 0.0)
   fun setScrolledDim(view: ReactViewGroup, v: Double) { a(view).scrolledDim = v }
 
   @ReactProp(name = "fadeOutAt", defaultDouble = 0.0)

@@ -8,6 +8,9 @@
 //   2. No orphans. If the test process that started this server disappears
 //      (killed, crashed, a CTRL-C that never reached its handlers) the server
 //      takes itself and its children (ffmpeg) down within a second or two.
+//
+// (and password hashes cost a thirtieth of the real thing)
+require("../../support/quick-scrypt");
 const net = require("net");
 const dgram = require("dgram");
 const { spawnSync } = require("child_process");

@@ -1,4 +1,4 @@
-// The phone app's pure rules (docs/android-phone/PLAN.md): what a finger means
+// The phone app's pure rules: what a finger means
 // on the player, what a link opens, how a save to the phone is picked and
 // described, Home's greeting.
 import {decideDrag, deltaLabel, levelAfter, pinchVerdict, seekTarget, zoneOf, SEEK_SPAN_S} from '../../src/phone/player/gestures';

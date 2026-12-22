@@ -21,4 +21,4 @@ const check = (pw, field = "password") => {
   return null;
 };
 
-module.exports = { MIN, MAX, check };
+module.exports = { check };

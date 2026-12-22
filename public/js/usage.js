@@ -7,7 +7,7 @@
 // admin's Analytics tab reads it (with a Copy button).
 //
 // What is recorded: the route pattern (never an id), the device class, the
-// look, feature names, play-start timings, and the first line of a client
+// feature names, play-start timings, and the first line of a client
 // error. Never search text, never anything typed. Off per profile under
 // Preferences → Privacy (prefs.usageStats === false).
 import { state } from "./state.js";
@@ -74,7 +74,6 @@ const flush = (force = false) => {
     profile: state.profile.id,
     sid,
     device: deviceClass(),
-    look: document.documentElement.dataset.look || "legacy",
     ...(tel ? tel.facts() : {}),
     net: netTier(),
     events: queue.splice(0, queue.length),

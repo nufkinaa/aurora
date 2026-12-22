@@ -1,4 +1,4 @@
-// The trail a problem report carries (docs/report-trail.md) — the PURE half,
+// The trail a problem report carries — the PURE half,
 // the same rules and the same words as the site's public/js/trail-core.js
 // (test/report-trail.test.js runs both over the same cases). No React Native
 // in here: it type-checks and runs anywhere.

@@ -152,4 +152,4 @@ const tell = (msg) => {
   } catch {}
 };
 
-module.exports = { EXIT, detect, info, readState, stateFile, requestRestart, tell, exitSentence, NOT_SUPERVISED };
+module.exports = { EXIT, detect, info, readState, requestRestart, tell, NOT_SUPERVISED };

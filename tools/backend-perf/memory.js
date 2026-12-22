@@ -6,7 +6,7 @@
 //   --without known   start without the well-known titles (cache/search-known.json)
 //   --without recs    start without the recommender's title index (cache/recs-titles.json)
 //                     — what a "low-power" setting that drops them would save
-//   -> docs/qa/backend-efficiency/results/memory[-label].json and tables
+//   -> <results>/memory[-label].json and tables
 //
 // Two views:
 //   1. by owner     the server's modules are loaded one owner at a time in a

@@ -37,9 +37,7 @@
 //     one-minute load above 75 % of the CPUs);
 //   - everything else in the library (titles from before this existed, a
 //     file copied in by hand, an upload, a run that was stopped) is made in
-//     the QUIET HOURS (02:00-07:00 server time by default; AURORA_SCRUB_QUIET
-//     = "2-7"), one title at a time, newest first. AURORA_SCRUB=off switches
-//     the whole thing off (nothing is made, the clients scrub as before).
+//     the QUIET HOURS (02:00-07:00 server time), one title at a time, newest first.
 //
 // Where no pictures exist yet the route answers { ready: false } and every
 // client scrubs exactly as it did before.
@@ -119,18 +117,8 @@ const jpegSize = (buf) => {
   }
   return null;
 };
-// "2-7" -> { from: 2, to: 7 } (hours, server time; "22-6" wraps midnight)
-const parseQuiet = (s) => {
-  const m = /^\s*(\d{1,2})\s*-\s*(\d{1,2})\s*$/.exec(String(s || ""));
-  if (!m) return { from: 2, to: 7 };
-  const from = Math.min(23, +m[1]);
-  const to = Math.min(24, +m[2]);
-  return { from, to };
-};
-const inQuiet = (q, date) => {
-  const h = date.getHours();
-  return q.from <= q.to ? h >= q.from && h < q.to : h >= q.from || h < q.to;
-};
+// The quiet hours, server time: 02:00 to 07:00.
+const inQuiet = (date) => date.getHours() >= 2 && date.getHours() < 7;
 const keyOf = (file, mtime) => crypto.createHash("md5").update(`${file}|${mtime}|${V}`).digest("hex").slice(0, 20);
 
 // -------------------------------------------------------------- the disk
@@ -140,7 +128,6 @@ const deps = {
   walkedStat: (file) => scannerLib().walkedStat(file),
   now: () => Date.now(),
   date: () => new Date(),
-  env: process.env,
   ffmpeg: () => config.FFMPEG,
   available: () => !!config.ffmpegAvailable,
   // the machine is busy with something other than our viewers' encodes
@@ -154,7 +141,6 @@ const deps = {
   setInterval: (fn, ms) => { const t = setInterval(fn, ms); t.unref?.(); return t; },
   log: (...a) => console.log(...a),
 };
-const enabled = () => String(deps.env.AURORA_SCRUB || "").toLowerCase() !== "off";
 
 const mtimeOf = (file) => {
   try {
@@ -198,7 +184,6 @@ const sheetFile = (id, n) => {
 };
 // What a client is told (GET /api/scrub/:id).
 const answerFor = (id) => {
-  if (!enabled()) return { ready: false };
   const idx = status(id);
   if (!idx) return { ready: false, ...(queue.has(id) || current === id ? { queued: true } : {}) };
   const k = path.basename(idx.dir);
@@ -223,10 +208,10 @@ const make = async (file, duration, opts = {}) => {
   let vf = null;
   try {
     const tm = tonemapLib();
-    const facts = tm.enabled(deps.env) && (await tm.probeVideo(file));
+    const facts = tm.enabled() && (await tm.probeVideo(file));
     if (facts && tm.isHdr(facts)) {
       const support = await tm.probeSupport();
-      vf = tm.decide({ ...facts, scale: `scale=${TILE_W}:-2:flags=bilinear`, available: support, env: { ...deps.env, AURORA_TONEMAP: "force" } }).vf || null;
+      vf = tm.decide({ ...facts, scale: `scale=${TILE_W}:-2:flags=bilinear`, available: support, force: true }).vf || null;
     }
   } catch {
     vf = null;
@@ -288,7 +273,6 @@ let pumping = false;
 const failures = new Map(); // `${file}|${mtime}` -> { at, why }: not tried again for a day
 const FAIL_RETRY_MS = 24 * 3600 * 1000;
 const BUSY_WAIT_MS = 60 * 1000;
-const stats = { made: 0, failed: 0, aborted: 0, cpuMs: 0, bytes: 0, last: null };
 
 const wantsPictures = (id, now = deps.now()) => {
   const entry = scannerLib().resolve(id);
@@ -319,18 +303,13 @@ const runOne = async (id, label = id) => {
       aborted: () => ref.aborted,
       onChild: (c) => { ref.child = c; place.attach(c); if (ref.aborted) stop(); },
     });
-    if (out.aborted) { stats.aborted++; return "aborted"; }
+    if (out.aborted) return "aborted";
     if (out.failed) {
-      stats.failed++;
       failures.set(`${want.entry.path}|${want.mtime}`, { at: deps.now(), why: out.why });
       if (failures.size > 2000) failures.delete(failures.keys().next().value);
       console.warn(`[scrub] no pictures for ${label}: ${out.why}`);
       return "failed";
     }
-    stats.made++;
-    stats.cpuMs += out.index.cpuMs || 0;
-    stats.bytes += out.index.bytes || 0;
-    stats.last = { label, at: deps.now(), cpuMs: out.index.cpuMs, wallMs: out.index.wallMs, bytes: out.index.bytes, sheets: out.index.sheets };
     deps.log(`[scrub] pictures for ${label}: ${out.index.count} frames in ${out.index.sheets} sheet(s), ${Math.round(out.index.bytes / 1024)} KB, ${out.index.cpuMs != null ? `${(out.index.cpuMs / 1000).toFixed(1)} s CPU, ` : ""}${(out.index.wallMs / 1000).toFixed(1)} s`);
     return "made";
   } finally {
@@ -367,12 +346,12 @@ const libraryVideos = () => {
   return out.filter((id) => at.get(id)).sort((a, b) => at.get(b) - at.get(a));
 };
 
-const quietNow = () => inQuiet(parseQuiet(deps.env.AURORA_SCRUB_QUIET), deps.date());
+const quietNow = () => inQuiet(deps.date());
 
 // Works through the asked-for titles, then — in the quiet hours only — the
 // rest of the library. One title at a time.
 const pump = async () => {
-  if (pumping || !enabled() || !deps.available()) return;
+  if (pumping || !deps.available()) return;
   pumping = true;
   try {
     for (;;) {
@@ -403,19 +382,9 @@ const pump = async () => {
 
 // A title that just landed (media/downloads.js): its pictures now, in the background.
 const landed = (id) => {
-  if (!id || !enabled()) return;
+  if (!id) return;
   queue.add(id);
   deps.setTimeout(() => { pump(); }, 5000); // (after the scan and the enrichment that give it a duration)
-};
-
-// The admin's "make them now": every library title still without pictures
-// goes in the queue (newest first), whatever the hour. Returns how many.
-const runAll = () => {
-  if (!enabled()) return 0;
-  let n = 0;
-  for (const id of libraryVideos()) if (id !== current && !queue.has(id) && wantsPictures(id)) { queue.add(id); n++; }
-  pump();
-  return n;
 };
 
 // Pictures of files that are no longer in the library (replaced, deleted) go
@@ -451,26 +420,13 @@ const sweep = (now = deps.now()) => {
 // The quiet hours' clock: looked at every ten minutes.
 let ticker = null;
 const start = () => {
-  if (ticker || !enabled()) return;
+  if (ticker) return;
   ticker = deps.setInterval(() => { if (quietNow()) pump(); }, 10 * 60 * 1000);
   deps.setTimeout(() => { if (quietNow()) pump(); }, 2 * 60 * 1000);
 };
 
-// For the admin and the report: how much the pictures cost.
-const summary = () => {
-  let titles = 0;
-  let bytes = 0;
-  try {
-    for (const name of fs.readdirSync(baseDir())) {
-      if (name.endsWith(".part")) continue;
-      try { const idx = JSON.parse(fs.readFileSync(path.join(baseDir(), name, "index.json"), "utf8")); titles++; bytes += idx.bytes || 0; } catch {}
-    }
-  } catch {}
-  return { titles, bytes, queued: queue.size, current, quietHours: parseQuiet(deps.env.AURORA_SCRUB_QUIET), enabled: enabled(), ...stats };
-};
-
 module.exports = {
-  answerFor, sheetFile, landed, runAll, start, pump, summary, runOne, make, sweep,
-  V, INTERVAL_S, TILE_W, COLS, ROWS, DIR,
-  _internals: { planFor, tileAt, argsFor, cpuMsOf, jpegSize, parseQuiet, inQuiet, keyOf, deps, queue, memo, failures, stats, readIndex, wantsPictures, libraryVideos, quietNow },
+  answerFor, sheetFile, landed, start, pump, make,
+  V,
+  _internals: { planFor, tileAt, argsFor, cpuMsOf, jpegSize, inQuiet, keyOf, deps, queue, memo, failures, readIndex, wantsPictures, libraryVideos, quietNow },
 };

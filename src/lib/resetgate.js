@@ -256,6 +256,5 @@ const finish = (req, res, id) => {
 };
 
 module.exports = {
-  middleware, restrictedProfile, signedOut, allowedWhileRestricted, signingInAgain, refusal, finish,
-  RESET_REFUSAL,
+  middleware, restrictedProfile, signedOut, allowedWhileRestricted, signingInAgain, finish,
 };

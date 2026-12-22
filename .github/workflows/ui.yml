@@ -83,19 +83,12 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     name: "ui ${{ matrix.shard }}/${{ matrix.of }}"
     steps:
-      # (the QA screenshots, ~700 MB, are left out: no browser test reads them)
       # A checkout normally takes ~15 s; one that hangs is stopped at 4 min and
       # made once more from an empty folder.
       - id: checkout
         uses: actions/checkout@v6
         timeout-minutes: 4
         continue-on-error: true
-        with:
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/docs/qa/
-            !/docs/android-phone/
       - name: Checkout failed — clear the folder for a second try
         if: steps.checkout.outcome != 'success'
         run: |
@@ -104,12 +97,6 @@ jobs:
       - if: steps.checkout.outcome != 'success'
         uses: actions/checkout@v6
         timeout-minutes: 6
-        with:
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/docs/qa/
-            !/docs/android-phone/
       - uses: actions/setup-node@v6
         timeout-minutes: 5
         with:

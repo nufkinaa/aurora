@@ -1,4 +1,4 @@
-// Landing on a keyframe (streaming round 2, docs/qa/streaming-round-2/tv.md).
+// Landing on a keyframe (streaming round 2).
 //
 // ExoPlayer seeks EXACTLY: to show second t of a file it decodes, unseen,
 // every frame from the keyframe before t. On the Mi TV that costs about 0.1 s

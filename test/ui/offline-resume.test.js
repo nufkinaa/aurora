@@ -1,5 +1,5 @@
 // Saving to this device survives what browsers and phones do to pages
-// (audit 2026-11-10, docs/offline-audit.md): a copy is saved in PARTS
+// (audit 2026-11-10): a copy is saved in PARTS
 // (js/offline.js); a reload, a closed tab or a dropped line no longer throws
 // away what has landed — the save carries on by itself from the first missing
 // part. Then: the copy plays and seeks with the network cut (the worker
@@ -34,7 +34,6 @@ const open = async (srv, profile, viewport, context = null, { bg = false, part =
       sessionStorage.setItem("ui-test-seeded", "1");
       localStorage.setItem("aurora-profile", id);
       localStorage.setItem("aurora-kbd-hint", "1");
-      localStorage.setItem("aurora-nav-hinted", "1");
     } catch {}
   }, { id: profile.id, part, bg, opfs });
   const go = async (hash, selector = "#app .screen") => {

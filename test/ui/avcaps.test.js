@@ -12,7 +12,7 @@ const { suite, player, warmJit, PHONE, assertNoHorizontalOverflow } = require(".
 
 const ui = suite({ setup: async (srv) => { await warmJit(srv, srv.lib.film2.id); } });
 
-// screenshots a person looks at (docs/agent-briefs/COMMON-RULES.md): kept
+// screenshots a person looks at: kept
 // under the OS temp folder, outside the repository
 const SHOTS = path.join(os.tmpdir(), "aurora-agents", "tv-av-quality", "shots");
 const shot = async (page, name) => {

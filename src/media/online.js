@@ -8,6 +8,7 @@ const crypto = require("crypto");
 const { EventEmitter } = require("events");
 const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
+const { wordsOf: normalize } = require("../lib/util");
 
 const events = new EventEmitter();
 const store = new JsonStore(path.join(config.DATA_DIR, "online-metadata.json"), {});
@@ -18,16 +19,12 @@ const RETRY_POSTER_MS = 24 * 3600 * 1000; // failed poster downloads retry daily
 
 const keyFor = (type, title) => `${type}|${title.toLowerCase().trim()}`;
 
-const { plainText } = require("../lib/htmltext");
+const { plainText, stripHtml } = require("../lib/htmltext");
 
 // TVMaze's summaries are HTML: the tags go, and the entities in them are
 // decoded — "Georgie &amp; Mandy's First Marriage follows…" reached every
 // screen as written (elia's iPhone, 2026-11-10), since every screen puts
 // the synopsis in as text.
-const stripHtml = (s) => plainText((s || "").replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
-
-const normalize = (s) =>
-  s.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
 
 const similarity = (a, b) => {
   a = normalize(a);

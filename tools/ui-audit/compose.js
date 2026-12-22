@@ -1,7 +1,7 @@
 // Puts pictures side by side with a caption each, as one picture.
 // usage: node compose.js out.jpg "Title" "label|path[|crop x,y,w,h]" ...
 const fs = require("fs"), path = require("path");
-const { chromium } = require("C:/elia/aurora/node_modules/playwright-core");
+const { chromium } = require("playwright-core");
 const [, , out, title, ...items] = process.argv;
 (async () => {
   const cells = items.map((it) => {

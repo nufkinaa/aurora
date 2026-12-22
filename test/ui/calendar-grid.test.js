@@ -41,10 +41,9 @@ const todayIn = (tz) => {
   const g = (t) => p.find((x) => x.type === t).value;
   return `${g("year")}-${g("month")}-${g("day")}`;
 };
-const filled = async (api, lib, look = "glass") => {
+const filled = async (api, lib) => {
   const p = await api.createProfile(`Grid${Math.random().toString(36).slice(2, 7)}`, { open: true });
   await show.fill(api, p, lib.show.id);
-  if (look === "legacy") await api.ok("PUT", `/api/profiles/${p.id}`, { look: "legacy" });
   return p;
 };
 const open = async ({ page, goto, signIn }, p) => {
@@ -307,25 +306,6 @@ for (const viewport of PHONES) {
     await shot(page, `${viewport.width}-glass`);
   });
 }
-
-ui.test("768 px and the classic look: one column, the day's releases under the month", { viewport: TABLET }, async (h) => {
-  const { page, api, lib } = h;
-  const p = await filled(api, lib, "legacy");
-  await open(h, p);
-  assert.ok(await page.$("#app .calg-sheet.fan"), "wide days fan their posters");
-  await assertNoHorizontalOverflow(page, "768");
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await shot(page, "768-legacy");
-});
-
-ui.test("1440 px, the classic look", { viewport: WIDE }, async (h) => {
-  const { page, api, lib } = h;
-  const p = await filled(api, lib, "legacy");
-  await open(h, p);
-  await assertNoHorizontalOverflow(page, "1440 legacy");
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await shot(page, "1440-legacy");
-});
 
 ui.test("less motion: the month comes in without its entrance", { viewport: DESKTOP }, async (h) => {
   const { page, api, lib } = h;

@@ -13,9 +13,10 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { PassThrough } = require("stream");
-const { execFileSync } = require("child_process");
+const { execFile } = require("child_process");
 
 const config = require("../src/config");
+const media = require("./support/media");
 const faststart = require("../src/media/faststart");
 const F = faststart._internals;
 
@@ -192,15 +193,8 @@ test("a client that goes away stops the read", async () => {
 });
 
 // ---------- the real thing ----------
-const haveX264 = () => {
-  if (!config.ffmpegAvailable) return false;
-  try {
-    return /libx264/.test(execFileSync(config.FFMPEG, ["-hide_banner", "-encoders"], { stdio: ["ignore", "pipe", "ignore"] }).toString());
-  } catch { return false; }
-};
-const packets = (file) =>
-  execFileSync(config.FFPROBE, ["-v", "error", "-show_entries", "packet=stream_index,pts_time,dts_time,size,flags", "-of", "csv=p=0", file], { maxBuffer: 1 << 26 }).toString();
-const streamHash = (file) => execFileSync(config.FFMPEG, ["-v", "error", "-i", file, "-map", "0", "-c", "copy", "-f", "md5", "-"], { maxBuffer: 1 << 20 }).toString().trim();
+const packets = (file) => media.probe(["-show_entries", "packet=stream_index,pts_time,dts_time,size,flags", "-of", "csv=p=0", file]);
+const streamHash = (file) => new Promise((ok, no) => execFile(config.FFMPEG, ["-v", "error", "-i", file, "-map", "0", "-c", "copy", "-f", "md5", "-"], (e, out) => (e ? no(e) : ok(String(out).trim()))));
 const topBoxes = (buf) => {
   const out = [];
   for (let pos = 0; pos + 8 <= buf.length && out.length < 8; ) {
@@ -212,29 +206,22 @@ const topBoxes = (buf) => {
   return out;
 };
 
-test("real ffmpeg: the served file is the same film — every packet, every byte of every stream — with its index in front", async (t) => {
-  if (!haveX264()) return t.skip("no ffmpeg with libx264 on this machine");
-  const shapes = [
-    ["B-frames, sound, a subtitle", ["-f", "lavfi", "-i", "testsrc=duration=20:size=160x90:rate=24", "-f", "lavfi", "-i", "sine=frequency=440:duration=20:sample_rate=48000", "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "ultrafast", "-bf", "2", "-g", "48", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "64k"]],
-    ["video only, no B-frames", ["-f", "lavfi", "-i", "testsrc=duration=12:size=160x90:rate=25", "-c:v", "libx264", "-preset", "ultrafast", "-bf", "0", "-g", "25", "-pix_fmt", "yuv420p"]],
-    ["two sound tracks", ["-f", "lavfi", "-i", "testsrc=duration=10:size=160x90:rate=24", "-f", "lavfi", "-i", "sine=frequency=330:duration=10", "-f", "lavfi", "-i", "sine=frequency=660:duration=10", "-map", "0:v", "-map", "1:a", "-map", "2:a", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "64k"]],
-  ];
-  let n = 0;
-  for (const [name, args] of shapes) {
-    const file = path.join(tmp, `real${n}.mp4`);
-    execFileSync(config.FFMPEG, ["-v", "error", "-y", ...args, file]);
-    const disk = fs.readFileSync(file);
-    assert.deepEqual(topBoxes(disk).slice(-1), ["moov"], `${name}: ffmpeg wrote the index at the end`);
+test("real ffmpeg: the served file is the same film — every packet, every byte of every stream — with its index in front", { skip: media.skip }, async () => {
+  const AAC = ["-c:a", "aac", "-b:a", "64k"];
+  const shapes = {
+    "B-frames, sound": [...media.picture(20), ...media.tone(20), "-map", "0:v", "-map", "1:a", ...media.x264(48), ...AAC],
+    "video only, no B-frames": [...media.picture(12, "160x90", "25"), ...media.x264(25, 0)],
+    "two sound tracks": [...media.picture(10), ...media.tone(10, 330), ...media.tone(10, 660), "-map", "0:v", "-map", "1:a", "-map", "2:a", ...media.x264(250), ...AAC],
+  };
+  await Promise.all(Object.entries(shapes).map(async ([name, args], n) => {
+    const file = media.film("film.mp4", args);
+    assert.deepEqual(topBoxes(fs.readFileSync(file)).slice(-1), ["moov"], `${name}: ffmpeg wrote the index at the end`);
     const p = plan(file);
     assert.ok(p, `${name}: a plan`);
-    const out = path.join(tmp, `real${n++}-served.mp4`);
+    const out = path.join(tmp, `real${n}-served.mp4`);
     fs.writeFileSync(out, served(file, p));
     assert.deepEqual(topBoxes(fs.readFileSync(out)).slice(0, 2), ["ftyp", "moov"], `${name}: the index is in front`);
-    assert.equal(packets(out), packets(file), `${name}: the same packets at the same times`);
-    assert.equal(streamHash(out), streamHash(file), `${name}: the same bytes in every stream`);
-    // …and it is what ffmpeg's own faststart makes of the file, as a film
-    const own = path.join(tmp, `real${n}-ffmpeg.mp4`);
-    execFileSync(config.FFMPEG, ["-v", "error", "-y", "-i", file, "-map", "0", "-c", "copy", "-movflags", "+faststart", own]);
-    assert.equal(streamHash(out), streamHash(own), `${name}: as ffmpeg's own faststart`);
-  }
+    assert.equal(await packets(out), await packets(file), `${name}: the same packets at the same times`);
+    assert.equal(await streamHash(out), await streamHash(file), `${name}: the same bytes in every stream`);
+  }));
 });

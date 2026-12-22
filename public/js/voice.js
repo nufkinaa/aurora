@@ -20,7 +20,7 @@ import { el } from "./ui.js";
 import { state, setPersonPref } from "./state.js";
 import { bcp47, LANG_NAME, LANG_SELF, otherLang, voiceActive, voiceLangFor, voiceMessage, voiceReduce, VOICE_IDLE } from "./voicelogic.js";
 
-export const speechCtor = () => {
+const speechCtor = () => {
   if (typeof window === "undefined") return null;
   if (window.isSecureContext === false) return null;
   return window.SpeechRecognition || window.webkitSpeechRecognition || null;

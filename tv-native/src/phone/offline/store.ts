@@ -1,5 +1,5 @@
-// Films and episodes saved ON THIS DEVICE — the phone (phone/offline/rules.ts has the rules,
-// docs/offline-look.md the words and the look: the place is "On this device").
+// Films and episodes saved ON THIS DEVICE — the phone (phone/offline/rules.ts has the rules
+// and the words: the place is "On this device").
 //
 //   saveOffline(item)   asks the server what it can make (the website's /api/offline flow),
 //                       picks the person's size and sound (or asks: offline/SizeSheet.tsx),
@@ -659,7 +659,7 @@ export async function noteOfflineProgress(id: string, position: number, duration
   }
 }
 // ---- what a saved copy PLAYED while the server could not hear it ----
-// (docs/watch-time.md) The offline player measures real play (watchClock.ts)
+// The offline player measures real play (watchClock.ts)
 // and, while the socket is up, reports it like the streaming player does. With
 // no server the seconds are kept here, one entry per sitting (a report id, the
 // first and last moment on the phone's own clock), and sent to

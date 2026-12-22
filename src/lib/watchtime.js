@@ -1,5 +1,5 @@
 // Real watch time (2026-11-04, elia: "71 hours for one 40 min episode only 1
-// person has seen"). docs/watch-time.md has the research and the whole story.
+// person has seen").
 //
 // What used to happen: every player reports "Watching <title>" every 5 s,
 // PAUSED OR NOT, and a session's watch time was the wall clock from its first
@@ -98,28 +98,12 @@ const credit = (st, bank, r, nowMs) => {
   return { credit: c, state, seek };
 };
 
-// The cap a STORED session's watch time is held to by the one-off repair
-// (scripts/fix-watch-time.js): the old accounting recorded wall time, so a
-// session is held to what it could have played — its wall span, and the
-// media's length (+10 %) when that is known, else FIX_NO_DUR_SEC.
-const FIX_SESSION_FACTOR = 1.1;
-const FIX_NO_DUR_SEC = 3 * 3600;
-// and a person+title+day to 1.5 x the media's length (the same episode
-// reopened again and again in one day, paused each time)
-const FIX_DAY_FACTOR = 1.5;
-
 module.exports = {
   credit,
   claimOf,
   newBank,
-  accrue,
   BANK_MAX_SEC,
   BEAT_MAX_SEC,
-  SLACK_SEC,
-  MAX_RATE,
   SESSION_DUR_FACTOR,
   SESSION_DUR_EXTRA_SEC,
-  FIX_SESSION_FACTOR,
-  FIX_NO_DUR_SEC,
-  FIX_DAY_FACTOR,
 };

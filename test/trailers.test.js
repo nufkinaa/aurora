@@ -244,6 +244,33 @@ test("a TV's failure report: one tidy log line and one count", () => {
   assert.equal(signals.byKey("trailer-fail", DAY).get("other:play"), 2);
 });
 
+test("a video YouTube does not give out is offered last to the next TV, for 30 days", async () => {
+  const { store } = rig([[WD_SEARCH, () => wdSearch(null)]], async () => ({ trailers: ["private-one", "plays-fine", "third-one1", "fourth-one"] }));
+  const ask = async (now) => (await trailers.trailerFor({ imdbId: DUNE }, now)).ids;
+  const orig = console.log;
+  console.log = () => {};
+  try {
+    // about the TV or the moment, not the video: the order stays
+    trailers.report({ imdbId: DUNE, source: "youtube", stage: "resolve", id: "private-one", why: "blocked: SignInConfirmNotBotException" }, "", NOW);
+    trailers.report({ imdbId: DUNE, source: "youtube", stage: "resolve", id: "private-one", why: "timeout: YouTube did not answer in 30 s" }, "", NOW);
+    assert.deepEqual(await ask(NOW), ["private-one", "plays-fine", "third-one1"]);
+    trailers.report({ imdbId: DUNE, source: "youtube", stage: "resolve", id: "private-one", why: "unavailable: PrivateContentException: This video is private" }, "", NOW);
+    // a key that is not a YouTube key is never kept
+    trailers.report({ imdbId: DUNE, source: "youtube", stage: "resolve", id: "../nope", why: "unavailable: x" }, "", NOW);
+  } finally {
+    console.log = orig;
+  }
+  assert.deepEqual(Object.keys(store.data.gone), ["private-one"]);
+  assert.deepEqual(await ask(NOW + DAY), ["plays-fine", "third-one1", "fourth-one"]);
+  assert.deepEqual(await ask(NOW + 31 * DAY), ["private-one", "plays-fine", "third-one1"]);
+});
+
+test("a title whose only video is gone still offers it (it may play on another TV)", async () => {
+  const { store } = rig([[WD_SEARCH, () => wdSearch(null)]], async () => ({ trailers: ["private-one"] }));
+  store.data.gone = { "private-one": NOW };
+  assert.deepEqual((await trailers.trailerFor({ imdbId: DUNE }, NOW)).ids, ["private-one"]);
+});
+
 test("the cache rules are the ones promised", () => {
   assert.equal(X.TTL.idHit, Infinity);
   assert.equal(X.TTL.idMiss, 30 * DAY);

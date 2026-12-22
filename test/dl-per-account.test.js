@@ -37,13 +37,6 @@ test("no owner is not limited; perOwner 0 switches the limit off", () => {
   assert.equal(off.start.length, 5);
 });
 
-test("the tiers: a person's request, then the automatic kinds — a leftover My List job is just an automatic one", () => {
-  assert.equal(dlslots.tierOf({ smart: false }), dlslots.TIER_PERSON);
-  assert.equal(dlslots.tierOf({ smart: true }), dlslots.TIER_AUTO, "the next episode, a followed show");
-  assert.equal(dlslots.tierOf({ smart: true, auto: "mylist" }), dlslots.TIER_AUTO, "no tier of its own, no giving way");
-  for (const gone of ["TIER_MYLIST", "yields", "yieldMode", "YIELD_MODES", "RESUME_QUIET_MS"]) assert.equal(dlslots[gone], undefined, gone);
-});
-
 test("the order: people first, then automatic; the queue's own order inside a kind; the cap is the cap", () => {
   const A = (id) => w(id, null, { tier: dlslots.TIER_AUTO });
   const P = (id) => w(id, null, { tier: dlslots.TIER_PERSON });

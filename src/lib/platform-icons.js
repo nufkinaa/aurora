@@ -12,7 +12,7 @@
 //            Where no simple, free mark exists (Fire TV, Samsung) the plain
 //            TV outline stands in — the name is always written beside it.
 //
-// Sources and licences (also in docs/brand/platform-icons.md):
+// Sources and licences:
 //   Android head, Apple, Linux (Tux), LG (the face, without the letters),
 //   Apple TV: path data from Simple Icons 16.36.0 (https://simpleicons.org,
 //   npm "simple-icons"), released CC0-1.0. Simple Icons lists the Android

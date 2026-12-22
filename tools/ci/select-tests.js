@@ -1,7 +1,7 @@
 "use strict";
 // Which root test files (test/*.test.js) can a change reach? Pure logic, no git, no I/O:
 // tools/ci/ci-tests.js feeds it the changed files, the test map (build-test-map.js) and
-// the list of test files, and test/ci-select.test.js pins its rules.
+// the list of test files.
 //
 // The answer is one of
 //   { mode: "all",  reason }                  run the whole suite (any doubt ends here);

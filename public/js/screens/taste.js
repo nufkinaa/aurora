@@ -15,13 +15,13 @@
 // Motion is transform + opacity only, on a stage of fixed size: nothing
 // around the card moves when it goes. prefers-reduced-motion: no flight, a
 // quick fade.
-import { el, posterImg, artUrl, debounce, toast, haptic, emptyState } from "../ui.js";
+import { el, posterImg, artUrl, debounce, toast, haptic, emptyState, reducedMotion } from "../ui.js";
 import { api } from "../api.js";
 import { state, loadLibrary } from "../state.js";
-import { navigate, untilLeave } from "../router.js";
+import { navigate, untilLeave, screenTimers } from "../router.js";
 import { currentScope } from "../focus.js";
 import { uiHit } from "../telemetry.js"; // [analytics]
-// the look (2026-11-10, docs/play/taste.md): a deck on the night sky
+// the look (2026-11-10): a deck on the night sky
 import { mountPlay, star, say } from "../play/stage.js";
 import { pullOf, setPull, depthOf, slam, SLAM_MS } from "../play/deck.js";
 import { pressable } from "../play/press.js";
@@ -30,7 +30,6 @@ import { readTaste, marksOf, litAt, milestone } from "../play/tasteread.js";
 import { constellationSvg, seedOf, MAX_STARS } from "../play/constellation.js";
 
 const keyOf = (t) => t.imdbId || t.id;
-const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const leave = () => (history.length > 1 ? history.back() : navigate("#/preferences"));
 
 // How far (px) or how fast (px/ms) a drag must go to count as an answer.
@@ -82,9 +81,8 @@ export const renderTaste = async (root) => {
   root.append(screen);
   // the play surface: its own night sky behind, shown once its stylesheet is in
   const play = mountPlay(screen, { seed: 31 });
-  const timers = new Set(); // everything timed here stops when the screen goes
-  const later = (fn, ms) => { const t = setTimeout(() => { timers.delete(t); fn(); }, ms); timers.add(t); return t; };
-  untilLeave(() => { play.destroy(); for (const t of timers) clearTimeout(t); timers.clear(); });
+  const { later } = screenTimers();
+  untilLeave(() => play.destroy());
   if (!state.profile) return noProfile(screen);
   const pid = state.profile.id;
 
@@ -233,7 +231,7 @@ export const renderTaste = async (root) => {
     const done = el("div", { class: `ts-end pg-reward${answered ? "" : " is-blank"}`, role: "status" }, body, keys);
     [...body.children, keys].forEach((c, i) => c.style.setProperty("--d", `${120 + i * 110}ms`));
     for (const b of done.querySelectorAll("button")) pressable(b);
-    if (!calm() && !exhausted && !bursts.has(goal)) {
+    if (!reducedMotion() && !exhausted && !bursts.has(goal)) {
       const first = !bursts.size;
       bursts.add(goal);
       later(() => {
@@ -327,7 +325,7 @@ export const renderTaste = async (root) => {
     node.classList.add("leaving");
     node.tabIndex = -1;
     const w = Math.max(vw, 600);
-    if (calm()) {
+    if (reducedMotion()) {
       node.style.transition = "opacity 140ms linear";
       node.style.opacity = "0";
     } else {
@@ -353,19 +351,19 @@ export const renderTaste = async (root) => {
       stamp?.style.setProperty("opacity", "1");
       go();
     }
-    setTimeout(() => node.remove(), calm() ? 160 : 320);
+    setTimeout(() => node.remove(), reducedMotion() ? 160 : 320);
   };
   // the key that matches the answer lights for a moment (arrows teach the buttons)
   const flashKey = (verdict) => {
     const k = answers.querySelector(`.ts-answer.${verdict}`);
-    if (!k || calm()) return;
+    if (!k || reducedMotion()) return;
     k.classList.add("is-hit");
     later(() => k.classList.remove("is-hit"), 260);
   };
   // a star of the meter lit with this answer: say something about it (once)
   const said = new Set();
   const remark = () => {
-    if (calm()) hush();
+    if (reducedMotion()) hush();
     const k = marksOf(goal).indexOf(answered) + 1;
     if (k < 1 || k > 3 || said.has(`${goal}:${k}`) || roundOver()) return;
     said.add(`${goal}:${k}`);
@@ -428,7 +426,7 @@ export const renderTaste = async (root) => {
     // it comes back from where it went
     const n = makeCard(card);
     n.classList.add("top");
-    if (!calm()) {
+    if (!reducedMotion()) {
       const w = Math.max(vw, 600);
       n.style.transition = "none";
       n.style.transform = verdict === "love" ? `translate(${w}px, 0) rotate(24deg)` : verdict === "nope" ? `translate(${-w}px, 0) rotate(-24deg)` : `translate(0, ${-Math.max(vh, 700)}px)`;
@@ -437,7 +435,7 @@ export const renderTaste = async (root) => {
     deck.append(n);
     nodes.set(card.imdbId, n);
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      n.style.transition = calm() ? "opacity 140ms linear" : "transform 320ms cubic-bezier(.2,.7,.3,1), opacity 220ms ease-out";
+      n.style.transition = reducedMotion() ? "opacity 140ms linear" : "transform 320ms cubic-bezier(.2,.7,.3,1), opacity 220ms ease-out";
       n.style.transform = "";
       n.style.opacity = "";
       setTimeout(() => { n.style.transition = ""; }, 340);
@@ -517,7 +515,7 @@ export const renderTaste = async (root) => {
       }
       // not far enough: back to the middle
       setPull(deck, 0);
-      node.style.transition = calm() ? "none" : "transform 260ms cubic-bezier(.2,.9,.3,1.2)";
+      node.style.transition = reducedMotion() ? "none" : "transform 260ms cubic-bezier(.2,.9,.3,1.2)";
       node.style.transform = "";
       for (const s of node.querySelectorAll(".ts-stamp")) s.style.opacity = "";
     };

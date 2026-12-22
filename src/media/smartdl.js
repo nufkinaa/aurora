@@ -1,14 +1,21 @@
-// Smart downloads: when someone is most of the way through an episode, the
-// next one starts downloading for them — so by the time this one ends, the
-// next plays from disk instead of hunting for peers.
+// Smart downloads: while someone watches an episode, the next one is fetched
+// for them, so it plays from disk the moment this one ends.
 //
-// Fired from the progress route. Conservative on purpose: one attempt per
-// (profile, episode) per six hours, never for a title the person didn't
-// come from, never when the next episode is already on disk or already in
-// the queue, never past the last aired episode, and the disk gate in
-// downloads.js still applies (a tight drive turns it into an approval
-// request rather than a download). Per-profile switch: prefs.smartDownloads
-// (on unless turned off in Preferences).
+// It starts early (elia, 2026-12-22: "start downloading earlier, and if there
+// are not much seeders then download the episode after the next right after"):
+//   - three minutes in, or a tenth of a short episode;
+//   - a third of the way in when it is the first thing this person watches of
+//     the show: a pilot is a try, and most tries end there;
+//   - when few people share the next episode (FEW), the one after it is queued
+//     right behind it, and so is one that is itself hard to get: slow copies
+//     need the head start, quick ones do not.
+//
+// Fired from the progress route. One attempt per (profile, episode) per six
+// hours (one hour when nothing was found), never when the episode is already
+// on disk or in the queue, never past the last aired one; the disk gate in
+// downloads.js still applies (a tight drive turns it into an approval request
+// rather than a download). Per-profile switch: prefs.smartDownloads (on unless
+// turned off in Settings).
 const scanner = require("./scanner");
 // Imports that have to stay inside functions (circular), asked for once
 // instead of on every call — lib/lazy.js has the why.
@@ -20,8 +27,12 @@ const torrent = require("./torrent");
 const downloads = require("./downloads");
 const profiles = require("../profiles");
 
-const THRESHOLD = 0.65;
+const START_S = 180;
+const START_SHARE = 0.1;
+const TRIAL_SHARE = 0.33;
+const FEW = 10; // sharers (the same line media/dlprio.js draws for a quick download)
 const RETRY_MS = 6 * 3600 * 1000;
+const RETRY_NONE_MS = 3600 * 1000;
 const tried = new (require("../lib/caches").BoundedMap)({ max: 5000, name: "smart downloads: tried" }); // "profile|imdbId|s|e" -> last attempt (bounded)
 
 const QUALITY_BY_HEIGHT = (h) => (h >= 2000 ? "2160p" : h >= 1000 ? "1080p" : h >= 700 ? "720p" : h >= 400 ? "480p" : null);
@@ -81,38 +92,49 @@ const pickSource = (streams, quality) => {
 const URGENT_TAIL_MS = 20 * 60 * 1000;
 const urgentUntil = (position, duration) => Date.now() + Math.max(0, duration - position) * 1000 + URGENT_TAIL_MS;
 
+// Far enough in to fetch what comes next? `trial`: nothing else of this show watched yet.
+const farEnough = (position, duration, trial) => position >= (trial ? duration * TRIAL_SHARE : Math.min(START_S, duration * START_SHARE));
+const isTrial = (profileId, ep) =>
+  !profiles.showHistory(profileId, ep.imdbId).some((r) => !(r.season === ep.season && r.episode === ep.episode) && (r.finished || r.position >= 60));
+const few = (n) => (Number(n) || 0) < FEW;
+
 const onProgress = async (profileId, itemId, position, duration, meta) => {
   if (!torrentgateLib().enabled()) return; // "torrents": false
   if (!(duration > 0)) return;
-  const early = position / duration < THRESHOLD;
   // (an episode, being watched: the next one in the queue goes first)
   const playing = position > 0 && position / duration < 0.98 ? episodeOf(itemId, meta) : null;
   if (playing) {
     try { downloads.urgentAfter(playing, urgentUntil(position, duration)); } catch (e) { console.warn("[smart] could not mark the next episode:", e && e.message); }
   }
-  if (early) return;
+  if (!farEnough(position, duration, false)) return;
   const profile = profiles.list().find((p) => p.id === profileId);
   if (!profile || (profile.prefs && profile.prefs.smartDownloads === false)) return;
   const ep = playing || episodeOf(itemId, meta);
   if (!ep) return;
   const key = `${profileId}|${ep.imdbId}|${ep.season}|${ep.episode}`;
-  const last = tried.get(key) || 0;
-  if (Date.now() - last < RETRY_MS) return;
+  if (Date.now() - (tried.get(key) || 0) < RETRY_MS) return;
+  if (!farEnough(position, duration, isTrial(profileId, ep))) return;
   tried.set(key, Date.now());
 
   const m = await discover.meta("series", ep.imdbId).catch(() => null);
   if (!m) return;
   const next = nextEpisode(m, ep.season, ep.episode);
   if (!next) return;
+  const said = (r, e, why = "") => { if (r.state === "queued") console.log(`[smart] queued ${m.title} S${e.season}E${e.episode} for ${profileId} (${r.pick.quality}, ${r.pick.seeders} seeders${why})`); };
   const r = await queueEpisode({ profile, imdbId: ep.imdbId, meta: m, season: next.season, episode: next.episode, quality: ep.quality, auto: "next" });
-  // (already in the queue before this: the urgency at the top of this
-  // function has it; a create that joined another copy is marked below)
-  if (r.state !== "queued" && !(r.state === "in-queue" && r.viaCreate)) return;
-  // …and it is wanted NOW: this person is watching the episode before it
-  if (r.job && position / duration < 0.98) {
+  if (r.state === "no-source" || r.state === "error") return void tried.set(key, Date.now() - RETRY_MS + RETRY_NONE_MS);
+  // …and it is wanted NOW: this person is watching the episode before it (one
+  // already in the queue has the urgency from the top of this function; a
+  // create that joined another copy is marked here)
+  if (r.job && (r.state === "queued" || r.viaCreate) && position / duration < 0.98) {
     try { downloads.markUrgent({ imdbId: ep.imdbId, season: next.season, episode: next.episode }, urgentUntil(position, duration), "the episode before it is playing"); } catch {}
   }
-  if (r.state === "queued") console.log(`[smart] queued ${m.title} S${next.season}E${next.episode} for ${profileId} (${r.pick.quality}, ${r.pick.seeders} seeders)`);
+  said(r, next);
+  // The one after it: right behind when this one is hard to get, or when it is itself.
+  const after = nextEpisode(m, Number(next.season), Number(next.episode));
+  if (!after) return;
+  const slow = r.state !== "on-disk" && few(r.pick ? r.pick.seeders : r.job && r.job.seeders);
+  said(await queueEpisode({ profile, imdbId: ep.imdbId, meta: m, season: after.season, episode: after.episode, quality: ep.quality, auto: "ahead", onlyIfFew: !slow }), after, ", the one after next: few people share it");
 };
 
 // ONE EPISODE, queued for a person when it is neither on disk nor on its way
@@ -121,9 +143,10 @@ const onProgress = async (profileId, itemId, position, duration, meta) => {
 // pre-release copy, no dub, nothing reported bad here); the disk gate in
 // downloads.js still applies (a tight drive turns it into an approval
 // request). `auto`: the queue's class — "next" (Next episode) or "ahead"
-// (Background: the episode after next, nobody needs it tonight).
-// → { state: "on-disk" | "in-queue" | "queued" | "no-source" | "error", job?, pick?, error? }
-const queueEpisode = async ({ profile, imdbId, meta: m, season, episode, quality = null, auto = "next" }) => {
+// (Background: the episode after next). `onlyIfFew`: queued only when few
+// people share its best copy.
+// → { state: "on-disk" | "in-queue" | "queued" | "no-source" | "plenty" | "error", job?, pick?, error? }
+const queueEpisode = async ({ profile, imdbId, meta: m, season, episode, quality = null, auto = "next", onlyIfFew = false }) => {
   const want = { imdbId, type: "show", title: m.title, year: m.year, season, episode };
   if (identity.findLibraryPlayable(want)) return { state: "on-disk" };
   const queued = downloads.list().find(
@@ -137,6 +160,7 @@ const queueEpisode = async ({ profile, imdbId, meta: m, season, episode, quality
   const { streams } = await torrent.getSources("series", imdbId, m.year, season, episode).catch(() => ({ streams: [] }));
   const pick = pickSource(streams, quality);
   if (!pick) return { state: "no-source" };
+  if (onlyIfFew && !few(pick.seeders)) return { state: "plenty", pick };
   const r = downloads.create({
     infoHash: pick.infoHash,
     fileIdx: pick.fileIdx || 0,
@@ -195,6 +219,4 @@ const ahead = async (profile, { imdbId, anchor, depth = 2, now = Date.now() } = 
   return { title: m.title, episodes: out };
 };
 
-// episodeOf is shared with media/smartclean.js — one answer to "which
-// episode is this progress about?" for both halves of the feature.
-module.exports = { onProgress, episodeOf, ahead, queueEpisode, _internals: { nextEpisode, pickSource, episodeOf, THRESHOLD, tried } };
+module.exports = { onProgress, episodeOf, ahead, _internals: { nextEpisode, pickSource, episodeOf, farEnough, tried, START_S, TRIAL_SHARE, FEW } };

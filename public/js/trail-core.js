@@ -1,4 +1,4 @@
-// The trail a problem report carries (docs/report-trail.md): the last steps
+// The trail a problem report carries: the last steps
 // the viewer took, kept in memory only and sent only inside a report the
 // viewer chose to send. This is the PURE half — no DOM, it runs under node's
 // test runner as it is — and the TV and phone apps carry the same rules in
@@ -61,7 +61,7 @@ const same = (a, b) => {
 
 // Whole-word occurrences of other profiles' names → "someone".
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-export const scrubNames = (text, names) => {
+const scrubNames = (text, names) => {
   let out = String(text);
   for (const name of names || []) {
     const n = String(name || "").trim();

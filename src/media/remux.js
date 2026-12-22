@@ -55,7 +55,7 @@ const RETIRED_MS = 5000;
 // a failed job's dir is deleted, so the player's next playlist poll used to
 // start the same ffmpeg again — on a file damaged a few seconds past the
 // offset, that was a new encoder every few seconds for as long as the player
-// kept asking (36 and 47 encoder starts in 150 s, tools/stream-net-rig,
+// kept asking (36 and 47 encoder starts in 150 s,
 // 2026-11-28), and the picture never moved on. Now a poll never starts a job
 // that has failed there (only a viewer's deliberate move — `seek` — may try
 // it once more), and twice in a row is the answer for a while: the request is

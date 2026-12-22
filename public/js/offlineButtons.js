@@ -1,23 +1,12 @@
-// The buttons that put a title on this device (offline-look, 2026-11-10).
-//
-//   saveButton(item, { variant, ep })   one title: Save to this device →
-//       (waiting / saving 43%) → Saved on this device. It wears the one mark
-//       (js/offlineUi.js) and is painted from the save itself (offline.js's
-//       jobs and index), so it is right wherever the save was started — this
-//       page, "Save the season", the On this device screen, another tab.
-//         variant "hero"  the title page: mark + the words
-//                 "rail"  the action column of a sources card
-//                 "ep"    the small round button of an episode row
-//                 "menu"  a row of the player's settings menu: the mark, the
-//                         words, and what a press does (Stop / Remove…)
-//       A press never destroys anything by itself: on a saved title it says
-//       so and offers Remove; on a running save it offers Stop.
-//   saveSeveral(items, { signal, sheetTitle, onLine, quality })   several
-//       titles one after another at ONE size, asked once (or already chosen:
-//       "Choose episodes", js/offlineChoose.js) — also what "Pack for a trip"
-//       runs (js/offlinePack.js).
-//
-// The saving is js/offline.js (not this file).
+// The buttons that put a title on this device. The saving is js/offline.js.
+// 
+//   saveButton(item, { variant, ep })  one title. Painted from the save itself,
+//       so it is right wherever the save was started. variant "hero" (title
+//       page), "rail" (a sources card), "ep" (an episode row), "menu" (the
+//       player's settings menu). A press never destroys anything: a saved title
+//       offers Remove, a running save offers Stop.
+//   saveSeveral(items, …)  several at ONE size, asked once: "Choose episodes"
+//       (offlineChoose.js) and "Pack for a trip" (offlinePack.js).
 import { el, toast, fmtBytes, fmtDuration } from "./ui.js";
 import * as offline from "./offline.js";
 import { mark, setMark, pop, words, pctOf, ACTIVE, SAVE, SAVED, pickSize, whenIndexed, copyHere, nameOf, hush } from "./offlineUi.js";
@@ -165,20 +154,14 @@ export const saveButton = (item, { variant = "hero", ep = null, onLeave = null, 
   return btn;
 };
 
-// Several titles in a row at ONE size, asked once (on the first of them).
-//   items      what offline.saveItem takes (an episode carries showTitle,
-//              showId, season, episode), in the order they are saved
+// Several titles in a row at ONE size, asked once unless `quality` is given (a file without
+// that size takes the next one down).
+//   items      what offline.saveItem takes, in the order they are saved
 //   sheetTitle the name in the size sheet's sentence
 //   onLine     ({ i, n, pct, waiting }) while it runs
-//   patient    a pack of different titles ("Pack for a trip"): one that is
-//              paused, cancelled or fails does not end the others — a paused
-//              one is waited for (its Resume carries the pack on), the rest
-//              are saved after it
-// → how many were saved. What stopped it is thrown, with e.done = that number.
-// The ones after the first wait their turn as rows on "On this device"; one
-// line says the whole batch landed (the caller's), not one line each.
-// `quality`: already chosen (Choose episodes asks it in its own sheet) — each one is saved at
-// it, or at the next size down when its file has no such size; nothing more is asked.
+//   patient    a pack of different titles: one that is paused, cancelled or
+//              fails does not end the others
+// -> how many were saved. What stopped it is thrown, with e.done = that number.
 export const saveSeveral = async (items, { signal = null, sheetTitle = "", onLine = () => {}, patient = false, quality: fixed = null } = {}) => {
   let quality = null; // asked once, then reused
   let done = 0;
@@ -235,10 +218,8 @@ export const saveSeveral = async (items, { signal = null, sheetTitle = "", onLin
     setTimeout(() => { for (const it of items) hush.delete(it.id); }, 1500);
   }
 };
-// One save that stopped inside a patient pack: what became of it.
-//   "saved"  its Resume (or the line coming back) finished it
-//   "gone"   cancelled, or it failed and waits for its own Retry — the next one
-//   "stop"   the whole pack was stopped
+// One save that stopped inside a patient pack: "saved" (its Resume finished it), "gone"
+// (cancelled or failed: on to the next), "stop" (the whole pack was stopped).
 const settled = (id, signal) => new Promise((resolve) => {
   let off = null;
   const look = () => {

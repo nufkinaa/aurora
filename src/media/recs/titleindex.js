@@ -348,12 +348,8 @@ const cachedList = async (key, load) => {
   saveSoon();
   return ids;
 };
-const listCached = (key) => {
-  const hit = open().data.lists[key];
-  return hit ? hit.ids : null;
-};
 
 module.exports = {
-  get, byTmdb, all, size, stamp, put, noteCards, ensure, fetchOne, cachedList, listCached, stale, flush, prune, setKeep, keepSet,
+  get, byTmdb, all, size, stamp, put, noteCards, ensure, cachedList, stale, flush, prune, setKeep, keepSet,
   _internals: { fromTmdb, fromCard, useMemory, open, V, REFRESH_MS, MAX_TITLES, APPEND },
 };

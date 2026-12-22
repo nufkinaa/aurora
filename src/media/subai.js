@@ -136,10 +136,9 @@ const remember = (video, why, { days = opts().retryDays, until = null } = {}) =>
 // ---------- the queue ----------
 const queue = []; // { id, video, why, skipProviders }
 const queued = new Set(); // video paths
-let running = null; // { video, id, done, total }
+let running = null; // { video, id }
 
 const stateOf = (video) => (running && running.video === video ? "translating" : queued.has(video) ? "queued" : null);
-const progressOf = (video) => (running && running.video === video && running.total ? Math.round((running.done / running.total) * 100) / 100 : 0);
 
 // Should this library title get one? -> { ok, why, video, item }
 const check = (id) => {
@@ -176,7 +175,7 @@ const pump = () => {
   if (running || !queue.length) return;
   const job = queue.shift();
   queued.delete(job.video);
-  running = { video: job.video, id: job.id, done: 0, total: 0 };
+  running = { video: job.video, id: job.id };
   const t0 = deps.now();
   run(job)
     .then((r) => console.log(`[subai] ${path.basename(job.video)}: ${r.ok ? `written (${r.cues} cues, ${r.calls} calls, ${tokensLine(r.tokens)}$${r.usd.toFixed(4)}, ${((deps.now() - t0) / 1000).toFixed(1)} s)` : r.why}`))
@@ -322,9 +321,9 @@ const cuesOfTrack = async (track, video) => {
 };
 
 // Translate `cues` -> { cues (translated), kept, usd, calls, tokens }.
-// onProgress(done, total) after each batch. Throws when over budget.
+// Throws when over budget.
 //   film   { title } — named in the film's context
-const translateCues = async (cues, from, { onProgress = () => {}, maxUsd = opts().maxUsd, meter = { usd: 0 }, film = null } = {}) => {
+const translateCues = async (cues, from, { maxUsd = opts().maxUsd, meter = { usd: 0 }, film = null } = {}) => {
   const o = opts();
   const preps = cues.map((c) => T.prepare(c.text));
   const items = preps.map((p, i) => ({ id: i + 1, send: p.send })).filter((x) => x.send);
@@ -362,12 +361,7 @@ const translateCues = async (cues, from, { onProgress = () => {}, maxUsd = opts(
     }
     if (usd > maxUsd * 1.5) throw Object.assign(new Error(`over the title's budget ($${usd.toFixed(3)} spent)`), { budget: true });
   };
-  let done = 0;
-  for (const b of list) {
-    take(await askBatch(b, from, context), b.items);
-    done += b.items.length;
-    onProgress(done, items.length);
-  }
+  for (const b of list) take(await askBatch(b, from, context), b.items);
   // what came back missing or untranslated: asked again in small batches, alone
   const missing = items.filter((it) => !answers[it.id]);
   if (missing.length) {
@@ -429,13 +423,12 @@ const run = async (job) => {
     remember(job.video, "the day's budget is used up", { until });
     return { ok: false, why: "the day's budget is used up" };
   }
-  running.total = preps.length;
   const t0 = deps.now();
   const meter = { usd: 0 };
   let r;
   try {
     const film = item && item.title ? { title: item.year ? `${item.title} (${item.year})` : item.title } : null;
-    r = await translateCues(cues, src.lang, { meter, film, onProgress: (d, n) => { running.done = d; running.total = n; } });
+    r = await translateCues(cues, src.lang, { meter, film });
   } finally {
     // what was spent counts, done or not
     const d = dayUse();
@@ -495,17 +488,9 @@ const asked = (id) => {
   try { return ensure(id, { why: "asked", front: true, skipProviders: true }); } catch { return null; }
 };
 
-const statusOf = (id) => {
-  try {
-    const entry = deps.scanner().resolve(id);
-    return entry && entry.path ? { state: stateOf(entry.path), progress: progressOf(entry.path) } : null;
-  } catch { return null; }
-};
-
-const isAiFile = (p) => T.isAiFile(path.basename(p));
 const idle = () => !running && !queue.length;
 
 module.exports = {
-  enabled, wantsHebrew, hasHebrew, pickSource, ensure, landed, played, asked, statusOf, isAiFile, idle, events, translateCues,
+  enabled, wantsHebrew, hasHebrew, pickSource, ensure, landed, played, asked, idle, events,
   _internals: { deps, store, queue, check, mockModel, opts, DEFAULTS, dayUse, glossaryFor, callModel },
 };

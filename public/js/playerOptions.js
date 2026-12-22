@@ -8,7 +8,7 @@ import { SUB_STYLE_DEFAULTS, SUB_STYLE_CHOICES, SUB_STYLE_KEYS, styleFromDevice 
 import { AUDIO_FX_DEFAULTS, AUDIO_FX_KEYS } from "./audiofx.js";
 
 export const OPTION_DEFAULTS = { ...AUDIO_FX_DEFAULTS, ...SUB_STYLE_DEFAULTS };
-export const OPTION_KEYS = [...AUDIO_FX_KEYS, ...SUB_STYLE_KEYS];
+const OPTION_KEYS = [...AUDIO_FX_KEYS, ...SUB_STYLE_KEYS];
 const valid = (k, v) => (AUDIO_FX_KEYS.includes(k) ? typeof v === "boolean" : SUB_STYLE_CHOICES[k].includes(v));
 
 // What this browser's player settings ("aurora-player") should hold for a

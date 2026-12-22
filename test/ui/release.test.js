@@ -43,22 +43,21 @@ const stage = async (page, { streams, release = null }) => {
   });
   return posted;
 };
-const open = async ({ page, goto, signIn, freshProfile, api }, look) => {
+const open = async ({ page, goto, signIn, freshProfile, api }) => {
   const me = await freshProfile();
-  if (look === "legacy") await api.ok("PUT", `/api/profiles/${me.id}`, { look: "legacy" }, await api.as(me));
   await signIn(me);
   await goto(`#/discover/movie/${FILM}`, { selector: "#app .screen .detail-title" });
   await page.locator(".sources-section .src-card").first().waitFor();
 };
 
-for (const [name, viewport, look] of [["desktop", DESKTOP, "glass"], ["desktop classic", DESKTOP, "legacy"], ["phone", PHONE, "glass"], ["phone classic", PHONE, "legacy"]]) {
+for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
   ui.test(`${name}: only cinema recordings — the page says so instead of Save & watch; a copy downloads only after a yes`, { viewport }, async (h) => {
     const { page } = h;
     const posted = await stage(page, {
       streams: [CAM, TS],
       release: { state: "early-only", line: CAM_LINE, note: "In cinemas since 3 Oct 2026" },
     });
-    await open(h, look);
+    await open(h);
     // the hero: the sentence, and no big download button
     const hero = page.locator(".detail-actions .hero-release");
     await hero.waitFor();
@@ -110,7 +109,7 @@ for (const [name, viewport, look] of [["desktop", DESKTOP, "glass"], ["desktop c
     const best = src("g", { recommended: true, seeders: 12 });
     const hard = src("k", { rel: "KORSUB.HDRip", hardsub: true, badge: "BURNED-IN SUBS", warning: "Subtitles burned into the picture", seeders: 800 });
     const posted = await stage(page, { streams: [best, hard, CAM], release: { state: "good", line: null, note: null } });
-    await open(h, look);
+    await open(h);
     await page.locator('[data-ui="detail.save"]').waitFor();
     assert.equal(await page.locator(".hero-release").count(), 0);
     assert.equal(await page.locator(".sources-section .release-note").count(), 0, "nothing to say when there are good copies");
@@ -131,7 +130,7 @@ ui.test("an older server's answer: no ★ Best, only a CAM — Save & watch save
   const { page } = h;
   const old = { ...CAM, prerelease: undefined, badge: undefined, warning: undefined };
   const posted = await stage(page, { streams: [old] });
-  await open(h, "glass");
+  await open(h);
   await page.locator('[data-ui="detail.save"]').click();
   await page.locator('.toast:has-text("pick one below")').first().waitFor();
   assert.deepEqual(posted, []);

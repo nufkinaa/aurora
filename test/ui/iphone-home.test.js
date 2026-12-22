@@ -202,15 +202,6 @@ ui.test("a desktop: the greeting under the billboard, the logo with its word", {
   assert.ok(m.greet.top >= m.hero.bottom - 0.5, "the greeting is not under the billboard");
   assert.ok(m.logo.w > 80, `the logo lost its word (${m.logo.w}px wide)`);
 });
-ui.test("an iPhone in the classic look: the greeting under the billboard", { viewport: { width: 402, height: 874 }, device: { screen: { width: 402, height: 874 }, deviceScaleFactor: 3, userAgent: IPHONE } }, async ({ page, api, signIn, freshProfile, goto }) => {
-  const p = await freshProfile();
-  await api.ok("PUT", `/api/profiles/${p.id}`, { look: "legacy" }, await api.as(p));
-  await signIn(p);
-  await openHome(page, goto);
-  const m = await measure(page);
-  assert.ok(!m.greetOnHero, "the greeting moved onto the billboard in the classic look");
-  assert.ok(m.greet.top >= m.hero.bottom - 0.5, "the greeting is not under the billboard");
-});
 // Turned on its side: back under the billboard (and onto it again upright).
 ui.test("an iPhone turned on its side and back: the greeting follows", { viewport: { width: 402, height: 874 }, device: { screen: { width: 402, height: 874 }, deviceScaleFactor: 3, userAgent: IPHONE } }, async ({ page, signIn, freshProfile, goto }) => {
   await signIn(await freshProfile());

@@ -329,7 +329,7 @@ for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
   });
 }
 
-// downloads-v2 (docs/downloads-v2.md §5, branch downloads-v2): the new fields
+// downloads-v2 (docs/downloads.md): the new fields
 // show only when the server sends them — and an older server's jobs still read.
 ui.test("In flight reads the downloads-v2 fields: stalled, switching, paused for the next episode, waiting for a copy, the priority, the copy count, the sentence", async ({ page, srv }) => {
   await stubSummary(page, works());

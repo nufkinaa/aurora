@@ -1,5 +1,5 @@
 // [auth-round] The TV's sign-in / request / reset rules (src/authFlow.ts),
-// in the round's shared words (docs/auth-round.md section 2).
+// in the round's shared words.
 import {
   WORDS,
   adminWord,

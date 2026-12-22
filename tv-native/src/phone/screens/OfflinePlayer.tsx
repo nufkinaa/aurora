@@ -107,7 +107,7 @@ export function OfflinePlayerView({
   // the end of an episode with autoplay off: what is next, and Play now
   const [endCard, setEndCard] = useState(false);
 
-  // Real watch time (docs/watch-time.md): what this copy really played. With
+  // Real watch time: what this copy really played. With
   // the server there it is reported live, like the streaming player; without,
   // it is kept on the phone and sent when the server answers (store.ts).
   const clock = useMemo(() => createWatchClock(), []);

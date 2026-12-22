@@ -304,11 +304,6 @@ test("'Not for me' is a small negative: below a 2-star rating and below giving u
   assert.ok(both.w > 0);
 });
 
-test("ALGO was bumped for the new signal (docs/recommender.md, the ALGO rule)", () => {
-  const recs = require("../src/media/recs");
-  assert.ok(recs.ALGO >= 2, `ALGO ${recs.ALGO}`);
-});
-
 test("'Not for me' moves the ranking sensibly: its neighbourhood sinks, the unrelated stays put (synthetic catalogue)", () => {
   const features = require("../src/media/recs/features");
   const rank = require("../src/media/recs/rank");

@@ -1,15 +1,12 @@
 // Aurora Play — the motion helpers every play screen shares. The kit is
 // public/js/play/*.js (each file says what it offers at its top) and
-// public/css/play.css (the matching classes, tokens and keyframes); a demo of
-// every piece: node tools/play-demo/serve.js.
+// public/css/play.css (the matching classes, tokens and keyframes).
 //
-//   reduced()                 true when the person asked for less motion
 //   EASE.out(t) …             easing curves, t in 0..1 (pure)
 //   tween({ ms, ease, onUpdate, onDone })   one value 0→1 over `ms` on rAF;
 //                             -> cancel(). Under reduced motion it lands at
 //                             1 at once.
-//   stagger(nodes, step, base)  each node's --d (ms) for the CSS entrances:
-//                             [data-in] children rise in that order
+//   rand(seed)                a seeded random: -> () => 0..1
 //   wait(ms, signal)          a timer as a promise, dropped with the signal
 //   cssVars({ "--d": 120, left: "4%" })  -> "--d:120;left:4%" — a style
 //                             STRING: ui.js el() takes a style object with
@@ -19,9 +16,14 @@
 // The rules the kit keeps (elia's brief, 2026-11-10): motion moves transform
 // and opacity only; nothing runs while its screen is not showing; under
 // prefers-reduced-motion every helper jumps to the final state.
+import { reducedMotion } from "../ui.js";
 
-export const reduced = () => {
-  try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; }
+// numbers in 0..1 that are the same for the same seed (mulberry32)
+export const rand = (seed) => () => {
+  seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 
 // t in 0..1 -> eased 0..1. `back` and `spring` overshoot on purpose: a press
@@ -29,8 +31,6 @@ export const reduced = () => {
 export const EASE = {
   linear: (t) => t,
   out: (t) => 1 - Math.pow(1 - t, 3),
-  outExpo: (t) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t)),
-  inOut: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
   back: (t) => {
     const c1 = 1.70158, c3 = c1 + 1;
     return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
@@ -40,7 +40,6 @@ export const EASE = {
 };
 
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-export const lerp = (a, b, t) => a + (b - a) * t;
 
 export const tween = ({ ms = 600, ease = EASE.out, delay = 0, onUpdate, onDone } = {}) => {
   let raf = 0;
@@ -52,7 +51,7 @@ export const tween = ({ ms = 600, ease = EASE.out, delay = 0, onUpdate, onDone }
     try { onUpdate && onUpdate(1); } catch {}
     try { onDone && onDone(); } catch {}
   };
-  if (reduced() || ms <= 0) {
+  if (reducedMotion() || ms <= 0) {
     finish();
     return () => {};
   }
@@ -73,13 +72,6 @@ export const tween = ({ ms = 600, ease = EASE.out, delay = 0, onUpdate, onDone }
     clearTimeout(timer);
     cancelAnimationFrame(raf);
   };
-};
-
-// The entrance order: --d on each node, in ms. CSS does the rest
-// ([data-in] { animation-delay: calc(var(--d) * 1ms) }).
-export const stagger = (nodes, step = 70, base = 0) => {
-  [...nodes].forEach((n, i) => n && n.style && n.style.setProperty("--d", String(Math.round(base + i * step))));
-  return nodes;
 };
 
 export const wait = (ms, signal) =>

@@ -14,7 +14,8 @@
 // Everything moves by transform: the card by rotateX/rotateY, the foil and
 // the glare by translate (their gradients are painted once, larger than the
 // card, and slid — never re-painted per frame).
-import { reduced, clamp } from "./motion.js";
+import { clamp } from "./motion.js";
+import { reducedMotion } from "../ui.js";
 
 export const tiltFrom = (x, y, rect, max = 14) => {
   const mx = clamp((x - rect.left) / (rect.width || 1), 0, 1);
@@ -27,7 +28,7 @@ export const tiltFrom = (x, y, rect, max = 14) => {
 export const tilt = (card, { max = 14 } = {}) => {
   if (!card) return () => {};
   card.classList.add("play-tilt");
-  const still = reduced();
+  const still = reducedMotion();
   const foil = card.querySelector(".play-foil");
   const glare = card.querySelector(".play-glare");
   let raf = 0;

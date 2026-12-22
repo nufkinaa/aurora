@@ -167,7 +167,7 @@ import {clearImageMemory, deviceInfo, isLowRam} from '../perfTier';
 import {RootStackParamList} from '../navigation';
 import theme, {useTvMetrics} from '../theme';
 // [android-phone] the phone app draws its own touch controls over this same
-// player (docs/android-phone/PLAN.md); on a TV `PHONE` is false and none of it runs
+// player; on a TV `PHONE` is false and none of it runs
 import {isPhone} from '../formFactor';
 import PhoneChrome from '../phone/player/PhoneChrome';
 import PhoneGestures from '../phone/player/PhoneGestures';
@@ -313,7 +313,7 @@ const BUFFER_CONFIG = {
 // [round 3] 45 %, not 30 %: the cap had never run (media3 1.8 skipped it). Once
 // it did, 30 % held a 40 Mbit/s film at ~5.8 s ahead (a 10 s Wi-Fi freeze then
 // stalled 2.5 s); 45 % holds ~13.8 s ahead with the Java heap at 136 of 256 MB
-// on the Mi TV, and the freeze passes (docs/qa/streaming-round-3/tv.md §7).
+// on the Mi TV, and the freeze passes.
 const BUFFER_CONFIG_LOW_RAM = {
   ...BUFFER_CONFIG,
   backBufferDurationMs: 10000,
@@ -3592,7 +3592,7 @@ export default function Player({
     if (stream?.season != null && stream?.episode != null) return `${title || it?.title || ''} S${stream.season}E${stream.episode}`;
     return it?.title || title || '';
   }, [stream, title]);
-  // Real watch time (docs/watch-time.md): the clock adds only what PLAYED
+  // Real watch time: the clock adds only what PLAYED
   // (ticked in onProgress); each report carries it with the player's state and
   // speed, and the server credits no more than that, nor more than its own
   // clock let pass. Old builds sent only the position — the server reads those too.

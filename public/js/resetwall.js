@@ -26,6 +26,7 @@ import { reconnect } from "./ws.js";
 import { initAuroraSky } from "./aurora-sky.js";
 import { passwordProblem } from "./passrules.js";
 import { cap, passwordField, primaryButton, formError, placeError, brand, holdPage } from "./authui.js";
+import { rememberProfile, forgetProfile } from "./store.js";
 
 let up = null; // the one wall on screen — a second ask gets the same promise
 export const resetWallUp = () => !!up;
@@ -112,10 +113,7 @@ export const showResetWall = (opts = {}) => {
         // a reload stays inside.
         const token = (r && r.token) || null;
         setAuthToken(token);
-        try {
-          if (token) sessionStorage.setItem(`aurora-token-${profile.id}`, token);
-          localStorage.setItem("aurora-profile", profile.id);
-        } catch {}
+        rememberProfile(profile.id, token);
         if (r && r.user) state.user = r.user;
         // the socket connected as a stranger's (the server drops what a
         // must-reset sign-in says): connect again, signed in
@@ -157,10 +155,7 @@ export const showResetWall = (opts = {}) => {
       // the session and the restricted unlock both end on the server
       try { await api.logout(); } catch {}
       setAuthToken(null);
-      try {
-        localStorage.removeItem("aurora-profile");
-        if (profile.id) sessionStorage.removeItem(`aurora-token-${profile.id}`);
-      } catch {}
+      forgetProfile(profile.id);
       location.reload(); // boot knows where a tab without a sign-in belongs
     };
     out.addEventListener("click", signOut);

@@ -1,4 +1,4 @@
-// "Save it to this device as soon as it is on the server" on the phone (docs/offline-wishes.md):
+// "Save it to this device as soon as it is on the server" on the phone (docs/downloads.md):
 // the rules (src/phone/offline/wishRules.ts) and the profile-switch guard of the store
 // (src/phone/offline/wishes.ts) — the next profile's wishes are never read during a switch,
 // and an answer for the last profile that lands after it is thrown away.

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-look="glass">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -34,11 +34,6 @@
       try {
         const t = localStorage.getItem("aurora-theme");
         if (t === "oled" || t === "warm") document.documentElement.dataset.theme = t;
-        // The look (classic, or the glass one) is applied before the sheets
-        // load, so a glass profile never flashes the classic chrome.
-        // Glass is the default; only a profile that chose the classic look
-        // ("legacy") boots without it.
-        if (localStorage.getItem("aurora-look") !== "legacy") document.documentElement.dataset.look = "glass";
         // An iPhone with the Dynamic Island (14 Pro and later): the top
         // controls sit a little lower (tokens.css --top-gap). From the Home
         // Screen the top inset says so by itself; in a Safari tab it is 0 on
@@ -49,7 +44,7 @@
           const tall = Math.max(screen.width, screen.height);
           if (tall >= 852 && tall !== 896 && tall !== 926) document.documentElement.classList.add("ios-island");
         }
-        const a =localStorage.getItem("aurora-accent");
+        const a = localStorage.getItem("aurora-accent");
         if (a && /^#[0-9a-f]{6}$/i.test(a)) {
           const s = document.documentElement.style;
           s.setProperty("--accent", a);
@@ -159,15 +154,13 @@
        import tree unfolds. -->
 </head>
 <body>
-  <!-- the glass look's sky: a full-viewport aurora behind every page (js/aurora-sky.js) -->
+  <!-- the sky: a full-viewport aurora behind every page (js/aurora-sky.js) -->
   <canvas class="glass-sky" id="glass-sky" aria-hidden="true"></canvas>
   <nav class="nav" id="nav">
     <a class="nav-logo" href="#/" data-nav tabindex="-1" aria-hidden="true">
       <span class="logo-mark"></span>
       <span>Aurora</span>
     </a>
-    <!-- .nav-items is display:contents in the classic look (no layout change) and
-         the floating glass island in the glass one -->
     <div class="nav-items">
     <a class="nav-item focusable" href="#/search" data-route="#/search" data-ui="nav.search" data-nav aria-label="Search">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" style="vertical-align:-3px"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
@@ -183,11 +176,7 @@
     <!-- phones only: every screen the bar has no room for (js/navmore.js) -->
     <button class="nav-item nav-more focusable" id="nav-more" type="button" data-ui="nav.more" aria-label="More" aria-haspopup="dialog" aria-expanded="false"><span class="nav-more-word">More</span><svg class="nav-more-dots" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><i class="nav-new-dot" aria-hidden="true"></i></button>
     </div>
-    <!-- the empty nav stretch hosts a slow aurora borealis (decoration only;
-         painted by js/aurora.js while the nav is solid) -->
-    <span class="nav-spacer" aria-hidden="true">
-      <canvas class="nav-aurora" id="nav-aurora"></canvas>
-    </span>
+    <span class="nav-spacer" aria-hidden="true"></span>
     <!-- live download pill: hidden when idle, "⬇ 2 · 47%" while the server
          pulls something down; tapping it opens the requests/downloads page -->
     <a class="nav-dl focusable hidden" id="nav-dl" href="#/downloads" data-ui="nav.downloads" data-nav title="Downloads in progress"></a>
