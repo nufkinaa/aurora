@@ -118,10 +118,8 @@ ui.test("mouse: drag right = Love, left = Not for me, up = Haven't seen; a short
   const d = await topId(page);
   // 50px, slowly: not an answer — the same card is back in the middle
   await drag(page, 50, 0, { steps: 10, ms: 600 });
-  await page.waitForTimeout(400);
+  await page.waitForFunction((sel) => { const n = document.querySelector(sel); return n && new DOMMatrix(getComputedStyle(n).transform).isIdentity; }, TOP); // back in the middle
   assert.equal(await topId(page), d, "a short, slow drag is not an answer");
-  const tf = await page.evaluate((sel) => getComputedStyle(document.querySelector(sel)).transform, TOP);
-  assert.ok(tf === "none" || /matrix\(1, 0, 0, 1, 0, 0\)/.test(tf), `back in the middle (${tf})`);
   await waitServer(api, me, 3);
   const t = await taste(api, me);
   assert.deepEqual(t.liked.map((x) => x.imdbId), [a]);

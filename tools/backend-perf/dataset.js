@@ -17,7 +17,6 @@
 //   profiles.json 62 KB today (5 profiles, 44 rows the busiest) — the default
 //     here is "a year or two on": 8 profiles x up to 1,500 rows = about 3 MB
 //   sessions.json 19 KB / 76 sessions      watch-sessions.json 93 KB / 269 (cap 8,000)
-//   telemetry-hours.json 106 KB / 992 hours (cap 90 days = 2,160)
 //   cache/discover.json 183 KB (198 films + 200 shows)
 //   cache/meta.json 1.57 MB / 108 titles   cache/torrent-streams.json 3.0 MB / 228 titles
 //   cache/similar.json 467 KB / 59 rows    cache/xray.json 155 KB / 26 titles
@@ -374,17 +373,13 @@ const build = (opts = {}) => {
   write("sessions.json", sessions);
   write("settings.json", { authMode: "closed" });
 
-  // --- viewing sessions (2,000 of the 8,000 cap), hourly telemetry (90 days), who-watched-what
+  // --- viewing sessions (2,000 of the 8,000 cap)
   const iso = (t) => new Date(t).toISOString();
   write("watch-sessions.json", Array.from({ length: 2000 }, (_, i) => {
     const st = now - (i + 1) * 5 * 3600e3;
     return { id: hex(12), clientId: hex(12), profile: `Viewer ${1 + (i % nProfiles)}`, ip: `192.168.1.${20 + (i % 30)}`, device: { device: "💻", browser: "Chrome 141.0.0.0", os: "Windows 10/11 x64" },
       content: `${title(i)} (${1975 + (i % 50)})`, startedAt: iso(st), updatedAt: iso(st + 3000e3), endedAt: iso(st + 3000e3), watchedSec: 3000, position: 3000, duration: 5400, live: false };
   }));
-  const hours = {};
-  for (let h = 1; h <= 2160; h++) hours[iso(now - h * 3600e3).slice(0, 13)] = { samples: 120, maxClients: 4, sumClients: 210, maxWatching: 2, sumWatching: 90, downKB: 1234 };
-  write("telemetry-hours.json", hours);
-  write("watch-history.json", Array.from({ length: 300 }, (_, i) => ({ id: hex(12), ip: `192.168.1.${20 + (i % 30)}`, device: { device: "💻", browser: "Chrome", os: "Windows" }, profile: `Viewer ${1 + (i % nProfiles)}`, content: title(i), timestamp: iso(now - i * 7 * 3600e3), lastSeen: iso(now - i * 7 * 3600e3 + 60e3), count: 3 })));
 
   // --- this month's usage log (appended JSONL; replayed at boot)
   {

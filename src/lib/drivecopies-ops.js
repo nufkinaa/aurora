@@ -10,7 +10,6 @@
 //                 sha256, then every file inside against the manifest), only
 //                 then renamed to its name — and only then are older copies
 //                 rotated away (never on a failed copy, never with noPrune)
-//   backupList    { dir }          every copy in `dir`, each checked
 //   backupInspect { dir, name }    one copy: checked, with what it holds
 //   backupFetch   { dir, name, dst }  one copy, copied to `dst` and checked there
 //
@@ -150,11 +149,6 @@ const backupCopy = ({ dir, src, sha256: wantSha, size, now = Date.now(), keep = 
   return { ok: true, name, size: buf.length, removed, free: after.free, total: after.total, copies: copiesIn(dir) };
 };
 
-const backupList = ({ dir }) => {
-  const space = fs.existsSync(dir) ? spaceOf(dir) : { free: null, total: null };
-  return { copies: copiesIn(dir), free: space.free, total: space.total };
-};
-
 const backupInspect = ({ dir, name }) => {
   if (!goodName(name)) throw new Error("not a backup's name");
   const abs = path.join(dir, name);
@@ -177,4 +171,4 @@ const backupFetch = ({ dir, name, dst }) => {
   return { ok: true, path: dst, size: buf.length, sha256: want };
 };
 
-module.exports = { backupCopy, backupList, backupInspect, backupFetch, deps, _internals: { copiesIn, rotate, checkFile, DAMAGED_KEPT_MS, SLACK_BYTES } };
+module.exports = { backupCopy, backupInspect, backupFetch, deps, _internals: { copiesIn, rotate, checkFile, DAMAGED_KEPT_MS, SLACK_BYTES } };

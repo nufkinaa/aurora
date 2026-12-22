@@ -322,14 +322,14 @@ const refine = async () => {
 
 // Use the kept measurement if it is this CPU and this ffmpeg and not old;
 // otherwise measure — not while somebody's stream is being encoded.
-const calibrate = ({ force = false } = {}) => {
+const calibrate = () => {
   if (state.calibrating) return state.calibrating;
   state.calibrating = (async () => {
     try {
       const version = deps.version ? await deps.version() : await ffmpegVersion();
       const key = { ...cpuKey(), ffmpeg: version };
       const kept = readCache();
-      if (!force && kept && sameKey(kept.key, key) && deps.now() - (kept.at || 0) < CAL_MAX_AGE_MS && kept.speed > 0) {
+      if (kept && sameKey(kept.key, key) && deps.now() - (kept.at || 0) < CAL_MAX_AGE_MS && kept.speed > 0) {
         state.cal = kept;
         return kept;
       }

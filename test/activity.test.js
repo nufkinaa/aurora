@@ -1,4 +1,4 @@
-// The admin's Activity answer (src/lib/activity.js): pure, from fixture data.
+// Who is watching now and today's numbers (src/lib/activity.js): pure, from fixture data.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { build, splitLabel } = require("../src/lib/activity");
@@ -14,15 +14,12 @@ test("episode labels split into show and episode", () => {
   assert.deepEqual(splitLabel("Arrival"), { title: "Arrival", episode: null });
 });
 
-test("now, screens, counts, today, week and recent from one set of fixtures", () => {
+test("now and today from one set of fixtures", () => {
   const clients = [
     client("a", { activity: "Watching", details: "Silo S3E1", presence: "watching", playState: "playing", position: 600, mediaDuration: 2700, session: { startedAt: iso(NOW - 20 * 60000), watchedSec: 1180, state: "playing" } }),
     client("b", { profile: "Kim", device: { device: "Mobile", browser: "Chrome", os: "Android" }, activity: "Watching", details: "Arrival", presence: "paused", playState: "paused", position: 3000, mediaDuration: 6983, session: { startedAt: iso(NOW - 90 * 60000), watchedSec: 2900, state: "paused" } }),
-    // two tabs of one browser, same person: one row
-    client("c", { profile: "Bob", device: { device: "Desktop", browser: "Chrome", os: "Windows" }, presence: "browsing" }),
-    client("d", { profile: "Bob", device: { device: "Desktop", browser: "Chrome", os: "Windows" }, presence: "away", visible: false }),
-    client("e", { profile: null, presence: "wall", device: { device: "TV", browser: "Aurora TV 5.8.4", os: "Living room" } }),
-    client("f", { profile: "Zed", device: { device: "Desktop", browser: "Edge", os: "Windows" }, presence: "away" }),
+    client("c", { profile: "Bob" }),
+    client("d", { profile: "Zed", activity: "Watching", details: "Heat", presence: "quiet" }), // said "watching", then nothing: not answering
   ];
   const sessions = [
     sess({ content: "Silo S3E1", startedAt: iso(NOW - 20 * 60000), endedAt: null, watchedSec: 1180, live: true, state: "playing" }),
@@ -35,20 +32,7 @@ test("now, screens, counts, today, week and recent from one set of fixtures", ()
   const a = build({ now: NOW, clients, sessions });
 
   assert.deepEqual(a.now.map((r) => [r.profile, r.title, r.episode, r.state]), [["Ann", "Silo", "S3 E1", "playing"], ["Kim", "Arrival", null, "paused"]]);
-  assert.equal(a.now[0].sittingSec, 1180);
   assert.equal(a.now[0].duration, 2700);
-  assert.deepEqual(a.counts, { watching: 1, paused: 1, screens: 4, away: 1 });
-  const bob = a.screens.find((g) => g.profile === "Bob");
-  assert.equal(bob.tabs, 2);
-  assert.equal(bob.presence, "browsing", "the liveliest of its tabs");
-  assert.deepEqual(a.screens.map((g) => g.presence), ["watching", "paused", "browsing", "wall", "away"]);
-
-  assert.equal(a.today.watchSec, 1180 + 2900 + 2400, "today: since local midnight, never-played opens left out");
-  assert.equal(a.today.plays, 3);
-  assert.deepEqual(a.today.people.map((p) => [p.name, p.watchSec]), [["Ann", 3580], ["Kim", 2900]]);
-  assert.equal(a.week.watchSec, 1180 + 2900 + 2400 + 1200);
-  assert.equal(a.week.titles.find((t) => t.content === "Arrival").watchSec, 4100);
-  assert.deepEqual(a.week.titles.find((t) => t.content === "Arrival").viewers, ["Kim"]);
-  assert.equal(a.recent.length, 5, "the never-played one is not a play");
-  assert.equal(a.recent[0].live, true);
+  assert.equal(a.counts.watching, 1);
+  assert.deepEqual(a.today, { watchSec: 1180 + 2900 + 2400, plays: 3, people: 2 }, "since local midnight, never-played opens left out");
 });

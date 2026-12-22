@@ -33,7 +33,7 @@ const ui = suite({
     fs.mkdirSync(dir, { recursive: true });
     await new Promise((resolve, reject) => execFile(config.FFMPEG, [
       "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=960x540:rate=24:duration=60", "-f", "lavfi", "-i", "sine=frequency=330:duration=60",
-      "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-g", "48", "-c:a", "ac3", "-b:a", "128k", path.join(dir, "Encode Film (2019).mkv"),
+      "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-g", "48", "-c:a", "ac3", "-ac", "6", "-b:a", "384k", path.join(dir, "Encode Film (2019).mkv"),
     ], { windowsHide: true }, (e) => (e ? reject(e) : resolve())));
     await srv.api.rescan();
     for (const until = Date.now() + 60000; Date.now() < until && !(film && film.duration > 0); await new Promise((r) => setTimeout(r, 500))) film = (await srv.api.library()).movies.find((m) => m.title === "Encode Film") || null;
@@ -68,6 +68,26 @@ ui.test("a lighter picture on an iPhone: the whole film's playlist, from the sam
   await player.advancing(page, { by: 1, timeout: 30000 }).catch(async (e) => { throw new Error(`the seek: ${e.message} ${JSON.stringify(await player.state(page))} ${JSON.stringify(marks.all.slice(-6))}`); });
   assert.ok((await player.clock(page)) > 40);
   assert.deepEqual(saw.offset(), [], "a seek is a seek, not a new job");
+});
+
+// (5.1 on an iPhone is off until a real one has played it: sound.js, aurora-surround)
+ui.test("an iPhone set to play 5.1 keeps it on a lighter picture", { viewport: IPHONE, timeout: 120000 }, async ({ page, srv, signIn, freshProfile }) => {
+  await signIn(await freshProfile());
+  await asIPhone(page);
+  await page.addInitScript(() => localStorage.setItem("aurora-surround", "1"));
+  const saw = asked(page);
+  await player.open(page, srv, film.id, { min: 1 });
+  await player.waitClock(page, 3, 40, 30000);
+  await player.pick(page, "Settings", "480p");
+  await pollPage(page, () => /\/jit\/index\.m3u8\?v=h264-480/.test(document.querySelector(".player video").getAttribute("src") || ""), null, { timeout: 30000 });
+  await player.advancing(page, { by: 1, timeout: 30000 });
+  const list = new URL(saw.whole()[0], srv.url);
+  const names = (await (await fetch(list)).text()).split("\n");
+  const bytes = async (name) => Buffer.from(await (await fetch(new URL(name, list))).arrayBuffer());
+  const file = path.join(srv.library.movies, "..", "piece.mp4");
+  fs.writeFileSync(file, Buffer.concat([await bytes(/URI="([^"]+)"/.exec(names.join("\n"))[1]), await bytes(names.find((l) => /^seg/.test(l)))]));
+  const channels = await new Promise((resolve, reject) => execFile(config.FFPROBE, ["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=channels", "-of", "csv=p=0", file], (e, out) => (e ? reject(e) : resolve(parseInt(out, 10)))));
+  assert.equal(channels, 6);
 });
 
 ui.test("a file with no such playlist: the offset job, as before", { viewport: IPHONE, timeout: 120000, allow: [/404/, /Failed to load resource/] }, async ({ page, srv, signIn, freshProfile }) => {

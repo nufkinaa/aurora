@@ -94,8 +94,8 @@ describe("the server and its keeper", { concurrency: true }, () => {
       assert.ok(tookMs < 60000, `back in ${tookMs} ms`);
 
       // nothing was lost: the ban saved 1.5 s-debounced just before the exit is there
-      const bans = await call(srv, "GET", "/api/admin/bans");
-      assert.ok(JSON.stringify(bans.body).includes("203.0.113.9"), "the store was flushed on the way out");
+      const people = await call(srv, "GET", "/api/admin/people");
+      assert.ok(people.body.bans.some((b) => b.ip === "203.0.113.9"), "the store was flushed on the way out");
 
       // the healer's check agrees
       const healer = await call(srv, "POST", "/api/admin/healer/run");

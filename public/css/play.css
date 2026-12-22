@@ -2394,16 +2394,17 @@ html[data-look="glass"] .screen.pg > * { animation: none; }
 .pg-group .gp-ai-poster-box { align-self: center; width: min(200px, 64%); }
 .pg-group .gp-ai-poster { display: block; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--play-r); background: #0d0f2c; box-shadow: 0 0 0 2px var(--play-line), 0 26px 50px -26px #000; }
 .pg-group .gp-ai-pick:first-child .gp-ai-poster { box-shadow: 0 0 0 3px var(--play-gold), 0 0 0 8px rgba(255, 209, 102, 0.16), 0 26px 50px -26px #000; }
-.pg-group .gp-ai-text { display: flex; flex: 1; flex-direction: column; gap: 8px; }
+.pg-group .gp-ai-text { display: flex; flex: 1; flex-direction: column; gap: 8px; min-width: 0; }
 .pg-group .gp-ai-title { margin: 0; font: 900 1.4rem/1.1 var(--play-font); letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .pg-group .gp-ai-why { margin: 2px 0 0; padding: 10px 12px; border-radius: 14px; line-height: 1.35; }
 .pg-group .gp-ai-why > span { color: var(--play-gold); }
 .pg-group .gp-ai-for { margin: 0; font-weight: 700; }
-.pg-group .gp-ai-text .gp-actions { margin-top: auto; padding-top: 8px; }
+.pg-group .gp-ai-pick .gp-actions { margin-top: 0; }
 .pg-group .gp-ai-more { margin-top: 18px; }
 @media (max-width: 599px) {
   .pg-group .gp-ai-picks { grid-template-columns: 1fr; gap: 12px; }
-  .pg-group .gp-ai-pick { flex-direction: row; align-items: flex-start; gap: 14px; padding: 14px; }
+  .pg-group .gp-ai-pick { flex-flow: row wrap; align-items: flex-start; gap: 14px; padding: 14px; }
+  .pg-group .gp-ai-pick .gp-actions { flex: 1 0 100%; } /* (Play under both: beside the poster it is wider than the card) */
   .pg-group .gp-ai-poster-box { align-self: flex-start; flex: none; width: 96px; }
   .pg-group .gp-ai-title { font-size: 1.15rem; }
   .pg-group .gp-vibe-chips .pg-chip { min-height: 42px; padding: 0 14px; }

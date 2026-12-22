@@ -4,6 +4,22 @@ Shown inside the app under What's new. Newest first; one "## version — date"
 heading per release, plain bullets under it. Releases before 1.15.31 are in this
 file's git history.
 
+## 1.15.56 — 2026-12-22
+
+The server and the website; the TV and phone apps stay at 5.9.17 and 1.1.14. Nothing new to look at yet: this is what the coming redesign stands on.
+
+- **The server no longer restarts by itself.** elia: "the server restarts a lot lets find out why and fix". It was not a leak: large caches lived in memory and the watchdog's limit was fixed at 1,300 MB whatever the machine. The caches are on disk now (data/cache/cache.db, a bounded part in memory), the limits follow the machine, and above them the server tidies up first and restarts only when nobody has watched for a while. If it does restart, films go on where they were.
+- **On nufurora once, when nobody watches:** `pm2 delete aurora && pm2 start ecosystem.config.js && pm2 save` (a plain restart keeps the old memory settings).
+- **Films no longer stop on an iPhone.** A converted film's playlist stopped growing whenever the encoder rested; the phone now gets the whole film's playlist at once. Two people in the same film no longer stop each other's stream with a jump. AirPlay picked up again answers at once.
+- **Continue Watching follows what you watch now**: the episode you watched last leads, not the furthest one from long ago. (The x on its cards goes with the redesign.)
+- **Watched episodes stay two more days**, and longer while somebody else on the server is about to get to them.
+- **The next episode comes earlier**: three minutes into the one before, and when few people share it, the one after that right behind it.
+- **A new admin page** in five places (Home, People, Library, Activity, Server), made for a phone first. Every check says in plain words what is wrong and where to press.
+- **Home** shows at most eight rows and no title twice.
+- **Ready for 3 TB**: measured with 2,500 films and 7,500 episodes. A film that lands or goes makes the server read its own folder only (it used to read the whole library), search does half the work per key, posters are made ahead and nobody waits more than 0.4 s for one.
+- Fixed: a title's drawn name lost its transparency; streaming a source from the list; Resync while a title plays; a second seat when joining Pick together by QR; the reset wall after a reload.
+- About 30,000 lines nothing used are gone (code, tests, pictures, old looks), and the full test run takes two and a half minutes.
+
 ## 1.15.55 — 2026-12-11 (TV 5.9.17, phone 1.1.14)
 
 - **One clean look** (website, TV, phone). elia: "can we make the btns the same across everything… that grey fade, it should be transparent + blur… the pill container on top of the seasons, why it's there?… also in the nav the pill inside a pill". Website: every button, chip, filter and the search field wear the top bar's clear glass (no grey), in three sizes (48 / 40 / 34 px) and one weight; a main button that cannot be pressed yet is an unlit key. Tabs are words with one small lit mark (the top bar and a phone's tab bar, a show's seasons, the Calendar's and the Household's switches); filters keep a violet capsule; a title's score, year, length and genres are words, FILM / SERIES a label.

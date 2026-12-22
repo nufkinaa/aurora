@@ -366,7 +366,7 @@ const kidsTokenProfile = (token) => {
 // (lib/kids.js has the rules, routes/api.js the gate). It is NOT one of the
 // fields update() accepts: the profile's own password must not be enough to
 // switch it off — only the household PIN (routes/profiles.js) or the admin
-// (routes/admin.js) reach setKids.
+// (routes/admin.js) reach setChildMode.
 const kidsRules = require("./lib/kids");
 // { maxAge } while the profile is limited (children mode, or an old kids
 // profile), else null. EVERY age check on the server reads this —
@@ -382,17 +382,6 @@ const childSince = (id) => {
 };
 // Is any account limited? (the gate's one array scan per request)
 const anyLimited = () => store.data.profiles.some((p) => !!limitOfRaw(p));
-// The old name, kept for the admin route and the pre-children-mode app route:
-// it switches CHILDREN MODE now (and drops any old kids field).
-const setKids = (id, value) => {
-  const p = getRaw(id);
-  if (!p) return { error: "not found" };
-  const clean = kidsRules.cleanKids(value);
-  if (clean === undefined) {
-    return { error: `kids must be null or { maxAge: one of ${kidsRules.AGES.join(", ")} }` };
-  }
-  return setChildMode(id, clean ? clean.maxAge : null);
-};
 
 // ---------- children mode (2026-11-11, docs/children-mode.md) ----------
 // Per ACCOUNT (account = profile): `childMode: { maxAge, since }` while on,
@@ -461,17 +450,6 @@ const verifyChildPass = async (id, code) => {
   if (p && !(p.childPass && p.childPass.hash) && p.kids && typeof p.kids.maxAge === "number") return verifyKidsPin(code);
   await hashPassword("0000");
   return false;
-};
-// An account in children mode with no passcode of its own gets a copy of
-// the household PIN (when one is set) — what the migration does, for the
-// admin routes from before children mode. True when it got one.
-const copyHouseholdPin = (id) => {
-  const p = getRaw(id);
-  const pin = store.data.kidsPin;
-  if (!p || (p.childPass && p.childPass.hash) || !pin || !pin.hash) return false;
-  p.childPass = { salt: pin.salt, hash: pin.hash, setAt: Date.now(), from: "household-pin" };
-  store.save();
-  return true;
 };
 // Does anything still lean on the household PIN? A passcode the migration
 // copied from it and nobody has changed since, or a kids profile not
@@ -924,7 +902,7 @@ const PLAYER_OPTIONS = {
 const update = (id, fields) => {
   const p = store.data.profiles.find((x) => x.id === id);
   if (!p) return null;
-  // `fields.kids` is deliberately NOT read here — see setKids: this route is
+  // `fields.kids` is deliberately NOT read here — see setChildMode: this route is
   // reachable with the profile's own password, kids mode needs the PIN.
   if (fields.name) p.name = String(fields.name).slice(0, 24);
   if (typeof fields.color === "string" && HEX_COLOR.test(fields.color)) p.color = fields.color;
@@ -1967,7 +1945,6 @@ module.exports = {
   kidsGuard,
   needsKidsPin,
   kidsOf,
-  setKids,
   kidsPinSet,
   setKidsPin,
   clearKidsPin,
@@ -1981,7 +1958,6 @@ module.exports = {
   clearChildPass,
   verifyChildPass,
   householdPinNeeded,
-  copyHouseholdPin,
   unlock,
   setPassword,
   requestProfile,
