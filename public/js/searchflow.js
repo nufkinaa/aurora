@@ -22,7 +22,6 @@ export const SEARCH_TEXT = {
   retry: "Try again",
 };
 export const noResultsText = (q) => `No results for “${q}”`;
-export const shortText = (q) => `Nothing in the library for “${q}”.`;
 
 const hits = (r) => !!r && ((r.results || []).length > 0 || (r.related || []).length > 0);
 

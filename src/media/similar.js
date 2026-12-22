@@ -163,14 +163,6 @@ const fresh = (hit) =>
   hit.algo === ALGO &&
   Date.now() - hit.at < (hit.failed ? FAIL_TTL : (hit.items || []).length ? ROW_TTL : MISS_TTL);
 
-const warmSimilar = (type, imdbId, tmdbHint) => {
-  // An EMPTY cached row (a failed fetch's miss entry) is truthy: its length is the
-  // real question, or the 24 h retry inside similar() is unreachable.
-  const hit = rows.get(`${type}|${imdbId}`);
-  if (hit && (hit.items || []).length && fresh(hit)) return;
-  similar(type, imdbId, tmdbHint).catch(() => {});
-};
-
 const similar = async (type, imdbId, tmdbHint) => {
   const key = `${type}|${imdbId}`;
   const hit = rows.get(key);
@@ -310,4 +302,4 @@ const collectionCached = (imdbId) => {
   return hit ? { collection: hit.collection || null, director: hit.director || null } : null;
 };
 
-module.exports = { similar, similarCached, warmSimilar, collection, SHOW_MAX, collectionCached, tmdb, addImdbIds, mapItems, _internals: { mapItems, genreFallback, tmdbIdFor, fresh, ALGO, FAIL_TTL, ROW_TTL, ROW_KEEP, SHOW_MAX } };
+module.exports = { similar, similarCached, collection, SHOW_MAX, collectionCached, tmdb, addImdbIds, mapItems, _internals: { mapItems, genreFallback, tmdbIdFor, fresh, ALGO, FAIL_TTL, ROW_TTL, ROW_KEEP, SHOW_MAX } };

@@ -9,7 +9,6 @@ import { canOfferReplace, openReplaceSheet, COPY_PROBLEM } from "../replaceCopy.
 import { showDownloadPicker } from "../downloadPicker.js";
 import * as surprise from "../surprise.js";
 import { askTogether } from "../recommend.js";
-import { track } from "../usage.js";
 import { asItem, asEpisode, isWatched, nameOf, progressOf } from "./data.js";
 import { look } from "./get.js";
 import { markWatched } from "./watched.js";
@@ -39,15 +38,6 @@ export const tvLine = (item, from) => {
     },
   };
 };
-const follows = (t) => ((state.profile && state.profile.follows) || []).includes(t.imdbId);
-const setFollow = async (t, on) => {
-  try {
-    const r = await api.follow(state.profile.id, t.imdbId, on, t.title);
-    state.profile.follows = r.follows || [];
-    toast(on ? "New episodes come by themselves" : "No more new episodes by themselves");
-    track("feat", { f: on ? "follow" : "unfollow" });
-  } catch (err) { toast((err && err.message) || "That didn't work. Try again."); }
-};
 const together = async (item, from, to) => {
   try {
     const { createParty, sendPartyState } = await import("../party.js");
@@ -75,7 +65,6 @@ export const openMore = (anchor, ctx, keys) => {
     tvLine(file, from),
     place.resume && { icon: icons.replay, label: "Start from the beginning", do: () => ctx.play(ep, { restart: true }), ui: "detail.restart" }, // data-ui
     !t.isShow && state.profile && { icon: icons.eye, label: seen ? "Mark as not watched" : "Mark as watched", do: () => markWatched(t, [null], !seen, ctx.changed), ui: "detail.watched" }, // data-ui
-    t.isShow && state.profile && t.canGet && { icon: icons.bell, label: "Get new episodes by itself", on: follows(t), note: follows(t) ? "On" : "Off", do: () => setFollow(t, !follows(t)), ui: "detail.follow" }, // data-ui
     "-",
     !t.isShow && ((t.canGet && !kids) || copiesOf(t).length > 1) && { icon: icons.versions, label: "Versions", note: copiesOf(t).length > 1 ? String(copiesOf(t).length) : null, do: () => versions(false), ui: "detail.sources" }, // data-ui
     !t.isShow && t.lib && canOfferReplace() && { icon: icons.warn, label: COPY_PROBLEM, do: () => openReplaceSheet({ libraryId: t.lib.id, title: t.title, onAll: () => versions(true) }), ui: "detail.replace" }, // data-ui

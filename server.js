@@ -577,9 +577,7 @@ require("./src/media/hetitles").start();
   t.unref?.();
   scanner.events.on("scanned", warmRecs);
 }
-// Followed shows: new episodes download by themselves when they air.
-require("./src/media/follows").start();
-// …and the ones fetched ahead leave once they are watched (media/smartclean.js).
+// What was fetched ahead leaves once it is watched (media/smartclean.js).
 require("./src/media/smartclean").start();
 // Overnight: next episodes downloaded ahead, and at quiet hours made playable
 // without a live conversion.
@@ -724,6 +722,8 @@ server.listen({ port: config.PORT, backlog: 4096 }, () => {
     .catch((e) => { console.warn(`[scan] first walk failed (${(e && e.message) || e}); reading the folders here`); scanner.scan(); })
     .then(() => {
       scanner.enrich();
+      const moved = require("./src/profiles").followsToList();
+      if (moved) console.log(`[profiles] what ${moved} people followed is in their My List now`);
       if (!fromSaved) console.log(`[scan] library: ${scanner.index.movies.length} movies, ${scanner.index.shows.length} shows`);
     });
   const { movies, shows } = scanner.index;

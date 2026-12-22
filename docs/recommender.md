@@ -71,7 +71,7 @@ Signals and weights are the table at the top of `person.js`. In short: ratings
 (±3 … ±2), titles picked as loved (+2.5), "Not for me" in the swipe picker
 (−1.0, see below), a finished film (+1.6, +0.8 more for
 a rewatch), a series by how far they went (6+ episodes +2.0 … dropped after the
-pilot −0.4), a binge (+0.5), a follow (+1.5), My List (+1.0), marked watched
+pilot −0.4), a binge (+0.5), My List (+1.0), marked watched
 (+0.6), gave up early (−0.8), removed from Continue Watching (−1.0), and the
 genres picked in Settings (a prior on genre only).
 

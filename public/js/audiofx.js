@@ -29,11 +29,6 @@
 
 export const AUDIO_FX_DEFAULTS = { nightMode: false, dialogueBoost: false };
 export const AUDIO_FX_KEYS = Object.keys(AUDIO_FX_DEFAULTS);
-export const AUDIO_FX_NAMES = { nightMode: "Night mode", dialogueBoost: "Dialogue boost" };
-export const AUDIO_FX_NOTES = {
-  nightMode: "Loud bursts come down, quiet voices come up.",
-  dialogueBoost: "Voices clearer over music and effects.",
-};
 
 // The numbers (the TV uses the same ones).
 export const FX = {

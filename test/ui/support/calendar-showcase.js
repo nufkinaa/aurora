@@ -14,21 +14,21 @@ const base = require("./calendar-seed");
 
 const { day } = base;
 
-// [imdbId, title, type, why, palette [from, to, ink], shape]
+// [imdbId, title, type, palette [from, to, ink], shape]
 const TITLES = [
-  ["tt8300001", "The Salt Road", "show", "list", ["#1d4e89", "#0b1a33", "#f4d58d"], "sun"],
-  ["tt8300002", "Northern Static", "show", "list", ["#3a0f4d", "#0d0717", "#7ef0ff"], "wave"],
-  ["tt8300003", "Kingdom of Ash", "show", "follow", ["#5c1a0b", "#140504", "#ffb36b"], "crown"],
-  ["tt8300004", "Low Orbit", "show", "list", ["#0b3b3a", "#03100f", "#b6ffe0"], "ring"],
-  ["tt8300005", "The Ninth Hour", "show", "list", ["#2b2b2b", "#080808", "#e9e2d0"], "moon"],
-  ["tt8300006", "Velvet District", "show", "follow", ["#6b0f3a", "#16030c", "#ffc2dd"], "bars"],
-  ["tt8300007", "Small Hours", "show", "list", ["#24304f", "#0a0e19", "#ffd479"], "moon"],
-  ["tt8300008", "הבית ברחוב הירקון", "show", "list", ["#5a4a12", "#141004", "#fff1b8"], "sun"],
-  ["tt8300009", "Ember & Frost", "movie", "list", ["#7a2b0c", "#0e1a2b", "#ffe2c4"], "wave"],
-  ["tt8300010", "Signal Lost", "movie", "list", ["#10312a", "#050b09", "#9dffb0"], "ring"],
-  ["tt8300011", "Arcadia Bay", "movie", "list", ["#1b5e6b", "#06171b", "#fff4d6"], "sun"],
-  ["tt8300012", "Paper Lanterns", "movie", "list", ["#6b1d1d", "#170606", "#ffd9a8"], "crown"],
-  ["tt8300013", "Midnight Signal", "show", "list", ["#14213d", "#04060c", "#fca311"], "ring"],
+  ["tt8300001", "The Salt Road", "show", ["#1d4e89", "#0b1a33", "#f4d58d"], "sun"],
+  ["tt8300002", "Northern Static", "show", ["#3a0f4d", "#0d0717", "#7ef0ff"], "wave"],
+  ["tt8300003", "Kingdom of Ash", "show", ["#5c1a0b", "#140504", "#ffb36b"], "crown"],
+  ["tt8300004", "Low Orbit", "show", ["#0b3b3a", "#03100f", "#b6ffe0"], "ring"],
+  ["tt8300005", "The Ninth Hour", "show", ["#2b2b2b", "#080808", "#e9e2d0"], "moon"],
+  ["tt8300006", "Velvet District", "show", ["#6b0f3a", "#16030c", "#ffc2dd"], "bars"],
+  ["tt8300007", "Small Hours", "show", ["#24304f", "#0a0e19", "#ffd479"], "moon"],
+  ["tt8300008", "הבית ברחוב הירקון", "show", ["#5a4a12", "#141004", "#fff1b8"], "sun"],
+  ["tt8300009", "Ember & Frost", "movie", ["#7a2b0c", "#0e1a2b", "#ffe2c4"], "wave"],
+  ["tt8300010", "Signal Lost", "movie", ["#10312a", "#050b09", "#9dffb0"], "ring"],
+  ["tt8300011", "Arcadia Bay", "movie", ["#1b5e6b", "#06171b", "#fff4d6"], "sun"],
+  ["tt8300012", "Paper Lanterns", "movie", ["#6b1d1d", "#170606", "#ffd9a8"], "crown"],
+  ["tt8300013", "Midnight Signal", "show", ["#14213d", "#04060c", "#fca311"], "ring"],
 ];
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -53,7 +53,7 @@ const posterSvg = (title, [from, to, ink], shape) => {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300" viewBox="0 0 200 300"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient></defs><rect width="200" height="300" fill="url(#g)"/>${SHAPES[shape](ink)}${text}<rect x="0.5" y="0.5" width="199" height="299" fill="none" stroke="#fff" stroke-opacity="0.12"/></svg>`;
 };
 const dataUrl = (svg) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-const posters = () => Object.fromEntries(TITLES.map(([id, title, , , pal, shape]) => [id, posterSvg(title, pal, shape)]));
+const posters = () => Object.fromEntries(TITLES.map(([id, title, , pal, shape]) => [id, posterSvg(title, pal, shape)]));
 
 // Episodes [season, episode, daysFromToday, name?] and films' dates.
 const SCHEDULE = {
@@ -121,14 +121,13 @@ const seed = ({ posterUrl = (id, svg) => dataUrl(svg) } = {}) => {
   return { ...b, "cache/meta.json": meta, "cache/availability.json": avail };
 };
 
-// Put calendar-seed.js's titles and these in a profile's list (and follow the followed ones).
+// Put calendar-seed.js's titles and these in a profile's list.
 const fill = async (api, profile, showLibId, { posterUrl = (id, svg) => dataUrl(svg) } = {}) => {
   await base.fill(api, profile, showLibId);
   const h = await api.as(profile);
   const svgs = posters();
-  for (const [id, title, type, why] of TITLES) {
-    if (why === "follow") await api.ok("POST", `/api/profiles/${profile.id}/follow`, { imdbId: id, on: true, title }, h);
-    else await api.ok("POST", `/api/profiles/${profile.id}/watchlist`, { stream: { imdbId: id, type, title, year: 2025, poster: posterUrl(id, svgs[id]) } }, h);
+  for (const [id, title, type] of TITLES) {
+    await api.ok("POST", `/api/profiles/${profile.id}/watchlist`, { stream: { imdbId: id, type, title, year: 2025, poster: posterUrl(id, svgs[id]) } }, h);
   }
 };
 

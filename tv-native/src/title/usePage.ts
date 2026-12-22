@@ -9,7 +9,6 @@ import {failedWords, shareOf, whenWords} from '../downloadsPage';
 import {householdChanged} from '../householdLive';
 import {titleKey, WORDS as HH} from '../householdRecs';
 import {onMyList, setMyList} from '../myList';
-import {patchMe, useMe} from '../navSection';
 import type {RootStackParamList} from '../navigation';
 import {canNavigate, navWait} from '../navLock';
 import {openActions, overlayOpen} from '../overlay';
@@ -55,8 +54,6 @@ export type TitlePage = ReturnType<typeof useTitle> & {
   /** What they said of it, and saying it (0 takes it back). */
   liked: ReturnType<typeof likedOf>;
   rate: ((stars: number) => Promise<boolean>) | null;
-  follows: boolean;
-  follow: () => void;
 };
 /** What the screen brings: its list of copies, and how a panel follows on another one. */
 type Doors = {
@@ -270,18 +267,8 @@ export function usePage(
         return false;
       },
     );
-  const follows = !!useMe(profileId)?.follows?.includes(t.imdbId || '');
-  const follow = () =>
-    api.follow(profileId, t.imdbId!, !follows, t.name).then(
-      r => {
-        patchMe(profileId, {follows: r.follows || []});
-        showToast(follows ? 'No more new episodes by themselves' : 'New episodes come by themselves');
-        track('feat', {f: follows ? 'unfollow' : 'follow'});
-      },
-      e => showToast((e as Error)?.message || FAILED),
-    );
 
-  const page: TitlePage = {...know, profileId, place, season, play, playFile, choose, stream, straight, fetch, bring: ep => get(ep, true), notForMe: from.length ? notForMe : null, liked, rate: key ? rate : null, follows, follow};
+  const page: TitlePage = {...know, profileId, place, season, play, playFile, choose, stream, straight, fetch, bring: ep => get(ep, true), notForMe: from.length ? notForMe : null, liked, rate: key ? rate : null};
   const now = useRef(page);
   now.current = page;
 

@@ -4,7 +4,8 @@
 //                 show on their screen, or a download streamed as it lands
 //   1  PERSON     a person asked for it
 //   2  AUTO       the next episode smart downloads fetched for later
-//   3  BACKGROUND a followed show's new episode, the one after next (overnight.js)
+//   3  BACKGROUND the one after next, and a new episode of a show somebody had
+//                 caught up with (overnight.js)
 // A waiting job moves up one class for every AGE_STEP_MS, never past PERSON; inside
 // a class the longest waiting goes first. NOW starts at once, past every limit, at
 // most NOW_EXTRA of them over the setting.
@@ -56,7 +57,7 @@ const baseClass = (job, t = Date.now(), streaming = null) => {
   if (job.urgentUntil && job.urgentUntil > t) return NOW;
   if (streaming && job.infoHash && streaming.has(String(job.infoHash).toLowerCase())) return NOW;
   if (!job.smart) return PERSON;
-  if (job.auto === "follow" || job.auto === "ahead") return BACKGROUND;
+  if (job.auto === "new" || job.auto === "ahead") return BACKGROUND;
   return AUTO;
 };
 

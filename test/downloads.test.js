@@ -173,7 +173,7 @@ test("publicJob says which automatic kind queued a download, and who else asked 
   // and any other automatic one plainly ("auto": no My List tag is sent any more)
   assert.equal(pj({ smart: true, auto: "next", profileName: "Niso" }).autoFor, "next");
   assert.equal(pj({ smart: true, profileName: "Niso" }).autoFor, "next");
-  assert.equal(pj({ smart: true, auto: "follow", profileName: "Niso" }).autoFor, "follow");
+  assert.equal(pj({ smart: true, auto: "new", profileName: "Niso" }).autoFor, "new");
   assert.equal(pj({ smart: true, auto: "mylist" }).autoFor, "auto");
   assert.equal(pj({ smart: true, auto: "mylist" }).auto, undefined, "the stored kind stays server-side");
   // …and `by` is the person it was for

@@ -23,6 +23,7 @@ file's git history.
 - **The right film.** A folder's name alone was a guess: "Avatar Movie" on disk was shown as James Cameron's Avatar, and is Avatar Aang. A film that is clearly longer or shorter than the one it was taken for is now looked up again, and the one as long as the file wins. The large picture behind a title is full HD and no longer has the film's name printed in it a second time.
 - **The admin page, second try** (elia: "its too simplified and without icons… the live exact progress of what people watch now was good and you removed it"): see 1.15.57.
 - The x on Continue Watching cards is gone: take a title off from its menu.
+- **The Calendar fills itself.** elia: "colander should fill up with series the user watched more then 50% of and sequels or prequels of movies he watched, and anything in his list. We should not have follow AND add to list". Exactly those three, each once; more than half of the newest season counts too, and what somebody said they did not like stays out. "Follow" is gone: what people followed is in their My List, and a new episode of a show you were through with is ready by itself.
 - **Two devices at once**: what you begin, finish or take off on the phone moves on the TV's open Home and My List a second later.
 - "Other versions" in the player goes back to the page you came from, so Back passes it once.
 - Fixed: somebody who asked for a profile with only an email could not sign in after the yes. A picture size Windows held for a moment was counted as broken for ten minutes.

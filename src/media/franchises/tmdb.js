@@ -9,7 +9,8 @@
 // The shape is the curated one (index.js build()), so logic.js serves both:
 //   { id: "tmdb-<collectionId>", name, the: false, priority: 0, source: "tmdb",
 //     tmdbCollection, orders: { release: [entry…] }, sources }
-// Films not out yet are left out: there is nothing to play.
+// Films not out yet are not in it: there is nothing to play. The calendar asks for
+// them with latestOf().
 "use strict";
 const path = require("path");
 const config = require("../../config");
@@ -26,7 +27,7 @@ const db = () =>
   (store = new JsonStore(storeFile || path.join(config.CACHE_DIR, "franchise-tmdb.json"), {
     v: 1,
     titles: {}, // imdbId -> { coll: <id>|null, at }
-    colls: {}, // id -> { name, parts: [entry…], at }
+    colls: {}, // id -> { name, parts: [entry…], soon: [entry…] (not out yet), at }
   }));
 const SAVE_WITHIN_MS = 60 * 1000;
 
@@ -55,14 +56,14 @@ const collection = async (collId, { network = true } = {}) => {
   const id = parseInt(collId, 10);
   if (!(id > 0)) return null;
   const hit = db().data.colls[id];
-  if (hit && (Date.now() - hit.at < COLL_TTL || !network || !config.TMDB_KEY)) return asFranchise(id, hit);
+  if (hit && ((hit.soon && Date.now() - hit.at < COLL_TTL) || !network || !config.TMDB_KEY)) return asFranchise(id, hit);
   if (!network || !config.TMDB_KEY) return null;
   const similar = require("../similar");
   try {
     const data = await similar.tmdb(`collection/${id}`);
     const now = today();
     const parts = (data.parts || [])
-      .filter((m) => m && m.release_date && m.release_date <= now)
+      .filter((m) => m && m.release_date)
       .sort((a, b) => a.release_date.localeCompare(b.release_date))
       .map((m) => ({
         tmdbId: m.id,
@@ -74,7 +75,7 @@ const collection = async (collId, { network = true } = {}) => {
         optional: false,
       }));
     const withIds = (await similar.addImdbIds(parts, "movie")).map(({ imdbId, ...rest }) => ({ imdbId, ...rest }));
-    db().data.colls[id] = { name: data.name || "", parts: withIds, at: Date.now() };
+    db().data.colls[id] = { name: data.name || "", parts: withIds.filter((m) => m.date <= now), soon: withIds.filter((m) => m.date > now), at: Date.now() };
     db().save({ within: SAVE_WITHIN_MS });
     return asFranchise(id, db().data.colls[id]);
   } catch {
@@ -122,9 +123,41 @@ const cachedFor = (imdbId) => {
   return asFranchise(t.coll, db().data.colls[t.coll]);
 };
 
+// THE CALENDAR'S (media/calendar.js): sequels and prequels of what somebody watched.
+// The films of `imdbId`'s collection that came out in the last LATEST_MS (their date at
+// home may still be ahead) or are still to come. Sync, cache only.
+const LATEST_MS = 400 * 24 * 3600 * 1000;
+const latestOf = (imdbId, now = Date.now()) => {
+  if (!store && !config.TMDB_KEY) return [];
+  const t = db().data.titles[imdbId];
+  const c = t && t.coll && db().data.colls[t.coll];
+  if (!c) return [];
+  const of = (c.parts || []).find((m) => m.imdbId === imdbId);
+  return [...(c.parts || []), ...(c.soon || [])]
+    .filter((m) => m.imdbId !== imdbId && now - Date.parse(m.date) < LATEST_MS)
+    .map((m) => ({ ...m, after: of ? of.title : "" }));
+};
+// Which collection each film belongs to (asked again after four weeks: a film gets a
+// sequel), and those collections (weekly). One small question each, three at a time.
+const learn = async (imdbIds, { max = 1500, now = Date.now() } = {}) => {
+  if (!config.TMDB_KEY) return 0;
+  const { tmdb } = require("../similar");
+  const { titles, colls } = db().data;
+  const each = async (list, fn) => { const q = [...list]; await Promise.all([1, 2, 3].map(async () => { while (q.length) await fn(q.shift()).catch(() => {}); })); };
+  const ask = [...new Set(imdbIds)].filter((id) => !titles[id] || now - titles[id].at >= TITLE_TTL).slice(0, max);
+  await each(ask, async (id) => {
+    // (an IMDb id does for a film; one TMDB does not know is not asked about every day)
+    const m = await tmdb(`movie/${id}`).catch((e) => { if (/ 404$/.test(e.message)) return {}; throw e; });
+    titles[id] = { coll: (m.belongs_to_collection && m.belongs_to_collection.id) || null, at: now };
+  });
+  await each(new Set(imdbIds.map((id) => titles[id] && titles[id].coll).filter((c) => c && !(colls[c] && colls[c].soon && now - colls[c].at < COLL_TTL))), (c) => collection(c));
+  if (ask.length) db().save({ within: SAVE_WITHIN_MS });
+  return ask.length;
+};
+
 const forTitle = async (imdbId, opts = {}) => {
   const id = await collectionIdFor(imdbId, opts);
   return id ? collection(id, opts) : null;
 };
 
-module.exports = { forTitle, collection, cachedFor, cleanName, _internals: { db, asFranchise, useFile: (f) => { storeFile = f; store = null; } } };
+module.exports = { forTitle, collection, cachedFor, latestOf, learn, cleanName, _internals: { db, asFranchise, useFile: (f) => { storeFile = f; store = null; } } };

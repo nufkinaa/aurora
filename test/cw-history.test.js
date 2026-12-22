@@ -136,3 +136,17 @@ test("the Undo of a ✕ is written to profiles.json (the journal does not carry 
   const onDisk = JSON.parse(fs.readFileSync(path.join(root, "data", "profiles.json"), "utf-8"));
   assert.equal((onDisk.state.bob.cwHidden || {}).tt14688458, undefined, "the hide is gone on disk too");
 });
+
+test("Follow is gone: what somebody followed is at the old end of their My List, once; an older app's Follow adds to it", async () => {
+  const { store } = profiles._internals;
+  const ann = store.data.profiles.find((p) => p.id === "ann");
+  profiles.toggleWatchlist("ann", { stream: true, imdbId: "tt0000021", type: "show", title: "Listed" }, true);
+  ann.follows = [{ imdbId: "tt0000021", title: "Listed", at: 1 }, { imdbId: "tt0000022", title: "Followed", at: 2 }];
+  assert.equal(profiles.followsToList(), 1);
+  const ids = () => profiles.getWatchlist("ann").map((e) => e.imdbId);
+  assert.deepEqual(ids(), ["tt0000022", "tt0000021"]);
+  assert.ok(!("follows" in ann));
+  assert.equal(profiles.followsToList(), 0);
+  assert.deepEqual((await post("/api/profiles/ann/follow", { imdbId: "tt0000023", on: true, title: "Asked by an old app" })).body, { ok: true, follows: ["tt0000023"] });
+  assert.deepEqual(ids(), ["tt0000022", "tt0000021", "tt0000023"]);
+});

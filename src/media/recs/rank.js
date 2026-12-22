@@ -265,7 +265,7 @@ const becausePhrase = (a) => {
   if (k.has("rated5") || k.has("loved")) return `Because you loved ${a.title}`;
   if (k.has("rewatch")) return `Because you rewatched ${a.title}`;
   if (k.has("finished")) return `Because you finished ${a.title}`;
-  if (k.has("devoted") || k.has("regular") || k.has("binge") || k.has("follow")) return `Because you watched ${a.title}`;
+  if (k.has("devoted") || k.has("regular") || k.has("binge")) return `Because you watched ${a.title}`;
   return `Because you liked ${a.title}`;
 };
 

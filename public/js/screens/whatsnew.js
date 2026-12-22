@@ -27,6 +27,7 @@ const NOW = [
   },
 ];
 const EARLIER = [
+  { title: "The Calendar fills itself", what: "What is in your list, the shows you watch, and the sequels of films you watched, each on the day it comes out. Follow is gone: My List is the one list.", to: "#/calendar" },
   { title: "Watch together with who you ask", what: "Pick the people, and only they are invited. A link still works for anyone else." },
   { title: "What you've watched, in one list", what: "Everything you watched, newest first. Take one off, or all of it. Only you see it.", to: "#/preferences/watched" },
   { title: "Your film keeps going", what: "The server no longer restarts in the middle of the evening, and on an iPhone films no longer stop after a while." },
@@ -39,7 +40,6 @@ const EARLIER = [
   { title: "Full sound", what: "Films with 5.1 sound keep all their channels when your line has room." },
   { title: "Children mode", what: "One press, and every device signed in as you shows only what suits your child.", to: "#/preferences/account" },
   { title: "Play on the TV, and back to your phone", what: "The TV starts at the same second, and your phone becomes the remote." },
-  { title: "The calendar", what: "What comes out when, and what is already here.", to: "#/calendar" },
   { title: "Watch a series of films in order", what: "A film that belongs to one says so on its page." },
   { title: "Hebrew subtitles for everything", what: "When a title has none, Aurora makes them. Out of step? One press lines them up." },
   { title: "Search in Hebrew", what: "Type a title the way you say it, like פרנדס, or by its Hebrew name.", to: "#/search" },

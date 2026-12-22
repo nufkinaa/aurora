@@ -84,7 +84,7 @@ export default function Calendar() {
         {cal ? (
           <Empty
             title="Nothing to wait for yet"
-            text="Add shows and films to My List, and the days they come out show up here."
+            text="What is in My List, the shows you watch and the sequels of films you watched show up here on the day they come out."
             action={{label: 'Find something', uiId: 'mylist.browse', onPress: () => canNavigate(nav as never) && nav.push('Browse', {kind: 'show'})}}
           />
         ) : failed ? (

@@ -78,12 +78,11 @@ test("off: the download engine is never spawned and no download is accepted", ()
     assert.equal(aria2.running(), false);
   }));
 
-test("off: smart downloads and follows do nothing", () =>
+test("off: smart downloads do nothing", () =>
   withTorrents(false, async () => {
     const asked = await noNetwork(async () => {
       const smart = await require("../src/media/smartdl").onProgress("nobody", "torrent|x|0", 90, 100, { imdbId: "tt1", season: 1, episode: 1 });
       assert.equal(smart, undefined);
-      assert.equal(await require("../src/media/follows").checkAll(), 0);
     });
     assert.deepEqual(asked, []);
   }));

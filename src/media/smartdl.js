@@ -177,11 +177,12 @@ const queueEpisode = async ({ profile, imdbId, meta: m, season, episode, quality
 // DOWNLOADS AHEAD (media/overnight.js): for a person in the middle of a show, the
 // episodes they play next are made sure of: the anchor itself first when they have
 // not finished it, then what follows, `depth` of them (overnightplan.js upcoming).
-// The first is the "Next episode" class, the one after it "Background". The same
+// The first is the "Next episode" class, the one after it "Background" (`kind`:
+// another, for all of them). The same
 // switch, the same one try per six hours and the same rules for the copy as smart
 // downloads; no per-person cap.
 // → { title, episodes: [{ season, episode, nth, state }] } | { skipped: why }
-const ahead = async (profile, { imdbId, anchor, depth = 2, now = Date.now() } = {}) => {
+const ahead = async (profile, { imdbId, anchor, depth = 2, kind = null, now = Date.now() } = {}) => {
   if (!torrentgateLib().enabled()) return { skipped: "torrents are off" };
   if (!profile) return { skipped: "no such person" };
   if (profile.prefs && profile.prefs.smartDownloads === false) return { skipped: "smart downloads are off for this person" };
@@ -194,9 +195,9 @@ const ahead = async (profile, { imdbId, anchor, depth = 2, now = Date.now() } = 
     const want = { imdbId, type: "show", title: m.title, year: m.year, season: e.season, episode: e.episode };
     if (identity.findLibraryPlayable(want)) { out.push({ ...e, state: "on-disk" }); continue; }
     if (now - (tried.get(key) || 0) < RETRY_MS) { out.push({ ...e, state: "tried-lately" }); continue; }
-    const r = await queueEpisode({ profile, imdbId, meta: m, season: e.season, episode: e.episode, quality: anchor && anchor.quality, auto: e.nth === 0 ? "next" : "ahead" });
+    const r = await queueEpisode({ profile, imdbId, meta: m, season: e.season, episode: e.episode, quality: anchor && anchor.quality, auto: kind || (e.nth === 0 ? "next" : "ahead") });
     if (r.state !== "on-disk" && r.state !== "in-queue") tried.set(key, now);
-    if (r.state === "queued") console.log(`[ahead] queued ${m.title} S${e.season}E${e.episode} for ${profile.name || profile.id} (${e.nth === 0 ? "next episode" : "the one after"}; ${r.pick.quality}, ${r.pick.seeders} seeders)`);
+    if (r.state === "queued") console.log(`[ahead] queued ${m.title} S${e.season}E${e.episode} for ${profile.name || profile.id} (${kind ? "a new one" : e.nth === 0 ? "next episode" : "the one after"}; ${r.pick.quality}, ${r.pick.seeders} seeders)`);
     out.push({ ...e, state: r.state, jobId: r.job ? r.job.id : null, ...(r.error ? { error: r.error } : {}) });
   }
   return { title: m.title, episodes: out };

@@ -78,22 +78,13 @@ test("the server, the website and the TV have the same choices and the same defa
   if (!tv) return t.skip("esbuild is not installed: the TV's table is not compared");
   assert.deepStrictEqual(tv.SUB_STYLE_DEFAULTS, s.SUB_STYLE_DEFAULTS);
   assert.deepStrictEqual(tv.SUB_STYLE_CHOICES, s.SUB_STYLE_CHOICES);
-  // the same words on both screens
-  assert.deepStrictEqual(tv.SUB_STYLE_NAMES, s.SUB_STYLE_NAMES);
-  assert.deepStrictEqual(tv.SUB_STYLE_LABELS, s.SUB_STYLE_LABELS);
-  assert.deepStrictEqual(tv.SUB_STYLE_SETTINGS, s.SUB_STYLE_SETTINGS);
   assert.deepStrictEqual(tv.SUB_COLORS, s.SUB_COLORS);
   assert.deepStrictEqual(tv.styleFromDevice({ cueSize: "L", cueBackground: false }, "web"), s.styleFromDevice({ cueSize: "L", cueBackground: false }, "web"));
 });
 
-test("the sound's words and numbers are the TV's too", () => {
-  const ts = fs.readFileSync(path.join(__dirname, "..", "tv-native", "src", "audioFx.ts"), "utf8");
+test("the sound's numbers are the TV's too", () => {
   const kt = fs.readFileSync(path.join(__dirname, "..", "tv-native", "android", "app", "src", "main", "java", "com", "auroratv", "audio", "AudioFxCurve.kt"), "utf8");
   return web("audiofx.js").then((a) => {
-    for (const k of a.AUDIO_FX_KEYS) {
-      assert.ok(ts.includes(`${k}: '${a.AUDIO_FX_NAMES[k]}'`), `TV name of ${k}`);
-      assert.ok(ts.includes(`${k}: '${a.AUDIO_FX_NOTES[k]}'`), `TV note of ${k}`);
-    }
     const kv = (name) => Number((new RegExp(`const val ${name} = (-?[\\d.]+)f`).exec(kt) || [])[1]);
     assert.strictEqual(kv("NIGHT_THRESHOLD"), a.FX.night.threshold);
     assert.strictEqual(kv("NIGHT_RATIO"), a.FX.night.ratio);
@@ -111,12 +102,9 @@ test("the sound's words and numbers are the TV's too", () => {
 });
 
 // ---------------------------------------------------------------- the look
-test("readStyle: every key, each a real choice; a press steps and wraps", async () => {
+test("readStyle: every key, each a real choice", async () => {
   const s = await web("subStyle.js");
   assert.deepStrictEqual(s.readStyle({ subSize: "XL", subColor: "pink", subOpacity: "75" }), { ...s.SUB_STYLE_DEFAULTS, subSize: "XL" });
-  assert.strictEqual(s.nextChoice("subSize", "XL"), "S");
-  assert.strictEqual(s.nextChoice("subOpacity", 100), 25);
-  assert.strictEqual(s.styleLabel("subBg", { subBg: "outline" }), "Outline");
 });
 
 test("the ::cue rule draws each background", async () => {

@@ -190,7 +190,7 @@ const catalogueCands = (entries) => {
 // discoveries. Ids (library ids and IMDb ids) of:
 //   - anything started or watched (progress, also an episode for its series; stream
 //     plays; the title rows), finished films;
-//   - rated, loved, "Not for me" in Swipe your taste; on My List, followed;
+//   - rated, loved, "Not for me" in Swipe your taste; on My List;
 //   - the recommender's own "seen" set (media/recs/person.js collectEvents: the above
 //     plus titles removed from rows), when it is in memory.
 // A very famous catalogue title with none of these is presumed seen too
@@ -221,7 +221,6 @@ const seenOf = (pid) => {
   for (const t of st.likedTitles || []) { if (t && t.imdbId) out.add(t.imdbId); if (t && t.id) addKey(t.id); }
   for (const t of st.dislikedTitles || []) if (t && t.imdbId) out.add(t.imdbId);
   for (const e of st.watchlist || []) { const k = typeof e === "string" ? e : e && (e.imdbId || e.id); if (k) addKey(k); }
-  try { for (const f of profiles.followsOf(pid) || []) if (f && f.imdbId) out.add(f.imdbId); } catch {}
   try {
     const recs = recsLib();
     if (recs.ready()) for (const id of recs._internals.eventsFor(pid).seen) out.add(id);

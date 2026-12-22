@@ -50,7 +50,7 @@ export const renderCalendar = async (root) => {
   if (!screen.isConnected) return;
   if (!cal.counts.titles) {
     title.textContent = "Calendar";
-    body.replaceWith(emptyState({ title: "Nothing to wait for yet", text: "Add shows and films to My List, and the days they come out show up here.", action: { label: "Find something", href: "#/shows", ui: "mylist.browse" } }));
+    body.replaceWith(emptyState({ title: "Nothing to wait for yet", text: "What is in My List, the shows you watch and the sequels of films you watched show up here on the day they come out.", action: { label: "Find something", href: "#/shows", ui: "mylist.browse" } }));
     return;
   }
   body.removeAttribute("aria-busy");

@@ -193,8 +193,6 @@ export type Profile = {
   // `audioLang` — the language tag of the dub last picked ("eng", "heb");
   // `subPick`   — the subtitle last picked: "off", or a language / a label.
   prefs?: {audioLang?: string; subPick?: string} & Record<string, unknown>;
-  // IMDb ids of the shows whose new episodes download by themselves.
-  follows?: string[];
   // A kids profile: only titles rated at or under maxAge reach it (the server
   // filters; lib/kids.js). null / absent for everyone else. Since 2026-11-11
   // the mirror of CHILDREN MODE on the account (childMode.ts).
@@ -1765,14 +1763,6 @@ export const api = {
       `/api/profiles/${profileId}/taste/answer`,
       body,
     ),
-  // Follow / unfollow a show: its new episodes download by themselves when
-  // they air (server: media/follows.js). Answers the profile's full list.
-  follow: (profileId: string, imdbId: string, on: boolean, title?: string) =>
-    post<{ ok?: boolean; follows?: string[]; error?: string }>(`/api/profiles/${profileId}/follow`, {
-      imdbId,
-      on,
-      title,
-    }),
   // The profile's own small fields. The TV only ever sends `prefs` — the
   // server takes the keys it knows by name (profiles.js update) and leaves the
   // rest of the profile alone. A `null` value clears that key.

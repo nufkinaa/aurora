@@ -36,32 +36,6 @@ export const SUB_STYLE_CHOICES = {
   subWeight: ["normal", "bold"],
   subPos: ["lower", "raised"],
 };
-// The words, the same on both platforms.
-export const SUB_STYLE_NAMES = {
-  subSize: "Size",
-  subColor: "Text colour",
-  subBg: "Background",
-  subOpacity: "Box opacity",
-  subWeight: "Text weight",
-  subPos: "Position",
-};
-export const SUB_STYLE_LABELS = {
-  subSize: { S: "Small", M: "Medium", L: "Large", XL: "Extra large" },
-  subColor: { white: "White", yellow: "Yellow", cyan: "Cyan", green: "Green" },
-  subBg: { none: "None", shadow: "Shadow", outline: "Outline", box: "Box" },
-  subOpacity: { 25: "25%", 50: "50%", 75: "75%", 100: "100%" },
-  subWeight: { normal: "Regular", bold: "Bold" },
-  subPos: { lower: "Lower", raised: "Raised" },
-};
-// Settings' rows (the player's menu uses SUB_STYLE_NAMES): label and note.
-export const SUB_STYLE_SETTINGS = {
-  subSize: ["Subtitle size", null],
-  subColor: ["Text colour", null],
-  subBg: ["Background", "Shadow and outline keep the text readable without a box."],
-  subOpacity: ["Box opacity", "How dark the box is."],
-  subWeight: ["Text weight", null],
-  subPos: ["Position", "Raised keeps them clear of words burnt into the picture."],
-};
 export const SUB_COLORS = { white: "#ffffff", yellow: "#ffe14d", cyan: "#5ee7ff", green: "#7dff8f" };
 
 const valid = (k, v) => SUB_STYLE_CHOICES[k] && SUB_STYLE_CHOICES[k].includes(v);
@@ -74,16 +48,6 @@ export const readStyle = (from) => {
   for (const k of SUB_STYLE_KEYS) out[k] = valid(k, src[k]) ? src[k] : SUB_STYLE_DEFAULTS[k];
   return out;
 };
-
-// The choice after `cur` (a press on a settings row steps through them).
-export const nextChoice = (key, cur) => {
-  const list = SUB_STYLE_CHOICES[key] || [];
-  const i = list.indexOf(cur);
-  return list[(i + 1) % list.length];
-};
-
-// The label for a key's current value.
-export const styleLabel = (key, style) => (SUB_STYLE_LABELS[key] || {})[readStyle(style)[key]] || "";
 
 // THE ONE-TIME MOVE of a device's old choices. Only real choices count (what
 // differs from the default); `platform` because the old "background off" was

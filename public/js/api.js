@@ -552,7 +552,6 @@ export const api = {
   removeAvatar: (id) => json(`/api/profiles/${id}/avatar-image`, { method: "DELETE" }),
   taste: (id) => json(`/api/profiles/${id}/taste`),
   tasteNew: (id) => json(`/api/profiles/${id}/taste?new=1`), // -> { fresh }: nothing known of them yet
-  follow: (id, imdbId, on, title) => post(`/api/profiles/${id}/follow`, { imdbId, on, title }),
   pushKey: () => json("/api/push/key"),
   pushSet: (id, body) => post(`/api/profiles/${id}/push`, body),
   // `clientId`: this tab's own socket (ws.js keeps it), so the server does not

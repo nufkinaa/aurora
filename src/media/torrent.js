@@ -1448,7 +1448,6 @@ const magnetFor = (infoHash) => {
 
 module.exports = {
   preload,
-  _loaded: () => !!WebTorrent,
   distrustBitfield,
   getClient,
   clientIfLoaded,

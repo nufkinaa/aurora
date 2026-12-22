@@ -13,7 +13,6 @@
 //     recogniser sends, whichever recogniser it is;
 //   - what to tell the person (voiceMessage), in the same words on both.
 
-export const VOICE_PREFS = ["auto", "he", "en"];
 export const LANG_NAME = { he: "Hebrew", en: "English" };
 // how a language is named on its own switch (in its own script)
 export const LANG_SELF = { he: "עברית", en: "English" };

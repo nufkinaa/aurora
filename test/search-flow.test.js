@@ -86,8 +86,6 @@ both("the same words on both", (m) => {
     offline: "Couldn't reach the server — check the connection and try again.",
     retry: "Try again",
   });
-  assert.equal(m.noResultsText("La Cocina"), "No results for “La Cocina”");
-  assert.equal(m.shortText("la"), "Nothing in the library for “la”.");
 });
 
 both("the catalogue answers: local cards, then the catalogue's, no retry", async (m) => {

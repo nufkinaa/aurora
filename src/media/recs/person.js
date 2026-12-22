@@ -19,7 +19,6 @@
 //             1–2, then nothing for a month −0.4  yes
 //             a first episode given up    −0.6    yes
 //     3+ episodes inside 24 hours (binge) +0.5    yes
-//   follows the show                      +1.5    yes
 //   on My List                            +1.0    no    (intent, not proof)
 //   marked watched by hand                +0.6    no    (a statement about the past)
 //   removed from Continue Watching        −1.0    yes   (unless watched again since)
@@ -41,7 +40,7 @@ const W = {
   loved: 2.5, notForMe: -1.0,
   finished: 1.6, rewatch: 0.8, mostly: 1.0, watching: 0.3, stalled: -0.3, abandoned: -0.8,
   showDevoted: 2.0, showRegular: 1.4, showStarted: 0.6, showDropped: -0.4, showAbandoned: -0.6, binge: 0.5,
-  follow: 1.5, listed: 1.0, marked: 0.6, dismissed: -1.0, upNextHidden: -0.3,
+  listed: 1.0, marked: 0.6, dismissed: -1.0, upNextHidden: -0.3,
   likedGenre: 1.5,
 };
 const CLAMP = [-3, 4];
@@ -137,7 +136,7 @@ const showEvents = (rows, total, now) => {
 //   state    the stored profile state (profiles.json → state[id]): titles,
 //            ratings, watchlist, likedTitles, dislikedTitles, likedGenres,
 //            dismissed, upNextDismissed
-//   opts     { follows: [{imdbId, at, title}], now,
+//   opts     { now,
 //              episodesOf(imdbId) -> total episodes | null,
 //              imdbOf(key) -> imdbId | null   (a library id -> its IMDb id) }
 // Returns { titles: Map(imdbId -> {w, at, kinds:Set, n, events}), likedGenres, seen:Set }
@@ -193,10 +192,6 @@ const collectEvents = (state, opts = {}) => {
     const id = resolve(typeof e === "string" ? e : e && e.imdbId);
     if (id) add(id, { w: W.listed, kind: "listed", at: (e && e.addedAt) || null });
   }
-  for (const f of opts.follows || []) {
-    const id = tt(f.imdbId);
-    if (id) add(id, { w: W.follow, kind: "follow", at: f.at || null });
-  }
   for (const [key, at] of Object.entries((state && state.dismissed) || {})) {
     const id = tt(String(key).split(":")[0]);
     if (!id) continue;
@@ -211,7 +206,7 @@ const collectEvents = (state, opts = {}) => {
 
   // fold each title's events into one weight and one "when"
   // "seen" = never recommend again: anything started, watched, rated, marked or
-  // removed. My List and follows stay out of recommendations too, as the person
+  // removed. My List stays out of recommendations too, as the person
   // already has them.
   const seen = new Set(touched);
   for (const t of titles.values()) {
@@ -243,7 +238,6 @@ const phraseFor = (t, title) => {
   if (k.has("finished")) return `you finished ${title}`;
   if (k.has("binge")) return `you binged ${title}`;
   if (k.has("devoted") || k.has("regular")) return `you watched ${title}`;
-  if (k.has("follow")) return `you follow ${title}`;
   if (k.has("mostly")) return `you watched most of ${title}`;
   if (k.has("started") || k.has("watching")) return `you're watching ${title}`;
   if (k.has("listed")) return `${title} is on your list`;
