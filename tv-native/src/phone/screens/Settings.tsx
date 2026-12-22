@@ -34,9 +34,18 @@ import {ChipButton} from '../old/Buttons';
 import Icon from '../ui/Icon';
 import {useDockSpace} from '../ui/Dock';
 import {resetTabs} from '../tabs';
-import {listVolumes, OFFLINE_QUALITIES, offlinePrefs, OfflinePrefs, setOfflinePrefs, useOfflineUsage} from '../offline/store';
+import type {OfflineQuality} from '../offline/rules';
+import {listVolumes, offlinePrefs, OfflinePrefs, setOfflinePrefs, useOfflineUsage} from '../offline/store';
 import {currentVolume, hasChoice, Volume, volumeName} from '../offline/storage';
 import {BTN, colors, CTL, GUTTER, RG_LINES} from '../old/theme';
+
+const OFFLINE_QUALITIES: {id: OfflineQuality; label: string}[] = [
+  {id: 'ask', label: 'Ask each time'},
+  {id: 'original', label: 'Original'},
+  {id: '1080', label: '1080p'},
+  {id: '720', label: '720p'},
+  {id: '480', label: '480p'},
+];
 
 import {checkNow, running} from '../update/store';
 import {READY_LABEL, READY_NOTE} from '../../readyNotice';

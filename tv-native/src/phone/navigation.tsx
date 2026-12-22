@@ -22,6 +22,7 @@ import PhoneOverlays from './Overlays';
 import {useLinks} from './links';
 import {afterOfflinePlay} from './offline/lifecycle';
 import OfflinePill from './offline/OfflinePill';
+import {useAway} from './offline/reach';
 import {trailScreen} from '../trail'; // [report trail]
 import {colors, motion} from './theme';
 
@@ -108,7 +109,9 @@ export default function PhoneNavigator() {
   const film = FILM.includes(route);
   const playing = usePlayingTv();
   const bare = stage || NO_DOCK.includes(route);
-  const tv = bare || route === 'Pick' ? null : playing; // (a page that does not scroll keeps its foot for itself)
+  const foot = !bare && route !== 'Pick'; // (a page that does not scroll keeps its foot for itself)
+  const away = useAway(); // (out of reach the TV's bar would show an old picture of it, and its pause would do nothing)
+  const tv = away || !foot ? null : playing;
   const arrived = () => {
     const r = navRef.getCurrentRoute();
     if (!r) return null;
@@ -177,8 +180,8 @@ export default function PhoneNavigator() {
       </NavigationContainer>
       {bare ? null : <Dock routes={routes} />}
       {tv ? <TvBar tv={tv} /> : null}
-      <OfflinePill route={route} />
-      <PhoneOverlays film={film} tvBar={!!tv} />
+      {foot ? <OfflinePill route={route} /> : null}
+      <PhoneOverlays film={film} />
     </View>
   );
 }

@@ -1,24 +1,12 @@
-// "Save it to this device as soon as it is on the server" — the phone's half of
-// docs/downloads.md (the website's is public/js/offlineWish.js; the rules are wishRules.ts):
-//
-//   addWish(target, size)    this device waits for it (the size sheet that asks first is
-//                            wishAsk.ts: askWish / toggleWish)
-//   removeWish(id)           Cancel / Dismiss
-//   syncWishes()             ask the server for THIS device's wishes and save every ready one
-//                            by itself, one after another; when its copy lands here, tell the
-//                            server (the wish ends)
-//   useWishes()              the list, live
-//
-// It runs only while a profile is IN (armWishes, from the phone's Main): a profile switch drops
-// the list at once (registerProfileCache) and a read that was in flight for the last profile is
-// thrown away when it lands (`gen`) — the next profile's wishes are read once it is in, never
-// during the switch (the website's state.switching race, 1.15.28).
+// The titles this phone waits for (wishRules.ts): kept by the server, and each one downloads by itself when
+// the server has it. Only while a profile is in: a change of profile drops the list at once, and an answer
+// that was asked for the last one is thrown away (`gen`).
 import {Platform} from 'react-native';
 import {useEffect, useState} from 'react';
 import {api, getActiveProfile, OfflineWish} from '../../api';
 import {registerProfileCache} from '../../profileScope';
 import {loadDevice} from '../../remote/identity';
-import {offlineFor, onOfflineLanded, phoneHevc, saveOffline} from './store';
+import {offlineFor, onOfflineNews, phoneHevc, saveItemOf, saveOffline} from './store';
 import {ACTIVE_STATES} from './rules';
 import {wishBody, wishFor, wishMessage, wishesToSave, WishTarget} from './wishRules';
 
@@ -83,7 +71,7 @@ export async function addWish(t: WishTarget, quality: string): Promise<OfflineWi
   return (r && r.wish) || null;
 }
 
-/** Cancel (a waiting one) or Dismiss (one that won't arrive): a season's own episode wishes go with it. */
+/** Not wanted any more; a season's own episodes go with it. */
 export async function removeWish(id: string) {
   wishes = wishes.filter(w => w.id !== id && w.parentId !== id);
   emit();
@@ -127,8 +115,7 @@ export function syncWishes(): Promise<number> {
   return run;
 }
 
-// One ready wish: saved like any title (its row shows on On this device), at the size the
-// server prepared; the server is told once the copy is HERE (onOfflineLanded below).
+// (the server is told once the copy is here: below)
 async function saveWish(w: OfflineWish, profileId: string): Promise<boolean> {
   const id = w.libraryId!;
   if (hereState(id) === 'done') {
@@ -144,32 +131,22 @@ async function saveWish(w: OfflineWish, profileId: string): Promise<boolean> {
     const item = await api.item(id, profileId);
     if (!item || profileId !== getActiveProfile()) return busy.delete(w.id), false;
     const r = await saveOffline(
-      {
-        id: item.id,
-        title: item.title,
-        showId: item.showId || null,
-        showTitle: item.showTitle || w.showTitle || null,
-        season: item.season ?? w.season ?? null,
-        episode: item.episode ?? w.episode ?? null,
-        year: item.year ?? null,
-        cover: item.cover || item.poster || w.poster || null,
-        duration: item.duration,
-        subtitles: (item.subtitles || []).filter(t => !!t.url).map(t => ({label: t.label, lang: t.lang, url: t.url as string})),
-        originalLanguage: item.originalLanguage || null,
-      },
+      saveItemOf(item, {showTitle: item.showTitle || w.showTitle, season: item.season ?? w.season, episode: item.episode ?? w.episode, cover: item.cover || item.poster || w.poster}),
       async () => null,
-      {auto: {quality: w.readyQuality || w.quality, kept: 'wish'}, quiet: true},
+      {quality: w.readyQuality || w.quality, kept: 'wish'},
     );
     if (r !== 'started' && r !== 'already') busy.delete(w.id);
     return r === 'started';
   } catch {
-    busy.delete(w.id); // its row says why, with Retry; the wish stays ready
+    busy.delete(w.id); // (the wish stays ready: it is tried again)
     return false;
   }
 }
 
 // a copy a wish asked for is here: the wish ends
-onOfflineLanded(it => {
+onOfflineNews(n => {
+  if (n.kind !== 'landed') return;
+  const it = n.it;
   const ended = new Set<string>();
   for (const [wid, lib] of busy) {
     if (lib !== it.id) continue;

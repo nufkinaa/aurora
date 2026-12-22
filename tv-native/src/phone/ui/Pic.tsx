@@ -8,7 +8,7 @@ import {FADE_MS} from '../lowEnd';
 import {colors, type} from '../theme';
 
 /** Never asked for wider than the server's widest: past that a phone would fetch the original itself. */
-export const artSrc = (path: string | null | undefined, dp: number) => sized(path, Math.min(dp, Math.floor(ART_LADDER[ART_LADDER.length - 1] / PixelRatio.get())));
+export const artSrc = (path: string | null | undefined, dp: number): ReturnType<typeof sized> => (path?.startsWith('file:') ? {src: {uri: path}, sized: true} : sized(path, Math.min(dp, Math.floor(ART_LADDER[ART_LADDER.length - 1] / PixelRatio.get()))));
 
 const HUB = 'https://images.metahub.space';
 type From = (string | null | undefined)[];

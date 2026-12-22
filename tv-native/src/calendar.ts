@@ -1,18 +1,8 @@
-// The Calendar — the TV's and the phone's shared half (screens/Calendar.tsx,
-// phone/screens/Calendar.tsx). The server makes the calendar and its words
-// (src/media/calendar.js: GET /api/profiles/:id/calendar), so all three apps
-// print the same ones; this file only asks for it, says the few words of the
-// screen itself, and turns a Save & watch answer into the card's new state.
-// PURE apart from the two requests and the remembered view (tested in
-// __tests__/logic/calendar.test.ts and calendar-grid.test.ts).
-// The website's copy of these words: public/js/screens/calendar.js, and of the
-// month grid's: public/js/calgrid.js (test/calendar-grid-parity.test.js keeps
-// the two in step).
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import {apiPost, apiRequest} from './api';
+// The calendar, for the TV and the phone. The server makes the days and every word on them
+// (src/media/calendar.js); here is what a month looks like, and which days are listed under it.
+import {apiRequest} from './api';
 import type {HeroItem} from './api';
 
-export type CalendarTab = 'upcoming' | 'recent';
 type CalendarState = 'have' | 'partial' | 'saving' | 'waiting' | 'none';
 
 export type CalendarEntry = {
@@ -77,68 +67,8 @@ export type Calendar = {
   grid?: CalendarGrid;
   next?: CalendarNext | null;
 };
-type CalendarSaveResult = {ok: boolean; state?: 'have' | 'saving' | 'waiting'; why?: string; line: string};
-
-// ---- the screen's own words (the website's are the same) ----
-export const CALENDAR_TITLE = 'Calendar';
-export const CALENDAR_TABS: {key: CalendarTab; label: string}[] = [
-  {key: 'upcoming', label: 'Coming up'},
-  {key: 'recent', label: 'Recently out'},
-];
-export const SAVE_WORD = 'Save & watch';
-export const SAVING_WORD = 'Saving…';
-export const PLAY_WORD = 'Play';
-export const FAILED_LINE = "Couldn't load the calendar right now.";
-export const RETRY_WORD = 'Try again';
-export const SAVE_FAILED = "Couldn't ask for that download right now.";
-
-/** "Coming up · 12" — the count only when there is one. */
-export const tabLabel = (cal: Calendar | null, tab: CalendarTab) => {
-  const label = CALENDAR_TABS.find(t => t.key === tab)!.label;
-  const n = cal ? cal.counts[tab] : 0;
-  return n > 0 ? `${label} · ${n}` : label;
-};
-
-/** "Today · 9 Nov", "Wednesday · 12 Nov", "Fri 28 Nov". */
-export const dayHeading = (d: CalendarDay) => (d.date ? `${d.label} · ${d.date}` : d.label);
-
-/** What the tab says when it has nothing, or null. */
-export const emptyLine = (cal: Calendar | null, tab: CalendarTab): string | null => {
-  if (!cal) return null;
-  if ((cal[tab] || []).length) return null;
-  if (!cal.counts.titles) return cal.empty.noTitles;
-  return cal.empty[tab];
-};
-
-/** The tab to open on: Coming up, unless only Recently out has anything. */
-export const firstTab = (cal: Calendar | null): CalendarTab =>
-  cal && !cal.upcoming.length && cal.recent.length ? 'recent' : 'upcoming';
-
-/** The one line a screen reader (and the TV's talk-back) says for a card. */
-export const entryLabel = (e: CalendarEntry) =>
-  [e.title, e.what, e.detail, e.badge].filter(Boolean).join(', ');
-
 /** Play when the server has it (all of the day's episodes, or some). */
 export const canPlay = (e: CalendarEntry) => !!e.play && (e.state === 'have' || e.state === 'partial');
-
-/** The card once Save & watch answered: its new badge, no second Save. */
-const BADGES: Record<string, string> = {have: 'On the server', saving: 'Saving', waiting: 'Waiting for approval'};
-export const afterSave = (e: CalendarEntry, r: CalendarSaveResult | null): CalendarEntry => {
-  if (!r || !r.ok) return e;
-  const state = r.state === 'have' ? 'have' : r.state === 'waiting' ? 'waiting' : 'saving';
-  return {...e, state, badge: BADGES[state], canSave: false};
-};
-/** The same, applied to the whole calendar (both tabs and the month grid: a key is on one day only). */
-export const withEntry = (cal: Calendar, key: string, next: (e: CalendarEntry) => CalendarEntry): Calendar => {
-  const map = (days: CalendarDay[]) => days.map(d => (d.items.some(i => i.key === key) ? {...d, items: d.items.map(i => (i.key === key ? next(i) : i))} : d));
-  const out: Calendar = {...cal, upcoming: map(cal.upcoming), recent: map(cal.recent)};
-  if (cal.grid) {
-    const byDay: Record<string, CalendarGridDay> = {};
-    for (const [k, d] of Object.entries(cal.grid.byDay)) byDay[k] = d.items.some(i => i.key === key) ? {...d, items: d.items.map(i => (i.key === key ? next(i) : i))} : d;
-    out.grid = {...cal.grid, byDay};
-  }
-  return out;
-};
 
 /** The device's locale for the weekday and month names (the server formats them). */
 export const deviceLocale = (): string => {
@@ -160,28 +90,9 @@ const deviceTimeZone = (): string | null => {
   }
 };
 
-// ---- the month grid (the website's public/js/calgrid.js, the same rules) ----
+/** The month's own words; every other word on it comes from the server. */
+export const CAL_WORDS = {today: 'Today', prev: 'Previous month', next: 'Next month'} as const;
 
-/** The month view's own words (the server makes every other word on it). */
-export const CAL_WORDS = {
-  month: 'Month',
-  list: 'List',
-  today: 'Today',
-  prev: 'Previous month',
-  next: 'Next month',
-  nextUp: 'Next up',
-  premiere: 'Premiere',
-  episode: 'New episode',
-  cinema: 'In cinemas',
-  home: 'Out to stream or buy',
-  have: 'On the server',
-} as const;
-/** The legend: what a poster's coloured edge means. */
-export const KINDS = ['premiere', 'episode', 'cinema', 'home'] as const;
-/** The kinds' colours (the website's --k-*). */
-export const KIND_COLORS = {premiere: '#ffd479', episode: '#8b7bff', cinema: '#ff9a7c', home: '#72d4f4', have: '#8cffbe'} as const;
-
-export type CalendarView = 'month' | 'list';
 export type CalendarCell = {key: string; n: number; inMonth: boolean; past: boolean; today: boolean; items: CalendarEntry[]};
 
 const DAY_MS = 86400000;
@@ -226,41 +137,46 @@ export const firstPick = (cal: Calendar | null): string | null => {
   return today;
 };
 
-/** The day to pick when the month changes to `to`: today in today's month (unless `keepDay`), else the same day of the month. */
-export const monthPick = (grid: CalendarGrid | null | undefined, pick: string, to: string, today: string, keepDay = false) => {
-  if (to === monthOf(today) && !keepDay) return today;
+/** The day to pick when the month changes to `to`: today in today's month, else the same day of the month. */
+export const monthPick = (grid: CalendarGrid | null | undefined, pick: string, to: string, today: string) => {
+  if (to === monthOf(today)) return today;
   const info = monthInfo(grid, to);
   const lastN = Number(((info && info.last) || `${to}-28`).slice(8, 10));
   return `${to}-${String(Math.min(Number(pick.slice(8, 10)), lastN)).padStart(2, '0')}`;
 };
 
-/** A day's heading on the month view's panel. */
-export const gridDayHeading = (cal: Calendar, key: string) => {
-  const d = cal.grid && cal.grid.byDay[key];
-  return d ? dayHeading({day: key, label: d.label, date: d.date, items: d.items}) : key;
+/** Another month opens on its first day that brings something; this one on today. */
+export const monthOpens = (grid: CalendarGrid, pick: string, to: string, today: string) =>
+  (to === monthOf(today) ? null : Object.keys(grid.byDay).filter(d => monthOf(d) === to && grid.byDay[d].items.length).sort()[0]) || monthPick(grid, pick, to, today);
+
+/** The chosen day, and the days after it that bring something, until there are `AFTER` titles. */
+const AFTER = 8;
+export const fromDay = (grid: CalendarGrid, pick: string) => {
+  const out = [{key: pick, items: grid.byDay[pick]?.items || []}];
+  let left = AFTER - out[0].items.length;
+  for (let d = addDays(pick, 1); left > 0 && grid.byDay[d]; d = addDays(d, 1)) {
+    const {items} = grid.byDay[d];
+    if (!items.length) continue;
+    out.push({key: d, items});
+    left -= items.length;
+  }
+  return out;
 };
+/** "Tomorrow, 23 Dec" */
+export const dayName = (grid: CalendarGrid, key: string) => {
+  const d = grid.byDay[key];
+  return d ? [d.label, d.date].filter(Boolean).join(', ') : key;
+};
+/** Asked for, and not here yet. */
+const WAITS: Record<string, string> = {saving: 'Getting ready', waiting: 'Asked for'};
+export const waitsWord = (e: CalendarEntry): string | null => WAITS[e.state] || null;
 
-/** What the picked day's panel says when the day has nothing. */
-export const dayEmptyLine = (cal: Calendar) => (cal.counts.titles ? cal.empty.day || '' : cal.empty.noTitles);
-
-/** What a day says to talk-back: "Tomorrow · 10 Nov: Night Harbour, New episode". */
-export const cellLabel = (cal: Calendar, c: CalendarCell) => {
-  const head = gridDayHeading(cal, c.key);
+/** What a day says to a screen reader: "Tomorrow, 10 Nov: Night Harbour, New episode". */
+export const cellLabel = (cal: Calendar & {grid: CalendarGrid}, c: CalendarCell) => {
+  const head = dayName(cal.grid, c.key);
   return c.items.length ? `${head}: ${c.items.map(e => `${e.title}, ${e.what}`).join('; ')}` : head;
 };
 
-// The Month / List choice stays on this device (the website keeps it in its own storage).
-const VIEW_KEY = 'aurora.calendarView';
-export const loadCalendarView = async (): Promise<CalendarView> => {
-  try {
-    return (await AsyncStorage.getItem(VIEW_KEY)) === 'list' ? 'list' : 'month';
-  } catch {
-    return 'month';
-  }
-};
-export const saveCalendarView = (v: CalendarView) => AsyncStorage.setItem(VIEW_KEY, v).catch(() => {});
-
-// ---- the two requests ----
 // `month` false: the days without the month's grid (My List's "Coming up").
 export const loadCalendar = (profileId: string, locale = deviceLocale(), tz = deviceTimeZone(), month = true) =>
   apiRequest<Calendar>(
@@ -269,6 +185,3 @@ export const loadCalendar = (profileId: string, locale = deviceLocale(), tz = de
   );
 
 export const loadComingUp = (profileId: string) => loadCalendar(profileId, undefined, undefined, false);
-
-export const saveFromCalendar = (profileId: string, e: CalendarEntry) =>
-  apiPost<CalendarSaveResult>(`/api/profiles/${encodeURIComponent(profileId)}/calendar/save`, e.save);

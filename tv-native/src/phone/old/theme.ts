@@ -35,14 +35,10 @@ export const RG_BODY = still;
 export const G_FILL = still;
 export const RG_EDGE = {...edge, experimental_backgroundImage: still};
 export const RG_EDGE_SMALL = RG_EDGE;
-export const RG_HAIR = now.line;
-export const RG_FOOT = now.line;
-export const RG_DAY_HAS = `inset 0 0 0 1px ${now.line}`;
 export const E = {chrome: now.glass, bar: now.bar, thick: 'rgba(4,4,10,0.94)'} as const;
 export const E_WELL = {backgroundColor: now.fillStrong, borderWidth: 1, borderColor: now.line} as const;
 export const E_WORDS = {};
 export const CTL = {page: now.fill, on: now.fill, in: now.fillStrong} as const;
-export const CTL_ON = {backgroundColor: now.fillStrong, borderColor: 'rgba(226,222,255,0.32)'} as const;
 export const SLAB = 'rgba(226,222,255,0.04)';
 export const BTN = {
   L: {h: size.button, pad: 24, font: 16.3, icon: 20},

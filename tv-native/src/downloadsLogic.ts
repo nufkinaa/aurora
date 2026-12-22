@@ -1,57 +1,7 @@
-// What can be done with one row of "My downloads" — PURE, no imports
-// (screens/Downloads.tsx draws it; the logic test runs this as it is).
-//
-// The website's page (public/js/screens/downloads.js) gives a row a button per
-// action. A TV row has ONE press, so: `press` is what OK does, `all` is what
-// holding OK offers (in order), `label` is the word at the row's right edge.
-//
-//   ready to play            press Play          · hold: Play, Title page
-//   on its way / waiting     press asks "Cancel it?" first, every time: a TV
-//                            remote has one OK, and a row whose press cancelled
-//                            at once (under 5%) was a stray press away from
-//                            losing it · hold: Title page, Cancel
-//   didn't make it           press opens the list: Try again (not when the
-//     (failed/declined/        admin declined it, nor without a source to
-//      cancelled)              ask for again), Title page, Remove
-//     …another version       Pick another version instead of Try again: the same
-//                            request again would only be a second copy, refused
-//                            as "already yours" (the copy it was to replace is there)
-//   finished, not indexed    nothing to press yet · hold: Title page
-//   someone else's           nothing — it is theirs
-// "Title page" needs the title's IMDb id; a row without one leaves it out.
-export type DownloadAction = 'play' | 'title' | 'retry' | 'another' | 'remove' | 'confirmCancel';
-
-type Job = {
-  status: string;
-  mine?: boolean;
-  libraryId?: string | null;
-  imdbId?: string | null;
-  infoHash?: string | null;
-  progress?: number;
-  by?: string | null;
-  replaces?: {libraryId?: string | null} | null;
-};
-
+// Downloads: how many are where, and the question before one is cancelled. Pure.
+type Job = {status: string; libraryId?: string | null};
 const DEAD = ['error', 'declined', 'canceled'];
-const LIVE = ['pending', 'approved', 'downloading'];
-
-export const isReady = (j: Job) => j.status === 'done' && !!j.libraryId;
-
-export const downloadActions = (
-  j: Job,
-  own: boolean,
-): {press: DownloadAction | 'menu' | null; all: DownloadAction[]; label: string} => {
-  if (!own) return {press: null, all: [], label: ''};
-  const title: DownloadAction[] = j.imdbId ? ['title'] : [];
-  if (isReady(j)) return {press: 'play', all: ['play', ...title], label: '▶  Play'};
-  if (LIVE.includes(j.status)) return {press: 'confirmCancel', all: [...title, 'confirmCancel'], label: 'Cancel'};
-  if (DEAD.includes(j.status)) {
-    const again: DownloadAction[] = j.replaces?.libraryId ? ['another'] : j.infoHash && j.status !== 'declined' ? ['retry'] : [];
-    return {press: 'menu', all: [...again, ...title, 'remove'], label: 'Options'};
-  }
-  // finished, still being indexed (or a status this build does not know)
-  return {press: null, all: title, label: ''};
-};
+const isReady = (j: Job) => j.status === 'done' && !!j.libraryId;
 
 /** The question before a download is cancelled — the site's words. */
 export const cancelQuestion = (j: {label?: string | null; title?: string | null; status: string; progress?: number; replaces?: unknown}) => {
@@ -90,19 +40,3 @@ export const countLine = (c: DownloadCounts): string =>
   ]
     .filter(Boolean)
     .join(' · ');
-
-/** Whose download it is, for a row that is NOT this profile's: "Started by
- *  Dor" — the website's words (public/js/screens/downloads.js). Nothing on
- *  your own rows, and nothing when the server did not say (an older server,
- *  a job whose requester is gone). */
-export const startedBy = (j: Job, own: boolean): string | null => {
-  if (own) return null;
-  const name = typeof j.by === 'string' ? j.by.trim() : '';
-  return name ? `Started by ${name}` : null;
-};
-
-/** A row's one status line. Whose download it is comes FIRST: the line is cut to one
- *  line, and at its end "Started by …" vanished behind a long status (a disk warning,
- *  an error — Mi TV, 2026-10-18). */
-export const rowStatus = (p: {who: string | null; kind: string | null; status: string; size: string | null}): string =>
-  [p.who, p.kind, p.status, p.size].filter(Boolean).join(' · ');

@@ -2,6 +2,7 @@
 // opens its page with Play pressed.
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {api, HeroItem} from './api';
+import type {CalendarEntry} from './calendar';
 import {nextEpisode} from './finds';
 import {canNavigate} from './navLock';
 import type {RootStackParamList} from './navigation';
@@ -29,5 +30,28 @@ export async function playFrom<R extends keyof RootStackParamList>(nav: Nav<R>, 
     else page();
   } catch {
     page();
+  }
+}
+
+/** Play on a line of the calendar: the first of that day's episodes. */
+export const playEntry = <R extends keyof RootStackParamList>(nav: Nav<R>, profileId: string, e: CalendarEntry) => {
+  const first = e.type === 'show' ? e.episodes?.[0] || {season: e.season, episode: e.episode} : null;
+  return playFrom(nav, profileId, {...e.item, imdbId: e.imdbId}, e.play ? {...first, ...e.play} : first);
+};
+
+/** What that Play will do, in words: "Play", "Resume", "Play S3 E4". Only what is here can say more. */
+export async function playWordFor(profileId: string, item: HeroItem): Promise<string> {
+  const copy = copyOf(item);
+  if (!copy) return 'Play';
+  try {
+    const [show, state] = await Promise.all([item.type === 'show' ? api.item(copy, profileId) : null, api.state(profileId)]);
+    const all = state.progress || {};
+    const next = show && nextEpisode(show, all);
+    const p = all[show ? next?.id || '' : copy];
+    const word = p && !p.finished && p.position > 10 ? 'Resume' : 'Play';
+    const begun = word === 'Resume' || (show?.seasons || []).some(s => (s.episodes || []).some(e => all[e.id]?.finished));
+    return next && begun ? `${word} S${next.season} E${next.episode}` : word;
+  } catch {
+    return 'Play';
   }
 }

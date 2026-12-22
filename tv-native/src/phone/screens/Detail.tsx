@@ -261,7 +261,7 @@ export default function Detail() {
   const phoneWords = (id: string) => {
     const c = saved.find(x => x.id === id);
     const st = markOf(c);
-    return st === 'none' ? 'Save to device' : markWords(st, c?.pct || 0, !!c?.waiting);
+    return st === 'none' ? 'Save to device' : markWords(st, c?.pct || 0);
   };
 
   // the device pass's timing: from the page's mount to its button knowing what it does

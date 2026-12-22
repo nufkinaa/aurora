@@ -1,389 +1,371 @@
-// Search on the phone — the website's search: one field at the top with the
-// mic, your recent searches and "Popular in this house" while it is empty,
-// suggestions (a title, a person, a genre) as you type, then the results and
-// the related row. ONE search, the website's and the TV's (searchFlow.ts
-// runSearch: what the server has at once, then the live catalogue, one retry,
-// and a failure said as a failure); voice is the TV's VoiceModule (Android's
-// recogniser) with the shared spoken-query rules (the server tidies what was
-// heard — media/spoken.js).
-import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {ActivityIndicator, BackHandler, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
-import {useIsFocused, useRoute, RouteProp} from '@react-navigation/native';
-import {api, HeroItem, SearchAnswer, SearchSuggestion} from '../../api';
+// The dock's Browse: one field, and under it the ways into the library until something is typed. Then
+// one answer: the title or the person that was meant stands first and large, the rest lies under it, and
+// what comes later is added below, so nothing on screen moves (../../useSearch.ts, finds.ts).
+import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {Animated, Keyboard, StyleSheet, Text, TextInput, View} from 'react-native';
+import {RouteProp, useRoute} from '@react-navigation/native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {api, HeroItem, SearchItem, SearchPerson} from '../../api';
 import {useApp} from '../../AppContext';
-import {openItem} from '../../openItem';
-import {track} from '../../usage';
-import {createVoice, nativeVoiceDeps, voiceAvailability, VoiceController} from '../../voice';
-import {LANG_NAME, LANG_SELF, otherLang, voiceActive, voiceLangFor, VoiceLang, voiceMessage, VoiceState, VOICE_IDLE} from '../../voiceLogic';
-import {personNow, setPersonPref} from '../../personSync';
-import {noResultsText, runSearch, SEARCH_TEXT, SettleNote, shortText} from '../../searchFlow';
-import {kindSpoken, suggestionKind} from '../../searchKind';
+import {lineOf} from '../../finds';
+import {canNavigate} from '../../navLock';
+import {useMe} from '../../navSection';
 import type {RootStackParamList} from '../../navigation';
+import {openItem} from '../../openItem';
+import {openPeek} from '../../overlay';
+import {playFrom} from '../../playFrom';
+import {canAsk, useSearch} from '../../useSearch';
+import {useSearchVoice} from '../../useSearchVoice';
 import {usePNav} from '../nav';
-import Grid from '../ui/Grid';
-import {ChipButton, GlassButton} from '../old/Buttons';
-import Btn from '../ui/Btn';
-import SearchBox from '../old/SearchBox';
-import TopBar, {useBarTop} from '../old/TopBar';
-import {BackBar, useSolidBar} from '../old/PageHead';
-import Tap from '../ui/Tap';
-import {PosterCard} from '../old/Cards';
-import {onReselect, useTab} from '../tabs';
 import {phoneNative} from '../native';
-import {colors, GUTTER, radius, RG_PANE} from '../old/theme';
+import {openPerson} from '../sheets/PersonSheet';
+import {onReselect} from '../tabs';
+import Btn, {IconBtn} from '../ui/Btn';
+import Bone from '../ui/Bone';
+import Empty from '../ui/Empty';
+import Field from '../ui/Field';
+import Grid, {BoneGrid, Group, GridList} from '../ui/Grid';
+import Icon, {IconName} from '../ui/Icon';
+import Lead, {BoneLead} from '../ui/Lead';
+import {Trouble} from '../ui/Note';
+import Pic, {posterArt} from '../ui/Pic';
+import Portrait from '../ui/Portrait';
+import Shelf from '../ui/Shelf';
+import Tap from '../ui/Tap';
+import {useTop} from '../ui/Top';
+import {colors, FIXED, radius, ramp, size, space, type} from '../theme';
 
-const EMPTY: SearchAnswer = {results: [], related: [], relatedLabel: null, pending: false};
-const clip = (s: string) => (s.length > 34 ? `${s.slice(0, 33)}…` : s);
-const chipLabel = (s: SearchSuggestion) =>
-  s.kind === 'person'
-    ? `${clip(s.name || '')} · person`
-    : s.kind === 'genre'
-      ? `${s.name} · genre`
-      : `${clip(s.title || '')}${s.year ? ` (${s.year})` : ''}`;
-
-function SearchScreen({pushed, startVoice: startWithVoice, startQ}: {pushed?: boolean; startVoice?: boolean; startQ?: string}) {
-  const navigation = usePNav();
-  const focused = useIsFocused();
-  const tab = useTab();
-  const shownTab = pushed || tab === 'browse';
-  const {profileId} = useApp();
-  const barTop = useBarTop();
-  const bar = useSolidBar();
-  const [q, setQ] = useState('');
-  const [answer, setAnswer] = useState<SearchAnswer>(EMPTY);
-  const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
-  const [recent, setRecent] = useState<string[]>([]);
-  const [popular, setPopular] = useState<HeroItem[]>([]);
-  const [busyText, setBusyText] = useState<string | null>(null);
-  const [note, setNote] = useState<SettleNote>(null);
-  const [phase, setPhase] = useState<'idle' | 'searching' | 'done'>('idle');
-  const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const reqId = useRef(0);
-  const inputRef = useRef<TextInput>(null);
-
-  useEffect(() => {
-    let live = true;
-    api.recentSearches(profileId).then(r => live && setRecent(r.items || [])).catch(() => {});
-    api
-      .popular(profileId)
-      .then(r => live && setPopular((r.items || []).map(i => ({...i, source: 'downloaded' as const}))))
-      .catch(() => {});
-    const req = reqId;
-    return () => {
-      live = false;
-      if (debounce.current) clearTimeout(debounce.current);
-      req.current++;
-    };
-  }, [profileId]);
-
-  const remember = useCallback(
-    (text: string) => {
-      const query = text.trim();
-      if (query.length < 2) return;
-      api.addRecentSearch(profileId, query).then(r => setRecent(r.items || [])).catch(() => {});
-    },
-    [profileId],
-  );
-
-  const run = useCallback(
-    (text: string, now = false, voice = false) => {
-      setQ(text);
-      if (debounce.current) clearTimeout(debounce.current);
-      const query = text.trim();
-      const mine = ++reqId.current;
-      if (!query) {
-        setAnswer(EMPTY);
-        setSuggestions([]);
-        setPhase('idle');
-        setNote(null);
-        setBusyText(null);
-        return;
-      }
-      setPhase('searching');
-      setNote(null);
-      setBusyText(SEARCH_TEXT.searching);
-      debounce.current = setTimeout(
-        async () => {
-          const current = () => mine === reqId.current;
-          api
-            .searchSuggest(query, profileId)
-            .then(s => current() && setSuggestions(now ? [] : s.suggestions || []))
-            .catch(() => {});
-          let shown = query;
-          let remembered = false;
-          const done = await runSearch<SearchAnswer>({
-            ask: ({wait, pin}) => api.searchAll(query, {wait, commit: now, voice, pin: pin || undefined, profileId}),
-            paint: (r, step) => {
-              if (voice && r.q && r.q !== shown) {
-                shown = r.q;
-                setQ(r.q);
-              }
-              setAnswer(r);
-              if (now && !remembered && r.results.length) {
-                remembered = true;
-                remember(shown);
-              }
-              if (step === 'local') track('feat', {f: 'search', hits: r.results.filter(i => i.source !== 'stream').length});
-            },
-            busy: setBusyText,
-            live: current,
-            committed: now,
-            q: query,
-          });
-          if (!done || !current()) return;
-          if (!done.answer) setAnswer(EMPTY);
-          setNote(done.note);
-          setPhase('done');
-        },
-        now ? 0 : 250,
-      );
-    },
-    [profileId, remember],
-  );
-  const runRef = useRef(run);
-  runRef.current = run;
-
-  // ---- voice ----
-  const [voice, setVoice] = useState<VoiceState>(VOICE_IDLE);
-  const voiceCtl = useRef<VoiceController | null>(null);
-  const beforeVoice = useRef('');
-  const qRef = useRef('');
-  qRef.current = q;
-  useEffect(() => {
-    const c = createVoice(nativeVoiceDeps(), s => {
-      setVoice(s);
-      if (s.phase === 'listening' && s.interim) setQ(s.interim);
-      if (s.phase === 'heard') {
-        c.done();
-        runRef.current(s.text, true, true);
-      }
-    });
-    voiceCtl.current = c;
-    return () => {
-      c.dispose();
-      voiceCtl.current = null;
-    };
-  }, []);
-  const startVoice = useCallback(async (lang?: VoiceLang) => {
-    const c = voiceCtl.current;
-    if (!c) return;
-    phoneNative.haptic('tick');
-    inputRef.current?.blur();
-    if (!voiceActive(c.state())) beforeVoice.current = qRef.current;
-    const avail = await voiceAvailability();
-    c.start(lang || voiceLangFor(personNow()?.voiceLang, avail?.locale));
-  }, []);
-  const listening = voiceActive(voice);
-  useEffect(() => {
-    if (!listening) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      voiceCtl.current?.cancel();
-      setQ(beforeVoice.current);
-      return true;
-    });
-    return () => sub.remove();
-  }, [listening]);
-  // leaving the screen / the tab stops listening
-  useEffect(() => {
-    if ((!focused || !shownTab) && voiceCtl.current && voiceActive(voiceCtl.current.state())) voiceCtl.current.cancel();
-  }, [focused, shownTab]);
-  // opened to listen (a link, the app shortcut) or with words
-  useEffect(() => {
-    if (startQ) run(startQ, true);
-    else if (startWithVoice) setTimeout(() => startVoice(), 300);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  // the Search tab tapped again: the field, keyboard up
-  useEffect(() => onReselect(t => t === 'browse' && inputRef.current?.focus()), []);
-
-  const open = useCallback((it: HeroItem) => openItem(navigation, it), [navigation]);
-  const pickSuggestion = (s: SearchSuggestion) => {
-    if (s.kind === 'title' && (s.id || s.imdbId)) {
-      remember(s.title || q);
-      openItem(navigation, {
-        id: s.id || '',
-        imdbId: s.imdbId,
-        type: s.type,
-        title: s.title || '',
-        year: s.year || undefined,
-        cover: s.cover,
-        source: s.inLibrary ? 'downloaded' : 'stream',
-      } as HeroItem);
-      return;
-    }
-    run(s.kind === 'person' || s.kind === 'genre' ? s.name || '' : s.title || '', true);
-  };
-
-  const voiceText = voiceMessage(voice, 'tv') || (listening ? `Listening in ${LANG_NAME[voice.lang]}` : '');
-  const noteText =
-    note === 'offline'
-      ? SEARCH_TEXT.offline
-      : note === 'unreachable'
-      ? SEARCH_TEXT.unreachable
-      : note === 'partial'
-      ? SEARCH_TEXT.partial
-      : note === 'short'
-      ? shortText(q.trim())
-      : note === 'none'
-      ? noResultsText(q.trim())
-      : null;
-  const idle = !q.trim();
-
-  const head = (
-    <View style={{paddingTop: barTop + 86}}>
-      {/* .search-wrap: the site's one field, 16 in, the mic inside it */}
-      <View style={s.fieldRow}>
-        <SearchBox
-          ref={inputRef}
-          value={q}
-          onChangeText={t => run(t)}
-          onSubmitEditing={() => run(q, true)}
-          onClear={() => run('')}
-          placeholder="Search movies and shows…"
-          accessibilityLabel="Search"
-          onMic={() => (listening ? voiceCtl.current?.stop() : startVoice())}
-          listening={listening}
-          micLabel={listening ? 'Stop listening' : 'Search by voice'}
-          style={{flex: 1}}
-        />
-      </View>
-      {voiceText ? (
-        <View style={s.voice}>
-          <Text style={s.voiceText}>{voiceText}</Text>
-          {listening ? (
-            <ChipButton uiId="search.voice.lang"
-              label={LANG_SELF[otherLang(voice.lang)]}
-              onPress={() => {
-                const next = otherLang(voice.lang);
-                setPersonPref('voiceLang', next);
-                startVoice(next);
-              }}
-            />
-          ) : null}
-        </View>
-      ) : null}
-      {/* (until Browse is rebuilt: the way to the two lists and the calendar) */}
-      {idle && !pushed ? (
-        <View style={s.places}>
-          <Btn small label="Films" uiId="nav.movies" onPress={() => navigation.push('Browse', {kind: 'movie'})} />
-          <Btn small label="Shows" uiId="nav.shows" onPress={() => navigation.push('Browse', {kind: 'show'})} />
-          <Btn small label="Calendar" uiId="nav.calendar" onPress={() => navigation.push('Calendar', undefined)} />
-        </View>
-      ) : null}
-      {idle && recent.length ? (
-        <View style={s.block}>
-          <View style={s.blockHead}>
-            <Text style={[s.blockTitle, s.headTitle]}>Recent searches</Text>
-            <Tap
-              flat
-              hitSlop={12}
-              accessibilityRole="button"
-              onPress={() =>
-                api
-                  .removeRecentSearch(profileId)
-                  .then(r => setRecent(r.items || []))
-                  .catch(() => {})
-              }>
-              <Text style={s.link}>Clear</Text>
-            </Tap>
-          </View>
-          <View style={s.wrap}>
-            {recent.map(r => (
-              <ChipButton uiId="search.recent.pick" key={r} label={r} icon="clock" onPress={() => run(r, true)} />
-            ))}
-          </View>
-        </View>
-      ) : null}
-      {idle && popular.length ? (
-        <View style={s.block}>
-          <Text style={[s.blockTitle, {paddingHorizontal: GUTTER}]}>Popular in this house</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.shelf}>
-            {popular.map((it, i) => (
-              <PosterCard key={`${it.id}-${i}`} item={it} onPress={open} />
-            ))}
-          </ScrollView>
-        </View>
-      ) : null}
-      {!idle && suggestions.length ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.shelf}>
-          {suggestions.map((sg, i) => {
-            // a title says film or series: the card tag's glyph in its hue (the website's and the TV's)
-            const kind = suggestionKind(sg);
-            return (
-              <ChipButton
-                uiId="search.suggestion.pick"
-                key={`${sg.kind}-${i}`}
-                label={chipLabel(sg)}
-                icon={sg.kind === 'person' ? 'person' : sg.kind === 'genre' ? 'new' : kind || 'search'}
-                iconColor={kind === 'series' ? colors.kindSeries : kind === 'film' ? colors.kindFilm : undefined}
-                a11yLabel={kind ? kindSpoken(chipLabel(sg), kind) : undefined}
-                onPress={() => pickSuggestion(sg)}
-              />
-            );
-          })}
-        </ScrollView>
-      ) : null}
-      {!idle && busyText ? (
-        <View style={s.busy}>
-          <ActivityIndicator color={colors.textDim} size="small" />
-          <Text style={s.busyText}>{busyText}</Text>
-        </View>
-      ) : null}
-      {!idle && noteText && phase === 'done' ? (
-        <View style={s.noteBox}>
-          <Text style={s.noteText}>{noteText}</Text>
-          {note === 'offline' || note === 'unreachable' ? <GlassButton uiId="search.retry" label={SEARCH_TEXT.retry} icon="replay" onPress={() => run(q, true)} style={{alignSelf: 'flex-start'}} /> : null}
-        </View>
-      ) : null}
-    </View>
-  );
-  const related = answer.related || [];
-  const foot =
-    !idle && related.length ? (
-      <View style={s.block}>
-        <Text style={[s.blockTitle, {paddingHorizontal: GUTTER}]}>{answer.relatedLabel || 'Related'}</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.shelf}>
-          {related.map((it, i) => (
-            <PosterCard key={`${it.key || it.id}-${i}`} item={it} onPress={open} />
-          ))}
-        </ScrollView>
-      </View>
-    ) : null;
-  return (
-    <View style={s.root}>
-      <Grid items={idle ? [] : answer.results} onPress={open} header={head} footer={foot} onScroll={bar.onScroll} />
-      {pushed ? <BackBar solid={bar.solid} /> : <TopBar solid={bar.solid} />}
-    </View>
-  );
-}
+const LOOKED = 4;
+const SAY = ['Something funny for the whole family', 'A crime show like Breaking Bad', 'A sad film set in space'];
+const JOB: Record<string, string> = {Acting: 'Actor', Directing: 'Director', Writing: 'Writer', Production: 'Producer'};
+const words = (i: HeroItem) => lineOf(i as SearchItem, ' · ');
+const menu = (i: HeroItem) => openPeek(i);
 
 export default function SearchTab() {
-  return <SearchScreen />;
+  return <Search />;
 }
-
-/** The pushed route (a link, voice from elsewhere). */
+/** Opened with words, or with the microphone: a link, a name from a person's sheet. */
 export function SearchRoute() {
-  const route = useRoute<RouteProp<RootStackParamList, 'Search'>>();
-  return <SearchScreen pushed startVoice={!!route.params?.voice} startQ={route.params?.q} />;
+  const {params} = useRoute<RouteProp<RootStackParamList, 'Search'>>();
+  return <Search opened given={params?.q} voice={!!params?.voice} />;
 }
 
+function Search({opened, given, voice: spoken}: {opened?: boolean; given?: string; voice?: boolean}) {
+  const nav = usePNav();
+  const {profileId} = useApp();
+  const child = useMe(profileId)?.kids?.maxAge != null;
+  const insets = useSafeAreaInsets();
+  const top = useTop();
+  const field = useRef<TextInput>(null);
+  const list = useRef<GridList>(null);
+  const {q, phase, found, recent, type: ask, remember, forget} = useSearch(profileId);
+  const {popular, askable} = useStart(profileId);
+  const start = phase === 'start';
+
+  const send = useCallback(
+    (text: string, voice = false) => {
+      const asked = text.trim();
+      if (!asked) return;
+      Keyboard.dismiss();
+      // (it stands there already, from the typing; a sentence is asked again, as a question)
+      if (!voice && phase === 'shown' && !found?.note && asked === found?.q && asked.split(/\s+/).length < 4) return remember(asked);
+      ask(text, {sent: true, voice});
+    },
+    [ask, phase, found, remember],
+  );
+  const mic = useSearchVoice(nav as never, !!spoken, text => send(text, true));
+  const {stop} = mic;
+  // (another place of the dock: this page is put away, and stops listening)
+  useLayoutEffect(() => stop, [stop]);
+  const sendRef = useRef(send);
+  sendRef.current = send;
+  useEffect(() => {
+    if (given) sendRef.current(given);
+  }, [given]);
+  useEffect(
+    () =>
+      onReselect(t => {
+        if (t !== 'browse') return;
+        list.current?.scrollToOffset({offset: 0, animated: true});
+        field.current?.focus();
+      }),
+    [],
+  );
+  // another answer starts at its top
+  const shown = found?.q;
+  useEffect(() => list.current?.scrollToOffset({offset: 0, animated: false}), [shown, start]);
+
+  // ---- opening things ----
+  const kept = useRef(() => {});
+  kept.current = () => {
+    if (found?.q && !start) remember(found.q);
+  };
+  const open = useCallback(
+    (i: HeroItem) => {
+      kept.current();
+      openItem(nav, i);
+    },
+    [nav],
+  );
+  const lead = found?.finds.lead;
+  const episode = found?.finds.episode;
+  const play = () => {
+    kept.current();
+    playFrom(nav as never, profileId, lead!, episode ? {season: episode.season, episode: episode.episode, id: episode.play?.id} : null);
+  };
+  const page = () => {
+    kept.current();
+    if (canNavigate(nav as never)) nav.push('Detail', {item: episode ? {...lead!, season: episode.season, episode: episode.episode || undefined} : lead!});
+  };
+  const choose = () => nav.push('Pick', undefined);
+
+  // ---- the page ----
+  const over = insets.top + 10; // where the field stands
+  const stale = phase === 'stale';
+  const groups = useMemo((): Group[] => {
+    if (phase === 'start' || phase === 'waiting' || !found) return [];
+    const {finds, tail, films} = found;
+    return [
+      {key: 'list', items: finds.list},
+      ...tail.map((t, n): Group => ({key: `tail${n}`, items: [], head: <Shelf title={t.title} heading={t.person && <Person person={t.person} />} items={t.items} words={t.person && words} onPress={open} onMenu={menu} />})),
+      ...(films ? [{key: 'films', items: films.items, head: <Text style={[type.row, s.heading]}>{films.title}</Text>, line: (i: HeroItem) => <Film item={i} onPress={open} />}] : []),
+    ];
+  }, [phase, found, open]);
+
+  const again = () => send(q, false);
+  const note = phase === 'shown' ? found?.note : null;
+  const nothing = !lead && !found?.finds.person;
+  const said = !nothing ? null : note === 'offline' ? (
+    <Empty title="Aurora is out of reach" text="The server may be starting again. Give it a moment." action={{label: 'Try again', uiId: 'search.retry', onPress: again}} />
+  ) : note === 'unreachable' ? (
+    <Empty title="The catalogue did not answer" text="Nothing on this server is called that." action={{label: 'Try again', uiId: 'search.retry', onPress: again}} />
+  ) : note === 'short' ? (
+    <Empty small text="Keep typing, or press Search to look further." />
+  ) : note === 'none' ? (
+    <Empty title={`No results for “${found!.q}”`} text="Check the spelling, or try fewer words." other={{label: 'Help me choose', uiId: 'search.choose', onPress: choose}} />
+  ) : null;
+  const films = found?.films;
+
+  const header = (
+    <View style={[{paddingTop: over + size.field + 18}, stale && s.stale]}>
+      {mic.on || mic.failed ? <Listening level={mic.level} says={mic.says} other={mic.other} onOther={mic.switchLang} /> : null}
+      {start ? (
+        <>
+          <View style={s.places} accessibilityRole="tablist">
+            <Place label="Movies" uiId="nav.movies" onPress={() => nav.push('Browse', {kind: 'movie'})} />
+            <Place label="Shows" uiId="nav.shows" onPress={() => nav.push('Browse', {kind: 'show'})} />
+            <Place label="Calendar" uiId="nav.calendar" onPress={() => nav.push('Calendar', undefined)} />
+          </View>
+          {recent.length ? (
+            <Lines title="You looked for">
+              {recent.slice(0, LOOKED).map(r => (
+                <Told key={r} icon="clock" text={r} uiId="search.recent.pick" onPress={() => send(r)} onForget={() => forget(r)} />
+              ))}
+            </Lines>
+          ) : null}
+          <Lines title={askable && !child ? 'Or say what you feel like' : 'Not sure?'}>
+            {askable && !child ? SAY.map(t => <Told key={t} icon="search" text={t} uiId="search.example" onPress={() => send(t)} />) : null}
+            <Told icon="new" text="Help me choose" uiId="search.choose" onPress={choose} />
+          </Lines>
+          {popular.length ? <Shelf title="Popular in this house" items={popular} onPress={open} onMenu={menu} /> : null}
+        </>
+      ) : phase === 'waiting' ? (
+        <>
+          <BoneLead />
+          <BoneGrid rows={2} />
+        </>
+      ) : lead ? (
+        <Lead key={lead.key || lead.id} item={lead} profileId={profileId} episode={episode} onPlay={play} onOpen={page} />
+      ) : found?.finds.person ? (
+        <Shelf title={found.finds.person.name} heading={<Person person={found.finds.person} large />} items={found.finds.theirs} words={words} onPress={open} onMenu={menu} />
+      ) : null}
+    </View>
+  );
+  const footer =
+    phase !== 'shown' ? null : (
+      <>
+        {films?.state === 'asking' ? <BoneFilms /> : null}
+        {films?.state === 'failed' || films?.state === 'busy' ? (
+          <Trouble left text={films.state === 'busy' ? 'That was a lot of questions. Try again in a minute.' : 'No answer to that this time.'} uiId="search.retry" onAgain={() => ask(q, {sent: true})} />
+        ) : null}
+        {note === 'partial' ? <Trouble left text="There may be more: the film catalogue did not answer." uiId="search.retry" onAgain={() => ask(q, {sent: true})} /> : null}
+        {said}
+      </>
+    );
+  return (
+    <View style={s.root}>
+      <Grid listRef={list} groups={groups} words={words} dim={stale} onPress={open} onMenu={menu} onScroll={top.onScroll} header={header} footer={footer} />
+      <Animated.View pointerEvents="none" style={[s.shade, {height: over + size.field, opacity: top.moved}]} />
+      <Field
+        ref={field}
+        over
+        icon="search"
+        left={opened ? <IconBtn icon="back" says="Back" onPress={() => nav.goBack()} style={s.back} /> : undefined}
+        value={mic.on ? mic.words : q}
+        onChangeText={t => {
+          stop();
+          ask(t);
+        }}
+        onSubmitEditing={() => send(q)}
+        onClear={() => {
+          stop();
+          ask('');
+          field.current?.focus();
+        }}
+        uiIdClear="search.clear"
+        placeholder={mic.on ? '' : 'Films, shows, people'}
+        accessibilityLabel="Search"
+        returnKeyType="search"
+        autoCorrect={false}
+        autoCapitalize="none"
+        right={
+          <IconBtn
+            icon="mic"
+            says={mic.on ? 'Stop listening' : 'Search by voice'}
+            uiId="search.voice"
+            color={mic.on ? colors.bad : colors.textFaint}
+            onPress={() => {
+              phoneNative.haptic('tick');
+              Keyboard.dismiss();
+              mic.press();
+            }}
+            style={s.mic}
+          />
+        }
+        style={[s.field, {top: over}]}
+      />
+    </View>
+  );
+}
+
+/** What stands on the page before a word is typed. */
+function useStart(profileId: string) {
+  const [popular, setPopular] = useState<HeroItem[]>([]);
+  const [askable, setAskable] = useState(false);
+  useEffect(() => {
+    let on = true;
+    api.popular(profileId).then(r => on && setPopular((r.items || []).map(i => ({...i, source: 'downloaded' as const}))), () => {});
+    canAsk().then(v => on && setAskable(v));
+    return () => {
+      on = false;
+    };
+  }, [profileId]);
+  return {popular, askable};
+}
+
+const Place = ({label, uiId, onPress}: {label: string; uiId: string; onPress: () => void}) => (
+  <Tap uiId={uiId} accessibilityRole="link" accessibilityLabel={label} onPress={onPress} style={s.place}>
+    <Text style={s.placeWord} maxFontSizeMultiplier={FIXED}>
+      {label}
+    </Text>
+  </Tap>
+);
+const Lines = ({title, children}: {title: string; children: React.ReactNode}) => (
+  <View style={s.lines}>
+    <Text style={[type.small, s.linesName]} accessibilityRole="header">
+      {title}
+    </Text>
+    {children}
+  </View>
+);
+/** Something to look for, in one press. */
+const Told = ({icon, text, uiId, onPress, onForget}: {icon: IconName; text: string; uiId: string; onPress: () => void; onForget?: () => void}) => (
+  <View style={s.told}>
+    <Tap flat uiId={uiId} accessibilityRole="button" accessibilityLabel={text} onPress={onPress} style={s.toldGo}>
+      <Icon name={icon} size={20} color={colors.textFaint} />
+      <Text style={[type.name, s.toldWords]} numberOfLines={1}>
+        {text}
+      </Text>
+    </Tap>
+    {onForget ? <IconBtn icon="close" small says={`Forget ${text}`} uiId="search.recent.forget" color={colors.textFaint} onPress={onForget} style={s.forget} /> : null}
+  </View>
+);
+
+/** Who was meant, over what they made. */
+function Person({person, large}: {person: SearchPerson; large?: boolean}) {
+  const job = JOB[person.dept || ''];
+  return (
+    <Tap uiId="search.person.open" accessibilityRole="button" accessibilityLabel={[person.name, job].filter(Boolean).join(', ')} onPress={() => openPerson({id: person.id, name: person.name, photo: person.photo})} style={s.person}>
+      <Portrait name={person.name} photo={person.photo} size={large ? 60 : 46} round />
+      <View style={s.personWords}>
+        <Text style={large ? s.personLarge : type.row} numberOfLines={2}>
+          {person.name}
+        </Text>
+        {job ? <Text style={type.small}>{job}</Text> : null}
+      </View>
+    </Tap>
+  );
+}
+
+/** A film for a sentence: why it fits is worth more than its poster. */
+function Film({item, onPress}: {item: HeroItem; onPress: (i: HeroItem) => void}) {
+  return (
+    <Tap uiId="card.open" give={0.985} accessibilityRole="button" accessibilityLabel={`${item.title}, ${words(item)}`} onPress={() => onPress(item)} onLongPress={() => openPeek(item)} style={s.film}>
+      <View style={s.filmPic}>
+        <Pic from={posterArt(item)} width={FILM} name={item.title} radius={radius.small} />
+      </View>
+      <View style={s.filmWords}>
+        <Text style={type.name} numberOfLines={2}>
+          {item.title}
+        </Text>
+        <Text style={type.small} numberOfLines={3}>
+          {words(item)}
+        </Text>
+      </View>
+    </Tap>
+  );
+}
+const BoneFilms = () => (
+  <View importantForAccessibility="no-hide-descendants">
+    {[0, 1, 2].map(i => (
+      <View key={i} style={s.film}>
+        <Bone w={FILM} h={FILM * 1.5} r={radius.small} />
+        <View style={s.filmWords}>
+          <Bone w="60%" h={18} r={7} />
+          <Bone w="90%" h={14} r={6} style={s.boneLine} />
+        </View>
+      </View>
+    ))}
+  </View>
+);
+
+function Listening({level, says, other, onOther}: {level: number; says: string; other: string | null; onOther: () => void}) {
+  return (
+    <View style={s.listening} accessibilityLiveRegion="polite">
+      <View style={[s.dot, {opacity: 0.4 + 0.6 * level, transform: [{scale: 0.9 + 0.6 * level}]}]} />
+      <Text style={[type.body, s.says]}>{says}</Text>
+      {other ? <Btn small label={other} uiId="search.voice.lang" onPress={onOther} /> : null}
+    </View>
+  );
+}
+
+const FILM = 78;
 const s = StyleSheet.create({
-  places: {flexDirection: 'row', gap: 10, paddingHorizontal: GUTTER, paddingTop: 14, paddingBottom: 6},
   root: {flex: 1},
-  // .search-wrap: 16 in, 10 under the field
-  fieldRow: {flexDirection: 'row', alignItems: 'center', paddingHorizontal: GUTTER, paddingBottom: 10},
-  voice: {flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: GUTTER, paddingVertical: 8},
-  voiceText: {flex: 1, color: colors.text, fontSize: 16, fontWeight: '700'},
-  block: {marginTop: 14},
-  // ("Clear" on the heading's line: its 44 dp target made by hitSlop, so it no longer sat 5 dp low)
-  blockHead: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: GUTTER, marginBottom: 14},
-  headTitle: {marginBottom: 0},
-  blockTitle: {color: colors.text, fontSize: 17.6, fontWeight: '800', letterSpacing: -0.18, lineHeight: 26.4, marginBottom: 10},
-  link: {color: colors.accent, fontSize: 15, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 4},
-  wrap: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: GUTTER},
-  shelf: {paddingHorizontal: GUTTER, gap: 9, paddingBottom: 6},
-  busy: {flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: GUTTER, paddingVertical: 10},
-  busyText: {color: colors.textDim, fontSize: 15},
-  noteBox: {marginHorizontal: GUTTER, marginVertical: 12, padding: 16, borderRadius: radius.l, backgroundColor: colors.glass, ...RG_PANE, gap: 12},
-  noteText: {color: colors.text, fontSize: 16},
+  // (what scrolls is gone before it comes out over the field)
+  shade: {position: 'absolute', top: 0, left: 0, right: 0, zIndex: 9, experimental_backgroundImage: ramp.clock},
+  field: {position: 'absolute', left: space.page, right: space.page, zIndex: 11},
+  back: {marginLeft: -13, marginRight: -8},
+  mic: {marginRight: -12, marginLeft: -6},
+  stale: {opacity: 0.34},
+  places: {flexDirection: 'row', gap: 22, paddingHorizontal: space.page, marginBottom: 14},
+  place: {minHeight: size.tap, justifyContent: 'center'},
+  placeWord: {...type.sheet, fontSize: 19.5, letterSpacing: -0.47},
+  lines: {marginBottom: 22, paddingHorizontal: space.page},
+  linesName: {marginBottom: 4, fontWeight: '600'},
+  told: {flexDirection: 'row', alignItems: 'center', marginHorizontal: -10},
+  toldGo: {flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 10, borderRadius: radius.picture, overflow: 'hidden'},
+  toldWords: {flex: 1},
+  forget: {marginRight: -3},
+  heading: {paddingHorizontal: space.page, marginTop: 6, marginBottom: 14},
+  person: {flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: size.tap, marginBottom: 6, flexShrink: 1},
+  personWords: {flexShrink: 1},
+  personLarge: {...type.page, fontSize: 24.8, lineHeight: 29, letterSpacing: -0.75},
+  film: {flexDirection: 'row', alignItems: 'center', gap: 15, paddingHorizontal: space.page, marginBottom: 14},
+  filmPic: {width: FILM, height: FILM * 1.5, borderRadius: radius.small, backgroundColor: colors.picture},
+  filmWords: {flex: 1, minWidth: 0, gap: 2},
+  boneLine: {marginTop: 8},
+  listening: {flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingHorizontal: space.page, marginBottom: 10},
+  dot: {width: 10, height: 10, borderRadius: 5, backgroundColor: colors.bad},
+  says: {flex: 1},
 });

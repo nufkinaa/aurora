@@ -2,6 +2,7 @@
 import React from 'react';
 import {Image, StyleSheet, Text, View} from 'react-native';
 import {imgSrc, Profile} from '../../api';
+import {colors} from '../theme';
 
 type Who = {[K in 'avatar' | 'color' | 'avatarImage' | 'name']?: Profile[K] | null} | null;
 
@@ -12,12 +13,12 @@ export default function Face({who, size = 42}: {who?: Who; size?: number}) {
       {src ? (
         <Image source={src} style={StyleSheet.absoluteFill} resizeMode="cover" fadeDuration={0} />
       ) : (
-        <Text style={{fontSize: size * 0.52, lineHeight: size * 0.72}} allowFontScaling={false}>
-          {who?.avatar || ''}
+        <Text style={[s.sign, {fontSize: size * 0.52, lineHeight: size * 0.72}]} allowFontScaling={false}>
+          {who?.avatar || who?.name?.[0] || ''}
         </Text>
       )}
     </View>
   );
 }
 
-const s = StyleSheet.create({box: {alignItems: 'center', justifyContent: 'center', overflow: 'hidden'}});
+const s = StyleSheet.create({box: {alignItems: 'center', justifyContent: 'center', overflow: 'hidden'}, sign: {color: colors.text, fontWeight: '700'}});

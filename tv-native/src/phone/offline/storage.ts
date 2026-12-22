@@ -1,23 +1,10 @@
-// Where saved copies live, what was watched, and "Keep the next episode ready" — the phone's
-// storage rules, PURE (no React Native), tested.
-//
-//   Save to                       this phone, or its SD card when it has one
-//   Remove watched                one press on On this device removes the copies watched to
-//                                 the end, with Undo (the website's) — never by itself
-//   Keep the next episode ready   when a saved episode is watched to the end, the next one is
-//                                 saved by itself at the same size — or, when the server does
-//                                 not have it yet, wished for (offline/wishes.ts). Off unless
-//                                 turned on; it only ADDS.
-//
-// elia (2026-11-10/11): no cap on what is saved, and NOTHING leaves a device by itself — the
-// space limit and the day-after tidy-up of phone 1.1.2 are gone.
-
-import {lengthWords} from '../../when';
+// Where copies on this phone live, which of them are watched, and which next episode comes by itself. Pure.
+// Nothing here takes a copy away: only the person does.
 
 export type StoragePrefs = {
   /** the folder of the chosen volume (getExternalFilesDirs); null: the phone's own storage */
   volume: string | null;
-  /** "Keep the next episode ready" (off unless turned on) */
+  /** finish an episode that is here, and the next one downloads (off unless turned on) */
   keepNext: boolean;
   /** when it was last turned on: only episodes finished AFTER that count */
   keepNextAt: number;
@@ -36,8 +23,6 @@ export function currentVolume(vols: Volume[], chosen: string | null): Volume | n
 }
 /** The picker is offered only when there is somewhere else to save to. */
 export const hasChoice = (vols: Volume[]) => vols.filter(v => v.mounted).length > 1;
-
-export const GB = 1024 ** 3;
 
 export type Copy = {
   id: string;
@@ -61,14 +46,7 @@ export type Copy = {
 export const FINISHED_AT = 0.95;
 export const isWatched = (c: Pick<Copy, 'finishedAt' | 'position' | 'duration'>) => !!c.finishedAt || (c.duration > 0 && (c.position || 0) / c.duration > FINISHED_AT);
 
-/** "Remove watched": the profile's saved copies watched to the end (here, or as the server says). */
-export const watchedCopies = <C extends Copy>(all: C[], profileId: string): C[] => all.filter(c => c.profileId === profileId && c.state === 'done' && isWatched(c));
-
-/** "6.2 GB saved here · room for ≈ 18 GB more" (On this device, under its heading). */
-export const roomLine = (savedBytes: number, freeBytes: number, fmt: (b: number) => string) =>
-  [savedBytes > 0 ? `${fmt(savedBytes)} saved here` : null, freeBytes > 0 ? `room for ≈ ${fmt(freeBytes)} more` : null].filter(Boolean).join(' · ');
-
-// ---- Keep the next episode ready ----
+// ---- the next episode, by itself ----
 /**
  * The saved episodes whose next one should be looked at now: an episode saved here, watched to
  * the end AFTER the switch was turned on (`since`), and not looked at before (`done`). Finished
@@ -101,41 +79,3 @@ export function readNext(r: unknown): NextAnswer {
     return {kind: 'stream', imdbId: n.imdbId, season: Number(n.season), episode: Number(n.episode), title: (n.title as string) || null};
   return null;
 }
-
-// ---- the place: "Saved for offline" ----
-type Group<C extends Copy> = {kind: 'film'; copy: C} | {kind: 'show'; showId: string; showTitle: string; episodes: C[]; bytes: number; watched: number; next: C | null};
-/** Films as rows, a show as one group with its episodes in order and the next one not finished. */
-export function groupSaved<C extends Copy>(copies: C[]): Group<C>[] {
-  const out: Group<C>[] = [];
-  const shows = new Map<string, Group<C> & {kind: 'show'}>();
-  const done = copies.filter(c => c.state === 'done').sort((a, b) => (b.savedAt || b.at) - (a.savedAt || a.at));
-  for (const c of done) {
-    if (!c.showId) {
-      out.push({kind: 'film', copy: c});
-      continue;
-    }
-    let g = shows.get(c.showId);
-    if (!g) {
-      g = {kind: 'show', showId: c.showId, showTitle: c.showTitle || c.title, episodes: [], bytes: 0, watched: 0, next: null};
-      shows.set(c.showId, g);
-      out.push(g);
-    }
-    g.episodes.push(c);
-    g.bytes += c.sizeBytes || 0;
-    if (isWatched(c)) g.watched++;
-  }
-  for (const g of shows.values()) {
-    g.episodes.sort((a, b) => (a.season ?? 0) - (b.season ?? 0) || (a.episode ?? 0) - (b.episode ?? 0));
-    g.next = g.episodes.find(e => !isWatched(e)) || null;
-  }
-  return out;
-}
-/** "1h 12m left · 1.2 GB · Original quality · English" (a film's line, the site's). */
-export function copyLine(c: Copy & {audioLabel?: string | null}, fmt: (b: number) => string): string {
-  const left = isWatched(c) ? 'Watched' : c.duration > 0 && (c.position || 0) > 10 ? `${lengthWords(c.duration - (c.position || 0))} left` : c.duration > 0 ? lengthWords(c.duration) : null;
-  const q = c.quality ? (c.quality === 'original' ? 'Original quality' : `${c.quality}p`) : null;
-  return [left, c.sizeBytes ? fmt(c.sizeBytes) : null, q, c.audioLabel || null].filter(Boolean).join(' · ');
-}
-/** "3 episodes · 2.1 GB · 1 watched" (a show's line). */
-export const showLine = (g: {episodes: unknown[]; bytes: number; watched: number}, fmt: (b: number) => string) =>
-  [`${g.episodes.length} episode${g.episodes.length === 1 ? '' : 's'}`, g.bytes ? fmt(g.bytes) : null, g.watched ? `${g.watched} watched` : null].filter(Boolean).join(' · ');

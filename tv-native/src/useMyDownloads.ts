@@ -1,0 +1,146 @@
+// What you asked the server for, live over the socket, and what can be done with one. For the TV's page and
+// the phone's; what each line says is downloadsPage.ts.
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
+import {api, MyDownload, ProfileState} from './api';
+import {adminWord} from './authFlow';
+import {cancelQuestion} from './downloadsLogic';
+import {jobName, shareOf, whenWords} from './downloadsPage';
+import {canNavigate} from './navLock';
+import type {RootStackParamList} from './navigation';
+import {openActions, openReplace} from './overlay';
+import {isOpen, onMessage} from './realtime';
+import {showToast} from './toast';
+
+// A read that failed is asked again after these, the last one over and over.
+const AGAIN_MS = [3000, 8000, 20000, 30000];
+const FAILED = 'That did not work. Try again in a moment.';
+
+type Jobs = Map<string, MyDownload>;
+// What of a download can be seen: news that changes none of it draws nothing.
+const looks = (j: MyDownload) => [j.status, whenWords(j), Math.round((shareOf(j) || 0) * 100), j.libraryId, j.seenAt].join('|');
+
+export function useMyDownloads(profileId: string, live: boolean) {
+  const [jobs, setJobs] = useState<Jobs | null>(null);
+  const [progress, setProgress] = useState<ProfileState['progress']>();
+  const [failed, setFailed] = useState(false);
+  const wait = useRef<{n: number; timer: ReturnType<typeof setTimeout> | null}>({n: 0, timer: null}).current;
+  const read = useCallback(async () => {
+    if (wait.timer) clearTimeout(wait.timer);
+    wait.timer = null;
+    try {
+      const [list, state] = await Promise.all([api.myDownloads(profileId), api.state(profileId).catch(() => null)]);
+      wait.n = 0;
+      if (state) setProgress(state.progress);
+      setJobs(new Map(list.map(j => [j.id, j])));
+      setFailed(false);
+    } catch {
+      setFailed(true);
+      wait.timer = setTimeout(read, AGAIN_MS[Math.min(wait.n++, AGAIN_MS.length - 1)]);
+    }
+  }, [profileId, wait]);
+  const drop = useCallback(
+    (id: string) =>
+      setJobs(was => {
+        if (!was?.has(id)) return was;
+        const next = new Map(was);
+        next.delete(id);
+        return next;
+      }),
+    [],
+  );
+  useEffect(() => {
+    if (!live) return;
+    read();
+    const offs = [
+      onMessage('download_update', d => {
+        const job = d.job as MyDownload | undefined;
+        if (!job) return;
+        setJobs(was => {
+          const old = was?.get(job.id);
+          return !was || (old && looks(old) === looks(job)) ? was : new Map(was).set(job.id, job);
+        });
+      }),
+      onMessage('download_removed', d => drop(String(d.id))),
+      onMessage('welcome', read), // (the socket was away: what it missed)
+    ];
+    const poll = setInterval(() => !isOpen() && read(), 15000);
+    return () => {
+      offs.forEach(off => off());
+      clearInterval(poll);
+      if (wait.timer) clearTimeout(wait.timer);
+      wait.timer = null;
+    };
+  }, [live, read, drop, wait]);
+  return {jobs, progress, failed, read, drop};
+}
+
+/** Who says yes to a download here. */
+export function useAdmin(): string {
+  const [admin, setAdmin] = useState('the admin');
+  useEffect(() => {
+    let on = true;
+    api.serverInfo().then(i => on && setAdmin(adminWord(i.adminName)), () => {});
+    return () => {
+      on = false;
+    };
+  }, []);
+  return admin;
+}
+
+/** `again`: asks for it once more, null when that makes no sense for this one. */
+export function useDownloadActions<R extends keyof RootStackParamList>(nav: NativeStackNavigationProp<RootStackParamList, R>, profileId: string, {read, drop}: Pick<ReturnType<typeof useMyDownloads>, 'read' | 'drop'>) {
+  return useMemo(() => {
+    const forget = async (j: MyDownload) => {
+      drop(j.id);
+      try {
+        await api.downloadDismiss(j.id, profileId);
+      } catch {
+        read(); // (it is still there: shown again)
+      }
+    };
+    const retry = async (j: MyDownload) => {
+      try {
+        const {infoHash, fileIdx, type, imdbId, title, label, poster, quality} = j;
+        const fields = {infoHash, fileIdx, type, imdbId, title, label, poster, quality, sizeBytes: j.sizeBytes || 0, season: j.season || null, episode: j.episode || null, provider: j.provider || null, release: j.release || null, profile: profileId};
+        const r = await api.requestDownload(fields);
+        if (r.error) throw new Error(r.error);
+        showToast(r.alreadyAvailable ? 'It is here already' : `Looking for ${jobName(j)} again`);
+        await api.downloadDismiss(j.id, profileId).catch(() => {});
+        read();
+      } catch (e) {
+        showToast((e as Error).message || FAILED);
+      }
+    };
+    return {
+      page: (j: MyDownload) => j.imdbId && canNavigate(nav as never) && nav.push('Detail', {item: {id: j.imdbId, imdbId: j.imdbId, type: j.type === 'show' ? 'show' : 'movie', title: j.title || jobName(j), poster: j.poster || null, source: 'stream'}}),
+      play: (j: MyDownload) => {
+        if (!canNavigate(nav as never)) return;
+        if (!j.seenAt) api.downloadSeen(j.id, profileId).catch(() => {});
+        // (the library's placeholder is no name)
+        const epTitle = j.epTitle && !/^Episode \d+$/.test(j.epTitle) ? j.epTitle : undefined;
+        nav.push('Player', {id: j.libraryId!, title: jobName(j), epTitle});
+      },
+      stop: (j: MyDownload) => {
+        const ask = cancelQuestion(j);
+        const cancel = async () => {
+          try {
+            await api.downloadCancel(j.id, profileId);
+            drop(j.id);
+            showToast(`Stopped. ${jobName(j)} is not coming.`);
+          } catch (e) {
+            showToast((e as Error).message || FAILED);
+          }
+        };
+        openActions({title: `Stop getting ${jobName(j)}?`, body: ask.body, items: [{label: ask.keep, onPress: () => {}}, {label: 'Stop', danger: true, uiId: 'downloads.cancel', onPress: cancel}]});
+      },
+      forget,
+      again: (j: MyDownload) => {
+        const {replaces: old} = j;
+        const name = jobName(j);
+        if (old) return {label: 'Choose another', uiId: 'downloads.another', onPress: () => openReplace({libraryId: old.libraryId, title: name, context: {title: name, itemId: old.libraryId}})};
+        return j.infoHash && j.status !== 'declined' ? {label: 'Try again', uiId: 'downloads.retry', onPress: () => void retry(j)} : null;
+      },
+    };
+  }, [nav, profileId, read, drop]);
+}
