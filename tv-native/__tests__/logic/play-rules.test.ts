@@ -1,6 +1,6 @@
 // Aurora Play on the TV — the kit's pure rules (src/play/*.ts) give the
 // website's own answers (public/js/play/*.js), and the TV-only helpers built
-// on them (the reel's stops, a meteor's flight, the answer's run) are sound
+// on them (the reel, which only the apps have, a meteor's flight, the answer's run) are sound
 // for an Animated interpolation: stops that only go up, ends where they must.
 import * as reel from '../../src/play/reel';
 import * as tally from '../../src/play/tally';
@@ -19,7 +19,6 @@ const path = require('path');
 
 const motionStub = {reduced: () => false, tween: () => {}, EASE: {}, clamp: (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))};
 const web = {
-  reel: loadWeb('play/reel.js'),
   tally: loadWeb('play/tally.js'),
   taste: loadWeb('play/tasteread.js'),
   con: loadWeb('play/constellation.js', motionStub),
@@ -31,22 +30,6 @@ const web = {
 const rising = (xs: number[]) => xs.every((x, i) => !i || x > xs[i - 1]);
 
 describe('the reel', () => {
-  test('times are the website’s', () => {
-    expect([reel.LAND_MS, reel.RESPIN_MS, reel.HOLD_MS]).toEqual([web.reel.LAND_MS, web.reel.RESPIN_MS, web.reel.HOLD_MS]);
-  });
-
-  test('landingStrip, respinStrip, nextDraw: the website’s answers for every small hand', () => {
-    for (let n = 0; n <= 14; n++) {
-      for (let w = 0; w <= Math.max(0, n); w++) {
-        for (const len of [undefined, 2, 5, 9, 12]) {
-          expect(reel.landingStrip(n, w, len as number)).toEqual(web.reel.landingStrip(n, w, len));
-        }
-        expect(reel.nextDraw(w, n)).toBe(web.reel.nextDraw(w, n));
-        for (let to = 0; to < Math.max(1, n); to++) expect(reel.respinStrip(n, w, to)).toEqual(web.reel.respinStrip(n, w, to));
-      }
-    }
-  });
-
   test('the strip ends on the winner and a one-pick hand has one cell', () => {
     expect(reel.landingStrip(6, 2).slice(-1)).toEqual([2]);
     expect(reel.landingStrip(6, 2)).toHaveLength(9);
@@ -59,16 +42,6 @@ describe('the reel', () => {
         expect(s[0]).toBe(a);
         expect(s[s.length - 1]).toBe(reel.nextDraw(a, n));
         s.forEach((v, i) => i && expect(v).not.toBe(s[i - 1]));
-      }
-    }
-  });
-
-  test('reelPos and cellAt: the website’s curve', () => {
-    for (const last of [0, 1, 2, 8, 9.5]) {
-      for (let k = 0; k <= 40; k++) {
-        const t = k / 40;
-        expect(reel.reelPos(t, last)).toBeCloseTo(web.reel.reelPos(t, last), 12);
-        expect(reel.cellAt(reel.reelPos(t, last))).toBe(web.reel.cellAt(web.reel.reelPos(t, last)));
       }
     }
   });

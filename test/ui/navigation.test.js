@@ -26,8 +26,8 @@ const ROUTES = (lib) => ({
   "/movies": { hash: "#/movies", text: "Movies" },
   "/shows": { hash: "#/shows", text: "Shows" },
   "/list": { hash: "#/list", text: "My List" },
-  "/search": { hash: "#/search", selector: '.screen input[type="search"]' },
-  "/search/:q": { hash: "#/search/Test%20Film", lands: "#/search", selector: '.screen input[type="search"]' },
+  "/search": { hash: "#/search", selector: ".screen.finding" },
+  "/search/:q": { hash: "#/search/Test%20Film", lands: "#/search", selector: ".screen.finding", text: "Test Film One" },
   "/movie/:id": { hash: `#/movie/${lib.film1.id}`, text: "Test Film One" },
   "/show/:id": { hash: `#/show/${lib.show.id}`, selector: ".screen .episode-list", text: "Test Show" },
   "/play/:id": { hash: `#/play/${lib.film1.id}`, selector: ".player video" },
@@ -45,13 +45,16 @@ const ROUTES = (lib) => ({
   "/wrapped": { hash: "#/wrapped", selector: ".screen.wr", text: "AURORA WRAPPED" },
   "/taste": { hash: "#/taste", text: "What's your taste?" },
   "/taste/list": { hash: "#/taste/list", text: "What do you love?" },
-  "/pick": { hash: "#/pick" },
+  "/choose": { hash: "#/choose", text: "Help me choose" },
+  "/pick": { hash: "#/pick", lands: "#/choose" },
+  "/surprise": { hash: "#/surprise", lands: "#/choose" },
+  "/ai": { hash: "#/ai", lands: "#/search" },
   "/new": { hash: "#/new", text: "New in Aurora" },
   // household recommendations: the Show all page, and its "You sent" tab
-  "/household": { hash: "#/household", text: "Recommended by your household" },
+  "/household": { hash: "#/household", text: "From people you know" },
   "/household/sent": { hash: "#/household/sent", text: "You sent" },
   // a franchise in order (the curated list ships with the server)
-  "/franchise/:id": { hash: "#/franchise/toy-story", selector: ".screen .fr-entries", text: "Toy Story 2" },
+  "/franchise/:id": { hash: "#/franchise/toy-story", selector: ".screen .grids .card", text: "Toy Story 2" },
   // the Calendar: a profile with nothing in its list says how to fill it
   "/calendar": { hash: "#/calendar", text: "Add films and shows to My List" },
   // a pairing code nobody issued
@@ -199,16 +202,15 @@ ui.test("Back while a title page is still loading leaves one screen: the one Bac
   await page.waitForFunction(() => /^#\/movie\//.test(location.hash));
   await page.goBack();
   await page.waitForFunction(() => location.hash === "#/search");
-  await waitForScreen(page, { selector: '.screen input[type="search"]' });
+  await waitForScreen(page, { selector: ".screen.finding" });
   release(); // the title page's answer arrives after Search is up
   await page.waitForTimeout(1500);
   await page.unroute(`**/api/item/${lib.film1.id}*`);
-  assert.equal(await page.locator('.screen input[type="search"]').count(), 1, "one Search box");
   assert.equal(await page.locator("#app .screen").count(), 1, "one screen in #app");
   assert.equal(await page.locator("#app .detail-hero, #app .detail-head").count(), 0, "the late title page is not drawn");
   // and the Search that stayed works
-  await page.locator('.screen input[type="search"]').fill("test film");
-  await page.waitForSelector("#app .screen > .grid .card");
+  await page.locator("#find").fill("test film");
+  await page.waitForSelector("#app .find-best .btn-primary");
 });
 
 ui.run({ concurrency: 2 });

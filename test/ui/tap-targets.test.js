@@ -124,12 +124,12 @@ ui.test("phone: every control on the main screens answers a finger in at least 4
   assert.deepEqual(bad, [], `controls a finger can miss:\n${bad.join("\n")}`);
 });
 
-ui.test("phone: the search box's ✕ answers in 40×40 next to the microphone", { viewport: PHONE }, async ({ page, goto, signIn, freshProfile }) => {
+ui.test("phone: the search field's ✕ answers in 40×40 next to the microphone", { viewport: PHONE }, async ({ page, goto, signIn, freshProfile }) => {
   await signIn(await freshProfile());
   await goto("#/search");
-  await page.locator(".search-box input").first().fill("tes");
-  await page.locator(".search-clear:not(.hidden)").waitFor();
-  const short = (await shortTargets(page)).filter((t) => /search-clear/.test(t.cls));
+  await page.locator("#find-own").fill("tes");
+  await page.locator('.find-field [data-ui="search.clear"]').waitFor();
+  const short = (await shortTargets(page)).filter((t) => /icon-btn|search-mic/.test(t.cls));
   assert.deepEqual(short, [], say(short));
 });
 

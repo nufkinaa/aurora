@@ -67,7 +67,7 @@ const SCREENS = (lib) => [
   ["Taste list", "#/taste/list"],
   ["Recommended", "#/household"],
   ["You sent", "#/household/sent"],
-  ["AI pick", "#/pick"],
+  ["Help me choose", "#/choose"],
   ["Requests", "#/requests"],
 ];
 

@@ -5,7 +5,7 @@ import { el, icons, toast, emptyState, restoreScrollY, releaseInView, viewWidth 
 import { loadLibrary, watchState, audienceKey } from "../state.js";
 import { api } from "../api.js";
 import { card } from "../components.js";
-import { titleGrid, quickList, repaintQuick } from "../grid.js";
+import { titleGrid, quickList, repaintQuick, glide } from "../grid.js";
 import { warmMyList } from "../cardmenu.js";
 import { openMenu } from "../menu.js";
 import { onMessage } from "../ws.js";
@@ -220,12 +220,24 @@ const browse = (type) => async (root) => {
   const onList = () => repaintQuick(grid.box);
   addEventListener("aurora-mylist", onList);
   // Something arrived on the server while the page is open: its poster gets its
-  // tick where it is. Nothing moves.
+  // tick where it is. Only a page of what is here takes it in (at its top, while
+  // nobody has scrolled), and lets go of what is gone.
   const off = onMessage("library_updated", async () => {
     let l;
     try { l = await loadLibrary(true); } catch { return; }
     if (!screen.isConnected) return;
     known(type === "show" ? l.shows : l.movies);
+    if (hereOnly()) {
+      const now = locals();
+      const has = (list, i) => list.some((x) => x.id === i.id);
+      const gone = grid.items.filter((i) => !has(now, i));
+      const more = scrollY < 40 ? now.filter((i) => !has(grid.items, i)) : [];
+      if (!gone.length && !more.length) return;
+      if (!grid.items.length) return lay();
+      glide(grid.box, () => { for (const i of gone) grid.drop(i); for (const i of more) grid.put(i, now.indexOf(i)); });
+      if (!grid.items.length) lay();
+      return;
+    }
     for (const i of [...grid.items]) if (i.source === "stream" && own(i)) grid.swap(i, asCard(i));
   });
   return () => {

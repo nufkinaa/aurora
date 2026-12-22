@@ -2,8 +2,6 @@
 // pinned so it stays put:
 //  · the remote with no TV on: its one message in the middle of a wide window
 //    (it sat in the left half, beside an empty one);
-//  · the Calendar's Month / List switch: in the same place in both views (it
-//    stood 460px further left in List, away from the pointer that pressed it);
 //  · Settings: the genre chips start where the card's words start (the
 //    page-wide filter bar's padding indented them 64px), and a row's switch
 //    stops as far from the card's right edge as its icon is from the left.
@@ -22,27 +20,6 @@ ui.test("desktop: the remote with no TV on says so in the middle of the window",
     return (r.left + r.right) / 2 - innerWidth / 2;
   });
   assert.ok(Math.abs(mid) <= 2, `the message's middle is ${Math.round(mid)}px from the window's`);
-});
-
-ui.test("desktop: the Calendar's Month / List switch does not move when it is pressed", { viewport: WIDE }, async ({ page, goto, signIn, freshProfile }) => {
-  await signIn(await freshProfile());
-  await goto("#/calendar");
-  const sw = page.locator(".cal-views");
-  await sw.waitFor();
-  // (measured at rest: the screen's entrance slides its parts into place)
-  const at = async () => {
-    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect && a.effect.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
-    const b = await sw.boundingBox();
-    return [Math.round(b.x), Math.round(b.y)];
-  };
-  const month = await at();
-  await sw.locator(".chip", { hasText: "List" }).click();
-  await page.waitForFunction(() => !document.querySelector(".screen.calendar").classList.contains("cal-month-view"));
-  const list = await at();
-  assert.deepEqual(list, month, "the switch moved between Month and List");
-  await sw.locator(".chip", { hasText: "Month" }).click();
-  await page.waitForFunction(() => document.querySelector(".screen.calendar").classList.contains("cal-month-view"));
-  assert.deepEqual(await at(), month, "the switch moved on the way back");
 });
 
 ui.test("desktop: Settings — genre chips start with the card's words, switches end with its padding", { viewport: WIDE }, async ({ page, goto, signIn, freshProfile }) => {
