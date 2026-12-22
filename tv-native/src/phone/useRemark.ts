@@ -15,8 +15,8 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {AccessibilityInfo, Animated, AppState} from 'react-native';
 import {fetchRemark, remarkNow, Remark} from '../remark';
 
-export const SWAP_QUICK_MS = 120;
-export const SWAP_FADE_MS = 180;
+const SWAP_QUICK_MS = 120;
+const SWAP_FADE_MS = 180;
 
 /** What the first frame says: the held or a local line; for a kids profile only a held server line. */
 export function firstLine(profileId: string, kids: boolean, now: number = Date.now()): string {

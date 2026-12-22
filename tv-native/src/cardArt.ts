@@ -13,8 +13,8 @@ export const COMPACT_H = 174;
 export const FRAME_W = 212;
 export const FRAME_H = 119;
 
-export type CardShape = {wide?: boolean; frame?: boolean; compact?: boolean};
-export type CardArt = {
+type CardShape = {wide?: boolean; frame?: boolean; compact?: boolean};
+type CardArt = {
   isEpisode: boolean;
   landscape: boolean;
   /** The server cuts the moment you stopped on (a frame card mid-way). */

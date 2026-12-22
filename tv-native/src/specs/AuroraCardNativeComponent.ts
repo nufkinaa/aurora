@@ -21,7 +21,7 @@ export type ImageFailedEvent = Readonly<{
 /** A slow round (30 s / 120 s / 480 s) expired: back to the first address, tile gone. */
 export type ImageRetryEvent = Readonly<{uri: string; round: CT.Int32}>;
 
-export interface NativeProps extends ViewProps {
+interface NativeProps extends ViewProps {
   // The picture: absent → the tile.
   uri?: string;
   // JSON of the source's headers ({X-Session, X-Profile}), '' when none.

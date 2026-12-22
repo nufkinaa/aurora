@@ -1,4 +1,4 @@
-// [household] "Recommended by your household" — the Show all page (the
+// [household] "From people you know" — the Show all page (the
 // website's #/household).
 //
 //   For you   every title the household recommended to this profile, in the

@@ -18,8 +18,8 @@ import {tween, useValue} from './anim';
 
 export const CURTAIN_SRC = require('../assets/play-curtain.png');
 
-export type Mood = 'green' | 'gold' | 'rose' | 'violet' | 'teal';
-export const MOOD_TINT: Record<Mood, string> = {
+type Mood = 'green' | 'gold' | 'rose' | 'violet' | 'teal';
+const MOOD_TINT: Record<Mood, string> = {
   green: '#5cf5b8',
   gold: '#ffcd60',
   rose: '#ff86d0',

@@ -12,7 +12,7 @@ export const fmtBytes = (b?: number) => {
   const gb = b / 1024 ** 3;
   return gb >= 1 ? `${gb.toFixed(1)} GB` : `${Math.round(b / 1024 ** 2)} MB`;
 };
-export const when = (iso?: string | null) => {
+const when = (iso?: string | null) => {
   const t = Date.parse(iso || '');
   if (!Number.isFinite(t)) return '';
   const d = Date.now() - t;
@@ -26,7 +26,7 @@ export const when = (iso?: string | null) => {
   const day = new Date(t);
   return `${day.getDate()} ${MONTHS[day.getMonth()]}`;
 };
-export const eta = (j: MyDownload) => {
+const eta = (j: MyDownload) => {
   // the server's own figure first (its speed is smoothed and this file's share)
   const known = typeof j.etaSec === 'number' && Number.isFinite(j.etaSec) ? j.etaSec : null;
   if (known == null && (!j.sizeBytes || !j.downloadSpeed)) return '';

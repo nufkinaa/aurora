@@ -39,13 +39,13 @@ const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? o
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 // "March 4" from a day ("2026-03-04"), or nothing when it is not a date
-export const shortDay = (iso: string | null | undefined): string => {
+const shortDay = (iso: string | null | undefined): string => {
   if (!iso) return '';
   const d = new Date(`${String(iso).slice(0, 10)}T12:00:00`);
   return isNaN(d.getTime()) ? '' : `${MONTHS[d.getMonth()]} ${d.getDate()}`;
 };
 // "March 4, 2026" from the server's `since` (a time or a date)
-export const longDay = (since: string | number | null | undefined): string => {
+const longDay = (since: string | number | null | undefined): string => {
   if (since == null || since === '') return '';
   const d = new Date(since);
   return isNaN(d.getTime()) ? '' : `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
@@ -247,7 +247,7 @@ export const storyOf = (w: WrappedStats, rawName: string | null | undefined, kid
 // entry of `beats` is when (ms from its opening) the next piece arrives. `ms`
 // is when the story moves on by itself; 0 = it never does (the finale).
 // Under calm the screen shows every chapter at ALL and keeps no clock.
-export type Plan = {ms: number; beats: number[]};
+type Plan = {ms: number; beats: number[]};
 export const ALL = 99;
 // the beat of the viewer-type chapter at which the card has turned: the burst
 export const BURST_BEAT = 2;

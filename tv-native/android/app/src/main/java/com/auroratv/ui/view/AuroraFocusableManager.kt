@@ -47,7 +47,7 @@ class AuroraFocusableManager : ReactViewManager() {
   fun setShadowSpread(view: ReactViewGroup, v: Double) { f(view).shadowSpread = v }
 
   @ReactProp(name = "shadowColor", customType = "Color", defaultInt = 0)
-  fun setShadowColor(view: ReactViewGroup, v: Int) { f(view).shadowColor = v }
+  override fun setShadowColor(view: ReactViewGroup, v: Int) { f(view).shadowColor = v }
 
   @ReactProp(name = "light")
   fun setLight(view: ReactViewGroup, v: Boolean) { f(view).light = v }

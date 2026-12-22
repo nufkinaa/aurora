@@ -147,7 +147,7 @@ const Slide = React.memo(function Slide({item, w, h, top, land, noKicker, foot, 
 /** Held upright, the billboard starts under the top buttons and the greeting rides on the top
  *  of its picture (elia 2026-11-10, the website's iphone-home: "A"). Everything hangs off the real
  *  insets: the buttons' row starts at the status bar / cut-out (useBarTop), the slab 10 under it. */
-export const slabTop = (barTop: number) => barTop + TOP_BAR_H + 10;
+const slabTop = (barTop: number) => barTop + TOP_BAR_H + 10;
 /** The greeting's step-down as room runs out (the site's data-room): 2 = the remark in up to two
  *  lines, 1 = one, 0 = none, -1 = (the title is two lines at most already), -2 = no Film/Series tag. */
 type Room = 2 | 1 | 0 | -1 | -2;

@@ -21,7 +21,7 @@
 import {api} from '../api';
 import {setPlayerTuning} from '../av';
 
-export type Tuning = {
+type Tuning = {
   startBufferMs: number;
   rebufferMs: number;
   resumeAtSource: boolean;

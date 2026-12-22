@@ -20,7 +20,7 @@ import {BTN, colors, CTL_ON, DISABLED, E, E_EDGE, E_WORDS, radius, RG_BODY, RG_E
 import GlassRim from './GlassRim';
 import {useCtlFill} from './Surface';
 
-export type BtnSize = 'L' | 'M' | 'S';
+type BtnSize = 'L' | 'M' | 'S';
 
 type Base = {
   label: string;
@@ -129,26 +129,6 @@ export function GlassButton({label, icon, onPress, onLongPress, busy, disabled, 
         {label}
       </Text>
       {busy && !icon ? <Over color={ink} /> : null}
-    </Tap>
-  );
-}
-
-/** A word that acts, with no body: "More", "Clear", "Not now" under a sheet's buttons. Its press
- *  area is a full 44 dp tall whatever the word's size. */
-export function QuietButton({label, onPress, disabled, style, uiId, testID, a11yLabel, danger}: Base & {danger?: boolean}) {
-  return (
-    <Tap
-      uiId={uiId}
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={a11yLabel || label}
-      accessibilityState={{disabled: !!disabled}}
-      onPress={onPress}
-      disabled={disabled}
-      style={[s.quiet, disabled && s.disabled, style]}>
-      <Text style={[s.quietText, danger && {color: colors.danger}]} numberOfLines={1} maxFontSizeMultiplier={WORD_MAX}>
-        {label}
-      </Text>
     </Tap>
   );
 }

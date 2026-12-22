@@ -108,7 +108,7 @@ registerProfileCache('phone/screens/Pick', () => {
 });
 
 /** "6 films for “…”" — pickforme.js's status line, word for word. */
-export function statusLine(n: number, kind: Kind, vibe: string, cached: boolean, era: string, length: string): string {
+function statusLine(n: number, kind: Kind, vibe: string, cached: boolean, era: string, length: string): string {
   const noun = kind === 'show' ? (n === 1 ? 'show' : 'shows') : n === 1 ? 'film' : 'films';
   return (
     `${n} ${noun} for “${vibe}”` +

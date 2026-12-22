@@ -50,13 +50,13 @@ export const fontSize = {
 
 // pageX and pageY are the TV's safe inset, 5 % of a 960 x 540 dp panel: some sets crop the edges.
 // contentLeft is the closed rail plus 12.
-export const spacing = {
+const spacing = {
   xs: 4, sm: 8, md: 14, lg: 20, xl: 32,
   pageX: 48, pageY: 27, contentLeft: 84,
 };
 
 // The left rail: closed, and open over the page. `feather` is how far its right edge bleeds into the page.
-export const nav = {
+const nav = {
   rail: 72,
   railOpen: 246,
   feather: 72,
@@ -79,7 +79,7 @@ export const EASE = Easing.bezier(...motion.ease);
 
 // The focused element: a ring that fades in, and a scale on a spring with a small overshoot. Quick enough
 // for a held arrow (some 20 moves a second).
-export const focus = {
+const focus = {
   borderWidth: 3,
   // a card's; an element that differs passes its own `scaleTo` (a full-width row 1.01)
   scale: 1.055,
@@ -95,11 +95,11 @@ export const card = {tile: ["#1b1930", "#100f1c"]};
 
 // What a clipping container must leave around a focused card (its scale, rise and shadow). Too much costs
 // some height; too little cuts the ring. Nothing sideways: a clipped dark shadow does not show.
-export const CLEARANCE = {above: 28, below: 61};
+const CLEARANCE = {above: 28, below: 61};
 
 // The margins that give the clearance back. A plain View can carry them; a recycled list cell cannot, so a
 // vertical list spends the clearance as contentContainer padding and is that much taller.
-export const CANCEL = {top: -23, bottom: -53};
+const CANCEL = {top: -23, bottom: -53};
 
 // Panels do not agree on a dp size (960 x 540 on most, 1280 x 720 or 1920 x 1080 on some): the big blocks are
 // shares of the window, never constants.

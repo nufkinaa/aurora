@@ -29,7 +29,7 @@ import Empty from '../ui/Empty';
 import {onReselect} from '../tabs';
 import {colors, GUTTER} from '../theme';
 
-export function BrowseScreen({kind, pushed}: {kind: 'movie' | 'show'; pushed?: boolean}) {
+function BrowseScreen({kind, pushed}: {kind: 'movie' | 'show'; pushed?: boolean}) {
   const bar = useSolidBar();
   const navigation = usePNav();
   const {profileId} = useApp();

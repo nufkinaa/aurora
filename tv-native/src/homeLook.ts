@@ -6,7 +6,7 @@ import type {Look} from './homeMerge';
 import {Layout, visibleBetween} from './homeLayout';
 import {restWindow, rowWindow, RowGeom} from './rowWindow';
 
-export type LookInput = {
+type LookInput = {
   rows: {id: string; items: unknown[]}[];
   layout: Layout;
   /** How far the column has slid up, dp (≥ 0). */

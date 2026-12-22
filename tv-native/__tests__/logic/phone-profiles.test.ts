@@ -1,7 +1,6 @@
 // The phone's profile pages say and check what the website says and checks
 // (login.js signupView, profiles.js profileModal, preferences.js pickPhoto).
 import {
-  adminOr,
   AVATARS,
   COLORS,
   EDIT,
@@ -17,13 +16,6 @@ import {
   profileLine,
   refusal,
 } from '../../src/phone/profiles';
-
-describe('who runs the server', () => {
-  test('"the admin" until the server says', () => {
-    expect(adminOr('')).toBe('the admin');
-    expect(adminOr(' Elia ')).toBe('Elia');
-  });
-});
 
 describe('edit profile (profiles.js profileModal)', () => {
   const base = {name: 'Dana', avatar: '🦊', color: '#8b7bff', email: 'd@x.io', emailWas: 'd@x.io', newPassword: '', kids: false};

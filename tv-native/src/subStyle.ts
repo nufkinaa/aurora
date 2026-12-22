@@ -18,12 +18,12 @@
 // Until 2026-10-19 this box kept `cueSize` (S/M/L) and `cueBackground`
 // (on/off) for everyone (storage.ts). styleFromDevice turns those into a
 // person's choices the first time that person is seen after the update.
-export type SubSize = 'S' | 'M' | 'L' | 'XL';
-export type SubColor = 'white' | 'yellow' | 'cyan' | 'green';
-export type SubBg = 'none' | 'shadow' | 'outline' | 'box';
-export type SubOpacity = 25 | 50 | 75 | 100;
-export type SubWeight = 'normal' | 'bold';
-export type SubPos = 'lower' | 'raised';
+type SubSize = 'S' | 'M' | 'L' | 'XL';
+type SubColor = 'white' | 'yellow' | 'cyan' | 'green';
+type SubBg = 'none' | 'shadow' | 'outline' | 'box';
+type SubOpacity = 25 | 50 | 75 | 100;
+type SubWeight = 'normal' | 'bold';
+type SubPos = 'lower' | 'raised';
 export type SubStyle = {
   subSize: SubSize;
   subColor: SubColor;
@@ -114,7 +114,7 @@ export const CUE_PX: Record<SubSize, number> = {S: 18, M: 24, L: 32, XL: 40};
 // The outline: the text drawn this many dp out in black, in eight directions,
 // under the coloured text (Android draws one shadow per Text, so an outline is
 // eight dark copies — the cue layer only re-renders when the cue changes).
-export const OUTLINE_DP = 2;
+const OUTLINE_DP = 2;
 export const OUTLINE_OFFSETS: [number, number][] = [
   [-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1],
 ].map(([x, y]) => [x * OUTLINE_DP, y * OUTLINE_DP] as [number, number]);
@@ -142,6 +142,6 @@ export const cueLook = (style: Partial<SubStyle>): CueLook => {
 // CUE_BOTTOM_PLAIN), lifted above the bottom bar while it shows. "raised": at
 // least RAISED_SHARE of the screen's height up, whichever is higher — the
 // site's raised cue sits at 80 % of the picture, i.e. 20 % up from its foot.
-export const RAISED_SHARE = 0.2;
+const RAISED_SHARE = 0.2;
 export const cueBottomFor = (pos: SubPos, lowerBottom: number, screenH: number): number =>
   pos === 'raised' && screenH > 0 ? Math.max(lowerBottom, Math.round(screenH * RAISED_SHARE)) : lowerBottom;

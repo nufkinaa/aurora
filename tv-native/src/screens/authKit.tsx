@@ -53,7 +53,7 @@ export const A = {
   mint: '#3fd8a4',
   notice: '#f0c67e',
 };
-export const R = {control: 12, panel: 20};
+const R = {control: 12, panel: 20};
 // the site's --g-fill (glass.css): the sheen on a glass surface
 const G_FILL = 'linear-gradient(135deg, rgba(255,255,255,0.09) 0%, rgba(255,255,255,0.025) 55%, rgba(255,255,255,0.06) 100%)';
 const MAIN_FILL = 'linear-gradient(115deg, rgb(63,216,164) 0%, rgb(127,140,255) 90%)';
@@ -67,7 +67,7 @@ function useMountValue<T>(v: T): T {
 
 /** The TV was asked for less movement (Settings → Accessibility → Remove animations):
  *  no focus scale on these screens, nothing slides. */
-export function useReducedMotion() {
+function useReducedMotion() {
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
     let live = true;

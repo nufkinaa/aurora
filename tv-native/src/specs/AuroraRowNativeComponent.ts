@@ -4,7 +4,7 @@
 import {codegenNativeComponent} from 'react-native';
 import type {CodegenTypes as CT, HostComponent, ViewProps} from 'react-native';
 
-export interface NativeProps extends ViewProps {
+interface NativeProps extends ViewProps {
   // One card plus the gap after it, dp.
   step?: CT.WithDefault<CT.Double, 0>;
   // Cards left of the focused one once sliding.

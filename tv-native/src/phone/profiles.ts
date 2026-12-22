@@ -14,17 +14,12 @@ export const COLORS = ['#e05f2c', '#8b7bff', '#2c9fe0', '#38b26c', '#d94f8a', '#
 
 // routes/profiles.js MIN_PASSWORD (and the site's MIN_PW)
 export const MIN_PW = 4;
-// the photo route's raw-body limit (express.raw "2mb")
-export const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
 // the field lengths the site's inputs allow
 export const MAX = {name: 24, username: 24, email: 80, note: 200} as const;
 
 /** profiles.js kidsLabel */
 export const kidsLabel = (kids: {maxAge: number} | null | undefined) =>
   !kids ? '' : kids.maxAge === 0 ? 'all-ages titles only' : `titles up to ${kids.maxAge}+`;
-
-/** What the site calls whoever runs the server until /api/server-info says (state.js). */
-export const adminOr = (name: string | null | undefined) => (name && name.trim()) || 'the admin';
 
 // ---------------- request access ----------------
 // [auth-round] The request-access form and its words moved to phone/auth (rules.ts W,
@@ -69,7 +64,7 @@ export const editRow = (kids: boolean) =>
 export const profileLine = (p: {hasPassword?: boolean; kids?: {maxAge: number} | null} | null) =>
   !p ? '' : p.kids ? `Kids · Children mode · ${kidsLabel(p.kids)}` : p.hasPassword ? 'Password protected' : 'No password set';
 
-export type EditPlan = {
+type EditPlan = {
   /** what is wrong before anything is sent ('name' = the name is empty: focus it) */
   problem: 'name' | string | null;
   fields: {name: string; avatar: string; color: string};
@@ -118,7 +113,6 @@ export const PHOTO = {
   backToEmoji: 'Back to the emoji',
   removeFailed: "Couldn't remove it",
   failed: 'Upload failed',
-  tooBig: '2MB max — pick a smaller image',
   noPicker: "This phone can't pick a photo here.",
 } as const;
 export const photoRow = (hasImage: boolean) => (hasImage ? 'Change photo' : 'Upload a photo');

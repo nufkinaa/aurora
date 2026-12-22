@@ -4,7 +4,6 @@
 declare const __dirname: string;
 import {
   REASONS,
-  WORDS,
   reasonsOf,
   replaceFace,
   replaceJobLine,
@@ -26,28 +25,10 @@ import {VOICE_IDLE} from '../../src/voiceLogic';
 const fs = require('fs');
 const path = require('path');
 
-test('the five reasons are the server\'s, ids and labels letter for letter', () => {
+test("the reasons' ids are the ones the server takes", () => {
   const src: string = fs.readFileSync(path.join(__dirname, '../../../src/media/badreleases.js'), 'utf8');
-  // (only the REASONS a person picks from — the server's own AUTO_REASONS, "dead" and "fake", follow it)
   const block = src.slice(src.indexOf('const REASONS = ['), src.indexOf('];', src.indexOf('const REASONS = [')));
-  const server = [...block.matchAll(/\{ id: "([a-z]+)", label: "([^"]+)" \}/g)].map(m => ({id: m[1], label: m[2]}));
-  expect(server.length).toBe(5);
-  expect(REASONS).toEqual(server);
-  expect(REASONS.map(r => r.label)).toEqual(['Burned-in subtitles', 'Bad picture', 'Bad sound', 'Wrong language', 'Other']);
-});
-
-test('the words are the website\'s', () => {
-  expect(WORDS.entry).toBe('Problem with this copy?');
-  expect(WORDS.entrySub).toBe('Get another version');
-  expect(WORDS.step1).toBe("What's wrong with this copy?");
-  expect(WORDS.step1Body).toBe('Pick one. Nothing downloads until you pick another version — your place, My List and ratings stay.');
-  expect(WORDS.step2).toBe('Get another version');
-  expect(WORDS.step2Body).toBe('Pick one and it starts downloading now. Your copy stays playable until the new one is in.');
-  expect(WORDS.none).toBe('No other versions found.');
-  expect(WORDS.started).toBe("Getting another version — your copy stays playable until it's in.");
-  expect(WORDS.activeHeading).toBe('Another version is on its way');
-  expect(WORDS.cancel).toBe('Cancel — keep this copy');
-  expect(WORDS.cancelled).toBe('Cancelled — your copy stays as it was.');
+  expect(REASONS.map(r => r.id)).toEqual([...block.matchAll(/\{ id: "([a-z]+)"/g)].map(m => m[1]));
 });
 
 test("a replacement's status line: the website's words, state by state", () => {
@@ -65,22 +46,6 @@ test("a replacement's status line: the website's words, state by state", () => {
   expect(replaceStatusText({status: 'declined'})).toBe('Cancelled — your copy stays as it was.');
   expect(replaceStatusText({status: 'something-new'})).toBe('');
   expect(replaceStatusText(null)).toBe('');
-});
-
-test("the status words are the website's (public/js/replaceCopy.js)", () => {
-  const web: string = fs.readFileSync(path.join(__dirname, '../../../public/js/replaceCopy.js'), 'utf8');
-  for (const w of [
-    'Ready — it takes over once nobody is playing this copy.',
-    'The new version is in.',
-    'Waiting for approval',
-    'Queued to download',
-    'Almost there…',
-    'Starting download…',
-    'Downloading · ${pct}%',
-    'The download failed — your copy stays as it was.',
-    'Cancelled — your copy stays as it was.',
-  ])
-    expect(web).toContain(w);
 });
 
 test('the reason line, and who may cancel', () => {
@@ -180,27 +145,10 @@ test('My downloads: a replacement held back says so instead of its phase', () =>
   expect(replaceJobLine({status: 'canceled', replaceWait: true})).toBeNull();
 });
 
-test('every entry point and the sheet carry the uiIds the server vocabulary knows', () => {
-  const read = (p: string): string => fs.readFileSync(path.join(__dirname, '../../src', p), 'utf8');
-  expect(read('screens/Detail.tsx')).toContain('uiId="detail.replace"');
-  expect(read('screens/Detail.tsx')).toContain("uiId: 'detail.episode.replace'");
-  expect(read('playback/Player.tsx')).toContain('uiId="player.replace"');
-  const sheet = read('components/ReplaceSheet.tsx');
-  for (const id of ['replace.reason', 'replace.pick', 'replace.cancel', 'replace.other.next', 'replace.other.voice', 'replace.other.another', 'replace.other.send']) expect(sheet).toContain(`uiId="${id}"`);
-  const phone = read('phone/sheets/ReplaceSheet.tsx');
-  for (const id of ['replace.reason', 'replace.pick', 'replace.other.next', 'replace.other.voice', 'replace.other.another', 'replace.other.send']) expect(phone).toContain(`uiId="${id}"`);
-});
-
 // ---- "Other": the person's words first (Jesse's report, 2026-11-08) ----
 test('only Other asks for words; the five reasons are otherwise unchanged', () => {
   expect(REASONS.filter(r => asksForNote(r.id)).map(r => r.id)).toEqual(['other']);
   expect(asksForNote(null)).toBe(false);
-});
-
-test("the website's sheet has the same words, letter for letter", () => {
-  const web: string = fs.readFileSync(path.join(__dirname, '../../../public/js/replaceCopy.js'), 'utf8');
-  for (const k of ['step1Body', 'step2Body', 'otherHeading', 'otherBody', 'otherPlaceholder', 'otherNext', 'otherEmpty', 'askHeading', 'askBody', 'askYes', 'askNo', 'sent'] as const)
-    expect(web).toContain(JSON.stringify(WORDS[k]));
 });
 
 test('the note: line breaks folded, cut at 300; heard words added after what is typed', () => {

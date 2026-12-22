@@ -200,7 +200,7 @@ export const patchMe = (profileId: string, patch: Partial<Profile>) => {
 // ---- what the viewer last picked in the player, on the PROFILE ----
 // The site's profilePick / rememberPick (public/js/screens/player.js): the
 // dub's language and the subtitle choice ride the profile to every device.
-export type PickKey = 'audioLang' | 'subPick';
+type PickKey = 'audioLang' | 'subPick';
 export const profilePick = (profileId: string, key: PickKey): string | null => {
   const v = cache.get(profileId)?.prefs?.[key];
   return typeof v === 'string' && v ? v : null;

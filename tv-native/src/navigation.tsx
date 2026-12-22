@@ -10,7 +10,6 @@ import Night from './components/Night';
 import Overlays from './components/Overlays';
 import {HeroItem, TorrentPlayItem} from './api';
 import {navRef} from './rootNav';
-import {track} from './usage';
 import {routeStarted} from './routeTiming';
 import {frameScreen} from './perfTier';
 import {focusJustMoved} from './focus';
@@ -93,7 +92,7 @@ export type RootStackParamList = {
   Downloads: undefined;
   Taste: undefined;
   Wrapped: undefined;
-  // [household] "Recommended by your household" — Show all (`tab`: which one opens)
+  // [household] "From people you know" — Show all (`tab`: which one opens)
   Household: {tab?: 'forYou' | 'sent'} | undefined;
   // [group-pick] "What do we watch tonight?" — `code`: join that session as the room's screen
   GroupPick: {code?: string} | undefined;

@@ -2,7 +2,7 @@
 // enforces (src/lib/passrules.js; the website's public/js/passrules.js says
 // the same). PURE - no imports, tested in specs.
 export const MIN_PASSWORD = 4;
-export const MAX_PASSWORD = 128;
+const MAX_PASSWORD = 128;
 
 /** The rule, in words, for the help line under a new-password field. */
 export const PASSWORD_HELP = `At least ${MIN_PASSWORD} characters. Longer is stronger.`;
@@ -21,7 +21,7 @@ const COMMON = new Set([
   'aurora', 'netflix', 'movies', 'cinema', '1234', '12345', 'pass', 'test', 'asdf', 'asdfgh', 'zxcvbn',
 ]);
 
-export type Strength = {score: 0 | 1 | 2 | 3 | 4; label: 'Too short' | 'Weak' | 'Okay' | 'Good' | 'Strong'};
+type Strength = {score: 0 | 1 | 2 | 3 | 4; label: 'Too short' | 'Weak' | 'Okay' | 'Good' | 'Strong'};
 const LABELS: Strength['label'][] = ['Too short', 'Weak', 'Okay', 'Good', 'Strong'];
 
 /** A hint, never a rule: length counts most, then variety; a common word or

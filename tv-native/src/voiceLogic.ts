@@ -15,8 +15,8 @@
 //   - what to tell the person (voiceMessage), in the same words on both.
 
 export type VoiceLang = 'he' | 'en';
-export type VoicePref = 'auto' | VoiceLang;
-export type VoiceError =
+type VoicePref = 'auto' | VoiceLang;
+type VoiceError =
   | 'denied'
   | 'blocked'
   | 'unavailable'
@@ -28,7 +28,7 @@ export type VoiceError =
   | 'language'
   | 'failed'
   | 'cancelled';
-export type VoicePhase = 'idle' | 'starting' | 'listening' | 'heard' | 'error';
+type VoicePhase = 'idle' | 'starting' | 'listening' | 'heard' | 'error';
 export type VoiceState = {
   phase: VoicePhase;
   lang: VoiceLang;

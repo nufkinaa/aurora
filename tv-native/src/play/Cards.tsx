@@ -7,7 +7,7 @@ import {layerAt, platesOf} from './deck';
 import {Star} from './Star';
 import {PLAY} from './tokens';
 
-export const SHADE_SRC = require('../assets/play-shade.png');
+const SHADE_SRC = require('../assets/play-shade.png');
 export const BACK_SRC = require('../assets/play-back.png');
 
 // LOVE / NOPE / YES / NO / MAYBE: thick, tilted, in the answer's colour, on a

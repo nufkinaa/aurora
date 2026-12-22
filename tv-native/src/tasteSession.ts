@@ -24,7 +24,7 @@ export type TasteCard = {
   line?: string;
 };
 export type Verdict = 'love' | 'nope' | 'skip';
-export type Entry = {card: TasteCard; verdict: Verdict; was: Verdict | null; settled: boolean};
+type Entry = {card: TasteCard; verdict: Verdict; was: Verdict | null; settled: boolean};
 
 export const KEEP = 4;
 

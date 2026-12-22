@@ -33,7 +33,7 @@ export type PhoneWrapped = WrappedStats & {
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
 // the dates as the website writes them (the phone's own locale: "17 January 2026")
-export const sinceText = (since: WrappedStats['since']): string => {
+const sinceText = (since: WrappedStats['since']): string => {
   if (since == null || since === '') return '';
   try {
     const d = new Date(since);
@@ -223,7 +223,7 @@ export const roasts = (c: Ctx) => ({
 export const FINALE = {eyebrow: "That's a wrap", title: 'Your year in the sky, ', gold: 'in one picture.', share: 'Share', replay: 'Replay', all: 'All the numbers'};
 
 // ---------- the clock and what a screen reader hears ----------
-export type ChapterInfo = {label: string; ms: number; hold?: boolean; say: string};
+type ChapterInfo = {label: string; ms: number; hold?: boolean; say: string};
 export const chapterInfo = (id: Chapter, c: Ctx): ChapterInfo => {
   const w = c.w;
   switch (id) {

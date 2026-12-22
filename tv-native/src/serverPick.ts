@@ -51,7 +51,7 @@ export const FIRST_BUDGET_MS = 4500;
 /** The second look does not start earlier than this after the first began. */
 export const RETRY_NOT_BEFORE_MS = 600;
 /** …and is not worth starting with less than this left of the budget. */
-export const RETRY_MIN_MS = 1000;
+const RETRY_MIN_MS = 1000;
 
 /** http to a private or loopback IPv4 address: the house server, a QA PC. */
 export const isLanUrl = (url: string) =>
@@ -59,7 +59,7 @@ export const isLanUrl = (url: string) =>
 
 export const pingBudget = (url: string) => (isLanUrl(url) ? LAN_PING_MS : INTERNET_PING_MS);
 
-export type PickDeps = {
+type PickDeps = {
   /** True when `url` answered inside `timeoutMs`. Never rejects, never takes
    *  longer than `timeoutMs` (api.ts pingUrl guarantees both). */
   ping: (url: string, timeoutMs: number) => Promise<boolean>;
@@ -108,10 +108,10 @@ export async function pickServer(candidates: readonly string[], d: PickDeps): Pr
 // (its connection attempt went nowhere), so the way to notice the wake-up soon
 // is a fresh ping often, not a long one.
 export const PATIENCE_MS = 15000;
-export const BACKOFF_MS = [500, 1000, 1500, 2000];
+const BACKOFF_MS = [500, 1000, 1500, 2000];
 export const RETRY_SCALE = 0.75;
 
-export type PatientDeps = PickDeps & {
+type PatientDeps = PickDeps & {
   /** told before each further round: the round about to start (2, 3, …) and the time spent so far */
   onWait?: (round: number, spentMs: number) => void;
 };

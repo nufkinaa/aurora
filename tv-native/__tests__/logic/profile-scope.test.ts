@@ -71,7 +71,6 @@ const DEVICE: Record<string, Record<string, string>> = {
   'phone/tabs.ts': {subs: 'listeners (the tab bar, the tab host)', reselect: 'listeners (a tab scrolls to its top)'},
   'phone/offline/store.ts': {
     items: 'the copies saved on this phone — each tagged with its profile, and a profile is shown only its own',
-    loaded: 'a flag: the list has been read from storage',
     subs: 'listeners',
     prefs: 'this phone’s saving choices (quality, Wi-Fi only, where, keep the next episode ready)',
     ticker: 'a timer (DownloadManager progress)',
@@ -79,7 +78,6 @@ const DEVICE: Record<string, Record<string, string>> = {
     space: 'this phone’s free space',
     playedChain: 'one write at a time to the queue of offline watch time (each entry is tagged with its profile)',
     flushingPlayed: 'a flag: the queue is being sent',
-    playing: 'the saved copy on screen now',
     driving: 'the saves this run is taking forward (each keyed by its profile and title)',
     removing: 'copies the person removed, held 6 s for Undo (each keyed by its profile and title)',
     prefSubs: 'listeners',
@@ -262,7 +260,6 @@ const DEVICE: Record<string, Record<string, string>> = {
   'storage.ts': {
     person: 'the active person’s settings: personSync.ts owns it and clears it (its own registration)',
     personReady: 'the same',
-    updateDismissed: 'which update this TV said "Later" to',
   },
   'toast.ts': {list: 'toasts on screen', nextId: 'an id counter', subs: 'listeners'},
   // what this box can play (TV round 2026-10-19): the box's, never a person's

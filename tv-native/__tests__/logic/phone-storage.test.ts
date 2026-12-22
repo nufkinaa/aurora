@@ -6,7 +6,6 @@ import {
   Copy,
   copyLine,
   currentVolume,
-  finishedFrom,
   GB,
   groupSaved,
   hasChoice,
@@ -15,37 +14,15 @@ import {
   roomLine,
   showLine,
   smartCandidates,
-  STORAGE_DEFAULTS,
-  usedBytes,
   volumeName,
   Volume,
   watchedCopies,
 } from '../../src/phone/offline/storage';
 import {fmtSize} from '../../src/phone/offline/rules';
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const fs = require('fs');
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const path = require('path');
-declare const __dirname: string;
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 10, 11, 12);
 const copy = (id: string, o: Partial<Copy> = {}): Copy => ({id, profileId: 'p1', title: id, state: 'done', sizeBytes: 1 * GB, duration: 2700, at: NOW - 10 * DAY, ...o});
-
-describe('the defaults: everything new is OFF', () => {
-  test('no SD card choice, no keep-next — and no limit or tidy-up at all', () => {
-    expect(STORAGE_DEFAULTS).toEqual({volume: null, keepNext: false, keepNextAt: 0});
-    expect(Object.keys(STORAGE_DEFAULTS)).not.toContain('limitGb');
-    expect(Object.keys(STORAGE_DEFAULTS)).not.toContain('tidyAfter');
-  });
-  test('nothing in the store removes a copy by itself: removal is only ever the person’s press', () => {
-    const src = fs.readFileSync(path.join(__dirname, '../../src/phone/offline/store.ts'), 'utf-8');
-    expect(src).not.toMatch(/tidyUp|dueForTidy|makeRoom|limitGb\s*>/);
-    // removeCopy (the file actually going) is reached only from removeOffline's Undo timer
-    const calls = src.match(/removeCopy\(/g) || [];
-    expect(calls.length).toBe(2); // the definition and the one call after Undo's 6 s
-  });
-});
 
 describe('Save to (this phone / SD card)', () => {
   const phone: Volume = {path: '/storage/emulated/0/Android/data/com.aurora.phone/files', free: 9 * GB, total: 64 * GB, removable: false, primary: true, mounted: true};
@@ -68,9 +45,6 @@ describe('Save to (this phone / SD card)', () => {
 });
 
 describe('watched, and Remove watched', () => {
-  test('what is counted: done and on their way, every profile; a failed one is nothing', () => {
-    expect(usedBytes([copy('a'), copy('b', {state: 'saving'}), copy('c', {state: 'failed'}), copy('d', {profileId: 'p2'})])).toBe(3 * GB);
-  });
   test('watched = finished here, or past 95 %', () => {
     expect(isWatched(copy('a', {finishedAt: NOW}))).toBe(true);
     expect(isWatched(copy('a', {position: 2600}))).toBe(true);
@@ -79,12 +53,6 @@ describe('watched, and Remove watched', () => {
   test('Remove watched offers the profile’s own finished copies only — never another profile’s, never one on its way', () => {
     const all = [copy('w', {finishedAt: NOW}), copy('u'), copy('o', {profileId: 'p2', finishedAt: NOW}), copy('s', {state: 'saving', position: 2700})];
     expect(watchedCopies(all, 'p1').map(c => c.id)).toEqual(['w']);
-  });
-  test('finished as the server says it (the TV, the website, streamed)', () => {
-    expect(finishedFrom({position: 2600, duration: 2700, updatedAt: NOW - DAY}, NOW)).toBe(NOW - DAY);
-    expect(finishedFrom({finished: true}, NOW)).toBe(NOW);
-    expect(finishedFrom({position: 100, duration: 2700}, NOW)).toBeNull();
-    expect(finishedFrom(null, NOW)).toBeNull();
   });
   test('the room line', () => {
     expect(roomLine(6.2 * GB, 18 * GB, fmtSize)).toBe('6.2 GB saved here · room for ≈ 18.0 GB more');

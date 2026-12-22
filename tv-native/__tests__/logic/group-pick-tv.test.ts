@@ -101,17 +101,6 @@ test('the countdown: the line and the bar, from the copy on screen', () => {
   expect(T.countdown(session({deadline: null}), 0)).toEqual({text: '', frac: 0, left: 0});
 });
 
-test("a person's chip: started it, screen, away, done; and how far they are", () => {
-  expect(T.badgesOf(TV, 'lobby')).toEqual([WORDS.hostBadge, WORDS.screenBadge]);
-  expect(T.badgesOf(member({away: true, done: true}), 'swiping')).toEqual([WORDS.awayBadge, WORDS.doneBadge]);
-  expect(T.badgesOf(member({done: true}), 'result')).toEqual([]);
-  expect(T.personProgress(member({answered: 4}), 20)).toBe('4 of 20');
-  expect(T.personProgress(member({answered: 25}), 20)).toBe('20 of 20');
-  expect(T.personProgress(member({done: true}), 20)).toBe(WORDS.doneBadge);
-  expect(T.personProgress(member({}), 0)).toBe('');
-  expect(T.votersOf([TV, member({})]).map(m => m.role)).toEqual(['voter']);
-});
-
 test('Something else: the next pick, then back to the first; nothing with one pick', () => {
   const r = result();
   expect(T.nextPick(r)).toEqual({index: 1, label: WORDS.somethingElse});

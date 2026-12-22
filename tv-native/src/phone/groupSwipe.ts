@@ -14,7 +14,7 @@
 // it, so a slow poll that left before the vote cannot bring the card back.
 // Undo takes back this phone's last answer of the round (verdict null to the server).
 import type {Verdict} from '../tasteSession';
-import {flyTo as tasteFlyTo, stampLevels as tasteStamps, swipeVerdict} from './tasteSwipe';
+import {flyTo as tasteFlyTo, swipeVerdict} from './tasteSwipe';
 import {GroupCard, GroupSession, GroupVerdict, WORDS} from '../groupPick';
 
 const FROM_TASTE: Record<Verdict, GroupVerdict> = {love: 'yes', nope: 'no', skip: 'maybe'};
@@ -24,12 +24,6 @@ const TO_TASTE: Record<GroupVerdict, Verdict> = {yes: 'love', no: 'nope', maybe:
 export const groupVerdict = (drag: {dx: number; dy: number; vx?: number; vy?: number}, cancelled = false): GroupVerdict | null => {
   const v = swipeVerdict(drag, cancelled);
   return v ? FROM_TASTE[v] : null;
-};
-
-/** How much of each stamp shows at this point of a drag (0..1). */
-export const stampLevels = (dx: number, dy: number): Record<GroupVerdict, number> => {
-  const t = tasteStamps(dx, dy);
-  return {yes: t.love, no: t.nope, maybe: t.skip};
 };
 
 /** Where an answered card flies to, and its tilt (Undo flies it back from there). */
