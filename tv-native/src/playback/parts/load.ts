@@ -58,7 +58,7 @@ export const useLoad = (p: Session) => {
     // film written over a place an hour in. The answer the title page has just drawn counts, if it is
     // fresh and nothing was written since.
     const history = async (): Promise<ProfileState | null> => {
-      const fresh = api.stateIfFresh(profileId, 120000);
+      const fresh = api.stateIfFresh(profileId, 30000);
       if (fresh) return fresh;
       const read = () => api.state(profileId).catch(() => null);
       const got = await read();

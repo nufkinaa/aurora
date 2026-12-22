@@ -20,6 +20,7 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.WritableMap
+import java.util.concurrent.FutureTask
 import kotlin.concurrent.thread
 
 /**
@@ -242,7 +243,9 @@ class AvModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
       }
       val dm = ctx.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
       val t0 = SystemClock.uptimeMillis()
-      val sound = if (System.getProperty(PASSTHROUGH_PROP) == "0") Pair(emptyList(), 0) else soundOut()
+      // (asked beside the change: the answer takes a moment, and is only needed at the end)
+      val sound = FutureTask { if (System.getProperty(PASSTHROUGH_PROP) == "0") Pair(emptyList(), 0) else soundOut() }
+      thread(name = "aurora-av-sound") { sound.run() }
       var done = false
       lateinit var listener: DisplayManager.DisplayListener
       val finish = { timedOut: Boolean ->
@@ -252,7 +255,7 @@ class AvModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
           val switchMs = SystemClock.uptimeMillis() - t0
           main.postDelayed({
             thread(name = "aurora-av-sound") {
-              val soundMs = soundBack(sound)
+              val soundMs = soundBack(sound.get())
               promise.resolve(result(true).apply {
                 putDouble("fromHz", Math.round(cur.refreshRate * 1000.0) / 1000.0)
                 putDouble("toHz", Math.round(pick.hz * 1000.0) / 1000.0)
