@@ -117,7 +117,7 @@ export default function RecommendSheet({title, imdbId, onClose}: {title: TitleLi
       sub={WORDS.pickerLine}
       footer={
         <SheetButtons>
-          <PrimaryButton uiId="recommend.send" label={sendLabel(to.length)} icon="send" onPress={send} busy={busy} disabled={!to.length} />
+          <PrimaryButton uiId="recommend.send" label={sendLabel((people || []).filter(p => to.includes(p.id)).map(p => p.name))} icon="send" onPress={send} busy={busy} disabled={!to.length} />
           <GlassButton uiId="recommend.close" label="Cancel" onPress={onClose} />
         </SheetButtons>
       }>

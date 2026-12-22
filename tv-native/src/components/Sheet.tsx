@@ -1,119 +1,125 @@
-// The app-wide sheet: a glass card over a darkened page, focus trapped
-// inside, Back closes. Every overlay in Overlays.tsx is one of these, so they
-// all behave the same from the sofa.
-import React, {useEffect} from 'react';
-import {BackHandler, ScrollView, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
+// Whatever opens over a page opens here: a dark panel at the right that bleeds into the darkened page,
+// as the rail does at the left. Focus stays inside; Back closes. A menu, a question, a form and a list of
+// people are all this one panel, so there is one place to look and one way out.
+import React, {useEffect, useRef} from 'react';
+import {Animated, BackHandler, ScrollView, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
 import {useKeyTrap} from '../focus';
-import {sheetMaxHeight} from '../popupFit';
-import theme, {useTvMetrics} from '../theme';
+import theme, {EASE, useTvMetrics} from '../theme';
 
-const {colors, fontSize, spacing} = theme;
-// the widest focus ring past its button (the violet offset ring of a primary button)
-const RING_ROOM = 8;
+const {colors, fontSize, motion, nav, spacing} = theme;
+// what a focused element may draw past its box
+const RING = 8;
 
 export default function Sheet({
   title,
-  kicker,
-  width = 560,
-  accent,
+  sub,
+  head,
+  width = 344,
   onClose,
   scrollRef,
+  own,
   footer,
   children,
 }: {
   title?: string;
-  kicker?: string;
-  width?: number | `${number}%`;
-  // A louder card: the accent colour on its edge and a deeper backdrop — for
-  // the one sheet that must not be missed (the update offer).
-  accent?: boolean;
+  // Under the title: what this is about, one or two short lines.
+  sub?: string | null;
+  // In place of the title (a picture, a face).
+  head?: React.ReactNode;
+  // Of the content, without the edges.
+  width?: number;
   onClose: () => void;
-  // The body's ScrollView, for a sheet that has to bring a row into view
-  // itself (ReplaceSheet: the row focus returns to when its list remounts).
   scrollRef?: React.Ref<ScrollView>;
-  // Kept in view under the scrolling body (the picker's note and Send / Cancel: with a big
-  // household the faces filled the sheet and Send was three presses below its edge).
+  // The children scroll by themselves (a long list that is drawn as it comes into view).
+  own?: boolean;
+  // Stays in view under the scrolling body.
   footer?: React.ReactNode;
-  children: React.ReactNode;
+  children?: React.ReactNode;
 }) {
   useKeyTrap(true);
   useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+    const sub_ = BackHandler.addEventListener('hardwareBackPress', () => {
       onClose();
       return true;
     });
-    return () => sub.remove();
+    return () => sub_.remove();
   }, [onClose]);
-  // A ceiling in dp (popupFit.ts) instead of '92%', and the body scrolls
-  // under the heading: a long changelog, a long list of actions or a sheet on
-  // a 540dp panel keeps its buttons reachable — the focused one is scrolled
-  // into view by Android itself.
-  const {height} = useTvMetrics();
+  const {width: winW} = useTvMetrics();
+  const come = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(come, {toValue: 1, duration: motion.med, easing: EASE, useNativeDriver: true}).start();
+  }, [come]);
+  const w = Math.min(width, winW - 2 * spacing.pageX) + spacing.xl + spacing.pageX;
   return (
-    <View style={[styles.backdrop, accent && styles.backdropDeep]}>
-      <TVFocusGuideView
-        autoFocus
-        trapFocusUp
-        trapFocusDown
-        trapFocusLeft
-        trapFocusRight
-        style={[styles.card, {width, maxHeight: sheetMaxHeight(height, spacing.pageX)}, accent && styles.cardAccent]}>
-        {kicker ? <Text style={styles.kicker}>{kicker}</Text> : null}
-        {title ? <Text style={styles.title}>{title}</Text> : null}
-        <ScrollView ref={scrollRef} style={styles.body} contentContainerStyle={styles.bodyIn} showsVerticalScrollIndicator={false}>
-          {children}
-        </ScrollView>
-        {footer ? <View style={styles.footer}>{footer}</View> : null}
-      </TVFocusGuideView>
+    <View style={styles.over}>
+      <Animated.View style={[styles.wash, {opacity: come}]} />
+      <Animated.View
+        style={[
+          styles.panel,
+          {width: w + nav.feather, opacity: come, transform: [{translateX: come.interpolate({inputRange: [0, 1], outputRange: [44, 0]})}]},
+          {experimental_backgroundImage: `linear-gradient(90deg, rgba(9,9,16,0) 0px, rgba(9,9,16,0.97) ${nav.feather}px, ${nav.body} 100%)`},
+        ]}>
+        <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight style={styles.inside}>
+          {head ?? (title ? (
+            <Text style={styles.title} numberOfLines={3}>
+              {title}
+            </Text>
+          ) : null)}
+          {sub ? (
+            <Text style={styles.sub} numberOfLines={3}>
+              {sub}
+            </Text>
+          ) : null}
+          {own ? (
+            <View style={styles.body}>{children}</View>
+          ) : (
+            <ScrollView ref={scrollRef} style={styles.body} contentContainerStyle={sheetStyles.body} showsVerticalScrollIndicator={false} fadingEdgeLength={28}>
+              {children}
+            </ScrollView>
+          )}
+          {footer ? <View style={styles.footer}>{footer}</View> : null}
+        </TVFocusGuideView>
+      </Animated.View>
     </View>
   );
 }
 
-// The glass surface, shared with the player's panels and the toasts.
-export const glass = {
-  backgroundColor: 'rgba(19,21,34,0.97)',
-  borderWidth: 1,
-  borderColor: 'rgba(255,255,255,0.10)',
-  // The top edge catches the light: the one glass cue that costs nothing.
-  borderTopColor: 'rgba(255,255,255,0.22)',
-  boxShadow: '0 30px 80px rgba(0,0,0,0.6)',
-} as const;
+// What a panel says before its lines.
+export const Say = ({children, faint}: {children: React.ReactNode; faint?: boolean}) => <Text style={[styles.say, faint && styles.faint]}>{children}</Text>;
+export const Wrong = ({children}: {children: React.ReactNode}) => <Text style={[styles.say, styles.wrong]}>{children}</Text>;
+// The heading of a group of lines.
+export const Group = ({children}: {children: string}) => <Text style={styles.group}>{children}</Text>;
+
+export const sheetStyles = StyleSheet.create({
+  // the content of the body, also of a list that scrolls by itself
+  body: {paddingHorizontal: 13, paddingVertical: RING, gap: 2},
+  // the answers of a question, one under the other
+  answers: {gap: 10, marginTop: spacing.lg},
+  input: {
+    backgroundColor: 'rgba(226,222,255,0.07)',
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    color: colors.text,
+    fontSize: 17,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+  },
+  inputOn: {borderColor: colors.white, backgroundColor: 'rgba(226,222,255,0.1)'},
+});
 
 const styles = StyleSheet.create({
-  backdrop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    zIndex: 500,
-    elevation: 500,
-    backgroundColor: 'rgba(5,6,12,0.72)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing.pageX,
-  },
-  card: {
-    ...glass,
-    borderRadius: 22,
-    padding: spacing.xl,
-    maxWidth: '92%',
-  },
-  // grows with its content up to the card's ceiling, then scrolls
-  body: {flexGrow: 0, flexShrink: 1, margin: -RING_ROOM},
-  // A ScrollView clips to its own box, and the button at the body's left edge (Play on the
-  // hold-OK sheet, Send on the picker) had the left and bottom of its focus ring cut off.
-  // The body reaches RING_ROOM past the card's padding on every side and gives it back as
-  // padding: the content sits exactly where it did, the rings have room to draw.
-  bodyIn: {padding: RING_ROOM},
-  // the same ring room as the body, and a hairline where the scrolling part ends
-  footer: {marginHorizontal: -RING_ROOM, paddingHorizontal: RING_ROOM, paddingBottom: RING_ROOM - 4, marginBottom: -(RING_ROOM - 4), paddingTop: spacing.md, marginTop: 4, borderTopWidth: 1, borderTopColor: colors.line},
-  backdropDeep: {backgroundColor: 'rgba(5,6,12,0.86)'},
-  cardAccent: {
-    borderColor: 'rgba(139,123,255,0.55)',
-    borderTopColor: 'rgba(199,191,255,0.8)',
-    boxShadow: '0 0 0 1px rgba(139,123,255,0.25), 0 30px 90px rgba(0,0,0,0.7), 0 0 60px rgba(108,88,255,0.35)',
-  },
-  kicker: {color: colors.accent, fontSize: fontSize.small, fontWeight: '800', letterSpacing: 3, marginBottom: 4},
-  title: {color: colors.text, fontSize: fontSize.title, fontWeight: '900', marginBottom: spacing.sm},
+  over: {position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 500, elevation: 500},
+  wash: {position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(5,5,10,0.62)'},
+  panel: {position: 'absolute', top: 0, right: 0, bottom: 0},
+  inside: {flex: 1, justifyContent: 'center', paddingLeft: nav.feather + spacing.xl, paddingRight: spacing.pageX, paddingVertical: spacing.pageY + 5},
+  title: {color: colors.text, fontSize: 24, lineHeight: 30, fontWeight: '700'},
+  sub: {color: colors.textDim, fontSize: fontSize.body, lineHeight: 22, marginTop: 4},
+  // reaches past the words by what a line's white needs, and gives it back as padding
+  body: {flexGrow: 0, flexShrink: 1, marginHorizontal: -13, marginTop: spacing.md, marginBottom: -RING},
+  footer: {marginTop: spacing.lg, gap: 10},
+  say: {color: colors.text, fontSize: fontSize.body, lineHeight: 24},
+  faint: {color: colors.textDim, fontSize: 15, lineHeight: 22, marginTop: spacing.sm},
+  wrong: {color: colors.bad, marginTop: spacing.sm},
+  group: {color: colors.textDim, fontSize: 15, lineHeight: 20, fontWeight: '600', marginTop: spacing.md, marginBottom: 4},
 });

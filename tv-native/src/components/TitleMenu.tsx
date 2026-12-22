@@ -1,0 +1,138 @@
+// Hold OK on a card: what can be done with that title, what fits the row it is in first
+// (the website's js/cardmenu.js).
+import React, {useEffect, useState} from 'react';
+import {Image, StyleSheet, Text, View} from 'react-native';
+import Line from './Line';
+import Sheet, {Say} from './Sheet';
+import {api, artSrc, HeroItem, ImgSource, LIST_ADDED} from '../api';
+import {afterFocusLeaves} from '../focus';
+import {householdChanged} from '../householdLive';
+import {fromLine, ltr, noteLineShown, titleKey} from '../householdRecs';
+import {leadWords} from '../leadWords';
+import {listable, onMyList, setMyList} from '../myList';
+import {openItem} from '../openItem';
+import {closeOverlay, openRecommend} from '../overlay';
+import {pushScreen, rootNav} from '../rootNav';
+import {showToast} from '../toast';
+import {track} from '../usage';
+import theme from '../theme';
+
+const {colors, fontSize} = theme;
+const FAILED = 'That did not work. Try again.';
+
+export default function TitleMenu({item, onRemove}: {item: HeroItem; onRemove?: (item: HeroItem) => void}) {
+  const {profileId, nav} = rootNav();
+  const episode = !!item.showId && item.type !== 'show';
+  // a file that is here: the only thing that can be marked, and that plays without choosing
+  const here = item.source !== 'stream' && !!item.id && !/^(torrent\||tt\d)/.test(String(item.id));
+  const plays = episode ? here : here && item.type === 'movie';
+  const [listed, setListed] = useState<boolean | null>(null);
+  const [seen, setSeen] = useState<boolean | null>(item.progress ? !!item.progress.finished : null);
+  useEffect(() => {
+    track('feat', {f: 'peek'});
+    if (!profileId) return;
+    let live = true;
+    if (listable(item)) onMyList(profileId, item).then(on => live && setListed(on), () => {});
+    if (plays && !item.progress) api.state(profileId).then(s => live && setSeen(!!s.progress?.[item.id]?.finished), () => {});
+    return () => {
+      live = false;
+    };
+  }, [item, plays, profileId]);
+
+  const words = leadWords(item);
+  const p = item.progress;
+  const left = p && !p.finished && p.duration > 0 && p.position > 10 ? Math.max(1, Math.round((p.duration - p.position) / 60)) : 0;
+  const art = artSrc(item.backdrop || item.cover || item.poster, 128).src;
+  const about = episode ? `Season ${item.season}, episode ${item.episode}` : [item.year, item.type === 'show' ? 'Show' : item.type ? 'Film' : null].filter(Boolean).join(', ');
+  const from = item.hh?.from?.length ? item.hh : null;
+
+  // This panel gives focus back to its card first, so whatever opens next returns there too.
+  const then = (go: () => void) => () => {
+    closeOverlay();
+    afterFocusLeaves(go);
+  };
+  const play = () => {
+    closeOverlay();
+    if (plays && !episode) pushScreen('Player', {id: item.id, title: item.title});
+    else openItem(nav, item);
+  };
+  const page = () => {
+    closeOverlay();
+    pushScreen('Detail', {item: episode ? {id: item.showId!, title: item.showTitle || item.title, type: 'show'} : item});
+  };
+  const list = async () => {
+    const on = !listed;
+    closeOverlay();
+    try {
+      await setMyList(profileId!, item, on);
+      showToast(on ? LIST_ADDED : 'Removed from My List');
+      if (from) householdChanged();
+    } catch {
+      showToast(FAILED);
+    }
+  };
+  const watched = async () => {
+    const on = !seen;
+    closeOverlay();
+    try {
+      await api.markWatched(profileId!, [{itemId: item.id, watched: on, duration: item.duration || p?.duration || 1}]);
+      showToast(on ? 'Marked as watched' : 'Marked as not watched');
+      householdChanged(); // (Home reads its rows again)
+    } catch {
+      showToast(FAILED);
+    }
+  };
+  const notForMe = async () => {
+    closeOverlay();
+    try {
+      await api.householdDismiss(profileId!, from!.key);
+      track('feat', {f: 'hhrec-dismiss'});
+      showToast('You will not see this one again');
+      householdChanged();
+    } catch {
+      showToast(FAILED);
+    }
+  };
+
+  const lines = [
+    onRemove && <Line key="x" icon="close" label="Remove from Continue Watching" uiId="menu.remove" onPress={then(() => onRemove(item))} />,
+    from && <Line key="n" icon="close" label="Not for me" uiId="menu.dismiss" onPress={notForMe} />,
+    plays && <Line key="p" icon="play" label={left ? 'Resume' : 'Play'} value={left ? `${left} min left` : null} uiId="menu.play" onPress={play} />,
+    <Line key="d" icon={episode ? 'list' : 'info'} label={episode ? 'All episodes' : 'About this title'} uiId="menu.details" onPress={page} />,
+    listed !== null && <Line key="l" icon={listed ? 'check' : 'plus'} label={listed ? 'Remove from My List' : 'Add to My List'} uiId="menu.mylist" onPress={list} />,
+    plays && seen !== null && <Line key="w" icon="xray" label={seen ? 'Mark as not watched' : 'Mark as watched'} uiId="menu.watched" onPress={watched} />,
+    !!titleKey(item) && <Line key="r" icon="send" label="Recommend to someone" uiId="menu.recommend" onPress={then(() => openRecommend(item))} />,
+  ].filter(Boolean) as React.ReactElement[];
+
+  return (
+    <Sheet
+      onClose={closeOverlay}
+      head={
+        <View style={styles.head}>
+          <View style={styles.art}>{art ? <Image source={art as ImgSource} style={styles.pic} resizeMode="cover" fadeDuration={0} /> : null}</View>
+          <View style={styles.words}>
+            <Text style={styles.name} numberOfLines={2}>
+              {words.name}
+            </Text>
+            {about ? (
+              <Text style={styles.about} numberOfLines={1}>
+                {about}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+      }>
+      {from ? <Say faint>{ltr(from.note && from.noteBy ? noteLineShown(from.note, from.noteBy) : fromLine(from.from.map(f => f.name)))}</Say> : null}
+      {lines.map((l, i) => (i ? l : React.cloneElement(l as React.ReactElement<{focus?: boolean}>, {focus: true})))}
+    </Sheet>
+  );
+}
+
+const styles = StyleSheet.create({
+  head: {flexDirection: 'row', gap: 14, alignItems: 'center'},
+  art: {width: 128, height: 72, borderRadius: 10, overflow: 'hidden', backgroundColor: colors.picture},
+  pic: {width: 128, height: 72},
+  words: {flex: 1, minWidth: 0},
+  name: {color: colors.text, fontSize: 20, lineHeight: 25, fontWeight: '700'},
+  about: {color: colors.textDim, fontSize: fontSize.body, lineHeight: 21, marginTop: 2},
+});

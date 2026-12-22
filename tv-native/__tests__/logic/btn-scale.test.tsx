@@ -1,5 +1,4 @@
-// The TV's one text button (src/components/Btn.tsx): 46 dp, 38 small, and the sheet pair on the same
-// 46, so two buttons side by side never differ. White means focused, and only that.
+// The TV's one text button (src/components/Btn.tsx): 46 dp, 38 small. White means focused, and only that.
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
 import {StyleSheet} from 'react-native';
@@ -17,8 +16,6 @@ jest.mock('react-native-svg', () => {
 // eslint-disable-next-line import/first
 import Btn from '../../src/components/Btn';
 // eslint-disable-next-line import/first
-import {SHEET_BTN_H} from '../../src/components/SheetButtons';
-// eslint-disable-next-line import/first
 import theme from '../../src/theme';
 
 const props = (el: React.ReactElement) => {
@@ -30,10 +27,9 @@ const props = (el: React.ReactElement) => {
 };
 const style = (el: React.ReactElement) => StyleSheet.flatten(props(el).style) as Record<string, number | string>;
 
-test('a button is 46 dp, the sheet pair too; small is 38; an icon alone is a square', () => {
+test('a button is 46 dp; small is 38; an icon alone is a square', () => {
   expect(style(<Btn label="Details" onPress={() => {}} />).minHeight).toBe(46);
   expect(style(<Btn primary label="Play" onPress={() => {}} />).minHeight).toBe(46);
-  expect(SHEET_BTN_H).toBe(46);
   expect(style(<Btn small label="Try again" onPress={() => {}} />).minHeight).toBe(38);
   expect(style(<Btn label="" icon="more" onPress={() => {}} />).width).toBe(46);
   expect(style(<Btn small label="" icon="more" onPress={() => {}} />).width).toBe(38);

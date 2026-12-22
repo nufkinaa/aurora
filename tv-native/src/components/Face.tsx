@@ -1,0 +1,32 @@
+// A person as a circle: their picture, their emoji, or the first letters of their name.
+import React, {useState} from 'react';
+import {Image, StyleSheet, Text, View} from 'react-native';
+import {artSrc, ImgSource} from '../api';
+import theme from '../theme';
+
+const initials = (name: string) => name.split(/\s+/).map(w => w[0]).filter(Boolean).slice(0, 2).join('').toUpperCase();
+
+export default function Face({name, uri, emoji, color, size = 40}: {name: string; uri?: string | null; emoji?: string | null; color?: string | null; size?: number}) {
+  const [broken, setBroken] = useState(false);
+  const pic = uri && !broken ? artSrc(uri, size) : null;
+  return (
+    <View style={[styles.face, {width: size, height: size, borderRadius: size / 2}, !!color && !pic && {backgroundColor: color}]}>
+      <Text style={[styles.letters, {fontSize: Math.round(size * (emoji ? 0.5 : 0.36))}]}>{emoji || initials(name)}</Text>
+      {pic && pic.src ? (
+        <Image
+          source={pic.src as ImgSource}
+          style={{position: 'absolute', width: size, height: size}}
+          resizeMode="cover"
+          resizeMethod={pic.sized ? 'auto' : 'resize'}
+          fadeDuration={0}
+          onError={() => setBroken(true)}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  face: {backgroundColor: '#2a2744', alignItems: 'center', justifyContent: 'center', overflow: 'hidden'},
+  letters: {color: theme.colors.text, fontWeight: '700'},
+});

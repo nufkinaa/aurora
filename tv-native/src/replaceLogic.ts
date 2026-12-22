@@ -280,3 +280,18 @@ export const replaceOffered = (o: {
  *  be free: its line on My downloads instead of the usual phase text. */
 export const replaceJobLine = (j: {status?: string; replaceWait?: boolean | null}): string | null =>
   j.replaceWait && !['done', 'error', 'declined', 'canceled', 'removed'].includes(j.status || '') ? WORDS.waitingJob : null;
+
+/** "Something wrong with this one?", as the TV asks it (the website's js/replaceCopy.js). `reason`: the server's. */
+export const WRONG: ReplaceReason[] = [
+  {id: 'picture', label: 'The picture is bad'},
+  {id: 'sound', label: 'The sound is bad'},
+  {id: 'burned', label: 'Subtitles are part of the picture'},
+  {id: 'language', label: "It's in the wrong language"},
+  {id: 'other', label: "It stops or won't play"},
+];
+
+/** The copy Aurora takes instead by itself: the server's first choice, then its order. */
+export const bestOther = <S extends ReplaceStreamLike & {recommended?: boolean; dubbed?: boolean; voiceOver?: boolean}>(streams: S[], reason: string): S | null => {
+  const fits = (s: S) => !isEarly(s) && !s.badHere && !s.tried && !s.dubbed && !s.voiceOver && s.langFit !== 'other' && !(reason === 'burned' && s.hardsub);
+  return streams.find(s => s.recommended && fits(s)) || streams.find(fits) || null;
+};

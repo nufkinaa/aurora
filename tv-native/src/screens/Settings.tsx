@@ -19,7 +19,6 @@ import {useIsFocused} from '@react-navigation/native';
 import Chip from '../components/Chip';
 import Focusable from '../components/Focusable';
 import {KeepInViewProvider, RevealBox, useKeepInView, useReveal} from '../components/KeepInView';
-import {DANGER_TEXT} from '../components/SheetButtons';
 import NavRail from '../components/NavRail';
 import {api, getSession, setSession} from '../api';
 import {useApp} from '../AppContext';
@@ -666,8 +665,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     marginTop: 2,
   },
-  // the one danger look (SheetButtons.tsx): it ends this TV's session
-  signOutText: {color: DANGER_TEXT, fontSize: fontSize.body, fontWeight: '700'},
+  signOutText: {color: colors.bad, fontSize: fontSize.body, fontWeight: '700'},
   signOutNote: {color: colors.textDim, fontSize: fontSize.small, marginTop: 2},
   // No backgroundColor: android:windowBackground already paints it.
   root: {flex: 1},

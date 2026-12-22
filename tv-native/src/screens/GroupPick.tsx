@@ -54,7 +54,7 @@ import {ActivityIndicator, Animated, BackHandler, Image, ScrollView, StyleSheet,
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import QRCode from 'react-native-qrcode-svg';
 import Svg, {Circle, Line, Path, Rect, Text as SvgText} from 'react-native-svg';
-import {SheetGhost, SheetPrimary} from '../components/SheetButtons';
+import MenuLine from '../components/Line';
 import Btn from '../components/Btn';
 import Chip from '../components/Chip';
 import Focusable from '../components/Focusable';
@@ -833,7 +833,7 @@ export default function GroupPick({navigation, route}: Props) {
       ) : null}
       {sheet === 'add' && session ? <AddSheet code={session.code} onClose={() => setSheet(null)} onAdded={() => follow.current?.refresh()} /> : null}
       {sheet === 'settings' && session ? (
-        <Sheet kicker={WORDS.entry.toUpperCase()} width={760} onClose={() => setSheet(null)}>
+        <Sheet title={WORDS.entry} width={600} onClose={() => setSheet(null)}>
           <SettingsGroups options={options} value={session.settings} onChange={p => run('option', () => groupApi.settings(session.code, p))} first />
           <View style={styles.sheetActions}>
             <Btn label={WORDS.close} onPress={() => setSheet(null)} />
@@ -841,16 +841,10 @@ export default function GroupPick({navigation, route}: Props) {
         </Sheet>
       ) : null}
       {sheet === 'leave' ? (
-        <Sheet kicker={WORDS.entry.toUpperCase()} title={WORDS.leaveAsk} onClose={() => setSheet(null)}>
-          <Text style={styles.sheetText}>{WORDS.leaveLine}</Text>
-          <View style={styles.sheetActions}>
-            {/* the app's sheet pair (SheetButtons.tsx): staying is the white key and
-                holds focus; ending it for everyone is the danger look — they were
-                three identical grey buttons */}
-            <SheetPrimary label={WORDS.stay} focus onPress={() => setSheet(null)} />
-            <SheetGhost uiId="group.leave" label={WORDS.leave} onPress={() => leave(false)} />
-            {isHost ? <SheetGhost danger uiId="group.end" label={WORDS.endAll} onPress={() => leave(true)} /> : null}
-          </View>
+        <Sheet title={WORDS.leaveAsk} sub={WORDS.leaveLine} onClose={() => setSheet(null)}>
+          <MenuLine label={WORDS.stay} focus onPress={() => setSheet(null)} />
+          <MenuLine uiId="group.leave" label={WORDS.leave} onPress={() => leave(false)} />
+          {isHost ? <MenuLine danger uiId="group.end" label={WORDS.endAll} onPress={() => leave(true)} /> : null}
         </Sheet>
       ) : null}
     </View>
@@ -1845,7 +1839,7 @@ function JoinSheet({onClose, onJoin}: {onClose: () => void; onJoin: (code: strin
     if (m) setErr(m);
   };
   return (
-    <Sheet kicker={WORDS.entry.toUpperCase()} title={WORDS.joinCode} onClose={onClose}>
+    <Sheet title={WORDS.joinCode} onClose={onClose}>
       <Text style={styles.sheetText}>{WORDS.codeHelp}</Text>
       <Text style={styles.fieldLabel}>{WORDS.codeLabel}</Text>
       <TextInput
@@ -1910,7 +1904,7 @@ function AddSheet({code, onClose, onAdded}: {code: string; onClose: () => void; 
       .catch(e => setErr(messageOf(e)));
   };
   return (
-    <Sheet kicker={WORDS.entry.toUpperCase()} title={WORDS.addTitle} width={640} onClose={onClose}>
+    <Sheet title={WORDS.addTitle} width={480} onClose={onClose}>
       <Text style={styles.sheetText}>{WORDS.addLine}</Text>
       <View style={styles.searchField}>
         <Icon name="search" size={18} color={colors.textFaint} />

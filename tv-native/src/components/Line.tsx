@@ -16,8 +16,9 @@ export type LineProps = {
   // At the end.
   value?: string | null;
   icon?: IconName;
-  // Drawn where the icon goes (a face, a flag), in the ink it is given.
-  leading?: (ink: string) => React.ReactNode;
+  // Drawn where the icon goes, once, over the line (a face, a poster): `leadingW` wide.
+  leading?: React.ReactNode;
+  leadingW?: number;
   // The chosen one of a list.
   on?: boolean;
   danger?: boolean;
@@ -30,8 +31,8 @@ export type LineProps = {
   ref?: React.Ref<unknown>;
 };
 
-export default function Line({label, sub, value, icon, leading, on, danger, off, focus, onPress, onFocusChange, uiId, ref}: LineProps) {
-  return (
+export default function Line({label, sub, value, icon, leading, leadingW = 40, on, danger, off, focus, onPress, onFocusChange, uiId, ref}: LineProps) {
+  const line = (
     <Focusable
       ref={ref as never}
       noScale
@@ -40,13 +41,13 @@ export default function Line({label, sub, value, icon, leading, on, danger, off,
       accessibilityLabel={[label, sub, value, on ? 'chosen' : null].filter(Boolean).join(', ')}
       onFocusChange={onFocusChange}
       onPress={onPress}
-      style={styles.line}
+      style={[styles.line, !!leading && {paddingLeft: 13 + leadingW + 14}]}
       invert={ink => {
         const lit = ink === colors.bg;
         const main = danger ? (lit ? '#b3202f' : colors.bad) : ink;
         return (
           <>
-            {leading ? leading(ink) : icon ? <Icon name={icon} size={20} color={main} /> : null}
+            {icon && !leading ? <Icon name={icon} size={20} color={main} /> : null}
             <View style={[styles.words, off && styles.off]}>
               <Text style={[styles.label, {color: main}]} numberOfLines={1}>
                 {label}
@@ -68,10 +69,21 @@ export default function Line({label, sub, value, icon, leading, on, danger, off,
       }}
     />
   );
+  if (!leading) return line;
+  return (
+    <View>
+      {line}
+      <View style={styles.leading} pointerEvents="none">
+        {leading}
+      </View>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
-  line: {flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 50, paddingHorizontal: 13, paddingVertical: 5, borderRadius: 13},
+  // (the white reaches 13 past the words at both sides: they stand under the panel's title)
+  line: {marginHorizontal: -13, flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 50, paddingHorizontal: 13, paddingVertical: 5, borderRadius: 13},
+  leading: {position: 'absolute', left: 3, top: 0, bottom: 0, justifyContent: 'center'},
   words: {flex: 1, minWidth: 0},
   off: {opacity: 0.55},
   label: {fontSize: 17, lineHeight: 23, fontWeight: '600'},

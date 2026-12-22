@@ -171,3 +171,16 @@ test("the microphone's word and line", () => {
   expect(voiceNoteWords({...VOICE_IDLE, phase: 'error', error: 'cancelled'})).toEqual({label: 'Say it', line: ''});
   expect(voiceNoteWords({...VOICE_IDLE, phase: 'error', error: 'no-speech'}).line).toMatch(/Didn't hear anything/);
 });
+
+describe('the copy Aurora takes by itself', () => {
+  const {bestOther} = require('../../src/replaceLogic');
+  const s = (name: string, more = {}) => ({release: name, ...more});
+  test("the server's first choice, unless it has the trouble that was named", () => {
+    expect(bestOther([s('a'), s('b', {recommended: true})], 'sound').release).toBe('b');
+    expect(bestOther([s('a'), s('b', {recommended: true, hardsub: true})], 'burned').release).toBe('a');
+  });
+  test('never one that was tried, was bad here, is a cinema recording, dubbed or in another language', () => {
+    const none = [s('t', {tried: {status: 'error'}}), s('b', {badHere: {label: 'x'}}), s('c', {cam: true}), s('d', {dubbed: true}), s('l', {langFit: 'other'})];
+    expect(bestOther(none, 'language')).toBeNull();
+  });
+});
