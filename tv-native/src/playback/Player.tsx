@@ -139,6 +139,7 @@ import {
   skippableAt,
   STALL_MARK_MS,
   stallClockFirstFrame,
+  stallClockFor,
   stallClockNew,
   stallClockOff,
   stallClockOn,
@@ -200,7 +201,7 @@ import {
   UNDO_LABEL,
 } from './resync';
 import {afterClaim, claimFirst, SERVER_BUSY, whenRoom} from '../serverManners';
-import {playerError, seekResumed, seekStarted, seeking} from '../telemetry'; // [analytics]
+import {playerError, playFreeze, seekResumed, seekStarted, seeking} from '../telemetry'; // [analytics]
 import {trail} from '../trail'; // [report trail] the player's steps and state, for a report
 import {trailPath} from '../trailCore';
 // [scrub-previews] the pictures above the scrub point, and the TV's hold-to-seek (2026-11-09)
@@ -3530,25 +3531,35 @@ export default function Player({
     mark('mount', {app: APP_ID});
   }, [mark]);
   // A stall is buffering that lasts: over three seconds, after the first
-  // frame, and not one the viewer caused by seeking a moment ago.
+  // frame. The wait after a seek is told apart (`seek`, and `seek_slow_tv`
+  // instead of `stall_tv`): it used to be counted as a stall, so the numbers
+  // could not say which of the two people had (December 2026: 57 "stalls",
+  // and about 70 seeks that took over 3 s).
   // (playerRules.ts stallClock*: the wait before the first frame is the start,
   // never a stall — noteFirstFrame starts the clock's life.)
   const stallClock = useRef(stallClockNew());
+  const stallBySeek = useRef(false);
   const stallTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const noteBuffering = useCallback(
     (on: boolean) => {
       if (stallTimer.current) clearTimeout(stallTimer.current);
       stallTimer.current = null;
+      const now = Date.now();
       if (!on) {
-        const ms = stallClockOff(stallClock.current, Date.now());
-        if (ms) mark('stall-end', {lasted: ms, at: Math.round(curRef.current || 0), app: APP_ID});
+        const bySeek = stallBySeek.current;
+        // (every one, short ones too: the App health timing — a seek's wait is its own timing)
+        if (!bySeek && !pausedRef.current) playFreeze(stallClockFor(stallClock.current, now));
+        const ms = stallClockOff(stallClock.current, now);
+        if (ms) mark('stall-end', {lasted: ms, at: Math.round(curRef.current || 0), app: APP_ID, seek: bySeek || undefined});
         return;
       }
-      if (!stallClockOn(stallClock.current, Date.now())) return;
+      stallBySeek.current = seeking();
+      if (!stallClockOn(stallClock.current, now)) return;
       stallTimer.current = setTimeout(() => {
         if (!playTracked.current || pausedRef.current || probing.current) return;
-        mark('stall', {at: Math.round(curRef.current || 0), transcode: usingTranscodeRef.current, app: APP_ID});
-        track('feat', {f: 'stall_tv'});
+        const bySeek = stallBySeek.current;
+        mark('stall', {at: Math.round(curRef.current || 0), transcode: usingTranscodeRef.current, app: APP_ID, seek: bySeek || undefined});
+        track('feat', {f: bySeek ? 'seek_slow_tv' : 'stall_tv'});
       }, STALL_MARK_MS);
     },
     [mark],

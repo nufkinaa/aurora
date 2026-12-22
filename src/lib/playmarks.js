@@ -68,7 +68,9 @@ const record = ({ id, name, ms = 0, extra = {}, ip = "", ua = "", now = Date.now
     // the web player reports the stages of ONE stall (nudge → rebuild → card);
     // only the first is a new stall, and "card" means it gave up
     const stage = extra.stage ? String(extra.stage) : "";
-    if (!stage || stage === "nudge") { p.stalls++; p.stallOpenAt = now; }
+    // (`seek`: a slow seek, which the TV app tells apart — a wait, not a stall)
+    const bySeek = String(extra.seek) === "true";
+    if (!stage || stage === "nudge") { if (!bySeek) p.stalls++; p.stallOpenAt = now; }
     if (stage === "card") { p.errors++; p.errMsg = "playback stopped after a stall"; p.stallOpenAt = now; }
   } else if (name === "stall-end") p.stallOpenAt = 0;
   else if (name === "error") { p.errors++; p.errMsg = String(extra.m || "error").slice(0, 60); p.stallOpenAt = p.stallOpenAt || now; }

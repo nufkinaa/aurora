@@ -400,6 +400,11 @@ export const seekResumed = (position: number) => {
   timers.value('seek_resume', Date.now() - seekAt, lastPath);
   seekAt = 0;
 };
+/** The picture stopped by itself mid-film and moves again (Player.tsx noteBuffering). */
+export const PLAY_FREEZE_MIN_MS = 250;
+export const playFreeze = (ms: number) => {
+  if (ms >= PLAY_FREEZE_MIN_MS) timers.value('play_freeze', ms, lastPath);
+};
 /** Is a seek being timed? (so the player's progress handler pays one boolean) */
 export const seeking = () => seekAt > 0;
 

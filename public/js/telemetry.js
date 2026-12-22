@@ -172,7 +172,7 @@ export const playFirstFrame = (ms, what) => {
   lastPath = playPath(what);
   timers.value("play_first_frame", ms, lastPath);
 };
-export const playGone = () => { playAt = 0; seekAt = 0; };
+export const playGone = () => { freezeOver(); playAt = 0; seekAt = 0; };
 
 // Seek → playing again, read off the video element itself (media events do
 // not bubble, but they can be captured): no call site in the player.
@@ -187,6 +187,36 @@ const seekDone = (e) => {
 document.addEventListener("playing", seekDone, true);
 document.addEventListener("canplay", seekDone, true);
 document.addEventListener("seeked", seekDone, true);
+
+// The picture stopped by itself while the film played → moving again. Read off
+// the clock the element reports (`timeupdate`, about four times a second), not
+// off `waiting`: Safari's own HLS player can stand still without saying so.
+// A seek, a pause, a start and a hidden tab are not freezes; a freeze that
+// ends in one of them (or in the viewer leaving, or the player opening the
+// stream again) is counted up to it, from two seconds.
+const FREEZE_MIN_MS = 700;
+let moved = null; // { at, ct }: when the picture was last seen moving, and where
+const freezeOver = (min = 2000) => {
+  const ms = moved ? t() - moved.at : 0;
+  moved = null;
+  if (ms >= min) timers.value("play_freeze", ms, lastPath);
+};
+document.addEventListener("timeupdate", (e) => {
+  if (!inPlayer(e)) return;
+  const v = e.target;
+  if (v.paused || v.seeking || v.ended || seekAt || document.hidden || playStarting() || v.webkitCurrentPlaybackTargetIsWireless) { moved = null; return; }
+  const now = t();
+  const ct = v.currentTime;
+  if (moved) {
+    const film = ct - moved.ct;
+    if (Math.abs(film) < 0.01) return; // still standing
+    const still = now - moved.at - (Math.max(0, film) * 1000) / (v.playbackRate || 1);
+    if (still >= FREEZE_MIN_MS) timers.value("play_freeze", still, lastPath);
+  }
+  moved = { at: now, ct };
+}, true);
+for (const ev of ["pause", "seeking", "ended", "emptied"]) document.addEventListener(ev, (e) => { if (inPlayer(e)) freezeOver(); }, true);
+document.addEventListener("visibilitychange", () => { if (document.hidden) moved = null; });
 
 // The live socket: lost → back (ws.js).
 export const wsDown = () => { trail("net", { ws: "down" }); if (!timers.running("ws_reconnect")) timers.start("ws_reconnect"); };
