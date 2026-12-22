@@ -12,7 +12,7 @@ import Head from '../ui/Head';
 import {Trouble} from '../ui/Note';
 import {hereOf, HereItem} from './hereRules';
 import {hereGroup, menuHere, openHere, useFree, watchedOf} from './Here';
-import {Saved, useOfflineOf} from './store';
+import {Saved, UNDO_MS, useOfflineOf} from './store';
 
 export default function OfflineHome({onRetry, fallback}: {onRetry: () => void; fallback: React.ReactNode}) {
   const insets = useSafeAreaInsets();
@@ -26,6 +26,13 @@ export default function OfflineHome({onRetry, fallback}: {onRetry: () => void; f
   const copies = useOfflineOf(who ?? null);
   const items = useMemo(() => hereOf(copies), [copies]);
   const free = useFree(copies.length);
+  // (the last one was taken off: the page stays while that can be undone)
+  const [stays, setStays] = useState(false);
+  useEffect(() => {
+    if (items.length) return setStays(true);
+    const t = setTimeout(() => setStays(false), UNDO_MS);
+    return () => clearTimeout(t);
+  }, [items.length]);
   const [playing, setPlaying] = useState<string | null>(null);
   const stop = useCallback(() => {
     phoneNative.setOrientation('auto');
@@ -50,7 +57,7 @@ export default function OfflineHome({onRetry, fallback}: {onRetry: () => void; f
       </View>
     );
   }
-  if (!items.length) return <>{fallback}</>;
+  if (!items.length && !stays) return <>{fallback}</>;
   return (
     <View style={s.root}>
       <Grid

@@ -115,7 +115,7 @@ let free = 0;
 const driving = new Set<string>();
 // taken off the page, held for Undo before the file goes
 const removing = new Map<string, ReturnType<typeof setTimeout>>();
-const UNDO_MS = 6000;
+export const UNDO_MS = 6000;
 
 const show = () => {
   for (const fn of [...subs]) fn();
