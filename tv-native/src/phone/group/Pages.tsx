@@ -269,7 +269,6 @@ export function Mood({g, s, colours, said, onMore}: {g: Group; s: GroupSession; 
 export function Found({g, s, onMore}: {g: Group; s: GroupSession; onMore: (films: boolean) => void}) {
   const armed = useArmed();
   const dock = useDockSpace();
-  const top = useBarBottom();
   const picks = s.ai?.picks || [];
   const everybody = s.members.filter(m => m.role === 'voter').length;
   const mood = () => g.run('ai', groupApi.ai);
@@ -289,7 +288,7 @@ export function Found({g, s, onMore}: {g: Group; s: GroupSession; onMore: (films
     );
   }
   return (
-    <ScrollView contentContainerStyle={{paddingTop: top, paddingBottom: dock}} showsVerticalScrollIndicator={false}>
+    <ScrollView contentContainerStyle={{paddingBottom: dock}} showsVerticalScrollIndicator={false}>
       <Head title="For tonight" sub={s.ai?.note} />
       <View style={st.found}>
         {picks.map((p, i) => (

@@ -120,7 +120,7 @@ export function Said({title, under, busy, children, foot, below}: {title: string
         <Text style={[type.page, st.centre, st.title]} accessibilityRole="header">
           {title}
         </Text>
-        {typeof under === 'string' ? <Text style={[type.body, st.centre, st.under]}>{under}</Text> : under ? <View style={st.under}>{under}</View> : null}
+        {typeof under === 'string' ? <Text style={[type.body, st.centre, st.under]} textBreakStrategy="balanced">{under}</Text> : under ? <View style={st.under}>{under}</View> : null}
         {children}
         {foot ? <View style={st.acts}>{foot}</View> : null}
         {below}

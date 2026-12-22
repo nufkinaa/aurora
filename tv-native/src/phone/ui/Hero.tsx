@@ -137,11 +137,19 @@ export function Say({item, facts, small, big, ends, story}: Pick<Props, 'item' |
 const said = (f: Fact) => (typeof f === 'string' ? f : 'ends' in f ? endsWords(f.ends) : `Score ${f.score}`);
 /** What there is to know at a glance, a dot between each: the score with its star, the year, the length. */
 export function Facts({of, left}: {of: Fact[]; /** beside something, not in the middle */ left?: boolean}) {
+  // where each one stands: the first of a second line has no dot before it (its place stays, or the lines would change)
+  const [rows, setRows] = useState<number[]>([]);
   return (
     <View style={[s.facts, left && s.factsLeft]} accessible accessibilityLabel={of.map(said).join(', ')}>
       {of.map((f, i) => (
-        <View key={i} style={s.fact}>
-          {i ? <View style={s.dot} /> : null}
+        <View
+          key={i}
+          style={s.fact}
+          onLayout={e => {
+            const {y} = e.nativeEvent.layout;
+            if (rows[i] !== y) setRows(r => Object.assign([...r], {[i]: y}));
+          }}>
+          {i ? <View style={[s.dot, rows[i] > rows[i - 1] + 8 && s.noDot]} /> : null}
           {typeof f === 'string' ? (
             <Text style={[type.buttonSmall, s.onPicture]}>{f}</Text>
           ) : 'ends' in f ? (
@@ -243,6 +251,7 @@ const s = StyleSheet.create({
   factsLeft: {justifyContent: 'flex-start'},
   fact: {flexDirection: 'row', alignItems: 'center', gap: 5},
   dot: {width: 3, height: 3, borderRadius: 2, marginRight: 7, backgroundColor: colors.onPicture, opacity: 0.5},
+  noDot: {opacity: 0},
   onPicture: {color: colors.onPicture},
   score: {color: colors.star},
   small: {color: colors.onPicture, textAlign: 'center', marginTop: 14, fontSize: 16},
