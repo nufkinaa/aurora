@@ -154,6 +154,24 @@ test('a finger drawn sideways moves the marker; the film goes there once, and th
   expect(Math.round(sought())).toBe(604);
 });
 
+test('a tap on the line goes there, and one drawn along it too', async () => {
+  await open(film);
+  await start(600);
+  const track = () => drawn().find(n => n.props.accessibilityLabel === 'Where the film is' && n.props.onPanResponderGrant).props;
+  await act(async () => track().onLayout({nativeEvent: {layout: {width: 600}}}));
+  const touch = async (x: number, dx: number) => {
+    await act(async () => track().onPanResponderGrant({nativeEvent: {locationX: x}}));
+    if (dx) await act(async () => track().onPanResponderMove({}, {dx}));
+    await act(async () => track().onPanResponderRelease({}, {dx}));
+    await wait(600);
+  };
+  await touch(300, 0);
+  expect(sought()).toBeCloseTo(film.duration / 2, 0);
+  await touch(300, 150);
+  expect(sought()).toBeCloseTo((film.duration * 3) / 4, 0);
+  expect(mockVideo.seeks).toHaveLength(2);
+});
+
 test('up and down is the light on the left and the sound on the right; from the edge it is the phone’s own', async () => {
   await open(film);
   await start();
