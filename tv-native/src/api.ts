@@ -208,6 +208,8 @@ export type ChildModeView = {
   forgot?: {password: boolean; google: boolean};
 };
 
+// A title somebody said something about.
+export type SaidTitle = {id?: string; imdbId?: string; title: string; type?: 'movie' | 'show'; poster?: string | null};
 // One line of "What you've watched".
 export type WatchedTitle = {
   key: string;
@@ -233,6 +235,8 @@ export type HeroItem = {
   cover?: string | null;
   backdrop?: string | null;
   synopsis?: string;
+  // The line that says why it is suggested, when the server gives one.
+  why?: string;
   rating?: number | null;
   genres?: string[];
   source?: 'stream' | 'downloaded';
@@ -1678,7 +1682,12 @@ export const api = {
   library: (fresh = false) => memo('library', 60000, readLibrary, fresh),
   setPreferences: (profileId: string, likedGenres: string[]) =>
     post<{ ok: boolean }>(`/api/profiles/${profileId}/preferences`, { likedGenres }),
-  // The swipe taste picker (screens/Taste.tsx; server: routes/profiles.js).
+  // What this person said about titles; whether anything is known of them yet; and the liked list as a
+  // whole, for an old pick the server knows only by the library's number.
+  taste: (profileId: string) => request<{liked: SaidTitle[]; disliked: SaidTitle[]}>(`/api/profiles/${profileId}/taste`),
+  tasteNew: (profileId: string) => request<{fresh?: boolean}>(`/api/profiles/${profileId}/taste?new=1`),
+  setTaste: (profileId: string, liked: SaidTitle[]) => post<{liked: SaidTitle[]}>(`/api/profiles/${profileId}/taste`, {liked}),
+  // Posters to say something about, and an answer (server: routes/profiles.js).
   // An answer's reply carries the next `n` cards, chosen knowing it; verdict
   // null takes an answer back (Undo sends the one the title had before).
   tasteDeck: (profileId: string, n: number, queued: string[] = []) =>

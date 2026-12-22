@@ -13,3 +13,8 @@ export const sinceWords = (at: number, now = Date.now()): string => {
   return `in ${new Date(at).toLocaleDateString('en', {month: 'long', year: 'numeric'})}`;
 };
 export const capital = (s: string) => s.replace(/^./, c => c.toUpperCase());
+/** 6720 seconds: "1 h 52 min". */
+export const lengthWords = (seconds: number): string => {
+  const m = Math.max(1, Math.round(seconds / 60));
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
+};

@@ -64,6 +64,7 @@ const PROFILE: Record<string, string[]> = {
 // file → variable → why it is NOT a profile's
 const DEVICE: Record<string, Record<string, string>> = {
   // children mode (2026-11-11)
+  'choose.ts': {SKIP: 'a constant (the rows Help me choose leaves out)'},
   'listRules.ts': {collator: 'a cache: how this device sorts titles'},
   'childMode.ts': {listeners: 'listeners (AppRoot: the account went into or out of children mode)'},
   'phone/moreItems.ts': {NOT_IN_CHILD_MODE: 'a constant (the More lines Children mode leaves out)'},

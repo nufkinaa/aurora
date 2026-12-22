@@ -15,6 +15,8 @@ import {frameScreen} from './perfTier';
 import {focusJustMoved} from './focus';
 import {wireVoiceKey} from './voiceKey';
 import {trailScreen} from './trail'; // [report trail]
+import {useApp} from './AppContext';
+import {useFirstStop} from './useFirstStop';
 
 // EVERY SCREEN BUT HOME IS LOADED WHEN IT IS FIRST WANTED.
 //
@@ -91,7 +93,8 @@ export type RootStackParamList = {
   WhatsNew: undefined;
   Pick: undefined;
   Downloads: undefined;
-  Taste: undefined;
+  // `first`: somebody new's one page before their first Home (useFirstStop.ts)
+  Taste: {first?: boolean} | undefined;
   Wrapped: undefined;
   // [household] "From people you know" — Show all (`tab`: which one opens)
   Household: {tab?: 'forYou' | 'sent'} | undefined;
@@ -154,12 +157,15 @@ export default function AppNavigator() {
   useEffect(() => warmScreens(), []);
   // the remote's search / voice key opens Search, listening (voiceKey.ts)
   useEffect(() => wireVoiceKey(), []);
+  const first = useFirstStop(useApp().profileId);
+  if (first === null) return <Night />;
   return (
     <View style={styles.root}>
       <Night />
       <NavigationContainer
         ref={navRef}
         theme={navTheme}
+        initialState={first ? {routes: [{name: 'Taste', params: {first: true}}]} : undefined}
         // The frame monitor (perfTier.ts) tags what it counts with the screen
         // on show.
         onReady={() => {
