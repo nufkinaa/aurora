@@ -29,10 +29,10 @@ const cmpVersion = (a: string, b: string) => {
   for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
   return 0;
 };
-export const isNewCard = (f: {since?: string}) => !!f.since && cmpVersion(f.since, NEW_FROM) >= 0;
+const isNewCard = (f: {since?: string}) => !!f.since && cmpVersion(f.since, NEW_FROM) >= 0;
 
 type Feature = {since?: string; glyph: string; title: string; what: string; how: string; go?: {label: string; act: string}};
-export const FEATURES: Feature[] = [
+const FEATURES: Feature[] = [
   // ---- 5.9.17: one clean look, the same card, the same words, on the website ----
   {
     since: ROUND,

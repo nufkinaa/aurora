@@ -50,8 +50,8 @@ import theme from '../theme';
 
 const {colors, fontSize, radius, spacing} = theme;
 
-export const CELL_W = 62;
-export const CELL_H = 56;
+const CELL_W = 62;
+const CELL_H = 56;
 const GAP = 4;
 const PICK_AFTER_MS = 110; // a held direction does not redraw the panel on every day it passes
 

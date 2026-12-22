@@ -17,7 +17,7 @@
 // Upright: one view at a time; sideways (and on a tablet): both side by side. The device picked
 // last is remembered (else the one playing). Every press is a command over the app's one socket
 // (remote/controller.ts), answered by the device; a light haptic tick under the thumb.
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {AccessibilityInfo, Animated, Image, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';

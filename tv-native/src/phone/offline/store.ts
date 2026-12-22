@@ -52,7 +52,7 @@ type Native = {
 };
 const N = (NativeModules as {AuroraOffline?: Native}).AuroraOffline;
 
-export type SavedSub = {label: string; lang?: string; file: string};
+type SavedSub = {label: string; lang?: string; file: string};
 export type Saved = {
   id: string; // the library id of the film / episode
   profileId: string;
@@ -94,7 +94,7 @@ export type Saved = {
   /** saved by itself (Keep the next episode ready, or a wish that arrived) — "Kept ready" */
   kept?: 'next' | 'wish' | null;
 };
-export type SaveItem = {
+type SaveItem = {
   id: string;
   title: string;
   showId?: string | null;
@@ -114,7 +114,6 @@ const PREFS_KEY = 'aurora.offline.prefs';
 const PROGRESS_KEY = 'aurora.offline.progress';
 
 let items: Saved[] = [];
-let loaded = false;
 const subs = new Set<(l: Saved[]) => void>();
 export type OfflinePrefs = {quality: OfflineQuality; wifiOnly: boolean} & StoragePrefs;
 let prefs: OfflinePrefs = {quality: 'ask', wifiOnly: false, ...STORAGE_DEFAULTS};
@@ -151,7 +150,6 @@ const ready = (async () => {
       prefs = {...prefs, ...kept};
     }
   } catch {}
-  loaded = true;
   for (const fn of [...subs]) fn(items);
   if (prefs.volume) N?.setVolume?.(prefs.volume).catch(() => null);
   tick();
@@ -190,7 +188,6 @@ export const listOffline = () => mine();
 export const offlineFor = (id: string): Saved | null => get(id);
 /** Every profile's copies on this phone (the "Can't reach Aurora" screen shows the last profile's). */
 export const offlineForProfile = (profileId: string | null) => items.filter(x => x.profileId === profileId && !removing.has(rk(x)));
-export const whenOfflineLoaded = () => ready;
 
 export function useOffline(): Saved[] {
   const [l, setL] = useState<Saved[]>(mine());
@@ -339,11 +336,11 @@ export const phoneHevc = canHevc;
 
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 
-export type SaveResult = 'started' | 'already' | 'stopped' | 'failed';
+type SaveResult = 'started' | 'already' | 'stopped' | 'failed';
 /** What the size sheet decides: a size, and the sound when the file has more than one. */
-export type Choice = {quality: string; audio: number};
+type Choice = {quality: string; audio: number};
 export type Chooser = (o: {options: Option[]; audio: Sound[]; chosenAudio: number; free: number}) => Promise<Choice | null>;
-export type SaveOpts = {
+type SaveOpts = {
   /** saved by itself (Keep the next episode ready, a wish): no questions, the size given (or the next one down) */
   auto?: {quality: string; kept: 'next' | 'wish'};
   /** one of many (a whole season): no "Saving …" toast of its own */
@@ -610,13 +607,6 @@ async function removeCopy(it: Saved) {
   emit();
 }
 
-/** The saved copy on screen now (the offline player). */
-let playing: string | null = null;
-export const setPlayingOffline = (id: string | null) => {
-  playing = id;
-};
-export const playingOffline = () => playing;
-
 /** When a copy was finished, as the server says (watched on the TV, the website, or streamed). */
 export async function noteFinishedFromServer(progress: Record<string, {position?: number; duration?: number; finished?: boolean; updatedAt?: number}>) {
   const profileId = getActiveProfile();
@@ -669,7 +659,7 @@ const PLAYED_KEY = 'aurora.offline.played';
 // `sitting`: the player's own key for one sitting; `reportId`: the store's id
 // for the part of it not sent yet (a part once sent is never added to — what
 // plays after it goes out under a fresh id, so the server's "counted once" holds)
-export type PlayedSitting = {sitting: string; reportId: string; profileId: string; label: string; played: number; position: number; duration: number; firstAt: number; lastAt: number};
+type PlayedSitting = {sitting: string; reportId: string; profileId: string; label: string; played: number; position: number; duration: number; firstAt: number; lastAt: number};
 const newReportId = () => `ph-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 let playedChain: Promise<unknown> = Promise.resolve();
 const readPlayed = async (): Promise<PlayedSitting[]> => {
@@ -748,4 +738,3 @@ export async function flushOfflineProgress() {
     await AsyncStorage.setItem(PROGRESS_KEY, JSON.stringify(left));
   } catch {}
 }
-export const offlineLoaded = () => loaded;

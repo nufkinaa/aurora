@@ -13,7 +13,7 @@ export const platesOf = (left: number) => Math.max(0, depthOf(left) - 2);
 // On the website a card is scaled about its bottom edge, so `peek` is simply
 // how far it shows under the one above. A View here is scaled about its
 // centre, so the same resting place is a shift of peek + the half it lost.
-export const LAYERS = [
+const LAYERS = [
   {peek: 8, scale: 0.95}, // the next card
   {peek: 15, scale: 0.9}, // a plate
   {peek: 22, scale: 0.85}, // the last plate

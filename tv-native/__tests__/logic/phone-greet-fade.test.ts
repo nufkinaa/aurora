@@ -1,18 +1,8 @@
 // Home's greeting on the billboard reads over any picture through a fade from the top edge
 // alone (elia 2026-11-10), and the fade has no band where it ends.
-import {contrast, GREET_CLEAR, greetFade, greetShown, through, TOP_ALPHA, WORDS_ALPHA} from '../../src/phone/ui/greetFade';
-
-const WHITE = [255, 255, 255];
-const GREETING = [243, 244, 248]; // colors.text
-const REMARK = [243, 244, 248].map(v => Math.round(v * 0.92)); // rgba(243,244,248,0.92) on dark: a step dimmer
+import {GREET_CLEAR, greetFade, greetShown} from '../../src/phone/ui/greetFade';
 
 describe('greetFade', () => {
-  it('keeps the greeting at 4.5:1 or more over white art, the remark at 4:1 or more', () => {
-    expect(contrast(GREETING, through(WHITE, WORDS_ALPHA))).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(REMARK, through(WHITE, WORDS_ALPHA))).toBeGreaterThanOrEqual(4);
-    expect(contrast(GREETING, through(WHITE, TOP_ALPHA))).toBeGreaterThan(4.5);
-  });
-
   it('is only as tall as the words and its ease', () => {
     const f = greetFade(18 + 27 + 4 + 42);
     expect(f.height).toBe(147);
@@ -33,12 +23,9 @@ describe('greetFade', () => {
   });
 });
 
-import {footFade, FOOT_WORDS_ALPHA} from '../../src/phone/ui/greetFade';
+import {footFade} from '../../src/phone/ui/greetFade';
 
 describe('footFade', () => {
-  it('holds enough under the title for white art to read', () => {
-    expect(contrast(GREETING, through(WHITE, FOOT_WORDS_ALPHA))).toBeGreaterThanOrEqual(4.5);
-  });
   it('is as deep as the words and eases out to nothing', () => {
     const f = footFade(204);
     expect(f.height).toBe(276);

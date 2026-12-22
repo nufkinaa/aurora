@@ -4,7 +4,7 @@
 import {codegenNativeComponent} from 'react-native';
 import type {CodegenTypes as CT, HostComponent, ViewProps} from 'react-native';
 
-export interface NativeProps extends ViewProps {
+interface NativeProps extends ViewProps {
   // The AuroraSlideColumn this art follows (same string on both).
   link?: string;
   // The picture at rest, its headers as JSON, and the on-box blur in dp (0 when the server blurred

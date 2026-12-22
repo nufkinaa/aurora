@@ -23,13 +23,13 @@ export const TRAIL = {
   REQS: 10,
 };
 export type Kind = 'nav' | 'tap' | 'key' | 'sheet' | 'toast' | 'err' | 'req' | 'search' | 'play' | 'net' | 'app' | 'feat';
-export const KINDS: Kind[] = ['nav', 'tap', 'key', 'sheet', 'toast', 'err', 'req', 'search', 'play', 'net', 'app', 'feat'];
+const KINDS: Kind[] = ['nav', 'tap', 'key', 'sheet', 'toast', 'err', 'req', 'search', 'play', 'net', 'app', 'feat'];
 const MERGEABLE = new Set<string>(['key', 'req', 'err', 'tap', 'feat', 'toast', 'net']);
 
-export type Value = string | number | boolean;
+type Value = string | number | boolean;
 export type Fields = Record<string, Value | null | undefined>;
-export type Held = {at: number; k: Kind; n?: number; [key: string]: Value | undefined};
-export type Entry = {t: number; k: Kind; n?: number; [key: string]: Value | undefined};
+type Held = {at: number; k: Kind; n?: number; [key: string]: Value | undefined};
+type Entry = {t: number; k: Kind; n?: number; [key: string]: Value | undefined};
 
 export const short = (v: unknown, n = TRAIL.STR) =>
   String(v == null ? '' : v)
@@ -60,7 +60,7 @@ const same = (a: Held, b: Held) => {
 };
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-export const scrubNames = (text: string, names: string[]) => {
+const scrubNames = (text: string, names: string[]) => {
   let out = String(text);
   for (const name of names || []) {
     const n = String(name || '').trim();
@@ -355,10 +355,10 @@ const rowsOf = (o: Flat, table: [string, string][], fmt: Record<string, (v: unkn
   for (const k of Object.keys(o)) if (!known.has(k) && o[k] != null && o[k] !== '' && typeof o[k] !== 'object') rows.push([k, String(o[k])]);
   return rows;
 };
-export const factRows = (env: Flat) => rowsOf(env, FACTS, {up: v => clock(v), mem: v => (typeof v === 'number' ? `${v} GB` : String(v))});
-export const playerRows = (p: Flat) => rowsOf(p, PLAYER, {pos: clock, dur: clock, ahead: v => `${v} s`, waiting: v => dur(v)});
+const factRows = (env: Flat) => rowsOf(env, FACTS, {up: v => clock(v), mem: v => (typeof v === 'number' ? `${v} GB` : String(v))});
+const playerRows = (p: Flat) => rowsOf(p, PLAYER, {pos: clock, dur: clock, ahead: v => `${v} s`, waiting: v => dur(v)});
 export type Req = {t: number; m: string; p: string; s: number; ms: number};
-export const reqLine = (r: Req) => `${trailAgo(r.t)}  ${r.m || 'GET'} ${r.p || '?'} → ${r.s === 0 ? 'no answer' : r.s} in ${dur(r.ms)}`;
+const reqLine = (r: Req) => `${trailAgo(r.t)}  ${r.m || 'GET'} ${r.p || '?'} → ${r.s === 0 ? 'no answer' : r.s} in ${dur(r.ms)}`;
 export const trailText = (o: {trail?: E[]; env?: Flat; player?: Flat; reqs?: Req[]} = {}) => {
   const out: string[] = [];
   const trail = o.trail || [];

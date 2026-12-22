@@ -423,8 +423,4 @@ const s = StyleSheet.create({
   pickText: {color: colors.text, fontSize: BTN.S.font, fontWeight: BTN.weight, textAlign: 'center'},
   chips: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 20, paddingVertical: 10},
   preview: {marginHorizontal: 20, marginVertical: 8},
-  // .pref-profile: a 56 dp avatar, the name 16.8/800, "No password set" 13.44
-  me: {flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, paddingVertical: 10},
-  meName: {color: colors.text, fontSize: 16.8, fontWeight: '800', lineHeight: 25.2},
-  meSub: {color: colors.textDim, fontSize: 13.44, lineHeight: 20.2, marginTop: 2},
 });

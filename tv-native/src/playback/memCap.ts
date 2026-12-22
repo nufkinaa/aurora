@@ -13,10 +13,10 @@
 // PURE: Player.tsx's bufferConfigFor reads it; the logic tests drive it.
 
 /** The minimum buffer the player aims for ahead (BUFFER_CONFIG.minBufferMs). */
-export const AHEAD_TARGET_MS = 50000;
+const AHEAD_TARGET_MS = 50000;
 
-export type CapTuning = {capHeapPct: number; capBackBufferMs: number};
-export type CapInput = {
+type CapTuning = {capHeapPct: number; capBackBufferMs: number};
+type CapInput = {
   /** the app's heap class, MB (ActivityManager.getMemoryClass) */
   memoryClassMb: number;
   /** the film's average rate: its file size / its length; 0 = unknown */

@@ -47,9 +47,6 @@ export const PLAY = {
 // the meteor burst's colours (burst.js)
 export const BURST_COLORS = ['#ffe08a', '#7ef7c9', '#b9a6ff', '#ffffff'] as const;
 
-// The star of the kit, the website's own path (stage.js), 24 x 24.
-export const STAR_PATH = 'M12 1.8l2.95 6.6 7.2.75-5.4 4.85 1.55 7.1L12 17.4l-6.3 3.7 1.55-7.1-5.4-4.85 7.2-.75z';
-
 // How long things take (ms). The website's numbers, except where a remote
 // needs it otherwise (said at each one).
 export const T = {

@@ -11,7 +11,7 @@ import {FieldName, refusalWords, RefusalLike} from './authFlow';
 
 export {MIN_PASSWORD} from './passRules';
 
-export type NewPasswordMode = {mode: 'loading' | 'setup' | 'forced'; askCurrent: boolean};
+type NewPasswordMode = {mode: 'loading' | 'setup' | 'forced'; askCurrent: boolean};
 
 /** Which screen to draw. `typed`: the password this TV just saw (null when it
  *  saw none). `me`: /api/me's answer - undefined while it is on its way,

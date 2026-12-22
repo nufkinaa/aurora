@@ -41,7 +41,7 @@ const chipLabel = (s: SearchSuggestion) =>
       ? `${s.name} · genre`
       : `${clip(s.title || '')}${s.year ? ` (${s.year})` : ''}`;
 
-export function SearchScreen({pushed, startVoice: startWithVoice, startQ}: {pushed?: boolean; startVoice?: boolean; startQ?: string}) {
+function SearchScreen({pushed, startVoice: startWithVoice, startQ}: {pushed?: boolean; startVoice?: boolean; startQ?: string}) {
   const navigation = usePNav();
   const focused = useIsFocused();
   const tab = useTab();
